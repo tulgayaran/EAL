@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Unity ile uyumlu olması için netstandard2.1; Unity'ye .cs dosyaları kopyalanır -->
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>SuperLig.Core</RootNamespace>
+  </PropertyGroup>
+
+</Project>

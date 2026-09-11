@@ -1,0 +1,91 @@
+/* SuperLig — koyu tema, FM benzeri yerleşim. Renkler tek yerden değiştirilebilir. */
+
+:root {
+    --bg: rgb(21, 22, 28);
+    --panel: rgb(30, 31, 40);
+    --panel-2: rgb(38, 40, 52);
+    --line: rgb(58, 60, 76);
+    --text: rgb(230, 230, 235);
+    --dim: rgb(150, 152, 168);
+    --accent: rgb(255, 140, 60);
+    --blue: rgb(59, 91, 219);
+    --green: rgb(76, 217, 100);
+    --red: rgb(255, 85, 85);
+    --yellow: rgb(224, 192, 96);
+    --sidebar-w: 190px;
+}
+
+.root { flex-direction: row; flex-grow: 1; background-color: var(--bg); color: var(--text); font-size: 13px; }
+
+/* ---- Sol menü ---- */
+.sidebar { width: var(--sidebar-w); background-color: rgb(24, 20, 40); border-right-width: 1px; border-right-color: var(--line); }
+.sidebar-brand { padding: 14px 16px 10px 16px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.brand-title { font-size: 16px; -unity-font-style: bold; color: var(--accent); letter-spacing: 2px; }
+.brand-sub { font-size: 11px; color: var(--dim); }
+.menu { flex-grow: 1; padding-top: 6px; }
+.menu-item { flex-direction: row; align-items: center; height: 36px; padding-left: 14px; margin: 0 6px; border-radius: 4px; background-color: transparent; border-width: 0; color: var(--dim); -unity-text-align: middle-left; font-size: 13px; }
+.menu-item:hover { background-color: rgb(40, 36, 60); color: var(--text); }
+.menu-item.active { background-color: rgb(48, 42, 72); color: var(--text); border-left-width: 3px; border-left-color: var(--accent); }
+.menu-icon { width: 18px; margin-right: 10px; color: var(--accent); -unity-text-align: middle-center; }
+.version { color: var(--dim); font-size: 10px; padding: 8px 14px; }
+
+/* ---- Ana alan ---- */
+.main { flex-grow: 1; flex-direction: column; }
+.topbar { flex-direction: row; align-items: center; height: 56px; padding: 0 16px; background-color: var(--panel); border-bottom-width: 1px; border-bottom-color: var(--line); }
+.club-logo { width: 34px; height: 34px; border-radius: 17px; background-color: rgb(120, 40, 70); border-width: 2px; border-color: rgb(220, 220, 230); margin-right: 12px; }
+.topbar-titles { flex-direction: column; }
+.club-name { font-size: 15px; -unity-font-style: bold; }
+.manager-name { font-size: 11px; color: var(--dim); }
+.topbar-spacer { flex-grow: 1; }
+.ready-dots { flex-direction: row; margin-right: 14px; }
+.ready-dot { width: 10px; height: 10px; border-radius: 5px; margin-left: 5px; background-color: rgb(80, 80, 95); }
+.ready-dot.ready { background-color: var(--green); }
+.date-label { color: var(--dim); margin-right: 16px; font-size: 13px; }
+.date-label.today-event { color: var(--accent); }
+.continue-btn { height: 34px; padding: 0 18px; background-color: var(--blue); color: white; -unity-font-style: bold; border-width: 0; border-radius: 4px; font-size: 13px; }
+.continue-btn:hover { background-color: rgb(80, 112, 240); }
+.continue-btn.waiting { background-color: rgb(70, 72, 90); color: var(--dim); }
+
+/* ---- Alt sekme şeridi ---- */
+.tabbar { flex-direction: row; height: 34px; padding-left: 14px; background-color: var(--bg); border-bottom-width: 1px; border-bottom-color: var(--line); }
+.tabbar.hidden { display: none; }
+.tab { height: 34px; padding: 0 14px; background-color: transparent; border-width: 0; color: var(--dim); border-bottom-width: 2px; border-bottom-color: transparent; border-radius: 0; }
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--text); border-bottom-color: var(--accent); }
+
+/* ---- Sayfa ---- */
+.page-host { flex-grow: 1; padding: 12px 16px; }
+.page { flex-grow: 1; }
+.page-title { font-size: 14px; -unity-font-style: bold; color: var(--accent); margin-bottom: 8px; }
+.panel { background-color: var(--panel); border-width: 1px; border-color: var(--line); border-radius: 4px; padding: 10px 12px; margin-bottom: 10px; }
+.panel-title { font-size: 12px; -unity-font-style: bold; color: var(--accent); margin-bottom: 6px; }
+.muted { color: var(--dim); }
+.placeholder { flex-grow: 1; align-items: center; justify-content: center; }
+.placeholder Label { color: var(--dim); font-size: 14px; }
+.row { flex-direction: row; }
+.grow { flex-grow: 1; }
+
+/* ---- Tablolar (MultiColumnListView) ---- */
+.unity-multi-column-view__header-container { background-color: var(--panel-2); }
+.unity-multi-column-header__column__title { color: var(--dim); font-size: 11px; -unity-font-style: bold; }
+.unity-list-view__item { height: 26px; }
+.unity-list-view__item:hover { background-color: rgb(44, 46, 60); }
+.unity-list-view__item:checked { background-color: rgb(58, 62, 84); }
+.unity-collection-view__item--alternative-background { background-color: rgb(26, 27, 35); }
+.cell { -unity-text-align: middle-left; padding-left: 6px; color: var(--text); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell.num { -unity-text-align: middle-center; padding-left: 0; }
+.cell.dim { color: var(--dim); }
+.cell.gk { color: rgb(240, 190, 80); }
+.cell.def { color: rgb(110, 190, 230); }
+.cell.mid { color: rgb(190, 130, 230); }
+.cell.fwd { color: rgb(110, 220, 130); }
+.attr-hi { color: var(--green); }
+.attr-mid { color: var(--yellow); }
+.attr-lo { color: var(--red); }
+
+/* ---- Inbox ---- */
+.inbox-row { flex-direction: column; padding: 4px 8px; }
+.inbox-title { font-size: 12px; }
+.inbox-title.unread { -unity-font-style: bold; }
+.inbox-meta { font-size: 10px; color: var(--dim); }
+.inbox-body { white-space: normal; padding: 10px; }

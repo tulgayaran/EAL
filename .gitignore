@@ -1,0 +1,34 @@
+# --- .NET (SuperLig.Core / SuperLig.Console) ---
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# --- Unity projesi (Unity/SuperLig) — yalnızca Assets, Packages, ProjectSettings sürümlenir ---
+Unity/SuperLig/[Ll]ibrary/
+Unity/SuperLig/[Tt]emp/
+Unity/SuperLig/[Oo]bj/
+Unity/SuperLig/[Bb]uild/
+Unity/SuperLig/[Bb]uilds/
+Unity/SuperLig/[Ll]ogs/
+Unity/SuperLig/[Uu]ser[Ss]ettings/
+Unity/SuperLig/[Mm]emoryCaptures/
+Unity/SuperLig/[Rr]ecordings/
+Unity/SuperLig/*.csproj
+Unity/SuperLig/*.sln
+Unity/SuperLig/.vs/
+Unity/SuperLig/.idea/
+Unity/SuperLig/*.pidb.meta
+Unity/SuperLig/*.pdb.meta
+Unity/SuperLig/*.mdb.meta
+Unity/SuperLig/crashlytics-build.properties
+
+# Yanlış yere yazılmış eski kopya (silinecek)
+Unity/Assets/
+
+# --- Geçici / yerel ---
+Design/_semalar.html
+*.tmp
+Thumbs.db
+desktop.ini

@@ -1,0 +1,29 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" editor-extension-mode="False">
+    <Style src="MainShell.uss" />
+    <!-- Genel yerleşim: solda menü, üstte şerit, sağda içerik (bkz. Şema 1) -->
+    <ui:VisualElement name="root" class="root">
+        <ui:VisualElement name="sidebar" class="sidebar">
+            <ui:VisualElement class="sidebar-brand">
+                <ui:Label text="SÜPER LİG" class="brand-title" />
+                <ui:Label name="brand-sub" text="Manager" class="brand-sub" />
+            </ui:VisualElement>
+            <ui:ScrollView name="menu" class="menu" />
+            <ui:Label name="version" text="iskelet v0.1" class="version" />
+        </ui:VisualElement>
+        <ui:VisualElement name="main" class="main">
+            <ui:VisualElement name="topbar" class="topbar">
+                <ui:VisualElement name="club-logo" class="club-logo" />
+                <ui:VisualElement class="topbar-titles">
+                    <ui:Label name="club-name" text="Kulüp" class="club-name" />
+                    <ui:Label name="manager-name" text="Menajer" class="manager-name" />
+                </ui:VisualElement>
+                <ui:VisualElement class="topbar-spacer" />
+                <ui:VisualElement name="ready-dots" class="ready-dots" />
+                <ui:Label name="date-label" text="—" class="date-label" />
+                <ui:Button name="continue-btn" text="CONTINUE  ▶▶" class="continue-btn" />
+            </ui:VisualElement>
+            <ui:VisualElement name="tabbar" class="tabbar" />
+            <ui:VisualElement name="page-host" class="page-host" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

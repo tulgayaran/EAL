@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" font-family="Consolas,Courier New,monospace" font-size="13">
+<rect width="900" height="520" fill="#1e1e1e" stroke="#555"/>
+<text x="450.0" y="20" fill="#ff8c3c" text-anchor="middle" font-size="15" font-weight="bold">Şema 6 — STAFF / Overview (sekmeler: Overview · Coaching · Recruitment · Medical · Staff Search)</text>
+<rect x="10" y="36" width="150" height="474" fill="#2a2a2e" stroke="#555"/>
+<text x="85.0" y="58" fill="#888" text-anchor="middle" font-size="11">SOL MENÜ</text>
+<text x="26" y="79" fill="#888">Home</text>
+<text x="26" y="109" fill="#888">Inbox</text>
+<text x="26" y="139" fill="#888">Squad</text>
+<text x="26" y="169" fill="#888">Tactics</text>
+<rect x="16" y="182" width="138" height="24" fill="#3a3a44" stroke="#ff8c3c"/>
+<text x="26" y="199" fill="#d4d4d4">Staff</text>
+<text x="26" y="229" fill="#888">Training</text>
+<text x="26" y="259" fill="#888">Schedule</text>
+<text x="26" y="289" fill="#888">Competitions</text>
+<text x="26" y="319" fill="#888">Scouting</text>
+<text x="26" y="349" fill="#888">Transfers</text>
+<text x="26" y="379" fill="#888">Finances</text>
+<rect x="170" y="36" width="720" height="44" fill="#2a2a2e" stroke="#555"/>
+<circle cx="194" cy="58" r="12" fill="#444" stroke="#555"/>
+<text x="216" y="63" fill="#d4d4d4">Kulüp Adı — Menajer Adı</text>
+<text x="675" y="63" fill="#888" text-anchor="end">Paz 30 Oca 2027</text>
+<rect x="760" y="44" width="120" height="28" rx="4" fill="#3b5bdb"/>
+<text x="820" y="63" fill="#fff" text-anchor="middle" font-weight="bold">CONTINUE ▶▶</text>
+<circle cx="740" cy="58" r="5" fill="#7ee787"/>
+<circle cx="726" cy="58" r="5" fill="#7ee787"/>
+<circle cx="712" cy="58" r="5" fill="#555"/>
+<circle cx="698" cy="58" r="5" fill="#555"/>
+<rect x="170" y="90" width="720" height="26" fill="#2a2a2e" stroke="#555"/>
+<rect x="174" y="112" width="78" height="2" fill="#ff8c3c"/>
+<text x="180" y="108" fill="#d4d4d4" font-size="12">Overview</text>
+<text x="272" y="108" fill="#888" font-size="12">Coaching Team</text>
+<text x="404" y="108" fill="#888" font-size="12">Recruitment Team</text>
+<text x="560" y="108" fill="#888" font-size="12">Medical Team</text>
+<text x="684" y="108" fill="#888" font-size="12">Staff Search</text>
+<rect x="170.0" y="124" width="234.66666666666666" height="150" fill="#2a2a2e" stroke="#555"/>
+<text x="178.0" y="141" fill="#ff8c3c" font-size="12" font-weight="bold">COACHING TEAM</text>
+<text x="396.66666666666663" y="141" fill="#888" text-anchor="end" font-size="12">[+]</text>
+<text x="178.0" y="160" fill="#888" font-size="11">17 kişi</text>
+<text x="178.0" y="175" fill="#888" font-size="11">Yönetim ekip büyüklüğünden memnun.</text>
+<text x="178.0" y="190" fill="#888" font-size="11"></text>
+<text x="178.0" y="205" fill="#888" font-size="11">1/1 Assistant Manager</text>
+<text x="178.0" y="220" fill="#888" font-size="11">9/9 Coaches (Gen/GK/Fit)</text>
+<text x="178.0" y="235" fill="#888" font-size="11">1/1 Set Piece Coach</text>
+<text x="178.0" y="250" fill="#888" font-size="11">1/1 Head Perf. Analyst</text>
+<text x="178.0" y="265" fill="#888" font-size="11">3/6 Performance Analyst</text>
+<circle cx="182.0" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="195.0" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="208.0" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="221.0" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="234.0" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="247.0" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="260.0" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="273.0" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="286.0" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="299.0" cy="182" r="4" fill="#444"/>
+<circle cx="312.0" cy="182" r="4" fill="#444"/>
+<circle cx="325.0" cy="182" r="4" fill="#444"/>
+<rect x="170.0" y="284" width="234.66666666666666" height="214" fill="#2a2a2e" stroke="#555"/>
+<text x="178.0" y="299" fill="#ff8c3c" font-size="11" font-weight="bold">COACHING — LİG KARŞILAŞTIRMA</text>
+<text x="396.66666666666663" y="299" fill="#888" font-size="11" text-anchor="end">[?]</text>
+<line x1="178.0" y1="316" x2="396.66666666666663" y2="316" stroke="#e0c060"/>
+<text x="287.3333333333333" y="312" fill="#e0c060" font-size="8" text-anchor="middle">Ligde en yüksek</text>
+<line x1="178.0" y1="470" x2="396.66666666666663" y2="470" stroke="#5599ff"/>
+<text x="287.3333333333333" y="482" fill="#5599ff" font-size="8" text-anchor="middle">Ligde en düşük</text>
+<rect x="183.93939393939394" y="410" width="8" height="60" fill="#4cd964"/>
+<text x="187.93939393939394" y="494" fill="#888" font-size="7" text-anchor="middle">GkS</text>
+<rect x="203.8181818181818" y="365" width="8" height="105" fill="#4cd964"/>
+<text x="207.8181818181818" y="494" fill="#888" font-size="7" text-anchor="middle">GkH</text>
+<rect x="223.6969696969697" y="371" width="8" height="99" fill="#4cd964"/>
+<text x="227.6969696969697" y="494" fill="#888" font-size="7" text-anchor="middle">GkD</text>
+<rect x="243.57575757575756" y="424" width="8" height="46" fill="#4cd964"/>
+<text x="247.57575757575756" y="494" fill="#888" font-size="7" text-anchor="middle">Def</text>
+<rect x="263.45454545454544" y="393" width="8" height="77" fill="#4cd964"/>
+<text x="267.45454545454544" y="494" fill="#888" font-size="7" text-anchor="middle">Att</text>
+<rect x="283.3333333333333" y="363" width="8" height="107" fill="#4cd964"/>
+<text x="287.3333333333333" y="494" fill="#888" font-size="7" text-anchor="middle">Fit</text>
+<rect x="303.2121212121212" y="380" width="8" height="90" fill="#4cd964"/>
+<text x="307.2121212121212" y="494" fill="#888" font-size="7" text-anchor="middle">Men</text>
+<rect x="323.09090909090907" y="360" width="8" height="110" fill="#4cd964"/>
+<text x="327.09090909090907" y="494" fill="#888" font-size="7" text-anchor="middle">Tec</text>
+<rect x="342.96969696969694" y="366" width="8" height="104" fill="#4cd964"/>
+<text x="346.96969696969694" y="494" fill="#888" font-size="7" text-anchor="middle">TCo</text>
+<rect x="362.8484848484848" y="432" width="8" height="38" fill="#4cd964"/>
+<text x="366.8484848484848" y="494" fill="#888" font-size="7" text-anchor="middle">SPC</text>
+<rect x="382.7272727272727" y="363" width="8" height="107" fill="#4cd964"/>
+<text x="386.7272727272727" y="494" fill="#888" font-size="7" text-anchor="middle">Mgm</text>
+<rect x="412.66666666666663" y="124" width="234.66666666666666" height="150" fill="#2a2a2e" stroke="#555"/>
+<text x="420.66666666666663" y="141" fill="#ff8c3c" font-size="12" font-weight="bold">RECRUITMENT TEAM</text>
+<text x="639.3333333333333" y="141" fill="#888" text-anchor="end" font-size="12">[+]</text>
+<text x="420.66666666666663" y="160" fill="#888" font-size="11">20 kişi</text>
+<text x="420.66666666666663" y="175" fill="#888" font-size="11">Yönetim ekip büyüklüğünden memnun.</text>
+<text x="420.66666666666663" y="190" fill="#888" font-size="11"></text>
+<text x="420.66666666666663" y="205" fill="#888" font-size="11">1/1 Director of Football</text>
+<text x="420.66666666666663" y="220" fill="#888" font-size="11">1/1 Chief Scout</text>
+<text x="420.66666666666663" y="235" fill="#888" font-size="11">13/14 Scout</text>
+<text x="420.66666666666663" y="250" fill="#888" font-size="11">3/5 Recruitment Analyst</text>
+<text x="420.66666666666663" y="265" fill="#888" font-size="11">1/1 Loan Manager</text>
+<circle cx="424.66666666666663" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="437.66666666666663" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="450.66666666666663" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="463.66666666666663" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="476.66666666666663" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="489.66666666666663" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="502.66666666666663" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="515.6666666666666" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="528.6666666666666" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="541.6666666666666" cy="182" r="4" fill="#444"/>
+<circle cx="554.6666666666666" cy="182" r="4" fill="#444"/>
+<circle cx="567.6666666666666" cy="182" r="4" fill="#444"/>
+<rect x="412.66666666666663" y="284" width="234.66666666666666" height="214" fill="#2a2a2e" stroke="#555"/>
+<text x="420.66666666666663" y="299" fill="#ff8c3c" font-size="11" font-weight="bold">RECRUITMENT — LİG KARŞILAŞTIRMA</text>
+<text x="639.3333333333333" y="299" fill="#888" font-size="11" text-anchor="end">[?]</text>
+<line x1="420.66666666666663" y1="316" x2="639.3333333333333" y2="316" stroke="#e0c060"/>
+<text x="530.0" y="312" fill="#e0c060" font-size="8" text-anchor="middle">Ligde en yüksek</text>
+<line x1="420.66666666666663" y1="470" x2="639.3333333333333" y2="470" stroke="#5599ff"/>
+<text x="530.0" y="482" fill="#5599ff" font-size="8" text-anchor="middle">Ligde en düşük</text>
+<rect x="453.1111111111111" y="439" width="8" height="31" fill="#4cd964"/>
+<text x="457.1111111111111" y="494" fill="#888" font-size="7" text-anchor="middle">JudgeP</text>
+<rect x="526.0" y="333" width="8" height="137" fill="#4cd964"/>
+<text x="530.0" y="494" fill="#888" font-size="7" text-anchor="middle">JudgeA</text>
+<rect x="598.8888888888888" y="380" width="8" height="90" fill="#4cd964"/>
+<text x="602.8888888888888" y="494" fill="#888" font-size="7" text-anchor="middle">AnaD</text>
+<rect x="655.3333333333333" y="124" width="234.66666666666666" height="150" fill="#2a2a2e" stroke="#555"/>
+<text x="663.3333333333333" y="141" fill="#ff8c3c" font-size="12" font-weight="bold">MEDICAL TEAM</text>
+<text x="881.9999999999999" y="141" fill="#888" text-anchor="end" font-size="12">[+]</text>
+<text x="663.3333333333333" y="160" fill="#888" font-size="11">9 kişi</text>
+<text x="663.3333333333333" y="175" fill="#888" font-size="11">Yönetim ekip büyüklüğünden memnun.</text>
+<text x="663.3333333333333" y="190" fill="#888" font-size="11"></text>
+<text x="663.3333333333333" y="205" fill="#888" font-size="11">1/1 Head Physio</text>
+<text x="663.3333333333333" y="220" fill="#888" font-size="11">1/1 Chief Doctor</text>
+<text x="663.3333333333333" y="235" fill="#888" font-size="11">4/4 Physio</text>
+<text x="663.3333333333333" y="250" fill="#888" font-size="11">2/3 Sports Scientist</text>
+<circle cx="667.3333333333333" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="680.3333333333333" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="693.3333333333333" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="706.3333333333333" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="719.3333333333333" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="732.3333333333333" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="745.3333333333333" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="758.3333333333333" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="771.3333333333333" cy="182" r="4" fill="#5fb3d9"/>
+<circle cx="784.3333333333333" cy="182" r="4" fill="#444"/>
+<circle cx="797.3333333333333" cy="182" r="4" fill="#444"/>
+<circle cx="810.3333333333333" cy="182" r="4" fill="#444"/>
+<rect x="655.3333333333333" y="284" width="234.66666666666666" height="214" fill="#2a2a2e" stroke="#555"/>
+<text x="663.3333333333333" y="299" fill="#ff8c3c" font-size="11" font-weight="bold">MEDICAL — LİG KARŞILAŞTIRMA</text>
+<text x="881.9999999999999" y="299" fill="#888" font-size="11" text-anchor="end">[?]</text>
+<line x1="663.3333333333333" y1="316" x2="881.9999999999999" y2="316" stroke="#e0c060"/>
+<text x="772.6666666666666" y="312" fill="#e0c060" font-size="8" text-anchor="middle">Ligde en yüksek</text>
+<line x1="663.3333333333333" y1="470" x2="881.9999999999999" y2="470" stroke="#5599ff"/>
+<text x="772.6666666666666" y="482" fill="#5599ff" font-size="8" text-anchor="middle">Ligde en düşük</text>
+<rect x="713.9999999999999" y="407" width="8" height="63" fill="#4cd964"/>
+<text x="717.9999999999999" y="494" fill="#888" font-size="7" text-anchor="middle">Phy</text>
+<rect x="823.3333333333333" y="370" width="8" height="100" fill="#4cd964"/>
+<text x="827.3333333333333" y="494" fill="#888" font-size="7" text-anchor="middle">SpS</text>
+</svg>

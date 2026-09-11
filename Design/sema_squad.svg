@@ -1,0 +1,268 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" font-family="Consolas,Courier New,monospace" font-size="13">
+<rect width="900" height="520" fill="#1e1e1e" stroke="#555"/>
+<text x="450.0" y="20" fill="#ff8c3c" text-anchor="middle" font-size="15" font-weight="bold">Şema 4 — SQUAD / Overview (alt sekmeler: Overview · Registration · All Players)</text>
+<rect x="10" y="36" width="150" height="474" fill="#2a2a2e" stroke="#555"/>
+<text x="85.0" y="58" fill="#888" text-anchor="middle" font-size="11">SOL MENÜ</text>
+<text x="26" y="79" fill="#888">Home</text>
+<text x="26" y="109" fill="#888">Inbox</text>
+<rect x="16" y="122" width="138" height="24" fill="#3a3a44" stroke="#ff8c3c"/>
+<text x="26" y="139" fill="#d4d4d4">Squad</text>
+<text x="26" y="169" fill="#888">Tactics</text>
+<text x="26" y="199" fill="#888">Staff</text>
+<text x="26" y="229" fill="#888">Training</text>
+<text x="26" y="259" fill="#888">Schedule</text>
+<text x="26" y="289" fill="#888">Competitions</text>
+<text x="26" y="319" fill="#888">Scouting</text>
+<text x="26" y="349" fill="#888">Transfers</text>
+<text x="26" y="379" fill="#888">Finances</text>
+<rect x="170" y="36" width="720" height="44" fill="#2a2a2e" stroke="#555"/>
+<circle cx="194" cy="58" r="12" fill="#444" stroke="#555"/>
+<text x="216" y="63" fill="#d4d4d4">Kulüp Adı — Menajer Adı</text>
+<text x="675" y="63" fill="#888" text-anchor="end">Paz 30 Oca 2027</text>
+<rect x="760" y="44" width="120" height="28" rx="4" fill="#3b5bdb"/>
+<text x="820" y="63" fill="#fff" text-anchor="middle" font-weight="bold">CONTINUE ▶▶</text>
+<circle cx="740" cy="58" r="5" fill="#7ee787"/>
+<circle cx="726" cy="58" r="5" fill="#7ee787"/>
+<circle cx="712" cy="58" r="5" fill="#555"/>
+<circle cx="698" cy="58" r="5" fill="#555"/>
+<rect x="170" y="90" width="720" height="26" fill="#2a2a2e" stroke="#555"/>
+<rect x="174" y="112" width="90" height="2" fill="#ff8c3c"/>
+<text x="180" y="108" fill="#d4d4d4" font-size="12">Overview</text>
+<text x="290" y="108" fill="#888" font-size="12">Registration</text>
+<text x="400" y="108" fill="#888" font-size="12">All Players</text>
+<text x="176" y="138" fill="#ff8c3c" font-size="12" font-weight="bold">PLAYERS</text>
+<rect x="250" y="124" width="120" height="20" rx="3" fill="#3a3a44"/><text x="260" y="138" fill="#888" font-size="10">Selection Info ▾</text>
+<rect x="690" y="124" width="90" height="20" rx="3" fill="#3a3a44"/><text x="700" y="138" fill="#888" font-size="10">Quick Pick ▾</text>
+<rect x="790" y="124" width="90" height="20" rx="3" fill="#3a3a44"/><text x="800" y="138" fill="#888" font-size="10">Filter ▾</text>
+<rect x="176" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="193" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">GK</text>
+<rect x="214" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="231" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">DR</text>
+<rect x="252" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="269" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">DCR</text>
+<rect x="290" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="307" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">DCL</text>
+<rect x="328" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="345" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">DL</text>
+<rect x="366" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="383" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">MCR</text>
+<rect x="404" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="421" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">MCL</text>
+<rect x="442" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="459" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">AMR</text>
+<rect x="480" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="497" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">AMC</text>
+<rect x="518" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="535" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">AML</text>
+<rect x="556" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="573" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">STC</text>
+<rect x="594" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="611" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">S1</text>
+<rect x="632" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="649" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">S2</text>
+<rect x="670" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="687" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">S3</text>
+<rect x="708" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="725" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">S4</text>
+<rect x="746" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="763" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">S5</text>
+<rect x="784" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="801" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">S6</text>
+<rect x="822" y="152" width="34" height="18" rx="3" fill="#2f6f4f" stroke="#555"/>
+<text x="839" y="165" fill="#d4d4d4" font-size="9" text-anchor="middle">S7</text>
+<rect x="170" y="180" width="720" height="18" fill="#2a2a2e" stroke="#555"/>
+<text x="176" y="193" fill="#888" font-size="9" font-weight="bold">PKD</text>
+<text x="226" y="193" fill="#888" font-size="9" font-weight="bold">INF</text>
+<text x="261" y="193" fill="#888" font-size="9" font-weight="bold">NAME</text>
+<text x="476" y="193" fill="#888" font-size="9" font-weight="bold">POS</text>
+<text x="576" y="193" fill="#888" font-size="9" font-weight="bold">CON</text>
+<text x="616" y="193" fill="#888" font-size="9" font-weight="bold">SHP</text>
+<text x="656" y="193" fill="#888" font-size="9" font-weight="bold">MORALE</text>
+<text x="736" y="193" fill="#888" font-size="9" font-weight="bold">HAPPY</text>
+<text x="801" y="193" fill="#888" font-size="9" font-weight="bold">LAST 5</text>
+<text x="846" y="193" fill="#888" font-size="9" font-weight="bold">APP</text>
+<text x="874" y="193" fill="#888" font-size="9" font-weight="bold">GL</text>
+<text x="892" y="193" fill="#888" font-size="9" font-weight="bold">AS</text>
+<rect x="170" y="200" width="720" height="17" fill="#242428"/>
+<rect x="174" y="201" width="34" height="14" rx="3" fill="#3b5bdb"/>
+<text x="191" y="212" fill="#fff" font-size="8" text-anchor="middle">GK</text>
+<text x="261" y="212" fill="#d4d4d4" font-size="9">F. Jörgensen</text>
+<text x="476" y="212" fill="#888" font-size="9">GK</text>
+<text x="576" y="212" fill="#7ee787" font-size="9">♥</text>
+<text x="616" y="212" fill="#888" font-size="9">▲</text>
+<text x="656" y="212" fill="#ff7b72" font-size="9">Ext. Poor</text>
+<text x="736" y="212" fill="#888" font-size="9">Alienated</text>
+<text x="801" y="212" fill="#888" font-size="9">12</text>
+<text x="846" y="212" fill="#888" font-size="9">0</text>
+<text x="874" y="212" fill="#888" font-size="9">0</text>
+<rect x="174" y="218" width="34" height="14" rx="3" fill="#3b5bdb"/>
+<text x="191" y="229" fill="#fff" font-size="8" text-anchor="middle">DR</text>
+<text x="261" y="229" fill="#d4d4d4" font-size="9">J. Frimpong</text>
+<text x="476" y="229" fill="#888" font-size="9">D/WB/M (R)</text>
+<text x="576" y="229" fill="#7ee787" font-size="9">♥</text>
+<text x="616" y="229" fill="#888" font-size="9">▲</text>
+<text x="656" y="229" fill="#7ee787" font-size="9">Exceptional</text>
+<text x="736" y="229" fill="#888" font-size="9">Very Happy</text>
+<text x="801" y="229" fill="#888" font-size="9">25</text>
+<text x="846" y="229" fill="#888" font-size="9">2</text>
+<text x="874" y="229" fill="#888" font-size="9">2</text>
+<rect x="170" y="234" width="720" height="17" fill="#242428"/>
+<rect x="174" y="235" width="34" height="14" rx="3" fill="#3b5bdb"/>
+<text x="191" y="246" fill="#fff" font-size="8" text-anchor="middle">DCR</text>
+<rect x="222" y="235" width="26" height="14" rx="2" fill="#2f6f4f"/>
+<text x="235" y="246" fill="#fff" font-size="7" text-anchor="middle">Wnt</text>
+<text x="261" y="246" fill="#d4d4d4" font-size="9">N. Schlotterbeck</text>
+<text x="476" y="246" fill="#888" font-size="9">D (LC), DM</text>
+<text x="576" y="246" fill="#7ee787" font-size="9">♥</text>
+<text x="616" y="246" fill="#888" font-size="9">▲</text>
+<text x="656" y="246" fill="#e0c060" font-size="9">Really Good</text>
+<text x="736" y="246" fill="#888" font-size="9">Very Happy</text>
+<text x="801" y="246" fill="#888" font-size="9">23</text>
+<text x="846" y="246" fill="#888" font-size="9">3</text>
+<text x="874" y="246" fill="#888" font-size="9">1</text>
+<rect x="174" y="252" width="34" height="14" rx="3" fill="#3b5bdb"/>
+<text x="191" y="263" fill="#fff" font-size="8" text-anchor="middle">DCL</text>
+<rect x="222" y="252" width="26" height="14" rx="2" fill="#b9770e"/>
+<text x="235" y="263" fill="#fff" font-size="7" text-anchor="middle">Rst</text>
+<text x="261" y="263" fill="#d4d4d4" font-size="9">P. Torres</text>
+<text x="476" y="263" fill="#888" font-size="9">D (C), DM</text>
+<text x="576" y="263" fill="#7ee787" font-size="9">♥</text>
+<text x="616" y="263" fill="#888" font-size="9">▲</text>
+<text x="656" y="263" fill="#e0c060" font-size="9">Really Good</text>
+<text x="736" y="263" fill="#888" font-size="9">Satisfied</text>
+<text x="801" y="263" fill="#888" font-size="9">19</text>
+<text x="846" y="263" fill="#888" font-size="9">3</text>
+<text x="874" y="263" fill="#888" font-size="9">1</text>
+<rect x="170" y="268" width="720" height="17" fill="#242428"/>
+<rect x="174" y="269" width="34" height="14" rx="3" fill="#3b5bdb"/>
+<text x="191" y="280" fill="#fff" font-size="8" text-anchor="middle">DL</text>
+<text x="261" y="280" fill="#d4d4d4" font-size="9">K. Tsimikas</text>
+<text x="476" y="280" fill="#888" font-size="9">D/WB/M (L)</text>
+<text x="576" y="280" fill="#7ee787" font-size="9">♥</text>
+<text x="616" y="280" fill="#888" font-size="9">▲</text>
+<text x="656" y="280" fill="#7ee787" font-size="9">Superb</text>
+<text x="736" y="280" fill="#888" font-size="9">Happy</text>
+<text x="801" y="280" fill="#888" font-size="9">20</text>
+<text x="846" y="280" fill="#888" font-size="9">1</text>
+<text x="874" y="280" fill="#888" font-size="9">4</text>
+<rect x="174" y="286" width="34" height="14" rx="3" fill="#3b5bdb"/>
+<text x="191" y="297" fill="#fff" font-size="8" text-anchor="middle">MCR</text>
+<rect x="222" y="286" width="26" height="14" rx="2" fill="#2f6f4f"/>
+<text x="235" y="297" fill="#fff" font-size="7" text-anchor="middle">Wnt</text>
+<text x="261" y="297" fill="#d4d4d4" font-size="9">Danilo</text>
+<text x="476" y="297" fill="#888" font-size="9">DM, M (C)</text>
+<text x="576" y="297" fill="#7ee787" font-size="9">♥</text>
+<text x="616" y="297" fill="#888" font-size="9">▲</text>
+<text x="656" y="297" fill="#e0c060" font-size="9">Quite Good</text>
+<text x="736" y="297" fill="#888" font-size="9">Concerned</text>
+<text x="801" y="297" fill="#888" font-size="9">27</text>
+<text x="846" y="297" fill="#888" font-size="9">4</text>
+<text x="874" y="297" fill="#888" font-size="9">9</text>
+<rect x="170" y="302" width="720" height="17" fill="#242428"/>
+<rect x="174" y="303" width="34" height="14" rx="3" fill="#3b5bdb"/>
+<text x="191" y="314" fill="#fff" font-size="8" text-anchor="middle">MCL</text>
+<rect x="222" y="303" width="26" height="14" rx="2" fill="#c0392b"/>
+<text x="235" y="314" fill="#fff" font-size="7" text-anchor="middle">Inj</text>
+<text x="261" y="314" fill="#d4d4d4" font-size="9">X. Simons</text>
+<text x="476" y="314" fill="#888" font-size="9">M (C), AM</text>
+<text x="576" y="314" fill="#ff5555" font-size="9">✚</text>
+<text x="616" y="314" fill="#888" font-size="9">▲</text>
+<text x="656" y="314" fill="#e0c060" font-size="9">Quite Good</text>
+<text x="736" y="314" fill="#888" font-size="9">Concerned</text>
+<text x="801" y="314" fill="#888" font-size="9">14</text>
+<text x="846" y="314" fill="#888" font-size="9">2</text>
+<text x="874" y="314" fill="#888" font-size="9">8</text>
+<rect x="174" y="320" width="34" height="14" rx="3" fill="#3b5bdb"/>
+<text x="191" y="331" fill="#fff" font-size="8" text-anchor="middle">AMR</text>
+<rect x="222" y="320" width="26" height="14" rx="2" fill="#2f6f4f"/>
+<text x="235" y="331" fill="#fff" font-size="7" text-anchor="middle">Wnt</text>
+<text x="261" y="331" fill="#d4d4d4" font-size="9">L. Sinisterra</text>
+<text x="476" y="331" fill="#888" font-size="9">M/AM (RL)</text>
+<text x="576" y="331" fill="#7ee787" font-size="9">♥</text>
+<text x="616" y="331" fill="#888" font-size="9">▲</text>
+<text x="656" y="331" fill="#ff7b72" font-size="9">Ext. Poor</text>
+<text x="736" y="331" fill="#888" font-size="9">Alienated</text>
+<text x="801" y="331" fill="#888" font-size="9">17</text>
+<text x="846" y="331" fill="#888" font-size="9">5</text>
+<text x="874" y="331" fill="#888" font-size="9">4</text>
+<rect x="170" y="336" width="720" height="17" fill="#242428"/>
+<rect x="174" y="337" width="34" height="14" rx="3" fill="#3b5bdb"/>
+<text x="191" y="348" fill="#fff" font-size="8" text-anchor="middle">AMC</text>
+<rect x="222" y="337" width="26" height="14" rx="2" fill="#c0392b"/>
+<text x="235" y="348" fill="#fff" font-size="7" text-anchor="middle">Inj</text>
+<text x="261" y="348" fill="#d4d4d4" font-size="9">A. Güler</text>
+<text x="476" y="348" fill="#888" font-size="9">M (R), AM (RC)</text>
+<text x="576" y="348" fill="#ff5555" font-size="9">✚</text>
+<text x="616" y="348" fill="#888" font-size="9">▲</text>
+<text x="656" y="348" fill="#7ee787" font-size="9">Superb</text>
+<text x="736" y="348" fill="#888" font-size="9">Concerned</text>
+<text x="801" y="348" fill="#888" font-size="9">5</text>
+<text x="846" y="348" fill="#888" font-size="9">2</text>
+<text x="874" y="348" fill="#888" font-size="9">6</text>
+<rect x="174" y="354" width="34" height="14" rx="3" fill="#3b5bdb"/>
+<text x="191" y="365" fill="#fff" font-size="8" text-anchor="middle">AML</text>
+<rect x="222" y="354" width="26" height="14" rx="2" fill="#2f6f4f"/>
+<text x="235" y="365" fill="#fff" font-size="7" text-anchor="middle">Agn</text>
+<text x="261" y="365" fill="#d4d4d4" font-size="9">T. Magno</text>
+<text x="476" y="365" fill="#888" font-size="9">M (L), AM, ST</text>
+<text x="576" y="365" fill="#7ee787" font-size="9">♥</text>
+<text x="616" y="365" fill="#888" font-size="9">▲</text>
+<text x="656" y="365" fill="#7ee787" font-size="9">Exceptional</text>
+<text x="736" y="365" fill="#888" font-size="9">Satisfied</text>
+<text x="801" y="365" fill="#888" font-size="9">25</text>
+<text x="846" y="365" fill="#888" font-size="9">12</text>
+<text x="874" y="365" fill="#888" font-size="9">8</text>
+<rect x="170" y="370" width="720" height="17" fill="#242428"/>
+<rect x="174" y="371" width="34" height="14" rx="3" fill="#5b4b8a"/>
+<text x="191" y="382" fill="#fff" font-size="8" text-anchor="middle">STC</text>
+<text x="261" y="382" fill="#d4d4d4" font-size="9">E. Wahi</text>
+<text x="476" y="382" fill="#888" font-size="9">AM (L), ST (C)</text>
+<text x="576" y="382" fill="#7ee787" font-size="9">♥</text>
+<text x="616" y="382" fill="#888" font-size="9">▲</text>
+<text x="656" y="382" fill="#7ee787" font-size="9">Perfect</text>
+<text x="736" y="382" fill="#888" font-size="9">Concerned</text>
+<text x="801" y="382" fill="#888" font-size="9">25</text>
+<text x="846" y="382" fill="#888" font-size="9">13</text>
+<text x="874" y="382" fill="#888" font-size="9">0</text>
+<rect x="174" y="388" width="34" height="14" rx="3" fill="#5b4b8a"/>
+<text x="191" y="399" fill="#fff" font-size="8" text-anchor="middle">S1</text>
+<rect x="222" y="388" width="26" height="14" rx="2" fill="#2f6f4f"/>
+<text x="235" y="399" fill="#fff" font-size="7" text-anchor="middle">Spt</text>
+<text x="261" y="399" fill="#d4d4d4" font-size="9">E. Martínez</text>
+<text x="476" y="399" fill="#888" font-size="9">GK</text>
+<text x="576" y="399" fill="#7ee787" font-size="9">♥</text>
+<text x="616" y="399" fill="#888" font-size="9">▲</text>
+<text x="656" y="399" fill="#e0c060" font-size="9">Okay</text>
+<text x="736" y="399" fill="#888" font-size="9">Satisfied</text>
+<text x="801" y="399" fill="#888" font-size="9">25</text>
+<text x="846" y="399" fill="#888" font-size="9">0</text>
+<text x="874" y="399" fill="#888" font-size="9">0</text>
+<rect x="170" y="404" width="720" height="17" fill="#242428"/>
+<rect x="174" y="405" width="34" height="14" rx="3" fill="#5b4b8a"/>
+<text x="191" y="416" fill="#fff" font-size="8" text-anchor="middle">S2</text>
+<rect x="222" y="405" width="26" height="14" rx="2" fill="#2f6f4f"/>
+<text x="235" y="416" fill="#fff" font-size="7" text-anchor="middle">Wtg</text>
+<text x="261" y="416" fill="#d4d4d4" font-size="9">M. van de Ven</text>
+<text x="476" y="416" fill="#888" font-size="9">D (LC), WB (L)</text>
+<text x="576" y="416" fill="#7ee787" font-size="9">♥</text>
+<text x="616" y="416" fill="#888" font-size="9">▲</text>
+<text x="656" y="416" fill="#e0c060" font-size="9">Okay</text>
+<text x="736" y="416" fill="#888" font-size="9">Satisfied</text>
+<text x="801" y="416" fill="#888" font-size="9">28</text>
+<text x="846" y="416" fill="#888" font-size="9">0</text>
+<text x="874" y="416" fill="#888" font-size="9">1</text>
+<rect x="174" y="422" width="34" height="14" rx="3" fill="#555"/>
+<text x="191" y="433" fill="#fff" font-size="8" text-anchor="middle">–</text>
+<rect x="222" y="422" width="26" height="14" rx="2" fill="#c0392b"/>
+<text x="235" y="433" fill="#fff" font-size="7" text-anchor="middle">Unr</text>
+<text x="261" y="433" fill="#d4d4d4" font-size="9">A. Bella-Kotchap</text>
+<text x="476" y="433" fill="#888" font-size="9">D (C)</text>
+<text x="576" y="433" fill="#7ee787" font-size="9">♥</text>
+<text x="616" y="433" fill="#888" font-size="9">▼</text>
+<text x="656" y="433" fill="#ff7b72" font-size="9">Fair</text>
+<text x="736" y="433" fill="#888" font-size="9">Concerned</text>
+<text x="801" y="433" fill="#888" font-size="9">1</text>
+<text x="846" y="433" fill="#888" font-size="9">0</text>
+<text x="874" y="433" fill="#888" font-size="9">0</text>
+<text x="884" y="508" fill="#888" font-size="10" text-anchor="end">All Players sekmesi: düz liste — INF · NAME · POS · NAT · HEIGHT · WEIGHT · AGE · VALUE (OVR yok)</text>
+</svg>
