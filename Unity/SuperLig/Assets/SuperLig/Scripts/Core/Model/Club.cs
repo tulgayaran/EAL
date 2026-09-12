@@ -25,6 +25,9 @@ namespace SuperLig.Core.Model
 
         public List<int> PlayerIds { get; } = new List<int>();
 
+        /// <summary>Güncel kadro seçimi (11 + 9 yedek). null = henüz seçilmedi (Quick Pick ya da Tactics ile).</summary>
+        public Sim.Lineup Lineup { get; set; }
+
         // Finans (iskelet; ayrıntılar sonra)
         public long Balance { get; set; }
         public long TransferBudget { get; set; }

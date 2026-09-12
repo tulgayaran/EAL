@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using SuperLig.Core.Commands;
 using SuperLig.Game.Pages;
@@ -15,6 +16,9 @@ namespace SuperLig.Game
     public sealed class UIShell : MonoBehaviour
     {
         public static UIShell Instance { get; private set; }
+
+        /// <summary>Oyun dili İngilizce (karar 2026-09-12): tarih/sayı biçimleri en-GB.</summary>
+        public static readonly CultureInfo UiCulture = CultureInfo.GetCultureInfo("en-GB");
 
         [Tooltip("Teşhis: UI'nin algıladığı fare konumuna kırmızı nokta ve alt bilgi satırı çizer.")]
         public bool debugPointer = false;
@@ -75,13 +79,27 @@ namespace SuperLig.Game
         /// Bu sürümde olayın hangi cihazdan geldiği dışa açık değil; tüm Navigation olayları engellenir
         /// (klavye okları da dahil — liste içinde ok tuşu gezinmesi gerekirse KeyDownEvent ile ayrıca eklenir).
         /// Fare tıklaması etkilenmez.
+        /// Engel iki yerde: bizim kök (sayfalar, listeler) VE panelin en üst kökü (panel.visualTree) — çünkü açılır menüler
+        /// (DropdownField'ın listesi) bizim kökün altına değil, panelin en üstüne eklenir; ilk sürümde o yüzden
+        /// listede kayma bitmişken açılır menüde devam ediyordu.
         /// </summary>
+        private static readonly HashSet<VisualElement> _navBlocked = new HashSet<VisualElement>();
+
         private static void BlockNonKeyboardNavigation(VisualElement root)
         {
-            void Block(EventBase e) { e.StopImmediatePropagation(); root.focusController?.IgnoreEvent(e); }
-            root.RegisterCallback<NavigationMoveEvent>(e => Block(e), TrickleDown.TrickleDown);
-            root.RegisterCallback<NavigationSubmitEvent>(e => Block(e), TrickleDown.TrickleDown);
-            root.RegisterCallback<NavigationCancelEvent>(e => Block(e), TrickleDown.TrickleDown);
+            void Register(VisualElement target)
+            {
+                if (target == null || !_navBlocked.Add(target)) return;
+                void Block(EventBase e) { e.StopImmediatePropagation(); target.focusController?.IgnoreEvent(e); }
+                target.RegisterCallback<NavigationMoveEvent>(e => Block(e), TrickleDown.TrickleDown);
+                target.RegisterCallback<NavigationSubmitEvent>(e => Block(e), TrickleDown.TrickleDown);
+                target.RegisterCallback<NavigationCancelEvent>(e => Block(e), TrickleDown.TrickleDown);
+            }
+            Register(root);
+            // Panel kökü: root panele bağlandığında (OnEnable sırasında henüz bağlı olmayabilir)
+            void RegisterPanelRoot() { var pr = root.panel?.visualTree; if (pr != null && pr != root) Register(pr); }
+            if (root.panel != null) RegisterPanelRoot();
+            root.RegisterCallback<AttachToPanelEvent>(_ => RegisterPanelRoot());
         }
 
         // --- Teşhis: imlecin UI'ca algılandığı yere kırmızı nokta koyar. İmleçle çakışmıyorsa giriş koordinatı kayıyor demektir. ---
@@ -147,12 +165,46 @@ namespace SuperLig.Game
             Show(_pages[0]);
         }
 
+        // --- Sayfa geçmişi: menü dışı sayfalar (oyuncu, kulüp…) Open ile açılır, Back ile geri dönülür ---
+        private readonly List<(Page page, string tab)> _history = new List<(Page, string)>();
+
+        /// <summary>Menüde olmayan bir sayfayı (oyuncu detayı vb.) geçmişe ekleyerek açar.</summary>
+        public void Open(Page page)
+        {
+            if (_current != null) _history.Add((_current, _currentTab));
+            Show(page);
+        }
+
+        /// <summary>Menü sayfasını id ile açar ("squad", "competitions"…).</summary>
+        public void ShowPage(string id)
+        {
+            var p = _pages.FirstOrDefault(x => x.Id == id);
+            if (p != null) { _history.Clear(); Show(p); }
+        }
+
+        /// <summary>Kulüp kadrosu: kendi kulübümüzse Squad menüsü, değilse ClubSquadPage (geçmişe eklenir).</summary>
+        public void OpenClub(Core.Model.Club club)
+        {
+            if (club == null) return;
+            if (GameBootstrap.Instance.MyClub != null && club.Id == GameBootstrap.Instance.MyClub.Id) ShowPage("squad");
+            else Open(new ClubSquadPage(club));
+        }
+
+        /// <summary>Bir önceki sayfaya döner (geçmiş boşsa Home).</summary>
+        public void Back()
+        {
+            if (_history.Count == 0) { Show(_pages[0]); return; }
+            var (p, t) = _history[_history.Count - 1];
+            _history.RemoveAt(_history.Count - 1);
+            Show(p, t);
+        }
+
         private void BuildMenu()
         {
             _menu.Clear();
             foreach (var p in _pages)
             {
-                var b = new Button(() => Show(p)) { name = "menu-" + p.Id };
+                var b = new Button(() => { _history.Clear(); Show(p); }) { name = "menu-" + p.Id };
                 b.AddToClassList("menu-item");
                 var icon = new Label(p.Icon); icon.AddToClassList("menu-icon");
                 b.Add(icon);
@@ -164,7 +216,9 @@ namespace SuperLig.Game
         public void Show(Page page, string tab = null)
         {
             _current = page;
-            foreach (var b in _menu.Children()) b.EnableInClassList("active", b.name == "menu-" + page.Id);
+            // Menü vurgusu: menü sayfasıysa kendisi; menü dışı sayfaysa (oyuncu detayı) açıldığı menü sayfası
+            var menuPage = _pages.Contains(page) ? page : _history.Select(h => h.page).LastOrDefault(_pages.Contains);
+            foreach (var b in _menu.Children()) b.EnableInClassList("active", menuPage != null && b.name == "menu-" + menuPage.Id);
 
             var tabs = page.Tabs;
             _tabbar.Clear();
@@ -197,8 +251,8 @@ namespace SuperLig.Game
             var boot = GameBootstrap.Instance; var w = boot.World; var club = boot.MyClub;
             _clubName.text = club?.Name ?? "—";
             _managerName.text = club?.ManagerName ?? "";
-            _brandSub.text = $"Sezon {w.Calendar.Season}";
-            _dateLabel.text = w.Calendar.Today.ToString("ddd d MMM yyyy");
+            _brandSub.text = $"Season {w.Calendar.Season}";
+            _dateLabel.text = w.Calendar.Today.ToString("ddd d MMM yyyy", UiCulture);
             bool hasEvent = w.Calendar.EventsOn(w.Calendar.Today).Any();
             _dateLabel.EnableInClassList("today-event", hasEvent);
 
@@ -207,11 +261,11 @@ namespace SuperLig.Game
             {
                 var d = new VisualElement(); d.AddToClassList("ready-dot");
                 d.EnableInClassList("ready", boot.Session.IsReady(s) && boot.Session.SeatOccupied[s]);
-                d.tooltip = boot.Session.SeatOccupied[s] ? $"Koltuk {s + 1}: {(boot.Session.IsReady(s) ? "hazır" : "bekliyor")}" : $"Koltuk {s + 1}: boş";
+                d.tooltip = boot.Session.SeatOccupied[s] ? $"Seat {s + 1}: {(boot.Session.IsReady(s) ? "ready" : "waiting")}" : $"Seat {s + 1}: empty";
                 _readyDots.Add(d);
             }
             bool waiting = boot.Session.IsReady(boot.LocalSeat) && boot.Session.SeatOccupied[boot.LocalSeat];
-            _continueBtn.text = waiting ? "BEKLENİYOR…" : "CONTINUE  ▶▶";
+            _continueBtn.text = waiting ? "WAITING…" : "CONTINUE  ▶▶";
             _continueBtn.EnableInClassList("waiting", waiting);
         }
 

@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using System;
 using SuperLig.Core.Rating;
 
 namespace SuperLig.Core.Model
@@ -36,8 +38,21 @@ namespace SuperLig.Core.Model
         /// </summary>
         public int OvrAdjust { get; set; }
 
-        /// <summary>Gizli potansiyel (veri setinde yok; oyun üretir). null = henüz üretilmedi.</summary>
+        /// <summary>Gizli potansiyel (veri setinde yok; oyun üretir, bkz. PotentialGenerator). null = henüz üretilmedi.</summary>
         public int? Potential { get; set; }
+
+        // --- Sezon içi durum (iskelet: varsayılanlar; maç/antrenman motoru güncelleyecek) ---
+        public int Condition { get; set; } = 100;        // % kondisyon
+        public int Sharpness { get; set; } = 50;         // % maç formu
+        public Morale Morale { get; set; } = Morale.Good;
+        public Happiness PlayingTimeHappiness { get; set; } = Happiness.Satisfied;
+        public int Apps { get; set; }
+        public int SubApps { get; set; }
+        public int Goals { get; set; }
+        public int Assists { get; set; }
+        public List<double> RecentRatings { get; } = new List<double>();   // son maçlar (en yeni sonda)
+        public double AvgRating => RecentRatings.Count == 0 ? 0 : RecentRatings.Average();
+        public bool Injured { get; set; }
 
         // --- Türetilmiş değerler (hesaplanır, saklanmaz) ---
         public bool IsGoalkeeper => Position == Position.GK;
@@ -46,6 +61,11 @@ namespace SuperLig.Core.Model
         public int Main(MainAttr m) => RatingCalculator.Main(Attributes, m);
 
         public bool CanPlay(Position p) => Position == p || AltPositions.Contains(p);
+
+        /// <summary>Mevcut yetenek yıldızı (0.5–5, yarım adım). OVR gizli; menajer bunu görür.</summary>
+        public double CurrentStars => StarRating.FromOvr(Ovr);
+        /// <summary>Potansiyel yıldızı; potansiyel üretilmemişse mevcut.</summary>
+        public double PotentialStars => StarRating.FromOvr(Math.Max(Ovr, Potential ?? Ovr));
 
         public override string ToString() => $"{Name} ({Position}, {Age}) OVR {Ovr}";
     }

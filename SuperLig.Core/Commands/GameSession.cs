@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SuperLig.Core.Data;
 using SuperLig.Core.Model;
 using SuperLig.Core.Sim;
 
@@ -39,6 +40,7 @@ namespace SuperLig.Core.Commands
         {
             if (cmd.Seat < 0 || cmd.Seat >= World.HumanSeats || !SeatOccupied[cmd.Seat])
                 return CommandResult.Fail("geçersiz koltuk");
+            GameLog.Event(World.Calendar.Today, $"komut (koltuk {cmd.Seat}): {cmd.Describe()}");
 
             switch (cmd)
             {
@@ -67,8 +69,12 @@ namespace SuperLig.Core.Commands
         {
             for (int s = 0; s < World.HumanSeats; s++) _ready[s] = false;
             World.Calendar.AdvanceDay();
+            GameLog.Event(World.Calendar.Today, $"gün ilerledi → gün {World.Calendar.DayIndex}");
             foreach (var e in World.Calendar.EventsOn(World.Calendar.Today))
+            {
+                GameLog.Event(World.Calendar.Today, $"takvim olayı: {e.Type} {e.Text}");
                 Broadcast(InboxKind.Calendar, e.Text, e.Type.ToString());
+            }
             foreach (var p in DayProcessors) p.OnDayStart(World, this);
             DayAdvanced?.Invoke(World);
         }

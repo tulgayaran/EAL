@@ -17,9 +17,12 @@ namespace SuperLig.Game
 
         [Header("Kurulum")]
         public string csvFileName = "FC26_Oyuncular_Duzeltilmis.csv";
-        public int seed = 2026;
-        public string managerName = "Menajer";
-        public string clubName = "Takım 1";
+        [Tooltip("0 = her Play'de yeni kura (rastgele seed; kullanılan seed günlüğe yazılır). Sabit sayı = hep aynı dünya.")]
+        public int seed = 0;
+        public string managerName = "Manager";
+        public string clubName = "Team 1";
+        [Tooltip("GEÇİCİ: kuruluş draft'ı yazılana kadar insan kulüplerine havuzdan test kadrosu doldur (3 GK · 8 D · 8 M · 6 F, OVR 68–80). Draft gelince kaldırılacak.")]
+        public bool devFillHumanSquads = true;
 
         [Header("Arayüz")]
         [Tooltip("0 = otomatik (ekran DPI / 96). 4K + Windows %150 ölçek → 1.5 gibi. Elle 1.25, 1.5, 2 verilebilir.")]
@@ -69,6 +72,9 @@ namespace SuperLig.Game
             BuildWorld();
         }
 
+        private void OnApplicationQuit() => GameLog.Close();
+        private void OnDestroy() { if (Instance == this) GameLog.Close(); }
+
         public void BuildWorld()
         {
             string path = Path.Combine(Application.streamingAssetsPath, csvFileName);
@@ -78,13 +84,18 @@ namespace SuperLig.Game
                 return;
             }
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            var settings = new WorldSettings { Seed = seed };
+            int useSeed = seed != 0 ? seed : (System.Environment.TickCount & 0x7fffffff);
+            // Günlük: editörde proje kökü, exe'de exe'nin yanı → SuperLig.log (her Play'de sıfırlanır)
+            string logPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "SuperLig.log"));
+            GameLog.Start(logPath, "SuperLig günlüğü — Unity");
+            Debug.Log("Günlük: " + logPath);
+            var settings = new WorldSettings { Seed = useSeed, DevFillHumanSquads = devFillHumanSquads };
             var world = WorldBuilder.Build(CsvReader.ReadFile(path), settings, out var report);
             Report = report;
             Session = new GameSession(world, occupiedSeats: 1);
             Session.Execute(new SetManagerNameCommand { Seat = LocalSeat, ManagerName = managerName, ClubName = clubName });
-            Session.Post(LocalSeat, InboxKind.Board, "Hoş geldiniz", $"Yönetim kurulu sizi {clubName} teknik direktörü olarak atadı. Sezon {settings.SeasonStart:d MMMM yyyy} tarihinde başlıyor.");
-            Session.Post(LocalSeat, InboxKind.System, "Dünya kuruldu", string.Join("\n", report.Log));
+            Session.Post(LocalSeat, InboxKind.Board, "Welcome", $"The board has appointed you as manager of {clubName}. The season starts on {settings.SeasonStart.ToString("d MMMM yyyy", UIShell.UiCulture)}.");
+            Session.Post(LocalSeat, InboxKind.System, "World setup report (log summary)", string.Join("\n", report.Log));
             Debug.Log($"SuperLig dünyası kuruldu ({sw.ElapsedMilliseconds} ms)\n" + string.Join("\n", report.Log));
             WorldReady?.Invoke();
         }

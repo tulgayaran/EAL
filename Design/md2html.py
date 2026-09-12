@@ -91,7 +91,7 @@ except Exception as e:
 try:
     import glob
     svgs = sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(src)), "sema_*.svg")))
-    order = ["genel", "home", "inbox", "squad", "tactics", "staff", "schedule", "competitions", "scouting", "transfers", "finances"]
+    order = ["genel", "home", "inbox", "squad", "tactics", "staff", "schedule", "competitions", "scouting", "transfers", "finances", "player"]
     svgs.sort(key=lambda f: order.index(os.path.basename(f)[5:-4]) if os.path.basename(f)[5:-4] in order else 99)
     if svgs:
         pages = "".join(f'<div class="pg">{open(f, encoding="utf-8").read()}</div>' for f in svgs)

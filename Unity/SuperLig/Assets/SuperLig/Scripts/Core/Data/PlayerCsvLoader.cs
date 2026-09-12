@@ -12,11 +12,36 @@ namespace SuperLig.Core.Data
     /// </summary>
     public static class PlayerCsvLoader
     {
+        public const string PotentialColumn = "Potansiyel";
+        public const string CaStarsColumn = "CA_Yildiz";
+        public const string PaStarsColumn = "PA_Yildiz";
+        /// <summary>EA 1–99 niteliğinin yanındaki FM ölçeği (1–20) sütunu: "<EA adı>_20" (bilgi amaçlı; oyun EA sütunundan çevirir).</summary>
+        public const string FmSuffix = "_20";
+
+        /// <summary>Nitelik → CSV sütun adı (EA 1–99).</summary>
+        public static readonly (Attr a, string col)[] AttrColumns =
+        {
+            (Attr.Acceleration, "Acceleration"), (Attr.SprintSpeed, "Sprint Speed"),
+            (Attr.Positioning, "Positioning"), (Attr.Finishing, "Finishing"), (Attr.ShotPower, "Shot Power"),
+            (Attr.LongShots, "Long Shots"), (Attr.Volleys, "Volleys"), (Attr.Penalties, "Penalties"),
+            (Attr.Vision, "Vision"), (Attr.Crossing, "Crossing"), (Attr.FreeKickAccuracy, "Free Kick Accuracy"),
+            (Attr.ShortPassing, "Short Passing"), (Attr.LongPassing, "Long Passing"), (Attr.Curve, "Curve"),
+            (Attr.Dribbling, "Dribbling"), (Attr.Agility, "Agility"), (Attr.Balance, "Balance"),
+            (Attr.Reactions, "Reactions"), (Attr.BallControl, "Ball Control"), (Attr.Composure, "Composure"),
+            (Attr.Interceptions, "Interceptions"), (Attr.HeadingAccuracy, "Heading Accuracy"),
+            (Attr.DefAwareness, "Def Awareness"), (Attr.StandingTackle, "Standing Tackle"), (Attr.SlidingTackle, "Sliding Tackle"),
+            (Attr.Jumping, "Jumping"), (Attr.Stamina, "Stamina"), (Attr.Strength, "Strength"), (Attr.Aggression, "Aggression"),
+            (Attr.GkDiving, "GK Diving"), (Attr.GkHandling, "GK Handling"), (Attr.GkKicking, "GK Kicking"),
+            (Attr.GkPositioning, "GK Positioning"), (Attr.GkReflexes, "GK Reflexes"),
+        };
         public sealed class LoadReport
         {
             public int Players, Clubs, Leagues, SkippedRows;
+            public bool PotentialColumnPresent;
+            public int PotentialsLoaded;
             public List<string> Warnings { get; } = new List<string>();
-            public override string ToString() => $"{Players} oyuncu, {Clubs} kulüp, {Leagues} lig; atlanan satır {SkippedRows}";
+            public override string ToString() => $"{Players} oyuncu, {Clubs} kulüp, {Leagues} lig; atlanan satır {SkippedRows}" +
+                                                 (PotentialColumnPresent ? $"; potansiyel CSV'den ({PotentialsLoaded})" : "; potansiyel sütunu yok");
         }
 
         public static LoadReport Load(World world, IEnumerable<string[]> rows)
@@ -33,22 +58,12 @@ namespace SuperLig.Core.Data
                 iSkill = Idx("Skill moves"), iFoot = Idx("Preferred foot"), iH = Idx("Height"), iW = Idx("Weight"),
                 iAlt = Idx("Alternative positions"), iAge = Idx("Age"), iNation = Idx("Nation"), iLeague = Idx("League"),
                 iTeam = Idx("Team"), iStyle = Idx("play style"), iCountry = Idx("Country"), iKey = Idx("LeagueKey");
+            // İsteğe bağlı: oyunun bir kez üretip CSV'ye yazdığı gizli potansiyel (bkz. PotentialGenerator / konsol "csv-turet").
+            // Sütun yoksa potansiyel dünya kurulurken üretilir. CA_Yildiz / PA_Yildiz sütunları bilgi amaçlıdır (formülden türetilir, okunmaz).
+            int iPot = col.TryGetValue(PotentialColumn, out var ip) ? ip : -1;
+            report.PotentialColumnPresent = iPot >= 0;
 
-            var attrCols = new (Attr a, int idx)[]
-            {
-                (Attr.Acceleration, Idx("Acceleration")), (Attr.SprintSpeed, Idx("Sprint Speed")),
-                (Attr.Positioning, Idx("Positioning")), (Attr.Finishing, Idx("Finishing")), (Attr.ShotPower, Idx("Shot Power")),
-                (Attr.LongShots, Idx("Long Shots")), (Attr.Volleys, Idx("Volleys")), (Attr.Penalties, Idx("Penalties")),
-                (Attr.Vision, Idx("Vision")), (Attr.Crossing, Idx("Crossing")), (Attr.FreeKickAccuracy, Idx("Free Kick Accuracy")),
-                (Attr.ShortPassing, Idx("Short Passing")), (Attr.LongPassing, Idx("Long Passing")), (Attr.Curve, Idx("Curve")),
-                (Attr.Dribbling, Idx("Dribbling")), (Attr.Agility, Idx("Agility")), (Attr.Balance, Idx("Balance")),
-                (Attr.Reactions, Idx("Reactions")), (Attr.BallControl, Idx("Ball Control")), (Attr.Composure, Idx("Composure")),
-                (Attr.Interceptions, Idx("Interceptions")), (Attr.HeadingAccuracy, Idx("Heading Accuracy")),
-                (Attr.DefAwareness, Idx("Def Awareness")), (Attr.StandingTackle, Idx("Standing Tackle")), (Attr.SlidingTackle, Idx("Sliding Tackle")),
-                (Attr.Jumping, Idx("Jumping")), (Attr.Stamina, Idx("Stamina")), (Attr.Strength, Idx("Strength")), (Attr.Aggression, Idx("Aggression")),
-                (Attr.GkDiving, Idx("GK Diving")), (Attr.GkHandling, Idx("GK Handling")), (Attr.GkKicking, Idx("GK Kicking")),
-                (Attr.GkPositioning, Idx("GK Positioning")), (Attr.GkReflexes, Idx("GK Reflexes")),
-            };
+            var attrCols = AttrColumns.Select(c => (c.a, idx: Idx(c.col))).ToArray();
 
             // Kulüpler: (LeagueKey, Team) → Club. Deterministik id için önce topla, sonra sırala.
             var clubKeys = new Dictionary<(string key, string team), (string country, string league)>();
@@ -82,6 +97,7 @@ namespace SuperLig.Core.Data
                     foreach (var (a, idx) in attrCols) p.Attributes[a] = Int(r[idx]);
                     // Kişisel düzeltme: başlangıç OVR'ı EA ile aynı olsun (fark = şöhret bonusu vb.)
                     if (p.SourceOvr > 0) p.OvrAdjust = p.SourceOvr - Rating.RatingCalculator.RawOvr(p.Attributes, p.Position, p.IsGoalkeeper);
+                    if (iPot >= 0 && iPot < r.Length && !string.IsNullOrWhiteSpace(r[iPot])) { p.Potential = Int(r[iPot]); report.PotentialsLoaded++; }
 
                     string key = r[iKey].Trim(), team = r[iTeam].Trim();
                     if (string.IsNullOrEmpty(team)) { world.AddPlayer(p); report.Players++; continue; } // serbest

@@ -5,8 +5,16 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.Rating
 {
     /// <summary>
-    /// Ham niteliklerden 6 ana nitelik ve mevkiye göre OVR hesaplar (EA FC ağırlıklarına yakın).
+    /// Ham niteliklerden EA'nın 6 ana özetini ve mevkiye göre OVR'ı hesaplar (EA FC ağırlıklarına yakın).
+    /// TASARIM KARARI: ne 6 ana özet ne OVR ekranda gösterilir (FM gibi yalnızca ham nitelikler görünür).
     /// OVR arka planda kullanılır: grup kurası, U21 dengesi, AI kararları, piyasa değeri.
+    /// 6 ana özet formülleri yalnızca referans (maç motoru için kendi özet niteliklerimizi tanımlayacağız):
+    ///   PAC = .45 Acceleration + .55 SprintSpeed
+    ///   SHO = .45 Finishing + .20 LongShots + .20 ShotPower + .05 Positioning + .05 Penalties + .05 Volleys
+    ///   PAS = .20 Vision + .20 Crossing + .05 FreeKick + .35 ShortPassing + .15 LongPassing + .05 Curve
+    ///   DRI = .10 Agility + .05 Balance + .05 Reactions + .30 BallControl + .50 Dribbling
+    ///   DEF = .20 Interceptions + .10 Heading + .30 DefAwareness + .30 StandingTackle + .10 SlidingTackle
+    ///   PHY = .05 Jumping + .25 Stamina + .50 Strength + .20 Aggression
     /// Ağırlıklar toplamı 100; istenirse ayarlanır.
     /// </summary>
     public static class RatingCalculator

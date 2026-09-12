@@ -66,9 +66,14 @@
 .grow { flex-grow: 1; }
 
 /* ---- Tablolar (MultiColumnListView) ---- */
-.unity-multi-column-view__header-container { background-color: var(--panel-2); }
-.unity-multi-column-header__column__title { color: var(--dim); font-size: 11px; -unity-font-style: bold; }
-.unity-list-view__item { height: 26px; }
+/* Başlık şeridi: Unity'nin varsayılan teması sütun başlıklarına açık gri fon veriyor (okunmuyordu) → siyah fon, beyaz yazı */
+.unity-multi-column-view__header-container, .unity-multi-column-header { background-color: rgb(14, 15, 20); }
+.unity-multi-column-header__column { background-color: rgb(14, 15, 20); min-height: 26px; height: 26px; border-width: 0; border-right-width: 1px; border-right-color: var(--line); border-bottom-width: 1px; border-bottom-color: var(--line); }
+.unity-multi-column-header__column:hover { background-color: rgb(28, 30, 40); }
+.unity-multi-column-header__column__content { padding: 0 6px; align-items: center; }
+.unity-multi-column-header__column__title { color: rgb(240, 240, 245); font-size: 11px; -unity-font-style: bold; -unity-text-align: middle-left; }
+.unity-multi-column-header__column__sort-indicator { color: var(--accent); }
+/* (satır yüksekliği USS'de sabitlenmez — her liste kendi fixedItemHeight'ını verir; genel 26px kuralı Inbox satırlarını eziyordu) */
 .unity-list-view__item:hover { background-color: rgb(44, 46, 60); }
 .unity-list-view__item:checked { background-color: rgb(58, 62, 84); }
 .unity-collection-view__item--alternative-background { background-color: rgb(26, 27, 35); }
@@ -83,9 +88,90 @@
 .attr-mid { color: var(--yellow); }
 .attr-lo { color: var(--red); }
 
+/* ---- Squad (FM Overview düzeni) ---- */
+.tools { align-items: center; margin-bottom: 8px; }
+.tool-btn { height: 26px; padding: 0 12px; margin-left: 6px; background-color: var(--panel-2); color: var(--text); border-width: 1px; border-color: var(--line); border-radius: 4px; font-size: 12px; }
+.tool-btn:hover { background-color: rgb(52, 55, 72); }
+.tool-btn:disabled { color: var(--dim); opacity: 0.6; }
+.slot-cell { -unity-font-style: bold; font-size: 11px; }
+.slot-cell.starter { color: var(--accent); }
+.slot-cell.gk { color: rgb(240, 190, 80); }
+.slot-cell.bench { color: var(--dim); -unity-font-style: normal; }
+.slot-cell.out { color: rgb(70, 72, 90); }
+.inf-tag { font-size: 10px; -unity-font-style: bold; }
+.inf-tag.inj { color: var(--red); }
+.stars { flex-direction: row; align-items: center; justify-content: center; height: 26px; }
+.star { width: 11px; height: 11px; margin: 0 2px; border-radius: 2px; background-color: rgb(52, 54, 70); overflow: hidden; flex-direction: row; }
+.star-fill { height: 100%; background-color: rgb(255, 196, 60); }
+.star.pa .star-fill { background-color: rgb(120, 200, 255); }
+.icon-cell { align-items: center; justify-content: center; height: 26px; }
+.dot { width: 10px; height: 10px; border-radius: 5px; background-color: var(--dim); }
+.last5 { flex-direction: row; align-items: flex-end; justify-content: center; height: 26px; padding-bottom: 5px; }
+.bar { width: 7px; margin: 0 2px; border-radius: 1px; background-color: var(--yellow); }
+.bar.good { background-color: var(--green); }
+.bar.bad { background-color: var(--red); }
+.bar.empty { background-color: rgb(50, 52, 66); }
+
+/* ---- Oyuncu sayfası (FM Player Overview) ---- */
+.player-head { align-items: center; margin-bottom: 10px; }
+.back-btn { width: 30px; height: 30px; margin-right: 10px; padding: 0; background-color: var(--panel-2); color: var(--text); border-width: 1px; border-color: var(--line); border-radius: 4px; font-size: 20px; -unity-text-align: middle-center; }
+.back-btn:hover { background-color: rgb(52, 55, 72); }
+.player-name { font-size: 18px; -unity-font-style: bold; color: var(--text); }
+.player-sub { font-size: 12px; color: var(--dim); }
+.wrow { margin-bottom: 8px; }
+.wcol { flex-direction: column; margin-right: 8px; }
+.wcol > .widget { margin-bottom: 8px; }
+.kv { justify-content: space-between; }
+.widget { background-color: var(--panel); border-width: 1px; border-color: var(--line); border-radius: 4px; padding: 8px 10px; margin-right: 8px; min-height: 60px; }
+.widget-head { flex-direction: row; align-items: center; margin-bottom: 6px; }
+.widget-icon { width: 14px; height: 14px; border-radius: 7px; background-color: var(--accent); margin-right: 8px; }
+.widget-title { font-size: 11px; -unity-font-style: bold; color: var(--accent); letter-spacing: 1px; }
+.widget-body { }
+.wline { font-size: 12px; color: var(--text); white-space: normal; margin-bottom: 2px; }
+.wline.muted { color: var(--dim); }
+.wline.muted-center { color: var(--dim); -unity-text-align: upper-center; margin-top: 4px; }
+.wline.hdr-strong { font-size: 13px; -unity-font-style: bold; }
+.wline.tiny-title { font-size: 10px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin-top: 8px; margin-bottom: 2px; }
+.photo { width: 58px; height: 72px; border-radius: 4px; background-color: rgb(52, 54, 70); color: var(--dim); font-size: 20px; -unity-font-style: bold; -unity-text-align: middle-center; }
+/* nitelikler */
+.attr-col { flex-grow: 1; flex-basis: 0; margin-right: 14px; }
+.attr-title { font-size: 11px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin-bottom: 4px; }
+.attr-row { flex-direction: row; align-items: stretch; height: 19px; margin-bottom: 1px; }
+.attr-namebox { flex-grow: 1; }
+.attr-fill { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 2px; }
+.fill-hi { background-color: rgba(76, 217, 100, 0.20); }
+.fill-mid { background-color: rgba(224, 192, 96, 0.20); }
+.fill-lo { background-color: rgba(255, 85, 85, 0.20); }
+.attr-name { flex-grow: 1; font-size: 12px; color: var(--text); padding: 0 0 0 4px; margin: 0; -unity-text-align: middle-left; }
+.attr-val { width: 30px; font-size: 12px; -unity-font-style: bold; -unity-text-align: middle-right; padding: 0 4px 0 0; margin: 0; color: var(--text); }
+.attr-val.dim { color: var(--dim); -unity-font-style: normal; }
+/* saha krokisi */
+.pitch { width: 170px; height: 230px; align-self: center; background-color: rgb(30, 70, 45); border-width: 2px; border-color: rgb(120, 170, 135); border-radius: 3px; margin-bottom: 4px; }
+.pitch-half { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background-color: rgb(120, 170, 135); }
+.pitch-circle { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; border-width: 1px; border-color: rgb(120, 170, 135); border-radius: 22px; }
+.pitch-box-top { position: absolute; left: 22%; right: 22%; top: 0; height: 15%; border-width: 1px; border-color: rgb(120, 170, 135); border-top-width: 0; }
+.pitch-box-bottom { position: absolute; left: 22%; right: 22%; bottom: 0; height: 15%; border-width: 1px; border-color: rgb(120, 170, 135); border-bottom-width: 0; }
+.pos-dot { width: 12px; height: 12px; border-radius: 6px; }
+.pos-dot.main { width: 16px; height: 16px; border-radius: 8px; background-color: var(--green); border-width: 2px; border-color: white; }
+.pos-dot.alt { background-color: var(--accent); }
+/* ölçek çubukları / form / istatistik */
+.meter-row { margin-bottom: 6px; }
+.meter { height: 8px; border-radius: 4px; background-color: rgb(52, 54, 70); overflow: hidden; }
+.meter-fill { height: 100%; border-radius: 4px; }
+.meter-fill.fill-hi { background-color: var(--green); }
+.meter-fill.fill-mid { background-color: var(--yellow); }
+.meter-fill.fill-lo { background-color: var(--red); }
+.form-bars { flex-direction: row; align-items: flex-end; height: 44px; margin-bottom: 6px; }
+.stat-row { height: 20px; align-items: center; }
+.stat-row.head { border-bottom-width: 1px; border-bottom-color: var(--line); margin-bottom: 2px; }
+.stat-cell { font-size: 12px; color: var(--text); }
+.stat-cell.num { -unity-text-align: middle-center; }
+.stat-row.head .stat-cell { font-size: 10px; -unity-font-style: bold; color: var(--dim); }
+
 /* ---- Inbox ---- */
-.inbox-row { flex-direction: column; padding: 4px 8px; }
-.inbox-title { font-size: 12px; }
+/* Satır: sabit yükseklik (ListView fixedItemHeight ile aynı, 48); etiketlerin varsayılan padding/margin'i sıfırlanır ki içerik taşmasın */
+.inbox-row { flex-direction: column; justify-content: center; height: 100%; padding: 0 8px; overflow: hidden; }
+.inbox-title { font-size: 12px; color: var(--text); margin: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .inbox-title.unread { -unity-font-style: bold; }
-.inbox-meta { font-size: 10px; color: var(--dim); }
+.inbox-meta { font-size: 10px; color: var(--dim); margin: 2px 0 0 0; padding: 0; white-space: nowrap; overflow: hidden; }
 .inbox-body { white-space: normal; padding: 10px; }

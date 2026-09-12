@@ -14,10 +14,26 @@ namespace SuperLig.Core.Sim
         public int RoundCount => Matches.Count == 0 ? 0 : Matches.Max(m => m.Round);
 
         /// <summary>
-        /// Çift devreli fikstür üretir. Sıra seed ile karıştırılır; ikinci devre ilkin ev/deplasman tersidir.
-        /// Tarihler <paramref name="firstMatchDay"/>'den itibaren haftalık (cumartesi).
+        /// Çift devreli fikstür üretir (daire/Berger şablonu). Takımlar seed ile karıştırılıp şablon koltuklarına dizilir;
+        /// ikinci devre ilkin ev/deplasman tersidir. Tarihler <paramref name="firstMatchDay"/>'den itibaren haftalık.
+        /// Kural: <paramref name="humanIds"/> verilmişse ilk <paramref name="noHumanClashRounds"/> haftada insan–insan maçı olmaz;
+        /// şablon bunu sağlayana kadar takım sırası yeniden karıştırılır (deneme sayısı <paramref name="attempts"/>'a yazılır).
         /// </summary>
-        public static Fixture Generate(IList<int> clubIds, Random rng, DateTime firstMatchDay)
+        public static Fixture Generate(IList<int> clubIds, Random rng, DateTime firstMatchDay, ISet<int> humanIds = null, int noHumanClashRounds = 0, List<string> attempts = null)
+        {
+            for (int attempt = 1; attempt <= 500; attempt++)
+            {
+                var f = GenerateOnce(clubIds, rng, firstMatchDay);
+                if (humanIds == null || noHumanClashRounds <= 0) return f;
+                var clashes = f.Matches.Where(m => m.Round <= noHumanClashRounds && humanIds.Contains(m.HomeClubId) && humanIds.Contains(m.AwayClubId)).ToList();
+                attempts?.Add($"Deneme {attempt}: ilk {noHumanClashRounds} haftada insan–insan maçı {clashes.Count}" +
+                              (clashes.Count == 0 ? " → GEÇERLİ" : " (" + string.Join(", ", clashes.Select(c => $"{c.Round}. hafta")) + ") → yeniden"));
+                if (clashes.Count == 0) return f;
+            }
+            throw new InvalidOperationException("fikstür kuralı sağlanamadı");
+        }
+
+        private static Fixture GenerateOnce(IList<int> clubIds, Random rng, DateTime firstMatchDay)
         {
             int n = clubIds.Count;
             if (n % 2 != 0) throw new ArgumentException("takım sayısı çift olmalı");
@@ -31,7 +47,7 @@ namespace SuperLig.Core.Sim
                 for (int i = 0; i < n / 2; i++)
                 {
                     int a = order[i], b = order[n - 1 - i];
-                    bool swap = (r % 2 == 1) ^ (i == 0 && r % 2 == 0);   // ev/deplasman dengesi
+                    bool swap = r % 2 == 1;   // tur tek/çift → ev/deplasman değişir (sabit takım dahil)
                     int home = swap ? b : a, away = swap ? a : b;
                     f.Matches.Add(new Match { Round = r + 1, HomeClubId = home, AwayClubId = away, Date = firstMatchDay.AddDays(7 * r) });
                     f.Matches.Add(new Match { Round = r + 1 + rounds, HomeClubId = away, AwayClubId = home, Date = firstMatchDay.AddDays(7 * (r + rounds) + 14) }); // devre arası ~2 hafta

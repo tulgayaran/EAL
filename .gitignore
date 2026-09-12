@@ -28,6 +28,7 @@ Unity/SuperLig/crashlytics-build.properties
 Unity/Assets/
 
 # --- Geçici / yerel ---
+Unity/SuperLig/SuperLig.log
 Design/_semalar.html
 *.tmp
 Thumbs.db

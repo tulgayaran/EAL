@@ -149,6 +149,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f174e1950f0cdd340a264ce56fcc9292, type: 3}
   m_Name: 
   m_EditorClassIdentifier: SuperLig.Game::SuperLig.Game.UIShell
+  debugPointer: 0
 --- !u!114 &1292066199
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -388,7 +389,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: SuperLig.Game::SuperLig.Game.GameBootstrap
   csvFileName: FC26_Oyuncular_Duzeltilmis.csv
-  seed: 2026
+  seed: 0
   managerName: Menajer
   clubName: "Tak\u0131m 1"
   uiScale: 0

@@ -58,6 +58,7 @@ namespace SuperLig.Editor
             var c = cam.GetComponent<Camera>(); c.clearFlags = CameraClearFlags.SolidColor; c.backgroundColor = new Color(0.08f, 0.085f, 0.11f);
 
             var boot = new GameObject("GameBootstrap", typeof(GameBootstrap));
+            boot.GetComponent<GameBootstrap>().seed = 0;   // 0 = her Play'de yeni kura
             var ui = new GameObject("UI", typeof(UIDocument), typeof(UIShell));
             var doc = ui.GetComponent<UIDocument>();
             doc.panelSettings = ps;

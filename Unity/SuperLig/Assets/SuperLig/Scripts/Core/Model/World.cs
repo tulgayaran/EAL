@@ -60,20 +60,29 @@ namespace SuperLig.Core.Model
         public int Seed { get; set; } = 2026;
         public double TopThreshold { get; set; } = 80.0;
         public double MidThreshold { get; set; } = 75.0;
-        public int TopCount { get; set; } = 6;
-        public int MidCount { get; set; } = 5;
-        public int LowCount { get; set; } = 5;
+        public int TopCount { get; set; } = 7;
+        public int MidCount { get; set; } = 6;
+        public int LowCount { get; set; } = 3;
         public int MaxPerCountryInGroup { get; set; } = 3;
+        /// <summary>Kadrosu bundan küçük kulüpler kuraya girmez (veri eksik; oynanamaz).</summary>
+        public int MinSquadForDraw { get; set; } = 18;
+        /// <summary>Ligdeki kulüplerin hedef kadro büyüklüğü; altında kalanlar insan kadroları belli olunca havuzdan takviye alır.</summary>
+        public int TargetSquadSize { get; set; } = 25;
+        /// <summary>Fikstür kuralı: ilk N haftada insan takımları birbiriyle oynamaz.</summary>
+        public int NoHumanClashRounds { get; set; } = 3;
         public DateTime SeasonStart { get; set; } = new DateTime(2026, 7, 1);
         public DateTime FirstMatchDay { get; set; } = new DateTime(2026, 8, 15);
 
         /// <summary>Aday ligler (yalnızca 1. ligler). LeagueKey sütunuyla eşleşir.</summary>
         public List<string> CandidateLeagues { get; set; } = new List<string>
         {
-            "İngiltere - Premier League", "Almanya - Bundesliga", "İspanya - La Liga",
-            "Fransa - Ligue 1", "İtalya - Serie A", "Hollanda - Eredivisie", "Portekiz - Primeira Liga"
+            "England - Premier League", "Germany - Bundesliga", "Spain - La Liga",
+            "France - Ligue 1", "Italy - Serie A", "Netherlands - Eredivisie", "Portugal - Primeira Liga"
         };
 
-        public string[] HumanClubNames { get; set; } = { "Takım 1", "Takım 2", "Takım 3", "Takım 4" };
+        public string[] HumanClubNames { get; set; } = { "Team 1", "Team 2", "Team 3", "Team 4" };
+
+        /// <summary>GEÇİCİ: draft yazılana kadar insan kulüplerine havuzdan test kadrosu doldur (bkz. DevSquadFiller).</summary>
+        public bool DevFillHumanSquads { get; set; } = false;
     }
 }

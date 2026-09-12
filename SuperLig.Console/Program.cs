@@ -17,11 +17,32 @@ namespace SuperLig.ConsoleApp
         private static int Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
+
+            // Araç: türetilmiş sütunları CSV'ye yaz — potansiyel, CA/PA yıldızı, niteliklerin FM ölçeği (_20) (bir kez; oyun CSV'den okur)
+            //   SuperLig.Console csv-turet [kaynak.csv] [hedef.csv]   (hedef verilmezse kaynağın üzerine yazar)
+            if (args.Length > 0 && (args[0].Equals("csv-turet", StringComparison.OrdinalIgnoreCase) || args[0].Equals("potansiyel-yaz", StringComparison.OrdinalIgnoreCase)))
+            {
+                string src = args.Length > 1 ? args[1] : FindCsv();
+                if (src == null || !File.Exists(src)) { Console.Error.WriteLine("CSV bulunamadı."); return 1; }
+                string dst = args.Length > 2 ? args[2] : src;
+                string tmp = dst + ".tmp";
+                int n = PotentialGenerator.WriteCsv(src, tmp, PotentialGenerator.CsvSeed);
+                File.Copy(tmp, dst, true); File.Delete(tmp);
+                Console.WriteLine($"{n} satır yazıldı → {dst}  (sütunlar: {PlayerCsvLoader.PotentialColumn}, {PlayerCsvLoader.CaStarsColumn}, {PlayerCsvLoader.PaStarsColumn}, {PlayerCsvLoader.AttrColumns.Length}× *{PlayerCsvLoader.FmSuffix}; seed {PotentialGenerator.CsvSeed})");
+                return 0;
+            }
+
             string csv = args.Length > 0 ? args[0] : FindCsv();
             if (csv == null || !File.Exists(csv)) { Console.Error.WriteLine("CSV bulunamadı. Kullanım: SuperLig.Console <FC26_Oyuncular_Duzeltilmis.csv> [seed]"); return 1; }
             int seed = args.Length > 1 && int.TryParse(args[1], out var s) ? s : 2026;
+            if (seed == 0) seed = Environment.TickCount & 0x7fffffff;   // 0 = her çalıştırmada yeni kura
 
-            var settings = new WorldSettings { Seed = seed };
+            // Günlük: konsolun kendi bin klasörüne (proje klasörlerini kirletmesin); oyunda proje kökü / exe yanı
+            string logPath = Path.Combine(AppContext.BaseDirectory, "SuperLig.log");
+            GameLog.Start(logPath, "SuperLig günlüğü — konsol testi");
+            Console.WriteLine("Günlük: " + GameLog.Path);
+
+            var settings = new WorldSettings { Seed = seed, DevFillHumanSquads = true };   // GEÇİCİ: draft yazılana kadar test kadrosu
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var world = WorldBuilder.Build(CsvReader.ReadFile(csv), settings, out var report);
             Console.WriteLine($"Dünya kuruldu ({sw.ElapsedMilliseconds} ms), seed {seed}");
@@ -69,7 +90,8 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine($"  {world.GetClub(m.HomeClubId).Name,-22} v {world.GetClub(m.AwayClubId).Name}");
             Console.WriteLine();
 
-            // Kaydet / yükle
+            // Kaydet / yükle (bu iki yeniden kurulum günlüğe yazılmasın)
+            GameLog.Close();
             var fresh = WorldBuilder.Build(CsvReader.ReadFile(csv), new WorldSettings { Seed = seed }, out _);
             var data = SaveGame.Capture(session, fresh);
             string savePath = Path.Combine(Path.GetTempPath(), "superlig_test.json");
@@ -77,6 +99,7 @@ namespace SuperLig.ConsoleApp
             var restored = SaveGame.Restore(SaveGame.ReadFile(savePath), CsvReader.ReadFile(csv), new WorldSettings(), 1, out _);
             var hc = restored.World.GetHumanClub(0);
             Console.WriteLine($"Kayıt: {new FileInfo(savePath).Length} bayt → geri yüklendi: {restored.World.Calendar.Today:dd.MM.yyyy}, {hc.Name} / {hc.ManagerName}, inbox {restored.Inbox[0].Count}");
+            GameLog.Close();
             return 0;
         }
 

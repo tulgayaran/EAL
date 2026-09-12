@@ -535,9 +535,76 @@ def finances():
     o.append('</svg>')
     return "\n".join(o)
 
+def player():
+    W, H = 900, 620
+    o = frame(W, H, "Şema 12 — OYUNCU sayfası (Player › Overview; listeden tıklayınca açılır, ‹ ile geri)")
+    sidebar(o, 10, 36, H-46, "Squad")
+    topbar(o, 170, 36, W-180)
+    x0, y0, cw = 170, 90, W-180
+    # başlık
+    o.append(f'<rect x="{x0}" y="{y0}" width="22" height="22" rx="3" fill="#3a3a44" stroke="{LINE}"/><text x="{x0+11}" y="{y0+16}" fill="{TXT}" text-anchor="middle" font-size="14">‹</text>')
+    o.append(f'<text x="{x0+30}" y="{y0+12}" fill="{TXT}" font-size="14" font-weight="bold">Armel Bella-Kotchap</text>')
+    o.append(f'<text x="{x0+30}" y="{y0+24}" fill="{DIM}" font-size="9">D (C)  ·  Aston Villa  ·  26 years old  ·  Germany   (alt sekme yok; FM’in Contract/Transfer/Development/Reports/History sekmeleri [?])</text>')
+    g = 8
+    # üst kartlar
+    y = y0+32; h = 62; c3 = (cw-2*g)/3
+    box(o, x0, y, c3, h, "IDENTITY", ["[photo] Germany · 26 years old", "190 cm · 87 kg · caps: —"], "[+]")
+    box(o, x0+c3+g, y, c3, h, "CONTRACT", ["Aston Villa · value: —", "wage: — · until: — · status: —"], "[~]")
+    box(o, x0+2*(c3+g), y, c3, h, "COACH SUMMARY", ["★★★½☆  Regular who could still improve", "POTENTIAL ABILITY  ★★★★☆ (mavi)"], "[+]")
+    # orta
+    y += h+g; h2 = 232; lw, rw = 150, 140; mw = cw-lw-rw-2*g
+    box(o, x0, y, lw, h2, "POSITIONS", [], "[+]")
+    px, py, pw, ph = x0+20, y+26, lw-40, 140
+    o.append(f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" fill="#1e4a2e" stroke="#7aa"/>')
+    o.append(f'<line x1="{px}" y1="{py+ph/2}" x2="{px+pw}" y2="{py+ph/2}" stroke="#7aa"/><circle cx="{px+pw/2}" cy="{py+ph/2}" r="14" fill="none" stroke="#7aa"/>')
+    o.append(f'<rect x="{px+pw*0.22}" y="{py}" width="{pw*0.56}" height="{ph*0.15}" fill="none" stroke="#7aa"/><rect x="{px+pw*0.22}" y="{py+ph*0.85}" width="{pw*0.56}" height="{ph*0.15}" fill="none" stroke="#7aa"/>')
+    o.append(f'<circle cx="{px+pw/2}" cy="{py+ph*0.80}" r="6" fill="{GRN}" stroke="#fff" stroke-width="1.5"/>')
+    o.append(f'<circle cx="{px+pw*0.84}" cy="{py+ph*0.78}" r="4" fill="{ACC}"/>')
+    o.append(f'<text x="{x0+lw/2}" y="{py+ph+14}" fill="{DIM}" font-size="9" text-anchor="middle">D (RC)</text>')
+    o.append(f'<text x="{x0+8}" y="{py+ph+34}" fill="{DIM}" font-size="9" font-weight="bold">ROLE AND DUTY</text>')
+    o.append(f'<text x="{x0+8}" y="{py+ph+48}" fill="{DIM}" font-size="8">Tactics ile gelecek</text>')
+    # nitelikler
+    mx = x0+lw+g
+    box(o, mx, y, mw, h2, "ATTRIBUTES (1–20; GK: Goalkeeping block)", [], "[+]")
+    cols = [("TECHNICAL", ["Ball Control 11", "Crossing 7", "Curve 7", "Dribbling 11", "Finishing 6", "Free Kick Accuracy 4", "Heading Accuracy 15", "Long Passing 12", "Long Shots 7", "Penalties 6", "Short Passing 14", "Shot Power 9", "Sliding Tackle 13", "Standing Tackle 14", "Volleys 5"]),
+            ("MENTAL", ["Aggression 10", "Composure 12", "Def Awareness 15", "Interceptions 14", "Positioning 8", "Reactions 13", "Vision 9"]),
+            ("PHYSICAL", ["Acceleration 14", "Agility 12", "Balance 15", "Jumping 16", "Sprint Speed 16", "Stamina 12", "Strength 16", "", "Height 190 cm", "Weight 87 kg"])]
+    colw = (mw-16)/3
+    for k, (t, lines) in enumerate(cols):
+        cx = mx+8+k*colw
+        o.append(f'<text x="{cx}" y="{y+34}" fill="{DIM}" font-size="9" font-weight="bold">{t}</text>')
+        for i, l in enumerate(lines):
+            if not l: continue
+            v = int(l.split()[-1].replace("cm","").replace("kg","")) if l.split()[-1].isdigit() else None
+            if v is not None:
+                col = GRN if v >= 15 else ("#e0c060" if v >= 10 else "#ff7b72")
+                o.append(f'<rect x="{cx}" y="{y+40+i*11.6}" width="{(colw-10)*v/20}" height="10" fill="{col}" opacity="0.18"/>')
+                o.append(f'<text x="{cx+2}" y="{y+48+i*11.6}" fill="{TXT}" font-size="8">{" ".join(l.split()[:-1])}</text>')
+                o.append(f'<text x="{cx+colw-12}" y="{y+48+i*11.6}" fill="{col}" font-size="8" font-weight="bold" text-anchor="end">{v}</text>')
+            else:
+                o.append(f'<text x="{cx+2}" y="{y+48+i*11.6}" fill="{DIM}" font-size="8">{l}</text>')
+    o.append(f'<text x="{mx+mw-8}" y="{y+h2-6}" fill="{DIM}" font-size="8" text-anchor="end">OVR ve PAC/SHO/… yok — yalnızca ham nitelikler (EA İngilizce adları), 1–20, değer çubuğu</text>')
+    # sağ bilgi
+    rx = mx+mw+g
+    box(o, rx, y, rw, h2, "INFO", ["PREFERRED FOOT", " Right · weak foot ★★★", "SKILL MOVES ★★", "REPUTATION  —  [~]", "PERSONALITY —  [~]", "MEDIA DESC. —  [~]", "PLAYER TRAITS", " • Aerial Fortress", " • Bruiser", " (EA play style'ları)"], "[+]")
+    # widget satırı 1
+    y += h2+g; h3 = 92; c4 = (cw-3*g)/4
+    box(o, x0, y, c4, h3, "FITNESS", ["Fully fit", "Condition 100% ▮▮▮▮▮▮▮▮", "Match sharpness 50% ▮▮▮▮▯▯▯▯", "Injury risk: —"], "[+]")
+    box(o, x0+c4+g, y, c4, h3, "TRAINING", ["Training focus: —", "Intensity: — · rating: —", "(Training ile gelecek)"], "[~]")
+    box(o, x0+2*(c4+g), y, c4, h3, "CONTRACT", ["Wage: — p/w", "Bonuses / clauses: —", "Expires: — (finans ile)"], "[~]")
+    box(o, x0+3*(c4+g), y, c4, h3, "BANS", ["No bans", "Lig/Kupa/UEFA kart", "sayaçları (maç motoru)"], "[~]")
+    # widget satırı 2
+    y += h3+g; h4 = H-y-16; c3b = (cw-2*g)/3
+    box(o, x0, y, c3b, h4, "FORM", ["▁▃▅▂▆▇▅  son maç puanları", "Av. rating — · 0 goals · 0 assists"], "[+]")
+    box(o, x0+c3b+g, y, c3b, h4, "SEASON STATS", ["COMPETITION  APPS GLS AST AVR", "Süper Lig      0   0   0   —", "Cup 1 / Cup 2 / UEFA  —"], "[+]")
+    box(o, x0+2*(c3b+g), y, c3b, h4, "TRANSFER STATUS", ["Not transfer listed", "Loan: — · instructions: —"], "[~]")
+    o.append(f'<text x="{x0+cw-6}" y="{H-4}" fill="{DIM}" font-size="8" text-anchor="end">Alınmayan FM widget’ları: Dynamics · Biography · Playing Time Pathway · Plans · Career Stats</text>')
+    o.append('</svg>')
+    return "\n".join(o)
+
 if __name__ == "__main__":
     import sys
-    parts = {"genel": genel(), "home": home(), "inbox": inbox(), "squad": squad(), "tactics": tactics(), "staff": staff(), "schedule": schedule(), "competitions": competitions(), "scouting": scouting(), "transfers": transfers(), "finances": finances()}
+    parts = {"genel": genel(), "home": home(), "inbox": inbox(), "squad": squad(), "tactics": tactics(), "staff": staff(), "schedule": schedule(), "competitions": competitions(), "scouting": scouting(), "transfers": transfers(), "finances": finances(), "player": player()}
     for k, v in parts.items():
         open(f"sema_{k}.svg", "w", encoding="utf-8").write(v)
     print("svg yazıldı")
