@@ -20,32 +20,36 @@ namespace SuperLig.Core.Model
     public enum Foot { Right, Left }
 
     /// <summary>
-    /// 29 saha niteliği + 5 kaleci niteliği. Ham veri bunlar; PAC/SHO/… ve OVR bunlardan türetilir.
-    /// Gelişim/gerileme bu değerler üzerinde işler.
+    /// 32 saha niteliği + 10 kaleci niteliği = 42 ham nitelik. KARAR: nitelik seti FM'inkine göre kurulur —
+    /// EA'da olup FM'de olmayanlar ALINMADI (Shot Power, Volleys, Curve, Reactions, Interceptions, GK Diving; CSV'de dururlar, oyun okumaz).
+    /// Ad değişiklikleri: Heading Accuracy → Heading, Def Awareness → Marking; Standing + Sliding Tackle → tek Tackling (ortalama).
+    /// 6 kaleci niteliği FM'den alındı ve EA verisinden ÜRETİLİR (yalnızca kalecilerde; bkz. GkAttributeGenerator): Aerial Reach, Communication,
+    /// Eccentricity, One on Ones, Punching, Throwing (Rushing Out alınmadı; Command of Area ≈ GK Positioning).
+    /// FM'in Mental bloğunda olup EA'da olmayan 9 nitelik YER TUTUCU olarak eklendi (şimdilik herkeste 1; üretim yöntemi belirlenecek):
+    /// Anticipation, Bravery, Concentration, Decisions, Determination, Flair, Leadership, Teamwork, Work Rate. OVR'a girmezler.
+    /// OVR bunlardan türetilir; gelişim/gerileme bu değerler üzerinde işler.
     /// </summary>
     public enum Attr
     {
         // Hız
         Acceleration, SprintSpeed,
         // Şut
-        Positioning, Finishing, ShotPower, LongShots, Volleys, Penalties,
+        Positioning, Finishing, LongShots, Penalties,
         // Pas
-        Vision, Crossing, FreeKickAccuracy, ShortPassing, LongPassing, Curve,
+        Vision, Crossing, FreeKickAccuracy, ShortPassing, LongPassing,
         // Dribbling
-        Dribbling, Agility, Balance, Reactions, BallControl, Composure,
+        Dribbling, Agility, Balance, BallControl, Composure,
         // Defans
-        Interceptions, HeadingAccuracy, DefAwareness, StandingTackle, SlidingTackle,
+        Heading, Marking, Tackling,
         // Fizik
         Jumping, Stamina, Strength, Aggression,
-        // Kaleci
-        GkDiving, GkHandling, GkKicking, GkPositioning, GkReflexes
+        // Mental — FM'den, yer tutucu (şimdilik 1; üretim yöntemi belirlenecek)
+        Anticipation, Bravery, Concentration, Decisions, Determination, Flair, Leadership, Teamwork, WorkRate,
+        // Kaleci — EA'dan
+        GkHandling, GkKicking, GkPositioning, GkReflexes,
+        // Kaleci — FM'den, üretilir (saha oyuncusunda 0)
+        GkAerialReach, GkCommunication, GkEccentricity, GkOneOnOnes, GkPunching, GkThrowing
     }
-
-    /// <summary>
-    /// EA'nın 6 ana özeti. TASARIM KARARI (2026-09-12): ekranda GÖSTERİLMEZ — FM gibi yalnızca ham nitelikler görünür.
-    /// Formülleri RatingCalculator'da referans olarak duruyor; ileride maç motoru için kendi özet niteliklerimiz tanımlanacak.
-    /// </summary>
-    public enum MainAttr { PAC, SHO, PAS, DRI, DEF, PHY }
 
     /// <summary>Ham niteliklerin ekran kodu (3-4 harf) ve İngilizce adı (EA adları). Kaleci nitelikleri Gk ile başlar. Ekran değeri 1–20 (Attributes.Fm).</summary>
     public static class AttrInfo
@@ -53,37 +57,61 @@ namespace SuperLig.Core.Model
         public static string Code(Attr a) => a switch
         {
             Attr.Acceleration => "Acc", Attr.SprintSpeed => "Spr",
-            Attr.Positioning => "Pos", Attr.Finishing => "Fin", Attr.ShotPower => "ShP", Attr.LongShots => "LSh", Attr.Volleys => "Vol", Attr.Penalties => "Pen",
-            Attr.Vision => "Vis", Attr.Crossing => "Cro", Attr.FreeKickAccuracy => "FK", Attr.ShortPassing => "SPa", Attr.LongPassing => "LPa", Attr.Curve => "Cur",
-            Attr.Dribbling => "Dri", Attr.Agility => "Agi", Attr.Balance => "Bal", Attr.Reactions => "Rea", Attr.BallControl => "BCt", Attr.Composure => "Com",
-            Attr.Interceptions => "Int", Attr.HeadingAccuracy => "Hea", Attr.DefAwareness => "DAw", Attr.StandingTackle => "STa", Attr.SlidingTackle => "SlT",
+            Attr.Positioning => "Pos", Attr.Finishing => "Fin", Attr.LongShots => "LSh", Attr.Penalties => "Pen",
+            Attr.Vision => "Vis", Attr.Crossing => "Cro", Attr.FreeKickAccuracy => "FK", Attr.ShortPassing => "SPa", Attr.LongPassing => "LPa",
+            Attr.Dribbling => "Dri", Attr.Agility => "Agi", Attr.Balance => "Bal", Attr.BallControl => "BCt", Attr.Composure => "Com",
+            Attr.Heading => "Hea", Attr.Marking => "Mar", Attr.Tackling => "Tck",
             Attr.Jumping => "Jum", Attr.Stamina => "Sta", Attr.Strength => "Str", Attr.Aggression => "Agg",
-            Attr.GkDiving => "Div", Attr.GkHandling => "Han", Attr.GkKicking => "Kic", Attr.GkPositioning => "GPo", Attr.GkReflexes => "Ref",
+            Attr.Anticipation => "Ant", Attr.Bravery => "Bra", Attr.Concentration => "Cnt", Attr.Decisions => "Dec", Attr.Determination => "Det",
+            Attr.Flair => "Fla", Attr.Leadership => "Ldr", Attr.Teamwork => "Tea", Attr.WorkRate => "Wor",
+            Attr.GkHandling => "Han", Attr.GkKicking => "Kic", Attr.GkPositioning => "GPo", Attr.GkReflexes => "Ref",
+            Attr.GkAerialReach => "Aer", Attr.GkCommunication => "Cmn", Attr.GkEccentricity => "Ecc", Attr.GkOneOnOnes => "1v1", Attr.GkPunching => "Pun", Attr.GkThrowing => "Thr",
             _ => a.ToString()
         };
 
-        /// <summary>Ekran adı — EA'nın İngilizce nitelik adları (oyun dili İngilizce, karar 2026-09-12).</summary>
+        /// <summary>Ekran adı — EA'nın İngilizce nitelik adları; FM'den alınan kaleci ekleri FM adıyla (oyun dili İngilizce).</summary>
         public static string Name(Attr a) => a switch
         {
             Attr.Acceleration => "Acceleration", Attr.SprintSpeed => "Sprint Speed",
-            Attr.Positioning => "Positioning", Attr.Finishing => "Finishing", Attr.ShotPower => "Shot Power", Attr.LongShots => "Long Shots", Attr.Volleys => "Volleys", Attr.Penalties => "Penalties",
-            Attr.Vision => "Vision", Attr.Crossing => "Crossing", Attr.FreeKickAccuracy => "Free Kick Accuracy", Attr.ShortPassing => "Short Passing", Attr.LongPassing => "Long Passing", Attr.Curve => "Curve",
-            Attr.Dribbling => "Dribbling", Attr.Agility => "Agility", Attr.Balance => "Balance", Attr.Reactions => "Reactions", Attr.BallControl => "Ball Control", Attr.Composure => "Composure",
-            Attr.Interceptions => "Interceptions", Attr.HeadingAccuracy => "Heading Accuracy", Attr.DefAwareness => "Def Awareness", Attr.StandingTackle => "Standing Tackle", Attr.SlidingTackle => "Sliding Tackle",
+            Attr.Positioning => "Positioning", Attr.Finishing => "Finishing", Attr.LongShots => "Long Shots", Attr.Penalties => "Penalties",
+            Attr.Vision => "Vision", Attr.Crossing => "Crossing", Attr.FreeKickAccuracy => "Free Kick Accuracy", Attr.ShortPassing => "Short Passing", Attr.LongPassing => "Long Passing",
+            Attr.Dribbling => "Dribbling", Attr.Agility => "Agility", Attr.Balance => "Balance", Attr.BallControl => "Ball Control", Attr.Composure => "Composure",
+            Attr.Heading => "Heading", Attr.Marking => "Marking", Attr.Tackling => "Tackling",
             Attr.Jumping => "Jumping", Attr.Stamina => "Stamina", Attr.Strength => "Strength", Attr.Aggression => "Aggression",
-            Attr.GkDiving => "GK Diving", Attr.GkHandling => "GK Handling", Attr.GkKicking => "GK Kicking", Attr.GkPositioning => "GK Positioning", Attr.GkReflexes => "GK Reflexes",
+            Attr.Anticipation => "Anticipation", Attr.Bravery => "Bravery", Attr.Concentration => "Concentration", Attr.Decisions => "Decisions",
+            Attr.Determination => "Determination", Attr.Flair => "Flair", Attr.Leadership => "Leadership", Attr.Teamwork => "Teamwork", Attr.WorkRate => "Work Rate",
+            Attr.GkHandling => "GK Handling", Attr.GkKicking => "GK Kicking", Attr.GkPositioning => "GK Positioning", Attr.GkReflexes => "GK Reflexes",
+            Attr.GkAerialReach => "Aerial Reach", Attr.GkCommunication => "Communication", Attr.GkEccentricity => "Eccentricity",
+            Attr.GkOneOnOnes => "One on Ones", Attr.GkPunching => "Punching", Attr.GkThrowing => "Throwing",
             _ => a.ToString()
         };
 
-        public static bool IsGoalkeeperAttr(Attr a) => a >= Attr.GkDiving;
+        public static bool IsGoalkeeperAttr(Attr a) => a >= Attr.GkHandling;
 
-        /// <summary>Oyuncu sayfası sütunları (FM'deki Technical / Mental / Physical; kaleciye Technical yerine Goalkeeping).</summary>
+        /// <summary>FM'den alınıp EA verisinden üretilen kaleci nitelikleri (CSV'de yoksa GkAttributeGenerator üretir; saha oyuncusunda 0).</summary>
+        public static bool IsGeneratedGkAttr(Attr a) => a >= Attr.GkAerialReach;
+
+        /// <summary>FM'in EA'da olmayan Mental nitelikleri — YER TUTUCU: CSV'de sütun yoksa herkeste 1 (üretim yöntemi belirlenince csv-turet gerçek değer yazar).</summary>
+        public static readonly Attr[] Placeholder =
+        {
+            Attr.Anticipation, Attr.Bravery, Attr.Concentration, Attr.Decisions, Attr.Determination, Attr.Flair, Attr.Leadership, Attr.Teamwork, Attr.WorkRate
+        };
+        public static bool IsPlaceholderAttr(Attr a) => a >= Attr.Anticipation && a <= Attr.WorkRate;
+        public const int PlaceholderValue = 1;
+
+        /// <summary>Kaleci bloğundaki tek "Passing" satırı için: Short + Long Passing ortalaması (1–99). Kalecide iki pas niteliği ayrı tutulur, ekranda tek gösterilir.</summary>
+        public static int GkPassing(Attributes at) => (at[Attr.ShortPassing] + at[Attr.LongPassing] + 1) / 2;
+
+        /// <summary>
+        /// Oyuncu sayfası sütunları (FM'deki Technical / Mental / Physical; kaleciye Technical yerine Goalkeeping).
+        /// Goalkeeping bloğuna ekran ayrıca tek bir "Passing" satırı ekler (GkPassing) — Short/Long Passing kalecide ayrı gösterilmez.
+        /// </summary>
         public static readonly (string name, Attr[] attrs)[] Groups =
         {
-            ("Technical",   new[] { Attr.Crossing, Attr.Curve, Attr.Dribbling, Attr.Finishing, Attr.FreeKickAccuracy, Attr.HeadingAccuracy, Attr.LongShots, Attr.LongPassing, Attr.Penalties, Attr.ShortPassing, Attr.ShotPower, Attr.Volleys, Attr.BallControl, Attr.StandingTackle, Attr.SlidingTackle }),
-            ("Mental",      new[] { Attr.Aggression, Attr.Composure, Attr.DefAwareness, Attr.Interceptions, Attr.Positioning, Attr.Reactions, Attr.Vision }),
+            ("Technical",   new[] { Attr.Crossing, Attr.Dribbling, Attr.Finishing, Attr.FreeKickAccuracy, Attr.Heading, Attr.LongShots, Attr.LongPassing, Attr.Marking, Attr.Penalties, Attr.ShortPassing, Attr.Tackling, Attr.BallControl }),
+            ("Mental",      new[] { Attr.Aggression, Attr.Anticipation, Attr.Bravery, Attr.Composure, Attr.Concentration, Attr.Decisions, Attr.Determination, Attr.Flair, Attr.Leadership, Attr.Positioning, Attr.Teamwork, Attr.Vision, Attr.WorkRate }),
             ("Physical",    new[] { Attr.Acceleration, Attr.Agility, Attr.Balance, Attr.Jumping, Attr.SprintSpeed, Attr.Stamina, Attr.Strength }),
-            ("Goalkeeping", new[] { Attr.GkDiving, Attr.GkHandling, Attr.GkKicking, Attr.GkPositioning, Attr.GkReflexes, Attr.ShortPassing, Attr.LongPassing }),
+            ("Goalkeeping", new[] { Attr.GkAerialReach, Attr.GkCommunication, Attr.GkEccentricity, Attr.GkHandling, Attr.GkKicking, Attr.GkOneOnOnes, Attr.GkPositioning, Attr.GkPunching, Attr.GkReflexes, Attr.GkThrowing }),
         };
 
     }

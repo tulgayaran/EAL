@@ -24,9 +24,10 @@ namespace SuperLig.Game
         public bool debugPointer = false;
 
         private UIDocument _doc;
-        private VisualElement _menu, _tabbar, _pageHost, _readyDots;
+        private VisualElement _menu, _tabbar, _pageHost, _readyDots, _clubLogo;
         private Label _clubName, _managerName, _dateLabel, _brandSub;
         private Button _continueBtn;
+        private TextField _search;
 
         private readonly List<Page> _pages = new List<Page>();
         private Page _current;
@@ -39,6 +40,7 @@ namespace SuperLig.Game
             _doc = GetComponent<UIDocument>();
             _pages.AddRange(new Page[]
             {
+                new DraftPage(),
                 new HomePage(),
                 new InboxPage(),
                 new SquadPage(),
@@ -61,12 +63,26 @@ namespace SuperLig.Game
             _tabbar = root.Q<VisualElement>("tabbar");
             _pageHost = root.Q<VisualElement>("page-host");
             _readyDots = root.Q<VisualElement>("ready-dots");
+            _clubLogo = root.Q<VisualElement>("club-logo");
             _clubName = root.Q<Label>("club-name");
             _managerName = root.Q<Label>("manager-name");
             _dateLabel = root.Q<Label>("date-label");
             _brandSub = root.Q<Label>("brand-sub");
             _continueBtn = root.Q<Button>("continue-btn");
             _continueBtn.clicked += OnContinue;
+            _search = root.Q<TextField>("search");
+            if (_search != null)
+            {
+                _search.textEdition.placeholder = "Search players…";
+                _search.RegisterCallback<KeyDownEvent>(e =>
+                {
+                    if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
+                    if (GameBootstrap.Instance?.World == null) return;
+                    Open(new SearchPage(_search.value));
+                    _search.SetValueWithoutNotify(""); _search.Blur();
+                    e.StopPropagation();
+                }, TrickleDown.TrickleDown);
+            }
 
             BuildMenu();
             BlockNonKeyboardNavigation(root);
@@ -122,12 +138,32 @@ namespace SuperLig.Game
             }, TrickleDown.TrickleDown);
         }
 
+        private IntroScreen _intro;
+        private SetupFlow _setup;
+
         private void Start()
         {
-            // Awake'ler bitti: GameBootstrap kesin var. Dünya hazırsa hemen, değilse olayla bağlan.
+            // Akış: açılış (IntroScreen) → kurulum (SetupFlow: kaç menajer, kimlik, bütçe; dünya bu arada kurulur) → kabuk (GameReady)
             var boot = GameBootstrap.Instance;
             if (boot == null) { Debug.LogError("Sahnede GameBootstrap yok (SuperLig ▸ Sahneyi Kur)"); return; }
-            if (boot.World != null) OnWorldReady(); else boot.WorldReady += OnWorldReady;
+            if (boot.IsGameReady) OnGameReady(); else boot.GameReady += OnGameReady;
+            if (!boot.skipIntro)
+            {
+                _intro = gameObject.AddComponent<IntroScreen>();
+                // Kurulum ekranı varsa dünya daha sonra kurulur → açılış tuşla hemen kapanabilir; kurulum atlanıyorsa dünya hazır olana kadar bekler
+                _intro.Begin(_doc.rootVisualElement, () => { _intro = null; StartSetup(); });
+                if (!boot.skipSetup) _intro.SetWorldReady();
+                else if (boot.World != null) _intro.SetWorldReady(); else boot.WorldReady += () => _intro?.SetWorldReady();
+            }
+            else StartSetup();
+        }
+
+        private void StartSetup()
+        {
+            var boot = GameBootstrap.Instance;
+            if (boot.skipSetup) return;   // GameBootstrap varsayılanlarla kuruyor
+            _setup = gameObject.AddComponent<SetupFlow>();
+            _setup.Begin(_doc.rootVisualElement, data => { _setup = null; boot.FinishSetup(data); });
         }
 
         /// <summary>Sabit piksel modu + DPI'a göre ölçek (ScaleWithScreenSize işaretçiyi kaydırıyordu).</summary>
@@ -152,18 +188,78 @@ namespace SuperLig.Game
 
         private void OnDisable()
         {
-            if (GameBootstrap.Instance != null) GameBootstrap.Instance.WorldReady -= OnWorldReady;
+            if (GameBootstrap.Instance != null) GameBootstrap.Instance.GameReady -= OnGameReady;
             if (_continueBtn != null) _continueBtn.clicked -= OnContinue;
         }
 
-        private void OnWorldReady()
+        private void OnGameReady()
         {
             var s = GameBootstrap.Instance.Session;
             s.DayAdvanced -= OnDayAdvanced; s.DayAdvanced += OnDayAdvanced;
             s.ReadyChanged -= OnReadyChanged; s.ReadyChanged += OnReadyChanged;
+            BuildMenu();
             RefreshTopbar();
-            Show(_pages[0]);
+            Show(StartPage());
+            IntroScreen.FadeOutMusic(this);   // açılış müziği kurulum boyunca çaldı; oyun başlayınca söner
+            if (s.OccupiedCount > 1) ShowHandover(GameBootstrap.Instance.LocalSeat);
         }
+
+        /// <summary>Koltuğun açılış sayfası: draft açık ve liste gönderilmemişse Draft, yoksa Home.</summary>
+        private Page StartPage()
+        {
+            var boot = GameBootstrap.Instance; var d = boot.World.Draft;
+            bool draftPending = d.Active && !d.Resolved && !(d.Seats[boot.LocalSeat]?.Submitted ?? true);
+            return draftPending ? _pages.First(p => p.Id == "draft") : _pages.First(p => p.Id == "home");
+        }
+
+        public void RefreshTopbarPublic() => RefreshTopbar();
+
+        // --- Kısa uyarı (komut reddi vb.): alt ortada 2,5 sn görünür ---
+        private Label _toast;
+        public void Toast(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            if (_toast == null) { _toast = new Label { pickingMode = PickingMode.Ignore }; _toast.AddToClassList("toast"); _doc.rootVisualElement.Add(_toast); }
+            _toast.text = text; _toast.style.display = DisplayStyle.Flex; _toast.BringToFront();
+            _toast.schedule.Execute(() => _toast.style.display = DisplayStyle.None).ExecuteLater(2500);
+        }
+
+        // --- Sıcak koltuk (test dönemi): menajerler aynı ekranda sırayla oynar; sıra değişince araya "devir" perdesi girer ---
+        private VisualElement _handover;
+
+        private void SwitchSeat(int seat)
+        {
+            var boot = GameBootstrap.Instance;
+            boot.SetLocalSeat(seat);
+            _history.Clear();
+            RefreshTopbar();
+            Show(StartPage());
+            ShowHandover(seat);
+        }
+
+        /// <summary>Devir perdesi: kulüp renkleri, "sıra sende"; tuş/tık ile kalkar (diğer menajerin ekranını gizler).</summary>
+        private void ShowHandover(int seat)
+        {
+            var boot = GameBootstrap.Instance; var club = boot.World.GetHumanClub(seat); if (club == null) return;
+            _handover?.RemoveFromHierarchy();
+            var ov = new VisualElement { name = "handover", focusable = true }; ov.AddToClassList("handover");
+            var badge = new VisualElement(); badge.AddToClassList("setup-badge"); badge.style.width = 96; badge.style.height = 96;
+            badge.style.backgroundColor = SetupFlow.ParseColor(club.PrimaryColor, Color.blue);
+            var sec = SetupFlow.ParseColor(club.SecondaryColor, Color.white);
+            badge.style.borderTopColor = badge.style.borderBottomColor = badge.style.borderLeftColor = badge.style.borderRightColor = sec;
+            var bt = new Label(club.ShortName ?? "") { pickingMode = PickingMode.Ignore }; bt.AddToClassList("setup-badge-text"); bt.style.fontSize = 30; bt.style.color = sec; badge.Add(bt);
+            ov.Add(badge);
+            var t = new Label(club.Name.ToUpperInvariant()); t.AddToClassList("handover-title"); t.style.color = SetupFlow.ParseColor(club.PrimaryColor, Color.white); ov.Add(t);
+            var m = new Label($"{club.ManagerName} — it's your turn"); m.AddToClassList("handover-sub"); ov.Add(m);
+            var d = new Label(boot.World.Calendar.Today.ToString("dddd d MMMM yyyy", UiCulture)); d.AddToClassList("handover-date"); ov.Add(d);
+            var b = new Button(HideHandover) { text = "TAKE OVER  ▶" }; b.AddToClassList("setup-btn"); b.style.marginTop = 26; ov.Add(b);
+            ov.RegisterCallback<KeyDownEvent>(e => { HideHandover(); e.StopPropagation(); }, TrickleDown.TrickleDown);
+            _doc.rootVisualElement.Add(ov);
+            ov.schedule.Execute(() => ov.Focus()).ExecuteLater(30);
+            _handover = ov;
+        }
+
+        private void HideHandover() { _handover?.RemoveFromHierarchy(); _handover = null; }
 
         // --- Sayfa geçmişi: menü dışı sayfalar (oyuncu, kulüp…) Open ile açılır, Back ile geri dönülür ---
         private readonly List<(Page page, string tab)> _history = new List<(Page, string)>();
@@ -193,17 +289,21 @@ namespace SuperLig.Game
         /// <summary>Bir önceki sayfaya döner (geçmiş boşsa Home).</summary>
         public void Back()
         {
-            if (_history.Count == 0) { Show(_pages[0]); return; }
+            if (_history.Count == 0) { Show(_pages.First(p => p.Id == "home")); return; }
             var (p, t) = _history[_history.Count - 1];
             _history.RemoveAt(_history.Count - 1);
             Show(p, t);
         }
+
+        /// <summary>Draft sayfası menüde yalnızca draft açıkken görünür.</summary>
+        private bool PageVisible(Page p) => p.Id != "draft" || (GameBootstrap.Instance?.World?.Draft?.Active ?? false) && !GameBootstrap.Instance.World.Draft.Resolved;
 
         private void BuildMenu()
         {
             _menu.Clear();
             foreach (var p in _pages)
             {
+                if (!PageVisible(p)) continue;
                 var b = new Button(() => { _history.Clear(); Show(p); }) { name = "menu-" + p.Id };
                 b.AddToClassList("menu-item");
                 var icon = new Label(p.Icon); icon.AddToClassList("menu-icon");
@@ -251,6 +351,12 @@ namespace SuperLig.Game
             var boot = GameBootstrap.Instance; var w = boot.World; var club = boot.MyClub;
             _clubName.text = club?.Name ?? "—";
             _managerName.text = club?.ManagerName ?? "";
+            if (club != null && _clubLogo != null)
+            {
+                _clubLogo.style.backgroundColor = SetupFlow.ParseColor(club.PrimaryColor, new Color(0.47f, 0.16f, 0.27f));
+                var sec = SetupFlow.ParseColor(club.SecondaryColor, Color.white);
+                _clubLogo.style.borderTopColor = _clubLogo.style.borderBottomColor = _clubLogo.style.borderLeftColor = _clubLogo.style.borderRightColor = sec;
+            }
             _brandSub.text = $"Season {w.Calendar.Season}";
             _dateLabel.text = w.Calendar.Today.ToString("ddd d MMM yyyy", UiCulture);
             bool hasEvent = w.Calendar.EventsOn(w.Calendar.Today).Any();
@@ -265,16 +371,23 @@ namespace SuperLig.Game
                 _readyDots.Add(d);
             }
             bool waiting = boot.Session.IsReady(boot.LocalSeat) && boot.Session.SeatOccupied[boot.LocalSeat];
-            _continueBtn.text = waiting ? "WAITING…" : "CONTINUE  ▶▶";
-            _continueBtn.EnableInClassList("waiting", waiting);
+            var draft = w.Draft;
+            bool draftPending = draft.Active && !draft.Resolved && !(draft.Seats[boot.LocalSeat]?.Submitted ?? true);
+            _continueBtn.text = draftPending ? "SUBMIT YOUR DRAFT LIST" : waiting ? "WAITING…" : "CONTINUE  ▶▶";
+            _continueBtn.EnableInClassList("waiting", waiting || draftPending);
+            _continueBtn.tooltip = draftPending ? "The season cannot start until every manager has submitted a draft list" : "";
         }
 
         private void OnContinue()
         {
-            var boot = GameBootstrap.Instance;
-            if (boot.Session.IsReady(boot.LocalSeat)) boot.Send(new CancelContinueCommand());
-            else boot.Send(new ContinueCommand());
-            RefreshTopbar();
+            var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
+            if (d.Active && !d.Resolved && !(d.Seats[boot.LocalSeat]?.Submitted ?? true)) { ShowPage("draft"); Toast("Submit your draft list first"); return; }
+            if (s.IsReady(boot.LocalSeat)) { boot.Send(new CancelContinueCommand()); RefreshTopbar(); return; }
+            boot.Send(new ContinueCommand());   // herkes hazırsa gün burada ilerler (DayAdvanced)
+            // Sıcak koltuk: sıradaki hazır olmayan menajere geç (gün ilerlediyse hepsi sıfırlandı → ilk koltuk)
+            int next = s.NextUnreadySeat(boot.LocalSeat);
+            if (next >= 0 && next != boot.LocalSeat && s.OccupiedCount > 1) SwitchSeat(next);
+            else RefreshTopbar();
         }
 
         private void OnReadyChanged(int seat, bool ready) => RefreshTopbar();

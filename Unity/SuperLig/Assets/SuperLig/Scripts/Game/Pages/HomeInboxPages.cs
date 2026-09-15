@@ -25,15 +25,13 @@ namespace SuperLig.Game.Pages
             // Satır 1: NEXT MATCH (2 sütun) · TEAM NEWS · FIXTURES
             root.Add(Row(NextMatchWidget(2f), TeamNewsWidget(), FixturesWidget()));
 
-            // Satır 2: LEAGUE TABLE (uzun) · PLAYER STATS / TEAM STATS · TARGETS / PROMISES · FINANCE / TRAINING
+            // Satır 2: LEAGUE TABLE (uzun) · PLAYER STATS / TEAM STATS · FINANCE & SALARY (geniş, FM gibi) / TRAINING
+            // (Targets ve Promises widget'ları alınmadı — karar 2026-09-12; yerini Finance aldı)
             root.Add(Row(
                 LeagueTableWidget(),
                 Stack(1f, PlayerStatsWidget(), TeamStatsWidget()),
-                Stack(1f,
-                    PlaceholderWidget("TARGETS", "Board targets: —", "", "Arrives with the board / expectations system"),
-                    PlaceholderWidget("PROMISES", "No promises made", "", "Arrives with player interaction")),
-                Stack(1f, FinanceWidget(),
-                    PlaceholderWidget("TRAINING", "Weekly schedule: —", "Tactical style: —", "Worst training: —", "", "Arrives with the Training screen"))));
+                Stack(1.35f, FinanceWidget(),
+                    PlaceholderWidget("TRAINING", "Weekly schedule: —", "Tactical style: —", "Worst training performance (last 7 days): —", "", "Arrives with the Training screen"))));
             return scroll;
         }
 
@@ -137,15 +135,40 @@ namespace SuperLig.Game.Pages
             return ordered.FindIndex(r => r.Mine) + 1;
         }
 
+        /// <summary>FM'in Finance &amp; Salary widget'ı: bakiye grafiği alanı, OVERALL BALANCE / PROFIT (LOSS) THIS SEASON, TRANSFER BUDGET, WAGE BUDGET.</summary>
         private VisualElement FinanceWidget()
         {
-            var w = Widget("FINANCE", out var body, 1f);
-            body.Add(KeyValue("Balance", Money(MyClub.Balance)));
-            body.Add(KeyValue("Profit / loss (season)", "—"));
-            body.Add(KeyValue("Transfer budget", Money(MyClub.TransferBudget)));
-            body.Add(KeyValue("Wage budget", Money(MyClub.WageBudgetWeekly) + " p/w"));
-            body.Add(Line("Balance chart and budgets arrive with the finance system (equal start for everyone)", "muted"));
+            var w = Widget("FINANCE & SALARY", out var body, 1f);
+
+            // Bakiye grafiği (finans sistemi gelince gerçek eğri; şimdilik eksenli boş alan)
+            var chart = new VisualElement(); chart.AddToClassList("fin-chart");
+            var axis = new Label("Balance (Jul → Jun) — chart arrives with the finance system"); axis.AddToClassList("wline"); axis.AddToClassList("muted"); axis.AddToClassList("fin-chart-note");
+            chart.Add(axis);
+            body.Add(chart);
+
+            // İki sütun: bakiye · kâr/zarar
+            var two = new VisualElement(); two.AddToClassList("row");
+            two.Add(BigStat("OVERALL BALANCE", Money(MyClub.Balance)));
+            two.Add(BigStat("PROFIT / (LOSS) THIS SEASON", "—"));
+            body.Add(two);
+
+            body.Add(Line("TRANSFER BUDGET", "tiny-title"));
+            body.Add(Line(Money(MyClub.TransferBudget), "hdr-strong"));
+            body.Add(Line("Original budget: —  ·  transfer revenue made available: —", "muted"));
+
+            body.Add(Line("WAGE BUDGET", "tiny-title"));
+            body.Add(Line(Money(MyClub.WageBudgetWeekly) + (MyClub.WageBudgetWeekly == 0 ? "" : " p/w"), "hdr-strong"));
+            body.Add(Line("Currently spending: —  ·  committed: —  ·  available: —", "muted"));
+            body.Add(Line("Everyone starts with the same finances; numbers arrive with the finance system", "muted"));
             return w;
+        }
+
+        private static VisualElement BigStat(string title, string value)
+        {
+            var col = new VisualElement(); col.style.flexGrow = 1; col.style.flexBasis = 0;
+            col.Add(Line(title, "tiny-title"));
+            var v = Line(value, "hdr-strong"); v.style.fontSize = 15; col.Add(v);
+            return col;
         }
 
         private static string Money(long v) => v == 0 ? "—" : "£" + v.ToString("N0", Ui);

@@ -28,12 +28,14 @@ namespace SuperLig.ConsoleApp
                 string tmp = dst + ".tmp";
                 int n = PotentialGenerator.WriteCsv(src, tmp, PotentialGenerator.CsvSeed);
                 File.Copy(tmp, dst, true); File.Delete(tmp);
-                Console.WriteLine($"{n} satır yazıldı → {dst}  (sütunlar: {PlayerCsvLoader.PotentialColumn}, {PlayerCsvLoader.CaStarsColumn}, {PlayerCsvLoader.PaStarsColumn}, {PlayerCsvLoader.AttrColumns.Length}× *{PlayerCsvLoader.FmSuffix}; seed {PotentialGenerator.CsvSeed})");
+                Console.WriteLine($"{n} satır yazıldı → {dst}  (sütunlar: {PlayerCsvLoader.PotentialColumn}, {PlayerCsvLoader.CaStarsColumn}, {PlayerCsvLoader.PaStarsColumn}, Tackling, " +
+                                  $"{GkAttributeGenerator.Generated.Length} kaleci ek niteliği, {HiddenInfo.Count} gizli nitelik, {Attributes.Count}× *{PlayerCsvLoader.FmSuffix}; seed {PotentialGenerator.CsvSeed})");
                 return 0;
             }
 
             string csv = args.Length > 0 ? args[0] : FindCsv();
             if (csv == null || !File.Exists(csv)) { Console.Error.WriteLine("CSV bulunamadı. Kullanım: SuperLig.Console <FC26_Oyuncular_Duzeltilmis.csv> [seed]"); return 1; }
+            Console.WriteLine("Ayar: " + GameConfig.Load(Path.Combine(Path.GetDirectoryName(csv), GameConfig.FileName)) + " → " + GameConfig.Current);
             int seed = args.Length > 1 && int.TryParse(args[1], out var s) ? s : 2026;
             if (seed == 0) seed = Environment.TickCount & 0x7fffffff;   // 0 = her çalıştırmada yeni kura
 
@@ -57,15 +59,14 @@ namespace SuperLig.ConsoleApp
 
             // Örnek kadro
             var sample = world.SuperLigClubs.First(c => !c.IsHuman);
-            Console.WriteLine($"KADRO: {sample.Name}  (OVR yalnızca burada kontrol için görünür)");
-            Console.WriteLine($"  {"Ad",-24} {"Yaş",3} {"Mev",-4} {"Alt",-10} PAC SHO PAS DRI DEF PHY  OVR(EA)");
+            Console.WriteLine($"KADRO: {sample.Name}  (OVR yalnızca burada kontrol için görünür; nitelikler 1–20)");
+            var show = new[] { Attr.Finishing, Attr.ShortPassing, Attr.Dribbling, Attr.Tackling, Attr.SprintSpeed, Attr.Strength, Attr.GkReflexes };
+            Console.WriteLine($"  {"Ad",-24} {"Yaş",3} {"Mev",-4} {"Alt",-10} {string.Join(" ", show.Select(a => $"{AttrInfo.Code(a),3}"))}  CA   OVR(EA)");
             foreach (var p in world.PlayersOf(sample).OrderBy(p => p.Position).ThenByDescending(p => p.Ovr))
             {
                 string alt = string.Join("/", p.AltPositions);
-                string main = p.IsGoalkeeper
-                    ? string.Join(" ", Enumerable.Range(0, 6).Select(i => $"{RatingCalculator.GkMain(p.Attributes, i),3}"))
-                    : string.Join(" ", Enum.GetValues(typeof(MainAttr)).Cast<MainAttr>().Select(m => $"{p.Main(m),3}"));
-                Console.WriteLine($"  {p.Name,-24} {p.Age,3} {p.Position,-4} {alt,-10} {main}  {p.Ovr,3}({p.SourceOvr})");
+                string vals = string.Join(" ", show.Select(a => $"{p.Attributes.Fm(a),3}"));
+                Console.WriteLine($"  {p.Name,-24} {p.Age,3} {p.Position,-4} {alt,-10} {vals}  {StarRating.Text(p.CurrentStars),-5} {p.Ovr,3}({p.SourceOvr})");
             }
             Console.WriteLine();
 
@@ -77,6 +78,13 @@ namespace SuperLig.ConsoleApp
             // Oturum: 1 insan koltuğu, birkaç gün ilerlet
             var session = new GameSession(world, occupiedSeats: 1);
             session.Execute(new SetManagerNameCommand { Seat = 0, ManagerName = "Tulga", ClubName = "Yeşilköy SK" });
+            session.Execute(new SetBudgetCommand { Seat = 0, MainTeam = 360_000_000, Facilities = 90_000_000, Stadium = 90_000_000, Scout = 45_000_000, Coach = 45_000_000, Youth = 90_000_000 });
+            DraftGenerator.Start(world, session.SeatOccupied, seed);
+            var dl = world.Draft.Seats[0];
+            Console.WriteLine($"Draft listesi: {dl.Offered.Count} oyuncu (A {dl.BandCounts[0]}, B {dl.BandCounts[1]}, C {dl.BandCounts[2]}, D {dl.BandCounts[3]}); ilk 5: " +
+                              string.Join(", ", dl.Offered.Take(5).Select(id => { var p = world.GetPlayer(id); return $"{p.Name} {p.Ovr} {Money.Format(p.Value)}"; })));
+            foreach (var id in dl.Offered.Where(id => world.GetPlayer(id).Ovr < 80).Take(26)) session.Execute(new DraftToggleCommand { Seat = 0, PlayerId = id });
+            Console.WriteLine("Draft gönder: " + (session.Execute(new DraftSubmitCommand { Seat = 0 }).Message ?? "ok") + $" — sorun: {session.DraftProblem(0) ?? "yok"}");
             Console.WriteLine($"Takvim: {world.Calendar.Today:dd.MM.yyyy}; ilk maç {settings.FirstMatchDay:dd.MM.yyyy}");
             for (int i = 0; i < 5; i++) session.Execute(new ContinueCommand { Seat = 0 });
             Console.WriteLine($"5 Continue sonrası: {world.Calendar.Today:dd.MM.yyyy} (gün {world.Calendar.DayIndex})");

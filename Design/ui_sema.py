@@ -54,22 +54,22 @@ def genel():
 
 def home():
     W, H = 900, 560
-    o = frame(W, H, "Şema 2 — HOME sayfası (widget'lar; [?] = karar bekliyor)")
+    o = frame(W, H, "Şema 2 — HOME sayfası ([+] dolu · [~] yer tutucu, sistem gelince dolar)")
     sidebar(o, 10, 36, H-46, "Home")
     topbar(o, 170, 36, W-180)
     x0, y0, cw = 170, 90, W-180
     g = 8; c = (cw-3*g)/4; X = [x0 + i*(c+g) for i in range(4)]
-    box(o, X[0], y0, 2*c+g, 110, "NEXT MATCH", ["Rakip v Biz · tarih · 5. v 4.", "Stad · hava · rakip menajer", "Önceki karşılaşmalar"], "[?]")
-    box(o, X[2], y0, c, 110, "TEAM NEWS", ["Rakip: sakat/cezalı", "Biz: sakat/cezalı/şüpheli"], "[?]")
-    box(o, X[3], y0, c, 110, "FIXTURES", ["26/01 A Ferencváros 3-0", "29/01 H Chelsea 2-1", "05/02 A Man Utd  LIG"], "[?]")
+    box(o, X[0], y0, 2*c+g, 110, "NEXT MATCH", ["Rakip v Biz · tarih · 5. v 4.", "Stad · hava · rakip menajer", "Önceki karşılaşmalar"], "[+]")
+    box(o, X[2], y0, c, 110, "TEAM NEWS", ["Rakip: sakat/cezalı", "Biz: sakat/cezalı/şüpheli"], "[+]")
+    box(o, X[3], y0, c, 110, "FIXTURES", ["26/01 A Ferencváros 3-0", "29/01 H Chelsea 2-1", "05/02 A Man Utd  LIG"], "[+]")
     y1 = y0+118; h1, h2 = 160, 162
-    box(o, X[0], y1, c, h1+g+h2, "LEAGUE TABLE", ["sıra grafiği", "1. Liverpool 51", "2. Arsenal 50", "3. Man City 44", "4. BİZ 44", "…"], "[?]")
-    box(o, X[1], y1, c, h1, "PLAYER STATS", ["Gol kralı · rating", "asist · pas % · MoM", "sarı kart"], "[?]")
-    box(o, X[1], y1+h1+g, c, h2, "TEAM STATS", ["gol atılan/yenilen", "kart · seyirci", "lig içi sıra"], "[?]")
-    box(o, X[2], y1, c, h1, "TARGETS", ["yönetim hedefleri"], "[?]")
-    box(o, X[2], y1+h1+g, c, h2, "PROMISES", ["oyunculara sözler"], "[?]")
-    box(o, X[3], y1, c, h1, "FINANCE", ["bakiye grafiği", "kâr/zarar · transfer", "bütçesi · maaş bütçesi"], "[?]")
-    box(o, X[3], y1+h1+g, c, h2, "TRAINING", ["haftalık program", "taktik stil", "en kötü antrenman"], "[?]")
+    box(o, X[0], y1, c, h1+g+h2, "LEAGUE TABLE", ["sıra grafiği", "1. Liverpool 51", "2. Arsenal 50", "3. Man City 44", "4. BİZ 44", "…"], "[+]")
+    box(o, X[1], y1, c, h1, "PLAYER STATS", ["Gol kralı · rating", "asist · pas % · MoM", "sarı kart"], "[~]")
+    box(o, X[1], y1+h1+g, c, h2, "TEAM STATS", ["gol atılan/yenilen", "kart · seyirci", "lig içi sıra"], "[~]")
+    fw = 2*c+g
+    box(o, X[2], y1, fw, h1+40, "FINANCE & SALARY", ["[ bakiye grafiği  Tem → Haz ]", "OVERALL BALANCE  £—        PROFIT/(LOSS) THIS SEASON  £—", "TRANSFER BUDGET  £—  · orijinal bütçe · satış payı", "WAGE BUDGET  £— p/w  · harcanan · taahhüt · kalan"], "[~]")
+    box(o, X[2], y1+h1+40+g, fw, h2-40, "TRAINING", ["haftalık program · taktik stil · en kötü antrenman"], "[~]")
+    o.append(f'<text x="{X[2]+fw-8}" y="{y1+h1+h2+g-4}" fill="{DIM}" font-size="9" text-anchor="end">Targets ve Promises Home\'da yok (karar 2026-09-12)</text>')
     o.append('</svg>')
     return "\n".join(o)
 
@@ -144,8 +144,8 @@ def squad():
     for r, row in enumerate(rows):
         yy = y + 32 + r*17
         if r % 2 == 0: o.append(f'<rect x="{x0}" y="{yy-12}" width="{cw}" height="17" fill="#242428"/>')
-        slotcol = "#3b5bdb" if row[0].startswith(("GK","D","M","A","S")) and not row[0].startswith("S") else ("#555" if row[0] in ("–",) else "#5b4b8a")
-        if row[0].startswith("S"): slotcol = "#5b4b8a"
+        slotcol = "#3b5bdb" if row[0].startswith(("GK","D","M","A","S")) and not row[0].startswith("S") else ("#555" if row[0] in ("–",) else "#223676")
+        if row[0].startswith("S"): slotcol = "#223676"
         if row[0] == "–": slotcol = "#555"
         o.append(f'<rect x="{x0+4}" y="{yy-11}" width="34" height="14" rx="3" fill="{slotcol}"/>')
         o.append(f'<text x="{x0+21}" y="{yy}" fill="#fff" font-size="8" text-anchor="middle">{row[0]}</text>')
@@ -566,8 +566,8 @@ def player():
     # nitelikler
     mx = x0+lw+g
     box(o, mx, y, mw, h2, "ATTRIBUTES (1–20; GK: Goalkeeping block)", [], "[+]")
-    cols = [("TECHNICAL", ["Ball Control 11", "Crossing 7", "Curve 7", "Dribbling 11", "Finishing 6", "Free Kick Accuracy 4", "Heading Accuracy 15", "Long Passing 12", "Long Shots 7", "Penalties 6", "Short Passing 14", "Shot Power 9", "Sliding Tackle 13", "Standing Tackle 14", "Volleys 5"]),
-            ("MENTAL", ["Aggression 10", "Composure 12", "Def Awareness 15", "Interceptions 14", "Positioning 8", "Reactions 13", "Vision 9"]),
+    cols = [("TECHNICAL", ["Ball Control 11", "Crossing 7", "Dribbling 11", "Finishing 6", "Free Kick Accuracy 4", "Heading 15", "Long Passing 12", "Long Shots 7", "Marking 15", "Penalties 6", "Short Passing 14", "Tackling 14"]),
+            ("MENTAL", ["Aggression 10", "Anticipation 1", "Bravery 1", "Composure 12", "Concentration 1", "Decisions 1", "Determination 1", "Flair 1", "Leadership 1", "Positioning 8", "Teamwork 1", "Vision 9", "Work Rate 1"]),
             ("PHYSICAL", ["Acceleration 14", "Agility 12", "Balance 15", "Jumping 16", "Sprint Speed 16", "Stamina 12", "Strength 16", "", "Height 190 cm", "Weight 87 kg"])]
     colw = (mw-16)/3
     for k, (t, lines) in enumerate(cols):

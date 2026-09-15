@@ -33,3 +33,6 @@ Design/_semalar.html
 *.tmp
 Thumbs.db
 desktop.ini
+
+# Transfermarkt ham verisi (Kaggle, yuzlerce MB) - depoya girmez; yalnizca TM_Value sutunu CSV de
+Data/transfermarkt/

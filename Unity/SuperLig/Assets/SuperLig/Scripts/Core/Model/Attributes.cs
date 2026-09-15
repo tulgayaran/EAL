@@ -3,14 +3,14 @@ using System;
 namespace SuperLig.Core.Model
 {
     /// <summary>
-    /// Oyuncunun ham nitelikleri (34 değer). İç ölçek EA'nın 1–99'u (OVR, gelişim ve grup hesapları bu hassasiyetle çalışır);
-    /// EKRANDA FM gibi 1–20 gösterilir (karar 2026-09-12): <see cref="Fm"/> = tavan(değer / 5) — her 5 puan bir basamak.
+    /// Oyuncunun ham nitelikleri (42 değer: 27 EA + 6 üretilen kaleci + 9 yer tutucu Mental; EA'da olup FM'de olmayan 6 nitelik alınmadı). İç ölçek EA'nın 1–99'u (OVR, gelişim ve grup hesapları bu hassasiyetle çalışır);
+    /// EKRANDA FM gibi 1–20 gösterilir: <see cref="Fm"/> = tavan(değer / 5) — her 5 puan bir basamak.
     /// FM de içeride daha ince bir ölçek tutup 1–20 gösterir. CSV'de her niteliğin yanında "_20" sütunu bilgi amaçlı durur.
     /// Saha oyuncularında GK nitelikleri 0, kalecilerde saha nitelikleri de dolu gelir (EA verisi böyle).
     /// </summary>
     public sealed class Attributes
     {
-        public const int Count = 34;
+        public const int Count = 42;
         public const int FmMax = 20;
         private readonly int[] _v = new int[Count];
 

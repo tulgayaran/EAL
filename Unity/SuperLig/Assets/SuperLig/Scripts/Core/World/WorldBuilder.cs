@@ -44,7 +44,10 @@ namespace SuperLig.Core.WorldGen
             GameLog.Table(new[] { "Lig", "Kulüp", "Oyuncu" }, byLeague, new[] { false, true, true });
 
             CalibrateOvr(world, report);
+            Rating.GkAttributeGenerator.Assign(world, Rating.PotentialGenerator.CsvSeed);   // CSV'de yoksa; sabit seed → CSV ile aynı değerler
             Rating.PotentialGenerator.Assign(world, settings.Seed);
+            Rating.HiddenAttributeGenerator.Assign(world, Rating.PotentialGenerator.CsvSeed);   // CSV'de yoksa; potansiyelden sonra (Ambition)
+            Rating.MarketValue.Assign(world, Rating.PotentialGenerator.CsvSeed);   // piyasa değeri: TM_Value ya da formül
 
             // Güç grupları (yalnızca aday liglerdeki kulüpler)
             var allCandidates = world.Clubs.Where(c => settings.CandidateLeagues.Contains(c.LeagueKey)).ToList();
@@ -72,28 +75,33 @@ namespace SuperLig.Core.WorldGen
             GameLog.Section($"Kura (seed {settings.Seed})");
             var rng = new Random(settings.Seed);
             var drawn = new List<Club>();
-            drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Top).ToList(), settings.TopCount, settings.MaxPerCountryInGroup, rng, report, "ÜST", world));
-            drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Mid).ToList(), settings.MidCount, settings.MaxPerCountryInGroup, rng, report, "ORTA", world));
+            // İnsan sayısı 4'ten azsa boş kalan koltuklar gerçek kulüple dolar: 1. fazla → ÜST, 2. fazla → ORTA (7/6/3 → 3 insan 8/6/3, 2 insan 8/7/3)
+            int extra = World.HumanSeats - settings.HumanCount;
+            int topCount = settings.TopCount + (extra >= 1 ? 1 : 0), midCount = settings.MidCount + (extra >= 2 ? 1 : 0);
+            GameLog.Line($"İnsan menajer: {settings.HumanCount}; gerçek kulüp {World.SuperLigSize - settings.HumanCount} → kura {topCount}/{midCount}/{settings.LowCount}");
+            drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Top).ToList(), topCount, settings.MaxPerCountryInGroup, rng, report, "ÜST", world));
+            drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Mid).ToList(), midCount, settings.MaxPerCountryInGroup, rng, report, "ORTA", world));
             drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Low).ToList(), settings.LowCount, settings.MaxPerCountryInGroup, rng, report, "ALT", world));
             foreach (var c in drawn) { c.InSuperLig = true; world.SuperLigClubIds.Add(c.Id); }
             report.Log.Add("Kura: " + string.Join(", ", drawn.Select(c => $"{c.Name} ({c.Tier})")));
-            GameLog.Sub("Sonuç — Süper Lig'in 16 gerçek kulübü");
+            GameLog.Sub($"Sonuç — Süper Lig'in {drawn.Count} gerçek kulübü");
             GameLog.Table(new[] { "Grup", "Kulüp", "Ülke", "Best11" },
                 drawn.Select(c => new[] { TierName(c.Tier), c.Name, c.Country, c.Best11(world).ToString("0.00") }), new[] { false, false, false, true });
             GameLog.Line($"Toplam deneme sayısı: {report.DrawAttempts} (ülke kuralı tutmayınca grup yeniden çekilir)");
-            Rating.StarRating.LogDistribution("Yıldız dağılımı — Süper Lig'in 16 kulübü", drawn.SelectMany(world.PlayersOf));
+            Rating.StarRating.LogDistribution($"Yıldız dağılımı — Süper Lig'in {drawn.Count} gerçek kulübü", drawn.SelectMany(world.PlayersOf));
             var thinDrawn = drawn.Where(c => c.PlayerIds.Count < settings.TargetSquadSize).ToList();
             if (thinDrawn.Count > 0)
                 GameLog.Line($"Takviye bekleyenler (kadro < {settings.TargetSquadSize}; insan kadroları belli olunca havuzdan tamamlanır): " +
                              string.Join(", ", thinDrawn.Select(c => $"{c.Name} ({c.PlayerIds.Count})")));
 
             // İnsan koltukları (kadro boş; draft ile dolar)
-            for (int s = 0; s < World.HumanSeats; s++)
+            for (int s = 0; s < settings.HumanCount; s++)
             {
                 var h = new Club
                 {
                     Id = world.NextClubId(), Name = settings.HumanClubNames[s], Country = "Turkey", LeagueKey = "Süper Lig",
-                    LeagueName = "Süper Lig", IsHuman = true, Seat = s, InSuperLig = true, ManagerName = $"Manager {s + 1}"
+                    LeagueName = "Süper Lig", IsHuman = true, Seat = s, InSuperLig = true, ManagerName = $"Manager {s + 1}",
+                    ShortName = $"TM{s + 1}", StadiumName = $"{settings.HumanClubNames[s]} Arena"
                 };
                 world.AddClub(h);
                 world.SuperLigClubIds.Add(h.Id);

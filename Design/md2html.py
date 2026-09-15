@@ -1,14 +1,23 @@
 #!/usr/bin/env python3
 """
-SuperLig-Tasarim.md -> tek dosya HTML (koyu zemin, Notepad++ benzeri renkler).
-Kullanım: python md2html.py [girdi.md] [cikti.html]
-Çıktı tarayıcıda açılır; ek program gerekmez.
+SuperLig-Tasarim.md -> tek dosya HTML + PDF (koyu zemin, Notepad++ benzeri renkler).
+Kullanım: python md2html.py [girdi.md] [cikti.html] [light]
+  light → beyaz fonlu sürüm: SuperLig-Tasarim-Beyaz.html/.pdf (şemalar koyu kalır, ekran görüntüsü gibi)
 """
 import re, sys, html, datetime
 import markdown
 
 src = sys.argv[1] if len(sys.argv) > 1 else "FM2026-Tasarim.md"
 dst = sys.argv[2] if len(sys.argv) > 2 else "SuperLig-Tasarim.html"
+LIGHT = len(sys.argv) > 3 and sys.argv[3] == "light"   # beyaz fonlu sürüm (SuperLig-Tasarim-Beyaz.pdf)
+if LIGHT: dst = dst.rsplit(".", 1)[0] + "-Beyaz.html"
+
+# Renk paleti (koyu / beyaz)
+C = dict(bg="#1e1e1e", fg="#d4d4d4", acc="#ff8c3c", rule="#444", h4="#e0c060", bullet="#ffffff", strong="#ffd866",
+         code="#a9dc76", codebg="#2a2a2a", num="#79b8ff", done="#7ee787", todo="#ff7b72", border="#444", foot="#777", footrule="#333")
+if LIGHT:
+    C = dict(bg="#ffffff", fg="#222222", acc="#c05a10", rule="#bbb", h4="#8a6d00", bullet="#333333", strong="#7a4a00",
+             code="#1f6f2a", codebg="#f0f0f0", num="#0b57b8", done="#1a7f37", todo="#c0392b", border="#bbb", foot="#888", footrule="#ccc")
 
 text = open(src, encoding="utf-8").read()
 
@@ -44,23 +53,24 @@ page = f"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)}</title>
 <style>
- body{{background:#1e1e1e;color:#d4d4d4;font-family:Consolas,"Courier New",monospace;font-size:15px;
+ body{{background:{C['bg']};color:{C['fg']};font-family:Consolas,"Courier New",monospace;font-size:15px;
       line-height:1.5;margin:0;padding:24px 32px;max-width:1200px}}
- h1{{color:#ff8c3c;font-size:1.6em;margin:.2em 0 .6em}}
- h2{{color:#ff8c3c;font-size:1.3em;margin:1.4em 0 .4em;border-bottom:1px solid #444;padding-bottom:4px}}
- h3{{color:#ff8c3c;font-size:1.1em;margin:1.2em 0 .3em}}
- h2::before{{content:"## ";color:#ff8c3c}} h3::before{{content:"### ";color:#ff8c3c}}
+ h1{{color:{C['acc']};font-size:1.6em;margin:.2em 0 .6em}}
+ h2{{color:{C['acc']};font-size:1.3em;margin:1.4em 0 .4em;border-bottom:1px solid {C['rule']};padding-bottom:4px}}
+ h3{{color:{C['acc']};font-size:1.1em;margin:1.2em 0 .3em}}
+ h4{{color:{C['h4']};font-size:1em;margin:1em 0 .2em}}
+ h2::before{{content:"## ";color:{C['acc']}}} h3::before{{content:"### ";color:{C['acc']}}}
  ul{{list-style:none;padding-left:1.2em;margin:.2em 0}}
- li{{margin:.15em 0}} li::before{{content:"- ";color:#ffffff}}
+ li{{margin:.15em 0}} li::before{{content:"- ";color:{C['bullet']}}}
  li li::before{{content:"· "}}
- strong{{color:#ffd866}}
- code{{color:#a9dc76;background:#2a2a2a;padding:0 4px;border-radius:3px}}
- .num{{color:#79b8ff}}
- .done{{color:#7ee787;font-weight:bold}} .todo{{color:#ff7b72;font-weight:bold}}
+ strong{{color:{C['strong']}}}
+ code{{color:{C['code']};background:{C['codebg']};padding:0 4px;border-radius:3px}}
+ .num{{color:{C['num']}}}
+ .done{{color:{C['done']};font-weight:bold}} .todo{{color:{C['todo']};font-weight:bold}}
  p{{margin:.4em 0}}
- table{{border-collapse:collapse;margin:.6em 0}} td,th{{border:1px solid #444;padding:3px 8px}}
+ table{{border-collapse:collapse;margin:.6em 0}} td,th{{border:1px solid {C['border']};padding:3px 8px}}
  .sema{{margin:12px 0}} .sema svg{{max-width:100%;height:auto}}
- .foot{{margin-top:2em;color:#777;font-size:.85em;border-top:1px solid #333;padding-top:6px}}
+ .foot{{margin-top:2em;color:{C['foot']};font-size:.85em;border-top:1px solid {C['footrule']};padding-top:6px}}
 </style></head><body>
 {body}
 <div class="foot">Oluşturma: {datetime.date.today().isoformat()} — kaynak: {html.escape(src)}</div>
@@ -78,7 +88,7 @@ try:
             b = await p.chromium.launch()
             pg = await b.new_page()
             await pg.goto("file://" + os.path.abspath(dst))
-            await pg.add_style_tag(content="body{padding:0;max-width:none;font-size:11.5px} @page{margin:12mm;background:#1e1e1e} html{background:#1e1e1e}")
+            await pg.add_style_tag(content="body{padding:0;max-width:none;font-size:11.5px} @page{margin:12mm;background:%s} html{background:%s}" % (C["bg"], C["bg"]))
             await pg.pdf(path=dst.rsplit(".",1)[0] + ".pdf", format="A4", print_background=True,
                          margin={"top":"0","bottom":"0","left":"0","right":"0"})
             await b.close()
@@ -87,8 +97,9 @@ try:
 except Exception as e:
     print("PDF üretilemedi (playwright yok?):", e)
 
-# --- Şemalar ayrı PDF (SuperLig-Semalar.pdf): her şema bir yatay sayfa ---
+# --- Şemalar ayrı PDF (SuperLig-Semalar.pdf): her şema bir yatay sayfa (yalnızca koyu sürümde) ---
 try:
+    if LIGHT: raise RuntimeError("beyaz sürümde şema PDF'i üretilmez")
     import glob
     svgs = sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(src)), "sema_*.svg")))
     order = ["genel", "home", "inbox", "squad", "tactics", "staff", "schedule", "competitions", "scouting", "transfers", "finances", "player"]

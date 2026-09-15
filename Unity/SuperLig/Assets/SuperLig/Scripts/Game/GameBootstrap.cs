@@ -1,4 +1,5 @@
 using System.IO;
+using System.Threading.Tasks;
 using SuperLig.Core.Commands;
 using SuperLig.Core.Data;
 using SuperLig.Core.Model;
@@ -19,14 +20,26 @@ namespace SuperLig.Game
         public string csvFileName = "FC26_Oyuncular_Duzeltilmis.csv";
         [Tooltip("0 = her Play'de yeni kura (rastgele seed; kullanılan seed günlüğe yazılır). Sabit sayı = hep aynı dünya.")]
         public int seed = 0;
-        public string managerName = "Manager";
-        public string clubName = "Team 1";
         [Tooltip("GEÇİCİ: kuruluş draft'ı yazılana kadar insan kulüplerine havuzdan test kadrosu doldur (3 GK · 8 D · 8 M · 6 F, OVR 68–80). Draft gelince kaldırılacak.")]
         public bool devFillHumanSquads = true;
+
+        [Header("Açılış")]
+        [Tooltip("Açılış animasyonunu atla (geliştirme kolaylığı). Build'de kapalı olsun.")]
+        public bool skipIntro = false;
+        [Tooltip("Oyun başı kurulum ekranlarını (oyuncu sayısı, kimlik, bütçe) atla; devHumanCount kadar koltuk varsayılanlarla açılır. Build'de kapalı olsun.")]
+        public bool skipSetup = false;
+        [Range(2, 4)] public int devHumanCount = 2;
+        [Tooltip("TEST DÖNEMİ: draft listesinde OVR bantlarını (86+, 75–85…) ve BAND sütununu göster. Oyunculara gösterilmeyecek (OVR gizli) — sürüm öncesi kapatılacak.")]
+        public bool devShowBands = true;
+        [Tooltip("StreamingAssets altındaki açılış müziği (mp3/ogg/wav). Yoksa sessiz açılır.")]
+        public string introMusicFile = "start.mp3";
+        [Range(0f, 1f)] public float introMusicVolume = 0.8f;
 
         [Header("Arayüz")]
         [Tooltip("0 = otomatik (ekran DPI / 96). 4K + Windows %150 ölçek → 1.5 gibi. Elle 1.25, 1.5, 2 verilebilir.")]
         public float uiScale = 0f;
+        [Tooltip("Otomatik ölçeğe çarpan: yazılar dahil her şey bu oranda büyür (1.0 = tasarım boyutu). 1080p'de yazılar küçük kaldığı için 1.15.")]
+        public float uiScaleBoost = 1.15f;
 
         /// <summary>Arayüzün tasarlandığı mantıksal genişlik (px). Pencere bundan darsa ölçek küçültülür ki sığsın.</summary>
         public const float DesignWidth = 1600f;
@@ -34,8 +47,9 @@ namespace SuperLig.Game
         /// <summary>
         /// UI ölçeği, her PC'de otomatik:
         ///  1) Windows ölçeğinden başla (DPI/96: 1080p %100 → 1.0, 4K %150 → 1.5, dizüstü %125 → 1.25),
-        ///  2) pencere bu ölçekte DesignWidth'ten dar kalıyorsa (HD 1366 gibi) sığacak kadar küçült,
-        ///  3) elle uiScale verilmişse hepsini ezer.
+        ///  2) uiScaleBoost ile çarp (yazılar bir tık büyük dursun),
+        ///  3) pencere bu ölçekte DesignWidth'ten dar kalıyorsa (HD 1366 gibi) sığacak kadar küçült,
+        ///  4) elle uiScale verilmişse hepsini ezer.
         /// </summary>
         public float EffectiveUiScale
         {
@@ -43,22 +57,31 @@ namespace SuperLig.Game
             {
                 if (uiScale > 0.05f) return uiScale;
                 float k = Screen.dpi > 1 ? Screen.dpi / 96f : 1f;
-                k = Mathf.Clamp(k, 0.75f, 3f);
+                k = Mathf.Clamp(k, 0.75f, 3f) * Mathf.Max(0.5f, uiScaleBoost);
                 float fit = Screen.width / DesignWidth;          // pencereyi tasarım genişliğine sığdıran en büyük ölçek
                 if (k > fit) k = Mathf.Max(0.6f, fit);
                 return k;
             }
         }
 
-        /// <summary>Yerel oyuncunun koltuğu (0–3). Ağda istemciye lobby'de atanır.</summary>
+        /// <summary>
+        /// Yerel oyuncunun koltuğu (0–3). Ağda istemciye lobby'de atanır. TEST DÖNEMİ — sıcak koltuk: online taklit edilemediği için
+        /// menajerler aynı ekranda sırayla oynar; biri Continue deyince sıra sonrakine geçer (SetLocalSeat), hepsi deyince gün ilerler.
+        /// </summary>
         public int LocalSeat { get; private set; } = 0;
+        public void SetLocalSeat(int seat) { LocalSeat = seat; }
 
         public GameSession Session { get; private set; }
         public World World => Session?.World;
         public WorldBuilder.BuildReport Report { get; private set; }
         public Club MyClub => World?.GetHumanClub(LocalSeat);
+        /// <summary>Dünya kuruldu ve oyun başı kurulum (kimlik + bütçe) uygulandı → kabuk açılabilir.</summary>
+        public bool IsGameReady { get; private set; }
 
+        /// <summary>Dünya arka planda kuruldu (kurulum henüz uygulanmamış olabilir).</summary>
         public event System.Action WorldReady;
+        /// <summary>Kurulum da uygulandı; kabuk bunu bekler.</summary>
+        public event System.Action GameReady;
 
         private void Awake()
         {
@@ -69,35 +92,116 @@ namespace SuperLig.Game
 
         private void Start()
         {
-            BuildWorld();
+            // Kurulum ekranları açıksa dünya, oyuncu sayısı seçilince kurulur (SetupFlow → BuildWorldAsync); atlanıyorsa hemen varsayılanlarla
+            if (skipSetup) { BuildWorldAsync(devHumanCount); WorldReady += ApplyDefaultSetup; }
         }
 
         private void OnApplicationQuit() => GameLog.Close();
         private void OnDestroy() { if (Instance == this) GameLog.Close(); }
 
-        public void BuildWorld()
+        /// <summary>Dünya arka planda kuruluyor mu (açılış ekranı bu sırada oynar).</summary>
+        public bool IsBuilding => _buildTask != null && !_buildTask.IsCompleted;
+        private Task<(World world, WorldBuilder.BuildReport report)> _buildTask;
+        private WorldSettings _pendingSettings;
+        private long _buildMs;
+
+        /// <summary>
+        /// Dünyayı arka plan iş parçacığında kurar (CSV okuma + kurulum 1–3 sn; açılış animasyonu bu sırada akıcı kalsın).
+        /// Çekirdek saf C# — Unity API'si kullanmaz; Unity'ye dokunan işler (yol, günlük yolu, olaylar) ana iş parçacığında.
+        /// </summary>
+        public void BuildWorldAsync(int humanCount)
         {
+            if (_buildTask != null || Session != null) return;
+            // Oyun ayarları (başlangıç bütçesi, slider sınırları…): StreamingAssets/GameConfig.json — yoksa varsayılanlarla yazılır
+            Debug.Log("GameConfig: " + GameConfig.Load(Path.Combine(Application.streamingAssetsPath, GameConfig.FileName)) + " → " + GameConfig.Current);
             string path = Path.Combine(Application.streamingAssetsPath, csvFileName);
             if (!File.Exists(path))
             {
                 Debug.LogError($"CSV bulunamadı: {path}");
                 return;
             }
-            var sw = System.Diagnostics.Stopwatch.StartNew();
             int useSeed = seed != 0 ? seed : (System.Environment.TickCount & 0x7fffffff);
             // Günlük: editörde proje kökü, exe'de exe'nin yanı → SuperLig.log (her Play'de sıfırlanır)
             string logPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "SuperLig.log"));
-            GameLog.Start(logPath, "SuperLig günlüğü — Unity");
             Debug.Log("Günlük: " + logPath);
-            var settings = new WorldSettings { Seed = useSeed, DevFillHumanSquads = devFillHumanSquads };
-            var world = WorldBuilder.Build(CsvReader.ReadFile(path), settings, out var report);
+            _pendingSettings = new WorldSettings { Seed = useSeed, DevFillHumanSquads = devFillHumanSquads, HumanCount = humanCount };
+            var settings = _pendingSettings;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            _buildTask = Task.Run(() =>
+            {
+                GameLog.Start(logPath, "SuperLig günlüğü — Unity");
+                var world = WorldBuilder.Build(CsvReader.ReadFile(path), settings, out var report);
+                _buildMs = sw.ElapsedMilliseconds;
+                return (world, report);
+            });
+        }
+
+        private void Update()
+        {
+            if (_buildTask == null || !_buildTask.IsCompleted) return;
+            var task = _buildTask; _buildTask = null;
+            if (task.IsFaulted)
+            {
+                Debug.LogError("Dünya kurulamadı: " + task.Exception?.GetBaseException());
+                return;
+            }
+            var (world, report) = task.Result;
             Report = report;
-            Session = new GameSession(world, occupiedSeats: 1);
-            Session.Execute(new SetManagerNameCommand { Seat = LocalSeat, ManagerName = managerName, ClubName = clubName });
-            Session.Post(LocalSeat, InboxKind.Board, "Welcome", $"The board has appointed you as manager of {clubName}. The season starts on {settings.SeasonStart.ToString("d MMMM yyyy", UIShell.UiCulture)}.");
-            Session.Post(LocalSeat, InboxKind.System, "World setup report (log summary)", string.Join("\n", report.Log));
-            Debug.Log($"SuperLig dünyası kuruldu ({sw.ElapsedMilliseconds} ms)\n" + string.Join("\n", report.Log));
+            Session = new GameSession(world, occupiedSeats: world.HumanCount);
+            Debug.Log($"SuperLig dünyası kuruldu ({_buildMs} ms; {world.HumanCount} menajer)\n" + string.Join("\n", report.Log));
             WorldReady?.Invoke();
+        }
+
+        /// <summary>Oyun başı kurulumu uygular (her koltuk için kimlik + bütçe), karşılama mesajlarını atar, GameReady'yi ateşler.</summary>
+        public void FinishSetup(SetupFlow.SetupData data)
+        {
+            if (Session == null) { Debug.LogError("FinishSetup: dünya hazır değil"); return; }
+            var settings = World.Settings;
+            for (int s = 0; s < World.HumanCount; s++)
+            {
+                var seat = data != null && s < data.Seats.Length ? data.Seats[s] : null;
+                if (seat != null)
+                {
+                    var r1 = Session.Execute(new SetupClubCommand
+                    {
+                        Seat = s, ManagerName = seat.ManagerName, ClubName = seat.ClubName, ShortName = seat.ShortName,
+                        PrimaryColor = seat.PrimaryColor, SecondaryColor = seat.SecondaryColor, StadiumName = seat.StadiumName
+                    });
+                    if (!r1.Ok) Debug.LogWarning("Kimlik reddedildi: " + r1.Message);
+                    var b = seat.Budget ?? ClubBudget.Default();
+                    var r2 = Session.Execute(new SetBudgetCommand { Seat = s, MainTeam = b.MainTeam, Facilities = b.Facilities, Stadium = b.Stadium, Scout = b.Scout, Coach = b.Coach, Youth = b.Youth });
+                    if (!r2.Ok) Debug.LogWarning("Bütçe reddedildi: " + r2.Message);
+                }
+                var club = World.GetHumanClub(s);
+                Session.Post(s, InboxKind.Board, "Welcome", $"The board has appointed you as manager of {club.Name}. The season starts on {settings.SeasonStart.ToString("d MMMM yyyy", UIShell.UiCulture)}. " +
+                    $"Your allocation: main team {Money.Format(club.Budget.MainTeam)}, facilities {Money.Format(club.Budget.Facilities)}, stadium {Money.Format(club.Budget.Stadium)}, scouting {Money.Format(club.Budget.Scout)}, coaching {Money.Format(club.Budget.Coach)}, U21 {Money.Format(club.Budget.Youth)}; cash reserve {Money.Format(club.Budget.Reserve)}.");
+                Session.Post(s, InboxKind.System, "World setup report (log summary)", string.Join("\n", Report.Log));
+            }
+            // Kuruluş draft'ı: bütçeler belli → her koltuğa liste sunulur (scout bütçesine göre)
+            DraftGenerator.Start(World, Session.SeatOccupied, World.Settings.Seed);
+            for (int s = 0; s < World.HumanCount; s++)
+            {
+                var st = World.Draft.Seats[s];
+                Session.Post(s, InboxKind.Board, "Draft: your scouting list is ready",
+                    $"Your scouts offer {st.Offered.Count} players. Pick {GameConfig.Current.DraftWishMin}–{GameConfig.Current.DraftWishMax}; up to {GameConfig.Current.DraftWildcards} may come from outside the list. Total value must fit your main-team budget.");
+            }
+            LocalSeat = 0;
+            IsGameReady = true;
+            GameReady?.Invoke();
+        }
+
+        /// <summary>skipSetup: koltuklar varsayılan ad/renk/bütçeyle (Manager n / Team n).</summary>
+        private void ApplyDefaultSetup()
+        {
+            var seats = new SetupFlow.SeatSetup[World.HumanCount];
+            for (int s = 0; s < seats.Length; s++)
+                seats[s] = new SetupFlow.SeatSetup
+                {
+                    ManagerName = $"Manager {s + 1}", ClubName = $"Team {s + 1}", ShortName = $"TM{s + 1}",
+                    PrimaryColor = SetupFlow.Palette[s * 3 % SetupFlow.Palette.Length].hex, SecondaryColor = "#FFFFFF",
+                    StadiumName = $"Team {s + 1} Arena", Budget = ClubBudget.Default()
+                };
+            FinishSetup(new SetupFlow.SetupData { Count = seats.Length, Seats = seats });
         }
 
         /// <summary>UI'dan gelen tüm komutlar buradan geçer (ağda: host'a gönderilir).</summary>

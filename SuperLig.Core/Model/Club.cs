@@ -17,6 +17,15 @@ namespace SuperLig.Core.Model
         /// <summary>İnsan koltuğu numarası 0–3; AI kulüplerde -1.</summary>
         public int Seat { get; set; } = -1;
         public string ManagerName { get; set; }
+        /// <summary>Kısa ad (3 harf, rozet/fikstür için): "GAL", "TM1". AI kulüplerde adın ilk 3 harfi.</summary>
+        public string ShortName { get; set; }
+        /// <summary>Forma/rozet renkleri, "#RRGGBB" (insan kulüpleri oyun başında seçer).</summary>
+        public string PrimaryColor { get; set; } = "#3B5BDB";
+        public string SecondaryColor { get; set; } = "#FFFFFF";
+        public string StadiumName { get; set; }
+
+        /// <summary>Oyun başı bütçe dağılımı (yalnızca insan kulüpleri; Allocated = ekrandan geçti).</summary>
+        public ClubBudget Budget { get; set; } = ClubBudget.Default();
 
         /// <summary>Süper Lig'de mi (20 takımdan biri).</summary>
         public bool InSuperLig { get; set; }
@@ -24,6 +33,12 @@ namespace SuperLig.Core.Model
         public Tier? Tier { get; set; }
 
         public List<int> PlayerIds { get; } = new List<int>();
+
+        /// <summary>
+        /// Tam tanınan oyuncular (id): scout'ların sunduğu draft listesi + ileride scout raporları. Kendi kadrosu hep tam tanınır.
+        /// Diğerleri "kısmen tanınır": CA yıldızı ve nitelikler aralık olarak görünür (bkz. Knowledge) — tam tanımadan almak menajerin riski.
+        /// </summary>
+        public HashSet<int> KnownPlayerIds { get; } = new HashSet<int>();
 
         /// <summary>Güncel kadro seçimi (11 + 9 yedek). null = henüz seçilmedi (Quick Pick ya da Tactics ile).</summary>
         public Sim.Lineup Lineup { get; set; }

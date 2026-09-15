@@ -19,7 +19,8 @@ namespace SuperLig.Game.Pages
     public sealed class PlayerPage : Page
     {
         private readonly Player _p;
-        public PlayerPage(Player p) { _p = p; }
+        private Position _hlPos;   // Highlight: hangi mevkinin nitelikleri vurgulansın (varsayılan ana mevki)
+        public PlayerPage(Player p) { _p = p; _hlPos = p.Position; }
 
         public override string Id => "player";
         public override string Title => _p.Name;
@@ -84,7 +85,7 @@ namespace SuperLig.Game.Pages
         {
             var w = Widget(null, out var body, 1.2f);
             body.Add(Line(club != null ? $"Contracted to {club.Name}" : "Free agent", "hdr-strong"));
-            body.Add(Line("Value: —", "muted"));
+            body.Add(Line($"Value: {Money.Format(_p.Value)}" + (_p.ValueFromData ? "" : "  (estimated)"), null));
             body.Add(Line("Wage: — p/w · contract until: —", "muted"));
             body.Add(Line("Squad status: —", "muted"));
             return w;
@@ -95,11 +96,13 @@ namespace SuperLig.Game.Pages
             var w = Widget(null, out var body, 1.6f);
             body.Add(Line("COACH SUMMARY", "widget-title"));
             var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginTop = 2;
-            row.Add(MakeStars(_p.CurrentStars, false, 16));
+            var (caLo, caHi) = Knowledge.CaRange(World, MyClub, _p);
+            row.Add(MakeStars(caLo, false, 16, caHi));
             var txt = new Label(SummaryText(club)); txt.AddToClassList("hdr-strong"); txt.style.marginLeft = 10; row.Add(txt);
             body.Add(row);
-            body.Add(Line("POTENTIAL ABILITY", "tiny-title"));
-            body.Add(MakeStars(_p.PotentialStars, true, 14));
+            var (paLo, paHi) = Knowledge.PaRange(World, MyClub, _p);
+            body.Add(Line("POTENTIAL ABILITY" + (paHi > paLo ? "   (white = uncertain range)" : ""), "tiny-title"));
+            body.Add(MakeStars(paLo, true, 14, paHi));
             return w;
         }
 
@@ -110,7 +113,7 @@ namespace SuperLig.Game.Pages
             var ordered = World.PlayersOf(club).OrderByDescending(x => x.Ovr).ToList();
             int rank = ordered.FindIndex(x => x.Id == _p.Id) + 1;
             string role = rank <= 11 ? "First-team regular" : rank <= 18 ? "Rotation player" : "Backup";
-            double gap = _p.PotentialStars - _p.CurrentStars;
+            double gap = _p.PotentialRange.high - _p.CurrentStars;   // gösterilen üst sınıra göre (gerçek PA gizli)
             return role + (gap >= 1.0 ? " who could still improve" : gap >= 0.5 ? " with a little room to improve" : "");
         }
 
@@ -119,7 +122,7 @@ namespace SuperLig.Game.Pages
         {
             var w = Widget("POSITIONS", out var body, 0f);
             w.style.width = 230; w.style.flexShrink = 0;
-            body.Add(Pitch(_p));
+            body.Add(Pitch());
             body.Add(Line(PositionFormat.Fm(_p.Position, _p.AltPositions), "muted-center"));
             body.Add(Line("ROLE AND DUTY", "tiny-title"));
             body.Add(Line("Roles and duties arrive with Tactics", "muted"));
@@ -133,38 +136,65 @@ namespace SuperLig.Game.Pages
             { Position.CAM, (50, 38) }, { Position.RW, (84, 32) }, { Position.LW, (16, 32) }, { Position.CF, (50, 24) }, { Position.ST, (50, 12) },
         };
 
-        /// <summary>Saha krokisi: bizim kale altta; ana mevki yeşil, alternatifler turuncu.</summary>
-        private static VisualElement Pitch(Player p)
+        /// <summary>Saha krokisi: bizim kale altta; ana mevki yeşil, alternatifler turuncu. Noktaya tıklanınca Highlight o mevkiye geçer (seçili nokta beyaz halkalı).</summary>
+        private VisualElement Pitch()
         {
             var pitch = new VisualElement(); pitch.AddToClassList("pitch");
             VisualElement Part(string cls) { var v = new VisualElement(); v.AddToClassList(cls); pitch.Add(v); return v; }
             Part("pitch-half"); Part("pitch-circle"); Part("pitch-box-top"); Part("pitch-box-bottom");
-            foreach (var alt in p.AltPositions) pitch.Add(Dot(alt, false));
-            pitch.Add(Dot(p.Position, true));
+            foreach (var alt in _p.AltPositions) pitch.Add(Dot(alt, false));
+            pitch.Add(Dot(_p.Position, true));
             return pitch;
         }
 
-        private static VisualElement Dot(Position pos, bool main)
+        private VisualElement Dot(Position pos, bool main)
         {
             var d = new VisualElement(); d.AddToClassList("pos-dot"); d.AddToClassList(main ? "main" : "alt");
+            if (pos == _hlPos) d.AddToClassList("selected");
             var (x, y) = PosXY.TryGetValue(pos, out var xy) ? xy : (50f, 50f);
             d.style.position = UnityEngine.UIElements.Position.Absolute;
             d.style.left = Length.Percent(x); d.style.top = Length.Percent(y);
             d.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
-            d.tooltip = pos.ToString();
+            d.tooltip = PositionFormat.Fm(pos, System.Array.Empty<Position>()) + (pos == _hlPos ? " (highlighted)" : " — click to highlight");
+            d.RegisterCallback<ClickEvent>(_ => { if (_hlPos != pos) { _hlPos = pos; UIShell.Instance.Rebuild(); } });
             return d;
         }
 
         private VisualElement AttributesPanel()
         {
             var w = Widget(null, out var body, 1f);
+
+            // Highlight (FM'deki gibi): sahadaki mevki noktasına tıklanınca o mevkinin OVR'ında kullanılan nitelikler çerçeveyle vurgulanır
+            var hl = new VisualElement(); hl.AddToClassList("row"); hl.AddToClassList("hl-row");
+            var hlLabel = new Label($"Highlight: {PositionFormat.Fm(_hlPos, System.Array.Empty<Position>())}"); hlLabel.AddToClassList("wline"); hlLabel.AddToClassList("hdr-strong"); hl.Add(hlLabel);
+            var hlNote = new Label("framed = used in this position's rating · click a position on the pitch to change"); hlNote.AddToClassList("wline"); hlNote.AddToClassList("muted"); hlNote.style.marginLeft = 10; hl.Add(hlNote);
+            body.Add(hl);
+            if (!Knowledge.IsKnown(World, MyClub, _p))
+            {
+                var kn = new Label("SCOUTING INCOMPLETE — attributes and current ability are shown as ranges. Players on your scouting list (or in your squad) are fully known; buying an unknown player is your risk.");
+                kn.AddToClassList("wline"); kn.style.color = AttrMid; kn.style.whiteSpace = WhiteSpace.Normal; kn.style.marginBottom = 6;
+                body.Add(kn);
+            }
+
             var cols = new VisualElement(); cols.AddToClassList("row");
-            var groups = AttrInfo.Groups.Where(g => _p.IsGoalkeeper ? g.name != "Technical" : g.name != "Goalkeeping").ToList();
+            // Sütun sırası saha oyuncusunda Technical · Mental · Physical; kalecide Technical'ın yerine (ilk sütun) Goalkeeping gelir
+            var groups = AttrInfo.Groups.Where(g => g.name != "Goalkeeping" && g.name != "Technical").ToList();
+            groups.Insert(0, AttrInfo.Groups.First(g => g.name == (_p.IsGoalkeeper ? "Goalkeeping" : "Technical")));
             foreach (var (gname, attrs) in groups)
             {
                 var col = new VisualElement(); col.AddToClassList("attr-col");
                 col.Add(Line(gname.ToUpperInvariant(), "attr-title"));
-                foreach (var a in attrs.OrderBy(x => AttrInfo.Name(x), StringComparer.Ordinal)) col.Add(AttrRow(a, _p.Attributes.Fm(a)));
+                // Satırlar ada göre sıralı. Kaleci bloğunda Short/Long Passing yerine tek "Passing" satırı (ikisinin ortalaması; FM'deki gibi).
+                bool known = Knowledge.IsKnown(World, MyClub, _p);
+                var rows = attrs.Select(a => { var (lo, hi) = Knowledge.AttrRange(World, MyClub, _p, a); return (name: AttrInfo.Name(a), code: AttrInfo.Code(a), lo, hi, w: RatingCalculator.WeightOf(_hlPos, a)); }).ToList();
+                if (gname == "Goalkeeping")
+                {
+                    var (plo, phi) = Knowledge.AttrRange(World, MyClub, _p, Attr.ShortPassing);
+                    int pv = Attributes.ToFm(AttrInfo.GkPassing(_p.Attributes));
+                    rows.Add(("Passing", "Pas", known ? pv : Math.Max(1, pv - (_p.Attributes.Fm(Attr.ShortPassing) - plo)), known ? pv : Math.Min(20, pv + (phi - _p.Attributes.Fm(Attr.ShortPassing))),
+                              Math.Max(RatingCalculator.WeightOf(_hlPos, Attr.ShortPassing), RatingCalculator.WeightOf(_hlPos, Attr.LongPassing))));
+                }
+                foreach (var r in rows.OrderBy(x => x.name, StringComparer.Ordinal)) col.Add(AttrRow(r.name, r.code, r.lo, r.hi, r.w));
                 if (gname == "Physical")
                 {
                     col.Add(PlainRow("Height", _p.HeightCm + " cm"));
@@ -177,18 +207,34 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
-        /// <summary>Nitelik satırı; v = FM ölçeği 1–20. Çubuk ad sütununun altında (20 = tam genişlik), sayı ve çubuk değere göre renkli.</summary>
-        private static VisualElement AttrRow(Attr a, int v)
+        /// <summary>
+        /// Nitelik satırı; v = FM ölçeği 1–20. Çubuk ad sütununun altında (20 = tam genişlik), sayı ve çubuk değere göre renkli.
+        /// weight &gt; 0 → seçili mevkinin OVR'ında kullanılan nitelik: satır beyaz çerçeveyle vurgulanır (ağırlık ≥ 10 ise parlak, altı soluk çerçeve).
+        /// </summary>
+        private static VisualElement AttrRow(string attrName, string code, int lo, int hi, double weight = 0)
         {
-            var c = AttrColor(v);
+            bool range = hi > lo;
+            int mid = (lo + hi + 1) / 2;
+            var c = AttrColor(range ? mid : lo);
             var row = new VisualElement(); row.AddToClassList("attr-row");
+            if (weight > 0) { row.AddToClassList(weight >= 10 ? "hl-strong" : "hl-weak"); row.tooltip = $"Used in this position's rating (weight {weight:0})"; }
             var box = new VisualElement(); box.AddToClassList("attr-namebox");
             var fill = new VisualElement(); fill.AddToClassList("attr-fill");
-            fill.style.width = Length.Percent(v * 100f / Attributes.FmMax);
-            fill.style.backgroundColor = new UnityEngine.Color(c.r, c.g, c.b, 0.28f);
-            var name = new Label(AttrInfo.Name(a)); name.AddToClassList("attr-name"); name.tooltip = AttrInfo.Code(a);
-            box.Add(fill); box.Add(name);
-            var val = new Label(v.ToString()); val.AddToClassList("attr-val"); val.style.color = c;
+            // Kısmen tanınan oyuncu: çubuk alt sınıra kadar dolu, alt–üst arası soluk (belirsiz bölge)
+            fill.style.width = Length.Percent(lo * 100f / Attributes.FmMax);
+            fill.style.backgroundColor = new UnityEngine.Color(c.r, c.g, c.b, range ? 0.18f : 0.28f);
+            box.Add(fill);
+            if (range)
+            {
+                var unk = new VisualElement(); unk.AddToClassList("attr-fill");
+                unk.style.left = Length.Percent(lo * 100f / Attributes.FmMax); unk.style.width = Length.Percent((hi - lo) * 100f / Attributes.FmMax);
+                unk.style.backgroundColor = new UnityEngine.Color(0.9f, 0.9f, 0.95f, 0.10f);
+                box.Add(unk);
+            }
+            var name = new Label(attrName); name.AddToClassList("attr-name"); name.tooltip = code;
+            box.Add(name);
+            var val = new Label(range ? $"{lo}–{hi}" : lo.ToString()); val.AddToClassList("attr-val"); val.style.color = c;
+            if (range) { val.style.fontSize = 11; val.style.unityFontStyleAndWeight = UnityEngine.FontStyle.Normal; }
             row.Add(box); row.Add(val);
             return row;
         }

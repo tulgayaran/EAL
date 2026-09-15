@@ -55,40 +55,45 @@ namespace SuperLig.Game.Pages
         protected static string AttrClass(int fm) => fm >= 15 ? "attr-hi" : fm >= 10 ? "attr-mid" : "attr-lo";
 
         /// <summary>
-        /// Nitelik rengi (FM gibi, karar 2026-09-12): 1–9 kırmızı (koyudan parlağa), 10–15 turuncudan sarıya,
-        /// 16–20 gittikçe parlayan yeşil. Sayı ve değer çubuğu bu renkle boyanır.
+        /// Nitelik rengi — üç sabit sınıf (geçiş yok): 16–20 parlak yeşil, 10–15 sarı, 1–9 kırmızı.
+        /// Sayı ve değer çubuğu bu renkle boyanır (çubuk %28 saydam).
         /// </summary>
-        protected static UnityEngine.Color AttrColor(int fm)
-        {
-            static UnityEngine.Color Mix(UnityEngine.Color a, UnityEngine.Color b, float t) => UnityEngine.Color.Lerp(a, b, UnityEngine.Mathf.Clamp01(t));
-            if (fm >= 16) return Mix(new UnityEngine.Color(0.36f, 0.68f, 0.36f), new UnityEngine.Color(0.55f, 1.00f, 0.50f), (fm - 16) / 4f);   // 16 → 20
-            if (fm >= 10) return Mix(new UnityEngine.Color(1.00f, 0.55f, 0.20f), new UnityEngine.Color(0.98f, 0.90f, 0.35f), (fm - 10) / 5f);   // 10 → 15
-            return Mix(new UnityEngine.Color(0.60f, 0.15f, 0.15f), new UnityEngine.Color(1.00f, 0.33f, 0.33f), (fm - 1) / 8f);                    // 1 → 9
-        }
+        public static readonly UnityEngine.Color AttrHigh = new UnityEngine.Color(0.43f, 0.87f, 0.43f);   // #6EDE6E parlak yeşil
+        public static readonly UnityEngine.Color AttrMid  = new UnityEngine.Color(0.937f, 0.953f, 0.231f);   // #EFF33B sarı (Tulga'nın seçtiği ton)
+        public static readonly UnityEngine.Color AttrLow  = new UnityEngine.Color(0.86f, 0.27f, 0.20f);   // #DC4533 kırmızıya yakın (sarıyla kontrast)
+        protected static UnityEngine.Color AttrColor(int fm) => fm >= 16 ? AttrHigh : fm >= 10 ? AttrMid : AttrLow;
 
-        /// <summary>5 yıldız kutusu (yarım yıldız = yarım dolu kutu). CA sarı, PA mavi. SetStars ile değer güncellenir.</summary>
-        protected static VisualElement MakeStars(double value, bool potential, int size = 11)
+        /// <summary>
+        /// 5 yıldız kutusu (yarım yıldız = yarım dolu kutu). CA sarı, PA mavi; PA'da belirsizlik: alt sınıra kadar mavi,
+        /// alt–üst arası beyaz (bilinmeyen kısım). SetStars ile değer güncellenir.
+        /// </summary>
+        protected static VisualElement MakeStars(double value, bool potential, int size = 11, double high = -1)
         {
             var box = new VisualElement(); box.AddToClassList("stars");
             for (int k = 0; k < 5; k++)
             {
                 var s = new VisualElement(); s.AddToClassList("star"); if (potential) s.AddToClassList("pa");
                 s.style.width = size; s.style.height = size;
-                var f = new VisualElement(); f.AddToClassList("star-fill"); s.Add(f);
+                var u = new VisualElement(); u.AddToClassList("star-unk"); s.Add(u);     // [0] belirsiz (beyaz)
+                var f = new VisualElement(); f.AddToClassList("star-fill"); s.Add(f);    // [1] kesin (sarı/mavi)
                 box.Add(s);
             }
-            SetStars(box, value);
+            SetStars(box, value, high);
             return box;
         }
 
-        protected static void SetStars(VisualElement box, double value)
+        /// <summary>value = kesin (alt) sınır; high ≥ value verilirse arası beyaz çizilir.</summary>
+        protected static void SetStars(VisualElement box, double value, double high = -1)
         {
+            if (high < value) high = value;
             for (int k = 0; k < 5; k++)
             {
-                float pct = (float)System.Math.Max(0.0, System.Math.Min(1.0, value - k)) * 100f;
-                box[k][0].style.width = Length.Percent(pct);
+                float lo = (float)System.Math.Max(0.0, System.Math.Min(1.0, value - k)) * 100f;
+                float hi = (float)System.Math.Max(0.0, System.Math.Min(1.0, high - k)) * 100f;
+                box[k][0].style.width = Length.Percent(hi);
+                box[k][1].style.width = Length.Percent(lo);
             }
-            box.tooltip = value.ToString("0.0") + " stars";
+            box.tooltip = high > value ? $"{value:0.0} – {high:0.0} stars (uncertain)" : value.ToString("0.0") + " stars";
         }
 
         /// <summary>Oyuncu sayfasını açar (herhangi bir listeden tıklamayla).</summary>

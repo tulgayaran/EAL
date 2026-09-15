@@ -11,8 +11,10 @@ namespace SuperLig.Core.Model
     /// </summary>
     public sealed class World
     {
+        /// <summary>En çok insan koltuğu (diziler bu boyda). Gerçek oyuncu sayısı Settings.HumanCount (2–4).</summary>
         public const int HumanSeats = 4;
         public const int SuperLigSize = 20;
+        public int HumanCount => Settings.HumanCount;
 
         public WorldSettings Settings { get; set; } = new WorldSettings();
 
@@ -27,6 +29,8 @@ namespace SuperLig.Core.Model
 
         public GameCalendar Calendar { get; set; } = new GameCalendar();
         public Fixture Fixture { get; set; } = new Fixture();
+        /// <summary>Kuruluş draft'ı (oyun başı; bkz. DraftGenerator / GameSession).</summary>
+        public DraftState Draft { get; set; } = new DraftState();
 
         // --- Erişim ---
         public Player GetPlayer(int id) => _players.TryGetValue(id, out var p) ? p : null;
@@ -81,6 +85,10 @@ namespace SuperLig.Core.Model
         };
 
         public string[] HumanClubNames { get; set; } = { "Team 1", "Team 2", "Team 3", "Team 4" };
+
+        private int _humanCount = 4;
+        /// <summary>İnsan menajer sayısı 2–4 (oyun başında sorulur). Gerçek kulüp sayısı = 20 − HumanCount; fazla kulüpler önce ÜST, sonra ORTA gruba eklenir.</summary>
+        public int HumanCount { get => _humanCount; set => _humanCount = Math.Max(2, Math.Min(World.HumanSeats, value)); }
 
         /// <summary>GEÇİCİ: draft yazılana kadar insan kulüplerine havuzdan test kadrosu doldur (bkz. DevSquadFiller).</summary>
         public bool DevFillHumanSquads { get; set; } = false;

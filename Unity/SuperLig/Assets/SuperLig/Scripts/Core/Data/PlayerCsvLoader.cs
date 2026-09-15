@@ -15,33 +15,46 @@ namespace SuperLig.Core.Data
         public const string PotentialColumn = "Potansiyel";
         public const string CaStarsColumn = "CA_Yildiz";
         public const string PaStarsColumn = "PA_Yildiz";
-        /// <summary>EA 1–99 niteliğinin yanındaki FM ölçeği (1–20) sütunu: "<EA adı>_20" (bilgi amaçlı; oyun EA sütunundan çevirir).</summary>
+        /// <summary>Türetilmiş FM ölçeği (1–20) sütunu: "<bizim nitelik adı>_20" (bilgi amaçlı; oyun EA sütunlarından çevirir). Tackling için ayrıca 1–99 "Tackling" sütunu yazılır.</summary>
         public const string FmSuffix = "_20";
 
-        /// <summary>Nitelik → CSV sütun adı (EA 1–99).</summary>
-        public static readonly (Attr a, string col)[] AttrColumns =
+        /// <summary>Transfermarkt piyasa değeri (€), isteğe bağlı sütun (Data/transfermarkt eşleştirmesiyle bir kez yazıldı); yoksa formül (MarketValue).</summary>
+        public const string TmValueColumn = "TM_Value";
+
+        /// <summary>Üretilen kaleci niteliğinin 1–99 CSV sütunu: ekran adı ("Aerial Reach", "One on Ones"…). İsteğe bağlı; yoksa GkAttributeGenerator üretir.</summary>
+        public static string GeneratedGkColumn(Attr a) => AttrInfo.Name(a);
+
+        /// <summary>Nitelik → EA CSV sütun(lar)ı (1–99). Birden çok sütun → ortalaması (Tackling = Standing + Sliding Tackle / 2). Üretilen kaleci nitelikleri burada yok.</summary>
+        public static readonly (Attr a, string[] cols)[] AttrColumns =
         {
-            (Attr.Acceleration, "Acceleration"), (Attr.SprintSpeed, "Sprint Speed"),
-            (Attr.Positioning, "Positioning"), (Attr.Finishing, "Finishing"), (Attr.ShotPower, "Shot Power"),
-            (Attr.LongShots, "Long Shots"), (Attr.Volleys, "Volleys"), (Attr.Penalties, "Penalties"),
-            (Attr.Vision, "Vision"), (Attr.Crossing, "Crossing"), (Attr.FreeKickAccuracy, "Free Kick Accuracy"),
-            (Attr.ShortPassing, "Short Passing"), (Attr.LongPassing, "Long Passing"), (Attr.Curve, "Curve"),
-            (Attr.Dribbling, "Dribbling"), (Attr.Agility, "Agility"), (Attr.Balance, "Balance"),
-            (Attr.Reactions, "Reactions"), (Attr.BallControl, "Ball Control"), (Attr.Composure, "Composure"),
-            (Attr.Interceptions, "Interceptions"), (Attr.HeadingAccuracy, "Heading Accuracy"),
-            (Attr.DefAwareness, "Def Awareness"), (Attr.StandingTackle, "Standing Tackle"), (Attr.SlidingTackle, "Sliding Tackle"),
-            (Attr.Jumping, "Jumping"), (Attr.Stamina, "Stamina"), (Attr.Strength, "Strength"), (Attr.Aggression, "Aggression"),
-            (Attr.GkDiving, "GK Diving"), (Attr.GkHandling, "GK Handling"), (Attr.GkKicking, "GK Kicking"),
-            (Attr.GkPositioning, "GK Positioning"), (Attr.GkReflexes, "GK Reflexes"),
+            (Attr.Acceleration, new[] { "Acceleration" }), (Attr.SprintSpeed, new[] { "Sprint Speed" }),
+            (Attr.Positioning, new[] { "Positioning" }), (Attr.Finishing, new[] { "Finishing" }), (Attr.LongShots, new[] { "Long Shots" }), (Attr.Penalties, new[] { "Penalties" }),
+            (Attr.Vision, new[] { "Vision" }), (Attr.Crossing, new[] { "Crossing" }), (Attr.FreeKickAccuracy, new[] { "Free Kick Accuracy" }),
+            (Attr.ShortPassing, new[] { "Short Passing" }), (Attr.LongPassing, new[] { "Long Passing" }),
+            (Attr.Dribbling, new[] { "Dribbling" }), (Attr.Agility, new[] { "Agility" }), (Attr.Balance, new[] { "Balance" }),
+            (Attr.BallControl, new[] { "Ball Control" }), (Attr.Composure, new[] { "Composure" }),
+            (Attr.Heading, new[] { "Heading Accuracy" }), (Attr.Marking, new[] { "Def Awareness" }), (Attr.Tackling, new[] { "Standing Tackle", "Sliding Tackle" }),
+            (Attr.Jumping, new[] { "Jumping" }), (Attr.Stamina, new[] { "Stamina" }), (Attr.Strength, new[] { "Strength" }), (Attr.Aggression, new[] { "Aggression" }),
+            (Attr.GkHandling, new[] { "GK Handling" }), (Attr.GkKicking, new[] { "GK Kicking" }), (Attr.GkPositioning, new[] { "GK Positioning" }), (Attr.GkReflexes, new[] { "GK Reflexes" }),
+            // Okunmayan EA sütunları (FM'de karşılığı yok, karar): Shot Power, Volleys, Curve, Reactions, Interceptions, GK Diving
         };
         public sealed class LoadReport
         {
             public int Players, Clubs, Leagues, SkippedRows;
             public bool PotentialColumnPresent;
             public int PotentialsLoaded;
+            /// <summary>Üretilen kaleci niteliklerinin (Aerial Reach…) sütunları CSV'de var mı / kaç kaleciye okundu.</summary>
+            public bool GkColumnsPresent;
+            public int GkAttrsLoaded;
+            /// <summary>FM gizli niteliklerinin (Consistency…) 13 sütunu CSV'de var mı / kaç oyuncuya okundu.</summary>
+            public bool HiddenColumnsPresent;
+            public int HiddenLoaded;
+            public int TmValuesLoaded;
             public List<string> Warnings { get; } = new List<string>();
             public override string ToString() => $"{Players} oyuncu, {Clubs} kulüp, {Leagues} lig; atlanan satır {SkippedRows}" +
-                                                 (PotentialColumnPresent ? $"; potansiyel CSV'den ({PotentialsLoaded})" : "; potansiyel sütunu yok");
+                                                 (PotentialColumnPresent ? $"; potansiyel CSV'den ({PotentialsLoaded})" : "; potansiyel sütunu yok") +
+                                                 (GkColumnsPresent ? $"; kaleci ekleri CSV'den ({GkAttrsLoaded})" : "; kaleci ek sütunları yok") +
+                                                 (HiddenColumnsPresent ? $"; gizli nitelikler CSV'den ({HiddenLoaded})" : "; gizli nitelik sütunları yok");
         }
 
         public static LoadReport Load(World world, IEnumerable<string[]> rows)
@@ -61,9 +74,19 @@ namespace SuperLig.Core.Data
             // İsteğe bağlı: oyunun bir kez üretip CSV'ye yazdığı gizli potansiyel (bkz. PotentialGenerator / konsol "csv-turet").
             // Sütun yoksa potansiyel dünya kurulurken üretilir. CA_Yildiz / PA_Yildiz sütunları bilgi amaçlıdır (formülden türetilir, okunmaz).
             int iPot = col.TryGetValue(PotentialColumn, out var ip) ? ip : -1;
+            int iTm = col.TryGetValue(TmValueColumn, out var itm) ? itm : -1;
             report.PotentialColumnPresent = iPot >= 0;
 
-            var attrCols = AttrColumns.Select(c => (c.a, idx: Idx(c.col))).ToArray();
+            var attrCols = AttrColumns.Select(c => (c.a, idx: c.cols.Select(Idx).ToArray())).ToArray();
+            // İsteğe bağlı: FM'den alınan, bir kez üretilip CSV'ye yazılan kaleci nitelikleri (bkz. GkAttributeGenerator). Yoksa dünya kurulurken üretilir.
+            var gkCols = Rating.GkAttributeGenerator.Generated
+                .Select(a => (a, idx: col.TryGetValue(GeneratedGkColumn(a), out var gi) ? gi : -1)).Where(x => x.idx >= 0).ToArray();
+            report.GkColumnsPresent = gkCols.Length == Rating.GkAttributeGenerator.Generated.Length;
+            // Yer tutucu Mental nitelikleri (Anticipation…): CSV'de sütun varsa okunur, yoksa herkeste AttrInfo.PlaceholderValue (1)
+            var phCols = AttrInfo.Placeholder.Select(a => (a, idx: col.TryGetValue(AttrInfo.Name(a), out var pi) ? pi : -1)).ToArray();
+            // İsteğe bağlı: FM'in gizli nitelikleri (bkz. HiddenAttributeGenerator). Yoksa dünya kurulurken üretilir.
+            var hidCols = HiddenInfo.All.Select(h => (h, idx: col.TryGetValue(HiddenInfo.Name(h), out var hi) ? hi : -1)).Where(x => x.idx >= 0).ToArray();
+            report.HiddenColumnsPresent = hidCols.Length == HiddenInfo.Count;
 
             // Kulüpler: (LeagueKey, Team) → Club. Deterministik id için önce topla, sonra sırala.
             var clubKeys = new Dictionary<(string key, string team), (string country, string league)>();
@@ -94,10 +117,23 @@ namespace SuperLig.Core.Data
                     foreach (var code in ParseList(r[iAlt]))
                         if (PositionExtensions.TryParse(code, out var ap) && ap != pos && !p.AltPositions.Contains(ap)) p.AltPositions.Add(ap);
                     p.PlayStyles.AddRange(ParseList(r[iStyle]));
-                    foreach (var (a, idx) in attrCols) p.Attributes[a] = Int(r[idx]);
+                    foreach (var (a, idx) in attrCols) p.Attributes[a] = (int)Math.Round(idx.Average(i => (double)Int(r[i])), MidpointRounding.AwayFromZero);
+                    foreach (var (a, pi) in phCols)
+                        p.Attributes[a] = pi >= 0 && pi < r.Length && !string.IsNullOrWhiteSpace(r[pi]) ? Int(r[pi]) : AttrInfo.PlaceholderValue;
+                    if (p.IsGoalkeeper && report.GkColumnsPresent)
+                    {
+                        foreach (var (a, gi) in gkCols) if (gi < r.Length) p.Attributes[a] = Int(r[gi]);
+                        if (Rating.GkAttributeGenerator.HasValues(p)) report.GkAttrsLoaded++;
+                    }
+                    if (report.HiddenColumnsPresent)
+                    {
+                        foreach (var (h, hi) in hidCols) if (hi < r.Length) p.Hidden[h] = Int(r[hi]);
+                        if (!p.Hidden.IsEmpty) report.HiddenLoaded++;
+                    }
                     // Kişisel düzeltme: başlangıç OVR'ı EA ile aynı olsun (fark = şöhret bonusu vb.)
                     if (p.SourceOvr > 0) p.OvrAdjust = p.SourceOvr - Rating.RatingCalculator.RawOvr(p.Attributes, p.Position, p.IsGoalkeeper);
                     if (iPot >= 0 && iPot < r.Length && !string.IsNullOrWhiteSpace(r[iPot])) { p.Potential = Int(r[iPot]); report.PotentialsLoaded++; }
+                    if (iTm >= 0 && iTm < r.Length && long.TryParse(r[iTm].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var tmv) && tmv > 0) { p.Value = tmv; p.ValueFromData = true; report.TmValuesLoaded++; }
 
                     string key = r[iKey].Trim(), team = r[iTeam].Trim();
                     if (string.IsNullOrEmpty(team)) { world.AddPlayer(p); report.Players++; continue; } // serbest

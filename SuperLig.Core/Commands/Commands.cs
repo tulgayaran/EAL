@@ -34,6 +34,43 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Ad: {ManagerName} / {ClubName}";
     }
 
+    /// <summary>Oyun başı kimlik: menajer adı, kulüp adı, kısa ad (3 harf), renkler (#RRGGBB), stad adı.</summary>
+    public sealed class SetupClubCommand : Command
+    {
+        public string ManagerName { get; set; }
+        public string ClubName { get; set; }
+        public string ShortName { get; set; }
+        public string PrimaryColor { get; set; }
+        public string SecondaryColor { get; set; }
+        public string StadiumName { get; set; }
+        public override string Describe() => $"Kimlik: {ManagerName} / {ClubName} ({ShortName}) {PrimaryColor}/{SecondaryColor}, stad {StadiumName}";
+    }
+
+    /// <summary>Oyun başı bütçe dağılımı (€): altı kalem; kalan nakit rezervi. Sınırlar BudgetRules'ta doğrulanır.</summary>
+    public sealed class SetBudgetCommand : Command
+    {
+        public long MainTeam { get; set; }
+        public long Facilities { get; set; }
+        public long Stadium { get; set; }
+        public long Scout { get; set; }
+        public long Coach { get; set; }
+        public long Youth { get; set; }
+        public override string Describe() => $"Bütçe: ana takım {Model.Money.Format(MainTeam)}, tesis {Model.Money.Format(Facilities)}, stad {Model.Money.Format(Stadium)}, scout {Model.Money.Format(Scout)}, coach {Model.Money.Format(Coach)}, U21 {Model.Money.Format(Youth)}";
+    }
+
+    /// <summary>Draft istek listesine ekle / çıkar (varsa çıkarır, yoksa ekler). Liste dışı oyuncu → wildcard (en çok DraftWildcards).</summary>
+    public sealed class DraftToggleCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public override string Describe() => $"Draft istek: {PlayerId}";
+    }
+
+    /// <summary>Draft istek listesini gönder (kurallar: min/max, kaleci, toplam değer ≤ ana takım bütçesi).</summary>
+    public sealed class DraftSubmitCommand : Command
+    {
+        public override string Describe() => "Draft listesi gönderildi";
+    }
+
     /// <summary>Komut sonucu: başarı/hata + kullanıcıya mesaj.</summary>
     public sealed class CommandResult
     {

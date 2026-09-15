@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SuperLig.Core.Commands;
+using SuperLig.Core.Model;
+using UnityEngine.UIElements;
+
+namespace SuperLig.Game.Pages
+{
+    /// <summary>Draft ve arama listelerinin ortak sütunları: + ADD/− REMOVE (draft istek listesi), tıklanabilir ad, bilgiye göre CA/PA aralığı.</summary>
+    internal static class PlayerCols
+    {
+        private static World World => GameBootstrap.Instance.World;
+        private static Club Viewer => GameBootstrap.Instance.MyClub;
+
+        /// <summary>Draft istek listesi düğmesi (draft açıkken; liste gönderildiyse yalnızca ✓).</summary>
+        public static Column DraftAction(List<Player> rows)
+        {
+            var c = new Column { name = "act", title = "", width = 82, resizable = false };
+            c.makeCell = () =>
+            {
+                var b = new Button(); b.AddToClassList("draft-btn");
+                b.clicked += () =>
+                {
+                    if (b.userData is Player p)
+                    {
+                        var r = GameBootstrap.Instance.Send(new DraftToggleCommand { PlayerId = p.Id });
+                        if (!r.Ok) UIShell.Instance.Toast(r.Message);
+                        UIShell.Instance.Rebuild();
+                    }
+                };
+                return b;
+            };
+            c.bindCell = (e, i) =>
+            {
+                var p = rows[i]; var b = (Button)e; b.userData = p;
+                var st = World.Draft.Seats[GameBootstrap.Instance.LocalSeat];
+                bool inWish = st != null && st.InWish(p.Id);
+                bool locked = st == null || st.Submitted;
+                b.text = locked ? (inWish ? "✓" : "") : inWish ? "− REMOVE" : "+ ADD";
+                b.SetEnabled(!locked);
+                b.EnableInClassList("remove", inWish);
+            };
+            return c;
+        }
+
+        public static Column Name(List<Player> rows, float width = 190)
+        {
+            var c = new Column { name = "name", title = "NAME", width = width, resizable = true };
+            c.makeCell = () =>
+            {
+                var l = new Label(); l.AddToClassList("cell"); l.AddToClassList("link");
+                l.RegisterCallback<ClickEvent>(_ => { if (l.userData is Player p) UIShell.Instance.Open(new PlayerPage(p)); });
+                return l;
+            };
+            c.bindCell = (e, i) => { var l = (Label)e; l.text = rows[i].Name; l.userData = rows[i]; };
+            return c;
+        }
+
+        /// <summary>CA: tam tanınan oyuncuda kesin, değilse 1 yıldızlık beyaz belirsizlik aralığı.</summary>
+        public static Column Ca(List<Player> rows) => SquadPage.StarCol(rows, "ca", "CA", p => Knowledge.CaRange(World, Viewer, p), false);
+        public static Column Pa(List<Player> rows) => SquadPage.StarCol(rows, "pa", "PA", p => Knowledge.PaRange(World, Viewer, p), true);
+
+        /// <summary>Sıralama durumu (sayfa alanında tutulur ki yeniden çizimde korunsun).</summary>
+        public sealed class SortState { public string Column; public bool Descending; }
+
+        /// <summary>Sütun başlığına tıklayınca sırala: anahtarlar sütun adına göre; ilk tık azalan (değer/yıldız için doğal), ikinci tık artan.</summary>
+        public static void EnableSorting(MultiColumnListView lv, List<Player> rows, Dictionary<string, Func<Player, IComparable>> keys, SortState state)
+        {
+            foreach (var col in lv.columns) col.sortable = keys.ContainsKey(col.name);
+            lv.sortingMode = ColumnSortingMode.Custom;
+            if (state.Column != null && keys.ContainsKey(state.Column))
+            {
+                lv.sortColumnDescriptions.Clear();
+                lv.sortColumnDescriptions.Add(new SortColumnDescription(state.Column, state.Descending ? SortDirection.Descending : SortDirection.Ascending));
+            }
+            lv.columnSortingChanged += () =>
+            {
+                var d = lv.sortedColumns.FirstOrDefault();
+                if (d == null || !keys.ContainsKey(d.columnName)) { state.Column = null; return; }
+                state.Column = d.columnName; state.Descending = d.direction == SortDirection.Descending;
+                Apply(rows, keys, state);
+                lv.RefreshItems();
+            };
+        }
+
+        /// <summary>Satırları duruma göre sıralar (yeniden çizimde de çağrılır).</summary>
+        public static void Apply(List<Player> rows, Dictionary<string, Func<Player, IComparable>> keys, SortState state)
+        {
+            if (state.Column == null || !keys.TryGetValue(state.Column, out var key)) return;
+            var sorted = state.Descending ? rows.OrderByDescending(key).ThenBy(p => p.Name).ToList() : rows.OrderBy(key).ThenBy(p => p.Name).ToList();
+            rows.Clear(); rows.AddRange(sorted);
+        }
+
+        /// <summary>Ortak sıralama anahtarları (sütun adı → anahtar).</summary>
+        public static Dictionary<string, Func<Player, IComparable>> DefaultKeys() => new Dictionary<string, Func<Player, IComparable>>
+        {
+            ["name"] = p => p.Name,
+            ["pos"] = p => (int)p.Position,
+            ["age"] = p => p.Age,
+            ["ca"] = p => Knowledge.CaRange(World, Viewer, p).high,
+            ["pa"] = p => Knowledge.PaRange(World, Viewer, p).high,
+            ["val"] = p => p.Value,
+            ["club"] = p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "",
+            ["nat"] = p => p.Nation,
+            ["kn"] = p => Knowledge.IsKnown(World, Viewer, p) ? 1 : 0,
+            ["band"] = p => p.Ovr,
+            ["src"] = p => World.Draft.Seats[GameBootstrap.Instance.LocalSeat]?.IsOffered(p.Id) == true ? 1 : 0,
+        };
+
+        /// <summary>Bilgi düzeyi: "scouted" (tam) / "partial".</summary>
+        public static Column Info(List<Player> rows) =>
+            SquadPage.TextCol(rows, "kn", "INFO", 70, p => Knowledge.IsKnown(World, Viewer, p) ? "full" : "partial", p => Knowledge.IsKnown(World, Viewer, p) ? "attr-hi" : "attr-mid", center: true);
+    }
+}

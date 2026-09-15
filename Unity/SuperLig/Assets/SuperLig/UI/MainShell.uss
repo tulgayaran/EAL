@@ -7,7 +7,7 @@
     --line: rgb(58, 60, 76);
     --text: rgb(230, 230, 235);
     --dim: rgb(150, 152, 168);
-    --accent: rgb(255, 140, 60);
+    --accent: rgb(255, 178, 74);   /* #FFB24A — başlıklar, aktif menü/sekme çizgisi, widget ikonu */
     --blue: rgb(59, 91, 219);
     --green: rgb(76, 217, 100);
     --red: rgb(255, 85, 85);
@@ -77,7 +77,9 @@
 .unity-list-view__item:hover { background-color: rgb(44, 46, 60); }
 .unity-list-view__item:checked { background-color: rgb(58, 62, 84); }
 .unity-collection-view__item--alternative-background { background-color: rgb(26, 27, 35); }
-.cell { -unity-text-align: middle-left; padding-left: 6px; color: var(--text); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Hücre etiketi satırın tüm yüksekliğini alır (flex-grow) — yoksa metin kendi yüksekliğinde kalır ve üste yaslanır, dikey ortalanmaz */
+.unity-multi-column-view__cell { justify-content: center; }
+.cell { flex-grow: 1; -unity-text-align: middle-left; padding-left: 6px; color: var(--text); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell.num { -unity-text-align: middle-center; padding-left: 0; }
 .cell.dim { color: var(--dim); }
 .cell.gk { color: rgb(240, 190, 80); }
@@ -93,16 +95,22 @@
 .tool-btn { height: 26px; padding: 0 12px; margin-left: 6px; background-color: var(--panel-2); color: var(--text); border-width: 1px; border-color: var(--line); border-radius: 4px; font-size: 12px; }
 .tool-btn:hover { background-color: rgb(52, 55, 72); }
 .tool-btn:disabled { color: var(--dim); opacity: 0.6; }
-.slot-cell { -unity-font-style: bold; font-size: 11px; }
-.slot-cell.starter { color: var(--accent); }
-.slot-cell.gk { color: rgb(240, 190, 80); }
-.slot-cell.bench { color: var(--dim); -unity-font-style: normal; }
-.slot-cell.out { color: rgb(70, 72, 90); }
-.inf-tag { font-size: 10px; -unity-font-style: bold; }
-.inf-tag.inj { color: var(--red); }
+/* PKD rozeti (Şema 4'teki gibi): dolgulu, yuvarlatılmış; fon rengi mevki cinsine göre (kaleci sarı, defans mavi, orta saha mor, forvet yeşil), yedek gri-mor, dışı gri */
+.slot-badge { width: 48px; height: 22px; border-radius: 4px; font-size: 12px; -unity-font-style: bold; color: white; -unity-text-align: middle-center; padding: 0; margin: 0; }
+.slot-badge.gk  { background-color: rgb(196, 148, 40); }
+.slot-badge.def { background-color: rgb(52, 112, 190); }
+.slot-badge.mid { background-color: rgb(124, 84, 184); }
+.slot-badge.fwd { background-color: rgb(44, 140, 84); }
+.slot-badge.bench { background-color: rgb(34, 54, 118); }   /* lacivert — yedekler (S1…S9) */
+.slot-badge.out { background-color: rgb(70, 72, 90); color: rgb(190, 192, 205); }
+/* INF etiketi: küçük renkli rozet (Inj kırmızı; Wnt/Agn/Spt/Wtg yeşil, Rst amber, Unr kırmızı — geldikçe) */
+.inf-badge { width: 34px; height: 18px; border-radius: 3px; font-size: 10px; -unity-font-style: bold; color: white; -unity-text-align: middle-center; padding: 0; margin: 0; background-color: rgb(47, 111, 79); }
+.inf-badge.inj, .inf-badge.unr { background-color: rgb(192, 57, 43); }
+.inf-badge.rst { background-color: rgb(185, 119, 14); }
 .stars { flex-direction: row; align-items: center; justify-content: center; height: 26px; }
-.star { width: 11px; height: 11px; margin: 0 2px; border-radius: 2px; background-color: rgb(52, 54, 70); overflow: hidden; flex-direction: row; }
-.star-fill { height: 100%; background-color: rgb(255, 196, 60); }
+.star { width: 11px; height: 11px; margin: 0 2px; border-radius: 2px; background-color: rgb(52, 54, 70); overflow: hidden; }
+.star-unk { position: absolute; left: 0; top: 0; bottom: 0; background-color: rgb(225, 228, 238); }   /* belirsiz aralık: beyaz */
+.star-fill { position: absolute; left: 0; top: 0; bottom: 0; background-color: rgb(255, 196, 60); }
 .star.pa .star-fill { background-color: rgb(120, 200, 255); }
 .icon-cell { align-items: center; justify-content: center; height: 26px; }
 .dot { width: 10px; height: 10px; border-radius: 5px; background-color: var(--dim); }
@@ -122,6 +130,8 @@
 .wcol { flex-direction: column; margin-right: 8px; }
 .wcol > .widget { margin-bottom: 8px; }
 .kv { justify-content: space-between; }
+.fin-chart { height: 90px; margin-bottom: 8px; border-width: 1px; border-color: var(--line); border-radius: 3px; background-color: rgb(24, 25, 33); justify-content: flex-end; }
+.fin-chart-note { padding: 0 6px 4px 6px; font-size: 10px; }
 .widget { background-color: var(--panel); border-width: 1px; border-color: var(--line); border-radius: 4px; padding: 8px 10px; margin-right: 8px; min-height: 60px; }
 .widget-head { flex-direction: row; align-items: center; margin-bottom: 6px; }
 .widget-icon { width: 14px; height: 14px; border-radius: 7px; background-color: var(--accent); margin-right: 8px; }
@@ -138,6 +148,10 @@
 .attr-title { font-size: 11px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin-bottom: 4px; }
 .attr-row { flex-direction: row; align-items: stretch; height: 19px; margin-bottom: 1px; }
 .attr-namebox { flex-grow: 1; }
+/* Highlight: seçili mevkide kullanılan nitelikler — beyaz çerçeve (ağırlık ≥10 parlak, altı soluk) */
+.hl-row { align-items: center; margin-bottom: 8px; }
+.attr-row.hl-strong { border-width: 1px; border-color: rgb(235, 236, 245); border-radius: 3px; }
+.attr-row.hl-weak { border-width: 1px; border-color: rgb(120, 122, 140); border-radius: 3px; }
 .attr-fill { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 2px; }
 .fill-hi { background-color: rgba(76, 217, 100, 0.20); }
 .fill-mid { background-color: rgba(224, 192, 96, 0.20); }
@@ -151,9 +165,11 @@
 .pitch-circle { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; border-width: 1px; border-color: rgb(120, 170, 135); border-radius: 22px; }
 .pitch-box-top { position: absolute; left: 22%; right: 22%; top: 0; height: 15%; border-width: 1px; border-color: rgb(120, 170, 135); border-top-width: 0; }
 .pitch-box-bottom { position: absolute; left: 22%; right: 22%; bottom: 0; height: 15%; border-width: 1px; border-color: rgb(120, 170, 135); border-bottom-width: 0; }
-.pos-dot { width: 12px; height: 12px; border-radius: 6px; }
-.pos-dot.main { width: 16px; height: 16px; border-radius: 8px; background-color: var(--green); border-width: 2px; border-color: white; }
+.pos-dot { width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: rgba(0, 0, 0, 0); }
+.pos-dot:hover { border-color: rgba(255, 255, 255, 0.6); }
+.pos-dot.main { width: 18px; height: 18px; border-radius: 9px; background-color: var(--green); }
 .pos-dot.alt { background-color: var(--accent); }
+.pos-dot.selected { border-color: white; }   /* Highlight'taki mevki: beyaz halka */
 /* ölçek çubukları / form / istatistik */
 .meter-row { margin-bottom: 6px; }
 .meter { height: 8px; border-radius: 4px; background-color: rgb(52, 54, 70); overflow: hidden; }
@@ -175,3 +191,77 @@
 .inbox-title.unread { -unity-font-style: bold; }
 .inbox-meta { font-size: 10px; color: var(--dim); margin: 2px 0 0 0; padding: 0; white-space: nowrap; overflow: hidden; }
 .inbox-body { white-space: normal; padding: 10px; }
+
+/* ---- Açılış ekranı (IntroScreen): tam ekran katman, süzülen toplar, büyüyen başlık, yanıp sönen "press any key" ---- */
+.intro { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(11, 12, 17); overflow: hidden; }
+.intro-ball { position: absolute; }
+.intro-center { position: absolute; left: 0; right: 0; top: 0; bottom: 0; align-items: center; justify-content: center; }
+.intro-title { font-size: 150px; -unity-font-style: bold; color: var(--accent); letter-spacing: 14px; transform-origin: center; text-shadow: 0 0 30px rgba(255, 178, 74, 0.55); }
+.intro-sub { font-size: 26px; color: var(--dim); letter-spacing: 10px; margin-top: 6px; }
+.intro-credits { font-size: 15px; color: var(--dim); letter-spacing: 2px; margin-top: 26px; }
+.intro-press { position: absolute; left: 0; right: 0; bottom: 12%; -unity-text-align: middle-center; font-size: 18px; color: var(--text); letter-spacing: 6px; }
+
+/* ---- Oyun başı kurulum (SetupFlow): kaç menajer, kimlik, bütçe — tam ekran katman + ortada kart ---- */
+.setup { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(11, 12, 17); align-items: center; justify-content: center; }
+.setup-card { width: 780px; max-height: 96%; padding: 26px 30px; background-color: var(--panel); border-width: 1px; border-color: var(--line); border-radius: 8px; }
+.setup-title { font-size: 22px; -unity-font-style: bold; color: var(--accent); letter-spacing: 3px; margin-bottom: 6px; }
+.setup-note { font-size: 12px; color: var(--dim); white-space: normal; margin-bottom: 6px; }
+.setup-row { flex-direction: row; align-items: center; }
+.setup-bigbtn { width: 110px; height: 110px; margin: 0 12px; font-size: 48px; -unity-font-style: bold; color: var(--text); background-color: var(--panel-2); border-width: 2px; border-color: var(--line); border-radius: 12px; }
+.setup-bigbtn:hover { border-color: var(--accent); color: var(--accent); }
+.setup-field { margin-top: 10px; }
+.setup-field > Label { font-size: 11px; color: var(--dim); letter-spacing: 1px; margin-bottom: 3px; }
+.setup-input { margin: 0; }
+.setup-input > .unity-text-field__input { height: 30px; font-size: 14px; padding: 0 8px; background-color: var(--panel-2); border-color: var(--line); border-radius: 4px; color: var(--text); }
+.swatch-row { flex-direction: row; flex-wrap: wrap; }
+.swatch { width: 26px; height: 26px; margin: 0 6px 6px 0; border-radius: 13px; border-width: 2px; border-color: rgba(0, 0, 0, 0); }
+.swatch:hover { border-color: var(--dim); }
+.swatch.selected { border-color: white; }
+.setup-badgebox { width: 150px; align-items: center; margin-left: 20px; margin-top: 16px; }
+.setup-badge { width: 74px; height: 74px; border-radius: 37px; border-width: 4px; align-items: center; justify-content: center; margin-bottom: 4px; }
+.setup-badge-text { font-size: 22px; -unity-font-style: bold; letter-spacing: 1px; -unity-text-align: middle-center; }
+.setup-btn { height: 38px; padding: 0 20px; background-color: var(--blue); color: white; -unity-font-style: bold; font-size: 14px; border-width: 0; border-radius: 4px; }
+.setup-btn:hover { background-color: rgb(80, 112, 235); }
+.setup-btn.secondary { background-color: var(--panel-2); color: var(--text); border-width: 1px; border-color: var(--line); }
+.budget-row { margin-top: 6px; padding: 5px 10px; background-color: var(--panel-2); border-radius: 4px; }
+.budget-name { font-size: 12px; -unity-font-style: bold; color: var(--text); letter-spacing: 1px; }
+.budget-value { font-size: 13px; -unity-font-style: bold; color: var(--accent); }
+.budget-slider { margin: 4px 0 0 0; }
+.budget-hint { font-size: 10px; color: var(--dim); white-space: normal; margin-top: 2px; }
+.budget-remaining { margin-top: 6px; font-size: 15px; -unity-font-style: bold; color: var(--green); letter-spacing: 1px; }
+.budget-remaining.bad { color: var(--red); }
+.budget-error { font-size: 12px; color: var(--red); white-space: normal; min-height: 16px; }
+
+/* ---- Sıcak koltuk devir perdesi ---- */
+.handover { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(11, 12, 17); align-items: center; justify-content: center; }
+.handover-title { font-size: 44px; -unity-font-style: bold; letter-spacing: 6px; margin-top: 18px; }
+.handover-sub { font-size: 18px; color: var(--text); margin-top: 8px; }
+.handover-date { font-size: 13px; color: var(--dim); margin-top: 4px; }
+
+/* ---- Draft sayfası ---- */
+.draft-search { width: 220px; margin-left: 6px; margin-right: 10px; }
+.draft-search > .unity-text-field__input { height: 26px; background-color: var(--panel-2); border-color: var(--line); border-radius: 4px; color: var(--text); padding: 0 8px; }
+.tool-btn.active { border-color: var(--accent); color: var(--accent); }
+.draft-btn { height: 20px; margin: 0 4px; padding: 0 6px; font-size: 10px; -unity-font-style: bold; background-color: rgb(40, 110, 70); color: white; border-width: 0; border-radius: 3px; }
+.draft-btn.remove { background-color: rgb(140, 50, 45); }
+.draft-btn:disabled { background-color: transparent; color: var(--green); }
+.cell.link:hover { color: var(--accent); }
+.wish-row { align-items: center; height: 24px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.wish-name { flex-grow: 1; font-size: 12px; }
+.wish-name:hover { color: var(--accent); }
+.wish-pos { width: 40px; font-size: 11px; -unity-font-style: bold; }
+.wish-val { width: 70px; font-size: 11px; -unity-text-align: middle-right; color: var(--dim); }
+.wish-x { width: 22px; height: 20px; margin-left: 6px; padding: 0; font-size: 11px; background-color: transparent; color: var(--red); border-width: 0; }
+.wish-x:hover { color: white; background-color: rgb(140, 50, 45); }
+.toast { position: absolute; left: 40%; right: 40%; bottom: 18px; padding: 8px 14px; background-color: rgb(180, 60, 50); color: white; -unity-text-align: middle-center; border-radius: 4px; font-size: 12px; }
+
+/* ---- Üst şerit arama kutusu ---- */
+.topbar-search { width: 200px; margin-right: 14px; }
+.topbar-search > .unity-text-field__input { height: 28px; background-color: var(--panel-2); border-color: var(--line); border-radius: 14px; color: var(--text); padding: 0 12px; font-size: 12px; }
+.topbar-search > .unity-text-field__input:focus { border-color: var(--accent); }
+.budget-bar { flex-direction: row; height: 16px; margin-top: 12px; border-radius: 4px; overflow: hidden; background-color: rgb(40, 42, 56); }
+.budget-seg { height: 16px; }
+.budget-seg.reserve { background-color: var(--green); }
+.budget-seg.reserve.bad { background-color: var(--red); }
+.legend-dot { width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+.legend-dot.reserve { background-color: var(--green); }

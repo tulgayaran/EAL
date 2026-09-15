@@ -19,8 +19,9 @@ namespace SuperLig.Core.Save
     [DataContract]
     public sealed class SaveData
     {
-        [DataMember] public int Version = 1;
+        [DataMember] public int Version = 2;
         [DataMember] public int Seed;
+        [DataMember] public int HumanCount = 4;
         [DataMember] public string SeasonStart;
         [DataMember] public string Today;
         [DataMember] public int Season;
@@ -31,7 +32,12 @@ namespace SuperLig.Core.Save
         [DataMember] public List<InboxData> Inbox = new List<InboxData>();
     }
 
-    [DataContract] public sealed class HumanClubData { [DataMember] public int Seat; [DataMember] public string Name; [DataMember] public string Manager; [DataMember] public long Balance, TransferBudget, WageBudget; }
+    [DataContract] public sealed class HumanClubData
+    {
+        [DataMember] public int Seat; [DataMember] public string Name; [DataMember] public string Manager; [DataMember] public long Balance, TransferBudget, WageBudget;
+        [DataMember] public string ShortName, PrimaryColor, SecondaryColor, StadiumName;
+        [DataMember] public long BudgetTotal, BudgetMainTeam, BudgetFacilities, BudgetStadium, BudgetScout, BudgetCoach, BudgetYouth; [DataMember] public bool BudgetAllocated;
+    }
     [DataContract] public sealed class PlayerMove { [DataMember] public int PlayerId; [DataMember] public int? ClubId; }
     [DataContract] public sealed class MatchResult { [DataMember] public int Round; [DataMember] public int Home, Away, Hg, Ag; }
     [DataContract] public sealed class InboxData { [DataMember] public int Seat; [DataMember] public string Date; [DataMember] public string Kind; [DataMember] public string Title, Body; [DataMember] public bool Read; }
@@ -44,13 +50,19 @@ namespace SuperLig.Core.Save
             var d = new SaveData
             {
                 Seed = w.Settings.Seed,
+                HumanCount = w.Settings.HumanCount,
                 SeasonStart = w.Settings.SeasonStart.ToString("o"),
                 Today = w.Calendar.Today.ToString("o"),
                 Season = w.Calendar.Season,
                 DayIndex = w.Calendar.DayIndex,
             };
             foreach (var c in w.Clubs.Where(c => c.IsHuman))
-                d.HumanClubs.Add(new HumanClubData { Seat = c.Seat, Name = c.Name, Manager = c.ManagerName, Balance = c.Balance, TransferBudget = c.TransferBudget, WageBudget = c.WageBudgetWeekly });
+                d.HumanClubs.Add(new HumanClubData
+                {
+                    Seat = c.Seat, Name = c.Name, Manager = c.ManagerName, Balance = c.Balance, TransferBudget = c.TransferBudget, WageBudget = c.WageBudgetWeekly,
+                    ShortName = c.ShortName, PrimaryColor = c.PrimaryColor, SecondaryColor = c.SecondaryColor, StadiumName = c.StadiumName,
+                    BudgetTotal = c.Budget.Total, BudgetMainTeam = c.Budget.MainTeam, BudgetFacilities = c.Budget.Facilities, BudgetStadium = c.Budget.Stadium, BudgetScout = c.Budget.Scout, BudgetCoach = c.Budget.Coach, BudgetYouth = c.Budget.Youth, BudgetAllocated = c.Budget.Allocated
+                });
             // CSV'deki kulübünden farklı yerde olan oyuncular
             foreach (var p in w.Players)
             {
@@ -69,6 +81,7 @@ namespace SuperLig.Core.Save
         public static GameSession Restore(SaveData d, IEnumerable<string[]> csvRows, WorldSettings settings, int occupiedSeats, out WorldBuilder.BuildReport report)
         {
             settings.Seed = d.Seed;
+            if (d.HumanCount >= 2) settings.HumanCount = d.HumanCount;
             settings.SeasonStart = DateTime.Parse(d.SeasonStart, null, System.Globalization.DateTimeStyles.RoundtripKind);
             var world = WorldBuilder.Build(csvRows, settings, out report);
             var session = new GameSession(world, occupiedSeats);
@@ -80,6 +93,12 @@ namespace SuperLig.Core.Save
                 var c = world.GetHumanClub(h.Seat);
                 if (c == null) continue;
                 c.Name = h.Name; c.ManagerName = h.Manager; c.Balance = h.Balance; c.TransferBudget = h.TransferBudget; c.WageBudgetWeekly = h.WageBudget;
+                if (!string.IsNullOrEmpty(h.ShortName)) c.ShortName = h.ShortName;
+                if (!string.IsNullOrEmpty(h.PrimaryColor)) c.PrimaryColor = h.PrimaryColor;
+                if (!string.IsNullOrEmpty(h.SecondaryColor)) c.SecondaryColor = h.SecondaryColor;
+                if (!string.IsNullOrEmpty(h.StadiumName)) c.StadiumName = h.StadiumName;
+                if (h.BudgetTotal > 0)
+                    c.Budget = new ClubBudget { Total = h.BudgetTotal, MainTeam = h.BudgetMainTeam, Facilities = h.BudgetFacilities, Stadium = h.BudgetStadium, Scout = h.BudgetScout, Coach = h.BudgetCoach, Youth = h.BudgetYouth, Allocated = h.BudgetAllocated };
             }
             foreach (var mv in d.Moves)
             {

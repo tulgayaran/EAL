@@ -18,6 +18,7 @@
                     <ui:Label name="manager-name" text="Manager" class="manager-name" />
                 </ui:VisualElement>
                 <ui:VisualElement class="topbar-spacer" />
+                <ui:TextField name="search" class="topbar-search" tooltip="Search all players (type a name, press Enter)" />
                 <ui:VisualElement name="ready-dots" class="ready-dots" />
                 <ui:Label name="date-label" text="—" class="date-label" />
                 <ui:Button name="continue-btn" text="CONTINUE  ▶▶" class="continue-btn" />
