@@ -48,6 +48,8 @@ namespace SuperLig.Core.Model
         public long Value { get; set; }
         /// <summary>Değer gerçek veriden mi (Transfermarkt) yoksa formülden mi.</summary>
         public bool ValueFromData { get; set; }
+        /// <summary>Yıllık maaş (€), bkz. WageModel; listelerde yıllık gösterilir (oyuncu sayfasında haftalık da).</summary>
+        public long Wage { get; set; }
 
         // --- Sezon içi durum (iskelet: varsayılanlar; maç/antrenman motoru güncelleyecek) ---
         public int Condition { get; set; } = 100;        // % kondisyon

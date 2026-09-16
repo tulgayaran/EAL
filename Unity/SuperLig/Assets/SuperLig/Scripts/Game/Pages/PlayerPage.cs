@@ -53,7 +53,7 @@ namespace SuperLig.Game.Pages
             root.Add(Row(
                 FitnessWidget(),
                 PlaceholderWidget("TRAINING", "Training focus: —", "Intensity: —", "Training rating: —", "", "Coming with the Training screen"),
-                PlaceholderWidget("CONTRACT", "Wage: — p/w", "Bonuses / clauses: —", "Expires: —", "", "Coming with finances and transfers"),
+                PlaceholderWidget("CONTRACT", $"Wage: {WageModel.Annual(_p.Wage)}", "Bonuses / clauses: —", "Expires: —", "", "Coming with finances and transfers"),
                 PlaceholderWidget("BANS", "No bans", "", "Süper Lig · Cup 1 · Cup 2 · UEFA: card counters arrive with the match engine")));
 
             // --- Widget satırı 2 ---
@@ -86,7 +86,7 @@ namespace SuperLig.Game.Pages
             var w = Widget(null, out var body, 1.2f);
             body.Add(Line(club != null ? $"Contracted to {club.Name}" : "Free agent", "hdr-strong"));
             body.Add(Line($"Value: {Money.Format(_p.Value)}" + (_p.ValueFromData ? "" : "  (estimated)"), null));
-            body.Add(Line("Wage: — p/w · contract until: —", "muted"));
+            body.Add(Line($"Wage: {WageModel.Annual(_p.Wage)}  ({WageModel.Weekly(_p.Wage)}) · contract until: —", null));
             body.Add(Line("Squad status: —", "muted"));
             return w;
         }
@@ -171,7 +171,7 @@ namespace SuperLig.Game.Pages
             body.Add(hl);
             if (!Knowledge.IsKnown(World, MyClub, _p))
             {
-                var kn = new Label("SCOUTING INCOMPLETE — attributes and current ability are shown as ranges. Players on your scouting list (or in your squad) are fully known; buying an unknown player is your risk.");
+                var kn = new Label($"SCOUTING INCOMPLETE — attributes and current ability are shown as ranges (your scout level {MyClub?.ScoutLevel ?? 3:0.0}/5: CA ±{Knowledge.CaWidth(MyClub):0.#}★, attributes ±{Knowledge.AttrWidth(MyClub)}). Players on your scouting list (or in your squad) are fully known; buying an unknown player is your risk. A bigger scouting budget sharpens this for the whole game.");
                 kn.AddToClassList("wline"); kn.style.color = AttrMid; kn.style.whiteSpace = WhiteSpace.Normal; kn.style.marginBottom = 6;
                 body.Add(kn);
             }

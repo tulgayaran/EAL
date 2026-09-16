@@ -90,7 +90,5 @@ namespace SuperLig.Core.Model
         /// <summary>İnsan menajer sayısı 2–4 (oyun başında sorulur). Gerçek kulüp sayısı = 20 − HumanCount; fazla kulüpler önce ÜST, sonra ORTA gruba eklenir.</summary>
         public int HumanCount { get => _humanCount; set => _humanCount = Math.Max(2, Math.Min(World.HumanSeats, value)); }
 
-        /// <summary>GEÇİCİ: draft yazılana kadar insan kulüplerine havuzdan test kadrosu doldur (bkz. DevSquadFiller).</summary>
-        public bool DevFillHumanSquads { get; set; } = false;
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -39,14 +40,32 @@ namespace SuperLig.Core.Model
         /// Diğerleri "kısmen tanınır": CA yıldızı ve nitelikler aralık olarak görünür (bkz. Knowledge) — tam tanımadan almak menajerin riski.
         /// </summary>
         public HashSet<int> KnownPlayerIds { get; } = new HashSet<int>();
+        /// <summary>Pazarlıkta masadan kalkan oyuncular: bu kulüple bir daha görüşmez (dönmemek üzere).</summary>
+        public HashSet<int> RefusedPlayerIds { get; } = new HashSet<int>();
 
         /// <summary>Güncel kadro seçimi (11 + 9 yedek). null = henüz seçilmedi (Quick Pick ya da Tactics ile).</summary>
         public Sim.Lineup Lineup { get; set; }
 
         // Finans (iskelet; ayrıntılar sonra)
         public long Balance { get; set; }
+        /// <summary>
+        /// Scout seviyesi 1–5 (sürekli): oyun başı scout bütçesi yüzdesinden (ScoutMinPct → 1, ScoutMaxPct → 5). Tüm oyun boyunca
+        /// tanınmayan oyuncuların belirsizliğini (Knowledge), ileride scout raporu hızını/kalitesini belirler. AI kulüpler 3.
+        /// </summary>
+        public double ScoutLevel
+        {
+            get
+            {
+                if (!IsHuman || Budget == null || Budget.Total <= 0) return 3;
+                var c = GameConfig.Current;
+                double pct = 100.0 * Budget.Scout / Budget.Total;
+                double t = c.ScoutMaxPct > c.ScoutMinPct ? (pct - c.ScoutMinPct) / (c.ScoutMaxPct - c.ScoutMinPct) : 0.5;
+                return 1 + 4 * System.Math.Max(0, System.Math.Min(1, t));
+            }
+        }
+
+        /// <summary>Transfer bütçesi — tek kasa: bonservisler ve sezon içi maaşlar buradan ödenir (oyun başında = Budget.Transfer).</summary>
         public long TransferBudget { get; set; }
-        public long WageBudgetWeekly { get; set; }
 
         public override string ToString() => $"{Name} [{Country}]";
     }

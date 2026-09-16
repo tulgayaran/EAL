@@ -46,29 +46,63 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Kimlik: {ManagerName} / {ClubName} ({ShortName}) {PrimaryColor}/{SecondaryColor}, stad {StadiumName}";
     }
 
-    /// <summary>Oyun başı bütçe dağılımı (€): altı kalem; kalan nakit rezervi. Sınırlar BudgetRules'ta doğrulanır.</summary>
+    /// <summary>Oyun başı bütçe dağılımı (€): dört kalem; kalan = transfer bütçesi (tek kasa). Sınırlar BudgetRules'ta doğrulanır.</summary>
     public sealed class SetBudgetCommand : Command
     {
-        public long MainTeam { get; set; }
         public long Facilities { get; set; }
-        public long Stadium { get; set; }
         public long Scout { get; set; }
         public long Coach { get; set; }
         public long Youth { get; set; }
-        public override string Describe() => $"Bütçe: ana takım {Model.Money.Format(MainTeam)}, tesis {Model.Money.Format(Facilities)}, stad {Model.Money.Format(Stadium)}, scout {Model.Money.Format(Scout)}, coach {Model.Money.Format(Coach)}, U21 {Model.Money.Format(Youth)}";
+        public override string Describe() => $"Bütçe: tesis {Model.Money.Format(Facilities)}, scout {Model.Money.Format(Scout)}, coach {Model.Money.Format(Coach)}, U21 {Model.Money.Format(Youth)}";
     }
 
-    /// <summary>Draft istek listesine ekle / çıkar (varsa çıkarır, yoksa ekler). Liste dışı oyuncu → wildcard (en çok DraftWildcards).</summary>
+    /// <summary>Draft istek listesine ekle / çıkar (varsa çıkarır, yoksa ekler). Ön seçim adımında herkes (en çok DraftPrePicks), scout adımında yalnızca sunulanlar.</summary>
     public sealed class DraftToggleCommand : Command
     {
         public int PlayerId { get; set; }
         public override string Describe() => $"Draft istek: {PlayerId}";
     }
 
-    /// <summary>Draft istek listesini gönder (kurallar: min/max, kaleci, toplam değer ≤ ana takım bütçesi).</summary>
+    /// <summary>Draft 1. adım: ön seçimleri gönder (0–DraftPrePicks oyuncu; Σ bonservis + maaş ≤ transfer bütçesi) → scout listesi üretilir.</summary>
+    public sealed class DraftPicksSubmitCommand : Command
+    {
+        public override string Describe() => "Draft ön seçimleri gönderildi";
+    }
+
+    /// <summary>Draft 2. adım: istek listesini gönder (kurallar: min/max, kaleci, Σ bonservis + Σ yıllık maaş ≤ transfer bütçesi).</summary>
     public sealed class DraftSubmitCommand : Command
     {
         public override string Describe() => "Draft listesi gönderildi";
+    }
+
+    /// <summary>Açık artırma hamlesi (sırası gelen koltuk, şu an satılan oyuncu için): artır (Amount ≥ MinBid) ya da pas (Pass = true, kesin).</summary>
+    public sealed class AuctionBidCommand : Command
+    {
+        public long Amount { get; set; }
+        public bool Pass { get; set; }
+        public override string Describe() => Pass ? "Açık artırma: pas" : $"Açık artırma: teklif {Model.Money.Format(Amount)}";
+    }
+
+    /// <summary>Pazarlık teklifi: bonservis (kulübe) + yıllık maaş (oyuncuya), € — yanıt anında (kabul / karşı teklif / masadan kalktı).</summary>
+    public sealed class NegotiateOfferCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public long Fee { get; set; }
+        public long Wage { get; set; }
+        public override string Describe() => $"Pazarlık teklifi {PlayerId}: bonservis {Model.Money.Format(Fee)}, maaş {Model.Money.Format(Wage)}";
+    }
+
+    /// <summary>Pazarlıktan vazgeç: oyuncu listeden çıkar.</summary>
+    public sealed class NegotiateDropCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public override string Describe() => $"Pazarlıktan vazgeçildi {PlayerId}";
+    }
+
+    /// <summary>Menajer pazarlık evresini bitirdi (kalan listedekiler düşer); herkes bitirince draft kapanır.</summary>
+    public sealed class NegotiationDoneCommand : Command
+    {
+        public override string Describe() => "Pazarlık bitti";
     }
 
     /// <summary>Komut sonucu: başarı/hata + kullanıcıya mesaj.</summary>

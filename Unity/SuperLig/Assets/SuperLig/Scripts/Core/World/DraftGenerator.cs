@@ -7,7 +7,9 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.WorldGen
 {
     /// <summary>
-    /// Her insan koltuğuna sunulacak draft listesini üretir (GameConfig: DraftListSize, bantlar, karışım çapaları).
+    /// Her insan koltuğuna sunulacak scout listesini üretir (GameConfig: DraftListSize, bantlar, karışım çapaları).
+    ///   • Liste, menajer ÖN SEÇİMİNİ (arama ile en çok DraftPrePicks oyuncu) gönderince üretilir; ön seçimler havuzdan çıkarılır —
+    ///     B/C/D bantlarında yerlerine aynı banttan başka oyuncu gelir; A bandı herkese tam verildiğinden A'daki ön seçimin yeri B/C/D karışımına eklenir.
     ///   • Bant A (OVR ≥ DraftBandA) HERKESE tam verilir — en iyi oyuncular herkesin listesinde olsun (adalet).
     ///   • Kalan yerler B / C / D bantlarına, koltuğun scout bütçesi yüzdesine göre paylaştırılır: üç çapa (min / standart / max karışım)
     ///     arasında doğrusal ara değer — kademe yok, slider sürekli.
@@ -18,22 +20,27 @@ namespace SuperLig.Core.WorldGen
     {
         private static readonly double[] GroupShare = { 0.10, 0.35, 0.35, 0.20 };   // GK, D, M, F
 
-        public static void Generate(World world, int seat, double scoutPct, int seed)
+        /// <summary>Koltuğun scout listesini üretir (ön seçim gönderilince). Var olan istek listesi / ön seçimler korunur; sunulanlar tanınan oyunculara eklenir.</summary>
+        public static void Generate(World world, int seat, int seed)
         {
             var c = GameConfig.Current;
-            var st = new DraftSeatState { Seat = seat, ScoutPct = scoutPct };
+            var st = world.Draft.Seats[seat];
+            var club = world.GetHumanClub(seat);
             var rng = new Random(unchecked(seed * 7919 + seat * 131 + 17));
+            st.Offered.Clear();
 
-            bool Eligible(Player p) => !(p.Age <= c.U21MaxAge && p.Ovr < c.U21MaxOvr) && p.Ovr >= c.DraftBandD && !(p.ClubId.HasValue && world.GetClub(p.ClubId.Value).IsHuman);
+            bool Eligible(Player p) => !(p.Age <= c.U21MaxAge && p.Ovr < c.U21MaxOvr) && p.Ovr >= c.DraftBandD
+                                       && !(p.ClubId.HasValue && world.GetClub(p.ClubId.Value).IsHuman) && !st.PrePicks.Contains(p.Id);
             var pool = world.Players.Where(Eligible).ToList();
 
-            // Bant A: herkese tam
+            // Bant A: herkese tam (ön seçimler hariç — yerleri B/C/D'ye gider)
             var bandA = pool.Where(p => p.Ovr >= c.DraftBandA).OrderByDescending(p => p.Value).ToList();
             st.Offered.AddRange(bandA.Select(p => p.Id));
             st.BandCounts[0] = bandA.Count;
+            st.ReplacedInBandA = st.PrePicks.Count(id => world.GetPlayer(id)?.Ovr >= c.DraftBandA);
 
             // B/C/D karışımı (yüzde): scout yüzdesine göre çapalar arasında ara değer
-            double[] mix = Interpolate(scoutPct, c.ScoutMinPct, c.ScoutDefaultPct, c.ScoutMaxPct, c.DraftMixMin, c.DraftMixStd, c.DraftMixMax);
+            double[] mix = Interpolate(st.ScoutPct, c.ScoutMinPct, c.ScoutDefaultPct, c.ScoutMaxPct, c.DraftMixMin, c.DraftMixStd, c.DraftMixMax);
             int remaining = Math.Max(0, c.DraftListSize - bandA.Count);
             var bands = new[]
             {
@@ -56,7 +63,14 @@ namespace SuperLig.Core.WorldGen
                 st.Offered.AddRange(picked.OrderByDescending(p => p.Value).Select(p => p.Id));
                 st.BandCounts[b + 1] = picked.Count;
             }
-            world.Draft.Seats[seat] = st;
+
+            if (club != null)
+            {
+                foreach (var id in st.Offered) club.KnownPlayerIds.Add(id);                       // scout listesi = tam tanınan oyuncular
+                if (c.DraftPrePickFullInfo) foreach (var id in st.PrePicks) club.KnownPlayerIds.Add(id);   // (karar açık) ön seçimler de tam tanınsın mı
+            }
+            GameLog.Line($"Koltuk {seat} {club?.Name}: scout %{st.ScoutPct:0.#} → B/C/D {Fmt(mix)} → liste {st.Offered.Count} (A {st.BandCounts[0]}, B {st.BandCounts[1]}, C {st.BandCounts[2]}, D {st.BandCounts[3]}); " +
+                         $"ön seçim {st.PrePicks.Count} (A bandından {st.ReplacedInBandA}); toplam değer {Money.Format(st.Offered.Sum(id => world.GetPlayer(id).Value))}");
         }
 
         /// <summary>Üç çapa arasında parça parça doğrusal ara değer (x &lt; min → min karışımı, x &gt; max → max karışımı).</summary>
@@ -72,25 +86,22 @@ namespace SuperLig.Core.WorldGen
             return r;
         }
 
-        /// <summary>Tüm dolu koltuklara liste üretir ve draft'ı açar; günlüğe yazar.</summary>
+        /// <summary>Draft'ı açar: her dolu koltuğa ön seçim adımı (scout listesi ön seçim gönderilince üretilir); günlüğe yazar.</summary>
         public static void Start(World world, bool[] occupied, int seed)
         {
             var c = GameConfig.Current;
             world.Draft = new DraftState { Active = true };
-            GameLog.Section("Kuruluş draft'ı — sunulan listeler");
-            GameLog.Line($"Liste {c.DraftListSize} oyuncu; bant A ≥ {c.DraftBandA} herkese tam; B {c.DraftBandB}–{c.DraftBandA - 1}, C {c.DraftBandC}–{c.DraftBandB - 1}, D {c.DraftBandD}–{c.DraftBandC - 1}; " +
-                         $"karışım çapaları (B/C/D %): min {Fmt(c.DraftMixMin)} · standart {Fmt(c.DraftMixStd)} · max {Fmt(c.DraftMixMax)}; istek {c.DraftWishMin}–{c.DraftWishMax}, liste dışı en çok {c.DraftWildcards}");
+            GameLog.Section("Kuruluş draft'ı");
+            GameLog.Line($"1) Ön seçim: arama ile en çok {c.DraftPrePicks} oyuncu (veri {(c.DraftPrePickFullInfo ? "tam" : "kısmi")}). 2) Scout listesi {c.DraftListSize} oyuncu; bant A ≥ {c.DraftBandA} herkese tam; " +
+                         $"B {c.DraftBandB}–{c.DraftBandA - 1}, C {c.DraftBandC}–{c.DraftBandB - 1}, D {c.DraftBandD}–{c.DraftBandC - 1}; karışım çapaları (B/C/D %): min {Fmt(c.DraftMixMin)} · standart {Fmt(c.DraftMixStd)} · max {Fmt(c.DraftMixMax)}; " +
+                         $"istek toplam {c.DraftWishMin}–{c.DraftWishMax}, en az {c.DraftMinGoalkeepers} kaleci; Σ bonservis + Σ yıllık maaş ≤ transfer bütçesi");
             for (int s = 0; s < World.HumanSeats; s++)
             {
                 if (!occupied[s]) continue;
                 var club = world.GetHumanClub(s);
                 double pct = club != null && club.Budget.Total > 0 ? 100.0 * club.Budget.Scout / club.Budget.Total : c.ScoutDefaultPct;
-                Generate(world, s, pct, seed);
-                var st = world.Draft.Seats[s];
-                if (club != null) foreach (var id in st.Offered) club.KnownPlayerIds.Add(id);   // scout listesi = tam tanınan oyuncular
-                var mix = Interpolate(pct, c.ScoutMinPct, c.ScoutDefaultPct, c.ScoutMaxPct, c.DraftMixMin, c.DraftMixStd, c.DraftMixMax);
-                GameLog.Line($"Koltuk {s} {club?.Name}: scout %{pct:0.#} → B/C/D {Fmt(mix)} → liste {st.Offered.Count} (A {st.BandCounts[0]}, B {st.BandCounts[1]}, C {st.BandCounts[2]}, D {st.BandCounts[3]}); " +
-                             $"toplam değer {Money.Format(st.Offered.Sum(id => world.GetPlayer(id).Value))}");
+                world.Draft.Seats[s] = new DraftSeatState { Seat = s, ScoutPct = pct, Phase = DraftPhase.PrePicks };
+                GameLog.Line($"Koltuk {s} {club?.Name}: ön seçim adımı açıldı (scout %{pct:0.#})");
             }
         }
 

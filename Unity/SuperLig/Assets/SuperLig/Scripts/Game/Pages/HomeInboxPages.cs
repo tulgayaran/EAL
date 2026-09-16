@@ -135,7 +135,7 @@ namespace SuperLig.Game.Pages
             return ordered.FindIndex(r => r.Mine) + 1;
         }
 
-        /// <summary>FM'in Finance &amp; Salary widget'ı: bakiye grafiği alanı, OVERALL BALANCE / PROFIT (LOSS) THIS SEASON, TRANSFER BUDGET, WAGE BUDGET.</summary>
+        /// <summary>FM'in Finance &amp; Salary widget'ı: bakiye grafiği alanı, OVERALL BALANCE / PROFIT (LOSS) THIS SEASON, TRANSFER BUDGET (tek kasa), WAGE BILL (kadro yıllık maaş toplamı).</summary>
         private VisualElement FinanceWidget()
         {
             var w = Widget("FINANCE & SALARY", out var body, 1f);
@@ -156,9 +156,10 @@ namespace SuperLig.Game.Pages
             body.Add(Line(Money(MyClub.TransferBudget), "hdr-strong"));
             body.Add(Line("Original budget: —  ·  transfer revenue made available: —", "muted"));
 
-            body.Add(Line("WAGE BUDGET", "tiny-title"));
-            body.Add(Line(Money(MyClub.WageBudgetWeekly) + (MyClub.WageBudgetWeekly == 0 ? "" : " p/w"), "hdr-strong"));
-            body.Add(Line("Currently spending: —  ·  committed: —  ·  available: —", "muted"));
+            long bill = World.PlayersOf(MyClub).Sum(p => p.Wage);
+            body.Add(Line("WAGE BILL", "tiny-title"));
+            body.Add(Line(Money(bill) + " p/a", "hdr-strong"));
+            body.Add(Line("Paid from the transfer budget during the season  ·  " + Money(bill / 52) + " p/w", "muted"));
             body.Add(Line("Everyone starts with the same finances; numbers arrive with the finance system", "muted"));
             return w;
         }

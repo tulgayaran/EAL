@@ -1,6 +1,6 @@
 # FM2026 — Tasarım Notları (yaşayan belge)
 
-Son güncelleme: 2026-09-15 (v70)
+Son güncelleme: 2026-09-15
 
 Proje klasörü: `D:\04 unity\SuperLig` (eski BASIC portu genişletilmez; yapı sıfırdan kurulur).
 
@@ -33,7 +33,7 @@ Proje klasörü: `D:\04 unity\SuperLig` (eski BASIC portu genişletilmez; yapı 
 |---|---|---|
 | `EAFC26Men.csv` | **Ham kaynak** (Kaggle, EA FC 26 erkek oyuncular): 16.228 satır, 59 sütun — kimlik, OVR + 6 özet, 29+5 ham nitelik, mevki/alternatif mevkiler, ayak, boy/kilo, yaş, ülke, lig, takım, play style, kart görseli url | EA'nın **lisans/sponsor adları** var: "Trendyol Süper Lig", "LALIGA EA SPORTS", "Ligue 1 McDonald's", "Bergamo Calcio" (=Atalanta), "Roma FC", "Frankfurt", "Athletic Club"… Oyun bu dosyayı **okumaz**, yalnızca kaynak olarak saklanır |
 | `transfermarkt/` (klasör) | Kaggle "Football Data from Transfermarkt" (dcaribou) ham dosyaları: `players.csv` (50 bin oyuncu; `market_value_in_eur`), `player_valuations.csv` (tarihçe), `clubs.csv`… Yüzlerce MB, **depoya girmez** (.gitignore). Eşleştirme bir kez yapıldı → `TM_Value`, `TM_Name` sütunları oyun CSV'sine yazıldı | Yenilemek için `players.csv` güncellenir, eşleştirme betiği tekrar koşulur |
-| `GameConfig.json` | Oyun ayarları (kolay değiştirilsin diye kod dışında): başlangıç bütçesi, slider adımı, bütçe kalemlerinin alt/üst/varsayılan yüzdeleri, transfer alt sınırı | Data/ ve StreamingAssets/ kopyaları aynı tutulur; dosya yoksa oyun varsayılanlarla yazar |
+| `GameConfig.json` | Oyun ayarları (kolay değiştirilsin diye kod dışında): başlangıç bütçesi, slider adımı, bütçe kalemlerinin alt/üst/varsayılan yüzdeleri, transfer alt sınırı, maaş/değer katsayıları, U21 eşikleri, draft (liste boyu, bantlar, karışım, ön seçim sayısı, istek sınırları) | Data/ ve StreamingAssets/ kopyaları aynı tutulur; dosya yoksa oyun varsayılanlarla yazar; sonradan eklenen bir alan dosyada yoksa varsayılanla dosyaya eklenir (0 kalmaz) |
 | `isim_duzeltme.csv` | **Ad düzeltme tablosu**: `Tur` (Lig/Takim) · `EA_Ad` · `Gercek_Ad` · `Ulke` — 45 lig + 112 kulüp satırı | Elle hazırlandı; ham dosyadan düzeltilmiş dosya bununla üretildi |
 | `FC26_Oyuncular_Duzeltilmis.csv` | **Oyunun okuduğu dosya.** Ham dosyanın aynı 16.228 satırı ve aynı sütunları (oyuncu adı, ülke, nitelikler, ID **değişmedi**) + düzeltmeler ve türetilmiş sütunlar (toplam **137 sütun**; EA'nın `url` ve `card` sütunları silindi — gereksiz) | Unity kopyası `Unity/SuperLig/Assets/StreamingAssets/` altında; iki kopya hep aynı tutulur |
 
@@ -177,7 +177,7 @@ Ham niteliklerin tam listesi (ekran adı; kod = dar sütun başlığı; blok = o
 - Ölçek: 25 yaş orta saha için OVR 60 €0,3M · 65 €0,8M · 70 €2,3M · 75 €6,7M · 80 €20M · 85 €58M · 88 €110M · 90 €170M. Havuz: 9.629 oyuncu ≤ €1M, 13 oyuncu > €100M (Haaland, Yamal €200M; Mbappé €180M).
 - **Bütçeye etkisi (açık nokta):** €900M'nin %40'ı (€360M) ile 25 kişilik kadro ortalama OVR ~78–79 olur (OVR 78 kadro ≈ €300M, OVR 80 ≈ €480M) — kuradaki kulüplerin Best11'i 78–84. Zorluk `ValueScale` ile (0,5 → her şey yarı fiyat) ya da başlangıç bütçesiyle ayarlanır; oynayınca karar.
 - Sezon içinde değer formülle güncellenir (OVR/yaş değiştikçe; TM değerli oyuncular da zamanla formüle kayar) — gelişim motoruyla birlikte.
-- Maaş ayrı (sonra): aday, değerin ~%2'si/yıl.
+- Maaş ayrı model (OVR bazlı, listelerde **yıllık**; bkz. Kararlar › oyun başı bütçe dağılımı). Maaşlar transfer bütçesiyle **aynı kasadan** ödenir.
 
 #### Oyun günlüğü
 - `SuperLig.log` (proje kökü / exe yanı), her çalıştırmada sıfırlanır.
@@ -185,31 +185,36 @@ Ham niteliklerin tam listesi (ekran adı; kod = dar sütun başlığı; blok = o
 - Sonraki her hesap (maç, transfer, moral, finans) kendi bölümüyle buraya yazılır.
 
 ### İnsan takımları — oyun başı bütçe dağılımı
-Oyunun **en başında** (draft'tan önce) her menajer, herkese eşit verilen **toplam başlangıç bütçesini** (test döneminde **€900M**; para birimi €) altı kaleme kendisi dağıtır. Altı **slider**, her birinin **alt–üst sınırı** var; toplam aşılamaz, dağıtılmayan kısım **nakit rezervi** (maaş fonu, işletme giderleri) olarak kalır. Toplam, slider adımı ve kalem yüzdeleri **`GameConfig.json`** dosyasında (Data/ ve Unity StreamingAssets/; yoksa varsayılanlarla yazılır) — kod değişmeden ayarlanır. Karar sezonluk (sonradan değiştirilemez; sonraki sezon başında yeniden dağıtılır). Menajerler sırayla karar verir (test: aynı ekranda; ağda aynı anda, onaya kadar gizli).
+Oyunun **en başında** (draft'tan önce) her menajer, herkese eşit verilen **toplam başlangıç bütçesini** (test döneminde **€900M**; para birimi €) beş slider ile dağıtır: en üstte **Transfer budget** (tek kasa: bonservisler **ve** oyuncu maaşları sezon boyunca buradan ödenir), altında dört kalem; her slider birbirinden bağımsız, kendi alt–üst sınırında ve **kalan para elverdiği kadar** oynar (para bitince durur, diğerleri yerinden oynamaz); dağıtılmayan kalan onayda transfer bütçesine eklenir. Nakit rezervi ve ayrı maaş fonu yok (denendi, vazgeçildi: iki zarf arası aktarım hesabı oyunu gereksiz karmaşıklaştırıyordu). Toplam, slider adımı ve kalem yüzdeleri **`GameConfig.json`** dosyasında (Data/ ve Unity StreamingAssets/; yoksa varsayılanlarla yazılır). Karar sezonluk; sonraki sezon başında yeniden dağıtılır. Menajerler sırayla karar verir (test: aynı ekranda; ağda aynı anda, onaya kadar gizli).
 
 | Kalem | Ne alır | Alt–üst sınır (ilk taslak, toplamın %'si; vars.) | Etkisi |
 |---|---|---|---|
-| **Ana takım** | Transfer / draft bütçesi | %10 – %60 (40) | Draft'ta istek listesi ve açık artırma bununla oynanır; sezon içi transferler |
 | **Tesisler** | Antrenman tesisi seviyesi (1–5) | %5 – %25 (10) | Gelişim hızı çarpanı, sakatlık riski (−), kondisyon toparlama; her sezon bakım gideri |
-| **Stad genişleme** | Ek koltuk (koltuk başı sabit maliyet) | %0 – %30 (10) | Kapasite → bilet + kombine geliri (doluluk başarıya bağlı) |
-| **Scouting** | Scout kalitesi | %2 – %15 (5) | PA aralığını daraltır, hedef bulma |
+| **Scouting** | Scout seviyesi 1–5 (tüm oyun) | %2 – %15 (5) | Draft listesinin kalitesi (B/C/D karışımı), tanınmayan oyuncuda CA/PA/nitelik aralıklarının genişliği, ileride scout raporu hızı |
 | **Coaching** | Coach kalitesi | %2 – %15 (5) | Antrenman verimi |
 | **U21 (altyapı)** | Gençlerin toplam **değeri** | **%10** – %20 (10) | Menajer U21 listesinden (yaş ≤ 21, OVR < 70) bu bütçe içinde kendisi seçer; değer = OVR + potansiyel |
-| *Kalan* | **Nakit rezervi** | ≥ %0 (vars. 20) | Maaş fonu, işletme giderleri; yıl içinde gelirlerle birlikte kasa |
+| **Transfer budget** (en üstte) | Bonservis + maaşlar (tek kasa) | ≥ %10 (vars. 70) | Draft'ta istek listesi ve açık artırma; sezon içi transferler; kadronun maaşları her ay buradan ödenir |
 
-**Assistant manager** bütçede değil — ayrıca seçilecek (staff ekranında). Slider davranışı: adım €0,5M; her slider kendi sınırında durur; altı kalemin toplamı bütçeyi aşamaz (aşacaksa slider durur), altta **yığılmış çubuk** (altı kalem kendi renginde, kalan nakit rezervi yeşil) ve **CASH RESERVE: €X** canlı görünür; sınır ihlalinde hata mesajı, onay kapalı. "Onayla" sonrası sıra: staff atanır → U21 seçimi → draft.
+**Stad genişleme** bu sezon yok (anlamlı bulunmadı); sonraki sezonlarda bütçe kalemi olarak eklenebilir. **Assistant manager** bütçede değil — ayrıca seçilecek. Slider davranışı: adım €0,5M; her slider kendi sınırında durur; dört kalemin toplamı transfer bütçesini alt sınırının altına düşüremez (slider durur); altta **yığılmış renkli çubuk** (dört kalem kendi renginde, dağıtılmayan gri, transfer yeşil en sonda) ve **TRANSFER BUDGET: €X (+ dağıtılmayan)** canlı; sınır ihlalinde hata mesajı, onay kapalı. "Onayla" sonrası sıra: staff atanır → draft → U21 seçimi.
 
-Açık noktalar bu bölüm için: toplam başlangıç bütçesinin kalıcı değeri (şimdilik €900M) ve kredi; kalem sınırlarının kesin yüzdeleri; tesis/scout/coach seviye eşikleri (€ → seviye); koltuk maliyeti ve temel stad kapasitesi; U21 değer formülü; rezervin sezon içi rolü (maaşlar buradan mı); sonraki sezonlarda yeniden dağıtım (birikmiş tesis/stad kalıcı, sadece yeni bütçe dağıtılır).
+**Tek kasa (sezon içi hesap):** Tesis/scout/coach/U21 sezon başında kasadan çıkar (yatırım); kalan **transfer bütçesi = kasa**. Bonservis ödendi → kasa −X. Maaşlar her ay → kasa −(kadronun yıllık maaş toplamı/12). Gelirler (bilet, kombine, forma, sponsor — sonra) kasaya girer. **Her imzada tek şart:** bonservis + oyuncunun sezon sonuna kadarki maaşı (yıllık × kalan ay/12) ≤ kasa − mevcut kadronun sezon sonuna kadarki maaş taahhüdü. Böylece kasa hiçbir zaman maaşları ödeyemeyecek duruma düşmez; ayrı fon, zarf ve aktarım yok. Sezon sonu artan para yeni sezon bütçesine katılır.
+
+**Maaş modeli (ilk taslak, `GameConfig`):** yıllık brüt = €500K × 1,22^(OVR − 70) ± %8 (deterministik), alt sınır €100K; OVR bazlı (yaşlının değeri düşer, maaşı düşmez). 60 → €0,07M · 65 → €0,18M · 70 → €0,5M · 75 → €1,35M · 80 → €3,65M · 85 → €9,9M · 88 → €18M · 90 → €27M/yıl (Haaland/Salah gerçekte ~€21–23M — tutuyor). Sözleşme yıllık yazılır, ödeme aylık; ekranda da **yıllık** ("€3.65M p/a") — draft ve arama listelerinde **WAGE P/A** sütunu, oyuncu sayfasında yıllık + parantez içinde haftalık. İstek panelinde "Fees €X + wages €Y p/a = €Z · of transfer budget €T · left €L". Home'daki Finance widget'ı WAGE BILL (kadro yıllık toplamı) gösterir.
+
+Açık noktalar bu bölüm için: toplam başlangıç bütçesinin kalıcı değeri (şimdilik €900M) ve kredi; kalem sınırlarının kesin yüzdeleri; tesis/scout/coach seviye eşikleri (€ → seviye); U21 değer formülü; sözleşme süresi/imza parası/primler (maaş modeli şimdilik tek rakam); sonraki sezonlarda stad genişleme ve yeniden dağıtım.
 
 ### İnsan takımları — kuruluş draft'ı
-- Herkese eşit toplam bütçe; draft'ta kullanılan pay, oyun başı bütçe dağılımındaki **Ana takım** kalemidir. İsteyene üst limitli faizli kredi (sonra).
-- **Sunulan liste:** her menajere scout'ları **`DraftListSize` = 200** oyuncu sunar (`GameConfig.json`). Bantlar (OVR): **A ≥ 86 · B 75–85 · C 70–74 · D 60–69**. **Bant A herkese tam verilir** (65 oyuncu — en iyiler herkesin listesinde, haksızlık olmasın); kalan 135 yer B/C/D bantlarına **scout bütçesine göre** paylaştırılır — üç çapa arasında doğrusal ara değer (kademe yok, slider sürekli): scout %2 → B/C/D **25/35/40**, %5 (standart) → **34/33/33**, %15 → **55/30/15**; %3,5 ayıran ikisinin ortasını alır. Her bantta mevki dengesi (GK %10 · D %35 · M %35 · F %20), seed'li rastgele (koltuğa göre farklı). U21 listesindekiler (≤ 21 yaş, OVR < 70) draft listesine girmez; lig kulüplerinin oyuncuları girer (ikame kuralı).
-- **İstek listesi:** yalnızca sunulandan, **en az 25 en çok 30** oyuncu; üstüne **en çok 5** oyuncu liste dışından ("ALL PLAYERS" araması ile, wildcard) — toplam 30'u geçmez. En az **2 kaleci**. İstek listesinin **toplam değeri ana takım bütçesini aşamaz** (fiyat = piyasa değeri). Gönderilince değiştirilemez; Continue listesi gönderilmemiş menajere kapalıdır.
-- **Oyuncu bilgisi (scouting):** scout'ların sunduğu listedekiler ve kendi kadrosu **tam tanınır**; diğer herkes (arama ile bulunanlar, rakip kadrolar) **kısmen tanınır** — CA yıldızı 1 yıldızlık aralık (beyaz belirsiz kısım), PA aralığı ½ daha geniş, oyuncu sayfasında nitelikler 4 basamaklık aralık ("9–13", çubuk alt sınıra kadar dolu). Gerçek değer aralığın içinde oyuncu + kulübe göre deterministik konumda. Tam tanımadan almak menajerin riski; ileride scout raporu bilgiyi tamamlar (`Club.KnownPlayerIds`).
-- **Arama:** üst şeritte her zaman bir arama kutusu (ad, Enter → sonuç sayfası: mevki, yaş, CA/PA aralığı, değer, kulüp, INFO full/partial). Draft açıkken sonuçlardan + ADD ile wildcard eklenir; draft bitince genel arama (transfer için).
-- Ekran: Draft sayfası (menüde yalnızca draft açıkken): solda sunulan liste (mevki filtresi, arama, sütun başlığına tıklayarak sıralama; SOURCE sütunu: list / ✱ outside), her satırda + ADD / − REMOVE, ad → oyuncu sayfası. **OVR bantları oyuncuya gösterilmez** (OVR gizli); bant filtresi ve BAND sütunu test döneminde açık (`GameBootstrap.devShowBands`, sürüm öncesi kapatılacak); sağda istek listesi (sayı, liste dışı sayısı, kaleci, toplam değer / bütçe, mevki dağılımı) ve SUBMIT. Draft açılınca ilk sayfa Draft'tır.
-- **Çözüm (sıradaki adım):** herkes gönderince çakışmayanlar piyasa değerinden kulübe geçer; çakışanlar **açık artırma** (ya da vazgeçip başka oyuncu, 2. tur), turlar çakışma kalmayınca biter. Seçilen oyuncular gerçek kulüplerinden çıkar; kulüp ligdeki 16'daysa yerine **eşdeğer** oyuncu konur (güç korunur). Lig dışı kulüpler ikame almaz.
-- **GEÇİCİ:** çözüm yazılana kadar insan kulüplerine havuzdan **test kadrosu** doldurulur ki Squad/oyuncu sayfaları denenebilsin (aday liglerde Süper Lig dışı kulüplerden OVR 68–80, 3 GK · 8 D · 8 M · 6 F = 25; `GameBootstrap.devFillHumanSquads`; günlükte "GEÇİCİ test kadroları"). Çözüm gelince kaldırılacak.
+- Herkese eşit toplam bütçe; draft'ta bonservisler **ve** ilk yılın maaşları **transfer bütçesinden** (dağıtılmayan kalan, tek kasa) karşılanır. İsteyene üst limitli faizli kredi (sonra).
+- **Draft iki adımdır.** **1) Ön seçim (own picks):** scout listesi gelmeden önce her menajer tüm havuzda **arama** yapıp en çok **`DraftPrePicks` = 10** oyuncuyu listesine alır (daha az ya da hiç de olabilir); bu adımda kısıt yok. **SUBMIT PICKS** deyince scout listesi üretilir. **2) Scout listesi:** aşağıdaki gibi; ön seçimler listeden **çıkarılır**, yerlerine **aynı banttan** başka oyuncu gelir (A bandı zaten herkese tam verildiğinden A'daki ön seçimin yeri B/C/D karışımına eklenir). Ön seçimler istek listesinde kalır; menajer listeyi **yalnızca scout listesinden** ekleyerek tamamlar. Ön seçimle alınan oyuncunun verisi **tam mı kısmi mi — KARAR AÇIK**; şimdilik kısmi (scout listesi dışı gibi), `DraftPrePickFullInfo = false` ile değiştirilebilir.
+- **Sunulan liste:** her menajere scout'ları **`DraftListSize` = 250** oyuncu sunar (`GameConfig.json`). Bantlar (OVR): **A ≥ 86 · B 75–85 · C 70–74 · D 60–69**. **Bant A herkese tam verilir** (65 oyuncu — en iyiler herkesin listesinde, haksızlık olmasın); kalan 185 yer B/C/D bantlarına **scout bütçesine göre** paylaştırılır — üç çapa arasında doğrusal ara değer (kademe yok, slider sürekli): scout %2 → B/C/D **25/35/40**, %5 (standart) → **34/33/33**, %15 → **55/30/15**; %3,5 ayıran ikisinin ortasını alır. Her bantta mevki dengesi (GK %10 · D %35 · M %35 · F %20), seed'li rastgele (koltuğa göre farklı). U21 listesindekiler (≤ 21 yaş, OVR < 70) draft listesine girmez; lig kulüplerinin oyuncuları girer (ikame kuralı).
+- **İstek listesi:** ön seçimler + scout listesinden eklenenler, toplam **en az 25 en çok 30** oyuncu (ön seçimler dahil). 2. adımda liste dışından ekleme yok (eski "5 wildcard" hakkı ön seçime dönüştü). En az **2 kaleci**. **Bütçe engel değil:** istek listesinin toplam değeri + toplam yıllık maaşı transfer bütçesini aşabilir (kaç oyuncuyla anlaşılacağı belli değil — çekişmeliler açık artırmada kaybedilebilir); ekranda kırmızı **OVER BUDGET by €X** uyarısı görünür. Bütçe kontrolü **çözümde** yapılır: sırayla imzalanır, para yetmeyince kalan hedefler düşer (fiyat = piyasa değeri, maaş = maaş modeli; ilk sezonun maaşı peşinen ayrılmış sayılır). Gönderilince değiştirilemez; Continue listesi gönderilmemiş menajere kapalıdır.
+- **Oyuncu bilgisi (scouting):** scout'ların sunduğu listedekiler ve kendi kadrosu **tam tanınır**; diğer herkes (arama ile bulunanlar, rakip kadrolar) **kısmen tanınır**; belirsizlik kulübün **scout seviyesine** bağlıdır. **Scout seviyesi 1–5** (`Club.ScoutLevel`, sürekli): oyun başı scout bütçesi yüzdesinden, %2 → 1, %15 → 5 (arada doğrusal); **tüm oyun boyunca** kullanılır (bilgi aralıkları, draft liste karışımı, ileride scout raporu hızı/kalitesi). Aralıklar seviyeye göre (`GameConfig.Know*`): CA yıldız aralığı **1,5★ (sev. 1) → 0,5★ (sev. 5)** (beyaz belirsiz kısım), PA aralığına ek pay **+1★ → 0**, oyuncu sayfasında nitelik aralığı **6 → 2 basamak** ("9–13", çubuk alt sınıra kadar dolu). Çok scout bütçesi ayıran daha net görür. Gerçek değer aralığın içinde oyuncu + kulübe göre deterministik konumda. Tam tanımadan almak menajerin riski; ileride scout raporu bilgiyi tamamlar (`Club.KnownPlayerIds`).
+- **Arama:** üst şeritte her zaman bir arama kutusu (ad, Enter → sonuç sayfası: mevki, yaş, CA/PA aralığı, değer, kulüp, INFO full/partial). Arama motoru (`PlayerSearch`): aksan ve büyük/küçük harf duyarsız ("mbappe" → Mbappé, "gundogan" → Gündoğan, ı/i eş), boşlukla ayrılan her parça adın herhangi bir yerinde geçmeli ("kyl mba"), sıralama isabet (kelime başı/tam eşleşme) → değer; normalize adlar bir kez hesaplanır. Draft sayfasındaki arama kutusu yazarken listeyi yerinde yeniler (odak kaybolmaz). Konsol: `SuperLig.Console ara "kyl mba"`. Draft 1. adımında sonuçlardan + ADD ile ön seçim eklenir (Draft sayfasının kendi arama kutusu da aynı işi görür); 2. adımda yalnızca scout listesindekiler eklenebilir (düğme "not on list"); draft bitince genel arama (transfer için).
+- Ekran: Draft sayfası (menüde yalnızca draft açıkken), **tek tablo**: seçilen oyuncular tablonun **en üstünde sabit** durur, altına 1. adımda arama sonuçları, 2. adımda scout listesinin kalanı gelir (iki grup kendi içinde sıralanır). 1. adım "STEP 1: YOUR OWN PICKS": arama kutusu (en az 2 harf, yazarken yerinde yenilenir) + mevki filtresi + **fiyat aralığı** filtresi (ALL PRICES · €M min / max kutuları, boş = sınırsız); 2. adımda arama kutusu yok (scout listesi geldi), mevki/fiyat/bant filtresi ve sütun sıralaması var. SOURCE sütunu: ✱ own pick / ✓ picked / search / scouts; her satırda + ADD / − REMOVE, ad → oyuncu sayfası. **OVR bantları oyuncuya gösterilmez** (OVR gizli); bant filtresi ve BAND sütunu test döneminde açık (`GameBootstrap.devShowBands`, sürüm öncesi kapatılacak); sağda yalnızca özet paneli (sayı, ön seçim sayısı, kaleci, bonservis + yıllık maaş toplamı / transfer bütçesi ve kalan, mevki dağılımı) ve SUBMIT — satırlar sağda tekrar gösterilmez. Draft açılınca ilk sayfa Draft'tır; üst şeritteki CONTINUE düğmesi adıma göre "DRAFT: SUBMIT YOUR PICKS" / "SUBMIT YOUR DRAFT LIST" yazar ve gönderilmeden gün ilerlemez.
+- **Çözüm sırası (karar):** herkes listesini gönderince **1) çakışanlar açık artırmayla temizlenir → 2) kalanlar için pazarlık** (listeden otomatik alım yok; menajer istediği oyuncuya teklif yapar, istediği sayıda anlaşır). Seçilen oyuncular gerçek kulüplerinden çıkar; kulüp ligdeyse yerine **eşdeğer** oyuncu konur (güç korunur), lig dışı kulüpler ikame almaz.
+- **Açık artırma (kodlandı):** ≥ 2 listede olan oyuncular **tek tek, değere göre sırayla** kürsüye çıkar ("AUCTION · PLAYER k OF N"). **Açık usul, sıralı:** o oyuncuyla ilgilenen menajerler koltuk sırasıyla hamle yapar (ilk söz adalet için oyuncudan oyuncuya dönüşümlü); sırası gelen ya **RAISE** (en az güncel teklif + değerin **%2**'si — `AuctionMinRaisePct`, en az €0,5M; ilk teklif = piyasa değeri; +MIN / +5% / +10% kısayolları kutudaki tutarın üstüne ekler) ya **PASS** (kesin). Beraberlik yok. Lider hamle yapmaz. Lider dışında aktif kalmayınca **satılır**: kazanan kendi teklifini öder (bonservis kasadan düşer, oyuncu kadroya geçer, herkesin listesinden silinir). **Kimse teklif vermezse vazgeçilmiş sayılır**: oyuncu tüm listelerden çıkar (pazarlığa gitmez). Bütçe: teklif + oyuncunun yıllık maaşı transfer bütçesini aşamaz. Ekran: kürsüdeki oyuncu kartı (CA/PA, değer, maaş, güncel teklif, lider, teklif geçmişi, teklif verenler: leads/passed/to bid), altında sıra tablosu (★ = listemde; sonuçlar), sağda bütçe. Sıcak koltukta her hamleden sonra devir perdesiyle sıradaki menajere geçilir; sonuçlar gelen kutusuna.
+- **Pazarlık (kodlandı):** açık artırmadan sonra her menajerin listesinde kalan oyuncular (hepsi tek listede). Menajer istediği oyuncuya **bonservis** (kulübe) + **yıllık maaş** (oyuncuya) teklif eder; yanıt anında: **kabul** (imza: bonservis kasadan, anlaşılan maaş sözleşmeye), **karşı teklif** (kulübün istediği bonservis / oyuncunun istediği maaş görünür; USE COUNTER ile alınır) ya da **masadan kalkma**. Gizli beklentiler oyuncu+kulüp+seed ile deterministik rastgele: bonservis değerin **%90–115**'i, maaş model maaşın **%90–120**'si (`NegFeeAsk*`, `NegWageAsk*`); her reddedilen turda beklenti **%2** yumuşar (taban %90); **sabır 2–5 tur** (`NegPatience*`) — bitince dönmemek üzere gider; **absürt teklif** (beklentinin **%70**'inin altı, `NegInsultPct`) → anında masadan kalkar, dönmemek üzere (`Club.RefusedPlayerIds`). Kısıt: bonservis + ilk yıl maaşı ≤ transfer bütçesi. Menajer istediği kadar imzalar, DROP ile vazgeçer, **FINISH NEGOTIATIONS** ile evreyi kapatır (kalanlar düşer). Sıcak koltukta üst şerit düğmesiyle sıradaki menajere devir.
+- **Kapanış (kodlandı):** herkes bitirince **ikame**: lig kulübünden alınan her oyuncunun yerine aynı mevkiden, OVR ±2 (yaş ±4 tercih), lig dışı bir kulüpten oyuncu konur (kimseye satılmamış); lig dışı kulüpler ikame almaz. Draft kapanır (Resolved), gelen kutusuna özet (imzalar, harcama, kadro; 18'in altındaysa uyarı), gün ilerleyebilir. Draft transferleri `Draft.Transfers`'ta (rapor/kayıt).
 
 ### İnsan takımları — U21 / altyapı
 - U21 oyuncuları **gerçek havuzdan** alınır (yaş ≤ 21, **OVR < 70** — Yamal 89, Neves/Doué 85, Gavi 83, Cubarsí 82, Güler 81 gibi hazır yıldızlar bu listeye girmez, onlar draft'ın konusu; havuzda 2.528 aday).
@@ -244,7 +249,7 @@ Açık noktalar bu bölüm için: toplam başlangıç bütçesinin kalıcı değ
 - **Form / maç ratingleri** (maç başı puan, form eğrisi).
 
 ### Menajer
-- **Kovulma** var: yönetim beklentiyi karşılamayan menajeri kovar (insan menajer için ne olur → açık nokta).
+- **Kovulma yok**: insan menajerler oyun boyunca kulübünde kalır; yönetim beklentisi yalnızca başarı puanını ve güven göstergesini etkiler.
 - **Yıllık başarı puanı**: her sezon sonunda her insan menajer için hesaplanır; örn. 5 sezon sonunda kim kazandı bakılır.
 
 ### Takım bonusları (prim)
@@ -256,7 +261,7 @@ Açık noktalar bu bölüm için: toplam başlangıç bütçesinin kalıcı değ
 - Cevaplar oyuna **etki eder**; etki ve soru veri tabanı → açık nokta. İyi bir soru/cevap veri tabanı gerekli.
 
 ### Finans
-- Para birimi **€**; gerçekçi değerler: piyasa değeri, haftalık maaş.
+- Para birimi **€**; gerçekçi değerler: piyasa değeri, yıllık maaş.
 - **Herkes eşit başlar.** Gelirler: reklam, stad, **kombine** (başarıya bağlı), **haftalık bilet satışı**, **forma satışı** vb.
 - Transfer bütçesi yıllık finansla orantılı (yukarıda).
 
@@ -265,7 +270,7 @@ Açık noktalar bu bölüm için: toplam başlangıç bütçesinin kalıcı değ
 
 ### Arayüz
 - **Açılış ekranı:** oyun açılınca tam ekran koyu katman; ekranda süzülüp kenardan seken toplar (12 adet, beyaz küre + koyu beşgenler, dönerek), ortada **SÜPER LİG** yazısı küçükten büyüğe **yavaşça** büyür (6 sn), altında FOOTBALL MANAGER ve "by Tulga Yaran & Mehmet Atay" belirir; dünya bu sırada arka planda kurulur ("PREPARING THE WORLD…"), hazır olunca yanıp sönen **PRESS ANY KEY**; tuş ya da tık → katman solar, oyun açılır. Müzik `StreamingAssets/start.mp3` (yoksa sessiz) — açılıştan sonra **kurulum ekranları boyunca çalmaya devam eder**, oyun (kabuk) açılınca söner. Geliştirme için `GameBootstrap.skipIntro`.
-- **Oyun başı kurulum akışı** (açılıştan sonra, kabuktan önce): 1) **Kaç menajer?** (2 · 3 · 4 — seçilince dünya arka planda kurulur) → 2) her menajer için sırayla **kimlik**: menajer adı, kulüp adı, kısa ad (3 harf, otomatik; rozet önizlemesi), birincil/ikincil renk (14'lük palet), stad adı (isteğe bağlı) → **bütçe dağılımı** (6 slider: ana takım, tesis, stad, scouting, coaching, U21; alt–üst sınırlı, kalan = nakit rezervi, canlı; sınır ihlalinde slider durur, hata mesajı) → 3) "Preparing the world…" → kabuk, devir perdesiyle 1. menajerden başlar. Kulüp renkleri üst şeritteki rozette görünür. Geliştirme için `GameBootstrap.skipSetup` (+ `devHumanCount`).
+- **Oyun başı kurulum akışı** (açılıştan sonra, kabuktan önce): 1) **Kaç menajer?** (2 · 3 · 4 — seçilince dünya arka planda kurulur) → 2) her menajer için sırayla **kimlik**: menajer adı, kulüp adı, kısa ad (3 harf, otomatik; rozet önizlemesi), birincil/ikincil renk (14'lük palet), stad adı (isteğe bağlı) → **bütçe dağılımı** (5 slider: en üstte transfer bütçesi — tek kasa, bonservis + maaş; altında tesis, scouting, coaching, U21; alt–üst sınırlı; renkli yığılmış çubuk; sınır ihlalinde slider durur, hata mesajı) → 3) "Preparing the world…" → kabuk, devir perdesiyle 1. menajerden başlar. Kulüp renkleri üst şeritteki rozette görünür. Geliştirme için `GameBootstrap.skipSetup` (+ `devHumanCount`).
 - **Oyun dili İngilizce** (FM gibi): menüler, sütun başlıkları, widget'lar, mesajlar, tarih biçimi (en-GB: "Sat 15 Aug 2026"). Nitelik adları İngilizce (EA adları; Heading, Marking, Tackling bizim adlarımız), gruplar Technical / Mental / Physical / Goalkeeping. Ülke adları da İngilizce: CSV'nin `Country` ve `LeagueKey` sütunları İngilizce'ye çevrildi ("England - Premier League"; EA'nın Nation yazımıyla aynı: Korea Republic, China PR, Republic of Ireland…), `isim_duzeltme.csv` Ulke sütunu da. **Türkçe kalanlar:** bu tasarım belgesi, oyun günlüğü (`SuperLig.log`), kod yorumları. Özel adlar olduğu gibi (Süper Lig, kulüp adları).
 - **Yepyeni, modern arayüz.** Retro/DOS görünümü, terminal ekranı ve eski BASIC portunun UI'ı **kullanılmaz**.
 - **FM gibi yerleşim: solda menü** (Kadro, Taktik, Transfer, Antrenman, Staff, Finans, Lig, Kupalar, Takvim, Gelen Kutusu…), sağda seçilen bölümün içeriği; üstte kulüp/tarih/Continue şeridi.
@@ -281,10 +286,12 @@ Açık noktalar bu bölüm için: toplam başlangıç bütçesinin kalıcı değ
 ### Draft
 - [ ] Listeye alınan oyuncunun bedeli: piyasa değeri bütçeden düşer mi, yoksa bedelsiz + sadece maaş mı?
 - [x] Mevki kotası: en az 2 kaleci (GameConfig `DraftMinGoalkeepers`); diğer mevkiler serbest (ekranda dağılım görünür).
-- [ ] Açık artırma kuralları: minimum artış, süre/tur sayısı, başlangıç fiyatı.
-- [ ] Vazgeçme/2. tur: vazgeçen kim (rastgele mi, düşük teklif mi)? Yeni seçim tekrar çakışırsa?
-- [ ] İkame oyuncu nasıl seçilir: aynı mevki + OVR ±1, lig dışı bir kulüpten mi alınır, üretilir mi?
-- [x] Liste 25–30 + en çok 5 liste dışı; toplam değer ana takım bütçesiyle sınırlı.
+- [x] Açık artırma kuralları: oyuncular tek tek (değer ↓), açık usul, sıralı, min. artış değerin %2'si, ilk teklif = değer, pas kesin; hiç teklif yoksa oyuncu listelerden düşer.
+- [x] Pazarlık: beklenti aralıkları %90–115 / %90–120, sabır 2–5, absürt eşiği %70, yumuşama %2 (hepsi GameConfig; oynanarak ayarlanacak).
+- [ ] Kadrosu 18'in altında kalan menajer: sezon başına kadar serbest oyuncu / transfer penceresi; yönetim otomatik doldursun mu?
+- [x] İkame oyuncu: aynı mevki + OVR ±2 (yaş ±4 tercih), lig dışı kulüpten alınır (üretilmez).
+- [x] Ön seçim en çok 10 (scout listesinden önce, arama ile) + scout listesinden tamamlama; toplam 25–30; bütçe aşımı listede serbest (uyarı), çözümde kesilir (tek kasa).
+- [ ] Ön seçimle alınan oyuncunun ham verisi tam gösterilsin mi, kısmi mi (`DraftPrePickFullInfo`, şimdilik false = kısmi)?
 - [x] 16 AI kulübün oyuncuları da sunulan listede/aramada çıkar (ikame kuralı bunun için); kadroları puan tablosundan görülebilir.
 
 ### U21 / altyapı
@@ -363,8 +370,6 @@ Açık noktalar bu bölüm için: toplam başlangıç bütçesinin kalıcı değ
 - [ ] 4 insan arası "medya savaşı": rakip menajer hakkında söylenenler ona haber olarak gider, cevap hakkı doğar (eğlence öğesi).
 
 ### Menajer
-- [ ] Kovulma ölçütü: yönetim beklentisi (hedef sıra/kupa), güven puanı, kaç kötü sonuç.
-- [ ] İnsan menajer kovulunca ne olur: başka takıma mı geçer (kalan 16'dan?), o sezon izleyici mi, oyun biter mi?
 - [ ] Yıllık başarı puanı formülü: lig sırası, kupalar, UEFA, finans, hedef aşımı ağırlıkları. Çok sezonluk toplam (5 sezon?).
 
 ### Oyuncu gelişimi
@@ -384,6 +389,7 @@ Açık noktalar bu bölüm için: toplam başlangıç bütçesinin kalıcı değ
 - [x] Bağlantı: internet, herkes evinde. Unity **Relay + Netcode for GameObjects** (NAT/port açma derdi yok; ücretsiz kota 4 kişiye fazlasıyla yeter). Host bir kod üretir, diğerleri kodla girer.
 - [x] Kopma: herkes bekler, düşen yeniden bağlanır (host oturumu açık tutar; istemci geri gelince tam durum yeniden gönderilir).
 - [x] Kayıt yalnızca host'ta; host hep aynı kişi.
+- [x] **Kayıt = tam kayıt** (karar: seed'den yeniden kurma yok; CSV/GameConfig değişse de kayıt aynı kalır). Biçim **ikili + gzip**, uzantı `.slsave` (düz metin değil): başlık ("SLSV", sürüm, zaman, açıklama) + ayarlar, takvim ve olaylar, tüm kulüpler (kimlik, bütçe, kasa, kadro, tanınan/red listeleri, ilk 11), tüm oyuncular (42 nitelik, 13 gizli, kulüp, potansiyel, PA aralığı, değer, maaş, sezon durumu, istatistikler), fikstür, draft'ın tamamı (listeler, açık artırma, pazarlıklar, transferler), oturum (koltuklar, gelen kutuları, sıcak koltuk). ~1,3 MB, yazma <1 sn, okuma ~0,2 sn. Test dönemi: üst şeritte SAVE / LOAD (her an; `quicksave.slsave`, Unity persistentDataPath), kurulum ekranında "LOAD SAVED GAME" (altında kaydın özeti). Sürüm numarası artınca eski dosyalar için okuma dallanır.
 - [x] Oyuncu sayısı **2–4** (oyun başında sorulur; 4 şart değil). Lobby dolunca başlar.
 - [x] **Test dönemi — sıcak koltuk:** ağ yazılana kadar menajerler **aynı ekranda sırayla** oynar: sıradaki menajer kendi kulübünü görür, Continue deyince araya **devir perdesi** girer (kulüp rozeti/rengi, "X — it's your turn", tarih; tuşla kalkar) ve sıra sonrakine geçer; herkes Continue deyince gün ilerler, sıra ilk menajere döner. Ağ gelince bu akış aynı komutlarla (ContinueCommand, koltuk numarası) çalışmaya devam eder.
 - [ ] Continue beklerken kim hazır göstergesi (evet). AFK için zorla ilerletme: yok (herkes bekler).
@@ -394,7 +400,7 @@ Açık noktalar bu bölüm için: toplam başlangıç bütçesinin kalıcı değ
 ### Finans
 - [x] Herkes eşit başlar; gelirler reklam + stad + kombine + haftalık bilet + forma satışı; transfer bütçesi yıllık finansla orantılı.
 - [ ] Başlangıç bütçesi (şimdilik €900M), kredi limiti/faizi. Oyun başı dağılım kalemleri ve sınırları için bkz. Kararlar › *Oyun başı bütçe dağılımı* (sayılar ilk taslak).
-- [ ] Maaş = piyasa değeri fonksiyonu? Kontrat süresi/yenileme.
+- [x] Maaş modeli: OVR bazlı üstel (Kararlar › bütçe bölümü). [ ] Kontrat süresi/yenileme, imza parası, primler.
 - [ ] Stad kapasitesi: temel kapasite + oyun başı **stad bütçesi** (koltuk başı maliyet — sayı belirlenecek); kombine/bilet/forma satışı başarıya nasıl bağlanır (lig sırası, seri, yıldız oyuncu)?
 - [ ] AI kulüplerin finansı da simüle edilir mi (gerçek gelir tahminleri) yoksa sadece transfer bütçesi mi?
 
@@ -449,7 +455,7 @@ Alt sekme şeridi **yok** (Inbox'ta da yok) (FM'deki My Profile / My Contract / 
 | Team Stats (gol atılan/yenilen + lig içi sıra, kart, ortalama seyirci) | [~] | Gol atılan/yenilen ve lig sırası tablodan; kart, seyirci yer tutucu |
 | Targets (yönetim hedefleri) | [-] | Home'da yok; yönetim hedefleri Competitions'taki Board Expectation'da |
 | Promises (oyunculara verilen sözler) | [-] | Home'da yok; sözler oyuncu etkileşimi sayfasında |
-| Finance & Salary (bakiye grafiği, OVERALL BALANCE / PROFIT (LOSS) THIS SEASON, TRANSFER BUDGET + notlar, WAGE BUDGET + harcanan/taahhüt/kalan) | [~] | FM'deki gibi **geniş**. Alanlar bağlı (Balance / TransferBudget / WageBudget), grafik ve rakamlar finans sistemi gelince dolar |
+| Finance & Salary (bakiye grafiği, OVERALL BALANCE / PROFIT (LOSS) THIS SEASON, TRANSFER BUDGET + notlar, WAGE BUDGET + harcanan/taahhüt/kalan) | [~] | FM'deki gibi **geniş**. Alanlar bağlı (Balance / TransferBudget / WAGE BILL = kadro yıllık maaş toplamı — ayrı maaş bütçesi yok, tek kasa), grafik ve rakamlar finans sistemi gelince dolar |
 | Training (haftalık program, taktik stil, en kötü antrenman) | [~] | Yer tutucu — Training sayfası ile |
 | Inbox özeti widget'ı | [-] | Şema 2'de yok; Inbox kendi sayfasında |
 
@@ -548,7 +554,7 @@ Tek ekran, alt sekme yok. Her turnuva bir sütun: **Süper Lig · UEFA · Kupa 1
 | Öğe (her sütunda) | Karar | Not |
 |---|---|---|
 | Turnuva başlık kartı (logo + ad, turnuvaya özel renk) | [+] | Gerçek logolar lisanssız → jenerik ikon/renk |
-| Board Expectation (yönetim hedefi) + Performance barı | [+] | Kovulma/başarı puanı bu hedeflere bağlanır |
+| Board Expectation (yönetim hedefi) + Performance barı | [+] | Başarı puanı bu hedeflere bağlanır (kovulma yok) |
 | Lig sütunu: Recent Form (son 5) + League Positions sıra grafiği + tam puan tablosu (POS, INF, TEAM, P, W, D, L, GD, PTS; UEFA/küme bölgeleri renkli) | [+] | Küme düşme yoksa alt bölge rengi yok. **Takıma tıklayınca o kulübün kadrosu açılır** (Home'daki tabloda da) |
 | UEFA sütunu: lig aşaması tablosu (Q1-Q8 direkt, PI play-off, elenme bölgeleri) ya da grup tablosu — formata göre | [?] | UEFA formatı açık nokta |
 | Kupa sütunu: mevcut tur eşleşmeleri listesi ("X or Y v Z"), "Next round" tarihi, bizim eşleşmemiz logolu büyük gösterim; elendiysek "Knocked out in … by …" | [+] | |
@@ -562,7 +568,7 @@ Tek ekran, alt sekme yok (FM'deki Scouting Centre, Players, Recruitment Focus, S
 
 | Öğe | Karar | Not |
 |---|---|---|
-| Üst bilgi şeridi: Transfer Window (açık/kapalı, kalan gün) · Scouting Range (World/Avrupa…) · Scouting Budget · Transfer Budget · Wage Budget | [+] | Scouting bütçesi: gözlemci maliyeti bütçeden düşer |
+| Üst bilgi şeridi: Transfer Window (açık/kapalı, kalan gün) · Scouting Range (World/Avrupa…) · Scouting Budget · Transfer Budget · Wage Bill | [+] | Scouting bütçesi: gözlemci maliyeti bütçeden düşer; Wage Budget yerine kadro maaş toplamı (tek kasa) |
 | Sol: Recruitment Focuses — bölge/lig/ülke odakları listesi (ekle/düzenle/sil), mevki filtresi | [+] | Bizde havuz = 45 lig; odak = lig/ülke + mevki + yaş aralığı |
 | Sol alt: Scouting Coverage dünya haritası (taranan bölgeler renkli) | [?] | Görsel şıklık; harita SVG gerekir |
 | Sağ: Scouting Recommendations tablosu — INF · RF MATCHES · NAME (kulüp logosu) · POSITION (+ rol) · AGE · TYPE (Requested Reports / Ongoing Priority Focus / Agent Offers) · TRANSFER VALUE (aralık veya "Not for Sale") · REC (A/B+/B/B-… harf notu) · KNOWLEDGE (Extensive/Marginal/Minimal) | [+] | **REC notu ve KNOWLEDGE, OVR gizliyken en önemli göstergeler**: scout kalitesi × bilgi düzeyi → notun doğruluğu |
@@ -577,7 +583,7 @@ Alt sekme şeridi: **Transfer Centre · Clauses** (FM'deki Director of Football,
 
 | Öğe | Karar | Not |
 |---|---|---|
-| Üst bilgi şeridi: Transfer/Kontrat sorumlusu (menajer) · Scouting Centre özeti (X öneri, Y aktif) · Transfer Budget Remaining (+ gelecek sezon) · Wage Budget Available | [+] | Sorumlu her zaman menajer (yetki devri yok) → sadece bilgi |
+| Üst bilgi şeridi: Transfer/Kontrat sorumlusu (menajer) · Scouting Centre özeti (X öneri, Y aktif) · Transfer Budget Remaining (+ gelecek sezon) · Wage Bill / committed to season end | [+] | Sorumlu her zaman menajer (yetki devri yok) → sadece bilgi |
 | Clauses özeti: "N madde alınıp satılabilir" + madde kartları (örn. %30 satış payı) | [?] | Madde (clause) sistemi Transfer açık noktasına bağlı: satış payı, opsiyon, taksit var mı? |
 | Transfer Activity: All / In / Out sekmeleri; Hide Inactive Deals; Show Filters | [+] | |
 | Aktivite listesi, mevkiye göre gruplu: NAME (yaş, tür: bonservis/kiralık) · CLUB (N teklif) · POSITION (+ rol) · STATUS · COST; satır ucunda kabul / bekle / reddet ikonları | [+] | Gelen ve giden bütün müzakereler tek listede; ağda her insan kendi listesini görür |
@@ -596,7 +602,7 @@ Alt sekme şeridi: **tümü alınır** — Summary · Income · Expenditure · W
 | Summary: Income this month (grafik + breakdown: Gate Receipts, Season Tickets, TV Revenue, Merchandising, Players Sold, Prize Money, Investments) | [+] | Gelir kalemleri finans kararıyla uyumlu (bilet, kombine, TV, forma/merch, transfer, ödül) |
 | Summary: Expenditure this month (grafik + breakdown: Player Wages, Bonuses, Loyalty Bonuses, Staff Wages, Non-Football Costs, Director Emoluments, Transfer Expenditure) | [+] | Bonuses = prim sistemi burada görünür |
 | Summary alt: Financial Fair Play Progress (lig + UEFA kartları) | [?] | Bizde FFP var mı? Kredi + eşit bütçe dünyasında bir harcama sınırı kuralı mantıklı olabilir → Finans açık noktası |
-| Sağ panel: Budgets — Transfer Budget (orijinal, transfer gelirinin %'si, gelecek sezon garantisi) · Wage Budget (mevcut/taahhüt) · Scouting Budget · Adjust Budgets (Make Budget Adjustment: transfer↔maaş kaydırma; Make Board Request) | [+] | Board Request kapsamı → açık nokta (stad genişletme? kredi isteği burada mı?) |
+| Sağ panel: Budgets — Transfer Budget (orijinal, transfer gelirinin %'si, gelecek sezon garantisi) · Wage Budget (mevcut/taahhüt) · Scouting Budget · Adjust Budgets (Make Budget Adjustment: transfer↔maaş kaydırma; Make Board Request) | [~] | Tek kasa: Wage Budget yerine kadro maaş taahhüdü (sezon sonuna kadar) gösterilir; transfer↔maaş kaydırma yok | Board Request kapsamı → açık nokta (stad genişletme? kredi isteği burada mı?) |
 | Income sekmesi: gelir kalemleri tablo + sezon karşılaştırma | [+] | |
 | Expenditure sekmesi: gider kalemleri tablo | [+] | |
 | Wages sekmesi: oyuncu/staff maaş listesi, mevkiye göre dağılım, kontrat bitişleri | [+] | |

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using SuperLig.Core.Commands;
+using SuperLig.Core.Model;
 using SuperLig.Game.Pages;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -41,6 +42,8 @@ namespace SuperLig.Game
             _pages.AddRange(new Page[]
             {
                 new DraftPage(),
+                new AuctionPage(),
+                new NegotiationPage(),
                 new HomePage(),
                 new InboxPage(),
                 new SquadPage(),
@@ -70,6 +73,9 @@ namespace SuperLig.Game
             _brandSub = root.Q<Label>("brand-sub");
             _continueBtn = root.Q<Button>("continue-btn");
             _continueBtn.clicked += OnContinue;
+            var saveBtn = root.Q<Button>("save-btn"); var loadBtn = root.Q<Button>("load-btn");
+            if (saveBtn != null) { saveBtn.clicked -= OnSave; saveBtn.clicked += OnSave; }
+            if (loadBtn != null) { loadBtn.clicked -= OnLoad; loadBtn.clicked += OnLoad; loadBtn.SetEnabled(GameBootstrap.Instance != null && GameBootstrap.Instance.HasSave); }
             _search = root.Q<TextField>("search");
             if (_search != null)
             {
@@ -204,15 +210,51 @@ namespace SuperLig.Game
             if (s.OccupiedCount > 1) ShowHandover(GameBootstrap.Instance.LocalSeat);
         }
 
-        /// <summary>Koltuğun açılış sayfası: draft açık ve liste gönderilmemişse Draft, yoksa Home.</summary>
+        /// <summary>Koltuğun açılış sayfası: draft listesi bekliyorsa Draft, açık artırma sürüyorsa Auction, yoksa Home.</summary>
         private Page StartPage()
         {
             var boot = GameBootstrap.Instance; var d = boot.World.Draft;
-            bool draftPending = d.Active && !d.Resolved && !(d.Seats[boot.LocalSeat]?.Submitted ?? true);
-            return draftPending ? _pages.First(p => p.Id == "draft") : _pages.First(p => p.Id == "home");
+            if (d.Active && !d.Resolved)
+            {
+                if (d.Stage == DraftStage.Lists && !(d.Seats[boot.LocalSeat]?.Submitted ?? true)) return _pages.First(p => p.Id == "draft");
+                if (d.Stage == DraftStage.Auction) return _pages.First(p => p.Id == "auction");
+                if (d.Stage == DraftStage.Negotiation && !(d.Seats[boot.LocalSeat]?.NegotiationDone ?? true)) return _pages.First(p => p.Id == "negotiation");
+            }
+            return _pages.First(p => p.Id == "home");
         }
 
-        public void RefreshTopbarPublic() => RefreshTopbar();
+        /// <summary>Pazarlık evresinde bitirmemiş sıradaki koltuk (−1 = herkes bitirdi).</summary>
+        private int NextNegotiationSeat()
+        {
+            var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
+            for (int i = 1; i <= Core.Model.World.HumanSeats; i++)
+            {
+                int k = (boot.LocalSeat + i) % Core.Model.World.HumanSeats;
+                if (s.SeatOccupied[k] && !(d.Seats[k]?.NegotiationDone ?? true)) return k;
+            }
+            return -1;
+        }
+
+        /// <summary>Menajer pazarlığı bitirdi: sıradaki bitirmemiş koltuğa geç; herkes bitirdiyse draft kapandı → Home.</summary>
+        public void AfterNegotiationDone()
+        {
+            var boot = GameBootstrap.Instance; var d = boot.World.Draft;
+            BuildMenu(); RefreshTopbar();
+            int nx = d.Active && d.Stage == DraftStage.Negotiation ? NextNegotiationSeat() : -1;
+            if (nx >= 0 && boot.Session.OccupiedCount > 1) SwitchSeat(nx);
+            else { _history.Clear(); Show(StartPage()); Rebuild(); if (!d.Active) Toast("Draft complete — squads are set, the season can begin"); }
+        }
+
+        /// <summary>Açık artırmada hamle gönderildi: sıra kimdeyse ona geç (sıcak koltuk); bitti ise sayfayı yenile.</summary>
+        public void AfterAuctionMove()
+        {
+            var boot = GameBootstrap.Instance; var d = boot.World.Draft;
+            BuildMenu(); RefreshTopbar();
+            if (d.Stage == DraftStage.Auction && d.AuctionTurnSeat >= 0 && d.AuctionTurnSeat != boot.LocalSeat && boot.Session.OccupiedCount > 1) SwitchSeat(d.AuctionTurnSeat);
+            else { _history.Clear(); Show(StartPage()); if (d.Stage != DraftStage.Auction) Toast("Auction finished — see your inbox"); }
+        }
+
+        public void RefreshTopbarPublic() { BuildMenu(); RefreshTopbar(); }
 
         // --- Kısa uyarı (komut reddi vb.): alt ortada 2,5 sn görünür ---
         private Label _toast;
@@ -295,8 +337,16 @@ namespace SuperLig.Game
             Show(p, t);
         }
 
-        /// <summary>Draft sayfası menüde yalnızca draft açıkken görünür.</summary>
-        private bool PageVisible(Page p) => p.Id != "draft" || (GameBootstrap.Instance?.World?.Draft?.Active ?? false) && !GameBootstrap.Instance.World.Draft.Resolved;
+        /// <summary>Draft sayfası yalnızca liste evresinde, Auction yalnızca açık artırma evresinde görünür.</summary>
+        private bool PageVisible(Page p)
+        {
+            var d = GameBootstrap.Instance?.World?.Draft;
+            bool on = d != null && d.Active && !d.Resolved;
+            if (p.Id == "draft") return on && d.Stage == DraftStage.Lists;
+            if (p.Id == "auction") return on && d.Stage == DraftStage.Auction;
+            if (p.Id == "negotiation") return on && d.Stage == DraftStage.Negotiation;
+            return true;
+        }
 
         private void BuildMenu()
         {
@@ -372,16 +422,96 @@ namespace SuperLig.Game
             }
             bool waiting = boot.Session.IsReady(boot.LocalSeat) && boot.Session.SeatOccupied[boot.LocalSeat];
             var draft = w.Draft;
-            bool draftPending = draft.Active && !draft.Resolved && !(draft.Seats[boot.LocalSeat]?.Submitted ?? true);
-            _continueBtn.text = draftPending ? "SUBMIT YOUR DRAFT LIST" : waiting ? "WAITING…" : "CONTINUE  ▶▶";
-            _continueBtn.EnableInClassList("waiting", waiting || draftPending);
-            _continueBtn.tooltip = draftPending ? "The season cannot start until every manager has submitted a draft list" : "";
+            bool draftOn = draft.Active && !draft.Resolved;
+            bool listPending = draftOn && draft.Stage == DraftStage.Lists && !(draft.Seats[boot.LocalSeat]?.Submitted ?? true);
+            bool prePicks = listPending && draft.Seats[boot.LocalSeat].Phase == DraftPhase.PrePicks;
+            string text; bool dim;
+            if (prePicks) { text = "DRAFT: SUBMIT YOUR PICKS"; dim = true; }
+            else if (listPending) { text = "SUBMIT YOUR DRAFT LIST"; dim = true; }
+            else if (draftOn && draft.Stage == DraftStage.Lists) { int nx = NextListSeat(); text = nx >= 0 ? $"HAND OVER TO {w.GetHumanClub(nx)?.ShortName}  ▶" : "WAITING…"; dim = nx < 0; }
+            else if (draftOn && draft.Stage == DraftStage.Auction)
+            {
+                bool my = draft.AuctionTurnSeat == boot.LocalSeat;
+                text = my ? "AUCTION: YOUR TURN" : $"HAND OVER TO {w.GetHumanClub(draft.AuctionTurnSeat)?.ShortName}  ▶"; dim = my;
+            }
+            else if (draftOn && draft.Stage == DraftStage.Negotiation)
+            {
+                bool done = draft.Seats[boot.LocalSeat]?.NegotiationDone ?? true;
+                int nx = NextNegotiationSeat();
+                text = !done ? "NEGOTIATIONS: FINISH FIRST" : nx >= 0 ? $"HAND OVER TO {w.GetHumanClub(nx)?.ShortName}  ▶" : "WAITING…"; dim = !done || nx < 0;
+            }
+            else { text = waiting ? "WAITING…" : "CONTINUE  ▶▶"; dim = waiting; }
+            _continueBtn.text = text;
+            _continueBtn.EnableInClassList("waiting", dim);
+            _continueBtn.tooltip = draftOn ? "The season starts when the draft is resolved" : "";
+        }
+
+        // ---------- Hızlı kaydet / yükle (test dönemi) ----------
+        private void OnSave()
+        {
+            var boot = GameBootstrap.Instance;
+            var path = boot.SaveGameToFile();
+            Toast(path != null ? "Saved: " + path : "Nothing to save");
+            var loadBtn = _doc.rootVisualElement.Q<Button>("load-btn"); if (loadBtn != null) loadBtn.SetEnabled(boot.HasSave);
+        }
+
+        private void OnLoad()
+        {
+            var boot = GameBootstrap.Instance;
+            if (!boot.LoadGameFromFile()) { Toast("No save found or load failed (see Console)"); return; }
+            _history.Clear();
+            OnGameReady();
+            Toast("Loaded: " + boot.SavePath);
+        }
+
+        /// <summary>Kurulum ekranındaki "LOAD SAVED GAME": kurulumu atlayıp kaydı açar.</summary>
+        public void LoadFromSetup()
+        {
+            var boot = GameBootstrap.Instance;
+            if (!boot.LoadGameFromFile()) { Toast("Load failed (see Console)"); return; }
+            if (_setup != null) { _setup.Cancel(); _setup = null; }
+            OnGameReady();
+        }
+
+        /// <summary>Liste evresinde listesi gönderilmemiş sıradaki koltuk (−1 = herkes gönderdi).</summary>
+        private int NextListSeat()
+        {
+            var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
+            for (int i = 1; i <= Core.Model.World.HumanSeats; i++)
+            {
+                int k = (boot.LocalSeat + i) % Core.Model.World.HumanSeats;
+                if (s.SeatOccupied[k] && !(d.Seats[k]?.Submitted ?? true)) return k;
+            }
+            return -1;
         }
 
         private void OnContinue()
         {
             var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
-            if (d.Active && !d.Resolved && !(d.Seats[boot.LocalSeat]?.Submitted ?? true)) { ShowPage("draft"); Toast("Submit your draft list first"); return; }
+            if (d.Active && !d.Resolved)
+            {
+                // Draft sürerken gün ilerlemez; düğme sıcak koltukta devir işi görür
+                if (d.Stage == DraftStage.Lists)
+                {
+                    if (!(d.Seats[boot.LocalSeat]?.Submitted ?? true)) { ShowPage("draft"); Toast(d.Seats[boot.LocalSeat].Phase == DraftPhase.PrePicks ? "Submit your own picks first" : "Submit your draft list first"); return; }
+                    int nx = NextListSeat();
+                    if (nx >= 0 && s.OccupiedCount > 1) SwitchSeat(nx); else Toast("Waiting for the other managers");
+                    return;
+                }
+                if (d.Stage == DraftStage.Auction)
+                {
+                    if (d.AuctionTurnSeat == boot.LocalSeat) { ShowPage("auction"); Toast("Your turn — raise or pass on the Auction page"); }
+                    else if (d.AuctionTurnSeat >= 0) SwitchSeat(d.AuctionTurnSeat);
+                    return;
+                }
+                if (d.Stage == DraftStage.Negotiation)
+                {
+                    if (!(d.Seats[boot.LocalSeat]?.NegotiationDone ?? true)) { ShowPage("negotiation"); Toast("Finish your negotiations first"); return; }
+                    int nx = NextNegotiationSeat();
+                    if (nx >= 0 && s.OccupiedCount > 1) SwitchSeat(nx); else Toast("Waiting for the other managers");
+                    return;
+                }
+            }
             if (s.IsReady(boot.LocalSeat)) { boot.Send(new CancelContinueCommand()); RefreshTopbar(); return; }
             boot.Send(new ContinueCommand());   // herkes hazırsa gün burada ilerler (DayAdvanced)
             // Sıcak koltuk: sıradaki hazır olmayan menajere geç (gün ilerlediyse hepsi sıfırlandı → ilk koltuk)

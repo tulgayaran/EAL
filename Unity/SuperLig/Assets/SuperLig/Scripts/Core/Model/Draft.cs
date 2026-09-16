@@ -1,35 +1,124 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace SuperLig.Core.Model
 {
     /// <summary>
-    /// Kuruluş draft'ı durumu (tasarım: "İnsan takımları — kuruluş draft'ı"). Her insan koltuğuna sunulan liste + istek listesi.
-    /// Sunulan liste (DraftGenerator): en iyi bant (OVR ≥ A) herkese tam verilir (adalet), kalanı scout bütçesine göre karışımla seed'li rastgele.
-    /// İstek listesi: yalnızca sunulandan, en az Min en çok Max oyuncu; üstüne en çok Wildcards tane liste dışından (arama ile) — toplam Max'ı geçmez.
-    /// Toplam değer ana takım bütçesini aşamaz. Herkes gönderince çözüm (çakışanlar → açık artırma) başlar.
+    /// Kuruluş draft'ı durumu (tasarım: "İnsan takımları — kuruluş draft'ı"). İki adım:
+    ///   1) ÖN SEÇİM (PrePicks): scout listesi gelmeden menajer tüm havuzda arama yapıp en çok DraftPrePicks oyuncuyu listesine alır, gönderir.
+    ///   2) SCOUT LİSTESİ (Scouting): scout'lar DraftListSize oyuncu sunar (ön seçimler listeden çıkarılır, yerine aynı sınıftan başkası);
+    ///      menajer yalnızca sunulandan ekleyerek listeyi DraftWishMin–Max'a tamamlar ve gönderir (Submitted).
+    /// Kısıt: Σ bonservis + Σ yıllık maaş ≤ transfer bütçesi (tek kasa). Herkes gönderince çözüm (çakışanlar → açık artırma) başlar.
     /// </summary>
     public sealed class DraftState
     {
         public bool Active { get; set; }
         public bool Resolved { get; set; }
+        /// <summary>Draft'ın evresi: listeler → açık artırma (çakışanlar) → pazarlık (kalanlar) → bitti.</summary>
+        public DraftStage Stage { get; set; } = DraftStage.Lists;
         public DraftSeatState[] Seats { get; set; } = new DraftSeatState[World.HumanSeats];
         public bool AllSubmitted(bool[] occupied) => Seats.Where((s, i) => occupied[i]).All(s => s != null && s.Submitted);
+
+        // --- Açık artırma (çakışan oyuncular): oyuncular TEK TEK, değere göre sırayla satılır; açık usul, sıralı: sıradaki ya üstüne çıkar ya pas ---
+        public List<AuctionItem> Auction { get; } = new List<AuctionItem>();
+        /// <summary>Şu an satılan oyuncunun Auction içindeki sırası (−1 = yok/bitti).</summary>
+        public int AuctionIndex { get; set; } = -1;
+        /// <summary>Sırası gelen koltuk (−1 = açık artırma yok/bitti).</summary>
+        public int AuctionTurnSeat { get; set; } = -1;
+        /// <summary>Kaçıncı tur (ekran bilgisi; her koltuk bir kez hareket edince artar).</summary>
+        public int AuctionRound { get; set; }
+        public AuctionItem CurrentAuction => AuctionIndex >= 0 && AuctionIndex < Auction.Count ? Auction[AuctionIndex] : null;
+        public IEnumerable<AuctionItem> OpenItems => Auction.Where(a => !a.Closed);
+
+        /// <summary>Draft'ta gerçekleşen transferler (ikame ve rapor için): oyuncu, eski kulüp, alan koltuk, bonservis.</summary>
+        public List<DraftTransfer> Transfers { get; } = new List<DraftTransfer>();
+        public bool AllNegotiationsDone(bool[] occupied) => Seats.Where((s, i) => occupied[i]).All(s => s != null && s.NegotiationDone);
     }
+
+    public sealed class DraftTransfer { public int PlayerId { get; set; } public int? FromClubId { get; set; } public int Seat { get; set; } public long Fee { get; set; } public bool Auction { get; set; } public int? ReplacementId { get; set; } }
+
+    /// <summary>
+    /// Pazarlık (çakışmayan oyuncu, tek menajer): menajer bonservis (kulübe) + yıllık maaş (oyuncuya) teklif eder. Karşı tarafın gizli beklentisi
+    /// oyuncu başına rastgele (değerin %90–115'i, model maaşın %90–120'si), her turda biraz yumuşar; sabır 2–5 tur; sabır bitince ya da
+    /// absürt teklifte (eşiğin %NegInsultPct altı) temsilci masadan kalkar — dönmemek üzere.
+    /// </summary>
+    public sealed class Negotiation
+    {
+        public int PlayerId { get; set; }
+        public int Round { get; set; }                       // yapılan teklif sayısı
+        public long FeeAsk { get; set; }                     // gizli: kulübün kabul edeceği bonservis (şu an)
+        public long WageAsk { get; set; }                    // gizli: oyuncunun kabul edeceği yıllık maaş (şu an)
+        public int Patience { get; set; }                    // gizli: kaç tur dayanır
+        public NegotiationStatus Status { get; set; } = NegotiationStatus.Open;
+        public long LastFee { get; set; }
+        public long LastWage { get; set; }
+        /// <summary>Son karşı teklif (ekranda görünür): kulübün istediği bonservis / oyuncunun istediği maaş; 0 = henüz yok ya da o taraf kabul etti.</summary>
+        public long CounterFee { get; set; }
+        public long CounterWage { get; set; }
+        public string LastResponse { get; set; } = "";
+        public bool ClubAgreed { get; set; }
+        public bool PlayerAgreed { get; set; }
+    }
+
+    public enum NegotiationStatus { Open, Agreed, WalkedAway, Dropped }
+
+    public enum DraftStage { Lists, Auction, Negotiation, Done }
+    public enum DraftPhase { PrePicks, Scouting, Submitted }
+
+    /// <summary>Açık artırmadaki bir oyuncu: ilgilenen koltuklar, pas geçenler, lider ve güncel teklif.</summary>
+    public sealed class AuctionItem
+    {
+        public int PlayerId { get; set; }
+        /// <summary>İstek listesinde bu oyuncu olan koltuklar (≥ 2).</summary>
+        public List<int> Bidders { get; } = new List<int>();
+        /// <summary>Pas geçenler (kesin; geri dönüş yok).</summary>
+        public HashSet<int> Passed { get; } = new HashSet<int>();
+        public int LeaderSeat { get; set; } = -1;
+        public long Bid { get; set; }
+        public bool Closed { get; set; }
+        public List<AuctionBid> History { get; } = new List<AuctionBid>();
+
+        public bool Sold => Closed && LeaderSeat >= 0;
+        /// <summary>Kimse teklif vermedi (herkes pas): vazgeçildi, oyuncu tüm listelerden çıkar.</summary>
+        public bool Dropped => Closed && LeaderSeat < 0;
+        public IEnumerable<int> Active => Bidders.Where(b => !Passed.Contains(b));
+        /// <summary>Koltuk hâlâ içerde ve lider değil → sırası gelince artırmalı ya da pas geçmeli.</summary>
+        public bool NeedsDecision(int seat) => !Closed && Bidders.Contains(seat) && !Passed.Contains(seat) && LeaderSeat != seat;
+        /// <summary>En az teklif: teklif yoksa piyasa değeri; varsa güncel + max(adım, değer × AuctionMinRaisePct).</summary>
+        public long MinBid(long value)
+        {
+            if (LeaderSeat < 0) return value;
+            long step = Math.Max(Money.Step, Money.RoundStep((long)Math.Round(value * GameConfig.Current.AuctionMinRaisePct / 100.0)));
+            return Bid + step;
+        }
+    }
+
+    public sealed class AuctionBid { public int Seat { get; set; } public long Amount { get; set; } public int Round { get; set; } }
 
     public sealed class DraftSeatState
     {
         public int Seat { get; set; }
-        /// <summary>Sunulan oyuncular (id), sıralı: bant A → D, bant içinde değere göre.</summary>
+        public DraftPhase Phase { get; set; } = DraftPhase.PrePicks;
+        /// <summary>Sunulan oyuncular (id), sıralı: bant A → D, bant içinde değere göre. Ön seçim gönderilince üretilir.</summary>
         public List<int> Offered { get; } = new List<int>();
-        /// <summary>İstek listesi (id, ekleme sırası).</summary>
+        /// <summary>İstek listesi (id, ekleme sırası) — ön seçimler + scout listesinden eklenenler.</summary>
         public List<int> Wish { get; } = new List<int>();
-        /// <summary>İstek listesindeki liste dışı (arama ile bulunan) oyuncular.</summary>
-        public HashSet<int> Wildcards { get; } = new HashSet<int>();
-        public bool Submitted { get; set; }
+        /// <summary>Ön seçimle (arama) alınan oyuncular (istek listesinin alt kümesi).</summary>
+        public HashSet<int> PrePicks { get; } = new HashSet<int>();
+        /// <summary>Ön seçim gönderildi (scout listesi üretildi).</summary>
+        public bool PicksSubmitted => Phase != DraftPhase.PrePicks;
+        /// <summary>Son liste gönderildi, değiştirilemez.</summary>
+        public bool Submitted => Phase == DraftPhase.Submitted;
         /// <summary>Bant istatistiği (günlük/ekran): A, B, C, D sayıları.</summary>
         public int[] BandCounts { get; set; } = new int[4];
         public double ScoutPct { get; set; }
+        /// <summary>Scout listesinden çıkarılan ön seçim sayısı (A bandında: herkese tam verilen listeden düşer, yeri B/C/D'ye gider).</summary>
+        public int ReplacedInBandA { get; set; }
+
+        /// <summary>Pazarlık evresi: oyuncu başına konuşma durumu; NegotiationDone = menajer evreyi bitirdi.</summary>
+        public Dictionary<int, Negotiation> Negotiations { get; } = new Dictionary<int, Negotiation>();
+        public bool NegotiationDone { get; set; }
 
         public bool IsOffered(int id) => Offered.Contains(id);
         public bool InWish(int id) => Wish.Contains(id);

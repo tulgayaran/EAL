@@ -48,6 +48,7 @@ namespace SuperLig.Core.WorldGen
             Rating.PotentialGenerator.Assign(world, settings.Seed);
             Rating.HiddenAttributeGenerator.Assign(world, Rating.PotentialGenerator.CsvSeed);   // CSV'de yoksa; potansiyelden sonra (Ambition)
             Rating.MarketValue.Assign(world, Rating.PotentialGenerator.CsvSeed);   // piyasa değeri: TM_Value ya da formül
+            Rating.WageModel.Assign(world, Rating.PotentialGenerator.CsvSeed);       // yıllık maaş (OVR bazlı formül)
 
             // Güç grupları (yalnızca aday liglerdeki kulüpler)
             var allCandidates = world.Clubs.Where(c => settings.CandidateLeagues.Contains(c.LeagueKey)).ToList();
@@ -109,7 +110,6 @@ namespace SuperLig.Core.WorldGen
 
             GameLog.Section("İnsan koltukları");
             foreach (var h in world.Clubs.Where(c => c.IsHuman)) GameLog.Line($"Koltuk {h.Seat}: {h.Name} — menajer {h.ManagerName}, kadro boş (draft bekliyor)");
-            if (settings.DevFillHumanSquads) DevSquadFiller.Fill(world, settings.Seed);   // GEÇİCİ test kadroları
 
             // Fikstür + takvim
             var fixtureLog = new List<string>();

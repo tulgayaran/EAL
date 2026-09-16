@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SuperLig.Core.Model;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -60,6 +61,22 @@ namespace SuperLig.Game
                 row.Add(b);
             }
             _card.Add(row);
+            if (GameBootstrap.Instance != null && GameBootstrap.Instance.HasSave)
+            {
+                var load = new Button(() => UIShell.Instance.LoadFromSetup()) { text = "LOAD SAVED GAME  ▶" };
+                load.AddToClassList("setup-btn"); load.AddToClassList("secondary"); load.style.marginTop = 24; load.style.alignSelf = Align.Center;
+                _card.Add(load);
+                var desc = GameBootstrap.Instance.SaveDescription();
+                if (!string.IsNullOrEmpty(desc)) { var dl = Note(desc); dl.style.alignSelf = Align.Center; _card.Add(dl); }
+            }
+        }
+
+        /// <summary>Kurulumu iptal eder (kayıt yüklendi): ekranı kaldırır, geri çağrı yapılmaz.</summary>
+        public void Cancel()
+        {
+            _onDone = null;
+            _overlay?.RemoveFromHierarchy();
+            Destroy(this);
         }
 
         private void OnCountChosen(int count)
@@ -164,10 +181,8 @@ namespace SuperLig.Game
         // ---------- 2b) Bütçe ----------
         private static readonly Dictionary<string, string> ItemHints = new Dictionary<string, string>
         {
-            ["Main team (transfers)"] = "Transfer / draft budget for the senior squad",
             ["Facilities"] = "Training ground level → player development, fewer injuries",
-            ["Stadium expansion"] = "Extra seats → ticket and season-ticket income",
-            ["Scouting"] = "Scout quality → sharper potential ratings, better targets",
+            ["Scouting"] = "Scout level 1–5 for the whole game → better draft list mix, narrower CA/PA/attribute ranges on unknown players, later: faster scout reports",
             ["Coaching"] = "Coach quality → training efficiency",
             ["U21 academy"] = "How much you can spend on young players (U21 list)",
         };
@@ -178,78 +193,116 @@ namespace SuperLig.Game
             var b = d.Budget;
             _card.Clear();
             _card.Add(Title($"BUDGET — {d.ClubName.ToUpperInvariant()}"));
-            _card.Add(Note($"Total budget {Money.Format(b.Total)}. Split it between the six areas; whatever you leave unallocated stays as cash reserve (wages, running costs). " +
-                           "Assistant manager is chosen separately later."));
+            _card.Add(Note($"Total budget {Money.Format(b.Total)}. Five sliders, each within its own limits; together they cannot exceed the total (a slider stops when the money runs out). " +
+                           "TRANSFER BUDGET is one pot that pays transfer fees AND player wages through the season; anything left unallocated is added to it on confirm. Assistant manager is chosen separately later."));
 
             var remaining = new Label(); remaining.AddToClassList("budget-remaining");
             var error = new Label(); error.AddToClassList("budget-error");
             var rows = new List<(BudgetItemRule rule, Slider slider, Label value, Func<long> get)>();
+            var items = BudgetRules.Items;
+            long total = b.Total;
+            long transfer = b.Transfer;                       // slider değeri (ekran); onayda dağıtılmayan kalan da buna eklenir (ClubBudget.Transfer = Total − kalemler)
+            long TransferMin() => BudgetRules.TransferMin(total);
+            long Others() => items.Sum(it => it.get(b));
+            long Unallocated() => total - transfer - Others();
 
-            // Yığılmış çubuk: altı kalem kendi renginde, kalan (nakit rezervi) yeşil — ne kaldığı bir bakışta görünsün
+            // Yığılmış çubuk: dört kalem kendi renginde, dağıtılmayan gri, transfer yeşil (en sonda)
             var bar = new VisualElement(); bar.AddToClassList("budget-bar");
-            var segColors = new[] { "#FFB24A", "#3B5BDB", "#7C54B8", "#148F77", "#E67E22", "#5DADE2" };
+            var segColors = new[] { "#3B5BDB", "#148F77", "#E67E22", "#5DADE2" };
             var segs = new List<VisualElement>();
-            for (int i = 0; i < 6; i++) { var sg = new VisualElement(); sg.AddToClassList("budget-seg"); sg.style.backgroundColor = ParseColor(segColors[i], Color.grey); bar.Add(sg); segs.Add(sg); }
-            var reserveSeg = new VisualElement(); reserveSeg.AddToClassList("budget-seg"); reserveSeg.AddToClassList("reserve"); bar.Add(reserveSeg);
+            for (int i = 0; i < segColors.Length; i++) { var sg = new VisualElement(); sg.AddToClassList("budget-seg"); sg.style.backgroundColor = ParseColor(segColors[i], Color.grey); bar.Add(sg); segs.Add(sg); }
+            var freeSeg = new VisualElement(); freeSeg.AddToClassList("budget-seg"); freeSeg.AddToClassList("free"); bar.Add(freeSeg);
+            var transferSeg = new VisualElement(); transferSeg.AddToClassList("budget-seg"); transferSeg.AddToClassList("reserve"); bar.Add(transferSeg);
             var legend = new VisualElement(); legend.AddToClassList("row"); legend.style.flexWrap = Wrap.Wrap; legend.style.marginTop = 3;
-            int li = 0;
-            foreach (var (rule, _, _) in BudgetRules.Items)
+            void LegendItem(string text, string cls, string color)
             {
                 var item = new VisualElement(); item.AddToClassList("row"); item.style.alignItems = Align.Center; item.style.marginRight = 10;
-                var dot = new VisualElement(); dot.AddToClassList("legend-dot"); dot.style.backgroundColor = ParseColor(segColors[li++], Color.grey); item.Add(dot);
-                var lbl = new Label(rule.Name); lbl.AddToClassList("budget-hint"); lbl.style.marginTop = 0; item.Add(lbl);
+                var dot = new VisualElement(); dot.AddToClassList("legend-dot"); if (cls != null) dot.AddToClassList(cls); if (color != null) dot.style.backgroundColor = ParseColor(color, Color.grey); item.Add(dot);
+                var lbl = new Label(text); lbl.AddToClassList("budget-hint"); lbl.style.marginTop = 0; item.Add(lbl);
                 legend.Add(item);
             }
-            var ritem = new VisualElement(); ritem.AddToClassList("row"); ritem.style.alignItems = Align.Center;
-            var rdot = new VisualElement(); rdot.AddToClassList("legend-dot"); rdot.AddToClassList("reserve"); ritem.Add(rdot);
-            var rlbl = new Label("Cash reserve"); rlbl.AddToClassList("budget-hint"); rlbl.style.marginTop = 0; ritem.Add(rlbl);
-            legend.Add(ritem);
+            int li = 0;
+            foreach (var (rule, _, _) in items) LegendItem(rule.Name, null, segColors[li++]);
+            LegendItem("Unallocated (goes to transfer budget)", "free", null);
+            LegendItem("Transfer budget", "reserve", null);
 
+            Slider transferSlider = null; Label transferValue = null;
+            var deco = new Dictionary<Slider, (VisualElement fill, VisualElement block)>();   // slider süsü: solda kalem rengi, sağda ulaşılamayan kısım kırmızı
             void Refresh()
             {
                 foreach (var (rule, slider, value, get) in rows)
                 {
                     long v = get();
-                    value.text = $"{Money.Format(v)}   ({100.0 * v / b.Total:0.#}%)";
+                    value.text = $"{Money.Format(v)}   ({100.0 * v / total:0.#}%)";
                     slider.SetValueWithoutNotify(v / 1e6f);
+                    long reach = Math.Min(rule.Max(total), total - transfer - (Others() - v));   // para bitince slider burada durur
+                    UpdateDeco(deco[slider], slider, v, reach);
                 }
-                long rs = b.Reserve;
+                transferValue.text = $"{Money.Format(transfer)}   ({100.0 * transfer / total:0.#}%)";
+                transferSlider.SetValueWithoutNotify(transfer / 1e6f);
+                UpdateDeco(deco[transferSlider], transferSlider, transfer, Math.Min((long)Math.Round(transferSlider.highValue * 1e6), total - Others()));
+                transferSeg.style.width = Length.Percent(Mathf.Max(0f, 100f * transfer / total));
                 int k = 0;
-                foreach (var (_, get, _) in BudgetRules.Items) segs[k++].style.width = Length.Percent(Mathf.Max(0f, 100f * get(b) / b.Total));
-                reserveSeg.style.width = Length.Percent(Mathf.Max(0f, 100f * rs / b.Total));
-                remaining.text = $"CASH RESERVE (unallocated): {Money.Format(rs)}   ({100.0 * rs / b.Total:0.#}%)";
+                foreach (var (_, get, _) in items) segs[k++].style.width = Length.Percent(Mathf.Max(0f, 100f * get(b) / total));
+                long free = Unallocated();
+                freeSeg.style.width = Length.Percent(Mathf.Max(0f, 100f * free / total));
+                remaining.text = free > 0
+                    ? $"TRANSFER BUDGET: {Money.Format(transfer)} + unallocated {Money.Format(free)} = {Money.Format(b.Transfer)}   ({100.0 * b.Transfer / total:0.#}%)"
+                    : $"TRANSFER BUDGET: {Money.Format(b.Transfer)}   ({100.0 * b.Transfer / total:0.#}%)";
                 bool ok = BudgetRules.Validate(b, out var err);
                 remaining.EnableInClassList("bad", !ok);
-                reserveSeg.EnableInClassList("bad", !ok);
+                transferSeg.EnableInClassList("bad", !ok);
                 error.text = ok ? "" : err;
             }
 
-            foreach (var (rule, get, set) in BudgetRules.Items)
+            VisualElement MakeRow(string title, string hintText, Slider slider, out Label value)
             {
                 var row = new VisualElement(); row.AddToClassList("budget-row");
                 var head = new VisualElement(); head.AddToClassList("setup-row"); head.style.justifyContent = Justify.SpaceBetween;
-                var name = new Label(rule.Name.ToUpperInvariant()); name.AddToClassList("budget-name");
-                var value = new Label(); value.AddToClassList("budget-value");
+                var name = new Label(title); name.AddToClassList("budget-name");
+                value = new Label(); value.AddToClassList("budget-value");
                 head.Add(name); head.Add(value);
                 row.Add(head);
-                var slider = new Slider(rule.Min(b.Total) / 1e6f, rule.Max(b.Total) / 1e6f) { value = get(b) / 1e6f };
                 slider.AddToClassList("budget-slider");
+                row.Add(slider);
+                var hint = new Label(hintText); hint.AddToClassList("budget-hint");
+                row.Add(hint);
+                return row;
+            }
+
+            // Transfer bütçesi slider'ı (en üstte): diğerleri gibi — kalan para elverdiği kadar, en az TransferMinPct
+            long transferMax = total - items.Sum(it => it.rule.Min(total));
+            transferSlider = new Slider(TransferMin() / 1e6f, transferMax / 1e6f) { value = transfer / 1e6f };
+            deco[transferSlider] = Decorate(transferSlider, ParseColor("#4CD964", Color.green));
+            transferSlider.RegisterValueChangedCallback(e =>
+            {
+                long v = Money.RoundStep((long)Math.Round(e.newValue * 1e6));
+                long maxAllowed = total - Others();               // kalemler dolu: para bitince slider durur
+                v = Math.Max(TransferMin(), Math.Min(Math.Min(transferMax, maxAllowed), v));
+                transfer = v;
+                Refresh();
+            });
+            var tRow = MakeRow("TRANSFER BUDGET", $"Fees for the draft and later signings + player wages through the season   ·   at least {BudgetRules.TransferMinPct:0}%  ({Money.Format(TransferMin())} – {Money.Format(transferMax)})", transferSlider, out transferValue);
+            tRow.AddToClassList("transfer");
+            _card.Add(tRow);
+
+            foreach (var (rule, get, set) in items)
+            {
+                var slider = new Slider(rule.Min(total) / 1e6f, rule.Max(total) / 1e6f) { value = get(b) / 1e6f };
+                deco[slider] = Decorate(slider, ParseColor(segColors[rows.Count], Color.grey));
                 var r = rule; var g = get; var st = set;
                 slider.RegisterValueChangedCallback(e =>
                 {
                     long v = Money.RoundStep((long)Math.Round(e.newValue * 1e6));
-                    v = Math.Max(r.Min(b.Total), Math.Min(r.Max(b.Total), v));
-                    // Toplam aşılamaz: rezerv alt sınırın altına inecekse slider orada durur
-                    long others = b.Total - b.Reserve - g(b);
-                    long maxAllowed = b.Total - others - BudgetRules.ReserveMin(b.Total);
-                    if (v > maxAllowed) v = Math.Max(r.Min(b.Total), Money.RoundStep(maxAllowed));
+                    v = Math.Max(r.Min(total), Math.Min(r.Max(total), v));
+                    long maxAllowed = total - transfer - (Others() - g(b));   // kalan para elverdiği kadar; transfer slider'ı yerinden oynamaz
+                    if (v > maxAllowed) v = Math.Max(r.Min(total), Money.RoundStep(maxAllowed));
                     st(b, v);
                     Refresh();
                 });
-                row.Add(slider);
                 string what = ItemHints.TryGetValue(rule.Name, out var h) ? h : "";
-                var hint = new Label($"{what}   ·   {rule.MinPct:0}% – {rule.MaxPct:0}%  ({Money.Format(rule.Min(b.Total))} – {Money.Format(rule.Max(b.Total))})"); hint.AddToClassList("budget-hint");
-                row.Add(hint);
+                var row = MakeRow(rule.Name.ToUpperInvariant(), $"{what}   ·   {rule.MinPct:0}% – {rule.MaxPct:0}%  ({Money.Format(rule.Min(total))} – {Money.Format(rule.Max(total))})", slider, out var value);
+                row.AddToClassList("colored"); row.style.borderLeftColor = ParseColor(segColors[rows.Count], Color.grey);   // çubuktaki rengiyle aynı sol şerit
                 rows.Add((rule, slider, value, () => g(b)));
                 _card.Add(row);
             }
@@ -291,6 +344,28 @@ namespace SuperLig.Game
                 Destroy(this);
                 done?.Invoke(_data);
             }).Every(100);
+        }
+
+        // ---------- slider süsü ----------
+        /// <summary>Slider rayına iki katman ekler: soldan değere kadar kalem rengi (fill), ulaşılamayan sağ kısım kırmızı (block).</summary>
+        private static (VisualElement fill, VisualElement block) Decorate(Slider s, Color color)
+        {
+            var tracker = s.Q("unity-tracker") ?? s;
+            var fill = new VisualElement(); fill.AddToClassList("slider-fill"); fill.style.backgroundColor = color; fill.pickingMode = PickingMode.Ignore; tracker.Add(fill);
+            var block = new VisualElement(); block.AddToClassList("slider-block"); block.pickingMode = PickingMode.Ignore; tracker.Add(block);
+            return (fill, block);
+        }
+
+        private static void UpdateDeco((VisualElement fill, VisualElement block) d, Slider s, long value, long reach)
+        {
+            double lo = s.lowValue * 1e6, hi = s.highValue * 1e6, span = hi - lo;
+            float pv = span > 0 ? Mathf.Clamp01((float)((value - lo) / span)) : 0f;
+            float pr = span > 0 ? Mathf.Clamp01((float)((reach - lo) / span)) : 1f;
+            if (pr < pv) pr = pv;
+            d.fill.style.width = Length.Percent(100f * pv);
+            d.block.style.left = Length.Percent(100f * pr);
+            d.block.style.width = Length.Percent(100f * (1f - pr));
+            d.block.style.display = pr >= 0.999f ? DisplayStyle.None : DisplayStyle.Flex;
         }
 
         // ---------- yardımcılar ----------

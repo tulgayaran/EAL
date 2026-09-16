@@ -1,136 +1,302 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
-using System.Runtime.Serialization;
-using System.Runtime.Serialization.Json;
 using System.Text;
 using SuperLig.Core.Commands;
 using SuperLig.Core.Model;
-using SuperLig.Core.WorldGen;
+using SuperLig.Core.Sim;
 
 namespace SuperLig.Core.Save
 {
     /// <summary>
-    /// Kayıt yalnızca host'ta. Dünya, CSV + seed'den yeniden kurulur; yalnızca değişen durum saklanır
-    /// (takvim, insan kulüpleri, oyuncu transferleri, fikstür sonuçları, gelen kutuları).
-    /// İskelet aşaması: oyuncu nitelik değişimleri henüz yok; eklendiğinde buraya "AttributeDelta" listesi gelir.
+    /// TAM KAYIT (karar: seed'den yeniden kurma yok; yüklenince her şey dosyadan gelir, CSV/GameConfig değişse de kayıt aynı kalır).
+    /// Biçim: ikili (BinaryWriter, UTF-8 metinler) + GZip; dosya uzantısı .slsave. Başlık: "SLSV", sürüm, kayıt zamanı, açıklama.
+    /// Sürüm artınca eski dosyalar için Read'de dallanma yapılır. Kayıt yalnızca host'ta (ağ gelince).
+    /// İçerik: ayarlar, takvim (+olaylar), TÜM kulüpler (kimlik, bütçe, kasa, kadro, tanınan/red listeleri, ilk 11), TÜM oyuncular
+    /// (kimlik, 42 nitelik, 13 gizli, kulüp, OVR düzeltmesi, potansiyel, PA aralığı, değer, maaş, sezon durumu, istatistik), fikstür,
+    /// draft durumunun tamamı (listeler, açık artırma, pazarlıklar, transferler), oturum (dolu koltuklar, gelen kutuları, sıcak koltuk).
     /// </summary>
-    [DataContract]
-    public sealed class SaveData
-    {
-        [DataMember] public int Version = 2;
-        [DataMember] public int Seed;
-        [DataMember] public int HumanCount = 4;
-        [DataMember] public string SeasonStart;
-        [DataMember] public string Today;
-        [DataMember] public int Season;
-        [DataMember] public int DayIndex;
-        [DataMember] public List<HumanClubData> HumanClubs = new List<HumanClubData>();
-        [DataMember] public List<PlayerMove> Moves = new List<PlayerMove>();       // csv kulübünden farklı yerdeki oyuncular
-        [DataMember] public List<MatchResult> Results = new List<MatchResult>();
-        [DataMember] public List<InboxData> Inbox = new List<InboxData>();
-    }
-
-    [DataContract] public sealed class HumanClubData
-    {
-        [DataMember] public int Seat; [DataMember] public string Name; [DataMember] public string Manager; [DataMember] public long Balance, TransferBudget, WageBudget;
-        [DataMember] public string ShortName, PrimaryColor, SecondaryColor, StadiumName;
-        [DataMember] public long BudgetTotal, BudgetMainTeam, BudgetFacilities, BudgetStadium, BudgetScout, BudgetCoach, BudgetYouth; [DataMember] public bool BudgetAllocated;
-    }
-    [DataContract] public sealed class PlayerMove { [DataMember] public int PlayerId; [DataMember] public int? ClubId; }
-    [DataContract] public sealed class MatchResult { [DataMember] public int Round; [DataMember] public int Home, Away, Hg, Ag; }
-    [DataContract] public sealed class InboxData { [DataMember] public int Seat; [DataMember] public string Date; [DataMember] public string Kind; [DataMember] public string Title, Body; [DataMember] public bool Read; }
-
     public static class SaveGame
     {
-        public static SaveData Capture(GameSession session, World freshWorld)
+        public const string Extension = ".slsave";
+        private const string Magic = "SLSV";
+        private const int Version = 1;
+
+        /// <summary>Dosya başlığındaki özet (yükleme ekranı için hızlı okuma).</summary>
+        public sealed class Header { public int Version; public DateTime SavedAt; public string Description; }
+
+        // ============================ YAZMA ============================
+        public static void WriteFile(string path, GameSession session, int localSeat)
         {
-            var w = session.World;
-            var d = new SaveData
-            {
-                Seed = w.Settings.Seed,
-                HumanCount = w.Settings.HumanCount,
-                SeasonStart = w.Settings.SeasonStart.ToString("o"),
-                Today = w.Calendar.Today.ToString("o"),
-                Season = w.Calendar.Season,
-                DayIndex = w.Calendar.DayIndex,
-            };
-            foreach (var c in w.Clubs.Where(c => c.IsHuman))
-                d.HumanClubs.Add(new HumanClubData
-                {
-                    Seat = c.Seat, Name = c.Name, Manager = c.ManagerName, Balance = c.Balance, TransferBudget = c.TransferBudget, WageBudget = c.WageBudgetWeekly,
-                    ShortName = c.ShortName, PrimaryColor = c.PrimaryColor, SecondaryColor = c.SecondaryColor, StadiumName = c.StadiumName,
-                    BudgetTotal = c.Budget.Total, BudgetMainTeam = c.Budget.MainTeam, BudgetFacilities = c.Budget.Facilities, BudgetStadium = c.Budget.Stadium, BudgetScout = c.Budget.Scout, BudgetCoach = c.Budget.Coach, BudgetYouth = c.Budget.Youth, BudgetAllocated = c.Budget.Allocated
-                });
-            // CSV'deki kulübünden farklı yerde olan oyuncular
-            foreach (var p in w.Players)
-            {
-                var fresh = freshWorld.GetPlayer(p.Id);
-                if (fresh == null || fresh.ClubId != p.ClubId) d.Moves.Add(new PlayerMove { PlayerId = p.Id, ClubId = p.ClubId });
-            }
-            foreach (var m in w.Fixture.Matches.Where(m => m.Played))
-                d.Results.Add(new MatchResult { Round = m.Round, Home = m.HomeClubId, Away = m.AwayClubId, Hg = m.HomeGoals, Ag = m.AwayGoals });
-            for (int s = 0; s < World.HumanSeats; s++)
-                foreach (var msg in session.Inbox[s])
-                    d.Inbox.Add(new InboxData { Seat = s, Date = msg.Date.ToString("o"), Kind = msg.Kind.ToString(), Title = msg.Title, Body = msg.Body, Read = msg.Read });
-            return d;
+            var bytes = ToBytes(session, localSeat);
+            string tmp = path + ".tmp";
+            File.WriteAllBytes(tmp, bytes);
+            if (File.Exists(path)) File.Delete(path);
+            File.Move(tmp, path);
         }
 
-        /// <summary>Kaydı, aynı CSV ile yeniden kurulan dünyaya uygular.</summary>
-        public static GameSession Restore(SaveData d, IEnumerable<string[]> csvRows, WorldSettings settings, int occupiedSeats, out WorldBuilder.BuildReport report)
+        public static byte[] ToBytes(GameSession session, int localSeat)
         {
-            settings.Seed = d.Seed;
-            if (d.HumanCount >= 2) settings.HumanCount = d.HumanCount;
-            settings.SeasonStart = DateTime.Parse(d.SeasonStart, null, System.Globalization.DateTimeStyles.RoundtripKind);
-            var world = WorldBuilder.Build(csvRows, settings, out report);
-            var session = new GameSession(world, occupiedSeats);
-            world.Calendar.Today = DateTime.Parse(d.Today, null, System.Globalization.DateTimeStyles.RoundtripKind);
-            world.Calendar.Season = d.Season;
-            world.Calendar.DayIndex = d.DayIndex;
-            foreach (var h in d.HumanClubs)
+            using var ms = new MemoryStream();
+            using (var gz = new GZipStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+            using (var w = new BinaryWriter(gz, Encoding.UTF8, leaveOpen: true))
             {
-                var c = world.GetHumanClub(h.Seat);
-                if (c == null) continue;
-                c.Name = h.Name; c.ManagerName = h.Manager; c.Balance = h.Balance; c.TransferBudget = h.TransferBudget; c.WageBudgetWeekly = h.WageBudget;
-                if (!string.IsNullOrEmpty(h.ShortName)) c.ShortName = h.ShortName;
-                if (!string.IsNullOrEmpty(h.PrimaryColor)) c.PrimaryColor = h.PrimaryColor;
-                if (!string.IsNullOrEmpty(h.SecondaryColor)) c.SecondaryColor = h.SecondaryColor;
-                if (!string.IsNullOrEmpty(h.StadiumName)) c.StadiumName = h.StadiumName;
-                if (h.BudgetTotal > 0)
-                    c.Budget = new ClubBudget { Total = h.BudgetTotal, MainTeam = h.BudgetMainTeam, Facilities = h.BudgetFacilities, Stadium = h.BudgetStadium, Scout = h.BudgetScout, Coach = h.BudgetCoach, Youth = h.BudgetYouth, Allocated = h.BudgetAllocated };
+                var world = session.World;
+                // Başlık
+                w.Write(Encoding.ASCII.GetBytes(Magic));
+                w.Write(Version);
+                w.Write(DateTime.UtcNow.Ticks);
+                var humans = world.Clubs.Where(c => c.IsHuman && session.SeatOccupied[c.Seat]).OrderBy(c => c.Seat).ToList();
+                w.Write($"{string.Join(", ", humans.Select(c => $"{c.Name} ({c.ManagerName})"))} · {world.Calendar.Today:dd.MM.yyyy} · season {world.Calendar.Season}");
+
+                WriteSettings(w, world.Settings);
+                WriteCalendar(w, world.Calendar);
+                // Kulüpler
+                w.Write(world.Clubs.Count);
+                foreach (var c in world.Clubs.OrderBy(c => c.Id)) WriteClub(w, c);
+                WriteInts(w, world.SuperLigClubIds);
+                // Oyuncular
+                w.Write(world.Players.Count);
+                foreach (var p in world.Players.OrderBy(p => p.Id)) WritePlayer(w, p);
+                // Fikstür
+                w.Write(world.Fixture.Matches.Count);
+                foreach (var m in world.Fixture.Matches) { w.Write(m.Round); w.Write(m.Date.Ticks); w.Write(m.HomeClubId); w.Write(m.AwayClubId); w.Write(m.Played); w.Write(m.HomeGoals); w.Write(m.AwayGoals); }
+                WriteDraft(w, world.Draft);
+                // Oturum
+                for (int s = 0; s < World.HumanSeats; s++) w.Write(session.SeatOccupied[s]);
+                for (int s = 0; s < World.HumanSeats; s++)
+                {
+                    w.Write(session.Inbox[s].Count);
+                    foreach (var m in session.Inbox[s]) { w.Write(m.Date.Ticks); w.Write((int)m.Kind); WriteStr(w, m.Title); WriteStr(w, m.Body); w.Write(m.Read); }
+                }
+                w.Write(localSeat);
+                w.Write(0x454E4421);   // "!DNE" sonu işareti (bütünlük)
             }
-            foreach (var mv in d.Moves)
+            return ms.ToArray();
+        }
+
+        private static void WriteStr(BinaryWriter w, string s) => w.Write(s ?? "");
+        private static void WriteInts(BinaryWriter w, IEnumerable<int> xs) { var l = xs.ToList(); w.Write(l.Count); foreach (var x in l) w.Write(x); }
+        private static void WriteStrs(BinaryWriter w, IEnumerable<string> xs) { var l = xs.ToList(); w.Write(l.Count); foreach (var x in l) WriteStr(w, x); }
+        private static void WriteNullableInt(BinaryWriter w, int? v) { w.Write(v.HasValue); if (v.HasValue) w.Write(v.Value); }
+
+        private static void WriteSettings(BinaryWriter w, WorldSettings s)
+        {
+            w.Write(s.Seed); w.Write(s.HumanCount); w.Write(s.TopThreshold); w.Write(s.MidThreshold);
+            w.Write(s.TopCount); w.Write(s.MidCount); w.Write(s.LowCount); w.Write(s.MaxPerCountryInGroup);
+            w.Write(s.MinSquadForDraw); w.Write(s.TargetSquadSize); w.Write(s.NoHumanClashRounds);
+            w.Write(s.SeasonStart.Ticks); w.Write(s.FirstMatchDay.Ticks);
+            WriteStrs(w, s.CandidateLeagues); WriteStrs(w, s.HumanClubNames);
+        }
+
+        private static void WriteCalendar(BinaryWriter w, GameCalendar c)
+        {
+            w.Write(c.Today.Ticks); w.Write(c.Season); w.Write(c.DayIndex);
+            w.Write(c.Events.Count);
+            foreach (var e in c.Events) { w.Write(e.Date.Ticks); w.Write((int)e.Type); w.Write(e.Round); WriteStr(w, e.Text); }
+        }
+
+        private static void WriteClub(BinaryWriter w, Club c)
+        {
+            w.Write(c.Id); WriteStr(w, c.Name); WriteStr(w, c.Country); WriteStr(w, c.LeagueKey); WriteStr(w, c.LeagueName);
+            w.Write(c.IsHuman); w.Write(c.Seat); WriteStr(w, c.ManagerName); WriteStr(w, c.ShortName); WriteStr(w, c.PrimaryColor); WriteStr(w, c.SecondaryColor); WriteStr(w, c.StadiumName);
+            var b = c.Budget ?? ClubBudget.Default();
+            w.Write(b.Total); w.Write(b.Facilities); w.Write(b.Scout); w.Write(b.Coach); w.Write(b.Youth); w.Write(b.Allocated);
+            w.Write(c.InSuperLig); w.Write(c.Tier.HasValue ? (int)c.Tier.Value : -1);
+            WriteInts(w, c.PlayerIds); WriteInts(w, c.KnownPlayerIds); WriteInts(w, c.RefusedPlayerIds);
+            w.Write(c.Lineup != null);
+            if (c.Lineup != null) { w.Write(c.Lineup.Slots.Count); foreach (var kv in c.Lineup.Slots) { w.Write(kv.Key); WriteStr(w, kv.Value); } }
+            w.Write(c.Balance); w.Write(c.TransferBudget);
+        }
+
+        private static void WritePlayer(BinaryWriter w, Player p)
+        {
+            w.Write(p.Id); WriteStr(w, p.Name); w.Write(p.Age); WriteStr(w, p.Nation); w.Write((int)p.Position);
+            w.Write(p.AltPositions.Count); foreach (var a in p.AltPositions) w.Write((int)a);
+            w.Write((int)p.PreferredFoot); w.Write((byte)p.WeakFoot); w.Write((byte)p.SkillMoves); w.Write((short)p.HeightCm); w.Write((short)p.WeightKg);
+            WriteStrs(w, p.PlayStyles);
+            var at = p.Attributes.ToArray(); w.Write((byte)at.Length); foreach (var v in at) w.Write((byte)v);
+            w.Write((byte)HiddenInfo.Count); for (int i = 0; i < HiddenInfo.Count; i++) w.Write((byte)p.Hidden[(HiddenAttr)i]);
+            WriteNullableInt(w, p.ClubId);
+            w.Write(p.SourceOvr); w.Write(p.OvrAdjust); WriteNullableInt(w, p.Potential);
+            w.Write(p.Value); w.Write(p.ValueFromData); w.Write(p.Wage);
+            w.Write(p.PaLow); w.Write(p.PaHigh);
+            w.Write(p.Condition); w.Write(p.Sharpness); w.Write((int)p.Morale); w.Write((int)p.PlayingTimeHappiness);
+            w.Write(p.Apps); w.Write(p.SubApps); w.Write(p.Goals); w.Write(p.Assists);
+            w.Write(p.RecentRatings.Count); foreach (var r in p.RecentRatings) w.Write(r);
+            w.Write(p.Injured);
+        }
+
+        private static void WriteDraft(BinaryWriter w, DraftState d)
+        {
+            w.Write(d.Active); w.Write(d.Resolved); w.Write((int)d.Stage); w.Write(d.AuctionIndex); w.Write(d.AuctionTurnSeat); w.Write(d.AuctionRound);
+            for (int s = 0; s < World.HumanSeats; s++)
             {
-                var p = world.GetPlayer(mv.PlayerId);
-                if (p != null) world.MovePlayer(p, mv.ClubId.HasValue ? world.GetClub(mv.ClubId.Value) : null);
+                var st = d.Seats[s];
+                w.Write(st != null);
+                if (st == null) continue;
+                w.Write(st.Seat); w.Write((int)st.Phase); WriteInts(w, st.Offered); WriteInts(w, st.Wish); WriteInts(w, st.PrePicks);
+                w.Write(st.BandCounts.Length); foreach (var b in st.BandCounts) w.Write(b);
+                w.Write(st.ScoutPct); w.Write(st.ReplacedInBandA); w.Write(st.NegotiationDone);
+                w.Write(st.Negotiations.Count);
+                foreach (var n in st.Negotiations.Values)
+                {
+                    w.Write(n.PlayerId); w.Write(n.Round); w.Write(n.FeeAsk); w.Write(n.WageAsk); w.Write(n.Patience); w.Write((int)n.Status);
+                    w.Write(n.LastFee); w.Write(n.LastWage); w.Write(n.CounterFee); w.Write(n.CounterWage); WriteStr(w, n.LastResponse); w.Write(n.ClubAgreed); w.Write(n.PlayerAgreed);
+                }
             }
-            foreach (var r in d.Results)
+            w.Write(d.Auction.Count);
+            foreach (var a in d.Auction)
             {
-                var m = world.Fixture.Matches.FirstOrDefault(x => x.Round == r.Round && x.HomeClubId == r.Home && x.AwayClubId == r.Away);
-                if (m != null) { m.Played = true; m.HomeGoals = r.Hg; m.AwayGoals = r.Ag; }
+                w.Write(a.PlayerId); WriteInts(w, a.Bidders); WriteInts(w, a.Passed); w.Write(a.LeaderSeat); w.Write(a.Bid); w.Write(a.Closed);
+                w.Write(a.History.Count); foreach (var h in a.History) { w.Write(h.Seat); w.Write(h.Amount); w.Write(h.Round); }
             }
-            foreach (var i in d.Inbox)
-                session.Inbox[i.Seat].Add(new InboxMessage { Date = DateTime.Parse(i.Date, null, System.Globalization.DateTimeStyles.RoundtripKind), Kind = Enum.Parse<InboxKind>(i.Kind), Title = i.Title, Body = i.Body, Read = i.Read });
+            w.Write(d.Transfers.Count);
+            foreach (var t in d.Transfers) { w.Write(t.PlayerId); WriteNullableInt(w, t.FromClubId); w.Write(t.Seat); w.Write(t.Fee); w.Write(t.Auction); WriteNullableInt(w, t.ReplacementId); }
+        }
+
+        // ============================ OKUMA ============================
+        /// <summary>Yalnızca başlığı okur (yükleme ekranında özet göstermek için).</summary>
+        public static Header ReadHeader(string path)
+        {
+            using var fs = File.OpenRead(path);
+            using var gz = new GZipStream(fs, CompressionMode.Decompress);
+            using var r = new BinaryReader(gz, Encoding.UTF8);
+            CheckMagic(r);
+            return new Header { Version = r.ReadInt32(), SavedAt = new DateTime(r.ReadInt64(), DateTimeKind.Utc), Description = r.ReadString() };
+        }
+
+        public static GameSession ReadFile(string path, out int localSeat) => FromBytes(File.ReadAllBytes(path), out localSeat);
+
+        public static GameSession FromBytes(byte[] bytes, out int localSeat)
+        {
+            using var ms = new MemoryStream(bytes);
+            using var gz = new GZipStream(ms, CompressionMode.Decompress);
+            using var r = new BinaryReader(gz, Encoding.UTF8);
+            CheckMagic(r);
+            int version = r.ReadInt32();
+            if (version > Version) throw new InvalidDataException($"kayıt sürümü {version} bu oyundan yeni (desteklenen {Version})");
+            r.ReadInt64(); r.ReadString();   // kayıt zamanı, açıklama
+
+            var world = new World { Settings = ReadSettings(r) };
+            ReadCalendar(r, world.Calendar);
+            int nc = r.ReadInt32();
+            for (int i = 0; i < nc; i++) world.AddClub(ReadClub(r));
+            world.SuperLigClubIds.AddRange(ReadInts(r));
+            int np = r.ReadInt32();
+            for (int i = 0; i < np; i++) world.AddPlayer(ReadPlayer(r));
+            int nm = r.ReadInt32();
+            for (int i = 0; i < nm; i++)
+                world.Fixture.Matches.Add(new Match { Round = r.ReadInt32(), Date = new DateTime(r.ReadInt64()), HomeClubId = r.ReadInt32(), AwayClubId = r.ReadInt32(), Played = r.ReadBoolean(), HomeGoals = r.ReadInt32(), AwayGoals = r.ReadInt32() });
+            world.Draft = ReadDraft(r);
+
+            var occupied = new bool[World.HumanSeats];
+            for (int s = 0; s < World.HumanSeats; s++) occupied[s] = r.ReadBoolean();
+            var session = new GameSession(world, occupied.Count(o => o));
+            for (int s = 0; s < World.HumanSeats; s++) session.SeatOccupied[s] = occupied[s];
+            for (int s = 0; s < World.HumanSeats; s++)
+            {
+                int n = r.ReadInt32();
+                for (int i = 0; i < n; i++)
+                    session.Inbox[s].Add(new InboxMessage { Date = new DateTime(r.ReadInt64()), Kind = (InboxKind)r.ReadInt32(), Title = r.ReadString(), Body = r.ReadString(), Read = r.ReadBoolean() });
+            }
+            localSeat = r.ReadInt32();
+            if (r.ReadInt32() != 0x454E4421) throw new InvalidDataException("kayıt dosyası eksik/bozuk (son işareti yok)");
             return session;
         }
 
-        public static string ToJson(SaveData d)
+        private static void CheckMagic(BinaryReader r)
         {
-            var ser = new DataContractJsonSerializer(typeof(SaveData));
-            using var ms = new MemoryStream();
-            ser.WriteObject(ms, d);
-            return Encoding.UTF8.GetString(ms.ToArray());
+            var m = Encoding.ASCII.GetString(r.ReadBytes(4));
+            if (m != Magic) throw new InvalidDataException("bu bir SuperLig kayıt dosyası değil");
         }
 
-        public static SaveData FromJson(string json)
+        private static List<int> ReadInts(BinaryReader r) { int n = r.ReadInt32(); var l = new List<int>(n); for (int i = 0; i < n; i++) l.Add(r.ReadInt32()); return l; }
+        private static List<string> ReadStrs(BinaryReader r) { int n = r.ReadInt32(); var l = new List<string>(n); for (int i = 0; i < n; i++) l.Add(r.ReadString()); return l; }
+        private static int? ReadNullableInt(BinaryReader r) => r.ReadBoolean() ? r.ReadInt32() : (int?)null;
+
+        private static WorldSettings ReadSettings(BinaryReader r)
         {
-            var ser = new DataContractJsonSerializer(typeof(SaveData));
-            using var ms = new MemoryStream(Encoding.UTF8.GetBytes(json));
-            return (SaveData)ser.ReadObject(ms);
+            var s = new WorldSettings();
+            s.Seed = r.ReadInt32(); s.HumanCount = r.ReadInt32(); s.TopThreshold = r.ReadDouble(); s.MidThreshold = r.ReadDouble();
+            s.TopCount = r.ReadInt32(); s.MidCount = r.ReadInt32(); s.LowCount = r.ReadInt32(); s.MaxPerCountryInGroup = r.ReadInt32();
+            s.MinSquadForDraw = r.ReadInt32(); s.TargetSquadSize = r.ReadInt32(); s.NoHumanClashRounds = r.ReadInt32();
+            s.SeasonStart = new DateTime(r.ReadInt64()); s.FirstMatchDay = new DateTime(r.ReadInt64());
+            s.CandidateLeagues = ReadStrs(r); s.HumanClubNames = ReadStrs(r).ToArray();
+            return s;
         }
 
-        public static void WriteFile(string path, SaveData d) => File.WriteAllText(path, ToJson(d), Encoding.UTF8);
-        public static SaveData ReadFile(string path) => FromJson(File.ReadAllText(path, Encoding.UTF8));
+        private static void ReadCalendar(BinaryReader r, GameCalendar c)
+        {
+            c.Today = new DateTime(r.ReadInt64()); c.Season = r.ReadInt32(); c.DayIndex = r.ReadInt32();
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++) c.Events.Add(new CalendarEvent { Date = new DateTime(r.ReadInt64()), Type = (CalendarEventType)r.ReadInt32(), Round = r.ReadInt32(), Text = r.ReadString() });
+        }
+
+        private static Club ReadClub(BinaryReader r)
+        {
+            var c = new Club { Id = r.ReadInt32(), Name = r.ReadString(), Country = r.ReadString(), LeagueKey = r.ReadString(), LeagueName = r.ReadString() };
+            c.IsHuman = r.ReadBoolean(); c.Seat = r.ReadInt32(); c.ManagerName = r.ReadString(); c.ShortName = r.ReadString(); c.PrimaryColor = r.ReadString(); c.SecondaryColor = r.ReadString(); c.StadiumName = r.ReadString();
+            c.Budget = new ClubBudget { Total = r.ReadInt64(), Facilities = r.ReadInt64(), Scout = r.ReadInt64(), Coach = r.ReadInt64(), Youth = r.ReadInt64(), Allocated = r.ReadBoolean() };
+            c.InSuperLig = r.ReadBoolean(); int tier = r.ReadInt32(); c.Tier = tier < 0 ? (Tier?)null : (Tier)tier;
+            c.PlayerIds.AddRange(ReadInts(r)); foreach (var id in ReadInts(r)) c.KnownPlayerIds.Add(id); foreach (var id in ReadInts(r)) c.RefusedPlayerIds.Add(id);
+            if (r.ReadBoolean()) { c.Lineup = new Lineup(); int n = r.ReadInt32(); for (int i = 0; i < n; i++) c.Lineup.Slots[r.ReadInt32()] = r.ReadString(); }
+            c.Balance = r.ReadInt64(); c.TransferBudget = r.ReadInt64();
+            return c;
+        }
+
+        private static Player ReadPlayer(BinaryReader r)
+        {
+            var p = new Player { Id = r.ReadInt32(), Name = r.ReadString(), Age = r.ReadInt32(), Nation = r.ReadString(), Position = (Position)r.ReadInt32() };
+            int na = r.ReadInt32(); for (int i = 0; i < na; i++) p.AltPositions.Add((Position)r.ReadInt32());
+            p.PreferredFoot = (Foot)r.ReadInt32(); p.WeakFoot = r.ReadByte(); p.SkillMoves = r.ReadByte(); p.HeightCm = r.ReadInt16(); p.WeightKg = r.ReadInt16();
+            p.PlayStyles.AddRange(ReadStrs(r));
+            int ac = r.ReadByte(); for (int i = 0; i < ac; i++) { int v = r.ReadByte(); if (i < Attributes.Count) p.Attributes[(Attr)i] = v; }
+            int hc = r.ReadByte(); for (int i = 0; i < hc; i++) { int v = r.ReadByte(); if (i < HiddenInfo.Count) p.Hidden[(HiddenAttr)i] = v; }
+            p.ClubId = ReadNullableInt(r);
+            p.SourceOvr = r.ReadInt32(); p.OvrAdjust = r.ReadInt32(); p.Potential = ReadNullableInt(r);
+            p.Value = r.ReadInt64(); p.ValueFromData = r.ReadBoolean(); p.Wage = r.ReadInt64();
+            p.PaLow = r.ReadDouble(); p.PaHigh = r.ReadDouble();
+            p.Condition = r.ReadInt32(); p.Sharpness = r.ReadInt32(); p.Morale = (Morale)r.ReadInt32(); p.PlayingTimeHappiness = (Happiness)r.ReadInt32();
+            p.Apps = r.ReadInt32(); p.SubApps = r.ReadInt32(); p.Goals = r.ReadInt32(); p.Assists = r.ReadInt32();
+            int nr = r.ReadInt32(); for (int i = 0; i < nr; i++) p.RecentRatings.Add(r.ReadDouble());
+            p.Injured = r.ReadBoolean();
+            return p;
+        }
+
+        private static DraftState ReadDraft(BinaryReader r)
+        {
+            var d = new DraftState { Active = r.ReadBoolean(), Resolved = r.ReadBoolean(), Stage = (DraftStage)r.ReadInt32(), AuctionIndex = r.ReadInt32(), AuctionTurnSeat = r.ReadInt32(), AuctionRound = r.ReadInt32() };
+            for (int s = 0; s < World.HumanSeats; s++)
+            {
+                if (!r.ReadBoolean()) continue;
+                var st = new DraftSeatState { Seat = r.ReadInt32(), Phase = (DraftPhase)r.ReadInt32() };
+                st.Offered.AddRange(ReadInts(r)); st.Wish.AddRange(ReadInts(r)); foreach (var id in ReadInts(r)) st.PrePicks.Add(id);
+                int nb = r.ReadInt32(); st.BandCounts = new int[Math.Max(4, nb)]; for (int i = 0; i < nb; i++) st.BandCounts[i] = r.ReadInt32();
+                st.ScoutPct = r.ReadDouble(); st.ReplacedInBandA = r.ReadInt32(); st.NegotiationDone = r.ReadBoolean();
+                int nn = r.ReadInt32();
+                for (int i = 0; i < nn; i++)
+                {
+                    var n = new Negotiation { PlayerId = r.ReadInt32(), Round = r.ReadInt32(), FeeAsk = r.ReadInt64(), WageAsk = r.ReadInt64(), Patience = r.ReadInt32(), Status = (NegotiationStatus)r.ReadInt32() };
+                    n.LastFee = r.ReadInt64(); n.LastWage = r.ReadInt64(); n.CounterFee = r.ReadInt64(); n.CounterWage = r.ReadInt64(); n.LastResponse = r.ReadString(); n.ClubAgreed = r.ReadBoolean(); n.PlayerAgreed = r.ReadBoolean();
+                    st.Negotiations[n.PlayerId] = n;
+                }
+                d.Seats[s] = st;
+            }
+            int na = r.ReadInt32();
+            for (int i = 0; i < na; i++)
+            {
+                var a = new AuctionItem { PlayerId = r.ReadInt32() };
+                a.Bidders.AddRange(ReadInts(r)); foreach (var x in ReadInts(r)) a.Passed.Add(x);
+                a.LeaderSeat = r.ReadInt32(); a.Bid = r.ReadInt64(); a.Closed = r.ReadBoolean();
+                int nh = r.ReadInt32(); for (int k = 0; k < nh; k++) a.History.Add(new AuctionBid { Seat = r.ReadInt32(), Amount = r.ReadInt64(), Round = r.ReadInt32() });
+                d.Auction.Add(a);
+            }
+            int nt = r.ReadInt32();
+            for (int i = 0; i < nt; i++) d.Transfers.Add(new DraftTransfer { PlayerId = r.ReadInt32(), FromClubId = ReadNullableInt(r), Seat = r.ReadInt32(), Fee = r.ReadInt64(), Auction = r.ReadBoolean(), ReplacementId = ReadNullableInt(r) });
+            return d;
+        }
     }
 }

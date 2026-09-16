@@ -13,7 +13,10 @@ namespace SuperLig.Game.Pages
         private static World World => GameBootstrap.Instance.World;
         private static Club Viewer => GameBootstrap.Instance.MyClub;
 
-        /// <summary>Draft istek listesi düğmesi (draft açıkken; liste gönderildiyse yalnızca ✓).</summary>
+        /// <summary>Draft listesi değişince sayfanın yerinde yenilenmesi (Draft sayfası atar; null → tüm sayfa yeniden çizilir, liste başa kayar).</summary>
+        public static Action DraftChanged;
+
+        /// <summary>Draft istek listesi düğmesi (draft açıkken; 1. adımda herkes eklenebilir, 2. adımda yalnızca sunulanlar; liste gönderildiyse yalnızca ✓).</summary>
         public static Column DraftAction(List<Player> rows)
         {
             var c = new Column { name = "act", title = "", width = 82, resizable = false };
@@ -26,7 +29,7 @@ namespace SuperLig.Game.Pages
                     {
                         var r = GameBootstrap.Instance.Send(new DraftToggleCommand { PlayerId = p.Id });
                         if (!r.Ok) UIShell.Instance.Toast(r.Message);
-                        UIShell.Instance.Rebuild();
+                        if (DraftChanged != null) DraftChanged(); else UIShell.Instance.Rebuild();
                     }
                 };
                 return b;
@@ -37,8 +40,11 @@ namespace SuperLig.Game.Pages
                 var st = World.Draft.Seats[GameBootstrap.Instance.LocalSeat];
                 bool inWish = st != null && st.InWish(p.Id);
                 bool locked = st == null || st.Submitted;
-                b.text = locked ? (inWish ? "✓" : "") : inWish ? "− REMOVE" : "+ ADD";
-                b.SetEnabled(!locked);
+                // 2. adımda yalnızca scout listesindekiler eklenebilir (ön seçimler 1. adımda yapıldı)
+                bool notOffered = !locked && !inWish && st.Phase == DraftPhase.Scouting && !st.IsOffered(p.Id);
+                b.text = locked ? (inWish ? "✓" : "") : inWish ? "− REMOVE" : notOffered ? "not on list" : "+ ADD";
+                b.tooltip = notOffered ? "Only players on your scouting list can be added in step 2" : "";
+                b.SetEnabled(!locked && !notOffered);
                 b.EnableInClassList("remove", inWish);
             };
             return c;
@@ -65,7 +71,7 @@ namespace SuperLig.Game.Pages
         public sealed class SortState { public string Column; public bool Descending; }
 
         /// <summary>Sütun başlığına tıklayınca sırala: anahtarlar sütun adına göre; ilk tık azalan (değer/yıldız için doğal), ikinci tık artan.</summary>
-        public static void EnableSorting(MultiColumnListView lv, List<Player> rows, Dictionary<string, Func<Player, IComparable>> keys, SortState state)
+        public static void EnableSorting(MultiColumnListView lv, List<Player> rows, Dictionary<string, Func<Player, IComparable>> keys, SortState state, Action onSort = null)
         {
             foreach (var col in lv.columns) col.sortable = keys.ContainsKey(col.name);
             lv.sortingMode = ColumnSortingMode.Custom;
@@ -77,8 +83,9 @@ namespace SuperLig.Game.Pages
             lv.columnSortingChanged += () =>
             {
                 var d = lv.sortedColumns.FirstOrDefault();
-                if (d == null || !keys.ContainsKey(d.columnName)) { state.Column = null; return; }
+                if (d == null || !keys.ContainsKey(d.columnName)) { state.Column = null; onSort?.Invoke(); return; }
                 state.Column = d.columnName; state.Descending = d.direction == SortDirection.Descending;
+                if (onSort != null) { onSort(); return; }   // sayfa listeyi kendisi kurar (örn. sabitlenmiş grup + sonuçlar ayrı sıralanır)
                 Apply(rows, keys, state);
                 lv.RefreshItems();
             };
@@ -101,6 +108,7 @@ namespace SuperLig.Game.Pages
             ["ca"] = p => Knowledge.CaRange(World, Viewer, p).high,
             ["pa"] = p => Knowledge.PaRange(World, Viewer, p).high,
             ["val"] = p => p.Value,
+            ["wage"] = p => p.Wage,
             ["club"] = p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "",
             ["nat"] = p => p.Nation,
             ["kn"] = p => Knowledge.IsKnown(World, Viewer, p) ? 1 : 0,

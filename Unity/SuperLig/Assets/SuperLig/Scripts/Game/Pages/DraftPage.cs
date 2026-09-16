@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SuperLig.Core.Commands;
+using SuperLig.Core.Data;
 using SuperLig.Core.Model;
 using UnityEngine.UIElements;
 using Position = SuperLig.Core.Model.Position;
@@ -9,9 +10,12 @@ using Position = SuperLig.Core.Model.Position;
 namespace SuperLig.Game.Pages
 {
     /// <summary>
-    /// Kuruluş draft'ı (oyun başı): solda scout'ların sunduğu liste (bant/mevki filtresi, arama; "SEARCH ALL" ile liste dışı arama → wildcard),
-    /// sağda istek listesi (sayı, liste dışı sayısı, kaleci, toplam değer / ana takım bütçesi) ve SUBMIT. Gönderilince salt okunur.
-    /// Kurallar GameConfig'te (DraftWishMin/Max, DraftWildcards, DraftMinGoalkeepers); doğrulama GameSession.DraftProblem.
+    /// Kuruluş draft'ı (oyun başı), iki adım, tek tablo:
+    ///   1) OWN PICKS — scout listesi gelmeden tüm havuzda arama; + ADD denen oyuncular tablonun EN ÜSTÜNDE sabit kalır, arama sonuçları altına gelir;
+    ///      SUBMIT PICKS → scout listesi üretilir.
+    ///   2) SCOUTING LIST — arama kutusu yok; üstte seçilenler (istek listesi), altında scout listesinin kalanı (mevki/bant filtresi, sıralama);
+    ///      yalnızca listeden eklenir. Sağ panelde yalnızca özet (sayı, bütçe, mevki dağılımı) ve SUBMIT; gönderilince salt okunur.
+    /// Kurallar GameConfig'te (DraftPrePicks, DraftWishMin/Max, DraftMinGoalkeepers); doğrulama GameSession.DraftProblem.
     /// </summary>
     public sealed class DraftPage : Page
     {
@@ -20,11 +24,10 @@ namespace SuperLig.Game.Pages
         public override string Icon => "★";
 
         private string _search = "";
-        private int _band = -1;          // -1 hepsi, 0..3 = A..D
+        private int _band = -1;          // -1 hepsi, 0..3 = A..D (yalnızca test modunda)
         private int _group = -1;         // -1 hepsi, 0..3 = GK/D/M/F
-        private bool _searchAll;         // liste dışı arama (wildcard)
-        private bool _onlyWish;
-        private readonly PlayerCols.SortState _sort = new PlayerCols.SortState();   // varsayılan: bant A→D, bant içinde değere göre
+        private string _minM = "", _maxM = "";   // serbest fiyat aralığı (€M), boş = sınırsız
+        private readonly PlayerCols.SortState _sort = new PlayerCols.SortState();   // seçilenler ve kalanlar kendi içinde sıralanır
 
         public override VisualElement Build(string tab)
         {
@@ -33,72 +36,98 @@ namespace SuperLig.Game.Pages
             var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
             if (st == null || !World.Draft.Active) { page.Add(Placeholder("The draft is not open.")); return page; }
             var club = MyClub;
+            bool pre = st.Phase == DraftPhase.PrePicks;
 
             // Başlık
             var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
-            var title = new Label("DRAFT — SCOUTING LIST"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
+            var title = new Label(pre ? "DRAFT — STEP 1: YOUR OWN PICKS" : "DRAFT — STEP 2: SCOUTING LIST"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
             bool dev = Boot.devShowBands;
-            var info = new Label($"{st.Offered.Count} players offered (scouting budget {st.ScoutPct:0.#}%" + (dev ? $"; TEST: {st.BandCounts[0]} rated {c.DraftBandA}+" : "") + $")  ·  pick {c.DraftWishMin}–{c.DraftWishMax}, up to {c.DraftWildcards} from outside the list  ·  main-team budget {Money.Format(club.Budget.MainTeam)}");
-            info.AddToClassList("muted"); head.Add(info);
+            string infoText = pre
+                ? $"Before your scouts report, search the whole database and add up to {c.DraftPrePicks} players — they stay pinned at the top of the table  ·  scout level {club.ScoutLevel:0.0}/5  ·  transfer budget {Money.Format(club.TransferBudget)} (fees + first-year wages)"
+                : $"{st.Offered.Count} players offered (scouting budget {st.ScoutPct:0.#}% → scout level {club.ScoutLevel:0.0}/5" + (dev ? $"; TEST: {st.BandCounts[0]} rated {c.DraftBandA}+" : "") +
+                  $")  ·  your picks stay at the top; complete the list to {c.DraftWishMin}–{c.DraftWishMax} from the scouting list below  ·  transfer budget {Money.Format(club.TransferBudget)} (fees + first-year wages)";
+            var info = new Label(infoText); info.AddToClassList("muted"); head.Add(info);
             page.Add(head);
 
             var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1;
-            body.Add(ListPanel(st));
-            body.Add(WishPanel(st));
+            body.Add(TablePanel(st, out var fill));
+            var summaryHost = new VisualElement(); summaryHost.style.flexShrink = 0; summaryHost.style.flexDirection = FlexDirection.Column; summaryHost.style.alignSelf = Align.Stretch; summaryHost.Add(SummaryPanel(st));
+            body.Add(summaryHost);
             page.Add(body);
+            // + ADD / − REMOVE: sayfa yeniden çizilmez (liste başa kaymasın) — tablo yerinde yenilenir, sağ panel yeniden kurulur
+            PlayerCols.DraftChanged = () =>
+            {
+                if (summaryHost.panel == null) { PlayerCols.DraftChanged = null; UIShell.Instance.Rebuild(); return; }   // sayfa değişmiş
+                fill();
+                summaryHost.Clear(); summaryHost.Add(SummaryPanel(st));
+                UIShell.Instance.RefreshTopbarPublic();
+            };
             return page;
         }
 
-        // ---------- Sol: sunulan liste ----------
-        private VisualElement ListPanel(DraftSeatState st)
+        // ---------- Sol: tek tablo — üstte seçilenler (sabit), altında arama sonuçları (1. adım) / scout listesi (2. adım) ----------
+        private VisualElement TablePanel(DraftSeatState st, out Action fill)
         {
             var c = GameConfig.Current;
+            bool pre = st.Phase == DraftPhase.PrePicks;
+            bool dev = Boot.devShowBands;
             var panel = new VisualElement(); panel.style.flexGrow = 1; panel.style.marginRight = 10;
 
-            var tools = new VisualElement(); tools.AddToClassList("row"); tools.AddToClassList("tools");
-            var search = new TextField { value = _search }; search.AddToClassList("draft-search");
-            search.RegisterValueChangedCallback(e => { _search = e.newValue; UIShell.Instance.Rebuild(); });
-            tools.Add(new Label("Search") { pickingMode = PickingMode.Ignore });
-            tools.Add(search);
-            var all = new Button(() => { _searchAll = !_searchAll; _onlyWish = false; UIShell.Instance.Rebuild(); }) { text = _searchAll ? "◉ ALL PLAYERS (wildcard)" : "○ ALL PLAYERS (wildcard)" };
-            all.AddToClassList("tool-btn"); all.EnableInClassList("active", _searchAll); all.tooltip = "Search outside your scouting list; such players count as wildcards";
-            tools.Add(all);
-            var wishOnly = new Button(() => { _onlyWish = !_onlyWish; _searchAll = false; UIShell.Instance.Rebuild(); }) { text = _onlyWish ? "◉ MY LIST" : "○ MY LIST" };
-            wishOnly.AddToClassList("tool-btn"); wishOnly.EnableInClassList("active", _onlyWish);
-            tools.Add(wishOnly);
-            panel.Add(tools);
-
-            var filters = new VisualElement(); filters.AddToClassList("row"); filters.AddToClassList("tools");
-            string[] bandNames = { $"{c.DraftBandA}+", $"{c.DraftBandB}–{c.DraftBandA - 1}", $"{c.DraftBandC}–{c.DraftBandB - 1}", $"{c.DraftBandD}–{c.DraftBandC - 1}" };
-            bool dev = Boot.devShowBands;   // OVR bantları yalnızca test modunda görünür (OVR oyuncuya gizli)
-            if (dev)
-            {
-                filters.Add(Toggle("ALL", _band == -1, () => { _band = -1; }));
-                for (int b = 0; b < 4; b++) { int bb = b; filters.Add(Toggle(bandNames[b], _band == b, () => { _band = bb; })); }
-                var sep = new Label("  |  "); sep.AddToClassList("muted"); filters.Add(sep);
-            }
-            else _band = -1;
-            string[] groups = { "GK", "D", "M", "F" };
-            filters.Add(Toggle("ALL POS", _group == -1, () => { _group = -1; }));
-            for (int g = 0; g < 4; g++) { int gg = g; filters.Add(Toggle(groups[g], _group == g, () => { _group = gg; })); }
-            panel.Add(filters);
-
-            // Satırlar
-            IEnumerable<Player> source;
-            if (_onlyWish) source = st.Wish.Select(World.GetPlayer);
-            else if (_searchAll)
-                source = _search.Trim().Length >= 3
-                    ? World.Players.Where(p => !(p.ClubId.HasValue && World.GetClub(p.ClubId.Value).IsHuman)).OrderByDescending(p => p.Value)
-                    : Enumerable.Empty<Player>();
-            else source = st.Offered.Select(World.GetPlayer);
-            string q = _search.Trim();
-            var rows = source.Where(p => p != null)
-                .Where(p => q.Length == 0 || p.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
-                .Where(p => _band < 0 || Band(p) == _band)
-                .Where(p => _group < 0 || (int)p.Position.Group() == _group)
-                .Take(400).ToList();
+            var rows = new List<Player>();
             var keys = PlayerCols.DefaultKeys();
-            PlayerCols.Apply(rows, keys, _sort);
+            var note = new Label(); note.AddToClassList("muted"); note.style.marginTop = 4; note.style.whiteSpace = WhiteSpace.Normal;
+            MultiColumnListView lv = null;
+            string[] bandNames = { $"{c.DraftBandA}+", $"{c.DraftBandB}–{c.DraftBandA - 1}", $"{c.DraftBandC}–{c.DraftBandB - 1}", $"{c.DraftBandD}–{c.DraftBandC - 1}" };
+
+            // Fiyat aralığı (€M, serbest): boş = sınırsız
+            static double ParseM(string t) => double.TryParse((t ?? "").Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : -1;
+            bool InRange(long v) { double lo = ParseM(_minM), hi = ParseM(_maxM); return (lo < 0 || v >= lo * 1e6) && (hi < 0 || v <= hi * 1e6); }
+            bool Filter(Player p) => p != null && (_band < 0 || Band(p) == _band) && (_group < 0 || (int)p.Position.Group() == _group) && InRange(p.Value);
+            void Fill()   // arama kutusu yeniden çizilmeden liste yerinde yenilenir (odak kaybolmasın)
+            {
+                var picked = st.Wish.Select(World.GetPlayer).Where(Filter).ToList();        // sabit üst grup
+                PlayerCols.Apply(picked, keys, _sort);
+                List<Player> rest;
+                if (pre)
+                {
+                    var pool = World.Players.Where(p => !st.InWish(p.Id) && !(p.ClubId.HasValue && World.GetClub(p.ClubId.Value).IsHuman)).Where(Filter);
+                    rest = PlayerSearch.Find(pool, _search, 300);
+                }
+                else rest = st.Offered.Where(id => !st.InWish(id)).Select(World.GetPlayer).Where(Filter).ToList();
+                PlayerCols.Apply(rest, keys, _sort);
+                rows.Clear(); rows.AddRange(picked); rows.AddRange(rest);
+                lv?.RefreshItems();
+                string knowledge = pre && !c.DraftPrePickFullInfo ? $"  Players found by search are only partially known — CA ±{Knowledge.CaWidth(MyClub):0.#}★, attributes ±{Knowledge.AttrWidth(MyClub)} at your scout level {MyClub.ScoutLevel:0.0}/5 (scouting budget) — buying unseen is your risk." : "";
+                note.text = pre
+                    ? (PlayerSearch.Tokens(_search).Sum(t => t.Length) < 2 ? $"{picked.Count} picked (top rows). Type at least 2 letters to search the whole database." : $"{picked.Count} picked (top rows) + {rest.Count} search results.") + knowledge
+                    : $"{picked.Count} on your list (top rows) + {rest.Count} more offered by your scouts. Click a column header to sort, a name for details.";
+            }
+
+            // Araçlar: 1. adımda arama kutusu; 2. adımda yok (scout listesi geldi)
+            var tools = new VisualElement(); tools.AddToClassList("row"); tools.AddToClassList("tools"); tools.style.flexWrap = Wrap.Wrap;
+            if (pre)
+            {
+                var search = new TextField { value = _search }; search.AddToClassList("draft-search");
+                search.RegisterValueChangedCallback(e => { _search = e.newValue; Fill(); });
+                tools.Add(new Label("Search all players") { pickingMode = PickingMode.Ignore });
+                tools.Add(search);
+            }
+            if (!(dev && !pre)) _band = -1;
+            string[] groups = { "GK", "D", "M", "F" };
+            tools.Add(Toggle("ALL POS", _group == -1, () => { _group = -1; }));
+            for (int g = 0; g < 4; g++) { int gg = g; tools.Add(Toggle(groups[g], _group == g, () => { _group = gg; })); }
+            // Fiyat aralığı (€M): ALL PRICES temizler; yazarken liste yerinde yenilenir
+            var sep2 = new Label("  |  "); sep2.AddToClassList("muted"); tools.Add(sep2);
+            TextField minF = null, maxF = null;
+            Button allPrices = null;
+            bool NoRange() => string.IsNullOrWhiteSpace(_minM) && string.IsNullOrWhiteSpace(_maxM);
+            allPrices = new Button(() => { _minM = ""; _maxM = ""; minF.SetValueWithoutNotify(""); maxF.SetValueWithoutNotify(""); allPrices.EnableInClassList("active", true); Fill(); }) { text = "ALL PRICES" };
+            allPrices.AddToClassList("tool-btn"); allPrices.EnableInClassList("active", NoRange()); tools.Add(allPrices);
+            tools.Add(new Label("€M min") { pickingMode = PickingMode.Ignore });
+            minF = new TextField { value = _minM }; minF.AddToClassList("draft-search"); minF.AddToClassList("range"); minF.RegisterValueChangedCallback(e => { _minM = e.newValue; allPrices.EnableInClassList("active", NoRange()); Fill(); }); tools.Add(minF);
+            tools.Add(new Label("max") { pickingMode = PickingMode.Ignore });
+            maxF = new TextField { value = _maxM }; maxF.AddToClassList("draft-search"); maxF.AddToClassList("range"); maxF.RegisterValueChangedCallback(e => { _maxM = e.newValue; allPrices.EnableInClassList("active", NoRange()); Fill(); }); tools.Add(maxF);
+            panel.Add(tools);
 
             var cols = new Columns();
             cols.Add(PlayerCols.DraftAction(rows));
@@ -108,14 +137,19 @@ namespace SuperLig.Game.Pages
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
             cols.Add(SquadPage.TextCol(rows, "val", "VALUE", 76, p => Money.Format(p.Value), p => "num", center: true));
+            cols.Add(SquadPage.TextCol(rows, "wage", "WAGE P/A", 88, p => Money.Format(p.Wage), p => "num", center: true));
             cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 160, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "Free agent", p => "dim"));
-            cols.Add(SquadPage.TextCol(rows, "src", "SOURCE", 64, p => st.IsOffered(p.Id) ? "list" : "✱ outside", p => st.IsOffered(p.Id) ? "dim" : "attr-mid", center: true));
-            if (dev) cols.Add(SquadPage.TextCol(rows, "band", "BAND (TEST)", 80, p => bandNames[Band(p)], p => "dim", center: true));
-            var lv = SquadPage.MakeList(rows, cols, openOnClick: false);
-            PlayerCols.EnableSorting(lv, rows, keys, _sort);
+            if (pre) cols.Add(SquadPage.TextCol(rows, "nat", "NAT", 110, p => p.Nation, p => "dim"));
+            cols.Add(SquadPage.TextCol(rows, "src", "SOURCE", 84, p => st.PrePicks.Contains(p.Id) ? "✱ own pick" : st.InWish(p.Id) ? "✓ picked" : pre ? "search" : "scouts",
+                                       p => st.InWish(p.Id) ? "attr-mid" : "dim", center: true));
+            cols.Add(PlayerCols.Info(rows));
+            if (dev && !pre) cols.Add(SquadPage.TextCol(rows, "band", "BAND (TEST)", 80, p => bandNames[Band(p)], p => "dim", center: true));
+            lv = SquadPage.MakeList(rows, cols, openOnClick: false);
+            PlayerCols.EnableSorting(lv, rows, keys, _sort, Fill);
             panel.Add(lv);
-            var note = new Label(_searchAll && q.Length < 3 ? "Type at least 3 letters to search all players (✱ = outside your list, uses a wildcard slot)." : $"{rows.Count} players shown. Click a column header to sort, a name for details." + (_searchAll ? "  Players outside your list are only partially known: CA and attributes show as ranges." : ""));
-            note.AddToClassList("muted"); note.style.marginTop = 4; panel.Add(note);
+            panel.Add(note);
+            Fill();
+            fill = Fill;
             return panel;
         }
 
@@ -132,55 +166,65 @@ namespace SuperLig.Game.Pages
             return p.Ovr >= c.DraftBandA ? 0 : p.Ovr >= c.DraftBandB ? 1 : p.Ovr >= c.DraftBandC ? 2 : 3;
         }
 
-        // ---------- Sağ: istek listesi ----------
-        private VisualElement WishPanel(DraftSeatState st)
+        // ---------- Sağ: özet + gönder (satırlar tabloda) ----------
+        private VisualElement SummaryPanel(DraftSeatState st)
         {
             var c = GameConfig.Current; var club = MyClub;
-            var w = Widget("MY DRAFT LIST", out var body, 0f);
-            w.style.width = 340; w.style.flexShrink = 0;
+            bool pre = st.Phase == DraftPhase.PrePicks;
+            var w = Widget(pre ? "MY OWN PICKS" : "MY DRAFT LIST", out var body, 0f);
+            w.style.width = 300; w.style.flexShrink = 0; w.style.flexGrow = 1;   // tablo kadar uzasın
             var wish = st.Wish.Select(World.GetPlayer).ToList();
-            long total = wish.Sum(p => p.Value);
+            long total = wish.Sum(p => p.Value), wages = wish.Sum(p => p.Wage);
             int gk = wish.Count(p => p.IsGoalkeeper);
-            bool over = total > club.Budget.MainTeam;
+            bool over = total + wages > club.TransferBudget;
 
-            body.Add(Line($"Players: {wish.Count} / {c.DraftWishMax}   (min {c.DraftWishMin})", "hdr-strong"));
-            body.Add(Line($"From outside the list: {st.Wildcards.Count} / {c.DraftWildcards}   ·   Goalkeepers: {gk} (min {c.DraftMinGoalkeepers})", "muted"));
-            var tot = Line($"Total value: {Money.Format(total)}  of  {Money.Format(club.Budget.MainTeam)}", "hdr-strong");
-            tot.style.color = over ? AttrLow : AttrHigh; body.Add(tot);
-            body.Add(Line($"By position: GK {gk} · D {wish.Count(p => p.Position.Group() == PositionGroup.Defender)} · M {wish.Count(p => p.Position.Group() == PositionGroup.Midfielder)} · F {wish.Count(p => p.Position.Group() == PositionGroup.Forward)}", "muted"));
-
-            var list = new ScrollView(ScrollViewMode.Vertical); list.style.flexGrow = 1; list.style.marginTop = 6; list.style.maxHeight = 520;
-            foreach (var p in wish.OrderBy(p => p.Position).ThenByDescending(p => p.Value))
+            if (pre)
             {
-                var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("wish-row");
-                var n = new Label(p.Name); n.AddToClassList("wish-name"); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n);
-                var pos = new Label(p.Position.ToString()); pos.AddToClassList("wish-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
-                var v = new Label(Money.Format(p.Value) + (st.Wildcards.Contains(p.Id) ? " ✱" : "")); v.AddToClassList("wish-val"); row.Add(v);
-                if (!st.Submitted)
-                {
-                    var x = new Button(() => { Boot.Send(new DraftToggleCommand { PlayerId = p.Id }); UIShell.Instance.Rebuild(); }) { text = "✕" };
-                    x.AddToClassList("wish-x"); row.Add(x);
-                }
-                list.Add(row);
-            }
-            body.Add(list);
-
-            string problem = Session.DraftProblem(Boot.LocalSeat);
-            if (st.Submitted)
-            {
-                var ok = Line("✓ LIST SUBMITTED — waiting for the other managers. Press CONTINUE.", "hdr-strong"); ok.style.color = AttrHigh; ok.style.marginTop = 8; body.Add(ok);
+                body.Add(Line($"Own picks: {st.PrePicks.Count} / {c.DraftPrePicks}", "hdr-strong"));
+                body.Add(Line("You may submit fewer, or none. Picks are the top rows of the table.", "muted"));
+                body.Add(Line($"Final list will be {c.DraftWishMin}–{c.DraftWishMax} players, at least {c.DraftMinGoalkeepers} goalkeepers.", "muted"));
             }
             else
             {
-                var msg = Line(problem ?? "Ready to submit.", "muted"); msg.style.marginTop = 8; msg.style.whiteSpace = WhiteSpace.Normal;
+                body.Add(Line($"Players: {wish.Count} / {c.DraftWishMax}   (min {c.DraftWishMin})", "hdr-strong"));
+                body.Add(Line($"Own picks: {st.PrePicks.Count}   ·   Goalkeepers: {gk} (min {c.DraftMinGoalkeepers})", "muted"));
+            }
+            var tot = Line($"Fees {Money.Format(total)} + wages {Money.Format(wages)} p/a", "hdr-strong"); tot.style.marginTop = 6;
+            tot.style.color = over ? AttrLow : AttrHigh; body.Add(tot);
+            var sum = Line($"= {Money.Format(total + wages)}  of  {Money.Format(club.TransferBudget)}", "hdr-strong");
+            sum.style.color = over ? AttrLow : AttrHigh; body.Add(sum);
+            var left = Line(over ? $"OVER BUDGET by {Money.Format(total + wages - club.TransferBudget)}" : $"Left: {Money.Format(club.TransferBudget - total - wages)}", over ? "hdr-strong" : "muted");
+            left.style.color = over ? AttrLow : AttrHigh; body.Add(left);
+            if (over) { var warn = Line("Allowed — but you cannot sign everyone; targets you cannot afford are dropped at resolution.", "muted"); warn.style.whiteSpace = WhiteSpace.Normal; body.Add(warn); }
+            body.Add(Line($"By position: GK {gk} · D {wish.Count(p => p.Position.Group() == PositionGroup.Defender)} · M {wish.Count(p => p.Position.Group() == PositionGroup.Midfielder)} · F {wish.Count(p => p.Position.Group() == PositionGroup.Forward)}", "muted"));
+
+            string problem = Session.DraftProblem(Boot.LocalSeat);
+            if (Boot.devShowBands && !pre)   // TEST: OVR bant filtresi (oyuncuya gösterilmez; sürüm öncesi kapatılacak) — araç şeridine sığmadığı için burada
+            {
+                body.Add(Line("TEST — OVR band filter", "tiny-title"));
+                string[] bandNames = { $"{c.DraftBandA}+", $"{c.DraftBandB}–{c.DraftBandA - 1}", $"{c.DraftBandC}–{c.DraftBandB - 1}", $"{c.DraftBandD}–{c.DraftBandC - 1}" };
+                var bandRow = new VisualElement(); bandRow.AddToClassList("row"); bandRow.AddToClassList("tools"); bandRow.style.flexWrap = Wrap.Wrap;
+                bandRow.Add(Toggle("ALL", _band == -1, () => { _band = -1; }));
+                for (int b = 0; b < 4; b++) { int bb = b; bandRow.Add(Toggle(bandNames[b], _band == b, () => { _band = bb; })); }
+                body.Add(bandRow);
+            }
+            if (st.Submitted)
+            {
+                var ok = Line("✓ LIST SUBMITTED — waiting for the other managers. Press CONTINUE.", "hdr-strong"); ok.style.color = AttrHigh; ok.style.marginTop = 10; ok.style.whiteSpace = WhiteSpace.Normal; body.Add(ok);
+            }
+            else
+            {
+                var msg = Line(problem ?? (pre ? "Submit your picks to receive your scouting list." : "Ready to submit."), "muted"); msg.style.marginTop = 10; msg.style.whiteSpace = WhiteSpace.Normal;
                 if (problem != null) msg.style.color = AttrLow;
                 body.Add(msg);
                 var submit = new Button(() =>
                 {
-                    var r = Boot.Send(new DraftSubmitCommand());
+                    var r = Boot.Send(pre ? (Command)new DraftPicksSubmitCommand() : new DraftSubmitCommand());
                     if (!r.Ok) UIShell.Instance.Toast(r.Message);
+                    else if (pre) UIShell.Instance.Toast("Your scouting list is ready");
+                    _search = "";
                     UIShell.Instance.Rebuild(); UIShell.Instance.RefreshTopbarPublic();
-                }) { text = "SUBMIT MY LIST  ▶" };
+                }) { text = pre ? "SUBMIT PICKS  ▶" : "SUBMIT MY LIST  ▶" };
                 submit.AddToClassList("setup-btn"); submit.style.marginTop = 8; submit.SetEnabled(problem == null);
                 body.Add(submit);
             }

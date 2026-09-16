@@ -1,0 +1,200 @@
+using System;
+using System.Linq;
+using SuperLig.Core.Commands;
+using SuperLig.Core.Model;
+using UnityEngine.UIElements;
+using Position = SuperLig.Core.Model.Position;
+
+namespace SuperLig.Game.Pages
+{
+    /// <summary>
+    /// Kuruluş draft'ı — açık artırma. Çakışan oyuncular TEK TEK, değere göre sırayla satılır. Açık usul, sıralı: sırası gelen menajer
+    /// ya ARTIRIR (en az güncel teklif + değerin %AuctionMinRaisePct'si; ilk teklif = piyasa değeri) ya PAS geçer (kesin).
+    /// Lider dışında kimse kalmayınca satılır; kimse teklif vermezse oyuncu vazgeçilmiş sayılır ve tüm listelerden çıkar.
+    /// Sol: kürsüdeki oyuncu kartı + teklif geçmişi + hamle; alt: sıradaki oyuncular ve kapananlar. Sağ: bütçe ve durum.
+    /// </summary>
+    public sealed class AuctionPage : Page
+    {
+        public override string Id => "auction";
+        public override string Title => "Auction";
+        public override string Icon => "⚖";
+
+        private string _amount = "";      // €M kutusu (tur değişince sıfırlanır)
+        private int _key = -1;
+
+        public override VisualElement Build(string tab)
+        {
+            var d = World.Draft; var c = GameConfig.Current; int seat = Boot.LocalSeat;
+            var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
+            var a = d.CurrentAuction;
+            if (!d.Active || d.Stage != DraftStage.Auction || a == null) { page.Add(Placeholder("No auction is running.")); return page; }
+            var p = World.GetPlayer(a.PlayerId);
+            bool myTurn = d.AuctionTurnSeat == seat;
+            int key = d.AuctionIndex * 1000 + a.History.Count * 10 + d.AuctionTurnSeat;
+            if (key != _key) { _key = key; _amount = ""; }
+            long min = a.MinBid(p.Value);
+
+            var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
+            var title = new Label($"DRAFT — AUCTION · PLAYER {d.AuctionIndex + 1} OF {d.Auction.Count}"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
+            var turnClub = World.GetHumanClub(d.AuctionTurnSeat);
+            var info = new Label(myTurn ? "YOUR TURN — raise or pass (passing is final)." : $"{turnClub?.Name} to bid — hand the screen over with the top-right button.");
+            info.AddToClassList(myTurn ? "hdr-strong" : "muted"); if (myTurn) info.style.color = AttrMid; head.Add(info);
+            page.Add(head);
+
+            var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1;
+            var left = new VisualElement(); left.style.flexGrow = 1; left.style.marginRight = 10;
+            left.Add(PlayerCard(a, p, seat, myTurn, min));
+            left.Add(Queue(d, seat));
+            body.Add(left);
+            body.Add(SummaryPanel(d, a, p, seat, myTurn, min));
+            page.Add(body);
+            return page;
+        }
+
+        // ---------- Kürsüdeki oyuncu ----------
+        private VisualElement PlayerCard(AuctionItem a, Player p, int seat, bool myTurn, long min)
+        {
+            var w = Widget("UNDER THE HAMMER", out var body, 0f);
+            bool involved = a.Bidders.Contains(seat), lead = a.LeaderSeat == seat, passed = a.Passed.Contains(seat);
+            var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
+
+            var top = new VisualElement(); top.AddToClassList("row"); top.style.alignItems = Align.Center;
+            var name = new Label(p.Name); name.AddToClassList("auc-big-name"); name.AddToClassList("link"); name.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); top.Add(name);
+            var pos = new Label(p.Position.ToString()); pos.AddToClassList("auc-pos"); pos.AddToClassList(PosClass(p.Position)); pos.style.marginLeft = 12; top.Add(pos);
+            var meta = Muted($"  {p.Age} yrs · {p.Nation} · {from?.Name ?? "Free agent"}"); top.Add(meta);
+            body.Add(top);
+
+            var stats = new VisualElement(); stats.AddToClassList("row"); stats.style.marginTop = 4; stats.style.alignItems = Align.Center;
+            var (caLo, caHi) = Knowledge.CaRange(World, MyClub, p); var (paLo, paHi) = Knowledge.PaRange(World, MyClub, p);
+            stats.Add(Muted("CA ")); stats.Add(MakeStars(caLo, false, 12, caHi)); stats.Add(Muted("   PA ")); stats.Add(MakeStars(paLo, true, 12, paHi));
+            stats.Add(Muted($"   ·   value {Money.Format(p.Value)}   ·   wage {Money.Format(p.Wage)} p/a"));
+            body.Add(stats);
+
+            var bidLine = new VisualElement(); bidLine.AddToClassList("row"); bidLine.style.marginTop = 10; bidLine.style.alignItems = Align.Center;
+            var cur = new Label(a.LeaderSeat >= 0 ? $"CURRENT BID {Money.Format(a.Bid)}" : "NO BID YET"); cur.AddToClassList("auc-bid"); bidLine.Add(cur);
+            var leader = Muted(a.LeaderSeat >= 0 ? $"   led by {World.GetHumanClub(a.LeaderSeat)?.Name}" : $"   opening bid = market value {Money.Format(p.Value)}");
+            if (lead) leader.style.color = AttrHigh; bidLine.Add(leader);
+            body.Add(bidLine);
+
+            var bidders = new VisualElement(); bidders.AddToClassList("row"); bidders.style.marginTop = 6; bidders.style.flexWrap = Wrap.Wrap;
+            bidders.Add(Muted("Bidders: "));
+            foreach (int s in a.Bidders)
+            {
+                var cl = World.GetHumanClub(s);
+                var chip = new Label(cl?.Name ?? $"Seat {s + 1}"); chip.AddToClassList("auc-chip");
+                if (a.Passed.Contains(s)) { chip.AddToClassList("passed"); chip.text += " · passed"; }
+                else if (a.LeaderSeat == s) { chip.AddToClassList("leader"); chip.text += " · leads"; }
+                else if (World.Draft.AuctionTurnSeat == s) { chip.AddToClassList("turn"); chip.text += " · to bid"; }
+                bidders.Add(chip);
+            }
+            body.Add(bidders);
+
+            if (a.History.Count > 0)
+            {
+                var hist = Muted("History: " + string.Join("  →  ", a.History.Select(h => $"{World.GetHumanClub(h.Seat)?.ShortName} {Money.Format(h.Amount)}")));
+                hist.style.marginTop = 4; hist.style.whiteSpace = WhiteSpace.Normal; body.Add(hist);
+            }
+
+            // Hamle
+            var act = new VisualElement(); act.AddToClassList("row"); act.style.marginTop = 12; act.style.alignItems = Align.Center;
+            if (!involved) act.Add(Muted("You are not bidding for this player."));
+            else if (passed) { var l = Line("You passed.", "hdr-strong"); l.style.color = AttrLow; act.Add(l); }
+            else if (lead) { var l = Line("You lead — waiting for the others to raise or pass.", "hdr-strong"); l.style.color = AttrHigh; act.Add(l); }
+            else if (!myTurn) act.Add(Muted("Waiting for your turn."));
+            else
+            {
+                act.Add(new Label($"Min {Money.Format(min)}   ·   €M") { pickingMode = PickingMode.Ignore });
+                var amount = new TextField { value = string.IsNullOrEmpty(_amount) ? (min / 1e6).ToString("0.#", Ui) : _amount };
+                amount.AddToClassList("draft-search"); amount.AddToClassList("range"); amount.style.width = 90;
+                amount.RegisterValueChangedCallback(e => _amount = e.newValue);
+                act.Add(amount);
+                // Kısayollar kutudaki tutarın ÜSTÜNE ekler: +MIN = bir asgari artış (değerin %AuctionMinRaisePct'si), +5% / +10% = değerin yüzdesi
+                long step = Math.Max(Money.Step, Money.RoundStep((long)Math.Round(p.Value * GameConfig.Current.AuctionMinRaisePct / 100.0)));
+                foreach (var (label, add) in new[] { ($"+MIN ({Money.Format(step)})", step), ("+5%", Money.RoundStep((long)Math.Round(p.Value * 0.05))), ("+10%", Money.RoundStep((long)Math.Round(p.Value * 0.10))) })
+                {
+                    long inc = add;
+                    var q = new Button(() =>
+                    {
+                        long cur = Math.Max(ParseM(amount.value), min - inc);   // boş/düşükse asgariden başla
+                        long v = Money.RoundStep(cur + inc);
+                        _amount = (v / 1e6).ToString("0.#", Ui); amount.SetValueWithoutNotify(_amount);
+                    }) { text = label };
+                    q.AddToClassList("tool-btn"); act.Add(q);
+                }
+                var raise = new Button(() =>
+                {
+                    long v = ParseM(amount.value);
+                    if (v < min) { UIShell.Instance.Toast($"Minimum bid is {Money.Format(min)}"); return; }
+                    var r = Boot.Send(new AuctionBidCommand { Amount = v });
+                    if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
+                    UIShell.Instance.AfterAuctionMove();
+                }) { text = "RAISE  ▶" };
+                raise.AddToClassList("setup-btn"); raise.style.marginLeft = 10; act.Add(raise);
+                var pass = new Button(() =>
+                {
+                    var r = Boot.Send(new AuctionBidCommand { Pass = true });
+                    if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
+                    UIShell.Instance.AfterAuctionMove();
+                }) { text = "PASS (final)" };
+                pass.AddToClassList("setup-btn"); pass.AddToClassList("secondary"); pass.style.marginLeft = 6; act.Add(pass);
+            }
+            body.Add(act);
+            return w;
+        }
+
+        private static long ParseM(string t)
+        {
+            if (!double.TryParse((t ?? "").Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d)) return 0;
+            return Money.RoundStep((long)Math.Round(d * 1e6));
+        }
+
+        // ---------- Sıra ve kapananlar ----------
+        private VisualElement Queue(DraftState d, int seat)
+        {
+            var w = Widget("AUCTION ORDER", out var body, 1f); w.style.marginTop = 10;
+            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1;
+            var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("auc-row"); hdr.AddToClassList("auc-hdr");
+            hdr.Add(Cell("#", "auc-age")); hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("VALUE", "auc-num")); hdr.Add(Cell("BIDDERS", "auc-club")); hdr.Add(Cell("RESULT", "auc-club"));
+            scroll.Add(hdr);
+            for (int i = 0; i < d.Auction.Count; i++)
+            {
+                var a = d.Auction[i]; var p = World.GetPlayer(a.PlayerId);
+                var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
+                if (i == d.AuctionIndex) row.AddToClassList("lead"); else if (a.Closed) row.AddToClassList("closed");
+                row.Add(Cell((i + 1).ToString(), "auc-age"));
+                var n = Cell(p.Name + (a.Bidders.Contains(seat) ? "  ★" : ""), "auc-name"); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n);
+                var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
+                row.Add(Cell(Money.Format(p.Value), "auc-num"));
+                row.Add(Cell(string.Join(", ", a.Bidders.Select(s => World.GetHumanClub(s)?.ShortName ?? $"S{s + 1}")), "auc-club"));
+                string res = i == d.AuctionIndex ? "under the hammer" : a.Sold ? $"{World.GetHumanClub(a.LeaderSeat)?.ShortName} {Money.Format(a.Bid)}" : a.Dropped ? "dropped (no bids)" : "waiting";
+                var rc = Cell(res, "auc-club"); if (a.Sold && a.LeaderSeat == seat) rc.style.color = AttrHigh; else if (a.Dropped) rc.style.color = AttrLow; row.Add(rc);
+                scroll.Add(row);
+            }
+            body.Add(scroll);
+            body.Add(Muted("★ = on your list. Most valuable first; the first word rotates between managers."));
+            return w;
+        }
+
+        private static Label Cell(string text, string cls) { var l = new Label(text); l.AddToClassList("auc-cell"); l.AddToClassList(cls); return l; }
+
+        // ---------- Sağ: bütçe ve durum ----------
+        private VisualElement SummaryPanel(DraftState d, AuctionItem a, Player p, int seat, bool myTurn, long min)
+        {
+            var club = MyClub;
+            var w = Widget("MY AUCTION", out var body, 0f);
+            w.style.width = 300; w.style.flexShrink = 0; w.style.flexGrow = 1;
+            var mine = d.Auction.Where(x => x.Bidders.Contains(seat)).ToList();
+            body.Add(Line($"Contested players on your list: {mine.Count}", "hdr-strong"));
+            body.Add(Line($"Won: {mine.Count(x => x.Sold && x.LeaderSeat == seat)}  ·  Lost: {mine.Count(x => x.Sold && x.LeaderSeat != seat)}  ·  Dropped: {mine.Count(x => x.Dropped)}  ·  To come: {mine.Count(x => !x.Closed && d.Auction.IndexOf(x) > d.AuctionIndex)}", "muted"));
+            var bud = Line($"Transfer budget: {Money.Format(club.TransferBudget)}", "hdr-strong"); bud.style.marginTop = 8; bud.style.color = AttrHigh; body.Add(bud);
+            if (a.Bidders.Contains(seat) && !a.Closed)
+            {
+                long maxBid = club.TransferBudget - p.Wage;
+                body.Add(Line($"Max you can bid for {p.Name}: {Money.Format(Math.Max(0, maxBid))}  (budget − first-year wage {Money.Format(p.Wage)})", "muted"));
+                if (myTurn && min > maxBid) { var o = Line("You cannot afford the minimum raise — pass.", "hdr-strong"); o.style.color = AttrLow; body.Add(o); }
+            }
+            body.Add(Line($"Remaining on your list after the auction: {d.Seats[seat]?.Wish.Count ?? 0} players → negotiations", "muted"));
+            return w;
+        }
+    }
+}

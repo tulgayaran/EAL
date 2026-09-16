@@ -298,6 +298,7 @@ namespace SuperLig.Game.Pages
                 sortingMode = ColumnSortingMode.None,
             };
             lv.style.flexGrow = 1;
+            FixHeader(lv);
             // Satıra tıklama → oyuncu sayfası (liste yeniden çizileceği için olay dışında, bir sonraki karede)
             if (openOnClick)
                 lv.selectionChanged += objs =>
@@ -306,6 +307,50 @@ namespace SuperLig.Game.Pages
                     if (p != null) lv.schedule.Execute(() => OpenPlayer(p));
                 };
             return lv;
+        }
+
+        /// <summary>
+        /// Başlık satırı: Unity'nin varsayılan başlık stili yazıyı hücrenin altına yaslar ve USS ile ezilemiyor (özgüllük/inline);
+        /// başlık kurulunca (ilk yerleşimden sonra) satır yüksekliğini sabitleyip başlık öğelerine inline stil ile dikey ortalama uygularız.
+        /// </summary>
+        private static void FixHeader(MultiColumnListView lv)
+        {
+            const float H = 28f;
+            void Apply()
+            {
+                foreach (var h in lv.Query(className: "unity-multi-column-header").ToList()) { h.style.height = H; h.style.minHeight = H; }
+                foreach (var col in lv.Query(className: "unity-multi-column-header__column").ToList())
+                {
+                    col.style.height = H; col.style.minHeight = H; col.style.paddingTop = 0; col.style.paddingBottom = 0;
+                    col.style.flexDirection = FlexDirection.Column; col.style.justifyContent = Justify.Center; col.style.alignItems = Align.Stretch;
+                }
+                foreach (var c in lv.Query(className: "unity-multi-column-header__column__content").ToList())
+                {
+                    // İçerik: başlık + (sıralanabilir sütunda) sıralama oku. Sütun düzeninde ok başlığı aşağı itiyordu → satır düzeni, ok mutlak konumda
+                    c.style.position = UnityEngine.UIElements.Position.Relative; c.style.top = 0; c.style.bottom = 0; c.style.height = Length.Percent(100); c.style.flexGrow = 1;
+                    c.style.marginTop = 0; c.style.marginBottom = 0; c.style.paddingTop = 0; c.style.paddingBottom = 0;
+                    c.style.flexDirection = FlexDirection.Row; c.style.justifyContent = Justify.FlexStart; c.style.alignItems = Align.Center;
+                }
+                foreach (var si in lv.Query(className: "unity-multi-column-header__column__sort-indicator").ToList())
+                {
+                    si.style.position = UnityEngine.UIElements.Position.Absolute; si.style.right = 2; si.style.top = 0; si.style.bottom = 0;
+                    si.style.height = Length.Percent(100); si.style.width = 14; si.style.marginTop = 0; si.style.marginBottom = 0; si.style.paddingTop = 0; si.style.paddingBottom = 0;
+                    si.style.unityTextAlign = UnityEngine.TextAnchor.MiddleCenter; si.style.fontSize = 10;
+                }
+                foreach (var d in lv.Query(className: "unity-multi-column-header__column__default-content").ToList())
+                {
+                    d.style.height = Length.Percent(100); d.style.flexGrow = 1; d.style.marginTop = 0; d.style.marginBottom = 0; d.style.paddingTop = 0; d.style.paddingBottom = 0;
+                    d.style.flexDirection = FlexDirection.Row; d.style.alignItems = Align.Center; d.style.justifyContent = Justify.FlexStart;
+                }
+                foreach (var t in lv.Query<Label>(className: "unity-multi-column-header__column__title").ToList())
+                {
+                    t.style.height = Length.Percent(100); t.style.flexGrow = 1; t.style.marginTop = 0; t.style.marginBottom = 0; t.style.paddingTop = 0; t.style.paddingBottom = 0;
+                    t.style.unityTextAlign = UnityEngine.TextAnchor.MiddleLeft;
+                }
+                foreach (var i in lv.Query(className: "unity-multi-column-header__column__icon").ToList()) i.style.display = DisplayStyle.None;
+            }
+            lv.RegisterCallback<GeometryChangedEvent>(_ => Apply());
+            lv.schedule.Execute(Apply).ExecuteLater(0);
         }
     }
 
