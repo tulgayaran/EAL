@@ -45,7 +45,7 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.TextCol(rows, "val", "VALUE", 76, p => Money.Format(p.Value), p => "num", center: true));
             cols.Add(SquadPage.TextCol(rows, "wage", "WAGE P/A", 88, p => Money.Format(p.Wage), p => "num", center: true));
             cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 180, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "Free agent", p => "dim"));
-            cols.Add(SquadPage.TextCol(rows, "nat", "NAT", 120, p => p.Nation, p => "dim"));
+            cols.Add(PlayerCols.Nat(rows, 130));
             cols.Add(PlayerCols.Info(rows));
             var lv = SquadPage.MakeList(rows, cols, openOnClick: false);
             PlayerCols.EnableSorting(lv, rows, keys, _sort);

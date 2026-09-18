@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using SuperLig.Core.Commands;
 using SuperLig.Core.Model;
@@ -67,15 +68,32 @@ namespace SuperLig.Game.Pages
         /// 5 yıldız kutusu (yarım yıldız = yarım dolu kutu). CA sarı, PA mavi; PA'da belirsizlik: alt sınıra kadar mavi,
         /// alt–üst arası beyaz (bilinmeyen kısım). SetStars ile değer güncellenir.
         /// </summary>
+        /// <summary>Yıldız şekli (Resources/Stars/star.png, beyaz; renk USS tint ile). Yoksa kare kutuya düşer.</summary>
+        private static UnityEngine.Texture2D _starTex; private static bool _starTried;
+        private static UnityEngine.Texture2D StarTex { get { if (!_starTried) { _starTried = true; _starTex = UnityEngine.Resources.Load<UnityEngine.Texture2D>("Stars/star"); } return _starTex; } }
+
         protected static VisualElement MakeStars(double value, bool potential, int size = 11, double high = -1)
         {
             var box = new VisualElement(); box.AddToClassList("stars");
+            var tex = StarTex;
+            if (tex != null) size = (int)System.Math.Round(size * 1.45);   // yıldız şekli kareden büyük, aralık dar (USS .star.shape)
             for (int k = 0; k < 5; k++)
             {
-                var s = new VisualElement(); s.AddToClassList("star"); if (potential) s.AddToClassList("pa");
+                var s = new VisualElement(); s.AddToClassList("star"); if (potential) s.AddToClassList("pa"); if (tex != null) s.AddToClassList("shape");
                 s.style.width = size; s.style.height = size;
+                if (tex != null) s.style.backgroundImage = new StyleBackground(tex);       // boş yıldız (gri tint, USS)
                 var u = new VisualElement(); u.AddToClassList("star-unk"); s.Add(u);     // [0] belirsiz (beyaz)
                 var f = new VisualElement(); f.AddToClassList("star-fill"); s.Add(f);    // [1] kesin (sarı/mavi)
+                if (tex != null)
+                {
+                    // Katmanın içinde tam boy yıldız görseli; katman genişliği (%) kırpar → yarım yıldız
+                    foreach (var layer in new[] { u, f })
+                    {
+                        var img = new VisualElement(); img.AddToClassList("star-img");
+                        img.style.width = size; img.style.height = size; img.style.backgroundImage = new StyleBackground(tex);
+                        layer.Add(img);
+                    }
+                }
                 box.Add(s);
             }
             SetStars(box, value, high);
@@ -143,6 +161,76 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>Veri gelene kadar yer tutucu widget: ilk satır kalın, boş satır = boşluk, gerisi soluk.</summary>
+        // ---------- Görseller: bütçe çubuğu ve mevki kutuları ----------
+        /// <summary>Transfer bütçesi çubuğu: bonservis (turuncu) + maaş (mavi) + kalan (yeşil); aşımda kırmızı. Altında üç rakam kutusu.</summary>
+        protected static VisualElement BudgetBar(long fees, long wages, long budget)
+        {
+            var box = new VisualElement(); box.style.marginTop = 8;
+            long used = fees + wages; bool over = used > budget; long scale = System.Math.Max(1, System.Math.Max(budget, used));
+            var bar = new VisualElement(); bar.AddToClassList("budget-bar"); bar.style.marginTop = 0; bar.style.height = 14;
+            VisualElement Seg(string cls, long v) { var sg = new VisualElement(); sg.AddToClassList("budget-seg"); sg.AddToClassList(cls); sg.style.width = Length.Percent(UnityEngine.Mathf.Max(0f, 100f * v / scale)); bar.Add(sg); return sg; }
+            Seg("fees", fees); Seg("wages", wages);
+            if (over) Seg("over", 0); else Seg("reserve", budget - used);
+            if (over) { var ov = new VisualElement(); ov.AddToClassList("budget-seg"); ov.AddToClassList("over"); ov.style.width = Length.Percent(100f * (used - budget) / scale); bar.Add(ov); }
+            box.Add(bar);
+            var row = new VisualElement(); row.AddToClassList("row"); row.style.marginTop = 6; row.style.justifyContent = Justify.SpaceBetween;
+            row.Add(Stat("FEES", Money.Format(fees), "fees"));
+            row.Add(Stat("WAGES P/A", Money.Format(wages), "wages"));
+            row.Add(Stat(over ? "OVER BY" : "LEFT", Money.Format(System.Math.Abs(budget - used)), over ? "over" : "reserve"));
+            row[row.childCount - 1].style.marginRight = 0;
+            box.Add(row);
+            var tot = Muted($"{Money.Format(used)} of {Money.Format(budget)} transfer budget"); tot.style.marginTop = 2; tot.style.unityTextAlign = UnityEngine.TextAnchor.MiddleRight; box.Add(tot);
+            return box;
+        }
+
+        protected static VisualElement Stat(string title, string value, string cls)
+        {
+            var t = new VisualElement(); t.AddToClassList("stat-tile"); t.AddToClassList(cls);
+            var v = new Label(value); v.AddToClassList("stat-value"); t.Add(v);
+            var l = new Label(title); l.AddToClassList("stat-title"); t.Add(l);
+            return t;
+        }
+
+        /// <summary>Mevki kutuları: GK / D / M / F — mevki renkleriyle (PKD rozetleriyle aynı), büyük sayı.</summary>
+        protected static VisualElement PositionTiles(IEnumerable<Player> players)
+        {
+            var all = players.Where(p => p != null).ToList(); players = all;
+            var row = new VisualElement(); row.AddToClassList("row"); row.style.marginTop = 10; row.style.justifyContent = Justify.SpaceBetween;
+            foreach (var (label, grp, cls) in new[] { ("GK", PositionGroup.Goalkeeper, "gk"), ("DEF", PositionGroup.Defender, "def"), ("MID", PositionGroup.Midfielder, "mid"), ("FWD", PositionGroup.Forward, "fwd") })
+            {
+                var t = new VisualElement(); t.AddToClassList("pos-tile"); t.AddToClassList(cls);
+                var list = players.ToList();
+                var n = new Label(list.Count(p => p.Position.Group() == grp).ToString()); n.AddToClassList("pos-tile-num"); t.Add(n);
+                var l = new Label(label); l.AddToClassList("pos-tile-label"); t.Add(l);
+                row.Add(t);
+            }
+            row[row.childCount - 1].style.marginRight = 0;
+            return row;
+        }
+
+
+        /// <summary>Para kutusu metni: "540K", "3.1M", "1.2B" (€ işareti yok).</summary>
+        protected static string MoneyText(long v) => Money.Format(v).TrimStart('€');
+
+        /// <summary>Para kutusu okuma: "540K" → 540.000, "3.1M"/"3,1M" → 3.100.000, "€2B" → 2 milyar; ek yoksa MİLYON sayılır ("3.1" → 3,1M). Geçersiz → 0.</summary>
+        protected static long ParseMoney(string text) => ParseMoney(text, false);
+
+        /// <summary>Maaş kutusu: ek yoksa 100 ve üstü BİN sayılır ("300" → 300K, "540" → 540K), altı milyon ("1.2" → 1,2M) — "300" yazıp €300M teklif etmesin.</summary>
+        protected static long ParseWage(string text) => ParseMoney(text, true);
+
+        private static long ParseMoney(string text, bool wage)
+        {
+            var t = (text ?? "").Trim().Replace("€", "").Replace(" ", "").Replace(',', '.').ToUpperInvariant();
+            if (t.Length == 0) return 0;
+            double mult = 0;
+            if (t.EndsWith("K")) { mult = 1e3; t = t.Substring(0, t.Length - 1); }
+            else if (t.EndsWith("M")) { mult = 1e6; t = t.Substring(0, t.Length - 1); }
+            else if (t.EndsWith("B")) { mult = 1e9; t = t.Substring(0, t.Length - 1); }
+            if (!double.TryParse(t, System.Globalization.NumberStyles.Float, CultureInfo.InvariantCulture, out var d) || d < 0) return 0;
+            if (mult == 0) mult = wage && d >= 100 ? 1e3 : 1e6;
+            return (long)System.Math.Round(d * mult / 10_000) * 10_000;
+        }
+
         protected static VisualElement PlaceholderWidget(string title, params string[] lines)
         {
             var w = Widget(title, out var body, 1f);

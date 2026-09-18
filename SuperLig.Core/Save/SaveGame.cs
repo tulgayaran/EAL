@@ -22,7 +22,7 @@ namespace SuperLig.Core.Save
     {
         public const string Extension = ".slsave";
         private const string Magic = "SLSV";
-        private const int Version = 1;
+        private const int Version = 3;   // 2: pazarlıkta sabır puanı (Mood) + taraf satırları; 3: KnownPlayerIds artık scout listesini içermez (eski kayıtta temizlenir)
 
         /// <summary>Dosya başlığındaki özet (yükleme ekranı için hızlı okuma).</summary>
         public sealed class Header { public int Version; public DateTime SavedAt; public string Description; }
@@ -145,6 +145,7 @@ namespace SuperLig.Core.Save
                 {
                     w.Write(n.PlayerId); w.Write(n.Round); w.Write(n.FeeAsk); w.Write(n.WageAsk); w.Write(n.Patience); w.Write((int)n.Status);
                     w.Write(n.LastFee); w.Write(n.LastWage); w.Write(n.CounterFee); w.Write(n.CounterWage); WriteStr(w, n.LastResponse); w.Write(n.ClubAgreed); w.Write(n.PlayerAgreed);
+                    w.Write(n.Mood); WriteStr(w, n.ClubLine); WriteStr(w, n.PlayerLine);   // v2
                 }
             }
             w.Write(d.Auction.Count);
@@ -183,14 +184,14 @@ namespace SuperLig.Core.Save
             var world = new World { Settings = ReadSettings(r) };
             ReadCalendar(r, world.Calendar);
             int nc = r.ReadInt32();
-            for (int i = 0; i < nc; i++) world.AddClub(ReadClub(r));
+            for (int i = 0; i < nc; i++) world.AddClub(ReadClub(r, version));
             world.SuperLigClubIds.AddRange(ReadInts(r));
             int np = r.ReadInt32();
             for (int i = 0; i < np; i++) world.AddPlayer(ReadPlayer(r));
             int nm = r.ReadInt32();
             for (int i = 0; i < nm; i++)
                 world.Fixture.Matches.Add(new Match { Round = r.ReadInt32(), Date = new DateTime(r.ReadInt64()), HomeClubId = r.ReadInt32(), AwayClubId = r.ReadInt32(), Played = r.ReadBoolean(), HomeGoals = r.ReadInt32(), AwayGoals = r.ReadInt32() });
-            world.Draft = ReadDraft(r);
+            world.Draft = ReadDraft(r, version);
 
             var occupied = new bool[World.HumanSeats];
             for (int s = 0; s < World.HumanSeats; s++) occupied[s] = r.ReadBoolean();
@@ -235,7 +236,7 @@ namespace SuperLig.Core.Save
             for (int i = 0; i < n; i++) c.Events.Add(new CalendarEvent { Date = new DateTime(r.ReadInt64()), Type = (CalendarEventType)r.ReadInt32(), Round = r.ReadInt32(), Text = r.ReadString() });
         }
 
-        private static Club ReadClub(BinaryReader r)
+        private static Club ReadClub(BinaryReader r, int version)
         {
             var c = new Club { Id = r.ReadInt32(), Name = r.ReadString(), Country = r.ReadString(), LeagueKey = r.ReadString(), LeagueName = r.ReadString() };
             c.IsHuman = r.ReadBoolean(); c.Seat = r.ReadInt32(); c.ManagerName = r.ReadString(); c.ShortName = r.ReadString(); c.PrimaryColor = r.ReadString(); c.SecondaryColor = r.ReadString(); c.StadiumName = r.ReadString();
@@ -244,6 +245,8 @@ namespace SuperLig.Core.Save
             c.PlayerIds.AddRange(ReadInts(r)); foreach (var id in ReadInts(r)) c.KnownPlayerIds.Add(id); foreach (var id in ReadInts(r)) c.RefusedPlayerIds.Add(id);
             if (r.ReadBoolean()) { c.Lineup = new Lineup(); int n = r.ReadInt32(); for (int i = 0; i < n; i++) c.Lineup.Slots[r.ReadInt32()] = r.ReadString(); }
             c.Balance = r.ReadInt64(); c.TransferBudget = r.ReadInt64();
+            // v≤2: scout listesinin tamamı KnownPlayerIds'e yazılıyordu (tam bilgi). Yeni modelde bilgi dereceli ve herkese eşit; imzalananlar zaten kadroda → eski listeyi at.
+            if (version <= 2) c.KnownPlayerIds.RemoveWhere(id => !c.PlayerIds.Contains(id));
             return c;
         }
 
@@ -266,7 +269,7 @@ namespace SuperLig.Core.Save
             return p;
         }
 
-        private static DraftState ReadDraft(BinaryReader r)
+        private static DraftState ReadDraft(BinaryReader r, int version)
         {
             var d = new DraftState { Active = r.ReadBoolean(), Resolved = r.ReadBoolean(), Stage = (DraftStage)r.ReadInt32(), AuctionIndex = r.ReadInt32(), AuctionTurnSeat = r.ReadInt32(), AuctionRound = r.ReadInt32() };
             for (int s = 0; s < World.HumanSeats; s++)
@@ -281,6 +284,8 @@ namespace SuperLig.Core.Save
                 {
                     var n = new Negotiation { PlayerId = r.ReadInt32(), Round = r.ReadInt32(), FeeAsk = r.ReadInt64(), WageAsk = r.ReadInt64(), Patience = r.ReadInt32(), Status = (NegotiationStatus)r.ReadInt32() };
                     n.LastFee = r.ReadInt64(); n.LastWage = r.ReadInt64(); n.CounterFee = r.ReadInt64(); n.CounterWage = r.ReadInt64(); n.LastResponse = r.ReadString(); n.ClubAgreed = r.ReadBoolean(); n.PlayerAgreed = r.ReadBoolean();
+                    if (version >= 2) { n.Mood = r.ReadInt32(); n.ClubLine = r.ReadString(); n.PlayerLine = r.ReadString(); }
+                    else n.Mood = n.Status != NegotiationStatus.Open ? (n.Status == NegotiationStatus.Agreed ? n.Mood : 0) : Math.Max(5, 100 - n.Round * 100 / Math.Max(1, n.Patience));   // v1: tur sayısından türet
                     st.Negotiations[n.PlayerId] = n;
                 }
                 d.Seats[s] = st;

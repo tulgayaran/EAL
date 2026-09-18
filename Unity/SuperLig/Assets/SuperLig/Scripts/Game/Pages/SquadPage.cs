@@ -133,7 +133,7 @@ namespace SuperLig.Game.Pages
             cols.Add(TextCol(rows, "pos", "POSITION", 130, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
-            cols.Add(TextCol(rows, "nat", "NAT", 130, p => p.Nation, p => "dim"));
+            cols.Add(PlayerCols.Nat(rows, 140));
             cols.Add(TextCol(rows, "h", "HEIGHT", 70, p => p.HeightCm + " cm", center: true));
             cols.Add(TextCol(rows, "w", "WEIGHT", 70, p => p.WeightKg + " kg", center: true));
             cols.Add(TextCol(rows, "age", "AGE", 50, p => p.Age.ToString(), center: true));

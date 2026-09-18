@@ -3,9 +3,9 @@ using System;
 namespace SuperLig.Core.Model
 {
     /// <summary>
-    /// Oyuncunun ham nitelikleri (42 değer: 27 EA + 6 üretilen kaleci + 9 yer tutucu Mental; EA'da olup FM'de olmayan 6 nitelik alınmadı). İç ölçek EA'nın 1–99'u (OVR, gelişim ve grup hesapları bu hassasiyetle çalışır);
-    /// EKRANDA FM gibi 1–20 gösterilir: <see cref="Fm"/> = tavan(değer / 5) — her 5 puan bir basamak.
-    /// FM de içeride daha ince bir ölçek tutup 1–20 gösterir. CSV'de her niteliğin yanında "_20" sütunu bilgi amaçlı durur.
+    /// Oyuncunun ham nitelikleri (42 değer: FM'in görünür nitelikleri — 23 saha, 9 mental, 10 kaleci; kaynak FM23 birleştirmesi, bkz. FmMerge).
+    /// ANA ÖLÇEK FM'in 1–20'si; iç saklama 1–99 (bant ortası 5v−2: 1→3 … 20→98) ki gelişim/gerileme ince adımlarla işlesin (FM de içeride ince ölçek tutar).
+    /// EKRANDA 1–20: <see cref="Fm"/> = tavan(değer / 5). CSV'de her niteliğin yanında "_20" sütunu (asıl değer) durur.
     /// Saha oyuncularında GK nitelikleri 0, kalecilerde saha nitelikleri de dolu gelir (EA verisi böyle).
     /// </summary>
     public sealed class Attributes

@@ -11,7 +11,7 @@ namespace SuperLig.Core.Model
     /// </summary>
     public sealed class World
     {
-        /// <summary>En çok insan koltuğu (diziler bu boyda). Gerçek oyuncu sayısı Settings.HumanCount (2–4).</summary>
+        /// <summary>En çok insan koltuğu (diziler bu boyda). Gerçek oyuncu sayısı Settings.HumanCount (1–4; 1 = tek kişilik oyun).</summary>
         public const int HumanSeats = 4;
         public const int SuperLigSize = 20;
         public int HumanCount => Settings.HumanCount;
@@ -87,8 +87,8 @@ namespace SuperLig.Core.Model
         public string[] HumanClubNames { get; set; } = { "Team 1", "Team 2", "Team 3", "Team 4" };
 
         private int _humanCount = 4;
-        /// <summary>İnsan menajer sayısı 2–4 (oyun başında sorulur). Gerçek kulüp sayısı = 20 − HumanCount; fazla kulüpler önce ÜST, sonra ORTA gruba eklenir.</summary>
-        public int HumanCount { get => _humanCount; set => _humanCount = Math.Max(2, Math.Min(World.HumanSeats, value)); }
+        /// <summary>İnsan menajer sayısı 1–4 (oyun başında sorulur; 1 = tek kişilik). Gerçek kulüp sayısı = 20 − HumanCount; boş koltuklar sırayla ÜST, ORTA, ALT gruba gerçek kulüp olarak eklenir.</summary>
+        public int HumanCount { get => _humanCount; set => _humanCount = Math.Max(1, Math.Min(World.HumanSeats, value)); }
 
     }
 }

@@ -43,7 +43,7 @@ namespace SuperLig.Core.Model
         Heading, Marking, Tackling,
         // Fizik
         Jumping, Stamina, Strength, Aggression,
-        // Mental — FM'den, yer tutucu (şimdilik 1; üretim yöntemi belirlenecek)
+        // Mental — FM23 birleştirmesinden (csv-fm); sütun yoksa yer tutucu 1
         Anticipation, Bravery, Concentration, Decisions, Determination, Flair, Leadership, Teamwork, WorkRate,
         // Kaleci — EA'dan
         GkHandling, GkKicking, GkPositioning, GkReflexes,
@@ -91,7 +91,7 @@ namespace SuperLig.Core.Model
         /// <summary>FM'den alınıp EA verisinden üretilen kaleci nitelikleri (CSV'de yoksa GkAttributeGenerator üretir; saha oyuncusunda 0).</summary>
         public static bool IsGeneratedGkAttr(Attr a) => a >= Attr.GkAerialReach;
 
-        /// <summary>FM'in EA'da olmayan Mental nitelikleri — YER TUTUCU: CSV'de sütun yoksa herkeste 1 (üretim yöntemi belirlenince csv-turet gerçek değer yazar).</summary>
+        /// <summary>FM'in EA'da olmayan Mental nitelikleri — FM23 birleştirmesi (csv-fm) gerçek değer yazar (eşleşenlerde FM, eşleşmeyenlerde regresyon); CSV'de sütun yoksa herkeste 1.</summary>
         public static readonly Attr[] Placeholder =
         {
             Attr.Anticipation, Attr.Bravery, Attr.Concentration, Attr.Decisions, Attr.Determination, Attr.Flair, Attr.Leadership, Attr.Teamwork, Attr.WorkRate

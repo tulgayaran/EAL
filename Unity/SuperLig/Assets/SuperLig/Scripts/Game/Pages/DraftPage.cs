@@ -43,14 +43,17 @@ namespace SuperLig.Game.Pages
             var title = new Label(pre ? "DRAFT — STEP 1: YOUR OWN PICKS" : "DRAFT — STEP 2: SCOUTING LIST"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
             bool dev = Boot.devShowBands;
             string infoText = pre
-                ? $"Before your scouts report, search the whole database and add up to {c.DraftPrePicks} players — they stay pinned at the top of the table  ·  scout level {club.ScoutLevel:0.0}/5  ·  transfer budget {Money.Format(club.TransferBudget)} (fees + first-year wages)"
-                : $"{st.Offered.Count} players offered (scouting budget {st.ScoutPct:0.#}% → scout level {club.ScoutLevel:0.0}/5" + (dev ? $"; TEST: {st.BandCounts[0]} rated {c.DraftBandA}+" : "") +
-                  $")  ·  your picks stay at the top; complete the list to {c.DraftWishMin}–{c.DraftWishMax} from the scouting list below  ·  transfer budget {Money.Format(club.TransferBudget)} (fees + first-year wages)";
+                ? $"Before your scouts report, search the whole database and add up to {c.DraftPrePicks} players — they stay pinned at the top of the table  ·  transfer budget {Money.Format(club.TransferBudget)} (fees + first-year wages)"
+                : $"{st.Offered.Count} players offered (scouting budget {st.ScoutPct:0.#}% shapes the mix" + (dev ? $"; TEST: {st.BandCounts[0]} rated {c.DraftBandA}+" : "") +
+                  $")  ·  {st.Offered.Count(id => Knowledge.IsPublic(World, World.GetPlayer(id)))} fully known, the rest between good and vague (INFO column) — every manager sees the same  ·  complete the list to {c.DraftWishMin}–{c.DraftWishMax}  ·  transfer budget {Money.Format(club.TransferBudget)} (fees + first-year wages)";
             var info = new Label(infoText); info.AddToClassList("muted"); head.Add(info);
             page.Add(head);
 
+            // Filtre şeridi tam genişlikte, tablo ile sağ panel aynı hizada başlar
             var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1;
-            body.Add(TablePanel(st, out var fill));
+            var table = TablePanel(st, out var fill, out var tools);
+            page.Add(tools);
+            body.Add(table);
             var summaryHost = new VisualElement(); summaryHost.style.flexShrink = 0; summaryHost.style.flexDirection = FlexDirection.Column; summaryHost.style.alignSelf = Align.Stretch; summaryHost.Add(SummaryPanel(st));
             body.Add(summaryHost);
             page.Add(body);
@@ -66,7 +69,7 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- Sol: tek tablo — üstte seçilenler (sabit), altında arama sonuçları (1. adım) / scout listesi (2. adım) ----------
-        private VisualElement TablePanel(DraftSeatState st, out Action fill)
+        private VisualElement TablePanel(DraftSeatState st, out Action fill, out VisualElement toolsOut)
         {
             var c = GameConfig.Current;
             bool pre = st.Phase == DraftPhase.PrePicks;
@@ -97,7 +100,7 @@ namespace SuperLig.Game.Pages
                 PlayerCols.Apply(rest, keys, _sort);
                 rows.Clear(); rows.AddRange(picked); rows.AddRange(rest);
                 lv?.RefreshItems();
-                string knowledge = pre && !c.DraftPrePickFullInfo ? $"  Players found by search are only partially known — CA ±{Knowledge.CaWidth(MyClub):0.#}★, attributes ±{Knowledge.AttrWidth(MyClub)} at your scout level {MyClub.ScoutLevel:0.0}/5 (scouting budget) — buying unseen is your risk." : "";
+                string knowledge = pre ? $"  Every manager sees the same information: well-known players in full, the rest as ranges — from narrow (good) to wide (vague: up to CA ±{Knowledge.CaWidth(World, MyClub):0.#}★, attributes ±{Knowledge.AttrWidth(World, MyClub)}) — until you sign them; buying unseen is your risk. Your scouting budget sharpens the ranges once the season starts." : "";
                 note.text = pre
                     ? (PlayerSearch.Tokens(_search).Sum(t => t.Length) < 2 ? $"{picked.Count} picked (top rows). Type at least 2 letters to search the whole database." : $"{picked.Count} picked (top rows) + {rest.Count} search results.") + knowledge
                     : $"{picked.Count} on your list (top rows) + {rest.Count} more offered by your scouts. Click a column header to sort, a name for details.";
@@ -127,7 +130,7 @@ namespace SuperLig.Game.Pages
             minF = new TextField { value = _minM }; minF.AddToClassList("draft-search"); minF.AddToClassList("range"); minF.RegisterValueChangedCallback(e => { _minM = e.newValue; allPrices.EnableInClassList("active", NoRange()); Fill(); }); tools.Add(minF);
             tools.Add(new Label("max") { pickingMode = PickingMode.Ignore });
             maxF = new TextField { value = _maxM }; maxF.AddToClassList("draft-search"); maxF.AddToClassList("range"); maxF.RegisterValueChangedCallback(e => { _maxM = e.newValue; allPrices.EnableInClassList("active", NoRange()); Fill(); }); tools.Add(maxF);
-            panel.Add(tools);
+            toolsOut = tools;   // sayfa üstüne, tam genişlik
 
             var cols = new Columns();
             cols.Add(PlayerCols.DraftAction(rows));
@@ -139,7 +142,7 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.TextCol(rows, "val", "VALUE", 76, p => Money.Format(p.Value), p => "num", center: true));
             cols.Add(SquadPage.TextCol(rows, "wage", "WAGE P/A", 88, p => Money.Format(p.Wage), p => "num", center: true));
             cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 160, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "Free agent", p => "dim"));
-            if (pre) cols.Add(SquadPage.TextCol(rows, "nat", "NAT", 110, p => p.Nation, p => "dim"));
+            cols.Add(PlayerCols.Nat(rows, 120));
             cols.Add(SquadPage.TextCol(rows, "src", "SOURCE", 84, p => st.PrePicks.Contains(p.Id) ? "✱ own pick" : st.InWish(p.Id) ? "✓ picked" : pre ? "search" : "scouts",
                                        p => st.InWish(p.Id) ? "attr-mid" : "dim", center: true));
             cols.Add(PlayerCols.Info(rows));
@@ -186,19 +189,15 @@ namespace SuperLig.Game.Pages
             }
             else
             {
-                body.Add(Line($"Players: {wish.Count} / {c.DraftWishMax}   (min {c.DraftWishMin})", "hdr-strong"));
-                body.Add(Line($"Own picks: {st.PrePicks.Count}   ·   Goalkeepers: {gk} (min {c.DraftMinGoalkeepers})", "muted"));
+                body.Add(Line($"Players: {wish.Count}/{c.DraftWishMin}   (max {c.DraftWishMax})", "hdr-strong"));
+                body.Add(Line($"Own picks: {st.PrePicks.Count}   ·   Goalkeepers: {gk}/{c.DraftMinGoalkeepers}", "muted"));
             }
-            var tot = Line($"Fees {Money.Format(total)} + wages {Money.Format(wages)} p/a", "hdr-strong"); tot.style.marginTop = 6;
-            tot.style.color = over ? AttrLow : AttrHigh; body.Add(tot);
-            var sum = Line($"= {Money.Format(total + wages)}  of  {Money.Format(club.TransferBudget)}", "hdr-strong");
-            sum.style.color = over ? AttrLow : AttrHigh; body.Add(sum);
-            var left = Line(over ? $"OVER BUDGET by {Money.Format(total + wages - club.TransferBudget)}" : $"Left: {Money.Format(club.TransferBudget - total - wages)}", over ? "hdr-strong" : "muted");
-            left.style.color = over ? AttrLow : AttrHigh; body.Add(left);
-            if (over) { var warn = Line("Allowed — but you cannot sign everyone; targets you cannot afford are dropped at resolution.", "muted"); warn.style.whiteSpace = WhiteSpace.Normal; body.Add(warn); }
-            body.Add(Line($"By position: GK {gk} · D {wish.Count(p => p.Position.Group() == PositionGroup.Defender)} · M {wish.Count(p => p.Position.Group() == PositionGroup.Midfielder)} · F {wish.Count(p => p.Position.Group() == PositionGroup.Forward)}", "muted"));
+            body.Add(BudgetBar(total, wages, club.TransferBudget));
+            if (over) { var warn = Line("Over budget is allowed — but you cannot sign everyone; targets you cannot afford are dropped at resolution.", "muted"); warn.style.whiteSpace = WhiteSpace.Normal; body.Add(warn); }
+            body.Add(PositionTiles(wish));
 
-            string problem = Session.DraftProblem(Boot.LocalSeat);
+            var problems = Session.DraftProblems(Boot.LocalSeat);
+            string problem = problems.Count > 0 ? problems[0] : null;
             if (Boot.devShowBands && !pre)   // TEST: OVR bant filtresi (oyuncuya gösterilmez; sürüm öncesi kapatılacak) — araç şeridine sığmadığı için burada
             {
                 body.Add(Line("TEST — OVR band filter", "tiny-title"));
@@ -214,9 +213,15 @@ namespace SuperLig.Game.Pages
             }
             else
             {
-                var msg = Line(problem ?? (pre ? "Submit your picks to receive your scouting list." : "Ready to submit."), "muted"); msg.style.marginTop = 10; msg.style.whiteSpace = WhiteSpace.Normal;
-                if (problem != null) msg.style.color = AttrLow;
-                body.Add(msg);
+                if (problems.Count == 0)
+                {
+                    var msg = Line(pre ? "Submit your picks to receive your scouting list." : "Ready to submit.", "muted"); msg.style.marginTop = 10; msg.style.whiteSpace = WhiteSpace.Normal; body.Add(msg);
+                }
+                else
+                {
+                    bool first = true;
+                    foreach (var pr in problems) { var msg = Line(pr, "muted"); msg.style.marginTop = first ? 10 : 2; msg.style.whiteSpace = WhiteSpace.Normal; msg.style.color = AttrLow; body.Add(msg); first = false; }
+                }
                 var submit = new Button(() =>
                 {
                     var r = Boot.Send(pre ? (Command)new DraftPicksSubmitCommand() : new DraftSubmitCommand());

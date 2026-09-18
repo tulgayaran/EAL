@@ -72,7 +72,7 @@ namespace SuperLig.Game.Pages
             var row = new VisualElement(); row.AddToClassList("row");
             var photo = new Label(Initials(_p.Name)); photo.AddToClassList("photo"); row.Add(photo);
             var col = new VisualElement(); col.style.marginLeft = 10; col.style.justifyContent = Justify.Center;
-            col.Add(Line(_p.Nation, "hdr-strong"));
+            col.Add(Flags.WithName(_p.Nation, "hdr-strong"));
             col.Add(Line($"{_p.Age} years old", null));
             col.Add(Line($"{_p.HeightCm} cm · {_p.WeightKg} kg", "muted"));
             col.Add(Line("Caps: —", "muted"));
@@ -102,7 +102,9 @@ namespace SuperLig.Game.Pages
             body.Add(row);
             var (paLo, paHi) = Knowledge.PaRange(World, MyClub, _p);
             body.Add(Line("POTENTIAL ABILITY" + (paHi > paLo ? "   (white = uncertain range)" : ""), "tiny-title"));
-            body.Add(MakeStars(paLo, true, 14, paHi));
+            var paRow = new VisualElement(); paRow.AddToClassList("row"); paRow.style.alignItems = Align.Center; paRow.style.marginTop = 2;
+            paRow.Add(MakeStars(paLo, true, 16, paHi));                 // CA ile aynı boy, sola dayalı (stars kutusu kendi içinde ortalar)
+            body.Add(paRow);
             return w;
         }
 
@@ -171,9 +173,11 @@ namespace SuperLig.Game.Pages
             body.Add(hl);
             if (!Knowledge.IsKnown(World, MyClub, _p))
             {
-                var kn = new Label($"SCOUTING INCOMPLETE — attributes and current ability are shown as ranges (your scout level {MyClub?.ScoutLevel ?? 3:0.0}/5: CA ±{Knowledge.CaWidth(MyClub):0.#}★, attributes ±{Knowledge.AttrWidth(MyClub)}). Players on your scouting list (or in your squad) are fully known; buying an unknown player is your risk. A bigger scouting budget sharpens this for the whole game.");
-                kn.AddToClassList("wline"); kn.style.color = AttrMid; kn.style.whiteSpace = WhiteSpace.Normal; kn.style.marginBottom = 6;
-                body.Add(kn);
+                // Açıklama yok (tasarım dokümanında); yalnızca bilgi düzeyi etiketi
+                var sp = new VisualElement(); sp.style.flexGrow = 1; hl.Add(sp);
+                var kn = new Label($"SCOUTING: {Knowledge.InfoLabel(World, MyClub, _p).ToUpperInvariant()}"); kn.AddToClassList("wline"); kn.AddToClassList("hdr-strong"); kn.style.color = AttrMid;
+                kn.tooltip = $"Attributes and current ability are shown as ranges (CA ±{Knowledge.CaWidth(World, MyClub, _p):0.#}★). Signing the player reveals everything.";
+                hl.Add(kn);
             }
 
             var cols = new VisualElement(); cols.AddToClassList("row");
@@ -220,21 +224,14 @@ namespace SuperLig.Game.Pages
             if (weight > 0) { row.AddToClassList(weight >= 10 ? "hl-strong" : "hl-weak"); row.tooltip = $"Used in this position's rating (weight {weight:0})"; }
             var box = new VisualElement(); box.AddToClassList("attr-namebox");
             var fill = new VisualElement(); fill.AddToClassList("attr-fill");
-            // Kısmen tanınan oyuncu: çubuk alt sınıra kadar dolu, alt–üst arası soluk (belirsiz bölge)
+            // Kısmen tanınan oyuncu: çubuk alt sınıra kadar dolu (belirsiz bölge çizilmez; aralık sağdaki rakamda görünür)
             fill.style.width = Length.Percent(lo * 100f / Attributes.FmMax);
-            fill.style.backgroundColor = new UnityEngine.Color(c.r, c.g, c.b, range ? 0.18f : 0.28f);
+            fill.style.backgroundColor = new UnityEngine.Color(c.r, c.g, c.b, 0.28f);
             box.Add(fill);
-            if (range)
-            {
-                var unk = new VisualElement(); unk.AddToClassList("attr-fill");
-                unk.style.left = Length.Percent(lo * 100f / Attributes.FmMax); unk.style.width = Length.Percent((hi - lo) * 100f / Attributes.FmMax);
-                unk.style.backgroundColor = new UnityEngine.Color(0.9f, 0.9f, 0.95f, 0.10f);
-                box.Add(unk);
-            }
             var name = new Label(attrName); name.AddToClassList("attr-name"); name.tooltip = code;
             box.Add(name);
             var val = new Label(range ? $"{lo}–{hi}" : lo.ToString()); val.AddToClassList("attr-val"); val.style.color = c;
-            if (range) { val.style.fontSize = 11; val.style.unityFontStyleAndWeight = UnityEngine.FontStyle.Normal; }
+            if (range) val.AddToClassList("range");                       // aynı font boyu ve kalınlık; yalnızca daha geniş kutu
             row.Add(box); row.Add(val);
             return row;
         }

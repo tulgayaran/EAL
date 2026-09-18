@@ -18,7 +18,7 @@ namespace SuperLig.Game
         public static GameBootstrap Instance { get; private set; }
 
         [Header("Kurulum")]
-        public string csvFileName = "FC26_Oyuncular_Duzeltilmis.csv";
+        public string csvFileName = "FC26_Oyuncular_FM.csv";   // FM23 ile birleştirilmiş (csv-fm); EA kaynağı FC26_Oyuncular_Duzeltilmis.csv
         [Tooltip("0 = her Play'de yeni kura (rastgele seed; kullanılan seed günlüğe yazılır). Sabit sayı = hep aynı dünya.")]
         public int seed = 0;
 
@@ -27,7 +27,7 @@ namespace SuperLig.Game
         public bool skipIntro = false;
         [Tooltip("Oyun başı kurulum ekranlarını (oyuncu sayısı, kimlik, bütçe) atla; devHumanCount kadar koltuk varsayılanlarla açılır. Build'de kapalı olsun.")]
         public bool skipSetup = false;
-        [Range(2, 4)] public int devHumanCount = 2;
+        [Range(1, 4)] public int devHumanCount = 2;
         [Tooltip("TEST DÖNEMİ: draft listesinde OVR bantlarını (86+, 75–85…) ve BAND sütununu göster. Oyunculara gösterilmeyecek (OVR gizli) — sürüm öncesi kapatılacak.")]
         public bool devShowBands = true;
         [Tooltip("StreamingAssets altındaki açılış müziği (mp3/ogg/wav). Yoksa sessiz açılır.")]
@@ -113,7 +113,9 @@ namespace SuperLig.Game
             if (_buildTask != null || Session != null) return;
             // Oyun ayarları (başlangıç bütçesi, slider sınırları…): StreamingAssets/GameConfig.json — yoksa varsayılanlarla yazılır
             Debug.Log("GameConfig: " + GameConfig.Load(Path.Combine(Application.streamingAssetsPath, GameConfig.FileName)) + " → " + GameConfig.Current);
-            string path = Path.Combine(Application.streamingAssetsPath, csvFileName);
+            // FM23 ile birleştirilmiş dosya varsa her zaman o (Inspector'daki eski ad kalmış olsa bile); yoksa alandaki ad
+            string merged = Path.Combine(Application.streamingAssetsPath, PlayerCsvLoader.MergedFileName);
+            string path = File.Exists(merged) ? merged : Path.Combine(Application.streamingAssetsPath, csvFileName);
             if (!File.Exists(path))
             {
                 Debug.LogError($"CSV bulunamadı: {path}");

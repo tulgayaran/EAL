@@ -76,13 +76,13 @@ namespace SuperLig.Core.WorldGen
             GameLog.Section($"Kura (seed {settings.Seed})");
             var rng = new Random(settings.Seed);
             var drawn = new List<Club>();
-            // İnsan sayısı 4'ten azsa boş kalan koltuklar gerçek kulüple dolar: 1. fazla → ÜST, 2. fazla → ORTA (7/6/3 → 3 insan 8/6/3, 2 insan 8/7/3)
+            // İnsan sayısı 4'ten azsa boş kalan koltuklar gerçek kulüple dolar: 1. fazla → ÜST, 2. fazla → ORTA, 3. fazla → ALT (7/6/3 → 3 insan 8/6/3, 2 insan 8/7/3, 1 insan 8/7/4)
             int extra = World.HumanSeats - settings.HumanCount;
-            int topCount = settings.TopCount + (extra >= 1 ? 1 : 0), midCount = settings.MidCount + (extra >= 2 ? 1 : 0);
-            GameLog.Line($"İnsan menajer: {settings.HumanCount}; gerçek kulüp {World.SuperLigSize - settings.HumanCount} → kura {topCount}/{midCount}/{settings.LowCount}");
+            int topCount = settings.TopCount + (extra >= 1 ? 1 : 0), midCount = settings.MidCount + (extra >= 2 ? 1 : 0), lowCount = settings.LowCount + (extra >= 3 ? 1 : 0);
+            GameLog.Line($"İnsan menajer: {settings.HumanCount}; gerçek kulüp {World.SuperLigSize - settings.HumanCount} → kura {topCount}/{midCount}/{lowCount}");
             drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Top).ToList(), topCount, settings.MaxPerCountryInGroup, rng, report, "ÜST", world));
             drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Mid).ToList(), midCount, settings.MaxPerCountryInGroup, rng, report, "ORTA", world));
-            drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Low).ToList(), settings.LowCount, settings.MaxPerCountryInGroup, rng, report, "ALT", world));
+            drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Low).ToList(), lowCount, settings.MaxPerCountryInGroup, rng, report, "ALT", world));
             foreach (var c in drawn) { c.InSuperLig = true; world.SuperLigClubIds.Add(c.Id); }
             report.Log.Add("Kura: " + string.Join(", ", drawn.Select(c => $"{c.Name} ({c.Tier})")));
             GameLog.Sub($"Sonuç — Süper Lig'in {drawn.Count} gerçek kulübü");

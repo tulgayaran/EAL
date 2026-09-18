@@ -9,7 +9,7 @@ namespace SuperLig.Game
 {
     /// <summary>
     /// Oyun başı kurulum ekranları (açılıştan sonra, kabuktan önce; tam ekran katman):
-    ///   1) Kaç menajer? (2–4) → seçilince dünya arka planda kurulmaya başlar (gerçek kulüp sayısı 20 − N)
+    ///   1) Kaç menajer? (1–4; 1 = tek kişilik) → seçilince dünya arka planda kurulmaya başlar (gerçek kulüp sayısı 20 − N)
     ///   2) Her menajer için sırayla: kimlik (menajer adı, kulüp adı, kısa ad, renkler, stad) → bütçe dağılımı (4 slider, kalan = transfer)
     ///   3) Dünya hazırsa kurulum uygulanır (GameBootstrap.FinishSetup) ve kabuk açılır.
     /// Test dönemi: sıcak koltuk — herkes aynı ekranda sırayla girer.
@@ -51,12 +51,12 @@ namespace SuperLig.Game
         {
             _card.Clear();
             _card.Add(Title("HOW MANY MANAGERS?"));
-            _card.Add(Note("Everyone plays on this screen in turn (test mode). Minimum 2, maximum 4."));
+            _card.Add(Note("Play alone against the league, or 2–4 managers in turn on this screen (test mode)."));
             var row = new VisualElement(); row.AddToClassList("setup-row"); row.style.justifyContent = Justify.Center; row.style.marginTop = 24;
-            for (int n = 2; n <= 4; n++)
+            for (int n = 1; n <= 4; n++)
             {
                 int count = n;
-                var b = new Button(() => OnCountChosen(count)) { text = count.ToString() };
+                var b = new Button(() => OnCountChosen(count)) { text = count.ToString(), tooltip = count == 1 ? "Solo: you against 19 real clubs" : $"{count} managers, {20 - count} real clubs" };
                 b.AddToClassList("setup-bigbtn");
                 row.Add(b);
             }
@@ -213,17 +213,17 @@ namespace SuperLig.Game
             for (int i = 0; i < segColors.Length; i++) { var sg = new VisualElement(); sg.AddToClassList("budget-seg"); sg.style.backgroundColor = ParseColor(segColors[i], Color.grey); bar.Add(sg); segs.Add(sg); }
             var freeSeg = new VisualElement(); freeSeg.AddToClassList("budget-seg"); freeSeg.AddToClassList("free"); bar.Add(freeSeg);
             var transferSeg = new VisualElement(); transferSeg.AddToClassList("budget-seg"); transferSeg.AddToClassList("reserve"); bar.Add(transferSeg);
-            var legend = new VisualElement(); legend.AddToClassList("row"); legend.style.flexWrap = Wrap.Wrap; legend.style.marginTop = 3;
+            var legend = new VisualElement(); legend.AddToClassList("row"); legend.style.flexWrap = Wrap.NoWrap; legend.style.marginTop = 4; legend.style.justifyContent = Justify.SpaceBetween;
             void LegendItem(string text, string cls, string color)
             {
                 var item = new VisualElement(); item.AddToClassList("row"); item.style.alignItems = Align.Center; item.style.marginRight = 10;
                 var dot = new VisualElement(); dot.AddToClassList("legend-dot"); if (cls != null) dot.AddToClassList(cls); if (color != null) dot.style.backgroundColor = ParseColor(color, Color.grey); item.Add(dot);
-                var lbl = new Label(text); lbl.AddToClassList("budget-hint"); lbl.style.marginTop = 0; item.Add(lbl);
+                var lbl = new Label(text); lbl.AddToClassList("legend-label"); item.Add(lbl);
                 legend.Add(item);
             }
             int li = 0;
             foreach (var (rule, _, _) in items) LegendItem(rule.Name, null, segColors[li++]);
-            LegendItem("Unallocated (goes to transfer budget)", "free", null);
+            LegendItem("Unallocated → transfer budget", "free", null);
             LegendItem("Transfer budget", "reserve", null);
 
             Slider transferSlider = null; Label transferValue = null;
@@ -246,9 +246,7 @@ namespace SuperLig.Game
                 foreach (var (_, get, _) in items) segs[k++].style.width = Length.Percent(Mathf.Max(0f, 100f * get(b) / total));
                 long free = Unallocated();
                 freeSeg.style.width = Length.Percent(Mathf.Max(0f, 100f * free / total));
-                remaining.text = free > 0
-                    ? $"TRANSFER BUDGET: {Money.Format(transfer)} + unallocated {Money.Format(free)} = {Money.Format(b.Transfer)}   ({100.0 * b.Transfer / total:0.#}%)"
-                    : $"TRANSFER BUDGET: {Money.Format(b.Transfer)}   ({100.0 * b.Transfer / total:0.#}%)";
+                remaining.text = $"REMAINING: {Money.Format(free)}   ({100.0 * free / total:0.#}%)";   // dağıtılmayan; onayda transfer bütçesine eklenir
                 bool ok = BudgetRules.Validate(b, out var err);
                 remaining.EnableInClassList("bad", !ok);
                 transferSeg.EnableInClassList("bad", !ok);

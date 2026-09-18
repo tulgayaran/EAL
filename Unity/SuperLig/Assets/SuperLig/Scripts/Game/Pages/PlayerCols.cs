@@ -50,6 +50,21 @@ namespace SuperLig.Game.Pages
             return c;
         }
 
+        /// <summary>Uyruk sütunu: bayrak + ad.</summary>
+        public static Column Nat(List<Player> rows, float width = 120)
+        {
+            var c = new Column { name = "nat", title = "NAT", width = width, resizable = true };
+            c.makeCell = () =>
+            {
+                var w = new VisualElement(); w.AddToClassList("cell"); w.AddToClassList("nat-cell");
+                var f = new VisualElement(); f.AddToClassList("flag"); w.Add(f);
+                var l = new Label(); l.AddToClassList("nat-text"); w.Add(l);
+                return w;
+            };
+            c.bindCell = (e, i) => { var p = rows[i]; Flags.Set(e[0], p.Nation); ((Label)e[1]).text = p.Nation; };
+            return c;
+        }
+
         public static Column Name(List<Player> rows, float width = 190)
         {
             var c = new Column { name = "name", title = "NAME", width = width, resizable = true };
@@ -111,13 +126,14 @@ namespace SuperLig.Game.Pages
             ["wage"] = p => p.Wage,
             ["club"] = p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "",
             ["nat"] = p => p.Nation,
-            ["kn"] = p => Knowledge.IsKnown(World, Viewer, p) ? 1 : 0,
+            ["kn"] = p => Knowledge.Degree(World, Viewer, p),
             ["band"] = p => p.Ovr,
             ["src"] = p => World.Draft.Seats[GameBootstrap.Instance.LocalSeat]?.IsOffered(p.Id) == true ? 1 : 0,
         };
 
-        /// <summary>Bilgi düzeyi: "scouted" (tam) / "partial".</summary>
+        /// <summary>Bilgi düzeyi: full (tam) / good / fair / vague — oyuncunun tanınırlık derecesi (herkese aynı), renk yeşil → sarı → kırmızı.</summary>
         public static Column Info(List<Player> rows) =>
-            SquadPage.TextCol(rows, "kn", "INFO", 70, p => Knowledge.IsKnown(World, Viewer, p) ? "full" : "partial", p => Knowledge.IsKnown(World, Viewer, p) ? "attr-hi" : "attr-mid", center: true);
+            SquadPage.TextCol(rows, "kn", "INFO", 70, p => Knowledge.InfoLabel(World, Viewer, p),
+                p => { double f = Knowledge.Factor(World, Viewer, p); return f <= 0 ? "attr-hi" : f < 0.75 ? "attr-mid" : "attr-lo"; }, center: true);
     }
 }

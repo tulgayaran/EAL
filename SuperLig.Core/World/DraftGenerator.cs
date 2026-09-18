@@ -64,13 +64,11 @@ namespace SuperLig.Core.WorldGen
                 st.BandCounts[b + 1] = picked.Count;
             }
 
-            if (club != null)
-            {
-                foreach (var id in st.Offered) club.KnownPlayerIds.Add(id);                       // scout listesi = tam tanınan oyuncular
-                if (c.DraftPrePickFullInfo) foreach (var id in st.PrePicks) club.KnownPlayerIds.Add(id);   // (karar açık) ön seçimler de tam tanınsın mı
-            }
-            GameLog.Line($"Koltuk {seat} {club?.Name}: scout %{st.ScoutPct:0.#} → B/C/D {Fmt(mix)} → liste {st.Offered.Count} (A {st.BandCounts[0]}, B {st.BandCounts[1]}, C {st.BandCounts[2]}, D {st.BandCounts[3]}); " +
-                         $"ön seçim {st.PrePicks.Count} (A bandından {st.ReplacedInBandA}); toplam değer {Money.Format(st.Offered.Sum(id => world.GetPlayer(id).Value))}");
+            // Bilgi: scout listesi KnownPlayerIds'e yazılmaz — draft boyunca herkes aynı bilgiyle görür (Knowledge: kamu payı herkese tam, gerisi
+            // sabit belirsizlikle kısmi). Veri yalnızca imzayla açılır. Bütçe farkı oyun başlayınca (kulübün ScoutLevel'ı) devreye girer.
+            int full = st.Offered.Count(id => Knowledge.IsPublic(world, world.GetPlayer(id)));
+            GameLog.Line($"Koltuk {seat} {club?.Name}: scout %{st.ScoutPct:0.#} (seviye {club?.ScoutLevel:0.0}) → B/C/D {Fmt(mix)} → liste {st.Offered.Count} (A {st.BandCounts[0]}, B {st.BandCounts[1]}, C {st.BandCounts[2]}, D {st.BandCounts[3]}); " +
+                         $"kamu bilgisi tam {full} / dereceli {st.Offered.Count - full}; ön seçim {st.PrePicks.Count} (A bandından {st.ReplacedInBandA}); toplam değer {Money.Format(st.Offered.Sum(id => world.GetPlayer(id).Value))}");
         }
 
         /// <summary>Üç çapa arasında parça parça doğrusal ara değer (x &lt; min → min karışımı, x &gt; max → max karışımı).</summary>
@@ -92,7 +90,7 @@ namespace SuperLig.Core.WorldGen
             var c = GameConfig.Current;
             world.Draft = new DraftState { Active = true };
             GameLog.Section("Kuruluş draft'ı");
-            GameLog.Line($"1) Ön seçim: arama ile en çok {c.DraftPrePicks} oyuncu (veri {(c.DraftPrePickFullInfo ? "tam" : "kısmi")}). 2) Scout listesi {c.DraftListSize} oyuncu; bant A ≥ {c.DraftBandA} herkese tam; " +
+            GameLog.Line($"1) Ön seçim: arama ile en çok {c.DraftPrePicks} oyuncu. 2) Scout listesi {c.DraftListSize} oyuncu; bant A ≥ {c.DraftBandA} herkese tam; bilgi draft boyunca herkese eşit: %{c.KnowPublicPct} kamu tam{(c.KnowPublicBandA ? " + bant A" : "")}, gerisi full–partial arası derecede (çarpan {c.KnowMinFactor}–1 × sabit seviye {c.KnowDraftLevel}); imza açar; " +
                          $"B {c.DraftBandB}–{c.DraftBandA - 1}, C {c.DraftBandC}–{c.DraftBandB - 1}, D {c.DraftBandD}–{c.DraftBandC - 1}; karışım çapaları (B/C/D %): min {Fmt(c.DraftMixMin)} · standart {Fmt(c.DraftMixStd)} · max {Fmt(c.DraftMixMax)}; " +
                          $"istek toplam {c.DraftWishMin}–{c.DraftWishMax}, en az {c.DraftMinGoalkeepers} kaleci; Σ bonservis + Σ yıllık maaş ≤ transfer bütçesi");
             for (int s = 0; s < World.HumanSeats; s++)

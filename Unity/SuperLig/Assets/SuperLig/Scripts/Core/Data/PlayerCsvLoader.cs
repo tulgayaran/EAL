@@ -7,11 +7,17 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.Data
 {
     /// <summary>
-    /// FC26_Oyuncular_Duzeltilmis.csv okur: gerçek kulüp/lig adları (isim_duzeltme uygulanmış), Country ve LeagueKey sütunları hazır.
+    /// Oyun dosyasını okur: FC26_Oyuncular_FM.csv (FM20 biçimi: 42 nitelik + 13 gizli 1–20, csv-fm çıktısı) ya da eski EA düzeni (FC26_Oyuncular_Duzeltilmis.csv, 1–99).
+    /// Gerçek kulüp/lig adları (isim_duzeltme uygulanmış), Country ve LeagueKey sütunları hazır.
     /// Oyuncuları ve kulüpleri World'e ekler. Kulüp id'leri deterministiktir (LeagueKey+Team sıralı).
     /// </summary>
     public static class PlayerCsvLoader
     {
+        /// <summary>EA kaynağı (isim düzeltmeli, TM değerli) ve FM23 ile birleştirilmiş oyun dosyası (bkz. FmMerge). Oyun birleştirilmişi yükler.</summary>
+        public const string SourceFileName = "FC26_Oyuncular_Duzeltilmis.csv";
+        public const string MergedFileName = "FC26_Oyuncular_FM.csv";
+        /// <summary>Birleştirilmiş dosyanın "Format" sütunu değeri: nitelikler ve gizli nitelikler FM ölçeğinde (1–20), sütun adları AttrInfo.Name / HiddenInfo.Name.</summary>
+        public const string FmFormat = "FM20";
         public const string PotentialColumn = "Potansiyel";
         public const string CaStarsColumn = "CA_Yildiz";
         public const string PaStarsColumn = "PA_Yildiz";
@@ -77,16 +83,21 @@ namespace SuperLig.Core.Data
             int iTm = col.TryGetValue(TmValueColumn, out var itm) ? itm : -1;
             report.PotentialColumnPresent = iPot >= 0;
 
-            var attrCols = AttrColumns.Select(c => (c.a, idx: c.cols.Select(Idx).ToArray())).ToArray();
+            // Biçim: FM20 (csv-fm çıktısı: 42 nitelik + 13 gizli, 1–20, bizim adlarla) ya da eski EA düzeni (1–99 EA sütunları)
+            bool fm = col.TryGetValue("Format", out var iFmt);
+            var attrCols = fm
+                ? ((Attr[])Enum.GetValues(typeof(Attr))).Select(a => (a, idx: new[] { Idx(AttrInfo.Name(a)) })).ToArray()
+                : AttrColumns.Select(c => (c.a, idx: c.cols.Select(Idx).ToArray())).ToArray();
             // İsteğe bağlı: FM'den alınan, bir kez üretilip CSV'ye yazılan kaleci nitelikleri (bkz. GkAttributeGenerator). Yoksa dünya kurulurken üretilir.
             var gkCols = Rating.GkAttributeGenerator.Generated
                 .Select(a => (a, idx: col.TryGetValue(GeneratedGkColumn(a), out var gi) ? gi : -1)).Where(x => x.idx >= 0).ToArray();
-            report.GkColumnsPresent = gkCols.Length == Rating.GkAttributeGenerator.Generated.Length;
+            report.GkColumnsPresent = fm || gkCols.Length == Rating.GkAttributeGenerator.Generated.Length;
             // Yer tutucu Mental nitelikleri (Anticipation…): CSV'de sütun varsa okunur, yoksa herkeste AttrInfo.PlaceholderValue (1)
             var phCols = AttrInfo.Placeholder.Select(a => (a, idx: col.TryGetValue(AttrInfo.Name(a), out var pi) ? pi : -1)).ToArray();
             // İsteğe bağlı: FM'in gizli nitelikleri (bkz. HiddenAttributeGenerator). Yoksa dünya kurulurken üretilir.
             var hidCols = HiddenInfo.All.Select(h => (h, idx: col.TryGetValue(HiddenInfo.Name(h), out var hi) ? hi : -1)).Where(x => x.idx >= 0).ToArray();
             report.HiddenColumnsPresent = hidCols.Length == HiddenInfo.Count;
+            if (fm && !report.HiddenColumnsPresent) throw new InvalidOperationException("FM20 biçiminde 13 gizli nitelik sütunu eksik");
 
             // Kulüpler: (LeagueKey, Team) → Club. Deterministik id için önce topla, sonra sırala.
             var clubKeys = new Dictionary<(string key, string team), (string country, string league)>();
@@ -117,18 +128,29 @@ namespace SuperLig.Core.Data
                     foreach (var code in ParseList(r[iAlt]))
                         if (PositionExtensions.TryParse(code, out var ap) && ap != pos && !p.AltPositions.Contains(ap)) p.AltPositions.Add(ap);
                     p.PlayStyles.AddRange(ParseList(r[iStyle]));
-                    foreach (var (a, idx) in attrCols) p.Attributes[a] = (int)Math.Round(idx.Average(i => (double)Int(r[i])), MidpointRounding.AwayFromZero);
-                    foreach (var (a, pi) in phCols)
-                        p.Attributes[a] = pi >= 0 && pi < r.Length && !string.IsNullOrWhiteSpace(r[pi]) ? Int(r[pi]) : AttrInfo.PlaceholderValue;
-                    if (p.IsGoalkeeper && report.GkColumnsPresent)
+                    if (fm)
                     {
-                        foreach (var (a, gi) in gkCols) if (gi < r.Length) p.Attributes[a] = Int(r[gi]);
-                        if (Rating.GkAttributeGenerator.HasValues(p)) report.GkAttrsLoaded++;
-                    }
-                    if (report.HiddenColumnsPresent)
-                    {
-                        foreach (var (h, hi) in hidCols) if (hi < r.Length) p.Hidden[h] = Int(r[hi]);
+                        // FM20: her nitelik 1–20 → iç ölçek bant ortası (5v−2); 0/boş = yok
+                        foreach (var (a, idx) in attrCols) { int v = idx[0] < r.Length ? Int(r[idx[0]]) : 0; p.Attributes[a] = v <= 0 ? 0 : Math.Min(99, 5 * v - 2); }
+                        if (p.IsGoalkeeper && Rating.GkAttributeGenerator.HasValues(p)) report.GkAttrsLoaded++;
+                        foreach (var (h, hi) in hidCols) if (hi < r.Length) { int v = Int(r[hi]); p.Hidden[h] = v <= 0 ? 0 : Math.Min(99, 5 * v - 2); }
                         if (!p.Hidden.IsEmpty) report.HiddenLoaded++;
+                    }
+                    else
+                    {
+                        foreach (var (a, idx) in attrCols) p.Attributes[a] = (int)Math.Round(idx.Average(i => (double)Int(r[i])), MidpointRounding.AwayFromZero);
+                        foreach (var (a, pi) in phCols)
+                            p.Attributes[a] = pi >= 0 && pi < r.Length && !string.IsNullOrWhiteSpace(r[pi]) ? Int(r[pi]) : AttrInfo.PlaceholderValue;
+                        if (p.IsGoalkeeper && report.GkColumnsPresent)
+                        {
+                            foreach (var (a, gi) in gkCols) if (gi < r.Length) p.Attributes[a] = Int(r[gi]);
+                            if (Rating.GkAttributeGenerator.HasValues(p)) report.GkAttrsLoaded++;
+                        }
+                        if (report.HiddenColumnsPresent)
+                        {
+                            foreach (var (h, hi) in hidCols) if (hi < r.Length) p.Hidden[h] = Int(r[hi]);
+                            if (!p.Hidden.IsEmpty) report.HiddenLoaded++;
+                        }
                     }
                     // Kişisel düzeltme: başlangıç OVR'ı EA ile aynı olsun (fark = şöhret bonusu vb.)
                     if (p.SourceOvr > 0) p.OvrAdjust = p.SourceOvr - Rating.RatingCalculator.RawOvr(p.Attributes, p.Position, p.IsGoalkeeper);

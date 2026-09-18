@@ -40,8 +40,11 @@ namespace SuperLig.Core.Model
 
     /// <summary>
     /// Pazarlık (çakışmayan oyuncu, tek menajer): menajer bonservis (kulübe) + yıllık maaş (oyuncuya) teklif eder. Karşı tarafın gizli beklentisi
-    /// oyuncu başına rastgele (değerin %90–115'i, model maaşın %90–120'si), her turda biraz yumuşar; sabır 2–5 tur; sabır bitince ya da
-    /// absürt teklifte (eşiğin %NegInsultPct altı) temsilci masadan kalkar — dönmemek üzere.
+    /// oyuncu başına rastgele (değerin %90–115'i, model maaşın %90–120'si), her turda biraz yumuşar. Beklentinin altındaki (ama absürt olmayan)
+    /// teklif küçük bir şansla yine de kabul edilir (beklentiye yakınlıkla orantılı, en çok NegLuckPct). Sabır YALNIZCA oyuncunun menajerinde ve
+    /// görünür bir puandır (Mood 0–100): maaş beklentinin altında kaldığı her turda sabır türüne (Patience: 2–5 tur) göre düşer, maaş beklentiden uzaksa
+    /// 2 kata kadar hızlı, iyileşmeyen maaşta (ısrar) ek ceza; sıfırlanınca ya da absürt maaşta (eşiğin %NegInsultPct altı) menajer masadan kalkar —
+    /// dönmemek üzere. Kulübün sabrı yoktur: istemediği bonservisi reddeder ve kendi fiyatını tekrarlar (turdan tura biraz yumuşar; absürt bonservise yumuşamaz).
     /// </summary>
     public sealed class Negotiation
     {
@@ -49,16 +52,23 @@ namespace SuperLig.Core.Model
         public int Round { get; set; }                       // yapılan teklif sayısı
         public long FeeAsk { get; set; }                     // gizli: kulübün kabul edeceği bonservis (şu an)
         public long WageAsk { get; set; }                    // gizli: oyuncunun kabul edeceği yıllık maaş (şu an)
-        public int Patience { get; set; }                    // gizli: kaç tur dayanır
+        public int Patience { get; set; }                    // gizli: sabır türü — puanın kaç "normal" turda biteceği (100 / Patience puan/tur)
+        /// <summary>Oyuncu menajerinin sabır puanı 0–100 (ekranda çubuk: yeşil → turuncu → kırmızı). 0 = masadan kalktı. Kulüp tarafında sabır yok.</summary>
+        public int Mood { get; set; } = 100;
         public NegotiationStatus Status { get; set; } = NegotiationStatus.Open;
         public long LastFee { get; set; }
         public long LastWage { get; set; }
         /// <summary>Son karşı teklif (ekranda görünür): kulübün istediği bonservis / oyuncunun istediği maaş; 0 = henüz yok ya da o taraf kabul etti.</summary>
         public long CounterFee { get; set; }
         public long CounterWage { get; set; }
+        /// <summary>Son yanıtın ana cümlesi (renkli, çeşitli) ve taraf başına kısa durum satırları (kulüp / oyuncu-menajer "çipleri").</summary>
         public string LastResponse { get; set; } = "";
+        public string ClubLine { get; set; } = "";
+        public string PlayerLine { get; set; } = "";
         public bool ClubAgreed { get; set; }
         public bool PlayerAgreed { get; set; }
+        /// <summary>Sabır çubuğu rengi/etiketi için: 2 = yeşil (sakin), 1 = turuncu (huzursuz), 0 = kırmızı (öfkeli / gitti).</summary>
+        public int MoodLevel => Mood > 50 ? 2 : Mood > 25 ? 1 : 0;
     }
 
     public enum NegotiationStatus { Open, Agreed, WalkedAway, Dropped }
