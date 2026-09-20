@@ -20,7 +20,7 @@ namespace SuperLig.Game.Pages
         public override string Id => "squad";
         public override string Title => "Squad";
         public override string Icon => "👕";
-        public override IReadOnlyList<string> Tabs => new[] { "Overview", "Registration", "All Players" };
+        public override IReadOnlyList<string> Tabs => new[] { "Overview", "Registration", "All Players", "U21" };
 
         /// <summary>Gösterilen kulüp (menü sayfasında kendi kulübümüz).</summary>
         protected virtual Club TargetClub => MyClub;
@@ -32,6 +32,20 @@ namespace SuperLig.Game.Pages
             var club = TargetClub;
             var root = new VisualElement(); root.AddToClassList("page");
             root.Add(HeaderRow(club));
+
+            // U21 sekmesi: altyapı kadrosu (A takımından ayrı liste; draft kapanışında kurulur)
+            if (tab == "U21")
+            {
+                var youth = World.YouthOf(club).OrderBy(p => p.Position).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name).ToList();
+                if (youth.Count == 0) root.Add(Placeholder(IsMine ? "The U21 academy is formed when the draft closes — 25 youngsters across every position, their level set by your U21 budget share." : "No U21 squad."));
+                else
+                {
+                    var note = Muted($"{youth.Count} players aged {youth.Min(p => p.Age)}–{youth.Max(p => p.Age)} · trained by the club, not part of the first-team squad or wage bill" + (IsMine ? " · promote or sell later (transfer system)" : ""));
+                    note.style.marginBottom = 6; root.Add(note);
+                    root.Add(AllPlayersTable(youth));
+                }
+                return root;
+            }
 
             var players = World.PlayersOf(club).ToList();
             if (players.Count == 0)
@@ -58,7 +72,7 @@ namespace SuperLig.Game.Pages
         private VisualElement HeaderRow(Club club)
         {
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("tools");
-            string info = $"{club.PlayerIds.Count} players · {club.Country} · {club.LeagueName}" +
+            string info = $"{club.PlayerIds.Count} players" + (club.YouthPlayerIds.Count > 0 ? $" + {club.YouthPlayerIds.Count} U21" : "") + $" · {club.Country} · {club.LeagueName}" +
                           (club.IsHuman ? (club.PlayerIds.Count == 0 ? " · squad filled by the draft" : "") : $" · Tier: {club.Tier}");
             if (IsMine)
             {
@@ -364,7 +378,7 @@ namespace SuperLig.Game.Pages
         public ClubSquadPage(Club club) { _club = club; }
         public override string Id => "club";
         public override string Title => _club.Name;
-        public override IReadOnlyList<string> Tabs => new[] { "Overview", "All Players" };
+        public override IReadOnlyList<string> Tabs => _club.YouthPlayerIds.Count > 0 ? new[] { "Overview", "All Players", "U21" } : new[] { "Overview", "All Players" };
         protected override Club TargetClub => _club;
         protected override bool IsMine => false;
     }

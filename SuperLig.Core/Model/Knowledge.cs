@@ -90,8 +90,8 @@ namespace SuperLig.Core.Model
             double w = CaWidth(world, viewer, p);
             int steps = (int)Math.Round(w * 2);                         // yarım yıldız adım sayısı
             int r = Hash(p.Id, Seed(world), 1) % (steps + 1);           // gerçek değerin aralık içindeki konumu
-            double low = Math.Max(0.5, ca - 0.5 * r), high = Math.Min(5.0, low + w);
-            if (high - low < w) low = Math.Max(0.5, high - w);
+            double low = Math.Max(Rating.StarRating.Min, ca - 0.5 * r), high = Math.Min(5.0, low + w);
+            if (high - low < w) low = Math.Max(Rating.StarRating.Min, high - w);
             return (low, high);
         }
 
@@ -101,7 +101,7 @@ namespace SuperLig.Core.Model
             var (lo, hi) = p.PotentialRange;
             if (IsKnown(world, viewer, p)) return (lo, hi);
             double e = PaExtra(world, viewer, p);
-            return (Math.Max(0.5, lo - e), Math.Min(5.0, hi + e));
+            return (Math.Max(Rating.StarRating.Min, lo - e), Math.Min(5.0, hi + e));
         }
 
         /// <summary>Nitelik genişlik sınıfı sayısı: 1 = KESİN (tam), 2 = dar, 3 = orta, 4 = azami genişlik.</summary>

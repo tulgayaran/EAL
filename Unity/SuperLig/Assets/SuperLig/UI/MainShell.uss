@@ -159,10 +159,16 @@
 .attr-title { font-size: 11px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin-bottom: 4px; }
 .attr-row { flex-direction: row; align-items: stretch; height: 19px; margin-bottom: 1px; }
 .attr-namebox { flex-grow: 1; }
-/* Highlight: seçili mevkide kullanılan nitelikler — beyaz çerçeve (ağırlık ≥10 parlak, altı soluk) */
+/* Highlight: seçili mevkide kullanılan nitelikler — hepsi aynı beyaz çerçeve; onay kutusuyla açılıp kapanır */
 .hl-row { align-items: center; margin-bottom: 8px; }
-.attr-row.hl-strong { border-width: 1px; border-color: rgb(235, 236, 245); border-radius: 3px; }
-.attr-row.hl-weak { border-width: 1px; border-color: rgb(120, 122, 140); border-radius: 3px; }
+.attr-row.hl { border-width: 1px; border-color: rgb(235, 236, 245); border-radius: 3px; }
+/* Onay kutusu (özel): kutu + tik; .on → turuncu dolu */
+.checkbox { flex-direction: row; align-items: center; margin-right: 8px; }
+.checkbox .box { width: 15px; height: 15px; border-width: 1px; border-color: var(--dim); border-radius: 3px; background-color: var(--panel-2); justify-content: center; align-items: center; }
+.checkbox:hover .box { border-color: var(--text); }
+.checkbox.on .box { background-color: var(--accent); border-color: var(--accent); }
+.checkbox .tick { font-size: 11px; -unity-font-style: bold; color: rgb(21, 22, 28); margin: 0; padding: 0; display: none; }
+.checkbox.on .tick { display: flex; }
 .attr-fill { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 2px; }
 .fill-hi { background-color: rgba(76, 217, 100, 0.20); }
 .fill-mid { background-color: rgba(224, 192, 96, 0.20); }
@@ -352,7 +358,13 @@
 .mood-fill.warn { background-color: rgb(255, 160, 60); }
 .mood-fill.bad { background-color: var(--red); }
 
-.neg-banner { margin-top: 8px; padding: 6px 10px; min-height: 86px; border-radius: 6px; border-left-width: 4px; background-color: rgba(255, 255, 255, 0.04); border-left-color: var(--yellow); }
+.neg-banner { margin-top: 8px; padding: 6px 10px; height: 76px; border-radius: 6px; border-left-width: 4px; background-color: rgba(255, 255, 255, 0.04); border-left-color: var(--yellow); flex-shrink: 0; overflow: hidden; }
+/* iki sabit satır: 1) etiket + cümle (ya da açılışta çipler) 2) çipler + sağda tur bilgisi — her durumda aynı yükseklik */
+.neg-line1 { height: 30px; align-items: center; flex-wrap: nowrap; flex-shrink: 0; }
+.neg-line2 { height: 30px; align-items: center; flex-wrap: nowrap; flex-shrink: 0; margin-top: 4px; }
+.neg-info { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0; margin-left: auto; padding-left: 12px; }
+.neg-line2 .neg-chips { margin-top: 0; flex-shrink: 0; }
+.neg-line1 .neg-chips { margin-top: 0; }
 .neg-banner.open { border-left-color: var(--accent); }
 .neg-banner.deal { border-left-color: var(--green); background-color: rgba(76, 217, 100, 0.08); }
 .neg-banner.over { border-left-color: var(--red); background-color: rgba(255, 85, 85, 0.08); }
@@ -368,7 +380,7 @@
 .neg-text.over { color: var(--red); }
 .neg-text.dropped { color: var(--dim); }
 .neg-chips { flex-direction: row; flex-wrap: nowrap; margin-top: 6px; }
-.neg-chip { flex-direction: row; align-items: center; padding: 2px 10px; border-radius: 12px; margin-right: 8px; margin-top: 2px; border-width: 1px; border-color: var(--yellow); background-color: rgba(224, 192, 96, 0.10); }
+.neg-chip { flex-direction: row; align-items: center; padding: 2px 10px; border-radius: 12px; margin-right: 8px; margin-top: 0; border-width: 1px; border-color: var(--yellow); background-color: rgba(224, 192, 96, 0.10); }
 .neg-chip.ok { border-color: var(--green); background-color: rgba(76, 217, 100, 0.12); }
 .neg-chip.no { border-color: var(--red); background-color: rgba(255, 85, 85, 0.12); }
 .neg-chip-who { font-size: 10px; letter-spacing: 1px; -unity-font-style: bold; color: var(--dim); margin-right: 8px; }

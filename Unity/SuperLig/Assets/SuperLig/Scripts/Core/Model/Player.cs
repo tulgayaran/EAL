@@ -73,7 +73,7 @@ namespace SuperLig.Core.Model
 
         public bool CanPlay(Position p) => Position == p || AltPositions.Contains(p);
 
-        /// <summary>Mevcut yetenek yıldızı (0.5–5, yarım adım). OVR gizli; menajer bunu görür.</summary>
+        /// <summary>Mevcut yetenek yıldızı (1–5, yarım adım; ½★ yok). OVR gizli; menajer bunu görür.</summary>
         public double CurrentStars => StarRating.FromOvr(Ovr);
         /// <summary>GERÇEK potansiyel yıldızı (gizli); menajer bunu değil, PaLow–PaHigh aralığını görür.</summary>
         public double PotentialStars => StarRating.FromOvr(Math.Max(Ovr, Potential ?? Ovr));

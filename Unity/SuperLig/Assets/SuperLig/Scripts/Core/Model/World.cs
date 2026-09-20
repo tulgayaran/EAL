@@ -38,6 +38,7 @@ namespace SuperLig.Core.Model
         public Club GetHumanClub(int seat) => _clubs.Values.FirstOrDefault(c => c.IsHuman && c.Seat == seat);
         public IEnumerable<Club> SuperLigClubs => SuperLigClubIds.Select(GetClub);
         public IEnumerable<Player> PlayersOf(Club c) => c.PlayerIds.Select(GetPlayer).Where(p => p != null);
+        public IEnumerable<Player> YouthOf(Club c) => c.YouthPlayerIds.Select(GetPlayer).Where(p => p != null);
 
         /// <summary>Transfer havuzu: Süper Lig dışındaki kulüplerin oyuncuları + serbestler.</summary>
         public IEnumerable<Player> TransferPool =>
@@ -49,9 +50,24 @@ namespace SuperLig.Core.Model
 
         public void MovePlayer(Player p, Club to)
         {
-            if (p.ClubId.HasValue) GetClub(p.ClubId.Value)?.PlayerIds.Remove(p.Id);
+            Detach(p);
             p.ClubId = to?.Id;
             to?.PlayerIds.Add(p.Id);
+        }
+
+        /// <summary>Oyuncuyu kulübün U21 kadrosuna alır (A takımı listesine değil).</summary>
+        public void MoveToYouth(Player p, Club to)
+        {
+            Detach(p);
+            p.ClubId = to?.Id;
+            to?.YouthPlayerIds.Add(p.Id);
+        }
+
+        private void Detach(Player p)
+        {
+            if (!p.ClubId.HasValue) return;
+            var c = GetClub(p.ClubId.Value); if (c == null) return;
+            c.PlayerIds.Remove(p.Id); c.YouthPlayerIds.Remove(p.Id);
         }
 
         public int NextClubId() => _clubs.Count == 0 ? 1 : _clubs.Keys.Max() + 1;

@@ -43,6 +43,24 @@ namespace SuperLig.ConsoleApp
                 return 0;
             }
 
+            // Araç: benzer oyuncu — SuperLig.Console benzer <ad> [<ad> …]: ikame mantığının (SquadFiller.Distance) en yakın 6 adayı (aynı mevki, OVR ±3, yaş ±6 gevşetilerek)
+            if (args.Length > 1 && args[0].Equals("benzer", StringComparison.OrdinalIgnoreCase))
+            {
+                string src = FindCsv(); if (src == null) { Console.Error.WriteLine("CSV bulunamadı."); return 1; }
+                GameConfig.Load(Path.Combine(Path.GetDirectoryName(src), GameConfig.FileName));
+                var w = new World(); PlayerCsvLoader.Load(w, CsvReader.ReadFile(src));
+                foreach (var q in args.Skip(1))
+                {
+                    var p = PlayerSearch.Find(w.Players, q, 1).FirstOrDefault(); if (p == null) { Console.WriteLine($"{q}: bulunamadı"); continue; }
+                    Console.WriteLine($"{p.Name} ({p.Position} {p.Ovr}, {p.Age}, {(p.ClubId.HasValue ? w.GetClub(p.ClubId.Value).Name : "serbest")}):");
+                    var list = w.Players.Where(x => x.Id != p.Id && x.Position == p.Position && Math.Abs(x.Ovr - p.Ovr) <= 3 && Math.Abs(x.Age - p.Age) <= 6)
+                        .Select(x => (x, dist: SquadFiller.Distance(p, x, p.Position)))
+                        .OrderBy(t => t.dist + 0.6 * Math.Abs(t.x.Ovr - p.Ovr) + 0.15 * Math.Abs(t.x.Age - p.Age)).Take(6);
+                    foreach (var (x, dist) in list) Console.WriteLine($"   {dist,5:0.00}  {x.Name,-26} {x.Position} {x.Ovr} {x.Age,3}  {(x.ClubId.HasValue ? w.GetClub(x.ClubId.Value).Name : "serbest")}");
+                }
+                return 0;
+            }
+
             // Araç: FM23 birleştirme — SuperLig.Console csv-fm [EA.csv] [FM2023_players.csv] ["FM 2023_limited.csv"] [hedef.csv]
             //   Kimlik EA'dan, nitelikler FM23'ten (eşleşen), kalibre EA (eşleşmeyen); OVR yeniden (kalibrasyon GameConfig.json'a yazılır); rapor Data/FM_Birlestirme_Raporu.md
             if (args.Length > 0 && args[0].Equals("csv-fm", StringComparison.OrdinalIgnoreCase))
@@ -73,7 +91,7 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine($"Tek kişilik: insan {w1.HumanCount}, Süper Lig kulüp {w1.SuperLigClubs.Count()} (gerçek {w1.SuperLigClubs.Count(c => !c.IsHuman)}); kura: {rep1.Log.First(l => l.StartsWith("Kura"))}");
                 var ses = new GameSession(w1, occupiedSeats: 1);
                 ses.Execute(new SetManagerNameCommand { Seat = 0, ManagerName = "Tulga", ClubName = "Yeşilköy SK" });
-                ses.Execute(new SetBudgetCommand { Seat = 0, Facilities = 90_000_000, Scout = 45_000_000, Coach = 45_000_000, Youth = 90_000_000 });
+                ses.Execute(new SetBudgetCommand { Seat = 0, Facilities = 75_000_000, Scout = 22_500_000, Coach = 22_500_000, Youth = 90_000_000 });
                 DraftGenerator.Start(w1, ses.SeatOccupied, 7);
                 var d1 = w1.Draft.Seats[0];
                 Console.WriteLine("Ön seçim gönder: " + (ses.Execute(new DraftPicksSubmitCommand { Seat = 0 }).Message ?? "ok") + $" → liste {d1.Offered.Count}");
@@ -82,7 +100,7 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine($"Liste gönder: {(ses.Execute(new DraftSubmitCommand { Seat = 0 }).Message ?? "ok")} → evre {w1.Draft.Stage} (açık artırma {w1.Draft.Auction.Count} oyuncu), istek {d1.Wish.Count}");
                 var first = d1.Wish.First(); var n1 = ses.GetNegotiation(0, first);
                 Console.WriteLine("  pazarlık: " + ses.Execute(new NegotiateOfferCommand { Seat = 0, PlayerId = first, Fee = n1.FeeAsk, Wage = n1.WageAsk }).Message);
-                Console.WriteLine("Pazarlık bitir: " + (ses.Execute(new NegotiationDoneCommand { Seat = 0 }).Message ?? "ok") + $" → evre {w1.Draft.Stage}, kadro {w1.GetHumanClub(0).PlayerIds.Count}, transfer {w1.Draft.Transfers.Count}");
+                Console.WriteLine("Pazarlık bitir: " + (ses.Execute(new NegotiationDoneCommand { Seat = 0 }).Message ?? "ok") + $" → evre {w1.Draft.Stage}, kadro {w1.GetHumanClub(0).PlayerIds.Count} + U21 {w1.GetHumanClub(0).YouthPlayerIds.Count}, transfer {w1.Draft.Transfers.Count}");
                 for (int i = 0; i < 3; i++) ses.Execute(new ContinueCommand { Seat = 0 });
                 Console.WriteLine($"3 Continue: {w1.Calendar.Today:dd.MM.yyyy}");
                 return 0;
@@ -133,9 +151,9 @@ namespace SuperLig.ConsoleApp
             // Oturum: 2 insan koltuğu (draft + açık artırma denemesi), birkaç gün ilerlet
             var session = new GameSession(world, occupiedSeats: 2);
             session.Execute(new SetManagerNameCommand { Seat = 0, ManagerName = "Tulga", ClubName = "Yeşilköy SK" });
-            session.Execute(new SetBudgetCommand { Seat = 0, Facilities = 90_000_000, Scout = 45_000_000, Coach = 45_000_000, Youth = 90_000_000 });
+            session.Execute(new SetBudgetCommand { Seat = 0, Facilities = 75_000_000, Scout = 22_500_000, Coach = 22_500_000, Youth = 75_000_000 });
             session.Execute(new SetManagerNameCommand { Seat = 1, ManagerName = "Mehmet", ClubName = "Florya FK" });
-            session.Execute(new SetBudgetCommand { Seat = 1, Facilities = 45_000_000, Scout = 135_000_000, Coach = 45_000_000, Youth = 90_000_000 });
+            session.Execute(new SetBudgetCommand { Seat = 1, Facilities = 37_500_000, Scout = 37_500_000, Coach = 37_500_000, Youth = 112_500_000 });
             DraftGenerator.Start(world, session.SeatOccupied, seed);
             var dl = world.Draft.Seats[0];
             // 1) Ön seçim: arama ile 3 oyuncu (2'si A bandından → scout listesinden düşer, 1'i B bandından → yerine aynı banttan başkası)
@@ -252,7 +270,7 @@ namespace SuperLig.ConsoleApp
             var rd = restored.World.Draft.Seats[0];
             var chk = restored.World.GetPlayer(world.Players.First(x => x.ClubId == hc.Id).Id);
             Console.WriteLine($"Kayıt: {new FileInfo(savePath).Length / 1024} KB, yazma {saveMs} ms, okuma {swSave.ElapsedMilliseconds} ms · başlık: \"{hdr.Description}\" → oyuncu {restored.World.Players.Count}, kulüp {restored.World.Clubs.Count}, " +
-                              $"{restored.World.Calendar.Today:dd.MM.yyyy}, {hc.Name} / {hc.ManagerName}, kadro {hc.PlayerIds.Count}, kasa {Money.Format(hc.TransferBudget)}, inbox {restored.Inbox[0].Count}, koltuk {localSeat}, " +
+                              $"{restored.World.Calendar.Today:dd.MM.yyyy}, {hc.Name} / {hc.ManagerName}, kadro {hc.PlayerIds.Count} + U21 {hc.YouthPlayerIds.Count}, kasa {Money.Format(hc.TransferBudget)}, inbox {restored.Inbox[0].Count}, koltuk {localSeat}, " +
                               $"draft {restored.World.Draft.Stage} (transfer {restored.World.Draft.Transfers.Count}, açık artırma {restored.World.Draft.Auction.Count}), tanınan {hc.KnownPlayerIds.Count}; örnek {chk.Name} OVR {chk.Ovr} maaş {Money.Format(chk.Wage)} = orijinal {world.GetPlayer(chk.Id).Ovr}/{Money.Format(world.GetPlayer(chk.Id).Wage)}");
             GameLog.Close();
             return 0;

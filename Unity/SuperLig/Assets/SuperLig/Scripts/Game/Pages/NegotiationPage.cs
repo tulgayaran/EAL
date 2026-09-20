@@ -75,6 +75,8 @@ namespace SuperLig.Game.Pages
             stats.Add(Muted($"   ·   market value {Money.Format(p.Value)}   ·   expected wage ≈ {Money.Format(Core.Rating.WageModel.Estimate(p))} p/a"));
             body.Add(stats);
 
+            // KART YÜKSEKLİĞİ HER DURUMDA AYNI (karar): yanıt paneli iki sabit satır (etiket + cümle/çipler · çipler + tur bilgisi), altında 32 px'lik tek şerit —
+            // açıkken teklif satırı, kapanınca NEXT TARGET. Açılış (THEIR TERMS), karşı teklif, anlaşma, kopma: hepsi aynı boy; alttaki liste zıplamaz.
             if (!string.IsNullOrEmpty(n.LastResponse)) body.Add(ResponseBanner(n, p, from));
 
             if (open)
@@ -130,12 +132,8 @@ namespace SuperLig.Game.Pages
             }
             else
             {
-                // Kapanmış konuşma: aynı yükseklikte şerit (kart boyu sabit kalsın) — sonuç + NEXT TARGET
+                // Kapanmış konuşma: aynı boyda şerit, yalnızca NEXT TARGET (sonuç metni yanıt panelinde)
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("neg-actions");
-                string done = n.Status == NegotiationStatus.Agreed ? $"✓ Signed in round {n.Round}: {Money.Format(n.LastFee)} + {Money.Format(n.LastWage)} p/a  =  {Money.Format(n.LastFee + n.LastWage)}"
-                            : n.Status == NegotiationStatus.WalkedAway ? $"✗ Talks ended in round {n.Round} — he will not negotiate with you again."
-                            : n.Status == NegotiationStatus.Dropped ? "You dropped this target." : "You have finished negotiating.";
-                var dl = Muted(done); dl.style.flexShrink = 1; dl.style.overflow = Overflow.Hidden; dl.style.whiteSpace = WhiteSpace.NoWrap; dl.style.textOverflow = TextOverflow.Ellipsis; row.Add(dl);
                 var sp = new VisualElement(); sp.style.flexGrow = 1; row.Add(sp);
                 int nextId = st.Wish.Where(id => id != _selected).DefaultIfEmpty(-1).First();
                 if (!st.NegotiationDone && nextId >= 0)
@@ -166,16 +164,15 @@ namespace SuperLig.Game.Pages
             return box;
         }
 
-        /// <summary>Yanıt paneli: durum etiketi (COUNTER-OFFER / DEAL AGREED / TALKS OVER) + renkli ana cümle + kulüp / oyuncu çipleri + tur bilgisi.</summary>
+        /// <summary>Yanıt paneli, İKİ SABİT SATIR (kart boyu her durumda aynı): 1) durum etiketi + renkli cümle (açılışta cümle yok, çipler burada);
+        /// 2) kulüp / oyuncu çipleri + sağda tur bilgisi (açılışta yalnızca bilgi). Sonuç metni de bu satırlarda; ayrı şerit yok.</summary>
         private static VisualElement ResponseBanner(Negotiation n, Player p, Club from)
         {
             string kind = n.Status == NegotiationStatus.Agreed ? "deal" : n.Status == NegotiationStatus.WalkedAway ? "over" : n.Status == NegotiationStatus.Dropped ? "dropped" : n.Round == 0 ? "open" : "counter";
             string tagText = kind == "deal" ? "DEAL AGREED" : kind == "over" ? "TALKS OVER" : kind == "dropped" ? "DROPPED" : kind == "open" ? "THEIR TERMS" : "COUNTER-OFFER";
             var box = new VisualElement(); box.AddToClassList("neg-banner"); box.AddToClassList(kind);
-            var line = new VisualElement(); line.AddToClassList("row"); line.style.alignItems = Align.Center;
+            var line = new VisualElement(); line.AddToClassList("row"); line.AddToClassList("neg-line1");
             var tag = new Label(tagText); tag.AddToClassList("neg-tag"); tag.AddToClassList(kind); line.Add(tag);
-            // Açılış şartları: cümle yok, etiket + çipler tek satırda (kompakt). Sonraki turlarda: cümle, altında çipler ve tur bilgisi.
-            if (kind != "open") { var text = new Label(n.LastResponse); text.AddToClassList("neg-text"); text.AddToClassList(kind); line.Add(text); }
             VisualElement chips = null;
             if (kind != "dropped" && (!string.IsNullOrEmpty(n.ClubLine) || !string.IsNullOrEmpty(n.PlayerLine)))
             {
@@ -183,16 +180,22 @@ namespace SuperLig.Game.Pages
                 if (!string.IsNullOrEmpty(n.ClubLine)) chips.Add(Chip("CLUB · " + (from?.Name ?? "AGENT").ToUpperInvariant(), n.ClubLine, n.ClubAgreed ? "ok" : kind == "over" ? "no" : "ask"));
                 if (!string.IsNullOrEmpty(n.PlayerLine)) chips.Add(Chip("PLAYER · " + Surname(p.Name).ToUpperInvariant(), n.PlayerLine, n.PlayerAgreed ? "ok" : kind == "over" ? "no" : "ask"));
             }
-            if (kind == "open" && chips != null) { chips.style.marginTop = 0; line.Add(chips); }
+            // 1. satır: açılışta etiket + çipler (cümle yok — karar); sonraki turlarda etiket + cümle
+            if (kind == "open" && chips != null) line.Add(chips);
+            else { var text = new Label(n.LastResponse); text.AddToClassList("neg-text"); text.AddToClassList(kind); line.Add(text); }
             box.Add(line);
-            if (kind != "open" && chips != null) box.Add(chips);
-            // Alt bilgi satırı her durumda (panel yüksekliği sabit kalsın)
+            // 2. satır: çipler (varsa) + sağda tur bilgisi
             string infoText = kind == "open" ? "No offer yet · their terms are the sure thing; anything below is a gamble on luck and patience"
                             : kind == "counter" ? $"Round {n.Round} · your last offer {Money.Format(n.LastFee)} + {Money.Format(n.LastWage)} p/a  =  {Money.Format(n.LastFee + n.LastWage)}"
                             : kind == "deal" ? $"Round {n.Round} · {Money.Format(n.LastFee)} to the club + {Money.Format(n.LastWage)} p/a to the player  =  {Money.Format(n.LastFee + n.LastWage)} — {Surname(p.Name)} is in your squad."
                             : kind == "over" ? $"Round {n.Round} · your last offer {Money.Format(n.LastFee)} + {Money.Format(n.LastWage)} p/a — he is off your list for good."
                             : "Removed from your list.";
-            var info = Muted(infoText); info.style.marginTop = 4; info.style.fontSize = 11; info.style.whiteSpace = WhiteSpace.NoWrap; info.style.overflow = Overflow.Hidden; info.style.textOverflow = TextOverflow.Ellipsis; box.Add(info);
+            var line2 = new VisualElement(); line2.AddToClassList("row"); line2.AddToClassList("neg-line2");
+            if (kind != "open" && chips != null) line2.Add(chips);
+            var info = Muted(infoText); info.AddToClassList("neg-info");
+            if (kind == "open") { info.style.marginLeft = 0; info.style.paddingLeft = 0; }   // açılışta çip yok: bilgi sola yaslı (sağda tek başına garip duruyordu)
+            line2.Add(info);
+            box.Add(line2);
             return box;
         }
 

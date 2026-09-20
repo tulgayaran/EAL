@@ -360,7 +360,7 @@ namespace SuperLig.Core.Commands
                 Post(s, InboxKind.Transfer, "Draft: negotiations",
                     $"{st.Wish.Count} players remain on your list, none of them wanted by another manager. Make offers — a fee to the club and an annual wage to the player. " +
                     "The club and the player's agent state their opening terms up front (a price and a wage): meet them and the deal is done at once; offer less and they counter, soften a little each round, or — with some luck — accept anyway. " +
-                    "The club never walks away — it simply repeats its price until you meet it. The player's agent is different: watch his patience bar, lowball wages and stubborn haggling drain it fast, and at zero he walks away for good; an insulting wage ends the talks at once. " +
+                    "The club never walks away — it simply repeats its price until you meet it. The player's agent is different: watch his patience bar, lowball wages and stubborn haggling drain it fast, and at zero he walks away for good; from the second round on, an insulting wage ends the talks at once. Your first offer never ends the talks, whatever it is — but a bad one leaves the agent on a very short fuse. " +
                     "Sign as many as you like, then press FINISH NEGOTIATIONS.");
                 GameLog.Line($"Koltuk {s} {World.GetHumanClub(s)?.Name}: {st.Wish.Count} oyuncu ile pazarlık");
             }
@@ -421,9 +421,10 @@ namespace SuperLig.Core.Commands
             var rng = new Random(unchecked(World.Settings.Seed * 31 + p.Id * 17 + seat * 7919 + n.Round * 131 + 7));
             double insult = c.NegInsultPct / 100.0;
             // SABIR yalnızca oyuncu (menajeri) tarafında: kulüp hiç kalkmaz — istemediği teklifi reddeder, kendi fiyatını tekrar söyler (turdan tura biraz yumuşar).
-            // Absürt MAAŞ (menajerin beklentisinin %NegInsultPct altı) → menajer masadan kalkar, dönmemek üzere. Absürt bonservis → kulüp bu tur yumuşamaz, fiyatını tekrarlar.
+            // Absürt MAAŞ (menajerin beklentisinin %NegInsultPct altı) → menajer masadan kalkar, dönmemek üzere — İLK TUR HARİÇ: ilk teklif ne olursa olsun
+            // menajer masada kalır (sabrı sert düşer, beklentisi yumuşamaz, şanslı kabul yok). Absürt bonservis → kulüp bu tur yumuşamaz, fiyatını tekrarlar.
             bool insultFee = cmd.Fee < n.FeeAsk * insult, insultWage = cmd.Wage < n.WageAsk * insult;
-            if (insultWage)
+            if (insultWage && n.Round > 1)
             {
                 n.Status = NegotiationStatus.WalkedAway; n.Mood = 0; n.CounterFee = 0; n.CounterWage = 0;
                 n.ClubAgreed = cmd.Fee >= n.FeeAsk; n.PlayerAgreed = false;
@@ -442,7 +443,7 @@ namespace SuperLig.Core.Commands
             if (!n.ClubAgreed && !insultFee && rng.NextDouble() < c.NegLuckPct / 100.0 * (1 - Gap(cmd.Fee, n.FeeAsk, insult))) { n.ClubAgreed = luckyClub = true; }
             if (n.ClubAgreed) n.FeeAsk = Math.Min(n.FeeAsk, cmd.Fee);
             n.PlayerAgreed = cmd.Wage >= n.WageAsk;
-            if (!n.PlayerAgreed && rng.NextDouble() < c.NegLuckPct / 100.0 * (1 - Gap(cmd.Wage, n.WageAsk, insult))) { n.PlayerAgreed = luckyPlayer = true; }
+            if (!n.PlayerAgreed && !insultWage && rng.NextDouble() < c.NegLuckPct / 100.0 * (1 - Gap(cmd.Wage, n.WageAsk, insult))) { n.PlayerAgreed = luckyPlayer = true; }
             if (n.PlayerAgreed) n.WageAsk = Math.Min(n.WageAsk, cmd.Wage);
             n.ClubLine = n.ClubAgreed ? (luckyClub ? $"takes {fee} — under their price!" : $"accepts {fee} ✓") : "";
             n.PlayerLine = n.PlayerAgreed ? (luckyPlayer ? $"settles for {wage} p/a — a bargain!" : $"happy with {wage} p/a ✓") : "";
@@ -476,7 +477,7 @@ namespace SuperLig.Core.Commands
                 insist = n.Round > 1 && cmd.Wage <= prevWage;
                 drain = (int)Math.Round(100.0 / Math.Max(1, n.Patience) * (1 + gap) * (insist ? 1 + c.NegInsistPenaltyPct / 100.0 : 1));
                 n.Mood -= drain;
-                if (n.Round == 1 && n.Mood <= 0) n.Mood = 5;         // ilk teklifte en az bir karşı teklif hakkı (pamuk ipliğiyle)
+                if (n.Round == 1 && n.Mood < c.NegFirstRoundMoodMin) n.Mood = c.NegFirstRoundMoodMin;   // ilk teklif ne olursa olsun masadan kalkmaz (ama sabrı azalmış olur)
                 if (n.Mood <= 0)
                 {
                     n.Mood = 0; n.Status = NegotiationStatus.WalkedAway; n.CounterFee = 0; n.CounterWage = 0;
@@ -493,15 +494,15 @@ namespace SuperLig.Core.Commands
             // Karşı teklif: beklenti biraz yumuşar (taban: değerin / model maaşın %90'ı); absürt bonservise kulüp yumuşamaz
             double soft = 1 - c.NegSoftenPct / 100.0;
             if (!n.ClubAgreed && !insultFee) n.FeeAsk = Math.Max(Money.RoundStep((long)Math.Round(p.Value * 0.9)), Money.RoundStep((long)Math.Round(n.FeeAsk * soft)));
-            if (!n.PlayerAgreed) n.WageAsk = Math.Max(Rating.WageModel.Round((long)Math.Round(Rating.WageModel.Estimate(p) * 0.9)), Rating.WageModel.Round((long)Math.Round(n.WageAsk * soft)));
+            if (!n.PlayerAgreed && !insultWage) n.WageAsk = Math.Max(Rating.WageModel.Round((long)Math.Round(Rating.WageModel.Estimate(p) * 0.9)), Rating.WageModel.Round((long)Math.Round(n.WageAsk * soft)));
             // Karşı teklif teklifin üstünde olmalı (yumuşama teklifin altına inerse bir adım üstü istenir)
             if (!n.ClubAgreed && n.FeeAsk <= cmd.Fee) n.FeeAsk = cmd.Fee + Money.Step;
             if (!n.PlayerAgreed && n.WageAsk <= cmd.Wage) n.WageAsk = Rating.WageModel.Round(cmd.Wage + Math.Max(10_000, cmd.Wage / 50));
             n.CounterFee = n.ClubAgreed ? 0 : n.FeeAsk; n.CounterWage = n.PlayerAgreed ? 0 : n.WageAsk;
             string ask = Money.Format(n.CounterFee), askW = Money.Format(n.CounterWage);
             if (!n.ClubAgreed) n.ClubLine = insultFee ? $"won't even discuss {fee} — {ask}" : $"wants {ask}";
-            if (!n.PlayerAgreed) n.PlayerLine = $"asks {askW} p/a";
-            string mood = n.PlayerAgreed ? "" : n.MoodLevel == 0 ? " The agent's patience is wearing thin." : insist ? " The agent is not impressed by the same wage again." : "";
+            if (!n.PlayerAgreed) n.PlayerLine = insultWage ? $"won't even discuss {wage} — {askW}" : $"asks {askW} p/a";
+            string mood = n.PlayerAgreed ? "" : insultWage ? $" {sur}'s agent is furious about {wage} p/a — one more offer like that and he is gone." : n.MoodLevel == 0 ? " The agent's patience is wearing thin." : insist ? " The agent is not impressed by the same wage again." : "";
             if (!n.ClubAgreed && !n.PlayerAgreed)
                 n.LastResponse = Pick(pick, $"{who} wants {ask} for {sur}, and his agent asks {askW} p/a.",
                                             $"Two problems: {who} says {ask}, {sur}'s agent says {askW} p/a.",
@@ -518,7 +519,7 @@ namespace SuperLig.Core.Commands
                 n.LastResponse = Pick(pick, $"{who} accepts {fee}, but {sur}'s agent wants {askW} p/a before he signs.",
                                             $"Fee done. {sur} likes the project, not the money — {askW} p/a and it's a deal.",
                                             $"{who} is satisfied; the agent scribbles {askW} p/a on a napkin and slides it over.") + mood;
-            GameLog.Event(World.Calendar.Today, $"pazarlık ({club.Name} → {p.Name}) tur {n.Round}: {fee}/{wage} → karşı {ask}/{askW}; sabır {n.Mood}{(drain > 0 ? $" (−{drain}{(insist ? ", ısrar" : "")})" : "")}{(insultFee ? "; absürt bonservis, kulüp yumuşamadı" : "")}");
+            GameLog.Event(World.Calendar.Today, $"pazarlık ({club.Name} → {p.Name}) tur {n.Round}: {fee}/{wage} → karşı {ask}/{askW}; sabır {n.Mood}{(drain > 0 ? $" (−{drain}{(insist ? ", ısrar" : "")})" : "")}{(insultFee ? "; absürt bonservis, kulüp yumuşamadı" : "")}{(insultWage ? "; absürt maaş, ilk tur — menajer masada kaldı" : "")}");
             return CommandResult.Success(n.LastResponse);
         }
 
@@ -554,28 +555,17 @@ namespace SuperLig.Core.Commands
             return CommandResult.Success();
         }
 
-        // ---- Draft kapanışı: ikame oyuncular, kayıt, raporlar ----
-        /// <summary>Lig kulüplerinden alınan her oyuncunun yerine eşdeğer bir oyuncu (aynı mevki, OVR ±2, lig dışı kulüpten) konur; draft kapanır.</summary>
+        // ---- Draft kapanışı: ikame + takviye (SquadFiller), kayıt, raporlar ----
+        /// <summary>Lig kulüplerinden alınan her oyuncunun yerine en benzer profilli oyuncu konur, 25'in altındaki lig kulüpleri tamamlanır (bkz. SquadFiller); draft kapanır.</summary>
         private void FinishDraft()
         {
             var d = World.Draft;
-            GameLog.Section("Kuruluş draft'ı — kapanış ve ikameler");
-            var rng = new Random(unchecked(World.Settings.Seed * 13 + 77));
-            var taken = new HashSet<int>(d.Transfers.Select(t => t.PlayerId));
-            foreach (var t in d.Transfers)
-            {
-                var from = t.FromClubId.HasValue ? World.GetClub(t.FromClubId.Value) : null;
-                if (from == null || !from.InSuperLig || from.IsHuman) continue;
-                var gone = World.GetPlayer(t.PlayerId);
-                var cands = World.Players.Where(x => x.ClubId.HasValue && !taken.Contains(x.Id) && x.Position == gone.Position && Math.Abs(x.Ovr - gone.Ovr) <= 2)
-                    .Where(x => { var cl = World.GetClub(x.ClubId.Value); return !cl.InSuperLig && !cl.IsHuman; })
-                    .OrderBy(x => Math.Abs(x.Ovr - gone.Ovr)).ThenBy(_ => rng.Next()).ToList();
-                var rep = cands.FirstOrDefault(x => Math.Abs(x.Age - gone.Age) <= 4) ?? cands.FirstOrDefault();
-                if (rep == null) { GameLog.Line($"  {from.Name}: {gone.Name} ({gone.Position} {gone.Ovr}) için ikame bulunamadı"); continue; }
-                var repFrom = World.GetClub(rep.ClubId.Value);
-                World.MovePlayer(rep, from); taken.Add(rep.Id); t.ReplacementId = rep.Id;
-                GameLog.Line($"  {from.Name}: {gone.Name} ({gone.Position} {gone.Ovr}) → yerine {rep.Name} ({rep.Position} {rep.Ovr}, {repFrom.Name})");
-            }
+            GameLog.Section("Kuruluş draft'ı — kapanış: ikameler ve takviye");
+            var fill = SquadFiller.Run(World, d);
+            // U21 kadroları: her insan kulübüne 25 genç (bütçe payına göre seviye; bkz. YouthAcademy)
+            GameLog.Sub("U21 kadroları (insan kulüpleri; U21 bütçesi payına göre seviye)");
+            var youthTaken = new HashSet<int>(); var youth = new Dictionary<int, YouthAcademy.Result>();
+            for (int s = 0; s < World.HumanSeats; s++) if (SeatOccupied[s]) youth[s] = YouthAcademy.Build(World, World.GetHumanClub(s), youthTaken, World.Settings.Seed);
             d.Stage = DraftStage.Done; d.Resolved = true; d.Active = false;
             for (int s = 0; s < World.HumanSeats; s++)
             {
@@ -586,6 +576,22 @@ namespace SuperLig.Core.Commands
                 Post(s, InboxKind.Board, "Draft complete — welcome to the squad",
                     $"You signed {mine.Count} players ({mine.Count(t => t.Auction)} at auction, {mine.Count(t => !t.Auction)} by negotiation) for {Money.Format(mine.Sum(t => t.Fee))}. Squad: {n} players; transfer budget {Money.Format(club.TransferBudget)}. " +
                     (n < 18 ? "Your squad is short — sign free agents or buy in the transfer window before the season starts. " : "") + "Set your line-up on the Squad page (Quick Pick) and press Continue.");
+                // U21 akademisi
+                if (youth.TryGetValue(s, out var y) && y.Players.Count > 0)
+                {
+                    var top = y.Players.OrderByDescending(p => p.PotentialStars).ThenByDescending(p => p.Ovr).Take(3).ToList();
+                    Post(s, InboxKind.Scout, $"U21 academy formed — {y.Players.Count} youngsters",
+                        $"Your academy has signed {y.Players.Count} players aged {y.Players.Min(p => p.Age)}–{y.Players.Max(p => p.Age)}, covering every position (U21 budget {Money.Format(club.Budget.Youth)}, " +
+                        $"{100.0 * club.Budget.Youth / Math.Max(1, club.Budget.Total):0.#}% of the total — a bigger share brings better prospects). They train with the club, play in the U21 side and cost nothing from your transfer budget. " +
+                        $"Brightest prospects: {string.Join(", ", top.Select(p => $"{p.Name} ({PositionFormat.Fm(p.Position, System.Array.Empty<Position>())}, {p.Age})"))}. See Squad › U21.");
+                }
+                // Basın: rakip lig kulüpleri sizin aldığınız oyuncuların yerine kimi getirdi + kadro tamamlama haberi
+                if (fill.BySeat.TryGetValue(s, out var reps) && reps.Count > 0)
+                    Post(s, InboxKind.Press, "Clubs move quickly to replace your signings",
+                        string.Join(" ", reps.Select(r => $"{r.club.Name} bring in {r.rep.Name} ({PositionFormat.Fm(r.rep.Position, System.Array.Empty<Position>())}, {r.rep.Age}) to fill the gap left by {r.gone.Name}.")) +
+                        (fill.Reinforcements > 0 ? $" Across the league, clubs also completed their squads to {World.Settings.TargetSquadSize} players ({fill.Reinforcements} signings)." : ""));
+                else if (fill.Reinforcements > 0)
+                    Post(s, InboxKind.Press, "League clubs complete their squads", $"Clubs below {World.Settings.TargetSquadSize} players filled their ranks from abroad before the season: {fill.Reinforcements} signings in total.");
             }
             GameLog.Event(World.Calendar.Today, "draft KAPANDI: " + string.Join("; ", Enumerable.Range(0, World.HumanSeats).Where(s => SeatOccupied[s]).Select(s => $"{World.GetHumanClub(s).Name} {World.GetHumanClub(s).PlayerIds.Count} oyuncu, kasa {Money.Format(World.GetHumanClub(s).TransferBudget)}")));
         }

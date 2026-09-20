@@ -22,7 +22,7 @@ namespace SuperLig.Core.Save
     {
         public const string Extension = ".slsave";
         private const string Magic = "SLSV";
-        private const int Version = 3;   // 2: pazarlıkta sabır puanı (Mood) + taraf satırları; 3: KnownPlayerIds artık scout listesini içermez (eski kayıtta temizlenir)
+        private const int Version = 4;   // 2: pazarlıkta sabır puanı (Mood) + taraf satırları; 3: KnownPlayerIds artık scout listesini içermez (eski kayıtta temizlenir); 4: Club.YouthPlayerIds (U21 kadrosu)
 
         /// <summary>Dosya başlığındaki özet (yükleme ekranı için hızlı okuma).</summary>
         public sealed class Header { public int Version; public DateTime SavedAt; public string Description; }
@@ -105,7 +105,7 @@ namespace SuperLig.Core.Save
             var b = c.Budget ?? ClubBudget.Default();
             w.Write(b.Total); w.Write(b.Facilities); w.Write(b.Scout); w.Write(b.Coach); w.Write(b.Youth); w.Write(b.Allocated);
             w.Write(c.InSuperLig); w.Write(c.Tier.HasValue ? (int)c.Tier.Value : -1);
-            WriteInts(w, c.PlayerIds); WriteInts(w, c.KnownPlayerIds); WriteInts(w, c.RefusedPlayerIds);
+            WriteInts(w, c.PlayerIds); WriteInts(w, c.KnownPlayerIds); WriteInts(w, c.RefusedPlayerIds); WriteInts(w, c.YouthPlayerIds);
             w.Write(c.Lineup != null);
             if (c.Lineup != null) { w.Write(c.Lineup.Slots.Count); foreach (var kv in c.Lineup.Slots) { w.Write(kv.Key); WriteStr(w, kv.Value); } }
             w.Write(c.Balance); w.Write(c.TransferBudget);
@@ -243,6 +243,7 @@ namespace SuperLig.Core.Save
             c.Budget = new ClubBudget { Total = r.ReadInt64(), Facilities = r.ReadInt64(), Scout = r.ReadInt64(), Coach = r.ReadInt64(), Youth = r.ReadInt64(), Allocated = r.ReadBoolean() };
             c.InSuperLig = r.ReadBoolean(); int tier = r.ReadInt32(); c.Tier = tier < 0 ? (Tier?)null : (Tier)tier;
             c.PlayerIds.AddRange(ReadInts(r)); foreach (var id in ReadInts(r)) c.KnownPlayerIds.Add(id); foreach (var id in ReadInts(r)) c.RefusedPlayerIds.Add(id);
+            if (version >= 4) c.YouthPlayerIds.AddRange(ReadInts(r));
             if (r.ReadBoolean()) { c.Lineup = new Lineup(); int n = r.ReadInt32(); for (int i = 0; i < n; i++) c.Lineup.Slots[r.ReadInt32()] = r.ReadString(); }
             c.Balance = r.ReadInt64(); c.TransferBudget = r.ReadInt64();
             // v≤2: scout listesinin tamamı KnownPlayerIds'e yazılıyordu (tam bilgi). Yeni modelde bilgi dereceli ve herkese eşit; imzalananlar zaten kadroda → eski listeyi at.

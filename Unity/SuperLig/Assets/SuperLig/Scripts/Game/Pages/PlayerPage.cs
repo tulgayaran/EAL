@@ -20,6 +20,7 @@ namespace SuperLig.Game.Pages
     {
         private readonly Player _p;
         private Position _hlPos;   // Highlight: hangi mevkinin nitelikleri vurgulansın (varsayılan ana mevki)
+        private static bool s_hlOn = true;   // Highlight açık/kapalı (onay kutusu; oturum boyunca hatırlanır)
         public PlayerPage(Player p) { _p = p; _hlPos = p.Position; }
 
         public override string Id => "player";
@@ -168,6 +169,11 @@ namespace SuperLig.Game.Pages
 
             // Highlight (FM'deki gibi): sahadaki mevki noktasına tıklanınca o mevkinin OVR'ında kullanılan nitelikler çerçeveyle vurgulanır
             var hl = new VisualElement(); hl.AddToClassList("row"); hl.AddToClassList("hl-row");
+            var hlRows = new List<VisualElement>();   // vurgulanabilir satırlar (seçili mevkide ağırlığı > 0); onay kutusu çerçeveleri yerinde açıp kapatır
+            var check = new VisualElement(); check.AddToClassList("checkbox"); check.EnableInClassList("on", s_hlOn); check.tooltip = "Frame the attributes used in the highlighted position's rating";
+            var box = new VisualElement(); box.AddToClassList("box"); var tick = new Label("✓"); tick.AddToClassList("tick"); box.Add(tick); check.Add(box);
+            check.RegisterCallback<ClickEvent>(_ => { s_hlOn = !s_hlOn; check.EnableInClassList("on", s_hlOn); foreach (var r in hlRows) r.EnableInClassList("hl", s_hlOn); });
+            hl.Add(check);
             var hlLabel = new Label($"Highlight: {PositionFormat.Fm(_hlPos, System.Array.Empty<Position>())}"); hlLabel.AddToClassList("wline"); hlLabel.AddToClassList("hdr-strong"); hl.Add(hlLabel);
             var hlNote = new Label("framed = used in this position's rating · click a position on the pitch to change"); hlNote.AddToClassList("wline"); hlNote.AddToClassList("muted"); hlNote.style.marginLeft = 10; hl.Add(hlNote);
             body.Add(hl);
@@ -198,7 +204,7 @@ namespace SuperLig.Game.Pages
                     rows.Add(("Passing", "Pas", known ? pv : Math.Max(1, pv - (_p.Attributes.Fm(Attr.ShortPassing) - plo)), known ? pv : Math.Min(20, pv + (phi - _p.Attributes.Fm(Attr.ShortPassing))),
                               Math.Max(RatingCalculator.WeightOf(_hlPos, Attr.ShortPassing), RatingCalculator.WeightOf(_hlPos, Attr.LongPassing))));
                 }
-                foreach (var r in rows.OrderBy(x => x.name, StringComparer.Ordinal)) col.Add(AttrRow(r.name, r.code, r.lo, r.hi, r.w));
+                foreach (var r in rows.OrderBy(x => x.name, StringComparer.Ordinal)) { var row = AttrRow(r.name, r.code, r.lo, r.hi, r.w); if (r.w > 0) hlRows.Add(row); col.Add(row); }
                 if (gname == "Physical")
                 {
                     col.Add(PlainRow("Height", _p.HeightCm + " cm"));
@@ -213,7 +219,7 @@ namespace SuperLig.Game.Pages
 
         /// <summary>
         /// Nitelik satırı; v = FM ölçeği 1–20. Çubuk ad sütununun altında (20 = tam genişlik), sayı ve çubuk değere göre renkli.
-        /// weight &gt; 0 → seçili mevkinin OVR'ında kullanılan nitelik: satır beyaz çerçeveyle vurgulanır (ağırlık ≥ 10 ise parlak, altı soluk çerçeve).
+        /// weight &gt; 0 → seçili mevkinin OVR'ında kullanılan nitelik: satır beyaz çerçeveyle vurgulanır (Highlight onay kutusu açıksa; ağırlığa göre ayrım yok).
         /// </summary>
         private static VisualElement AttrRow(string attrName, string code, int lo, int hi, double weight = 0)
         {
@@ -221,7 +227,7 @@ namespace SuperLig.Game.Pages
             int mid = (lo + hi + 1) / 2;
             var c = AttrColor(range ? mid : lo);
             var row = new VisualElement(); row.AddToClassList("attr-row");
-            if (weight > 0) { row.AddToClassList(weight >= 10 ? "hl-strong" : "hl-weak"); row.tooltip = $"Used in this position's rating (weight {weight:0})"; }
+            if (weight > 0) { row.EnableInClassList("hl", s_hlOn); row.tooltip = $"Used in this position's rating (weight {weight:0})"; }
             var box = new VisualElement(); box.AddToClassList("attr-namebox");
             var fill = new VisualElement(); fill.AddToClassList("attr-fill");
             // Kısmen tanınan oyuncu: çubuk alt sınıra kadar dolu (belirsiz bölge çizilmez; aralık sağdaki rakamda görünür)

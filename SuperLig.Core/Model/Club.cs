@@ -34,6 +34,8 @@ namespace SuperLig.Core.Model
         public Tier? Tier { get; set; }
 
         public List<int> PlayerIds { get; } = new List<int>();
+        /// <summary>U21 kadrosu (altyapı; A takımından ayrı liste — Best11, maaş faturası ve kadro sayısına girmez). Draft kapanışında YouthAcademy kurar; şimdilik yalnızca insan kulüplerinde.</summary>
+        public List<int> YouthPlayerIds { get; } = new List<int>();
 
         /// <summary>
         /// Tam tanınan oyuncular (id): scout'ların sunduğu draft listesi + ileride scout raporları. Kendi kadrosu hep tam tanınır.

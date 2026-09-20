@@ -16,17 +16,17 @@ namespace SuperLig.Core.Model
     {
         public const string FileName = "GameConfig.json";
 
-        /// <summary>Herkese eşit başlangıç bütçesi (€). Test dönemi 900M.</summary>
-        [DataMember(Order = 1)] public long StartingBudget = 900_000_000;
+        /// <summary>Herkese eşit başlangıç bütçesi (€). Test dönemi 750M.</summary>
+        [DataMember(Order = 1)] public long StartingBudget = 750_000_000;
 
         /// <summary>Bütçe slider adımı (€).</summary>
         [DataMember(Order = 2)] public long BudgetStep = 500_000;
 
         // Kalem sınırları, toplamın yüzdesi (bkz. tasarım "Oyun başı bütçe dağılımı"). Dağıtılmayan kalan = TRANSFER bütçesi (bonservis + maaşlar, tek kasa).
-        [DataMember(Order = 11)] public double FacilitiesMinPct = 5, FacilitiesMaxPct = 25, FacilitiesDefaultPct = 10;
-        [DataMember(Order = 13)] public double ScoutMinPct = 2, ScoutMaxPct = 15, ScoutDefaultPct = 5;
-        [DataMember(Order = 14)] public double CoachMinPct = 2, CoachMaxPct = 15, CoachDefaultPct = 5;
-        [DataMember(Order = 15)] public double YouthMinPct = 10, YouthMaxPct = 20, YouthDefaultPct = 10;
+        [DataMember(Order = 11)] public double FacilitiesMinPct = 5, FacilitiesMaxPct = 15, FacilitiesDefaultPct = 10;
+        [DataMember(Order = 13)] public double ScoutMinPct = 1, ScoutMaxPct = 5, ScoutDefaultPct = 3;
+        [DataMember(Order = 14)] public double CoachMinPct = 2, CoachMaxPct = 5, CoachDefaultPct = 3;
+        [DataMember(Order = 15)] public double YouthMinPct = 10, YouthMaxPct = 15, YouthDefaultPct = 12;
         /// <summary>Kalan (transfer bütçesi) en az bu yüzde. Tek kasa: bonservisler ve sezon içi maaşlar buradan ödenir.</summary>
         [DataMember(Order = 16)] public double TransferMinPct = 10;
 
@@ -59,10 +59,20 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 33)] public double[] OvrCalibRaw = null;
         [DataMember(Order = 34)] public double[] OvrCalibOvr = null;
 
-        // ---- U21 listesi ----
+        // ---- U21 (altyapı) ----
         [DataMember(Order = 30)] public int U21MaxAge = 21;
-        /// <summary>U21 listesi: OVR bu değerin altında (Yamal gibi yıldızlar draft'ın konusu).</summary>
+        /// <summary>U21 havuzu: OVR bu değerin altında (Yamal gibi yıldızlar draft'ın konusu).</summary>
         [DataMember(Order = 31)] public int U21MaxOvr = 70;
+        /// <summary>Draft kapanışında her insan kulübüne kurulan U21 kadrosu (bkz. YouthAcademy): oyuncu sayısı; hedef ortalama OVR, U21 bütçesi payı alt sınırda (YouthMinPct) Low,
+        /// üst sınırda (YouthMaxPct) High (arada doğrusal); oyuncu başına hedef ±Spread rastgele. Havuz OVR aralığı [Min, Max] — karar: en az 1★ (63), en çok 2★ (74), ortalama ~1½★;
+        /// U21MaxOvr'dan bağımsız (70–74 arası gençler draft listelerinde de kalır; draft'ta alınmayanlar akademiye gelebilir). Yüksek pay potansiyeli de ağırlıklandırır.</summary>
+        [DataMember(Order = 58)] public int U21SquadSize = 25;
+        [DataMember(Order = 59)] public double U21SquadOvrLow = 68, U21SquadOvrHigh = 71, U21SquadOvrSpread = 3;
+        [DataMember(Order = 60)] public int U21SquadOvrMin = 63, U21SquadOvrMax = 74;
+        /// <summary>U21 kadrosunda potansiyel dağılımı — GÖSTERİLEN PA aralığının üst ucuna (beyazlar dahil) göre üç bant: yüksek (≥ U21PaHighStar, vars. 4★), orta (U21PaMidStar–, vars. 2½–3½★), düşük (altı).
+        /// Paylar (%) U21 bütçesi payı alt sınırdayken [Lo] ve üst sınırdayken [Hi] (arada doğrusal): yüksek 8 → 16, düşük 25 → 10, orta kalan. Karar: 25 gençten en çok 2–4'i 4★+ olsun, çoğunluk 2½–3½★.</summary>
+        [DataMember(Order = 61)] public double U21PaHighStar = 4.0, U21PaMidStar = 2.5;
+        [DataMember(Order = 62)] public double U21PaHighPctLo = 8, U21PaHighPctHi = 16, U21PaLowPctLo = 25, U21PaLowPctHi = 10;
 
         // ---- Scout seviyesi ve bilgi belirsizliği (bkz. Knowledge, Club.ScoutLevel) ----
         /// <summary>Scout seviyesi 1–5: scout bütçesi yüzdesi ScoutMinPct → 1, ScoutMaxPct → 5 (arada doğrusal). Tanınmayan oyuncuda aralık genişlikleri seviyeye göre:</summary>
@@ -107,15 +117,17 @@ namespace SuperLig.Core.Model
         /// her tur 100/Patience puan düşürür; maaş beklentiden uzaksa (absürt eşiğine doğru) 2 kata kadar daha çok; puan sıfırlanınca menajer masadan kalkar.
         /// Kulübün sabrı yoktur (bonservisi reddeder, fiyatını tekrarlar).</summary>
         [DataMember(Order = 52)] public int NegPatienceMin = 2, NegPatienceMax = 5;
-        /// <summary>Absürt teklif eşiği (beklentinin yüzdesi): maaş bunun altındaysa menajer anında masadan kalkar (dönmemek üzere); bonservis bunun altındaysa kulüp o tur yumuşamaz.</summary>
+        /// <summary>Absürt teklif eşiği (beklentinin yüzdesi): maaş bunun altındaysa menajer masadan kalkar (dönmemek üzere) — ilk tur hariç (ilk teklif ne olursa olsun masada kalır, yalnızca sabrı düşer ve yumuşamaz); bonservis bunun altındaysa kulüp o tur yumuşamaz.</summary>
         [DataMember(Order = 53)] public double NegInsultPct = 70;
         /// <summary>Her reddedilen turda beklentinin yumuşaması (%), tabanı değerin/maaşın %90'ı.</summary>
         [DataMember(Order = 54)] public double NegSoftenPct = 2;
         /// <summary>Şanslı kabul: beklentinin altındaki (absürt olmayan) teklifi tarafın yine de kabul etme şansı (%) — teklif beklentideyken bu kadar,
         /// absürt eşiğine doğru doğrusal olarak sıfıra iner.</summary>
-        [DataMember(Order = 55)] public double NegLuckPct = 15;
+        [DataMember(Order = 55)] public double NegLuckPct = 20;
         /// <summary>Israr cezası: önceki tura göre iyileşmeyen maaşta sabır kaybı bu kadar (%) fazla olur.</summary>
         [DataMember(Order = 56)] public double NegInsistPenaltyPct = 50;
+        /// <summary>İlk teklif ne olursa olsun menajer masadan kalkmaz: 1. tur sonunda sabır puanı en az bu kadar kalır (100 üzerinden).</summary>
+        [DataMember(Order = 57)] public int NegFirstRoundMoodMin = 25;
 
         /// <summary>DataContract okuma alan başlangıç değerlerini çalıştırmaz; dosyada olmayan alanlar 0 kalmasın diye önce varsayılanlar kopyalanır.</summary>
         [OnDeserializing]

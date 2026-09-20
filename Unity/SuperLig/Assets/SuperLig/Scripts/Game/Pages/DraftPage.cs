@@ -27,6 +27,7 @@ namespace SuperLig.Game.Pages
         private int _band = -1;          // -1 hepsi, 0..3 = A..D (yalnızca test modunda)
         private int _group = -1;         // -1 hepsi, 0..3 = GK/D/M/F
         private string _minM = "", _maxM = "";   // serbest fiyat aralığı (€M), boş = sınırsız
+        private string _minAge = "", _maxAge = ""; // yaş aralığı, boş = sınırsız
         private readonly PlayerCols.SortState _sort = new PlayerCols.SortState();   // seçilenler ve kalanlar kendi içinde sıralanır
 
         public override VisualElement Build(string tab)
@@ -85,7 +86,8 @@ namespace SuperLig.Game.Pages
             // Fiyat aralığı (€M, serbest): boş = sınırsız
             static double ParseM(string t) => double.TryParse((t ?? "").Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : -1;
             bool InRange(long v) { double lo = ParseM(_minM), hi = ParseM(_maxM); return (lo < 0 || v >= lo * 1e6) && (hi < 0 || v <= hi * 1e6); }
-            bool Filter(Player p) => p != null && (_band < 0 || Band(p) == _band) && (_group < 0 || (int)p.Position.Group() == _group) && InRange(p.Value);
+            bool InAge(int age) { double lo = ParseM(_minAge), hi = ParseM(_maxAge); return (lo < 0 || age >= lo) && (hi < 0 || age <= hi); }
+            bool Filter(Player p) => p != null && (_band < 0 || Band(p) == _band) && (_group < 0 || (int)p.Position.Group() == _group) && InRange(p.Value) && InAge(p.Age);
             void Fill()   // arama kutusu yeniden çizilmeden liste yerinde yenilenir (odak kaybolmasın)
             {
                 var picked = st.Wish.Select(World.GetPlayer).Where(Filter).ToList();        // sabit üst grup
@@ -130,6 +132,17 @@ namespace SuperLig.Game.Pages
             minF = new TextField { value = _minM }; minF.AddToClassList("draft-search"); minF.AddToClassList("range"); minF.RegisterValueChangedCallback(e => { _minM = e.newValue; allPrices.EnableInClassList("active", NoRange()); Fill(); }); tools.Add(minF);
             tools.Add(new Label("max") { pickingMode = PickingMode.Ignore });
             maxF = new TextField { value = _maxM }; maxF.AddToClassList("draft-search"); maxF.AddToClassList("range"); maxF.RegisterValueChangedCallback(e => { _maxM = e.newValue; allPrices.EnableInClassList("active", NoRange()); Fill(); }); tools.Add(maxF);
+            // Yaş aralığı: ALL AGES temizler; yazarken liste yerinde yenilenir
+            var sep3 = new Label("  |  "); sep3.AddToClassList("muted"); tools.Add(sep3);
+            TextField minA = null, maxA = null;
+            Button allAges = null;
+            bool NoAge() => string.IsNullOrWhiteSpace(_minAge) && string.IsNullOrWhiteSpace(_maxAge);
+            allAges = new Button(() => { _minAge = ""; _maxAge = ""; minA.SetValueWithoutNotify(""); maxA.SetValueWithoutNotify(""); allAges.EnableInClassList("active", true); Fill(); }) { text = "ALL AGES" };
+            allAges.AddToClassList("tool-btn"); allAges.EnableInClassList("active", NoAge()); tools.Add(allAges);
+            tools.Add(new Label("Age min") { pickingMode = PickingMode.Ignore });
+            minA = new TextField { value = _minAge }; minA.AddToClassList("draft-search"); minA.AddToClassList("range"); minA.RegisterValueChangedCallback(e => { _minAge = e.newValue; allAges.EnableInClassList("active", NoAge()); Fill(); }); tools.Add(minA);
+            tools.Add(new Label("max") { pickingMode = PickingMode.Ignore });
+            maxA = new TextField { value = _maxAge }; maxA.AddToClassList("draft-search"); maxA.AddToClassList("range"); maxA.RegisterValueChangedCallback(e => { _maxAge = e.newValue; allAges.EnableInClassList("active", NoAge()); Fill(); }); tools.Add(maxA);
             toolsOut = tools;   // sayfa üstüne, tam genişlik
 
             var cols = new Columns();
