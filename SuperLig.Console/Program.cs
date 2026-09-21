@@ -91,7 +91,7 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine($"Tek kişilik: insan {w1.HumanCount}, Süper Lig kulüp {w1.SuperLigClubs.Count()} (gerçek {w1.SuperLigClubs.Count(c => !c.IsHuman)}); kura: {rep1.Log.First(l => l.StartsWith("Kura"))}");
                 var ses = new GameSession(w1, occupiedSeats: 1);
                 ses.Execute(new SetManagerNameCommand { Seat = 0, ManagerName = "Tulga", ClubName = "Yeşilköy SK" });
-                ses.Execute(new SetBudgetCommand { Seat = 0, Facilities = 75_000_000, Scout = 22_500_000, Coach = 22_500_000, Youth = 90_000_000 });
+                ses.Execute(new SetBudgetCommand { Seat = 0, Facilities = 75_000_000, Scout = 22_500_000, Coach = 22_500_000, Youth = 52_500_000 });
                 DraftGenerator.Start(w1, ses.SeatOccupied, 7);
                 var d1 = w1.Draft.Seats[0];
                 Console.WriteLine("Ön seçim gönder: " + (ses.Execute(new DraftPicksSubmitCommand { Seat = 0 }).Message ?? "ok") + $" → liste {d1.Offered.Count}");
@@ -151,9 +151,9 @@ namespace SuperLig.ConsoleApp
             // Oturum: 2 insan koltuğu (draft + açık artırma denemesi), birkaç gün ilerlet
             var session = new GameSession(world, occupiedSeats: 2);
             session.Execute(new SetManagerNameCommand { Seat = 0, ManagerName = "Tulga", ClubName = "Yeşilköy SK" });
-            session.Execute(new SetBudgetCommand { Seat = 0, Facilities = 75_000_000, Scout = 22_500_000, Coach = 22_500_000, Youth = 75_000_000 });
+            session.Execute(new SetBudgetCommand { Seat = 0, Facilities = 75_000_000, Scout = 22_500_000, Coach = 22_500_000, Youth = 37_500_000 });
             session.Execute(new SetManagerNameCommand { Seat = 1, ManagerName = "Mehmet", ClubName = "Florya FK" });
-            session.Execute(new SetBudgetCommand { Seat = 1, Facilities = 37_500_000, Scout = 37_500_000, Coach = 37_500_000, Youth = 112_500_000 });
+            session.Execute(new SetBudgetCommand { Seat = 1, Facilities = 37_500_000, Scout = 37_500_000, Coach = 37_500_000, Youth = 75_000_000 });
             DraftGenerator.Start(world, session.SeatOccupied, seed);
             var dl = world.Draft.Seats[0];
             // 1) Ön seçim: arama ile 3 oyuncu (2'si A bandından → scout listesinden düşer, 1'i B bandından → yerine aynı banttan başkası)
@@ -230,25 +230,51 @@ namespace SuperLig.ConsoleApp
                 }
             }
             // Koltuk 1 — 1. oyuncu: inatçı düşük teklif (%80 bonservis + %80 maaş, hep aynı): menajerin sabrı erimeli, masadan kalkmalı (ya da şanslı kabul);
-            //            2. oyuncu: maaş tam, bonservis %80 hep aynı: kulüp kalkmaz, sabır düşmez, her tur kendi fiyatını (yumuşayarak) tekrarlar
+            //            2. oyuncu: maaş tam, bonservis %80 hep aynı: kulüp kalkmaz, sabır düşmez, her tur kendi fiyatını tekrarlar (~%40 diretir, kalanında %2 ama en az €0,5M iner; taban açılışın ~%90'ı → "final price");
+            //            3. oyuncu (en sabırlı menajer): bonservis tam, maaş açılış beklentisinin %92'sinden her tur +%1 artarak: menajer DİRETMELİ (çoğu turda aynı rakam, en çok %2 yumuşama, açılışın %90'ı taban)
             int stub = 0;
-            foreach (var id in d2.Wish.Take(2).ToList())
+            var stubIds = d2.Wish.Take(2).ToList();
+            stubIds.Add(d2.Wish.Skip(2).OrderByDescending(id => session.GetNegotiation(1, id).Patience).First());   // 3. oyuncu: en sabırlı menajer (diretme görünsün)
+            foreach (var id in stubIds)
             {
-                var p = world.GetPlayer(id); bool wageOk = stub++ == 1;
-                Console.WriteLine($"  {(wageOk ? "kulüple ısrar" : "menajerle ısrar")} {p.Name} ({Money.Format(p.Value)}/{Money.Format(p.Wage)}):");
-                for (int k = 0; k < (wageOk ? 4 : 8); k++)
+                var p = world.GetPlayer(id); int mode = stub++; bool wageOk = mode == 1, creep = mode == 2;
+                var n0 = session.GetNegotiation(1, id);
+                Console.WriteLine($"  {(creep ? "menajere yavaş artan maaş" : wageOk ? "kulüple ısrar" : "menajerle ısrar")} {p.Name} ({Money.Format(p.Value)}/{Money.Format(p.Wage)}; açılış {Money.Format(n0.FeeAsk)}/{Money.Format(n0.WageAsk)}; diretme kulüp %{n0.ClubHoldPct:0} / menajer %{n0.PlayerHoldPct:0}, taban %{n0.ClubFloorPct:0} / %{n0.PlayerFloorPct:0}):");
+                long openW = n0.WageAsk, openF = n0.FeeAsk;
+                for (int k = 0; k < 8; k++)
                 {
-                    var r = session.Execute(new NegotiateOfferCommand { Seat = 1, PlayerId = id, Fee = Money.RoundStep(p.Value * 8 / 10), Wage = wageOk ? p.Wage * 2 : p.Wage * 8 / 10 });
+                    var r = session.Execute(new NegotiateOfferCommand { Seat = 1, PlayerId = id, Fee = creep ? openF : Money.RoundFee(p.Value * 8 / 10), Wage = creep ? WageModel.Round((long)(openW * (0.92 + 0.01 * k))) : wageOk ? p.Wage * 2 : p.Wage * 8 / 10 });
                     var n = session.GetNegotiation(1, id);
-                    Console.WriteLine($"     tur {n.Round} sabır {n.Mood,3} [{n.ClubLine} | {n.PlayerLine}]: {r.Message}");
+                    Console.WriteLine($"     tur {n.Round} sabır {n.Mood,3} [{n.ClubLine} | {n.PlayerLine}]{(creep && n.CounterWage > 0 ? $" beklenti açılışın %{100.0 * n.CounterWage / openW:0}'i" : "")}: {r.Message}");
                     if (n.Status != NegotiationStatus.Open) break;
                 }
             }
             Console.WriteLine("Pazarlık bitir (0): " + (session.Execute(new NegotiationDoneCommand { Seat = 0 }).Message ?? "ok") + $"; (1): " + (session.Execute(new NegotiationDoneCommand { Seat = 1 }).Message ?? "ok") + $" → evre {world.Draft.Stage}, transfer {world.Draft.Transfers.Count}, ikame {world.Draft.Transfers.Count(t => t.ReplacementId.HasValue)}");
             Console.WriteLine($"Kadro 0: {hc0.PlayerIds.Count} oyuncu, kasa {Money.Format(hc0.TransferBudget)}; reddedenler {hc0.RefusedPlayerIds.Count}");
+            // Sezon bilgi modeli: scout listesi (draft'ta sunulan 250) derecesiyle, diğer herkes vague
+            var scoutedLabels = hc0.ScoutedPlayerIds.Select(id => Knowledge.InfoLabel(world, hc0, world.GetPlayer(id))).GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count());
+            var othersLabels = world.Players.Where(p => !hc0.ScoutedPlayerIds.Contains(p.Id) && p.ClubId != hc0.Id).Select(p => Knowledge.InfoLabel(world, hc0, p)).GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count());
+            Console.WriteLine($"Scout listesi ({hc0.ScoutedPlayerIds.Count}): " + string.Join(", ", scoutedLabels.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}")) + "  ·  liste dışı: " + string.Join(", ", othersLabels.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}")));
             Console.WriteLine($"Takvim: {world.Calendar.Today:dd.MM.yyyy}; ilk maç {settings.FirstMatchDay:dd.MM.yyyy}");
-            for (int i = 0; i < 5; i++) session.Execute(new ContinueCommand { Seat = 0 });
-            Console.WriteLine($"5 Continue sonrası: {world.Calendar.Today:dd.MM.yyyy} (gün {world.Calendar.DayIndex})");
+            // Değer çeşitliliği: aynı değerde en çok kaç oyuncu var (TM kaba basamakları + esneme payı sonrası)
+            var valGroups = world.Players.GroupBy(p => p.Value).OrderByDescending(g => g.Count()).Take(3).ToList();
+            Console.WriteLine($"Değer çeşitliliği: {world.Players.Select(p => p.Value).Distinct().Count()} farklı değer / {world.Players.Count} oyuncu; en kalabalık: " + string.Join(", ", valGroups.Select(g => $"{Money.Format(g.Key)} × {g.Count()}")) + "; örnek: " + string.Join(", ", world.Players.Where(p => p.Value >= 1_300_000 && p.Value <= 1_700_000).Take(8).Select(p => Money.Format(p.Value))));
+            // Scout görevi: liste dışı üç oyuncu — 1 hafta (bir basamak), 1 hafta + 1 hafta (iki basamak → good), tam rapor (vague ~60 ± 7 gün); günler ilerleyince rapor
+            var targets = world.Players.Where(p => p.ClubId.HasValue && !hc0.ScoutedPlayerIds.Contains(p.Id) && p.ClubId != hc0.Id && world.GetClub(p.ClubId.Value).InSuperLig).OrderByDescending(p => p.Value).Take(3).ToList();
+            foreach (var (t, mode) in new[] { (targets[0], ScoutMode.Week), (targets[1], ScoutMode.Week), (targets[2], ScoutMode.Full) })
+            {
+                var r = session.Execute(new ScoutPlayerCommand { Seat = 0, PlayerId = t.Id, Mode = mode });
+                Console.WriteLine($"  scout {t.Name} ({Knowledge.InfoLabel(world, hc0, t)}) {mode}: {r.Message}");
+            }
+            string Lbls() => string.Join(", ", targets.Select(t => $"{t.Name} → {Knowledge.InfoLabel(world, hc0, t)}"));
+            for (int day = 0; day < 70; day++)
+            {
+                session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });
+                if (day == 6) { Console.WriteLine($"  {day + 1}. gün: {Lbls()}"); var r2 = session.Execute(new ScoutPlayerCommand { Seat = 0, PlayerId = targets[1].Id, Mode = ScoutMode.Week }); Console.WriteLine($"  scout {targets[1].Name} ikinci hafta: {r2.Message}"); }
+                if (day == 13 || day == 52) Console.WriteLine($"  {day + 1}. gün: {Lbls()}; süren görev {hc0.ScoutAssignments.Count}");
+            }
+            Console.WriteLine($"  70. gün: {Lbls()}; scout harcaması {Money.Format(hc0.ScoutingSpent)}, kasa {Money.Format(hc0.TransferBudget)}; süren görev {hc0.ScoutAssignments.Count}");
+            Console.WriteLine($"70 gün sonrası: {world.Calendar.Today:dd.MM.yyyy} (gün {world.Calendar.DayIndex})");
             Console.WriteLine("Gelen kutusu:");
             foreach (var m in session.Inbox[0]) Console.WriteLine($"  {m.Date:dd.MM} [{m.Kind}] {m.Title}");
             Console.WriteLine();

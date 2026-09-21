@@ -127,7 +127,7 @@ namespace SuperLig.Game.Pages
                 body.Add(row);
                 UpdateTotal();
                 // Açıklama satırı yok (yer kazancı); kurallar kutu ipuçlarında ve gelen kutusundaki draft mesajında
-                fee.tooltip = "Fee to the club. No suffix = millions (3.1 = €3.1M), or 540K. The club never walks away: it rejects what it doesn't like and repeats its price (a little lower each round); meeting it always closes the club's side.";
+                fee.tooltip = "Fee to the club. No suffix = millions (3.1 = €3.1M), or 540K. The club never walks away: it rejects what it doesn't like and repeats its price — usually a little lower, sometimes not at all, never far below its opening price; meeting it always closes the club's side.";
                 wage.tooltip = "Annual wage to the player. 300 = €300K, 1.2 = €1.2M, or 540K / 1.2M. Lowballing and repeating the same wage drain the agent's patience — at zero he walks for good; an insulting wage ends it at once. Once the wage is agreed, patience no longer drops.";
             }
             else

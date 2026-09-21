@@ -44,6 +44,15 @@ namespace SuperLig.Core.Model
         public HashSet<int> KnownPlayerIds { get; } = new HashSet<int>();
         /// <summary>Pazarlıkta masadan kalkan oyuncular: bu kulüple bir daha görüşmez (dönmemek üzere).</summary>
         public HashSet<int> RefusedPlayerIds { get; } = new HashSet<int>();
+        /// <summary>Scout listesi (id): draft'ta scout'ların sunduğu 250 oyuncu (draft kapanınca buraya kopyalanır) + ileride scout raporlarıyla keşfedilenler.
+        /// Sezon boyunca bu oyuncular draft'taki bilgi derecesiyle görünür (full/good/fair/vague); listede OLMAYAN herkes vague (bkz. Knowledge). Scouting sayfası bunu listeler.</summary>
+        public HashSet<int> ScoutedPlayerIds { get; } = new HashSet<int>();
+        /// <summary>Scout raporları (oyuncu id → bilgi düzeyi 1 fair / 2 good; 3 = full → KnownPlayerIds'e geçer). Oyuncunun görünen düzeyi = max(liste derecesi, rapor).</summary>
+        public Dictionary<int, int> ScoutReports { get; } = new Dictionary<int, int>();
+        /// <summary>Süren scout görevleri (oyuncu sayfasından verilen; gün ilerledikçe biter, rapor yazılır).</summary>
+        public List<ScoutAssignment> ScoutAssignments { get; } = new List<ScoutAssignment>();
+        /// <summary>Scout görevlerine ödenen toplam ücret (€) — finans defteri gelince gider kalemi.</summary>
+        public long ScoutingSpent { get; set; }
 
         /// <summary>Güncel kadro seçimi (11 + 9 yedek). null = henüz seçilmedi (Quick Pick ya da Tactics ile).</summary>
         public Sim.Lineup Lineup { get; set; }
@@ -70,6 +79,17 @@ namespace SuperLig.Core.Model
         public long TransferBudget { get; set; }
 
         public override string ToString() => $"{Name} [{Country}]";
+    }
+
+    /// <summary>Oyuncu sayfasından verilen scout görevi: bitiş gününde rapor gelir (Full=true → tam bilgi; değilse Steps basamak, en çok good).</summary>
+    public sealed class ScoutAssignment
+    {
+        public int PlayerId { get; set; }
+        public DateTime Start { get; set; }
+        public DateTime Due { get; set; }
+        public bool Full { get; set; }
+        public int Steps { get; set; } = 1;
+        public long Fee { get; set; }
     }
 
     public static class ClubExtensions

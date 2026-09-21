@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -52,7 +53,7 @@ namespace SuperLig.Game
                 new PlaceholderPage("training", "Training", "⚑"),
                 new SchedulePage(),
                 new CompetitionsPage(),
-                new PlaceholderPage("scouting", "Scouting", "⌕"),
+                new ScoutingPage(),
                 new PlaceholderPage("transfers", "Transfers", "⇄", "Transfer Centre", "Clauses"),
                 new PlaceholderPage("finances", "Finances", "£", "Summary", "Income", "Expenditure", "Wages", "FFP", "Debt and Loans", "Sponsors and Other", "Projection"),
             });
@@ -245,6 +246,26 @@ namespace SuperLig.Game
             else { _history.Clear(); Show(StartPage()); Rebuild(); if (!d.Active) Toast("Draft complete — squads are set, the season can begin"); }
         }
 
+        /// <summary>Draft listesi gönderildi. Evre ilerlediyse (herkes gönderdi): açık artırma varsa sırası kimdeyse ona, atlandıysa (çakışma yok)
+        /// koltuk sırasına göre ilk bitirmemiş menajere devir perdesi — eskiden açık artırma bunu yapıyordu, atlanınca 2. menajer kendi pazarlığına kalıyordu.</summary>
+        public void AfterListSubmitted()
+        {
+            var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
+            BuildMenu(); RefreshTopbar();
+            if (d.Active && !d.Resolved && s.OccupiedCount > 1)
+            {
+                if (d.Stage == DraftStage.Auction && d.AuctionTurnSeat >= 0 && d.AuctionTurnSeat != boot.LocalSeat) { SwitchSeat(d.AuctionTurnSeat); return; }
+                if (d.Stage == DraftStage.Negotiation)
+                {
+                    int first = -1;
+                    for (int k = 0; k < Core.Model.World.HumanSeats; k++) if (s.SeatOccupied[k] && !(d.Seats[k]?.NegotiationDone ?? true)) { first = k; break; }
+                    if (first >= 0 && first != boot.LocalSeat) { SwitchSeat(first); return; }
+                }
+            }
+            if (d.Active && d.Stage == DraftStage.Lists) { Rebuild(); return; }   // diğerleri henüz göndermedi: sayfa yerinde kalır, üst düğme "HAND OVER TO …"
+            _history.Clear(); Show(StartPage()); Rebuild();
+        }
+
         /// <summary>Açık artırmada hamle gönderildi: sıra kimdeyse ona geç (sıcak koltuk); bitti ise sayfayı yenile.</summary>
         public void AfterAuctionMove()
         {
@@ -302,6 +323,29 @@ namespace SuperLig.Game
         }
 
         private void HideHandover() { _handover?.RemoveFromHierarchy(); _handover = null; }
+
+        // --- Onay penceresi (FM'deki "Scout Player" gibi): başlık, soru, açıklama, YES / NO; Esc = No ---
+        private VisualElement _modal;
+        public void Confirm(string title, string question, string body, Action onYes, string yes = "Yes", string no = "No")
+        {
+            _modal?.RemoveFromHierarchy();
+            var ov = new VisualElement { name = "modal", focusable = true }; ov.AddToClassList("modal");
+            var card = new VisualElement(); card.AddToClassList("modal-card");
+            var t = new Label(title); t.AddToClassList("modal-title"); card.Add(t);
+            var q = new Label(question); q.AddToClassList("modal-question"); card.Add(q);
+            if (!string.IsNullOrEmpty(body)) { var b = new Label(body); b.AddToClassList("modal-body"); card.Add(b); }
+            var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("modal-actions");
+            var yb = new Button(() => { HideModal(); onYes?.Invoke(); }) { text = yes }; yb.AddToClassList("setup-btn"); yb.AddToClassList("compact"); row.Add(yb);
+            var nb = new Button(HideModal) { text = no }; nb.AddToClassList("tool-btn"); nb.style.marginLeft = 10; nb.style.height = 32; nb.style.paddingLeft = 18; nb.style.paddingRight = 18; row.Add(nb);
+            card.Add(row);
+            ov.Add(card);
+            ov.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) { HideModal(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
+            ov.RegisterCallback<ClickEvent>(e => { if (e.target == ov) HideModal(); });   // kartın dışına tık = No
+            _doc.rootVisualElement.Add(ov);
+            ov.schedule.Execute(() => ov.Focus()).ExecuteLater(30);
+            _modal = ov;
+        }
+        private void HideModal() { _modal?.RemoveFromHierarchy(); _modal = null; }
 
         // --- Sayfa geçmişi: menü dışı sayfalar (oyuncu, kulüp…) Open ile açılır, Back ile geri dönülür ---
         private readonly List<(Page page, string tab)> _history = new List<(Page, string)>();

@@ -12,6 +12,10 @@ namespace SuperLig.Core.Model
     /// nitelik 4 basamak); oyun başlayınca kulübün <see cref="Club.ScoutLevel"/> seviyesine göre (1–5): CA 1,5★ → 0,5★, PA +1★ → 0, nitelik 6 → 2.
     /// Kulüp bilgisi: kendi kadrosu + Club.KnownPlayerIds (imzalananlar, ileride scout raporları) tam. Aralık içindeki gerçek konum
     /// oyuncu + seed ile deterministik (herkese aynı; yeniden bakınca değişmez). Tam tanımadan almak menajerin riskidir; imza açar.
+    /// SEZON (karar, 2026-09-20): draft kapanınca kulübün scout listesi (Club.ScoutedPlayerIds = draft'ta sunulan 250) sabitlenir; listedekiler draft'taki
+    /// derecesiyle görünür (good good kalır; genişlikler kulübün scout seviyesine göre daralır), listede OLMAYAN herkes — bant A dahil, kulüp sayfası ya da
+    /// arama fark etmez — VAGUE ve **scout bütçesinden bağımsız** sabit (draft) genişlikte (KnowDraftLevel; kamu payı sezon içinde geçmez).
+    /// Scout'lar zamanla listeyi genişletir (scout raporu sistemi sonra) — bütçe farkı orada (hız/sayı), aralıkta değil.
     /// </summary>
     public static class Knowledge
     {
@@ -40,17 +44,52 @@ namespace SuperLig.Core.Model
         /// <summary>Herkesin tam tanıdığı oyuncu (bant A ya da kamu payı).</summary>
         public static bool IsPublic(World world, Player p) => PublicFactor(world, p) <= 0;
 
-        /// <summary>Bu menajer için tam mı: kendi kadrosu, imzaladığı / raporladığı (KnownPlayerIds) ya da kamuya tam.</summary>
+        /// <summary>Bu menajer için tam mı: kendi kadrosu (U21 dahil), imzaladığı / raporladığı (KnownPlayerIds) ya da kamuya tam — sezonda kamu payı yalnızca scout listesindekiler için geçer.</summary>
         public static bool IsKnown(World world, Club viewer, Player p)
         {
             if (viewer == null || p == null) return true;
             if (p.ClubId.HasValue && p.ClubId.Value == viewer.Id) return true;
             if (!DraftPhase(world) && viewer.KnownPlayerIds.Contains(p.Id)) return true;   // draft'ta kulüp bilgisi yok (imzalananlar zaten kadroda)
-            return IsPublic(world, p);
+            return IsPublic(world, p) && (DraftPhase(world) || !viewer.IsHuman || viewer.ScoutedPlayerIds.Contains(p.Id));
         }
 
-        /// <summary>Etkin belirsizlik çarpanı bu menajer için: 0 = tam, yoksa kamu çarpanı.</summary>
-        public static double Factor(World world, Club viewer, Player p) => IsKnown(world, viewer, p) ? 0 : PublicFactor(world, p);
+        /// <summary>Scout listesinde mi (sezonda bilgi derecesi buna bağlı; draft'ta liste = sunulan 250, herkes kamu derecesiyle görür).</summary>
+        public static bool OnScoutList(World world, Club viewer, Player p) => viewer != null && p != null && viewer.ScoutedPlayerIds.Contains(p.Id);
+
+        /// <summary>Etkin belirsizlik çarpanı bu menajer için: 0 = tam; draft'ta kamu çarpanı; sezonda scout listesindekiler kamu çarpanı, diğer herkes vague bandı;
+        /// scout raporu (Club.ScoutReports: 1 fair / 2 good) varsa çarpan o bandın üstüne çıkamaz (düzey = max(liste, rapor)).</summary>
+        public static double Factor(World world, Club viewer, Player p)
+        {
+            if (IsKnown(world, viewer, p)) return 0;
+            double f;
+            if (DraftPhase(world) || viewer == null || !viewer.IsHuman || viewer.ScoutedPlayerIds.Contains(p.Id)) f = PublicFactor(world, p);
+            else f = VagueFactor(world, p);
+            if (viewer != null && !DraftPhase(world) && viewer.ScoutReports.TryGetValue(p.Id, out int rep) && rep > 0) f = Math.Min(f, BandFactor(rep, p, world));
+            return f;
+        }
+
+        /// <summary>Rapor düzeyi → bandın içinde deterministik çarpan: 1 fair [GoodMax, FairMax), 2 good [KnowMinFactor, GoodMax); 3+ → 0 (tam).</summary>
+        public static double BandFactor(int level, Player p, World world)
+        {
+            if (level >= 3) return 0;
+            double u = (Hash(p.Id, Seed(world), 11) % 10000) / 10000.0;
+            double min = Math.Max(0.05, Math.Min(GoodMax, GameConfig.Current.KnowMinFactor));
+            return level == 2 ? min + (GoodMax - min) * u : GoodMax + (FairMax - GoodMax) * u;
+        }
+
+        /// <summary>Bilgi düzeyi sayı olarak: 0 vague, 1 fair, 2 good, 3 full (scout görevi bir basamak yükseltir).</summary>
+        public static int LevelIndex(World world, Club viewer, Player p)
+        {
+            double f = Factor(world, viewer, p);
+            return f <= 0 ? 3 : f < GoodMax ? 2 : f < FairMax ? 1 : 0;
+        }
+
+        /// <summary>Vague bandında deterministik çarpan [FairMax, 1] (listede olmayan oyuncu; oyuncu + seed).</summary>
+        public static double VagueFactor(World world, Player p)
+        {
+            double u = (Hash(p.Id, Seed(world), 9) % 10000) / 10000.0;
+            return FairMax + (1 - FairMax) * u;
+        }
 
         /// <summary>Tanınırlık derecesi 0–1 (1 = tam) — sıralama ve INFO sütunu için.</summary>
         public static double Degree(World world, Club viewer, Player p) => 1 - Factor(world, viewer, p);
@@ -68,19 +107,31 @@ namespace SuperLig.Core.Model
         /// <summary>Etkin scout seviyesi (1–5): draft boyunca sabit KnowDraftLevel, sonra kulübün ScoutLevel'ı (AI / yok → 3).</summary>
         public static double Level(World world, Club viewer) => DraftPhase(world) ? GameConfig.Current.KnowDraftLevel : viewer?.ScoutLevel ?? 3;
 
+        /// <summary>Oyuncuya göre seviye: scout listesinde OLMAYAN oyuncu sezonda da sabit draft seviyesinde görünür (bütçeden bağımsız — karar); listedekiler kulübün seviyesinde.</summary>
+        public static double Level(World world, Club viewer, Player p)
+        {
+            if (!DraftPhase(world) && viewer != null && viewer.IsHuman && p != null && !viewer.ScoutedPlayerIds.Contains(p.Id) && !IsKnown(world, viewer, p))
+                return GameConfig.Current.KnowDraftLevel;
+            return Level(world, viewer);
+        }
+
         private static double Lerp(double level, double a, double b) => a + (b - a) * Math.Max(0, Math.Min(1, (level - 1) / 4.0));
         private static double Half(double x) => Math.Round(x * 2) / 2.0;
 
-        // ---- Azami genişlikler (en belirsiz oyuncu için; ekran açıklamaları) ----
-        public static double CaWidth(World world, Club viewer) => Math.Max(0.5, Half(Lerp(Level(world, viewer), GameConfig.Current.KnowCaWidthLv1, GameConfig.Current.KnowCaWidthLv5)));
-        public static double PaExtra(World world, Club viewer) => Math.Max(0, Half(Lerp(Level(world, viewer), GameConfig.Current.KnowPaExtraLv1, GameConfig.Current.KnowPaExtraLv5)));
-        public static int AttrWidth(World world, Club viewer) => Math.Max(1, (int)Math.Round(Lerp(Level(world, viewer), GameConfig.Current.KnowAttrWidthLv1, GameConfig.Current.KnowAttrWidthLv5)));
+        // ---- Azami genişlikler seviyeye göre (en belirsiz oyuncu için) ----
+        private static double CaWidthAt(double level) => Math.Max(0.5, Half(Lerp(level, GameConfig.Current.KnowCaWidthLv1, GameConfig.Current.KnowCaWidthLv5)));
+        private static double PaExtraAt(double level) => Math.Max(0, Half(Lerp(level, GameConfig.Current.KnowPaExtraLv1, GameConfig.Current.KnowPaExtraLv5)));
+        private static int AttrWidthAt(double level) => Math.Max(1, (int)Math.Round(Lerp(level, GameConfig.Current.KnowAttrWidthLv1, GameConfig.Current.KnowAttrWidthLv5)));
+        // ---- Ekran açıklamaları (kulübün seviyesi) ----
+        public static double CaWidth(World world, Club viewer) => CaWidthAt(Level(world, viewer));
+        public static double PaExtra(World world, Club viewer) => PaExtraAt(Level(world, viewer));
+        public static int AttrWidth(World world, Club viewer) => AttrWidthAt(Level(world, viewer));
 
-        // ---- Oyuncuya özel genişlikler = çarpan × azami ----
-        public static double CaWidth(World world, Club viewer, Player p) => Math.Max(0.5, Half(CaWidth(world, viewer) * Factor(world, viewer, p)));
-        public static double PaExtra(World world, Club viewer, Player p) => Math.Max(0, Half(PaExtra(world, viewer) * Factor(world, viewer, p)));
+        // ---- Oyuncuya özel genişlikler = çarpan × azami (oyuncunun seviyesinde) ----
+        public static double CaWidth(World world, Club viewer, Player p) => Math.Max(0.5, Half(CaWidthAt(Level(world, viewer, p)) * Factor(world, viewer, p)));
+        public static double PaExtra(World world, Club viewer, Player p) => Math.Max(0, Half(PaExtraAt(Level(world, viewer, p)) * Factor(world, viewer, p)));
         /// <summary>Oyuncunun tipik nitelik genişliği (temel sınıfına göre; nitelik başına sapma için AttrWidth(…, a)).</summary>
-        public static int AttrWidth(World world, Club viewer, Player p) { int k = AttrClass(world, viewer, p); return k <= 0 ? 0 : ClassWidth(world, viewer, k); }
+        public static int AttrWidth(World world, Club viewer, Player p) { int k = AttrClass(world, viewer, p); return k <= 0 ? 0 : ClassWidth(Level(world, viewer, p), k); }
 
         /// <summary>CA yıldız aralığı: tam tanınıyorsa (ca, ca); değilse oyuncunun derecesine göre genişlik, gerçek değer içinde deterministik konumda (herkese aynı).</summary>
         public static (double low, double high) CaRange(World world, Club viewer, Player p)
@@ -133,18 +184,18 @@ namespace SuperLig.Core.Model
             return Math.Max(1, Math.Min(AttrClasses, k + off));
         }
 
-        /// <summary>Sınıf → genişlik (basamak): sınıf 1 = 0 (kesin), diğerleri azami × pay (en az 1).</summary>
-        private static int ClassWidth(World world, Club viewer, int cls)
+        /// <summary>Sınıf → genişlik (basamak): sınıf 1 = 0 (kesin), diğerleri seviyenin azamisi × pay (en az 1).</summary>
+        private static int ClassWidth(double level, int cls)
         {
             if (cls <= 1) return 0;
-            return Math.Max(1, (int)Math.Round(AttrWidth(world, viewer) * ClassFrac[Math.Min(AttrClasses, cls) - 1]));
+            return Math.Max(1, (int)Math.Round(AttrWidthAt(level) * ClassFrac[Math.Min(AttrClasses, cls) - 1]));
         }
 
         /// <summary>Nitelik başına genişlik; 0 = kesin (tam tanınan oyuncu ya da sınıf 1'e düşen nitelik).</summary>
         public static int AttrWidth(World world, Club viewer, Player p, Attr a)
         {
             int cls = AttrClass(world, viewer, p, a);
-            return cls <= 0 ? 0 : ClassWidth(world, viewer, cls);
+            return cls <= 0 ? 0 : ClassWidth(Level(world, viewer, p), cls);
         }
 
         /// <summary>Nitelik aralığı (1–20): tam tanınıyorsa (v, v); değilse nitelik başına genişlik (bkz. AttrWidth(…, a)), gerçek değer içinde deterministik konumda (herkese aynı).</summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SuperLig.Core.Commands;
 using SuperLig.Core.Model;
 using SuperLig.Core.Rating;
 using UnityEngine.UIElements;
@@ -100,13 +101,83 @@ namespace SuperLig.Game.Pages
             var (caLo, caHi) = Knowledge.CaRange(World, MyClub, _p);
             row.Add(MakeStars(caLo, false, 16, caHi));
             var txt = new Label(SummaryText(club)); txt.AddToClassList("hdr-strong"); txt.style.marginLeft = 10; row.Add(txt);
+            // Sağda bilgi düzeyi rozeti (renkli): FULL yeşil · GOOD açık yeşil · FAIR sarı · VAGUE kırmızı — yıldızların yanında, nitelik başlığında ayrıca yazmaz
+            var sp = new VisualElement(); sp.style.flexGrow = 1; row.Add(sp);
+            row.Add(ScoutBadge());
             body.Add(row);
             var (paLo, paHi) = Knowledge.PaRange(World, MyClub, _p);
             body.Add(Line("POTENTIAL ABILITY" + (paHi > paLo ? "   (white = uncertain range)" : ""), "tiny-title"));
             var paRow = new VisualElement(); paRow.AddToClassList("row"); paRow.style.alignItems = Align.Center; paRow.style.marginTop = 2;
             paRow.Add(MakeStars(paLo, true, 16, paHi));                 // CA ile aynı boy, sola dayalı (stars kutusu kendi içinde ortalar)
+            // Sağda: scout görevi (tam bilinmeyen oyuncu, draft kapalı) — İKİ düğme (karar: üçüncü "1 ay" yıldızları boğuyordu): 1 hafta (bir basamak) / tam rapor
+            // (yaklaşık süre bilinmezliğe göre: vague ~2 ay, fair ~1 ay, good ~2 hafta; gerçek süre ±1 hafta, kesin gün gösterilmez), ücret kasadan; sürüyorsa yaklaşık kalan
+            var my = MyClub;
+            if (my != null && !World.Draft.Active && !Knowledge.IsKnown(World, my, _p))
+            {
+                var sp2 = new VisualElement(); sp2.style.flexGrow = 1; paRow.Add(sp2);
+                var c = GameConfig.Current;
+                var active = my.ScoutAssignments.FirstOrDefault(a => a.PlayerId == _p.Id);
+                if (active != null)
+                {
+                    int left = Math.Max(0, (active.Due - World.Calendar.Today).Days);
+                    string when = !active.Full ? $"in {left} day{(left == 1 ? "" : "s")}" : left <= 5 ? "due any day now" : $"in {GameSession.ApproxDuration(left)}";
+                    var l = Muted($"Scouting… · {(active.Full ? "full report" : "report")} {when}"); l.style.fontSize = 11; paRow.Add(l);
+                }
+                else
+                {
+                    int level = Knowledge.LevelIndex(World, my, _p);   // 0 vague · 1 fair · 2 good
+                    Button Btn(string text, ScoutMode mode, string tip)
+                    {
+                        var (fee, days, steps) = GameSession.ScoutTerms(mode, level);
+                        string approx = GameSession.ApproxDuration(days);
+                        string what = mode == ScoutMode.Full ? "until he is fully scouted" : "for a week";
+                        string effect = mode == ScoutMode.Full ? $"The full report should take {approx} — give or take a week — and comes back with every attribute exact."
+                                      : $"The report arrives in {days} days and improves what you know of him by one step (vague → fair → good; a full assignment is needed for exact values).";
+                        var b = new Button(() =>
+                        {
+                            // FM'deki gibi onay penceresi: soru + gerekçe + ücret; Yes → komut
+                            UIShell.Instance.Confirm("Scout Player",
+                                $"Ask the scouting pool to scout {_p.Name} {what}?",
+                                $"Your scouts already work within their own budget, but a priority assignment still carries a financial cost covering travel, accommodation and general expenses. " +
+                                $"This assignment costs {Money.Format(fee)}, paid from your cash now (you have {Money.Format(my.TransferBudget)}). " + effect,
+                                () =>
+                                {
+                                    var r = Boot.Send(new ScoutPlayerCommand { PlayerId = _p.Id, Mode = mode });
+                                    UIShell.Instance.Toast(r.Message);
+                                    if (r.Ok) { UIShell.Instance.Rebuild(); UIShell.Instance.RefreshTopbarPublic(); }
+                                });
+                        }) { text = text, tooltip = tip };   // fiyat ve süre düğmede değil, onay penceresinde (karar)
+                        b.AddToClassList("tool-btn"); b.style.marginLeft = 6; b.style.height = 24; b.style.fontSize = 11;
+                        return b;
+                    }
+                    if (level < 2)   // good'a ulaşmış oyuncuda kısa görev bir şey vermez; yalnızca tam görev
+                        paRow.Add(Btn("SCOUT 1 WEEK", ScoutMode.Week, $"A scout follows him for a week: knowledge improves one step (vague → fair → good). {Money.Format(GameSession.ScoutTerms(ScoutMode.Week, level).fee)} from your cash — you confirm first."));
+                    paRow.Add(Btn("SCOUT UNTIL FULL", ScoutMode.Full, $"A scout stays on him until every attribute is exact: {Money.Format(GameSession.ScoutTerms(ScoutMode.Full, level).fee)}, {GameSession.ApproxDuration(GameSession.ScoutTerms(ScoutMode.Full, level).days)} give or take a week (the less is known, the longer and dearer) — you confirm first."));
+                }
+            }
             body.Add(paRow);
             return w;
+        }
+
+        /// <summary>Bilgi düzeyi rozeti: "SCOUTING · GOOD" gibi, düzeye göre renkli (full yeşil, good açık yeşil, fair sarı, vague kırmızı).</summary>
+        private VisualElement ScoutBadge()
+        {
+            string lbl = Knowledge.InfoLabel(World, MyClub, _p);
+            // Görev sürüyorsa rozet "SCOUTING…" (mavi) — karar: Yes denince kartta scouting yazsın; ipucunda rapor ne zaman (tam raporda yaklaşık)
+            var active = MyClub?.ScoutAssignments.FirstOrDefault(a => a.PlayerId == _p.Id);
+            if (active != null && lbl != "full")
+            {
+                int left = Math.Max(0, (active.Due - World.Calendar.Today).Days);
+                var sb = new Label("SCOUTING…"); sb.AddToClassList("neg-tag"); sb.style.marginRight = 0; sb.style.backgroundColor = new UnityEngine.Color(0.22f, 0.52f, 0.86f);
+                sb.tooltip = active.Full ? $"A scout is on him — the full report should be back {(left <= 5 ? "any day now" : "in " + GameSession.ApproxDuration(left))} (currently known as {lbl})."
+                                         : $"A scout is on him — report in {left} day{(left == 1 ? "" : "s")} (currently known as {lbl}).";
+                return sb;
+            }
+            var color = lbl == "full" ? AttrHigh : lbl == "good" ? new UnityEngine.Color(0.66f, 0.86f, 0.36f) : lbl == "fair" ? AttrMid : AttrLow;
+            var b = new Label($"SCOUTING · {lbl.ToUpperInvariant()}"); b.AddToClassList("neg-tag"); b.style.marginRight = 0; b.style.backgroundColor = color;
+            b.tooltip = lbl == "full" ? "Fully known: every value is exact."
+                      : $"Known as {lbl}: current ability and attributes are shown as ranges (CA ±{Knowledge.CaWidth(World, MyClub, _p):0.#}★). Signing the player reveals everything.";
+            return b;
         }
 
         /// <summary>İlk taslak: kulüp içi OVR sırasına göre rol + potansiyel farkı.</summary>
@@ -169,22 +240,14 @@ namespace SuperLig.Game.Pages
 
             // Highlight (FM'deki gibi): sahadaki mevki noktasına tıklanınca o mevkinin OVR'ında kullanılan nitelikler çerçeveyle vurgulanır
             var hl = new VisualElement(); hl.AddToClassList("row"); hl.AddToClassList("hl-row");
-            var hlRows = new List<VisualElement>();   // vurgulanabilir satırlar (seçili mevkide ağırlığı > 0); onay kutusu çerçeveleri yerinde açıp kapatır
-            var check = new VisualElement(); check.AddToClassList("checkbox"); check.EnableInClassList("on", s_hlOn); check.tooltip = "Frame the attributes used in the highlighted position's rating";
+            var hlRows = new List<VisualElement>();   // vurgulanabilir satırlar (seçili mevkide ağırlığı > 0); onay kutusu çubuk tonunu yerinde değiştirir
+            var check = new VisualElement(); check.AddToClassList("checkbox"); check.EnableInClassList("on", s_hlOn); check.tooltip = "Frame the attributes used in the highlighted position's rating (cyan = key, teal = secondary)";
             var box = new VisualElement(); box.AddToClassList("box"); var tick = new Label("✓"); tick.AddToClassList("tick"); box.Add(tick); check.Add(box);
-            check.RegisterCallback<ClickEvent>(_ => { s_hlOn = !s_hlOn; check.EnableInClassList("on", s_hlOn); foreach (var r in hlRows) r.EnableInClassList("hl", s_hlOn); });
+            check.RegisterCallback<ClickEvent>(_ => { s_hlOn = !s_hlOn; check.EnableInClassList("on", s_hlOn); foreach (var r in hlRows) ApplyHighlight(r, s_hlOn); });
             hl.Add(check);
             var hlLabel = new Label($"Highlight: {PositionFormat.Fm(_hlPos, System.Array.Empty<Position>())}"); hlLabel.AddToClassList("wline"); hlLabel.AddToClassList("hdr-strong"); hl.Add(hlLabel);
-            var hlNote = new Label("framed = used in this position's rating · click a position on the pitch to change"); hlNote.AddToClassList("wline"); hlNote.AddToClassList("muted"); hlNote.style.marginLeft = 10; hl.Add(hlNote);
-            body.Add(hl);
-            if (!Knowledge.IsKnown(World, MyClub, _p))
-            {
-                // Açıklama yok (tasarım dokümanında); yalnızca bilgi düzeyi etiketi
-                var sp = new VisualElement(); sp.style.flexGrow = 1; hl.Add(sp);
-                var kn = new Label($"SCOUTING: {Knowledge.InfoLabel(World, MyClub, _p).ToUpperInvariant()}"); kn.AddToClassList("wline"); kn.AddToClassList("hdr-strong"); kn.style.color = AttrMid;
-                kn.tooltip = $"Attributes and current ability are shown as ranges (CA ±{Knowledge.CaWidth(World, MyClub, _p):0.#}★). Signing the player reveals everything.";
-                hl.Add(kn);
-            }
+            var hlNote = new Label("cyan frame = key attribute for this position, teal = secondary · click a position on the pitch to change"); hlNote.AddToClassList("wline"); hlNote.AddToClassList("muted"); hlNote.style.marginLeft = 10; hl.Add(hlNote);
+            body.Add(hl);   // bilgi düzeyi etiketi artık COACH SUMMARY kartında, yıldızların yanında (ScoutBadge)
 
             var cols = new VisualElement(); cols.AddToClassList("row");
             // Sütun sırası saha oyuncusunda Technical · Mental · Physical; kalecide Technical'ın yerine (ilk sütun) Goalkeeping gelir
@@ -219,15 +282,28 @@ namespace SuperLig.Game.Pages
 
         /// <summary>
         /// Nitelik satırı; v = FM ölçeği 1–20. Çubuk ad sütununun altında (20 = tam genişlik), sayı ve çubuk değere göre renkli.
-        /// weight &gt; 0 → seçili mevkinin OVR'ında kullanılan nitelik: satır beyaz çerçeveyle vurgulanır (Highlight onay kutusu açıksa; ağırlığa göre ayrım yok).
+        /// weight &gt; 0 → seçili mevkinin OVR'ında kullanılan nitelik: satır cyan çerçeveli (Highlight onay kutusu açıksa).
         /// </summary>
+        /// <summary>OVR ağırlığı bu değer ve üstü → ANA nitelik (cyan çerçeve, .hl); altı → İKİNCİL (soluk teal çerçeve, .hl2). Ağırlıklar mevki başına toplam 100 (RatingCalculator).</summary>
+        private const double HlPrimaryWeight = 8;
+
+        /// <summary>Vurgu (deneme 5): seçili mevkide kullanılan niteliğin satırı çerçeveli — ana nitelik (ağırlık ≥ 8) cyan, ikincil (2–7) soluk teal (USS .attr-row.hl / .hl2).
+        /// Nitelik adları her zaman kalın (karar: daha iyi okunuyor). Denenip vazgeçilenler: beyaz çerçeve (karışık), koyu çubuk, yalnızca kalın ad.</summary>
+        private static void ApplyHighlight(VisualElement row, bool on)
+        {
+            double w = row.userData is double d ? d : 0;
+            row.EnableInClassList("hl", on && w >= HlPrimaryWeight);
+            row.EnableInClassList("hl2", on && w > 0 && w < HlPrimaryWeight);
+        }
+
         private static VisualElement AttrRow(string attrName, string code, int lo, int hi, double weight = 0)
         {
             bool range = hi > lo;
             int mid = (lo + hi + 1) / 2;
             var c = AttrColor(range ? mid : lo);
             var row = new VisualElement(); row.AddToClassList("attr-row");
-            if (weight > 0) { row.EnableInClassList("hl", s_hlOn); row.tooltip = $"Used in this position's rating (weight {weight:0})"; }
+            row.userData = weight;
+            if (weight > 0) row.tooltip = $"{(weight >= HlPrimaryWeight ? "Key" : "Secondary")} attribute for this position (rating weight {weight:0} of 100)";
             var box = new VisualElement(); box.AddToClassList("attr-namebox");
             var fill = new VisualElement(); fill.AddToClassList("attr-fill");
             // Kısmen tanınan oyuncu: çubuk alt sınıra kadar dolu (belirsiz bölge çizilmez; aralık sağdaki rakamda görünür)
@@ -236,6 +312,7 @@ namespace SuperLig.Game.Pages
             box.Add(fill);
             var name = new Label(attrName); name.AddToClassList("attr-name"); name.tooltip = code;
             box.Add(name);
+            if (weight > 0 && s_hlOn) ApplyHighlight(row, true);
             var val = new Label(range ? $"{lo}–{hi}" : lo.ToString()); val.AddToClassList("attr-val"); val.style.color = c;
             if (range) val.AddToClassList("range");                       // aynı font boyu ve kalınlık; yalnızca daha geniş kutu
             row.Add(box); row.Add(val);

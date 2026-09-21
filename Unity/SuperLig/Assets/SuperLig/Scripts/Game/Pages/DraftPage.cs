@@ -241,7 +241,8 @@ namespace SuperLig.Game.Pages
                     if (!r.Ok) UIShell.Instance.Toast(r.Message);
                     else if (pre) UIShell.Instance.Toast("Your scouting list is ready");
                     _search = "";
-                    UIShell.Instance.Rebuild(); UIShell.Instance.RefreshTopbarPublic();
+                    if (r.Ok && !pre) UIShell.Instance.AfterListSubmitted();   // son liste geldiyse evre ilerledi: sıradaki koltuğa devir perdesi (açık artırma atlanınca 1. menajer)
+                    else { UIShell.Instance.Rebuild(); UIShell.Instance.RefreshTopbarPublic(); }
                 }) { text = pre ? "SUBMIT PICKS  ▶" : "SUBMIT MY LIST  ▶" };
                 submit.AddToClassList("setup-btn"); submit.style.marginTop = 8; submit.SetEnabled(problem == null);
                 body.Add(submit);

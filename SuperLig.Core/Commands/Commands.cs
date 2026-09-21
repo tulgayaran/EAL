@@ -105,6 +105,17 @@ namespace SuperLig.Core.Commands
         public override string Describe() => "Pazarlık bitti";
     }
 
+    /// <summary>İki seçenek (karar: "1 ay" kaldırıldı — üç düğme oyuncu sayfasında yıldızları boğuyordu): Week → 1 hafta (bir basamak), Full → tam rapor.</summary>
+    public enum ScoutMode { Week, Full }
+
+    /// <summary>Oyuncu sayfasından scout görevi: Week → 1 hafta (bir basamak, en çok good), Full → tam rapor (ücret ve süre kalan bilinmezliğe göre: vague ~2 ay / fair ~1 ay / good ~2 hafta, ±1 hafta). Ücret kasadan düşer.</summary>
+    public sealed class ScoutPlayerCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public ScoutMode Mode { get; set; }
+        public override string Describe() => $"Scout görevi {PlayerId} ({Mode})";
+    }
+
     /// <summary>Komut sonucu: başarı/hata + kullanıcıya mesaj.</summary>
     public sealed class CommandResult
     {

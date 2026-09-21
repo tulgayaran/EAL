@@ -50,7 +50,7 @@ namespace SuperLig.Core.Model
 
     /// <summary>
     /// Kurallar — GameConfig.json'dan okunur. Varsayılan: toplam €750M; tesis %5–15 (10), scout %1–5 (3), coach %2–5 (3),
-    /// U21 %10–15 (12); kalan = transfer bütçesi ≥ %10 (vars. 72) — bonservis ve maaşlar bu tek kasadan. Stad genişleme sonraki sezonlarda.
+    /// U21 %5–10 (7); kalan = transfer bütçesi ≥ %10 (vars. 77) — bonservis ve maaşlar bu tek kasadan. Stad genişleme sonraki sezonlarda.
     /// </summary>
     public static class BudgetRules
     {
@@ -88,6 +88,11 @@ namespace SuperLig.Core.Model
     {
         public static long Step => Math.Max(1, GameConfig.Current.BudgetStep);
         public static long RoundStep(long v) => (long)Math.Round(v / (double)Step) * Step;
+
+        /// <summary>Bonservis / piyasa değeri adımı (bütçe slider'ının €0,5M'sinden ince — karar: €1,5M'lik oyuncuda €0,5M adım pazarlığı imkânsız kılıyordu):
+        /// &lt; €10M → 10K (€1,44M), &lt; €100M → 100K (€23,7M), üstü 500K. Teklif kutusu da 10K'ya yuvarlar.</summary>
+        public static long FeeStep(long v) => v < 10_000_000 ? 10_000 : v < 100_000_000 ? 100_000 : 500_000;
+        public static long RoundFee(long v) { long s = FeeStep(v); return Math.Max(s, (long)Math.Round(v / (double)s) * s); }
 
         public static string Format(long v)
         {

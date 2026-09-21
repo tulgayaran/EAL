@@ -45,11 +45,17 @@ namespace SuperLig.Core.Rating
             };
         }
 
-        /// <summary>Piyasa yuvarlaması: &lt;1M → 50K, &lt;10M → 100K, üstü 500K.</summary>
-        public static long Round(long v)
+        /// <summary>Piyasa yuvarlaması = bonservis adımı (Money.RoundFee): &lt;10M → 10K, &lt;100M → 100K, üstü 500K (karar: kaba yuvarlama herkesi €1,5M yapıyordu).</summary>
+        public static long Round(long v) => Money.RoundFee(v);
+
+        /// <summary>Transfermarkt değerine oyuncu başına deterministik esneme payı (± ValueDataJitterPct) — TM değerleri kaba basamaklı (€1,5M · €2M …), bir sürü oyuncu aynı fiyattaydı;
+        /// karar: "1.44 · 1.42 · 1.53 gibi paylı olsun".</summary>
+        public static long Jitter(long v, int playerId, int seed)
         {
-            long step = v < 1_000_000 ? 50_000 : v < 10_000_000 ? 100_000 : 500_000;
-            return Math.Max(step, (long)Math.Round(v / (double)step) * step);
+            var c = GameConfig.Current;
+            if (c.ValueDataJitterPct <= 0) return v;
+            var rng = new Random(unchecked(seed * 23 + playerId * 5 + 17));
+            return (long)Math.Round(v * (1 + (rng.NextDouble() * 2 - 1) * c.ValueDataJitterPct / 100.0));
         }
 
         /// <summary>Herkese değer atar: TM varsa (ve ayar açıksa) onu, yoksa formülü. Günlüğe kaynak/örnek yazar.</summary>
@@ -59,7 +65,7 @@ namespace SuperLig.Core.Rating
             int fromData = 0, formula = 0;
             foreach (var p in world.Players)
             {
-                if (c.UseTransfermarktValues && p.ValueFromData && p.Value > 0) { p.Value = Round((long)Math.Round(p.Value * c.ValueScale)); fromData++; }
+                if (c.UseTransfermarktValues && p.ValueFromData && p.Value > 0) { p.Value = Round(Jitter((long)Math.Round(p.Value * c.ValueScale), p.Id, seed)); fromData++; }
                 else { p.Value = Estimate(p, seed); p.ValueFromData = false; formula++; }
             }
             if (!log) return;

@@ -24,7 +24,8 @@ namespace SuperLig.Game
         private const int BallCount = 12;
 
         private VisualElement _root, _overlay;
-        private Label _title, _subtitle, _credits, _press;
+        private Label _title, _subtitle, _press;
+        private VisualElement _credits;   // "by Tulga Yaran" (büyük) + Contributors listesi (karar: soru işaretleri bilerek — henüz kesinleşmemiş katkıcılar)
         private readonly List<Ball> _balls = new List<Ball>();
         private float _t0, _last;
         private bool _wantsExit, _exiting, _ready;
@@ -71,7 +72,11 @@ namespace SuperLig.Game
             _title.style.scale = new Scale(new Vector2(0.02f, 0.02f)); _title.style.opacity = 0f;
             _subtitle = new Label("FOOTBALL MANAGER") { pickingMode = PickingMode.Ignore }; _subtitle.AddToClassList("intro-sub");
             _subtitle.style.opacity = 0f;
-            _credits = new Label("by Tulga Yaran & Mehmet Atay") { pickingMode = PickingMode.Ignore }; _credits.AddToClassList("intro-credits");
+            _credits = new VisualElement { pickingMode = PickingMode.Ignore }; _credits.AddToClassList("intro-credits");
+            Label Cr(string text, string cls) { var l = new Label(text) { pickingMode = PickingMode.Ignore }; l.AddToClassList(cls); return l; }
+            _credits.Add(Cr("by Tulga Yaran", "intro-by"));
+            _credits.Add(Cr("CONTRIBUTORS", "intro-contrib-title"));
+            foreach (var name in new[] { "Mehmet Atay", "Tunç Badur?", "Günhan Kantar?" }) _credits.Add(Cr(name, "intro-contrib"));
             _credits.style.opacity = 0f;
             center.Add(_title); center.Add(_subtitle); center.Add(_credits);
             _overlay.Add(center);
@@ -209,6 +214,7 @@ namespace SuperLig.Game
         private IEnumerator LoadMusic()
         {
             var boot = GameBootstrap.Instance;
+            if (boot != null && boot.introMusicMuted) yield break;   // müzik susturulmuş (GameBootstrap.introMusicMuted)
             string file = boot != null ? boot.introMusicFile : "start.mp3";
             if (string.IsNullOrEmpty(file)) yield break;
             string path = Path.Combine(Application.streamingAssetsPath, file);

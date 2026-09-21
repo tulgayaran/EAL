@@ -15,7 +15,7 @@ namespace SuperLig.Core.WorldGen
     /// (yüksek ≥ 4★ / orta 2½–3½★ / düşük &lt; 2½★; paylar bütçe payına göre yüksek %8→16, düşük %25→10, orta kalan) ve o banttaki aday tercih edilir —
     /// böylece 25 gençten en çok 2–4ü 4★+ potansiyel gösterir, çoğunluk 2½–3½★ (karar: ilk sürümde neredeyse herkes 4–5★ görünüyordu).
     /// Gençler kulübün YouthPlayerIds listesine girer: A takımından ayrı (Best11, kadro sayısı ve maaş faturasına girmez; maaşları U21 bütçesinden sayılır).
-    /// Seed ile deterministik. AI kulüplerine U21 kurulmaz (gençleri zaten A kadrolarında).
+    /// Seed ile deterministik. AI LİG KULÜPLERİ de U21 alır (insanlardan sonra, güçlüden zayıfa): seviye Best11 OVR'ından (U21AiBest11Lo → 0, Hi → 1), kadro 25–30 (seviyeyle).
     /// </summary>
     public static class YouthAcademy
     {
@@ -47,18 +47,39 @@ namespace SuperLig.Core.WorldGen
             return Math.Max(0, Math.Min(1, t));
         }
 
-        public static Result Build(World world, Club club, HashSet<int> taken, int seed)
+        /// <summary>AI kulübü seviyesi 0–1: Best11 OVR, U21AiBest11Lo → 0, U21AiBest11Hi → 1.</summary>
+        public static double AiLevel(World world, Club club)
+        {
+            var c = GameConfig.Current;
+            double b = club.Best11(world);
+            double t = c.U21AiBest11Hi > c.U21AiBest11Lo ? (b - c.U21AiBest11Lo) / (c.U21AiBest11Hi - c.U21AiBest11Lo) : 0.5;
+            return Math.Max(0, Math.Min(1, t));
+        }
+
+        /// <summary>İnsan kulübü: seviye U21 bütçesi payından, kadro U21SquadSize.</summary>
+        public static Result Build(World world, Club club, HashSet<int> taken, int seed) => Build(world, club, taken, seed, Level(club), GameConfig.Current.U21SquadSize);
+
+        /// <summary>AI lig kulübü: seviye Best11'den, kadro U21AiSizeMin → U21AiSizeMax.</summary>
+        public static Result BuildAi(World world, Club club, HashSet<int> taken, int seed)
+        {
+            var c = GameConfig.Current; double lv = AiLevel(world, club);
+            return Build(world, club, taken, seed, lv, (int)Math.Round(c.U21AiSizeMin + lv * (c.U21AiSizeMax - c.U21AiSizeMin)));
+        }
+
+        public static Result Build(World world, Club club, HashSet<int> taken, int seed, double level, int size)
         {
             var c = GameConfig.Current;
             var rng = new Random(unchecked(seed * 37 + club.Id * 101 + 5));
-            var res = new Result { Level = Level(club) };
+            var res = new Result { Level = level };
             res.TargetOvr = c.U21SquadOvrLow + res.Level * (c.U21SquadOvrHigh - c.U21SquadOvrLow);
             var pool = world.TransferPool.Where(p => p.ClubId.HasValue && !taken.Contains(p.Id) && p.Age <= c.U21MaxAge && p.Ovr >= c.U21SquadOvrMin && p.Ovr <= c.U21SquadOvrMax).ToList();
+            // Yedek havuz: ana havuzda o mevkiye aday kalmadıysa (kaleci kıt: ~30 genç kaleci, 18 kulüp × 3 gerekir) OVR tabanı 10 aşağı (53+; en yakın OVR seçilir)
+            var poolExt = world.TransferPool.Where(p => p.ClubId.HasValue && !taken.Contains(p.Id) && p.Age <= c.U21MaxAge && p.Ovr >= c.U21SquadOvrMin - 10 && p.Ovr < c.U21SquadOvrMin).ToList();
 
-            // Şablon 25'ten büyük/küçük U21SquadSize için: şablon sırayla döner (fazlası ST/CM/CB'ye, eksiği sondan kesilir)
+            // Şablon 25'ten büyük/küçük kadro için: şablon sırayla döner (fazlası GK/CB/RB…'ye, eksiği sondan kesilir)
             var slots = new List<Position[]>();
-            while (slots.Count < c.U21SquadSize)
-                foreach (var (positions, target) in Template) { for (int i = 0; i < target && slots.Count < c.U21SquadSize; i++) slots.Add(positions); }
+            while (slots.Count < size)
+                foreach (var (positions, target) in Template) { for (int i = 0; i < target && slots.Count < size; i++) slots.Add(positions); }
 
             // Potansiyel bant kotası: kesin sayılar (rastgele değil, ki üst bant hiç şişmesin) — slotlara karışık dağıtılır
             double pHigh = (c.U21PaHighPctLo + res.Level * (c.U21PaHighPctHi - c.U21PaHighPctLo)) / 100.0;
@@ -73,27 +94,33 @@ namespace SuperLig.Core.WorldGen
                 // Sınıf içinde en az kapsanan mevki önce (ana 2, alternatif 1 puan; eşitlikte şablon sırası)
                 var ordered = positions.Select((pos, i) => (pos, i, n: current.Count(p => p.Position == pos) * 2 + current.Count(p => p.Position != pos && p.AltPositions.Contains(pos))))
                                        .OrderBy(x => x.n).ThenBy(x => x.i).Select(x => x.pos).ToArray();
-                Player best = null; double bestScore = double.MaxValue;
-                foreach (var pos in ordered)
+                Player Pick(List<Player> from)
                 {
-                    foreach (var p in pool)
+                    Player bestP = null; double bestScore = double.MaxValue;
+                    foreach (var pos in ordered)
                     {
-                        if (taken.Contains(p.Id)) continue;
-                        bool primary = p.Position == pos;
-                        if (!primary && !p.AltPositions.Contains(pos)) continue;
-                        int pb = PaBand(p, c);
-                        double score = Math.Abs(p.Ovr - desired) + (primary ? 0 : 2.0)
-                                     + (pb == band ? 0 : 4.0 + 2.0 * Math.Abs(pb - band))                // istenen potansiyel bandı dışı: ağır ceza (yine de bulunamazsa yakın bant)
-                                     + rng.NextDouble() * 1.0;                                           // rastgelelik (aynı skorlu adaylar karışsın)
-                        if (score < bestScore) { bestScore = score; best = p; }
+                        foreach (var p in from)
+                        {
+                            if (taken.Contains(p.Id)) continue;
+                            bool primary = p.Position == pos;
+                            if (!primary && !p.AltPositions.Contains(pos)) continue;
+                            int pb = PaBand(p, c);
+                            double score = Math.Abs(p.Ovr - desired) + (primary ? 0 : 2.0)
+                                         + (pb == band ? 0 : 4.0 + 2.0 * Math.Abs(pb - band))                // istenen potansiyel bandı dışı: ağır ceza (yine de bulunamazsa yakın bant)
+                                         + rng.NextDouble() * 1.0;                                           // rastgelelik (aynı skorlu adaylar karışsın)
+                            if (score < bestScore) { bestScore = score; bestP = p; }
+                        }
+                        if (bestP != null) break;   // ana/alternatif mevki bulunduysa sınıfın diğer mevkilerine geçme
                     }
-                    if (best != null) break;   // ana/alternatif mevki bulunduysa sınıfın diğer mevkilerine geçme
+                    return bestP;
                 }
+                var best = Pick(pool) ?? Pick(poolExt);
                 if (best == null) { res.Missing++; continue; }
                 world.MoveToYouth(best, club); taken.Add(best.Id); res.Players.Add(best);
                 switch (PaBand(best, c)) { case 2: res.PaHigh++; break; case 1: res.PaMid++; break; default: res.PaLow++; break; }
             }
-            GameLog.Line($"{club.Name}: U21 payı %{(club.Budget != null && club.Budget.Total > 0 ? 100.0 * club.Budget.Youth / club.Budget.Total : 0):0.#} → seviye {res.Level:0.00}, hedef OVR {res.TargetOvr:0.0} → {res.Players.Count} genç" +
+            string src = club.IsHuman ? $"U21 payı %{(club.Budget != null && club.Budget.Total > 0 ? 100.0 * club.Budget.Youth / club.Budget.Total : 0):0.#}" : $"Best11 {club.Best11(world):0.0}";
+            GameLog.Line($"{club.Name}: {src} → seviye {res.Level:0.00}, hedef OVR {res.TargetOvr:0.0}, kadro {size} → {res.Players.Count} genç" +
                          (res.Players.Count > 0 ? $", ortalama OVR {res.Players.Average(p => p.Ovr):0.0} (CA {res.Players.Average(p => p.CurrentStars):0.00}★, en az {res.Players.Min(p => p.CurrentStars):0.0}★, en çok {res.Players.Max(p => p.CurrentStars):0.0}★), yaş {res.Players.Average(p => p.Age):0.0}, potansiyel ort. {res.Players.Average(p => p.Potential ?? p.Ovr):0.0} ({res.Players.Average(p => p.PotentialStars):0.00}★); gösterilen PA üst ucu: ≥{c.U21PaHighStar:0.#}★ {res.PaHigh}, {c.U21PaMidStar:0.#}–{c.U21PaHighStar - 0.5:0.#}★ {res.PaMid}, altı {res.PaLow}" : "") +
                          (res.Missing > 0 ? $"; bulunamayan {res.Missing}" : ""));
             GameLog.Line("   " + string.Join(", ", res.Players.Select(p => $"{p.Name} ({p.Position} {p.Ovr}/{p.Potential ?? p.Ovr}, {p.Age}, PA {p.PotentialRange.low:0.#}–{p.PotentialRange.high:0.#}★)")));

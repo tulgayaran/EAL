@@ -26,7 +26,7 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 11)] public double FacilitiesMinPct = 5, FacilitiesMaxPct = 15, FacilitiesDefaultPct = 10;
         [DataMember(Order = 13)] public double ScoutMinPct = 1, ScoutMaxPct = 5, ScoutDefaultPct = 3;
         [DataMember(Order = 14)] public double CoachMinPct = 2, CoachMaxPct = 5, CoachDefaultPct = 3;
-        [DataMember(Order = 15)] public double YouthMinPct = 10, YouthMaxPct = 15, YouthDefaultPct = 12;
+        [DataMember(Order = 15)] public double YouthMinPct = 5, YouthMaxPct = 10, YouthDefaultPct = 7;
         /// <summary>Kalan (transfer bütçesi) en az bu yüzde. Tek kasa: bonservisler ve sezon içi maaşlar buradan ödenir.</summary>
         [DataMember(Order = 16)] public double TransferMinPct = 10;
 
@@ -47,8 +47,10 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 23)] public double ValueBaseAt70 = 2_300_000;
         /// <summary>Her OVR puanı değeri bu kadar çarpar (üstel).</summary>
         [DataMember(Order = 24)] public double ValuePerOvr = 1.24;
-        /// <summary>Oyuncu başına deterministik gürültü ±%.</summary>
+        /// <summary>Oyuncu başına deterministik gürültü ±% (formül yolu).</summary>
         [DataMember(Order = 25)] public double ValueNoisePct = 10;
+        /// <summary>Transfermarkt değerine oyuncu başına esneme payı ±% (karar: TM'nin kaba basamakları yüzünden bir sürü oyuncu tam €1,5M idi; 6 → €1,41–1,59M arası dağılır). Yuvarlama 10K (Money.RoundFee).</summary>
+        [DataMember(Order = 25)] public double ValueDataJitterPct = 6;
         /// <summary>Yaş çarpanı, 17'den 37'ye (25 yaş = 1.00); 17 altı ilkini, 37 üstü sonuncuyu kullanır.</summary>
         [DataMember(Order = 26)] public double[] ValueAgeFactor = { 4.0, 4.0, 2.85, 2.45, 1.95, 1.55, 1.35, 1.20, 1.00, 0.89, 0.78, 0.66, 0.56, 0.44, 0.34, 0.27, 0.21, 0.14, 0.11, 0.08, 0.06 };
         /// <summary>Mevki çarpanı (kaleci = 1.00).</summary>
@@ -73,18 +75,21 @@ namespace SuperLig.Core.Model
         /// Paylar (%) U21 bütçesi payı alt sınırdayken [Lo] ve üst sınırdayken [Hi] (arada doğrusal): yüksek 8 → 16, düşük 25 → 10, orta kalan. Karar: 25 gençten en çok 2–4'i 4★+ olsun, çoğunluk 2½–3½★.</summary>
         [DataMember(Order = 61)] public double U21PaHighStar = 4.0, U21PaMidStar = 2.5;
         [DataMember(Order = 62)] public double U21PaHighPctLo = 8, U21PaHighPctHi = 16, U21PaLowPctLo = 25, U21PaLowPctHi = 10;
+        /// <summary>AI lig kulüplerinin U21 kadrosu: seviye kulübün Best11 OVR'ından (Best11Lo → 0, Best11Hi → 1; aynı OVR/potansiyel eşlemesi), kadro büyüklüğü SizeMin → SizeMax (seviyeyle doğrusal).</summary>
+        [DataMember(Order = 63)] public double U21AiBest11Lo = 74, U21AiBest11Hi = 84;
+        [DataMember(Order = 64)] public int U21AiSizeMin = 25, U21AiSizeMax = 30;
 
         // ---- Scout seviyesi ve bilgi belirsizliği (bkz. Knowledge, Club.ScoutLevel) ----
         /// <summary>Scout seviyesi 1–5: scout bütçesi yüzdesi ScoutMinPct → 1, ScoutMaxPct → 5 (arada doğrusal). Tanınmayan oyuncuda aralık genişlikleri seviyeye göre:</summary>
         [DataMember(Order = 35)] public double KnowCaWidthLv1 = 1.5, KnowCaWidthLv5 = 0.5;      // CA yıldız aralığı genişliği (yarım yıldıza yuvarlanır)
         [DataMember(Order = 36)] public double KnowPaExtraLv1 = 1.0, KnowPaExtraLv5 = 0.0;      // PA aralığına eklenen pay (her iki uca)
-        [DataMember(Order = 37)] public double KnowAttrWidthLv1 = 6, KnowAttrWidthLv5 = 2;      // nitelik aralığı genişliği (1–20)
+        [DataMember(Order = 37)] public double KnowAttrWidthLv1 = 5, KnowAttrWidthLv5 = 3;      // nitelik aralığı genişliği (1–20); karar: seviye 5'te bile vague 3 basamak kalsın (eski 6→2 ile sezonda her sınıf ±1 görünüyordu); draft (seviye 3) = 4
         /// <summary>Kamu bilgisi (herkese eşit, bütçeden bağımsız): oyuncuların %KnowPublicPct'i (isteğe bağlı bant A yıldızları da: KnowPublicBandA)
         /// herkesçe tam; gerisi full ile partial ARASINDA — belirsizlik çarpanı [KnowMinFactor, 1] oyuncu + seed ile deterministik (herkese aynı),
         /// aralık genişliği = çarpan × azami genişlik (Know*Lv). INFO: full / good (çarpan &lt;0,45) / fair (&lt;0,75) / vague; paylar KnowPublicPct / KnowGoodPct / KnowFairPct / kalan.</summary>
-        [DataMember(Order = 38)] public double KnowPublicPct = 0;     // karar: yalnızca bant A yıldızları full; kalan hep dereceli
+        [DataMember(Order = 38)] public double KnowPublicPct = 11;    // karar (2026-09-20): bant A yıldızları + ~%11 (250'lik listede ~20 oyuncu) full; kalan dereceli
         /// <summary>Kısmi tanınan payları (%): good (dar aralık) / fair (orta); kalan vague (en geniş). full + good + fair ≤ 100.</summary>
-        [DataMember(Order = 38)] public double KnowGoodPct = 40, KnowFairPct = 40;   // kalan vague %20
+        [DataMember(Order = 38)] public double KnowGoodPct = 34, KnowFairPct = 40;   // kalan vague %15 (250'lik liste: tam ~90 · good ~62 · fair ~72 · vague ~26)
         [DataMember(Order = 38)] public bool KnowPublicBandA = true;    // bant A yıldızları (OVR ≥ DraftBandA) herkese tam (karar: 2026-09-18 geri açıldı)
         [DataMember(Order = 38)] public double KnowMinFactor = 0.25;
         /// <summary>Nitelik başına sınıf sapması (%): oyuncunun temel genişlik sınıfından (good 2 / fair 3 / vague 4) −2, −1, 0, +1, +2 sınıf; 1–4 dışına düşen pay
@@ -119,8 +124,17 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 52)] public int NegPatienceMin = 2, NegPatienceMax = 5;
         /// <summary>Absürt teklif eşiği (beklentinin yüzdesi): maaş bunun altındaysa menajer masadan kalkar (dönmemek üzere) — ilk tur hariç (ilk teklif ne olursa olsun masada kalır, yalnızca sabrı düşer ve yumuşamaz); bonservis bunun altındaysa kulüp o tur yumuşamaz.</summary>
         [DataMember(Order = 53)] public double NegInsultPct = 70;
-        /// <summary>Her reddedilen turda beklentinin yumuşaması (%), tabanı değerin/maaşın %90'ı.</summary>
-        [DataMember(Order = 54)] public double NegSoftenPct = 2;
+        /// <summary>Reddedilen turda beklentinin yumuşaması (%) — yalnızca diretmediği turda (bkz. Neg*HoldPct / Neg*FloorPct); yuvarlama yutmasın diye en az BİR ADIM iner
+        /// (bonservis Money.FeeStep 10K/100K/500K, maaş 10K/50K). Menajer %2; kulüp %4 (karar: kulüp "çok az pazarlık yapıyor"du — daha büyük adım, daha az diretme, daha düşük taban).</summary>
+        [DataMember(Order = 54)] public double NegSoftenPct = 2, NegClubSoftenPct = 4;
+        /// <summary>DİRETME (karar: "her düşük teklife ortada buluşmak için inmesin"): teklif beklentinin altında kalan (absürt olmayan) her turda taraf bu olasılıkla (%)
+        /// rakamını hiç değiştirmez, aynı beklentiyi tekrarlar; kalan turlarda Neg*SoftenPct kadar yumuşar. Menajer sert (70); kulüp esnek (25 — 70 ve 40 denendi, sabrı olmayan
+        /// kulüp duvar gibi görünüyordu). Pazarlık başına ± NegHoldSpreadPct sapma.</summary>
+        [DataMember(Order = 54)] public double NegPlayerHoldPct = 70, NegClubHoldPct = 25;
+        /// <summary>TABAN: beklenti hiçbir zaman AÇILIŞ beklentisinin bu yüzdesinin altına inmez (model maaşa/değere değil, o pazarlığın açılış rakamına bağlı). Menajer 90, kulüp 85. Pazarlık başına ± NegFloorSpreadPct sapma.</summary>
+        [DataMember(Order = 54)] public double NegPlayerFloorPct = 90, NegClubFloorPct = 85;
+        /// <summary>Diretme olasılığı ve taban yüzdesi pazarlık başına (oyuncu+kulüp+seed ile deterministik) bu kadar sapar: 70 ± 5 → %65–75, 90 ± 5 → %85–95 (karar: "tam %70 olmasın, hep bir sapma olsun").</summary>
+        [DataMember(Order = 54)] public double NegHoldSpreadPct = 5, NegFloorSpreadPct = 5;
         /// <summary>Şanslı kabul: beklentinin altındaki (absürt olmayan) teklifi tarafın yine de kabul etme şansı (%) — teklif beklentideyken bu kadar,
         /// absürt eşiğine doğru doğrusal olarak sıfıra iner.</summary>
         [DataMember(Order = 55)] public double NegLuckPct = 20;
@@ -128,6 +142,14 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 56)] public double NegInsistPenaltyPct = 50;
         /// <summary>İlk teklif ne olursa olsun menajer masadan kalkmaz: 1. tur sonunda sabır puanı en az bu kadar kalır (100 üzerinden).</summary>
         [DataMember(Order = 57)] public int NegFirstRoundMoodMin = 25;
+
+        // ---- Scout görevi (oyuncu sayfasından; bkz. GameSession.ScoutPlayer) ----
+        /// <summary>Oyuncu sayfasındaki scout görevleri (ücret kasadan düşer, gider — finans defteri gelince oraya yazılacak; scout'lar arka planda kendi bütçeleriyle çalışır, bu öncelikli görev ücretidir).
+        /// İki seçenek (karar: "1 ay" kaldırıldı): 1 hafta → bilgi BİR basamak (en çok "good"a kadar; tam bilgi vermez);
+        /// "until fully scouted" → tam rapor: ücret = Base + PerStep × kalan basamak (good 150K · fair 200K · vague 250K); süre bilinmezliğe göre
+        /// vague ~2 ay / fair ~1 ay / good ~2 hafta (ScoutFullDays*), gerçek süre ± ScoutFullDaysJitter gün rastgele (ekranda yalnızca "about 2 months" yazar).</summary>
+        [DataMember(Order = 65)] public int ScoutWeekDays = 7, ScoutFullDaysVague = 60, ScoutFullDaysFair = 30, ScoutFullDaysGood = 14, ScoutFullDaysJitter = 7;
+        [DataMember(Order = 66)] public long ScoutWeekFee = 10_000, ScoutFullFeeBase = 100_000, ScoutFullFeePerStep = 50_000;
 
         /// <summary>DataContract okuma alan başlangıç değerlerini çalıştırmaz; dosyada olmayan alanlar 0 kalmasın diye önce varsayılanlar kopyalanır.</summary>
         [OnDeserializing]

@@ -120,6 +120,9 @@ namespace SuperLig.Core.Commands
                 case NegotiationDoneCommand _:
                     return NegotiationDone(cmd.Seat);
 
+                case ScoutPlayerCommand sc:
+                    return ScoutPlayer(cmd.Seat, sc);
+
                 default:
                     return CommandResult.Fail("bilinmeyen komut: " + cmd.GetType().Name);
             }
@@ -359,7 +362,7 @@ namespace SuperLig.Core.Commands
                 st.NegotiationDone = st.Wish.Count == 0;   // listesi boş kalan menajerin pazarlığı yoktur
                 Post(s, InboxKind.Transfer, "Draft: negotiations",
                     $"{st.Wish.Count} players remain on your list, none of them wanted by another manager. Make offers — a fee to the club and an annual wage to the player. " +
-                    "The club and the player's agent state their opening terms up front (a price and a wage): meet them and the deal is done at once; offer less and they counter, soften a little each round, or — with some luck — accept anyway. " +
+                    "The club and the player's agent state their opening terms up front (a price and a wage): meet them and the deal is done at once; offer less and they counter — both mostly dig in, give a little ground now and then, and never stray far from their opening figures — or, with some luck, they accept anyway. " +
                     "The club never walks away — it simply repeats its price until you meet it. The player's agent is different: watch his patience bar, lowball wages and stubborn haggling drain it fast, and at zero he walks away for good; from the second round on, an insulting wage ends the talks at once. Your first offer never ends the talks, whatever it is — but a bad one leaves the agent on a very short fuse. " +
                     "Sign as many as you like, then press FINISH NEGOTIATIONS.");
                 GameLog.Line($"Koltuk {s} {World.GetHumanClub(s)?.Name}: {st.Wish.Count} oyuncu ile pazarlık");
@@ -377,13 +380,18 @@ namespace SuperLig.Core.Commands
             var n = new Negotiation
             {
                 PlayerId = p.Id,
-                FeeAsk = Money.RoundStep((long)Math.Round(p.Value * feePct / 100.0)),
+                FeeAsk = Money.RoundFee((long)Math.Round(p.Value * feePct / 100.0)),
                 WageAsk = Rating.WageModel.Round((long)Math.Round(p.Wage * wagePct / 100.0)),
                 Patience = rng.Next(c.NegPatienceMin, c.NegPatienceMax + 1),
             };
-            if (n.FeeAsk < Money.Step) n.FeeAsk = Money.Step;
+            n.OpenWageAsk = n.WageAsk; n.OpenFeeAsk = n.FeeAsk;   // yumuşama tabanları açılışa bağlı (Neg*FloorPct)
+            // Diretme olasılığı ve taban bu pazarlığa özgü: 70 ± 5 / 90 ± 5 (karar: "tam %70 olmasın, hep bir sapma olsun; kulüpte de benzer")
+            n.PlayerHoldPct = c.NegPlayerHoldPct + (rng.NextDouble() * 2 - 1) * c.NegHoldSpreadPct;
+            n.ClubHoldPct = c.NegClubHoldPct + (rng.NextDouble() * 2 - 1) * c.NegHoldSpreadPct;
+            n.PlayerFloorPct = c.NegPlayerFloorPct + (rng.NextDouble() * 2 - 1) * c.NegFloorSpreadPct;
+            n.ClubFloorPct = c.NegClubFloorPct + (rng.NextDouble() * 2 - 1) * c.NegFloorSpreadPct;
             // Açılış şartları GÖRÜNÜR: kulüp fiyatını, oyuncunun menajeri maaşını masaya koyar (karşı teklif gibi; USE COUNTER ile alınır).
-            // Gizli kalan: ne kadar aşağı inecekleri (yumuşama, şanslı kabul) ve sabır türü. Şartı karşılayan teklif o tarafça hep kabul edilir.
+            // Gizli kalan: ne kadar aşağı inecekleri (yumuşama, diretme, şanslı kabul) ve sabır türü. Şartı karşılayan teklif o tarafça hep kabul edilir.
             string who = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "The player's agent"; string sur = Surname(p.Name);
             string ask = Money.Format(n.FeeAsk), askW = Money.Format(n.WageAsk);
             n.CounterFee = n.FeeAsk; n.CounterWage = n.WageAsk;
@@ -420,7 +428,7 @@ namespace SuperLig.Core.Commands
             int pick = p.Id * 7 + n.Round * 3 + seat;                       // cümle çeşidi (deterministik)
             var rng = new Random(unchecked(World.Settings.Seed * 31 + p.Id * 17 + seat * 7919 + n.Round * 131 + 7));
             double insult = c.NegInsultPct / 100.0;
-            // SABIR yalnızca oyuncu (menajeri) tarafında: kulüp hiç kalkmaz — istemediği teklifi reddeder, kendi fiyatını tekrar söyler (turdan tura biraz yumuşar).
+            // SABIR yalnızca oyuncu (menajeri) tarafında: kulüp hiç kalkmaz — istemediği teklifi reddeder, kendi fiyatını tekrar söyler (diretir ya da biraz yumuşar).
             // Absürt MAAŞ (menajerin beklentisinin %NegInsultPct altı) → menajer masadan kalkar, dönmemek üzere — İLK TUR HARİÇ: ilk teklif ne olursa olsun
             // menajer masada kalır (sabrı sert düşer, beklentisi yumuşamaz, şanslı kabul yok). Absürt bonservis → kulüp bu tur yumuşamaz, fiyatını tekrarlar.
             bool insultFee = cmd.Fee < n.FeeAsk * insult, insultWage = cmd.Wage < n.WageAsk * insult;
@@ -491,18 +499,44 @@ namespace SuperLig.Core.Commands
                     return CommandResult.Success(n.LastResponse);
                 }
             }
-            // Karşı teklif: beklenti biraz yumuşar (taban: değerin / model maaşın %90'ı); absürt bonservise kulüp yumuşamaz
-            double soft = 1 - c.NegSoftenPct / 100.0;
-            if (!n.ClubAgreed && !insultFee) n.FeeAsk = Math.Max(Money.RoundStep((long)Math.Round(p.Value * 0.9)), Money.RoundStep((long)Math.Round(n.FeeAsk * soft)));
-            if (!n.PlayerAgreed && !insultWage) n.WageAsk = Math.Max(Rating.WageModel.Round((long)Math.Round(Rating.WageModel.Estimate(p) * 0.9)), Rating.WageModel.Round((long)Math.Round(n.WageAsk * soft)));
+            // Karşı teklif — İKİ TARAF DA DİRETİR (karar: düşük teklife "ortada buluşmak" için inmez): reddettiği turda o pazarlığa özgü olasılıkla (~%70 ± 5)
+            // aynı rakamı tekrarlar, kalanında NegSoftenPct yumuşar — ve hiçbir zaman açılış beklentisinin tabanının (~%90 ± 5) altına inmez.
+            // Absürt bonservise kulüp, absürt maaşa (1. tur) menajer yumuşamaz.
+            // Yumuşama en az bir adım (bonservis €0,5M, maaş 10K/50K) — yuvarlama %2'yi yutmasın (€12,5M altı bonserviste yutuyordu: kulüp hiç kıpırdamıyordu).
+            // Tabana gelen taraf "final" der (artık inmez; diretme çekilişine bakılmaz).
+            double soft = 1 - c.NegSoftenPct / 100.0, softClub = 1 - c.NegClubSoftenPct / 100.0; bool held = false, heldClub = false, clubFinal = false, playerFinal = false;
+            if (!n.ClubAgreed && !insultFee)
+            {
+                long floorF = Money.RoundFee((long)Math.Round((n.OpenFeeAsk > 0 ? n.OpenFeeAsk : n.FeeAsk) * n.ClubFloorPct / 100.0));
+                clubFinal = n.FeeAsk <= floorF;
+                heldClub = !clubFinal && rng.NextDouble() < n.ClubHoldPct / 100.0;
+                if (!clubFinal && !heldClub)
+                {
+                    long target = Money.RoundFee((long)Math.Round(n.FeeAsk * softClub));
+                    if (target >= n.FeeAsk) target = n.FeeAsk - Money.FeeStep(n.FeeAsk);
+                    n.FeeAsk = Math.Max(floorF, target);
+                }
+            }
+            if (!n.PlayerAgreed && !insultWage)
+            {
+                long floorW = Rating.WageModel.Round((long)Math.Round((n.OpenWageAsk > 0 ? n.OpenWageAsk : n.WageAsk) * n.PlayerFloorPct / 100.0));
+                playerFinal = n.WageAsk <= floorW;
+                held = !playerFinal && rng.NextDouble() < n.PlayerHoldPct / 100.0;
+                if (!playerFinal && !held)
+                {
+                    long target = Rating.WageModel.Round((long)Math.Round(n.WageAsk * soft));
+                    if (target >= n.WageAsk) target = n.WageAsk - (n.WageAsk <= 1_000_000 ? 10_000 : 50_000);
+                    n.WageAsk = Math.Max(floorW, target);
+                }
+            }
             // Karşı teklif teklifin üstünde olmalı (yumuşama teklifin altına inerse bir adım üstü istenir)
-            if (!n.ClubAgreed && n.FeeAsk <= cmd.Fee) n.FeeAsk = cmd.Fee + Money.Step;
+            if (!n.ClubAgreed && n.FeeAsk <= cmd.Fee) n.FeeAsk = Money.RoundFee(cmd.Fee + Money.FeeStep(cmd.Fee));
             if (!n.PlayerAgreed && n.WageAsk <= cmd.Wage) n.WageAsk = Rating.WageModel.Round(cmd.Wage + Math.Max(10_000, cmd.Wage / 50));
             n.CounterFee = n.ClubAgreed ? 0 : n.FeeAsk; n.CounterWage = n.PlayerAgreed ? 0 : n.WageAsk;
             string ask = Money.Format(n.CounterFee), askW = Money.Format(n.CounterWage);
-            if (!n.ClubAgreed) n.ClubLine = insultFee ? $"won't even discuss {fee} — {ask}" : $"wants {ask}";
-            if (!n.PlayerAgreed) n.PlayerLine = insultWage ? $"won't even discuss {wage} — {askW}" : $"asks {askW} p/a";
-            string mood = n.PlayerAgreed ? "" : insultWage ? $" {sur}'s agent is furious about {wage} p/a — one more offer like that and he is gone." : n.MoodLevel == 0 ? " The agent's patience is wearing thin." : insist ? " The agent is not impressed by the same wage again." : "";
+            if (!n.ClubAgreed) n.ClubLine = insultFee ? $"won't even discuss {fee} — {ask}" : clubFinal ? $"final price — {ask}" : heldClub && n.Round > 1 ? $"won't budge — {ask}" : $"wants {ask}";
+            if (!n.PlayerAgreed) n.PlayerLine = insultWage ? $"won't even discuss {wage} — {askW}" : playerFinal ? $"final — {askW} p/a" : held && n.Round > 1 ? $"won't budge — {askW} p/a" : $"asks {askW} p/a";
+            string mood = n.PlayerAgreed ? "" : insultWage ? $" {sur}'s agent is furious about {wage} p/a — one more offer like that and he is gone." : n.MoodLevel == 0 ? " The agent's patience is wearing thin." : insist ? " The agent is not impressed by the same wage again." : playerFinal ? " That is the agent's final figure." : held && n.Round > 1 ? " The agent is not moving an inch." : "";
             if (!n.ClubAgreed && !n.PlayerAgreed)
                 n.LastResponse = Pick(pick, $"{who} wants {ask} for {sur}, and his agent asks {askW} p/a.",
                                             $"Two problems: {who} says {ask}, {sur}'s agent says {askW} p/a.",
@@ -519,7 +553,7 @@ namespace SuperLig.Core.Commands
                 n.LastResponse = Pick(pick, $"{who} accepts {fee}, but {sur}'s agent wants {askW} p/a before he signs.",
                                             $"Fee done. {sur} likes the project, not the money — {askW} p/a and it's a deal.",
                                             $"{who} is satisfied; the agent scribbles {askW} p/a on a napkin and slides it over.") + mood;
-            GameLog.Event(World.Calendar.Today, $"pazarlık ({club.Name} → {p.Name}) tur {n.Round}: {fee}/{wage} → karşı {ask}/{askW}; sabır {n.Mood}{(drain > 0 ? $" (−{drain}{(insist ? ", ısrar" : "")})" : "")}{(insultFee ? "; absürt bonservis, kulüp yumuşamadı" : "")}{(insultWage ? "; absürt maaş, ilk tur — menajer masada kaldı" : "")}");
+            GameLog.Event(World.Calendar.Today, $"pazarlık ({club.Name} → {p.Name}) tur {n.Round}: {fee}/{wage} → karşı {ask}/{askW}; sabır {n.Mood}{(drain > 0 ? $" (−{drain}{(insist ? ", ısrar" : "")})" : "")}{(insultFee ? "; absürt bonservis, kulüp yumuşamadı" : n.ClubAgreed ? "" : clubFinal ? "; kulüp tabanda (final)" : heldClub ? "; kulüp diretti" : "; kulüp yumuşadı")}{(insultWage ? "; absürt maaş, ilk tur — menajer masada kaldı" : n.PlayerAgreed ? "" : playerFinal ? "; menajer tabanda (final)" : held ? "; menajer diretti" : "; menajer yumuşadı")}");
             return CommandResult.Success(n.LastResponse);
         }
 
@@ -566,7 +600,13 @@ namespace SuperLig.Core.Commands
             GameLog.Sub("U21 kadroları (insan kulüpleri; U21 bütçesi payına göre seviye)");
             var youthTaken = new HashSet<int>(); var youth = new Dictionary<int, YouthAcademy.Result>();
             for (int s = 0; s < World.HumanSeats; s++) if (SeatOccupied[s]) youth[s] = YouthAcademy.Build(World, World.GetHumanClub(s), youthTaken, World.Settings.Seed);
+            // AI lig kulüpleri: insanlardan sonra, güçlüden zayıfa (Best11) — seviye ve kadro büyüklüğü kulübün gücüyle orantılı
+            GameLog.Sub("U21 kadroları (AI lig kulüpleri; Best11'e göre seviye, 25–30 genç)");
+            foreach (var ai in World.SuperLigClubs.Where(x => !x.IsHuman).OrderByDescending(x => x.Best11(World)).ToList()) YouthAcademy.BuildAi(World, ai, youthTaken, World.Settings.Seed);
             d.Stage = DraftStage.Done; d.Resolved = true; d.Active = false;
+            // Scout listesi sabitlenir: draft'ta sunulan 250 sezon boyunca aynı bilgi derecesiyle görünür; listede olmayan herkes vague (bkz. Knowledge)
+            for (int s = 0; s < World.HumanSeats; s++)
+                if (SeatOccupied[s] && d.Seats[s] != null) { var hc = World.GetHumanClub(s); foreach (var id in d.Seats[s].Offered) hc.ScoutedPlayerIds.Add(id); }
             for (int s = 0; s < World.HumanSeats; s++)
             {
                 if (!SeatOccupied[s]) continue;
@@ -596,11 +636,86 @@ namespace SuperLig.Core.Commands
             GameLog.Event(World.Calendar.Today, "draft KAPANDI: " + string.Join("; ", Enumerable.Range(0, World.HumanSeats).Where(s => SeatOccupied[s]).Select(s => $"{World.GetHumanClub(s).Name} {World.GetHumanClub(s).PlayerIds.Count} oyuncu, kasa {Money.Format(World.GetHumanClub(s).TransferBudget)}")));
         }
 
+        // ---- Scout görevi (oyuncu sayfası): ücret kasadan, rapor bitiş gününde ----
+        private CommandResult ScoutPlayer(int seat, ScoutPlayerCommand cmd)
+        {
+            var club = World.GetHumanClub(seat); var c = GameConfig.Current;
+            if (club == null) return CommandResult.Fail("no club");
+            if (World.Draft.Active) return CommandResult.Fail("Scouting assignments open once the draft is over");
+            var p = World.GetPlayer(cmd.PlayerId); if (p == null) return CommandResult.Fail("player not found");
+            if (Knowledge.IsKnown(World, club, p)) return CommandResult.Fail($"{Surname(p.Name)} is already fully known");
+            if (club.ScoutAssignments.Any(a => a.PlayerId == p.Id)) return CommandResult.Fail($"A scout is already watching {Surname(p.Name)}");
+            int level = Knowledge.LevelIndex(World, club, p);                       // 0 vague · 1 fair · 2 good
+            bool full = cmd.Mode == ScoutMode.Full;
+            if (!full && level >= 2) return CommandResult.Fail($"{Surname(p.Name)} is already known as good — only a full assignment can reveal more");
+            var (fee, days, steps) = ScoutTerms(cmd.Mode, level);
+            if (club.TransferBudget < fee) return CommandResult.Fail($"Not enough cash: the assignment costs {Money.Format(fee)}");
+            club.TransferBudget -= fee; club.Balance -= fee; club.ScoutingSpent += fee;   // gider: finans defteri gelince oraya (karar)
+            // Tam raporun gerçek süresi ± jitter (karar: "yaklaşık süre versin, ±1 hafta") — oyuncu + gün + seed ile deterministik; ekranda yalnızca yaklaşık süre görünür
+            if (full && c.ScoutFullDaysJitter > 0)
+            {
+                var jr = new Random(unchecked(World.Settings.Seed * 13 + p.Id * 101 + World.Calendar.DayIndex * 7 + 3));
+                days = Math.Max(1, days + jr.Next(-c.ScoutFullDaysJitter, c.ScoutFullDaysJitter + 1));
+            }
+            var due = World.Calendar.Today.AddDays(days);
+            club.ScoutAssignments.Add(new ScoutAssignment { PlayerId = p.Id, Start = World.Calendar.Today, Due = due, Full = full, Steps = steps, Fee = fee });
+            GameLog.Event(World.Calendar.Today, $"scout görevi ({club.Name} → {p.Name}): {cmd.Mode} ({(full ? "tam rapor" : steps + " basamak")}), ücret {Money.Format(fee)}, rapor {due:dd.MM.yyyy} ({days} gün)");
+            return CommandResult.Success(full
+                ? $"A scout is on {Surname(p.Name)} — full report in {ApproxDuration(ScoutTerms(cmd.Mode, level).days)}, give or take a week ({Money.Format(fee)} paid)."
+                : $"A scout is on {Surname(p.Name)} — report due {due:d MMM} ({Money.Format(fee)} paid).");
+        }
+
+        /// <summary>Görev şartları: (ücret, nominal gün, basamak). Week 1 basamak (en çok good); Full: kalan basamak = 3 − düzey → ücret Base + PerStep × kalan,
+        /// süre düzeye göre vague ScoutFullDaysVague / fair ScoutFullDaysFair / good ScoutFullDaysGood (gerçek süre ± ScoutFullDaysJitter, görevde çekilir).</summary>
+        public static (long fee, int days, int steps) ScoutTerms(ScoutMode mode, int level)
+        {
+            var c = GameConfig.Current;
+            if (mode == ScoutMode.Week) return (c.ScoutWeekFee, c.ScoutWeekDays, 1);
+            int rem = Math.Max(1, 3 - level);
+            int days = level <= 0 ? c.ScoutFullDaysVague : level == 1 ? c.ScoutFullDaysFair : c.ScoutFullDaysGood;
+            return (c.ScoutFullFeeBase + c.ScoutFullFeePerStep * rem, days, rem);
+        }
+
+        /// <summary>Yaklaşık süre metni (ekranda kesin gün yazmaz): 60 → "about 2 months", 30 → "about a month", 14 → "about 2 weeks", 7 → "about a week".</summary>
+        public static string ApproxDuration(int days)
+        {
+            if (days >= 45) { int m = (int)Math.Round(days / 30.0); return $"about {m} months"; }
+            if (days >= 21) return "about a month";
+            int w = Math.Max(1, (int)Math.Round(days / 7.0));
+            return w == 1 ? "about a week" : $"about {w} weeks";
+        }
+
+        /// <summary>Gün ilerledi: vadesi gelen scout görevleri rapora dönüşür (1 hafta → bir basamak; tam görev → full), gelen kutusuna haber. Scouting sayfası raporluları da listeler.</summary>
+        private void CompleteScoutAssignments()
+        {
+            for (int s = 0; s < World.HumanSeats; s++)
+            {
+                if (!SeatOccupied[s]) continue;
+                var club = World.GetHumanClub(s); if (club == null) continue;
+                foreach (var a in club.ScoutAssignments.Where(a => a.Due <= World.Calendar.Today).ToList())
+                {
+                    club.ScoutAssignments.Remove(a);
+                    var p = World.GetPlayer(a.PlayerId); if (p == null) continue;
+                    int before = Knowledge.LevelIndex(World, club, p);
+                    int after = a.Full ? 3 : Math.Min(2, before + Math.Max(1, a.Steps));   // kısmi görev en çok "good"a çıkarır; tam bilgi yalnızca tam görevle
+                    // Not: ScoutedPlayerIds'e EKLENMEZ — o liste kamu derecesini açar (bir haftalık görev yıldızı tam açardı); rapor düzeyi ScoutReports'ta, tam rapor KnownPlayerIds'te
+                    if (after >= 3) club.KnownPlayerIds.Add(p.Id);
+                    else club.ScoutReports[p.Id] = Math.Max(club.ScoutReports.TryGetValue(p.Id, out int old) ? old : 0, after);
+                    string lbl = Knowledge.InfoLabel(World, club, p);
+                    Post(s, InboxKind.Scout, $"Scout report: {p.Name}",
+                        $"{p.Name} ({PositionFormat.Fm(p.Position, System.Array.Empty<Position>())}, {p.Age}, {(p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "free agent")}) is now known as {lbl.ToUpperInvariant()}" +
+                        (after >= 3 ? " — every attribute is exact." : " — ranges have narrowed; a full assignment gives the complete picture.") + " See his profile or the Scouting page.");
+                    GameLog.Event(World.Calendar.Today, $"scout raporu ({club.Name} ← {p.Name}): {before} → {after} ({lbl})");
+                }
+            }
+        }
+
         private void AdvanceDay()
         {
             for (int s = 0; s < World.HumanSeats; s++) _ready[s] = false;
             World.Calendar.AdvanceDay();
             GameLog.Event(World.Calendar.Today, $"gün ilerledi → gün {World.Calendar.DayIndex}");
+            CompleteScoutAssignments();
             foreach (var e in World.Calendar.EventsOn(World.Calendar.Today))
             {
                 GameLog.Event(World.Calendar.Today, $"takvim olayı: {e.Type} {e.Text}");

@@ -40,11 +40,13 @@ namespace SuperLig.Core.Model
 
     /// <summary>
     /// Pazarlık (çakışmayan oyuncu, tek menajer): menajer bonservis (kulübe) + yıllık maaş (oyuncuya) teklif eder. Karşı tarafın gizli beklentisi
-    /// oyuncu başına rastgele (değerin %90–115'i, model maaşın %90–120'si), her turda biraz yumuşar. Beklentinin altındaki (ama absürt olmayan)
+    /// oyuncu başına rastgele (değerin %90–115'i, model maaşın %90–120'si). İki taraf da DİRETİR: reddettiği turların ~%70'inde aynı rakamı tekrarlar
+    /// (Neg*HoldPct; pazarlık başına ±5 sapmalı → PlayerHoldPct/ClubHoldPct), kalanında NegSoftenPct yumuşar ve hiçbir zaman açılış beklentisinin
+    /// ~%90'ının altına inmez (Neg*FloorPct ±5 → PlayerFloorPct/ClubFloorPct; OpenWageAsk/OpenFeeAsk) — düşük teklife "ortada buluşmaz". Beklentinin altındaki (ama absürt olmayan)
     /// teklif küçük bir şansla yine de kabul edilir (beklentiye yakınlıkla orantılı, en çok NegLuckPct). Sabır YALNIZCA oyuncunun menajerinde ve
     /// görünür bir puandır (Mood 0–100): maaş beklentinin altında kaldığı her turda sabır türüne (Patience: 2–5 tur) göre düşer, maaş beklentiden uzaksa
     /// 2 kata kadar hızlı, iyileşmeyen maaşta (ısrar) ek ceza; sıfırlanınca ya da absürt maaşta (eşiğin %NegInsultPct altı) menajer masadan kalkar —
-    /// dönmemek üzere. Kulübün sabrı yoktur: istemediği bonservisi reddeder ve kendi fiyatını tekrarlar (turdan tura biraz yumuşar; absürt bonservise yumuşamaz).
+    /// dönmemek üzere. Kulübün sabrı yoktur: istemediği bonservisi reddeder ve kendi fiyatını tekrarlar (diretir ya da biraz yumuşar; absürt bonservise yumuşamaz).
     /// </summary>
     public sealed class Negotiation
     {
@@ -52,6 +54,13 @@ namespace SuperLig.Core.Model
         public int Round { get; set; }                       // yapılan teklif sayısı
         public long FeeAsk { get; set; }                     // gizli: kulübün kabul edeceği bonservis (şu an)
         public long WageAsk { get; set; }                    // gizli: oyuncunun kabul edeceği yıllık maaş (şu an)
+        public long OpenWageAsk { get; set; }                // açılış maaş beklentisi — yumuşama tabanı (PlayerFloorPct'i); eski kayıtta WageAsk'tan
+        public long OpenFeeAsk { get; set; }                 // açılış bonservis beklentisi — kulübün yumuşama tabanı (ClubFloorPct'i); eski kayıtta FeeAsk'tan
+        /// <summary>Bu pazarlığa özgü diretme olasılıkları ve tabanlar (%; açılışta Neg*HoldPct ± NegHoldSpreadPct, Neg*FloorPct ± NegFloorSpreadPct çekilir).</summary>
+        public double PlayerHoldPct { get; set; } = 70;
+        public double ClubHoldPct { get; set; } = 70;
+        public double PlayerFloorPct { get; set; } = 90;
+        public double ClubFloorPct { get; set; } = 90;
         public int Patience { get; set; }                    // gizli: sabır türü — puanın kaç "normal" turda biteceği (100 / Patience puan/tur)
         /// <summary>Oyuncu menajerinin sabır puanı 0–100 (ekranda çubuk: yeşil → turuncu → kırmızı). 0 = masadan kalktı. Kulüp tarafında sabır yok.</summary>
         public int Mood { get; set; } = 100;

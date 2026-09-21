@@ -31,6 +31,9 @@ namespace SuperLig.Game
         [Tooltip("TEST DÖNEMİ: draft listesinde OVR bantlarını (86+, 75–85…) ve BAND sütununu göster. Oyunculara gösterilmeyecek (OVR gizli) — sürüm öncesi kapatılacak.")]
         public bool devShowBands = true;
         [Tooltip("StreamingAssets altındaki açılış müziği (mp3/ogg/wav). Yoksa sessiz açılır.")]
+        /// <summary>Açılış müziğini sustur (Inspector). Varsayılan açık — build için müzik geri açıldı; test döneminde kapatmak için işaretle.
+        /// (Alan adı değişti: eski "introMusicOn" sahnede false olarak kayıtlıydı, kod varsayılanı değişince sahne değeri baskın çıkardı.)</summary>
+        public bool introMusicMuted = false;
         public string introMusicFile = "start.mp3";
         [Range(0f, 1f)] public float introMusicVolume = 0.8f;
 
