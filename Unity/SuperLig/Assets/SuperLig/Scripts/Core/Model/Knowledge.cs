@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace SuperLig.Core.Model
 {
@@ -28,11 +30,20 @@ namespace SuperLig.Core.Model
         {
             if (p == null) return 0;
             var c = GameConfig.Current;
-            if (c.KnowPublicBandA && p.Ovr >= c.DraftBandA) return 0;
             int seed = world?.Settings?.Seed ?? 0;
             double u = (Hash(p.Id, seed, 7) % 10000) / 10000.0;           // [0,1)
-            double full = Pct(c.KnowPublicPct), good = Pct(c.KnowGoodPct), fair = Pct(c.KnowFairPct);
             double min = Math.Max(0.05, Math.Min(GoodMax, c.KnowMinFactor));
+            if (c.KnowPublicBandA && p.Ovr >= c.DraftBandA && world != null)
+            {
+                // BANT A (karar 2026-09-22): en ünlü KnowBandAFull (30, OVR sırasıyla) herkese tam; kalan yıldızlar deterministik karışık sırayla
+                // KnowBandAGood good / KnowBandAFair fair / gerisi vague (~65 yıldızda 30 / 15 / 10 / 10). Eskiden bandın tamamı (65–71 oyuncu) tamdı — çok fazlaydı.
+                var (rank, slot) = BandAPlace(world, p);
+                if (rank < c.KnowBandAFull) return 0;
+                if (slot < c.KnowBandAGood) return min + (GoodMax - min) * u;
+                if (slot < c.KnowBandAGood + c.KnowBandAFair) return GoodMax + (FairMax - GoodMax) * u;
+                return Math.Min(1, FairMax + (1 - FairMax) * u);
+            }
+            double full = Pct(c.KnowPublicPct), good = Pct(c.KnowGoodPct), fair = Pct(c.KnowFairPct);
             if (u < full) return 0;
             if (u < full + good) return min + (GoodMax - min) * (u - full) / Math.Max(1e-9, good);
             if (u < full + good + fair) return GoodMax + (FairMax - GoodMax) * (u - full - good) / Math.Max(1e-9, fair);
@@ -41,8 +52,34 @@ namespace SuperLig.Core.Model
         }
         private static double Pct(double v) => Math.Max(0, Math.Min(100, v)) / 100.0;
 
+        // Bant A sıralaması (önbellek): rank = OVR ↓, değer ↓, id sırası; slot = tam olmayanların seed'e göre karışık sırası (kotalar için)
+        private static World _bandAWorld; private static int _bandASeed, _bandACount, _bandAThreshold;
+        private static Dictionary<int, (int rank, int slot)> _bandA;
+        private static (int rank, int slot) BandAPlace(World world, Player p)
+        {
+            var c = GameConfig.Current; int seed = world.Settings?.Seed ?? 0;
+            var stars = world.Players.Where(x => x.Ovr >= c.DraftBandA).ToList();
+            if (_bandA == null || !ReferenceEquals(_bandAWorld, world) || _bandASeed != seed || _bandACount != stars.Count || _bandAThreshold != c.DraftBandA)
+            {
+                var ordered = stars.OrderByDescending(x => x.Ovr).ThenByDescending(x => x.Value).ThenBy(x => x.Id).ToList();
+                var map = new Dictionary<int, (int, int)>();
+                for (int i = 0; i < ordered.Count; i++) map[ordered[i].Id] = (i, int.MaxValue);
+                var rest = ordered.Skip(c.KnowBandAFull).OrderBy(x => Hash(x.Id, seed, 13)).ThenBy(x => x.Id).ToList();
+                for (int i = 0; i < rest.Count; i++) map[rest[i].Id] = (map[rest[i].Id].Item1, i);
+                _bandA = map; _bandAWorld = world; _bandASeed = seed; _bandACount = stars.Count; _bandAThreshold = c.DraftBandA;
+            }
+            return _bandA.TryGetValue(p.Id, out var v) ? v : (int.MaxValue, int.MaxValue);
+        }
+
         /// <summary>Herkesin tam tanıdığı oyuncu (bant A ya da kamu payı).</summary>
         public static bool IsPublic(World world, Player p) => PublicFactor(world, p) <= 0;
+
+        /// <summary>Kamu bilgi etiketi (herkese aynı; draft boyunca görünen derece, günlük için): full / good / fair / vague.</summary>
+        public static string PublicLabel(World world, Player p) => LabelOf(PublicFactor(world, p));
+        /// <summary>Çarpan → etiket.</summary>
+        public static string LabelOf(double f) => f <= 0 ? "full" : f < GoodMax ? "good" : f < FairMax ? "fair" : "vague";
+        /// <summary>Etiket sırası (full, good, fair, vague) — günlük tabloları için.</summary>
+        public static readonly string[] Labels = { "full", "good", "fair", "vague" };
 
         /// <summary>Bu menajer için tam mı: kendi kadrosu (U21 dahil), imzaladığı / raporladığı (KnownPlayerIds) ya da kamuya tam — sezonda kamu payı yalnızca scout listesindekiler için geçer.</summary>
         public static bool IsKnown(World world, Club viewer, Player p)
@@ -97,8 +134,7 @@ namespace SuperLig.Core.Model
         /// <summary>INFO etiketi: full / good / fair / vague.</summary>
         public static string InfoLabel(World world, Club viewer, Player p)
         {
-            double f = Factor(world, viewer, p);
-            return f <= 0 ? "full" : f < GoodMax ? "good" : f < FairMax ? "fair" : "vague";
+            return LabelOf(Factor(world, viewer, p));
         }
 
         /// <summary>Draft sürüyor mu: o zaman azami genişlik herkes için sabit.</summary>

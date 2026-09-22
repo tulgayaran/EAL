@@ -280,7 +280,7 @@ namespace SuperLig.Game
                 transfer = v;
                 Refresh();
             });
-            var tRow = MakeRow("TRANSFER BUDGET", $"Fees for the draft and later signings + player wages through the season   ·   at least {BudgetRules.TransferMinPct:0}%  ({Money.Format(TransferMin())} – {Money.Format(transferMax)})", transferSlider, out transferValue);
+            var tRow = MakeRow("TRANSFER BUDGET", $"{Money.Format(TransferMin())} – {Money.Format(transferMax)}   (at least {BudgetRules.TransferMinPct:0}%)", transferSlider, out transferValue);
             tRow.AddToClassList("transfer");
             _card.Add(tRow);
 
@@ -298,8 +298,9 @@ namespace SuperLig.Game
                     st(b, v);
                     Refresh();
                 });
-                string what = ItemHints.TryGetValue(rule.Name, out var h) ? h : "";
-                var row = MakeRow(rule.Name.ToUpperInvariant(), $"{what}   ·   {rule.MinPct:0}% – {rule.MaxPct:0}%  ({Money.Format(rule.Min(total))} – {Money.Format(rule.Max(total))})", slider, out var value);
+                // Karar 2026-09-21: kalem açıklaması ekranda değil (ItemHints ipucunda kalır), yalnızca alt–üst sınır
+                var row = MakeRow(rule.Name.ToUpperInvariant(), $"{Money.Format(rule.Min(total))} – {Money.Format(rule.Max(total))}   ({rule.MinPct:0.#}% – {rule.MaxPct:0.#}%)", slider, out var value);
+                if (ItemHints.TryGetValue(rule.Name, out var h)) row.tooltip = h;
                 row.AddToClassList("colored"); row.style.borderLeftColor = ParseColor(segColors[rows.Count], Color.grey);   // çubuktaki rengiyle aynı sol şerit
                 rows.Add((rule, slider, value, () => g(b)));
                 _card.Add(row);

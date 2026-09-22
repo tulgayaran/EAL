@@ -24,6 +24,7 @@ namespace SuperLig.Game.Pages
             void Col(string name, string title, float w, Func<Match, string> f, bool center = false)
             {
                 var c = new Column { name = name, title = title, width = w };
+                SquadPage.Header(c, center);
                 c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); return l; };
                 c.bindCell = (e, i) => ((Label)e).text = f(matches[i]);
                 cols.Add(c);
@@ -35,6 +36,7 @@ namespace SuperLig.Game.Pages
             Col("res", "RESULT", 80, m => m.Played ? $"{m.HomeGoals} - {m.AwayGoals}" : "", true);
             Col("comp", "COMPETITION", 200, m => $"Süper Lig · Matchday {m.Round}");
             var lv = new MultiColumnListView(cols) { itemsSource = matches, fixedItemHeight = 26, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly };
+            SquadPage.FixHeader(lv);
             lv.style.flexGrow = 1;
             root.Add(lv);
             return root;
@@ -74,7 +76,7 @@ namespace SuperLig.Game.Pages
             var p1 = Panel("SÜPER LİG", out var b1); p1.style.width = 620; p1.style.marginRight = 10; root.Add(p1);
             b1.Add(Muted("Board target: —   Performance: —"));
             b1.Add(LeagueTable.Build(World, MyClub.Id));
-            foreach (var (name, note) in new[] { ("UEFA", "format: to be decided"), ("CUP 1", "format: to be decided"), ("CUP 2", "format: to be decided") })
+            foreach (var (name, note) in new[] { ("UEFA", "format: to be decided"), ("FA CUP", "format: to be decided"), ("CARABAO CUP", "format: to be decided") })
             {
                 var p = Panel(name, out var b); p.style.flexGrow = 1; p.style.marginRight = 10; root.Add(p);
                 b.Add(Muted(note));

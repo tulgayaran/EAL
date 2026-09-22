@@ -44,7 +44,9 @@ namespace SuperLig.Game
             {
                 new DraftPage(),
                 new AuctionPage(),
+                new AuctionPrepPage(),    // açık artırma öncesi: çakışma listesi + kredi sorusu
                 new NegotiationPage(),
+                new SigningPage(),        // pazarlık yerine doğrudan imza (GameConfig.DraftDirectSigning); ikisinden yalnızca biri görünür
                 new HomePage(),
                 new InboxPage(),
                 new SquadPage(),
@@ -218,13 +220,43 @@ namespace SuperLig.Game
             if (d.Active && !d.Resolved)
             {
                 if (d.Stage == DraftStage.Lists && !(d.Seats[boot.LocalSeat]?.Submitted ?? true)) return _pages.First(p => p.Id == "draft");
+                if (d.Stage == DraftStage.AuctionPrep) return _pages.First(p => p.Id == "auction-prep");
                 if (d.Stage == DraftStage.Auction) return _pages.First(p => p.Id == "auction");
-                if (d.Stage == DraftStage.Negotiation && !(d.Seats[boot.LocalSeat]?.NegotiationDone ?? true)) return _pages.First(p => p.Id == "negotiation");
+                if (d.Stage == DraftStage.Negotiation && !(d.Seats[boot.LocalSeat]?.NegotiationDone ?? true)) return _pages.First(p => p.Id == DealPageId);
             }
             return _pages.First(p => p.Id == "home");
         }
 
-        /// <summary>Pazarlık evresinde bitirmemiş sıradaki koltuk (−1 = herkes bitirdi).</summary>
+        /// <summary>Draft'ın 3. evresinin sayfası: doğrudan imza (varsayılan) ya da pazarlık (GameConfig.DraftDirectSigning = false).</summary>
+        private static string DealPageId => Core.Model.GameConfig.Current.DraftDirectSigning ? "signing" : "negotiation";
+
+        /// <summary>Kredi sorusunu yanıtlamamış sıradaki koltuk (−1 = herkes yanıtladı).</summary>
+        private int NextLoanSeat()
+        {
+            var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
+            for (int i = 1; i <= Core.Model.World.HumanSeats; i++)
+            {
+                int k = (boot.LocalSeat + i) % Core.Model.World.HumanSeats;
+                if (s.SeatOccupied[k] && !(d.Seats[k]?.LoanDecided ?? true)) return k;
+            }
+            return -1;
+        }
+
+        /// <summary>Kredi sorusu yanıtlandı: sıradaki yanıtlamamış koltuğa devir; herkes yanıtladıysa açık artırma açıldı → sırası kimdeyse ona.</summary>
+        public void AfterLoanDecided()
+        {
+            var boot = GameBootstrap.Instance; var d = boot.World.Draft;
+            BuildMenu(); RefreshTopbar();
+            if (d.Stage == DraftStage.AuctionPrep)
+            {
+                int nx = NextLoanSeat();
+                if (nx >= 0 && boot.Session.OccupiedCount > 1) SwitchSeat(nx); else Rebuild();
+                return;
+            }
+            AfterAuctionMove();
+        }
+
+        /// <summary>Pazarlık/imza evresinde bitirmemiş sıradaki koltuk (−1 = herkes bitirdi).</summary>
         private int NextNegotiationSeat()
         {
             var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
@@ -254,6 +286,12 @@ namespace SuperLig.Game
             BuildMenu(); RefreshTopbar();
             if (d.Active && !d.Resolved && s.OccupiedCount > 1)
             {
+                if (d.Stage == DraftStage.AuctionPrep)
+                {
+                    int first = -1;
+                    for (int k = 0; k < Core.Model.World.HumanSeats; k++) if (s.SeatOccupied[k] && !(d.Seats[k]?.LoanDecided ?? true)) { first = k; break; }
+                    if (first >= 0 && first != boot.LocalSeat) { SwitchSeat(first); return; }
+                }
                 if (d.Stage == DraftStage.Auction && d.AuctionTurnSeat >= 0 && d.AuctionTurnSeat != boot.LocalSeat) { SwitchSeat(d.AuctionTurnSeat); return; }
                 if (d.Stage == DraftStage.Negotiation)
                 {
@@ -388,7 +426,8 @@ namespace SuperLig.Game
             bool on = d != null && d.Active && !d.Resolved;
             if (p.Id == "draft") return on && d.Stage == DraftStage.Lists;
             if (p.Id == "auction") return on && d.Stage == DraftStage.Auction;
-            if (p.Id == "negotiation") return on && d.Stage == DraftStage.Negotiation;
+            if (p.Id == "auction-prep") return on && d.Stage == DraftStage.AuctionPrep;
+            if (p.Id == "negotiation" || p.Id == "signing") return on && d.Stage == DraftStage.Negotiation && p.Id == DealPageId;
             return true;
         }
 
@@ -473,6 +512,12 @@ namespace SuperLig.Game
             if (prePicks) { text = "DRAFT: SUBMIT YOUR PICKS"; dim = true; }
             else if (listPending) { text = "SUBMIT YOUR DRAFT LIST"; dim = true; }
             else if (draftOn && draft.Stage == DraftStage.Lists) { int nx = NextListSeat(); text = nx >= 0 ? $"HAND OVER TO {w.GetHumanClub(nx)?.ShortName}  ▶" : "WAITING…"; dim = nx < 0; }
+            else if (draftOn && draft.Stage == DraftStage.AuctionPrep)
+            {
+                bool done = draft.Seats[boot.LocalSeat]?.LoanDecided ?? true;
+                int nx = NextLoanSeat();
+                text = !done ? "AUCTION: ANSWER THE LOAN QUESTION" : nx >= 0 ? $"HAND OVER TO {w.GetHumanClub(nx)?.ShortName}  ▶" : "WAITING…"; dim = !done || nx < 0;
+            }
             else if (draftOn && draft.Stage == DraftStage.Auction)
             {
                 bool my = draft.AuctionTurnSeat == boot.LocalSeat;
@@ -482,7 +527,7 @@ namespace SuperLig.Game
             {
                 bool done = draft.Seats[boot.LocalSeat]?.NegotiationDone ?? true;
                 int nx = NextNegotiationSeat();
-                text = !done ? "NEGOTIATIONS: FINISH FIRST" : nx >= 0 ? $"HAND OVER TO {w.GetHumanClub(nx)?.ShortName}  ▶" : "WAITING…"; dim = !done || nx < 0;
+                text = !done ? (DealPageId == "signing" ? "SIGNING: SUBMIT FIRST" : "NEGOTIATIONS: FINISH FIRST") : nx >= 0 ? $"HAND OVER TO {w.GetHumanClub(nx)?.ShortName}  ▶" : "WAITING…"; dim = !done || nx < 0;
             }
             else { text = waiting ? "WAITING…" : "CONTINUE  ▶▶"; dim = waiting; }
             _continueBtn.text = text;
@@ -542,6 +587,13 @@ namespace SuperLig.Game
                     if (nx >= 0 && s.OccupiedCount > 1) SwitchSeat(nx); else Toast("Waiting for the other managers");
                     return;
                 }
+                if (d.Stage == DraftStage.AuctionPrep)
+                {
+                    if (!(d.Seats[boot.LocalSeat]?.LoanDecided ?? true)) { ShowPage("auction-prep"); Toast("Answer the loan question first"); return; }
+                    int nx = NextLoanSeat();
+                    if (nx >= 0 && s.OccupiedCount > 1) SwitchSeat(nx); else Toast("Waiting for the other managers");
+                    return;
+                }
                 if (d.Stage == DraftStage.Auction)
                 {
                     if (d.AuctionTurnSeat == boot.LocalSeat) { ShowPage("auction"); Toast("Your turn — raise or pass on the Auction page"); }
@@ -550,7 +602,7 @@ namespace SuperLig.Game
                 }
                 if (d.Stage == DraftStage.Negotiation)
                 {
-                    if (!(d.Seats[boot.LocalSeat]?.NegotiationDone ?? true)) { ShowPage("negotiation"); Toast("Finish your negotiations first"); return; }
+                    if (!(d.Seats[boot.LocalSeat]?.NegotiationDone ?? true)) { ShowPage(DealPageId); Toast(DealPageId == "signing" ? "Submit your signings first" : "Finish your negotiations first"); return; }
                     int nx = NextNegotiationSeat();
                     if (nx >= 0 && s.OccupiedCount > 1) SwitchSeat(nx); else Toast("Waiting for the other managers");
                     return;

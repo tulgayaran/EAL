@@ -20,7 +20,37 @@ namespace SuperLig.Core.WorldGen
     {
         private static readonly double[] GroupShare = { 0.10, 0.35, 0.35, 0.20 };   // GK, D, M, F
 
-        /// <summary>Koltuğun scout listesini üretir (ön seçim gönderilince). Var olan istek listesi / ön seçimler korunur; sunulanlar tanınan oyunculara eklenir.</summary>
+        /// <summary>Draft havuzunda mı (bantlardan bağımsız temel şart): U21'e düşmüyor (yaş &gt; U21MaxAge ya da OVR ≥ U21MaxOvr) ve OVR ≥ bant D tabanı.</summary>
+        public static bool InPool(Player p)
+        {
+            var c = GameConfig.Current;
+            return p != null && !(p.Age <= c.U21MaxAge && p.Ovr < c.U21MaxOvr) && p.Ovr >= c.DraftBandD;
+        }
+
+        /// <summary>Bant harfi: A ≥ DraftBandA, B ≥ DraftBandB, C ≥ DraftBandC, D ≥ DraftBandD, altı "-".</summary>
+        public static string Band(Player p)
+        {
+            var c = GameConfig.Current;
+            if (p == null) return "-";
+            return p.Ovr >= c.DraftBandA ? "A" : p.Ovr >= c.DraftBandB ? "B" : p.Ovr >= c.DraftBandC ? "C" : p.Ovr >= c.DraftBandD ? "D" : "-";
+        }
+        public static readonly string[] Bands = { "A", "B", "C", "D" };
+
+        /// <summary>Günlük özeti "A 12 / B 8 / C 5 / D 3".</summary>
+        public static string BandSummary(IEnumerable<Player> list)
+        {
+            var l = list.ToList();
+            return string.Join(" / ", Bands.Select(b => $"{b} {l.Count(p => Band(p) == b)}"));
+        }
+        /// <summary>Günlük özeti "tam 10 / good 8 / fair 6 / vague 4" (kamu bilgisi).</summary>
+        public static string InfoSummary(World world, IEnumerable<Player> list)
+        {
+            var l = list.ToList();
+            return string.Join(" / ", Knowledge.Labels.Select(k => $"{(k == "full" ? "tam" : k)} {l.Count(p => Knowledge.PublicLabel(world, p) == k)}"));
+        }
+
+        /// <summary>Koltuğun scout listesini üretir (ön seçim gönderilince). Var olan istek listesi / ön seçimler korunur; sunulanlar tanınan oyunculara eklenir.
+        /// Günlüğe alt başlık: karışım, bant × bilgi tablosu, her bandın mevki kotaları ve rastgele seçilen oyuncular (bant A herkese aynı — dünya kurulumunda listelenir).</summary>
         public static void Generate(World world, int seat, int seed)
         {
             var c = GameConfig.Current;
@@ -29,8 +59,7 @@ namespace SuperLig.Core.WorldGen
             var rng = new Random(unchecked(seed * 7919 + seat * 131 + 17));
             st.Offered.Clear();
 
-            bool Eligible(Player p) => !(p.Age <= c.U21MaxAge && p.Ovr < c.U21MaxOvr) && p.Ovr >= c.DraftBandD
-                                       && !(p.ClubId.HasValue && world.GetClub(p.ClubId.Value).IsHuman) && !st.PrePicks.Contains(p.Id);
+            bool Eligible(Player p) => InPool(p) && !(p.ClubId.HasValue && world.GetClub(p.ClubId.Value).IsHuman) && !st.PrePicks.Contains(p.Id);
             var pool = world.Players.Where(Eligible).ToList();
 
             // Bant A: herkese tam (ön seçimler hariç — yerleri B/C/D'ye gider)
@@ -46,30 +75,64 @@ namespace SuperLig.Core.WorldGen
             {
                 (lo: c.DraftBandB, hi: c.DraftBandA - 1), (lo: c.DraftBandC, hi: c.DraftBandB - 1), (lo: c.DraftBandD, hi: c.DraftBandC - 1)
             };
+            var pickedByBand = new List<Player>[3];
+            var quotaLog = new string[3];
             for (int b = 0; b < 3; b++)
             {
                 int quota = (int)Math.Round(remaining * mix[b] / 100.0);
                 var inBand = pool.Where(p => p.Ovr >= bands[b].lo && p.Ovr <= bands[b].hi).ToList();
                 var picked = new List<Player>();
+                var gq = new int[4]; var gHave = new int[4];
                 for (int g = 0; g < 4; g++)
                 {
-                    int gq = (int)Math.Round(quota * GroupShare[g]);
-                    var cand = inBand.Where(p => (int)p.Position.Group() == g).OrderBy(_ => rng.Next()).Take(gq);
+                    gq[g] = (int)Math.Round(quota * GroupShare[g]);
+                    gHave[g] = inBand.Count(p => (int)p.Position.Group() == g);
+                    var cand = inBand.Where(p => (int)p.Position.Group() == g).OrderBy(_ => rng.Next()).Take(gq[g]);
                     picked.AddRange(cand);
                 }
                 // Yuvarlama açığı: bandın kalanından tamamla
+                int before = picked.Count;
                 var extra = inBand.Except(picked).OrderBy(_ => rng.Next()).Take(Math.Max(0, quota - picked.Count));
                 picked.AddRange(extra);
                 st.Offered.AddRange(picked.OrderByDescending(p => p.Value).Select(p => p.Id));
                 st.BandCounts[b + 1] = picked.Count;
+                pickedByBand[b] = picked;
+                quotaLog[b] = $"kota {quota} (%{mix[b]:0.#} × {remaining}) → GK {gq[0]} / D {gq[1]} / M {gq[2]} / F {gq[3]}, tamamlama {picked.Count - before}; havuzda {inBand.Count} oyuncu (GK {gHave[0]} / D {gHave[1]} / M {gHave[2]} / F {gHave[3]})";
             }
 
             // Bilgi: scout listesi KnownPlayerIds'e yazılmaz — draft boyunca herkes aynı bilgiyle görür (Knowledge: kamu payı herkese tam, gerisi
             // sabit belirsizlikle kısmi). Veri yalnızca imzayla açılır. Bütçe farkı oyun başlayınca (kulübün ScoutLevel'ı) devreye girer.
-            int full = st.Offered.Count(id => Knowledge.IsPublic(world, world.GetPlayer(id)));
-            GameLog.Line($"Koltuk {seat} {club?.Name}: scout %{st.ScoutPct:0.#} (seviye {club?.ScoutLevel:0.0}) → B/C/D {Fmt(mix)} → liste {st.Offered.Count} (A {st.BandCounts[0]}, B {st.BandCounts[1]}, C {st.BandCounts[2]}, D {st.BandCounts[3]}); " +
-                         $"kamu bilgisi tam {full} / dereceli {st.Offered.Count - full}; ön seçim {st.PrePicks.Count} (A bandından {st.ReplacedInBandA}); toplam değer {Money.Format(st.Offered.Sum(id => world.GetPlayer(id).Value))}");
+            var offered = st.Offered.Select(world.GetPlayer).ToList();
+            GameLog.Sub($"Koltuk {seat} {club?.Name} — scout listesi üretildi (scout %{st.ScoutPct:0.#}, seviye {club?.ScoutLevel:0.0})");
+            GameLog.Line($"Karışım B/C/D %{Fmt(mix)} (çapalar min {Fmt(c.DraftMixMin)} · std {Fmt(c.DraftMixStd)} · max {Fmt(c.DraftMixMax)}, scout %{c.ScoutMinPct:0.#}–{c.ScoutDefaultPct:0.#}–{c.ScoutMaxPct:0.#}) → liste {st.Offered.Count}: " +
+                         $"A {st.BandCounts[0]} (herkese tam liste), B {st.BandCounts[1]}, C {st.BandCounts[2]}, D {st.BandCounts[3]}; ön seçim {st.PrePicks.Count} (A bandından {st.ReplacedInBandA} → yerleri B/C/D'ye); " +
+                         $"rastgele tohum {seed}+koltuk; toplam değer {Money.Format(offered.Sum(p => p.Value))}");
+            GameLog.Line($"Kamu bilgisi (herkese aynı): {InfoSummary(world, offered)}");
+            var rows = new List<string[]>();
+            for (int b = 0; b < 4; b++)
+            {
+                var l = offered.Where(p => Band(p) == Bands[b]).ToList();
+                rows.Add(BandRow(world, Bands[b], l));
+            }
+            rows.Add(BandRow(world, "Toplam", offered));
+            GameLog.Table(new[] { "Bant", "Oyuncu", "tam", "good", "fair", "vague", "ort. OVR", "ort. yaş", "kaleci", "Σ değer" }, rows,
+                new[] { false, true, true, true, true, true, true, true, true, true });
+            GameLog.Line($"Bant A ({bandA.Count}): " + string.Join(", ", bandA.Select(p => $"{p.Name} ({p.Ovr}, {Knowledge.PublicLabel(world, p)})")));
+            for (int b = 0; b < 3; b++)
+            {
+                GameLog.Line($"Bant {Bands[b + 1]} ({bands[b].lo}–{bands[b].hi}): {quotaLog[b]}");
+                GameLog.Line("   " + string.Join(", ", pickedByBand[b].OrderByDescending(p => p.Value).Select(p => $"{p.Name} ({p.Position} {p.Ovr}, {p.Age}, {Knowledge.PublicLabel(world, p)}, {Money.Format(p.Value)})")));
+            }
         }
+
+        private static string[] BandRow(World world, string name, List<Player> l) => new[]
+        {
+            name, l.Count.ToString(),
+            l.Count(p => Knowledge.PublicLabel(world, p) == "full").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "good").ToString(),
+            l.Count(p => Knowledge.PublicLabel(world, p) == "fair").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "vague").ToString(),
+            l.Count == 0 ? "-" : l.Average(p => p.Ovr).ToString("0.0"), l.Count == 0 ? "-" : l.Average(p => p.Age).ToString("0.0"),
+            l.Count(p => p.IsGoalkeeper).ToString(), Money.Format(l.Sum(p => p.Value))
+        };
 
         /// <summary>Üç çapa arasında parça parça doğrusal ara değer (x &lt; min → min karışımı, x &gt; max → max karışımı).</summary>
         public static double[] Interpolate(double x, double xMin, double xStd, double xMax, double[] mMin, double[] mStd, double[] mMax)

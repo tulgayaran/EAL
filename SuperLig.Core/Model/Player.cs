@@ -50,6 +50,8 @@ namespace SuperLig.Core.Model
         public bool ValueFromData { get; set; }
         /// <summary>Yıllık maaş (€), bkz. WageModel; listelerde yıllık gösterilir (oyuncu sayfasında haftalık da).</summary>
         public long Wage { get; set; }
+        /// <summary>Sözleşme bitiş yılı (sezon sonu, Haziran; 0 = bilinmiyor/yok — AI kulüp oyuncuları şimdilik). Draft'ta doğrudan imzada menajer seçer (1–5 yıl).</summary>
+        public int ContractUntil { get; set; }
 
         // --- Sezon içi durum (iskelet: varsayılanlar; maç/antrenman motoru güncelleyecek) ---
         public int Condition { get; set; } = 100;        // % kondisyon

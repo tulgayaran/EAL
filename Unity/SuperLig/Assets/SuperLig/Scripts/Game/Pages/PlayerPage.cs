@@ -56,7 +56,7 @@ namespace SuperLig.Game.Pages
                 FitnessWidget(),
                 PlaceholderWidget("TRAINING", "Training focus: —", "Intensity: —", "Training rating: —", "", "Coming with the Training screen"),
                 PlaceholderWidget("CONTRACT", $"Wage: {WageModel.Annual(_p.Wage)}", "Bonuses / clauses: —", "Expires: —", "", "Coming with finances and transfers"),
-                PlaceholderWidget("BANS", "No bans", "", "Süper Lig · Cup 1 · Cup 2 · UEFA: card counters arrive with the match engine")));
+                PlaceholderWidget("BANS", "No bans", "", "Süper Lig · FA Cup · Carabao Cup · UEFA: card counters arrive with the match engine")));
 
             // --- Widget satırı 2 ---
             root.Add(Row(
@@ -88,7 +88,7 @@ namespace SuperLig.Game.Pages
             var w = Widget(null, out var body, 1.2f);
             body.Add(Line(club != null ? $"Contracted to {club.Name}" : "Free agent", "hdr-strong"));
             body.Add(Line($"Value: {Money.Format(_p.Value)}" + (_p.ValueFromData ? "" : "  (estimated)"), null));
-            body.Add(Line($"Wage: {WageModel.Annual(_p.Wage)}  ({WageModel.Weekly(_p.Wage)}) · contract until: —", null));
+            body.Add(Line($"Wage: {WageModel.Annual(_p.Wage)}  ({WageModel.Weekly(_p.Wage)}) · contract until: {(_p.ContractUntil > 0 ? "June " + _p.ContractUntil : "—")}", null));
             body.Add(Line("Squad status: —", "muted"));
             return w;
         }
@@ -131,15 +131,15 @@ namespace SuperLig.Game.Pages
                         var (fee, days, steps) = GameSession.ScoutTerms(mode, level);
                         string approx = GameSession.ApproxDuration(days);
                         string what = mode == ScoutMode.Full ? "until he is fully scouted" : "for a week";
-                        string effect = mode == ScoutMode.Full ? $"The full report should take {approx} — give or take a week — and comes back with every attribute exact."
-                                      : $"The report arrives in {days} days and improves what you know of him by one step (vague → fair → good; a full assignment is needed for exact values).";
+                        // Kısa onay metni (karar 2026-09-21: eski gerekçe paragrafı fazla uzundu): ücret + kasa, ne zaman, ne gelir
+                        string effect = mode == ScoutMode.Full ? $"Full report in {approx} (give or take a week): every attribute exact."
+                                      : $"Report in {days} days: one step better (vague → fair → good).";
                         var b = new Button(() =>
                         {
                             // FM'deki gibi onay penceresi: soru + gerekçe + ücret; Yes → komut
                             UIShell.Instance.Confirm("Scout Player",
                                 $"Ask the scouting pool to scout {_p.Name} {what}?",
-                                $"Your scouts already work within their own budget, but a priority assignment still carries a financial cost covering travel, accommodation and general expenses. " +
-                                $"This assignment costs {Money.Format(fee)}, paid from your cash now (you have {Money.Format(my.TransferBudget)}). " + effect,
+                                $"Costs {Money.Format(fee)} from your cash (you have {Money.Format(my.TransferBudget)}). " + effect,
                                 () =>
                                 {
                                     var r = Boot.Send(new ScoutPlayerCommand { PlayerId = _p.Id, Mode = mode });
@@ -387,8 +387,8 @@ namespace SuperLig.Game.Pages
             var w = Widget("SEASON STATS", out var body, 1.6f);
             body.Add(StatRow("COMPETITION", "APPS", "GLS", "AST", "AV RAT", true));
             body.Add(StatRow("Süper Lig", _p.SubApps > 0 ? $"{_p.Apps} ({_p.SubApps})" : _p.Apps.ToString(), _p.Goals.ToString(), _p.Assists.ToString(), _p.RecentRatings.Count == 0 ? "—" : _p.AvgRating.ToString("0.00"), false));
-            body.Add(StatRow("Cup 1", "—", "—", "—", "—", false));
-            body.Add(StatRow("Cup 2", "—", "—", "—", "—", false));
+            body.Add(StatRow("FA Cup", "—", "—", "—", "—", false));
+            body.Add(StatRow("Carabao Cup", "—", "—", "—", "—", false));
             body.Add(StatRow("UEFA", "—", "—", "—", "—", false));
             body.Add(Line("Per-competition stats arrive with the match engine", "muted"));
             return w;

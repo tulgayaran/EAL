@@ -16,19 +16,24 @@ namespace SuperLig.Core.Model
     {
         public const string FileName = "GameConfig.json";
 
-        /// <summary>Herkese eşit başlangıç bütçesi (€). Test dönemi 750M.</summary>
-        [DataMember(Order = 1)] public long StartingBudget = 750_000_000;
+        /// <summary>Herkese eşit başlangıç bütçesi (€). Toplantı kararı (2026-09-21): 500M (önce 750M, 900M).</summary>
+        [DataMember(Order = 1)] public long StartingBudget = 500_000_000;
 
         /// <summary>Bütçe slider adımı (€).</summary>
         [DataMember(Order = 2)] public long BudgetStep = 500_000;
 
         // Kalem sınırları, toplamın yüzdesi (bkz. tasarım "Oyun başı bütçe dağılımı"). Dağıtılmayan kalan = TRANSFER bütçesi (bonservis + maaşlar, tek kasa).
-        [DataMember(Order = 11)] public double FacilitiesMinPct = 5, FacilitiesMaxPct = 15, FacilitiesDefaultPct = 10;
-        [DataMember(Order = 13)] public double ScoutMinPct = 1, ScoutMaxPct = 5, ScoutDefaultPct = 3;
-        [DataMember(Order = 14)] public double CoachMinPct = 2, CoachMaxPct = 5, CoachDefaultPct = 3;
-        [DataMember(Order = 15)] public double YouthMinPct = 5, YouthMaxPct = 10, YouthDefaultPct = 7;
+        // Toplantı kararı (2026-09-21) € olarak: tesis 10–30M, scout 5–20M, coach 10–25M, U21 5–30M — 500M'nin yüzdesi olarak yazıldı (varsayılan orta nokta).
+        [DataMember(Order = 11)] public double FacilitiesMinPct = 2, FacilitiesMaxPct = 6, FacilitiesDefaultPct = 4;
+        [DataMember(Order = 13)] public double ScoutMinPct = 1, ScoutMaxPct = 4, ScoutDefaultPct = 2.5;
+        [DataMember(Order = 14)] public double CoachMinPct = 2, CoachMaxPct = 5, CoachDefaultPct = 3.5;
+        [DataMember(Order = 15)] public double YouthMinPct = 1, YouthMaxPct = 6, YouthDefaultPct = 3.5;
         /// <summary>Kalan (transfer bütçesi) en az bu yüzde. Tek kasa: bonservisler ve sezon içi maaşlar buradan ödenir.</summary>
         [DataMember(Order = 16)] public double TransferMinPct = 10;
+        /// <summary>KREDİ (toplantı kararı 2026-09-21): her menajer toplam başlangıç bütçesinin en çok %LoanMaxPct'i (500M → €50M) kadar kredi alabilir; her açık artırmadan önce
+        /// (çakışma listesi gösterilerek) tek tek sorulur, kalan limit kadar. FAİZ: aylık %LoanInterestMonthlyPct (karar: şimdilik 5) — kredi anaparası üzerinden her ay
+        /// AYLIK GİDERLERE yazılacak (finans sistemi gelince — UNUTMA; şimdilik yalnızca gösterilir, anapara Club.Loan'da).</summary>
+        [DataMember(Order = 16)] public double LoanMaxPct = 10, LoanInterestMonthlyPct = 5;
 
         // ---- Maaş (yıllık, €) — bkz. WageModel. Listelerde yıllık gösterilir; haftalık (/52) yalnızca oyuncu sayfasında ek bilgi. ----
         /// <summary>OVR 70 → yıllık maaş (€). Her OVR puanı WagePerOvr ile çarpar: 60 €0,15M · 75 €1,3M · 80 €3,6M · 85 €10M · 90 €27M.</summary>
@@ -66,11 +71,12 @@ namespace SuperLig.Core.Model
         /// <summary>U21 havuzu: OVR bu değerin altında (Yamal gibi yıldızlar draft'ın konusu).</summary>
         [DataMember(Order = 31)] public int U21MaxOvr = 70;
         /// <summary>Draft kapanışında her insan kulübüne kurulan U21 kadrosu (bkz. YouthAcademy): oyuncu sayısı; hedef ortalama OVR, U21 bütçesi payı alt sınırda (YouthMinPct) Low,
-        /// üst sınırda (YouthMaxPct) High (arada doğrusal); oyuncu başına hedef ±Spread rastgele. Havuz OVR aralığı [Min, Max] — karar: en az 1★ (63), en çok 2★ (74), ortalama ~1½★;
-        /// U21MaxOvr'dan bağımsız (70–74 arası gençler draft listelerinde de kalır; draft'ta alınmayanlar akademiye gelebilir). Yüksek pay potansiyeli de ağırlıklandırır.</summary>
+        /// üst sınırda (YouthMaxPct) High (arada doğrusal); oyuncu başına hedef ±Spread rastgele. Havuz OVR aralığı [Min, Max] — karar: en az 1★, en çok 2★, ortalama ~1½★
+        /// (yıldız ölçeği 4 ile: 1★ &lt;62, 1½★ 62–65, 2★ 66–69 → havuz 58–69, hedef 62 → 65; eski ölçekte 63–74 / 68 → 71 idi).
+        /// U21MaxOvr'dan bağımsız. Yüksek pay potansiyeli de ağırlıklandırır.</summary>
         [DataMember(Order = 58)] public int U21SquadSize = 25;
-        [DataMember(Order = 59)] public double U21SquadOvrLow = 68, U21SquadOvrHigh = 71, U21SquadOvrSpread = 3;
-        [DataMember(Order = 60)] public int U21SquadOvrMin = 63, U21SquadOvrMax = 74;
+        [DataMember(Order = 59)] public double U21SquadOvrLow = 62, U21SquadOvrHigh = 65, U21SquadOvrSpread = 3;
+        [DataMember(Order = 60)] public int U21SquadOvrMin = 58, U21SquadOvrMax = 69;
         /// <summary>U21 kadrosunda potansiyel dağılımı — GÖSTERİLEN PA aralığının üst ucuna (beyazlar dahil) göre üç bant: yüksek (≥ U21PaHighStar, vars. 4★), orta (U21PaMidStar–, vars. 2½–3½★), düşük (altı).
         /// Paylar (%) U21 bütçesi payı alt sınırdayken [Lo] ve üst sınırdayken [Hi] (arada doğrusal): yüksek 8 → 16, düşük 25 → 10, orta kalan. Karar: 25 gençten en çok 2–4'i 4★+ olsun, çoğunluk 2½–3½★.</summary>
         [DataMember(Order = 61)] public double U21PaHighStar = 4.0, U21PaMidStar = 2.5;
@@ -87,10 +93,13 @@ namespace SuperLig.Core.Model
         /// <summary>Kamu bilgisi (herkese eşit, bütçeden bağımsız): oyuncuların %KnowPublicPct'i (isteğe bağlı bant A yıldızları da: KnowPublicBandA)
         /// herkesçe tam; gerisi full ile partial ARASINDA — belirsizlik çarpanı [KnowMinFactor, 1] oyuncu + seed ile deterministik (herkese aynı),
         /// aralık genişliği = çarpan × azami genişlik (Know*Lv). INFO: full / good (çarpan &lt;0,45) / fair (&lt;0,75) / vague; paylar KnowPublicPct / KnowGoodPct / KnowFairPct / kalan.</summary>
-        [DataMember(Order = 38)] public double KnowPublicPct = 11;    // karar (2026-09-20): bant A yıldızları + ~%11 (250'lik listede ~20 oyuncu) full; kalan dereceli
+        [DataMember(Order = 38)] public double KnowPublicPct = 11;    // karar (2026-09-20): bant A'nın en ünlü 30'u + bant dışının ~%11'i full; kalan dereceli
         /// <summary>Kısmi tanınan payları (%): good (dar aralık) / fair (orta); kalan vague (en geniş). full + good + fair ≤ 100.</summary>
         [DataMember(Order = 38)] public double KnowGoodPct = 34, KnowFairPct = 40;   // kalan vague %15 (250'lik liste: tam ~90 · good ~62 · fair ~72 · vague ~26)
-        [DataMember(Order = 38)] public bool KnowPublicBandA = true;    // bant A yıldızları (OVR ≥ DraftBandA) herkese tam (karar: 2026-09-18 geri açıldı)
+        [DataMember(Order = 38)] public bool KnowPublicBandA = true;    // bant A yıldızları (OVR ≥ DraftBandA) özel kural (aşağıda); false → herkes gibi paylara göre
+        /// <summary>Bant A (karar 2026-09-22): en ünlü KnowBandAFull yıldız (OVR sırasıyla) herkese TAM; kalanlar seed'e göre karışık sırayla KnowBandAGood good, KnowBandAFair fair, gerisi vague
+        /// (~65 yıldızda 30 / 15 / 10 / 10). Eskiden bandın tamamı tamdı — "en ünlü 65 tam çok fazla".</summary>
+        [DataMember(Order = 38)] public int KnowBandAFull = 30, KnowBandAGood = 15, KnowBandAFair = 10;
         [DataMember(Order = 38)] public double KnowMinFactor = 0.25;
         /// <summary>Nitelik başına sınıf sapması (%): oyuncunun temel genişlik sınıfından (good 2 / fair 3 / vague 4) −2, −1, 0, +1, +2 sınıf; 1–4 dışına düşen pay
         /// sınır sınıfa eklenir. Sınıf 1 = KESİN, 2 = dar (azaminin %30'u), 3 = orta (%65), 4 = azami. Good oyuncuda %25 kesin / %50 dar / %15 orta / %10 geniş.</summary>
@@ -109,10 +118,21 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 44)] public double[] DraftMixMax = { 55, 30, 15 };
         /// <summary>İstek listesi: en az / en çok oyuncu (ön seçimler dahil); en az kaleci.</summary>
         [DataMember(Order = 45)] public int DraftWishMin = 20, DraftWishMax = 30, DraftMinGoalkeepers = 2;
+        /// <summary>DOĞRUDAN İMZA (toplantı kararı 2026-09-21): açık artırmadan sonra pazarlık YOK — menajer listesinde kalanları açılış şartlarıyla (kulübün ilk fiyatı, menajerin ilk maaşı)
+        /// doğrudan imzalar (add/remove), her oyuncuya sözleşme yılını kendisi seçer (oyuncu itiraz etmez), kadro en az DraftSignMin (açık artırma kazançları dahil; liste yetmiyorsa listenin tamamı),
+        /// en az DraftMinGoalkeepers kaleci, bonservis + ilk yıl maaşı toplamı transfer bütçesini aşamaz; SUBMIT ile hepsi birden imzalanır.
+        /// false → eski pazarlık ekranı (kod ve ekran duruyor; ileride transfer sisteminde kullanılacak).</summary>
+        [DataMember(Order = 47)] public bool DraftDirectSigning = true;
+        /// <summary>Liste turları (toplantı kararı 2026-09-21): her açık artırmadan sonra listeler yeniden açılır (satılanlar hariç scout listesinden ekle/çıkar), herkes gönderince
+        /// çakışanlar yine açık artırmaya — ÇAKIŞMA OLMAYAN TURA KADAR (3., 4. tur olabilir); çakışmasız biten tur → imza. Bu değer yalnızca güvenlik tavanı (sonsuz döngü olmasın).</summary>
+        [DataMember(Order = 47)] public int DraftListRoundsMax = 10;
+        [DataMember(Order = 47)] public int DraftSignMin = 20;
+        /// <summary>Sözleşme yılı seçenekleri (dropdown) ve varsayılanı.</summary>
+        [DataMember(Order = 47)] public int DraftContractMinYears = 1, DraftContractMaxYears = 5, DraftContractDefaultYears = 3;
         /// <summary>Ön seçim: scout listesi gelmeden önce arama ile en çok kaç oyuncu alınabilir.</summary>
         [DataMember(Order = 46)] public int DraftPrePicks = 10;
-        /// <summary>Açık artırmada en az artış: oyuncu değerinin yüzdesi (en az bir slider adımı €0,5M).</summary>
-        [DataMember(Order = 48)] public double AuctionMinRaisePct = 2;
+        /// <summary>Açık artırmada en az artış: oyuncu değerinin yüzdesi (en az bir bonservis adımı: 10K / 100K / 500K). Karar 2026-09-21: %1 (önce %2).</summary>
+        [DataMember(Order = 48)] public double AuctionMinRaisePct = 1;
         // ---- Pazarlık (draft sonrası çakışmayanlar; ileride transfer sistemi) — bkz. GameSession.Negotiate ----
         /// <summary>Kulübün gizli bonservis beklentisi: değerin yüzdesi, [min, max] arası rastgele (oyuncu+kulüp seed).</summary>
         [DataMember(Order = 50)] public double NegFeeAskMinPct = 90, NegFeeAskMaxPct = 115;

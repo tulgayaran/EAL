@@ -13,6 +13,11 @@ namespace SuperLig.Core.Commands
         /// <summary>Komutu veren insan koltuğu (0–3).</summary>
         public int Seat { get; set; }
         public abstract string Describe();
+        /// <summary>Günlük satırı (dünya ile: oyuncu kimliği yerine adı). Varsayılan Describe().</summary>
+        public virtual string Describe(World world) => Describe();
+        /// <summary>Günlüğe genel "komut" satırı yazılsın mı (false: işleyici kendi ayrıntılı satırını yazar — liste ekle/çıkar gibi sık komutlar iki kez görünmesin).</summary>
+        public virtual bool LogCommand => true;
+        protected static string PlayerName(World world, int id) => world?.GetPlayer(id)?.Name ?? id.ToString();
     }
 
     /// <summary>Günü bitirdim — 4 koltuk da deyince gün ilerler.</summary>
@@ -61,6 +66,7 @@ namespace SuperLig.Core.Commands
     {
         public int PlayerId { get; set; }
         public override string Describe() => $"Draft istek: {PlayerId}";
+        public override bool LogCommand => false;   // DraftToggle kendi satırını yazar (+ / − ad, bant, bilgi, değer)
     }
 
     /// <summary>Draft 1. adım: ön seçimleri gönder (0–DraftPrePicks oyuncu; Σ bonservis + maaş ≤ transfer bütçesi) → scout listesi üretilir.</summary>
@@ -90,6 +96,7 @@ namespace SuperLig.Core.Commands
         public long Fee { get; set; }
         public long Wage { get; set; }
         public override string Describe() => $"Pazarlık teklifi {PlayerId}: bonservis {Model.Money.Format(Fee)}, maaş {Model.Money.Format(Wage)}";
+        public override string Describe(World world) => $"Pazarlık teklifi {PlayerName(world, PlayerId)}: bonservis {Model.Money.Format(Fee)}, maaş {Model.Money.Format(Wage)}";
     }
 
     /// <summary>Pazarlıktan vazgeç: oyuncu listeden çıkar.</summary>
@@ -97,12 +104,42 @@ namespace SuperLig.Core.Commands
     {
         public int PlayerId { get; set; }
         public override string Describe() => $"Pazarlıktan vazgeçildi {PlayerId}";
+        public override string Describe(World world) => $"Pazarlıktan vazgeçildi {PlayerName(world, PlayerId)}";
     }
 
     /// <summary>Menajer pazarlık evresini bitirdi (kalan listedekiler düşer); herkes bitirince draft kapanır.</summary>
     public sealed class NegotiationDoneCommand : Command
     {
         public override string Describe() => "Pazarlık bitti";
+    }
+
+    /// <summary>Açık artırma öncesi kredi kararı: Amount = alınan kredi (0 = kredi yok); kalan limit kadar. Herkes yanıtlayınca açık artırma başlar.</summary>
+    public sealed class LoanDecideCommand : Command
+    {
+        public long Amount { get; set; }
+        public override string Describe() => $"Kredi kararı: {(Amount > 0 ? Model.Money.Format(Amount) : "kredi yok")}";
+    }
+
+    // ---- Doğrudan imza (DraftDirectSigning; pazarlık yerine) ----
+    /// <summary>İmza seçimini aç/kapat (listedeki oyuncu).</summary>
+    public sealed class SignToggleCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public override string Describe() => $"İmza seçimi: {PlayerId}";
+        public override bool LogCommand => false;   // SignToggle kendi satırını yazar
+    }
+    /// <summary>Sözleşme yılı (DraftContractMinYears–MaxYears).</summary>
+    public sealed class SignYearsCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public int Years { get; set; }
+        public override string Describe() => $"Sözleşme yılı: {PlayerId} → {Years}";
+        public override string Describe(World world) => $"Sözleşme yılı: {PlayerName(world, PlayerId)} → {Years} yıl";
+    }
+    /// <summary>Seçilenlerin hepsini açılış şartlarıyla imzala (en az DraftSignMin, bütçe içinde); herkes gönderince draft kapanır.</summary>
+    public sealed class SignSubmitCommand : Command
+    {
+        public override string Describe() => "İmzalar gönderildi";
     }
 
     /// <summary>İki seçenek (karar: "1 ay" kaldırıldı — üç düğme oyuncu sayfasında yıldızları boğuyordu): Week → 1 hafta (bir basamak), Full → tam rapor.</summary>
@@ -114,6 +151,7 @@ namespace SuperLig.Core.Commands
         public int PlayerId { get; set; }
         public ScoutMode Mode { get; set; }
         public override string Describe() => $"Scout görevi {PlayerId} ({Mode})";
+        public override string Describe(World world) => $"Scout görevi {PlayerName(world, PlayerId)} ({Mode})";
     }
 
     /// <summary>Komut sonucu: başarı/hata + kullanıcıya mesaj.</summary>

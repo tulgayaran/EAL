@@ -49,8 +49,8 @@ namespace SuperLig.Core.Model
     }
 
     /// <summary>
-    /// Kurallar — GameConfig.json'dan okunur. Varsayılan: toplam €750M; tesis %5–15 (10), scout %1–5 (3), coach %2–5 (3),
-    /// U21 %5–10 (7); kalan = transfer bütçesi ≥ %10 (vars. 77) — bonservis ve maaşlar bu tek kasadan. Stad genişleme sonraki sezonlarda.
+    /// Kurallar — GameConfig.json'dan okunur. Varsayılan (toplantı kararı 2026-09-21): toplam €500M; tesis €10–30M (%2–6, vars. 4), scout €5–20M (%1–4, vars. 2,5),
+    /// coach €10–25M (%2–5, vars. 3,5), U21 €5–30M (%1–6, vars. 3,5); kalan = transfer bütçesi ≥ %10 (vars. 86,5 = €432,5M) — bonservis ve maaşlar bu tek kasadan. Stad genişleme sonraki sezonlarda.
     /// </summary>
     public static class BudgetRules
     {

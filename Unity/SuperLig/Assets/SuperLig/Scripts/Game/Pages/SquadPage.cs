@@ -177,9 +177,20 @@ namespace SuperLig.Game.Pages
                       new UnityEngine.Color(1.00f, 0.33f, 0.33f);
 
         // ---- Sütun yardımcıları (satır listesi kapanışta; itemsSource'a ata ile ulaşmaya gerek yok) ----
+        /// <summary>Her sütunun başlığı kendi etiketimiz (`.hdr-cell`): sol sütunlarda hücreyle aynı 6 px iç boşluk, ortalı sütunlarda ortalı
+        /// (karar 2026-09-21: Unity'nin varsayılan başlığı bazı sütunlarda kenara yapışıyor, ortalı sütunlarda solda kalıyordu). Sıralama oku başlık kabının kendi öğesi, korunur.</summary>
+        internal static void Header(Column c, bool center)
+        {
+            c.makeHeader = () => { var l = new Label(); l.AddToClassList("hdr-cell"); if (center) l.AddToClassList("num"); return l; };
+            c.bindHeader = e => ((Label)e).text = c.title;   // bu Unity sürümünde Action<VisualElement> (sütun parametresi yok)
+        }
+        internal static void CenterHeader(Column c) => Header(c, true);
+        internal static void LeftHeader(Column c) => Header(c, false);
+
         internal static Column TextCol(List<Player> rows, string name, string title, float width, Func<Player, string> text, Func<Player, string> cls = null, bool center = false)
         {
             var c = new Column { name = name, title = title, width = width, resizable = true, sortable = false };
+            Header(c, center);
             c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); return l; };
             c.bindCell = (e, i) =>
             {
@@ -194,7 +205,7 @@ namespace SuperLig.Game.Pages
         /// <summary>PKD: kadro slotu (GK, DR, DCR… / S1…S9 / -). İlk 11 mevki rengiyle, yedek soluk. FM'de dropdown (mevki değiştirme) — bizde yalnızca etiket (karar 2026-09-12); dizilişi Tactics yönetecek.</summary>
         private static Column SlotCol(List<Player> rows, Lineup lu)
         {
-            var c = new Column { name = "pkd", title = "PKD", width = 58, resizable = false };
+            var c = new Column { name = "pkd", title = "PKD", width = 58, resizable = false }; CenterHeader(c);
             c.makeCell = () =>
             {
                 var w = new VisualElement(); w.AddToClassList("icon-cell");
@@ -222,7 +233,7 @@ namespace SuperLig.Game.Pages
         /// <summary>INF: kısa renkli etiket (Inj sakat; ileride Wnt/Rst/Agn/Spt/Unr…). Etiket yoksa boş.</summary>
         private static Column InfCol(List<Player> rows)
         {
-            var c = new Column { name = "inf", title = "INF", width = 44, resizable = false };
+            var c = new Column { name = "inf", title = "INF", width = 44, resizable = false }; CenterHeader(c);
             c.makeCell = () =>
             {
                 var w = new VisualElement(); w.AddToClassList("icon-cell");
@@ -245,7 +256,7 @@ namespace SuperLig.Game.Pages
         /// <summary>CA / PA: 5 kutucuk; her kutu dolu/yarım/boş. PA'da (alt, üst) aralığı: alt sınıra kadar mavi, arası beyaz (belirsiz).</summary>
         internal static Column StarCol(List<Player> rows, string name, string title, Func<Player, (double low, double high)> value, bool potential)
         {
-            var c = new Column { name = name, title = title, width = 92, resizable = false };
+            var c = new Column { name = name, title = title, width = 92, resizable = false }; CenterHeader(c);   // yıldızlar hücrede ortalı → başlık da
             c.makeCell = () => MakeStars(0, potential);
             c.bindCell = (e, i) =>
             {
@@ -259,7 +270,7 @@ namespace SuperLig.Game.Pages
         /// <summary>CON / SHP: değere göre renklenen nokta (FM'deki kalp/ok ikonlarının yerine); değer ipucunda.</summary>
         private static Column IconCol(List<Player> rows, string name, string title, Func<Player, int> value, string label)
         {
-            var c = new Column { name = name, title = title, width = 44, resizable = false };
+            var c = new Column { name = name, title = title, width = 44, resizable = false }; CenterHeader(c);
             c.makeCell = () => { var w = new VisualElement(); w.AddToClassList("icon-cell"); var d = new VisualElement(); d.AddToClassList("dot"); w.Add(d); return w; };
             c.bindCell = (e, i) =>
             {
@@ -273,7 +284,7 @@ namespace SuperLig.Game.Pages
         /// <summary>LAST 5 GAMES: 5 küçük çubuk (yükseklik = maç puanı); maç yoksa soluk.</summary>
         private static Column Last5Col(List<Player> rows)
         {
-            var c = new Column { name = "l5", title = "LAST 5 GAMES", width = 104, resizable = false };
+            var c = new Column { name = "l5", title = "LAST 5 GAMES", width = 104, resizable = false }; CenterHeader(c);
             c.makeCell = () =>
             {
                 var w = new VisualElement(); w.AddToClassList("last5");
@@ -327,7 +338,7 @@ namespace SuperLig.Game.Pages
         /// Başlık satırı: Unity'nin varsayılan başlık stili yazıyı hücrenin altına yaslar ve USS ile ezilemiyor (özgüllük/inline);
         /// başlık kurulunca (ilk yerleşimden sonra) satır yüksekliğini sabitleyip başlık öğelerine inline stil ile dikey ortalama uygularız.
         /// </summary>
-        private static void FixHeader(MultiColumnListView lv)
+        internal static void FixHeader(MultiColumnListView lv)
         {
             const float H = 28f;
             void Apply()
@@ -360,6 +371,13 @@ namespace SuperLig.Game.Pages
                 {
                     t.style.height = Length.Percent(100); t.style.flexGrow = 1; t.style.marginTop = 0; t.style.marginBottom = 0; t.style.paddingTop = 0; t.style.paddingBottom = 0;
                     t.style.unityTextAlign = UnityEngine.TextAnchor.MiddleLeft;
+                }
+                foreach (var t in lv.Query<Label>(className: "hdr-cell").ToList())
+                {
+                    bool num = t.ClassListContains("num");
+                    t.style.height = Length.Percent(100); t.style.flexGrow = 1; t.style.marginTop = 0; t.style.marginBottom = 0; t.style.paddingTop = 0; t.style.paddingBottom = 0;
+                    t.style.paddingLeft = num ? 0 : 6; t.style.paddingRight = 0;
+                    t.style.unityTextAlign = num ? UnityEngine.TextAnchor.MiddleCenter : UnityEngine.TextAnchor.MiddleLeft;
                 }
                 foreach (var i in lv.Query(className: "unity-multi-column-header__column__icon").ToList()) i.style.display = DisplayStyle.None;
             }

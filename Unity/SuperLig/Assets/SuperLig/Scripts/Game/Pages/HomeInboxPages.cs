@@ -138,23 +138,25 @@ namespace SuperLig.Game.Pages
         /// <summary>FM'in Finance &amp; Salary widget'ı: bakiye grafiği alanı, OVERALL BALANCE / PROFIT (LOSS) THIS SEASON, TRANSFER BUDGET (tek kasa), WAGE BILL (kadro yıllık maaş toplamı).</summary>
         private VisualElement FinanceWidget()
         {
-            var w = Widget("FINANCE & SALARY", out var body, 1f);
+            // Doğal yükseklik (grow 0): sütunda TRAINING ile eşit paylaşınca içerik sığmıyor, satırlar üst üste biniyordu (karar 2026-09-21); kalan boşluğu TRAINING alır
+            var w = Widget("FINANCE & SALARY", out var body, 0f);
+            w.style.flexShrink = 0;
 
             // Bakiye grafiği (finans sistemi gelince gerçek eğri; şimdilik eksenli boş alan)
-            var chart = new VisualElement(); chart.AddToClassList("fin-chart");
+            var chart = new VisualElement(); chart.AddToClassList("fin-chart"); chart.style.flexShrink = 0;
             var axis = new Label("Balance (Jul → Jun) — chart arrives with the finance system"); axis.AddToClassList("wline"); axis.AddToClassList("muted"); axis.AddToClassList("fin-chart-note");
             chart.Add(axis);
             body.Add(chart);
 
             // İki sütun: bakiye · kâr/zarar
-            var two = new VisualElement(); two.AddToClassList("row");
+            var two = new VisualElement(); two.AddToClassList("row"); two.style.flexShrink = 0;
             two.Add(BigStat("OVERALL BALANCE", Money(MyClub.Balance)));
             two.Add(BigStat("PROFIT / (LOSS) THIS SEASON", "—"));
             body.Add(two);
 
             body.Add(Line("TRANSFER BUDGET", "tiny-title"));
             body.Add(Line(Money(MyClub.TransferBudget), "hdr-strong"));
-            body.Add(Line("Original budget: —  ·  transfer revenue made available: —", "muted"));
+            body.Add(Line($"Loan taken: {(MyClub.Loan > 0 ? SuperLig.Core.Model.Money.Format(MyClub.Loan) + $" (interest {SuperLig.Core.Model.Money.Format(GameSession.LoanMonthlyInterest(MyClub))}/month — monthly expenses, finance system)" : "none")}  ·  transfer revenue made available: —", "muted"));
 
             long bill = World.PlayersOf(MyClub).Sum(p => p.Wage);
             body.Add(Line("WAGE BILL", "tiny-title"));
@@ -172,7 +174,7 @@ namespace SuperLig.Game.Pages
             return col;
         }
 
-        private static string Money(long v) => v == 0 ? "—" : "£" + v.ToString("N0", Ui);
+        private static string Money(long v) => v == 0 ? "—" : SuperLig.Core.Model.Money.Format(v);   // € (eskiden £ ve tam rakam)
 
         private static VisualElement KeyValue(string k, string v)
         {
@@ -268,6 +270,7 @@ namespace SuperLig.Game.Pages
             void Col(string name, string title, float w, System.Func<Row, string> f, bool center = true)
             {
                 var c = new Column { name = name, title = title, width = w };
+                SquadPage.Header(c, center);
                 c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); return l; };
                 c.bindCell = (e, i) => { var l = (Label)e; l.text = f(rows[i]); l.EnableInClassList("attr-hi", rows[i].Mine); };
                 cols.Add(c);
@@ -282,7 +285,8 @@ namespace SuperLig.Game.Pages
             }
             Col("gd", "GD", 40, r => r.GD.ToString()); Col("pts", "PTS", 44, r => r.Pts.ToString());
             var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 24, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly, selectionType = SelectionType.Single };
-            lv.style.height = 24 * (rows.Count + 1) + 8;
+            SquadPage.FixHeader(lv);   // başlık satırı: dikey ortalı, 28 px (Unity varsayılanı yazıyı alta yaslıyordu)
+            lv.style.height = 24 * rows.Count + 28 + 6;
             lv.tooltip = "Click a team to view its squad";
             // Takıma tıklama → kulüp kadrosu (kendi kulübümüzse Squad menüsü). Liste yeniden çizileceği için bir sonraki karede.
             lv.selectionChanged += objs =>

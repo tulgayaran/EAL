@@ -15,8 +15,12 @@ namespace SuperLig.Core.Model
     {
         public bool Active { get; set; }
         public bool Resolved { get; set; }
-        /// <summary>Draft'ın evresi: listeler → açık artırma (çakışanlar) → pazarlık (kalanlar) → bitti.</summary>
+        /// <summary>Draft'ın evresi: listeler → açık artırma (çakışanlar) → listeler → açık artırma … (çakışma olmayan tura kadar) → imza/pazarlık (kalanlar) → bitti.</summary>
         public DraftStage Stage { get; set; } = DraftStage.Lists;
+        /// <summary>Kaçıncı liste turu (1-based; çakışma olmayan tura kadar, en çok GameConfig.DraftListRoundsMax). Her yeni turda liste tekrar açılır: onaylı liste (Confirmed) + scout listesinden ekleme/çıkarma.</summary>
+        public int ListRound { get; set; } = 1;
+        /// <summary>Açık artırmada satılan oyuncular (tüm turlar) — sonraki tur listelerine eklenemez (Auction listesi her turda sıfırlanır, bu kalır).</summary>
+        public HashSet<int> SoldPlayerIds { get; } = new HashSet<int>();
         public DraftSeatState[] Seats { get; set; } = new DraftSeatState[World.HumanSeats];
         public bool AllSubmitted(bool[] occupied) => Seats.Where((s, i) => occupied[i]).All(s => s != null && s.Submitted);
 
@@ -34,6 +38,7 @@ namespace SuperLig.Core.Model
         /// <summary>Draft'ta gerçekleşen transferler (ikame ve rapor için): oyuncu, eski kulüp, alan koltuk, bonservis.</summary>
         public List<DraftTransfer> Transfers { get; } = new List<DraftTransfer>();
         public bool AllNegotiationsDone(bool[] occupied) => Seats.Where((s, i) => occupied[i]).All(s => s != null && s.NegotiationDone);
+        public bool AllLoansDecided(bool[] occupied) => Seats.Where((s, i) => occupied[i]).All(s => s != null && s.LoanDecided);
     }
 
     public sealed class DraftTransfer { public int PlayerId { get; set; } public int? FromClubId { get; set; } public int Seat { get; set; } public long Fee { get; set; } public bool Auction { get; set; } public int? ReplacementId { get; set; } }
@@ -82,7 +87,8 @@ namespace SuperLig.Core.Model
 
     public enum NegotiationStatus { Open, Agreed, WalkedAway, Dropped }
 
-    public enum DraftStage { Lists, Auction, Negotiation, Done }
+    /// <summary>AuctionPrep = açık artırma öncesi ara sayfa: çakışma listesi + kredi sorusu (her menajere tek tek); herkes yanıtlayınca açık artırma açılır.</summary>
+    public enum DraftStage { Lists, Auction, Negotiation, Done, AuctionPrep }
     public enum DraftPhase { PrePicks, Scouting, Submitted }
 
     /// <summary>Açık artırmadaki bir oyuncu: ilgilenen koltuklar, pas geçenler, lider ve güncel teklif.</summary>
@@ -104,11 +110,12 @@ namespace SuperLig.Core.Model
         public IEnumerable<int> Active => Bidders.Where(b => !Passed.Contains(b));
         /// <summary>Koltuk hâlâ içerde ve lider değil → sırası gelince artırmalı ya da pas geçmeli.</summary>
         public bool NeedsDecision(int seat) => !Closed && Bidders.Contains(seat) && !Passed.Contains(seat) && LeaderSeat != seat;
-        /// <summary>En az teklif: teklif yoksa piyasa değeri; varsa güncel + max(adım, değer × AuctionMinRaisePct).</summary>
+        /// <summary>En az teklif: teklif yoksa piyasa değeri; varsa güncel + max(bonservis adımı, değer × AuctionMinRaisePct). Bonservis adımı (10K/100K/500K, Money.FeeStep) —
+        /// karar 2026-09-21: eskiden €0,5M slider adımıydı; değerler 10K'ya inince MIN düğmesi (3.09M) yuvarlanıp 3.0M'e düşüyor, "yetersiz teklif" diyordu.</summary>
         public long MinBid(long value)
         {
             if (LeaderSeat < 0) return value;
-            long step = Math.Max(Money.Step, Money.RoundStep((long)Math.Round(value * GameConfig.Current.AuctionMinRaisePct / 100.0)));
+            long step = Math.Max(Money.FeeStep(value), Money.RoundFee((long)Math.Round(value * GameConfig.Current.AuctionMinRaisePct / 100.0)));
             return Bid + step;
         }
     }
@@ -135,9 +142,16 @@ namespace SuperLig.Core.Model
         /// <summary>Scout listesinden çıkarılan ön seçim sayısı (A bandında: herkese tam verilen listeden düşer, yeri B/C/D'ye gider).</summary>
         public int ReplacedInBandA { get; set; }
 
-        /// <summary>Pazarlık evresi: oyuncu başına konuşma durumu; NegotiationDone = menajer evreyi bitirdi.</summary>
+        /// <summary>Pazarlık evresi: oyuncu başına konuşma durumu; NegotiationDone = menajer evreyi bitirdi (doğrudan imzada: SUBMIT edildi).</summary>
         public Dictionary<int, Negotiation> Negotiations { get; } = new Dictionary<int, Negotiation>();
         public bool NegotiationDone { get; set; }
+        /// <summary>Açık artırma öncesi kredi sorusu yanıtlandı mı (AuctionPrep evresi; her açık artırmada sıfırlanır).</summary>
+        public bool LoanDecided { get; set; }
+        /// <summary>2. liste turunda önceki turdan gelen (çakışmasız, onaylı) oyuncular — bilgi amaçlı (ekranda "confirmed"); karar: bu turda da çıkarılabilir (add/remove serbest).</summary>
+        public HashSet<int> Confirmed { get; } = new HashSet<int>();
+        /// <summary>Doğrudan imza (DraftDirectSigning): listede kalanlardan imzalanacak seçilenler (başta hepsi seçili) ve oyuncu başına sözleşme yılı.</summary>
+        public HashSet<int> Picks { get; } = new HashSet<int>();
+        public Dictionary<int, int> ContractYears { get; } = new Dictionary<int, int>();
 
         public bool IsOffered(int id) => Offered.Contains(id);
         public bool InWish(int id) => Wish.Contains(id);

@@ -77,6 +77,24 @@
 .unity-multi-column-header .unity-multi-column-header__column .unity-multi-column-header__column__default-content { flex-grow: 1; height: 100%; margin: 0; padding: 0; flex-direction: row; align-items: center; justify-content: flex-start; }
 .unity-multi-column-header .unity-multi-column-header__column .unity-multi-column-header__column__icon { display: none; }
 .unity-multi-column-header .unity-multi-column-header__column .unity-multi-column-header__column__title { flex-grow: 1; height: 100%; color: rgb(240, 240, 245); font-size: 11px; -unity-font-style: bold; -unity-text-align: middle-left; margin: 0; padding: 0; }
+/* Özel başlık etiketi (SquadPage.CenterHeader): sayısal sütunda ortalı — hücreyle aynı hizada */
+.hdr-cell { flex-grow: 1; height: 100%; color: rgb(240, 240, 245); font-size: 11px; -unity-font-style: bold; -unity-text-align: middle-left; margin: 0; padding: 0 6px; }
+.hdr-cell.num { -unity-text-align: middle-center; padding: 0; }
+/* İnce kaydırma çubuğu (karar 2026-09-21: Unity'nin oklu, kalın varsayılanı kabaydı): ok düğmeleri gizli, 8 px ray, yuvarlak 6 px tutamaç */
+.unity-scroller--vertical { width: 8px; min-width: 8px; }
+.unity-scroller--vertical > .unity-scroller__low-button, .unity-scroller--vertical > .unity-scroller__high-button { display: none; }
+.unity-scroller--vertical > .unity-scroller__slider { width: 8px; min-width: 8px; margin: 0; }
+.unity-scroller--vertical .unity-base-slider__tracker { width: 8px; background-color: rgba(255, 255, 255, 0.04); border-width: 0; border-radius: 4px; }
+.unity-scroller--vertical .unity-base-slider__dragger { width: 6px; margin-left: 1px; border-radius: 3px; background-color: rgba(255, 255, 255, 0.22); border-width: 0; }
+.unity-scroller--vertical .unity-base-slider__dragger:hover { background-color: rgba(255, 255, 255, 0.4); }
+.unity-scroller--vertical .unity-base-slider__dragger-border { display: none; }
+.unity-scroller--horizontal { height: 8px; min-height: 8px; }
+.unity-scroller--horizontal > .unity-scroller__low-button, .unity-scroller--horizontal > .unity-scroller__high-button { display: none; }
+.unity-scroller--horizontal > .unity-scroller__slider { height: 8px; min-height: 8px; margin: 0; }
+.unity-scroller--horizontal .unity-base-slider__tracker { height: 8px; background-color: rgba(255, 255, 255, 0.04); border-width: 0; border-radius: 4px; }
+.unity-scroller--horizontal .unity-base-slider__dragger { height: 6px; margin-top: 1px; border-radius: 3px; background-color: rgba(255, 255, 255, 0.22); border-width: 0; }
+.unity-scroller--horizontal .unity-base-slider__dragger:hover { background-color: rgba(255, 255, 255, 0.4); }
+.unity-scroller--horizontal .unity-base-slider__dragger-border { display: none; }
 /* (satır yüksekliği USS'de sabitlenmez — her liste kendi fixedItemHeight'ını verir; genel 26px kuralı Inbox satırlarını eziyordu) */
 .unity-list-view__item:hover { background-color: rgb(44, 46, 60); }
 .unity-list-view__item:checked { background-color: rgb(58, 62, 84); }
@@ -254,7 +272,7 @@
 .budget-name { font-size: 12px; -unity-font-style: bold; color: var(--text); letter-spacing: 1px; }
 .budget-value { font-size: 13px; -unity-font-style: bold; color: var(--accent); }
 .budget-slider { margin: 4px 0 0 0; }
-.budget-hint { font-size: 10px; color: var(--dim); white-space: normal; margin-top: 2px; }
+.budget-hint { font-size: 13px; color: var(--dim); white-space: normal; margin-top: 3px; }   /* karar 2026-09-21: yalnızca alt–üst sınır, daha büyük */
 .budget-remaining { margin-top: 6px; font-size: 15px; -unity-font-style: bold; color: var(--green); letter-spacing: 1px; }
 .budget-remaining.bad { color: var(--red); }
 .budget-error { font-size: 12px; color: var(--red); white-space: normal; min-height: 16px; }
@@ -275,6 +293,13 @@
 .draft-btn { height: 20px; margin: 0 4px; padding: 0 6px; font-size: 10px; -unity-font-style: bold; background-color: rgb(40, 110, 70); color: white; border-width: 0; border-radius: 3px; }
 .draft-btn.remove { background-color: rgb(140, 50, 45); }
 .draft-btn:disabled { background-color: transparent; color: var(--green); }
+/* İmza sayfası: satır içi sözleşme yılı açılır listesi (26 px satıra sığsın) */
+/* Sözleşme yılı açılır listesi (imza tablosu): metin kısılmasın — "3 years" tam görünsün (yazı elemanı sabit en, büzülmez; ok sağda dar) */
+.years-dd { height: 22px; margin: 0 2px; font-size: 11px; min-width: 100px; }
+.years-dd > .unity-base-popup-field__input { min-height: 20px; height: 20px; padding: 0 2px 0 6px; margin: 0; background-color: rgba(255, 255, 255, 0.06); border-color: var(--line); border-radius: 3px; flex-direction: row; align-items: center; }
+.years-dd .unity-base-popup-field__text { font-size: 11px; color: var(--text); -unity-text-align: middle-left; min-width: 60px; flex-grow: 1; flex-shrink: 0; margin: 0; padding: 0; overflow: visible; }
+.years-dd .unity-base-popup-field__arrow { flex-shrink: 0; margin-left: 2px; margin-right: 2px; }
+.years-dd:disabled { opacity: 0.35; }
 .cell.link:hover { color: var(--accent); }
 .wish-row { align-items: center; height: 24px; border-bottom-width: 1px; border-bottom-color: var(--line); }
 .wish-name { flex-grow: 1; font-size: 12px; }

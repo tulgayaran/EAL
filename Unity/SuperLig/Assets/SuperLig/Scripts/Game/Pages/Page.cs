@@ -60,7 +60,7 @@ namespace SuperLig.Game.Pages
         /// Sayı ve değer çubuğu bu renkle boyanır (çubuk %28 saydam).
         /// </summary>
         public static readonly UnityEngine.Color AttrHigh = new UnityEngine.Color(0.43f, 0.87f, 0.43f);   // #6EDE6E parlak yeşil
-        public static readonly UnityEngine.Color AttrMid  = new UnityEngine.Color(0.937f, 0.953f, 0.231f);   // #EFF33B sarı (Tulga'nın seçtiği ton)
+        public static readonly UnityEngine.Color AttrMid  = new UnityEngine.Color(0.992f, 0.839f, 0.451f);   // #FDD673 (karar 2026-09-21, Tulga'nın seçtiği ton; önce #EFF33B → #E7A31E → #E0C060 → #FBBB1A denendi)
         public static readonly UnityEngine.Color AttrLow  = new UnityEngine.Color(0.86f, 0.27f, 0.20f);   // #DC4533 kırmızıya yakın (sarıyla kontrast)
         protected static UnityEngine.Color AttrColor(int fm) => fm >= 16 ? AttrHigh : fm >= 10 ? AttrMid : AttrLow;
 

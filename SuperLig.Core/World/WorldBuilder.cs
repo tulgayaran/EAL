@@ -53,6 +53,7 @@ namespace SuperLig.Core.WorldGen
             // Güç grupları (yalnızca aday liglerdeki kulüpler)
             var allCandidates = world.Clubs.Where(c => settings.CandidateLeagues.Contains(c.LeagueKey)).ToList();
             Rating.StarRating.LogDistribution("Yıldız dağılımı — aday liglerin tüm oyuncuları (kalibrasyon kontrolü)", allCandidates.SelectMany(world.PlayersOf));
+            LogPublicKnowledge(world);
             var excluded = allCandidates.Where(c => c.PlayerIds.Count < settings.MinSquadForDraw || c.Best11(world) <= 0).ToList();
             var candidates = allCandidates.Except(excluded).ToList();
             foreach (var c in candidates)
@@ -94,6 +95,12 @@ namespace SuperLig.Core.WorldGen
             if (thinDrawn.Count > 0)
                 GameLog.Line($"Takviye bekleyenler (kadro < {settings.TargetSquadSize}; insan kadroları belli olunca havuzdan tamamlanır): " +
                              string.Join(", ", thinDrawn.Select(c => $"{c.Name} ({c.PlayerIds.Count})")));
+
+            // AI lig kulüplerinin U21 kadroları DÜNYA KURULURKEN (karar 2026-09-22: eskiden draft kapanışında insanlardan sonra kuruluyordu — draft boyunca kulüp sayfalarında U21 görünmüyordu;
+            // havuz binlerce genç, insanların "önce seçme" avantajı önemsiz). İnsan kulüplerinin U21'i draft kapanışında (bütçe payı belli olunca).
+            GameLog.Sub("U21 kadroları (AI lig kulüpleri; Best11'e göre seviye, 25–30 genç)");
+            var youthTaken = new HashSet<int>();
+            foreach (var ai in drawn.OrderByDescending(c => c.Best11(world)).ToList()) WorldGen.YouthAcademy.BuildAi(world, ai, youthTaken, settings.Seed);
 
             // İnsan koltukları (kadro boş; draft ile dolar)
             for (int s = 0; s < settings.HumanCount; s++)
@@ -165,6 +172,52 @@ namespace SuperLig.Core.WorldGen
                 if (ok) return pick;
             }
             throw new InvalidOperationException("kura kuralı sağlanamadı");
+        }
+
+        /// <summary>Günlük: kamu bilgisi (tanınırlık) dereceleri — herkese aynı, oyuncu + seed ile deterministik. Bant A yıldızlarının tam listesi (sıra, bilgi),
+        /// draft havuzunun bant × bilgi dağılımı. Draft'ta her menajer bu dereceyle görür; sezonda scout listesindekiler bu derecede kalır.</summary>
+        private static void LogPublicKnowledge(World world)
+        {
+            var c = GameConfig.Current;
+            GameLog.Section("Kamu bilgisi — tanınırlık dereceleri (herkese aynı; oyuncu + seed ile belirlenir)");
+            var stars = world.Players.Where(p => p.Ovr >= c.DraftBandA).OrderByDescending(p => p.Ovr).ThenByDescending(p => p.Value).ThenBy(p => p.Id).ToList();
+            GameLog.Line(c.KnowPublicBandA
+                ? $"Bant A (OVR ≥ {c.DraftBandA}, {stars.Count} oyuncu): OVR sırasıyla (eşitlikte değer) ilk {c.KnowBandAFull} TAM; kalan {Math.Max(0, stars.Count - c.KnowBandAFull)} seed'e göre karışık sırayla {c.KnowBandAGood} good / {c.KnowBandAFair} fair / gerisi vague."
+                : $"Bant A (OVR ≥ {c.DraftBandA}, {stars.Count} oyuncu): özel kural kapalı — herkes gibi paylara göre.");
+            GameLog.Line($"Diğer oyuncular: %{c.KnowPublicPct} tam / %{c.KnowGoodPct} good / %{c.KnowFairPct} fair / %{100 - c.KnowPublicPct - c.KnowGoodPct - c.KnowFairPct} vague; bandın içindeki belirsizlik çarpanı oyuncu + seed ile (good {c.KnowMinFactor:0.##}–{Knowledge.GoodMax:0.##}, fair {Knowledge.GoodMax:0.##}–{Knowledge.FairMax:0.##}, vague {Knowledge.FairMax:0.##}–1). " +
+                         "Draft boyunca herkes bu dereceyle görür (imza tam açar); sezonda scout listesindekiler bu derecede kalır, listede olmayanlar vague.");
+            GameLog.Sub($"Bant A yıldızları ({stars.Count}) — sıra, kamu bilgisi");
+            GameLog.Table(new[] { "#", "Oyuncu", "Mev", "Yaş", "OVR", "Kulüp", "Değer", "Bilgi", "Çarpan" },
+                stars.Select((p, i) => new[]
+                {
+                    (i + 1).ToString(), p.Name, p.Position.ToString(), p.Age.ToString(), p.Ovr.ToString(), p.ClubId.HasValue ? world.GetClub(p.ClubId.Value)?.Name : "serbest",
+                    Money.Format(p.Value), Knowledge.PublicLabel(world, p), Knowledge.PublicFactor(world, p).ToString("0.00")
+                }), new[] { true, false, false, true, true, false, true, false, true });
+            GameLog.Line("Özet: " + WorldGen.DraftGenerator.InfoSummary(world, stars));
+            var pool = world.Players.Where(WorldGen.DraftGenerator.InPool).ToList();
+            GameLog.Sub($"Draft havuzu bant × kamu bilgisi ({pool.Count} oyuncu: U21'e düşenler [yaş ≤ {c.U21MaxAge} ve OVR < {c.U21MaxOvr}] ve OVR < {c.DraftBandD} hariç; lig kulüplerinin oyuncuları dahil)");
+            var rows = new List<string[]>();
+            var bandNames = new[] { $"A ≥{c.DraftBandA}", $"B {c.DraftBandB}–{c.DraftBandA - 1}", $"C {c.DraftBandC}–{c.DraftBandB - 1}", $"D {c.DraftBandD}–{c.DraftBandC - 1}" };
+            for (int b = 0; b < 4; b++)
+            {
+                var l = pool.Where(p => WorldGen.DraftGenerator.Band(p) == WorldGen.DraftGenerator.Bands[b]).ToList();
+                rows.Add(PoolRow(world, bandNames[b], l));
+            }
+            rows.Add(PoolRow(world, "Toplam", pool));
+            GameLog.Table(new[] { "Bant", "Oyuncu", "tam", "good", "fair", "vague", "tam %", "GK", "D", "M", "F" }, rows, new[] { false, true, true, true, true, true, true, true, true, true, true });
+        }
+
+        private static string[] PoolRow(World world, string name, List<Player> l)
+        {
+            int full = l.Count(p => Knowledge.PublicLabel(world, p) == "full");
+            return new[]
+            {
+                name, l.Count.ToString(), full.ToString(),
+                l.Count(p => Knowledge.PublicLabel(world, p) == "good").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "fair").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "vague").ToString(),
+                l.Count == 0 ? "-" : (100.0 * full / l.Count).ToString("0.0"),
+                l.Count(p => p.Position.Group() == PositionGroup.Goalkeeper).ToString(), l.Count(p => p.Position.Group() == PositionGroup.Defender).ToString(),
+                l.Count(p => p.Position.Group() == PositionGroup.Midfielder).ToString(), l.Count(p => p.Position.Group() == PositionGroup.Forward).ToString()
+            };
         }
 
         private static string TierName(Tier? t) => t switch { Tier.Top => "ÜST", Tier.Mid => "ORTA", Tier.Low => "ALT", _ => "-" };

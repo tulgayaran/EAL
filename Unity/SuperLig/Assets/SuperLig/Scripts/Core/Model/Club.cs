@@ -77,6 +77,8 @@ namespace SuperLig.Core.Model
 
         /// <summary>Transfer bütçesi — tek kasa: bonservisler ve sezon içi maaşlar buradan ödenir (oyun başında = Budget.Transfer).</summary>
         public long TransferBudget { get; set; }
+        /// <summary>Alınan kredi anaparası (€; açık artırma öncesi sorulur, en çok LoanMaxPct × başlangıç bütçesi). Kasaya girer; geri ödeme/faiz finans sistemiyle.</summary>
+        public long Loan { get; set; }
 
         public override string ToString() => $"{Name} [{Country}]";
     }

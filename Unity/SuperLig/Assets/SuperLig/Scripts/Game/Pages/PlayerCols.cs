@@ -19,7 +19,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Draft istek listesi düğmesi (draft açıkken; 1. adımda herkes eklenebilir, 2. adımda yalnızca sunulanlar; liste gönderildiyse yalnızca ✓).</summary>
         public static Column DraftAction(List<Player> rows)
         {
-            var c = new Column { name = "act", title = "", width = 82, resizable = false };
+            var c = new Column { name = "act", title = "", width = 82, resizable = false }; SquadPage.LeftHeader(c);
             c.makeCell = () =>
             {
                 var b = new Button(); b.AddToClassList("draft-btn");
@@ -40,7 +40,7 @@ namespace SuperLig.Game.Pages
                 var st = World.Draft.Seats[GameBootstrap.Instance.LocalSeat];
                 bool inWish = st != null && st.InWish(p.Id);
                 bool locked = st == null || st.Submitted;
-                // 2. adımda yalnızca scout listesindekiler eklenebilir (ön seçimler 1. adımda yapıldı)
+                // 2. adımda yalnızca scout listesindekiler eklenebilir (ön seçimler 1. adımda yapıldı); 2. liste turunda onaylılar da serbest (karar: vazgeçilebilir)
                 bool notOffered = !locked && !inWish && st.Phase == DraftPhase.Scouting && !st.IsOffered(p.Id);
                 b.text = locked ? (inWish ? "✓" : "") : inWish ? "− REMOVE" : notOffered ? "not on list" : "+ ADD";
                 b.tooltip = notOffered ? "Only players on your scouting list can be added in step 2" : "";
@@ -53,7 +53,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Uyruk sütunu: bayrak + ad.</summary>
         public static Column Nat(List<Player> rows, float width = 120)
         {
-            var c = new Column { name = "nat", title = "NAT", width = width, resizable = true };
+            var c = new Column { name = "nat", title = "NAT", width = width, resizable = true }; SquadPage.LeftHeader(c);
             c.makeCell = () =>
             {
                 var w = new VisualElement(); w.AddToClassList("cell"); w.AddToClassList("nat-cell");
@@ -67,7 +67,7 @@ namespace SuperLig.Game.Pages
 
         public static Column Name(List<Player> rows, float width = 190)
         {
-            var c = new Column { name = "name", title = "NAME", width = width, resizable = true };
+            var c = new Column { name = "name", title = "NAME", width = width, resizable = true }; SquadPage.LeftHeader(c);
             c.makeCell = () =>
             {
                 var l = new Label(); l.AddToClassList("cell"); l.AddToClassList("link");

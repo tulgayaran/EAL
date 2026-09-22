@@ -110,8 +110,8 @@ namespace SuperLig.Game.Pages
                 act.Add(amount);
                 // Kısayollar teklifi AYARLAR (seçili olan sarı çerçeveli): MIN = asgari teklif; +5% / +10% = güncel teklif (yoksa değer) + değerin yüzdesi. Elle yazınca seçim kalkar.
                 long baseBid = a.LeaderSeat >= 0 ? a.Bid : p.Value;
-                long step = Math.Max(Money.Step, Money.RoundStep((long)Math.Round(p.Value * GameConfig.Current.AuctionMinRaisePct / 100.0)));
-                var quick = new[] { ($"MIN (+{Money.Format(step)})", min), ("+5%", Math.Max(min, Money.RoundStep(baseBid + (long)Math.Round(p.Value * 0.05)))), ("+10%", Math.Max(min, Money.RoundStep(baseBid + (long)Math.Round(p.Value * 0.10)))) };
+                long step = Math.Max(Money.FeeStep(p.Value), Money.RoundFee((long)Math.Round(p.Value * GameConfig.Current.AuctionMinRaisePct / 100.0)));   // bonservis adımı (10K/100K/500K), %1
+                var quick = new[] { ($"MIN (+{Money.Format(step)})", min), ("+5%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.05)))), ("+10%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.10)))) };
                 var quickBtns = new System.Collections.Generic.List<Button>();
                 for (int qi = 0; qi < quick.Length; qi++)
                 {
@@ -126,7 +126,7 @@ namespace SuperLig.Game.Pages
                 amount.RegisterValueChangedCallback(e => { _amount = e.newValue; _quick = -1; foreach (var qb in quickBtns) qb.EnableInClassList("active", false); });
                 var raise = new Button(() =>
                 {
-                    long v = Money.RoundStep(ParseMoney(amount.value));
+                    long v = Money.RoundFee(ParseMoney(amount.value));   // 10K'ya yuvarla (eski €0,5M yuvarlama MIN'i altına düşürüyordu)
                     if (v < min) { UIShell.Instance.Toast($"Minimum bid is {Money.Format(min)}"); return; }
                     var r = Boot.Send(new AuctionBidCommand { Amount = v });
                     if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }

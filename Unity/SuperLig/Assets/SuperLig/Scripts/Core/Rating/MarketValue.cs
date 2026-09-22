@@ -70,8 +70,8 @@ namespace SuperLig.Core.Rating
             }
             if (!log) return;
             GameLog.Sub("Piyasa değeri (bonservis)");
-            GameLog.Line($"{fromData} oyuncu Transfermarkt değeriyle (CSV TM_Value), {formula} oyuncu formülle; ölçek ×{c.ValueScale:0.##}. " +
-                         $"Formül: {Money.Format((long)c.ValueBaseAt70)} × {c.ValuePerOvr}^(OVR−70) × yaş × mevki ± %{c.ValueNoisePct:0}.");
+            GameLog.Line($"{fromData} oyuncu Transfermarkt değeriyle (CSV TM_Value; oyuncu başına deterministik esneme ±%{c.ValueDataJitterPct:0.#}, seed {seed}), {formula} oyuncu formülle; ölçek ×{c.ValueScale:0.##}. " +
+                         $"Formül: {Money.Format((long)c.ValueBaseAt70)} × {c.ValuePerOvr}^(OVR−70) × yaş × mevki ± %{c.ValueNoisePct:0}. Yuvarlama: <€10M 10K, <€100M 100K, üstü 500K.");
             var top = world.Players.OrderByDescending(p => p.Value).Take(8)
                 .Select(p => new[] { p.Name, p.Age.ToString(), p.Position.ToString(), p.Ovr.ToString(), Money.Format(p.Value), p.ValueFromData ? "TM" : "formül" });
             GameLog.Table(new[] { "Oyuncu", "Yaş", "Mev", "OVR", "Değer", "Kaynak" }, top, new[] { false, true, false, true, true, false });

@@ -1,0 +1,131 @@
+using System;
+using System.Linq;
+using SuperLig.Core.Commands;
+using SuperLig.Core.Data;
+using SuperLig.Core.Model;
+using UnityEngine.UIElements;
+
+namespace SuperLig.Game.Pages
+{
+    /// <summary>
+    /// Açık artırma öncesi ARA SAYFA (toplantı kararı 2026-09-21; `DraftStage.AuctionPrep`): listeler gelince çakışan oyuncular (birden çok listede) burada
+    /// gösterilir ve her menajere TEK TEK kredi sorulur — toplam limit başlangıç bütçesinin %LoanMaxPct'i (€50M), kalan limit kadar; kredi anında
+    /// transfer bütçesine (kasaya) girer, geri ödeme/faiz finans sistemiyle. Herkes yanıtlayınca açık artırma açılır (sıcak koltukta sıradaki yanıtlamamış menajere devir).
+    /// Her açık artırmada (2., 3. liste turu) yeniden sorulur.
+    /// </summary>
+    public sealed class AuctionPrepPage : Page
+    {
+        public override string Id => "auction-prep";
+        public override string Title => "Auction";
+        public override string Icon => "⚖";
+
+        private string _amount = "";
+
+        public override VisualElement Build(string tab)
+        {
+            var d = World.Draft; int seat = Boot.LocalSeat; var st = d.Seats[seat]; var club = MyClub; var c = GameConfig.Current;
+            var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
+            if (!d.Active || d.Stage != DraftStage.AuctionPrep || st == null) { page.Add(Placeholder("No auction is being prepared.")); return page; }
+
+            int mine = d.Auction.Count(a => a.Bidders.Contains(seat));
+            var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
+            var title = new Label($"AUCTION AHEAD — ROUND {d.ListRound}"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
+            var info = new Label($"{d.Auction.Count} players are on more than one list — {mine} of them on yours. They will be auctioned one by one, most valuable first. Before the bidding starts, every manager answers the loan question below.");
+            info.AddToClassList("muted"); head.Add(info);
+            page.Add(head);
+
+            var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1;
+            body.Add(ContestedList(seat));
+            var right = new VisualElement(); right.style.width = 340; right.style.flexShrink = 0;
+            right.Add(LoanPanel(st, club));
+            body.Add(right);
+            page.Add(body);
+            return page;
+        }
+
+        /// <summary>Çakışma listesi: sıra, oyuncu, mevki, uyruk, değer, maaş, isteyenler (★ = benim listemde).</summary>
+        private VisualElement ContestedList(int seat)
+        {
+            var d = World.Draft;
+            var w = Widget("CONTESTED PLAYERS", out var body, 1f); w.style.marginRight = 10;
+            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1;
+            var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("auc-row"); hdr.AddToClassList("auc-hdr");
+            hdr.Add(Cell("#", "auc-age")); hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("AGE", "auc-age")); hdr.Add(Cell("NAT", "auc-nat")); hdr.Add(Cell("VALUE", "auc-num")); hdr.Add(Cell("WAGE P/A", "auc-num")); hdr.Add(Cell("WANTED BY", "auc-club"));
+            scroll.Add(hdr);
+            for (int i = 0; i < d.Auction.Count; i++)
+            {
+                var a = d.Auction[i]; var p = World.GetPlayer(a.PlayerId);
+                var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
+                if (a.Bidders.Contains(seat)) row.AddToClassList("lead");
+                row.Add(Cell((i + 1).ToString(), "auc-age"));
+                var n = Cell(p.Name + (a.Bidders.Contains(seat) ? "  ★" : ""), "auc-name"); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n);
+                var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
+                row.Add(Cell(p.Age.ToString(), "auc-age"));
+                var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);
+                row.Add(Cell(Money.Format(p.Value), "auc-num"));
+                row.Add(Cell(Money.Format(p.Wage), "auc-num"));
+                row.Add(Cell(string.Join(", ", a.Bidders.Select(s => World.GetHumanClub(s)?.ShortName ?? $"S{s + 1}")), "auc-club"));
+                scroll.Add(row);
+            }
+            body.Add(scroll);
+            long mineValue = d.Auction.Where(a => a.Bidders.Contains(seat)).Sum(a => World.GetPlayer(a.PlayerId).Value);
+            body.Add(Muted($"★ = on your list ({d.Auction.Count(a => a.Bidders.Contains(seat))} players, {Money.Format(mineValue)} at market value). Bidding starts at market value; the winner pays their own bid."));
+            return w;
+        }
+
+        /// <summary>Kredi sorusu: kalan limit, kasa; tutar kutusu (€M) + hızlı düğmeler; TAKE LOAN / NO LOAN.</summary>
+        private VisualElement LoanPanel(DraftSeatState st, Club club)
+        {
+            var c = GameConfig.Current;
+            var w = Widget("LOAN BEFORE THE AUCTION", out var body, 0f);
+            long limit = Session.LoanLimit(), remaining = Session.LoanRemaining(Boot.LocalSeat);
+            body.Add(Line($"Transfer budget: {Money.Format(club.TransferBudget)}", "hdr-strong"));
+            body.Add(Line($"Loan limit {Money.Format(limit)} ({c.LoanMaxPct:0}% of the starting budget)  ·  taken so far {Money.Format(club.Loan)}{(club.Loan > 0 ? $" (interest {Money.Format(GameSession.LoanMonthlyInterest(club))}/month)" : "")}  ·  available {Money.Format(remaining)}", "muted"));
+            if (st.LoanDecided)
+            {
+                var ok = Line("✓ ANSWERED — waiting for the other managers. The auction opens when everyone has answered.", "hdr-strong"); ok.style.color = AttrHigh; ok.style.marginTop = 10; ok.style.whiteSpace = WhiteSpace.Normal; body.Add(ok);
+                return w;
+            }
+            var note = Line($"A loan goes straight into your transfer budget and can be used for bids and signings. Interest: {c.LoanInterestMonthlyPct:0.#}% per month on the amount borrowed (e.g. {Money.Format(Money.RoundStep((long)Math.Round(remaining * 0.5)))} → {Money.Format((long)Math.Round(remaining * 0.5 * c.LoanInterestMonthlyPct / 100.0))} a month), charged to your monthly expenses once the season runs. You can borrow again before a later auction, up to the same overall limit.", "muted");
+            note.style.whiteSpace = WhiteSpace.Normal; note.style.marginTop = 6; body.Add(note);
+            if (remaining <= 0)
+            {
+                var full = Line("You have used your full loan limit.", "muted"); full.style.marginTop = 8; body.Add(full);
+                var cont = new Button(() => Decide(0)) { text = "CONTINUE TO THE AUCTION  ▶" }; cont.AddToClassList("setup-btn"); cont.style.marginTop = 8; body.Add(cont);
+                return w;
+            }
+            var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginTop = 10;
+            row.Add(new Label("Amount €") { pickingMode = PickingMode.Ignore });
+            var amount = new TextField { value = _amount, tooltip = "e.g. 25 or 25M (no suffix = millions)" }; amount.AddToClassList("draft-search"); amount.AddToClassList("range"); amount.style.width = 84;
+            row.Add(amount);
+            foreach (var q in new[] { 0.25, 0.5, 1.0 })
+            {
+                long v = Money.RoundStep((long)Math.Round(remaining * q));
+                var b = new Button(() => { _amount = MoneyText(v); amount.SetValueWithoutNotify(_amount); }) { text = q >= 1 ? "MAX" : Money.Format(v) }; b.AddToClassList("tool-btn"); b.style.marginLeft = 6; row.Add(b);
+            }
+            body.Add(row);
+            var err = Line("", "muted"); err.style.color = AttrLow; err.style.whiteSpace = WhiteSpace.Normal; body.Add(err);
+            amount.RegisterValueChangedCallback(e => { _amount = e.newValue; long v = ParseMoney(_amount); err.text = v > remaining ? $"At most {Money.Format(remaining)}" : v > 0 ? $"Interest {Money.Format((long)Math.Round(v * c.LoanInterestMonthlyPct / 100.0))} per month" : ""; err.style.color = v > remaining ? AttrLow : AttrMid; });
+            var take = new Button(() =>
+            {
+                long v = Money.RoundStep(ParseMoney(_amount));
+                if (v <= 0) { UIShell.Instance.Toast("Enter an amount, or choose NO LOAN"); return; }
+                Decide(v);
+            }) { text = "TAKE THE LOAN  ▶" };
+            take.AddToClassList("setup-btn"); take.style.marginTop = 8; body.Add(take);
+            var no = new Button(() => Decide(0)) { text = "NO LOAN — CONTINUE  ▶" }; no.AddToClassList("tool-btn"); no.style.marginTop = 6; no.style.height = 28; body.Add(no);
+            return w;
+        }
+
+        private void Decide(long amount)
+        {
+            var r = Boot.Send(new LoanDecideCommand { Amount = amount });
+            if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
+            UIShell.Instance.Toast(r.Message);
+            _amount = "";
+            UIShell.Instance.AfterLoanDecided();
+        }
+
+        private static Label Cell(string text, string cls) { var l = new Label(text); l.AddToClassList("auc-cell"); l.AddToClassList(cls); return l; }
+    }
+}

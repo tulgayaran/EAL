@@ -25,7 +25,7 @@ namespace SuperLig.Game
 
         private VisualElement _root, _overlay;
         private Label _title, _subtitle, _press;
-        private VisualElement _credits;   // "by Tulga Yaran" (büyük) + Contributors listesi (karar: soru işaretleri bilerek — henüz kesinleşmemiş katkıcılar)
+        private VisualElement _credits;   // "by Tulga Yaran" (büyük) + Contributors listesi
         private readonly List<Ball> _balls = new List<Ball>();
         private float _t0, _last;
         private bool _wantsExit, _exiting, _ready;
@@ -76,7 +76,7 @@ namespace SuperLig.Game
             Label Cr(string text, string cls) { var l = new Label(text) { pickingMode = PickingMode.Ignore }; l.AddToClassList(cls); return l; }
             _credits.Add(Cr("by Tulga Yaran", "intro-by"));
             _credits.Add(Cr("CONTRIBUTORS", "intro-contrib-title"));
-            foreach (var name in new[] { "Mehmet Atay", "Tunç Badur?", "Günhan Kantar?" }) _credits.Add(Cr(name, "intro-contrib"));
+            foreach (var name in new[] { "Mehmet Atay", "Tunç Badur", "Günhan Kantar" }) _credits.Add(Cr(name, "intro-contrib"));
             _credits.style.opacity = 0f;
             center.Add(_title); center.Add(_subtitle); center.Add(_credits);
             _overlay.Add(center);
@@ -214,7 +214,7 @@ namespace SuperLig.Game
         private IEnumerator LoadMusic()
         {
             var boot = GameBootstrap.Instance;
-            if (boot != null && boot.introMusicMuted) yield break;   // müzik susturulmuş (GameBootstrap.introMusicMuted)
+            if (boot != null && !boot.introMusicOn) yield break;   // müzik kapalı (GameBootstrap.introMusicOn; Inspector)
             string file = boot != null ? boot.introMusicFile : "start.mp3";
             if (string.IsNullOrEmpty(file)) yield break;
             string path = Path.Combine(Application.streamingAssetsPath, file);

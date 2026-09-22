@@ -48,13 +48,19 @@ namespace SuperLig.Core.Commands
             return -1;
         }
 
-        /// <summary>Tek giriş noktası: komutu doğrula, uygula, gerekirse günü ilerlet.</summary>
+        /// <summary>Tek giriş noktası: komutu doğrula, uygula, gerekirse günü ilerlet. Günlük: komut satırı (LogCommand) + reddedilen komutun nedeni.</summary>
         public CommandResult Execute(Command cmd)
         {
             if (cmd.Seat < 0 || cmd.Seat >= World.HumanSeats || !SeatOccupied[cmd.Seat])
                 return CommandResult.Fail("geçersiz koltuk");
-            GameLog.Event(World.Calendar.Today, $"komut (koltuk {cmd.Seat}): {cmd.Describe()}");
+            if (cmd.LogCommand) GameLog.Event(World.Calendar.Today, $"komut (koltuk {cmd.Seat}): {cmd.Describe(World)}");
+            var result = ExecuteCore(cmd);
+            if (!result.Ok && cmd.LogCommand) GameLog.Event(World.Calendar.Today, $"   → REDDEDİLDİ: {result.Message}");
+            return result;
+        }
 
+        private CommandResult ExecuteCore(Command cmd)
+        {
             switch (cmd)
             {
                 case ContinueCommand _:
@@ -120,6 +126,18 @@ namespace SuperLig.Core.Commands
                 case NegotiationDoneCommand _:
                     return NegotiationDone(cmd.Seat);
 
+                case LoanDecideCommand ld:
+                    return LoanDecide(cmd.Seat, ld.Amount);
+
+                case SignToggleCommand sg:
+                    return SignToggle(cmd.Seat, sg.PlayerId);
+
+                case SignYearsCommand sy:
+                    return SignYears(cmd.Seat, sy.PlayerId, sy.Years);
+
+                case SignSubmitCommand _:
+                    return SignSubmit(cmd.Seat);
+
                 case ScoutPlayerCommand sc:
                     return ScoutPlayer(cmd.Seat, sc);
 
@@ -141,8 +159,9 @@ namespace SuperLig.Core.Commands
             if (st == null || club == null) { list.Add("No draft list"); return list; }
             if (st.Phase == DraftPhase.Scouting)
             {
-                if (st.Wish.Count < c.DraftWishMin) list.Add($"Pick at least {c.DraftWishMin} players: {st.Wish.Count}/{c.DraftWishMin}");
-                int gk = st.Wish.Count(id => World.GetPlayer(id).IsGoalkeeper);
+                int have = st.Wish.Count + club.PlayerIds.Count;   // 2. turda açık artırma kazançları kadroda — sayılır
+                if (have < c.DraftWishMin) list.Add($"Pick at least {c.DraftWishMin} players: {have}/{c.DraftWishMin}");
+                int gk = st.Wish.Count(id => World.GetPlayer(id).IsGoalkeeper) + World.PlayersOf(club).Count(p => p.IsGoalkeeper);   // kadrodaki (açık artırma) kaleciler sayılır
                 if (gk < c.DraftMinGoalkeepers) list.Add($"Pick at least {c.DraftMinGoalkeepers} goalkeepers: {gk}/{c.DraftMinGoalkeepers}");
             }
             return list;
@@ -155,7 +174,45 @@ namespace SuperLig.Core.Commands
             if (st == null || club == null) return null;
             long fees = st.Wish.Sum(id => World.GetPlayer(id).Value), wages = st.Wish.Sum(id => World.GetPlayer(id).Wage);
             long over = fees + wages - club.TransferBudget;
-            return over > 0 ? $"Over budget by {Money.Format(over)} — allowed, but you will not be able to sign everyone (unsigned targets are dropped at resolution)" : null;
+            return over > 0 ? (GameConfig.Current.DraftDirectSigning ? $"Over budget by {Money.Format(over)} — allowed; at signing you choose whom to sign within your budget" : $"Over budget by {Money.Format(over)} — allowed, but you will not be able to sign everyone (unsigned targets are dropped at resolution)") : null;
+        }
+
+        /// <summary>Listeye eklenebilir mi: açık artırmada satılmamış ve bir insan kulübünde değil (2. tur için).</summary>
+        public bool DraftAvailable(int playerId)
+        {
+            var p = World.GetPlayer(playerId); if (p == null) return false;
+            if (World.Draft.SoldPlayerIds.Contains(playerId)) return false;
+            return !(p.ClubId.HasValue && World.GetClub(p.ClubId.Value).IsHuman);
+        }
+
+        /// <summary>Tur çözüldü: çakışma vardı (açık artırma yapıldı) → listeler yeniden açılır; çakışma yoktu → imza/pazarlık (karar: her tur aynı mantık, çakışma olmayana kadar).</summary>
+        private void AfterListsResolved(bool hadConflicts)
+        {
+            var d = World.Draft; var c = GameConfig.Current;
+            if (hadConflicts && d.ListRound < c.DraftListRoundsMax) { StartListRound(d.ListRound + 1); return; }
+            StartNegotiation();
+        }
+
+        /// <summary>Yeni liste turu (toplantı kararı 2026-09-21): herkesin listesi yeniden açılır — önceki turdan kalanlar onaylı ama serbest (karar: vazgeçilebilir, add/remove), scout listesinden
+        /// (açık artırmada satılanlar ve insan kulübüne gidenler hariç) yeniden eklenebilir; herkes gönderince çakışanlar yine açık artırmaya, sonra yine liste — çakışma olmayan tura kadar.</summary>
+        private void StartListRound(int round)
+        {
+            var d = World.Draft; var c = GameConfig.Current;
+            d.ListRound = round; d.Stage = DraftStage.Lists; d.AuctionIndex = -1; d.AuctionTurnSeat = -1;
+            GameLog.Section($"Kuruluş draft'ı — liste turu {round}");
+            for (int s = 0; s < World.HumanSeats; s++)
+            {
+                if (!SeatOccupied[s] || d.Seats[s] == null) continue;
+                var st = d.Seats[s]; var club = World.GetHumanClub(s);
+                st.Phase = DraftPhase.Scouting;
+                st.Confirmed.Clear(); foreach (var id in st.Wish) st.Confirmed.Add(id);
+                int avail = st.Offered.Count(id => !st.InWish(id) && DraftAvailable(id));
+                Post(s, InboxKind.Transfer, $"Draft: round {round} — add more players",
+                    $"Your list is open again. {st.Confirmed.Count} players from the first round are confirmed (nobody else wanted them — keep or remove them as you like) and {club.PlayerIds.Count} are already in your squad from the auction. " +
+                    $"Add more from your scouting list ({avail} still available — players sold at auction are gone) or remove anyone, up to {c.DraftWishMax} on the list and at least {c.DraftWishMin} in total. " +
+                    "When every manager has submitted, players wanted by more than one club go to auction again and the list opens once more; a round with no contested players ends the draft and you sign. Submitting your list unchanged is fine.");
+                GameLog.Line($"Koltuk {s} {club?.Name}: onaylı {st.Confirmed.Count}, kadro {club?.PlayerIds.Count}, eklenebilir {avail}");
+            }
         }
 
         private CommandResult DraftToggle(int seat, int playerId)
@@ -165,17 +222,27 @@ namespace SuperLig.Core.Commands
             if (st.Submitted) return CommandResult.Fail("liste gönderildi, değiştirilemez");
             var p = World.GetPlayer(playerId);
             if (p == null) return CommandResult.Fail("oyuncu yok");
-            if (st.Wish.Remove(playerId)) { st.PrePicks.Remove(playerId); return CommandResult.Success("removed"); }
-            if (st.Wish.Count >= c.DraftWishMax) return CommandResult.Fail($"Your list is full ({c.DraftWishMax})");
-            if (p.ClubId.HasValue && World.GetClub(p.ClubId.Value).IsHuman) return CommandResult.Fail("already at a human club");
+            var club = World.GetHumanClub(seat);
+            string who = $"{p.Name} ({p.Position} {p.Ovr}, {p.Age}, bant {DraftGenerator.Band(p)}, {Knowledge.PublicLabel(World, p)}, {Money.Format(p.Value)} + {Money.Format(p.Wage)}/yıl)";
+            CommandResult Refuse(string why) { GameLog.Event(World.Calendar.Today, $"draft istek ({club?.Name}): {who} → REDDEDİLDİ: {why}"); return CommandResult.Fail(why); }
+            if (st.Wish.Remove(playerId))
+            {
+                bool wasPre = st.PrePicks.Remove(playerId);
+                GameLog.Event(World.Calendar.Today, $"draft istek ({club?.Name}): − {who}{(wasPre ? " [ön seçim]" : st.Confirmed.Contains(playerId) ? " [önceki turdan onaylıydı]" : "")} → liste {st.Wish.Count}");
+                return CommandResult.Success("removed");
+            }
+            if (st.Wish.Count >= c.DraftWishMax) return Refuse($"Your list is full ({c.DraftWishMax})");
+            if (!DraftAvailable(playerId)) return Refuse(World.Draft.SoldPlayerIds.Contains(playerId) ? "sold at auction" : "already at a human club");
             if (st.Phase == DraftPhase.PrePicks)
             {
-                if (st.PrePicks.Count >= c.DraftPrePicks) return CommandResult.Fail($"You can pick at most {c.DraftPrePicks} players before your scouts report");
+                if (st.PrePicks.Count >= c.DraftPrePicks) return Refuse($"You can pick at most {c.DraftPrePicks} players before your scouts report");
                 st.Wish.Add(playerId); st.PrePicks.Add(playerId);
+                GameLog.Event(World.Calendar.Today, $"draft istek ({club?.Name}): + {who} [ön seçim {st.PrePicks.Count}/{c.DraftPrePicks}] → liste {st.Wish.Count}");
                 return CommandResult.Success("added (own pick)");
             }
-            if (!st.IsOffered(playerId)) return CommandResult.Fail("Only players on your scouting list can be added now (own picks were chosen in step 1)");
+            if (!st.IsOffered(playerId)) return Refuse("Only players on your scouting list can be added now (own picks were chosen in step 1)");
             st.Wish.Add(playerId);
+            GameLog.Event(World.Calendar.Today, $"draft istek ({club?.Name}): + {who} → liste {st.Wish.Count}");
             return CommandResult.Success("added");
         }
 
@@ -208,9 +275,28 @@ namespace SuperLig.Core.Commands
             if (problem != null) return CommandResult.Fail(problem);
             st.Phase = DraftPhase.Submitted;
             var club = World.GetHumanClub(seat);
-            GameLog.Event(World.Calendar.Today, $"draft listesi ({club?.Name}): {st.Wish.Count} oyuncu, {st.PrePicks.Count} ön seçim, toplam {Money.Format(st.Wish.Sum(id => World.GetPlayer(id).Value))} + maaş {Money.Format(st.Wish.Sum(id => World.GetPlayer(id).Wage))}");
+            LogWishList(seat, st, club);
             if (World.Draft.AllSubmitted(SeatOccupied)) StartAuction();
             return CommandResult.Success();
+        }
+
+        /// <summary>Günlük: gönderilen istek listesi — özet (bant / bilgi / kaleci / bütçe) + tablo (her oyuncu: mevki, OVR, bant, kamu bilgisi, değer, maaş, kulüp, kaynak).</summary>
+        private void LogWishList(int seat, DraftSeatState st, Club club)
+        {
+            var d = World.Draft;
+            var list = st.Wish.Select(World.GetPlayer).Where(p => p != null).ToList();
+            long fees = list.Sum(p => p.Value), wages = list.Sum(p => p.Wage);
+            GameLog.Sub($"Koltuk {seat} {club?.Name} — istek listesi gönderildi (tur {d.ListRound})");
+            GameLog.Line($"{list.Count} oyuncu: bant {DraftGenerator.BandSummary(list)}; kamu bilgisi {DraftGenerator.InfoSummary(World, list)}; kaleci {list.Count(p => p.IsGoalkeeper)}; " +
+                         $"ön seçim {st.PrePicks.Count}, önceki turdan onaylı {list.Count(p => st.Confirmed.Contains(p.Id))}; Σ değer {Money.Format(fees)} + Σ maaş {Money.Format(wages)} = {Money.Format(fees + wages)} / kasa {Money.Format(club?.TransferBudget ?? 0)}" +
+                         (fees + wages > (club?.TransferBudget ?? 0) ? $" (aşım {Money.Format(fees + wages - (club?.TransferBudget ?? 0))} — imzada seçilir)" : ""));
+            GameLog.Table(new[] { "#", "Oyuncu", "Mev", "Yaş", "OVR", "Bant", "Bilgi", "Değer", "Maaş", "Kulüp", "Kaynak" },
+                list.OrderByDescending(p => p.Value).Select((p, i) => new[]
+                {
+                    (i + 1).ToString(), p.Name, p.Position.ToString(), p.Age.ToString(), p.Ovr.ToString(), DraftGenerator.Band(p), Knowledge.PublicLabel(World, p),
+                    Money.Format(p.Value), Money.Format(p.Wage), p.ClubId.HasValue ? World.GetClub(p.ClubId.Value)?.Name : "serbest",
+                    st.PrePicks.Contains(p.Id) ? "ön seçim" : st.Confirmed.Contains(p.Id) ? $"onaylı (tur {d.ListRound - 1})" : "scout listesi"
+                }), new[] { true, false, false, true, true, false, false, true, true, false, false });
         }
 
         // ---- Açık artırma (çakışan oyuncular; oyuncular tek tek, değere göre sırayla) ----
@@ -230,9 +316,53 @@ namespace SuperLig.Core.Commands
                 d.Auction.Add(item);
             }
             GameLog.Section("Kuruluş draft'ı — açık artırma");
-            GameLog.Line($"Çakışan oyuncu: {d.Auction.Count}; tek tek, değere göre; en az artış %{GameConfig.Current.AuctionMinRaisePct} (≥ €{Money.Step / 1e6:0.#}M)");
-            foreach (var a in d.Auction) GameLog.Line($"  {World.GetPlayer(a.PlayerId).Name} ({Money.Format(World.GetPlayer(a.PlayerId).Value)}): koltuk {string.Join(",", a.Bidders)}");
-            if (d.Auction.Count == 0) { StartNegotiation(); return; }
+            GameLog.Line($"Çakışan oyuncu: {d.Auction.Count}; tek tek, değere göre; en az artış %{GameConfig.Current.AuctionMinRaisePct} (≥ bonservis adımı 10K/100K/500K)");
+            foreach (var a in d.Auction)
+            {
+                var ap = World.GetPlayer(a.PlayerId);
+                GameLog.Line($"  {ap.Name} ({ap.Position} {ap.Ovr}, bant {DraftGenerator.Band(ap)}, {Knowledge.PublicLabel(World, ap)}, {Money.Format(ap.Value)}): {string.Join(", ", a.Bidders.Select(b => $"koltuk {b} {World.GetHumanClub(b)?.Name}"))}");
+            }
+            if (d.Auction.Count == 0) { GameLog.Line("Çakışma yok → imza"); AfterListsResolved(false); return; }
+            // ARA SAYFA (toplantı kararı 2026-09-21): açık artırma başlamadan çakışma listesi gösterilir ve her menajere tek tek kredi sorulur (kalan limit kadar); herkes yanıtlayınca açılır
+            d.Stage = DraftStage.AuctionPrep;
+            for (int s = 0; s < World.HumanSeats; s++) if (d.Seats[s] != null) d.Seats[s].LoanDecided = !SeatOccupied[s];
+            for (int s = 0; s < World.HumanSeats; s++)
+            {
+                if (!SeatOccupied[s]) continue;
+                int mine = d.Auction.Count(a => a.Bidders.Contains(s)); var club = World.GetHumanClub(s);
+                Post(s, InboxKind.Transfer, "Draft: auction ahead — contested players",
+                    $"All lists are in. {d.Auction.Count} players appear on more than one list — {mine} of them on yours. Before the bidding starts you can take a loan: up to {Money.Format(LoanRemaining(s))} more (your limit is {Money.Format(LoanLimit())} in total, {Money.Format(club.Loan)} taken so far). " +
+                    $"The loan goes straight into your transfer budget. Interest is {GameConfig.Current.LoanInterestMonthlyPct:0.#}% per month on the amount borrowed, charged to your monthly expenses. Answer the loan question on the Auction page — the auction opens once every manager has answered.");
+            }
+            GameLog.Line("Açık artırma öncesi: kredi sorusu (herkes yanıtlayınca açılır)");
+        }
+
+        /// <summary>Kredi limiti (toplam, €): LoanMaxPct × başlangıç bütçesi.</summary>
+        public long LoanLimit() => Money.RoundStep((long)Math.Round(GameConfig.Current.StartingBudget * GameConfig.Current.LoanMaxPct / 100.0));
+        public long LoanRemaining(int seat) { var c = World.GetHumanClub(seat); return c == null ? 0 : Math.Max(0, LoanLimit() - c.Loan); }
+        /// <summary>Aylık faiz (€): anapara × LoanInterestMonthlyPct — aylık giderlere yazılacak (finans sistemi).</summary>
+        public static long LoanMonthlyInterest(Club club) => club == null ? 0 : (long)Math.Round(club.Loan * GameConfig.Current.LoanInterestMonthlyPct / 100.0);
+
+        /// <summary>Açık artırma öncesi kredi kararı (0 = kredi yok). Kalan limit kadar; kasaya ve transfer bütçesine girer. Herkes yanıtlayınca açık artırma açılır.</summary>
+        private CommandResult LoanDecide(int seat, long amount)
+        {
+            var d = World.Draft; var st = d.Seats[seat]; var club = World.GetHumanClub(seat);
+            if (!d.Active || d.Stage != DraftStage.AuctionPrep || st == null || club == null) return CommandResult.Fail("the loan question is not open");
+            if (st.LoanDecided) return CommandResult.Fail("you have already answered");
+            if (amount < 0) return CommandResult.Fail("invalid amount");
+            amount = Money.RoundStep(amount);
+            if (amount > LoanRemaining(seat)) return CommandResult.Fail($"You can borrow at most {Money.Format(LoanRemaining(seat))} more (limit {Money.Format(LoanLimit())})");
+            if (amount > 0) { club.Loan += amount; club.TransferBudget += amount; club.Balance += amount; }
+            st.LoanDecided = true;
+            GameLog.Event(World.Calendar.Today, $"kredi kararı ({club.Name}): {(amount > 0 ? Money.Format(amount) + " alındı" : "kredi yok")}; toplam kredi {Money.Format(club.Loan)}, kasa {Money.Format(club.TransferBudget)}");
+            if (d.AllLoansDecided(SeatOccupied)) OpenAuction();
+            return CommandResult.Success(amount > 0 ? $"Loan of {Money.Format(amount)} added to your transfer budget ({Money.Format(club.TransferBudget)}); interest {Money.Format(LoanMonthlyInterest(club))} per month." : "No loan.");
+        }
+
+        /// <summary>Kredi soruları bitti: açık artırma açılır.</summary>
+        private void OpenAuction()
+        {
+            var d = World.Draft;
             d.Stage = DraftStage.Auction; d.AuctionRound = 1;
             OpenAuctionItem(0);
             for (int s = 0; s < World.HumanSeats; s++)
@@ -319,6 +449,8 @@ namespace SuperLig.Core.Commands
                 World.MovePlayer(p, club);
                 club.TransferBudget -= a.Bid; club.Balance -= a.Bid;
                 club.KnownPlayerIds.Add(p.Id);
+                p.ContractUntil = World.Calendar.Today.Year + GameConfig.Current.DraftContractDefaultYears;   // açık artırmada yıl seçimi yok: varsayılan süre
+                d.SoldPlayerIds.Add(p.Id);   // sonraki liste turunda eklenemez
                 d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = a.LeaderSeat, Fee = a.Bid, Auction = true });
                 GameLog.Event(World.Calendar.Today, $"açık artırma SATIŞ: {p.Name} → {club.Name} {Money.Format(a.Bid)} (değer {Money.Format(p.Value)}; {from?.Name ?? "serbest"}'ten; {a.History.Count} teklif)");
                 foreach (int s in a.Bidders)
@@ -344,16 +476,38 @@ namespace SuperLig.Core.Commands
                 if (!SeatOccupied[s]) continue;
                 int won = d.Auction.Count(a => a.Sold && a.LeaderSeat == s), lost = d.Auction.Count(a => a.Sold && a.Bidders.Contains(s) && a.LeaderSeat != s), dropped = d.Auction.Count(a => a.Dropped && a.Bidders.Contains(s));
                 Post(s, InboxKind.Transfer, "Draft: auction finished",
-                    $"Won {won}, lost {lost}, dropped {dropped}. Transfer budget now {Money.Format(World.GetHumanClub(s).TransferBudget)}. Next: negotiate with the remaining players on your list ({d.Seats[s]?.Wish.Count ?? 0}).");
+                    $"Won {won}, lost {lost}, dropped {dropped}. Transfer budget now {Money.Format(World.GetHumanClub(s).TransferBudget)}. Next: {(d.ListRound < GameConfig.Current.DraftListRoundsMax ? "your list opens again — add or remove players; a round with no contested players ends the draft and you sign" : GameConfig.Current.DraftDirectSigning ? "sign the remaining players on your list" : "negotiate with the remaining players on your list")} ({d.Seats[s]?.Wish.Count ?? 0} on it now).");
             }
-            StartNegotiation();
+            AfterListsResolved(true);
         }
 
         // ---- Pazarlık evresi (kalan istek listeleri: her oyuncu tek menajerde) ----
         private void StartNegotiation()
         {
-            var d = World.Draft;
+            var d = World.Draft; var c = GameConfig.Current;
             d.Stage = DraftStage.Negotiation;
+            if (c.DraftDirectSigning)
+            {
+                // DOĞRUDAN İMZA (toplantı kararı 2026-09-21): pazarlık yok — listede kalanlar açılış şartlarıyla imzalanır; başta hepsi seçili, yıl varsayılan; SUBMIT ile hepsi birden
+                GameLog.Section("Kuruluş draft'ı — doğrudan imza (pazarlık yok)");
+                for (int s = 0; s < World.HumanSeats; s++)
+                {
+                    if (!SeatOccupied[s] || d.Seats[s] == null) continue;
+                    var st = d.Seats[s]; var club = World.GetHumanClub(s);
+                    st.Picks.Clear(); st.ContractYears.Clear();
+                    foreach (var id in st.Wish) { st.Picks.Add(id); st.ContractYears[id] = c.DraftContractDefaultYears; }
+                    st.NegotiationDone = st.Wish.Count == 0;
+                    var (fees, wages) = SigningTotals(s);
+                    int need = SigningNeed(s);
+                    Post(s, InboxKind.Transfer, "Draft: sign your players",
+                        $"{st.Wish.Count} players remain on your list, none of them wanted by another manager. No haggling: each club has named its price and each agent his wage — take it or leave it. " +
+                        $"Remove anyone you no longer want, pick a contract length for each signing (players accept any length), and submit when at least {need} are selected and the total (fees + first-year wages) fits your transfer budget of {Money.Format(club.TransferBudget)}. " +
+                        $"Right now everyone is selected: {Money.Format(fees)} in fees + {Money.Format(wages)} in wages = {Money.Format(fees + wages)}.");
+                    GameLog.Line($"Koltuk {s} {club?.Name}: {st.Wish.Count} oyuncu imzaya hazır, toplam {Money.Format(fees + wages)} / kasa {Money.Format(club?.TransferBudget ?? 0)}, en az {need}");
+                }
+                if (d.AllNegotiationsDone(SeatOccupied)) FinishDraft();
+                return;
+            }
             GameLog.Section("Kuruluş draft'ı — pazarlık");
             for (int s = 0; s < World.HumanSeats; s++)
             {
@@ -589,6 +743,117 @@ namespace SuperLig.Core.Commands
             return CommandResult.Success();
         }
 
+        // ---- Doğrudan imza (DraftDirectSigning): listede kalanlar açılış şartlarıyla, sözleşme yılı menajerden, tek SUBMIT ----
+        /// <summary>Oyuncunun imza şartları: kulübün açılış fiyatı + menajerin açılış maaşı (pazarlıktaki "THEIR TERMS" ile aynı; deterministik).</summary>
+        public (long fee, long wage) SigningTerms(int seat, int playerId)
+        {
+            var n = GetNegotiation(seat, playerId);
+            return n == null ? (0, 0) : (n.OpenFeeAsk > 0 ? n.OpenFeeAsk : n.FeeAsk, n.OpenWageAsk > 0 ? n.OpenWageAsk : n.WageAsk);
+        }
+
+        /// <summary>Seçilenlerin toplam bonservisi ve ilk yıl maaşı.</summary>
+        public (long fees, long wages) SigningTotals(int seat)
+        {
+            var st = World.Draft.Seats[seat]; if (st == null) return (0, 0);
+            long fees = 0, wages = 0;
+            foreach (var id in st.Wish) { if (!st.Picks.Contains(id)) continue; var (f, w) = SigningTerms(seat, id); fees += f; wages += w; }
+            return (fees, wages);
+        }
+
+        /// <summary>Kaç oyuncu seçilmeli: kadro DraftSignMin'e ulaşsın (açık artırma kazançları dahil); liste yetmiyorsa listenin tamamı; bütçe yetmiyorsa
+        /// en ucuzdan başlayarak kasaya sığan en çok oyuncu sayısı (liste evresinde bütçe aşımı serbest — menajer burada kimi imzalayacağını seçer, kilitlenmesin).</summary>
+        public int SigningNeed(int seat)
+        {
+            var st = World.Draft.Seats[seat]; var club = World.GetHumanClub(seat); if (st == null || club == null) return 0;
+            int need = Math.Max(0, Math.Min(GameConfig.Current.DraftSignMin - club.PlayerIds.Count, st.Wish.Count));
+            long cash = club.TransferBudget; int affordable = 0;
+            foreach (var cost in st.Wish.Select(id => { var (f, w) = SigningTerms(seat, id); return f + w; }).OrderBy(x => x)) { if (cost > cash) break; cash -= cost; affordable++; }
+            return Math.Min(need, affordable);
+        }
+
+        public int SigningYears(int seat, int playerId)
+        {
+            var st = World.Draft.Seats[seat]; var c = GameConfig.Current;
+            return st != null && st.ContractYears.TryGetValue(playerId, out var y) ? y : c.DraftContractDefaultYears;
+        }
+
+        /// <summary>SUBMIT engelleri (ekranda alt alta): sayı, kaleci, bütçe. Boş = gönderilebilir.</summary>
+        public List<string> SigningProblems(int seat)
+        {
+            var list = new List<string>(); var d = World.Draft; var st = d.Seats[seat]; var club = World.GetHumanClub(seat); var c = GameConfig.Current;
+            if (st == null || club == null) { list.Add("No draft list"); return list; }
+            int picked = st.Wish.Count(st.Picks.Contains), need = SigningNeed(seat);
+            if (picked < need) list.Add($"Sign at least {need} players to reach a squad of {c.DraftSignMin}: {picked}/{need}");
+            int gkHave = World.PlayersOf(club).Count(p => p.IsGoalkeeper), gkPicked = st.Wish.Where(st.Picks.Contains).Count(id => World.GetPlayer(id).IsGoalkeeper);
+            int gkAvail = gkHave + st.Wish.Count(id => World.GetPlayer(id).IsGoalkeeper);
+            int gkNeed = Math.Min(c.DraftMinGoalkeepers, gkAvail);
+            if (gkHave + gkPicked < gkNeed) list.Add($"Keep at least {gkNeed} goalkeepers: {gkHave + gkPicked}/{gkNeed}");
+            var (fees, wages) = SigningTotals(seat);
+            if (fees + wages > club.TransferBudget) list.Add($"Over budget by {Money.Format(fees + wages - club.TransferBudget)}: fees {Money.Format(fees)} + first-year wages {Money.Format(wages)} = {Money.Format(fees + wages)} of {Money.Format(club.TransferBudget)}");
+            return list;
+        }
+
+        private CommandResult SignToggle(int seat, int playerId)
+        {
+            var d = World.Draft; var st = d.Seats[seat];
+            if (!GameConfig.Current.DraftDirectSigning || !d.Active || d.Stage != DraftStage.Negotiation || st == null) return CommandResult.Fail("signing is not open");
+            if (st.NegotiationDone) return CommandResult.Fail("you have already submitted");
+            if (!st.InWish(playerId)) return CommandResult.Fail("player is not on your list");
+            bool on = !st.Picks.Remove(playerId);
+            if (on) st.Picks.Add(playerId);
+            var p = World.GetPlayer(playerId); var (fee, wage) = SigningTerms(seat, playerId);
+            GameLog.Event(World.Calendar.Today, $"imza seçimi ({World.GetHumanClub(seat)?.Name}): {(on ? "+" : "−")} {p?.Name} ({Money.Format(fee)} + {Money.Format(wage)}/yıl) → seçili {st.Picks.Count}");
+            return CommandResult.Success();
+        }
+
+        private CommandResult SignYears(int seat, int playerId, int years)
+        {
+            var d = World.Draft; var st = d.Seats[seat]; var c = GameConfig.Current;
+            if (!c.DraftDirectSigning || !d.Active || d.Stage != DraftStage.Negotiation || st == null) return CommandResult.Fail("signing is not open");
+            if (st.NegotiationDone) return CommandResult.Fail("you have already submitted");
+            if (!st.InWish(playerId)) return CommandResult.Fail("player is not on your list");
+            if (years < c.DraftContractMinYears || years > c.DraftContractMaxYears) return CommandResult.Fail($"contract must be {c.DraftContractMinYears}–{c.DraftContractMaxYears} years");
+            st.ContractYears[playerId] = years;
+            return CommandResult.Success();
+        }
+
+        /// <summary>Seçilenlerin hepsi açılış şartlarıyla imzalanır (bonservis kasadan, maaş ve sözleşme yılı oyuncuya); seçilmeyenler düşer. Herkes gönderince draft kapanır.</summary>
+        private CommandResult SignSubmit(int seat)
+        {
+            var d = World.Draft; var st = d.Seats[seat]; var club = World.GetHumanClub(seat); var c = GameConfig.Current;
+            if (!c.DraftDirectSigning || !d.Active || d.Stage != DraftStage.Negotiation || st == null) return CommandResult.Fail("signing is not open");
+            if (st.NegotiationDone) return CommandResult.Fail("you have already submitted");
+            var problems = SigningProblems(seat);
+            if (problems.Count > 0) return CommandResult.Fail(problems[0]);
+            int signed = 0, dropped = 0; long fees = 0, wages = 0; var names = new List<string>(); var signedPlayers = new List<Player>(); var droppedNames = new List<string>();
+            foreach (var id in st.Wish.ToList())
+            {
+                var p = World.GetPlayer(id); var n = GetNegotiation(seat, id);
+                if (!st.Picks.Contains(id) || (p.ClubId.HasValue && World.GetClub(p.ClubId.Value).IsHuman))
+                {
+                    n.Status = NegotiationStatus.Dropped; n.LastResponse = "Not signed."; dropped++; droppedNames.Add($"{p.Name} ({p.Position} {p.Ovr}, {Money.Format(p.Value)})"); continue;
+                }
+                var (fee, wage) = SigningTerms(seat, id); int years = SigningYears(seat, id);
+                var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
+                World.MovePlayer(p, club);
+                p.Wage = wage; p.ContractUntil = World.Calendar.Today.Year + years;
+                club.TransferBudget -= fee; club.Balance -= fee; club.KnownPlayerIds.Add(p.Id);
+                n.Status = NegotiationStatus.Agreed; n.Round = 1; n.LastFee = fee; n.LastWage = wage; n.CounterFee = 0; n.CounterWage = 0; n.ClubAgreed = true; n.PlayerAgreed = true;
+                n.LastResponse = $"Signed at the asking terms: {Money.Format(fee)} + {Money.Format(wage)} p/a, {years}-year contract.";
+                d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = seat, Fee = fee, Auction = false });
+                fees += fee; wages += wage; signed++; names.Add($"{p.Name} ({Money.Format(fee)} + {Money.Format(wage)} p/a, {years}y)"); signedPlayers.Add(p);
+                GameLog.Event(World.Calendar.Today, $"imza ({club.Name} ← {p.Name} [{p.Position} {p.Ovr}, {p.Age}, bant {DraftGenerator.Band(p)}, {Knowledge.PublicLabel(World, p)}]): {Money.Format(fee)} + {Money.Format(wage)}/yıl, {years} yıl (sözleşme {p.ContractUntil}); {from?.Name ?? "serbest"}");
+            }
+            GameLog.Line($"İmzalananlar ({club.Name}): bant {DraftGenerator.BandSummary(signedPlayers)}; imza öncesi kamu bilgisi {DraftGenerator.InfoSummary(World, signedPlayers)} (imza tam açar); kaleci {signedPlayers.Count(p => p.IsGoalkeeper)}" +
+                         (droppedNames.Count > 0 ? $"; düşenler ({droppedNames.Count}): {string.Join(", ", droppedNames)}" : ""));
+            st.Wish.Clear(); st.NegotiationDone = true;
+            Post(seat, InboxKind.Transfer, $"Signings complete — {signed} players",
+                $"You signed {signed} players for {Money.Format(fees)} in fees and {Money.Format(wages)} in first-year wages{(dropped > 0 ? $"; {dropped} left unsigned" : "")}. Transfer budget now {Money.Format(club.TransferBudget)}. " + string.Join("; ", names) + ".");
+            GameLog.Event(World.Calendar.Today, $"imzalar gönderildi: {club.Name} {signed} oyuncu, {Money.Format(fees)} + {Money.Format(wages)}/yıl; düşen {dropped}; kadro {club.PlayerIds.Count}, kasa {Money.Format(club.TransferBudget)}");
+            if (d.AllNegotiationsDone(SeatOccupied)) FinishDraft();
+            return CommandResult.Success($"{signed} players signed.");
+        }
+
         // ---- Draft kapanışı: ikame + takviye (SquadFiller), kayıt, raporlar ----
         /// <summary>Lig kulüplerinden alınan her oyuncunun yerine en benzer profilli oyuncu konur, 25'in altındaki lig kulüpleri tamamlanır (bkz. SquadFiller); draft kapanır.</summary>
         private void FinishDraft()
@@ -596,13 +861,10 @@ namespace SuperLig.Core.Commands
             var d = World.Draft;
             GameLog.Section("Kuruluş draft'ı — kapanış: ikameler ve takviye");
             var fill = SquadFiller.Run(World, d);
-            // U21 kadroları: her insan kulübüne 25 genç (bütçe payına göre seviye; bkz. YouthAcademy)
+            // U21 kadroları: her insan kulübüne 25 genç (bütçe payına göre seviye; bkz. YouthAcademy). AI kulüplerinki dünya kurulurken kuruldu (WorldBuilder; karar 2026-09-22).
             GameLog.Sub("U21 kadroları (insan kulüpleri; U21 bütçesi payına göre seviye)");
             var youthTaken = new HashSet<int>(); var youth = new Dictionary<int, YouthAcademy.Result>();
             for (int s = 0; s < World.HumanSeats; s++) if (SeatOccupied[s]) youth[s] = YouthAcademy.Build(World, World.GetHumanClub(s), youthTaken, World.Settings.Seed);
-            // AI lig kulüpleri: insanlardan sonra, güçlüden zayıfa (Best11) — seviye ve kadro büyüklüğü kulübün gücüyle orantılı
-            GameLog.Sub("U21 kadroları (AI lig kulüpleri; Best11'e göre seviye, 25–30 genç)");
-            foreach (var ai in World.SuperLigClubs.Where(x => !x.IsHuman).OrderByDescending(x => x.Best11(World)).ToList()) YouthAcademy.BuildAi(World, ai, youthTaken, World.Settings.Seed);
             d.Stage = DraftStage.Done; d.Resolved = true; d.Active = false;
             // Scout listesi sabitlenir: draft'ta sunulan 250 sezon boyunca aynı bilgi derecesiyle görünür; listede olmayan herkes vague (bkz. Knowledge)
             for (int s = 0; s < World.HumanSeats; s++)
@@ -614,7 +876,7 @@ namespace SuperLig.Core.Commands
                 var mine = d.Transfers.Where(t => t.Seat == s).ToList();
                 int n = club.PlayerIds.Count;
                 Post(s, InboxKind.Board, "Draft complete — welcome to the squad",
-                    $"You signed {mine.Count} players ({mine.Count(t => t.Auction)} at auction, {mine.Count(t => !t.Auction)} by negotiation) for {Money.Format(mine.Sum(t => t.Fee))}. Squad: {n} players; transfer budget {Money.Format(club.TransferBudget)}. " +
+                    $"You signed {mine.Count} players ({mine.Count(t => t.Auction)} at auction, {mine.Count(t => !t.Auction)} {(GameConfig.Current.DraftDirectSigning ? "at the asking terms" : "by negotiation")}) for {Money.Format(mine.Sum(t => t.Fee))}. Squad: {n} players; transfer budget {Money.Format(club.TransferBudget)}. " +
                     (n < 18 ? "Your squad is short — sign free agents or buy in the transfer window before the season starts. " : "") + "Set your line-up on the Squad page (Quick Pick) and press Continue.");
                 // U21 akademisi
                 if (youth.TryGetValue(s, out var y) && y.Players.Count > 0)

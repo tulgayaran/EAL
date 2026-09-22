@@ -15,7 +15,8 @@ namespace SuperLig.Core.WorldGen
     /// (yüksek ≥ 4★ / orta 2½–3½★ / düşük &lt; 2½★; paylar bütçe payına göre yüksek %8→16, düşük %25→10, orta kalan) ve o banttaki aday tercih edilir —
     /// böylece 25 gençten en çok 2–4ü 4★+ potansiyel gösterir, çoğunluk 2½–3½★ (karar: ilk sürümde neredeyse herkes 4–5★ görünüyordu).
     /// Gençler kulübün YouthPlayerIds listesine girer: A takımından ayrı (Best11, kadro sayısı ve maaş faturasına girmez; maaşları U21 bütçesinden sayılır).
-    /// Seed ile deterministik. AI LİG KULÜPLERİ de U21 alır (insanlardan sonra, güçlüden zayıfa): seviye Best11 OVR'ından (U21AiBest11Lo → 0, Hi → 1), kadro 25–30 (seviyeyle).
+    /// Seed ile deterministik. AI LİG KULÜPLERİ de U21 alır — dünya kurulurken (WorldBuilder; karar 2026-09-22: draft boyunca kulüp sayfalarında görünsün), güçlüden zayıfa:
+    /// seviye Best11 OVR'ından (U21AiBest11Lo → 0, Hi → 1), kadro 25–30 (seviyeyle). İnsan kulüplerinin U21'i draft kapanışında (bütçe payı belli olunca), kalan havuzdan.
     /// </summary>
     public static class YouthAcademy
     {
