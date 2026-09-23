@@ -79,8 +79,8 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>CA: tam tanınan oyuncuda kesin, değilse 1 yıldızlık beyaz belirsizlik aralığı.</summary>
-        public static Column Ca(List<Player> rows) => SquadPage.StarCol(rows, "ca", "CA", p => Knowledge.CaRange(World, Viewer, p), false);
-        public static Column Pa(List<Player> rows) => SquadPage.StarCol(rows, "pa", "PA", p => Knowledge.PaRange(World, Viewer, p), true);
+        public static Column Ca(List<Player> rows, float width = 92) => SquadPage.StarCol(rows, "ca", "CA", p => Knowledge.CaRange(World, Viewer, p), false, width);
+        public static Column Pa(List<Player> rows, float width = 92) => SquadPage.StarCol(rows, "pa", "PA", p => Knowledge.PaRange(World, Viewer, p), true, width);
 
         /// <summary>Sıralama durumu (sayfa alanında tutulur ki yeniden çizimde korunsun).</summary>
         public sealed class SortState { public string Column; public bool Descending; }

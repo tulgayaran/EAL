@@ -12,7 +12,7 @@ namespace SuperLig.Core.Model
     public sealed class World
     {
         /// <summary>En çok insan koltuğu (diziler bu boyda). Gerçek oyuncu sayısı Settings.HumanCount (1–4; 1 = tek kişilik oyun).</summary>
-        public const int HumanSeats = 4;
+        public const int HumanSeats = 5;   // en çok 5 insan menajer (çevrimiçi); çevrimdışı oyun tek koltuk
         public const int SuperLigSize = 20;
         public int HumanCount => Settings.HumanCount;
 
@@ -21,8 +21,12 @@ namespace SuperLig.Core.Model
         private readonly Dictionary<int, Player> _players = new Dictionary<int, Player>();
         private readonly Dictionary<int, Club> _clubs = new Dictionary<int, Club>();
 
-        public IReadOnlyCollection<Player> Players => _players.Values;
-        public IReadOnlyCollection<Club> Clubs => _clubs.Values;
+        // Dolaşma sırası her zaman id sırası (ağ/kayıt determinizmi: CSV'den kurulan dünya ile anlık görüntüden kurulan dünya aynı sırada dolaşır;
+        // rastgele seçimler ve eşitlik bozmalar sıraya bağlı olduğundan farklı sıra farklı sonuç verirdi). Sıralı liste ekleme/çıkarmada yenilenir.
+        private List<Player> _playersSorted;
+        private List<Club> _clubsSorted;
+        public IReadOnlyCollection<Player> Players => _playersSorted ??= _players.Values.OrderBy(p => p.Id).ToList();
+        public IReadOnlyCollection<Club> Clubs => _clubsSorted ??= _clubs.Values.OrderBy(c => c.Id).ToList();
 
         /// <summary>Süper Lig'deki 20 kulübün id'leri (16 gerçek + 4 insan).</summary>
         public List<int> SuperLigClubIds { get; } = new List<int>();
@@ -35,18 +39,18 @@ namespace SuperLig.Core.Model
         // --- Erişim ---
         public Player GetPlayer(int id) => _players.TryGetValue(id, out var p) ? p : null;
         public Club GetClub(int id) => _clubs.TryGetValue(id, out var c) ? c : null;
-        public Club GetHumanClub(int seat) => _clubs.Values.FirstOrDefault(c => c.IsHuman && c.Seat == seat);
+        public Club GetHumanClub(int seat) => Clubs.FirstOrDefault(c => c.IsHuman && c.Seat == seat);
         public IEnumerable<Club> SuperLigClubs => SuperLigClubIds.Select(GetClub);
         public IEnumerable<Player> PlayersOf(Club c) => c.PlayerIds.Select(GetPlayer).Where(p => p != null);
         public IEnumerable<Player> YouthOf(Club c) => c.YouthPlayerIds.Select(GetPlayer).Where(p => p != null);
 
         /// <summary>Transfer havuzu: Süper Lig dışındaki kulüplerin oyuncuları + serbestler.</summary>
         public IEnumerable<Player> TransferPool =>
-            _players.Values.Where(p => p.ClubId == null || !GetClub(p.ClubId.Value).InSuperLig);
+            Players.Where(p => p.ClubId == null || !GetClub(p.ClubId.Value).InSuperLig);
 
         // --- Değişiklik ---
-        public void AddPlayer(Player p) => _players[p.Id] = p;
-        public void AddClub(Club c) => _clubs[c.Id] = c;
+        public void AddPlayer(Player p) { _players[p.Id] = p; _playersSorted = null; }
+        public void AddClub(Club c) { _clubs[c.Id] = c; _clubsSorted = null; }
 
         public void MovePlayer(Player p, Club to)
         {
@@ -80,7 +84,7 @@ namespace SuperLig.Core.Model
         public int Seed { get; set; } = 2026;
         public double TopThreshold { get; set; } = 80.0;
         public double MidThreshold { get; set; } = 75.0;
-        public int TopCount { get; set; } = 7;
+        public int TopCount { get; set; } = 6;   // 5 insan için 6/6/3 = 15 gerçek kulüp; her eksik insan için sırayla ÜST, ORTA, ALT +1 (4 insan 7/6/3, 3 insan 7/7/3, 2 insan 7/7/4, 1 insan 8/7/4)
         public int MidCount { get; set; } = 6;
         public int LowCount { get; set; } = 3;
         public int MaxPerCountryInGroup { get; set; } = 3;
@@ -100,7 +104,7 @@ namespace SuperLig.Core.Model
             "France - Ligue 1", "Italy - Serie A", "Netherlands - Eredivisie", "Portugal - Primeira Liga"
         };
 
-        public string[] HumanClubNames { get; set; } = { "Team 1", "Team 2", "Team 3", "Team 4" };
+        public string[] HumanClubNames { get; set; } = { "Team 1", "Team 2", "Team 3", "Team 4", "Team 5" };
 
         private int _humanCount = 4;
         /// <summary>İnsan menajer sayısı 1–4 (oyun başında sorulur; 1 = tek kişilik). Gerçek kulüp sayısı = 20 − HumanCount; boş koltuklar sırayla ÜST, ORTA, ALT gruba gerçek kulüp olarak eklenir.</summary>

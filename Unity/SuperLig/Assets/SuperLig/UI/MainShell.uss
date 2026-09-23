@@ -40,6 +40,12 @@
 .ready-dots { flex-direction: row; margin-right: 14px; }
 .ready-dot { width: 10px; height: 10px; border-radius: 5px; margin-left: 5px; background-color: rgb(80, 80, 95); }
 .ready-dot.ready { background-color: var(--green); }
+.ready-dot.offline { background-color: rgb(60, 60, 70); border-width: 1px; border-color: var(--red); }
+/* Ağ durumu (üst şerit): HOST · 2/3, ONLINE, OFFLINE */
+.net-label { display: none; margin-right: 12px; padding: 2px 8px; border-radius: 9px; font-size: 10px; -unity-font-style: bold; letter-spacing: 1px; color: var(--dim); background-color: var(--panel-2); border-width: 1px; border-color: var(--line); }
+.net-label.ok { color: var(--green); border-color: var(--green); }
+.net-label.warn { color: var(--yellow); border-color: var(--yellow); }
+.net-label.bad { color: var(--red); border-color: var(--red); }
 .topbar-btn { height: 28px; margin-right: 6px; font-size: 11px; }
 .date-label { color: var(--dim); margin-right: 16px; font-size: 13px; }
 .date-label.today-event { color: var(--accent); }
@@ -170,6 +176,7 @@
 .wline.muted { color: var(--dim); }
 .wline.muted-center { color: var(--dim); -unity-text-align: upper-center; margin-top: 4px; }
 .wline.hdr-strong { font-size: 13px; -unity-font-style: bold; }
+.wline.link:hover { color: var(--accent); }
 .wline.tiny-title { font-size: 10px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin-top: 8px; margin-bottom: 2px; }
 .photo { width: 58px; height: 72px; border-radius: 4px; background-color: rgb(52, 54, 70); color: var(--dim); font-size: 20px; -unity-font-style: bold; -unity-text-align: middle-center; }
 /* nitelikler */
@@ -295,6 +302,8 @@
 .draft-btn:disabled { background-color: transparent; color: var(--green); }
 /* İmza sayfası: satır içi sözleşme yılı açılır listesi (26 px satıra sığsın) */
 /* Sözleşme yılı açılır listesi (imza tablosu): metin kısılmasın — "3 years" tam görünsün (yazı elemanı sabit en, büzülmez; ok sağda dar) */
+/* Geçersiz tutar (açık artırma: asgarinin altı) — kırmızı çerçeve */
+.draft-search.invalid > .unity-base-text-field__input, .draft-search.invalid { border-color: rgb(220, 69, 51); }
 .years-dd { height: 22px; margin: 0 2px; font-size: 11px; min-width: 100px; }
 .years-dd > .unity-base-popup-field__input { min-height: 20px; height: 20px; padding: 0 2px 0 6px; margin: 0; background-color: rgba(255, 255, 255, 0.06); border-color: var(--line); border-radius: 3px; flex-direction: row; align-items: center; }
 .years-dd .unity-base-popup-field__text { font-size: 11px; color: var(--text); -unity-text-align: middle-left; min-width: 60px; flex-grow: 1; flex-shrink: 0; margin: 0; padding: 0; overflow: visible; }
@@ -318,9 +327,9 @@
 .toast { position: absolute; left: 40%; right: 40%; bottom: 18px; padding: 8px 14px; background-color: rgb(180, 60, 50); color: white; -unity-text-align: middle-center; border-radius: 4px; font-size: 12px; }
 
 /* ---- Üst şerit arama kutusu ---- */
-.topbar-search { width: 200px; margin-right: 14px; }
-.topbar-search > .unity-text-field__input { height: 28px; background-color: var(--panel-2); border-color: var(--line); border-radius: 14px; color: var(--text); padding: 0 12px; font-size: 12px; }
-.topbar-search > .unity-text-field__input:focus { border-color: var(--accent); }
+/* Üst şerit arama kutusu: Scouting/Draft sayfalarındaki kutuyla aynı görünüm (draft-search sınıfı UXML'de); burada yalnızca en ve boşluk */
+.topbar-search { width: 220px; margin-left: 0; margin-right: 14px; }
+.draft-search > .unity-text-field__input:focus { border-color: var(--accent); }
 .budget-bar { flex-direction: row; height: 16px; margin-top: 12px; border-radius: 4px; overflow: hidden; background-color: rgb(40, 42, 56); }
 .budget-seg { height: 16px; }
 .budget-seg.reserve { background-color: var(--green); }
@@ -431,3 +440,108 @@
 .neg-total-title { font-size: 9px; letter-spacing: 1px; color: var(--dim); margin-right: 8px; flex-shrink: 0; }
 .neg-total-value { font-size: 14px; -unity-font-style: bold; margin-right: 8px; width: 68px; flex-shrink: 0; }
 .neg-total-note { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
+
+/* ---- TACTICS: saha (6 satır × 5 sütun, 24 yer), oyuncu kartları, boş yerler, yedek satırları ---- */
+.tac-pitch { width: 100%; height: 600px; background-color: rgb(38, 96, 58); border-width: 2px; border-color: rgb(140, 190, 155); border-radius: 4px; overflow: visible; }
+.tac-half { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background-color: rgb(140, 190, 155); }
+.tac-circle { position: absolute; left: 50%; top: 50%; width: 90px; height: 90px; translate: -50% -50%; border-width: 1px; border-color: rgb(140, 190, 155); border-radius: 45px; }
+.tac-box-top { position: absolute; left: 20%; right: 20%; top: 0; height: 14%; border-width: 1px; border-color: rgb(140, 190, 155); border-top-width: 0; }
+.tac-box-bottom { position: absolute; left: 20%; right: 20%; bottom: 0; height: 14%; border-width: 1px; border-color: rgb(140, 190, 155); border-bottom-width: 0; }
+.tac-six-top { position: absolute; left: 35%; right: 35%; top: 0; height: 5%; border-width: 1px; border-color: rgb(140, 190, 155); border-top-width: 0; }
+.tac-six-bottom { position: absolute; left: 35%; right: 35%; bottom: 0; height: 5%; border-width: 1px; border-color: rgb(140, 190, 155); border-bottom-width: 0; }
+/* Oyuncu kartı: üst şerit mevki grubunun rengi (slot-badge ile aynı), altta ad koyu zeminde; seçili → sarı çerçeve */
+.tac-card { width: 80px; border-radius: 5px; border-width: 2px; border-color: rgba(0, 0, 0, 0.45); background-color: rgb(28, 30, 42); overflow: hidden; }
+.tac-card:hover { border-color: rgba(255, 255, 255, 0.7); }
+.tac-card.selected { border-color: rgb(253, 214, 115); }
+.tac-card-head { flex-direction: row; align-items: center; justify-content: center; height: 18px; }
+.tac-card.gk  > .tac-card-head { background-color: rgb(196, 148, 40); }
+.tac-card.def > .tac-card-head { background-color: rgb(52, 112, 190); }
+.tac-card.mid > .tac-card-head { background-color: rgb(124, 84, 184); }
+.tac-card.fwd > .tac-card-head { background-color: rgb(44, 140, 84); }
+.tac-card-code { font-size: 10px; -unity-font-style: bold; color: white; letter-spacing: 1px; margin: 0; padding: 0; height: 18px; -unity-text-align: middle-center; }   /* Unity Label varsayılan iç boşluğu yazıyı aşağı kaydırıyordu */
+.tac-card-warn { position: absolute; right: 4px; top: 0; font-size: 12px; -unity-font-style: bold; color: rgb(255, 178, 74); }
+.tac-card-name { font-size: 11px; -unity-font-style: bold; color: var(--text); -unity-text-align: middle-center; height: 22px; margin: 0; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Boş yer: halka + kod; seçili oyuncu varken hedef olarak belirginleşir */
+/* Boş yer kartla aynı boyda (44 px) ve halka tam ortada → kartlarla aynı hizada; kod halkanın altında */
+.tac-empty { align-items: center; justify-content: center; width: 60px; height: 44px; display: none; }
+.tac-pitch.dragging .tac-empty { display: flex; }   /* boş yerler yalnızca sürüklerken görünür */
+.tac-empty-dot { width: 18px; height: 18px; border-radius: 9px; border-width: 2px; border-color: rgba(255, 255, 255, 0.35); background-color: rgba(0, 0, 0, 0.15); }
+.tac-empty-code { position: absolute; top: 32px; font-size: 9px; color: rgba(255, 255, 255, 0.55); letter-spacing: 1px; }
+.tac-empty.drop-hover > .tac-empty-dot, .tac-card.drop-hover, .tac-sub.drop-hover { border-color: rgb(110, 222, 110); }
+.tac-sub.empty.drop-hover { background-color: rgba(110, 222, 110, 0.15); }
+/* Sürüklenen hayalet kart */
+.tac-ghost { position: absolute; width: 80px; height: 40px; border-radius: 5px; border-width: 2px; border-color: rgb(253, 214, 115); background-color: rgba(28, 30, 42, 0.92); justify-content: center; }
+.tac-ghost-name { font-size: 11px; -unity-font-style: bold; color: white; -unity-text-align: middle-center; }
+.tac-empty:hover > .tac-empty-dot { border-color: rgba(255, 255, 255, 0.9); background-color: rgba(255, 255, 255, 0.2); }
+.tac-empty.target > .tac-empty-dot { border-color: rgb(253, 214, 115); background-color: rgba(253, 214, 115, 0.25); }
+.tac-empty.target > .tac-empty-code { color: rgb(253, 214, 115); }
+/* Yedek satırı */
+.tac-sub { flex-direction: row; align-items: center; height: 40px; padding: 0 6px; margin-bottom: 4px; border-radius: 4px; border-width: 2px; border-color: transparent; background-color: rgba(255, 255, 255, 0.04); }
+.tac-sub:hover { border-color: rgba(255, 255, 255, 0.5); }
+.tac-sub.selected { border-color: rgb(253, 214, 115); }
+.tac-sub.empty { background-color: transparent; }
+.tac-sub.target { border-color: rgba(253, 214, 115, 0.6); }
+.tac-sub-name { font-size: 11px; -unity-font-style: bold; color: var(--text); height: 15px; margin: 0; padding: 0; -unity-text-align: middle-left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tac-sub-pos { font-size: 10px; color: var(--dim); height: 13px; margin: 0; padding: 0; -unity-text-align: middle-left; overflow: hidden; white-space: nowrap; }
+/* Tactics: sahanın üstündeki kontrol bloğu — yuva düğmeleri, aşinalık çubuğu, açılır listeler */
+/* TACTIC kartı (sahanın solunda, dikey): yuva düğmeleri satırı, sonra etiket + alan blokları */
+.tac-vlbl { font-size: 11px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin: 14px 0 5px 0; }
+.tac-slot { flex-grow: 1; height: 36px; margin: 0 4px 0 0; padding: 0; border-radius: 5px; border-width: 1px; border-color: var(--line); background-color: rgba(255, 255, 255, 0.05); color: var(--dim); font-size: 16px; -unity-font-style: bold; }
+.tac-slot:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.5); }
+.tac-slot.active { background-color: var(--accent); border-color: var(--accent); color: rgb(20, 18, 30); }
+.tac-fam-bar { flex-grow: 1; height: 10px; border-radius: 5px; background-color: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.tac-fam-fill { height: 100%; border-radius: 5px; }
+.tac-fam-txt { font-size: 12px; color: var(--text); margin-left: 8px; -unity-text-align: middle-right; }
+.tac-fam-name { font-size: 11px; color: var(--dim); margin-top: 3px; }
+/* Taktik açılır listeleri: kartın tam eni, büyük yazı, 34 px yükseklik (years-dd'nin küçük ölçüsünü ezer) */
+.tac-dd { width: 100%; min-width: 0; margin: 0; height: 36px; font-size: 14px; }
+.tac-dd > .unity-base-popup-field__input { min-height: 34px; height: 34px; padding: 0 6px 0 10px; border-radius: 4px; }
+.tac-dd .unity-base-popup-field__text { min-width: 0; flex-shrink: 1; font-size: 14px; }
+.tac-auto { width: 100%; height: 36px; margin: 18px 0 0 0; font-size: 13px; }
+
+/* Açılır liste penceresi (DropdownField'ın listesi panelin köküne eklenir; bu sayfa UIShell'de panel köküne de yüklenir): koyu fon.
+   Kaydırma çubukları ve en az genişlik USS ile değil UIShell.FixDropdownMenu ile (ScrollView çubukları satır içi biçemle açıyor). */
+.unity-base-dropdown__container-outer { background-color: rgb(30, 31, 40); border-width: 1px; border-color: rgb(58, 60, 76); border-radius: 4px; padding: 4px 0; }
+.unity-base-dropdown__container-inner { background-color: rgb(30, 31, 40); }
+.unity-base-dropdown .unity-scroller { display: none; }
+.unity-base-dropdown__item { min-height: 32px; padding: 0 14px 0 8px; border-radius: 3px; margin: 0 4px; }
+.unity-base-dropdown__item:hover { background-color: rgba(255, 178, 74, 0.18); }
+.unity-base-dropdown__label { color: rgb(230, 230, 235); font-size: 14px; margin: 0; padding: 0; -unity-text-align: middle-left; }
+.unity-base-dropdown__item:hover .unity-base-dropdown__label { color: rgb(255, 178, 74); }
+.unity-base-dropdown__checkmark { -unity-background-image-tint-color: rgb(255, 178, 74); width: 14px; height: 14px; margin-right: 8px; }
+/* Ana menü düğmeleri (LOAD GAME / START OFFLINE GAME / START ONLINE GAME) ve kayıt listesi */
+.setup-menubtn { width: 360px; height: 48px; margin: 6px 0; font-size: 16px; -unity-font-style: bold; letter-spacing: 1px; color: var(--text); background-color: var(--panel-2); border-width: 2px; border-color: var(--line); border-radius: 8px; }
+.setup-menubtn:hover { border-color: var(--accent); color: var(--accent); }
+.setup-menubtn:disabled { opacity: 0.4; }
+.save-list { margin-top: 12px; }
+.save-scroll { max-height: 420px; }
+.save-row { flex-direction: row; align-items: center; padding: 8px 10px; margin-bottom: 6px; border-radius: 6px; background-color: rgba(255, 255, 255, 0.04); border-width: 1px; border-color: var(--line); }
+.save-row:hover { border-color: rgba(255, 255, 255, 0.35); }
+.save-name { font-size: 14px; -unity-font-style: bold; color: var(--text); }
+.save-sub { font-size: 12px; color: var(--text); margin-top: 2px; }
+.save-when { font-size: 11px; color: var(--dim); margin-top: 1px; }
+.modal-input { width: 420px; margin-top: 4px; }
+.modal-input > .unity-base-text-field__input { font-size: 14px; height: 32px; }
+
+/* Kurulum: sıcak koltuk anahtarı, durum satırı, lobi listesi */
+.setup-toggle { color: var(--dim); font-size: 12px; }
+.setup-toggle .unity-toggle__text { margin-left: 8px; color: var(--dim); font-size: 12px; }
+.setup-toggle .unity-toggle__checkmark { width: 16px; height: 16px; background-color: var(--panel-2); border-width: 1px; border-color: var(--line); border-radius: 3px; }
+.setup-toggle:checked .unity-toggle__checkmark { background-color: var(--accent); border-color: var(--accent); }
+.setup-status { color: var(--yellow); margin-top: 8px; }
+.lobby-list { margin-top: 16px; border-width: 1px; border-color: var(--line); border-radius: 6px; background-color: var(--panel-2); }
+.lobby-row { flex-direction: row; align-items: center; height: 36px; padding: 0 12px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.lobby-seat { width: 70px; color: var(--dim); font-size: 11px; letter-spacing: 1px; }
+.lobby-name { width: 180px; color: var(--text); -unity-font-style: bold; }
+.lobby-club { flex-grow: 1; color: var(--text); }
+.lobby-status { width: 110px; -unity-text-align: middle-right; color: var(--dim); font-size: 11px; }
+.lobby-status.ok { color: var(--green); }
+.lobby-status.off { color: var(--red); }
+
+/* ---- TRAINING: plan kaydırıcıları ---- */
+.trn-row { height: 30px; margin-bottom: 2px; }
+.trn-name { width: 230px; font-size: 12px; color: var(--text); margin: 0; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.trn-slider { margin: 0 10px 0 0; }
+.trn-value { width: 44px; font-size: 13px; -unity-font-style: bold; color: var(--accent); -unity-text-align: middle-right; margin: 0; padding: 0; }
+.trn-int.active { background-color: var(--accent); border-color: var(--accent); color: rgb(20, 18, 30); }
+.trn-eff-name { width: 90px; font-size: 12px; -unity-font-style: bold; color: var(--text); margin: 0 8px 0 0; padding: 0; }

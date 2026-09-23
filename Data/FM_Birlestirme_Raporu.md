@@ -1,6 +1,6 @@
 ﻿# FM23 birleştirme raporu
 
-Tarih: 2026-09-18 00:51  ·  EA: `FC26_Oyuncular_Duzeltilmis.csv`  ·  FM: `FM2023_players.csv` + `FM 2023_limited.csv`
+Tarih: 2026-09-22 20:18  ·  EA: `FC26_Oyuncular_Duzeltilmis.csv`  ·  FM: `FM2023_players.csv` + `FM 2023_limited.csv`
 
 FM23: 87163 oyuncu; CA/PA bilinen 7689.
 EA: 16228 oyuncu.
@@ -81,53 +81,55 @@ Olgun eşleşen çiftler (2023'te ≥ 24 yaş): 5019. Ortalama değerler, saha o
 
 Genç kaydırma: 6777 oyuncu, ortalama -0.2 basamak.
 
+EA sınırı: OVR = kırp(kalibre, EA ± 2) — 4738 oyuncu kırpıldı.
+
 ## OVR (yeni formül, kalibre)
 
 | grup | n | EA OVR ort | yeni OVR ort | korelasyon |
 |---|---|---|---|---|
-| Goalkeeper | 1816 | 64.7 | 64.4 | 0.92 |
-| Defender | 5433 | 66.4 | 66.6 | 0.92 |
-| Midfielder | 6079 | 66.6 | 66.8 | 0.93 |
-| Forward | 2900 | 66.1 | 66.0 | 0.94 |
+| Goalkeeper | 1816 | 64.7 | 64.6 | 0.98 |
+| Defender | 5433 | 66.4 | 66.6 | 0.97 |
+| Midfielder | 6079 | 66.6 | 66.7 | 0.98 |
+| Forward | 2900 | 66.1 | 66.1 | 0.98 |
 
-FM CA ile korelasyon (4204 oyuncu): EA OVR 0.69 → yeni OVR **0.67**; olgunlarda (2023'te ≥ 26): 0.78.
+FM CA ile korelasyon (4204 oyuncu): EA OVR 0.69 → yeni OVR **0.70**; olgunlarda (2023'te ≥ 26): 0.82.
 
 | bant | EA OVR | yeni OVR |
 |---|---|---|
-| A ≥86 | 65 | 71 |
-| B 75–85 | 1683 | 1712 |
-| C 70–74 | 3123 | 3232 |
-| D 60–69 | 8845 | 8781 |
-| <60 | 2512 | 2432 |
+| A ≥86 | 65 | 59 |
+| B 75–85 | 1683 | 1691 |
+| C 70–74 | 3123 | 3268 |
+| D 60–69 | 8845 | 8780 |
+| <60 | 2512 | 2430 |
 
-Potansiyel: FM PA'dan 4204 (CA→OVR: OVR ≈ 35.0 + 0.294×CA), üretilen 12024.
+Potansiyel: FM PA'dan 4204 (CA→OVR: OVR ≈ 33.9 + 0.304×CA), üretilen 12024.
 
 ## Örnekler
 
 | oyuncu | yaş | eşleşme | kaydırma | EA OVR → yeni | Pot | Fin | Dri | Pas | Cmp | Hea | Tck | Pac | Str | Ant | Dec | Wor | Det |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Erling Haaland | 25 | exact (21) |  | 90 → **90** | 92 | 18 | 14 | 13 | 18 | 15 | 7 | 19 | 17 | 18 | 13 | 13 | 20 |
-| Kylian Mbappé | 27 | exact (23) | +1 | 91 → **90** | 93 | 18 | 19 | 16 | 19 | 8 | 5 | 20 | 12 | 18 | 16 | 11 | 16 |
-| Mohamed Salah | 33 | exact (30) | -1 | 91 → **87** | 90 | 17 | 17 | 15 | 15 | 10 | 7 | 17 | 14 | 16 | 15 | 16 | 18 |
-| Kevin De Bruyne | 34 | exact (30) | -1 | 87 → **87** | 90 | 16 | 15 | 18 | 15 | 6 | 9 | 13 | 12 | 14 | 18 | 15 | 17 |
+| Erling Haaland | 25 | exact (21) |  | 90 → **90** | 93 | 18 | 14 | 13 | 18 | 15 | 7 | 19 | 17 | 18 | 13 | 13 | 20 |
+| Kylian Mbappé | 27 | exact (23) | +1 | 91 → **90** | 94 | 18 | 19 | 16 | 19 | 8 | 5 | 20 | 12 | 18 | 16 | 11 | 16 |
+| Mohamed Salah | 33 | exact (30) | -1 | 91 → **89** | 91 | 17 | 17 | 15 | 15 | 10 | 7 | 17 | 14 | 16 | 15 | 16 | 18 |
+| Kevin De Bruyne | 34 | exact (30) | -1 | 87 → **87** | 91 | 16 | 15 | 18 | 15 | 6 | 9 | 13 | 12 | 14 | 18 | 15 | 17 |
 | Jude Bellingham | 22 | exact (18) | +2 | 90 → **89** | 89 | 15 | 18 | 17 | 17 | 14 | 15 | 17 | 13 | 16 | 15 | 19 | 20 |
 | Gianluigi Donnarumma | 27 | exact (23) | +1 | 89 → **89** | 89 | 4 | 5 | 8 | 15 | 8 | 8 | 13 | 17 | 17 | 16 | 14 | 16 |
-| Hakan Çalhanoğlu | 32 | exact (28) |  | 86 → **78** | 82 | 13 | 11 | 18 | 14 | 7 | 11 | 12 | 9 | 14 | 15 | 10 | 12 |
+| Hakan Çalhanoğlu | 32 | exact (28) |  | 86 → **84** | 84 | 13 | 11 | 18 | 14 | 7 | 11 | 12 | 9 | 14 | 15 | 10 | 12 |
 | Virgil van Dijk | 34 | exact (30) | -1 | 90 → **89** | 89 | 8 | 13 | 16 | 17 | 18 | 17 | 15 | 16 | 17 | 17 | 12 | 16 |
 | Lamine Yamal | 18 | - |  | 89 → **88** | 94 | 16 | 18 | 17 | 16 | 4 | 4 | 15 | 7 | 11 | 13 | 10 | 13 |
-| Arda Güler | 21 | exact (17) | +2 | 81 → **77** | 83 | 15 | 15 | 16 | 16 | 14 | 6 | 12 | 8 | 15 | 10 | 9 | 18 |
-| Rodri | 29 | exact (26) |  | 90 → **86** | 86 | 9 | 13 | 15 | 17 | 13 | 17 | 13 | 16 | 18 | 18 | 16 | 13 |
+| Arda Güler | 21 | exact (17) | +2 | 81 → **79** | 84 | 15 | 15 | 16 | 16 | 14 | 6 | 12 | 8 | 15 | 10 | 9 | 18 |
+| Rodri | 29 | exact (26) |  | 90 → **88** | 88 | 9 | 13 | 15 | 17 | 13 | 17 | 13 | 16 | 18 | 18 | 16 | 13 |
 | Vini Jr. | 25 | exact (21) | +2 | 89 → **91** | 91 | 18 | 20 | 16 | 17 | 13 | 8 | 19 | 14 | 16 | 17 | 17 | 20 |
 | Pedri | 23 | exact (19) | +1 | 89 → **89** | 89 | 12 | 18 | 18 | 17 | 8 | 10 | 14 | 10 | 18 | 17 | 16 | 15 |
 | Bukayo Saka | 24 | exact (20) | +2 | 88 → **89** | 89 | 13 | 17 | 15 | 16 | 9 | 12 | 17 | 13 | 18 | 18 | 17 | 18 |
 | Florian Wirtz | 22 | exact (19) | +3 | 89 → **90** | 90 | 16 | 18 | 18 | 17 | 10 | 13 | 16 | 11 | 17 | 16 | 19 | 18 |
-| Kenan Yıldız | 20 | exact (17) | +3 | 79 → **82** | 82 | 14 | 16 | 15 | 14 | 10 | 8 | 13 | 14 | 13 | 11 | 11 | 19 |
+| Kenan Yıldız | 20 | exact (17) | +3 | 79 → **81** | 81 | 14 | 16 | 15 | 14 | 10 | 8 | 13 | 14 | 13 | 11 | 11 | 19 |
 | Victor Osimhen | 27 | exact (23) | +1 | 87 → **88** | 88 | 16 | 14 | 13 | 15 | 15 | 9 | 20 | 17 | 15 | 14 | 14 | 15 |
-| Alisson | 33 | exact (29) | -1 | 89 → **88** | 88 | 3 | 10 | 14 | 17 | 7 | 2 | 12 | 14 | 17 | 16 | 17 | 19 |
-| Declan Rice | 27 | exact (23) | +2 | 87 → **90** | 90 | 11 | 16 | 17 | 19 | 14 | 19 | 15 | 15 | 17 | 17 | 19 | 19 |
-| Pau Cubarsí | 19 | - |  | 82 → **76** | 87 | 7 | 14 | 16 | 15 | 16 | 16 | 13 | 13 | 10 | 10 | 11 | 11 |
+| Alisson | 33 | exact (29) | -1 | 89 → **88** | 89 | 3 | 10 | 14 | 17 | 7 | 2 | 12 | 14 | 17 | 16 | 17 | 19 |
+| Declan Rice | 27 | exact (23) | +2 | 87 → **89** | 89 | 11 | 16 | 17 | 19 | 14 | 19 | 15 | 15 | 17 | 17 | 19 | 19 |
+| Pau Cubarsí | 19 | - |  | 82 → **80** | 91 | 7 | 14 | 16 | 15 | 16 | 16 | 13 | 13 | 10 | 10 | 11 | 11 |
 
-Yeni OVR'a göre ilk 15: Federico Valverde 91 (EA 89), Vini Jr. 91 (EA 89), Kylian Mbappé 90 (EA 91), Erling Haaland 90 (EA 90), Vitinha 90 (EA 89), Florian Wirtz 90 (EA 89), Declan Rice 90 (EA 87), Virgil van Dijk 89 (EA 90), Jude Bellingham 89 (EA 90), Gianluigi Donnarumma 89 (EA 89), Pedri 89 (EA 89), Thibaut Courtois 89 (EA 89), Robert Lewandowski 89 (EA 88), Bukayo Saka 89 (EA 88), Frenkie de Jong 89 (EA 87)
+Yeni OVR'a göre ilk 15: Federico Valverde 91 (EA 89), Vini Jr. 91 (EA 89), Kylian Mbappé 90 (EA 91), Erling Haaland 90 (EA 90), Vitinha 90 (EA 89), Florian Wirtz 90 (EA 89), Mohamed Salah 89 (EA 91), Virgil van Dijk 89 (EA 90), Jude Bellingham 89 (EA 90), Gianluigi Donnarumma 89 (EA 89), Pedri 89 (EA 89), Thibaut Courtois 89 (EA 89), Robert Lewandowski 89 (EA 88), Bukayo Saka 89 (EA 88), Frenkie de Jong 89 (EA 87)
 
 Kalibrasyon düğümleri (ham → OVR): 13.0→47 36.0→54 45.1→59 49.5→62 52.4→64 54.7→65 56.8→67 58.8→68 60.8→70 63.3→73 67.4→77 78.7→87
 

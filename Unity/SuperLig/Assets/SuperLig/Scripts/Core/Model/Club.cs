@@ -54,8 +54,14 @@ namespace SuperLig.Core.Model
         /// <summary>Scout görevlerine ödenen toplam ücret (€) — finans defteri gelince gider kalemi.</summary>
         public long ScoutingSpent { get; set; }
 
-        /// <summary>Güncel kadro seçimi (11 + 9 yedek). null = henüz seçilmedi (Quick Pick ya da Tactics ile).</summary>
-        public Sim.Lineup Lineup { get; set; }
+        /// <summary>Üç taktik yuvası (FM gibi): stil + mentalite + diziliş/kadro + aşinalık. Biri etkindir (ActiveTactic); maçta o oynanır.</summary>
+        public Sim.Tactic[] Tactics { get; } = { new Sim.Tactic(), new Sim.Tactic(), new Sim.Tactic() };
+        /// <summary>Antrenman planı (bir sonraki maça kadar; TRAINING sayfası). Yapay zekâ kulüpleri varsayılanı kullanır.</summary>
+        public Sim.TrainingPlan Training { get; } = Sim.TrainingPlan.Default();
+        public int ActiveTactic { get; set; }
+        public Sim.Tactic Tactic => Tactics[Math.Max(0, Math.Min(Tactics.Length - 1, ActiveTactic))];
+        /// <summary>Etkin taktiğin kadro seçimi (11 + 9 yedek). null = henüz seçilmedi (Quick Pick ya da Tactics ile).</summary>
+        public Sim.Lineup Lineup { get => Tactic.Lineup; set => Tactic.Lineup = value; }
 
         // Finans (iskelet; ayrıntılar sonra)
         public long Balance { get; set; }

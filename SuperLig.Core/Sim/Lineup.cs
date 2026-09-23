@@ -6,60 +6,234 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.Sim
 {
     /// <summary>
-    /// Kadro seçimi: 11 slot (etiketleri FM gibi: GK, DR, DCR, DCL, DL, MCR, MCL, AMR, AMC, AML, STC) + 9 yedek (S1…S9).
-    /// İskelet: sabit 4-2-3-1 şablonu ve OVR'a göre otomatik seçim (Quick Pick). Tactics ekranı gelince formasyon/rol buradan yönetilir.
+    /// Sahadaki bir yer (Tactics sahası): kod (FM gibi: STC, WR, MCL, DMC, DR, GK…), satır (0 = forvet … 4 = defans, 5 = kaleci), sütun (0–4; 3'lük satırlar 1–3),
+    /// bu yere uygun mevkiler (tercih sırasıyla) ve renk grubu.
+    /// </summary>
+    public sealed class PitchSlot
+    {
+        public string Code; public int Row; public int Col; public Position[] Prefs; public PositionGroup Group; public string Title;
+        public bool IsGk => Row == 5;
+    }
+
+    /// <summary>
+    /// Kadro seçimi ve diziliş. Saha 6 satırdır (ileriden geriye): forvet STL·STC·STR · hücum orta saha WL·AMCL·AMC·AMCR·WR (kanatlar WL/WR) · orta saha ML·MCL·MC·MCR·MR ·
+    /// defansif orta saha WBL·DML·DMC·DMR·WBR · defans DL·DCL·DC·DCR·DR · kaleci GK — 24 yer, 11'i dolu (GK + 10). Diziliş = dolu yerlerin kümesi; hazır dizilişler (4-2-3-1, 4-4-2…)
+    /// yalnızca başlangıç, menajer oyuncuyu boş bir yere taşıyınca diziliş o olur. Yedekler S1…S9, gerisi kadro dışı ("-").
+    /// Slots: playerId → yer kodu ya da "S1"…"S9". AutoPick: her yere tercih sırasına göre oynayabilen en yüksek OVR'lı oyuncu.
     /// </summary>
     public sealed class Lineup
     {
         public const int BenchSize = 9;
+        public const int Rows = 6, Cols = 5;
 
-        /// <summary>Slot etiketi → tercih edilen mevkiler (sırayla; ilk uygun oyuncu alınır).</summary>
-        public static readonly (string label, Position[] prefs)[] Template433 =
+        public static readonly PitchSlot[] Pitch =
         {
-            ("GK",  new[] { Position.GK }),
-            ("DR",  new[] { Position.RB, Position.RM, Position.CB }),
-            ("DCR", new[] { Position.CB, Position.CDM }),
-            ("DCL", new[] { Position.CB, Position.LB, Position.CDM }),
-            ("DL",  new[] { Position.LB, Position.LM, Position.CB }),
-            ("MCR", new[] { Position.CDM, Position.CM }),
-            ("MCL", new[] { Position.CM, Position.CDM, Position.CAM }),
-            ("AMR", new[] { Position.RW, Position.RM, Position.CAM }),
-            ("AMC", new[] { Position.CAM, Position.CM, Position.CF }),
-            ("AML", new[] { Position.LW, Position.LM, Position.CAM }),
-            ("STC", new[] { Position.ST, Position.CF, Position.CAM }),
+            // Satır 0 — forvet
+            new PitchSlot { Code = "STL",  Row = 0, Col = 1, Group = PositionGroup.Forward,  Title = "Striker (left)",  Prefs = new[] { Position.ST, Position.CF, Position.LW, Position.CAM } },
+            new PitchSlot { Code = "STC",  Row = 0, Col = 2, Group = PositionGroup.Forward,  Title = "Striker",         Prefs = new[] { Position.ST, Position.CF, Position.CAM } },
+            new PitchSlot { Code = "STR",  Row = 0, Col = 3, Group = PositionGroup.Forward,  Title = "Striker (right)", Prefs = new[] { Position.ST, Position.CF, Position.RW, Position.CAM } },
+            // Satır 1 — hücum orta saha
+            new PitchSlot { Code = "WL",   Row = 1, Col = 0, Group = PositionGroup.Midfielder, Title = "Winger (left)",       Prefs = new[] { Position.LW, Position.LM, Position.CAM, Position.ST } },
+            new PitchSlot { Code = "AMCL", Row = 1, Col = 1, Group = PositionGroup.Midfielder, Title = "Attacking mid (left)",  Prefs = new[] { Position.CAM, Position.CM, Position.CF, Position.LW } },
+            new PitchSlot { Code = "AMC",  Row = 1, Col = 2, Group = PositionGroup.Midfielder, Title = "Attacking mid",         Prefs = new[] { Position.CAM, Position.CM, Position.CF } },
+            new PitchSlot { Code = "AMCR", Row = 1, Col = 3, Group = PositionGroup.Midfielder, Title = "Attacking mid (right)", Prefs = new[] { Position.CAM, Position.CM, Position.CF, Position.RW } },
+            new PitchSlot { Code = "WR",   Row = 1, Col = 4, Group = PositionGroup.Midfielder, Title = "Winger (right)",       Prefs = new[] { Position.RW, Position.RM, Position.CAM, Position.ST } },
+            // Satır 2 — orta saha
+            new PitchSlot { Code = "ML",   Row = 2, Col = 0, Group = PositionGroup.Midfielder, Title = "Wide mid (left)",   Prefs = new[] { Position.LM, Position.LW, Position.LB, Position.CM } },
+            new PitchSlot { Code = "MCL",  Row = 2, Col = 1, Group = PositionGroup.Midfielder, Title = "Central mid (left)", Prefs = new[] { Position.CM, Position.CDM, Position.CAM } },
+            new PitchSlot { Code = "MC",   Row = 2, Col = 2, Group = PositionGroup.Midfielder, Title = "Central mid",        Prefs = new[] { Position.CM, Position.CDM, Position.CAM } },
+            new PitchSlot { Code = "MCR",  Row = 2, Col = 3, Group = PositionGroup.Midfielder, Title = "Central mid (right)", Prefs = new[] { Position.CM, Position.CDM, Position.CAM } },
+            new PitchSlot { Code = "MR",   Row = 2, Col = 4, Group = PositionGroup.Midfielder, Title = "Wide mid (right)",  Prefs = new[] { Position.RM, Position.RW, Position.RB, Position.CM } },
+            // Satır 3 — defansif orta saha / kanat bek
+            new PitchSlot { Code = "WBL",  Row = 3, Col = 0, Group = PositionGroup.Defender,   Title = "Wing-back (left)",    Prefs = new[] { Position.LB, Position.LM, Position.LW } },
+            new PitchSlot { Code = "DML",  Row = 3, Col = 1, Group = PositionGroup.Midfielder, Title = "Defensive mid (left)",  Prefs = new[] { Position.CDM, Position.CM, Position.CB } },
+            new PitchSlot { Code = "DMC",  Row = 3, Col = 2, Group = PositionGroup.Midfielder, Title = "Defensive mid",         Prefs = new[] { Position.CDM, Position.CM, Position.CB } },
+            new PitchSlot { Code = "DMR",  Row = 3, Col = 3, Group = PositionGroup.Midfielder, Title = "Defensive mid (right)", Prefs = new[] { Position.CDM, Position.CM, Position.CB } },
+            new PitchSlot { Code = "WBR",  Row = 3, Col = 4, Group = PositionGroup.Defender,   Title = "Wing-back (right)",   Prefs = new[] { Position.RB, Position.RM, Position.RW } },
+            // Satır 4 — defans
+            new PitchSlot { Code = "DL",   Row = 4, Col = 0, Group = PositionGroup.Defender, Title = "Full-back (left)",     Prefs = new[] { Position.LB, Position.LM, Position.CB } },
+            new PitchSlot { Code = "DCL",  Row = 4, Col = 1, Group = PositionGroup.Defender, Title = "Centre-back (left)",   Prefs = new[] { Position.CB, Position.LB, Position.CDM } },
+            new PitchSlot { Code = "DC",   Row = 4, Col = 2, Group = PositionGroup.Defender, Title = "Centre-back",          Prefs = new[] { Position.CB, Position.CDM } },
+            new PitchSlot { Code = "DCR",  Row = 4, Col = 3, Group = PositionGroup.Defender, Title = "Centre-back (right)",  Prefs = new[] { Position.CB, Position.RB, Position.CDM } },
+            new PitchSlot { Code = "DR",   Row = 4, Col = 4, Group = PositionGroup.Defender, Title = "Full-back (right)",    Prefs = new[] { Position.RB, Position.RM, Position.CB } },
+            // Satır 5 — kaleci
+            new PitchSlot { Code = "GK",   Row = 5, Col = 2, Group = PositionGroup.Goalkeeper, Title = "Goalkeeper", Prefs = new[] { Position.GK } },
         };
 
-        /// <summary>playerId → slot etiketi ("GK", "DCR", "S1"…). Listede olmayanlar kadro dışı ("-").</summary>
+        /// <summary>Hazır dizilişler (ad → 11 yer kodu; GK her zaman). Menajer sonra oyuncuyu boş yere taşıyarak dizilişi bozabilir.</summary>
+        public static readonly (string name, string[] slots)[] Formations =
+        {
+            ("4-2-3-1", new[] { "GK", "DR", "DCR", "DCL", "DL", "MCR", "MCL", "WR", "AMC", "WL", "STC" }),
+            ("4-4-2",   new[] { "GK", "DR", "DCR", "DCL", "DL", "MR", "MCR", "MCL", "ML", "STL", "STR" }),
+            ("4-3-3",   new[] { "GK", "DR", "DCR", "DCL", "DL", "DMC", "MCR", "MCL", "WR", "WL", "STC" }),
+            ("4-1-4-1", new[] { "GK", "DR", "DCR", "DCL", "DL", "DMC", "MR", "MCR", "MCL", "ML", "STC" }),
+            ("4-4-1-1", new[] { "GK", "DR", "DCR", "DCL", "DL", "MR", "MCR", "MCL", "ML", "AMC", "STC" }),
+            ("3-5-2",   new[] { "GK", "DCR", "DC", "DCL", "WBR", "WBL", "DMC", "MCR", "MCL", "STL", "STR" }),
+            ("3-4-3",   new[] { "GK", "DCR", "DC", "DCL", "MR", "MCR", "MCL", "ML", "STL", "STC", "STR" }),
+            ("5-3-2",   new[] { "GK", "WBR", "DCR", "DC", "DCL", "WBL", "MCR", "MC", "MCL", "STL", "STR" }),
+            ("4-3-1-2", new[] { "GK", "DR", "DCR", "DCL", "DL", "MCR", "MC", "MCL", "AMC", "STL", "STR" }),
+        };
+        public const string DefaultFormation = "4-2-3-1";
+
+        public static PitchSlot Slot(string code) => Pitch.FirstOrDefault(s => s.Code == code);
+        /// <summary>Eski kod → yeni kod (kayıt uyumu): kanatlar AML/AMR → WL/WR.</summary>
+        public static string Migrate(string code) => code == "AML" ? "WL" : code == "AMR" ? "WR" : code;
+        public static bool IsPitchCode(string code) => Slot(code) != null;
+        public static bool IsBenchCode(string code) => code != null && code.Length >= 2 && code[0] == 'S' && char.IsDigit(code[1]);
+        /// <summary>Sıralama: sahadaki yerler ileriden geriye (satır), soldan sağa; sonra S1…S9; sonra kadro dışı.</summary>
+        public static int Order(string code)
+        {
+            var s = Slot(code);
+            if (s != null) return (5 - s.Row) * 10 + s.Col;   // kaleci 0, defans 10–14, … forvet 50–53 (kadro sayfası GK'den başlar)
+            if (IsBenchCode(code) && int.TryParse(code.Substring(1), out int n)) return 100 + n;
+            return 999;
+        }
+
+        /// <summary>playerId → yer kodu ("GK", "DCR", "AMC"… / "S1"…"S9"). Listede olmayanlar kadro dışı ("-").</summary>
         public Dictionary<int, string> Slots { get; } = new Dictionary<int, string>();
 
         public string SlotOf(int playerId) => Slots.TryGetValue(playerId, out var s) ? s : "-";
-        public bool IsStarter(int playerId) => Slots.TryGetValue(playerId, out var s) && !s.StartsWith("S");
-
-        /// <summary>Quick Pick: her slota, tercih sırasına göre oynayabilen en yüksek OVR'lı oyuncu; sonra 9 yedek OVR'a göre (en az 1 kaleci).</summary>
-        public static Lineup AutoPick(World world, Club club)
+        public bool IsStarter(int playerId) => Slots.TryGetValue(playerId, out var s) && IsPitchCode(s);
+        public int? PlayerAt(string code) { foreach (var kv in Slots) if (kv.Value == code) return kv.Key; return null; }
+        public IEnumerable<string> OccupiedCodes => Slots.Values.Where(IsPitchCode);
+        public int StarterCount => Slots.Values.Count(IsPitchCode);
+        public int BenchCount => Slots.Values.Count(IsBenchCode);
+        /// <summary>Dolu yerlerin dizilişi "4-2-3-1" biçiminde (defans-DM-orta-AM-forvet; boş satırlar atlanır) — hazır dizilişlerden biriyse adı.</summary>
+        public string FormationName
         {
+            get
+            {
+                var occ = new HashSet<string>(OccupiedCodes);
+                foreach (var (name, slots) in Formations) if (occ.Count == slots.Length && slots.All(x => occ.Contains(x))) return name;
+                int[] byRow = new int[6]; foreach (var c in occ) byRow[Slot(c).Row]++;
+                var parts = new List<string>(); for (int r = 4; r >= 0; r--) if (byRow[r] > 0) parts.Add(byRow[r].ToString());
+                return parts.Count == 0 ? "—" : string.Join("-", parts);
+            }
+        }
+
+        // ---- Otomatik seçim ----
+        /// <summary>Quick Pick: verilen dizilişteki (yoksa varsayılan) her yere, tercih sırasına göre oynayabilen en yüksek OVR'lı oyuncu; sonra 9 yedek OVR'a göre (en az 1 kaleci).</summary>
+        public static Lineup AutoPick(World world, Club club, string formation = null)
+        {
+            var slots = FormationSlots(formation);
             var lineup = new Lineup();
             var pool = world.PlayersOf(club).Where(p => !p.Injured).ToList();
             var used = new HashSet<int>();
-            foreach (var (label, prefs) in Template433)
+            Fill(lineup, slots, pool, used, true); Fill(lineup, slots, pool, used, false);
+            FillBench(lineup, pool, used);
+            return lineup;
+        }
+
+        /// <summary>Dizilişi değiştirir: önce mevcut ilk 11 yeni yerlere en uygun biçimde dağıtılır (kalanlar yedeğe), boş kalan yerler kadrodan doldurulur.</summary>
+        public void SetFormation(World world, Club club, string formation)
+        {
+            var slots = FormationSlots(formation);
+            var pool = world.PlayersOf(club).Where(p => !p.Injured).ToList();
+            var starters = pool.Where(p => IsStarter(p.Id)).ToList();
+            var bench = Slots.Where(kv => IsBenchCode(kv.Value)).OrderBy(kv => Order(kv.Value)).Select(kv => kv.Key).ToList();
+            Slots.Clear();
+            var used = new HashSet<int>();
+            Fill(this, slots, starters, used, true);     // önce eski ilk 11 içinden, yalnızca mevkisi tutan yere
+            Fill(this, slots, pool, used, true);         // boş kalanlar kadrodan (mevkisi tutan)
+            Fill(this, slots, pool, used, false);        // hâlâ boş varsa en yakın (mevki dışı)
+            int n = 0;
+            foreach (var id in bench.Concat(starters.Select(p => p.Id)).Distinct()) if (!used.Contains(id) && n < BenchSize && pool.Any(p => p.Id == id)) { Slots[id] = "S" + (++n); used.Add(id); }
+            FillBench(this, pool, used);
+        }
+
+        private static string[] FormationSlots(string formation)
+        {
+            foreach (var (name, slots) in Formations) if (string.Equals(name, formation ?? DefaultFormation, StringComparison.OrdinalIgnoreCase)) return slots;
+            return Formations[0].slots;
+        }
+
+        /// <summary>strict: yalnızca yerin tercih mevkilerinden birini oynayabilen; değilse kaleci/saha ayrımıyla en yüksek OVR (mevki dışı).</summary>
+        private static void Fill(Lineup lineup, string[] slots, List<Player> pool, HashSet<int> used, bool strict)
+        {
+            foreach (var code in slots)
             {
+                if (lineup.PlayerAt(code).HasValue) continue;
+                var slot = Slot(code); if (slot == null) continue;
                 Player pick = null;
-                foreach (var pos in prefs)
+                foreach (var pos in slot.Prefs)
                 {
                     pick = pool.Where(p => !used.Contains(p.Id) && p.CanPlay(pos)).OrderByDescending(p => p.OvrAt(pos)).FirstOrDefault();
                     if (pick != null) break;
                 }
-                if (pick == null) pick = pool.Where(p => !used.Contains(p.Id) && (label == "GK") == p.IsGoalkeeper).OrderByDescending(p => p.Ovr).FirstOrDefault();
+                if (pick == null && !strict) pick = pool.Where(p => !used.Contains(p.Id) && slot.IsGk == p.IsGoalkeeper).OrderByDescending(p => p.OvrAt(slot.Prefs[0])).FirstOrDefault();   // mevkisi tutan yoksa en yakın
                 if (pick == null) continue;
-                used.Add(pick.Id); lineup.Slots[pick.Id] = label;
+                used.Add(pick.Id); lineup.Slots[pick.Id] = code;
             }
-            // Yedekler: bir kaleci + en iyi 8
-            var bench = new List<Player>();
-            var gk = pool.Where(p => !used.Contains(p.Id) && p.IsGoalkeeper).OrderByDescending(p => p.Ovr).FirstOrDefault();
-            if (gk != null) { bench.Add(gk); used.Add(gk.Id); }
-            bench.AddRange(pool.Where(p => !used.Contains(p.Id)).OrderByDescending(p => p.Ovr).Take(BenchSize - bench.Count));
-            for (int i = 0; i < bench.Count; i++) lineup.Slots[bench[i].Id] = "S" + (i + 1);
-            return lineup;
+        }
+
+        private static void FillBench(Lineup lineup, List<Player> pool, HashSet<int> used)
+        {
+            int n = lineup.BenchCount;
+            if (n >= BenchSize) return;
+            if (!lineup.Slots.Where(kv => IsBenchCode(kv.Value)).Any(kv => pool.FirstOrDefault(p => p.Id == kv.Key)?.IsGoalkeeper == true))
+            {
+                var gk = pool.Where(p => !used.Contains(p.Id) && p.IsGoalkeeper).OrderByDescending(p => p.Ovr).FirstOrDefault();
+                if (gk != null) { lineup.Slots[gk.Id] = "S" + (++n); used.Add(gk.Id); }
+            }
+            foreach (var p in pool.Where(p => !used.Contains(p.Id)).OrderByDescending(p => p.Ovr))
+            {
+                if (n >= BenchSize) break;
+                lineup.Slots[p.Id] = "S" + (++n); used.Add(p.Id);
+            }
+        }
+
+        // ---- Menajer hamleleri (Tactics sayfası) ----
+        /// <summary>İki oyuncunun yerini değiştirir (saha ↔ saha, saha ↔ yedek, yedek ↔ kadro dışı…). Biri kadro dışıysa diğeri kadro dışı kalır.</summary>
+        public void Swap(int a, int b)
+        {
+            if (a == b) return;
+            string sa = SlotOf(a), sb = SlotOf(b);
+            if (sb == "-") Slots.Remove(a); else Slots[a] = sb;
+            if (sa == "-") Slots.Remove(b); else Slots[b] = sa;
+        }
+
+        /// <summary>Oyuncuyu bir yere taşır: yer doluysa yer değiştirir; boşsa oyuncu oraya geçer (eski yeri boşalır — diziliş değişir).
+        /// Boş yere taşımada ilk 11 sınırı: sahada 11 oyuncu varken yedek/kadro dışı oyuncu boş yere GİDEMEZ (önce birini çıkarmalı).</summary>
+        public string MoveTo(int playerId, string code)
+        {
+            if (!IsPitchCode(code) && !IsBenchCode(code)) return "unknown slot";
+            var occupant = PlayerAt(code);
+            if (occupant.HasValue) { Swap(playerId, occupant.Value); return null; }
+            if (IsPitchCode(code) && !IsStarter(playerId) && StarterCount >= 11) return "The starting XI is full — move a starter out first";
+            if (IsBenchCode(code) && !IsBenchCode(SlotOf(playerId)) && BenchCount >= BenchSize && !IsStarter(playerId)) return "The bench is full";
+            Slots[playerId] = code;
+            return null;
+        }
+
+        /// <summary>Oyuncuyu kadro dışına alır (yeri boşalır).</summary>
+        public void Drop(int playerId) => Slots.Remove(playerId);
+
+        /// <summary>Yedek numaralarını 1'den yeniden sıralar (boşluk kalmasın).</summary>
+        public void RenumberBench()
+        {
+            var bench = Slots.Where(kv => IsBenchCode(kv.Value)).OrderBy(kv => Order(kv.Value)).Select(kv => kv.Key).ToList();
+            for (int i = 0; i < bench.Count; i++) Slots[bench[i]] = "S" + (i + 1);
+        }
+
+        /// <summary>Kadro uyarıları: 11 eksik/fazla, kalede kaleci yok, sahada birden çok kaleci, yer mevkisine uymayan oyuncu sayısı.</summary>
+        public List<string> Problems(World world)
+        {
+            var list = new List<string>();
+            int n = StarterCount;
+            if (n < 11) list.Add($"Only {n} of 11 starters picked");
+            var gkId = PlayerAt("GK");
+            if (!gkId.HasValue) list.Add("No goalkeeper");
+            else if (world.GetPlayer(gkId.Value)?.IsGoalkeeper != true) list.Add("The goalkeeper slot holds an outfield player");
+            int misfit = 0;
+            foreach (var kv in Slots)
+            {
+                var slot = Slot(kv.Value); if (slot == null || slot.IsGk) continue;
+                var p = world.GetPlayer(kv.Key); if (p == null) continue;
+                if (p.IsGoalkeeper) { list.Add($"{p.Name} is a goalkeeper playing at {kv.Value}"); continue; }
+                if (!slot.Prefs.Any(p.CanPlay)) misfit++;
+            }
+            if (misfit > 0) list.Add($"{misfit} player{(misfit > 1 ? "s" : "")} out of position");
+            return list;
         }
     }
 }

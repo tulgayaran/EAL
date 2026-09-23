@@ -30,10 +30,10 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 15)] public double YouthMinPct = 1, YouthMaxPct = 6, YouthDefaultPct = 3.5;
         /// <summary>Kalan (transfer bütçesi) en az bu yüzde. Tek kasa: bonservisler ve sezon içi maaşlar buradan ödenir.</summary>
         [DataMember(Order = 16)] public double TransferMinPct = 10;
-        /// <summary>KREDİ (toplantı kararı 2026-09-21): her menajer toplam başlangıç bütçesinin en çok %LoanMaxPct'i (500M → €50M) kadar kredi alabilir; her açık artırmadan önce
-        /// (çakışma listesi gösterilerek) tek tek sorulur, kalan limit kadar. FAİZ: aylık %LoanInterestMonthlyPct (karar: şimdilik 5) — kredi anaparası üzerinden her ay
-        /// AYLIK GİDERLERE yazılacak (finans sistemi gelince — UNUTMA; şimdilik yalnızca gösterilir, anapara Club.Loan'da).</summary>
-        [DataMember(Order = 16)] public double LoanMaxPct = 10, LoanInterestMonthlyPct = 5;
+        /// <summary>KREDİ: her menajer toplam başlangıç bütçesinin en çok %LoanMaxPct'i (500M → €50M) kadar kredi alabilir — oyunun her anında FINANCES › Debt and Loans'tan
+        /// (LoanCommand) ve ayrıca her açık artırmadan önce sorulan soruda (LoanDecideCommand); ikisi aynı limiti kullanır. Geri ödeme kasadan, istendiği zaman.
+        /// FAİZ: aylık %LoanInterestMonthlyPct (0,5) — her ay başı anapara üzerinden kasadan düşer (GameSession.ChargeLoanInterest), gelen kutusuna yazılır.</summary>
+        [DataMember(Order = 16)] public double LoanMaxPct = 10, LoanInterestMonthlyPct = 0.5;
 
         // ---- Maaş (yıllık, €) — bkz. WageModel. Listelerde yıllık gösterilir; haftalık (/52) yalnızca oyuncu sayfasında ek bilgi. ----
         /// <summary>OVR 70 → yıllık maaş (€). Her OVR puanı WagePerOvr ile çarpar: 60 €0,15M · 75 €1,3M · 80 €3,6M · 85 €10M · 90 €27M.</summary>
@@ -62,6 +62,9 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 27)] public double ValuePosGK = 1.00, ValuePosCB = 1.37, ValuePosFB = 1.27, ValuePosDM = 1.33, ValuePosCM = 1.33, ValuePosAM = 1.28, ValuePosWM = 1.22, ValuePosW = 1.33, ValuePosST = 1.47;
 
         // ---- OVR kalibrasyonu (bkz. RatingCalculator): ham mevki puanı (1–99) → OVR; csv-fm kantil eşlemeyle üretir (16 bin oyuncu → EA OVR dağılımı) ----
+        /// <summary>Kalibre OVR, EA OVR'dan en çok bu kadar sapabilir (csv-fm: OVR = kırp(kalibre, EA ± delta); fark OvrAdjust'a yazılır). 0 = kırpma yok.
+        /// Neden: FM ağırlıkları + genç kaydırması bazı oyuncuları EA'nın 3–6 üstüne taşıyordu (Sancet 84 → 88 = 4½★, Murillo 83 → 89); nitelikler değişmez, yalnızca OVR/yıldız EA'ya bağlanır.</summary>
+        [DataMember(Order = 33)] public int OvrEaClampDelta = 2;
         /// <summary>Parçalı doğrusal tablo düğümleri: OvrCalibRaw[i] ham puan → OvrCalibOvr[i] OVR. Boşsa ham puan olduğu gibi kullanılır.</summary>
         [DataMember(Order = 33)] public double[] OvrCalibRaw = null;
         [DataMember(Order = 34)] public double[] OvrCalibOvr = null;
@@ -132,7 +135,7 @@ namespace SuperLig.Core.Model
         /// <summary>Ön seçim: scout listesi gelmeden önce arama ile en çok kaç oyuncu alınabilir.</summary>
         [DataMember(Order = 46)] public int DraftPrePicks = 10;
         /// <summary>Açık artırmada en az artış: oyuncu değerinin yüzdesi (en az bir bonservis adımı: 10K / 100K / 500K). Karar 2026-09-21: %1 (önce %2).</summary>
-        [DataMember(Order = 48)] public double AuctionMinRaisePct = 1;
+        [DataMember(Order = 48)] public double AuctionMinRaisePct = 2;
         // ---- Pazarlık (draft sonrası çakışmayanlar; ileride transfer sistemi) — bkz. GameSession.Negotiate ----
         /// <summary>Kulübün gizli bonservis beklentisi: değerin yüzdesi, [min, max] arası rastgele (oyuncu+kulüp seed).</summary>
         [DataMember(Order = 50)] public double NegFeeAskMinPct = 90, NegFeeAskMaxPct = 115;
@@ -209,6 +212,30 @@ namespace SuperLig.Core.Model
                 Current = new GameConfig();
                 return "varsayılan (okunamadı: " + ex.Message + ")";
             }
+        }
+
+        /// <summary>Ayarları JSON metni olarak verir (ağda host'tan istemcilere gönderilir — herkes aynı ayarla hesaplasın).</summary>
+        public static string ToJson()
+        {
+            var ser = new DataContractJsonSerializer(typeof(GameConfig));
+            using var ms = new MemoryStream();
+            ser.WriteObject(ms, Current);
+            return Encoding.UTF8.GetString(ms.ToArray());
+        }
+
+        /// <summary>JSON metninden yükler (ağda istemci tarafı). Boş/bozuksa dokunmaz, false döner.</summary>
+        public static bool LoadJson(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return false;
+            try
+            {
+                var ser = new DataContractJsonSerializer(typeof(GameConfig));
+                using var ms = new MemoryStream(Encoding.UTF8.GetBytes(json));
+                var c = (GameConfig)ser.ReadObject(ms);
+                if (c == null) return false;
+                Current = c; return true;
+            }
+            catch { return false; }
         }
 
         public static void Save(string path)

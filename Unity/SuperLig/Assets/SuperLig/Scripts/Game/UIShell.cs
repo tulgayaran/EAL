@@ -27,7 +27,7 @@ namespace SuperLig.Game
 
         private UIDocument _doc;
         private VisualElement _menu, _tabbar, _pageHost, _readyDots, _clubLogo;
-        private Label _clubName, _managerName, _dateLabel, _brandSub;
+        private Label _clubName, _managerName, _dateLabel, _brandSub, _netLabel;
         private Button _continueBtn;
         private TextField _search;
 
@@ -50,14 +50,13 @@ namespace SuperLig.Game
                 new HomePage(),
                 new InboxPage(),
                 new SquadPage(),
-                new PlaceholderPage("tactics", "Tactics", "◈", "Overview"),
-                new PlaceholderPage("staff", "Staff", "☺", "Overview", "Coaching Team", "Recruitment Team", "Medical Team", "Staff Search"),
-                new PlaceholderPage("training", "Training", "⚑"),
+                new TacticsPage(),        // diziliş + kadro (saha 24 yer, yedekler, tablo); stil/talimatlar sonra
+                new TrainingPage(),       // bir sonraki maça kadar tek plan: 10 dilim + yoğunluk
                 new SchedulePage(),
                 new CompetitionsPage(),
                 new ScoutingPage(),
                 new PlaceholderPage("transfers", "Transfers", "⇄", "Transfer Centre", "Clauses"),
-                new PlaceholderPage("finances", "Finances", "£", "Summary", "Income", "Expenditure", "Wages", "FFP", "Debt and Loans", "Sponsors and Other", "Projection"),
+                new FinancesPage(),       // Summary + Debt and Loans dolu; diğer sekmeler finans sistemiyle
             });
         }
 
@@ -95,7 +94,72 @@ namespace SuperLig.Game
 
             BuildMenu();
             BlockNonKeyboardNavigation(root);
+            ApplyStylesToPanelRoot(root);
+            HookDropdownMenus(root);
             if (debugPointer) SetupPointerDebug(root);
+        }
+
+        /// <summary>Açılır liste penceresinin en az genişliği (mantıksal px): alan dar olsa da liste rahat okunsun.</summary>
+        public const float DropdownMenuMinWidth = 320f;
+
+        /// <summary>
+        /// Açılır listelerin penceresi (GenericDropdownMenu) açılınca düzeltilir: kaydırma çubukları kapatılır (ScrollView bunları satır içi biçemle gösterdiği için
+        /// USS yetmez), içerik yalnızca dikey akar (yatay taşma yok) ve pencere en az DropdownMenuMinWidth genişliğinde olur. Pencere basışta açıldığı için
+        /// bir sonraki karede yakalanır; herhangi bir DropdownField'a basış yeter (tek yerden, bütün sayfalar için).
+        /// </summary>
+        private void HookDropdownMenus(VisualElement root)
+        {
+            root.RegisterCallback<PointerDownEvent>(e =>
+            {
+                var ve = e.target as VisualElement; if (ve == null) return;
+                var dd = ve as DropdownField ?? ve.GetFirstAncestorOfType<DropdownField>(); if (dd == null) return;
+                float fieldW = dd.resolvedStyle.width;
+                root.schedule.Execute(() => FixDropdownMenu(fieldW)).ExecuteLater(1);
+                root.schedule.Execute(() => FixDropdownMenu(fieldW)).ExecuteLater(40);
+            }, TrickleDown.TrickleDown);
+        }
+
+        private void FixDropdownMenu(float fieldWidth)
+        {
+            var pr = _doc.rootVisualElement.panel?.visualTree; if (pr == null) return;
+            var menu = pr.Q(className: "unity-base-dropdown"); if (menu == null) return;
+            var sv = menu.Q<ScrollView>();
+            if (sv != null)
+            {
+                sv.mode = ScrollViewMode.Vertical;
+                sv.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+                sv.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+            }
+            var outer = menu.Q(className: "unity-base-dropdown__container-outer");
+            if (outer != null)
+            {
+                float want = Mathf.Max(fieldWidth, DropdownMenuMinWidth);
+                if (outer.resolvedStyle.width < want - 0.5f) outer.style.minWidth = want;
+            }
+        }
+
+        /// <summary>
+        /// Bizim biçem sayfamızı (MainShell.uss) panelin en üst köküne de yükler. Açılır listelerin pencereleri (DropdownField → GenericDropdownMenu) bizim kökün
+        /// altına değil panelin köküne eklenir; oraya yalnızca Unity'nin açık renkli varsayılan teması ulaşıyordu. Kökte de yüklü olunca .unity-base-dropdown kuralları
+        /// (koyu fon, kaydırma çubuğu yok) işler. Aynı sayfanın iki yerde yüklü olması zararsızdır (aynı kurallar).
+        /// </summary>
+        private static void ApplyStylesToPanelRoot(VisualElement root)
+        {
+            // UXML'deki <Style> sayfası UIDocument köküne ya da klonlanan ilk elemana takılı olabilir (sürüme göre) — ilk üç kademeyi tara
+            void Collect(VisualElement e, int depth, List<StyleSheet> into)
+            {
+                for (int i = 0; i < e.styleSheets.count; i++) { var ss = e.styleSheets[i]; if (ss != null && !into.Contains(ss)) into.Add(ss); }
+                if (depth <= 0) return;
+                foreach (var c in e.Children()) Collect(c, depth - 1, into);
+            }
+            void Apply()
+            {
+                var pr = root.panel?.visualTree; if (pr == null || pr == root) return;
+                var sheets = new List<StyleSheet>(); Collect(root, 2, sheets);
+                foreach (var ss in sheets) if (!pr.styleSheets.Contains(ss)) pr.styleSheets.Add(ss);
+            }
+            if (root.panel != null) Apply();
+            root.RegisterCallback<AttachToPanelEvent>(_ => Apply());
         }
 
         /// <summary>
@@ -197,20 +261,86 @@ namespace SuperLig.Game
 
         private void OnDisable()
         {
-            if (GameBootstrap.Instance != null) GameBootstrap.Instance.GameReady -= OnGameReady;
+            var boot = GameBootstrap.Instance;
+            if (boot != null) { boot.GameReady -= OnGameReady; boot.SessionReplaced -= OnSessionReplaced; boot.RemoteApplied -= OnRemoteApplied; boot.LobbyChanged -= OnLobbyChanged; boot.NetDisconnected -= OnNetDisconnected; }
             if (_continueBtn != null) _continueBtn.clicked -= OnContinue;
         }
 
         private void OnGameReady()
         {
-            var s = GameBootstrap.Instance.Session;
+            var boot = GameBootstrap.Instance; var s = boot.Session;
             s.DayAdvanced -= OnDayAdvanced; s.DayAdvanced += OnDayAdvanced;
             s.ReadyChanged -= OnReadyChanged; s.ReadyChanged += OnReadyChanged;
+            boot.SessionReplaced -= OnSessionReplaced; boot.SessionReplaced += OnSessionReplaced;
+            boot.RemoteApplied -= OnRemoteApplied; boot.RemoteApplied += OnRemoteApplied;
+            boot.LobbyChanged -= OnLobbyChanged; boot.LobbyChanged += OnLobbyChanged;
+            boot.NetDisconnected -= OnNetDisconnected; boot.NetDisconnected += OnNetDisconnected;
+            var saveBtn = _doc.rootVisualElement.Q<Button>("save-btn"); var loadBtn = _doc.rootVisualElement.Q<Button>("load-btn");
+            if (saveBtn != null) { saveBtn.SetEnabled(boot.CanSave); saveBtn.tooltip = boot.CanSave ? "Save the game (named file)" : "Only the host can save"; }
+            if (loadBtn != null) { loadBtn.SetEnabled(boot.CanSave && boot.HasSave); loadBtn.tooltip = boot.Net == GameBootstrap.NetMode.Client ? "Only the host can load" : "Load a saved game"; }
+            _lastStage = s.World.Draft.Stage; _lastTurn = s.World.Draft.AuctionTurnSeat;
             BuildMenu();
             RefreshTopbar();
             Show(StartPage());
             IntroScreen.FadeOutMusic(this);   // açılış müziği kurulum boyunca çaldı; oyun başlayınca söner
-            if (s.OccupiedCount > 1) ShowHandover(GameBootstrap.Instance.LocalSeat);
+            if (boot.HotSeat) ShowHandover(boot.LocalSeat);
+        }
+
+        /// <summary>İstemci yeniden eşitlendi (yeni anlık görüntü) ya da host kayıt yükledi: olaylar yeni oturuma bağlanır, kabuk yeniden çizilir.</summary>
+        private void OnSessionReplaced()
+        {
+            if (!GameBootstrap.Instance.IsGameReady) return;   // kurulum sürerken yeniden bağlanma: lobi sürer, kabuk henüz yok
+            _history.Clear();
+            OnGameReady();
+            if (GameBootstrap.Instance.Net == GameBootstrap.NetMode.Client) Toast("Synchronised with the host");
+        }
+
+        // --- Ağ: başka koltuktan gelen komut uygulandı → bir sonraki karede (olay dağıtımı dışında) yenile; evre/sıra değiştiyse açılış sayfasına ---
+        private bool _remoteDirty;
+        private DraftStage _lastStage; private int _lastTurn = -1;
+
+        private void OnRemoteApplied(int seat, Command cmd)
+        {
+            if (_remoteDirty) return;
+            _remoteDirty = true;
+            _doc.rootVisualElement.schedule.Execute(() =>
+            {
+                _remoteDirty = false;
+                var boot = GameBootstrap.Instance; if (boot?.World == null || _current == null) return;
+                var d = boot.World.Draft;
+                bool stageChanged = d.Stage != _lastStage, turnChanged = d.Stage == DraftStage.Auction && d.AuctionTurnSeat != _lastTurn;
+                _lastStage = d.Stage; _lastTurn = d.AuctionTurnSeat;
+                BuildMenu(); RefreshTopbar();
+                if (stageChanged) { _history.Clear(); Show(StartPage()); Toast(StageToast(d)); }
+                else if (turnChanged) { if (d.AuctionTurnSeat == boot.LocalSeat) { Show(StartPage()); Toast("Auction: your turn"); } else Rebuild(); }
+                else Rebuild();
+            });
+        }
+
+        private static string StageToast(DraftState d)
+        {
+            if (!d.Active || d.Resolved) return "Draft complete — squads are set, the season can begin";
+            switch (d.Stage)
+            {
+                case DraftStage.AuctionPrep: return "All lists are in — answer the loan question";
+                case DraftStage.Auction: return "The auction has started";
+                case DraftStage.Negotiation: return DealPageId == "signing" ? "Signing stage: pick your contracts" : "Negotiation stage";
+                case DraftStage.Lists: return "Lists reopened — check your draft list";
+                default: return null;
+            }
+        }
+
+        private void OnLobbyChanged() => RefreshTopbar();
+
+        /// <summary>İstemci: host bağlantısı koptu → yeniden bağlanma penceresi (aynı kimlikle aynı koltuk, yeni anlık görüntü).</summary>
+        private void OnNetDisconnected()
+        {
+            RefreshTopbar();
+            Confirm("Connection lost", "The connection to the host was lost.", "Reconnect with the same seat? (The host must still be running.)", () =>
+            {
+                Toast("Reconnecting…");
+                GameBootstrap.Instance.Reconnect(err => { if (err != null) { Toast(err); OnNetDisconnected(); } });
+            }, "Reconnect", "Stay offline");
         }
 
         /// <summary>Koltuğun açılış sayfası: draft listesi bekliyorsa Draft, açık artırma sürüyorsa Auction, yoksa Home.</summary>
@@ -250,7 +380,7 @@ namespace SuperLig.Game
             if (d.Stage == DraftStage.AuctionPrep)
             {
                 int nx = NextLoanSeat();
-                if (nx >= 0 && boot.Session.OccupiedCount > 1) SwitchSeat(nx); else Rebuild();
+                if (nx >= 0 && boot.HotSeat) SwitchSeat(nx); else Rebuild();
                 return;
             }
             AfterAuctionMove();
@@ -274,7 +404,7 @@ namespace SuperLig.Game
             var boot = GameBootstrap.Instance; var d = boot.World.Draft;
             BuildMenu(); RefreshTopbar();
             int nx = d.Active && d.Stage == DraftStage.Negotiation ? NextNegotiationSeat() : -1;
-            if (nx >= 0 && boot.Session.OccupiedCount > 1) SwitchSeat(nx);
+            if (nx >= 0 && boot.HotSeat) SwitchSeat(nx);
             else { _history.Clear(); Show(StartPage()); Rebuild(); if (!d.Active) Toast("Draft complete — squads are set, the season can begin"); }
         }
 
@@ -284,7 +414,7 @@ namespace SuperLig.Game
         {
             var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
             BuildMenu(); RefreshTopbar();
-            if (d.Active && !d.Resolved && s.OccupiedCount > 1)
+            if (d.Active && !d.Resolved && boot.HotSeat)
             {
                 if (d.Stage == DraftStage.AuctionPrep)
                 {
@@ -309,7 +439,7 @@ namespace SuperLig.Game
         {
             var boot = GameBootstrap.Instance; var d = boot.World.Draft;
             BuildMenu(); RefreshTopbar();
-            if (d.Stage == DraftStage.Auction && d.AuctionTurnSeat >= 0 && d.AuctionTurnSeat != boot.LocalSeat && boot.Session.OccupiedCount > 1) SwitchSeat(d.AuctionTurnSeat);
+            if (d.Stage == DraftStage.Auction && d.AuctionTurnSeat >= 0 && d.AuctionTurnSeat != boot.LocalSeat && boot.HotSeat) SwitchSeat(d.AuctionTurnSeat);
             else { _history.Clear(); Show(StartPage()); if (d.Stage != DraftStage.Auction) Toast("Auction finished — see your inbox"); }
         }
 
@@ -364,9 +494,10 @@ namespace SuperLig.Game
 
         // --- Onay penceresi (FM'deki "Scout Player" gibi): başlık, soru, açıklama, YES / NO; Esc = No ---
         private VisualElement _modal;
-        public void Confirm(string title, string question, string body, Action onYes, string yes = "Yes", string no = "No")
+        public void Confirm(string title, string question, string body, Action onYes, string yes = "Yes", string no = "No", Action onNo = null)
         {
             _modal?.RemoveFromHierarchy();
+            void No() { HideModal(); onNo?.Invoke(); }
             var ov = new VisualElement { name = "modal", focusable = true }; ov.AddToClassList("modal");
             var card = new VisualElement(); card.AddToClassList("modal-card");
             var t = new Label(title); t.AddToClassList("modal-title"); card.Add(t);
@@ -374,11 +505,11 @@ namespace SuperLig.Game
             if (!string.IsNullOrEmpty(body)) { var b = new Label(body); b.AddToClassList("modal-body"); card.Add(b); }
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("modal-actions");
             var yb = new Button(() => { HideModal(); onYes?.Invoke(); }) { text = yes }; yb.AddToClassList("setup-btn"); yb.AddToClassList("compact"); row.Add(yb);
-            var nb = new Button(HideModal) { text = no }; nb.AddToClassList("tool-btn"); nb.style.marginLeft = 10; nb.style.height = 32; nb.style.paddingLeft = 18; nb.style.paddingRight = 18; row.Add(nb);
+            var nb = new Button(No) { text = no }; nb.AddToClassList("tool-btn"); nb.style.marginLeft = 10; nb.style.height = 32; nb.style.paddingLeft = 18; nb.style.paddingRight = 18; row.Add(nb);
             card.Add(row);
             ov.Add(card);
-            ov.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) { HideModal(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
-            ov.RegisterCallback<ClickEvent>(e => { if (e.target == ov) HideModal(); });   // kartın dışına tık = No
+            ov.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) { No(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
+            ov.RegisterCallback<ClickEvent>(e => { if (e.target == ov) No(); });   // kartın dışına tık = No
             _doc.rootVisualElement.Add(ov);
             ov.schedule.Execute(() => ov.Focus()).ExecuteLater(30);
             _modal = ov;
@@ -396,10 +527,10 @@ namespace SuperLig.Game
         }
 
         /// <summary>Menü sayfasını id ile açar ("squad", "competitions"…).</summary>
-        public void ShowPage(string id)
+        public void ShowPage(string id, string tab = null)
         {
             var p = _pages.FirstOrDefault(x => x.Id == id);
-            if (p != null) { _history.Clear(); Show(p); }
+            if (p != null) { _history.Clear(); Show(p, tab); }
         }
 
         /// <summary>Kulüp kadrosu: kendi kulübümüzse Squad menüsü, değilse ClubSquadPage (geçmişe eklenir).</summary>
@@ -496,13 +627,29 @@ namespace SuperLig.Game
             _dateLabel.EnableInClassList("today-event", hasEvent);
 
             _readyDots.Clear();
+            var lobby = boot.Networked ? boot.Lobby() : null;
             for (int s = 0; s < Core.Model.World.HumanSeats; s++)
             {
+                if (!boot.Session.SeatOccupied[s]) continue;
                 var d = new VisualElement(); d.AddToClassList("ready-dot");
-                d.EnableInClassList("ready", boot.Session.IsReady(s) && boot.Session.SeatOccupied[s]);
-                d.tooltip = boot.Session.SeatOccupied[s] ? $"Seat {s + 1}: {(boot.Session.IsReady(s) ? "ready" : "waiting")}" : $"Seat {s + 1}: empty";
+                var ls = lobby?.FirstOrDefault(l => l.Seat == s);
+                bool offline = ls != null && !ls.Connected;
+                d.EnableInClassList("ready", boot.Session.IsReady(s));
+                d.EnableInClassList("offline", offline);
+                string who = w.GetHumanClub(s)?.ShortName ?? $"Seat {s + 1}";
+                d.tooltip = offline ? $"{who}: not connected" : $"{who}: {(boot.Session.IsReady(s) ? "ready" : "waiting")}";
                 _readyDots.Add(d);
             }
+            if (_netLabel == null) { _netLabel = _doc.rootVisualElement.Q<Label>("net-label"); }
+            if (_netLabel != null)
+            {
+                string nt = ""; string cls = "";
+                if (boot.Net == GameBootstrap.NetMode.Host) { int con = lobby?.Count(l => l.Connected) ?? 1, tot = lobby?.Count ?? 1; nt = $"HOST · {con}/{tot}"; cls = con < tot ? "warn" : "ok"; _netLabel.tooltip = $"Hosting on port {boot.NetPort} — {string.Join(", ", SuperLig.Core.Net.TcpTransport.LocalAddresses())}"; }
+                else if (boot.Net == GameBootstrap.NetMode.Client) { bool on = boot.Client != null && boot.Client.Connected; nt = on ? "ONLINE" : "OFFLINE"; cls = on ? "ok" : "bad"; _netLabel.tooltip = boot.NetStatus; }
+                _netLabel.text = nt; _netLabel.style.display = nt.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                _netLabel.EnableInClassList("ok", cls == "ok"); _netLabel.EnableInClassList("warn", cls == "warn"); _netLabel.EnableInClassList("bad", cls == "bad");
+            }
+            string HandOver(int nx) => nx < 0 ? "WAITING…" : boot.HotSeat ? $"HAND OVER TO {w.GetHumanClub(nx)?.ShortName}  ▶" : $"WAITING FOR {w.GetHumanClub(nx)?.ShortName}…";
             bool waiting = boot.Session.IsReady(boot.LocalSeat) && boot.Session.SeatOccupied[boot.LocalSeat];
             var draft = w.Draft;
             bool draftOn = draft.Active && !draft.Resolved;
@@ -511,23 +658,23 @@ namespace SuperLig.Game
             string text; bool dim;
             if (prePicks) { text = "DRAFT: SUBMIT YOUR PICKS"; dim = true; }
             else if (listPending) { text = "SUBMIT YOUR DRAFT LIST"; dim = true; }
-            else if (draftOn && draft.Stage == DraftStage.Lists) { int nx = NextListSeat(); text = nx >= 0 ? $"HAND OVER TO {w.GetHumanClub(nx)?.ShortName}  ▶" : "WAITING…"; dim = nx < 0; }
+            else if (draftOn && draft.Stage == DraftStage.Lists) { int nx = NextListSeat(); text = HandOver(nx); dim = nx < 0 || !boot.HotSeat; }
             else if (draftOn && draft.Stage == DraftStage.AuctionPrep)
             {
                 bool done = draft.Seats[boot.LocalSeat]?.LoanDecided ?? true;
                 int nx = NextLoanSeat();
-                text = !done ? "AUCTION: ANSWER THE LOAN QUESTION" : nx >= 0 ? $"HAND OVER TO {w.GetHumanClub(nx)?.ShortName}  ▶" : "WAITING…"; dim = !done || nx < 0;
+                text = !done ? "AUCTION: ANSWER THE LOAN QUESTION" : HandOver(nx); dim = !done || nx < 0 || !boot.HotSeat;
             }
             else if (draftOn && draft.Stage == DraftStage.Auction)
             {
                 bool my = draft.AuctionTurnSeat == boot.LocalSeat;
-                text = my ? "AUCTION: YOUR TURN" : $"HAND OVER TO {w.GetHumanClub(draft.AuctionTurnSeat)?.ShortName}  ▶"; dim = my;
+                text = my ? "AUCTION: YOUR TURN" : HandOver(draft.AuctionTurnSeat); dim = my || !boot.HotSeat;
             }
             else if (draftOn && draft.Stage == DraftStage.Negotiation)
             {
                 bool done = draft.Seats[boot.LocalSeat]?.NegotiationDone ?? true;
                 int nx = NextNegotiationSeat();
-                text = !done ? (DealPageId == "signing" ? "SIGNING: SUBMIT FIRST" : "NEGOTIATIONS: FINISH FIRST") : nx >= 0 ? $"HAND OVER TO {w.GetHumanClub(nx)?.ShortName}  ▶" : "WAITING…"; dim = !done || nx < 0;
+                text = !done ? (DealPageId == "signing" ? "SIGNING: SUBMIT FIRST" : "NEGOTIATIONS: FINISH FIRST") : HandOver(nx); dim = !done || nx < 0 || !boot.HotSeat;
             }
             else { text = waiting ? "WAITING…" : "CONTINUE  ▶▶"; dim = waiting; }
             _continueBtn.text = text;
@@ -535,31 +682,107 @@ namespace SuperLig.Game
             _continueBtn.tooltip = draftOn ? "The season starts when the draft is resolved" : "";
         }
 
-        // ---------- Hızlı kaydet / yükle (test dönemi) ----------
+        // ---------- Kaydet / yükle: adlı dosyalar ----------
+        /// <summary>SAVE: ad sorulur (varsayılan: yüklenen dosyanın adı ya da "Kulüp – tarih"); aynı ad varsa üstüne yazılır (onay sorulur).</summary>
         private void OnSave()
         {
             var boot = GameBootstrap.Instance;
-            var path = boot.SaveGameToFile();
-            Toast(path != null ? "Saved: " + path : "Nothing to save");
-            var loadBtn = _doc.rootVisualElement.Q<Button>("load-btn"); if (loadBtn != null) loadBtn.SetEnabled(boot.HasSave);
+            if (boot.Session == null) { Toast("Nothing to save"); return; }
+            if (!boot.CanSave) { Toast("Only the host can save"); return; }
+            Prompt("Save game", "Name this save:", boot.DefaultSaveName(), name =>
+            {
+                string path = boot.SavePathFor(name);
+                void DoSave()
+                {
+                    var p = boot.SaveGameToFile(name);
+                    Toast(p != null ? $"Saved as \"{System.IO.Path.GetFileNameWithoutExtension(p)}\"" : "Save failed");
+                    var loadBtn = _doc.rootVisualElement.Q<Button>("load-btn"); if (loadBtn != null) loadBtn.SetEnabled(boot.HasSave);
+                }
+                if (System.IO.File.Exists(path) && System.IO.Path.GetFileNameWithoutExtension(path) != boot.CurrentSaveName)
+                    Confirm("Overwrite?", $"A save named \"{SaveBrowser.Sanitize(name)}\" already exists.", "Replace it with the current game?", DoSave, "Overwrite", "Cancel");
+                else DoSave();
+            });
         }
 
+        /// <summary>LOAD (oyun içi): kayıt listesi pencerede; seçilen dosya yüklenir, kabuk yeniden kurulur.</summary>
         private void OnLoad()
         {
             var boot = GameBootstrap.Instance;
-            if (!boot.LoadGameFromFile()) { Toast("No save found or load failed (see Console)"); return; }
-            _history.Clear();
-            OnGameReady();
-            Toast("Loaded: " + boot.SavePath);
+            if (boot.Net == GameBootstrap.NetMode.Client) { Toast("Only the host can load"); return; }
+            ShowSaveList(path =>
+            {
+                if (!boot.LoadGameFromFile(path)) { Toast("Load failed (see Console)"); return; }
+                HideModal();
+                _history.Clear();
+                OnGameReady();
+                Toast("Loaded: " + boot.CurrentSaveName + (boot.Net == GameBootstrap.NetMode.Host ? " — sent to the connected players" : ""));
+            });
         }
 
-        /// <summary>Kurulum ekranındaki "LOAD SAVED GAME": kurulumu atlayıp kaydı açar.</summary>
-        public void LoadFromSetup()
+        /// <summary>Kurulum ekranındaki LOAD GAME listesinden: kurulumu atlayıp kaydı açar. Çevrimiçi kayıt (birden çok menajer) → host olarak aç ya da sıcak koltuk.</summary>
+        public void LoadFromSetup(string path)
         {
             var boot = GameBootstrap.Instance;
-            if (!boot.LoadGameFromFile()) { Toast("Load failed (see Console)"); return; }
+            if (!boot.LoadGameFromFile(path)) { Toast("Load failed (see Console)"); return; }
             if (_setup != null) { _setup.Cancel(); _setup = null; }
+            if (boot.Session.Online && boot.Session.OccupiedCount > 1)
+            {
+                Confirm("Online game", $"This save has {boot.Session.OccupiedCount} managers.", "Host it on the network (the others join with JOIN ONLINE GAME), or play everyone on this screen (hot seat)?", () =>
+                {
+                    string name = boot.World.GetHumanClub(0)?.ManagerName ?? GameBootstrap.LastManagerName;
+                    if (boot.StartHost(SuperLig.Core.Net.NetProtocol.DefaultPort, name)) Toast($"Hosting on port {boot.NetPort} — {string.Join(", ", SuperLig.Core.Net.TcpTransport.LocalAddresses())}");
+                    else Toast(boot.NetStatus);
+                    OnGameReady();
+                }, "Host online", "Hot seat", OnGameReady);   // "Hot seat" → kabuk sıcak koltukla açılır
+                return;
+            }
             OnGameReady();
+        }
+
+        /// <summary>Kayıt listesi penceresi (oyun içi LOAD).</summary>
+        private void ShowSaveList(Action<string> onLoad)
+        {
+            _modal?.RemoveFromHierarchy();
+            var ov = new VisualElement { name = "modal", focusable = true }; ov.AddToClassList("modal");
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.style.width = 720; card.style.alignItems = Align.Stretch;
+            var t = new Label("LOAD GAME"); t.AddToClassList("modal-title"); t.style.alignSelf = Align.Center; card.Add(t);
+            var host = new VisualElement(); card.Add(host);
+            void Fill() { host.Clear(); host.Add(SaveBrowser.Build(onLoad, Fill)); }
+            Fill();
+            var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("modal-actions"); row.style.marginTop = 12;
+            var nb = new Button(HideModal) { text = "Close" }; nb.AddToClassList("tool-btn"); nb.style.height = 32; nb.style.paddingLeft = 18; nb.style.paddingRight = 18; row.Add(nb);
+            card.Add(row);
+            ov.Add(card);
+            ov.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) { HideModal(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
+            ov.RegisterCallback<ClickEvent>(e => { if (e.target == ov) HideModal(); });
+            _doc.rootVisualElement.Add(ov);
+            _modal = ov;
+        }
+
+        /// <summary>Metin sorusu penceresi: başlık · soru · kutu (varsayılan değer) · OK / Cancel; Enter = OK, Esc = Cancel.</summary>
+        public void Prompt(string title, string question, string defaultValue, Action<string> onOk, string ok = "OK", string cancel = "Cancel")
+        {
+            _modal?.RemoveFromHierarchy();
+            var ov = new VisualElement { name = "modal", focusable = true }; ov.AddToClassList("modal");
+            var card = new VisualElement(); card.AddToClassList("modal-card");
+            var t = new Label(title); t.AddToClassList("modal-title"); card.Add(t);
+            var q = new Label(question); q.AddToClassList("modal-question"); card.Add(q);
+            var field = new TextField { value = defaultValue ?? "", maxLength = 60 }; field.AddToClassList("draft-search"); field.AddToClassList("modal-input"); card.Add(field);
+            void Ok() { var v = field.value; HideModal(); onOk?.Invoke(v); }
+            var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("modal-actions"); row.style.marginTop = 14;
+            var yb = new Button(Ok) { text = ok }; yb.AddToClassList("setup-btn"); yb.AddToClassList("compact"); row.Add(yb);
+            var nb = new Button(HideModal) { text = cancel }; nb.AddToClassList("tool-btn"); nb.style.marginLeft = 10; nb.style.height = 32; nb.style.paddingLeft = 18; nb.style.paddingRight = 18; row.Add(nb);
+            card.Add(row);
+            ov.Add(card);
+            ov.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Escape) { HideModal(); e.StopPropagation(); }
+                else if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { Ok(); e.StopPropagation(); }
+            }, TrickleDown.TrickleDown);
+            ov.RegisterCallback<ClickEvent>(e => { if (e.target == ov) HideModal(); });
+            _doc.rootVisualElement.Add(ov);
+            ov.schedule.Execute(() => { field.Focus(); field.SelectAll(); }).ExecuteLater(30);
+            _modal = ov;
         }
 
         /// <summary>Liste evresinde listesi gönderilmemiş sıradaki koltuk (−1 = herkes gönderdi).</summary>
@@ -584,27 +807,28 @@ namespace SuperLig.Game
                 {
                     if (!(d.Seats[boot.LocalSeat]?.Submitted ?? true)) { ShowPage("draft"); Toast(d.Seats[boot.LocalSeat].Phase == DraftPhase.PrePicks ? "Submit your own picks first" : "Submit your draft list first"); return; }
                     int nx = NextListSeat();
-                    if (nx >= 0 && s.OccupiedCount > 1) SwitchSeat(nx); else Toast("Waiting for the other managers");
+                    if (nx >= 0 && boot.HotSeat) SwitchSeat(nx); else Toast("Waiting for the other managers");
                     return;
                 }
                 if (d.Stage == DraftStage.AuctionPrep)
                 {
                     if (!(d.Seats[boot.LocalSeat]?.LoanDecided ?? true)) { ShowPage("auction-prep"); Toast("Answer the loan question first"); return; }
                     int nx = NextLoanSeat();
-                    if (nx >= 0 && s.OccupiedCount > 1) SwitchSeat(nx); else Toast("Waiting for the other managers");
+                    if (nx >= 0 && boot.HotSeat) SwitchSeat(nx); else Toast("Waiting for the other managers");
                     return;
                 }
                 if (d.Stage == DraftStage.Auction)
                 {
                     if (d.AuctionTurnSeat == boot.LocalSeat) { ShowPage("auction"); Toast("Your turn — raise or pass on the Auction page"); }
-                    else if (d.AuctionTurnSeat >= 0) SwitchSeat(d.AuctionTurnSeat);
+                    else if (d.AuctionTurnSeat >= 0 && boot.HotSeat) SwitchSeat(d.AuctionTurnSeat);
+                    else Toast("Waiting for the other managers");
                     return;
                 }
                 if (d.Stage == DraftStage.Negotiation)
                 {
                     if (!(d.Seats[boot.LocalSeat]?.NegotiationDone ?? true)) { ShowPage(DealPageId); Toast(DealPageId == "signing" ? "Submit your signings first" : "Finish your negotiations first"); return; }
                     int nx = NextNegotiationSeat();
-                    if (nx >= 0 && s.OccupiedCount > 1) SwitchSeat(nx); else Toast("Waiting for the other managers");
+                    if (nx >= 0 && boot.HotSeat) SwitchSeat(nx); else Toast("Waiting for the other managers");
                     return;
                 }
             }
@@ -612,7 +836,7 @@ namespace SuperLig.Game
             boot.Send(new ContinueCommand());   // herkes hazırsa gün burada ilerler (DayAdvanced)
             // Sıcak koltuk: sıradaki hazır olmayan menajere geç (gün ilerlediyse hepsi sıfırlandı → ilk koltuk)
             int next = s.NextUnreadySeat(boot.LocalSeat);
-            if (next >= 0 && next != boot.LocalSeat && s.OccupiedCount > 1) SwitchSeat(next);
+            if (next >= 0 && next != boot.LocalSeat && boot.HotSeat) SwitchSeat(next);
             else RefreshTopbar();
         }
 

@@ -13,7 +13,7 @@
   "YouthDefaultPct": 3.5,
   "YouthMaxPct": 6,
   "YouthMinPct": 1,
-  "LoanInterestMonthlyPct": 5,
+  "LoanInterestMonthlyPct": 0.5,
   "LoanMaxPct": 10,
   "TransferMinPct": 10,
   "WageBaseAt70": 500000,
@@ -120,6 +120,7 @@
     80.39,
     87.1
   ],
+  "OvrEaClampDelta": 2,
   "OvrCalibOvr": [
     47,
     48,
@@ -232,7 +233,7 @@
   "DraftDirectSigning": true,
   "DraftListRoundsMax": 10,
   "DraftSignMin": 20,
-  "AuctionMinRaisePct": 1,
+  "AuctionMinRaisePct": 2,
   "NegFeeAskMaxPct": 115,
   "NegFeeAskMinPct": 90,
   "NegWageAskMaxPct": 120,

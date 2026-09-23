@@ -30,7 +30,7 @@ namespace SuperLig.Game.Pages
             int mine = d.Auction.Count(a => a.Bidders.Contains(seat));
             var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
             var title = new Label($"AUCTION AHEAD — ROUND {d.ListRound}"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
-            var info = new Label($"{d.Auction.Count} players are on more than one list — {mine} of them on yours. They will be auctioned one by one, most valuable first. Before the bidding starts, every manager answers the loan question below.");
+            var info = new Label($"{d.Auction.Count} players are on more than one list — {mine} of them on yours (listed below). They will be auctioned one by one, most valuable first. Before the bidding starts, every manager answers the loan question below.");
             info.AddToClassList("muted"); head.Add(info);
             page.Add(head);
 
@@ -43,22 +43,25 @@ namespace SuperLig.Game.Pages
             return page;
         }
 
-        /// <summary>Çakışma listesi: sıra, oyuncu, mevki, uyruk, değer, maaş, isteyenler (★ = benim listemde).</summary>
+        /// <summary>Çakışma listesi — yalnızca BU menajerin listesindeki çakışanlar (başkalarının arasındaki çakışma onu ilgilendirmez): sıra (açık artırma sırası), oyuncu, mevki, yaş, uyruk, değer, maaş, isteyenler.</summary>
         private VisualElement ContestedList(int seat)
         {
             var d = World.Draft;
-            var w = Widget("CONTESTED PLAYERS", out var body, 1f); w.style.marginRight = 10;
+            var w = Widget("CONTESTED PLAYERS ON YOUR LIST", out var body, 1f); w.style.marginRight = 10;
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1;
             var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("auc-row"); hdr.AddToClassList("auc-hdr");
             hdr.Add(Cell("#", "auc-age")); hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("AGE", "auc-age")); hdr.Add(Cell("NAT", "auc-nat")); hdr.Add(Cell("VALUE", "auc-num")); hdr.Add(Cell("WAGE P/A", "auc-num")); hdr.Add(Cell("WANTED BY", "auc-club"));
             scroll.Add(hdr);
+            int mine = 0;
             for (int i = 0; i < d.Auction.Count; i++)
             {
-                var a = d.Auction[i]; var p = World.GetPlayer(a.PlayerId);
+                var a = d.Auction[i];
+                if (!a.Bidders.Contains(seat)) continue;
+                mine++;
+                var p = World.GetPlayer(a.PlayerId);
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
-                if (a.Bidders.Contains(seat)) row.AddToClassList("lead");
-                row.Add(Cell((i + 1).ToString(), "auc-age"));
-                var n = Cell(p.Name + (a.Bidders.Contains(seat) ? "  ★" : ""), "auc-name"); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n);
+                row.Add(Cell((i + 1).ToString(), "auc-age"));   // açık artırma sırası (tüm çakışanlar içinde)
+                var n = Cell(p.Name, "auc-name"); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n);
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
                 row.Add(Cell(p.Age.ToString(), "auc-age"));
                 var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);
@@ -67,9 +70,10 @@ namespace SuperLig.Game.Pages
                 row.Add(Cell(string.Join(", ", a.Bidders.Select(s => World.GetHumanClub(s)?.ShortName ?? $"S{s + 1}")), "auc-club"));
                 scroll.Add(row);
             }
+            if (mine == 0) scroll.Add(Muted("None of the contested players is on your list — you only answer the loan question."));
             body.Add(scroll);
             long mineValue = d.Auction.Where(a => a.Bidders.Contains(seat)).Sum(a => World.GetPlayer(a.PlayerId).Value);
-            body.Add(Muted($"★ = on your list ({d.Auction.Count(a => a.Bidders.Contains(seat))} players, {Money.Format(mineValue)} at market value). Bidding starts at market value; the winner pays their own bid."));
+            body.Add(Muted($"{mine} of the {d.Auction.Count} contested players are on your list ({Money.Format(mineValue)} at market value); # = auction order. Bidding starts at market value; the winner pays their own bid."));
             return w;
         }
 
@@ -86,7 +90,7 @@ namespace SuperLig.Game.Pages
                 var ok = Line("✓ ANSWERED — waiting for the other managers. The auction opens when everyone has answered.", "hdr-strong"); ok.style.color = AttrHigh; ok.style.marginTop = 10; ok.style.whiteSpace = WhiteSpace.Normal; body.Add(ok);
                 return w;
             }
-            var note = Line($"A loan goes straight into your transfer budget and can be used for bids and signings. Interest: {c.LoanInterestMonthlyPct:0.#}% per month on the amount borrowed (e.g. {Money.Format(Money.RoundStep((long)Math.Round(remaining * 0.5)))} → {Money.Format((long)Math.Round(remaining * 0.5 * c.LoanInterestMonthlyPct / 100.0))} a month), charged to your monthly expenses once the season runs. You can borrow again before a later auction, up to the same overall limit.", "muted");
+            var note = Line($"A loan goes straight into your transfer budget and can be used for bids and signings. Interest: {c.LoanInterestMonthlyPct:0.#}% per month on the amount borrowed (e.g. {Money.Format(Money.RoundStep((long)Math.Round(remaining * 0.5)))} → {Money.Format((long)Math.Round(remaining * 0.5 * c.LoanInterestMonthlyPct / 100.0))} a month), taken from your transfer budget on the 1st of every month. You can also borrow or repay at any time on the Finances page, up to the same overall limit.", "muted");
             note.style.whiteSpace = WhiteSpace.Normal; note.style.marginTop = 6; body.Add(note);
             if (remaining <= 0)
             {
@@ -94,16 +98,21 @@ namespace SuperLig.Game.Pages
                 var cont = new Button(() => Decide(0)) { text = "CONTINUE TO THE AUCTION  ▶" }; cont.AddToClassList("setup-btn"); cont.style.marginTop = 8; body.Add(cont);
                 return w;
             }
+            // Tutar satırı: etiket + kutu (kalan genişliği alır); kısayollar ALT satırda üç eşit düğme — tek satırda MAX panelden sağa taşıyordu (panel 340 px)
             var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginTop = 10;
             row.Add(new Label("Amount €") { pickingMode = PickingMode.Ignore });
-            var amount = new TextField { value = _amount, tooltip = "e.g. 25 or 25M (no suffix = millions)" }; amount.AddToClassList("draft-search"); amount.AddToClassList("range"); amount.style.width = 84;
+            var amount = new TextField { value = _amount, tooltip = "e.g. 25 or 25M (no suffix = millions)" }; amount.AddToClassList("draft-search"); amount.AddToClassList("range"); amount.style.flexGrow = 1; amount.style.flexShrink = 1; amount.style.width = StyleKeyword.Auto;
             row.Add(amount);
+            body.Add(row);
+            var quick = new VisualElement(); quick.AddToClassList("row"); quick.style.marginTop = 6;
+            int qi = 0;
             foreach (var q in new[] { 0.25, 0.5, 1.0 })
             {
                 long v = Money.RoundStep((long)Math.Round(remaining * q));
-                var b = new Button(() => { _amount = MoneyText(v); amount.SetValueWithoutNotify(_amount); }) { text = q >= 1 ? "MAX" : Money.Format(v) }; b.AddToClassList("tool-btn"); b.style.marginLeft = 6; row.Add(b);
+                var b = new Button(() => { _amount = MoneyText(v); amount.SetValueWithoutNotify(_amount); }) { text = q >= 1 ? "MAX  " + Money.Format(v) : Money.Format(v) };
+                b.AddToClassList("tool-btn"); b.style.flexGrow = 1; b.style.flexBasis = 0; b.style.marginLeft = qi++ == 0 ? 0 : 6; quick.Add(b);
             }
-            body.Add(row);
+            body.Add(quick);
             var err = Line("", "muted"); err.style.color = AttrLow; err.style.whiteSpace = WhiteSpace.Normal; body.Add(err);
             amount.RegisterValueChangedCallback(e => { _amount = e.newValue; long v = ParseMoney(_amount); err.text = v > remaining ? $"At most {Money.Format(remaining)}" : v > 0 ? $"Interest {Money.Format((long)Math.Round(v * c.LoanInterestMonthlyPct / 100.0))} per month" : ""; err.style.color = v > remaining ? AttrLow : AttrMid; });
             var take = new Button(() =>

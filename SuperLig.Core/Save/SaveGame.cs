@@ -22,10 +22,10 @@ namespace SuperLig.Core.Save
     {
         public const string Extension = ".slsave";
         private const string Magic = "SLSV";
-        private const int Version = 12;   // 12: Club.Loan + DraftSeatState.LoanDecided (açık artırma öncesi kredi); 11: DraftState.ListRound + SoldPlayerIds, DraftSeatState.Confirmed (2. liste turu); 10: Player.ContractUntil + DraftSeatState.Picks/ContractYears (doğrudan imza); 9: Negotiation.OpenFeeAsk + pazarlığa özgü diretme/taban yüzdeleri; 8: Negotiation.OpenWageAsk (menajerin yumuşama tabanı; eski kayıtta WageAsk); 6: Club.ScoutReports + ScoutAssignments + ScoutingSpent (scout görevleri); 7: ScoutAssignment.Steps; 2: pazarlıkta sabır puanı (Mood) + taraf satırları; 3: KnownPlayerIds artık scout listesini içermez (eski kayıtta temizlenir); 4: Club.YouthPlayerIds (U21 kadrosu); 5: Club.ScoutedPlayerIds (sezon scout listesi; eski kayıtta draft listesinden kurulur)
+        private const int Version = 16;   // 16: Club.Training (antrenman planı: 10 dilim + yoğunluk); 15: SetupDone/Ready bayrakları + SetupComplete + SetupReport (ağ anlık görüntüsü); 14: başlıkta Online/HumanCount/kulüp/menajer/tarih, 5 koltuk (eski kayıtta 4); 13: Club.Tactics (3 yuva: stil, mentalite, aşinalık, kadro) + ActiveTactic; 12: Club.Loan + DraftSeatState.LoanDecided (açık artırma öncesi kredi); 11: DraftState.ListRound + SoldPlayerIds, DraftSeatState.Confirmed (2. liste turu); 10: Player.ContractUntil + DraftSeatState.Picks/ContractYears (doğrudan imza); 9: Negotiation.OpenFeeAsk + pazarlığa özgü diretme/taban yüzdeleri; 8: Negotiation.OpenWageAsk (menajerin yumuşama tabanı; eski kayıtta WageAsk); 6: Club.ScoutReports + ScoutAssignments + ScoutingSpent (scout görevleri); 7: ScoutAssignment.Steps; 2: pazarlıkta sabır puanı (Mood) + taraf satırları; 3: KnownPlayerIds artık scout listesini içermez (eski kayıtta temizlenir); 4: Club.YouthPlayerIds (U21 kadrosu); 5: Club.ScoutedPlayerIds (sezon scout listesi; eski kayıtta draft listesinden kurulur)
 
         /// <summary>Dosya başlığındaki özet (yükleme ekranı için hızlı okuma).</summary>
-        public sealed class Header { public int Version; public DateTime SavedAt; public string Description; }
+        public sealed class Header { public int Version; public DateTime SavedAt; public string Description; public bool Online; public int HumanCount; public string Club; public string Manager; public string Date; }
 
         // ============================ YAZMA ============================
         public static void WriteFile(string path, GameSession session, int localSeat)
@@ -50,6 +50,10 @@ namespace SuperLig.Core.Save
                 w.Write(DateTime.UtcNow.Ticks);
                 var humans = world.Clubs.Where(c => c.IsHuman && session.SeatOccupied[c.Seat]).OrderBy(c => c.Seat).ToList();
                 w.Write($"{string.Join(", ", humans.Select(c => $"{c.Name} ({c.ManagerName})"))} · {world.Calendar.Today:dd.MM.yyyy} · season {world.Calendar.Season}");
+                // v14 başlık ekleri: çevrimiçi mi, insan sayısı, yerel koltuğun kulübü/menajeri, oyun tarihi (yükleme listesi için)
+                w.Write(session.Online); w.Write(world.HumanCount);
+                var mine = world.GetHumanClub(localSeat);
+                w.Write(mine?.Name ?? ""); w.Write(mine?.ManagerName ?? ""); w.Write(world.Calendar.Today.ToString("yyyy-MM-dd"));
 
                 WriteSettings(w, world.Settings);
                 WriteCalendar(w, world.Calendar);
@@ -66,6 +70,10 @@ namespace SuperLig.Core.Save
                 WriteDraft(w, world.Draft);
                 // Oturum
                 for (int s = 0; s < World.HumanSeats; s++) w.Write(session.SeatOccupied[s]);
+                // v15: kurulum bayrakları + Continue bayrakları (ağ anlık görüntüsü: istemci host'un tam durumundan başlar)
+                for (int s = 0; s < World.HumanSeats; s++) { w.Write(session.SetupDone[s]); w.Write(session.ReadyFlag(s)); }
+                w.Write(session.SetupComplete);
+                w.Write(session.SetupReport ?? "");
                 for (int s = 0; s < World.HumanSeats; s++)
                 {
                     w.Write(session.Inbox[s].Count);
@@ -109,9 +117,18 @@ namespace SuperLig.Core.Save
             w.Write(c.ScoutReports.Count); foreach (var kv in c.ScoutReports) { w.Write(kv.Key); w.Write(kv.Value); }
             w.Write(c.ScoutAssignments.Count); foreach (var a in c.ScoutAssignments) { w.Write(a.PlayerId); w.Write(a.Start.Ticks); w.Write(a.Due.Ticks); w.Write(a.Full); w.Write(a.Fee); w.Write(a.Steps); }
             w.Write(c.ScoutingSpent);
-            w.Write(c.Lineup != null);
-            if (c.Lineup != null) { w.Write(c.Lineup.Slots.Count); foreach (var kv in c.Lineup.Slots) { w.Write(kv.Key); WriteStr(w, kv.Value); } }
+            // v13: 3 taktik yuvası (stil, mentalite, aşinalık, kadro) + etkin yuva; eski sürümde tek Lineup
+            w.Write(c.ActiveTactic);
+            foreach (var t in c.Tactics)
+            {
+                w.Write((int)t.Style); w.Write((int)t.Mentality); w.Write(t.Familiarity);
+                w.Write(t.Lineup != null);
+                if (t.Lineup != null) { w.Write(t.Lineup.Slots.Count); foreach (var kv in t.Lineup.Slots) { w.Write(kv.Key); WriteStr(w, kv.Value); } }
+            }
             w.Write(c.Balance); w.Write(c.TransferBudget); w.Write(c.Loan);   // Loan v12
+            // v16: antrenman planı
+            foreach (var sh in c.Training.Shares) w.Write(sh);
+            w.Write((int)c.Training.Intensity);
         }
 
         private static void WritePlayer(BinaryWriter w, Player p)
@@ -176,7 +193,10 @@ namespace SuperLig.Core.Save
             using var gz = new GZipStream(fs, CompressionMode.Decompress);
             using var r = new BinaryReader(gz, Encoding.UTF8);
             CheckMagic(r);
-            return new Header { Version = r.ReadInt32(), SavedAt = new DateTime(r.ReadInt64(), DateTimeKind.Utc), Description = r.ReadString() };
+            var h = new Header { Version = r.ReadInt32(), SavedAt = new DateTime(r.ReadInt64(), DateTimeKind.Utc), Description = r.ReadString() };
+            if (h.Version >= 14) { h.Online = r.ReadBoolean(); h.HumanCount = r.ReadInt32(); h.Club = r.ReadString(); h.Manager = r.ReadString(); h.Date = r.ReadString(); }
+            else { h.HumanCount = 0; }
+            return h;
         }
 
         public static GameSession ReadFile(string path, out int localSeat) => FromBytes(File.ReadAllBytes(path), out localSeat);
@@ -190,6 +210,9 @@ namespace SuperLig.Core.Save
             int version = r.ReadInt32();
             if (version > Version) throw new InvalidDataException($"kayıt sürümü {version} bu oyundan yeni (desteklenen {Version})");
             r.ReadInt64(); r.ReadString();   // kayıt zamanı, açıklama
+            bool online = false;
+            if (version >= 14) { online = r.ReadBoolean(); r.ReadInt32(); r.ReadString(); r.ReadString(); r.ReadString(); }   // v14 başlık ekleri
+            int seats = version >= 14 ? World.HumanSeats : 4;   // v≤13 kayıtlarda 4 koltuk yazılıydı
 
             var world = new World { Settings = ReadSettings(r) };
             ReadCalendar(r, world.Calendar);
@@ -201,7 +224,7 @@ namespace SuperLig.Core.Save
             int nm = r.ReadInt32();
             for (int i = 0; i < nm; i++)
                 world.Fixture.Matches.Add(new Match { Round = r.ReadInt32(), Date = new DateTime(r.ReadInt64()), HomeClubId = r.ReadInt32(), AwayClubId = r.ReadInt32(), Played = r.ReadBoolean(), HomeGoals = r.ReadInt32(), AwayGoals = r.ReadInt32() });
-            world.Draft = ReadDraft(r, version);
+            world.Draft = ReadDraft(r, version, seats);
             // v≤4: scout listesi yoktu → draft kapandıysa her insan kulübüne draft'ta sunulan liste yazılır (aynı bilgi modeli)
             if (version <= 4 && world.Draft != null && world.Draft.Resolved)
                 for (int s = 0; s < World.HumanSeats; s++)
@@ -211,10 +234,17 @@ namespace SuperLig.Core.Save
                 }
 
             var occupied = new bool[World.HumanSeats];
-            for (int s = 0; s < World.HumanSeats; s++) occupied[s] = r.ReadBoolean();
-            var session = new GameSession(world, occupied.Count(o => o));
+            for (int s = 0; s < seats; s++) occupied[s] = r.ReadBoolean();
+            var session = new GameSession(world, occupied.Count(o => o)) { Online = online };
             for (int s = 0; s < World.HumanSeats; s++) session.SeatOccupied[s] = occupied[s];
-            for (int s = 0; s < World.HumanSeats; s++)
+            if (version >= 15)
+            {
+                for (int s = 0; s < seats; s++) { session.SetupDone[s] = r.ReadBoolean(); session.SetReadyFlag(s, r.ReadBoolean()); }
+                session.SetupComplete = r.ReadBoolean();
+                session.SetupReport = r.ReadString(); if (session.SetupReport.Length == 0) session.SetupReport = null;
+            }
+            else { for (int s = 0; s < World.HumanSeats; s++) session.SetupDone[s] = occupied[s]; session.SetupComplete = true; }   // eski kayıtlar: kurulum kapanmış, draft açılmıştı
+            for (int s = 0; s < seats; s++)
             {
                 int n = r.ReadInt32();
                 for (int i = 0; i < n; i++)
@@ -268,8 +298,23 @@ namespace SuperLig.Core.Save
                 int na = r.ReadInt32(); for (int i = 0; i < na; i++) { var a = new ScoutAssignment { PlayerId = r.ReadInt32(), Start = new DateTime(r.ReadInt64()), Due = new DateTime(r.ReadInt64()), Full = r.ReadBoolean(), Fee = r.ReadInt64() }; if (version >= 7) a.Steps = r.ReadInt32(); c.ScoutAssignments.Add(a); }
                 c.ScoutingSpent = r.ReadInt64();
             }
-            if (r.ReadBoolean()) { c.Lineup = new Lineup(); int n = r.ReadInt32(); for (int i = 0; i < n; i++) c.Lineup.Slots[r.ReadInt32()] = r.ReadString(); }
+            Lineup ReadLineup() { var lu = new Lineup(); int n = r.ReadInt32(); for (int i = 0; i < n; i++) lu.Slots[r.ReadInt32()] = Lineup.Migrate(r.ReadString()); return lu; }
+            if (version >= 13)
+            {
+                c.ActiveTactic = r.ReadInt32();
+                foreach (var t in c.Tactics)
+                {
+                    t.Style = (TacticStyle)r.ReadInt32(); t.Mentality = (Mentality)r.ReadInt32(); t.Familiarity = r.ReadDouble();
+                    if (r.ReadBoolean()) t.Lineup = ReadLineup();
+                }
+            }
+            else if (r.ReadBoolean()) c.Tactics[0].Lineup = ReadLineup();
             c.Balance = r.ReadInt64(); c.TransferBudget = r.ReadInt64(); if (version >= 12) c.Loan = r.ReadInt64();
+            if (version >= 16)
+            {
+                for (int i = 0; i < TrainingPlan.AreaCount; i++) c.Training.Shares[i] = r.ReadInt32();
+                c.Training.Intensity = (TrainingIntensity)r.ReadInt32();
+            }
             // v≤2: scout listesinin tamamı KnownPlayerIds'e yazılıyordu (tam bilgi). Yeni modelde bilgi dereceli ve herkese eşit; imzalananlar zaten kadroda → eski listeyi at.
             if (version <= 2) c.KnownPlayerIds.RemoveWhere(id => !c.PlayerIds.Contains(id));
             return c;
@@ -295,11 +340,11 @@ namespace SuperLig.Core.Save
             return p;
         }
 
-        private static DraftState ReadDraft(BinaryReader r, int version)
+        private static DraftState ReadDraft(BinaryReader r, int version, int seats)
         {
             var d = new DraftState { Active = r.ReadBoolean(), Resolved = r.ReadBoolean(), Stage = (DraftStage)r.ReadInt32(), AuctionIndex = r.ReadInt32(), AuctionTurnSeat = r.ReadInt32(), AuctionRound = r.ReadInt32() };
             if (version >= 11) { d.ListRound = r.ReadInt32(); foreach (var id in ReadInts(r)) d.SoldPlayerIds.Add(id); }
-            for (int s = 0; s < World.HumanSeats; s++)
+            for (int s = 0; s < seats; s++)
             {
                 if (!r.ReadBoolean()) continue;
                 var st = new DraftSeatState { Seat = r.ReadInt32(), Phase = (DraftPhase)r.ReadInt32() };

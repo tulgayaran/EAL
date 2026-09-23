@@ -106,6 +106,15 @@ namespace SuperLig.ConsoleApp
                 return 0;
             }
 
+            // Araç: ağ denemesi — SuperLig.Console net [csv] [port]: aynı süreçte host + 2 TCP istemci (loopback); Hello/Welcome anlık görüntü, kurulum komutları ağdan,
+            //   durum özeti (hash) karşılaştırması, red yolu, kopma + aynı token ile geri dönme, draft ön seçimleri ve Continue
+            if (args.Length > 0 && args[0].Equals("net", StringComparison.OrdinalIgnoreCase))
+            {
+                string src = args.Length > 1 ? args[1] : FindCsv(); if (src == null) { Console.Error.WriteLine("CSV bulunamadı."); return 1; }
+                int port = args.Length > 2 && int.TryParse(args[2], out var pp) ? pp : 7799;
+                return NetTest.Run(src, port);
+            }
+
             string csv = args.Length > 0 ? args[0] : FindCsv();
             if (csv == null || !File.Exists(csv)) { Console.Error.WriteLine("CSV bulunamadı. Kullanım: SuperLig.Console <FC26_Oyuncular_Duzeltilmis.csv> [seed]"); return 1; }
             Console.WriteLine("Ayar: " + GameConfig.Load(Path.Combine(Path.GetDirectoryName(csv), GameConfig.FileName)) + " → " + GameConfig.Current);
@@ -355,11 +364,69 @@ namespace SuperLig.ConsoleApp
             foreach (var m in session.Inbox[0]) Console.WriteLine($"  {m.Date:dd.MM} [{m.Kind}] {m.Title}");
             Console.WriteLine();
 
+            // Kadro / diziliş (Tactics): otomatik seçim, diziliş değişimi, yer değiştirme, boş yere taşıma, kadro dışı
+            Console.WriteLine("KADRO / DİZİLİŞ");
+            {
+                string Show(SuperLig.Core.Sim.Lineup lu) => $"{lu.FormationName}: " + string.Join(" ", SuperLig.Core.Sim.Lineup.Pitch.Where(sl => lu.PlayerAt(sl.Code).HasValue).Select(sl => $"{sl.Code}={world.GetPlayer(lu.PlayerAt(sl.Code).Value).Name.Split(' ').Last()}")) + $" | yedek {lu.BenchCount}" + (lu.Problems(world).Count > 0 ? " | uyarı: " + string.Join(", ", lu.Problems(world)) : "");
+                session.Execute(new LineupCommand { Seat = 0, Op = LineupOp.AutoPick });
+                var lu0 = hc0.Lineup; Console.WriteLine("  auto: " + Show(lu0));
+                session.Execute(new LineupCommand { Seat = 0, Op = LineupOp.SetFormation, Formation = "4-4-2" }); Console.WriteLine("  4-4-2: " + Show(hc0.Lineup));
+                session.Execute(new LineupCommand { Seat = 0, Op = LineupOp.SetFormation, Formation = "3-5-2" }); Console.WriteLine("  3-5-2: " + Show(hc0.Lineup));
+                var lu = hc0.Lineup; int stl = lu.PlayerAt("STL").Value, s1 = lu.PlayerAt("S1").Value;
+                Console.WriteLine("  swap STL↔S1: " + session.Execute(new LineupCommand { Seat = 0, Op = LineupOp.Swap, PlayerId = stl, OtherId = s1 }).Ok + " → " + lu.SlotOf(stl) + "/" + lu.SlotOf(s1));
+                int str = lu.PlayerAt("STR").Value;
+                Console.WriteLine("  STR → AMC (boş): " + (session.Execute(new LineupCommand { Seat = 0, Op = LineupOp.MoveTo, PlayerId = str, Slot = "AMC" }).Message ?? "ok") + " → " + Show(lu));
+                int s2 = lu.PlayerAt("S2").Value;
+                Console.WriteLine("  S2 → STR (saha dolu, red beklenir): " + session.Execute(new LineupCommand { Seat = 0, Op = LineupOp.MoveTo, PlayerId = s2, Slot = "STR" }).Message);
+                Console.WriteLine("  AMC oyuncusu kadro dışı: " + session.Execute(new LineupCommand { Seat = 0, Op = LineupOp.Drop, PlayerId = str }).Ok + " → " + Show(lu));
+                Console.WriteLine("  S2 → STR (şimdi 10 var): " + (session.Execute(new LineupCommand { Seat = 0, Op = LineupOp.MoveTo, PlayerId = s2, Slot = "STR" }).Message ?? "ok") + " → " + Show(lu));
+                // Taktik yuvaları: aşinalık 70 gün sonra (etkin yuva 1), yuva 2 seçimi (kadro kopyası), stil/mentalite değişimi
+                var t1 = hc0.Tactics[0];
+                Console.WriteLine($"  taktik 1: {t1.StyleName} / {t1.MentalityName}, aşinalık {t1.Familiarity:0} ({t1.FamiliarityLabel})");
+                session.Execute(new TacticCommand { Seat = 0, Op = TacticOp.Select, Slot = 1 });
+                session.Execute(new TacticCommand { Seat = 0, Op = TacticOp.SetStyle, Slot = 1, Style = "Gegenpress" });
+                session.Execute(new TacticCommand { Seat = 0, Op = TacticOp.SetMentality, Slot = 1, Mentality = "Attacking" });
+                var t2 = hc0.Tactics[1];
+                Console.WriteLine($"  taktik 2 (etkin {hc0.ActiveTactic + 1}): {t2.StyleName} / {t2.MentalityName} / {t2.Lineup?.FormationName}, aşinalık {t2.Familiarity:0}; kadro kopyalandı: {t2.Lineup?.StarterCount}");
+                session.Execute(new TacticCommand { Seat = 0, Op = TacticOp.SetStyle, Slot = 0, Style = "Park the Bus" });
+                Console.WriteLine($"  taktik 1 stil değişti: {t1.StyleName}, aşinalık {t1.Familiarity:0} (yarıya)");
+                session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });
+                Console.WriteLine($"  bir gün sonra (varsayılan plan: taktik 1 %30): taktik 1 {t1.Familiarity:0.0}, taktik 2 {t2.Familiarity:0.0}");
+                session.Execute(new TacticCommand { Seat = 0, Op = TacticOp.Select, Slot = 0 });
+                // ANTRENMAN: geçersiz plan (toplam 90) reddedilir; "Match prep" (taktik 1 %40, yoğun) → günde +2,5; taktik 2'ye %20 verilince o da büyür
+                var bad = new int[SuperLig.Core.Sim.TrainingPlan.AreaCount]; bad[0] = 90;
+                Console.WriteLine("  antrenman toplam 90: " + session.Execute(new TrainingCommand { Seat = 0, Shares = bad, Intensity = SuperLig.Core.Sim.TrainingIntensity.Normal }).Message);
+                var prep = SuperLig.Core.Sim.TrainingPlan.Preset("Match prep"); prep[SuperLig.Core.Sim.TrainingArea.Tactic1] = 20; prep[SuperLig.Core.Sim.TrainingArea.Tactic2] = 20; prep.Intensity = SuperLig.Core.Sim.TrainingIntensity.Intense;
+                Console.WriteLine("  antrenman planı: " + session.Execute(new TrainingCommand { Seat = 0, Shares = prep.Shares, Intensity = prep.Intensity }).Message + $" → {hc0.Training}");
+                double f1 = t1.Familiarity, f2 = t2.Familiarity;
+                session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });
+                Console.WriteLine($"  bir gün sonra (taktik 1 %20 + taktik 2 %20, yoğun ×1,25): taktik 1 {f1:0.0} → {t1.Familiarity:0.0} (+{t1.Familiarity - f1:0.00}), taktik 2 {f2:0.0} → {t2.Familiarity:0.0} (+{t2.Familiarity - f2:0.00}), taktik 3 {hc0.Tactics[2].Familiarity:0.0}");
+            }
+            Console.WriteLine();
+
             // İlk hafta fikstürü
             Console.WriteLine("1. HAFTA");
             foreach (var m in world.Fixture.Round(1))
                 Console.WriteLine($"  {world.GetClub(m.HomeClubId).Name,-22} v {world.GetClub(m.AwayClubId).Name}");
             Console.WriteLine();
+
+            // KREDİ (oyunun her anında, FINANCES): limit üstü red, al, öde; ay başında faiz kasadan düşer
+            {
+                Console.WriteLine("KREDİ");
+                var c0 = world.GetHumanClub(0); long before = c0.TransferBudget;
+                Console.WriteLine($"  limit {Money.Format(session.LoanLimit())}, alınmış {Money.Format(c0.Loan)}, kalan {Money.Format(session.LoanRemaining(0))}; kasa {Money.Format(before)}");
+                Console.WriteLine("  limit üstü: " + session.Execute(new LoanCommand { Seat = 0, Op = LoanOp.Take, Amount = 100_000_000 }).Message);
+                Console.WriteLine("  20M öde: " + session.Execute(new LoanCommand { Seat = 0, Op = LoanOp.Repay, Amount = 20_000_000 }).Message);
+                Console.WriteLine("  10M al: " + session.Execute(new LoanCommand { Seat = 0, Op = LoanOp.Take, Amount = 10_000_000 }).Message);
+                Console.WriteLine("  90M öde (fazla): " + session.Execute(new LoanCommand { Seat = 0, Op = LoanOp.Repay, Amount = 90_000_000 }).Message);
+                Console.WriteLine("  4M öde: " + session.Execute(new LoanCommand { Seat = 0, Op = LoanOp.Repay, Amount = 4_000_000 }).Message);
+                Console.WriteLine($"  → kredi {Money.Format(c0.Loan)}, kasa {Money.Format(c0.TransferBudget)} (fark {Money.Format(c0.TransferBudget - before)}), aylık faiz {Money.Format(GameSession.LoanMonthlyInterest(c0))} (%{GameConfig.Current.LoanInterestMonthlyPct})");
+                long cashBefore = c0.TransferBudget; int inboxBefore = session.Inbox[0].Count; int days = 0;
+                while (world.Calendar.Today.Day != 1 && days++ < 40) { session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 }); }
+                var msg = session.Inbox[0].Skip(inboxBefore).FirstOrDefault(m => m.Title == "Loan interest");
+                Console.WriteLine($"  {world.Calendar.Today:dd.MM.yyyy}: kasa {Money.Format(cashBefore)} → {Money.Format(c0.TransferBudget)} (faiz {Money.Format(cashBefore - c0.TransferBudget)}); mesaj: {(msg != null ? "var — " + msg.Body.Split('.')[0] : "YOK")}");
+                Console.WriteLine();
+            }
 
             // Kaydet / yükle: TAM kayıt (ikili + gzip), dünya dosyadan gelir (CSV/seed gerekmez)
             string savePath = Path.Combine(Path.GetTempPath(), "superlig_test" + SaveGame.Extension);
@@ -371,6 +438,7 @@ namespace SuperLig.ConsoleApp
             var hc = restored.World.GetHumanClub(0);
             var rd = restored.World.Draft.Seats[0];
             var chk = restored.World.GetPlayer(world.Players.First(x => x.ClubId == hc.Id).Id);
+            Console.WriteLine($"Kayıttan taktikler: etkin {hc.ActiveTactic + 1}; " + string.Join(" · ", hc.Tactics.Select((t, i) => $"{i + 1}: {t.StyleName}/{t.MentalityName}/{t.Lineup?.FormationName ?? "-"} aş.{t.Familiarity:0}")));
             Console.WriteLine($"Kayıt: {new FileInfo(savePath).Length / 1024} KB, yazma {saveMs} ms, okuma {swSave.ElapsedMilliseconds} ms · başlık: \"{hdr.Description}\" → oyuncu {restored.World.Players.Count}, kulüp {restored.World.Clubs.Count}, " +
                               $"{restored.World.Calendar.Today:dd.MM.yyyy}, {hc.Name} / {hc.ManagerName}, kadro {hc.PlayerIds.Count} + U21 {hc.YouthPlayerIds.Count}, kasa {Money.Format(hc.TransferBudget)}, inbox {restored.Inbox[0].Count}, koltuk {localSeat}, " +
                               $"draft {restored.World.Draft.Stage} (transfer {restored.World.Draft.Transfers.Count}, açık artırma {restored.World.Draft.Auction.Count}), tanınan {hc.KnownPlayerIds.Count}; örnek {chk.Name} OVR {chk.Ovr} maaş {Money.Format(chk.Wage)} = orijinal {world.GetPlayer(chk.Id).Ovr}/{Money.Format(world.GetPlayer(chk.Id).Wage)}");

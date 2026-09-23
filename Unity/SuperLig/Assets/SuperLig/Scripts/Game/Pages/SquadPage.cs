@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SuperLig.Core.Commands;
 using SuperLig.Core.Model;
 using SuperLig.Core.Sim;
 using UnityEngine.UIElements;
@@ -93,7 +94,7 @@ namespace SuperLig.Game.Pages
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); row.Add(spacer);
             if (IsMine)
             {
-                var quick = new Button(() => { club.Lineup = Lineup.AutoPick(World, club); UIShell.Instance.Rebuild(); }) { text = "Quick Pick", tooltip = "Best XI + 9 substitutes by ability (4-2-3-1 template)" };
+                var quick = new Button(() => { Boot.Send(new LineupCommand { Op = LineupOp.AutoPick }); UIShell.Instance.Rebuild(); }) { text = "Quick Pick", tooltip = "Best XI + 9 substitutes by ability (current formation)" };
                 quick.AddToClassList("tool-btn");
                 quick.SetEnabled(club.PlayerIds.Count >= 11);
                 row.Add(quick);
@@ -106,12 +107,8 @@ namespace SuperLig.Game.Pages
         /// <summary>Sıralama anahtarı: ilk 11 şablon sırasıyla, sonra S1…S9, sonra kadro dışı.</summary>
         private static int SlotOrder(Lineup lu, Player p)
         {
-            if (lu == null) return 99;
-            var s = lu.SlotOf(p.Id);
-            if (s == "-") return 99;
-            if (s[0] == 'S' && s.Length > 1 && char.IsDigit(s[1])) return 20 + int.Parse(s.Substring(1));
-            int i = Array.FindIndex(Lineup.Template433, t => t.label == s);
-            return i < 0 ? 98 : i;
+            if (lu == null) return 999;
+            return Lineup.Order(lu.SlotOf(p.Id));   // kaleci, defans, DM, orta, AM, forvet; S1…S9; kadro dışı
         }
 
         // ---- Overview: FM "Selection Info" görünümü ----
@@ -157,17 +154,17 @@ namespace SuperLig.Game.Pages
         }
 
         // ---- Metinler / sınıflar ----
-        private static string MoraleText(Morale m) => m switch
+        internal static string MoraleText(Morale m) => m switch
         {
             Morale.VeryPoor => "Very Poor", Morale.Poor => "Poor", Morale.Okay => "Okay", Morale.Good => "Good", Morale.VeryGood => "Very Good", _ => "Superb"
         };
-        private static string MoraleClass(Morale m) => m >= Morale.VeryGood ? "attr-hi" : m >= Morale.Okay ? "attr-mid" : "attr-lo";
+        internal static string MoraleClass(Morale m) => m >= Morale.VeryGood ? "attr-hi" : m >= Morale.Okay ? "attr-mid" : "attr-lo";
         private static string HappinessText(Happiness h) => h switch
         {
             Happiness.Unhappy => "Unhappy", Happiness.Concerned => "Concerned", Happiness.Satisfied => "Satisfied", Happiness.Happy => "Happy", _ => "Very Happy"
         };
         private static string HappinessClass(Happiness h) => h >= Happiness.Happy ? "attr-hi" : h == Happiness.Satisfied ? "attr-mid" : "attr-lo";
-        private static string RatingClass(double r) => r >= 7.0 ? "attr-hi" : r >= 6.0 ? "attr-mid" : "attr-lo";
+        internal static string RatingClass(double r) => r >= 7.0 ? "attr-hi" : r >= 6.0 ? "attr-mid" : "attr-lo";
 
         private static UnityEngine.Color FitnessColor(int v) =>
             v >= 90 ? new UnityEngine.Color(0.30f, 0.85f, 0.39f) :
@@ -203,7 +200,7 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>PKD: kadro slotu (GK, DR, DCR… / S1…S9 / -). İlk 11 mevki rengiyle, yedek soluk. FM'de dropdown (mevki değiştirme) — bizde yalnızca etiket (karar 2026-09-12); dizilişi Tactics yönetecek.</summary>
-        private static Column SlotCol(List<Player> rows, Lineup lu)
+        internal static Column SlotCol(List<Player> rows, Lineup lu)
         {
             var c = new Column { name = "pkd", title = "PKD", width = 58, resizable = false }; CenterHeader(c);
             c.makeCell = () =>
@@ -227,11 +224,15 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>Slot etiketinin renk sınıfı — BASIC'teki mevki renkleri: kaleci sarı, defans mavi, orta saha mor, forvet yeşil.</summary>
-        private static string SlotGroupClass(string slot) =>
-            slot == "GK" ? "gk" : slot.StartsWith("D") ? "def" : slot.StartsWith("ST") ? "fwd" : "mid";   // M*, AM* → orta saha
+        internal static string SlotGroupClass(string slot)
+        {
+            var s = Lineup.Slot(slot);
+            if (s == null) return slot == "GK" ? "gk" : slot.StartsWith("D") ? "def" : slot.StartsWith("ST") ? "fwd" : "mid";
+            return s.Group switch { PositionGroup.Goalkeeper => "gk", PositionGroup.Defender => "def", PositionGroup.Forward => "fwd", _ => "mid" };
+        }
 
         /// <summary>INF: kısa renkli etiket (Inj sakat; ileride Wnt/Rst/Agn/Spt/Unr…). Etiket yoksa boş.</summary>
-        private static Column InfCol(List<Player> rows)
+        internal static Column InfCol(List<Player> rows)
         {
             var c = new Column { name = "inf", title = "INF", width = 44, resizable = false }; CenterHeader(c);
             c.makeCell = () =>
@@ -254,9 +255,9 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>CA / PA: 5 kutucuk; her kutu dolu/yarım/boş. PA'da (alt, üst) aralığı: alt sınıra kadar mavi, arası beyaz (belirsiz).</summary>
-        internal static Column StarCol(List<Player> rows, string name, string title, Func<Player, (double low, double high)> value, bool potential)
+        internal static Column StarCol(List<Player> rows, string name, string title, Func<Player, (double low, double high)> value, bool potential, float width = 92)
         {
-            var c = new Column { name = name, title = title, width = 92, resizable = false }; CenterHeader(c);   // yıldızlar hücrede ortalı → başlık da
+            var c = new Column { name = name, title = title, width = width, resizable = false }; CenterHeader(c);   // yıldızlar hücrede ortalı → başlık da
             c.makeCell = () => MakeStars(0, potential);
             c.bindCell = (e, i) =>
             {
@@ -268,7 +269,7 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>CON / SHP: değere göre renklenen nokta (FM'deki kalp/ok ikonlarının yerine); değer ipucunda.</summary>
-        private static Column IconCol(List<Player> rows, string name, string title, Func<Player, int> value, string label)
+        internal static Column IconCol(List<Player> rows, string name, string title, Func<Player, int> value, string label)
         {
             var c = new Column { name = name, title = title, width = 44, resizable = false }; CenterHeader(c);
             c.makeCell = () => { var w = new VisualElement(); w.AddToClassList("icon-cell"); var d = new VisualElement(); d.AddToClassList("dot"); w.Add(d); return w; };
@@ -282,9 +283,9 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>LAST 5 GAMES: 5 küçük çubuk (yükseklik = maç puanı); maç yoksa soluk.</summary>
-        private static Column Last5Col(List<Player> rows)
+        internal static Column Last5Col(List<Player> rows, float width = 104, string title = "LAST 5 GAMES")
         {
-            var c = new Column { name = "l5", title = "LAST 5 GAMES", width = 104, resizable = false }; CenterHeader(c);
+            var c = new Column { name = "l5", title = title, width = width, resizable = false }; CenterHeader(c);
             c.makeCell = () =>
             {
                 var w = new VisualElement(); w.AddToClassList("last5");

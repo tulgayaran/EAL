@@ -1,8 +1,10 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using SuperLig.Core.Commands;
 using SuperLig.Core.Data;
 using SuperLig.Core.Model;
+using SuperLig.Core.Net;
 using SuperLig.Core.Save;
 using SuperLig.Core.WorldGen;
 using UnityEngine;
@@ -10,8 +12,9 @@ using UnityEngine;
 namespace SuperLig.Game
 {
     /// <summary>
-    /// Oyunu ayağa kaldırır: CSV'yi StreamingAssets'ten okur, dünyayı kurar, oturumu açar.
-    /// Tek oyunculu iskelet: koltuk 0 yerel oyuncu; ağ geldiğinde bu sınıf host/istemci ayrımını yapar.
+    /// Oyunu ayağa kaldırır: CSV'yi StreamingAssets'ten okur, dünyayı kurar, oturumu açar; ağda host/istemci ayrımını yapar.
+    /// Üç kip: Local (çevrimdışı ya da sıcak koltuk — komutlar doğrudan oturuma), Host (koltuk 0; komutlar uygulanıp herkese yayınlanır),
+    /// Client (komutlar host'a gider, yankısı beklenir; dünya host'un anlık görüntüsünden kurulur). Ağ olayları Update'te Poll ile ana iş parçacığında dağıtılır.
     /// </summary>
     public sealed class GameBootstrap : MonoBehaviour
     {
@@ -67,11 +70,145 @@ namespace SuperLig.Game
         }
 
         /// <summary>
-        /// Yerel oyuncunun koltuğu (0–3). Ağda istemciye lobby'de atanır. TEST DÖNEMİ — sıcak koltuk: online taklit edilemediği için
-        /// menajerler aynı ekranda sırayla oynar; biri Continue deyince sıra sonrakine geçer (SetLocalSeat), hepsi deyince gün ilerler.
+        /// Yerel oyuncunun koltuğu (0–4). Host 0; istemciye host katılımda atar. Sıcak koltuk (ağsız çok menajer, aynı ekran):
+        /// menajerler sırayla oynar; biri Continue deyince sıra sonrakine geçer (SetLocalSeat), hepsi deyince gün ilerler.
         /// </summary>
         public int LocalSeat { get; private set; } = 0;
         public void SetLocalSeat(int seat) { LocalSeat = seat; }
+
+        // ---------- Ağ ----------
+        public enum NetMode { Local, Host, Client }
+        public NetMode Net { get; private set; } = NetMode.Local;
+        public NetHost Host { get; private set; }
+        public NetClient Client { get; private set; }
+        public bool Networked => Net != NetMode.Local;
+        /// <summary>Sıcak koltuk: ağ yok ama birden çok menajer → aynı ekranda sırayla (devir perdesi).</summary>
+        public bool HotSeat => !Networked && Session != null && Session.OccupiedCount > 1;
+        public int NetPort { get; private set; } = NetProtocol.DefaultPort;
+        /// <summary>Uzaktan (başka koltuktan) bir komut uygulandı: arayüz yenilensin (seat, komut).</summary>
+        public event System.Action<int, Command> RemoteApplied;
+        /// <summary>Lobi değişti (katılım/kopma/kurulum durumu).</summary>
+        public event System.Action LobbyChanged;
+        /// <summary>Oturum nesnesi değişti (istemci yeniden eşitlendi, host kayıt yükledi): kabuk olayları yeniden bağlar.</summary>
+        public event System.Action SessionReplaced;
+        /// <summary>İstemci: host bağlantısı koptu.</summary>
+        public event System.Action NetDisconnected;
+        public string NetStatus { get; private set; } = "";
+
+        /// <summary>Kalıcı oyuncu kimliği (yeniden bağlanınca aynı koltuk) ve son kullanılan ad/adres (PlayerPrefs).</summary>
+        public static string NetToken
+        {
+            get { var t = PlayerPrefs.GetString("SuperLig.NetToken", ""); if (string.IsNullOrEmpty(t)) { t = System.Guid.NewGuid().ToString("N"); PlayerPrefs.SetString("SuperLig.NetToken", t); PlayerPrefs.Save(); } return t; }
+        }
+        public static string LastManagerName { get => PlayerPrefs.GetString("SuperLig.ManagerName", ""); set { PlayerPrefs.SetString("SuperLig.ManagerName", value ?? ""); PlayerPrefs.Save(); } }
+        public static string LastHostAddress { get => PlayerPrefs.GetString("SuperLig.HostAddress", ""); set { PlayerPrefs.SetString("SuperLig.HostAddress", value ?? ""); PlayerPrefs.Save(); } }
+
+        /// <summary>Host olur: verilen portta dinler, mevcut oturum (kurulum sürüyor ya da yüklenmiş oyun) dağıtılır. Koltuk 0 yerel.</summary>
+        public bool StartHost(int port, string hostName)
+        {
+            if (Session == null) { Debug.LogError("StartHost: oturum yok"); return false; }
+            try
+            {
+                var t = TcpTransport.Host(port);
+                Host = new NetHost(Session, t, hostName);
+                Host.Log += m => { Debug.Log("[net host] " + m); GameLog.Event(World.Calendar.Today, "ağ: " + m); };
+                Host.Applied += (seat, cmd) => RemoteApplied?.Invoke(seat, cmd);
+                Host.LobbyChanged += () => LobbyChanged?.Invoke();
+                Net = NetMode.Host; NetPort = port; LocalSeat = 0; Online = true; Session.Online = true;
+                NetStatus = $"Hosting on port {port}";
+                Debug.Log($"[net] host: port {port}, adresler {string.Join(", ", TcpTransport.LocalAddresses())}");
+                return true;
+            }
+            catch (System.Exception ex) { Debug.LogError("Host başlatılamadı: " + ex.Message); NetStatus = "Could not open port " + port + ": " + ex.Message; return false; }
+        }
+
+        private Task<TcpTransport> _connectTask;
+        private string _connectName;
+        private System.Action<string> _connectResult;
+
+        /// <summary>İstemci: host'a bağlanır (arka planda), Hello gönderir; Welcome gelince oturum kurulur (JoinedEvent → SessionReplaced). onResult(null) = bağlandı, aksi halde hata metni.</summary>
+        public void JoinAsync(string address, string managerName, System.Action<string> onResult)
+        {
+            if (_connectTask != null) return;
+            string host = address?.Trim() ?? ""; int port = NetProtocol.DefaultPort;
+            int colon = host.LastIndexOf(':');
+            if (colon > 0 && int.TryParse(host.Substring(colon + 1), out var pp)) { port = pp; host = host.Substring(0, colon); }
+            if (string.IsNullOrEmpty(host)) { onResult?.Invoke("Enter the host's address"); return; }
+            if (Session == null) Debug.Log("GameConfig: " + GameConfig.Load(Path.Combine(Application.streamingAssetsPath, GameConfig.FileName)));
+            string logPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "SuperLig.log"));
+            if (Session == null) GameLog.Start(logPath, "SuperLig günlüğü — Unity (istemci)");
+            _connectName = string.IsNullOrWhiteSpace(managerName) ? "Manager" : managerName.Trim();
+            _connectResult = onResult; NetPort = port;
+            NetStatus = $"Connecting to {host}:{port}…";
+            _connectTask = Task.Run(() => TcpTransport.Connect(host, port, 6000));
+            LastHostAddress = address; LastManagerName = _connectName;
+        }
+
+        private void FinishConnect()
+        {
+            var task = _connectTask; _connectTask = null;
+            var cb = _connectResult; _connectResult = null;
+            if (task.IsFaulted)
+            {
+                var msg = task.Exception?.GetBaseException().Message ?? "connection failed";
+                NetStatus = "Could not connect: " + msg; Debug.LogWarning("[net] " + NetStatus);
+                cb?.Invoke(NetStatus); return;
+            }
+            var t = task.Result;
+            Client = new NetClient(t, _connectName, NetToken);
+            Client.Log += m => Debug.Log("[net client] " + m);
+            Client.Refused += reason => { NetStatus = "Refused: " + reason; };
+            Client.Disconnected += () => { NetStatus = "Connection to the host was lost"; NetDisconnected?.Invoke(); };
+            Client.LobbyChanged += () => LobbyChanged?.Invoke();
+            Client.JoinedEvent += OnClientJoined;
+            Client.Applied += (seat, cmd) => { if (seat != LocalSeat) RemoteApplied?.Invoke(seat, cmd); };
+            Net = NetMode.Client; Online = true;
+            NetStatus = "Connected — joining…";
+            cb?.Invoke(null);
+        }
+
+        /// <summary>Welcome geldi (ilk katılım ya da yeniden eşitleme): oturum host'un anlık görüntüsü, koltuk host'un verdiği.</summary>
+        private void OnClientJoined()
+        {
+            var first = Session == null;
+            Session = Client.Session; Report = null;
+            LocalSeat = Client.Seat;
+            Session.SetupCompleted -= OnSetupCompleted; Session.SetupCompleted += OnSetupCompleted;
+            NetStatus = $"Connected to the host — seat {LocalSeat + 1}";
+            GameLog.Event(World.Calendar.Today, $"ağ: katıldı, koltuk {LocalSeat}, sıra {Client.Seq}");
+            if (Session.SetupComplete) { IsGameReady = true; if (first) _gameReadyPending = true; }
+            if (!first) SessionReplaced?.Invoke();
+        }
+
+        /// <summary>İstemci: kopan bağlantıyı aynı kimlikle (token) yeniler → host eski koltuğu verir, yeni anlık görüntü gelir.</summary>
+        public void Reconnect(System.Action<string> onResult)
+        {
+            if (Net != NetMode.Client) { onResult?.Invoke("Not a client"); return; }
+            try { Client?.Dispose(); } catch { }
+            Client = null;
+            string addr = LastHostAddress; string name = LastManagerName;
+            Net = NetMode.Local;   // JoinAsync yeniden kurar
+            _connectTask = null;
+            JoinAsync(addr, name, onResult);
+        }
+
+        public void StopNetwork()
+        {
+            try { Host?.Dispose(); } catch { }
+            try { Client?.Dispose(); } catch { }
+            Host = null; Client = null; Net = NetMode.Local; NetStatus = "";
+        }
+
+        /// <summary>Lobi satırları (host: kendi listesi; istemci: host'un gönderdiği).</summary>
+        public List<NetProtocol.LobbySeat> Lobby()
+        {
+            if (Net == NetMode.Host) return Host.Lobby();
+            if (Net == NetMode.Client && Client != null) return Client.Lobby;
+            return new List<NetProtocol.LobbySeat>();
+        }
+
+        private bool _gameReadyPending;
+        private void OnSetupCompleted() { IsGameReady = true; _gameReadyPending = true; }
 
         public GameSession Session { get; private set; }
         public World World => Session?.World;
@@ -98,8 +235,8 @@ namespace SuperLig.Game
             if (skipSetup) { BuildWorldAsync(devHumanCount); WorldReady += ApplyDefaultSetup; }
         }
 
-        private void OnApplicationQuit() => GameLog.Close();
-        private void OnDestroy() { if (Instance == this) GameLog.Close(); }
+        private void OnApplicationQuit() { StopNetwork(); GameLog.Close(); }
+        private void OnDestroy() { if (Instance == this) { StopNetwork(); GameLog.Close(); } }
 
         /// <summary>Dünya arka planda kuruluyor mu (açılış ekranı bu sırada oynar).</summary>
         public bool IsBuilding => _buildTask != null && !_buildTask.IsCompleted;
@@ -111,9 +248,15 @@ namespace SuperLig.Game
         /// Dünyayı arka plan iş parçacığında kurar (CSV okuma + kurulum 1–3 sn; açılış animasyonu bu sırada akıcı kalsın).
         /// Çekirdek saf C# — Unity API'si kullanmaz; Unity'ye dokunan işler (yol, günlük yolu, olaylar) ana iş parçacığında.
         /// </summary>
-        public void BuildWorldAsync(int humanCount)
+        /// <summary>Çevrimiçi oyun mu (birden çok menajer) — yeni oyunda seçilir, kayıt başlığına yazılır.</summary>
+        public bool Online { get; private set; }
+        /// <summary>Yüklenen ya da son kaydedilen dosyanın adı (SAVE penceresinde varsayılan).</summary>
+        public string CurrentSaveName { get; private set; }
+
+        public void BuildWorldAsync(int humanCount, bool online = false)
         {
             if (_buildTask != null || Session != null) return;
+            Online = online;
             // Oyun ayarları (başlangıç bütçesi, slider sınırları…): StreamingAssets/GameConfig.json — yoksa varsayılanlarla yazılır
             Debug.Log("GameConfig: " + GameConfig.Load(Path.Combine(Application.streamingAssetsPath, GameConfig.FileName)) + " → " + GameConfig.Current);
             // FM23 ile birleştirilmiş dosya varsa her zaman o (Inspector'daki eski ad kalmış olsa bile); yoksa alandaki ad
@@ -142,6 +285,11 @@ namespace SuperLig.Game
 
         private void Update()
         {
+            // Ağ: olaylar ana iş parçacığında (komut uygulama, lobi, kopma)
+            Host?.Poll();
+            Client?.Poll();
+            if (_connectTask != null && _connectTask.IsCompleted) FinishConnect();
+            if (_gameReadyPending) { _gameReadyPending = false; GameReady?.Invoke(); }
             if (_buildTask == null || !_buildTask.IsCompleted) return;
             var task = _buildTask; _buildTask = null;
             if (task.IsFaulted)
@@ -151,48 +299,44 @@ namespace SuperLig.Game
             }
             var (world, report) = task.Result;
             Report = report;
-            Session = new GameSession(world, occupiedSeats: world.HumanCount);
+            Session = new GameSession(world, occupiedSeats: world.HumanCount) { Online = Online, SetupReport = string.Join("\n", report.Log) };
+            Session.SetupCompleted += OnSetupCompleted;
             Debug.Log($"SuperLig dünyası kuruldu ({_buildMs} ms; {world.HumanCount} menajer)\n" + string.Join("\n", report.Log));
             WorldReady?.Invoke();
         }
 
-        /// <summary>Oyun başı kurulumu uygular (her koltuk için kimlik + bütçe), karşılama mesajlarını atar, GameReady'yi ateşler.</summary>
+        /// <summary>
+        /// Oyun başı kurulumu komut olarak uygular: her verilen koltuk için kimlik + bütçe + "kurulum tamam". Yerel/sıcak koltukta tüm koltuklar buradan gelir;
+        /// host'ta yalnızca koltuk 0 (diğerleri kendi makinelerinden gönderir), istemcide yalnızca kendi koltuğu (host'a gider). Bütün koltuklar tamamlayınca
+        /// çekirdek (GameSession.FinishSetup) karşılama mesajlarını atar, draft'ı açar ve SetupCompleted → GameReady.
+        /// </summary>
         public void FinishSetup(SetupFlow.SetupData data)
         {
             if (Session == null) { Debug.LogError("FinishSetup: dünya hazır değil"); return; }
-            var settings = World.Settings;
-            for (int s = 0; s < World.HumanCount; s++)
+            if (data == null || data.Seats == null || data.Seats.Length == 0) return;
+            void Apply(int s, SetupFlow.SeatSetup seat)
             {
-                var seat = data != null && s < data.Seats.Length ? data.Seats[s] : null;
-                if (seat != null)
+                if (seat == null || !Session.SeatOccupied[s]) return;
+                var r1 = Send(new SetupClubCommand
                 {
-                    var r1 = Session.Execute(new SetupClubCommand
-                    {
-                        Seat = s, ManagerName = seat.ManagerName, ClubName = seat.ClubName, ShortName = seat.ShortName,
-                        PrimaryColor = seat.PrimaryColor, SecondaryColor = seat.SecondaryColor, StadiumName = seat.StadiumName
-                    });
-                    if (!r1.Ok) Debug.LogWarning("Kimlik reddedildi: " + r1.Message);
-                    var b = seat.Budget ?? ClubBudget.Default();
-                    var r2 = Session.Execute(new SetBudgetCommand { Seat = s, Facilities = b.Facilities, Scout = b.Scout, Coach = b.Coach, Youth = b.Youth });
-                    if (!r2.Ok) Debug.LogWarning("Bütçe reddedildi: " + r2.Message);
-                }
-                var club = World.GetHumanClub(s);
-                Session.Post(s, InboxKind.Board, "Welcome", $"The board has appointed you as manager of {club.Name}. The season starts on {settings.SeasonStart.ToString("d MMMM yyyy", UIShell.UiCulture)}. " +
-                    $"Your allocation: transfer budget {Money.Format(club.Budget.Transfer)} (fees and wages are paid from it), facilities {Money.Format(club.Budget.Facilities)}, scouting {Money.Format(club.Budget.Scout)}, coaching {Money.Format(club.Budget.Coach)}, U21 {Money.Format(club.Budget.Youth)}.");
-                Session.Post(s, InboxKind.System, "World setup report (log summary)", string.Join("\n", Report.Log));
+                    ManagerName = seat.ManagerName, ClubName = seat.ClubName, ShortName = seat.ShortName,
+                    PrimaryColor = seat.PrimaryColor, SecondaryColor = seat.SecondaryColor, StadiumName = seat.StadiumName
+                }, s);
+                if (!r1.Ok) Debug.LogWarning("Kimlik reddedildi: " + r1.Message);
+                var b = seat.Budget ?? ClubBudget.Default();
+                var r2 = Send(new SetBudgetCommand { Facilities = b.Facilities, Scout = b.Scout, Coach = b.Coach, Youth = b.Youth }, s);
+                if (!r2.Ok) Debug.LogWarning("Bütçe reddedildi: " + r2.Message);
+                var r3 = Send(new SetupDoneCommand(), s);
+                if (!r3.Ok) Debug.LogWarning("Kurulum tamam reddedildi: " + r3.Message);
             }
-            // Kuruluş draft'ı: bütçeler belli → 1. adım (ön seçim) açılır; scout listesi ön seçim gönderilince üretilir
-            DraftGenerator.Start(World, Session.SeatOccupied, World.Settings.Seed);
-            for (int s = 0; s < World.HumanCount; s++)
+            if (Networked)
             {
-                Session.Post(s, InboxKind.Board, "Draft: choose your own picks first",
-                    $"Step 1: before your scouts report, search the whole database (search box at the top, or the Draft page) and add up to {GameConfig.Current.DraftPrePicks} players to your list — you may also pick fewer, or none. " +
-                    $"Submit your picks; your scouting list will then be built around them (any of your picks the scouts would have offered is replaced by another player of the same class). " +
-                    $"Step 2: complete your list to {GameConfig.Current.DraftWishMin}–{GameConfig.Current.DraftWishMax} players from the scouting list only. You may exceed your transfer budget (fees + first-year wages), but then you will not be able to sign everyone.");
+                // Host: kendi koltuğu (0) listenin başında; istemci: listede tek kayıt var, koltuğu host'un verdiği
+                Apply(LocalSeat, data.Seats.Length > LocalSeat ? data.Seats[LocalSeat] : data.Seats[0]);
+                return;
             }
+            for (int s = 0; s < Core.Model.World.HumanSeats && s < data.Seats.Length; s++) Apply(s, data.Seats[s]);
             LocalSeat = 0;
-            IsGameReady = true;
-            GameReady?.Invoke();
         }
 
         /// <summary>skipSetup: koltuklar varsayılan ad/renk/bütçeyle (Manager n / Team n).</summary>
@@ -209,54 +353,71 @@ namespace SuperLig.Game
             FinishSetup(new SetupFlow.SetupData { Count = seats.Length, Seats = seats });
         }
 
-        // ---------- Hızlı kaydet / yükle (test dönemi: her an; ağ gelince yalnızca host) ----------
-        /// <summary>Kayıt dosyası (TAM kayıt, ikili+gzip): kullanıcı verisi klasörü (Windows: %USERPROFILE%\AppData\LocalLow\<şirket>\<oyun>\quicksave.slsave).</summary>
-        public string SavePath => Path.Combine(Application.persistentDataPath, "quicksave" + SaveGame.Extension);
-        public bool HasSave => File.Exists(SavePath);
+        // ---------- Kaydet / yükle: adlı dosyalar (ağ gelince yalnızca host) ----------
+        /// <summary>Kayıt klasörü: kullanıcı verisi klasörü altında saves/ (Windows: %USERPROFILE%\AppData\LocalLow\<şirket>\<oyun>\saves\<ad>.slsave).</summary>
+        public string SavesDir => Path.Combine(Application.persistentDataPath, "saves");
+        public string SavePathFor(string name) => Path.Combine(SavesDir, SaveBrowser.Sanitize(name) + SaveGame.Extension);
+        public List<SaveBrowser.Entry> ListSaves() => SaveBrowser.List();
+        public bool HasSave => ListSaves().Count > 0;
+        /// <summary>SAVE penceresinin varsayılan adı: yüklenen dosyanın adı, yoksa "Kulüp – tarih".</summary>
+        public string DefaultSaveName() => !string.IsNullOrEmpty(CurrentSaveName) ? CurrentSaveName : $"{MyClub?.Name ?? "SuperLig"} – {World?.Calendar.Today.ToString("d MMM yyyy", UIShell.UiCulture)}";
 
-        /// <summary>Oyunu dosyaya yazar: dünya, oyuncular, kulüpler, fikstür, draft, gelen kutuları, sıcak koltuk — her şey (CSV/seed gerekmez).</summary>
-        public string SaveGameToFile()
+        /// <summary>Kaydetme yalnızca host'ta (ya da ağsız): istemcinin kopyası host'unkiyle aynı olsa da oyunun sahibi host'tur.</summary>
+        public bool CanSave => Session != null && Net != NetMode.Client;
+
+        /// <summary>Oyunu adlı dosyaya yazar: dünya, oyuncular, kulüpler, fikstür, draft, gelen kutuları, kurulum/hazır bayrakları — her şey (CSV/seed gerekmez).</summary>
+        public string SaveGameToFile(string name)
         {
-            if (Session == null) return null;
+            if (!CanSave) return null;
+            Directory.CreateDirectory(SavesDir);
+            string path = SavePathFor(name);
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            SaveGame.WriteFile(SavePath, Session, LocalSeat);
-            GameLog.Event(World.Calendar.Today, $"kayıt: {SavePath} ({new FileInfo(SavePath).Length / 1024} KB, {sw.ElapsedMilliseconds} ms)");
-            return SavePath;
-        }
-
-        /// <summary>Kayıt başlığı (açıklama) — kurulum ekranındaki LOAD düğmesi için; yoksa null.</summary>
-        public string SaveDescription()
-        {
-            try { return HasSave ? SaveGame.ReadHeader(SavePath).Description : null; } catch { return null; }
+            SaveGame.WriteFile(path, Session, LocalSeat);
+            CurrentSaveName = Path.GetFileNameWithoutExtension(path);
+            GameLog.Event(World.Calendar.Today, $"kayıt: {path} ({new FileInfo(path).Length / 1024} KB, {sw.ElapsedMilliseconds} ms)");
+            return path;
         }
 
         /// <summary>Kaydı yükler: dünya tamamen dosyadan gelir, oturum değişir (kabuk OnGameReady ile yeniden kurulur).</summary>
-        public bool LoadGameFromFile()
+        public bool LoadGameFromFile(string path)
         {
-            if (!HasSave) return false;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
             try
             {
                 if (Session == null) Debug.Log("GameConfig: " + GameConfig.Load(Path.Combine(Application.streamingAssetsPath, GameConfig.FileName)));
                 string logPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "SuperLig.log"));
                 if (Session == null) GameLog.Start(logPath, "SuperLig günlüğü — Unity (kayıttan)");
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                var session = SaveGame.ReadFile(SavePath, out int seat);
+                var session = SaveGame.ReadFile(path, out int seat);
                 _buildTask = null; _pendingSettings = null;
+                if (Session != null) Session.SetupCompleted -= OnSetupCompleted;
                 Session = session; Report = null;
-                LocalSeat = Mathf.Clamp(seat, 0, session.World.HumanCount - 1);
-                IsGameReady = true;
-                GameLog.Event(session.World.Calendar.Today, $"kayıt yüklendi: {SavePath} ({sw.ElapsedMilliseconds} ms)");
-                Debug.Log($"Kayıt yüklendi: {SavePath} → {session.World.Calendar.Today:dd.MM.yyyy}, {session.World.HumanCount} menajer, {session.World.Players.Count} oyuncu ({sw.ElapsedMilliseconds} ms)");
+                Online = session.Online;
+                CurrentSaveName = Path.GetFileNameWithoutExtension(path);
+                LocalSeat = Net == NetMode.Host ? 0 : Mathf.Clamp(seat, 0, session.World.HumanCount - 1);
+                IsGameReady = session.SetupComplete;
+                if (!session.SetupComplete) session.SetupCompleted += OnSetupCompleted;
+                if (Net == NetMode.Host) Host.ReplaceSession(session);   // istemcilere yeni anlık görüntü
+                GameLog.Event(session.World.Calendar.Today, $"kayıt yüklendi: {path} ({sw.ElapsedMilliseconds} ms)");
+                Debug.Log($"Kayıt yüklendi: {path} → {session.World.Calendar.Today:dd.MM.yyyy}, {session.World.HumanCount} menajer ({(Online ? "çevrimiçi" : "çevrimdışı")}), {session.World.Players.Count} oyuncu ({sw.ElapsedMilliseconds} ms)");
                 return true;
             }
             catch (System.Exception ex) { Debug.LogError("Kayıt yüklenemedi: " + ex); return false; }
         }
 
-        /// <summary>UI'dan gelen tüm komutlar buradan geçer (ağda: host'a gönderilir).</summary>
-        public CommandResult Send(Command cmd)
+        /// <summary>UI'dan gelen tüm komutlar buradan geçer: yerel → oturum; host → uygula + yayınla; istemci → host'a gönder, yanıtı bekle.</summary>
+        public CommandResult Send(Command cmd) => Send(cmd, LocalSeat);
+
+        private CommandResult Send(Command cmd, int seat)
         {
-            cmd.Seat = LocalSeat;
-            var r = Session.Execute(cmd);
+            cmd.Seat = seat;
+            CommandResult r;
+            switch (Net)
+            {
+                case NetMode.Host: r = Host.Submit(cmd); break;
+                case NetMode.Client: r = Client.Submit(cmd); break;
+                default: r = Session.Execute(cmd); break;
+            }
             if (!r.Ok) Debug.LogWarning($"Komut reddedildi: {cmd.Describe()} → {r.Message}");
             return r;
         }

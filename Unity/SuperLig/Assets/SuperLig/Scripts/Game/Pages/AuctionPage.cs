@@ -20,7 +20,7 @@ namespace SuperLig.Game.Pages
         public override string Icon => "⚖";
 
         private string _amount = "";      // €M kutusu (tur değişince sıfırlanır)
-        private int _quick = 0;           // seçili kısayol: 0 MIN, 1 +5%, 2 +10%, −1 elle yazıldı
+        private int _quick = 0;           // seçili kısayol: 0 asgari (+2% / ilk teklifte MIN), 1 +5%, 2 +10%, −1 elle yazıldı
         private int _key = -1;
 
         public override VisualElement Build(string tab)
@@ -110,9 +110,12 @@ namespace SuperLig.Game.Pages
                 act.Add(amount);
                 // Kısayollar teklifi AYARLAR (seçili olan sarı çerçeveli): MIN = asgari teklif; +5% / +10% = güncel teklif (yoksa değer) + değerin yüzdesi. Elle yazınca seçim kalkar.
                 long baseBid = a.LeaderSeat >= 0 ? a.Bid : p.Value;
-                long step = Math.Max(Money.FeeStep(p.Value), Money.RoundFee((long)Math.Round(p.Value * GameConfig.Current.AuctionMinRaisePct / 100.0)));   // bonservis adımı (10K/100K/500K), %1
-                var quick = new[] { ($"MIN (+{Money.Format(step)})", min), ("+5%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.05)))), ("+10%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.10)))) };
+                long step = a.MinStep(p.Value);   // asgari artış: güncel teklifin %2'si (en az bonservis adımı 10K/100K/500K)
+                // İlk kısayol asgari artış: "+2%" yazar (AuctionMinRaisePct), ilk teklifte "MIN" (= piyasa değeri)
+                string minLbl = a.LeaderSeat >= 0 ? $"+{GameConfig.Current.AuctionMinRaisePct:0.#}%" : "MIN";
+                var quick = new[] { (minLbl, min), ("+5%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.05)))), ("+10%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.10)))) };
                 var quickBtns = new System.Collections.Generic.List<Button>();
+                Button raise = null;   // aşağıda kurulur; kısayollar ve canlı denetim bunu açıp kapatır
                 for (int qi = 0; qi < quick.Length; qi++)
                 {
                     int idx = qi; long v = quick[qi].Item2;
@@ -120,19 +123,31 @@ namespace SuperLig.Game.Pages
                     {
                         _quick = idx; _amount = MoneyText(v); amount.SetValueWithoutNotify(_amount);
                         for (int k = 0; k < quickBtns.Count; k++) quickBtns[k].EnableInClassList("active", k == idx);
+                        amount.EnableInClassList("invalid", false); raise?.SetEnabled(true);
                     }) { text = quick[qi].Item1, tooltip = Money.Format(v) };
                     q.AddToClassList("tool-btn"); q.EnableInClassList("active", _quick == idx); quickBtns.Add(q); act.Add(q);
                 }
-                amount.RegisterValueChangedCallback(e => { _amount = e.newValue; _quick = -1; foreach (var qb in quickBtns) qb.EnableInClassList("active", false); });
-                var raise = new Button(() =>
+                // Elle yazılan tutar CANLI denetlenir: asgarinin (güncel teklif + %2) altındaysa kutu kırmızı, RAISE kapalı; basınca da bir kez daha denetlenir (çekirdek de reddeder)
+                string minMsg = a.LeaderSeat >= 0 ? $"Minimum bid is {Money.Format(min)} (current bid + {GameConfig.Current.AuctionMinRaisePct:0.#}%)" : $"Minimum bid is the market value {Money.Format(min)}";
+                void Validate()
+                {
+                    long v = Money.RoundFee(ParseMoney(amount.value));
+                    bool ok = v >= min;
+                    amount.EnableInClassList("invalid", !ok);
+                    amount.tooltip = ok ? "e.g. 15.5M or 800K (no suffix = millions)" : minMsg;
+                    raise?.SetEnabled(ok);
+                }
+                amount.RegisterValueChangedCallback(e => { _amount = e.newValue; _quick = -1; foreach (var qb in quickBtns) qb.EnableInClassList("active", false); Validate(); });
+                raise = new Button(() =>
                 {
                     long v = Money.RoundFee(ParseMoney(amount.value));   // 10K'ya yuvarla (eski €0,5M yuvarlama MIN'i altına düşürüyordu)
-                    if (v < min) { UIShell.Instance.Toast($"Minimum bid is {Money.Format(min)}"); return; }
+                    if (v < min) { UIShell.Instance.Toast(minMsg); Validate(); return; }
                     var r = Boot.Send(new AuctionBidCommand { Amount = v });
                     if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
                     UIShell.Instance.AfterAuctionMove();
                 }) { text = "RAISE  ▶" };
                 raise.AddToClassList("setup-btn"); raise.style.marginLeft = 10; act.Add(raise);
+                Validate();
                 var pass = new Button(() =>
                 {
                     var r = Boot.Send(new AuctionBidCommand { Pass = true });

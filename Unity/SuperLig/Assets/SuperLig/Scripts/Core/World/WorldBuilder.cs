@@ -77,9 +77,10 @@ namespace SuperLig.Core.WorldGen
             GameLog.Section($"Kura (seed {settings.Seed})");
             var rng = new Random(settings.Seed);
             var drawn = new List<Club>();
-            // İnsan sayısı 4'ten azsa boş kalan koltuklar gerçek kulüple dolar: 1. fazla → ÜST, 2. fazla → ORTA, 3. fazla → ALT (7/6/3 → 3 insan 8/6/3, 2 insan 8/7/3, 1 insan 8/7/4)
+            // İnsan sayısı 5'ten azsa boş kalan koltuklar gerçek kulüple dolar: her eksik insan için sırayla ÜST, ORTA, ALT, ÜST… +1 (6/6/3 → 4 insan 7/6/3, 3 insan 7/7/3, 2 insan 7/7/4, 1 insan 8/7/4)
             int extra = World.HumanSeats - settings.HumanCount;
-            int topCount = settings.TopCount + (extra >= 1 ? 1 : 0), midCount = settings.MidCount + (extra >= 2 ? 1 : 0), lowCount = settings.LowCount + (extra >= 3 ? 1 : 0);
+            int topCount = settings.TopCount, midCount = settings.MidCount, lowCount = settings.LowCount;
+            for (int i = 0; i < extra; i++) { if (i % 3 == 0) topCount++; else if (i % 3 == 1) midCount++; else lowCount++; }
             GameLog.Line($"İnsan menajer: {settings.HumanCount}; gerçek kulüp {World.SuperLigSize - settings.HumanCount} → kura {topCount}/{midCount}/{lowCount}");
             drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Top).ToList(), topCount, settings.MaxPerCountryInGroup, rng, report, "ÜST", world));
             drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Mid).ToList(), midCount, settings.MaxPerCountryInGroup, rng, report, "ORTA", world));

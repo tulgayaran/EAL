@@ -1,0 +1,101 @@
+using System;
+using System.IO;
+using System.Text;
+using SuperLig.Core.Commands;
+
+namespace SuperLig.Core.Net
+{
+    /// <summary>
+    /// Komutların ikili kodlaması (ağ): tür etiketi + koltuk + alanlar. Her komut türü burada listelenir; yeni komut eklenince buraya da eklenir
+    /// (eksikse kodlama NotSupportedException atar — ağ testinde hemen görünür).
+    /// </summary>
+    public static class CommandCodec
+    {
+        private enum Tag : byte
+        {
+            Continue = 1, CancelContinue, SetManagerName, SetupClub, SetBudget, SetupDone, DraftToggle, DraftPicksSubmit, DraftSubmit, AuctionBid,
+            NegotiateOffer, NegotiateDrop, NegotiationDone, LoanDecide, SignToggle, SignYears, SignSubmit, Lineup, Tactic, ScoutPlayer, Loan, Training
+        }
+
+        public static byte[] Encode(Command c)
+        {
+            using var ms = new MemoryStream();
+            using (var w = new BinaryWriter(ms, Encoding.UTF8, true)) Write(w, c);
+            return ms.ToArray();
+        }
+
+        public static Command Decode(byte[] bytes)
+        {
+            using var ms = new MemoryStream(bytes);
+            using var r = new BinaryReader(ms, Encoding.UTF8);
+            return Read(r);
+        }
+
+        private static void Str(BinaryWriter w, string s) => w.Write(s ?? "");
+
+        public static void Write(BinaryWriter w, Command c)
+        {
+            switch (c)
+            {
+                case ContinueCommand _: w.Write((byte)Tag.Continue); w.Write(c.Seat); break;
+                case CancelContinueCommand _: w.Write((byte)Tag.CancelContinue); w.Write(c.Seat); break;
+                case SetManagerNameCommand x: w.Write((byte)Tag.SetManagerName); w.Write(c.Seat); Str(w, x.ManagerName); Str(w, x.ClubName); break;
+                case SetupClubCommand x: w.Write((byte)Tag.SetupClub); w.Write(c.Seat); Str(w, x.ManagerName); Str(w, x.ClubName); Str(w, x.ShortName); Str(w, x.PrimaryColor); Str(w, x.SecondaryColor); Str(w, x.StadiumName); break;
+                case SetBudgetCommand x: w.Write((byte)Tag.SetBudget); w.Write(c.Seat); w.Write(x.Facilities); w.Write(x.Scout); w.Write(x.Coach); w.Write(x.Youth); break;
+                case SetupDoneCommand _: w.Write((byte)Tag.SetupDone); w.Write(c.Seat); break;
+                case DraftToggleCommand x: w.Write((byte)Tag.DraftToggle); w.Write(c.Seat); w.Write(x.PlayerId); break;
+                case DraftPicksSubmitCommand _: w.Write((byte)Tag.DraftPicksSubmit); w.Write(c.Seat); break;
+                case DraftSubmitCommand _: w.Write((byte)Tag.DraftSubmit); w.Write(c.Seat); break;
+                case AuctionBidCommand x: w.Write((byte)Tag.AuctionBid); w.Write(c.Seat); w.Write(x.Amount); w.Write(x.Pass); break;
+                case NegotiateOfferCommand x: w.Write((byte)Tag.NegotiateOffer); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.Fee); w.Write(x.Wage); break;
+                case NegotiateDropCommand x: w.Write((byte)Tag.NegotiateDrop); w.Write(c.Seat); w.Write(x.PlayerId); break;
+                case NegotiationDoneCommand _: w.Write((byte)Tag.NegotiationDone); w.Write(c.Seat); break;
+                case LoanDecideCommand x: w.Write((byte)Tag.LoanDecide); w.Write(c.Seat); w.Write(x.Amount); break;
+                case SignToggleCommand x: w.Write((byte)Tag.SignToggle); w.Write(c.Seat); w.Write(x.PlayerId); break;
+                case SignYearsCommand x: w.Write((byte)Tag.SignYears); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.Years); break;
+                case SignSubmitCommand _: w.Write((byte)Tag.SignSubmit); w.Write(c.Seat); break;
+                case LineupCommand x: w.Write((byte)Tag.Lineup); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.PlayerId); w.Write(x.OtherId); Str(w, x.Slot); Str(w, x.Formation); break;
+                case TacticCommand x: w.Write((byte)Tag.Tactic); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.Slot); Str(w, x.Style); Str(w, x.Mentality); break;
+                case ScoutPlayerCommand x: w.Write((byte)Tag.ScoutPlayer); w.Write(c.Seat); w.Write(x.PlayerId); w.Write((int)x.Mode); break;
+                case LoanCommand x: w.Write((byte)Tag.Loan); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.Amount); break;
+                case TrainingCommand x: w.Write((byte)Tag.Training); w.Write(c.Seat); w.Write(x.Shares?.Length ?? 0); if (x.Shares != null) foreach (var v in x.Shares) w.Write(v); w.Write((int)x.Intensity); break;
+                default: throw new NotSupportedException("ağ kodlaması yok: " + c.GetType().Name);
+            }
+        }
+
+        public static Command Read(BinaryReader r)
+        {
+            var tag = (Tag)r.ReadByte();
+            int seat = r.ReadInt32();
+            Command c;
+            switch (tag)
+            {
+                case Tag.Continue: c = new ContinueCommand(); break;
+                case Tag.CancelContinue: c = new CancelContinueCommand(); break;
+                case Tag.SetManagerName: c = new SetManagerNameCommand { ManagerName = r.ReadString(), ClubName = r.ReadString() }; break;
+                case Tag.SetupClub: c = new SetupClubCommand { ManagerName = r.ReadString(), ClubName = r.ReadString(), ShortName = r.ReadString(), PrimaryColor = r.ReadString(), SecondaryColor = r.ReadString(), StadiumName = r.ReadString() }; break;
+                case Tag.SetBudget: c = new SetBudgetCommand { Facilities = r.ReadInt64(), Scout = r.ReadInt64(), Coach = r.ReadInt64(), Youth = r.ReadInt64() }; break;
+                case Tag.SetupDone: c = new SetupDoneCommand(); break;
+                case Tag.DraftToggle: c = new DraftToggleCommand { PlayerId = r.ReadInt32() }; break;
+                case Tag.DraftPicksSubmit: c = new DraftPicksSubmitCommand(); break;
+                case Tag.DraftSubmit: c = new DraftSubmitCommand(); break;
+                case Tag.AuctionBid: c = new AuctionBidCommand { Amount = r.ReadInt64(), Pass = r.ReadBoolean() }; break;
+                case Tag.NegotiateOffer: c = new NegotiateOfferCommand { PlayerId = r.ReadInt32(), Fee = r.ReadInt64(), Wage = r.ReadInt64() }; break;
+                case Tag.NegotiateDrop: c = new NegotiateDropCommand { PlayerId = r.ReadInt32() }; break;
+                case Tag.NegotiationDone: c = new NegotiationDoneCommand(); break;
+                case Tag.LoanDecide: c = new LoanDecideCommand { Amount = r.ReadInt64() }; break;
+                case Tag.SignToggle: c = new SignToggleCommand { PlayerId = r.ReadInt32() }; break;
+                case Tag.SignYears: c = new SignYearsCommand { PlayerId = r.ReadInt32(), Years = r.ReadInt32() }; break;
+                case Tag.SignSubmit: c = new SignSubmitCommand(); break;
+                case Tag.Lineup: c = new LineupCommand { Op = (LineupOp)r.ReadInt32(), PlayerId = r.ReadInt32(), OtherId = r.ReadInt32(), Slot = r.ReadString(), Formation = r.ReadString() }; break;
+                case Tag.Tactic: c = new TacticCommand { Op = (TacticOp)r.ReadInt32(), Slot = r.ReadInt32(), Style = r.ReadString(), Mentality = r.ReadString() }; break;
+                case Tag.ScoutPlayer: c = new ScoutPlayerCommand { PlayerId = r.ReadInt32(), Mode = (ScoutMode)r.ReadInt32() }; break;
+                case Tag.Loan: c = new LoanCommand { Op = (LoanOp)r.ReadInt32(), Amount = r.ReadInt64() }; break;
+                case Tag.Training: { int n = r.ReadInt32(); var sh = new int[n]; for (int i = 0; i < n; i++) sh[i] = r.ReadInt32(); c = new TrainingCommand { Shares = sh, Intensity = (SuperLig.Core.Sim.TrainingIntensity)r.ReadInt32() }; break; }
+                default: throw new InvalidDataException("bilinmeyen komut etiketi " + tag);
+            }
+            c.Seat = seat;
+            return c;
+        }
+    }
+}

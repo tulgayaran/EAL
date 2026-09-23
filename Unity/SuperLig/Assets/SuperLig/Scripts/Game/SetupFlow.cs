@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SuperLig.Core.Model;
+using SuperLig.Core.Net;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -9,19 +10,24 @@ namespace SuperLig.Game
 {
     /// <summary>
     /// Oyun başı kurulum ekranları (açılıştan sonra, kabuktan önce; tam ekran katman):
-    ///   1) Kaç menajer? (1–4; 1 = tek kişilik) → seçilince dünya arka planda kurulmaya başlar (gerçek kulüp sayısı 20 − N)
-    ///   2) Her menajer için sırayla: kimlik (menajer adı, kulüp adı, kısa ad, renkler, stad) → bütçe dağılımı (4 slider, kalan = transfer)
-    ///   3) Dünya hazırsa kurulum uygulanır (GameBootstrap.FinishSetup) ve kabuk açılır.
-    /// Test dönemi: sıcak koltuk — herkes aynı ekranda sırayla girer.
+    ///   0) Ana menü: LOAD GAME (adlı kayıt dosyaları) · START OFFLINE GAME (tek menajer, 19 gerçek kulüp) · START ONLINE GAME (host: 2–5 menajer) · JOIN ONLINE GAME (istemci)
+    ///   1) Host: kaç menajer? (2–5; "hot seat" işaretlenirse herkes bu ekranda sırayla) → dünya arka planda kurulmaya başlar (gerçek kulüp sayısı 20 − N)
+    ///   2) Kimlik (menajer adı, kulüp adı, kısa ad, renkler, stad) → bütçe dağılımı. Yerel/sıcak koltukta her menajer sırayla; host ve istemci yalnızca kendi koltuğunu girer
+    ///   3) Yerel: kurulum uygulanır, kabuk açılır. Host: port dinlenir, kendi kurulumu gönderilir, LOBİ (adresler, katılanlar). İstemci: host'a bağlanır, dünya gelir, kendi kurulumunu gönderir, LOBİ.
+    ///      Bütün menajerler kurulumu bitirince çekirdek draft'ı açar (SetupCompleted) → kabuk.
     /// </summary>
     public sealed class SetupFlow : MonoBehaviour
     {
+        private enum Mode { Local, Host, Client }
+        private Mode _mode = Mode.Local;
+
         public sealed class SeatSetup
         {
             public string ManagerName, ClubName, ShortName, PrimaryColor, SecondaryColor, StadiumName;
             public ClubBudget Budget;
         }
-        public sealed class SetupData { public int Count; public SeatSetup[] Seats; }
+        public sealed class SetupData { public int Count; public SeatSetup[] Seats; public bool Online; }
+        public const int MaxOnline = Core.Model.World.HumanSeats;   // 5
 
         /// <summary>Renk paleti (forma/rozet). Ad ekranda tooltip.</summary>
         public static readonly (string name, string hex)[] Palette =
@@ -43,32 +49,54 @@ namespace SuperLig.Game
             _card = new VisualElement(); _card.AddToClassList("setup-card");
             _overlay.Add(_card);
             _root.Add(_overlay);
-            ShowCountPage();
+            ShowMainMenu();
         }
 
-        // ---------- 1) Kaç menajer ----------
+        // ---------- 0) Ana menü ----------
+        private void ShowMainMenu()
+        {
+            _card.Clear();
+            _card.Add(Title("SÜPER LİG"));
+            _card.Add(Note("Load a saved game, or start a new one — offline (you against 19 real clubs) or online (2–5 managers, each on their own PC)."));
+            var col = new VisualElement(); col.style.alignItems = Align.Center; col.style.marginTop = 24;
+            bool hasSaves = GameBootstrap.Instance != null && GameBootstrap.Instance.ListSaves().Count > 0;
+            var load = new Button(ShowLoadPage) { text = "LOAD GAME", tooltip = hasSaves ? "Saved games" : "No saved games yet" }; load.AddToClassList("setup-menubtn"); load.SetEnabled(hasSaves); col.Add(load);
+            var off = new Button(() => OnCountChosen(1, false, false)) { text = "START OFFLINE GAME", tooltip = "One manager — Team 1 against 19 real clubs" }; off.AddToClassList("setup-menubtn"); col.Add(off);
+            var on = new Button(ShowCountPage) { text = "START ONLINE GAME", tooltip = "You host: 2–5 managers; friends join with JOIN ONLINE GAME" }; on.AddToClassList("setup-menubtn"); col.Add(on);
+            var join = new Button(ShowJoinPage) { text = "JOIN ONLINE GAME", tooltip = "Connect to a friend's game (their address)" }; join.AddToClassList("setup-menubtn"); col.Add(join);
+            _card.Add(col);
+        }
+
+        // ---------- 0b) Kayıt listesi ----------
+        private void ShowLoadPage()
+        {
+            _card.Clear();
+            _card.Add(Title("LOAD GAME"));
+            _card.Add(SaveBrowser.Build(path => UIShell.Instance.LoadFromSetup(path), ShowLoadPage));
+            var back = new Button(ShowMainMenu) { text = "‹  BACK" }; back.AddToClassList("setup-btn"); back.AddToClassList("secondary"); back.style.marginTop = 16; back.style.alignSelf = Align.FlexStart;
+            _card.Add(back);
+        }
+
+        // ---------- 1) Kaç menajer (çevrimiçi) ----------
         private void ShowCountPage()
         {
             _card.Clear();
             _card.Add(Title("HOW MANY MANAGERS?"));
-            _card.Add(Note("Play alone against the league, or 2–4 managers in turn on this screen (test mode)."));
+            _card.Add(Note($"2–{MaxOnline} managers. You are the host (seat 1); the others join from their own PCs with JOIN ONLINE GAME and your address. The game starts when everyone has finished setup."));
             var row = new VisualElement(); row.AddToClassList("setup-row"); row.style.justifyContent = Justify.Center; row.style.marginTop = 24;
-            for (int n = 1; n <= 4; n++)
+            var hot = new Toggle { text = "HOT SEAT — everyone plays in turn on this screen (no network)", value = false }; hot.AddToClassList("setup-toggle");
+            for (int n = 2; n <= MaxOnline; n++)
             {
                 int count = n;
-                var b = new Button(() => OnCountChosen(count)) { text = count.ToString(), tooltip = count == 1 ? "Solo: you against 19 real clubs" : $"{count} managers, {20 - count} real clubs" };
+                var b = new Button(() => OnCountChosen(count, true, hot.value)) { text = count.ToString(), tooltip = $"{count} managers, {20 - count} real clubs" };
                 b.AddToClassList("setup-bigbtn");
                 row.Add(b);
             }
             _card.Add(row);
-            if (GameBootstrap.Instance != null && GameBootstrap.Instance.HasSave)
-            {
-                var load = new Button(() => UIShell.Instance.LoadFromSetup()) { text = "LOAD SAVED GAME  ▶" };
-                load.AddToClassList("setup-btn"); load.AddToClassList("secondary"); load.style.marginTop = 24; load.style.alignSelf = Align.Center;
-                _card.Add(load);
-                var desc = GameBootstrap.Instance.SaveDescription();
-                if (!string.IsNullOrEmpty(desc)) { var dl = Note(desc); dl.style.alignSelf = Align.Center; _card.Add(dl); }
-            }
+            hot.style.marginTop = 18; hot.style.alignSelf = Align.Center;
+            _card.Add(hot);
+            var back = new Button(ShowMainMenu) { text = "‹  BACK" }; back.AddToClassList("setup-btn"); back.AddToClassList("secondary"); back.style.marginTop = 24; back.style.alignSelf = Align.FlexStart;
+            _card.Add(back);
         }
 
         /// <summary>Kurulumu iptal eder (kayıt yüklendi): ekranı kaldırır, geri çağrı yapılmaz.</summary>
@@ -79,18 +107,140 @@ namespace SuperLig.Game
             Destroy(this);
         }
 
-        private void OnCountChosen(int count)
+        private void OnCountChosen(int count, bool online, bool hotSeat)
         {
-            _data = new SetupData { Count = count, Seats = new SeatSetup[count] };
-            for (int s = 0; s < count; s++)
-                _data.Seats[s] = new SeatSetup
-                {
-                    ManagerName = $"Manager {s + 1}", ClubName = $"Team {s + 1}", ShortName = $"TM{s + 1}",
-                    PrimaryColor = Palette[s * 3 % Palette.Length].hex, SecondaryColor = "#FFFFFF", StadiumName = "", Budget = ClubBudget.Default()
-                };
-            GameBootstrap.Instance.BuildWorldAsync(count);   // dünya arka planda kurulurken kimlik/bütçe girilir
+            _mode = online && !hotSeat ? Mode.Host : Mode.Local;
+            _data = new SetupData { Count = count, Seats = new SeatSetup[count], Online = online };
+            for (int s = 0; s < count; s++) _data.Seats[s] = DefaultSeat(s);
+            if (_mode == Mode.Host && !string.IsNullOrEmpty(GameBootstrap.LastManagerName)) _data.Seats[0].ManagerName = GameBootstrap.LastManagerName;
+            GameBootstrap.Instance.BuildWorldAsync(count, online);   // dünya arka planda kurulurken kimlik/bütçe girilir
             _seat = 0;
             ShowIdentityPage();
+        }
+
+        private static SeatSetup DefaultSeat(int s) => new SeatSetup
+        {
+            ManagerName = $"Manager {s + 1}", ClubName = $"Team {s + 1}", ShortName = $"TM{s + 1}",
+            PrimaryColor = Palette[s * 3 % Palette.Length].hex, SecondaryColor = "#FFFFFF", StadiumName = "", Budget = ClubBudget.Default()
+        };
+
+        // ---------- 1b) JOIN ONLINE GAME ----------
+        private void ShowJoinPage()
+        {
+            _card.Clear();
+            _card.Add(Title("JOIN ONLINE GAME"));
+            _card.Add(Note("Your name and the host's address (IP or IP:port; the host sees it on the lobby screen). The port is 7777 unless the host says otherwise."));
+            string name = GameBootstrap.LastManagerName, addr = GameBootstrap.LastHostAddress;
+            _card.Add(Field("Manager name", name, v => name = v));
+            _card.Add(Field("Host address", addr, v => addr = v, maxLength: 64));
+            var status = Note(""); status.AddToClassList("setup-status"); _card.Add(status);
+            var buttons = new VisualElement(); buttons.AddToClassList("setup-row"); buttons.style.justifyContent = Justify.SpaceBetween; buttons.style.marginTop = 18;
+            var back = new Button(ShowMainMenu) { text = "‹  BACK" }; back.AddToClassList("setup-btn"); back.AddToClassList("secondary");
+            Button connect = null;
+            connect = new Button(() =>
+            {
+                if (string.IsNullOrWhiteSpace(addr)) { status.text = "Enter the host's address"; return; }
+                connect.SetEnabled(false); back.SetEnabled(false);
+                status.text = "Connecting…";
+                GameBootstrap.Instance.JoinAsync(addr, name, err =>
+                {
+                    if (err != null) { status.text = err; connect.SetEnabled(true); back.SetEnabled(true); return; }
+                    ShowJoiningPage();
+                });
+            }) { text = "CONNECT  ▶" };
+            connect.AddToClassList("setup-btn");
+            buttons.Add(back); buttons.Add(connect);
+            _card.Add(buttons);
+        }
+
+        /// <summary>Bağlandı, host'un dünyası (anlık görüntü) bekleniyor; gelince koltuğa göre yönlendirme.</summary>
+        private void ShowJoiningPage()
+        {
+            _card.Clear();
+            _card.Add(Title("JOINING…"));
+            var note = Note("Connected — receiving the host's world (about 1 MB)."); _card.Add(note);
+            var boot = GameBootstrap.Instance;
+            IVisualElementScheduledItem poll = null;
+            poll = _card.schedule.Execute(() =>
+            {
+                var c = boot.Client;
+                if (c == null) { poll.Pause(); Fail("Connection failed"); return; }
+                if (c.RefuseReason != null) { poll.Pause(); Fail("The host refused: " + c.RefuseReason); return; }
+                if (!c.Connected) { poll.Pause(); Fail("Connection to the host was lost"); return; }
+                if (!c.Joined) return;
+                poll.Pause();
+                _mode = Mode.Client;
+                if (boot.Session.SetupComplete) { CloseOverlay(); return; }               // oyun sürüyor (geç katılım / yeniden bağlanma): kabuk GameReady ile açılır
+                if (boot.Session.SetupDone[boot.LocalSeat]) { ShowLobbyPage(); return; }  // kurulumumuz gönderilmişti: diğerleri bekleniyor
+                var seat = DefaultSeat(boot.LocalSeat);
+                seat.ManagerName = c.Name;
+                var club = boot.World.GetHumanClub(boot.LocalSeat);
+                if (club != null && !string.IsNullOrEmpty(club.Name)) { seat.ClubName = club.Name; seat.ShortName = club.ShortName ?? seat.ShortName; }
+                _data = new SetupData { Count = 1, Seats = new[] { seat }, Online = true };
+                _seat = 0;
+                ShowIdentityPage();
+            }).Every(100);
+            void Fail(string msg)
+            {
+                note.text = msg;
+                var back = new Button(() => { boot.StopNetwork(); ShowJoinPage(); }) { text = "‹  BACK" }; back.AddToClassList("setup-btn"); back.AddToClassList("secondary"); back.style.marginTop = 16; back.style.alignSelf = Align.FlexStart;
+                _card.Add(back);
+            }
+        }
+
+        // ---------- 3b) LOBİ (host ve istemci) ----------
+        private void ShowLobbyPage()
+        {
+            var boot = GameBootstrap.Instance;
+            _card.Clear();
+            _card.Add(Title("LOBBY"));
+            if (boot.Net == GameBootstrap.NetMode.Host)
+            {
+                var ips = TcpTransport.LocalAddresses();
+                _card.Add(Note($"Your address for the others (JOIN ONLINE GAME): {(ips.Count > 0 ? string.Join("  ·  ", ips) : "no network address found")}   —   port {boot.NetPort}"));
+                _card.Add(Note("Same network (LAN): give the address above. Over the internet: forward TCP port " + boot.NetPort + " on your router and give your public IP, or use a VPN such as Radmin VPN / ZeroTier / Tailscale and give that address."));
+            }
+            else _card.Add(Note("Connected to the host. The game starts when every manager has finished setup."));
+            var list = new VisualElement(); list.AddToClassList("lobby-list"); _card.Add(list);
+            var status = Note(""); status.AddToClassList("setup-status"); _card.Add(status);
+            string last = null;
+            void Refresh()
+            {
+                var rows = boot.Lobby();
+                string key = string.Join("|", rows.Select(r => $"{r.Seat}{r.Name}{r.Club}{r.Connected}{r.SetupDone}"));
+                if (key == last) return;
+                last = key;
+                list.Clear();
+                foreach (var r in rows)
+                {
+                    var row = new VisualElement(); row.AddToClassList("lobby-row");
+                    var seat = new Label($"SEAT {r.Seat + 1}"); seat.AddToClassList("lobby-seat"); row.Add(seat);
+                    var who = new Label(string.IsNullOrEmpty(r.Name) ? "—" : r.Name); who.AddToClassList("lobby-name"); row.Add(who);
+                    var club = new Label(r.Club ?? ""); club.AddToClassList("lobby-club"); row.Add(club);
+                    string st = !r.Connected ? "not connected" : r.SetupDone ? "ready" : "setting up…";
+                    var stL = new Label(st); stL.AddToClassList("lobby-status"); stL.EnableInClassList("ok", r.Connected && r.SetupDone); stL.EnableInClassList("off", !r.Connected); row.Add(stL);
+                    list.Add(row);
+                }
+                int done = rows.Count(r => r.SetupDone), total = rows.Count;
+                status.text = total == 0 ? "" : $"{done} of {total} managers ready";
+            }
+            Refresh();
+            IVisualElementScheduledItem poll = null;
+            poll = _card.schedule.Execute(() =>
+            {
+                if (boot.IsGameReady) { poll.Pause(); CloseOverlay(); return; }
+                if (boot.Net == GameBootstrap.NetMode.Client && boot.Client != null && !boot.Client.Connected) { status.text = "Connection to the host was lost — reconnecting…"; if (!_reconnecting) { _reconnecting = true; boot.Reconnect(err => { _reconnecting = false; if (err != null) status.text = err; }); } return; }
+                Refresh();
+            }).Every(300);
+        }
+        private bool _reconnecting;
+
+        /// <summary>Kurulum katmanını kaldırır (kabuk GameReady ile zaten kuruluyor).</summary>
+        private void CloseOverlay()
+        {
+            _onDone = null;
+            _overlay?.RemoveFromHierarchy();
+            Destroy(this);
         }
 
         // ---------- 2a) Kimlik ----------
@@ -98,7 +248,7 @@ namespace SuperLig.Game
         {
             var d = _data.Seats[_seat];
             _card.Clear();
-            _card.Add(Title($"MANAGER {_seat + 1} OF {_data.Count}"));
+            _card.Add(Title(_mode == Mode.Local ? $"MANAGER {_seat + 1} OF {_data.Count}" : _mode == Mode.Host ? "YOUR CLUB — HOST" : $"YOUR CLUB — SEAT {GameBootstrap.Instance.LocalSeat + 1}"));
             _card.Add(Note("Your name, your club and its colours. Press NEXT to set the budget."));
 
             var manager = Field("Manager name", d.ManagerName, v => d.ManagerName = v);
@@ -318,8 +468,8 @@ namespace SuperLig.Game
                 if (!BudgetRules.Validate(b, out var err)) { error.text = err; return; }
                 b.Allocated = true;
                 _seat++;
-                if (_seat < _data.Count) ShowIdentityPage(); else Finish();
-            }) { text = _seat + 1 < _data.Count ? "CONFIRM — NEXT MANAGER  ▶" : "CONFIRM — START THE GAME  ▶" };
+                if (_mode == Mode.Local && _seat < _data.Count) ShowIdentityPage(); else Finish();
+            }) { text = _mode != Mode.Local ? "CONFIRM — GO TO THE LOBBY  ▶" : _seat + 1 < _data.Count ? "CONFIRM — NEXT MANAGER  ▶" : "CONFIRM — START THE GAME  ▶" };
             confirm.AddToClassList("setup-btn");
             buttons.Add(back); buttons.Add(confirm);
             _card.Add(buttons);
@@ -328,16 +478,32 @@ namespace SuperLig.Game
         // ---------- 3) Bitir ----------
         private void Finish()
         {
+            var boot = GameBootstrap.Instance;
+            if (_mode == Mode.Client)
+            {
+                // Kendi kurulumu host'a gider (kimlik + bütçe + tamam); sonra lobi
+                GameBootstrap.LastManagerName = _data.Seats[0].ManagerName;
+                boot.FinishSetup(_data);
+                ShowLobbyPage();
+                return;
+            }
             _card.Clear();
             _card.Add(Title("PREPARING THE WORLD…"));
             var note = Note("Drawing the league, building squads and fixtures.");
             _card.Add(note);
-            var boot = GameBootstrap.Instance;
             IVisualElementScheduledItem poll = null;
             poll = _card.schedule.Execute(() =>
             {
                 if (boot.Session == null) return;
                 poll.Pause();
+                if (_mode == Mode.Host)
+                {
+                    GameBootstrap.LastManagerName = _data.Seats[0].ManagerName;
+                    if (!boot.StartHost(NetProtocol.DefaultPort, _data.Seats[0].ManagerName)) { note.text = boot.NetStatus; return; }
+                    boot.FinishSetup(_data);   // yalnızca koltuk 0; diğerleri kendi makinelerinden
+                    ShowLobbyPage();
+                    return;
+                }
                 _overlay.RemoveFromHierarchy();
                 var done = _onDone; _onDone = null;
                 Destroy(this);

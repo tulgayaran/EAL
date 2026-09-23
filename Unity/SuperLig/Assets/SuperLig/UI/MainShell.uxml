@@ -18,9 +18,10 @@
                     <ui:Label name="manager-name" text="Manager" class="manager-name" />
                 </ui:VisualElement>
                 <ui:VisualElement class="topbar-spacer" />
-                <ui:TextField name="search" class="topbar-search" tooltip="Search all players (type a name, press Enter)" />
-                <ui:Button name="save-btn" text="SAVE" class="tool-btn topbar-btn" tooltip="Quick save (test): writes quicksave.json" />
-                <ui:Button name="load-btn" text="LOAD" class="tool-btn topbar-btn" tooltip="Load the quick save" />
+                <ui:TextField name="search" class="draft-search topbar-search" tooltip="Search all players (type a name, press Enter)" />
+                <ui:Button name="save-btn" text="SAVE" class="tool-btn topbar-btn" tooltip="Save the game (named file)" />
+                <ui:Button name="load-btn" text="LOAD" class="tool-btn topbar-btn" tooltip="Load a saved game" />
+                <ui:Label name="net-label" text="" class="net-label" />
                 <ui:VisualElement name="ready-dots" class="ready-dots" />
                 <ui:Label name="date-label" text="—" class="date-label" />
                 <ui:Button name="continue-btn" text="CONTINUE  ▶▶" class="continue-btn" />

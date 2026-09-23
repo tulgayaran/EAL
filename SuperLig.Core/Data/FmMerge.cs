@@ -260,8 +260,19 @@ namespace SuperLig.Core.Data
             var knots = QuantileKnots(raws, ovrs, 50);
             GameConfig.Current.OvrCalibRaw = knots.Select(k => Math.Round(k.raw, 2)).ToArray();
             GameConfig.Current.OvrCalibOvr = knots.Select(k => Math.Round(k.ovr, 1)).ToArray();
-            foreach (var (e, p) in players) { p.OvrAdjust = 0; e.NewOvr = p.Ovr; }
+            int clampDelta = GameConfig.Current.OvrEaClampDelta, clamped = 0;
+            foreach (var (e, p) in players)
+            {
+                p.OvrAdjust = 0; e.NewOvr = p.Ovr;
+                // EA'ya bağlı sınır: kalibre OVR EA OVR'dan en çok ±delta sapar (nitelikler değişmez; fark oyuncunun kişisel düzeltmesine gider — oyun içinde OvrAdjust yükleyicide CSV OVR'ından türetilir)
+                if (clampDelta > 0 && e.Ovr > 0)
+                {
+                    int lim = Math.Max(e.Ovr - clampDelta, Math.Min(e.Ovr + clampDelta, e.NewOvr));
+                    if (lim != e.NewOvr) { p.OvrAdjust = lim - e.NewOvr; e.NewOvr = lim; clamped++; }
+                }
+            }
             if (!string.IsNullOrEmpty(configPath)) GameConfig.Save(configPath);
+            if (clampDelta > 0) rep.AppendLine($"EA sınırı: OVR = kırp(kalibre, EA ± {clampDelta}) — {clamped} oyuncu kırpıldı.").AppendLine();
 
             rep.AppendLine("## OVR (yeni formül, kalibre)").AppendLine();
             rep.AppendLine("| grup | n | EA OVR ort | yeni OVR ort | korelasyon |").AppendLine("|---|---|---|---|---|");

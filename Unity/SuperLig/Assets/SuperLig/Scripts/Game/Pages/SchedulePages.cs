@@ -76,7 +76,7 @@ namespace SuperLig.Game.Pages
             var p1 = Panel("SÜPER LİG", out var b1); p1.style.width = 620; p1.style.marginRight = 10; root.Add(p1);
             b1.Add(Muted("Board target: —   Performance: —"));
             b1.Add(LeagueTable.Build(World, MyClub.Id));
-            foreach (var (name, note) in new[] { ("UEFA", "format: to be decided"), ("FA CUP", "format: to be decided"), ("CARABAO CUP", "format: to be decided") })
+            foreach (var (name, note) in new[] { ("UEFA", "format: to be decided"), ("FA CUP", "format: to be decided") })
             {
                 var p = Panel(name, out var b); p.style.flexGrow = 1; p.style.marginRight = 10; root.Add(p);
                 b.Add(Muted(note));

@@ -56,7 +56,7 @@ namespace SuperLig.Game.Pages
                 FitnessWidget(),
                 PlaceholderWidget("TRAINING", "Training focus: —", "Intensity: —", "Training rating: —", "", "Coming with the Training screen"),
                 PlaceholderWidget("CONTRACT", $"Wage: {WageModel.Annual(_p.Wage)}", "Bonuses / clauses: —", "Expires: —", "", "Coming with finances and transfers"),
-                PlaceholderWidget("BANS", "No bans", "", "Süper Lig · FA Cup · Carabao Cup · UEFA: card counters arrive with the match engine")));
+                PlaceholderWidget("BANS", "No bans", "", "Süper Lig · FA Cup · UEFA: card counters arrive with the match engine")));
 
             // --- Widget satırı 2 ---
             root.Add(Row(
@@ -388,7 +388,6 @@ namespace SuperLig.Game.Pages
             body.Add(StatRow("COMPETITION", "APPS", "GLS", "AST", "AV RAT", true));
             body.Add(StatRow("Süper Lig", _p.SubApps > 0 ? $"{_p.Apps} ({_p.SubApps})" : _p.Apps.ToString(), _p.Goals.ToString(), _p.Assists.ToString(), _p.RecentRatings.Count == 0 ? "—" : _p.AvgRating.ToString("0.00"), false));
             body.Add(StatRow("FA Cup", "—", "—", "—", "—", false));
-            body.Add(StatRow("Carabao Cup", "—", "—", "—", "—", false));
             body.Add(StatRow("UEFA", "—", "—", "—", "—", false));
             body.Add(Line("Per-competition stats arrive with the match engine", "muted"));
             return w;

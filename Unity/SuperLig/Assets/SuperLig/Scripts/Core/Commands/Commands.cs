@@ -61,6 +61,12 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Bütçe: tesis {Model.Money.Format(Facilities)}, scout {Model.Money.Format(Scout)}, coach {Model.Money.Format(Coach)}, U21 {Model.Money.Format(Youth)}";
     }
 
+    /// <summary>Oyun başı kurulum tamamlandı (kimlik + bütçe girildi). Herkes gönderince oturum kurulumu kapatır: karşılama mesajları, draft açılır.</summary>
+    public sealed class SetupDoneCommand : Command
+    {
+        public override string Describe() => "Kurulum tamam";
+    }
+
     /// <summary>Draft istek listesine ekle / çıkar (varsa çıkarır, yoksa ekler). Ön seçim adımında herkes (en çok DraftPrePicks), scout adımında yalnızca sunulanlar.</summary>
     public sealed class DraftToggleCommand : Command
     {
@@ -120,6 +126,24 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Kredi kararı: {(Amount > 0 ? Model.Money.Format(Amount) : "kredi yok")}";
     }
 
+    /// <summary>Antrenman planı (TRAINING sayfası, APPLY): 10 dilim yüzdesi (toplam 100) + yoğunluk. Bir sonraki maça kadar geçerli.</summary>
+    public sealed class TrainingCommand : Command
+    {
+        public int[] Shares { get; set; }
+        public Sim.TrainingIntensity Intensity { get; set; }
+        public override string Describe() => "Antrenman planı: " + (Shares == null ? "?" : string.Join("/", Shares)) + " · " + Sim.TrainingPlan.IntensityLabel(Intensity);
+    }
+
+    public enum LoanOp { Take, Repay }
+
+    /// <summary>Kredi (FINANCES › Debt and Loans, oyunun her anında): Take = kalan limit kadar kredi al (kasaya girer), Repay = anaparayı kasadan öde. Faiz her ay başı kasadan düşer.</summary>
+    public sealed class LoanCommand : Command
+    {
+        public LoanOp Op { get; set; }
+        public long Amount { get; set; }
+        public override string Describe() => $"Kredi: {(Op == LoanOp.Take ? "al" : "öde")} {Model.Money.Format(Amount)}";
+    }
+
     // ---- Doğrudan imza (DraftDirectSigning; pazarlık yerine) ----
     /// <summary>İmza seçimini aç/kapat (listedeki oyuncu).</summary>
     public sealed class SignToggleCommand : Command
@@ -140,6 +164,43 @@ namespace SuperLig.Core.Commands
     public sealed class SignSubmitCommand : Command
     {
         public override string Describe() => "İmzalar gönderildi";
+    }
+
+    // ---- Kadro / diziliş (Tactics sayfası) ----
+    public enum LineupOp { AutoPick, SetFormation, Swap, MoveTo, Drop }
+    /// <summary>Kadro hamlesi: AutoPick (Formation: diziliş adı, boş = mevcut/varsayılan) · SetFormation (Formation) · Swap (PlayerId ↔ OtherId) · MoveTo (PlayerId → Slot: yer kodu ya da S1…S9) · Drop (PlayerId kadro dışı).</summary>
+    public sealed class LineupCommand : Command
+    {
+        public LineupOp Op { get; set; }
+        public int PlayerId { get; set; }
+        public int OtherId { get; set; }
+        public string Slot { get; set; }
+        public string Formation { get; set; }
+        public override string Describe() => $"Kadro: {Op} {PlayerId} {OtherId} {Slot} {Formation}".TrimEnd();
+        public override string Describe(World world) => Op switch
+        {
+            LineupOp.AutoPick => $"Kadro: otomatik seçim ({Formation ?? "mevcut diziliş"})",
+            LineupOp.SetFormation => $"Kadro: diziliş {Formation}",
+            LineupOp.Swap => $"Kadro: {PlayerName(world, PlayerId)} ↔ {PlayerName(world, OtherId)}",
+            LineupOp.MoveTo => $"Kadro: {PlayerName(world, PlayerId)} → {Slot}",
+            _ => $"Kadro: {PlayerName(world, PlayerId)} kadro dışı"
+        };
+    }
+
+    public enum TacticOp { Select, SetStyle, SetMentality }
+    /// <summary>Taktik yuvası hamlesi: Select (Slot 0–2 etkin olur; boşsa etkin taktiğin kadrosu kopyalanır) · SetStyle (Slot, Style etiketi/adı) · SetMentality (Slot, Mentality).</summary>
+    public sealed class TacticCommand : Command
+    {
+        public TacticOp Op { get; set; }
+        public int Slot { get; set; }
+        public string Style { get; set; }
+        public string Mentality { get; set; }
+        public override string Describe() => Op switch
+        {
+            TacticOp.Select => $"Taktik: yuva {Slot + 1} etkin",
+            TacticOp.SetStyle => $"Taktik: yuva {Slot + 1} stil {Style}",
+            _ => $"Taktik: yuva {Slot + 1} mentalite {Mentality}"
+        };
     }
 
     /// <summary>İki seçenek (karar: "1 ay" kaldırıldı — üç düğme oyuncu sayfasında yıldızları boğuyordu): Week → 1 hafta (bir basamak), Full → tam rapor.</summary>
