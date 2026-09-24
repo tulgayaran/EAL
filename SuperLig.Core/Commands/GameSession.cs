@@ -163,15 +163,39 @@ namespace SuperLig.Core.Commands
                 case LoanCommand lc:
                     return LoanMove(cmd.Seat, lc.Op, lc.Amount);
 
+                case IndividualTrainingCommand it:
+                {
+                    var hc = World.GetHumanClub(cmd.Seat);
+                    if (hc == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
+                    var p = World.GetPlayer(it.PlayerId);
+                    if (p == null || p.ClubId != hc.Id) return CommandResult.Fail("Not your player.");
+                    if (!it.NewPosition.HasValue)
+                    {
+                        p.LearningPosition = null; p.LearningProgress = 0;
+                        return CommandResult.Success($"{p.Name}: no individual focus.");
+                    }
+                    var target = it.NewPosition.Value;
+                    if (p.LearningPosition == target) return CommandResult.Success($"{p.Name} is already learning {Sim.IndividualTraining.Label(target)}.");
+                    if (!Sim.IndividualTraining.CanLearn(p, target)) return CommandResult.Fail($"{p.Name} cannot train for {Sim.IndividualTraining.Label(target)}.");
+                    p.LearningPosition = target; p.LearningProgress = 0;
+                    GameLog.Event(World.Calendar.Today, $"bireysel antrenman ({hc.Name}): {p.Name} → {target}");
+                    return CommandResult.Success($"{p.Name} starts learning {Sim.IndividualTraining.Label(target)} — about {Sim.IndividualTraining.DaysLeft(p)} days.");
+                }
+
                 case TrainingCommand tr:
                 {
                     var hc = World.GetHumanClub(cmd.Seat);
                     if (hc == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
-                    if (!TrainingPlan.Validate(tr.Shares, out var err)) return CommandResult.Fail(err);
-                    Array.Copy(tr.Shares, hc.Training.Shares, TrainingPlan.AreaCount);
-                    hc.Training.Intensity = tr.Intensity;
-                    GameLog.Event(World.Calendar.Today, $"antrenman planı ({hc.Name}): {hc.Training}");
-                    return CommandResult.Success("Training plan applied until the next match.");
+                    if (tr.Days == null || tr.Am == null || tr.Pm == null || tr.Days.Length != tr.Am.Length || tr.Days.Length != tr.Pm.Length || tr.Days.Length == 0) return CommandResult.Fail("invalid schedule");
+                    int today = World.Calendar.DayIndex, changed = 0;
+                    for (int i = 0; i < tr.Days.Length; i++)
+                    {
+                        if (tr.Days[i] < today) continue;                              // geçmiş gün değişmez
+                        if (IsMatchDay(hc.Id, tr.Days[i])) continue;                     // maç gününe antrenman konmaz
+                        hc.Training.Set(tr.Days[i], tr.Am[i], tr.Pm[i]); changed++;
+                    }
+                    GameLog.Event(World.Calendar.Today, $"antrenman takvimi ({hc.Name}): {changed} gün ayarlandı");
+                    return CommandResult.Success(changed == 0 ? "Nothing to change (past days and match days are locked)." : $"Training schedule saved for {changed} day{(changed == 1 ? "" : "s")}.");
                 }
 
                 case SignToggleCommand sg:
@@ -297,10 +321,16 @@ namespace SuperLig.Core.Commands
                 foreach (var c in World.Clubs.Where(x => x.InSuperLig).OrderBy(x => x.Id))
                 {
                     Mix(c.Id); Mix(c.TransferBudget); Mix(c.Balance); Mix(c.Loan); Mix(c.PlayerIds.Count); Mix(c.YouthPlayerIds.Count);
-                    foreach (var sh in c.Training.Shares) Mix(sh); Mix((int)c.Training.Intensity);
+                    foreach (var (day, am, pm) in c.Training.Entries) { Mix(day); Mix((int)am * 7 + (int)pm); }
                     long ids = 0; foreach (var id in c.PlayerIds) ids += id * 31L; Mix(ids);
+                    if (c.IsHuman) foreach (var id in c.PlayerIds.Concat(c.YouthPlayerIds)) { var pl = World.GetPlayer(id); if (pl?.LearningPosition != null) { Mix(id); Mix((int)pl.LearningPosition.Value); Mix((long)(pl.LearningProgress * 100)); } }
                     Mix(c.ActiveTactic); foreach (var t in c.Tactics) { Mix((int)t.Style); Mix((int)t.Mentality); Mix((long)(t.Familiarity * 100)); Mix(t.Lineup?.Slots.Count ?? -1); }
                 }
+                foreach (var comp in World.EuroCompetitions)
+                {
+                    Mix((int)comp.Stage); Mix(comp.League.Count(m => m.Played)); Mix(comp.Rounds.Count); foreach (var id in comp.ClubIds) Mix(id);
+                }
+                if (World.FaCup != null) { Mix((int)World.FaCup.Stage); Mix(World.FaCup.Rounds.Count); Mix(World.FaCup.AllMatches.Count(m => m.Played)); }
                 var d = World.Draft;
                 if (d != null)
                 {
@@ -546,6 +576,63 @@ namespace SuperLig.Core.Commands
             club.Loan -= amount; club.TransferBudget -= amount; club.Balance -= amount;
             GameLog.Event(World.Calendar.Today, $"kredi ödendi ({club.Name}): {Money.Format(amount)}; kalan kredi {Money.Format(club.Loan)}, kasa {Money.Format(club.TransferBudget)}");
             return CommandResult.Success(club.Loan == 0 ? "Loan repaid in full." : $"Repaid {Money.Format(amount)}; {Money.Format(club.Loan)} outstanding (interest {Money.Format(LoanMonthlyInterest(club))} per month).");
+        }
+
+        /// <summary>Avrupa kupalarında tur geçişi (maçlar oynandıkça; maç motoru gelince işler): lig evresi bitti → play-off, tur bitti → sonraki tur, final → şampiyon.</summary>
+        private void AdvanceEuroCompetitions()
+        {
+            AdvanceFaCup();
+            foreach (var comp in World.EuroCompetitions)
+            {
+                var log = new List<string>();
+                var rng = new Random(unchecked(World.Settings.Seed * 53 + World.Calendar.DayIndex * 7 + (int)comp.Kind));
+                while (comp.TryAdvance(rng, log)) { }
+                foreach (var l in log)
+                {
+                    GameLog.Event(World.Calendar.Today, l);
+                    var stage = comp.CurrentRound;
+                    for (int s = 0; s < World.HumanSeats; s++)
+                    {
+                        if (!SeatOccupied[s]) continue; var hc = World.GetHumanClub(s); if (hc == null || !comp.Has(hc.Id)) continue;
+                        if (comp.Stage == EuroStage.Finished) Post(s, InboxKind.Calendar, $"{comp.Name}: {World.GetClub(comp.WinnerId ?? 0)?.Name} are champions", comp.WinnerId == hc.Id ? "Congratulations — the trophy is yours!" : "The final has been played.");
+                        else if (stage != null)
+                        {
+                            var tie = stage.Ties.FirstOrDefault(t => t.HighId == hc.Id || t.LowId == hc.Id);
+                            if (tie != null) { int opp = tie.HighId == hc.Id ? tie.LowId : tie.HighId; Post(s, InboxKind.Calendar, $"{comp.Name} — {stage.Name}: v {World.GetClub(opp)?.Name}", $"First leg {tie.First.Date:d MMM} ({(tie.First.HomeClubId == hc.Id ? "home" : "away")}){(tie.Second != null ? $", second leg {tie.Second.Date:d MMM}" : "")}."); }
+                            else if (comp.Stage == EuroStage.Playoffs) Post(s, InboxKind.Calendar, $"{comp.Name}: league phase over", comp.RankOf(hc.Id) <= 8 ? $"You finished {comp.RankOf(hc.Id)}th — straight into the round of 16." : $"You finished {comp.RankOf(hc.Id)}th and are out of Europe.");
+                            else Post(s, InboxKind.Calendar, $"{comp.Name} — {stage.Name}", "You are no longer in the competition.");
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>Kulübün o gün (sezon başından gün sayısı) maçı var mı — lig, Avrupa ya da FA Cup.</summary>
+        public bool IsMatchDay(int clubId, int dayIndex)
+        {
+            var date = World.Settings.SeasonStart.Date.AddDays(dayIndex);
+            return World.MatchesOf(clubId).Any(m => m.Date.Date == date);
+        }
+
+        /// <summary>FA Cup tur geçişi: tur bitti → kazananlar, sonraki tur kurası; final → şampiyon. İnsanlara kura mesajı / eleme mesajı.</summary>
+        private void AdvanceFaCup()
+        {
+            var cup = World.FaCup; if (cup == null) return;
+            var log = new List<string>();
+            var rng = new Random(unchecked(World.Settings.Seed * 71 + World.Calendar.DayIndex * 3 + 9));
+            while (cup.TryAdvance(rng, log)) { }
+            foreach (var l in log)
+            {
+                GameLog.Event(World.Calendar.Today, l);
+                for (int s = 0; s < World.HumanSeats; s++)
+                {
+                    if (!SeatOccupied[s]) continue; var hc = World.GetHumanClub(s); if (hc == null) continue;
+                    if (cup.Stage == CupStage.Finished) { Post(s, InboxKind.Calendar, $"{cup.Name}: {World.GetClub(cup.WinnerId ?? 0)?.Name} lift the trophy", cup.WinnerId == hc.Id ? "Congratulations — the cup is yours, and with it a place in next season's Europa League!" : "The final has been played."); continue; }
+                    var rd = cup.CurrentRound; var tie = rd.Ties.FirstOrDefault(t => t.HighId == hc.Id || t.LowId == hc.Id);
+                    if (tie != null) { bool home = tie.LowId == hc.Id; int opp = home ? tie.HighId : tie.LowId; Post(s, InboxKind.Calendar, $"{cup.Name} {rd.Name.ToLowerInvariant()} draw: {(home ? "v" : "at")} {World.GetClub(opp)?.Name}", $"{World.GetClub(tie.LowId)?.Name} v {World.GetClub(tie.HighId)?.Name} on {tie.First.Date:d MMMM}{(tie.Second != null ? $", second leg {tie.Second.Date:d MMMM}" : "")}."); }
+                    else { var ko = cup.KnockedOut(hc.Id); if (ko != null && ko.Value.round == cup.Rounds[cup.Rounds.Count - 2]) Post(s, InboxKind.Calendar, $"{cup.Name}: out in the {ko.Value.round.Name.ToLowerInvariant()}", $"Knocked out by {World.GetClub(ko.Value.tie.WinnerId.Value)?.Name} ({ko.Value.tie.Aggregate}{(ko.Value.tie.PenaltyWinnerId.HasValue ? ", on penalties" : "")})."); }
+                }
+            }
         }
 
         /// <summary>Her ay başı (ayın 1'i): kredisi olan her insan kulübünden aylık faiz kasadan (transfer bütçesi + bakiye) düşer, gelen kutusuna yazılır. Kasa eksiye düşebilir (borç).</summary>
@@ -1100,6 +1187,9 @@ namespace SuperLig.Core.Commands
                     Post(s, InboxKind.Press, "League clubs complete their squads", $"Clubs below {World.Settings.TargetSquadSize} players filled their ranks from abroad before the season: {fill.Reinforcements} signings in total.");
             }
             GameLog.Event(World.Calendar.Today, "draft KAPANDI: " + string.Join("; ", Enumerable.Range(0, World.HumanSeats).Where(s => SeatOccupied[s]).Select(s => $"{World.GetHumanClub(s).Name} {World.GetHumanClub(s).PlayerIds.Count} oyuncu, kasa {Money.Format(World.GetHumanClub(s).TransferBudget)}")));
+            // Avrupa kupaları kurası: kadrolar belli → torbalar Best11'e göre (Şampiyonlar Ligi yapay zekâ, Avrupa Ligi insanlar + karışık)
+            EuroDraw.Run(World, s => SeatOccupied[s], (seat, title, body) => Post(seat, InboxKind.Board, title, body), World.Settings.Seed);
+            EuroDraw.RunFaCup(World, (seat, title, body) => Post(seat, InboxKind.Board, title, body), World.Settings.Seed);
         }
 
         // ---- Scout görevi (oyuncu sayfası): ücret kasadan, rapor bitiş gününde ----
@@ -1179,12 +1269,33 @@ namespace SuperLig.Core.Commands
         private void AdvanceDay()
         {
             for (int s = 0; s < World.HumanSeats; s++) _ready[s] = false;
+            int dayDone = World.Calendar.DayIndex; var dowDone = World.Calendar.Today.DayOfWeek;   // biten günün antrenmanı işlenir (bugünün hücreleri Continue'ya kadar değiştirilebilir)
             World.Calendar.AdvanceDay();
             GameLog.Event(World.Calendar.Today, $"gün ilerledi → gün {World.Calendar.DayIndex}");
             CompleteScoutAssignments();
             ChargeLoanInterest();
-            // Taktik aşinalığı: antrenman planındaki taktik dilimi × yoğunluk (varsayılan plan: taktik 1 %30 → +1,5/gün); dilimi 0 olan taktik günde −0,25
-            foreach (var club in World.Clubs) if (club.InSuperLig) for (int i = 0; i < club.Tactics.Length; i++) club.Tactics[i].DayTick(club.Training.TacticShare(i), club.Training.IntensityFactor);
+            AdvanceEuroCompetitions();
+            // Taktik aşinalığı: BİTEN günün Tactical seansları (maç gününde yok) etkin taktiğe +0,75/seans; seans yoksa −0,25; etkin olmayan taktikler −0,25
+            foreach (var club in World.Clubs)
+            {
+                if (!club.InSuperLig) continue;
+                int k = club.Training.TacticalSessions(dayDone, dowDone, IsMatchDay(club.Id, dayDone));
+                for (int i = 0; i < club.Tactics.Length; i++) club.Tactics[i].DayTick(i == club.ActiveTactic, k);
+            }
+            // Bireysel antrenman (yeni mevki): insan kulüplerinin oyuncuları biten günde ilerler; tamamlanınca gelen kutusuna mesaj
+            foreach (var club in World.Clubs)
+            {
+                if (!club.IsHuman) continue;
+                bool md = IsMatchDay(club.Id, dayDone);
+                foreach (var pid in club.PlayerIds.Concat(club.YouthPlayerIds).ToList())
+                {
+                    var p = World.GetPlayer(pid);
+                    if (p == null || p.LearningPosition == null) continue;
+                    var pos = p.LearningPosition.Value;
+                    if (Sim.IndividualTraining.DayTick(p, md) && club.Seat >= 0)
+                        Post(club.Seat, InboxKind.Player, $"{p.Name} can now play at {Sim.IndividualTraining.Label(pos)}", $"His individual training is complete: {Sim.IndividualTraining.Label(pos)} has been added to his positions ({PositionFormat.Fm(p.Position, p.AltPositions)}).");
+                }
+            }
             foreach (var e in World.Calendar.EventsOn(World.Calendar.Today))
             {
                 GameLog.Event(World.Calendar.Today, $"takvim olayı: {e.Type} {e.Text}");

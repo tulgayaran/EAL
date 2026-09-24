@@ -12,6 +12,7 @@
     --green: rgb(76, 217, 100);
     --red: rgb(255, 85, 85);
     --yellow: rgb(224, 192, 96);
+    --mine: rgb(200, 130, 255);   /* insan menajerin kulübü: puan tablolarında ve maç listelerinde mor */
     --sidebar-w: 190px;
 }
 
@@ -47,6 +48,8 @@
 .net-label.warn { color: var(--yellow); border-color: var(--yellow); }
 .net-label.bad { color: var(--red); border-color: var(--red); }
 .topbar-btn { height: 28px; margin-right: 6px; font-size: 11px; }
+.topbar-btn.quit { margin-right: 14px; border-color: rgba(255, 85, 85, 0.5); color: rgb(255, 140, 140); }
+.topbar-btn.quit:hover { background-color: rgba(255, 85, 85, 0.18); color: white; }
 .date-label { color: var(--dim); margin-right: 16px; font-size: 13px; }
 .date-label.today-event { color: var(--accent); }
 .continue-btn { height: 34px; padding: 0 18px; background-color: var(--blue); color: white; -unity-font-style: bold; border-width: 0; border-radius: 4px; font-size: 13px; }
@@ -244,7 +247,7 @@
 .intro-sub { font-size: 26px; color: var(--dim); letter-spacing: 10px; margin-top: 6px; }
 .intro-credits { margin-top: 26px; align-items: center; }
 .intro-by { font-size: 22px; color: var(--text); letter-spacing: 3px; -unity-text-align: middle-center; }
-.intro-contrib-title { font-size: 11px; color: var(--dim); letter-spacing: 5px; margin-top: 16px; -unity-text-align: middle-center; }
+.intro-contrib-title { font-size: 15px; -unity-font-style: bold; color: var(--dim); letter-spacing: 5px; margin-top: 16px; margin-bottom: 2px; -unity-text-align: middle-center; }
 .intro-contrib { font-size: 15px; color: var(--dim); letter-spacing: 2px; margin-top: 3px; -unity-text-align: middle-center; }
 .intro-press { position: absolute; left: 0; right: 0; bottom: 12%; -unity-text-align: middle-center; font-size: 18px; color: var(--text); letter-spacing: 6px; }
 
@@ -309,6 +312,7 @@
 .years-dd .unity-base-popup-field__text { font-size: 11px; color: var(--text); -unity-text-align: middle-left; min-width: 60px; flex-grow: 1; flex-shrink: 0; margin: 0; padding: 0; overflow: visible; }
 .years-dd .unity-base-popup-field__arrow { flex-shrink: 0; margin-left: 2px; margin-right: 2px; }
 .years-dd:disabled { opacity: 0.35; }
+.ind-dd .unity-base-popup-field__text { min-width: 150px; }
 .cell.link:hover { color: var(--accent); }
 .wish-row { align-items: center; height: 24px; border-bottom-width: 1px; border-bottom-color: var(--line); }
 .wish-name { flex-grow: 1; font-size: 12px; }
@@ -324,6 +328,9 @@
 .modal-question { font-size: 15px; color: var(--text); -unity-text-align: middle-center; white-space: normal; margin-bottom: 12px; }
 .modal-body { font-size: 13px; color: var(--dim); -unity-text-align: middle-center; white-space: normal; margin-bottom: 18px; }
 .modal-actions { justify-content: center; align-items: center; }
+.modal-card.wide { width: 700px; align-items: stretch; }
+.modal-sec-head { font-size: 11px; -unity-font-style: bold; color: var(--accent); letter-spacing: 1px; margin: 10px 0 3px 0; }
+.modal-sec-text { font-size: 13px; color: var(--text); white-space: normal; margin: 0; }
 .toast { position: absolute; left: 40%; right: 40%; bottom: 18px; padding: 8px 14px; background-color: rgb(180, 60, 50); color: white; -unity-text-align: middle-center; border-radius: 4px; font-size: 12px; }
 
 /* ---- Üst şerit arama kutusu ---- */
@@ -538,10 +545,79 @@
 .lobby-status.ok { color: var(--green); }
 .lobby-status.off { color: var(--red); }
 
-/* ---- TRAINING: plan kaydırıcıları ---- */
-.trn-row { height: 30px; margin-bottom: 2px; }
-.trn-name { width: 230px; font-size: 12px; color: var(--text); margin: 0; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.trn-slider { margin: 0 10px 0 0; }
-.trn-value { width: 44px; font-size: 13px; -unity-font-style: bold; color: var(--accent); -unity-text-align: middle-right; margin: 0; padding: 0; }
-.trn-int.active { background-color: var(--accent); border-color: var(--accent); color: rgb(20, 18, 30); }
-.trn-eff-name { width: 90px; font-size: 12px; -unity-font-style: bold; color: var(--text); margin: 0 8px 0 0; padding: 0; }
+/* ---- TRAINING: gün gün takvim (hafta = satır, gün = sütun, AM/PM hücreleri; renkler kodda SessionColor) ---- */
+.trn-brush { height: 28px; padding: 0 12px; margin: 0 0 0 6px; color: white; -unity-font-style: bold; font-size: 11px; letter-spacing: 1px; border-width: 2px; border-color: rgba(0, 0, 0, 0); border-radius: 4px; opacity: 0.7; }
+.trn-brush:hover { opacity: 1; }
+.trn-brush.active { opacity: 1; border-color: white; }
+.trn-week { margin-bottom: 6px; flex-shrink: 0; }
+.trn-wk { width: 58px; flex-shrink: 0; margin-right: 4px; }
+.trn-wkno { font-size: 11px; -unity-font-style: bold; color: var(--dim); -unity-text-align: middle-left; margin: 0; padding: 0 0 0 2px; }
+.trn-rep { width: 18px; height: 18px; padding: 0; margin: 0 0 0 4px; font-size: 12px; background-color: var(--panel-2); color: var(--dim); border-width: 1px; border-color: var(--line); border-radius: 3px; -unity-text-align: middle-center; }
+.trn-rep:hover { color: var(--accent); border-color: var(--accent); }
+.trn-half { height: 30px; margin: 2px 0 0 0; padding: 0 6px 0 0; font-size: 10px; -unity-font-style: bold; letter-spacing: 1px; color: var(--dim); -unity-text-align: middle-right; }
+.trn-daycol { flex-grow: 1; flex-basis: 0; margin-right: 3px; }
+.trn-day { height: 20px; font-size: 11px; -unity-font-style: bold; color: var(--text); -unity-text-align: middle-center; margin: 0; padding: 0; background-color: var(--panel-2); border-radius: 3px; overflow: hidden; white-space: nowrap; }
+.trn-day.today { color: rgb(20, 18, 30); background-color: var(--accent); }
+.trn-day.past { color: var(--dim); }
+.trn-cell { height: 30px; margin-top: 2px; border-radius: 3px; justify-content: center; align-items: center; border-width: 2px; border-color: rgba(0, 0, 0, 0); overflow: hidden; }
+.trn-cell:hover { border-color: rgba(255, 255, 255, 0.75); }
+.trn-cell.past { opacity: 0.35; }
+.trn-cell.past:hover { border-color: rgba(0, 0, 0, 0); }
+.trn-cell.match { height: 62px; padding: 0 4px; }
+.trn-cell.match:hover { border-color: rgba(255, 255, 255, 0.35); }
+.trn-cell-txt { font-size: 11px; -unity-font-style: bold; color: white; margin: 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.trn-mcomp { font-size: 9px; letter-spacing: 1px; color: rgba(255, 255, 255, 0.8); margin: 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; }
+.trn-mopp { font-size: 12px; -unity-font-style: bold; color: white; margin: 1px 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.trn-mnote { font-size: 10px; color: rgba(255, 255, 255, 0.85); margin: 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; }
+.trn-legend-dot { width: 12px; height: 12px; border-radius: 2px; margin: 2px 8px 0 0; flex-shrink: 0; }
+.trn-eff-name { width: 82px; flex-shrink: 0; font-size: 12px; -unity-font-style: bold; color: var(--text); margin: 0 8px 0 0; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.trn-sum-bar { flex-direction: row; height: 10px; border-radius: 5px; overflow: hidden; margin: 4px 0 6px 0; background-color: rgba(255, 255, 255, 0.06); }
+.trn-sum-seg { height: 100%; }
+.wline.trn-sum-txt { font-size: 11px; color: var(--dim); margin-bottom: 0; }
+
+/* ---- Avrupa kupası tablosu: bölgeler (yalnızca POS hücresinde sol şerit rengiyle değil, yazı rengiyle) ---- */
+.cell.euro-z1 { color: var(--green); }
+.cell.euro-z2 { color: var(--yellow); }
+.cell.euro-z3 { color: var(--dim); }
+
+/* ---- Turnuva sayfası: maç satırları (ev · skor · deplasman) ve tablo bölgeleri (satır rengi) ---- */
+.fx-row { align-items: center; height: 26px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.fx-home { flex-grow: 1; flex-basis: 0; -unity-text-align: middle-right; font-size: 12px; color: var(--text); margin: 0; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fx-away { flex-grow: 1; flex-basis: 0; -unity-text-align: middle-left; font-size: 12px; color: var(--text); margin: 0; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fx-score { width: 110px; -unity-text-align: middle-center; font-size: 13px; -unity-font-style: bold; color: var(--text); margin: 0; padding: 0; }
+.fx-score.muted { color: var(--dim); -unity-font-style: normal; }
+.fx-note { width: 150px; font-size: 11px; color: var(--green); margin: 0; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cell.zone-q { background-color: rgba(44, 140, 84, 0.28); }
+.cell.zone-p { background-color: rgba(52, 112, 190, 0.24); }
+/* İnsan kulüpleri mor, kendi kulübümüz mor + kalın — bölge renklerinin üstünde (kurallar bölge kurallarından sonra gelmeli) */
+.cell.human, .cell.euro-z1.human, .cell.euro-z2.human, .cell.euro-z3.human, .cell.zone-q.human, .cell.zone-p.human, .fx-cell.human { color: var(--mine); }
+.cell.mine, .cell.euro-z1.mine, .cell.euro-z2.mine, .cell.euro-z3.mine, .cell.zone-q.mine, .cell.zone-p.mine { color: var(--mine); -unity-font-style: bold; }
+.fx-home.human, .fx-away.human { color: var(--mine); }
+.fx-home.mine, .fx-away.mine { color: var(--mine); -unity-font-style: bold; }
+.panel-title.link:hover { color: var(--text); }
+
+/* ---- Fikstür listesi: turnuva renkleri (satır zemini soluk, COMPETITION rozeti dolu), ev/deplasman, sonuç, geçmiş/bugün ---- */
+.fx-cell { border-bottom-width: 1px; border-bottom-color: rgba(255, 255, 255, 0.04); }
+.fx-cell.fx-sl { background-color: rgba(59, 91, 219, 0.26); }
+.fx-cell.fx-el { background-color: rgba(230, 126, 34, 0.26); }
+.fx-cell.fx-cl { background-color: rgba(40, 62, 160, 0.45); }
+.fx-cell.fx-fa { background-color: rgba(20, 143, 119, 0.30); }
+.fx-cell.fx-month { background-color: rgb(38, 40, 52); color: var(--accent); -unity-font-style: bold; font-size: 12px; letter-spacing: 2px; border-bottom-width: 0; }
+.fx-cell.past { color: var(--dim); }
+.fx-cell.today { color: var(--accent); -unity-font-style: bold; }
+.fx-cell.home { color: var(--green); -unity-font-style: bold; }
+.fx-cell.away { color: var(--red); -unity-font-style: bold; }
+.fx-cell.win { color: var(--green); -unity-font-style: bold; }
+.fx-cell.draw { color: var(--yellow); -unity-font-style: bold; }
+.fx-cell.loss { color: var(--red); -unity-font-style: bold; }
+/* Turnuva sütunu: dolgu yok, satır tonunun üstünde turnuvanın açık renginde kalın yazı */
+.fx-cell.comp { -unity-font-style: bold; font-size: 10px; letter-spacing: 1px; }
+.fx-cell.comp.fx-sl { color: rgb(140, 165, 255); }
+.fx-cell.comp.fx-el { color: rgb(255, 160, 70); }
+.fx-cell.comp.fx-cl { color: rgb(160, 180, 255); }
+.fx-cell.comp.fx-fa { color: rgb(70, 210, 175); }
+.fx-legend { color: white; font-size: 10px; -unity-font-style: bold; letter-spacing: 1px; padding: 2px 8px; margin-right: 6px; border-radius: 3px; }
+.fx-legend.fx-sl { background-color: rgb(59, 91, 219); }
+.fx-legend.fx-el { background-color: rgb(214, 110, 20); }
+.fx-legend.fx-cl { background-color: rgb(27, 42, 107); }
+.fx-legend.fx-fa { background-color: rgb(20, 143, 119); }

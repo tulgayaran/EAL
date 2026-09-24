@@ -53,6 +53,10 @@ namespace SuperLig.Core.Model
         /// <summary>Sözleşme bitiş yılı (sezon sonu, Haziran; 0 = bilinmiyor/yok — AI kulüp oyuncuları şimdilik). Draft'ta doğrudan imzada menajer seçer (1–5 yıl).</summary>
         public int ContractUntil { get; set; }
 
+        /// <summary>Bireysel antrenman: öğrenilen yeni mevki (null = yok) ve ilerleme 0–100 (Sim.IndividualTraining). Bitince mevki AltPositions'a girer.</summary>
+        public Position? LearningPosition { get; set; }
+        public double LearningProgress { get; set; }
+
         // --- Sezon içi durum (iskelet: varsayılanlar; maç/antrenman motoru güncelleyecek) ---
         public int Condition { get; set; } = 100;        // % kondisyon
         public int Sharpness { get; set; } = 50;         // % maç formu

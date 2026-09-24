@@ -26,16 +26,17 @@ namespace SuperLig.Core.Sim
         public string MentalityName => MentalityLabel(Mentality);
         public string FamiliarityLabel => Familiarity >= 90 ? "Fluid" : Familiarity >= 70 ? "Accomplished" : Familiarity >= 45 ? "Competent" : Familiarity >= 20 ? "Awkward" : "Unfamiliar";
 
-        // Aşinalık dinamiği: antrenman planındaki dilim × TrainGainPerPct × yoğunluk (dilim %30 → günde +1,5 ≈ 2 ayda tam); dilimi 0 olan taktik günde −0,25;
+        // Aşinalık dinamiği: etkin taktik her Tactical antrenman seansında +1,5 (iki seans → +3/gün; hafta içi şablonu 3 seans → haftada +3,5 ≈ bir sezonda tam,
+        // her gün iki taktik seansı → haftada +14,5 ≈ 7 haftada tam); taktik seansı olmayan gün (maç günü dahil) etkin taktik −0,25, etkin olmayan taktikler her gün −0,25;
         // stil değişimi ×0,5; mentalite −10; diziliş −15
-        public const double TrainGainPerPct = 0.05, DecayPerDay = 0.25, StyleChangeFactor = 0.5, MentalityChangePenalty = 10, FormationChangePenalty = 15;
+        public const double SessionGain = 1.5, DecayPerDay = 0.25, StyleChangeFactor = 0.5, MentalityChangePenalty = 10, FormationChangePenalty = 15;
 
-        /// <summary>Günlük değişim (bilgi amaçlı): dilim yüzdesi ve yoğunluk çarpanıyla.</summary>
-        public static double DailyChange(int sharePct, double intensityFactor) => sharePct > 0 ? sharePct * TrainGainPerPct * intensityFactor : -DecayPerDay;
+        /// <summary>Günlük değişim: etkin taktik ve o gün k taktik seansı → +1,5k; yoksa −0,25.</summary>
+        public static double DailyChange(bool active, int tacticalSessions) => active && tacticalSessions > 0 ? SessionGain * tacticalSessions : -DecayPerDay;
 
-        public void DayTick(int sharePct, double intensityFactor)
+        public void DayTick(bool active, int tacticalSessions)
         {
-            Familiarity = Math.Max(0, Math.Min(100, Familiarity + DailyChange(sharePct, intensityFactor)));
+            Familiarity = Math.Max(0, Math.Min(100, Familiarity + DailyChange(active, tacticalSessions)));
         }
 
         public static readonly TacticStyle[] Styles = { TacticStyle.Gegenpress, TacticStyle.ControlPossession, TacticStyle.WingPlay, TacticStyle.CounterAttack, TacticStyle.ParkTheBus };

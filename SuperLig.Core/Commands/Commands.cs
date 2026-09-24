@@ -126,12 +126,21 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Kredi kararı: {(Amount > 0 ? Model.Money.Format(Amount) : "kredi yok")}";
     }
 
-    /// <summary>Antrenman planı (TRAINING sayfası, APPLY): 10 dilim yüzdesi (toplam 100) + yoğunluk. Bir sonraki maça kadar geçerli.</summary>
+    /// <summary>Antrenman takvimi (TRAINING sayfası, APPLY): bir ya da birçok günün sabah/öğleden sonra seansları (Days[i] = sezon başından gün sayısı).</summary>
     public sealed class TrainingCommand : Command
     {
-        public int[] Shares { get; set; }
-        public Sim.TrainingIntensity Intensity { get; set; }
-        public override string Describe() => "Antrenman planı: " + (Shares == null ? "?" : string.Join("/", Shares)) + " · " + Sim.TrainingPlan.IntensityLabel(Intensity);
+        public int[] Days { get; set; }
+        public Sim.TrainingSession[] Am { get; set; }
+        public Sim.TrainingSession[] Pm { get; set; }
+        public override string Describe() => $"Antrenman takvimi: {Days?.Length ?? 0} gün" + (Days != null && Days.Length > 0 ? $" (gün {System.Linq.Enumerable.Min(Days)}–{System.Linq.Enumerable.Max(Days)})" : "");
+    }
+
+    /// <summary>Bireysel antrenman (TRAINING › Individual): oyuncuya yeni mevki hedefi (null = odak yok / iptal).</summary>
+    public sealed class IndividualTrainingCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public Model.Position? NewPosition { get; set; }
+        public override string Describe() => $"Bireysel antrenman: oyuncu {PlayerId} → {(NewPosition.HasValue ? NewPosition.Value.ToString() : "yok")}";
     }
 
     public enum LoanOp { Take, Repay }

@@ -35,7 +35,7 @@ namespace SuperLig.Game.Pages
             return scroll;
         }
 
-        private Match NextMatch() => World.Fixture.Of(MyClub.Id).Where(m => !m.Played).OrderBy(m => m.Date).FirstOrDefault();
+        private Match NextMatch() => World.MatchesOf(MyClub.Id).Where(m => !m.Played).OrderBy(m => m.Date).FirstOrDefault();
 
         private VisualElement NextMatchWidget(float grow)
         {
@@ -46,10 +46,10 @@ namespace SuperLig.Game.Pages
             var opp = h.Id == MyClub.Id ? a : h;
             int days = (next.Date - World.Calendar.Today).Days;
             var table = LeagueTable.Compute(World, MyClub.Id);
-            int Pos(int id) => table.First(r => r.ClubId == id).Rank;
+            string Pos(int id) { var r = table.FirstOrDefault(x => x.ClubId == id); return r == null ? "—" : Ordinal(r.Rank); }
             body.Add(Line($"{h.Name}  v  {a.Name}", "hdr-strong"));
-            body.Add(Line($"{next.Date.ToString("dddd, d MMMM yyyy", Ui)}  ·  15:00  ·  {(days == 0 ? "today" : days == 1 ? "tomorrow" : $"in {days} days")}"));
-            body.Add(Line($"Süper Lig · Matchday {next.Round}  ·  {Ordinal(Pos(h.Id))} v {Ordinal(Pos(a.Id))}", "muted"));
+            body.Add(Line($"{next.Date.ToString("dddd, d MMMM yyyy", Ui)}  ·  {(next.IsLeague ? "15:00" : "20:00")}  ·  {(days == 0 ? "today" : days == 1 ? "tomorrow" : $"in {days} days")}"));
+            body.Add(Line(next.IsLeague ? $"Süper Lig · Matchday {next.Round}  ·  {Pos(h.Id)} v {Pos(a.Id)}" : $"{EuroCompetition.KindName(next.Competition)} · {EuroCompetition.MatchLabel(next)}", "muted"));
             body.Add(Line($"{(h.Id == MyClub.Id ? "Home" : "Away")}  ·  Stadium: —  ·  Weather: —", "muted"));
             body.Add(Line($"Opposing manager: {(string.IsNullOrEmpty(opp.ManagerName) ? "—" : opp.ManagerName)}  ·  {(opp.IsHuman ? "human manager" : "AI")}", "muted"));
             body.Add(Line("Previous meetings: —", "muted"));
@@ -75,14 +75,14 @@ namespace SuperLig.Game.Pages
         private VisualElement FixturesWidget()
         {
             var w = Widget("FIXTURES", out var body, 1f);
-            var all = World.Fixture.Of(MyClub.Id).OrderBy(m => m.Date).ToList();
+            var all = World.MatchesOf(MyClub.Id).ToList();
             var recent = all.Where(m => m.Played).TakeLast(3).ToList();
             var upcoming = all.Where(m => !m.Played).Take(6 - recent.Count).ToList();
             foreach (var m in recent.Concat(upcoming))
             {
                 bool home = m.HomeClubId == MyClub.Id;
                 var opp = World.GetClub(home ? m.AwayClubId : m.HomeClubId);
-                string res = m.Played ? $"{m.HomeGoals}-{m.AwayGoals}" : "SL";
+                string res = m.Played ? $"{m.HomeGoals}-{m.AwayGoals}" : m.Competition == CompetitionKind.SuperLig ? "SL" : m.Competition == CompetitionKind.EuropaLeague ? "EL" : "CL";
                 body.Add(Line($"{m.Date.ToString("dd/MM", Ui)}  {(home ? "H" : "A")}  {opp.Name}   {res}", m.Played ? null : "muted"));
             }
             if (recent.Count == 0 && upcoming.Count == 0) body.Add(Line("No fixtures", "muted"));
@@ -244,11 +244,11 @@ namespace SuperLig.Game.Pages
     /// <summary>Puan tablosu bileşeni (Home ve Competitions kullanır).</summary>
     public static class LeagueTable
     {
-        public sealed class Row { public int Rank; public int ClubId; public string Name; public int P, W, D, L, GF, GA, Pts; public bool Mine; public int GD => GF - GA; }
+        public sealed class Row { public int Rank; public int ClubId; public string Name; public int P, W, D, L, GF, GA, Pts; public bool Mine, Human; public int GD => GF - GA; }
 
         public static List<Row> Compute(Core.Model.World world, int myClubId)
         {
-            var rows = world.SuperLigClubs.ToDictionary(c => c.Id, c => new Row { ClubId = c.Id, Name = c.Name, Mine = c.Id == myClubId });
+            var rows = world.SuperLigClubs.ToDictionary(c => c.Id, c => new Row { ClubId = c.Id, Name = c.Name, Mine = c.Id == myClubId, Human = c.IsHuman });
             foreach (var m in world.Fixture.Matches.Where(m => m.Played))
             {
                 var h = rows[m.HomeClubId]; var a = rows[m.AwayClubId];
@@ -272,7 +272,7 @@ namespace SuperLig.Game.Pages
                 var c = new Column { name = name, title = title, width = w };
                 SquadPage.Header(c, center);
                 c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); return l; };
-                c.bindCell = (e, i) => { var l = (Label)e; l.text = f(rows[i]); l.EnableInClassList("attr-hi", rows[i].Mine); };
+                c.bindCell = (e, i) => { var l = (Label)e; l.text = f(rows[i]); l.EnableInClassList("human", rows[i].Human); l.EnableInClassList("mine", rows[i].Mine); };
                 cols.Add(c);
             }
             Col("pos", "POS", 40, r => r.Rank.ToString());

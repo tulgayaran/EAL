@@ -28,7 +28,7 @@ namespace SuperLig.Core.Sim
         }
     }
 
-    public enum CalendarEventType { MatchDay, TransferWindowOpen, TransferWindowClose, CupDraw, SeasonStart, SeasonEnd, Custom }
+    public enum CalendarEventType { MatchDay, TransferWindowOpen, TransferWindowClose, CupDraw, SeasonStart, SeasonEnd, Custom, EuroMatchDay, CupMatchDay }
 
     public sealed class CalendarEvent
     {

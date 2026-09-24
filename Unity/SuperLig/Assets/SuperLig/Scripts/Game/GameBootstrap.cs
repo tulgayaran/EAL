@@ -310,6 +310,18 @@ namespace SuperLig.Game
         /// host'ta yalnızca koltuk 0 (diğerleri kendi makinelerinden gönderir), istemcide yalnızca kendi koltuğu (host'a gider). Bütün koltuklar tamamlayınca
         /// çekirdek (GameSession.FinishSetup) karşılama mesajlarını atar, draft'ı açar ve SetupCompleted → GameReady.
         /// </summary>
+        /// <summary>Ağlı kurulum: kimlik (ad, kulüp, renkler) lobiye geçerken hemen gider ki lobi kulüp adlarını göstersin; bütçe ve "tamam" herkes bağlanınca (FinishSetup).</summary>
+        public void SendIdentity(SetupFlow.SeatSetup seat)
+        {
+            if (Session == null || seat == null) return;
+            var r = Send(new SetupClubCommand
+            {
+                ManagerName = seat.ManagerName, ClubName = seat.ClubName, ShortName = seat.ShortName,
+                PrimaryColor = seat.PrimaryColor, SecondaryColor = seat.SecondaryColor, StadiumName = seat.StadiumName
+            }, LocalSeat);
+            if (!r.Ok) Debug.LogWarning("Kimlik reddedildi: " + r.Message);
+        }
+
         public void FinishSetup(SetupFlow.SetupData data)
         {
             if (Session == null) { Debug.LogError("FinishSetup: dünya hazır değil"); return; }

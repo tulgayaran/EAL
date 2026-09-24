@@ -7,6 +7,7 @@ using SuperLig.Core.Data;
 using SuperLig.Core.Model;
 using SuperLig.Core.Rating;
 using SuperLig.Core.Save;
+using SuperLig.Core.Sim;
 using SuperLig.Core.WorldGen;
 
 namespace SuperLig.ConsoleApp
@@ -364,6 +365,73 @@ namespace SuperLig.ConsoleApp
             foreach (var m in session.Inbox[0]) Console.WriteLine($"  {m.Date:dd.MM} [{m.Kind}] {m.Title}");
             Console.WriteLine();
 
+            // AVRUPA KUPALARI: draft kapanışında kurulmuş olmalı; yapı denetimi + rastgele sonuçlarla tur geçişleri (maç motoru yerine)
+            Console.WriteLine("AVRUPA KUPALARI");
+            {
+                var el = world.EuropaLeague; var cl = world.ChampionsLeague;
+                Console.WriteLine(el == null ? "  HATA: Avrupa Ligi kurulmamış" : $"  {el.Name}: {el.ClubIds.Count} takım, {el.League.Count} lig maçı; {cl.Name}: {cl.ClubIds.Count} takım, {cl.League.Count} maç");
+                if (el != null)
+                {
+                    bool ok = true;
+                    foreach (var comp in new[] { el, cl })
+                    {
+                        foreach (var id in comp.ClubIds)
+                        {
+                            var ms = comp.League.Where(m => m.HomeClubId == id || m.AwayClubId == id).ToList();
+                            int home = ms.Count(m => m.HomeClubId == id);
+                            var opps = ms.Select(m => m.HomeClubId == id ? m.AwayClubId : m.HomeClubId).ToList();
+                            var potCounts = Enumerable.Range(1, 4).Select(p => opps.Count(o => comp.Pot[o] == p)).ToList();
+                            if (ms.Count != 8 || home != 4 || opps.Distinct().Count() != 8 || potCounts.Any(k => k != 2) || ms.Select(m => m.Round).Distinct().Count() != 8) { ok = false; Console.WriteLine($"  HATA {comp.ShortName} {world.GetClub(id).Name}: {ms.Count} maç, {home} ev, {opps.Distinct().Count()} farklı rakip, torba {string.Join("/", potCounts)}"); }
+                        }
+                        for (int md = 1; md <= 8; md++) if (comp.League.Count(m => m.Round == md) != 18) { ok = false; Console.WriteLine($"  HATA {comp.ShortName} maç günü {md}: {comp.League.Count(m => m.Round == md)} maç"); }
+                        int sameCountry = comp.League.Count(m => world.GetClub(m.HomeClubId).Country == world.GetClub(m.AwayClubId).Country);
+                        Console.WriteLine($"  {comp.ShortName}: her takım 8 maç (4 ev/4 dep, her torbadan 2), 8 maç günü × 18 maç → {(ok ? "OK" : "HATA")}; aynı ülke eşleşmesi {sameCountry}; torba 1: {string.Join(", ", comp.ClubIds.Where(i => comp.Pot[i] == 1).Take(5).Select(i => world.GetClub(i).Name))}…");
+                    }
+                    var h0 = world.GetHumanClub(0);
+                    Console.WriteLine($"  {h0.Name} (torba {el.Pot[h0.Id]}): " + string.Join(" · ", el.League.Where(m => m.HomeClubId == h0.Id || m.AwayClubId == h0.Id).OrderBy(m => m.Round).Select(m => $"MD{m.Round} {m.Date:dd.MM} {(m.HomeClubId == h0.Id ? "v" : "at")} {world.GetClub(m.HomeClubId == h0.Id ? m.AwayClubId : m.HomeClubId).Name}")));
+                    Console.WriteLine($"  takvimde Avrupa Ligi olayı: {world.Calendar.Events.Count(e => e.Type == SuperLig.Core.Sim.CalendarEventType.EuroMatchDay)}; ilk: {world.Calendar.Events.First(e => e.Type == SuperLig.Core.Sim.CalendarEventType.EuroMatchDay)}");
+                    Console.WriteLine($"  gelen kutusu: {(session.Inbox[0].Any(m => m.Title.StartsWith("Europa League draw")) ? "kura mesajı var" : "kura mesajı YOK")}");
+                    // Rastgele sonuçlarla evre geçişleri (maç motoru gelene kadar deneme): lig evresi → play-off → son 16 → çeyrek → yarı → final
+                    var rr = new Random(5); void Play(SuperLig.Core.Sim.Match m) { if (m != null && !m.Played) { m.Played = true; m.HomeGoals = rr.Next(4); m.AwayGoals = rr.Next(4); } }
+                    var sim = new Random(9);
+                    foreach (var m in el.League) Play(m);
+                    var stLog = new System.Collections.Generic.List<string>();
+                    int guard2 = 0;
+                    while (el.Stage != SuperLig.Core.Sim.EuroStage.Finished && guard2++ < 12)
+                    {
+                        if (!el.TryAdvance(sim, stLog)) { foreach (var t in el.CurrentRound.Ties) { Play(t.First); Play(t.Second); } }
+                    }
+                    var st = el.Standings();
+                    Console.WriteLine($"  lig evresi (rastgele): 1. {world.GetClub(st[0].ClubId).Name} {st[0].Pts} p, 8. {world.GetClub(st[7].ClubId).Name} {st[7].Pts} p, 24. {world.GetClub(st[23].ClubId).Name} {st[23].Pts} p, 36. {world.GetClub(st[35].ClubId).Name}; {h0.Name} {el.RankOf(h0.Id)}. sıra");
+                    foreach (var l in stLog) Console.WriteLine("  " + l);
+                    Console.WriteLine($"  turlar: {string.Join(" → ", el.Rounds.Select(r => $"{r.Name} ({r.Ties.Count})"))}; şampiyon {world.GetClub(el.WinnerId ?? 0)?.Name}; final {el.Rounds.Last().Ties[0].First.Date:dd.MM.yyyy} {el.Rounds.Last().Ties[0].Aggregate}");
+                    // Geri al (kayıt testi temiz kalsın): sonuçları sil, turları boşalt
+                    foreach (var m in el.League) { m.Played = false; m.HomeGoals = m.AwayGoals = 0; }
+                    el.Rounds.Clear(); el.Stage = SuperLig.Core.Sim.EuroStage.LeaguePhase; el.WinnerId = null;
+
+                    // FA CUP: 64 takım (20 lig + 44), tek maç eleme; rastgele sonuçlarla finale kadar
+                    var fa = world.FaCup;
+                    Console.WriteLine(fa == null ? "  HATA: FA Cup kurulmamış" : $"  {fa.Name}: {fa.ClubIds.Count} takım (Süper Lig {fa.ClubIds.Count(id => world.GetClub(id).InSuperLig)}), 1. tur {fa.Rounds[0].Ties.Count} maç {fa.Rounds[0].Ties[0].First.Date:ddd dd.MM.yyyy}; final {fa.Dates[6]:ddd dd.MM.yyyy}");
+                    if (fa != null)
+                    {
+                        var ft = fa.Rounds[0].Ties.First(t => t.LowId == h0.Id || t.HighId == h0.Id);
+                        Console.WriteLine($"  {h0.Name} 1. tur: {world.GetClub(ft.LowId).Name} v {world.GetClub(ft.HighId).Name}; takvimde FA Cup olayı {world.Calendar.Events.Count(e => e.Type == SuperLig.Core.Sim.CalendarEventType.CupMatchDay)}; kura mesajı {(session.Inbox[0].Any(m => m.Title.StartsWith("FA Cup first round draw")) ? "var" : "YOK")}");
+                        var faLog = new System.Collections.Generic.List<string>(); var faSim = new Random(13); int g3 = 0;
+                        while (fa.Stage != SuperLig.Core.Sim.CupStage.Finished && g3++ < 20)
+                        {
+                            if (!fa.TryAdvance(faSim, faLog)) foreach (var t in fa.CurrentRound.Ties) { Play(t.First); Play(t.Second); }
+                        }
+                        Console.WriteLine("  " + string.Join(" → ", fa.Rounds.Select(r => $"{r.Name} ({r.Ties.Count}{(r.Stage == SuperLig.Core.Sim.CupStage.SemiFinals ? ", rövanşlı" : "")})")) + $"; şampiyon {world.GetClub(fa.WinnerId ?? 0)?.Name}; penaltıyla biten {fa.Rounds.Sum(r => r.Ties.Count(t => t.PenaltyWinnerId.HasValue))}");
+                        var ko = fa.KnockedOut(h0.Id);
+                        Console.WriteLine($"  {h0.Name}: {(ko == null ? "şampiyon" : $"{ko.Value.round.Name} turunda {world.GetClub(ko.Value.tie.WinnerId.Value).Name} tarafından elendi ({ko.Value.tie.Aggregate})")}");
+                        // Geri al
+                        fa.Rounds.RemoveRange(1, fa.Rounds.Count - 1); fa.Stage = SuperLig.Core.Sim.CupStage.Round1; fa.WinnerId = null;
+                        foreach (var t in fa.Rounds[0].Ties) { t.WinnerId = null; t.PenaltyWinnerId = null; t.First.Played = false; t.First.HomeGoals = t.First.AwayGoals = 0; }
+                    }
+                }
+                Console.WriteLine();
+            }
+
             // Kadro / diziliş (Tactics): otomatik seçim, diziliş değişimi, yer değiştirme, boş yere taşıma, kadro dışı
             Console.WriteLine("KADRO / DİZİLİŞ");
             {
@@ -391,16 +459,41 @@ namespace SuperLig.ConsoleApp
                 session.Execute(new TacticCommand { Seat = 0, Op = TacticOp.SetStyle, Slot = 0, Style = "Park the Bus" });
                 Console.WriteLine($"  taktik 1 stil değişti: {t1.StyleName}, aşinalık {t1.Familiarity:0} (yarıya)");
                 session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });
-                Console.WriteLine($"  bir gün sonra (varsayılan plan: taktik 1 %30): taktik 1 {t1.Familiarity:0.0}, taktik 2 {t2.Familiarity:0.0}");
+                Console.WriteLine($"  bir gün sonra (varsayılan takvim, {world.Calendar.Today:ddd}): taktik 1 {t1.Familiarity:0.0}, taktik 2 {t2.Familiarity:0.0}");
                 session.Execute(new TacticCommand { Seat = 0, Op = TacticOp.Select, Slot = 0 });
-                // ANTRENMAN: geçersiz plan (toplam 90) reddedilir; "Match prep" (taktik 1 %40, yoğun) → günde +2,5; taktik 2'ye %20 verilince o da büyür
-                var bad = new int[SuperLig.Core.Sim.TrainingPlan.AreaCount]; bad[0] = 90;
-                Console.WriteLine("  antrenman toplam 90: " + session.Execute(new TrainingCommand { Seat = 0, Shares = bad, Intensity = SuperLig.Core.Sim.TrainingIntensity.Normal }).Message);
-                var prep = SuperLig.Core.Sim.TrainingPlan.Preset("Match prep"); prep[SuperLig.Core.Sim.TrainingArea.Tactic1] = 20; prep[SuperLig.Core.Sim.TrainingArea.Tactic2] = 20; prep.Intensity = SuperLig.Core.Sim.TrainingIntensity.Intense;
-                Console.WriteLine("  antrenman planı: " + session.Execute(new TrainingCommand { Seat = 0, Shares = prep.Shares, Intensity = prep.Intensity }).Message + $" → {hc0.Training}");
-                double f1 = t1.Familiarity, f2 = t2.Familiarity;
-                session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });
-                Console.WriteLine($"  bir gün sonra (taktik 1 %20 + taktik 2 %20, yoğun ×1,25): taktik 1 {f1:0.0} → {t1.Familiarity:0.0} (+{t1.Familiarity - f1:0.00}), taktik 2 {f2:0.0} → {t2.Familiarity:0.0} (+{t2.Familiarity - f2:0.00}), taktik 3 {hc0.Tactics[2].Familiarity:0.0}");
+                // ANTRENMAN TAKVİMİ: yarın iki Tactical seans → etkin taktik +1,5; ertesi gün Rest/Rest → −0,25; maç günü ve geçmiş gün kilitli
+                int d0 = world.Calendar.DayIndex;
+                var tc = new TrainingCommand { Seat = 0, Days = new[] { d0 - 1, d0 + 1, d0 + 2 }, Am = new[] { TrainingSession.Rest, TrainingSession.Tactical, TrainingSession.Rest }, Pm = new[] { TrainingSession.Rest, TrainingSession.Tactical, TrainingSession.Rest } };
+                Console.WriteLine("  antrenman takvimi: " + session.Execute(tc).Message + $" (geçmiş gün {d0 - 1} atlandı: {!hc0.Training.IsSet(d0 - 1)})");
+                bool md1 = session.IsMatchDay(hc0.Id, d0 + 1), md2 = session.IsMatchDay(hc0.Id, d0 + 2);
+                session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });   // d0 biter (varsayılan), d0+1'e gelinir
+                double f1 = t1.Familiarity, f2 = t2.Familiarity; var dayT = world.Calendar.Today;
+                session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });   // d0+1 biter: Tactical×2
+                Console.WriteLine($"  Tactical×2 günü ({dayT:ddd dd.MM}{(md1 ? ", MAÇ GÜNÜ" : "")}) bitti: taktik 1 {f1:0.0} → {t1.Familiarity:0.0} ({t1.Familiarity - f1:+0.00;-0.00}), taktik 2 {f2:0.0} → {t2.Familiarity:0.0} ({t2.Familiarity - f2:+0.00;-0.00})");
+                f1 = t1.Familiarity; dayT = world.Calendar.Today;
+                session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });   // d0+2 biter: Rest×2
+                Console.WriteLine($"  Rest×2 günü ({dayT:ddd dd.MM}{(md2 ? ", MAÇ GÜNÜ" : "")}) bitti: taktik 1 {f1:0.0} → {t1.Familiarity:0.0} ({t1.Familiarity - f1:+0.00;-0.00})");
+                // BİREYSEL ANTRENMAN: bir saha oyuncusuna yeni mevki; 3 gün ilerleme; kaleciye ve sahip olduğu mevkiye ret; başka kulübün oyuncusuna ret
+                var learner = world.PlayersOf(hc0).FirstOrDefault(x => x.Position != Position.CB && !x.AltPositions.Contains(Position.CB) && x.Position != Position.GK);
+                var keeper = world.PlayersOf(hc0).FirstOrDefault(x => x.Position == Position.GK);
+                if (learner != null)
+                {
+                    var r1 = session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = learner.Id, NewPosition = Position.CB });
+                    Console.WriteLine($"  bireysel: {learner.Name} ({PositionFormat.Fm(learner.Position, learner.AltPositions)}, {learner.Age}, Versatility {learner.Hidden.Fm(HiddenAttr.Versatility)}) → CB: {r1.Message} [günlük {IndividualTraining.DailyRate(learner):0.00}]");
+                    var rOwn = session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = learner.Id, NewPosition = learner.Position });
+                    var rGk = keeper != null ? session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = keeper.Id, NewPosition = Position.CB }) : null;
+                    var other = world.PlayersOf(world.GetHumanClub(1)).First();
+                    var rOther = session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = other.Id, NewPosition = Position.CB });
+                    Console.WriteLine($"  ret kontrolleri: kendi mevkisi ok={rOwn.Ok} · kaleci ok={rGk?.Ok} · başka kulüp ok={rOther.Ok}");
+                    for (int i = 0; i < 3; i++) { session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 }); }
+                    Console.WriteLine($"  3 gün sonra: ilerleme {learner.LearningProgress:0.0}% (kalan ~{IndividualTraining.DaysLeft(learner)} gün)");
+                    learner.LearningProgress = 99.5;   // tamamlanmayı test et
+                    int inboxBefore = session.Inbox[0].Count;
+                    session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });
+                    Console.WriteLine($"  tamamlandı: CB oynayabilir={learner.CanPlay(Position.CB)} · odak temiz={learner.LearningPosition == null} · mesaj={(session.Inbox[0].Skip(inboxBefore).FirstOrDefault(m => m.Title.StartsWith(learner.Name))?.Title ?? "YOK")}");
+                    var r2 = session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = learner.Id, NewPosition = Position.CB });
+                    Console.WriteLine($"  tekrar CB: ok={r2.Ok} ({r2.Message})");
+                }
             }
             Console.WriteLine();
 
@@ -438,6 +531,7 @@ namespace SuperLig.ConsoleApp
             var hc = restored.World.GetHumanClub(0);
             var rd = restored.World.Draft.Seats[0];
             var chk = restored.World.GetPlayer(world.Players.First(x => x.ClubId == hc.Id).Id);
+            Console.WriteLine($"Kayıttan Avrupa: {restored.World.EuropaLeague?.Name} {restored.World.EuropaLeague?.ClubIds.Count} takım, {restored.World.EuropaLeague?.League.Count} maç, evre {restored.World.EuropaLeague?.Stage}; {restored.World.ChampionsLeague?.Name} {restored.World.ChampionsLeague?.League.Count} maç; kulüp maçları (lig+Avrupa+FA Cup) {restored.World.MatchesOf(hc.Id).Count()}; FA Cup {restored.World.FaCup?.ClubIds.Count} takım, evre {restored.World.FaCup?.Stage}");
             Console.WriteLine($"Kayıttan taktikler: etkin {hc.ActiveTactic + 1}; " + string.Join(" · ", hc.Tactics.Select((t, i) => $"{i + 1}: {t.StyleName}/{t.MentalityName}/{t.Lineup?.FormationName ?? "-"} aş.{t.Familiarity:0}")));
             Console.WriteLine($"Kayıt: {new FileInfo(savePath).Length / 1024} KB, yazma {saveMs} ms, okuma {swSave.ElapsedMilliseconds} ms · başlık: \"{hdr.Description}\" → oyuncu {restored.World.Players.Count}, kulüp {restored.World.Clubs.Count}, " +
                               $"{restored.World.Calendar.Today:dd.MM.yyyy}, {hc.Name} / {hc.ManagerName}, kadro {hc.PlayerIds.Count} + U21 {hc.YouthPlayerIds.Count}, kasa {Money.Format(hc.TransferBudget)}, inbox {restored.Inbox[0].Count}, koltuk {localSeat}, " +

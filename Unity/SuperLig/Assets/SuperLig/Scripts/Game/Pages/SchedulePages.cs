@@ -16,29 +16,71 @@ namespace SuperLig.Game.Pages
 
         public override VisualElement Build(string tab) => tab == "Calendar" ? Calendar() : Fixtures();
 
+        /// <summary>Fikstür: lig + Avrupa + FA Cup tarih sırasıyla tek liste, AYA GÖRE bölümlü (ay başlığı satırı). Turnuva rozeti renkli (SL mavi, EL turuncu, CL lacivert,
+        /// FA Cup yeşil) yalnızca alttaki lejantta; satırlar turnuvanın renginde hafifçe tonlu, turnuva sütunu dolgusuz, açık renkli kalın yazı; H yeşil / A kırmızı; sonuç G/B/M yeşil / sarı / kırmızı; geçmiş maçlar soluk, bugün ▶.</summary>
+        private sealed class FxRow { public Match M; public string Header; }
+        private static readonly string[] Classes = { "fx-sl", "fx-el", "fx-cl", "fx-fa", "past", "today", "win", "draw", "loss", "home", "away", "comp", "fx-month", "human" };
+
         private VisualElement Fixtures()
         {
             var root = new VisualElement(); root.AddToClassList("page");
-            var matches = World.Fixture.Of(MyClub.Id).OrderBy(m => m.Date).ToList();
+            var matches = World.MatchesOf(MyClub.Id).ToList();   // lig + Avrupa + FA Cup, tarih sırasıyla
+            var today = World.Calendar.Today.Date;
+            // Ay başlıkları
+            var rows = new List<FxRow>();
+            string lastMonth = null;
+            foreach (var m in matches)
+            {
+                string mk = m.Date.ToString("MMMM yyyy", Ui).ToUpperInvariant();
+                if (mk != lastMonth) { rows.Add(new FxRow { Header = mk }); lastMonth = mk; }
+                rows.Add(new FxRow { M = m });
+            }
             var cols = new Columns();
-            void Col(string name, string title, float w, Func<Match, string> f, bool center = false)
+            string CompClass(Match m) => m.Competition == CompetitionKind.SuperLig ? "fx-sl" : m.Competition == CompetitionKind.EuropaLeague ? "fx-el" : m.Competition == CompetitionKind.ChampionsLeague ? "fx-cl" : "fx-fa";
+            void Col(string name, string title, float w, Func<Match, string> f, bool center = false, Action<Label, Match> style = null, bool headerText = false)
             {
                 var c = new Column { name = name, title = title, width = w };
                 SquadPage.Header(c, center);
-                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); return l; };
-                c.bindCell = (e, i) => ((Label)e).text = f(matches[i]);
+                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); l.AddToClassList("fx-cell"); if (center) l.AddToClassList("num"); return l; };
+                c.bindCell = (e, i) =>
+                {
+                    var l = (Label)e; var r = rows[i];
+                    foreach (var k in Classes) l.RemoveFromClassList(k);
+                    if (r.Header != null) { l.text = headerText ? r.Header : ""; l.AddToClassList("fx-month"); return; }
+                    var m = r.M; l.text = f(m);
+                    l.AddToClassList(CompClass(m));
+                    if (m.Date.Date < today) l.AddToClassList("past"); else if (m.Date.Date == today) l.AddToClassList("today");
+                    style?.Invoke(l, m);
+                };
                 cols.Add(c);
             }
-            Col("date", "DATE", 130, m => m.Date.ToString("ddd dd/MM/yyyy", Ui));
-            Col("time", "TIME", 60, m => "15:00", true);
-            Col("opp", "OPPOSITION", 240, m => World.GetClub(m.HomeClubId == MyClub.Id ? m.AwayClubId : m.HomeClubId).Name);
-            Col("venue", "VENUE", 60, m => m.HomeClubId == MyClub.Id ? "H" : "A", true);
-            Col("res", "RESULT", 80, m => m.Played ? $"{m.HomeGoals} - {m.AwayGoals}" : "", true);
-            Col("comp", "COMPETITION", 200, m => $"Süper Lig · Matchday {m.Round}");
-            var lv = new MultiColumnListView(cols) { itemsSource = matches, fixedItemHeight = 26, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly };
+            Col("date", "DATE", 150, m => (m.Date.Date == today ? "▶ " : "") + m.Date.ToString("ddd dd MMM", Ui), false, null, true);
+            Col("time", "TIME", 56, m => m.IsLeague ? "15:00" : "20:00", true);
+            Col("opp", "OPPOSITION", 230, m => World.GetClub(m.HomeClubId == MyClub.Id ? m.AwayClubId : m.HomeClubId)?.Name, false,
+                (l, m) => { if (World.GetClub(m.HomeClubId == MyClub.Id ? m.AwayClubId : m.HomeClubId)?.IsHuman == true) l.AddToClassList("human"); });   // insan rakip mor
+            Col("venue", "VENUE", 56, m => m.HomeClubId == MyClub.Id ? "H" : "A", true, (l, m) => l.AddToClassList(m.HomeClubId == MyClub.Id ? "home" : "away"));
+            Col("res", "RESULT", 80, m => m.Played ? $"{m.HomeGoals} - {m.AwayGoals}" : "", true, (l, m) =>
+            {
+                if (!m.Played) return;
+                int my = m.HomeClubId == MyClub.Id ? m.HomeGoals : m.AwayGoals, opp = m.HomeClubId == MyClub.Id ? m.AwayGoals : m.HomeGoals;
+                l.AddToClassList(my > opp ? "win" : my == opp ? "draw" : "loss");
+            });
+            Col("comp", "COMPETITION", 150, m => EuroCompetition.KindName(m.Competition).ToUpperInvariant(), true, (l, m) => l.AddToClassList("comp"));
+            Col("round", "ROUND", 220, m => EuroCompetition.MatchLabel(m));
+            var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 28, showAlternatingRowBackgrounds = AlternatingRowBackground.None };
             SquadPage.FixHeader(lv);
             lv.style.flexGrow = 1;
+            // Sıradaki maçın ayına kaydır
+            int first = rows.FindIndex(r => r.M != null && r.M.Date.Date >= today);
+            if (first > 0) { int hdr = rows.FindLastIndex(first, r => r.Header != null); lv.schedule.Execute(() => lv.ScrollToItem(Math.Max(0, hdr))).ExecuteLater(50); }
             root.Add(lv);
+            var legend = new VisualElement(); legend.AddToClassList("row"); legend.style.marginTop = 6;
+            foreach (var (txt, cls) in new[] { ("SÜPER LİG", "fx-sl"), ("EUROPA LEAGUE", "fx-el"), ("CHAMPIONS LEAGUE", "fx-cl"), ("FA CUP", "fx-fa") })
+            {
+                var b = new Label(txt); b.AddToClassList("fx-legend"); b.AddToClassList(cls); legend.Add(b);
+            }
+            legend.Add(Muted("   H home · A away · result coloured win / draw / loss"));
+            root.Add(legend);
             return root;
         }
 
@@ -63,7 +105,9 @@ namespace SuperLig.Game.Pages
         }
     }
 
-    /// <summary>Competitions: tek ekran, 4 sütun (bkz. Şema 8). İskelet: yalnızca lig tablosu dolu.</summary>
+    /// <summary>Competitions: menajerin bu sezon oynadığı turnuvalar, üç sütun — SÜPER LİG (tam tablo) · kulübün AVRUPA kupası (Europa League ya da Champions League:
+    /// evre, torba/sıra, eleme turları, kendi maçları, bölgeli tablo; Avrupa'da değilse kısa not + iki kupayı görüntüleme bağlantısı) · FA CUP (format açık nokta).
+    /// Her sütun başlığı turnuva sayfasını (CompetitionPage) açar. Avrupa kupaları draft kapanışında kurulur; ondan önce "draw after the draft".</summary>
     public sealed class CompetitionsPage : Page
     {
         public override string Id => "competitions";
@@ -73,15 +117,162 @@ namespace SuperLig.Game.Pages
         public override VisualElement Build(string tab)
         {
             var root = new VisualElement(); root.AddToClassList("page"); root.AddToClassList("row");
-            var p1 = Panel("SÜPER LİG", out var b1); p1.style.width = 620; p1.style.marginRight = 10; root.Add(p1);
+            var p1 = Panel(null, out var b1); p1.style.width = 600; p1.style.marginRight = 10; p1.style.flexShrink = 0; root.Add(p1);
+            b1.Add(Head("SÜPER LİG", CompetitionKind.SuperLig));
             b1.Add(Muted("Board target: —   Performance: —"));
             b1.Add(LeagueTable.Build(World, MyClub.Id));
-            foreach (var (name, note) in new[] { ("UEFA", "format: to be decided"), ("FA CUP", "format: to be decided") })
+            // Avrupa: yalnızca kulübün oynadığı kupa (bir kulüp iki Avrupa kupasında birden oynamaz)
+            var mine = World.EuroCompetitions.FirstOrDefault(c => c.Has(MyClub.Id));
+            if (mine != null) root.Add(EuroPanel(mine, mine.Name.ToUpperInvariant(), mine.Kind));
+            else if (World.EuropaLeague == null) root.Add(EuroPanel(null, "EUROPE", CompetitionKind.EuropaLeague));
+            else
             {
-                var p = Panel(name, out var b); p.style.flexGrow = 1; p.style.marginRight = 10; root.Add(p);
-                b.Add(Muted(note));
+                var p = Panel(null, out var b); p.style.flexGrow = 1; p.style.flexBasis = 0; p.style.marginRight = 10; root.Add(p);
+                var t = new Label("EUROPE"); t.AddToClassList("panel-title"); b.Add(t);
+                b.Add(Muted("Not in Europe this season. Qualify through the league (1st–4th Champions League, 5th–7th Europa League) or by winning the FA Cup."));
+                foreach (var c in World.EuroCompetitions)
+                {
+                    var kind = c.Kind;
+                    var open = new Button(() => UIShell.Instance.Open(new CompetitionPage(kind))) { text = $"VIEW {c.Name.ToUpperInvariant()}  ▶" }; open.AddToClassList("tool-btn"); open.style.marginTop = 8; open.style.marginLeft = 0; open.style.alignSelf = Align.FlexStart; b.Add(open);
+                }
             }
+            root.Add(CupPanel(World.FaCup));
             return root;
+        }
+
+        /// <summary>FA CUP sütunu: tur, kulübün eşleşmesi ya da elendiği tur, çekilmiş turlar (bizimki vurgulu), kupa hakkında not.</summary>
+        private VisualElement CupPanel(DomesticCup cup)
+        {
+            var p = Panel(null, out var b); p.style.flexGrow = 1; p.style.flexBasis = 0; p.style.marginRight = 10;
+            b.Add(Head("FA CUP", CompetitionKind.FaCup));
+            if (cup == null) { b.Add(Muted("The draw is made when the draft closes (64 clubs: all of the Süper Lig and 44 others; single-match knockout).")); return p; }
+            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1;
+            scroll.Add(Line(cup.Stage == CupStage.Finished ? $"Champions: {World.GetClub(cup.WinnerId ?? 0)?.Name}" : cup.CurrentRound.Name, "hdr-strong"));
+            var ko = cup.KnockedOut(MyClub.Id);
+            if (ko != null) { var l = Line($"Knocked out in the {ko.Value.round.Name.ToLowerInvariant()} by {World.GetClub(ko.Value.tie.WinnerId.Value)?.Name} ({ko.Value.tie.Aggregate}{(ko.Value.tie.PenaltyWinnerId.HasValue ? ", pens" : "")})", "muted"); l.style.color = AttrLow; scroll.Add(l); }
+            else if (cup.Stage != CupStage.Finished)
+            {
+                var t = cup.CurrentRound.Ties.FirstOrDefault(x => x.HighId == MyClub.Id || x.LowId == MyClub.Id);
+                if (t != null)
+                {
+                    bool home = t.LowId == MyClub.Id; var opp = World.GetClub(home ? t.HighId : t.LowId);
+                    var l = Line($"{MyClub.Name} {(home ? "v" : "at")} {opp?.Name} — {t.First.Date.ToString("ddd d MMM", Ui)}{(t.Second != null ? " / " + t.Second.Date.ToString("d MMM", Ui) : "")}{(t.Complete ? "   " + t.Aggregate : "")}", "hdr-strong");
+                    l.AddToClassList("link"); l.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(opp)); scroll.Add(l);
+                }
+            }
+            foreach (var rd in cup.Rounds.AsEnumerable().Reverse())
+            {
+                scroll.Add(Line($"{rd.Name.ToUpperInvariant()} — {rd.Ties[0].First.Date.ToString("d MMM", Ui)}", "tiny-title"));
+                foreach (var t in rd.Ties)
+                {
+                    var hi = World.GetClub(t.HighId); var lo = World.GetClub(t.LowId);
+                    string res = t.Complete ? t.Aggregate : "";
+                    string win = t.Decided ? $"  → {World.GetClub(t.WinnerId.Value)?.Name}{(t.PenaltyWinnerId.HasValue ? " (pens)" : "")}" : "";
+                    scroll.Add(Line($"{lo?.Name} v {hi?.Name}   {res}{win}", t.HighId == MyClub.Id || t.LowId == MyClub.Id ? "hdr-strong" : "muted"));
+                }
+            }
+            b.Add(scroll);
+            return p;
+        }
+
+        /// <summary>Sütun başlığı + RULES (kurallar penceresi) + OPEN (turnuva sayfası); başlığa tıklamak da sayfayı açar.</summary>
+        private VisualElement Head(string title, CompetitionKind kind)
+        {
+            var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginBottom = 6;
+            var t = new Label(title); t.AddToClassList("panel-title"); t.AddToClassList("link"); t.style.marginBottom = 0; t.tooltip = "Open the competition page";
+            t.RegisterCallback<ClickEvent>(_ => UIShell.Instance.Open(new CompetitionPage(kind)));
+            row.Add(t);
+            var sp = new VisualElement(); sp.AddToClassList("grow"); row.Add(sp);
+            var rules = new Button(() => CompetitionRules.Show(kind, World)) { text = "RULES", tooltip = "Format, qualification and what the winner gets" }; rules.AddToClassList("tool-btn"); rules.style.marginLeft = 0; row.Add(rules);
+            var open = new Button(() => UIShell.Instance.Open(new CompetitionPage(kind))) { text = "OPEN  ▶", tooltip = "Table, fixtures by matchday, stages, player stats" }; open.AddToClassList("tool-btn"); row.Add(open);
+            return row;
+        }
+
+        private VisualElement EuroPanel(EuroCompetition comp, string title, CompetitionKind kind)
+        {
+            var p = Panel(null, out var b); p.style.flexGrow = 1; p.style.flexBasis = 0; p.style.marginRight = 10;
+            b.Add(Head(title, kind));
+            if (comp == null) { b.Add(Muted("The draw is made when the draft closes (36 clubs, Swiss-style league phase).")); return p; }
+            bool mine = comp.Has(MyClub.Id);
+            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1;
+            string stage = comp.Stage == EuroStage.LeaguePhase ? $"League phase · matchday {Math.Min(8, comp.LeagueMatchdaysPlayed + 1)} of 8" : EuroCompetition.StageName(comp.Stage);
+            var stageL = Line(stage, "hdr-strong"); scroll.Add(stageL);
+            scroll.Add(Muted(mine ? $"{MyClub.Name}: {Ordinal(comp.RankOf(MyClub.Id))} in the table" : "36 clubs · one table · 8 matches each"));
+            if (comp.Stage == EuroStage.Finished && comp.WinnerId.HasValue) scroll.Add(Line($"Champions: {World.GetClub(comp.WinnerId.Value)?.Name}", "hdr-strong"));
+
+            // Tablo en üstte
+            scroll.Add(Line("TABLE", "tiny-title"));
+            scroll.Add(EuroTable.Build(World, comp, MyClub.Id));
+
+            // Eleme turları (varsa) — son tur en üstte
+            foreach (var rd in comp.Rounds.AsEnumerable().Reverse())
+            {
+                scroll.Add(Line(rd.Name.ToUpperInvariant(), "tiny-title"));
+                foreach (var t in rd.Ties)
+                {
+                    var hi = World.GetClub(t.HighId); var lo = World.GetClub(t.LowId);
+                    string res = t.Second == null ? (t.First.Played ? $"{t.First.HomeGoals}-{t.First.AwayGoals}" : t.First.Date.ToString("d MMM", Ui))
+                        : t.Complete ? $"agg {t.Aggregate}" : $"{t.First.Date.ToString("d MMM", Ui)} · {t.Second.Date.ToString("d MMM", Ui)}";
+                    string win = t.Decided ? $"  → {World.GetClub(t.WinnerId.Value)?.Name}{(t.PenaltyWinnerId.HasValue ? " (pens)" : "")}" : "";
+                    var l = Line($"{lo?.Name} v {hi?.Name}   {res}{win}", t.HighId == MyClub.Id || t.LowId == MyClub.Id ? "hdr-strong" : "muted");
+                    scroll.Add(l);
+                }
+            }
+
+            // Kendi maçları (lig evresi) — tablonun altında
+            if (mine)
+            {
+                scroll.Add(Line("MY LEAGUE PHASE", "tiny-title"));
+                foreach (var m in comp.League.Where(m => m.HomeClubId == MyClub.Id || m.AwayClubId == MyClub.Id).OrderBy(m => m.Round))
+                {
+                    bool home = m.HomeClubId == MyClub.Id; var opp = World.GetClub(home ? m.AwayClubId : m.HomeClubId);
+                    string res = m.Played ? $"{(home ? m.HomeGoals : m.AwayGoals)}-{(home ? m.AwayGoals : m.HomeGoals)}" : "";
+                    var l = Line($"MD{m.Round}  {m.Date.ToString("dd/MM", Ui)}  {(home ? "H" : "A")}  {opp?.Name}   {res}", m.Played ? null : "muted");
+                    l.AddToClassList("link"); var oc = opp; l.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(oc));
+                    scroll.Add(l);
+                }
+            }
+            b.Add(scroll);
+            return p;
+        }
+
+        private static string Ordinal(int n) => n % 100 >= 11 && n % 100 <= 13 ? n + "th" : n % 10 == 1 ? n + "st" : n % 10 == 2 ? n + "nd" : n % 10 == 3 ? n + "rd" : n + "th";
+    }
+
+    /// <summary>Avrupa kupası lig evresi tablosu (36 satır; bölge rengi: 1–8 yeşil, 9–24 sarı, 25–36 kırmızı; kendi kulübü vurgulu; takıma tıklayınca kadro).</summary>
+    public static class EuroTable
+    {
+        public static VisualElement Build(Core.Model.World world, EuroCompetition comp, int myClubId)
+        {
+            var rows = comp.Standings();
+            var cols = new Columns();
+            void Col(string name, string title, float w, System.Func<EuroCompetition.Standing, string> f, bool center = true)
+            {
+                var c = new Column { name = name, title = title, width = w };
+                SquadPage.Header(c, center);
+                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); return l; };
+                c.bindCell = (e, i) =>
+                {
+                    var l = (Label)e; var r = rows[i]; l.text = f(r);
+                    l.EnableInClassList("human", world.GetClub(r.ClubId)?.IsHuman == true); l.EnableInClassList("mine", r.ClubId == myClubId);
+                    l.EnableInClassList("euro-z1", r.Zone == 1); l.EnableInClassList("euro-z2", r.Zone == 2); l.EnableInClassList("euro-z3", r.Zone == 3);
+                };
+                cols.Add(c);
+            }
+            Col("pos", "POS", 40, r => r.Rank.ToString());
+            Col("team", "TEAM", 190, r => world.GetClub(r.ClubId)?.Name ?? "?", false);
+            Col("p", "P", 32, r => r.P.ToString());
+            Col("w", "W", 32, r => r.W.ToString()); Col("d", "D", 32, r => r.D.ToString()); Col("l", "L", 32, r => r.L.ToString());
+            Col("gd", "GD", 40, r => r.GD.ToString()); Col("pts", "PTS", 44, r => r.Pts.ToString());
+            var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 24, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly, selectionType = SelectionType.Single };
+            SquadPage.FixHeader(lv);
+            lv.style.height = 24 * rows.Count + 28 + 6;
+            lv.selectionChanged += objs =>
+            {
+                var r = objs.OfType<EuroCompetition.Standing>().FirstOrDefault();
+                if (r != null) lv.schedule.Execute(() => UIShell.Instance.OpenClub(world.GetClub(r.ClubId)));
+            };
+            return lv;
         }
     }
 }

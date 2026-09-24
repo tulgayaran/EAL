@@ -35,6 +35,14 @@ namespace SuperLig.Core.Model
         public Fixture Fixture { get; set; } = new Fixture();
         /// <summary>Kuruluş draft'ı (oyun başı; bkz. DraftGenerator / GameSession).</summary>
         public DraftState Draft { get; set; } = new DraftState();
+        /// <summary>Avrupa kupaları (draft kapanışında kurulur; bkz. EuroDraw). İlk sezon insanlar Avrupa Ligi'nde.</summary>
+        public EuroCompetition ChampionsLeague { get; set; }
+        public EuroCompetition EuropaLeague { get; set; }
+        public IEnumerable<EuroCompetition> EuroCompetitions { get { if (ChampionsLeague != null) yield return ChampionsLeague; if (EuropaLeague != null) yield return EuropaLeague; } }
+        /// <summary>Yerli kupa (FA Cup; draft kapanışında kurulur, bütün Süper Lig + 44 lig dışı kulüp).</summary>
+        public DomesticCup FaCup { get; set; }
+        /// <summary>Kulübün bütün maçları (lig + Avrupa + FA Cup), tarih sırasıyla.</summary>
+        public IEnumerable<Match> MatchesOf(int clubId) => Fixture.Of(clubId).Concat(EuroCompetitions.SelectMany(c => c.MatchesOf(clubId))).Concat(FaCup?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).OrderBy(m => m.Date);
 
         // --- Erişim ---
         public Player GetPlayer(int id) => _players.TryGetValue(id, out var p) ? p : null;
@@ -95,7 +103,8 @@ namespace SuperLig.Core.Model
         /// <summary>Fikstür kuralı: ilk N haftada insan takımları birbiriyle oynamaz.</summary>
         public int NoHumanClashRounds { get; set; } = 3;
         public DateTime SeasonStart { get; set; } = new DateTime(2026, 7, 1);
-        public DateTime FirstMatchDay { get; set; } = new DateTime(2026, 8, 15);
+        /// <summary>İlk lig maçı günü — PAZAR (lig maçları pazar; Şampiyonlar Ligi salı, FA Cup çarşamba, Europa League perşembe).</summary>
+        public DateTime FirstMatchDay { get; set; } = new DateTime(2026, 8, 16);
 
         /// <summary>Aday ligler (yalnızca 1. ligler). LeagueKey sütunuyla eşleşir.</summary>
         public List<string> CandidateLeagues { get; set; } = new List<string>

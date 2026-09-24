@@ -22,7 +22,7 @@ namespace SuperLig.Core.Save
     {
         public const string Extension = ".slsave";
         private const string Magic = "SLSV";
-        private const int Version = 16;   // 16: Club.Training (antrenman planı: 10 dilim + yoğunluk); 15: SetupDone/Ready bayrakları + SetupComplete + SetupReport (ağ anlık görüntüsü); 14: başlıkta Online/HumanCount/kulüp/menajer/tarih, 5 koltuk (eski kayıtta 4); 13: Club.Tactics (3 yuva: stil, mentalite, aşinalık, kadro) + ActiveTactic; 12: Club.Loan + DraftSeatState.LoanDecided (açık artırma öncesi kredi); 11: DraftState.ListRound + SoldPlayerIds, DraftSeatState.Confirmed (2. liste turu); 10: Player.ContractUntil + DraftSeatState.Picks/ContractYears (doğrudan imza); 9: Negotiation.OpenFeeAsk + pazarlığa özgü diretme/taban yüzdeleri; 8: Negotiation.OpenWageAsk (menajerin yumuşama tabanı; eski kayıtta WageAsk); 6: Club.ScoutReports + ScoutAssignments + ScoutingSpent (scout görevleri); 7: ScoutAssignment.Steps; 2: pazarlıkta sabır puanı (Mood) + taraf satırları; 3: KnownPlayerIds artık scout listesini içermez (eski kayıtta temizlenir); 4: Club.YouthPlayerIds (U21 kadrosu); 5: Club.ScoutedPlayerIds (sezon scout listesi; eski kayıtta draft listesinden kurulur)
+        private const int Version = 20;   // 20: Player.LearningPosition/Progress (bireysel antrenman: yeni mevki); 19: Club.Training gün gün takvim (16–18'deki dilim planı yerine); 18: World.FaCup (yerli kupa); 17: Match.Competition/Leg + Avrupa kupaları (World.ChampionsLeague/EuropaLeague); 16: Club.Training (antrenman planı: 10 dilim + yoğunluk); 15: SetupDone/Ready bayrakları + SetupComplete + SetupReport (ağ anlık görüntüsü); 14: başlıkta Online/HumanCount/kulüp/menajer/tarih, 5 koltuk (eski kayıtta 4); 13: Club.Tactics (3 yuva: stil, mentalite, aşinalık, kadro) + ActiveTactic; 12: Club.Loan + DraftSeatState.LoanDecided (açık artırma öncesi kredi); 11: DraftState.ListRound + SoldPlayerIds, DraftSeatState.Confirmed (2. liste turu); 10: Player.ContractUntil + DraftSeatState.Picks/ContractYears (doğrudan imza); 9: Negotiation.OpenFeeAsk + pazarlığa özgü diretme/taban yüzdeleri; 8: Negotiation.OpenWageAsk (menajerin yumuşama tabanı; eski kayıtta WageAsk); 6: Club.ScoutReports + ScoutAssignments + ScoutingSpent (scout görevleri); 7: ScoutAssignment.Steps; 2: pazarlıkta sabır puanı (Mood) + taraf satırları; 3: KnownPlayerIds artık scout listesini içermez (eski kayıtta temizlenir); 4: Club.YouthPlayerIds (U21 kadrosu); 5: Club.ScoutedPlayerIds (sezon scout listesi; eski kayıtta draft listesinden kurulur)
 
         /// <summary>Dosya başlığındaki özet (yükleme ekranı için hızlı okuma).</summary>
         public sealed class Header { public int Version; public DateTime SavedAt; public string Description; public bool Online; public int HumanCount; public string Club; public string Manager; public string Date; }
@@ -66,8 +66,11 @@ namespace SuperLig.Core.Save
                 foreach (var p in world.Players.OrderBy(p => p.Id)) WritePlayer(w, p);
                 // Fikstür
                 w.Write(world.Fixture.Matches.Count);
-                foreach (var m in world.Fixture.Matches) { w.Write(m.Round); w.Write(m.Date.Ticks); w.Write(m.HomeClubId); w.Write(m.AwayClubId); w.Write(m.Played); w.Write(m.HomeGoals); w.Write(m.AwayGoals); }
+                foreach (var m in world.Fixture.Matches) WriteMatch(w, m);
                 WriteDraft(w, world.Draft);
+                // v17: Avrupa kupaları
+                WriteEuro(w, world.ChampionsLeague); WriteEuro(w, world.EuropaLeague);
+                WriteCup(w, world.FaCup);   // v18
                 // Oturum
                 for (int s = 0; s < World.HumanSeats; s++) w.Write(session.SeatOccupied[s]);
                 // v15: kurulum bayrakları + Continue bayrakları (ağ anlık görüntüsü: istemci host'un tam durumundan başlar)
@@ -126,9 +129,115 @@ namespace SuperLig.Core.Save
                 if (t.Lineup != null) { w.Write(t.Lineup.Slots.Count); foreach (var kv in t.Lineup.Slots) { w.Write(kv.Key); WriteStr(w, kv.Value); } }
             }
             w.Write(c.Balance); w.Write(c.TransferBudget); w.Write(c.Loan);   // Loan v12
-            // v16: antrenman planı
-            foreach (var sh in c.Training.Shares) w.Write(sh);
-            w.Write((int)c.Training.Intensity);
+            // v19: antrenman takvimi (ayarlanmış günler)
+            w.Write(c.Training.Count);
+            foreach (var (day, am, pm) in c.Training.Entries) { w.Write(day); w.Write((byte)am); w.Write((byte)pm); }
+        }
+
+        private static void WriteMatch(BinaryWriter w, Match m)
+        {
+            w.Write(m.Round); w.Write(m.Date.Ticks); w.Write(m.HomeClubId); w.Write(m.AwayClubId); w.Write(m.Played); w.Write(m.HomeGoals); w.Write(m.AwayGoals);
+            w.Write((int)m.Competition); w.Write(m.Leg);   // v17
+        }
+
+        private static Match ReadMatch(BinaryReader r, int version)
+        {
+            var m = new Match { Round = r.ReadInt32(), Date = new DateTime(r.ReadInt64()), HomeClubId = r.ReadInt32(), AwayClubId = r.ReadInt32(), Played = r.ReadBoolean(), HomeGoals = r.ReadInt32(), AwayGoals = r.ReadInt32() };
+            if (version >= 17) { m.Competition = (CompetitionKind)r.ReadInt32(); m.Leg = r.ReadInt32(); }
+            return m;
+        }
+
+        private static void WriteDates(BinaryWriter w, DateTime[] d) { w.Write(d.Length); foreach (var x in d) w.Write(x.Ticks); }
+        private static DateTime[] ReadDates(BinaryReader r) { int n = r.ReadInt32(); var d = new DateTime[n]; for (int i = 0; i < n; i++) d[i] = new DateTime(r.ReadInt64()); return d; }
+
+        /// <summary>Avrupa kupası: kimlik, kulüpler ve torbalar, lig evresi maçları, tarihler, evre, eleme turları (eşleşmeler + ayaklar), şampiyon. null → false.</summary>
+        private static void WriteEuro(BinaryWriter w, EuroCompetition c)
+        {
+            w.Write(c != null); if (c == null) return;
+            w.Write((int)c.Kind); WriteStr(w, c.Name); WriteStr(w, c.ShortName);
+            w.Write(c.ClubIds.Count); foreach (var id in c.ClubIds) { w.Write(id); w.Write(c.Pot.TryGetValue(id, out var p) ? p : 0); }
+            w.Write(c.League.Count); foreach (var m in c.League) WriteMatch(w, m);
+            WriteDates(w, c.Dates.League); WriteDates(w, c.Dates.Playoff); WriteDates(w, c.Dates.R16); WriteDates(w, c.Dates.QF); WriteDates(w, c.Dates.SF); w.Write(c.Dates.Final.Ticks);
+            w.Write((int)c.Stage); w.Write(c.WinnerId ?? -1);
+            w.Write(c.Rounds.Count);
+            foreach (var rd in c.Rounds)
+            {
+                w.Write((int)rd.Stage); WriteStr(w, rd.Name); w.Write(rd.Ties.Count);
+                foreach (var t in rd.Ties)
+                {
+                    w.Write(t.HighId); w.Write(t.LowId); w.Write(t.WinnerId ?? -1); w.Write(t.PenaltyWinnerId ?? -1);
+                    w.Write(t.First != null); if (t.First != null) WriteMatch(w, t.First);
+                    w.Write(t.Second != null); if (t.Second != null) WriteMatch(w, t.Second);
+                }
+            }
+        }
+
+        private static EuroCompetition ReadEuro(BinaryReader r, int version)
+        {
+            if (!r.ReadBoolean()) return null;
+            var c = new EuroCompetition { Kind = (CompetitionKind)r.ReadInt32(), Name = r.ReadString(), ShortName = r.ReadString() };
+            int n = r.ReadInt32(); for (int i = 0; i < n; i++) { int id = r.ReadInt32(); c.ClubIds.Add(id); c.Pot[id] = r.ReadInt32(); }
+            int nm = r.ReadInt32(); for (int i = 0; i < nm; i++) c.League.Add(ReadMatch(r, version));
+            c.Dates = new EuroDates { League = ReadDates(r), Playoff = ReadDates(r), R16 = ReadDates(r), QF = ReadDates(r), SF = ReadDates(r), Final = new DateTime(r.ReadInt64()) };
+            c.Stage = (EuroStage)r.ReadInt32(); int win = r.ReadInt32(); c.WinnerId = win < 0 ? (int?)null : win;
+            int nr = r.ReadInt32();
+            for (int i = 0; i < nr; i++)
+            {
+                var rd = new KnockoutRound { Stage = (EuroStage)r.ReadInt32(), Name = r.ReadString() };
+                int nt = r.ReadInt32();
+                for (int k = 0; k < nt; k++)
+                {
+                    var t = new Tie { HighId = r.ReadInt32(), LowId = r.ReadInt32() };
+                    int wid = r.ReadInt32(); t.WinnerId = wid < 0 ? (int?)null : wid;
+                    int pid = r.ReadInt32(); t.PenaltyWinnerId = pid < 0 ? (int?)null : pid;
+                    if (r.ReadBoolean()) t.First = ReadMatch(r, version);
+                    if (r.ReadBoolean()) t.Second = ReadMatch(r, version);
+                    rd.Ties.Add(t);
+                }
+                c.Rounds.Add(rd);
+            }
+            return c;
+        }
+
+        private static void WriteTie(BinaryWriter w, Tie t)
+        {
+            w.Write(t.HighId); w.Write(t.LowId); w.Write(t.WinnerId ?? -1); w.Write(t.PenaltyWinnerId ?? -1);
+            w.Write(t.First != null); if (t.First != null) WriteMatch(w, t.First);
+            w.Write(t.Second != null); if (t.Second != null) WriteMatch(w, t.Second);
+        }
+        private static Tie ReadTie(BinaryReader r, int version)
+        {
+            var t = new Tie { HighId = r.ReadInt32(), LowId = r.ReadInt32() };
+            int wid = r.ReadInt32(); t.WinnerId = wid < 0 ? (int?)null : wid;
+            int pid = r.ReadInt32(); t.PenaltyWinnerId = pid < 0 ? (int?)null : pid;
+            if (r.ReadBoolean()) t.First = ReadMatch(r, version);
+            if (r.ReadBoolean()) t.Second = ReadMatch(r, version);
+            return t;
+        }
+
+        /// <summary>FA Cup: kulüpler, tarihler, evre, turlar (eşleşmeler), şampiyon. null → false.</summary>
+        private static void WriteCup(BinaryWriter w, DomesticCup c)
+        {
+            w.Write(c != null); if (c == null) return;
+            w.Write((int)c.Kind); WriteStr(w, c.Name); WriteInts(w, c.ClubIds); WriteDates(w, c.Dates);
+            w.Write((int)c.Stage); w.Write(c.WinnerId ?? -1);
+            w.Write(c.Rounds.Count);
+            foreach (var rd in c.Rounds) { w.Write((int)rd.Stage); WriteStr(w, rd.Name); w.Write(rd.Ties.Count); foreach (var t in rd.Ties) WriteTie(w, t); }
+        }
+        private static DomesticCup ReadCup(BinaryReader r, int version)
+        {
+            if (!r.ReadBoolean()) return null;
+            var c = new DomesticCup { Kind = (CompetitionKind)r.ReadInt32(), Name = r.ReadString() };
+            c.ClubIds.AddRange(ReadInts(r)); c.Dates = ReadDates(r);
+            c.Stage = (CupStage)r.ReadInt32(); int win = r.ReadInt32(); c.WinnerId = win < 0 ? (int?)null : win;
+            int nr = r.ReadInt32();
+            for (int i = 0; i < nr; i++)
+            {
+                var rd = new CupRound { Stage = (CupStage)r.ReadInt32(), Name = r.ReadString() };
+                int nt = r.ReadInt32(); for (int k = 0; k < nt; k++) rd.Ties.Add(ReadTie(r, version));
+                c.Rounds.Add(rd);
+            }
+            return c;
         }
 
         private static void WritePlayer(BinaryWriter w, Player p)
@@ -148,6 +257,7 @@ namespace SuperLig.Core.Save
             w.Write(p.RecentRatings.Count); foreach (var r in p.RecentRatings) w.Write(r);
             w.Write(p.Injured);
             w.Write(p.ContractUntil);   // v10
+            w.Write(p.LearningPosition.HasValue); if (p.LearningPosition.HasValue) { w.Write((int)p.LearningPosition.Value); w.Write(p.LearningProgress); }   // v20
         }
 
         private static void WriteDraft(BinaryWriter w, DraftState d)
@@ -222,9 +332,10 @@ namespace SuperLig.Core.Save
             int np = r.ReadInt32();
             for (int i = 0; i < np; i++) world.AddPlayer(ReadPlayer(r, version));
             int nm = r.ReadInt32();
-            for (int i = 0; i < nm; i++)
-                world.Fixture.Matches.Add(new Match { Round = r.ReadInt32(), Date = new DateTime(r.ReadInt64()), HomeClubId = r.ReadInt32(), AwayClubId = r.ReadInt32(), Played = r.ReadBoolean(), HomeGoals = r.ReadInt32(), AwayGoals = r.ReadInt32() });
+            for (int i = 0; i < nm; i++) world.Fixture.Matches.Add(ReadMatch(r, version));
             world.Draft = ReadDraft(r, version, seats);
+            if (version >= 17) { world.ChampionsLeague = ReadEuro(r, version); world.EuropaLeague = ReadEuro(r, version); }
+            if (version >= 18) world.FaCup = ReadCup(r, version);
             // v≤4: scout listesi yoktu → draft kapandıysa her insan kulübüne draft'ta sunulan liste yazılır (aynı bilgi modeli)
             if (version <= 4 && world.Draft != null && world.Draft.Resolved)
                 for (int s = 0; s < World.HumanSeats; s++)
@@ -310,11 +421,12 @@ namespace SuperLig.Core.Save
             }
             else if (r.ReadBoolean()) c.Tactics[0].Lineup = ReadLineup();
             c.Balance = r.ReadInt64(); c.TransferBudget = r.ReadInt64(); if (version >= 12) c.Loan = r.ReadInt64();
-            if (version >= 16)
+            if (version >= 19)
             {
-                for (int i = 0; i < TrainingPlan.AreaCount; i++) c.Training.Shares[i] = r.ReadInt32();
-                c.Training.Intensity = (TrainingIntensity)r.ReadInt32();
+                int nt = r.ReadInt32();
+                for (int i = 0; i < nt; i++) { int day = r.ReadInt32(); var am = (TrainingSession)r.ReadByte(); var pm = (TrainingSession)r.ReadByte(); c.Training.Set(day, am, pm); }
             }
+            else if (version >= 16) { for (int i = 0; i < 11; i++) r.ReadInt32(); }   // eski dilim planı (10 dilim + yoğunluk) atılır
             // v≤2: scout listesinin tamamı KnownPlayerIds'e yazılıyordu (tam bilgi). Yeni modelde bilgi dereceli ve herkese eşit; imzalananlar zaten kadroda → eski listeyi at.
             if (version <= 2) c.KnownPlayerIds.RemoveWhere(id => !c.PlayerIds.Contains(id));
             return c;
@@ -337,6 +449,7 @@ namespace SuperLig.Core.Save
             int nr = r.ReadInt32(); for (int i = 0; i < nr; i++) p.RecentRatings.Add(r.ReadDouble());
             p.Injured = r.ReadBoolean();
             if (version >= 10) p.ContractUntil = r.ReadInt32();
+            if (version >= 20 && r.ReadBoolean()) { p.LearningPosition = (Position)r.ReadInt32(); p.LearningProgress = r.ReadDouble(); }
             return p;
         }
 

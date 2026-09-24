@@ -56,8 +56,8 @@ namespace SuperLig.Core.Model
 
         /// <summary>Üç taktik yuvası (FM gibi): stil + mentalite + diziliş/kadro + aşinalık. Biri etkindir (ActiveTactic); maçta o oynanır.</summary>
         public Sim.Tactic[] Tactics { get; } = { new Sim.Tactic(), new Sim.Tactic(), new Sim.Tactic() };
-        /// <summary>Antrenman planı (bir sonraki maça kadar; TRAINING sayfası). Yapay zekâ kulüpleri varsayılanı kullanır.</summary>
-        public Sim.TrainingPlan Training { get; } = Sim.TrainingPlan.Default();
+        /// <summary>Antrenman takvimi (gün gün, sabah/öğleden sonra; TRAINING sayfası). Ayarlanmamış günler haftanın gününe göre şablon; yapay zekâ hep şablon.</summary>
+        public Sim.TrainingSchedule Training { get; } = new Sim.TrainingSchedule();
         public int ActiveTactic { get; set; }
         public Sim.Tactic Tactic => Tactics[Math.Max(0, Math.Min(Tactics.Length - 1, ActiveTactic))];
         /// <summary>Etkin taktiğin kadro seçimi (11 + 9 yedek). null = henüz seçilmedi (Quick Pick ya da Tactics ile).</summary>

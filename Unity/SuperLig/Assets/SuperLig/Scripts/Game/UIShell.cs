@@ -78,10 +78,13 @@ namespace SuperLig.Game
             var saveBtn = root.Q<Button>("save-btn"); var loadBtn = root.Q<Button>("load-btn");
             if (saveBtn != null) { saveBtn.clicked -= OnSave; saveBtn.clicked += OnSave; }
             if (loadBtn != null) { loadBtn.clicked -= OnLoad; loadBtn.clicked += OnLoad; loadBtn.SetEnabled(GameBootstrap.Instance != null && GameBootstrap.Instance.HasSave); }
+            var quitBtn = root.Q<Button>("quit-btn");
+            if (quitBtn != null) { quitBtn.clicked -= OnQuit; quitBtn.clicked += OnQuit; }
             _search = root.Q<TextField>("search");
             if (_search != null)
             {
                 _search.textEdition.placeholder = "Search players…";
+                _search.textEdition.hidePlaceholderOnFocus = true;   // imleç girince yer tutucu yazı silinsin
                 _search.RegisterCallback<KeyDownEvent>(e =>
                 {
                     if (e.keyCode != KeyCode.Return && e.keyCode != KeyCode.KeypadEnter) return;
@@ -514,6 +517,31 @@ namespace SuperLig.Game
             ov.schedule.Execute(() => ov.Focus()).ExecuteLater(30);
             _modal = ov;
         }
+        /// <summary>Bilgi penceresi (turnuva kuralları vb.): başlık, bölümler (küçük başlık + paragraf), CLOSE. Esc ya da dışarı tık kapatır.</summary>
+        public void Info(string title, IEnumerable<(string head, string text)> sections)
+        {
+            _modal?.RemoveFromHierarchy();
+            var ov = new VisualElement { name = "modal", focusable = true }; ov.AddToClassList("modal");
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("wide");
+            var t = new Label(title); t.AddToClassList("modal-title"); t.style.alignSelf = Align.Center; card.Add(t);
+            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.maxHeight = 560; scroll.style.flexShrink = 1;
+            foreach (var (head, text) in sections)
+            {
+                if (!string.IsNullOrEmpty(head)) { var h = new Label(head); h.AddToClassList("modal-sec-head"); scroll.Add(h); }
+                var b = new Label(text); b.AddToClassList("modal-sec-text"); scroll.Add(b);
+            }
+            card.Add(scroll);
+            var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("modal-actions"); row.style.marginTop = 14;
+            var cb = new Button(HideModal) { text = "CLOSE" }; cb.AddToClassList("setup-btn"); cb.AddToClassList("compact"); row.Add(cb);
+            card.Add(row);
+            ov.Add(card);
+            ov.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) { HideModal(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
+            ov.RegisterCallback<ClickEvent>(e => { if (e.target == ov) HideModal(); });
+            _doc.rootVisualElement.Add(ov);
+            ov.schedule.Execute(() => ov.Focus()).ExecuteLater(30);
+            _modal = ov;
+        }
+
         private void HideModal() { _modal?.RemoveFromHierarchy(); _modal = null; }
 
         // --- Sayfa geçmişi: menü dışı sayfalar (oyuncu, kulüp…) Open ile açılır, Back ile geri dönülür ---
@@ -702,6 +730,24 @@ namespace SuperLig.Game
                     Confirm("Overwrite?", $"A save named \"{SaveBrowser.Sanitize(name)}\" already exists.", "Replace it with the current game?", DoSave, "Overwrite", "Cancel");
                 else DoSave();
             });
+        }
+
+        /// <summary>QUIT: onay penceresi (kaydetmediyse uyarı; host ise diğerlerinin kopacağı notu) → uygulamadan çıkış (editörde Play durur).</summary>
+        private void OnQuit()
+        {
+            var boot = GameBootstrap.Instance;
+            string body = boot != null && boot.Session != null ? "Unsaved progress will be lost — use SAVE first if you want to keep it." : "";
+            if (boot != null && boot.Net == GameBootstrap.NetMode.Host) body += " You are the host: the other managers will be disconnected and the game continues only from your save.";
+            Confirm("Quit", "Quit SuperLig?", body.Trim(), () =>
+            {
+                boot?.StopNetwork();
+                Core.Data.GameLog.Close();
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.isPlaying = false;
+#else
+                Application.Quit();
+#endif
+            }, "Quit", "Cancel");
         }
 
         /// <summary>LOAD (oyun içi): kayıt listesi pencerede; seçilen dosya yüklenir, kabuk yeniden kurulur.</summary>

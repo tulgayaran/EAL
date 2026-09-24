@@ -14,7 +14,7 @@ namespace SuperLig.Core.Net
         private enum Tag : byte
         {
             Continue = 1, CancelContinue, SetManagerName, SetupClub, SetBudget, SetupDone, DraftToggle, DraftPicksSubmit, DraftSubmit, AuctionBid,
-            NegotiateOffer, NegotiateDrop, NegotiationDone, LoanDecide, SignToggle, SignYears, SignSubmit, Lineup, Tactic, ScoutPlayer, Loan, Training
+            NegotiateOffer, NegotiateDrop, NegotiationDone, LoanDecide, SignToggle, SignYears, SignSubmit, Lineup, Tactic, ScoutPlayer, Loan, Training, IndividualTraining
         }
 
         public static byte[] Encode(Command c)
@@ -58,7 +58,8 @@ namespace SuperLig.Core.Net
                 case TacticCommand x: w.Write((byte)Tag.Tactic); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.Slot); Str(w, x.Style); Str(w, x.Mentality); break;
                 case ScoutPlayerCommand x: w.Write((byte)Tag.ScoutPlayer); w.Write(c.Seat); w.Write(x.PlayerId); w.Write((int)x.Mode); break;
                 case LoanCommand x: w.Write((byte)Tag.Loan); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.Amount); break;
-                case TrainingCommand x: w.Write((byte)Tag.Training); w.Write(c.Seat); w.Write(x.Shares?.Length ?? 0); if (x.Shares != null) foreach (var v in x.Shares) w.Write(v); w.Write((int)x.Intensity); break;
+                case IndividualTrainingCommand x: w.Write((byte)Tag.IndividualTraining); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.NewPosition.HasValue); if (x.NewPosition.HasValue) w.Write((int)x.NewPosition.Value); break;
+                case TrainingCommand x: w.Write((byte)Tag.Training); w.Write(c.Seat); int nd = x.Days?.Length ?? 0; w.Write(nd); for (int i = 0; i < nd; i++) { w.Write(x.Days[i]); w.Write((byte)x.Am[i]); w.Write((byte)x.Pm[i]); } break;
                 default: throw new NotSupportedException("ağ kodlaması yok: " + c.GetType().Name);
             }
         }
@@ -91,7 +92,8 @@ namespace SuperLig.Core.Net
                 case Tag.Tactic: c = new TacticCommand { Op = (TacticOp)r.ReadInt32(), Slot = r.ReadInt32(), Style = r.ReadString(), Mentality = r.ReadString() }; break;
                 case Tag.ScoutPlayer: c = new ScoutPlayerCommand { PlayerId = r.ReadInt32(), Mode = (ScoutMode)r.ReadInt32() }; break;
                 case Tag.Loan: c = new LoanCommand { Op = (LoanOp)r.ReadInt32(), Amount = r.ReadInt64() }; break;
-                case Tag.Training: { int n = r.ReadInt32(); var sh = new int[n]; for (int i = 0; i < n; i++) sh[i] = r.ReadInt32(); c = new TrainingCommand { Shares = sh, Intensity = (SuperLig.Core.Sim.TrainingIntensity)r.ReadInt32() }; break; }
+                case Tag.IndividualTraining: { int pid = r.ReadInt32(); bool has = r.ReadBoolean(); c = new IndividualTrainingCommand { PlayerId = pid, NewPosition = has ? (SuperLig.Core.Model.Position?)(SuperLig.Core.Model.Position)r.ReadInt32() : null }; break; }
+                case Tag.Training: { int n = r.ReadInt32(); var days = new int[n]; var am = new SuperLig.Core.Sim.TrainingSession[n]; var pm = new SuperLig.Core.Sim.TrainingSession[n]; for (int i = 0; i < n; i++) { days[i] = r.ReadInt32(); am[i] = (SuperLig.Core.Sim.TrainingSession)r.ReadByte(); pm[i] = (SuperLig.Core.Sim.TrainingSession)r.ReadByte(); } c = new TrainingCommand { Days = days, Am = am, Pm = pm }; break; }
                 default: throw new InvalidDataException("bilinmeyen komut etiketi " + tag);
             }
             c.Seat = seat;

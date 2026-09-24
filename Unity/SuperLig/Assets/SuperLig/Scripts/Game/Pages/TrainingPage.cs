@@ -6,227 +6,402 @@ using SuperLig.Core.Model;
 using SuperLig.Core.Sim;
 using UnityEngine;
 using UnityEngine.UIElements;
+using Position = SuperLig.Core.Model.Position;   // UIElements.Position ile çakışmasın
 
 namespace SuperLig.Game.Pages
 {
     /// <summary>
-    /// TRAINING: bir sonraki maça kadar geçerli tek plan (gün gün değil). %100'lük hafta on dilime bölünür — TEAM: Attacking · Possession · Defending;
-    /// INDIVIDUAL: Physical · Technical · Set pieces · Recovery; TACTICS: Tactic 1 · 2 · 3 (aşinalık o dilimle büyür). Kaydırıcılar 5'er adım, toplam 100'ü aşamaz
-    /// (para bitince duran bütçe kaydırıcıları gibi); altta yığılmış çubuk ve kalan yüzde, hazır planlar (Balanced · Attacking · Defensive · Match prep · Rest),
-    /// yoğunluk (Light · Normal · Intense) ve APPLY (TrainingCommand). Sağda alanların ne yaptığı ve taktiklerin bu planla günlük aşinalık değişimi.
+    /// TRAINING: FM'deki gibi gün gün takvim — her hafta bir satır, her gün bir sütun; günde iki hücre (AM / PM). Hücreler renkli (Physical kırmızı · Attacking yeşil ·
+    /// Defending mavi · Tactical mor · Possession amber · Rest gri); maç günü iki hücrenin yerini turnuva renginde tek maç hücresi alır (rakip, H/A, sonuç) ve boyanamaz.
+    /// Geçmiş günler soluk ve kilitli, bugün başlığı turuncu. Boyama: paletten fırça seç, hücreye tıkla ya da basılı tutup sürükle; sağ tık = Rest.
+    /// Onay yoktur: her fırça darbesi (tıklama ya da sürükleme) bırakılınca boyanan günler tek TrainingCommand ile hemen çekirdeğe gider (sürükleme sırasında
+    /// işaretçi takvime kilitlenir, altındaki hücre panel.Pick ile bulunur). » = o haftanın düzenini sezon sonuna kadar tekrarla; DEFAULTS = gelecek günleri hafta içi
+    /// şablonuna döndür — ikisi de hemen uygulanır. Sağda seans açıklamaları, önümüzdeki 7 gün özeti ve taktik aşinalığı projeksiyonu.
     /// </summary>
     public sealed class TrainingPage : Page
     {
         public override string Id => "training";
         public override string Title => "Training";
         public override string Icon => "⚑";
-        public override IReadOnlyList<string> Tabs => new[] { "Overview" };
+        public override IReadOnlyList<string> Tabs => new[] { "Calendar", "Individual" };
 
-        private TrainingPlan _plan;           // ekrandaki çalışma kopyası (APPLY'a kadar kulübe yazılmaz)
-        private bool _dirty;
-        private readonly List<(int slot, Label txt)> _tacticTxt = new List<(int, Label)>();   // sağ paneldeki günlük değişim yazıları (kaydırıcı oynarken güncellenir)
+        private const int CellH = 30, HeadH = 20, Gap = 2, MaxWeeks = 46;
 
-        private static readonly string[] AreaColors = { "#2C8C54", "#3470BE", "#E67E22", "#148F77", "#7C54B8", "#F1C40F", "#7F8C8D", "#FFB24A", "#E09A3A", "#B87A2A" };
-        private static readonly TrainingArea[] TeamAreas = { TrainingArea.Attacking, TrainingArea.Possession, TrainingArea.Defending };
-        private static readonly TrainingArea[] IndividualAreas = { TrainingArea.Physical, TrainingArea.Technical, TrainingArea.SetPieces, TrainingArea.Recovery };
-        private static readonly TrainingArea[] TacticAreas = { TrainingArea.Tactic1, TrainingArea.Tactic2, TrainingArea.Tactic3 };
+        private readonly Dictionary<int, (TrainingSession am, TrainingSession pm)> _edits = new Dictionary<int, (TrainingSession, TrainingSession)>();   // süren fırça darbesinin günleri (bırakınca gönderilir)
+        private TrainingSession _brush = TrainingSession.Tactical;
+        private TrainingSession _strokeBrush; private int _strokePointer = -1;
+
+        private sealed class Cell { public int Day; public DayOfWeek Dow; public bool Pm; public bool Past; public VisualElement El; public Label Txt; }
+        private readonly List<Cell> _cells = new List<Cell>();
+        private readonly Dictionary<VisualElement, Cell> _cellOf = new Dictionary<VisualElement, Cell>();
+        private readonly Dictionary<TrainingSession, Button> _brushBtns = new Dictionary<TrainingSession, Button>();
+        private Label _status;
+        private Action _refreshSide;
+        private Club _club; private DateTime _today; private HashSet<int> _matchDays;
+
+        public static Color SessionColor(TrainingSession s) => s switch
+        {
+            TrainingSession.Physical => new Color(0.84f, 0.27f, 0.25f),     // #D64541 kırmızı
+            TrainingSession.Attacking => new Color(0.18f, 0.63f, 0.26f),    // #2EA043 yeşil
+            TrainingSession.Defending => new Color(0.20f, 0.47f, 0.78f),    // #3478C8 mavi
+            TrainingSession.Tactical => new Color(0.56f, 0.27f, 0.68f),     // #8E44AD mor
+            TrainingSession.Possession => new Color(0.0f, 0.65f, 0.71f),     // #00A6B5 turkuaz (amber, Europa League turuncusuna çok yakındı)
+            _ => new Color(0.34f, 0.35f, 0.41f)                             // #565A68 gri
+        };
+        private static Color CompColor(CompetitionKind k) => k switch
+        {
+            CompetitionKind.ChampionsLeague => new Color(0.106f, 0.165f, 0.42f),
+            CompetitionKind.EuropaLeague => new Color(0.84f, 0.43f, 0.08f),
+            CompetitionKind.FaCup => new Color(0.08f, 0.56f, 0.47f),
+            _ => new Color(0.23f, 0.36f, 0.86f)
+        };
+
+        private int DayIndexOf(DateTime d) => (d.Date - World.Settings.SeasonStart.Date).Days;
+        private (TrainingSession am, TrainingSession pm) Shown(int day, DayOfWeek dow) => _edits.TryGetValue(day, out var e) ? e : _club.Training.Get(day, dow);
 
         public override VisualElement Build(string tab)
         {
             var club = MyClub;
             var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
             if (club == null) { page.Add(Placeholder("No club.")); return page; }
-            if (_plan == null || !_dirty) { _plan = club.Training.Clone(); _dirty = false; }
-            _tacticTxt.Clear();
+            if (tab == "Individual") { page.Add(IndividualPanel(club)); return page; }
+            _club = club; _today = World.Calendar.Today.Date;
+            _edits.Clear(); _strokePointer = -1;
+            _cells.Clear(); _cellOf.Clear(); _brushBtns.Clear();
+            var matches = World.MatchesOf(club.Id).ToList();
+            _matchDays = new HashSet<int>(matches.Select(m => DayIndexOf(m.Date)));
+            var matchByDay = new Dictionary<int, Match>(); foreach (var m in matches) if (!matchByDay.ContainsKey(DayIndexOf(m.Date))) matchByDay[DayIndexOf(m.Date)] = m;
 
-            // Başlık satırı: ad + bir sonraki maç
+            // Başlık satırı
             var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("tools"); head.style.alignItems = Align.Center;
             var title = new Label("TRAINING"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
-            var next = World.Fixture.Of(club.Id).Where(m => !m.Played).OrderBy(m => m.Date).FirstOrDefault();
+            var next = matches.Where(m => !m.Played && m.Date.Date >= _today).OrderBy(m => m.Date).FirstOrDefault();
             string nextText = "No match scheduled";
             if (next != null)
             {
                 bool home = next.HomeClubId == club.Id; var opp = World.GetClub(home ? next.AwayClubId : next.HomeClubId);
-                int days = (next.Date.Date - World.Calendar.Today.Date).Days;
-                nextText = $"Next match: {next.Date.ToString("ddd d MMM", Ui)} — {(home ? "v" : "at")} {opp?.Name}  ({(days <= 0 ? "today" : days == 1 ? "tomorrow" : days + " days")})";
+                int days = (next.Date.Date - _today).Days;
+                nextText = $"Next match: {next.Date.ToString("ddd d MMM", Ui)} — {(home ? "v" : "at")} {opp?.Name} · {EuroCompetition.KindName(next.Competition)}  ({(days <= 0 ? "today" : days == 1 ? "tomorrow" : days + " days")})";
             }
             head.Add(Muted(nextText));
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); head.Add(spacer);
-            head.Add(Muted("One plan until the next match. Split the week across the areas (5% steps, total 100%), pick the intensity, then APPLY."));
+            head.Add(Muted("Pick a brush, then click or drag across the cells — changes take effect at once. Right-click = Rest. Match days and past days are locked."));
             page.Add(head);
 
             var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1;
-            body.Add(PlanPanel(club));
-            body.Add(Stack(1f, EffectsPanel(club), TacticPanel(club)));
+            body.Add(CalendarPanel(club, matchByDay));
+            body.Add(SidePanel(club));
             page.Add(body);
+            RefreshAll();
             return page;
         }
 
-        // ---------- Plan paneli ----------
-        private VisualElement PlanPanel(Club club)
+        // ---------- Takvim ----------
+        private VisualElement CalendarPanel(Club club, Dictionary<int, Match> matchByDay)
         {
-            var w = Widget("TRAINING PLAN", out var body, 0f); w.style.width = 560; w.style.flexShrink = 0;
-            var sliders = new Dictionary<TrainingArea, (Slider slider, Label value, VisualElement fill, VisualElement block)>();
-            var segs = new Dictionary<TrainingArea, VisualElement>();
-            Label remaining = null; Button apply = null; Label status = null;
-            var intensityBtns = new Dictionary<TrainingIntensity, Button>();
+            var w = Widget("TRAINING CALENDAR", out var body, 1f); w.style.flexShrink = 1;
+            body.style.flexGrow = 1; body.style.flexShrink = 1;   // kaydırma alanı widget'ın kalan yüksekliğini alsın
 
-            int Others(TrainingArea a) => _plan.Total - _plan[a];
-
-            void Refresh()
+            // Palet + araçlar
+            var tools = new VisualElement(); tools.AddToClassList("row"); tools.style.alignItems = Align.Center; tools.style.marginBottom = 8;
+            var bl = Line("BRUSH", "tiny-title"); bl.style.marginTop = 0; bl.style.marginBottom = 0; bl.style.marginRight = 4; tools.Add(bl);
+            foreach (var s in TrainingSchedule.All)
             {
-                foreach (var kv in sliders)
+                var ss = s;
+                var b = new Button(() => { _brush = ss; RefreshBrushes(); }) { text = TrainingSchedule.Label(s).ToUpperInvariant(), tooltip = TrainingSchedule.Description(s) };
+                b.AddToClassList("trn-brush"); b.style.backgroundColor = SessionColor(s); tools.Add(b); _brushBtns[s] = b;
+            }
+            var sp = new VisualElement(); sp.AddToClassList("grow"); tools.Add(sp);
+            var defaults = new Button(SetDefaults) { text = "DEFAULTS", tooltip = "Put every future day back on the weekday template" }; defaults.AddToClassList("tool-btn"); tools.Add(defaults);
+            body.Add(tools);
+
+            // Haftalar: bugünün pazartesisinden sezon sonuna (son maç haftası) kadar
+            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.flexShrink = 1;
+            HookPainting(scroll);
+            var monday = _today.AddDays(-(((int)_today.DayOfWeek + 6) % 7));
+            var lastMatch = matchByDay.Count > 0 ? matchByDay.Values.Max(m => m.Date.Date) : _today.AddDays(7 * 12);
+            int weeks = Mathf.Clamp((lastMatch - monday).Days / 7 + 1, 4, MaxWeeks);
+            int todayIdx = World.Calendar.DayIndex;
+            for (int wk = 0; wk < weeks; wk++)
+            {
+                var weekStart = monday.AddDays(7 * wk);
+                var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("trn-week");
+                // Sol: hafta no + tekrar düğmesi + AM/PM etiketleri
+                var left = new VisualElement(); left.AddToClassList("trn-wk");
+                var top = new VisualElement(); top.AddToClassList("row"); top.style.alignItems = Align.Center; top.style.height = HeadH;
+                var no = new Label($"W{wk + 1}"); no.AddToClassList("trn-wkno"); top.Add(no);
+                var ws = weekStart;
+                var rep = new Button(() => RepeatWeek(ws)) { text = "»", tooltip = "Repeat this week's pattern for the rest of the season (match days skipped)" }; rep.AddToClassList("trn-rep"); top.Add(rep);
+                left.Add(top);
+                var am = new Label("AM"); am.AddToClassList("trn-half"); left.Add(am);
+                var pm = new Label("PM"); pm.AddToClassList("trn-half"); left.Add(pm);
+                row.Add(left);
+                for (int d = 0; d < 7; d++)
                 {
-                    int v = _plan[kv.Key];
-                    kv.Value.slider.SetValueWithoutNotify(v);
-                    kv.Value.value.text = v + "%";
-                    int reach = Math.Min(100, 100 - Others(kv.Key));   // kalan hafta kadar; ötesi kırmızı
-                    float pv = v / 100f, pr = Mathf.Max(pv, reach / 100f);
-                    kv.Value.fill.style.width = Length.Percent(100f * pv);
-                    kv.Value.block.style.left = Length.Percent(100f * pr); kv.Value.block.style.width = Length.Percent(100f * (1f - pr));
-                    kv.Value.block.style.display = pr >= 0.999f ? DisplayStyle.None : DisplayStyle.Flex;
+                    var date = weekStart.AddDays(d); int idx = DayIndexOf(date); bool past = idx < todayIdx;
+                    var col = new VisualElement(); col.AddToClassList("trn-daycol"); if (d == 6) col.style.marginRight = 0;
+                    var hd = new Label(date.ToString("ddd d MMM", Ui)); hd.AddToClassList("trn-day");
+                    if (date == _today) hd.AddToClassList("today"); else if (past) hd.AddToClassList("past");
+                    col.Add(hd);
+                    if (matchByDay.TryGetValue(idx, out var m)) col.Add(MatchCell(club, m, past));
+                    else { col.Add(MakeCell(idx, date.DayOfWeek, false, past)); col.Add(MakeCell(idx, date.DayOfWeek, true, past)); }
+                    row.Add(col);
                 }
-                foreach (var kv in segs) kv.Value.style.width = Length.Percent(_plan[kv.Key]);
-                int total = _plan.Total, left = 100 - total;
-                remaining.text = left == 0 ? "WEEK FULLY PLANNED — 100%" : left > 0 ? $"UNALLOCATED: {left}%" : $"OVER BY {-left}%";
-                remaining.EnableInClassList("bad", left != 0);
-                foreach (var kv in intensityBtns) kv.Value.EnableInClassList("active", kv.Key == _plan.Intensity);
-                foreach (var (slot, txt) in _tacticTxt) SetTacticText(txt, club.Tactics[slot], _plan.TacticShare(slot));
-                bool same = Enumerable.Range(0, TrainingPlan.AreaCount).All(i => _plan.Shares[i] == club.Training.Shares[i]) && _plan.Intensity == club.Training.Intensity;
-                _dirty = !same;
-                apply.SetEnabled(left == 0 && !same);
-                status.text = same ? "This plan is in effect." : left == 0 ? "Changes not applied yet." : "Allocate the whole week (100%) to apply.";
+                scroll.Add(row);
             }
-
-            void Group(string name, TrainingArea[] areas)
-            {
-                body.Add(Line(name, "tiny-title"));
-                foreach (var a in areas)
-                {
-                    var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("trn-row"); row.style.alignItems = Align.Center;
-                    var lbl = new Label(AreaLabel(a, club)); lbl.AddToClassList("trn-name"); lbl.tooltip = TrainingPlan.Description(a); row.Add(lbl);
-                    var slider = new Slider(0, 100) { value = _plan[a] }; slider.AddToClassList("trn-slider"); slider.style.flexGrow = 1;
-                    var tracker = slider.Q("unity-tracker") ?? slider;
-                    var fill = new VisualElement(); fill.AddToClassList("slider-fill"); fill.style.backgroundColor = SetupFlow.ParseColor(AreaColors[(int)a], Color.grey); fill.pickingMode = PickingMode.Ignore; tracker.Add(fill);
-                    var block = new VisualElement(); block.AddToClassList("slider-block"); block.pickingMode = PickingMode.Ignore; tracker.Add(block);
-                    var area = a;
-                    slider.RegisterValueChangedCallback(e =>
-                    {
-                        int v = Mathf.RoundToInt(e.newValue / TrainingPlan.Step) * TrainingPlan.Step;
-                        int max = 100 - Others(area);
-                        if (v > max) v = Mathf.Max(0, max / TrainingPlan.Step * TrainingPlan.Step);
-                        _plan[area] = Mathf.Clamp(v, 0, 100);
-                        Refresh();
-                    });
-                    row.Add(slider);
-                    var val = new Label(); val.AddToClassList("trn-value"); row.Add(val);
-                    body.Add(row);
-                    sliders[a] = (slider, val, fill, block);
-                }
-            }
-            Group("TEAM", TeamAreas);
-            Group("INDIVIDUAL", IndividualAreas);
-            Group("TACTICS", TacticAreas);
-
-            // Yığılmış çubuk + kalan
-            var bar = new VisualElement(); bar.AddToClassList("budget-bar"); bar.style.marginTop = 12;
-            foreach (var a in TrainingPlan.Areas)
-            {
-                var sg = new VisualElement(); sg.AddToClassList("budget-seg"); sg.style.backgroundColor = SetupFlow.ParseColor(AreaColors[(int)a], Color.grey); bar.Add(sg); segs[a] = sg;
-            }
-            body.Add(bar);
-            remaining = new Label(); remaining.AddToClassList("budget-remaining"); remaining.style.fontSize = 13; body.Add(remaining);
-
-            // Hazır planlar
-            body.Add(Line("PRESETS", "tiny-title"));
-            var presets = new VisualElement(); presets.AddToClassList("row");
-            int pi = 0;
-            foreach (var name in TrainingPlan.Presets)
-            {
-                var n = name;
-                var b = new Button(() => { _plan.CopyFrom(TrainingPlan.Preset(n)); Refresh(); }) { text = name.ToUpperInvariant() };
-                b.AddToClassList("tool-btn"); b.style.flexGrow = 1; b.style.flexBasis = 0; b.style.marginLeft = pi++ == 0 ? 0 : 6; presets.Add(b);
-            }
-            body.Add(presets);
-
-            // Yoğunluk
-            body.Add(Line("INTENSITY", "tiny-title"));
-            var irow = new VisualElement(); irow.AddToClassList("row");
-            int ii = 0;
-            foreach (TrainingIntensity i in Enum.GetValues(typeof(TrainingIntensity)))
-            {
-                var it = i;
-                var b = new Button(() => { _plan.Intensity = it; Refresh(); }) { text = TrainingPlan.IntensityLabel(i).ToUpperInvariant(), tooltip = i == TrainingIntensity.Light ? "Gains ×0.75; condition kept, fewer injuries" : i == TrainingIntensity.Intense ? "Gains ×1.25; costs condition, higher injury risk" : "Gains ×1" };
-                b.AddToClassList("tool-btn"); b.AddToClassList("trn-int"); b.style.flexGrow = 1; b.style.flexBasis = 0; b.style.marginLeft = ii++ == 0 ? 0 : 6; irow.Add(b);
-                intensityBtns[i] = b;
-            }
-            body.Add(irow);
-
-            // Uygula
-            status = Line("", "muted"); status.style.marginTop = 10; body.Add(status);
-            apply = new Button(() =>
-            {
-                var r = Boot.Send(new TrainingCommand { Shares = (int[])_plan.Shares.Clone(), Intensity = _plan.Intensity });
-                UIShell.Instance.Toast(r.Message);
-                if (r.Ok) { _dirty = false; UIShell.Instance.Rebuild(); } else Refresh();
-            }) { text = "APPLY  ▶" };
-            apply.AddToClassList("setup-btn"); apply.style.marginTop = 6; body.Add(apply);
-            Refresh();
+            body.Add(scroll);
+            _status = Line("", "muted"); _status.style.marginTop = 6; _status.style.marginBottom = 0; body.Add(_status);
             return w;
         }
 
-        private static string AreaLabel(TrainingArea a, Club club)
+        private VisualElement MakeCell(int day, DayOfWeek dow, bool pm, bool past)
         {
-            int slot = (int)a - (int)TrainingArea.Tactic1;
-            if (slot >= 0 && slot < club.Tactics.Length)
-            {
-                var t = club.Tactics[slot];
-                return $"{TrainingPlan.Label(a)}{(slot == club.ActiveTactic ? " ●" : "")}  {t.StyleName} · {t.Lineup?.FormationName ?? "–"}";
-            }
-            return TrainingPlan.Label(a);
+            var el = new VisualElement(); el.AddToClassList("trn-cell"); if (past) el.AddToClassList("past");
+            var txt = new Label(); txt.AddToClassList("trn-cell-txt"); txt.pickingMode = PickingMode.Ignore; el.Add(txt);
+            var c = new Cell { Day = day, Dow = dow, Pm = pm, Past = past, El = el, Txt = txt };
+            _cells.Add(c); _cellOf[el] = c;
+            return el;
         }
 
-        // ---------- Sağ: açıklamalar ve taktik aşinalığı ----------
-        private VisualElement EffectsPanel(Club club)
+        /// <summary>Fırça darbesi: basınca altındaki hücre boyanır ve işaretçi takvime kilitlenir; hareket ederken altındaki hücreler (panel.Pick) boyanır; bırakınca darbe tek komutla gönderilir.</summary>
+        private void HookPainting(VisualElement grid)
         {
-            var w = Widget("WHAT EACH AREA DOES", out var body, 1f);
-            foreach (var a in TeamAreas.Concat(IndividualAreas))
+            Cell CellAt(UnityEngine.Vector2 pos) { var el = grid.panel?.Pick(pos); return el != null && _cellOf.TryGetValue(el, out var c) && !c.Past ? c : null; }
+            grid.RegisterCallback<PointerDownEvent>(e =>
             {
-                var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.FlexStart; row.style.marginBottom = 4;
-                var dot = new VisualElement(); dot.AddToClassList("legend-dot"); dot.style.backgroundColor = SetupFlow.ParseColor(AreaColors[(int)a], Color.grey); dot.style.marginTop = 4; row.Add(dot);
-                var name = new Label(TrainingPlan.Label(a)); name.AddToClassList("trn-eff-name"); row.Add(name);
-                var desc = Line(TrainingPlan.Description(a), "muted"); desc.style.flexGrow = 1; desc.style.flexShrink = 1; desc.style.marginBottom = 0; row.Add(desc);
-                body.Add(row);
-            }
-            var note = Line("Match effects arrive with the match engine; tactic familiarity already works. Intensity scales all gains (Light ×0.75, Intense ×1.25).", "muted"); note.style.marginTop = 6; body.Add(note);
-            return w;
+                if (e.button != 0 && e.button != 1) return;
+                var c = CellAt(e.position); if (c == null) return;
+                _strokeBrush = e.button == 1 ? TrainingSession.Rest : _brush; _strokePointer = e.pointerId;
+                Paint(c, _strokeBrush);
+                grid.CapturePointer(e.pointerId);
+                e.StopPropagation();
+            });
+            grid.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (_strokePointer != e.pointerId || !grid.HasPointerCapture(e.pointerId)) return;
+                var c = CellAt(e.position); if (c != null) Paint(c, _strokeBrush);
+            });
+            grid.RegisterCallback<PointerUpEvent>(e =>
+            {
+                if (_strokePointer != e.pointerId) return;
+                if (grid.HasPointerCapture(e.pointerId)) grid.ReleasePointer(e.pointerId);
+                _strokePointer = -1; Flush();
+            });
+            grid.RegisterCallback<PointerCaptureOutEvent>(_ => { if (_strokePointer >= 0) { _strokePointer = -1; Flush(); } });
         }
 
-        private VisualElement TacticPanel(Club club)
+        private VisualElement MatchCell(Club club, Match m, bool past)
         {
-            var w = Widget("TACTIC FAMILIARITY WITH THIS PLAN", out var body, 0f);
+            var el = new VisualElement(); el.AddToClassList("trn-cell"); el.AddToClassList("match"); if (past) el.AddToClassList("past");
+            el.style.backgroundColor = CompColor(m.Competition);
+            bool home = m.HomeClubId == club.Id; var opp = World.GetClub(home ? m.AwayClubId : m.HomeClubId);
+            // Turnuva adı + tur: "SÜPER LİG · MATCHDAY 5", "EUROPA LEAGUE · MATCHDAY 1", "CHAMPIONS LEAGUE · PLAY-OFF · 1ST LEG", "FA CUP · FIRST ROUND"
+            string round = m.Competition == CompetitionKind.SuperLig ? $"Matchday {m.Round}" : m.Competition == CompetitionKind.FaCup ? DomesticCup.MatchLabel(m) : EuroCompetition.MatchLabel(m).Replace("League phase · ", "");
+            string label = $"{EuroCompetition.KindName(m.Competition)} · {round}".ToUpperInvariant();
+            var comp = new Label(label); comp.AddToClassList("trn-mcomp"); el.Add(comp);
+            var who = new Label($"{(home ? "v" : "at")} {opp?.Name ?? "?"}"); who.AddToClassList("trn-mopp"); el.Add(who);
+            string note = m.Played ? $"{(home ? m.HomeGoals : m.AwayGoals)}–{(home ? m.AwayGoals : m.HomeGoals)}  {(m.HomeGoals == m.AwayGoals ? "D" : (m.HomeGoals > m.AwayGoals) == home ? "W" : "L")}" : home ? "HOME · no training" : "AWAY · no training";
+            var n = new Label(note); n.AddToClassList("trn-mnote"); el.Add(n);
+            el.tooltip = $"{EuroCompetition.KindName(m.Competition)} — {m.Date.ToString("dddd d MMMM", Ui)}";
+            var oc = opp; if (oc != null) el.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(oc));
+            return el;
+        }
+
+        // ---------- Boyama ----------
+        private void Paint(Cell c, TrainingSession s)
+        {
+            var cur = Shown(c.Day, c.Dow);
+            var nv = c.Pm ? (cur.am, s) : (s, cur.pm);
+            if (nv == cur) return;
+            SetDay(c.Day, c.Dow, nv);
+            foreach (var x in _cells) if (x.Day == c.Day) RefreshCell(x);
+            _refreshSide?.Invoke();
+        }
+
+        /// <summary>Günü ekrandaki hedefe getirir; kulüpteki değerle aynıysa darbeden düşer.</summary>
+        private void SetDay(int day, DayOfWeek dow, (TrainingSession am, TrainingSession pm) v)
+        {
+            if (_club.Training.Get(day, dow) == v) _edits.Remove(day); else _edits[day] = v;
+        }
+
+        /// <summary>Darbede biriken günleri tek TrainingCommand ile gönderir; reddedilirse hücreler kulüpteki değere döner.</summary>
+        private void Flush()
+        {
+            if (_edits.Count == 0) return;
+            var days = _edits.Keys.OrderBy(d => d).ToArray();
+            var r = Boot.Send(new TrainingCommand { Days = days, Am = days.Select(d => _edits[d].am).ToArray(), Pm = days.Select(d => _edits[d].pm).ToArray() });
+            if (!r.Ok) UIShell.Instance.Toast(r.Message);
+            _edits.Clear();
+            RefreshAll();
+        }
+
+        private void SetDefaults()
+        {
+            foreach (var c in _cells.Where(x => !x.Pm && x.Day >= World.Calendar.DayIndex)) SetDay(c.Day, c.Dow, TrainingSchedule.DefaultFor(c.Dow));
+            Flush();
+        }
+
+        /// <summary>weekStart haftasının düzenini (haftanın gününe göre; o hafta maç günüyse şablon) sonraki haftaların gelecek, maçsız günlerine kopyalar.</summary>
+        private void RepeatWeek(DateTime weekStart)
+        {
+            var pattern = new Dictionary<DayOfWeek, (TrainingSession am, TrainingSession pm)>();
+            for (int d = 0; d < 7; d++)
+            {
+                var date = weekStart.AddDays(d); int idx = DayIndexOf(date);
+                pattern[date.DayOfWeek] = _matchDays.Contains(idx) ? TrainingSchedule.DefaultFor(date.DayOfWeek) : Shown(idx, date.DayOfWeek);
+            }
+            int firstNext = DayIndexOf(weekStart.AddDays(7));
+            foreach (var c in _cells.Where(x => !x.Pm && x.Day >= firstNext && x.Day >= World.Calendar.DayIndex)) SetDay(c.Day, c.Dow, pattern[c.Dow]);
+            Flush();
+            UIShell.Instance.Toast($"Week of {weekStart.ToString("d MMM", Ui)} repeated for the following weeks");
+        }
+
+        private void RefreshAll() { foreach (var c in _cells) RefreshCell(c); RefreshBrushes(); RefreshStatus(); }
+
+        private void RefreshCell(Cell c)
+        {
+            var v = Shown(c.Day, c.Dow); var s = c.Pm ? v.pm : v.am;
+            c.El.style.backgroundColor = SessionColor(s);
+            c.Txt.text = TrainingSchedule.Label(s);
+        }
+
+        private void RefreshBrushes() { foreach (var kv in _brushBtns) kv.Value.EnableInClassList("active", kv.Key == _brush); }
+
+        private void RefreshStatus()
+        {
+            _status.text = "Days you have not touched follow the weekday template: Mon Physical/Possession · Tue Attacking/Tactical · Wed Defending/Possession · Thu Physical/Attacking · Fri & Sat Tactical/Rest · Sun Rest.";
+            _refreshSide?.Invoke();
+        }
+
+        // ---------- INDIVIDUAL: oyuncu listesi + bireysel antrenman açılır listesi (şimdilik yeni mevki) ----------
+        private VisualElement IndividualPanel(Club club)
+        {
+            var root = new VisualElement(); root.style.flexGrow = 1;
+            var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("tools"); head.style.alignItems = Align.Center;
+            var title = new Label("INDIVIDUAL TRAINING"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
+            head.Add(Muted("Pick a new position for a player to learn — he works on it every day without a match. Roles and attribute focuses come later."));
+            root.Add(head);
+
+            var rows = World.PlayersOf(club).OrderBy(p => p.Position).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name).ToList();
+            var youth = World.YouthOf(club).OrderBy(p => p.Position).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name).ToList();
+            var youthIds = new HashSet<int>(youth.Select(p => p.Id));
+            rows.AddRange(youth);
+
+            var cols = new Columns();
+            cols.Add(SquadPage.TextCol(rows, "sq", "SQUAD", 60, p => youthIds.Contains(p.Id) ? "U21" : "First", p => youthIds.Contains(p.Id) ? "dim" : null, center: true));
+            cols.Add(PlayerCols.Name(rows, 200));
+            cols.Add(SquadPage.TextCol(rows, "age", "AGE", 50, p => p.Age.ToString(), center: true));
+            cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 130, p => PositionFormat.Fm(p.Position, p.AltPositions)));
+            cols.Add(PlayerCols.Ca(rows));
+            cols.Add(FocusCol(rows));
+            cols.Add(SquadPage.TextCol(rows, "prog", "PROGRESS", 150, p => p.LearningPosition == null ? "—" : $"{p.LearningProgress:0}%  ·  ~{IndividualTraining.DaysLeft(p)} days", p => p.LearningPosition == null ? "dim" : "attr-hi", center: true));
+            cols.Add(SquadPage.TextCol(rows, "rate", "PACE", 70, p => p.Position == Position.GK ? "—" : $"{IndividualTraining.DailyRate(p):0.0}/day", p => "dim", center: true));
+            var lv = SquadPage.MakeList(rows, cols, openOnClick: false);
+            root.Add(lv);
+            root.Add(Muted("Learning speed follows Versatility and age (under 22 faster, 30+ slower). Goalkeepers do not retrain. Progress pauses on match days."));
+            return root;
+        }
+
+        /// <summary>INDIVIDUAL TRAINING sütunu: "None" + öğrenilebilecek mevkiler; seçim hemen IndividualTrainingCommand ile gider.</summary>
+        private Column FocusCol(List<Player> rows)
+        {
+            var c = new Column { name = "focus", title = "INDIVIDUAL TRAINING", width = 210, resizable = true, sortable = false };
+            SquadPage.LeftHeader(c);
+            c.makeCell = () =>
+            {
+                var cell = new VisualElement(); cell.AddToClassList("cell"); cell.style.paddingLeft = 4; cell.style.justifyContent = Justify.Center;
+                var dd = new DropdownField(new List<string> { "None" }, 0); dd.AddToClassList("years-dd"); dd.AddToClassList("ind-dd"); dd.style.width = 196;
+                dd.RegisterValueChangedCallback(ev =>
+                {
+                    if (!(dd.userData is Player p)) return;
+                    Position? target = null;
+                    foreach (var opt in IndividualTraining.Options(p)) if (Choice(opt) == ev.newValue) { target = opt; break; }
+                    var r = Boot.Send(new IndividualTrainingCommand { PlayerId = p.Id, NewPosition = target });
+                    UIShell.Instance.Toast(r.Message);
+                    UIShell.Instance.Rebuild();
+                });
+                cell.Add(dd);
+                return cell;
+            };
+            c.bindCell = (e, i) =>
+            {
+                var p = rows[i]; var dd = e.Q<DropdownField>();
+                var choices = new List<string> { "None" }; choices.AddRange(IndividualTraining.Options(p).Select(Choice));
+                dd.choices = choices; dd.userData = p;
+                dd.SetValueWithoutNotify(p.LearningPosition.HasValue ? Choice(p.LearningPosition.Value) : "None");
+                dd.SetEnabled(choices.Count > 1);
+                dd.tooltip = p.Position == Position.GK ? "Goalkeepers do not retrain" : "New position to learn";
+            };
+            return c;
+        }
+        private static string Choice(Position pos) => "New position: " + IndividualTraining.Label(pos);
+
+        // ---------- Sağ panel ----------
+        private VisualElement SidePanel(Club club)
+        {
+            var col = new VisualElement(); col.AddToClassList("wcol"); col.style.width = 330; col.style.flexShrink = 0; col.style.marginLeft = 8; col.style.marginRight = 0;
+
+            var eff = Widget("SESSIONS", out var eb, 0f); eff.style.marginRight = 0;
+            foreach (var s in TrainingSchedule.All)
+            {
+                var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.FlexStart; row.style.marginBottom = 5;
+                var dot = new VisualElement(); dot.AddToClassList("trn-legend-dot"); dot.style.backgroundColor = SessionColor(s); row.Add(dot);
+                var name = new Label(TrainingSchedule.Label(s)); name.AddToClassList("trn-eff-name"); row.Add(name);
+                var desc = Line(TrainingSchedule.Description(s), "muted"); desc.style.flexGrow = 1; desc.style.flexShrink = 1; desc.style.marginBottom = 0; row.Add(desc);
+                eb.Add(row);
+            }
+            eb.Add(Line("Match effects of the sessions arrive with the match engine; tactic familiarity already works.", "muted"));
+            col.Add(eff);
+
+            var sum = Widget("NEXT 7 DAYS", out var sb, 0f); sum.style.marginRight = 0;
+            var bar = new VisualElement(); bar.AddToClassList("trn-sum-bar");
+            var segs = new Dictionary<TrainingSession, VisualElement>();
+            foreach (var s in TrainingSchedule.All) { var sg = new VisualElement(); sg.AddToClassList("trn-sum-seg"); sg.style.backgroundColor = SessionColor(s); bar.Add(sg); segs[s] = sg; }
+            sb.Add(bar);
+            var sumTxt = Line("", "trn-sum-txt"); sb.Add(sumTxt);
+            col.Add(sum);
+
+            var fam = Widget("TACTIC FAMILIARITY · NEXT 7 DAYS", out var fb, 0f); fam.style.marginRight = 0; fam.style.marginBottom = 0;
+            var famTxt = new List<(int slot, Label txt)>();
             for (int i = 0; i < club.Tactics.Length; i++)
             {
                 var t = club.Tactics[i];
-                int share = _plan.TacticShare(i);
                 var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginBottom = 6;
-                var name = new Label($"{i + 1}{(i == club.ActiveTactic ? " ●" : "")}  {t.StyleName} · {t.MentalityName} · {t.Lineup?.FormationName ?? "–"}"); name.AddToClassList("trn-eff-name"); name.style.width = 300; row.Add(name);
-                var bar = new VisualElement(); bar.AddToClassList("tac-fam-bar"); bar.style.width = 120; bar.style.flexGrow = 0;
+                var name = new Label($"{i + 1}{(i == club.ActiveTactic ? " ●" : "")}  {t.StyleName} · {t.Lineup?.FormationName ?? "–"}"); name.AddToClassList("trn-eff-name"); name.style.width = 150; row.Add(name);
+                var fbar = new VisualElement(); fbar.AddToClassList("tac-fam-bar"); fbar.style.width = 70; fbar.style.flexGrow = 0;
                 var fill = new VisualElement(); fill.AddToClassList("tac-fam-fill"); fill.style.width = Length.Percent((float)t.Familiarity);
-                fill.style.backgroundColor = t.Familiarity >= 70 ? AttrHigh : t.Familiarity >= 45 ? AttrMid : AttrLow; bar.Add(fill); row.Add(bar);
-                var txt = new Label(); txt.AddToClassList("tac-fam-txt"); txt.style.unityTextAlign = TextAnchor.MiddleLeft; SetTacticText(txt, t, share); row.Add(txt);
-                _tacticTxt.Add((i, txt));
-                body.Add(row);
+                fill.style.backgroundColor = t.Familiarity >= 70 ? AttrHigh : t.Familiarity >= 45 ? AttrMid : AttrLow; fbar.Add(fill); row.Add(fbar);
+                var txt = new Label(); txt.AddToClassList("tac-fam-txt"); txt.style.unityTextAlign = TextAnchor.MiddleLeft; row.Add(txt);
+                famTxt.Add((i, txt));
+                fb.Add(row);
             }
-            body.Add(Line("● = active tactic. A tactic with 0% loses 0.25 a day; 30% ≈ +1.5 a day (full in about two months).", "muted"));
-            return w;
-        }
+            fb.Add(Line("● = active tactic; only it gains: +1.5 per Tactical session, −0.25 on any day without one (match days included). The other two lose 0.25 a day.", "muted"));
+            col.Add(fam);
 
-        private void SetTacticText(Label txt, Tactic t, int share)
-        {
-            double d = Tactic.DailyChange(share, _plan.IntensityFactor);
-            txt.text = $"{t.Familiarity:0}% {t.FamiliarityLabel}   {(d >= 0 ? "+" : "")}{d:0.00}/day ({share}%)";
-            txt.style.color = d > 0 ? AttrHigh : AttrLow;
+            _refreshSide = () =>
+            {
+                // Önümüzdeki 7 gün: seans sayıları (maç günü = seans yok) ve taktik projeksiyonu
+                var counts = new Dictionary<TrainingSession, int>(); foreach (var s in TrainingSchedule.All) counts[s] = 0;
+                int matchDays = 0; double activeGain = 0;
+                for (int d = 0; d < 7; d++)
+                {
+                    var date = _today.AddDays(d); int idx = DayIndexOf(date);
+                    if (_matchDays.Contains(idx)) { matchDays++; activeGain += Tactic.DailyChange(true, 0); continue; }
+                    var (a, p) = Shown(idx, date.DayOfWeek); counts[a]++; counts[p]++;
+                    activeGain += Tactic.DailyChange(true, (a == TrainingSession.Tactical ? 1 : 0) + (p == TrainingSession.Tactical ? 1 : 0));
+                }
+                int total = counts.Values.Sum();
+                foreach (var kv in segs) { int n = counts[kv.Key]; kv.Value.style.width = Length.Percent(total == 0 ? 0 : 100f * n / total); kv.Value.style.display = n == 0 ? DisplayStyle.None : DisplayStyle.Flex; }
+                sumTxt.text = string.Join("   ", TrainingSchedule.All.Where(s => counts[s] > 0).Select(s => $"{TrainingSchedule.Label(s)} {counts[s]}")) + (matchDays > 0 ? $"   ·   {matchDays} match day{(matchDays == 1 ? "" : "s")}" : "");
+                double otherLoss = 7 * Tactic.DailyChange(false, 0);
+                foreach (var (slot, txt) in famTxt)
+                {
+                    var t = club.Tactics[slot]; double d = slot == club.ActiveTactic ? activeGain : otherLoss;
+                    txt.text = $"{t.Familiarity:0}% {t.FamiliarityLabel}   {(d >= 0 ? "+" : "")}{d:0.0}";
+                    txt.style.color = d > 0 ? AttrHigh : AttrLow;
+                }
+            };
+            return col;
         }
     }
 }

@@ -123,7 +123,7 @@ namespace SuperLig.Core.WorldGen
             var fixtureLog = new List<string>();
             var humanIds = new HashSet<int>(world.Clubs.Where(c => c.IsHuman).Select(c => c.Id));
             world.Fixture = Fixture.Generate(world.SuperLigClubIds, rng, settings.FirstMatchDay, humanIds, settings.NoHumanClashRounds, fixtureLog);
-            GameLog.Section("Fikstür (çift devreli, 38 hafta; daire şablonu, sıra seed ile karıştırıldı)");
+            GameLog.Section("Fikstür (çift devreli, 38 hafta, PAZAR günleri; daire şablonu, sıra seed ile karıştırıldı)");
             GameLog.Sub($"Kural: ilk {settings.NoHumanClashRounds} haftada insan–insan maçı yok");
             foreach (var l in fixtureLog) GameLog.Line(l);
             GameLog.Sub("İnsan–insan maçları");
@@ -147,7 +147,7 @@ namespace SuperLig.Core.WorldGen
                 world.Calendar.Events.Add(new CalendarEvent { Date = date, Type = CalendarEventType.MatchDay, Round = r, Text = $"Matchday {r}" });
             }
             var last = world.Fixture.Matches.Max(m => m.Date);
-            world.Calendar.Events.Add(new CalendarEvent { Date = last.AddDays(7), Type = CalendarEventType.SeasonEnd, Text = "Season end" });
+            world.Calendar.Events.Add(new CalendarEvent { Date = last.AddDays(14), Type = CalendarEventType.SeasonEnd, Text = "Season end" });   // son hafta + FA Cup finali haftası
             world.Calendar.Events.Sort((a, b) => a.Date.CompareTo(b.Date));
             report.Log.Add($"Fikstür: {world.Fixture.RoundCount} tur, {world.Fixture.Matches.Count} maç; {settings.FirstMatchDay:dd.MM.yyyy} → {last:dd.MM.yyyy}");
             GameLog.Section("Takvim olayları");
