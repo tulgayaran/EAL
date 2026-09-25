@@ -85,6 +85,7 @@ namespace SuperLig.Game.Pages
             {
                 var back = new Button(() => UIShell.Instance.Back()) { text = "‹", tooltip = "Back" }; back.AddToClassList("back-btn");
                 row.Add(back);
+                var badge = ClubLogos.Badge(club, 90, 24); badge.style.marginRight = 16; badge.style.alignSelf = Align.Center; row.Add(badge);
                 var titles = new VisualElement();
                 var name = new Label(club.Name); name.AddToClassList("player-name"); titles.Add(name);
                 var sub = new Label(info + (club.IsHuman && !string.IsNullOrEmpty(club.ManagerName) ? $" · Manager: {club.ManagerName}" : "")); sub.AddToClassList("player-sub"); titles.Add(sub);

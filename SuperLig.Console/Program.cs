@@ -17,6 +17,7 @@ namespace SuperLig.ConsoleApp
     {
         private static int Main(string[] args)
         {
+
             Console.OutputEncoding = Encoding.UTF8;
 
             // Araç: türetilmiş sütunları CSV'ye yaz — potansiyel, CA/PA yıldızı, niteliklerin FM ölçeği (_20) (bir kez; oyun CSV'den okur)
@@ -102,6 +103,7 @@ namespace SuperLig.ConsoleApp
                 var first = d1.Wish.First(); var n1 = ses.GetNegotiation(0, first);
                 Console.WriteLine("  pazarlık: " + ses.Execute(new NegotiateOfferCommand { Seat = 0, PlayerId = first, Fee = n1.FeeAsk, Wage = n1.WageAsk }).Message);
                 Console.WriteLine("Pazarlık bitir: " + (ses.Execute(new NegotiationDoneCommand { Seat = 0 }).Message ?? "ok") + $" → evre {w1.Draft.Stage}, kadro {w1.GetHumanClub(0).PlayerIds.Count} + U21 {w1.GetHumanClub(0).YouthPlayerIds.Count}, transfer {w1.Draft.Transfers.Count}");
+                int q1 = ses.Inbox[0].FindIndex(m => m.Pending); if (q1 >= 0) ses.Execute(new InboxReplyCommand { Seat = 0, MessageIndex = q1, Yes = false });
                 for (int i = 0; i < 3; i++) ses.Execute(new ContinueCommand { Seat = 0 });
                 Console.WriteLine($"3 Continue: {w1.Calendar.Today:dd.MM.yyyy}");
                 return 0;
@@ -164,6 +166,11 @@ namespace SuperLig.ConsoleApp
             session.Execute(new SetBudgetCommand { Seat = 0, Facilities = 20_000_000, Scout = 12_500_000, Coach = 17_500_000, Youth = 17_500_000 });   // varsayılanlar (orta nokta)
             session.Execute(new SetManagerNameCommand { Seat = 1, ManagerName = "Mehmet", ClubName = "Florya FK" });
             session.Execute(new SetBudgetCommand { Seat = 1, Facilities = 30_000_000, Scout = 20_000_000, Coach = 25_000_000, Youth = 30_000_000 });   // üst sınırlar
+            // Hazır amblem: ilk seçen alır, aynı amblem ikinci koltukta reddedilir; başka amblem kabul
+            var b1 = session.Execute(new SetupClubCommand { Seat = 0, ManagerName = "Tulga", ClubName = "Yeşilköy SK", ShortName = "YSK", PrimaryColor = "#C0262E", SecondaryColor = "#FFFFFF", StadiumName = "", BadgeId = "crest01" });
+            var b2 = session.Execute(new SetupClubCommand { Seat = 1, ManagerName = "Mehmet", ClubName = "Florya FK", ShortName = "FLO", PrimaryColor = "#1F4FBF", SecondaryColor = "#FFFFFF", StadiumName = "", BadgeId = "crest01" });
+            var b3 = session.Execute(new SetupClubCommand { Seat = 1, ManagerName = "Mehmet", ClubName = "Florya FK", ShortName = "FLO", PrimaryColor = "#1F4FBF", SecondaryColor = "#FFFFFF", StadiumName = "", BadgeId = "crest02" });
+            Console.WriteLine($"Amblem: koltuk 0 crest01 ok={b1.Ok} · koltuk 1 aynı amblem ok={b2.Ok} ({b2.Message}) · koltuk 1 crest02 ok={b3.Ok} → {world.GetHumanClub(0).BadgeId}/{world.GetHumanClub(1).BadgeId}");
             DraftGenerator.Start(world, session.SeatOccupied, seed);
             var dl = world.Draft.Seats[0];
             // 1) Ön seçim: arama ile 3 oyuncu (2'si A bandından → scout listesinden düşer, 1'i B bandından → yerine aynı banttan başkası)
@@ -337,6 +344,17 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine("Pazarlık bitir (0): " + (session.Execute(new NegotiationDoneCommand { Seat = 0 }).Message ?? "ok") + $"; (1): " + (session.Execute(new NegotiationDoneCommand { Seat = 1 }).Message ?? "ok") + $" → evre {world.Draft.Stage}, transfer {world.Draft.Transfers.Count}, ikame {world.Draft.Transfers.Count(t => t.ReplacementId.HasValue)}");
             }
             Console.WriteLine($"Kadro 0: {hc0.PlayerIds.Count} oyuncu, kasa {Money.Format(hc0.TransferBudget)}; reddedenler {hc0.RefusedPlayerIds.Count}");
+            // SEZON ÖNCESİ SORUSU: yanıt gelmeden Continue reddedilir; koltuk 0 YES (yardımcı antrenör hazırlık maçlarını ayarlar), koltuk 1 NO
+            {
+                int q0 = session.Inbox[0].FindIndex(m => m.Pending), qq1 = session.Inbox[1].FindIndex(m => m.Pending);
+                var blocked = session.Execute(new ContinueCommand { Seat = 0 });
+                var yes = session.Execute(new InboxReplyCommand { Seat = 0, MessageIndex = q0, Yes = true });
+                var no = session.Execute(new InboxReplyCommand { Seat = 1, MessageIndex = qq1, Yes = false });
+                var again = session.Execute(new InboxReplyCommand { Seat = 0, MessageIndex = q0, Yes = false });
+                var pre = world.Friendlies.Where(m => m.HomeClubId == hc0.Id || m.AwayClubId == hc0.Id).ToList();
+                Console.WriteLine($"Sezon öncesi sorusu: soru var={q0 >= 0}/{qq1 >= 0} · yanıtsız Continue ok={blocked.Ok} ({blocked.Message}) · YES: {yes.Message} · NO: {no.Message} · ikinci yanıt ok={again.Ok}");
+                Console.WriteLine($"  yardımcı antrenör: {pre.Count} hazırlık maçı → " + string.Join(" · ", pre.Select(m => $"{m.Date:dd.MM} {(m.HomeClubId == hc0.Id ? "v" : "at")} {world.GetClub(m.HomeClubId == hc0.Id ? m.AwayClubId : m.HomeClubId).Name} ({world.GetClub(m.HomeClubId == hc0.Id ? m.AwayClubId : m.HomeClubId).Best11(world):0})")) + $"; bekleyen yanıt={session.PendingResponse(0)}/{session.PendingResponse(1)}");
+            }
             // Sezon bilgi modeli: scout listesi (draft'ta sunulan 250) derecesiyle, diğer herkes vague
             var scoutedLabels = hc0.ScoutedPlayerIds.Select(id => Knowledge.InfoLabel(world, hc0, world.GetPlayer(id))).GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count());
             var othersLabels = world.Players.Where(p => !hc0.ScoutedPlayerIds.Contains(p.Id) && p.ClubId != hc0.Id).Select(p => Knowledge.InfoLabel(world, hc0, p)).GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count());
@@ -494,6 +512,59 @@ namespace SuperLig.ConsoleApp
                     var r2 = session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = learner.Id, NewPosition = Position.CB });
                     Console.WriteLine($"  tekrar CB: ok={r2.Ok} ({r2.Message})");
                 }
+                // EK ODAK (nitelik): seçenekler (saha/kaleci), başlat, ilerleme, ikisi birlikte ×0,75, basamak atlama mesajı, ekran-20 nitelik reddi, tavan
+                if (learner != null)
+                {
+                    var opts = IndividualTraining.FocusOptions(learner).ToList();
+                    var gkOpts = keeper != null ? IndividualTraining.FocusOptions(keeper).ToList() : new System.Collections.Generic.List<Attr>();
+                    Console.WriteLine($"  ek odak seçenekleri: {learner.Name} {opts.Count} nitelik ({string.Join(", ", opts.Take(3).Select(a => AttrInfo.Name(a)))}…) · kaleci {gkOpts.Count} ({string.Join(", ", gkOpts.Take(3).Select(a => AttrInfo.Name(a)))}…) · kalecide GK niteliği var={gkOpts.Any(a => AttrInfo.IsGoalkeeperAttr(a))} · sahada GK niteliği var={opts.Any(a => AttrInfo.IsGoalkeeperAttr(a))}");
+                    var fa = opts.OrderBy(a => learner.Attributes[a]).First(a => learner.Attributes[a] >= 40);   // düşükçe bir nitelik: gelişim hızlı görünür
+                    int fmBefore = learner.Attributes.Fm(fa), rawBefore = learner.Attributes[fa];
+                    double rateAlone = 0;
+                    learner.FocusAttr = fa; rateAlone = IndividualTraining.FocusDailyRate(learner); learner.FocusAttr = null;
+                    var rf = session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = learner.Id, Target = IndividualTarget.Attribute, FocusAttr = fa });
+                    Console.WriteLine($"  ek odak: {learner.Name} ({learner.Age}, Prof {learner.Hidden.Fm(HiddenAttr.Professionalism)}) → {AttrInfo.Name(fa)} {fmBefore} (iç {rawBefore}): {rf.Message} ok={rf.Ok} · günlük {IndividualTraining.FocusDailyRate(learner):0.00} (tek başına {rateAlone:0.00}; mevki dolu={learner.LearningPosition != null}) · basamağa {IndividualTraining.PointsToNextStep(learner)} iç puan, ~{IndividualTraining.FocusDaysToNextStep(learner)} gün, %{IndividualTraining.FocusStepPercent(learner):0}");
+                    var maxAttr = Enum.GetValues(typeof(Attr)).Cast<Attr>().FirstOrDefault(a => learner.Attributes[a] >= IndividualTraining.FocusListCeiling);
+                    var rMax = learner.Attributes[maxAttr] >= IndividualTraining.FocusListCeiling ? session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = learner.Id, Target = IndividualTarget.Attribute, FocusAttr = maxAttr }) : null;
+                    var rGkA = keeper != null ? session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = keeper.Id, Target = IndividualTarget.Attribute, FocusAttr = Attr.Finishing }) : null;
+                    Console.WriteLine($"  ret kontrolleri: ekran-20 nitelik ok={rMax?.Ok} · kaleciye Finishing ok={rGkA?.Ok} · odak korunuyor={learner.FocusAttr == fa}");
+                    for (int i = 0; i < 3; i++) { session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 }); }
+                    Console.WriteLine($"  3 gün sonra: odak ilerleme {learner.FocusProgress:0.0} (iç {learner.Attributes[fa]}, ekran {learner.Attributes.Fm(fa)})");
+                    learner.Attributes[fa] = 5 * fmBefore; learner.FocusProgress = 99.5;   // bandın son iç puanı + dolmak üzere → bir sonraki gün ekran basamağı atlar
+                    int inboxB = session.Inbox[0].Count;
+                    for (int i = 0; i < 4 && learner.Attributes[fa] == 5 * fmBefore; i++) { session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 }); }   // maç gününde durur → ilk maçsız gün
+                    var stepMsg = session.Inbox[0].Skip(inboxB).FirstOrDefault(m => m.Title.StartsWith(learner.Name + ":"));
+                    Console.WriteLine($"  basamak: {AttrInfo.Name(fa)} {fmBefore} → {learner.Attributes.Fm(fa)} (iç {learner.Attributes[fa]}) · mesaj={(stepMsg?.Title ?? "YOK")} · odak sürüyor={learner.FocusAttr == fa}");
+                    learner.Attributes[fa] = 98; learner.FocusProgress = 99.9; inboxB = session.Inbox[0].Count;
+                    for (int i = 0; i < 4 && learner.FocusAttr != null; i++) { session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 }); }
+                    Console.WriteLine($"  tavan: iç {learner.Attributes[fa]} · odak temiz={learner.FocusAttr == null} · mesaj={(session.Inbox[0].Skip(inboxB).FirstOrDefault(m => m.Title.Contains("maximum"))?.Title ?? "YOK")}");
+                    learner.Attributes[fa] = rawBefore;   // testi geri al
+                    var rClr = session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = learner.Id, Target = IndividualTarget.Attribute, FocusAttr = null });
+                    Console.WriteLine($"  temizle: {rClr.Message} ok={rClr.Ok}");
+                    // ikisi birlikte: mevki + odak → her biri ×0,75
+                    var pos2 = IndividualTraining.Options(learner).FirstOrDefault();
+                    session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = learner.Id, NewPosition = pos2 });
+                    double posAlone = IndividualTraining.DailyRate(learner);
+                    session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = learner.Id, Target = IndividualTarget.Attribute, FocusAttr = fa });
+                    Console.WriteLine($"  birlikte: mevki {posAlone:0.00} → {IndividualTraining.DailyRate(learner):0.00} · odak {rateAlone:0.00} → {IndividualTraining.FocusDailyRate(learner):0.00} (×{IndividualTraining.SharedFactor}); kayıt testine odak {AttrInfo.Name(fa)} ile girer");
+                }
+                // HAZIRLIK MAÇI: 30 aday (karışık güç), boş bir güne ayarla; geçmiş gün, maç günü, aynı rakip, iptal
+                {
+                    var cands = Friendlies.CandidatesFor(world, hc0, world.Calendar.DayIndex * 31 + hc0.Id);
+                    Console.WriteLine($"  hazırlık adayları: {cands.Count} kulüp, Best11 {cands.Min(c => c.Best11(world)):0.0}–{cands.Max(c => c.Best11(world)):0.0} (bize göre: {string.Join(", ", cands.Take(4).Select(c => $"{c.Name} {Friendlies.Strength(world, hc0, c).label}"))}; dağılım {string.Join("/", cands.GroupBy(c => Friendlies.Strength(world, hc0, c).label).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"))})");
+                    int today = world.Calendar.DayIndex; int free = today + 1;
+                    while (session.IsMatchDay(hc0.Id, free)) free++;
+                    int busy = Enumerable.Range(today + 1, 60).First(d => session.IsMatchDay(hc0.Id, d));
+                    var opp = cands[0];
+                    var fr1 = session.Execute(new FriendlyCommand { Seat = 0, OpponentClubId = opp.Id, Day = free, Home = true });
+                    var fPast = session.Execute(new FriendlyCommand { Seat = 0, OpponentClubId = cands[1].Id, Day = today - 1 });
+                    var fBusy = session.Execute(new FriendlyCommand { Seat = 0, OpponentClubId = cands[1].Id, Day = busy });
+                    var fDup = session.Execute(new FriendlyCommand { Seat = 0, OpponentClubId = opp.Id, Day = free + 1 });
+                    Console.WriteLine($"  hazırlık: {fr1.Message} ok={fr1.Ok} · geçmiş ok={fPast.Ok} · maç günü ok={fBusy.Ok} ({fBusy.Message}) · aynı rakip ok={fDup.Ok}");
+                    Console.WriteLine($"  fikstürde: {world.MatchesOf(hc0.Id).Count(m => m.Competition == CompetitionKind.Friendly)} hazırlık maçı, o gün maç günü={session.IsMatchDay(hc0.Id, free)}");
+                    var fc = session.Execute(new FriendlyCommand { Seat = 0, Day = free, Cancel = true });
+                    Console.WriteLine($"  iptal: {fc.Message} ok={fc.Ok} → kalan {world.Friendlies.Count}; yeniden ayarla ok={session.Execute(new FriendlyCommand { Seat = 0, OpponentClubId = opp.Id, Day = free, Home = false }).Ok}");
+                }
             }
             Console.WriteLine();
 
@@ -531,7 +602,8 @@ namespace SuperLig.ConsoleApp
             var hc = restored.World.GetHumanClub(0);
             var rd = restored.World.Draft.Seats[0];
             var chk = restored.World.GetPlayer(world.Players.First(x => x.ClubId == hc.Id).Id);
-            Console.WriteLine($"Kayıttan Avrupa: {restored.World.EuropaLeague?.Name} {restored.World.EuropaLeague?.ClubIds.Count} takım, {restored.World.EuropaLeague?.League.Count} maç, evre {restored.World.EuropaLeague?.Stage}; {restored.World.ChampionsLeague?.Name} {restored.World.ChampionsLeague?.League.Count} maç; kulüp maçları (lig+Avrupa+FA Cup) {restored.World.MatchesOf(hc.Id).Count()}; FA Cup {restored.World.FaCup?.ClubIds.Count} takım, evre {restored.World.FaCup?.Stage}");
+            Console.WriteLine($"Kayıttan Avrupa: {restored.World.EuropaLeague?.Name} {restored.World.EuropaLeague?.ClubIds.Count} takım, {restored.World.EuropaLeague?.League.Count} maç, evre {restored.World.EuropaLeague?.Stage}; {restored.World.ChampionsLeague?.Name} {restored.World.ChampionsLeague?.League.Count} maç; kulüp maçları (lig+Avrupa+FA Cup+hazırlık) {restored.World.MatchesOf(hc.Id).Count()} (hazırlık {restored.World.Friendlies.Count}); FA Cup {restored.World.FaCup?.ClubIds.Count} takım, evre {restored.World.FaCup?.Stage}");
+            { var fp = restored.World.PlayersOf(hc).FirstOrDefault(x => x.FocusAttr != null); Console.WriteLine($"Kayıttan bireysel: mevki öğrenen {restored.World.PlayersOf(hc).Count(x => x.LearningPosition != null)}, ek odak {restored.World.PlayersOf(hc).Count(x => x.FocusAttr != null)}{(fp != null ? $" ({fp.Name}: {AttrInfo.Name(fp.FocusAttr.Value)} %{fp.FocusProgress:0.0}, mevki {fp.LearningPosition})" : "")}"); }
             Console.WriteLine($"Kayıttan taktikler: etkin {hc.ActiveTactic + 1}; " + string.Join(" · ", hc.Tactics.Select((t, i) => $"{i + 1}: {t.StyleName}/{t.MentalityName}/{t.Lineup?.FormationName ?? "-"} aş.{t.Familiarity:0}")));
             Console.WriteLine($"Kayıt: {new FileInfo(savePath).Length / 1024} KB, yazma {saveMs} ms, okuma {swSave.ElapsedMilliseconds} ms · başlık: \"{hdr.Description}\" → oyuncu {restored.World.Players.Count}, kulüp {restored.World.Clubs.Count}, " +
                               $"{restored.World.Calendar.Today:dd.MM.yyyy}, {hc.Name} / {hc.ManagerName}, kadro {hc.PlayerIds.Count} + U21 {hc.YouthPlayerIds.Count}, kasa {Money.Format(hc.TransferBudget)}, inbox {restored.Inbox[0].Count}, koltuk {localSeat}, " +

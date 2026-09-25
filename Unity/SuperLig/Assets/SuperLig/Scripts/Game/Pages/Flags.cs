@@ -39,11 +39,11 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>Bayrak + uyruk adı (satır içi).</summary>
-        public static VisualElement WithName(string nation, string cls = "muted")
+        public static VisualElement WithName(string nation, string cls = "muted", float scale = 1f)
         {
             var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center;
-            row.Add(Icon(nation));
-            var l = new Label(nation); if (cls != null) l.AddToClassList(cls); l.style.marginLeft = 5; row.Add(l);
+            row.Add(Icon(nation, 28 * scale, 21 * scale));
+            var l = new Label(nation); if (cls != null) l.AddToClassList(cls); l.style.marginLeft = 5 + 3 * (scale - 1); row.Add(l);
             return row;
         }
     }

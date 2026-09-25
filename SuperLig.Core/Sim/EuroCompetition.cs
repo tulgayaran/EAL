@@ -77,13 +77,14 @@ namespace SuperLig.Core.Sim
         {
             if (m.Competition == CompetitionKind.SuperLig) return $"Matchday {m.Round}";
             if (m.Competition == CompetitionKind.FaCup) return DomesticCup.MatchLabel(m);
+            if (m.Competition == CompetitionKind.Friendly) return "Friendly";
             if (m.Leg == 0) return $"League phase · Matchday {m.Round}";
             var stage = (EuroStage)m.Round;
             if (stage == EuroStage.Final) return "Final";
             return $"{StageName(stage)} · {(m.Leg == 1 ? "1st" : "2nd")} leg";
         }
 
-        public static string KindName(CompetitionKind k) => k switch { CompetitionKind.ChampionsLeague => "Champions League", CompetitionKind.EuropaLeague => "Europa League", CompetitionKind.FaCup => "FA Cup", _ => "Süper Lig" };
+        public static string KindName(CompetitionKind k) => k switch { CompetitionKind.ChampionsLeague => "Champions League", CompetitionKind.EuropaLeague => "Europa League", CompetitionKind.FaCup => "FA Cup", CompetitionKind.Friendly => "Friendly", _ => "Süper Lig" };
 
         // ---------- Kurulum ----------
         /// <summary>

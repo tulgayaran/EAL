@@ -6,14 +6,26 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.Sim
 {
     /// <summary>
-    /// Bireysel antrenman (TRAINING › Individual): şimdilik tek odak — YENİ MEVKİ öğrenmek. Menajer oyuncuya bir hedef mevki seçer (kaleci hariç; kaleci de
-    /// saha oyuncusu olamaz); oyuncu maç olmayan her gün ilerler, 100'e ulaşınca mevki ikincil mevkilerine (AltPositions) eklenir ve gelen kutusuna mesaj düşer.
-    /// Günlük hız: taban 1,0 × Versatility'ye göre 0,6–1,4 (gizli nitelik 1–20), 30 yaş ve üstü ×0,7, 21 yaş ve altı ×1,15 → ortalama oyuncu ~100 gün, çok
-    /// yönlü genç ~60 gün, yaşlı ve tek tip ~220 gün. Rol antrenmanı ve nitelik odağı roller gelince eklenecektir.
+    /// Bireysel antrenman (TRAINING › Individual): iki sütun — YENİ MEVKİ ve EK ODAK (bir nitelik). İkisi birlikte de seçilebilir; ikisi de doluysa
+    /// oyuncunun bireysel süresi bölünür, her biri ×0,75 hızla ilerler. Maç günü ikisi de durur.
+    ///
+    /// Yeni mevki: kaleci hariç (kaleci de saha oyuncusu olamaz); 100'e ulaşınca mevki AltPositions'a eklenir, odak temizlenir, gelen kutusuna mesaj düşer.
+    /// Günlük hız: taban 1,0 × Versatility'ye göre 0,6–1,4, 30+ yaş ×0,7, ≤21 yaş ×1,15 → ortalama ~100 gün, çok yönlü genç ~60 gün, yaşlı ve tek tip ~220 gün.
+    ///
+    /// Ek odak (nitelik): oyuncu maç olmayan her gün ilerler; 100 puan dolunca niteliğin İÇ değeri (1–99) +1; ekran değeri (1–20 = tavan(iç/5)) her 5 iç
+    /// puanda bir basamak atlar. Günlük hız: taban 5 (→ 20 gün/iç puan, ~100 gün/ekran basamağı) × yaş (≤21 ×1,5 · 22–25 ×1,2 · 26–29 ×1,0 · 30–32 ×0,6 ·
+    /// 33+ ×0,35) × Professionalism 0,8–1,2 × tavan etkisi (iç değer ≥ 90 ×0,5; kulüp potansiyeli biliniyorsa ve CA ≥ potansiyel ×0,25). Genç ve profesyonel
+    /// bir oyuncu bir sezonda bir niteliği 2–3 basamak, 30 üstü bir oyuncu en çok 1 basamak geliştirebilir. Nitelik 99'a varınca odak biter (mesaj).
+    /// Seçilebilen nitelikler: saha oyuncusu → Technical + Mental + Physical; kaleci → Goalkeeping + Mental + Physical. Ekran değeri 20 olan (iç ≥ 96)
+    /// ve değeri 0 olan (oyuncuda bulunmayan) nitelikler listelenmez.
     /// </summary>
     public static class IndividualTraining
     {
         public const double BaseRate = 1.0;
+        public const double FocusBaseRate = 5.0;
+        public const double SharedFactor = 0.75;   // yeni mevki + ek odak birlikte: her biri bu katsayıyla
+
+        // ---------- Yeni mevki ----------
 
         /// <summary>Oyuncunun öğrenebileceği mevkiler: kendi ve ikincil mevkileri dışındaki saha mevkileri (kaleciler hiçbir şey öğrenmez, saha oyuncusu kaleci olmaz).</summary>
         public static IEnumerable<Position> Options(Player p)
@@ -25,12 +37,13 @@ namespace SuperLig.Core.Sim
 
         public static bool CanLearn(Player p, Position target) => Options(p).Contains(target);
 
-        /// <summary>Günlük ilerleme (maç olmayan gün).</summary>
+        /// <summary>Günlük ilerleme (maç olmayan gün). Ek odak da doluysa ×0,75.</summary>
         public static double DailyRate(Player p)
         {
             int v = p.Hidden[HiddenAttr.Versatility] == 0 ? 10 : p.Hidden.Fm(HiddenAttr.Versatility);
             double r = BaseRate * (0.6 + Math.Max(1, Math.Min(20, v)) / 20.0 * 0.8);
             if (p.Age >= 30) r *= 0.7; else if (p.Age <= 21) r *= 1.15;
+            if (p.FocusAttr != null) r *= SharedFactor;
             return r;
         }
 
@@ -49,5 +62,93 @@ namespace SuperLig.Core.Sim
         }
 
         public static string Label(Position pos) => PositionFormat.Fm(pos, Array.Empty<Position>());
+
+        // ---------- Ek odak: nitelik ----------
+
+        public const int FocusMaxInternal = 99;
+        public const int FocusListCeiling = 96;   // ekran 20 → listelenmez
+
+        /// <summary>Oyuncunun odaklanabileceği nitelikler (grup sırasıyla): saha oyuncusu Technical/Mental/Physical, kaleci Goalkeeping/Mental/Physical; 0 ve ekran-20 olanlar hariç.</summary>
+        public static IEnumerable<Attr> FocusOptions(Player p)
+        {
+            bool gk = p.Position == Position.GK;
+            var groups = gk ? AttrInfo.Groups.Where(g => g.name != "Technical").OrderBy(g => g.name == "Goalkeeping" ? 0 : 1) : AttrInfo.Groups.Where(g => g.name != "Goalkeeping");
+            foreach (var g in groups)
+            {
+                foreach (var a in g.attrs)
+                {
+                    int v = p.Attributes[a];
+                    if (v <= 0 || v >= FocusListCeiling) continue;
+                    yield return a;
+                }
+            }
+        }
+
+        public static bool CanFocus(Player p, Attr a) => FocusOptions(p).Contains(a);
+
+        /// <summary>Günlük ilerleme puanı (maç olmayan gün); 100 puan = +1 iç değer.</summary>
+        public static double FocusDailyRate(Player p)
+        {
+            if (p.FocusAttr == null) return 0;
+            double r = FocusBaseRate;
+            if (p.Age <= 21) r *= 1.5; else if (p.Age <= 25) r *= 1.2; else if (p.Age <= 29) r *= 1.0; else if (p.Age <= 32) r *= 0.6; else r *= 0.35;
+            int prof = p.Hidden[HiddenAttr.Professionalism] == 0 ? 10 : p.Hidden.Fm(HiddenAttr.Professionalism);
+            r *= 0.8 + Math.Max(1, Math.Min(20, prof)) / 20.0 * 0.4;
+            if (p.Attributes[p.FocusAttr.Value] >= 90) r *= 0.5;
+            if (p.Potential.HasValue && p.Ovr >= p.Potential.Value) r *= 0.25;
+            if (p.LearningPosition != null) r *= SharedFactor;
+            return r;
+        }
+
+        /// <summary>Bir sonraki EKRAN basamağına (1–20) kaç iç puan kaldı (1–5).</summary>
+        public static int PointsToNextStep(Player p)
+        {
+            if (p.FocusAttr == null) return 0;
+            int v = p.Attributes[p.FocusAttr.Value];
+            int fm = Attributes.ToFm(v);
+            int next = fm >= Attributes.FmMax ? FocusMaxInternal : 5 * fm + 1;   // ekran fm → iç 5(fm−1)+1 … 5fm; bir sonraki basamak 5fm+1'de
+            return Math.Max(1, next - v);
+        }
+
+        /// <summary>Bir sonraki ekran basamağına kalan gün (bugünkü hızla).</summary>
+        public static int FocusDaysToNextStep(Player p)
+        {
+            double r = FocusDailyRate(p); if (r <= 0) return 0;
+            double pts = (PointsToNextStep(p) - 1) * 100 + (100 - p.FocusProgress);
+            return (int)Math.Ceiling(pts / r);
+        }
+
+        /// <summary>Bir sonraki ekran basamağının yüzdesi (5 iç puanlık bandın dolan kısmı).</summary>
+        public static double FocusStepPercent(Player p)
+        {
+            if (p.FocusAttr == null) return 0;
+            int v = p.Attributes[p.FocusAttr.Value];
+            int fm = Attributes.ToFm(v);
+            int bandStart = 5 * (fm - 1) + 1;
+            double done = (v - bandStart) * 100 + p.FocusProgress;
+            return Math.Max(0, Math.Min(100, done / 5.0));
+        }
+
+        /// <summary>Ek odak, biten gün. Dönüş: ekran değeri arttıysa yeni ekran değeri (1–20), nitelik 99'a varıp odak bittiyse −1, yoksa 0.</summary>
+        public static int FocusDayTick(Player p, bool matchDay)
+        {
+            if (p.FocusAttr == null || matchDay) return 0;
+            var a = p.FocusAttr.Value;
+            int before = p.Attributes.Fm(a);
+            p.FocusProgress += FocusDailyRate(p);
+            bool stepped = false;
+            while (p.FocusProgress >= 100 && p.Attributes[a] < FocusMaxInternal)
+            {
+                p.FocusProgress -= 100;
+                p.Attributes.Add(a, 1);
+                stepped = true;
+            }
+            if (p.Attributes[a] >= FocusMaxInternal) { p.FocusAttr = null; p.FocusProgress = 0; return -1; }
+            if (!stepped) return 0;
+            int after = p.Attributes.Fm(a);
+            return after > before ? after : 0;
+        }
+
+        public static string FocusLabel(Attr a) => AttrInfo.Name(a);
     }
 }

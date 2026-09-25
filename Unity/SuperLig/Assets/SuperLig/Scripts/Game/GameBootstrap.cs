@@ -311,15 +311,16 @@ namespace SuperLig.Game
         /// çekirdek (GameSession.FinishSetup) karşılama mesajlarını atar, draft'ı açar ve SetupCompleted → GameReady.
         /// </summary>
         /// <summary>Ağlı kurulum: kimlik (ad, kulüp, renkler) lobiye geçerken hemen gider ki lobi kulüp adlarını göstersin; bütçe ve "tamam" herkes bağlanınca (FinishSetup).</summary>
-        public void SendIdentity(SetupFlow.SeatSetup seat)
+        public CommandResult SendIdentity(SetupFlow.SeatSetup seat)
         {
-            if (Session == null || seat == null) return;
+            if (Session == null || seat == null) return CommandResult.Fail("The world is not ready yet.");
             var r = Send(new SetupClubCommand
             {
                 ManagerName = seat.ManagerName, ClubName = seat.ClubName, ShortName = seat.ShortName,
-                PrimaryColor = seat.PrimaryColor, SecondaryColor = seat.SecondaryColor, StadiumName = seat.StadiumName
+                PrimaryColor = seat.PrimaryColor, SecondaryColor = seat.SecondaryColor, StadiumName = seat.StadiumName, BadgeId = seat.BadgeId ?? ""
             }, LocalSeat);
             if (!r.Ok) Debug.LogWarning("Kimlik reddedildi: " + r.Message);
+            return r;
         }
 
         public void FinishSetup(SetupFlow.SetupData data)
@@ -332,7 +333,7 @@ namespace SuperLig.Game
                 var r1 = Send(new SetupClubCommand
                 {
                     ManagerName = seat.ManagerName, ClubName = seat.ClubName, ShortName = seat.ShortName,
-                    PrimaryColor = seat.PrimaryColor, SecondaryColor = seat.SecondaryColor, StadiumName = seat.StadiumName
+                    PrimaryColor = seat.PrimaryColor, SecondaryColor = seat.SecondaryColor, StadiumName = seat.StadiumName, BadgeId = seat.BadgeId ?? ""
                 }, s);
                 if (!r1.Ok) Debug.LogWarning("Kimlik reddedildi: " + r1.Message);
                 var b = seat.Budget ?? ClubBudget.Default();

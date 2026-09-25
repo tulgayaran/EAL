@@ -39,6 +39,7 @@ namespace SuperLig.Game.Pages
             var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("player-head");
             var back = new Button(() => UIShell.Instance.Back()) { text = "‹", tooltip = "Back" }; back.AddToClassList("back-btn");
             head.Add(back);
+            if (club != null) { var badge = ClubLogos.Badge(club, 72, 21); badge.style.marginRight = 14; badge.style.alignSelf = Align.Center; head.Add(badge); }
             var titles = new VisualElement();
             var name = new Label(_p.Name); name.AddToClassList("player-name"); titles.Add(name);
             var sub = new Label($"{PositionFormat.Fm(_p.Position, _p.AltPositions)}  ·  {club?.Name ?? "Free agent"}  ·  {_p.Age} years old  ·  {_p.Nation}"); sub.AddToClassList("player-sub"); titles.Add(sub);
@@ -74,7 +75,7 @@ namespace SuperLig.Game.Pages
             var row = new VisualElement(); row.AddToClassList("row");
             var photo = new Label(Initials(_p.Name)); photo.AddToClassList("photo"); row.Add(photo);
             var col = new VisualElement(); col.style.marginLeft = 10; col.style.justifyContent = Justify.Center;
-            col.Add(Flags.WithName(_p.Nation, "hdr-strong"));
+            col.Add(Flags.WithName(_p.Nation, "hdr-strong", 1.5f));   // bayrak 42×32
             col.Add(Line($"{_p.Age} years old", null));
             col.Add(Line($"{_p.HeightCm} cm · {_p.WeightKg} kg", "muted"));
             col.Add(Line("Caps: —", "muted"));
@@ -241,12 +242,12 @@ namespace SuperLig.Game.Pages
             // Highlight (FM'deki gibi): sahadaki mevki noktasına tıklanınca o mevkinin OVR'ında kullanılan nitelikler çerçeveyle vurgulanır
             var hl = new VisualElement(); hl.AddToClassList("row"); hl.AddToClassList("hl-row");
             var hlRows = new List<VisualElement>();   // vurgulanabilir satırlar (seçili mevkide ağırlığı > 0); onay kutusu çubuk tonunu yerinde değiştirir
-            var check = new VisualElement(); check.AddToClassList("checkbox"); check.EnableInClassList("on", s_hlOn); check.tooltip = "Frame the attributes used in the highlighted position's rating (cyan = key, teal = secondary)";
+            var check = new VisualElement(); check.AddToClassList("checkbox"); check.EnableInClassList("on", s_hlOn); check.tooltip = "Frame the attributes used in the highlighted position's rating";
             var box = new VisualElement(); box.AddToClassList("box"); var tick = new Label("✓"); tick.AddToClassList("tick"); box.Add(tick); check.Add(box);
             check.RegisterCallback<ClickEvent>(_ => { s_hlOn = !s_hlOn; check.EnableInClassList("on", s_hlOn); foreach (var r in hlRows) ApplyHighlight(r, s_hlOn); });
             hl.Add(check);
             var hlLabel = new Label($"Highlight: {PositionFormat.Fm(_hlPos, System.Array.Empty<Position>())}"); hlLabel.AddToClassList("wline"); hlLabel.AddToClassList("hdr-strong"); hl.Add(hlLabel);
-            var hlNote = new Label("cyan frame = key attribute for this position, teal = secondary · click a position on the pitch to change"); hlNote.AddToClassList("wline"); hlNote.AddToClassList("muted"); hlNote.style.marginLeft = 10; hl.Add(hlNote);
+            var hlNote = new Label("cyan frame = attribute used in this position's rating · click a position on the pitch to change"); hlNote.AddToClassList("wline"); hlNote.AddToClassList("muted"); hlNote.style.marginLeft = 10; hl.Add(hlNote);
             body.Add(hl);   // bilgi düzeyi etiketi artık COACH SUMMARY kartında, yıldızların yanında (ScoutBadge)
 
             var cols = new VisualElement(); cols.AddToClassList("row");
@@ -284,16 +285,12 @@ namespace SuperLig.Game.Pages
         /// Nitelik satırı; v = FM ölçeği 1–20. Çubuk ad sütununun altında (20 = tam genişlik), sayı ve çubuk değere göre renkli.
         /// weight &gt; 0 → seçili mevkinin OVR'ında kullanılan nitelik: satır cyan çerçeveli (Highlight onay kutusu açıksa).
         /// </summary>
-        /// <summary>OVR ağırlığı bu değer ve üstü → ANA nitelik (cyan çerçeve, .hl); altı → İKİNCİL (soluk teal çerçeve, .hl2). Ağırlıklar mevki başına toplam 100 (RatingCalculator).</summary>
-        private const double HlPrimaryWeight = 8;
-
-        /// <summary>Vurgu (deneme 5): seçili mevkide kullanılan niteliğin satırı çerçeveli — ana nitelik (ağırlık ≥ 8) cyan, ikincil (2–7) soluk teal (USS .attr-row.hl / .hl2).
-        /// Nitelik adları her zaman kalın (karar: daha iyi okunuyor). Denenip vazgeçilenler: beyaz çerçeve (karışık), koyu çubuk, yalnızca kalın ad.</summary>
+        /// <summary>Vurgu: seçili mevkinin OVR'ında kullanılan (ağırlık &gt; 0) her niteliğin satırı tek tip cyan çerçeveli (USS .attr-row.hl); ana/ikincil ayrımı yok, ağırlık yalnızca ipucunda.
+        /// Nitelik adları her zaman kalın. Denenip vazgeçilenler: beyaz çerçeve, koyu çubuk, yalnızca kalın ad, iki tonlu (cyan/teal) çerçeve.</summary>
         private static void ApplyHighlight(VisualElement row, bool on)
         {
             double w = row.userData is double d ? d : 0;
-            row.EnableInClassList("hl", on && w >= HlPrimaryWeight);
-            row.EnableInClassList("hl2", on && w > 0 && w < HlPrimaryWeight);
+            row.EnableInClassList("hl", on && w > 0);
         }
 
         private static VisualElement AttrRow(string attrName, string code, int lo, int hi, double weight = 0)
@@ -303,7 +300,7 @@ namespace SuperLig.Game.Pages
             var c = AttrColor(range ? mid : lo);
             var row = new VisualElement(); row.AddToClassList("attr-row");
             row.userData = weight;
-            if (weight > 0) row.tooltip = $"{(weight >= HlPrimaryWeight ? "Key" : "Secondary")} attribute for this position (rating weight {weight:0} of 100)";
+            if (weight > 0) row.tooltip = $"Used in this position's rating (weight {weight:0} of 100)";
             var box = new VisualElement(); box.AddToClassList("attr-namebox");
             var fill = new VisualElement(); fill.AddToClassList("attr-fill");
             // Kısmen tanınan oyuncu: çubuk alt sınıra kadar dolu (belirsiz bölge çizilmez; aralık sağdaki rakamda görünür)

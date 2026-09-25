@@ -61,7 +61,7 @@ namespace SuperLig.Core.Sim
     }
 
     /// <summary>Turnuva: lig, iki Avrupa kupası, yerli kupa (ileride).</summary>
-    public enum CompetitionKind { SuperLig, ChampionsLeague, EuropaLeague, FaCup }
+    public enum CompetitionKind { SuperLig, ChampionsLeague, EuropaLeague, FaCup, Friendly }
 
     public sealed class Match
     {

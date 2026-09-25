@@ -23,6 +23,8 @@ namespace SuperLig.Core.Model
         /// <summary>Forma/rozet renkleri, "#RRGGBB" (insan kulüpleri oyun başında seçer).</summary>
         public string PrimaryColor { get; set; } = "#3B5BDB";
         public string SecondaryColor { get; set; } = "#FFFFFF";
+        /// <summary>İnsan kulübünün seçtiği hazır amblem (StreamingAssets/Badges/&lt;id&gt;.png; "" = yok → renkli harf rozeti). Aynı sezonda iki insan kulübü aynı amblemi alamaz.</summary>
+        public string BadgeId { get; set; } = "";
         public string StadiumName { get; set; }
 
         /// <summary>Oyun başı bütçe dağılımı (yalnızca insan kulüpleri; Allocated = ekrandan geçti).</summary>

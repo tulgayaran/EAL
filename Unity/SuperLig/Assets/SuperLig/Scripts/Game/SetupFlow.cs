@@ -25,6 +25,7 @@ namespace SuperLig.Game
         public sealed class SeatSetup
         {
             public string ManagerName, ClubName, ShortName, PrimaryColor, SecondaryColor, StadiumName;
+            public string BadgeId = "";   // hazır amblem ("" = renkli harf rozeti)
             public ClubBudget Budget;
         }
         public sealed class SetupData { public int Count; public SeatSetup[] Seats; public bool Online; }
@@ -211,7 +212,7 @@ namespace SuperLig.Game
             void Refresh()
             {
                 var rows = boot.Lobby();
-                string key = string.Join("|", rows.Select(r => $"{r.Seat}{r.Name}{r.Club}{r.Connected}{r.SetupDone}")) + Mine();
+                string key = string.Join("|", rows.Select(r => $"{r.Seat}{r.Name}{r.Club}{r.Connected}{r.SetupDone}{boot.World?.GetHumanClub(r.Seat)?.BadgeId}")) + Mine();
                 if (key == last) return;
                 last = key;
                 list.Clear();
@@ -219,6 +220,8 @@ namespace SuperLig.Game
                 {
                     var row = new VisualElement(); row.AddToClassList("lobby-row");
                     var seat = new Label($"SEAT {r.Seat + 1}"); seat.AddToClassList("lobby-seat"); row.Add(seat);
+                    var hcl = boot.World?.GetHumanClub(r.Seat);
+                    if (hcl != null) { var bd = ClubLogos.Badge(hcl, 22, 8); bd.style.marginRight = 8; row.Add(bd); }
                     var who = new Label(string.IsNullOrEmpty(r.Name) ? "—" : r.Name); who.AddToClassList("lobby-name"); row.Add(who);
                     var club = new Label(r.Club ?? ""); club.AddToClassList("lobby-club"); row.Add(club);
                     string st = !r.Connected ? "not connected" : r.SetupDone ? "ready" : "budget…";
@@ -272,6 +275,9 @@ namespace SuperLig.Game
             var stadium = Field("Stadium name (optional)", d.StadiumName, v => d.StadiumName = v);
             _card.Add(manager); _card.Add(club); _card.Add(shortF); _card.Add(stadium);
 
+            // Hazır amblemler (20 özgün tasarım): tıkla → seçilir, renkler amblemin çiftine döner; başka menajerin aldığı amblem soluk ve kapalı
+            _card.Add(CrestPicker(d));
+
             // Renkler + rozet önizleme
             var colors = new VisualElement(); colors.AddToClassList("setup-row"); colors.style.alignItems = Align.FlexStart;
             var left = new VisualElement(); left.style.flexGrow = 1;
@@ -285,6 +291,7 @@ namespace SuperLig.Game
             colors.Add(badgeBox);
             _card.Add(colors);
             UpdateBadge(d);
+            var idStatus = Note(""); idStatus.AddToClassList("setup-status"); idStatus.style.color = Pages.Page.AttrLow; _card.Add(idStatus);
 
             var buttons = new VisualElement(); buttons.AddToClassList("setup-row"); buttons.style.justifyContent = Justify.FlexEnd; buttons.style.marginTop = 18;
             var next = new Button(() =>
@@ -293,13 +300,70 @@ namespace SuperLig.Game
                 if (string.IsNullOrWhiteSpace(d.ClubName)) d.ClubName = $"Team {_seat + 1}";
                 if (string.IsNullOrWhiteSpace(d.ShortName)) d.ShortName = Core.Commands.GameSession.MakeShortName(d.ClubName);
                 var boot = GameBootstrap.Instance;
-                if (_mode == Mode.Local) ShowBudgetPage();
+                if (_mode == Mode.Local)
+                {
+                    // Aynı ekranda sırayla: önceki menajerin aldığı amblem alınamaz
+                    for (int s = 0; s < _seat; s++) if (!string.IsNullOrEmpty(d.BadgeId) && _data.Seats[s].BadgeId == d.BadgeId) { idStatus.text = $"That badge is already taken by {_data.Seats[s].ClubName} ({_data.Seats[s].ManagerName}). Pick another one."; return; }
+                    ShowBudgetPage();
+                }
                 else if (_mode == Mode.Host && !boot.Networked) Finish();                      // dünya + host başlat + kimlik → lobi
-                else { GameBootstrap.LastManagerName = d.ManagerName; boot.SendIdentity(d); ShowLobbyPage(); }   // istemci ya da kimliği düzelten host
+                else
+                {
+                    GameBootstrap.LastManagerName = d.ManagerName;
+                    var r = boot.SendIdentity(d);                                              // istemci ya da kimliği düzelten host; amblem çakışırsa host reddeder
+                    if (!r.Ok) { idStatus.text = r.Message; return; }
+                    ShowLobbyPage();
+                }
             }) { text = "NEXT  ▶" };
             next.AddToClassList("setup-btn");
             buttons.Add(next);
             _card.Add(buttons);
+        }
+
+        /// <summary>Amblem ızgarası: 20 hazır tasarım (56 px), seçili olan turuncu çerçeveli, "None" = renkli harf rozeti. Başka insan kulübünün (dünyada ya da bu ekranda önceki koltukta) aldığı amblem soluk ve tıklanamaz.</summary>
+        private VisualElement CrestPicker(SeatSetup d)
+        {
+            var box = new VisualElement(); box.style.marginTop = 10;
+            var title = Note("Badge — pick one of the ready-made designs (each manager gets a different one), or none for a plain colour badge."); title.style.marginBottom = 4; box.Add(title);
+            var grid = new VisualElement(); grid.AddToClassList("crest-grid");
+            var world = GameBootstrap.Instance?.World;
+            string TakenBy(string id)
+            {
+                if (string.IsNullOrEmpty(id)) return null;
+                if (world != null) foreach (var c in world.Clubs) if (c.IsHuman && c.BadgeId == id && !(_mode != Mode.Local && c.Seat == GameBootstrap.Instance.LocalSeat) && !(_mode == Mode.Local && c.Seat == _seat)) return $"{c.Name} ({c.ManagerName})";
+                if (_data != null) for (int s = 0; s < _data.Count; s++) if (s != _seat && _data.Seats[s] != null && _data.Seats[s].BadgeId == id) return $"{_data.Seats[s].ClubName} ({_data.Seats[s].ManagerName})";
+                return null;
+            }
+            var tiles = new List<(string id, VisualElement el)>();
+            void Refresh() { foreach (var (id, el) in tiles) el.EnableInClassList("selected", (d.BadgeId ?? "") == id); }
+            // None
+            var none = new VisualElement(); none.AddToClassList("crest-tile"); none.tooltip = "No badge — plain colour badge with the short name";
+            var nl = new Label("NONE") { pickingMode = PickingMode.Ignore }; nl.AddToClassList("crest-none"); none.Add(nl);
+            none.RegisterCallback<ClickEvent>(_ => { d.BadgeId = ""; Refresh(); UpdateBadge(d); });
+            grid.Add(none); tiles.Add(("", none));
+            foreach (var cr in Crests.All)
+            {
+                var tile = new VisualElement(); tile.AddToClassList("crest-tile");
+                var tex = Crests.Texture(cr.Id);
+                if (tex != null) { var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore }; img.style.width = 48; img.style.height = 48; tile.Add(img); }
+                else { var l = new Label(cr.Name) { pickingMode = PickingMode.Ignore }; l.AddToClassList("crest-none"); tile.Add(l); }
+                string taken = TakenBy(cr.Id);
+                tile.tooltip = taken != null ? $"{cr.Name} — taken by {taken}" : cr.Name;
+                if (taken != null) tile.AddToClassList("taken");
+                else
+                {
+                    var c = cr;
+                    tile.RegisterCallback<ClickEvent>(_ =>
+                    {
+                        d.BadgeId = c.Id; d.PrimaryColor = c.Primary; d.SecondaryColor = c.Secondary;   // renkler amblemin çiftine döner (sonradan değiştirilebilir)
+                        Refresh(); ShowIdentityPage();   // renk satırları da yenilensin
+                    });
+                }
+                grid.Add(tile); tiles.Add((cr.Id, tile));
+            }
+            Refresh();
+            box.Add(grid);
+            return box;
         }
 
         private bool _shortEdited;
@@ -309,6 +373,16 @@ namespace SuperLig.Game
         private void UpdateBadge(SeatSetup d)
         {
             if (_badge == null) return;
+            var tex = Crests.Texture(d.BadgeId);
+            _badge.EnableInClassList("has-crest", tex != null);
+            _badge.style.backgroundImage = tex != null ? new StyleBackground(tex) : new StyleBackground(StyleKeyword.None);
+            if (tex != null)
+            {
+                _badge.style.backgroundColor = Color.clear;
+                _badge.style.borderTopColor = _badge.style.borderBottomColor = _badge.style.borderLeftColor = _badge.style.borderRightColor = Color.clear;
+                _badgeText.text = "";
+                return;
+            }
             _badge.style.backgroundColor = ParseColor(d.PrimaryColor, Color.blue);
             _badge.style.borderTopColor = _badge.style.borderBottomColor = _badge.style.borderLeftColor = _badge.style.borderRightColor = ParseColor(d.SecondaryColor, Color.white);
             _badgeText.text = string.IsNullOrEmpty(d.ShortName) ? "" : d.ShortName;

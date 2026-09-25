@@ -12,7 +12,7 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// TRAINING: FM'deki gibi gün gün takvim — her hafta bir satır, her gün bir sütun; günde iki hücre (AM / PM). Hücreler renkli (Physical kırmızı · Attacking yeşil ·
-    /// Defending mavi · Tactical mor · Possession amber · Rest gri); maç günü iki hücrenin yerini turnuva renginde tek maç hücresi alır (rakip, H/A, sonuç) ve boyanamaz.
+    /// Defending mavi · Tactical mor · Possession koyu sarı · Rest gri); maç günü iki hücrenin yerini tek maç hücresi alır (hepsi Süper Lig mavisi; turnuva adı yazıda; rakip amblemi, H/A, sonuç) ve boyanamaz.
     /// Geçmiş günler soluk ve kilitli, bugün başlığı turuncu. Boyama: paletten fırça seç, hücreye tıkla ya da basılı tutup sürükle; sağ tık = Rest.
     /// Onay yoktur: her fırça darbesi (tıklama ya da sürükleme) bırakılınca boyanan günler tek TrainingCommand ile hemen çekirdeğe gider (sürükleme sırasında
     /// işaretçi takvime kilitlenir, altındaki hücre panel.Pick ile bulunur). » = o haftanın düzenini sezon sonuna kadar tekrarla; DEFAULTS = gelecek günleri hafta içi
@@ -45,16 +45,11 @@ namespace SuperLig.Game.Pages
             TrainingSession.Attacking => new Color(0.18f, 0.63f, 0.26f),    // #2EA043 yeşil
             TrainingSession.Defending => new Color(0.20f, 0.47f, 0.78f),    // #3478C8 mavi
             TrainingSession.Tactical => new Color(0.56f, 0.27f, 0.68f),     // #8E44AD mor
-            TrainingSession.Possession => new Color(0.0f, 0.65f, 0.71f),     // #00A6B5 turkuaz (amber, Europa League turuncusuna çok yakındı)
+            TrainingSession.Possession => new Color(0.85f, 0.64f, 0.0f),     // #D9A400 koyu sarı (turkuaz Defending mavisine, amber Europa turuncusuna yakındı)
             _ => new Color(0.34f, 0.35f, 0.41f)                             // #565A68 gri
         };
-        private static Color CompColor(CompetitionKind k) => k switch
-        {
-            CompetitionKind.ChampionsLeague => new Color(0.106f, 0.165f, 0.42f),
-            CompetitionKind.EuropaLeague => new Color(0.84f, 0.43f, 0.08f),
-            CompetitionKind.FaCup => new Color(0.08f, 0.56f, 0.47f),
-            _ => new Color(0.23f, 0.36f, 0.86f)
-        };
+        /// <summary>Maç hücresi rengi — turnuvadan bağımsız Süper Lig mavisi (#3B5BDB); Europa turuncusu Possession sarısıyla karışıyordu.</summary>
+        private static readonly Color MatchColor = new Color(0.23f, 0.36f, 0.86f);
 
         private int DayIndexOf(DateTime d) => (d.Date - World.Settings.SeasonStart.Date).Days;
         private (TrainingSession am, TrainingSession pm) Shown(int day, DayOfWeek dow) => _edits.TryGetValue(day, out var e) ? e : _club.Training.Get(day, dow);
@@ -193,11 +188,13 @@ namespace SuperLig.Game.Pages
         private VisualElement MatchCell(Club club, Match m, bool past)
         {
             var el = new VisualElement(); el.AddToClassList("trn-cell"); el.AddToClassList("match"); if (past) el.AddToClassList("past");
-            el.style.backgroundColor = CompColor(m.Competition);
+            el.style.backgroundColor = MatchColor;   // bütün maçlar aynı mavi (turnuva rengi seans renkleriyle karışıyordu; turnuva adı yazıda)
             bool home = m.HomeClubId == club.Id; var opp = World.GetClub(home ? m.AwayClubId : m.HomeClubId);
+            var logo = ClubLogos.Logo(opp, 30);
+            if (logo != null) { logo.style.position = UnityEngine.UIElements.Position.Absolute; logo.style.left = 6; logo.style.top = 16; el.Add(logo); el.style.paddingLeft = 36; el.style.paddingRight = 36; }
             // Turnuva adı + tur: "SÜPER LİG · MATCHDAY 5", "EUROPA LEAGUE · MATCHDAY 1", "CHAMPIONS LEAGUE · PLAY-OFF · 1ST LEG", "FA CUP · FIRST ROUND"
             string round = m.Competition == CompetitionKind.SuperLig ? $"Matchday {m.Round}" : m.Competition == CompetitionKind.FaCup ? DomesticCup.MatchLabel(m) : EuroCompetition.MatchLabel(m).Replace("League phase · ", "");
-            string label = $"{EuroCompetition.KindName(m.Competition)} · {round}".ToUpperInvariant();
+            string label = (m.Competition == CompetitionKind.Friendly ? "FRIENDLY" : $"{EuroCompetition.KindName(m.Competition)} · {round}").ToUpperInvariant();
             var comp = new Label(label); comp.AddToClassList("trn-mcomp"); el.Add(comp);
             var who = new Label($"{(home ? "v" : "at")} {opp?.Name ?? "?"}"); who.AddToClassList("trn-mopp"); el.Add(who);
             string note = m.Played ? $"{(home ? m.HomeGoals : m.AwayGoals)}–{(home ? m.AwayGoals : m.HomeGoals)}  {(m.HomeGoals == m.AwayGoals ? "D" : (m.HomeGoals > m.AwayGoals) == home ? "W" : "L")}" : home ? "HOME · no training" : "AWAY · no training";
@@ -273,13 +270,13 @@ namespace SuperLig.Game.Pages
             _refreshSide?.Invoke();
         }
 
-        // ---------- INDIVIDUAL: oyuncu listesi + bireysel antrenman açılır listesi (şimdilik yeni mevki) ----------
+        // ---------- INDIVIDUAL: oyuncu listesi + iki bireysel antrenman sütunu (NEW POSITION · ADDITIONAL FOCUS) ----------
         private VisualElement IndividualPanel(Club club)
         {
             var root = new VisualElement(); root.style.flexGrow = 1;
             var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("tools"); head.style.alignItems = Align.Center;
             var title = new Label("INDIVIDUAL TRAINING"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
-            head.Add(Muted("Pick a new position for a player to learn — he works on it every day without a match. Roles and attribute focuses come later."));
+            head.Add(Muted("A new position to learn and/or one attribute to develop — he works on them every day without a match. Both at once: each at 75% speed."));
             root.Add(head);
 
             var rows = World.PlayersOf(club).OrderBy(p => p.Position).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name).ToList();
@@ -288,35 +285,43 @@ namespace SuperLig.Game.Pages
             rows.AddRange(youth);
 
             var cols = new Columns();
-            cols.Add(SquadPage.TextCol(rows, "sq", "SQUAD", 60, p => youthIds.Contains(p.Id) ? "U21" : "First", p => youthIds.Contains(p.Id) ? "dim" : null, center: true));
-            cols.Add(PlayerCols.Name(rows, 200));
-            cols.Add(SquadPage.TextCol(rows, "age", "AGE", 50, p => p.Age.ToString(), center: true));
-            cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 130, p => PositionFormat.Fm(p.Position, p.AltPositions)));
+            cols.Add(SquadPage.TextCol(rows, "sq", "SQUAD", 56, p => youthIds.Contains(p.Id) ? "U21" : "First", p => youthIds.Contains(p.Id) ? "dim" : null, center: true));
+            cols.Add(PlayerCols.Name(rows, 190));
+            cols.Add(SquadPage.TextCol(rows, "age", "AGE", 46, p => p.Age.ToString(), center: true));
+            cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 120, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(PlayerCols.Ca(rows));
+            cols.Add(PositionCol(rows));
+            cols.Add(SquadPage.TextCol(rows, "prog", "PROGRESS", 140, p => p.LearningPosition == null ? "—" : $"{p.LearningProgress:0}%  ·  ~{IndividualTraining.DaysLeft(p)} days", p => p.LearningPosition == null ? "dim" : "attr-hi", center: true));
             cols.Add(FocusCol(rows));
-            cols.Add(SquadPage.TextCol(rows, "prog", "PROGRESS", 150, p => p.LearningPosition == null ? "—" : $"{p.LearningProgress:0}%  ·  ~{IndividualTraining.DaysLeft(p)} days", p => p.LearningPosition == null ? "dim" : "attr-hi", center: true));
-            cols.Add(SquadPage.TextCol(rows, "rate", "PACE", 70, p => p.Position == Position.GK ? "—" : $"{IndividualTraining.DailyRate(p):0.0}/day", p => "dim", center: true));
+            cols.Add(SquadPage.TextCol(rows, "fprog", "PROGRESS", 170, FocusProgressText, p => p.FocusAttr == null ? "dim" : "attr-hi", center: true));
             var lv = SquadPage.MakeList(rows, cols, openOnClick: false);
             root.Add(lv);
-            root.Add(Muted("Learning speed follows Versatility and age (under 22 faster, 30+ slower). Goalkeepers do not retrain. Progress pauses on match days."));
+            root.Add(Muted("New position: speed follows Versatility and age (under 22 faster, 30+ slower); goalkeepers do not retrain. Additional focus: one attribute grows step by step — young and professional players fastest, 30+ slowly, 33+ barely; harder near the top and once a player has reached his potential. Progress pauses on match days."));
             return root;
         }
 
-        /// <summary>INDIVIDUAL TRAINING sütunu: "None" + öğrenilebilecek mevkiler; seçim hemen IndividualTrainingCommand ile gider.</summary>
-        private Column FocusCol(List<Player> rows)
+        private static string FocusProgressText(Player p)
         {
-            var c = new Column { name = "focus", title = "INDIVIDUAL TRAINING", width = 210, resizable = true, sortable = false };
+            if (p.FocusAttr == null) return "—";
+            int fm = p.Attributes.Fm(p.FocusAttr.Value);
+            return $"{fm} → {fm + 1}  ·  {IndividualTraining.FocusStepPercent(p):0}%  ·  ~{IndividualTraining.FocusDaysToNextStep(p)} days";
+        }
+
+        /// <summary>NEW POSITION sütunu: "None" + öğrenilebilecek mevkiler; seçim hemen IndividualTrainingCommand (Target=Position) ile gider.</summary>
+        private Column PositionCol(List<Player> rows)
+        {
+            var c = new Column { name = "newpos", title = "NEW POSITION", width = 150, resizable = true, sortable = false };
             SquadPage.LeftHeader(c);
             c.makeCell = () =>
             {
                 var cell = new VisualElement(); cell.AddToClassList("cell"); cell.style.paddingLeft = 4; cell.style.justifyContent = Justify.Center;
-                var dd = new DropdownField(new List<string> { "None" }, 0); dd.AddToClassList("years-dd"); dd.AddToClassList("ind-dd"); dd.style.width = 196;
+                var dd = new DropdownField(new List<string> { "None" }, 0); dd.AddToClassList("years-dd"); dd.AddToClassList("ind-dd"); dd.style.width = 136;
                 dd.RegisterValueChangedCallback(ev =>
                 {
                     if (!(dd.userData is Player p)) return;
                     Position? target = null;
                     foreach (var opt in IndividualTraining.Options(p)) if (Choice(opt) == ev.newValue) { target = opt; break; }
-                    var r = Boot.Send(new IndividualTrainingCommand { PlayerId = p.Id, NewPosition = target });
+                    var r = Boot.Send(new IndividualTrainingCommand { PlayerId = p.Id, Target = IndividualTarget.Position, NewPosition = target });
                     UIShell.Instance.Toast(r.Message);
                     UIShell.Instance.Rebuild();
                 });
@@ -334,7 +339,42 @@ namespace SuperLig.Game.Pages
             };
             return c;
         }
-        private static string Choice(Position pos) => "New position: " + IndividualTraining.Label(pos);
+        private static string Choice(Position pos) => IndividualTraining.Label(pos);
+
+        /// <summary>ADDITIONAL FOCUS sütunu: "None" + geliştirilebilecek nitelikler (grup sırasıyla, yanında bugünkü değer); seçim hemen IndividualTrainingCommand (Target=Attribute) ile gider.</summary>
+        private Column FocusCol(List<Player> rows)
+        {
+            var c = new Column { name = "focus", title = "ADDITIONAL FOCUS", width = 190, resizable = true, sortable = false };
+            SquadPage.LeftHeader(c);
+            c.makeCell = () =>
+            {
+                var cell = new VisualElement(); cell.AddToClassList("cell"); cell.style.paddingLeft = 4; cell.style.justifyContent = Justify.Center;
+                var dd = new DropdownField(new List<string> { "None" }, 0); dd.AddToClassList("years-dd"); dd.AddToClassList("ind-dd"); dd.style.width = 176;
+                dd.RegisterValueChangedCallback(ev =>
+                {
+                    if (!(dd.userData is Player p)) return;
+                    Attr? target = null;
+                    foreach (var opt in IndividualTraining.FocusOptions(p)) if (FocusChoice(p, opt) == ev.newValue) { target = opt; break; }
+                    var r = Boot.Send(new IndividualTrainingCommand { PlayerId = p.Id, Target = IndividualTarget.Attribute, FocusAttr = target });
+                    UIShell.Instance.Toast(r.Message);
+                    UIShell.Instance.Rebuild();
+                });
+                cell.Add(dd);
+                return cell;
+            };
+            c.bindCell = (e, i) =>
+            {
+                var p = rows[i]; var dd = e.Q<DropdownField>();
+                var choices = new List<string> { "None" }; choices.AddRange(IndividualTraining.FocusOptions(p).Select(a => FocusChoice(p, a)));
+                if (p.FocusAttr.HasValue && !choices.Contains(FocusChoice(p, p.FocusAttr.Value))) choices.Add(FocusChoice(p, p.FocusAttr.Value));   // 20'ye yaklaşan odak listeden düşmüş olsa da seçili kalır
+                dd.choices = choices; dd.userData = p;
+                dd.SetValueWithoutNotify(p.FocusAttr.HasValue ? FocusChoice(p, p.FocusAttr.Value) : "None");
+                dd.SetEnabled(choices.Count > 1);
+                dd.tooltip = "Attribute to develop (current value shown)";
+            };
+            return c;
+        }
+        private static string FocusChoice(Player p, Attr a) => $"{AttrInfo.Name(a)}  {p.Attributes.Fm(a)}";
 
         // ---------- Sağ panel ----------
         private VisualElement SidePanel(Club club)

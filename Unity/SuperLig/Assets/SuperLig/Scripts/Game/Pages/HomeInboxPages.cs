@@ -47,14 +47,37 @@ namespace SuperLig.Game.Pages
             int days = (next.Date - World.Calendar.Today).Days;
             var table = LeagueTable.Compute(World, MyClub.Id);
             string Pos(int id) { var r = table.FirstOrDefault(x => x.ClubId == id); return r == null ? "—" : Ordinal(r.Rank); }
-            body.Add(Line($"{h.Name}  v  {a.Name}", "hdr-strong"));
-            body.Add(Line($"{next.Date.ToString("dddd, d MMMM yyyy", Ui)}  ·  {(next.IsLeague ? "15:00" : "20:00")}  ·  {(days == 0 ? "today" : days == 1 ? "tomorrow" : $"in {days} days")}"));
-            body.Add(Line(next.IsLeague ? $"Süper Lig · Matchday {next.Round}  ·  {Pos(h.Id)} v {Pos(a.Id)}" : $"{EuroCompetition.KindName(next.Competition)} · {EuroCompetition.MatchLabel(next)}", "muted"));
-            body.Add(Line($"{(h.Id == MyClub.Id ? "Home" : "Away")}  ·  Stadium: —  ·  Weather: —", "muted"));
-            body.Add(Line($"Opposing manager: {(string.IsNullOrEmpty(opp.ManagerName) ? "—" : opp.ManagerName)}  ·  {(opp.IsHuman ? "human manager" : "AI")}", "muted"));
-            body.Add(Line("Previous meetings: —", "muted"));
+            // FM düzeni: solda ev sahibi, sağda deplasman amblemi (büyük); ortada tarih, "Ev v Deplasman", sıralar, turnuva, stad · hava; altta MANAGER ve PREVIOUS MEETINGS
+            var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginTop = 2;
+            var lb = ClubLogos.Badge(h, 104, 30); lb.style.marginRight = 14; lb.style.flexShrink = 0; row.Add(lb);
+            var mid = new VisualElement(); mid.style.flexGrow = 1; mid.style.flexBasis = 0; mid.style.alignItems = Align.Center;
+            mid.Add(NmLine($"{next.Date.ToString("dddd d MMMM yyyy", Ui)}  ·  {(next.IsLeague ? "15:00" : "20:00")}  ({(days == 0 ? "today" : days == 1 ? "tomorrow" : $"{days} days")})", "nm-date"));
+            mid.Add(NmRule());
+            { var tl = new VisualElement(); tl.AddToClassList("row"); tl.style.alignItems = Align.Center; tl.style.justifyContent = Justify.Center;
+              var hl = NmLine(h.Name, "nm-title"); hl.AddToClassList("link"); var hc = h; hl.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(hc)); tl.Add(hl);
+              tl.Add(NmLine("  v  ", "nm-title"));
+              var al = NmLine(a.Name, "nm-title"); al.AddToClassList("link"); var ac = a; al.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(ac)); tl.Add(al);
+              mid.Add(tl); }   // kulüp adları tıklanır → kulüp sayfası
+            bool friendly = next.Competition == CompetitionKind.Friendly;
+            mid.Add(NmLine(next.IsLeague ? $"{Pos(h.Id)} vs {Pos(a.Id)}" : friendly ? (h.Id == MyClub.Id ? "Home friendly" : "Away friendly") : EuroCompetition.MatchLabel(next), "nm-sub"));
+            mid.Add(NmLine(next.IsLeague ? $"Süper Lig · Matchday {next.Round}" : friendly ? "Friendly" : EuroCompetition.KindName(next.Competition), "nm-sub"));
+            mid.Add(NmLine($"⌂ {(string.IsNullOrEmpty(h.StadiumName) ? h.Name + " Arena" : h.StadiumName)}     ☁ Weather —", "nm-sub"));
+            mid.Add(NmRule());
+            var foot = new VisualElement(); foot.AddToClassList("row"); foot.style.alignSelf = Align.Stretch; foot.style.marginTop = 2;
+            var mgr = new VisualElement(); mgr.style.flexGrow = 1; mgr.style.flexBasis = 0; mgr.style.alignItems = Align.Center;
+            mgr.Add(NmLine("MANAGER", "nm-head")); mgr.Add(NmLine(string.IsNullOrEmpty(opp.ManagerName) ? "—" : opp.ManagerName + (opp.IsHuman ? "" : "  (AI)"), "nm-sub"));
+            var prev = new VisualElement(); prev.style.flexGrow = 1; prev.style.flexBasis = 0; prev.style.alignItems = Align.Center;
+            prev.Add(NmLine("PREVIOUS MEETINGS", "nm-head")); prev.Add(NmLine("—", "nm-sub"));
+            foot.Add(mgr); foot.Add(prev);
+            mid.Add(foot);
+            row.Add(mid);
+            var rb = ClubLogos.Badge(a, 104, 30); rb.style.marginLeft = 14; rb.style.flexShrink = 0; row.Add(rb);
+            body.Add(row);
             return w;
         }
+
+        private static Label NmLine(string text, string cls) { var l = new Label(text); l.AddToClassList("nm-line"); l.AddToClassList(cls); return l; }
+        private static VisualElement NmRule() { var r = new VisualElement(); r.AddToClassList("nm-rule"); return r; }
 
         private VisualElement TeamNewsWidget()
         {
@@ -219,25 +242,122 @@ namespace SuperLig.Game.Pages
                 bindItem = (v, i) =>
                 {
                     var m = msgs[i];
-                    var t = (Label)v[0]; t.text = m.Title; t.EnableInClassList("unread", !m.Read);
-                    ((Label)v[1]).text = $"{m.Date.ToString("dd MMM yyyy", Ui)} · {m.Kind}";
+                    bool unread = !m.Read || m.Pending;   // yanıt bekleyen soru yanıtlanana kadar okunmamış görünür
+                    var t = (Label)v[0]; t.text = m.Title; t.EnableInClassList("unread", unread);
+                    v.EnableInClassList("unread", unread);   // okunmamış: mavi zemin, beyaz kalın başlık; okunmuş: gri başlık
+                    var meta = (Label)v[1]; meta.text = $"{m.Date.ToString("dd MMM yyyy", Ui)} · {m.Kind}" + (m.Pending ? "  ·  RESPONSE REQUIRED" : m.RequiresResponse ? $"  ·  answered {(m.Answer == true ? "YES" : "NO")}" : "");
+                    meta.EnableInClassList("ask", m.Pending);
                 }
             };
             list.style.width = 320; list.style.marginRight = 10; list.style.flexShrink = 0; list.AddToClassList("panel");
 
             var detail = Panel(null, out var body); detail.style.flexGrow = 1;
-            var title = new Label(); title.AddToClassList("page-title"); body.Add(title);
-            var text = new Label(); text.AddToClassList("inbox-body"); body.Add(text);
+            var title = new Label(); title.AddToClassList("page-title"); title.AddToClassList("inbox-head"); body.Add(title);
+            var text = new VisualElement(); text.AddToClassList("inbox-body"); body.Add(text);   // paragraf paragraf Label; **vurgu** kalın + vurgu rengi
+            // Yes/No sorusu: yanıt düğmeleri (yanıtlanınca yanıt satırı); yanıt InboxReplyCommand ile gider, gün yanıt gelmeden ilerlemez (uyarı metni yok — üst şeritteki kırmızı düğme yeter)
+            var answer = new VisualElement(); answer.AddToClassList("row"); answer.AddToClassList("inbox-answer"); answer.style.alignItems = Align.Center; body.Add(answer);
+            void FillBody(VisualElement host, string b) => InboxFormat.Fill(host, b, "inbox-para");
+            void ShowAnswer(InboxMessage m)
+            {
+                answer.Clear();
+                if (!m.RequiresResponse) return;
+                if (m.Answer != null) { var a = new Label($"You answered {(m.Answer == true ? "YES" : "NO")}."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return; }
+                int idx = Session.Inbox[Boot.LocalSeat].IndexOf(m);
+                var q = new Label("Your answer:"); q.AddToClassList("inbox-answer-text"); q.style.marginRight = 16; answer.Add(q);
+                foreach (var (txt, yes) in new[] { ("YES", true), ("NO", false) })
+                {
+                    bool y = yes;
+                    var b = new Button(() =>
+                    {
+                        var r = Boot.Send(new InboxReplyCommand { MessageIndex = idx, Yes = y });
+                        UIShell.Instance.Toast(r.Message);
+                        UIShell.Instance.Rebuild();
+                    }) { text = txt };
+                    b.AddToClassList("setup-btn"); b.AddToClassList("inbox-answer-btn"); if (!yes) b.AddToClassList("secondary"); b.style.marginRight = 12; answer.Add(b);
+                }
+            }
+            bool autoSelect = false;
             list.selectionChanged += sel =>
             {
                 var m = sel.OfType<InboxMessage>().FirstOrDefault();
                 if (m == null) return;
-                m.Read = true; title.text = m.Title; text.text = m.Body ?? "";
+                if (!autoSelect) m.Read = true;   // sayfa açılırken kendiliğinden seçilen mesaj okunmuş sayılmaz; tıklanınca sayılır
+                title.text = m.Title; FillBody(text, m.Body);
+                ShowAnswer(m);
                 list.RefreshItems();
             };
             root.Add(list); root.Add(detail);
-            if (msgs.Count > 0) list.SetSelection(0);
+            int firstPending = msgs.FindIndex(m => m.Pending);   // yanıt bekleyen soru varsa o açılır
+            if (msgs.Count > 0) { autoSelect = true; list.SetSelection(firstPending >= 0 ? firstPending : 0); autoSelect = false; }
             return root;
+        }
+    }
+
+    /// <summary>Gelen kutusu gövdesi: "\n\n" paragraf ayırır, **çift yıldız** vurgudur (kalın, vurgu rengi), oyuncu/kulüp adları tıklanır (NameLinks).
+    /// Zengin metin kullanılmaz: her paragraf akış düzeninde (satır, sarmalı) kelime kelime Label'lardan kurulur; ad parçası tek Label'dır (satır içinde bölünmez),
+    /// "link" sınıfıyla üstüne gelince turuncu olur, tıklanınca sayfa açılır. Vurgulu parçalar "strong" sınıfı alır.</summary>
+    public static class InboxFormat
+    {
+        public static string[] Paragraphs(string body)
+        {
+            var paras = (body ?? "").Replace("\r\n", "\n").Split(new[] { "\n\n" }, System.StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
+            if (paras.Length == 1 && paras[0].Length > 220) { var two = SplitLong(paras[0]); if (two != null) return two; }   // eski kayıttaki tek paragraflık mesaj: ortaya en yakın cümle sonundan ikiye böl
+            return paras;
+        }
+
+        /// <summary>Paragraf işareti taşımayan uzun metni (eski kayıtlar) ortaya en yakın cümle sınırından ikiye böler; en az üç cümle yoksa null.</summary>
+        private static string[] SplitLong(string text)
+        {
+            var cuts = new List<int>();
+            for (int i = 1; i < text.Length - 2; i++)
+                if ((text[i] == '.' || text[i] == '!' || text[i] == '?') && text[i + 1] == ' ' && char.IsUpper(text[i + 2])) cuts.Add(i + 1);
+            if (cuts.Count < 2) return null;
+            int mid = text.Length / 2, best = cuts.OrderBy(c => System.Math.Abs(c - mid)).First();
+            return new[] { text.Substring(0, best).Trim(), text.Substring(best).Trim() };
+        }
+
+        public static void Fill(VisualElement host, string body, string paraClass)
+        {
+            host.Clear();
+            var world = GameBootstrap.Instance?.Session?.World;
+            foreach (var para in Paragraphs(body))
+            {
+                var flow = new VisualElement(); flow.AddToClassList(paraClass); flow.AddToClassList("inbox-flow"); host.Add(flow);
+                // ** işaretleri sökülür, vurgu maskesi karakter karakter tutulur
+                var sb = new System.Text.StringBuilder(para.Length); var strong = new List<bool>(para.Length); bool on = false;
+                for (int i = 0; i < para.Length; i++)
+                {
+                    if (para[i] == '*' && i + 1 < para.Length && para[i + 1] == '*') { on = !on; i++; continue; }
+                    sb.Append(para[i] == '\n' ? ' ' : para[i]); strong.Add(on);
+                }
+                string plain = sb.ToString(); int pos = 0;
+                foreach (var seg in NameLinks.Segments(plain, world))
+                {
+                    if (seg.LinkId != null)
+                    {
+                        var w = Word(seg.Text, strong[pos], SpaceAfter(plain, pos + seg.Text.Length)); NameLinks.Attach(w, seg.LinkId); flow.Add(w);
+                        pos += seg.Text.Length; continue;
+                    }
+                    int i = 0;
+                    while (i < seg.Text.Length)
+                    {
+                        if (seg.Text[i] == ' ') { i++; continue; }
+                        int e = i; while (e < seg.Text.Length && seg.Text[e] != ' ' && strong[pos + e] == strong[pos + i]) e++;   // kelime: boşluğa ya da vurgu sınırına kadar
+                        flow.Add(Word(seg.Text.Substring(i, e - i), strong[pos + i], SpaceAfter(plain, pos + e)));
+                        i = e;
+                    }
+                    pos += seg.Text.Length;
+                }
+            }
+        }
+
+        private static bool SpaceAfter(string text, int idx) => idx >= text.Length || text[idx] == ' ';
+
+        /// <summary>Akıştaki bir kelime: sonrasında boşluk yoksa (noktalama, parantez) sağ aralığı sıfır ("tight").</summary>
+        private static Label Word(string text, bool strong, bool spaceAfter)
+        {
+            var l = new Label(text); l.AddToClassList("inbox-word"); if (strong) l.AddToClassList("strong"); if (!spaceAfter) l.AddToClassList("tight");
+            return l;
         }
     }
 
@@ -276,7 +396,13 @@ namespace SuperLig.Game.Pages
                 cols.Add(c);
             }
             Col("pos", "POS", 40, r => r.Rank.ToString());
-            Col("team", "TEAM", compact ? 200 : 220, r => r.Name, false);
+            {
+                var c = new Column { name = "team", title = "TEAM", width = compact ? 200 : 220 };
+                SquadPage.Header(c, false);
+                c.makeCell = ClubLogos.TeamCell;
+                c.bindCell = (e, i) => { ClubLogos.Bind(e, world.GetClub(rows[i].ClubId), rows[i].Name); e.EnableInClassList("human", rows[i].Human); e.EnableInClassList("mine", rows[i].Mine); };
+                cols.Add(c);
+            }
             Col("p", "P", 36, r => r.P.ToString());
             if (!compact)
             {
@@ -284,9 +410,9 @@ namespace SuperLig.Game.Pages
                 Col("gf", "GF", 40, r => r.GF.ToString()); Col("ga", "GA", 40, r => r.GA.ToString());
             }
             Col("gd", "GD", 40, r => r.GD.ToString()); Col("pts", "PTS", 44, r => r.Pts.ToString());
-            var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 24, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly, selectionType = SelectionType.Single };
+            var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 27, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly, selectionType = SelectionType.Single };
             SquadPage.FixHeader(lv);   // başlık satırı: dikey ortalı, 28 px (Unity varsayılanı yazıyı alta yaslıyordu)
-            lv.style.height = 24 * rows.Count + 28 + 6;
+            lv.style.height = 27 * rows.Count + 28 + 6;
             lv.tooltip = "Click a team to view its squad";
             // Takıma tıklama → kulüp kadrosu (kendi kulübümüzse Squad menüsü). Liste yeniden çizileceği için bir sonraki karede.
             lv.selectionChanged += objs =>

@@ -56,6 +56,9 @@ namespace SuperLig.Core.Model
         /// <summary>Bireysel antrenman: öğrenilen yeni mevki (null = yok) ve ilerleme 0–100 (Sim.IndividualTraining). Bitince mevki AltPositions'a girer.</summary>
         public Position? LearningPosition { get; set; }
         public double LearningProgress { get; set; }
+        /// <summary>Bireysel antrenman, ek odak: geliştirilen nitelik (null = yok) ve bir sonraki iç puana (1–99 ölçeği) ilerleme 0–100. Odak kalıcıdır; nitelik 99'a varınca temizlenir.</summary>
+        public Attr? FocusAttr { get; set; }
+        public double FocusProgress { get; set; }
 
         // --- Sezon içi durum (iskelet: varsayılanlar; maç/antrenman motoru güncelleyecek) ---
         public int Condition { get; set; } = 100;        // % kondisyon

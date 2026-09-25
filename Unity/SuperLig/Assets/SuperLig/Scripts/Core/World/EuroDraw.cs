@@ -94,8 +94,8 @@ namespace SuperLig.Core.WorldGen
                 var mine = e.League.Where(m => m.HomeClubId == h.Id || m.AwayClubId == h.Id).OrderBy(m => m.Round).ToList();
                 string opps = string.Join("; ", mine.Select(m => { bool home = m.HomeClubId == h.Id; var o = world.GetClub(home ? m.AwayClubId : m.HomeClubId); return $"MD{m.Round} {m.Date:d MMM} {(home ? "v" : "at")} {o.Name} (pot {e.Pot[o.Id]})"; }));
                 post(h.Seat, $"{e.Name} draw — pot {e.Pot[h.Id]}",
-                    $"{h.Name} are in the {e.Name} league phase: 36 clubs, one table, 8 matches against 8 different opponents (two from each pot, one home and one away). " +
-                    $"The top 8 go straight to the round of 16, 9th–24th play a two-legged play-off, 25th–36th are out. Matches are on Thursdays (Champions League Tuesdays, FA Cup Wednesdays, league Sundays). Your fixtures: {opps}. See Competitions.");
+                    $"**{h.Name}** are in the {e.Name} league phase: 36 clubs, one table, 8 matches against 8 different opponents (two from each pot, one home and one away). " +
+                    $"The top 8 go straight to the round of 16, 9th–24th play a two-legged play-off, 25th–36th are out. Matches are on Thursdays (Champions League Tuesdays, FA Cup Wednesdays, league Sundays).\n\n**Your fixtures:** {opps}. See Competitions.");
             }
             GameLog.Event(world.Calendar.Today, $"Avrupa kupaları kuruldu: {world.ChampionsLeague.Name} 36 kulüp (yapay zekâ), {world.EuropaLeague.Name} 36 kulüp ({humans.Count} insan)");
         }
@@ -139,8 +139,8 @@ namespace SuperLig.Core.WorldGen
                 var t = world.FaCup.Rounds[0].Ties.First(x => x.LowId == h.Id || x.HighId == h.Id);
                 bool home = t.LowId == h.Id; var opp = world.GetClub(home ? t.HighId : t.LowId);
                 post(h.Seat, $"{world.FaCup.Name} first round draw: {(home ? "v" : "at")} {opp.Name}",
-                    $"64 clubs — all of the Süper Lig and 44 from around Europe. Single-match knockout up to the quarter-finals, two-legged semi-finals, one-off final on {dates[6]:d MMMM}. " +
-                    $"First round on {t.First.Date:d MMMM}: {world.GetClub(t.LowId).Name} v {world.GetClub(t.HighId).Name}. Each round is drawn after the previous one. The winner goes into next season's Europa League.");
+                    $"64 clubs — all of the Süper Lig and 44 from around Europe. Single-match knockout up to the quarter-finals, two-legged semi-finals, one-off final on {dates[6]:d MMMM}.\n\n" +
+                    $"First round on **{t.First.Date:d MMMM}**: **{world.GetClub(t.LowId).Name} v {world.GetClub(t.HighId).Name}**. Each round is drawn after the previous one. The winner goes into next season's Europa League.");
             }
             GameLog.Event(world.Calendar.Today, $"FA Cup kuruldu: 64 kulüp, 1. tur {dates[0]:dd.MM.yyyy}");
         }

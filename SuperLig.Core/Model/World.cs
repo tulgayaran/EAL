@@ -41,8 +41,10 @@ namespace SuperLig.Core.Model
         public IEnumerable<EuroCompetition> EuroCompetitions { get { if (ChampionsLeague != null) yield return ChampionsLeague; if (EuropaLeague != null) yield return EuropaLeague; } }
         /// <summary>Yerli kupa (FA Cup; draft kapanışında kurulur, bütün Süper Lig + 44 lig dışı kulüp).</summary>
         public DomesticCup FaCup { get; set; }
+        /// <summary>Hazırlık maçları (menajerin ayarladığı; Sim.Friendlies). Fikstüre, takvime ve maç günü kilidine girer.</summary>
+        public List<Match> Friendlies { get; } = new List<Match>();
         /// <summary>Kulübün bütün maçları (lig + Avrupa + FA Cup), tarih sırasıyla.</summary>
-        public IEnumerable<Match> MatchesOf(int clubId) => Fixture.Of(clubId).Concat(EuroCompetitions.SelectMany(c => c.MatchesOf(clubId))).Concat(FaCup?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).OrderBy(m => m.Date);
+        public IEnumerable<Match> MatchesOf(int clubId) => Fixture.Of(clubId).Concat(EuroCompetitions.SelectMany(c => c.MatchesOf(clubId))).Concat(FaCup?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(Friendlies.Where(m => m.HomeClubId == clubId || m.AwayClubId == clubId)).OrderBy(m => m.Date);
 
         // --- Erişim ---
         public Player GetPlayer(int id) => _players.TryGetValue(id, out var p) ? p : null;

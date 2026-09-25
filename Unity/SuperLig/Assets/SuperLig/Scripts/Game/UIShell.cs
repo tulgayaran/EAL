@@ -477,11 +477,7 @@ namespace SuperLig.Game
             var boot = GameBootstrap.Instance; var club = boot.World.GetHumanClub(seat); if (club == null) return;
             _handover?.RemoveFromHierarchy();
             var ov = new VisualElement { name = "handover", focusable = true }; ov.AddToClassList("handover");
-            var badge = new VisualElement(); badge.AddToClassList("setup-badge"); badge.style.width = 96; badge.style.height = 96;
-            badge.style.backgroundColor = SetupFlow.ParseColor(club.PrimaryColor, Color.blue);
-            var sec = SetupFlow.ParseColor(club.SecondaryColor, Color.white);
-            badge.style.borderTopColor = badge.style.borderBottomColor = badge.style.borderLeftColor = badge.style.borderRightColor = sec;
-            var bt = new Label(club.ShortName ?? "") { pickingMode = PickingMode.Ignore }; bt.AddToClassList("setup-badge-text"); bt.style.fontSize = 30; bt.style.color = sec; badge.Add(bt);
+            var badge = ClubLogos.Badge(club, 128, 36); badge.style.marginBottom = 10;   // amblem varsa resim, yoksa renkli harf rozeti
             ov.Add(badge);
             var t = new Label(club.Name.ToUpperInvariant()); t.AddToClassList("handover-title"); t.style.color = SetupFlow.ParseColor(club.PrimaryColor, Color.white); ov.Add(t);
             var m = new Label($"{club.ManagerName} — it's your turn"); m.AddToClassList("handover-sub"); ov.Add(m);
@@ -541,6 +537,20 @@ namespace SuperLig.Game
             ov.schedule.Execute(() => ov.Focus()).ExecuteLater(30);
             _modal = ov;
         }
+
+        /// <summary>Sayfaların kendi kartıyla açtığı pencere (hazırlık maçı vb.): Esc ya da dışarı tık kapatır; kart içeriği çağıranın.</summary>
+        public void ShowModal(VisualElement card)
+        {
+            _modal?.RemoveFromHierarchy();
+            var ov = new VisualElement { name = "modal", focusable = true }; ov.AddToClassList("modal");
+            ov.Add(card);
+            ov.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) { HideModal(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
+            ov.RegisterCallback<ClickEvent>(e => { if (e.target == ov) HideModal(); });
+            _doc.rootVisualElement.Add(ov);
+            ov.schedule.Execute(() => ov.Focus()).ExecuteLater(30);
+            _modal = ov;
+        }
+        public void CloseModal() => HideModal();
 
         private void HideModal() { _modal?.RemoveFromHierarchy(); _modal = null; }
 
@@ -645,9 +655,16 @@ namespace SuperLig.Game
             _managerName.text = club?.ManagerName ?? "";
             if (club != null && _clubLogo != null)
             {
-                _clubLogo.style.backgroundColor = SetupFlow.ParseColor(club.PrimaryColor, new Color(0.47f, 0.16f, 0.27f));
-                var sec = SetupFlow.ParseColor(club.SecondaryColor, Color.white);
-                _clubLogo.style.borderTopColor = _clubLogo.style.borderBottomColor = _clubLogo.style.borderLeftColor = _clubLogo.style.borderRightColor = sec;
+                _clubLogo.Clear();
+                var logo = ClubLogos.Logo(club, 34);
+                _clubLogo.EnableInClassList("has-logo", logo != null);
+                if (logo != null) _clubLogo.Add(logo);
+                else
+                {
+                    _clubLogo.style.backgroundColor = SetupFlow.ParseColor(club.PrimaryColor, new Color(0.47f, 0.16f, 0.27f));
+                    var sec = SetupFlow.ParseColor(club.SecondaryColor, Color.white);
+                    _clubLogo.style.borderTopColor = _clubLogo.style.borderBottomColor = _clubLogo.style.borderLeftColor = _clubLogo.style.borderRightColor = sec;
+                }
             }
             _brandSub.text = $"Season {w.Calendar.Season}";
             _dateLabel.text = w.Calendar.Today.ToString("ddd d MMM yyyy", UiCulture);
@@ -704,9 +721,11 @@ namespace SuperLig.Game
                 int nx = NextNegotiationSeat();
                 text = !done ? (DealPageId == "signing" ? "SIGNING: SUBMIT FIRST" : "NEGOTIATIONS: FINISH FIRST") : HandOver(nx); dim = !done || nx < 0 || !boot.HotSeat;
             }
+            else if (boot.Session.PendingResponse(boot.LocalSeat)) { text = "RESPONSE REQUIRED"; dim = false; }   // gelen kutusunda yanıtsız soru: gün ilerlemez
             else { text = waiting ? "WAITING…" : "CONTINUE  ▶▶"; dim = waiting; }
             _continueBtn.text = text;
             _continueBtn.EnableInClassList("waiting", dim);
+            _continueBtn.EnableInClassList("response", !draftOn && boot.Session.PendingResponse(boot.LocalSeat));
             _continueBtn.tooltip = draftOn ? "The season starts when the draft is resolved" : "";
         }
 
@@ -846,6 +865,7 @@ namespace SuperLig.Game
         private void OnContinue()
         {
             var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
+            if (!(d.Active && !d.Resolved) && s.PendingResponse(boot.LocalSeat)) { ShowPage("inbox"); Toast("Answer the question in your inbox first"); return; }
             if (d.Active && !d.Resolved)
             {
                 // Draft sürerken gün ilerlemez; düğme sıcak koltukta devir işi görür

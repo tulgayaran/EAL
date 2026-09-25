@@ -48,7 +48,9 @@ namespace SuperLig.Core.Commands
         public string PrimaryColor { get; set; }
         public string SecondaryColor { get; set; }
         public string StadiumName { get; set; }
-        public override string Describe() => $"Kimlik: {ManagerName} / {ClubName} ({ShortName}) {PrimaryColor}/{SecondaryColor}, stad {StadiumName}";
+        /// <summary>Hazır amblem kimliği ("" = yok). Başka bir insan kulübü aynı amblemi almışsa komut reddedilir (ilk seçen alır).</summary>
+        public string BadgeId { get; set; }
+        public override string Describe() => $"Kimlik: {ManagerName} / {ClubName} ({ShortName}) {PrimaryColor}/{SecondaryColor}, stad {StadiumName}, amblem {BadgeId}";
     }
 
     /// <summary>Oyun başı bütçe dağılımı (€): dört kalem; kalan = transfer bütçesi (tek kasa). Sınırlar BudgetRules'ta doğrulanır.</summary>
@@ -135,12 +137,37 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Antrenman takvimi: {Days?.Length ?? 0} gün" + (Days != null && Days.Length > 0 ? $" (gün {System.Linq.Enumerable.Min(Days)}–{System.Linq.Enumerable.Max(Days)})" : "");
     }
 
-    /// <summary>Bireysel antrenman (TRAINING › Individual): oyuncuya yeni mevki hedefi (null = odak yok / iptal).</summary>
+    /// <summary>Bireysel antrenman sütunu: yeni mevki ya da ek odak (nitelik).</summary>
+    public enum IndividualTarget : byte { Position, Attribute }
+
+    /// <summary>Bireysel antrenman (TRAINING › Individual): Target=Position → oyuncuya yeni mevki hedefi (NewPosition null = iptal); Target=Attribute → ek odak niteliği (FocusAttr null = iptal).</summary>
     public sealed class IndividualTrainingCommand : Command
     {
         public int PlayerId { get; set; }
+        public IndividualTarget Target { get; set; } = IndividualTarget.Position;
         public Model.Position? NewPosition { get; set; }
-        public override string Describe() => $"Bireysel antrenman: oyuncu {PlayerId} → {(NewPosition.HasValue ? NewPosition.Value.ToString() : "yok")}";
+        public Model.Attr? FocusAttr { get; set; }
+        public override string Describe() => Target == IndividualTarget.Attribute
+            ? $"Bireysel antrenman (odak): oyuncu {PlayerId} → {(FocusAttr.HasValue ? FocusAttr.Value.ToString() : "yok")}"
+            : $"Bireysel antrenman (mevki): oyuncu {PlayerId} → {(NewPosition.HasValue ? NewPosition.Value.ToString() : "yok")}";
+    }
+
+    /// <summary>Hazırlık maçı (SCHEDULE › Fixtures › ARRANGE FRIENDLY): rakip, tarih (gün sayısı: sezon başından), ev/deplasman; Cancel = o günkü hazırlık maçını iptal.</summary>
+    public sealed class FriendlyCommand : Command
+    {
+        public int OpponentClubId { get; set; }
+        public int Day { get; set; }
+        public bool Home { get; set; } = true;
+        public bool Cancel { get; set; }
+        public override string Describe() => Cancel ? $"Hazırlık maçı iptal: gün {Day}" : $"Hazırlık maçı: rakip {OpponentClubId}, gün {Day}, {(Home ? "ev" : "deplasman")}";
+    }
+
+    /// <summary>Gelen kutusundaki Yes/No sorusuna yanıt (MessageIndex = koltuğun gelen kutusundaki sıra).</summary>
+    public sealed class InboxReplyCommand : Command
+    {
+        public int MessageIndex { get; set; }
+        public bool Yes { get; set; }
+        public override string Describe() => $"Gelen kutusu yanıtı: mesaj {MessageIndex} → {(Yes ? "yes" : "no")}";
     }
 
     public enum LoanOp { Take, Repay }

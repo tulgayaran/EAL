@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SuperLig.Core.Commands;
+using SuperLig.Core.Model;
 using SuperLig.Core.Sim;
 using UnityEngine.UIElements;
 
@@ -19,7 +21,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Fikstür: lig + Avrupa + FA Cup tarih sırasıyla tek liste, AYA GÖRE bölümlü (ay başlığı satırı). Turnuva rozeti renkli (SL mavi, EL turuncu, CL lacivert,
         /// FA Cup yeşil) yalnızca alttaki lejantta; satırlar turnuvanın renginde hafifçe tonlu, turnuva sütunu dolgusuz, açık renkli kalın yazı; H yeşil / A kırmızı; sonuç G/B/M yeşil / sarı / kırmızı; geçmiş maçlar soluk, bugün ▶.</summary>
         private sealed class FxRow { public Match M; public string Header; }
-        private static readonly string[] Classes = { "fx-sl", "fx-el", "fx-cl", "fx-fa", "past", "today", "win", "draw", "loss", "home", "away", "comp", "fx-month", "human" };
+        private static readonly string[] Classes = { "fx-sl", "fx-el", "fx-cl", "fx-fa", "fx-fr", "past", "today", "win", "draw", "loss", "home", "away", "comp", "fx-month", "human" };
 
         private VisualElement Fixtures()
         {
@@ -36,7 +38,7 @@ namespace SuperLig.Game.Pages
                 rows.Add(new FxRow { M = m });
             }
             var cols = new Columns();
-            string CompClass(Match m) => m.Competition == CompetitionKind.SuperLig ? "fx-sl" : m.Competition == CompetitionKind.EuropaLeague ? "fx-el" : m.Competition == CompetitionKind.ChampionsLeague ? "fx-cl" : "fx-fa";
+            string CompClass(Match m) => m.Competition == CompetitionKind.SuperLig ? "fx-sl" : m.Competition == CompetitionKind.EuropaLeague ? "fx-el" : m.Competition == CompetitionKind.ChampionsLeague ? "fx-cl" : m.Competition == CompetitionKind.Friendly ? "fx-fr" : "fx-fa";
             void Col(string name, string title, float w, Func<Match, string> f, bool center = false, Action<Label, Match> style = null, bool headerText = false)
             {
                 var c = new Column { name = name, title = title, width = w };
@@ -55,9 +57,25 @@ namespace SuperLig.Game.Pages
                 cols.Add(c);
             }
             Col("date", "DATE", 150, m => (m.Date.Date == today ? "▶ " : "") + m.Date.ToString("ddd dd MMM", Ui), false, null, true);
-            Col("time", "TIME", 56, m => m.IsLeague ? "15:00" : "20:00", true);
-            Col("opp", "OPPOSITION", 230, m => World.GetClub(m.HomeClubId == MyClub.Id ? m.AwayClubId : m.HomeClubId)?.Name, false,
-                (l, m) => { if (World.GetClub(m.HomeClubId == MyClub.Id ? m.AwayClubId : m.HomeClubId)?.IsHuman == true) l.AddToClassList("human"); });   // insan rakip mor
+            Col("time", "TIME", 56, m => m.IsLeague || m.Competition == CompetitionKind.Friendly ? "15:00" : "20:00", true);
+            {
+                // Rakip: küçük amblem + ad; insan rakip mor; satır zemini turnuva rengi
+                var c = new Column { name = "opp", title = "OPPOSITION", width = 230 };
+                SquadPage.Header(c, false);
+                c.makeCell = () => { var e = ClubLogos.TeamCell(); e.AddToClassList("fx-cell"); return e; };
+                c.bindCell = (e, i) =>
+                {
+                    var r = rows[i];
+                    foreach (var k in Classes) e.RemoveFromClassList(k);
+                    if (r.Header != null) { ClubLogos.Bind(e, null, ""); e.AddToClassList("fx-month"); return; }
+                    var m = r.M; var opp = World.GetClub(m.HomeClubId == MyClub.Id ? m.AwayClubId : m.HomeClubId);
+                    ClubLogos.Bind(e, opp);
+                    e.AddToClassList(CompClass(m));
+                    if (m.Date.Date < today) e.AddToClassList("past"); else if (m.Date.Date == today) e.AddToClassList("today");
+                    if (opp?.IsHuman == true) e.AddToClassList("human");
+                };
+                cols.Add(c);
+            }
             Col("venue", "VENUE", 56, m => m.HomeClubId == MyClub.Id ? "H" : "A", true, (l, m) => l.AddToClassList(m.HomeClubId == MyClub.Id ? "home" : "away"));
             Col("res", "RESULT", 80, m => m.Played ? $"{m.HomeGoals} - {m.AwayGoals}" : "", true, (l, m) =>
             {
@@ -67,21 +85,125 @@ namespace SuperLig.Game.Pages
             });
             Col("comp", "COMPETITION", 150, m => EuroCompetition.KindName(m.Competition).ToUpperInvariant(), true, (l, m) => l.AddToClassList("comp"));
             Col("round", "ROUND", 220, m => EuroCompetition.MatchLabel(m));
-            var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 28, showAlternatingRowBackgrounds = AlternatingRowBackground.None };
+            var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 30, showAlternatingRowBackgrounds = AlternatingRowBackground.None };
             SquadPage.FixHeader(lv);
             lv.style.flexGrow = 1;
             // Sıradaki maçın ayına kaydır
             int first = rows.FindIndex(r => r.M != null && r.M.Date.Date >= today);
             if (first > 0) { int hdr = rows.FindLastIndex(first, r => r.Header != null); lv.schedule.Execute(() => lv.ScrollToItem(Math.Max(0, hdr))).ExecuteLater(50); }
             root.Add(lv);
-            var legend = new VisualElement(); legend.AddToClassList("row"); legend.style.marginTop = 6;
-            foreach (var (txt, cls) in new[] { ("SÜPER LİG", "fx-sl"), ("EUROPA LEAGUE", "fx-el"), ("CHAMPIONS LEAGUE", "fx-cl"), ("FA CUP", "fx-fa") })
+            var legend = new VisualElement(); legend.AddToClassList("row"); legend.style.marginTop = 6; legend.style.alignItems = Align.Center;
+            foreach (var (txt, cls) in new[] { ("SÜPER LİG", "fx-sl"), ("EUROPA LEAGUE", "fx-el"), ("CHAMPIONS LEAGUE", "fx-cl"), ("FA CUP", "fx-fa"), ("FRIENDLY", "fx-fr") })
             {
                 var b = new Label(txt); b.AddToClassList("fx-legend"); b.AddToClassList(cls); legend.Add(b);
             }
-            legend.Add(Muted("   H home · A away · result coloured win / draw / loss"));
+            var sp = new VisualElement(); sp.AddToClassList("grow"); legend.Add(sp);
+            var arrange = new Button(ShowFriendlyDialog) { text = "ARRANGE FRIENDLY  ▶", tooltip = "Pick an opponent and a free date" }; arrange.AddToClassList("setup-btn"); arrange.AddToClassList("compact"); legend.Add(arrange);
             root.Add(legend);
             return root;
+        }
+
+        // ---------- Hazırlık maçı penceresi ----------
+        private int _frSelected = -1; private int _frDay = -1; private bool _frHome = true;
+
+        /// <summary>ARRANGE A FRIENDLY: solda karışık güçte 30 aday (güne göre sabit liste), sağda tarih (yarından itibaren 90 gün, maç günleri hariç), HOME/AWAY, ARRANGE;
+        /// altta ayarlanmış hazırlık maçları (iptal ✕). Yardımcı antrenörün sezon öncesi maçları gelen kutusundaki Yes/No sorusuyla ayarlanır (GameSession.Ask).</summary>
+        private void ShowFriendlyDialog()
+        {
+            var club = MyClub; var today = World.Calendar.Today.Date;
+            var cands = Friendlies.CandidatesFor(World, club, World.Calendar.DayIndex * 31 + club.Id);
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("wide"); card.style.width = 860;
+            var t = new Label("ARRANGE A FRIENDLY"); t.AddToClassList("modal-title"); t.style.alignSelf = Align.Center; card.Add(t);
+            var body = new VisualElement(); body.AddToClassList("row"); body.style.alignItems = Align.FlexStart;
+
+            // Sol: adaylar
+            var left = new VisualElement(); left.style.flexGrow = 1; left.style.flexBasis = 0; left.style.marginRight = 16;
+            left.Add(Line("OPPONENTS — 30 clubs of mixed strength, compared with your squad (a new list every day)", "tiny-title"));
+            var list = new ScrollView(ScrollViewMode.Vertical); list.style.height = 360; list.AddToClassList("fr-list");
+            var rowsEl = new List<VisualElement>();
+            Label status = null; Button arrangeBtn = null; Label pick = null;
+            void RefreshSel()
+            {
+                for (int i = 0; i < rowsEl.Count; i++) rowsEl[i].EnableInClassList("selected", i == _frSelected);
+                var opp = _frSelected >= 0 && _frSelected < cands.Count ? cands[_frSelected] : null;
+                pick.text = opp == null ? "Pick an opponent from the list" : $"{(_frHome ? "v" : "at")} {opp.Name}";
+                string err = opp == null ? "" : _frDay < 0 ? "Pick a date" : Friendlies.Validate(World, club, opp, World.Settings.SeasonStart.Date.AddDays(_frDay));
+                status.text = err ?? ""; arrangeBtn.SetEnabled(opp != null && _frDay >= 0 && err == null);
+            }
+            for (int i = 0; i < cands.Count; i++)
+            {
+                var c = cands[i]; int idx = i;
+                var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fr-row"); row.style.alignItems = Align.Center;
+                var badge = ClubLogos.Badge(c, 26, 8); badge.style.marginRight = 8; row.Add(badge);
+                var name = new Label(c.Name); name.AddToClassList("fr-name"); row.Add(name);
+                var where = new Label($"{c.Country} · {c.LeagueName}"); where.AddToClassList("fr-where"); row.Add(where);
+                var (lbl, lvl) = Friendlies.Strength(World, club, c);   // bize göre: Much stronger … Much weaker
+                var str = new Label(lbl); str.AddToClassList("fr-str"); str.style.color = lvl > 0 ? AttrHigh : lvl == 0 ? AttrMid : AttrLow;
+                str.tooltip = $"Best XI {c.Best11(World):0} v yours {club.Best11(World):0}"; row.Add(str);
+                row.RegisterCallback<ClickEvent>(_ => { _frSelected = idx; RefreshSel(); });
+                list.Add(row); rowsEl.Add(row);
+            }
+            left.Add(list);
+            body.Add(left);
+
+            // Sağ: tarih, ev/deplasman, onay
+            var right = new VisualElement(); right.style.width = 300; right.style.flexShrink = 0;
+            right.Add(Line("DATE", "tiny-title"));
+            var days = new List<int>(); var labels = new List<string>();
+            var end = World.Calendar.Events.Where(e => e.Type == CalendarEventType.SeasonEnd).Select(e => e.Date.Date).DefaultIfEmpty(today.AddYears(1)).Min();
+            for (int d = 1; d <= Friendlies.WindowDays; d++)
+            {
+                var date = today.AddDays(d); if (date >= end) break;
+                if (World.MatchesOf(club.Id).Any(m => m.Date.Date == date)) continue;   // maç günleri listede yok
+                days.Add(World.Calendar.DayIndex + d); labels.Add(date.ToString("ddd d MMM", Ui));
+            }
+            if (_frDay < 0 || !days.Contains(_frDay)) _frDay = days.Count > 0 ? days[0] : -1;
+            var dd = new DropdownField(labels, Math.Max(0, days.IndexOf(_frDay))); dd.AddToClassList("years-dd"); dd.AddToClassList("tac-dd"); dd.style.width = 280;
+            dd.RegisterValueChangedCallback(e => { int i = labels.IndexOf(e.newValue); _frDay = i >= 0 ? days[i] : -1; RefreshSel(); });
+            right.Add(dd);
+            right.Add(Muted("Free days only — your match days are left out. Kick off 15:00."));
+            right.Add(Line("VENUE", "tiny-title"));
+            var venue = new VisualElement(); venue.AddToClassList("row");
+            Button homeB = null, awayB = null;
+            void RefreshVenue() { homeB.EnableInClassList("active", _frHome); awayB.EnableInClassList("active", !_frHome); RefreshSel(); }
+            homeB = new Button(() => { _frHome = true; RefreshVenue(); }) { text = "HOME" }; homeB.AddToClassList("tool-btn"); homeB.style.marginLeft = 0; homeB.style.flexGrow = 1; venue.Add(homeB);
+            awayB = new Button(() => { _frHome = false; RefreshVenue(); }) { text = "AWAY" }; awayB.AddToClassList("tool-btn"); awayB.style.flexGrow = 1; venue.Add(awayB);
+            right.Add(venue);
+            pick = Line("", "hdr-strong"); pick.style.marginTop = 14; right.Add(pick);
+            status = Line("", "muted"); status.style.color = AttrLow; right.Add(status);
+            arrangeBtn = new Button(() =>
+            {
+                var opp = cands[_frSelected];
+                var r = Boot.Send(new FriendlyCommand { OpponentClubId = opp.Id, Day = _frDay, Home = _frHome });
+                UIShell.Instance.Toast(r.Message);
+                if (r.Ok) { _frSelected = -1; UIShell.Instance.CloseModal(); UIShell.Instance.Rebuild(); } else { status.text = r.Message; }
+            }) { text = "ARRANGE  ▶" };
+            arrangeBtn.AddToClassList("setup-btn"); arrangeBtn.AddToClassList("compact"); arrangeBtn.style.marginTop = 8; right.Add(arrangeBtn);
+
+            // Ayarlanmış hazırlık maçları
+            var mine = World.Friendlies.Where(m => (m.HomeClubId == club.Id || m.AwayClubId == club.Id) && !m.Played && m.Date.Date > today).OrderBy(m => m.Date).ToList();
+            var arranged = Line("YOUR FRIENDLIES", "tiny-title"); arranged.style.marginTop = 16; right.Add(arranged);
+            if (mine.Count == 0) right.Add(Muted("None arranged yet."));
+            foreach (var m in mine)
+            {
+                bool home = m.HomeClubId == club.Id; var opp = World.GetClub(home ? m.AwayClubId : m.HomeClubId);
+                var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginBottom = 3;
+                var l = Line($"{m.Date.ToString("ddd d MMM", Ui)}  ·  {(home ? "v" : "at")} {opp?.Name}", null); l.style.marginBottom = 0; l.style.flexGrow = 1; row.Add(l);
+                int day = (m.Date.Date - World.Settings.SeasonStart.Date).Days;
+                var x = new Button(() => { var r = Boot.Send(new FriendlyCommand { Day = day, Cancel = true }); UIShell.Instance.Toast(r.Message); if (r.Ok) { UIShell.Instance.CloseModal(); UIShell.Instance.Rebuild(); ShowFriendlyDialog(); } }) { text = "✕", tooltip = "Cancel this friendly" };
+                x.AddToClassList("tool-btn"); x.AddToClassList("danger"); x.style.width = 26; x.style.paddingLeft = 0; x.style.paddingRight = 0; row.Add(x);
+                right.Add(row);
+            }
+            body.Add(right);
+            card.Add(body);
+
+            // Alt: kapat (yardımcı antrenörün sezon öncesi hazırlık maçları gelen kutusundaki soruyla ayarlanır)
+            var foot = new VisualElement(); foot.AddToClassList("row"); foot.style.marginTop = 14; foot.style.alignItems = Align.Center;
+            var fsp = new VisualElement(); fsp.AddToClassList("grow"); foot.Add(fsp);
+            var close = new Button(() => UIShell.Instance.CloseModal()) { text = "CLOSE" }; close.AddToClassList("tool-btn"); foot.Add(close);
+            card.Add(foot);
+            UIShell.Instance.ShowModal(card);
+            RefreshVenue();
         }
 
         private VisualElement Calendar()
@@ -260,13 +382,24 @@ namespace SuperLig.Game.Pages
                 cols.Add(c);
             }
             Col("pos", "POS", 40, r => r.Rank.ToString());
-            Col("team", "TEAM", 190, r => world.GetClub(r.ClubId)?.Name ?? "?", false);
+            {
+                var c = new Column { name = "team", title = "TEAM", width = 190 };
+                SquadPage.Header(c, false);
+                c.makeCell = ClubLogos.TeamCell;
+                c.bindCell = (e, i) =>
+                {
+                    var r = rows[i]; var club = world.GetClub(r.ClubId); ClubLogos.Bind(e, club);
+                    e.EnableInClassList("human", club?.IsHuman == true); e.EnableInClassList("mine", r.ClubId == myClubId);
+                    e.EnableInClassList("euro-z1", r.Zone == 1); e.EnableInClassList("euro-z2", r.Zone == 2); e.EnableInClassList("euro-z3", r.Zone == 3);
+                };
+                cols.Add(c);
+            }
             Col("p", "P", 32, r => r.P.ToString());
             Col("w", "W", 32, r => r.W.ToString()); Col("d", "D", 32, r => r.D.ToString()); Col("l", "L", 32, r => r.L.ToString());
             Col("gd", "GD", 40, r => r.GD.ToString()); Col("pts", "PTS", 44, r => r.Pts.ToString());
-            var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 24, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly, selectionType = SelectionType.Single };
+            var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 27, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly, selectionType = SelectionType.Single };
             SquadPage.FixHeader(lv);
-            lv.style.height = 24 * rows.Count + 28 + 6;
+            lv.style.height = 27 * rows.Count + 28 + 6;
             lv.selectionChanged += objs =>
             {
                 var r = objs.OfType<EuroCompetition.Standing>().FirstOrDefault();
