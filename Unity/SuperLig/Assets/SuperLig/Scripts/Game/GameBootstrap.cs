@@ -26,17 +26,16 @@ namespace SuperLig.Game
         public int seed = 0;
 
         [Header("Açılış")]
-        [Tooltip("Açılış animasyonunu atla (geliştirme kolaylığı). Build'de kapalı olsun.")]
-        public bool skipIntro = false;
+        /// <summary>Açılış ekranı ve müziği KODDAN yönetilir (Inspector değil — sahnede kayıtlı değer kod varsayılanını eziyordu ve her açma/kapama alan adı değiştirmeyi gerektiriyordu).
+        /// Şimdilik ikisi de KAPALI: oyun doğrudan ana menüyle açılır. Açmak için bu iki sabiti true yap.</summary>
+        public const bool IntroEnabled = false;
+        public const bool IntroMusicEnabled = false;
         [Tooltip("Oyun başı kurulum ekranlarını (oyuncu sayısı, kimlik, bütçe) atla; devHumanCount kadar koltuk varsayılanlarla açılır. Build'de kapalı olsun.")]
         public bool skipSetup = false;
         [Range(1, 4)] public int devHumanCount = 2;
         [Tooltip("TEST DÖNEMİ: draft listesinde OVR bantlarını (86+, 75–85…) ve BAND sütununu göster. Oyunculara gösterilmeyecek (OVR gizli) — sürüm öncesi kapatılacak.")]
         public bool devShowBands = true;
-        [Tooltip("StreamingAssets altındaki açılış müziği (mp3/ogg/wav). Yoksa sessiz açılır.")]
-        /// <summary>Açılış müziği açık/kapalı (Inspector). Şimdilik KAPALI (karar: test döneminde rahatsız ediyor); açmak için Inspector'da işaretle.
-        /// Not: sahnede kayıtlı değer kod varsayılanını ezer — bu alan sahnede false kayıtlı, kodda da false; müziği koddan açmak gerekirse alanı yeniden adlandırmak gerekir.</summary>
-        public bool introMusicOn = false;
+        [Tooltip("StreamingAssets altındaki açılış müziği (mp3/ogg/wav). Yoksa sessiz açılır. Açık/kapalı: GameBootstrap.IntroMusicEnabled (kod).")]
         public string introMusicFile = "start.mp3";
         [Range(0f, 1f)] public float introMusicVolume = 0.8f;
 

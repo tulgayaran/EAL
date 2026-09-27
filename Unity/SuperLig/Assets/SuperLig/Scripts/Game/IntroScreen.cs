@@ -12,7 +12,7 @@ namespace SuperLig.Game
     /// Açılış ekranı (UI Toolkit, kabuğun üstünde tam ekran katman): ekranda süzülen toplar, ortada küçükten büyüyen
     /// "SÜPER LİG" yazısı, altında "FOOTBALL MANAGER"; animasyon bitince ve dünya arka planda kurulunca yanıp sönen
     /// "PRESS ANY KEY". Müzik StreamingAssets/start.mp3'ten (yoksa sessiz). Tuş ya da tık → katman solar, oyun açılır.
-    /// UIShell tarafından çalışma anında eklenir (GameBootstrap.skipIntro ile atlanır).
+    /// UIShell tarafından çalışma anında eklenir (GameBootstrap.IntroEnabled false ise hiç eklenmez — şimdilik kapalı).
     /// </summary>
     public sealed class IntroScreen : MonoBehaviour
     {
@@ -214,7 +214,7 @@ namespace SuperLig.Game
         private IEnumerator LoadMusic()
         {
             var boot = GameBootstrap.Instance;
-            if (boot != null && !boot.introMusicOn) yield break;   // müzik kapalı (GameBootstrap.introMusicOn; Inspector)
+            if (!GameBootstrap.IntroMusicEnabled) yield break;   // müzik kapalı (GameBootstrap.IntroMusicEnabled; kod sabiti)
             string file = boot != null ? boot.introMusicFile : "start.mp3";
             if (string.IsNullOrEmpty(file)) yield break;
             string path = Path.Combine(Application.streamingAssetsPath, file);

@@ -46,7 +46,7 @@ namespace SuperLig.Core.WorldGen
         public static string InfoSummary(World world, IEnumerable<Player> list)
         {
             var l = list.ToList();
-            return string.Join(" / ", Knowledge.Labels.Select(k => $"{(k == "full" ? "tam" : k)} {l.Count(p => Knowledge.PublicLabel(world, p) == k)}"));
+            return string.Join(" / ", Knowledge.Labels.Where(k => k != "scouted").Select(k => $"{(k == "full" ? "tam" : k)} {l.Count(p => Knowledge.PublicLabel(world, p) == k)}"));
         }
 
         /// <summary>Koltuğun scout listesini üretir (ön seçim gönderilince). Var olan istek listesi / ön seçimler korunur; sunulanlar tanınan oyunculara eklenir.

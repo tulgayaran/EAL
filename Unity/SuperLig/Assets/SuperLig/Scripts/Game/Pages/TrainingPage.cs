@@ -79,8 +79,13 @@ namespace SuperLig.Game.Pages
                 nextText = $"Next match: {next.Date.ToString("ddd d MMM", Ui)} — {(home ? "v" : "at")} {opp?.Name} · {EuroCompetition.KindName(next.Competition)}  ({(days <= 0 ? "today" : days == 1 ? "tomorrow" : days + " days")})";
             }
             head.Add(Muted(nextText));
+            // Sağ üstte Coaching bütçesi: sezon başı kalem (antrenör kalitesi buradan türeyecek)
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); head.Add(spacer);
-            head.Add(Muted("Pick a brush, then click or drag across the cells — changes take effect at once. Right-click = Rest. Match days and past days are locked."));
+            var bud = new VisualElement(); bud.AddToClassList("row"); bud.style.alignItems = Align.Center;
+            var bl = new Label("COACHING BUDGET"); bl.AddToClassList("panel-title"); bl.style.marginBottom = 0; bl.style.marginRight = 8; bud.Add(bl);
+            var bv = new Label(Money.Format(club.Budget.Coach)); bv.AddToClassList("budget-big"); bud.Add(bv);
+            var bp = new Label($"{100.0 * club.Budget.Coach / Math.Max(1, club.Budget.Total):0.#}% of the season budget"); bp.AddToClassList("muted"); bud.Add(bp);
+            head.Add(bud);
             page.Add(head);
 
             var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1;
@@ -276,7 +281,6 @@ namespace SuperLig.Game.Pages
             var root = new VisualElement(); root.style.flexGrow = 1;
             var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("tools"); head.style.alignItems = Align.Center;
             var title = new Label("INDIVIDUAL TRAINING"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
-            head.Add(Muted("A new position to learn and/or one attribute to develop — he works on them every day without a match. Both at once: each at 75% speed."));
             root.Add(head);
 
             var rows = World.PlayersOf(club).OrderBy(p => p.Position).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name).ToList();
@@ -296,7 +300,6 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.TextCol(rows, "fprog", "PROGRESS", 170, FocusProgressText, p => p.FocusAttr == null ? "dim" : "attr-hi", center: true));
             var lv = SquadPage.MakeList(rows, cols, openOnClick: false);
             root.Add(lv);
-            root.Add(Muted("New position: speed follows Versatility and age (under 22 faster, 30+ slower); goalkeepers do not retrain. Additional focus: one attribute grows step by step — young and professional players fastest, 30+ slowly, 33+ barely; harder near the top and once a player has reached his potential. Progress pauses on match days."));
             return root;
         }
 
@@ -379,21 +382,12 @@ namespace SuperLig.Game.Pages
         // ---------- Sağ panel ----------
         private VisualElement SidePanel(Club club)
         {
-            var col = new VisualElement(); col.AddToClassList("wcol"); col.style.width = 330; col.style.flexShrink = 0; col.style.marginLeft = 8; col.style.marginRight = 0;
+            // Sağ sütun kaydırılır: kutular sıkışıp üst üste binmez (her kutu flexShrink 0)
+            var scroll = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+            scroll.style.width = 330; scroll.style.flexShrink = 0; scroll.style.marginLeft = 8;
+            var col = scroll.contentContainer; col.AddToClassList("wcol"); col.style.marginRight = 0;
 
-            var eff = Widget("SESSIONS", out var eb, 0f); eff.style.marginRight = 0;
-            foreach (var s in TrainingSchedule.All)
-            {
-                var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.FlexStart; row.style.marginBottom = 5;
-                var dot = new VisualElement(); dot.AddToClassList("trn-legend-dot"); dot.style.backgroundColor = SessionColor(s); row.Add(dot);
-                var name = new Label(TrainingSchedule.Label(s)); name.AddToClassList("trn-eff-name"); row.Add(name);
-                var desc = Line(TrainingSchedule.Description(s), "muted"); desc.style.flexGrow = 1; desc.style.flexShrink = 1; desc.style.marginBottom = 0; row.Add(desc);
-                eb.Add(row);
-            }
-            eb.Add(Line("Match effects of the sessions arrive with the match engine; tactic familiarity already works.", "muted"));
-            col.Add(eff);
-
-            var sum = Widget("NEXT 7 DAYS", out var sb, 0f); sum.style.marginRight = 0;
+            var sum = Widget("NEXT 7 DAYS", out var sb, 0f); sum.style.marginRight = 0; sum.style.flexShrink = 0;
             var bar = new VisualElement(); bar.AddToClassList("trn-sum-bar");
             var segs = new Dictionary<TrainingSession, VisualElement>();
             foreach (var s in TrainingSchedule.All) { var sg = new VisualElement(); sg.AddToClassList("trn-sum-seg"); sg.style.backgroundColor = SessionColor(s); bar.Add(sg); segs[s] = sg; }
@@ -401,7 +395,7 @@ namespace SuperLig.Game.Pages
             var sumTxt = Line("", "trn-sum-txt"); sb.Add(sumTxt);
             col.Add(sum);
 
-            var fam = Widget("TACTIC FAMILIARITY · NEXT 7 DAYS", out var fb, 0f); fam.style.marginRight = 0; fam.style.marginBottom = 0;
+            var fam = Widget("TACTIC FAMILIARITY · NEXT 7 DAYS", out var fb, 0f); fam.style.marginRight = 0; fam.style.marginBottom = 0; fam.style.flexShrink = 0;
             var famTxt = new List<(int slot, Label txt)>();
             for (int i = 0; i < club.Tactics.Length; i++)
             {
@@ -415,7 +409,6 @@ namespace SuperLig.Game.Pages
                 famTxt.Add((i, txt));
                 fb.Add(row);
             }
-            fb.Add(Line("● = active tactic; only it gains: +1.5 per Tactical session, −0.25 on any day without one (match days included). The other two lose 0.25 a day.", "muted"));
             col.Add(fam);
 
             _refreshSide = () =>
@@ -441,7 +434,7 @@ namespace SuperLig.Game.Pages
                     txt.style.color = d > 0 ? AttrHigh : AttrLow;
                 }
             };
-            return col;
+            return scroll;
         }
     }
 }

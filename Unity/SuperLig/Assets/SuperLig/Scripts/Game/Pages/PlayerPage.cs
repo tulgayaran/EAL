@@ -21,7 +21,7 @@ namespace SuperLig.Game.Pages
     {
         private readonly Player _p;
         private Position _hlPos;   // Highlight: hangi mevkinin nitelikleri vurgulansın (varsayılan ana mevki)
-        private static bool s_hlOn = true;   // Highlight açık/kapalı (onay kutusu; oturum boyunca hatırlanır)
+        private static bool s_hlOn = false;   // Highlight açık/kapalı (onay kutusu; oturum boyunca hatırlanır) — oyun açılınca KAPALI
         public PlayerPage(Player p) { _p = p; _hlPos = p.Position; }
 
         public override string Id => "player";
@@ -44,6 +44,7 @@ namespace SuperLig.Game.Pages
             var name = new Label(_p.Name); name.AddToClassList("player-name"); titles.Add(name);
             var sub = new Label($"{PositionFormat.Fm(_p.Position, _p.AltPositions)}  ·  {club?.Name ?? "Free agent"}  ·  {_p.Age} years old  ·  {_p.Nation}"); sub.AddToClassList("player-sub"); titles.Add(sub);
             head.Add(titles);
+            var ab = ActionsButton(club); ab.style.marginLeft = 40; head.Add(ab);   // adın hemen sağında (sağ kenara değil)
             root.Add(head);
 
             // --- Üst kartlar ---
@@ -56,7 +57,7 @@ namespace SuperLig.Game.Pages
             root.Add(Row(
                 FitnessWidget(),
                 PlaceholderWidget("TRAINING", "Training focus: —", "Intensity: —", "Training rating: —", "", "Coming with the Training screen"),
-                PlaceholderWidget("CONTRACT", $"Wage: {WageModel.Annual(_p.Wage)}", "Bonuses / clauses: —", "Expires: —", "", "Coming with finances and transfers"),
+                ContractWidget(club),
                 PlaceholderWidget("BANS", "No bans", "", "Süper Lig · FA Cup · UEFA: card counters arrive with the match engine")));
 
             // --- Widget satırı 2 ---
@@ -92,6 +93,99 @@ namespace SuperLig.Game.Pages
             body.Add(Line($"Wage: {WageModel.Annual(_p.Wage)}  ({WageModel.Weekly(_p.Wage)}) · contract until: {(_p.ContractUntil > 0 ? "June " + _p.ContractUntil : "—")}", null));
             body.Add(Line("Squad status: —", "muted"));
             return w;
+        }
+
+        /// <summary>ACTIONS ▾ (başlığın sağı): Make an offer · Add to / Remove from shortlist · Contract details. Kendi oyuncumuzda yalnızca Contract details.</summary>
+        private VisualElement ActionsButton(Club club)
+        {
+            var btn = new Button { text = "ACTIONS  ▾" }; btn.AddToClassList("tool-btn"); btn.AddToClassList("actions-btn"); btn.style.alignSelf = Align.Center;
+            btn.clicked += () =>
+            {
+                var my = MyClub; bool own = my != null && _p.ClubId == my.Id;
+                var menu = new GenericDropdownMenu();
+                if (!own && my != null)
+                {
+                    menu.AddItem("Make an offer", false, () =>
+                    {
+                        var tw = World.Calendar.TransferWindow(World.Calendar.Today);
+                        if (!tw.open) UIShell.Instance.Toast($"The transfer window is closed — it opens on {tw.opens?.ToString("d MMMM yyyy", Ui) ?? "—"}.");
+                        else UIShell.Instance.Toast("Offers are not available yet — the transfer system is next.");
+                    });
+                    bool listed = my.ShortlistIds.Contains(_p.Id);
+                    menu.AddItem(listed ? "Remove from shortlist" : "Add to shortlist", false, () =>
+                    {
+                        var r = Boot.Send(new ShortlistCommand { PlayerId = _p.Id, Add = !listed });
+                        UIShell.Instance.Toast(r.Message);
+                    });
+                }
+                menu.AddItem("Contract details", false, () => ShowContract(club));
+                menu.DropDown(btn.worldBound, btn, anchored: false);   // anchored=true menüyü düğme genişliğine sıkıştırıyordu; içerik genişliğinde açılsın
+            };
+            return btn;
+        }
+
+        /// <summary>CONTRACT kutusu: maaş (yıllık ve haftalık), bitiş, kısa liste durumu; CONTRACT DETAILS ▶ pencereyi açar.</summary>
+        private VisualElement ContractWidget(Club club)
+        {
+            var w = Widget("CONTRACT", out var body, 1f);
+            body.Add(Line($"Wage: {WageModel.Annual(_p.Wage)}  ·  {WageModel.Weekly(_p.Wage)}", null));
+            var exp = ContractTerms.Expires(_p);
+            body.Add(Line($"Expires: {(exp.HasValue ? exp.Value.ToString("d MMMM yyyy", Ui) : "—")}", null));
+            var my = MyClub;
+            body.Add(Line(my != null && my.ShortlistIds.Contains(_p.Id) ? "On your shortlist" : my != null && _p.ClubId == my.Id ? "Your player" : "Not on your shortlist", "muted"));
+            var b = new Button(() => ShowContract(club)) { text = "CONTRACT DETAILS  ▶" }; b.AddToClassList("tool-btn"); b.style.marginLeft = 0; b.style.marginTop = 6; b.style.alignSelf = Align.FlexStart; body.Add(b);
+            return w;
+        }
+
+        /// <summary>Sözleşme penceresi (FM düzeni): CONTRACT · BONUSES · CLAUSES üç sütun.</summary>
+        private void ShowContract(Club club)
+        {
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("wide"); card.AddToClassList("contract-card");
+            var t = new Label($"CONTRACT — {_p.Name}"); t.AddToClassList("modal-title"); t.style.alignSelf = Align.FlexStart; card.Add(t);
+            var cols = new VisualElement(); cols.AddToClassList("row"); cols.style.alignItems = Align.FlexStart; cols.style.marginTop = 8; card.Add(cols);
+
+            VisualElement Col(string title, float grow) { var c = new VisualElement(); c.AddToClassList("contract-col"); c.style.flexGrow = grow; c.style.flexBasis = 0; var h = new Label(title); h.AddToClassList("widget-title"); h.style.marginBottom = 8; c.Add(h); cols.Add(c); return c; }
+            VisualElement KV(VisualElement host, string k, string v, bool strong = false) { var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("contract-kv"); var kl = new Label(k); kl.AddToClassList("contract-k"); if (strong) kl.AddToClassList("strong"); r.Add(kl); var sp = new VisualElement(); sp.style.flexGrow = 1; r.Add(sp); var vl = new Label(v); vl.AddToClassList("contract-v"); if (strong) vl.AddToClassList("strong"); r.Add(vl); host.Add(r); return r; }
+            VisualElement Rule(VisualElement host) { var d = new VisualElement(); d.AddToClassList("contract-rule"); host.Add(d); return d; }
+
+            // CONTRACT
+            var c1 = Col("CONTRACT", 1.3f);
+            var clubRow = new VisualElement(); clubRow.AddToClassList("row"); clubRow.style.alignItems = Align.Center; clubRow.style.marginBottom = 6;
+            if (club != null) { var lg = ClubLogos.Badge(club, 22, 8); lg.style.marginRight = 8; clubRow.Add(lg); }
+            var cn = new Label(club?.Name ?? "Free agent"); cn.AddToClassList("hdr-strong"); cn.style.fontSize = 14; clubRow.Add(cn); c1.Add(clubRow);
+            Rule(c1);
+            c1.Add(Line(club != null ? "Full Time Contract" : "No contract", null));
+            var wage = new Label(WageModel.Annual(_p.Wage)); wage.AddToClassList("contract-wage"); c1.Add(wage);
+            c1.Add(Line(WageModel.Weekly(_p.Wage), "muted"));
+            Rule(c1);
+            var started = ContractTerms.Started(World, _p); var expires = ContractTerms.Expires(_p);
+            var dates = new VisualElement(); dates.AddToClassList("row");
+            var sl = Line($"Started  {(started.HasValue ? started.Value.ToString("d/M/yyyy", Ui) : "—")}", null); sl.style.flexGrow = 1; sl.style.flexBasis = 0; dates.Add(sl);
+            var el = Line($"Expires  {(expires.HasValue ? expires.Value.ToString("d/M/yyyy", Ui) : "—")}", null); el.style.flexGrow = 1; el.style.flexBasis = 0; dates.Add(el);
+            c1.Add(dates);
+            Rule(c1);
+            double share = ContractTerms.WageShare(World, _p);
+            var shareRow = new VisualElement(); shareRow.AddToClassList("row"); shareRow.style.alignItems = Align.Center;
+            var pct = new Label($"{100 * share:0.0}%"); pct.AddToClassList("contract-k"); pct.style.width = 48; shareRow.Add(pct);
+            var bar = new VisualElement(); bar.AddToClassList("contract-bar"); var fill = new VisualElement(); fill.AddToClassList("contract-bar-fill"); fill.style.width = Length.Percent((float)Math.Min(100, 100 * share)); bar.Add(fill); shareRow.Add(bar);
+            var st = new Label("of the club's total wage bill"); st.AddToClassList("muted"); st.style.marginLeft = 8; shareRow.Add(st);
+            c1.Add(shareRow);
+
+            // BONUSES
+            var c2 = Col("BONUSES", 1f); c2.style.marginLeft = 24;
+            KV(c2, "Appearance Fee", Money.Format(ContractTerms.AppearanceFee(_p.Wage)));
+            KV(c2, "Goal Bonus", Money.Format(ContractTerms.GoalBonus(_p.Wage)));
+            KV(c2, "Assist Bonus", Money.Format(ContractTerms.AssistBonus(_p.Wage)));
+            KV(c2, "Unused Substitute Fee", Money.Format(ContractTerms.UnusedSubFee(_p.Wage)));
+
+            // CLAUSES
+            var c3 = Col("CLAUSES", 0.8f); c3.style.marginLeft = 24;
+            c3.Add(Line("No clauses", "muted"));
+
+            var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 16; actions.style.justifyContent = Justify.FlexEnd;
+            var close = new Button(() => UIShell.Instance.CloseModal()) { text = "CLOSE" }; close.AddToClassList("setup-btn"); close.AddToClassList("compact"); actions.Add(close);
+            card.Add(actions);
+            UIShell.Instance.ShowModal(card);
         }
 
         private VisualElement CoachSummaryCard(Club club)
@@ -174,9 +268,10 @@ namespace SuperLig.Game.Pages
                                          : $"A scout is on him — report in {left} day{(left == 1 ? "" : "s")} (currently known as {lbl}).";
                 return sb;
             }
-            var color = lbl == "full" ? AttrHigh : lbl == "good" ? new UnityEngine.Color(0.66f, 0.86f, 0.36f) : lbl == "fair" ? AttrMid : AttrLow;
+            var color = lbl == "full" ? AttrHigh : lbl == "scouted" ? new UnityEngine.Color(0.22f, 0.62f, 0.78f) : lbl == "good" ? new UnityEngine.Color(0.66f, 0.86f, 0.36f) : lbl == "fair" ? AttrMid : AttrLow;
             var b = new Label($"SCOUTING · {lbl.ToUpperInvariant()}"); b.AddToClassList("neg-tag"); b.style.marginRight = 0; b.style.backgroundColor = color;
             b.tooltip = lbl == "full" ? "Fully known: every value is exact."
+                      : lbl == "scouted" ? $"Scouted: the values are your scouts' estimates, not exact figures — with a scouting level of {MyClub.ScoutLevel:0.0} some attributes may be a point or two off. Signing the player reveals the real values."
                       : $"Known as {lbl}: current ability and attributes are shown as ranges (CA ±{Knowledge.CaWidth(World, MyClub, _p):0.#}★). Signing the player reveals everything.";
             return b;
         }
@@ -188,7 +283,7 @@ namespace SuperLig.Game.Pages
             var ordered = World.PlayersOf(club).OrderByDescending(x => x.Ovr).ToList();
             int rank = ordered.FindIndex(x => x.Id == _p.Id) + 1;
             string role = rank <= 11 ? "First-team regular" : rank <= 18 ? "Rotation player" : "Backup";
-            double gap = _p.PotentialRange.high - _p.CurrentStars;   // gösterilen üst sınıra göre (gerçek PA gizli)
+            double gap = Knowledge.PaRange(World, MyClub, _p).high - Knowledge.CaRange(World, MyClub, _p).low;   // gösterilen değerlere göre (gerçek CA/PA gizli olabilir)
             return role + (gap >= 1.0 ? " who could still improve" : gap >= 0.5 ? " with a little room to improve" : "");
         }
 
@@ -265,6 +360,7 @@ namespace SuperLig.Game.Pages
                 {
                     var (plo, phi) = Knowledge.AttrRange(World, MyClub, _p, Attr.ShortPassing);
                     int pv = Attributes.ToFm(AttrInfo.GkPassing(_p.Attributes));
+                    if (Knowledge.IsScouted(World, MyClub, _p)) pv = (int)Math.Round((plo + Knowledge.AttrRange(World, MyClub, _p, Attr.LongPassing).low) / 2.0);   // tahmini kısa + uzun pasın ortalaması
                     rows.Add(("Passing", "Pas", known ? pv : Math.Max(1, pv - (_p.Attributes.Fm(Attr.ShortPassing) - plo)), known ? pv : Math.Min(20, pv + (phi - _p.Attributes.Fm(Attr.ShortPassing))),
                               Math.Max(RatingCalculator.WeightOf(_hlPos, Attr.ShortPassing), RatingCalculator.WeightOf(_hlPos, Attr.LongPassing))));
                 }

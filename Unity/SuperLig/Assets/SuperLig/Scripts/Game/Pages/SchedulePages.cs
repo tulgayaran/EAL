@@ -278,23 +278,42 @@ namespace SuperLig.Game.Pages
                 if (t != null)
                 {
                     bool home = t.LowId == MyClub.Id; var opp = World.GetClub(home ? t.HighId : t.LowId);
-                    var l = Line($"{MyClub.Name} {(home ? "v" : "at")} {opp?.Name} — {t.First.Date.ToString("ddd d MMM", Ui)}{(t.Second != null ? " / " + t.Second.Date.ToString("d MMM", Ui) : "")}{(t.Complete ? "   " + t.Aggregate : "")}", "hdr-strong");
-                    l.AddToClassList("link"); l.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(opp)); scroll.Add(l);
+                    var l = Line($"{(home ? "v" : "at")} {opp?.Name} — {t.First.Date.ToString("ddd d MMM", Ui)}{(t.Second != null ? " / " + t.Second.Date.ToString("d MMM", Ui) : "")}{(t.Complete ? "   " + t.Aggregate : "")}", "hdr-strong");
+                    var mine = ClubLogos.NameWithLogo(opp, l.text, 26, false, "hdr-strong"); mine.style.flexGrow = 0; mine.style.marginBottom = 6;
+                    var ml = mine.Q<Label>(); ml.AddToClassList("link"); ml.pickingMode = PickingMode.Position; ml.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(opp)); scroll.Add(mine);
                 }
             }
+            // Turlar: eşleşmeler fikstür satırı gibi (amblem 26, satır 30; insan kulüpleri mor; adlar tıklanır)
             foreach (var rd in cup.Rounds.AsEnumerable().Reverse())
             {
                 scroll.Add(Line($"{rd.Name.ToUpperInvariant()} — {rd.Ties[0].First.Date.ToString("d MMM", Ui)}", "tiny-title"));
-                foreach (var t in rd.Ties)
-                {
-                    var hi = World.GetClub(t.HighId); var lo = World.GetClub(t.LowId);
-                    string res = t.Complete ? t.Aggregate : "";
-                    string win = t.Decided ? $"  → {World.GetClub(t.WinnerId.Value)?.Name}{(t.PenaltyWinnerId.HasValue ? " (pens)" : "")}" : "";
-                    scroll.Add(Line($"{lo?.Name} v {hi?.Name}   {res}{win}", t.HighId == MyClub.Id || t.LowId == MyClub.Id ? "hdr-strong" : "muted"));
-                }
+                foreach (var t in rd.Ties) scroll.Add(TieRow(t));
             }
             b.Add(scroll);
             return p;
+        }
+
+        /// <summary>Kupa eşleşme satırı (Competitions özeti): alt sıradaki (ev sahibi) sağa dayalı amblemli, skor/tarih ortada, üst sıradaki solda; kazanan varsa notu.</summary>
+        private VisualElement TieRow(Tie t)
+        {
+            var hi = World.GetClub(t.HighId); var lo = World.GetClub(t.LowId);
+            var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fx-row");
+            var a = ClubLogos.NameWithLogo(lo, lo?.Name, 26, true, "fx-home"); MarkClub(a.Q<Label>(), lo); row.Add(a);
+            string mid = t.Second == null ? (t.First.Played ? $"{t.First.HomeGoals} - {t.First.AwayGoals}" : t.First.Date.ToString("d MMM", Ui))
+                : t.Complete ? $"{t.GoalsOf(t.LowId)} - {t.GoalsOf(t.HighId)}" : t.First.Played ? $"{t.First.HomeGoals} - {t.First.AwayGoals}  ·  2nd {t.Second.Date.ToString("d MMM", Ui)}" : $"{t.First.Date.ToString("d MMM", Ui)} · {t.Second.Date.ToString("d MMM", Ui)}";
+            var m = new Label(mid); m.AddToClassList("fx-score"); if (!t.First.Played) m.AddToClassList("muted"); row.Add(m);
+            var bl = ClubLogos.NameWithLogo(hi, hi?.Name, 26, false, "fx-away"); MarkClub(bl.Q<Label>(), hi); row.Add(bl);
+            if (t.Decided) { var w = new Label($"→ {World.GetClub(t.WinnerId.Value)?.Name}{(t.PenaltyWinnerId.HasValue ? " (pens)" : "")}"); w.AddToClassList("fx-note"); row.Add(w); }
+            return row;
+        }
+
+        /// <summary>Ad etiketi: insan kulübü mor, kendi kulübümüz kalın; tıklanınca kulüp sayfası.</summary>
+        private void MarkClub(Label l, Club c)
+        {
+            if (l == null || c == null) return;
+            if (c.IsHuman) l.AddToClassList("human");
+            if (c.Id == MyClub.Id) l.AddToClassList("mine");
+            l.AddToClassList("link"); l.pickingMode = PickingMode.Position; var cc = c; l.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(cc));
         }
 
         /// <summary>Sütun başlığı + RULES (kurallar penceresi) + OPEN (turnuva sayfası); başlığa tıklamak da sayfayı açar.</summary>

@@ -55,7 +55,7 @@ namespace SuperLig.Game
                 new SchedulePage(),
                 new CompetitionsPage(),
                 new ScoutingPage(),
-                new PlaceholderPage("transfers", "Transfers", "⇄", "Transfer Centre", "Clauses"),
+                new TransfersPage(),      // pencere durumu + transfer hareketleri (boş) + kısa liste; Clauses sekmesi madde sistemiyle
                 new FinancesPage(),       // Summary + Debt and Loans dolu; diğer sekmeler finans sistemiyle
             });
         }
@@ -223,7 +223,7 @@ namespace SuperLig.Game
             var boot = GameBootstrap.Instance;
             if (boot == null) { Debug.LogError("Sahnede GameBootstrap yok (SuperLig ▸ Sahneyi Kur)"); return; }
             if (boot.IsGameReady) OnGameReady(); else boot.GameReady += OnGameReady;
-            if (!boot.skipIntro)
+            if (GameBootstrap.IntroEnabled)   // açılış ekranı kod sabitiyle açılıp kapanır (şimdilik kapalı: doğrudan ana menü)
             {
                 _intro = gameObject.AddComponent<IntroScreen>();
                 // Kurulum ekranı varsa dünya daha sonra kurulur → açılış tuşla hemen kapanabilir; kurulum atlanıyorsa dünya hazır olana kadar bekler

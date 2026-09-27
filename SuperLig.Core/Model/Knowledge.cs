@@ -78,8 +78,74 @@ namespace SuperLig.Core.Model
         public static string PublicLabel(World world, Player p) => LabelOf(PublicFactor(world, p));
         /// <summary>Çarpan → etiket.</summary>
         public static string LabelOf(double f) => f <= 0 ? "full" : f < GoodMax ? "good" : f < FairMax ? "fair" : "vague";
-        /// <summary>Etiket sırası (full, good, fair, vague) — günlük tabloları için.</summary>
-        public static readonly string[] Labels = { "full", "good", "fair", "vague" };
+        /// <summary>Etiket sırası (full, scouted, good, fair, vague) — günlük tabloları ve filtreler için.</summary>
+        public static readonly string[] Labels = { "full", "scouted", "good", "fair", "vague" };
+
+        // ---- Scout tahmini: tam rapor sonrası tek değer, ama scout seviyesine göre sapmalı ----
+
+        /// <summary>Scout tahminiyle mi görünüyor: tam raporla tanınan (KnownPlayerIds) ama kendi kulübünden olmayan ve kamuca tam bilinmeyen oyuncu (sezonda, insan kulübü).
+        /// Değerler tek sayıdır, gerçek değerden EstimateDev kadar sapabilir; oyuncu imzalanınca gerçek değerler açılır.</summary>
+        public static bool IsScouted(World world, Club viewer, Player p)
+        {
+            if (viewer == null || p == null || !viewer.IsHuman || DraftPhase(world)) return false;
+            if (p.ClubId.HasValue && p.ClubId.Value == viewer.Id) return false;
+            if (!viewer.KnownPlayerIds.Contains(p.Id)) return false;
+            return !(IsPublic(world, p) && viewer.ScoutedPlayerIds.Contains(p.Id));   // kamu tam bilgisi kesindir
+        }
+
+        /// <summary>Seviyeye göre (tam %, ±1 %) — tam sayı seviyeler arasında doğrusal.</summary>
+        private static (double exact, double one) ScoutOdds(double level)
+        {
+            var c = GameConfig.Current;
+            var ex = c.KnowScoutExactPct ?? new double[] { 25, 40, 60, 80, 100 }; var on = c.KnowScoutOnePct ?? new double[] { 50, 45, 35, 20, 0 };
+            double t = Math.Max(0, Math.Min(4, level - 1)); int i0 = Math.Min(3, (int)Math.Floor(t)); double f = t - i0;
+            double At(double[] arr, int i) => arr[Math.Min(arr.Length - 1, i)];
+            return (At(ex, i0) + (At(ex, i0 + 1) - At(ex, i0)) * f, At(on, i0) + (At(on, i0 + 1) - At(on, i0)) * f);
+        }
+
+        /// <summary>Niteliğin scout sapması (−2…+2, ekran ölçeği): kulübün seviyesine göre olasılık; (kulüp, oyuncu, nitelik, seed) ile deterministik.</summary>
+        public static int EstimateDev(World world, Club viewer, Player p, Attr a)
+        {
+            var (pe, p1) = ScoutOdds(viewer?.ScoutLevel ?? 3);
+            int key = Seed(world) * 31 + (viewer?.Id ?? 0);
+            double roll = (Hash(p.Id, key, 900 + (int)a) % 10000) / 100.0;
+            int mag = roll < pe ? 0 : roll < pe + p1 ? 1 : 2;
+            if (mag == 0) return 0;
+            return ((Hash(p.Id, key, 1300 + (int)a) & 1) == 0 ? -1 : 1) * mag;
+        }
+
+        /// <summary>Scout tahmini (1–20): gerçek ekran değeri + sapma; değeri 0 olan (oyuncuda bulunmayan) nitelik 0 kalır.</summary>
+        public static int EstimateAttr(World world, Club viewer, Player p, Attr a)
+        {
+            int v = p.Attributes.Fm(a);
+            if (p.Attributes[a] <= 0) return v;
+            return Math.Max(1, Math.Min(Attributes.FmMax, v + EstimateDev(world, viewer, p, a)));
+        }
+
+        /// <summary>Tahmini niteliklerden CA yıldızı: her nitelik iç ölçekte sapma × 5 kaydırılır, OVR yeniden hesaplanır (tahminler tutarlı: nitelikler ne diyorsa CA odur).</summary>
+        public static double EstimateCaStars(World world, Club viewer, Player p)
+        {
+            var at = p.Attributes.Clone();
+            foreach (Attr a in Enum.GetValues(typeof(Attr)))
+            {
+                if (at[a] <= 0) continue;
+                int d = EstimateDev(world, viewer, p, a); if (d != 0) at.Add(a, d * 5);
+            }
+            int ovr = Attributes.Clamp(Rating.RatingCalculator.RawOvr(at, p.Position, p.IsGoalkeeper) + p.OvrAdjust);
+            return Rating.StarRating.FromOvr(ovr);
+        }
+
+        /// <summary>PA tahmini: (100 − tam%) olasılıkla ±½★ kaydırılmış potansiyel aralığı.</summary>
+        public static (double low, double high) EstimatePaRange(World world, Club viewer, Player p)
+        {
+            var (lo, hi) = p.PotentialRange;
+            var (pe, _) = ScoutOdds(viewer?.ScoutLevel ?? 3);
+            int key = Seed(world) * 31 + (viewer?.Id ?? 0);
+            double roll = (Hash(p.Id, key, 1700) % 10000) / 100.0;
+            if (roll < pe) return (lo, hi);
+            double d = (Hash(p.Id, key, 1701) & 1) == 0 ? -0.5 : 0.5;
+            return (Math.Max(Rating.StarRating.Min, lo + d), Math.Min(5.0, hi + d));
+        }
 
         /// <summary>Bu menajer için tam mı: kendi kadrosu (U21 dahil), imzaladığı / raporladığı (KnownPlayerIds) ya da kamuya tam — sezonda kamu payı yalnızca scout listesindekiler için geçer.</summary>
         public static bool IsKnown(World world, Club viewer, Player p)
@@ -134,6 +200,7 @@ namespace SuperLig.Core.Model
         /// <summary>INFO etiketi: full / good / fair / vague.</summary>
         public static string InfoLabel(World world, Club viewer, Player p)
         {
+            if (IsScouted(world, viewer, p)) return "scouted";
             return LabelOf(Factor(world, viewer, p));
         }
 
@@ -172,6 +239,7 @@ namespace SuperLig.Core.Model
         /// <summary>CA yıldız aralığı: tam tanınıyorsa (ca, ca); değilse oyuncunun derecesine göre genişlik, gerçek değer içinde deterministik konumda (herkese aynı).</summary>
         public static (double low, double high) CaRange(World world, Club viewer, Player p)
         {
+            if (IsScouted(world, viewer, p)) { double e = EstimateCaStars(world, viewer, p); return (e, e); }
             double ca = p.CurrentStars;
             if (IsKnown(world, viewer, p)) return (ca, ca);
             double w = CaWidth(world, viewer, p);
@@ -185,6 +253,7 @@ namespace SuperLig.Core.Model
         /// <summary>PA aralığı: tam tanınıyorsa oyuncunun kendi (belirsiz) aralığı; değilse derecesine göre daha geniş.</summary>
         public static (double low, double high) PaRange(World world, Club viewer, Player p)
         {
+            if (IsScouted(world, viewer, p)) return EstimatePaRange(world, viewer, p);
             var (lo, hi) = p.PotentialRange;
             if (IsKnown(world, viewer, p)) return (lo, hi);
             double e = PaExtra(world, viewer, p);
@@ -237,6 +306,7 @@ namespace SuperLig.Core.Model
         /// <summary>Nitelik aralığı (1–20): tam tanınıyorsa (v, v); değilse nitelik başına genişlik (bkz. AttrWidth(…, a)), gerçek değer içinde deterministik konumda (herkese aynı).</summary>
         public static (int low, int high) AttrRange(World world, Club viewer, Player p, Attr a)
         {
+            if (IsScouted(world, viewer, p)) { int e = EstimateAttr(world, viewer, p, a); return (e, e); }
             int v = p.Attributes.Fm(a);
             if (IsKnown(world, viewer, p)) return (v, v);
             int w = AttrWidth(world, viewer, p, a);

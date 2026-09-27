@@ -216,9 +216,10 @@ namespace SuperLig.Game.Pages
         /// <summary>İnsan kulüpleri mor (human), kendi kulübümüz mor + kalın (mine) — bütün listelerde aynı.</summary>
         private void Mark(VisualElement l, Core.Model.Club c)
         {
-            if (c == null) return;
+            if (l == null || c == null) return;
             if (c.IsHuman) l.AddToClassList("human");
             if (c.Id == MyClub.Id) l.AddToClassList("mine");
+            l.AddToClassList("link"); l.pickingMode = PickingMode.Position; var cc = c; l.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(cc));   // ad tıklanır → kulüp sayfası (NameWithLogo etiketi varsayılan olarak tıklanmaz)
         }
 
         private VisualElement TieRow(Tie t)
@@ -269,9 +270,9 @@ namespace SuperLig.Game.Pages
             {
                 var h = World.GetClub(m.HomeClubId); var a = World.GetClub(m.AwayClubId);
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fx-row");
-                var hl = ClubLogos.NameWithLogo(h, h?.Name, 26, true, "fx-home"); Mark(hl.Q<Label>(), h); hl.Q<Label>().AddToClassList("link"); var hc = h; hl.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(hc)); row.Add(hl);
+                var hl = ClubLogos.NameWithLogo(h, h?.Name, 26, true, "fx-home"); Mark(hl.Q<Label>(), h); row.Add(hl);
                 var sc = new Label(m.Played ? $"{m.HomeGoals} - {m.AwayGoals}" : "v"); sc.AddToClassList("fx-score"); if (!m.Played) sc.AddToClassList("muted"); row.Add(sc);
-                var al = ClubLogos.NameWithLogo(a, a?.Name, 26, false, "fx-away"); Mark(al.Q<Label>(), a); al.Q<Label>().AddToClassList("link"); var ac = a; al.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(ac)); row.Add(al);
+                var al = ClubLogos.NameWithLogo(a, a?.Name, 26, false, "fx-away"); Mark(al.Q<Label>(), a); row.Add(al);
                 b.Add(row);
             }
             return p;

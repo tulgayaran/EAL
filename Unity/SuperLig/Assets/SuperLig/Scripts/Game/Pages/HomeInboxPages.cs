@@ -225,7 +225,8 @@ namespace SuperLig.Game.Pages
         public override VisualElement Build(string tab)
         {
             var root = new VisualElement(); root.AddToClassList("page"); root.AddToClassList("row");
-            var msgs = Session.Inbox[Boot.LocalSeat].OrderByDescending(m => m.Date).ToList();
+            // En yeni en üstte, e-posta gibi: tarih azalan, aynı gün içinde de sonra gelen önce (OrderByDescending kararlıdır — aynı günün mesajları eklenme sırasında kalıyordu)
+            var msgs = Session.Inbox[Boot.LocalSeat].Select((m, i) => (m, i)).OrderByDescending(x => x.m.Date).ThenByDescending(x => x.i).Select(x => x.m).ToList();
 
             var list = new ListView
             {

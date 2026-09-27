@@ -79,6 +79,25 @@
 .page-title { font-size: 14px; -unity-font-style: bold; color: var(--accent); margin-bottom: 8px; }
 .panel { background-color: var(--panel); border-width: 1px; border-color: var(--line); border-radius: 4px; padding: 10px 12px; margin-bottom: 10px; }
 .panel-title { font-size: 12px; -unity-font-style: bold; color: var(--accent); margin-bottom: 6px; }
+.budget-big { font-size: 18px; -unity-font-style: bold; color: var(--text); margin-right: 10px; }   /* Training / Scouting / Transfers: bütçe kalemi */
+.actions-btn { height: 30px; padding: 0 14px; font-size: 12px; -unity-font-style: bold; letter-spacing: 1px; }   /* oyuncu sayfası ACTIONS ▾ */
+/* Açılır menü (GenericDropdownMenu): içerik genişliğinde, koyu zemin */
+.unity-base-dropdown__container-outer { min-width: 240px; background-color: rgb(30, 31, 40); border-width: 1px; border-color: var(--line); border-radius: 4px; }
+.unity-base-dropdown__container-inner { min-width: 238px; }
+.unity-base-dropdown__item { min-height: 30px; padding-left: 6px; padding-right: 16px; }
+.unity-base-dropdown__label { font-size: 13px; color: var(--text); white-space: nowrap; }
+.unity-base-dropdown__item:hover { background-color: var(--panel-2); }
+/* Sözleşme penceresi (FM düzeni: CONTRACT · BONUSES · CLAUSES) */
+.modal-card.contract-card { width: 900px; }
+.contract-col { flex-shrink: 1; }
+.contract-rule { height: 1px; background-color: var(--line); margin: 6px 0; }
+.contract-wage { font-size: 20px; -unity-font-style: bold; color: var(--text); margin: 2px 0 0 0; padding: 0; }
+.contract-kv { align-items: center; margin-bottom: 6px; }
+.contract-k { font-size: 12px; color: var(--text); margin: 0; padding: 0; }
+.contract-v { font-size: 12px; color: var(--dim); margin: 0; padding: 0; }
+.contract-k.strong, .contract-v.strong { -unity-font-style: bold; color: var(--text); }
+.contract-bar { width: 150px; height: 6px; border-radius: 3px; background-color: var(--panel-2); overflow: hidden; }
+.contract-bar-fill { height: 100%; background-color: var(--accent); }
 .muted { color: var(--dim); }
 .placeholder { flex-grow: 1; align-items: center; justify-content: center; }
 .placeholder Label { color: var(--dim); font-size: 14px; }
@@ -161,7 +180,9 @@
 .star.shape .star-fill .star-img { -unity-background-image-tint-color: rgb(255, 196, 60); }
 .star.shape.pa .star-fill .star-img { -unity-background-image-tint-color: rgb(120, 200, 255); }
 .icon-cell { align-items: center; justify-content: center; height: 26px; }
-.dot { width: 10px; height: 10px; border-radius: 5px; background-color: var(--dim); }
+.dot { width: 14px; height: 14px; border-radius: 7px; background-color: var(--dim); }   /* CON / SHP daireleri */
+.morale-dot { width: 16px; height: 16px; border-radius: 8px; align-items: center; justify-content: center; }   /* MOR: renkli daire + dönen koyu ok */
+.morale-arrow { width: 16px; height: 16px; }
 .last5 { flex-direction: row; align-items: flex-end; justify-content: center; height: 26px; padding-bottom: 5px; }
 .bar { width: 7px; margin: 0 2px; border-radius: 1px; background-color: var(--yellow); }
 .bar.good { background-color: var(--green); }
@@ -250,12 +271,11 @@
 
 /* ---- Inbox ---- */
 /* Satır: sabit yükseklik (ListView fixedItemHeight ile aynı, 48); etiketlerin varsayılan padding/margin'i sıfırlanır ki içerik taşmasın */
-.inbox-row { flex-direction: column; justify-content: center; height: 100%; padding: 0 8px 0 10px; overflow: hidden; }
-.inbox-row.unread { background-color: rgba(59, 91, 219, 0.35); }   /* okunmamış: mavi zemin (kenar çizgisi yok) */
+.inbox-row { flex-direction: column; justify-content: center; height: 100%; padding: 0 8px 0 10px; overflow: hidden; border-left-width: 4px; border-left-color: rgba(0, 0, 0, 0); }
+.inbox-row.unread { border-left-color: var(--blue); }   /* okunmamış: sol başta mavi bant (zemin değişmez) */
 .inbox-title { font-size: 12px; color: var(--dim); margin: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* okunmuş: gri */
 .inbox-title.unread { -unity-font-style: bold; color: white; }
 .inbox-meta { font-size: 10px; color: var(--dim); margin: 2px 0 0 0; padding: 0; white-space: nowrap; overflow: hidden; }
-.inbox-row.unread .inbox-meta { color: rgb(190, 205, 255); }
 .inbox-meta.ask { color: var(--red); -unity-font-style: bold; }
 .inbox-body { padding: 8px 10px 4px 10px; }
 .inbox-para { margin: 0 0 12px 0; padding: 0; }
@@ -588,21 +608,21 @@
 .trn-brush { height: 28px; padding: 0 12px; margin: 0 0 0 6px; color: white; -unity-font-style: bold; font-size: 11px; letter-spacing: 1px; border-width: 2px; border-color: rgba(0, 0, 0, 0); border-radius: 4px; opacity: 0.7; }
 .trn-brush:hover { opacity: 1; }
 .trn-brush.active { opacity: 1; border-color: white; }
-.trn-week { margin-bottom: 6px; flex-shrink: 0; }
+.trn-week { margin-bottom: 6px; flex-shrink: 0; align-items: flex-start; }   /* sütunlar kendi içerik yüksekliğinde: hücreler ne büyür ne küçülür */
 .trn-wk { width: 58px; flex-shrink: 0; margin-right: 4px; }
 .trn-wkno { font-size: 11px; -unity-font-style: bold; color: var(--dim); -unity-text-align: middle-left; margin: 0; padding: 0 0 0 2px; }
 .trn-rep { width: 18px; height: 18px; padding: 0; margin: 0 0 0 4px; font-size: 12px; background-color: var(--panel-2); color: var(--dim); border-width: 1px; border-color: var(--line); border-radius: 3px; -unity-text-align: middle-center; }
 .trn-rep:hover { color: var(--accent); border-color: var(--accent); }
-.trn-half { height: 30px; margin: 2px 0 0 0; padding: 0 6px 0 0; font-size: 10px; -unity-font-style: bold; letter-spacing: 1px; color: var(--dim); -unity-text-align: middle-right; }
+.trn-half { height: 30px; min-height: 30px; flex-shrink: 0; flex-grow: 0; margin: 2px 0 0 0; padding: 0 6px 0 0; font-size: 10px; -unity-font-style: bold; letter-spacing: 1px; color: var(--dim); -unity-text-align: middle-right; }
 .trn-daycol { flex-grow: 1; flex-basis: 0; margin-right: 3px; }
-.trn-day { height: 20px; font-size: 11px; -unity-font-style: bold; color: var(--text); -unity-text-align: middle-center; margin: 0; padding: 0; background-color: var(--panel-2); border-radius: 3px; overflow: hidden; white-space: nowrap; }
+.trn-day { height: 20px; min-height: 20px; flex-shrink: 0; flex-grow: 0; font-size: 11px; -unity-font-style: bold; color: var(--text); -unity-text-align: middle-center; margin: 0; padding: 0; background-color: var(--panel-2); border-radius: 3px; overflow: hidden; white-space: nowrap; }
 .trn-day.today { color: rgb(20, 18, 30); background-color: var(--accent); }
 .trn-day.past { color: var(--dim); }
-.trn-cell { height: 30px; margin-top: 2px; border-radius: 3px; justify-content: center; align-items: center; border-width: 2px; border-color: rgba(0, 0, 0, 0); overflow: hidden; }
+.trn-cell { height: 30px; min-height: 30px; max-height: 30px; flex-shrink: 0; flex-grow: 0; margin-top: 2px; border-radius: 3px; justify-content: center; align-items: center; border-width: 2px; border-color: rgba(0, 0, 0, 0); overflow: hidden; }
 .trn-cell:hover { border-color: rgba(255, 255, 255, 0.75); }
 .trn-cell.past { opacity: 0.35; }
 .trn-cell.past:hover { border-color: rgba(0, 0, 0, 0); }
-.trn-cell.match { height: 62px; padding: 0 4px; }
+.trn-cell.match { height: 62px; min-height: 62px; max-height: 62px; padding: 0 4px; }
 .trn-cell.match:hover { border-color: rgba(255, 255, 255, 0.35); }
 .trn-cell-txt { font-size: 11px; -unity-font-style: bold; color: white; margin: 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .trn-mcomp { align-self: stretch; font-size: 9px; letter-spacing: 1px; color: rgba(255, 255, 255, 0.8); margin: 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -631,6 +651,7 @@
 .cell.mine, .cell.euro-z1.mine, .cell.euro-z2.mine, .cell.euro-z3.mine { color: var(--mine); -unity-font-style: bold; }
 .fx-home.human, .fx-away.human { color: var(--mine); }
 .fx-home.mine, .fx-away.mine { color: var(--mine); -unity-font-style: bold; }
+.fx-home.link:hover, .fx-away.link:hover { color: var(--accent); }   /* adlar tıklanır → kulüp sayfası */
 .panel-title.link:hover { color: var(--text); }
 
 /* ---- Fikstür listesi: turnuva renkleri (satır zemini soluk, COMPETITION rozeti dolu), ev/deplasman, sonuç, geçmiş/bugün ---- */

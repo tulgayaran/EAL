@@ -109,6 +109,11 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 38)] public double[] KnowAttrSpread = { 10, 15, 50, 15, 10 };
         /// <summary>Draft boyunca herkes aynı belirsizlikle görür: sabit scout seviyesi (3 → CA ±1★, PA +½★, nitelik 4 basamak). Oyun başlayınca kulübün ScoutLevel'ı geçer.</summary>
         [DataMember(Order = 39)] public double KnowDraftLevel = 3;
+        /// <summary>Scout tahmini (tam rapor sonrası): nitelik tek sayı gösterilir ama gerçek değerden sapabilir; scout seviyesi 1…5 için (dizinin 5 girişi) niteliğin
+        /// TAM çıkma yüzdesi ve ±1 sapma yüzdesi (kalan ±2). Seviye 5'te her şey tam; 1'de %25 tam / %50 ±1 / %25 ±2. PA: (100 − tam%) olasılıkla ±½★.
+        /// Sapma (kulüp, oyuncu, nitelik) için seed'den deterministik — iki kulüp aynı oyuncuyu farklı görebilir. Oyuncu imzalanınca gerçek değerler açılır.</summary>
+        [DataMember(Order = 39)] public double[] KnowScoutExactPct = { 25, 40, 60, 80, 100 };
+        [DataMember(Order = 39)] public double[] KnowScoutOnePct = { 50, 45, 35, 20, 0 };
 
         // ---- Kuruluş draft'ı (bkz. DraftGenerator) ----
         /// <summary>Her menajere sunulan liste büyüklüğü.</summary>

@@ -125,7 +125,7 @@ namespace SuperLig.Game.Pages
             cols.Add(TextCol(rows, "val", "VALUE", 74, p => Money.Format(p.Value), p => "num", center: true));
             cols.Add(IconCol(rows, "con", "CON", p => p.Condition, "Condition"));
             cols.Add(IconCol(rows, "shp", "SHP", p => p.Sharpness, "Match sharpness"));
-            cols.Add(TextCol(rows, "mor", "MORALE", 80, p => MoraleText(p.Morale), p => MoraleClass(p.Morale)));
+            cols.Add(MoraleCol(rows));
             cols.Add(TextCol(rows, "hap", "PLAYING TIME HAPPINESS", 150, p => HappinessText(p.PlayingTimeHappiness), p => HappinessClass(p.PlayingTimeHappiness)));
             cols.Add(Last5Col(rows));
             cols.Add(TextCol(rows, "l5av", "AV 5", 52, p => p.RecentRatings.Count == 0 ? "-" : p.AvgRatingLast(5).ToString("0.00"), p => p.RecentRatings.Count == 0 ? "dim" : RatingClass(p.AvgRatingLast(5)), center: true));
@@ -282,6 +282,54 @@ namespace SuperLig.Game.Pages
             };
             return c;
         }
+
+        /// <summary>MOR sütunu (FM göstergesi): renkli daire içinde koyu ok; ok morale göre döner — Superb kuzey, Very Good kuzey-kuzeydoğu, Good kuzeydoğu, Okay doğu, Poor güneydoğu,
+        /// Very Poor güney; renk yeşil → sarı-yeşil → sarı → turuncu → kırmızı. İpucunda metin.</summary>
+        internal static Column MoraleCol(List<Player> rows)
+        {
+            var c = new Column { name = "mor", title = "MOR", width = 44, resizable = false }; CenterHeader(c);
+            c.makeCell = () =>
+            {
+                var w = new VisualElement(); w.AddToClassList("icon-cell");
+                var circle = new VisualElement(); circle.AddToClassList("morale-dot");
+                var arrow = new VisualElement(); arrow.AddToClassList("morale-arrow"); arrow.generateVisualContent += DrawArrow; circle.Add(arrow);
+                w.Add(circle);
+                return w;
+            };
+            c.bindCell = (e, i) =>
+            {
+                var m = rows[i].Morale;
+                var circle = e[0]; var arrow = circle[0];
+                circle.style.backgroundColor = MoraleColor(m);
+                arrow.style.rotate = new Rotate(MoraleAngle(m));
+                e.tooltip = $"Morale: {MoraleText(m)}";
+            };
+            return c;
+        }
+
+        /// <summary>Kuzeyi gösteren ok (FM'in yön oku): 20×20 kutuda uç (10,3), sağ taban (16,16), çentik (10,13), sol taban (4,16); koyu dolgu.</summary>
+        private static void DrawArrow(MeshGenerationContext ctx)
+        {
+            var p = ctx.painter2D; float w = ctx.visualElement.resolvedStyle.width, h = ctx.visualElement.resolvedStyle.height;
+            if (float.IsNaN(w) || w <= 0) return;
+            float sx = w / 20f, sy = h / 20f;   // 20×20 birim kutu; ok daireden küçük (uç 4,5 · taban 15)
+            p.fillColor = new UnityEngine.Color(0.10f, 0.11f, 0.14f);
+            p.BeginPath();
+            p.MoveTo(new UnityEngine.Vector2(10 * sx, 4.5f * sy));
+            p.LineTo(new UnityEngine.Vector2(14.5f * sx, 15 * sy));
+            p.LineTo(new UnityEngine.Vector2(10 * sx, 12.5f * sy));
+            p.LineTo(new UnityEngine.Vector2(5.5f * sx, 15 * sy));
+            p.ClosePath();
+            p.Fill();
+        }
+
+        internal static float MoraleAngle(Morale m) => m switch { Morale.Superb => 0f, Morale.VeryGood => 25f, Morale.Good => 50f, Morale.Okay => 90f, Morale.Poor => 135f, _ => 180f };
+        internal static UnityEngine.Color MoraleColor(Morale m) => m switch
+        {
+            Morale.Superb => new UnityEngine.Color(0.30f, 0.85f, 0.39f), Morale.VeryGood => new UnityEngine.Color(0.36f, 0.80f, 0.36f),
+            Morale.Good => new UnityEngine.Color(0.64f, 0.84f, 0.30f), Morale.Okay => new UnityEngine.Color(0.90f, 0.82f, 0.25f),
+            Morale.Poor => new UnityEngine.Color(0.93f, 0.55f, 0.20f), _ => new UnityEngine.Color(0.90f, 0.28f, 0.28f)
+        };
 
         /// <summary>LAST 5 GAMES: 5 küçük çubuk (yükseklik = maç puanı); maç yoksa soluk.</summary>
         internal static Column Last5Col(List<Player> rows, float width = 104, string title = "LAST 5 GAMES")

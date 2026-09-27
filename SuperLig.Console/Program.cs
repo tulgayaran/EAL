@@ -355,6 +355,24 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine($"Sezon öncesi sorusu: soru var={q0 >= 0}/{qq1 >= 0} · yanıtsız Continue ok={blocked.Ok} ({blocked.Message}) · YES: {yes.Message} · NO: {no.Message} · ikinci yanıt ok={again.Ok}");
                 Console.WriteLine($"  yardımcı antrenör: {pre.Count} hazırlık maçı → " + string.Join(" · ", pre.Select(m => $"{m.Date:dd.MM} {(m.HomeClubId == hc0.Id ? "v" : "at")} {world.GetClub(m.HomeClubId == hc0.Id ? m.AwayClubId : m.HomeClubId).Name} ({world.GetClub(m.HomeClubId == hc0.Id ? m.AwayClubId : m.HomeClubId).Best11(world):0})")) + $"; bekleyen yanıt={session.PendingResponse(0)}/{session.PendingResponse(1)}");
             }
+            // TRANSFER PENCERESİ + KISA LİSTE + SÖZLEŞME: kuruluş sezonunda pencere kapalı (1 Ocak'ta açılır); kısa listeye ekle/çıkar; sözleşme kalemleri
+            {
+                var tw = world.Calendar.TransferWindow(world.Calendar.Today);
+                var jan = world.Calendar.TransferWindow(new DateTime(settings.SeasonStart.Year + 1, 1, 15));
+                var feb = world.Calendar.TransferWindow(new DateTime(settings.SeasonStart.Year + 1, 2, 1));
+                Console.WriteLine($"Transfer penceresi: bugün açık={tw.open} (açılış {tw.opens:dd.MM.yyyy}) · 15 Ocak açık={jan.open} (kapanış {jan.closes:dd.MM.yyyy}) · 1 Şubat açık={feb.open} (sonraki açılış {(feb.opens.HasValue ? feb.opens.Value.ToString("dd.MM.yyyy") : "yok")})");
+                var target = world.Players.First(p => p.ClubId.HasValue && !world.GetClub(p.ClubId.Value).IsHuman);
+                var own = world.PlayersOf(hc0).First();
+                var a1 = session.Execute(new ShortlistCommand { Seat = 0, PlayerId = target.Id, Add = true });
+                var a2 = session.Execute(new ShortlistCommand { Seat = 0, PlayerId = target.Id, Add = true });
+                var a3 = session.Execute(new ShortlistCommand { Seat = 0, PlayerId = own.Id, Add = true });
+                var a4 = session.Execute(new ShortlistCommand { Seat = 0, PlayerId = target.Id, Add = false });
+                Console.WriteLine($"Kısa liste: ekle ok={a1.Ok} ({a1.Message}) · tekrar ok={a2.Ok} ({a2.Message}) · kendi oyuncusu ok={a3.Ok} · çıkar ok={a4.Ok} → {hc0.ShortlistIds.Count} oyuncu");
+                session.Execute(new ShortlistCommand { Seat = 0, PlayerId = target.Id, Add = true });   // kayıt testine 1 oyuncuyla girer
+                var ai = world.Players.Where(p => p.ClubId.HasValue && !world.GetClub(p.ClubId.Value).IsHuman).ToList();
+                Console.WriteLine($"Sözleşme: {own.Name} maaş {Money.Format(own.Wage)} p/a = {Money.Format(ContractTerms.Weekly(own.Wage))} p/w · görünme {Money.Format(ContractTerms.AppearanceFee(own.Wage))} · gol {Money.Format(ContractTerms.GoalBonus(own.Wage))} · asist {Money.Format(ContractTerms.AssistBonus(own.Wage))} · yedek {Money.Format(ContractTerms.UnusedSubFee(own.Wage))} · başlangıç {ContractTerms.Started(world, own):dd.MM.yyyy} · bitiş {ContractTerms.Expires(own):dd.MM.yyyy} · maaş payı %{100 * ContractTerms.WageShare(world, own):0.0}; yapay zekâ oyuncularında bitiş yılı dağılımı " + string.Join(", ", ai.GroupBy(p => p.ContractUntil).OrderBy(g => g.Key).Select(g => $"{g.Key}: {g.Count()}")));
+            }
+            Console.WriteLine("Başlangıç morali: " + string.Join(", ", world.Players.GroupBy(p => p.Morale).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
             // Sezon bilgi modeli: scout listesi (draft'ta sunulan 250) derecesiyle, diğer herkes vague
             var scoutedLabels = hc0.ScoutedPlayerIds.Select(id => Knowledge.InfoLabel(world, hc0, world.GetPlayer(id))).GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count());
             var othersLabels = world.Players.Where(p => !hc0.ScoutedPlayerIds.Contains(p.Id) && p.ClubId != hc0.Id).Select(p => Knowledge.InfoLabel(world, hc0, p)).GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count());
@@ -378,6 +396,23 @@ namespace SuperLig.ConsoleApp
                 if (day == 13 || day == 52) Console.WriteLine($"  {day + 1}. gün: {Lbls()}; süren görev {hc0.ScoutAssignments.Count}");
             }
             Console.WriteLine($"  70. gün: {Lbls()}; scout harcaması {Money.Format(hc0.ScoutingSpent)}, kasa {Money.Format(hc0.TransferBudget)}; süren görev {hc0.ScoutAssignments.Count}");
+            // SCOUT TAHMİNİ: tam raporlu oyuncu "scouted" görünür; değerler tek sayı ama seviyeye göre sapmalı; seviye 5'te tam; deterministik; imzalanınca gerçek
+            {
+                var t2 = targets[2];
+                var attrs = Enum.GetValues(typeof(Attr)).Cast<Attr>().Where(a => t2.Attributes[a] > 0).ToList();
+                int Dev(Club v) => attrs.Count(a => Knowledge.AttrRange(world, v, t2, a).low != t2.Attributes.Fm(a));
+                int dev1 = Dev(hc0), dev1b = Dev(hc0);
+                var (eca, _) = Knowledge.CaRange(world, hc0, t2); var (epa, _) = Knowledge.PaRange(world, hc0, t2);
+                long saveScout = hc0.Budget.Scout; long total = hc0.Budget.Total;
+                hc0.Budget.Scout = (long)(total * GameConfig.Current.ScoutMaxPct / 100.0); int dev5 = Dev(hc0);
+                hc0.Budget.Scout = (long)(total * GameConfig.Current.ScoutMinPct / 100.0); int devMin = Dev(hc0);
+                int maxAbs = attrs.Max(a => Math.Abs(Knowledge.AttrRange(world, hc0, t2, a).low - t2.Attributes.Fm(a)));
+                hc0.Budget.Scout = saveScout;
+                var hc1 = world.GetHumanClub(1); hc1.KnownPlayerIds.Add(t2.Id); int devOther = Dev(hc1); bool sameAsMine = attrs.All(a => Knowledge.AttrRange(world, hc1, t2, a).low == Knowledge.AttrRange(world, hc0, t2, a).low); hc1.KnownPlayerIds.Remove(t2.Id);
+                Console.WriteLine($"  scout tahmini ({t2.Name}, {Knowledge.InfoLabel(world, hc0, t2)}, seviye {hc0.ScoutLevel:0.0}): {attrs.Count} nitelikten {dev1} sapmalı (tekrar {dev1b}) · CA tahmin {eca:0.0}★ gerçek {t2.CurrentStars:0.0}★ · PA tahmin {epa:0.0} gerçek {t2.PotentialRange.low:0.0} · seviye 5 sapma={dev5} · seviye 1 sapma={devMin} (en büyük ±{maxAbs}) · başka kulüp (seviye {hc1.ScoutLevel:0.0}, listesinde={hc1.ScoutedPlayerIds.Contains(t2.Id)}) sapma={devOther}, bizimle aynı={sameAsMine}");
+                bool okEst = dev1 == dev1b && dev5 == 0 && devMin >= dev1 && maxAbs <= 2;
+                Console.WriteLine(okEst ? "  scout tahmini: OK" : "  scout tahmini: HATA");
+            }
             Console.WriteLine($"70 gün sonrası: {world.Calendar.Today:dd.MM.yyyy} (gün {world.Calendar.DayIndex})");
             Console.WriteLine("Gelen kutusu:");
             foreach (var m in session.Inbox[0]) Console.WriteLine($"  {m.Date:dd.MM} [{m.Kind}] {m.Title}");
@@ -603,6 +638,7 @@ namespace SuperLig.ConsoleApp
             var rd = restored.World.Draft.Seats[0];
             var chk = restored.World.GetPlayer(world.Players.First(x => x.ClubId == hc.Id).Id);
             Console.WriteLine($"Kayıttan Avrupa: {restored.World.EuropaLeague?.Name} {restored.World.EuropaLeague?.ClubIds.Count} takım, {restored.World.EuropaLeague?.League.Count} maç, evre {restored.World.EuropaLeague?.Stage}; {restored.World.ChampionsLeague?.Name} {restored.World.ChampionsLeague?.League.Count} maç; kulüp maçları (lig+Avrupa+FA Cup+hazırlık) {restored.World.MatchesOf(hc.Id).Count()} (hazırlık {restored.World.Friendlies.Count}); FA Cup {restored.World.FaCup?.ClubIds.Count} takım, evre {restored.World.FaCup?.Stage}");
+            Console.WriteLine($"Kayıttan kısa liste: {hc.ShortlistIds.Count} oyuncu; pencere açık={restored.World.Calendar.TransferWindow(restored.World.Calendar.Today).open}");
             { var fp = restored.World.PlayersOf(hc).FirstOrDefault(x => x.FocusAttr != null); Console.WriteLine($"Kayıttan bireysel: mevki öğrenen {restored.World.PlayersOf(hc).Count(x => x.LearningPosition != null)}, ek odak {restored.World.PlayersOf(hc).Count(x => x.FocusAttr != null)}{(fp != null ? $" ({fp.Name}: {AttrInfo.Name(fp.FocusAttr.Value)} %{fp.FocusProgress:0.0}, mevki {fp.LearningPosition})" : "")}"); }
             Console.WriteLine($"Kayıttan taktikler: etkin {hc.ActiveTactic + 1}; " + string.Join(" · ", hc.Tactics.Select((t, i) => $"{i + 1}: {t.StyleName}/{t.MentalityName}/{t.Lineup?.FormationName ?? "-"} aş.{t.Familiarity:0}")));
             Console.WriteLine($"Kayıt: {new FileInfo(savePath).Length / 1024} KB, yazma {saveMs} ms, okuma {swSave.ElapsedMilliseconds} ms · başlık: \"{hdr.Description}\" → oyuncu {restored.World.Players.Count}, kulüp {restored.World.Clubs.Count}, " +

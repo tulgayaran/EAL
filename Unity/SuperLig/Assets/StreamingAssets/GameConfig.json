@@ -203,6 +203,20 @@
   "KnowPublicBandA": true,
   "KnowPublicPct": 11,
   "KnowDraftLevel": 3,
+  "KnowScoutExactPct": [
+    25,
+    40,
+    60,
+    80,
+    100
+  ],
+  "KnowScoutOnePct": [
+    50,
+    45,
+    35,
+    20,
+    0
+  ],
   "DraftListSize": 250,
   "DraftBandA": 86,
   "DraftBandB": 75,

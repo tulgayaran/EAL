@@ -152,6 +152,14 @@ namespace SuperLig.Core.Commands
             : $"Bireysel antrenman (mevki): oyuncu {PlayerId} → {(NewPosition.HasValue ? NewPosition.Value.ToString() : "yok")}";
     }
 
+    /// <summary>Kısa liste (oyuncu sayfası ACTIONS): Add=true ekler, false çıkarır.</summary>
+    public sealed class ShortlistCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public bool Add { get; set; }
+        public override string Describe() => $"Kısa liste: oyuncu {PlayerId} {(Add ? "eklendi" : "çıkarıldı")}";
+    }
+
     /// <summary>Hazırlık maçı (SCHEDULE › Fixtures › ARRANGE FRIENDLY): rakip, tarih (gün sayısı: sezon başından), ev/deplasman; Cancel = o günkü hazırlık maçını iptal.</summary>
     public sealed class FriendlyCommand : Command
     {

@@ -33,10 +33,14 @@ namespace SuperLig.Game.Pages
             var title = new Label("SCOUTING — KNOWN PLAYERS"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
             // Scout listesi + görevle raporlananlar + tam bilinenler (imza/tam rapor); kendi kadromuz hariç
             var all = club.ScoutedPlayerIds.Concat(club.ScoutReports.Keys).Concat(club.KnownPlayerIds).Distinct().Select(World.GetPlayer).Where(p => p != null && p.ClubId != club.Id).ToList();
-            var info = new Label(all.Count == 0
-                ? "Your scouts' report arrives with the draft and stays here for the season."
-                : $"{all.Count} players your scouts have reported on  ·  INFO shows how well they are known (full / good / fair / vague)  ·  everyone else in the database is vague until your scouts get to them  ·  click a name for details");
-            info.AddToClassList("muted"); head.Add(info);
+            if (all.Count > 0) { var info = new Label($"{all.Count} players reported on"); info.AddToClassList("muted"); head.Add(info); }
+            // Sağda scouting bütçesi: sezon başı kalem (scout kalitesi buradan) + görevlere harcanan (transfer kasasından)
+            var spacer = new VisualElement(); spacer.AddToClassList("grow"); head.Add(spacer);
+            var bud = new VisualElement(); bud.AddToClassList("row"); bud.style.alignItems = Align.Center;
+            var bl = new Label("SCOUTING BUDGET"); bl.AddToClassList("panel-title"); bl.style.marginBottom = 0; bl.style.marginRight = 8; bud.Add(bl);
+            var bv = new Label(Money.Format(club.Budget.Scout)); bv.AddToClassList("budget-big"); bud.Add(bv);
+            var bp = new Label($"{100.0 * club.Budget.Scout / Math.Max(1, club.Budget.Total):0.#}% of the season budget" + (club.ScoutingSpent > 0 ? $"  ·  assignments {Money.Format(club.ScoutingSpent)}" : "")); bp.AddToClassList("muted"); bp.style.marginLeft = 8; bud.Add(bp);
+            head.Add(bud);
             page.Add(head);
             if (all.Count == 0) { page.Add(Placeholder(World.Draft.Active ? "The draft is still in progress — your scouting list is on the Draft page." : "No scouting reports yet.")); return page; }
 
@@ -50,7 +54,7 @@ namespace SuperLig.Game.Pages
             for (int g = 0; g < 4; g++) { int gg = g; tools.Add(Toggle(groups[g], _group == g, () => _group = gg)); }
             var sep2 = new Label("  |  "); sep2.AddToClassList("muted"); tools.Add(sep2);
             tools.Add(Toggle("ALL INFO", _info == "", () => _info = ""));
-            foreach (var lbl in new[] { "full", "good", "fair", "vague" }) { string l = lbl; tools.Add(Toggle(l.ToUpperInvariant(), _info == l, () => _info = l)); }
+            foreach (var lbl in Knowledge.Labels) { string l = lbl; tools.Add(Toggle(l.ToUpperInvariant(), _info == l, () => _info = l)); }
             page.Add(tools);
 
             var rows = new List<Player>();

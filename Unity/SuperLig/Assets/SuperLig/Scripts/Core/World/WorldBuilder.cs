@@ -49,6 +49,11 @@ namespace SuperLig.Core.WorldGen
             Rating.HiddenAttributeGenerator.Assign(world, Rating.PotentialGenerator.CsvSeed);   // CSV'de yoksa; potansiyelden sonra (Ambition)
             Rating.MarketValue.Assign(world, Rating.PotentialGenerator.CsvSeed);   // piyasa değeri: TM_Value ya da formül
             Rating.WageModel.Assign(world, Rating.PotentialGenerator.CsvSeed);       // yıllık maaş (OVR bazlı formül)
+            Model.ContractTerms.AssignContractEnds(world, settings.SeasonStart.Year, Rating.PotentialGenerator.CsvSeed);   // yapay zekâ kulüplerinin oyuncularına sözleşme bitiş yılı (1–4 yıl; 33+ yaş 1–2)
+            // Başlangıç morali: oyuncuların yarısı Very Good, yarısı Good (seed'e göre deterministik); moral sistemi maç/oynama süresiyle gelecek
+            { var mr = new Random(unchecked(settings.Seed * 7 + 101)); foreach (var p in world.Players) p.Morale = mr.Next(2) == 0 ? Model.Morale.VeryGood : Model.Morale.Good; }
+            // Başlangıç kondisyonu ve maç formu: tatil dönüşü — kondisyon 80–100 (yeşil / açık yeşil), maç formu 45–80 (sarı / açık yeşil); maç motoru ve antrenman değiştirecek
+            { var fr = new Random(unchecked(settings.Seed * 11 + 202)); foreach (var p in world.Players) { p.Condition = 80 + fr.Next(21); p.Sharpness = 45 + fr.Next(36); } }
 
             // Güç grupları (yalnızca aday liglerdeki kulüpler)
             var allCandidates = world.Clubs.Where(c => settings.CandidateLeagues.Contains(c.LeagueKey)).ToList();
@@ -137,8 +142,7 @@ namespace SuperLig.Core.WorldGen
             }
             world.Calendar = new GameCalendar { Today = settings.SeasonStart, Season = 1 };
             world.Calendar.Events.Add(new CalendarEvent { Date = settings.SeasonStart, Type = CalendarEventType.SeasonStart, Text = "Season start" });
-            world.Calendar.Events.Add(new CalendarEvent { Date = settings.SeasonStart, Type = CalendarEventType.TransferWindowOpen, Text = "Summer transfer window opens" });
-            world.Calendar.Events.Add(new CalendarEvent { Date = new DateTime(settings.SeasonStart.Year, 9, 1), Type = CalendarEventType.TransferWindowClose, Text = "Summer transfer window closes" });
+            // Kuruluş sezonunda yaz transfer penceresi YOKTUR: kadrolar draft'la kurulur; ilk pencere kış (1 Ocak – 1 Şubat). Yaz penceresi ikinci sezondan itibaren (sezon geçişi kuracak).
             world.Calendar.Events.Add(new CalendarEvent { Date = new DateTime(settings.SeasonStart.Year + 1, 1, 1), Type = CalendarEventType.TransferWindowOpen, Text = "Winter transfer window opens" });
             world.Calendar.Events.Add(new CalendarEvent { Date = new DateTime(settings.SeasonStart.Year + 1, 2, 1), Type = CalendarEventType.TransferWindowClose, Text = "Winter transfer window closes" });
             foreach (var r in Enumerable.Range(1, world.Fixture.RoundCount))

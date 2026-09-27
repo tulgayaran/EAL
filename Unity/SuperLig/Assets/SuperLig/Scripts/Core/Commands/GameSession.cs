@@ -174,6 +174,18 @@ namespace SuperLig.Core.Commands
                 case InboxReplyCommand rp:
                     return Reply(cmd.Seat, rp.MessageIndex, rp.Yes);
 
+                case ShortlistCommand sl:
+                {
+                    var hc = World.GetHumanClub(cmd.Seat);
+                    if (hc == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
+                    var p = World.GetPlayer(sl.PlayerId);
+                    if (p == null) return CommandResult.Fail("player not found");
+                    if (p.ClubId == hc.Id) return CommandResult.Fail($"{Surname(p.Name)} is already your player.");
+                    if (sl.Add) { if (!hc.ShortlistIds.Add(p.Id)) return CommandResult.Success($"{Surname(p.Name)} is already on your shortlist."); return CommandResult.Success($"{Surname(p.Name)} added to your shortlist."); }
+                    hc.ShortlistIds.Remove(p.Id);
+                    return CommandResult.Success($"{Surname(p.Name)} removed from your shortlist.");
+                }
+
                 case FriendlyCommand fr:
                 {
                     var hc = World.GetHumanClub(cmd.Seat);
@@ -367,6 +379,7 @@ namespace SuperLig.Core.Commands
                 {
                     Mix(c.Id); Mix(c.TransferBudget); Mix(c.Balance); Mix(c.Loan); Mix(c.PlayerIds.Count); Mix(c.YouthPlayerIds.Count);
                     { long bh = 0; foreach (var ch in c.BadgeId ?? "") bh = bh * 31 + ch; Mix(bh); }
+                    { long sh = 0; foreach (var id in c.ShortlistIds) sh += id * 17L; Mix(sh); }
                     foreach (var (day, am, pm) in c.Training.Entries) { Mix(day); Mix((int)am * 7 + (int)pm); }
                     long ids = 0; foreach (var id in c.PlayerIds) ids += id * 31L; Mix(ids);
                     if (c.IsHuman) foreach (var id in c.PlayerIds.Concat(c.YouthPlayerIds)) { var pl = World.GetPlayer(id); if (pl?.LearningPosition != null) { Mix(id); Mix((int)pl.LearningPosition.Value); Mix((long)(pl.LearningProgress * 100)); } if (pl?.FocusAttr != null) { Mix(id); Mix((int)pl.FocusAttr.Value); Mix((long)(pl.FocusProgress * 100)); Mix(pl.Attributes[pl.FocusAttr.Value]); } }
@@ -1324,7 +1337,7 @@ namespace SuperLig.Core.Commands
                     string lbl = Knowledge.InfoLabel(World, club, p);
                     Post(s, InboxKind.Scout, $"Scout report: {p.Name}",
                         $"**{p.Name}** ({PositionFormat.Fm(p.Position, System.Array.Empty<Position>())}, {p.Age}, {(p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "free agent")}) is now known as **{lbl.ToUpperInvariant()}**" +
-                        (after >= 3 ? " — every attribute is exact." : " — ranges have narrowed; a full assignment gives the complete picture.") + "\n\nSee his profile or the Scouting page.");
+                        (after >= 3 ? " — his profile now shows your scouts' estimate of every attribute (how close it is to the truth depends on your scouting budget; signing him reveals the real values)." : " — ranges have narrowed; a full assignment gives the complete picture.") + "\n\nSee his profile or the Scouting page.");
                     GameLog.Event(World.Calendar.Today, $"scout raporu ({club.Name} ← {p.Name}): {before} → {after} ({lbl})");
                 }
             }

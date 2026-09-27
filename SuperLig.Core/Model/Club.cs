@@ -49,6 +49,8 @@ namespace SuperLig.Core.Model
         /// <summary>Scout listesi (id): draft'ta scout'ların sunduğu 250 oyuncu (draft kapanınca buraya kopyalanır) + ileride scout raporlarıyla keşfedilenler.
         /// Sezon boyunca bu oyuncular draft'taki bilgi derecesiyle görünür (full/good/fair/vague); listede OLMAYAN herkes vague (bkz. Knowledge). Scouting sayfası bunu listeler.</summary>
         public HashSet<int> ScoutedPlayerIds { get; } = new HashSet<int>();
+        /// <summary>Kısa liste (oyuncu sayfasındaki ACTIONS › Add to shortlist): menajerin izlediği oyuncular; Transfer Centre'da listelenir. Kayıt ve ağda taşınır.</summary>
+        public HashSet<int> ShortlistIds { get; } = new HashSet<int>();
         /// <summary>Scout raporları (oyuncu id → bilgi düzeyi 1 fair / 2 good; 3 = full → KnownPlayerIds'e geçer). Oyuncunun görünen düzeyi = max(liste derecesi, rapor).</summary>
         public Dictionary<int, int> ScoutReports { get; } = new Dictionary<int, int>();
         /// <summary>Süren scout görevleri (oyuncu sayfasından verilen; gün ilerledikçe biter, rapor yazılır).</summary>
