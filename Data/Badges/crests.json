@@ -1,0 +1,182 @@
+[
+ {
+  "id": "crest01",
+  "name": "Crimson Stripes",
+  "primary": "#C0262E",
+  "secondary": "#FFFFFF"
+ },
+ {
+  "id": "crest02",
+  "name": "Azure Star",
+  "primary": "#1F4FBF",
+  "secondary": "#FFFFFF"
+ },
+ {
+  "id": "crest03",
+  "name": "Golden Chevron",
+  "primary": "#E0B020",
+  "secondary": "#111111"
+ },
+ {
+  "id": "crest04",
+  "name": "Emerald Band",
+  "primary": "#1E8F4E",
+  "secondary": "#FFFFFF"
+ },
+ {
+  "id": "crest05",
+  "name": "Violet Crescent",
+  "primary": "#5B2A86",
+  "secondary": "#F2C94C"
+ },
+ {
+  "id": "crest06",
+  "name": "Amber Bars",
+  "primary": "#141414",
+  "secondary": "#F39C12"
+ },
+ {
+  "id": "crest07",
+  "name": "Sea Wave",
+  "primary": "#1FA3A8",
+  "secondary": "#123C6B"
+ },
+ {
+  "id": "crest08",
+  "name": "Lightning",
+  "primary": "#2F3542",
+  "secondary": "#A4D65E"
+ },
+ {
+  "id": "crest09",
+  "name": "Claret Rose",
+  "primary": "#7A1F3D",
+  "secondary": "#8FC7F0"
+ },
+ {
+  "id": "crest10",
+  "name": "Iron Anchor",
+  "primary": "#5C6370",
+  "secondary": "#C0262E"
+ },
+ {
+  "id": "crest11",
+  "name": "Twin Towers",
+  "primary": "#12285A",
+  "secondary": "#FFFFFF"
+ },
+ {
+  "id": "crest12",
+  "name": "Sunburst",
+  "primary": "#E8641B",
+  "secondary": "#FFFFFF"
+ },
+ {
+  "id": "crest13",
+  "name": "Silver Cross",
+  "primary": "#6B1E2E",
+  "secondary": "#E6E6E6"
+ },
+ {
+  "id": "crest14",
+  "name": "Checkerboard",
+  "primary": "#C0262E",
+  "secondary": "#FFFFFF"
+ },
+ {
+  "id": "crest15",
+  "name": "Mountain Peaks",
+  "primary": "#2E7D32",
+  "secondary": "#FFFFFF"
+ },
+ {
+  "id": "crest16",
+  "name": "Falcon Wing",
+  "primary": "#1A1A1A",
+  "secondary": "#FFFFFF"
+ },
+ {
+  "id": "crest17",
+  "name": "Star Trio",
+  "primary": "#3D8FD1",
+  "secondary": "#FFFFFF"
+ },
+ {
+  "id": "crest18",
+  "name": "Halved",
+  "primary": "#1E5BC6",
+  "secondary": "#101010"
+ },
+ {
+  "id": "crest19",
+  "name": "Quartered",
+  "primary": "#1B8A3A",
+  "secondary": "#F4D03F"
+ },
+ {
+  "id": "crest20",
+  "name": "Northern Saltire",
+  "primary": "#F4F4F4",
+  "secondary": "#C0262E"
+ },
+ {
+  "id": "crest21",
+  "name": "Compass Rose",
+  "primary": "#0F2B5B",
+  "secondary": "#E8C547"
+ },
+ {
+  "id": "crest22",
+  "name": "Pine Forest",
+  "primary": "#1F5F3A",
+  "secondary": "#FFFFFF"
+ },
+ {
+  "id": "crest23",
+  "name": "Lighthouse",
+  "primary": "#0B2545",
+  "secondary": "#F2C14E"
+ },
+ {
+  "id": "crest24",
+  "name": "Crossed Swords",
+  "primary": "#1A1A1A",
+  "secondary": "#D9D9D9"
+ },
+ {
+  "id": "crest25",
+  "name": "Shamrock",
+  "primary": "#FFFFFF",
+  "secondary": "#1E8F4E"
+ },
+ {
+  "id": "crest26",
+  "name": "Sun and Sea",
+  "primary": "#0B2545",
+  "secondary": "#F2C14E"
+ },
+ {
+  "id": "crest27",
+  "name": "The Ball",
+  "primary": "#1E1E1E",
+  "secondary": "#FFFFFF"
+ },
+ {
+  "id": "crest28",
+  "name": "Snowflake",
+  "primary": "#0F2B5B",
+  "secondary": "#A9DDF3"
+ },
+ {
+  "id": "crest29",
+  "name": "Trident",
+  "primary": "#0F2B3F",
+  "secondary": "#3EDBF0"
+ },
+ {
+  "id": "crest30",
+  "name": "Acropolis",
+  "primary": "#101010",
+  "secondary": "#E8C547"
+ }
+]

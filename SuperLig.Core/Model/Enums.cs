@@ -158,6 +158,15 @@ namespace SuperLig.Core.Model
 
     public static class PositionFormat
     {
+        /// <summary>FM'in uzun adı: CAM → "Attacking Midfielder (Centre)", RB → "Defender (Right)", CDM → "Defensive Midfielder", ST/CF → "Striker (Centre)".</summary>
+        public static string LongName(Position p) => p switch
+        {
+            Position.GK => "Goalkeeper", Position.CB => "Defender (Centre)", Position.RB => "Defender (Right)", Position.LB => "Defender (Left)",
+            Position.CDM => "Defensive Midfielder", Position.CM => "Midfielder (Centre)", Position.RM => "Midfielder (Right)", Position.LM => "Midfielder (Left)",
+            Position.CAM => "Attacking Midfielder (Centre)", Position.RW => "Attacking Midfielder (Right)", Position.LW => "Attacking Midfielder (Left)",
+            _ => "Striker (Centre)"
+        };
+
         /// <summary>FM yazımı: RB+CB+LB → "D (RLC)", CDM → "DM", CM → "M (C)", CAM → "AM (C)", RW → "AM (R)", ST/CF → "ST (C)".</summary>
         public static string Fm(Position main, IEnumerable<Position> alts)
         {

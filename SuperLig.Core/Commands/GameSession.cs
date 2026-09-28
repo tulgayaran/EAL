@@ -235,8 +235,8 @@ namespace SuperLig.Core.Commands
                     if (p.LearningPosition == target) return CommandResult.Success($"{p.Name} is already learning {Sim.IndividualTraining.Label(target)}.");
                     if (!Sim.IndividualTraining.CanLearn(p, target)) return CommandResult.Fail($"{p.Name} cannot train for {Sim.IndividualTraining.Label(target)}.");
                     p.LearningPosition = target; p.LearningProgress = 0;
-                    GameLog.Event(World.Calendar.Today, $"bireysel antrenman ({hc.Name}): {p.Name} → {target}");
-                    return CommandResult.Success($"{p.Name} starts learning {Sim.IndividualTraining.Label(target)} — about {Sim.IndividualTraining.DaysLeft(p)} days.");
+                    GameLog.Event(World.Calendar.Today, $"bireysel antrenman ({hc.Name}): {p.Name} → {target} (puan {p.PosRating(target)} → {Sim.IndividualTraining.TargetRating(p, target)})");
+                    return CommandResult.Success($"{p.Name} starts working on {Sim.IndividualTraining.Label(target)} ({Rating.PositionRatingGen.Level(p.PosRating(target)).ToLowerInvariant()} → {Rating.PositionRatingGen.Level(Sim.IndividualTraining.TargetRating(p, target)).ToLowerInvariant()}) — about {Sim.IndividualTraining.DaysLeft(p)} days.");
                 }
 
                 case TrainingCommand tr:
@@ -382,7 +382,8 @@ namespace SuperLig.Core.Commands
                     { long sh = 0; foreach (var id in c.ShortlistIds) sh += id * 17L; Mix(sh); }
                     foreach (var (day, am, pm) in c.Training.Entries) { Mix(day); Mix((int)am * 7 + (int)pm); }
                     long ids = 0; foreach (var id in c.PlayerIds) ids += id * 31L; Mix(ids);
-                    if (c.IsHuman) foreach (var id in c.PlayerIds.Concat(c.YouthPlayerIds)) { var pl = World.GetPlayer(id); if (pl?.LearningPosition != null) { Mix(id); Mix((int)pl.LearningPosition.Value); Mix((long)(pl.LearningProgress * 100)); } if (pl?.FocusAttr != null) { Mix(id); Mix((int)pl.FocusAttr.Value); Mix((long)(pl.FocusProgress * 100)); Mix(pl.Attributes[pl.FocusAttr.Value]); } }
+                    if (c.IsHuman) foreach (var id in c.PlayerIds.Concat(c.YouthPlayerIds)) { var pl = World.GetPlayer(id); if (pl?.LearningPosition != null) { Mix(id); Mix((int)pl.LearningPosition.Value); Mix((long)(pl.LearningProgress * 100)); } if (pl?.FocusAttr != null) { Mix(id); Mix((int)pl.FocusAttr.Value); Mix((long)(pl.FocusProgress * 100)); Mix(pl.Attributes[pl.FocusAttr.Value]); } if (pl != null) { long pr = 0; foreach (var kv in pl.PositionRatings) pr += ((int)kv.Key + 1) * 23L * kv.Value; Mix(pr); } if (pl?.Injury != null) { Mix(id); Mix((int)pl.Injury.Severity); Mix(pl.Injury.TotalDays); Mix(pl.Injury.Start.Ticks); Mix(pl.Injury.Salt); } }
+                Mix(World.InjuriesSeeded ? 1 : 0);
                     Mix(c.ActiveTactic); foreach (var t in c.Tactics) { Mix((int)t.Style); Mix((int)t.Mentality); Mix((long)(t.Familiarity * 100)); Mix(t.Lineup?.Slots.Count ?? -1); }
                 }
                 foreach (var comp in World.EuroCompetitions)
@@ -1251,7 +1252,27 @@ namespace SuperLig.Core.Commands
             // Avrupa kupaları kurası: kadrolar belli → torbalar Best11'e göre (Şampiyonlar Ligi yapay zekâ, Avrupa Ligi insanlar + karışık)
             EuroDraw.Run(World, s => SeatOccupied[s], (seat, title, body) => Post(seat, InboxKind.Board, title, body), World.Settings.Seed);
             EuroDraw.RunFaCup(World, (seat, title, body) => Post(seat, InboxKind.Board, title, body), World.Settings.Seed);
+            SeedStartInjuries();
             EnsurePreSeasonQuestion();
+        }
+
+        /// <summary>Sezon başı sakatlıkları (Sim.Injuries): draft kapanınca her insan kulübüne 4–5 sakat; bir kez (World.InjuriesSeeded). Eski kayıt açılınca da çağrılır.</summary>
+        public void SeedStartInjuries()
+        {
+            if (World.InjuriesSeeded || World.Draft == null || !World.Draft.Resolved) return;
+            World.InjuriesSeeded = true;
+            for (int s = 0; s < World.HumanSeats; s++)
+            {
+                var club = World.GetHumanClub(s); if (club == null) continue;
+                var hurt = Sim.Injuries.SeedClub(World, club, World.Calendar.Today, World.Settings.Seed);
+                if (hurt.Count == 0) continue;
+                GameLog.Event(World.Calendar.Today, $"sezon başı sakatlıkları {club.Name}: " + string.Join(", ", hurt.Select(p => $"{p.Name} {p.Injury.Name} {p.Injury.TotalDays}g")));
+                if (!SeatOccupied[s]) continue;
+                Post(s, InboxKind.Player, $"Pre-season medical: {hurt.Count} players injured",
+                    "The medical staff report the following after the pre-season checks:\n\n" +
+                    string.Join("\n", hurt.Select(p => $"**{p.Name}** — {p.Injury.Name}, {Sim.Injuries.OutFor(p.Injury, World.Calendar.Today)}.")) +
+                    "\n\nRecovery estimates firm up as treatment progresses. Injured players have been taken out of your line-ups.");
+            }
         }
 
         /// <summary>Sezon öncesi sorusu: yardımcı antrenör hazırlık maçlarını ayarlasın mı? Draft kapanınca sorulur; eski bir kayıt açılınca da (draft bitmiş, sezon başlamamış, soru hiç sorulmamışsa) sorulur.
@@ -1371,8 +1392,10 @@ namespace SuperLig.Core.Commands
                     if (p.LearningPosition != null)
                     {
                         var pos = p.LearningPosition.Value;
-                        if (Sim.IndividualTraining.DayTick(p, md) && club.Seat >= 0)
-                            Post(club.Seat, InboxKind.Player, $"{p.Name} can now play at {Sim.IndividualTraining.Label(pos)}", $"His individual training is complete: **{Sim.IndividualTraining.Label(pos)}** has been added to his positions ({PositionFormat.Fm(p.Position, p.AltPositions)}).");
+                        int reached = Sim.IndividualTraining.DayTick(p, md);
+                        if (reached > 0 && club.Seat >= 0)
+                            Post(club.Seat, InboxKind.Player, reached >= 20 ? $"{p.Name} is now natural at {Sim.IndividualTraining.Label(pos)}" : $"{p.Name} can now play at {Sim.IndividualTraining.Label(pos)}",
+                                $"His individual training is complete: **{Sim.IndividualTraining.Label(pos)}** is now {(reached >= 20 ? "a natural position" : "an accomplished position")} for him ({PositionFormat.Fm(p.Position, p.AltPositions)}).");
                     }
                     if (p.FocusAttr != null)
                     {
@@ -1384,6 +1407,13 @@ namespace SuperLig.Core.Commands
                             Post(club.Seat, InboxKind.Player, $"{p.Name}: {fname} at its maximum", $"**{fname}** can improve no further, so his additional focus has ended.\n\nPick a new one on the Training page if you wish.");
                     }
                 }
+            }
+            // Sakatlıklar: süresi dolanlar iyileşir (insan kulüpleri; mesaj)
+            foreach (var club in World.Clubs)
+            {
+                if (!club.IsHuman) continue;
+                foreach (var p in Sim.Injuries.DayTick(World, club, World.Calendar.Today))
+                    if (club.Seat >= 0) Post(club.Seat, InboxKind.Player, $"{p.Name} is fit again", $"**{p.Name}** has recovered from his injury and is back in full training. He is available for selection — pick him on the Squad page.");
             }
             foreach (var e in World.Calendar.EventsOn(World.Calendar.Today))
             {

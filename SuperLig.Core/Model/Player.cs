@@ -16,7 +16,34 @@ namespace SuperLig.Core.Model
         public int Age { get; set; }
         public string Nation { get; set; }
         public Position Position { get; set; }
+        /// <summary>İkincil mevkiler = mevki puanı ≥ 15 olanlar (accomplished); listelerdeki "D (RLC), DM" yazımı bunlardan kurulur. PositionRatings ile eşzamanlı tutulur (SetPosRating).</summary>
         public List<Position> AltPositions { get; } = new List<Position>();
+        /// <summary>Mevki puanları 1–20 (FM'in mevki yeteneği): ana mevki 20, ikincil 16–19, komşu mevkiler 10–14 (competent), iki adım uzak 5–9 (unconvincing); puanı olmayan mevki awkward (2).
+        /// CSV'deki Positions_FM sütunundan ("CB:20;LB:17;CDM:13") ya da dünya kurulurken Rating.PositionRatingGen üretir; bireysel antrenman yükseltir. Yerdeki güç cezası puandan (Rating.PositionFit).</summary>
+        public Dictionary<Position, int> PositionRatings { get; } = new Dictionary<Position, int>();
+
+        public int PosRating(Position pos)
+        {
+            if (pos == Position.ST || pos == Position.CF) return Math.Max(RatingOf(Position.ST), RatingOf(Position.CF));   // CF = ST (FM yazımında tek mevki "ST (C)")
+            return RatingOf(pos);
+        }
+
+        private int RatingOf(Position pos)
+        {
+            if (pos == Position) return 20;
+            if (PositionRatings.TryGetValue(pos, out var r)) return r;
+            return AltPositions.Contains(pos) ? 17 : 2;
+        }
+
+        /// <summary>Mevki puanını yazar; ≥ 15 ise ikincil mevki listesine girer, altındaysa çıkar (ana mevki değişmez).</summary>
+        public void SetPosRating(Position pos, int rating)
+        {
+            if (pos == Position) return;
+            rating = Math.Max(1, Math.Min(20, rating));
+            PositionRatings[pos] = rating;
+            if (rating >= 15) { if (!AltPositions.Contains(pos)) AltPositions.Add(pos); }
+            else AltPositions.Remove(pos);
+        }
         public Foot PreferredFoot { get; set; }
         public int WeakFoot { get; set; }           // 1–5
         public int SkillMoves { get; set; }         // 1–5
@@ -73,7 +100,9 @@ namespace SuperLig.Core.Model
         public double AvgRating => RecentRatings.Count == 0 ? 0 : RecentRatings.Average();
         /// <summary>Son n maçın ortalama puanı (maç yoksa 0).</summary>
         public double AvgRatingLast(int n) => RecentRatings.Count == 0 ? 0 : RecentRatings.Skip(Math.Max(0, RecentRatings.Count - n)).Average();
-        public bool Injured { get; set; }
+        /// <summary>Sakatlık (null = sağlam); gerçek süre gizlidir, ekranda aralık (Sim.Injuries.Label). Sezon başı sakatlıkları Sim.Injuries.SeedClub.</summary>
+        public Injury Injury { get; set; }
+        public bool Injured => Injury != null;
 
         // --- Türetilmiş değerler (hesaplanır, saklanmaz) ---
         public bool IsGoalkeeper => Position == Position.GK;

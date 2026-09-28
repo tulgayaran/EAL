@@ -21,6 +21,7 @@ namespace SuperLig.Game.Pages
     {
         private readonly Player _p;
         private Position _hlPos;   // Highlight: hangi mevkinin nitelikleri vurgulansın (varsayılan ana mevki)
+        private bool _hlWingBack;  // Highlight kanat bekte (WB L/R): _hlPos = LB/RB, kademe ve yıldız türetilmiş kanat bek puanından
         private static bool s_hlOn = false;   // Highlight açık/kapalı (onay kutusu; oturum boyunca hatırlanır) — oyun açılınca KAPALI
         public PlayerPage(Player p) { _p = p; _hlPos = p.Position; }
 
@@ -293,40 +294,73 @@ namespace SuperLig.Game.Pages
             var w = Widget("POSITIONS", out var body, 0f);
             w.style.width = 230; w.style.flexShrink = 0;
             body.Add(Pitch());
-            body.Add(Line(PositionFormat.Fm(_p.Position, _p.AltPositions), "muted-center"));
-            body.Add(Line("ROLE AND DUTY", "tiny-title"));
-            body.Add(Line("Roles and duties arrive with Tactics", "muted"));
+            // Krokinin altında yazı yok: seçili mevkinin adı, kademesi ve yıldızı nitelik başlığındaki Highlight satırında. Roller/görevler Tactics ile gelince buraya gelir.
             return w;
         }
 
+        /// <summary>Kroki ızgarası (FM 2026 gibi satır–sütun, kayıklık yok): sütunlar %18 / %50 / %82; satırlar ST 10 · AM (L/C/R) 26 · M (L/C/R) 42 · WB (L) / DM / WB (R) 58 · D (L/C/R) 74 · GK 90.
+        /// CF ayrı satır değildir (FM'de yoktur): ST noktası ST ve CF puanının büyüğünü gösterir. DM satırının kenarlarındaki kanat bek noktaları türetilmiştir (PositionFit.WingBackRating).</summary>
         private static readonly Dictionary<Position, (float x, float y)> PosXY = new Dictionary<Position, (float, float)>
         {
-            { Position.GK, (50, 93) }, { Position.CB, (50, 80) }, { Position.RB, (84, 78) }, { Position.LB, (16, 78) },
-            { Position.CDM, (50, 64) }, { Position.CM, (50, 52) }, { Position.RM, (84, 52) }, { Position.LM, (16, 52) },
-            { Position.CAM, (50, 38) }, { Position.RW, (84, 32) }, { Position.LW, (16, 32) }, { Position.CF, (50, 24) }, { Position.ST, (50, 12) },
+            { Position.GK, (50, 90) }, { Position.LB, (18, 74) }, { Position.CB, (50, 74) }, { Position.RB, (82, 74) },
+            { Position.CDM, (50, 58) }, { Position.LM, (18, 42) }, { Position.CM, (50, 42) }, { Position.RM, (82, 42) },
+            { Position.LW, (18, 26) }, { Position.CAM, (50, 26) }, { Position.RW, (82, 26) }, { Position.ST, (50, 10) },
         };
 
-        /// <summary>Saha krokisi: bizim kale altta; ana mevki yeşil, alternatifler turuncu. Noktaya tıklanınca Highlight o mevkiye geçer (seçili nokta beyaz halkalı).</summary>
+        /// <summary>Saha krokisi (FM 2026): bizim kale altta; ızgaradaki HER mevki bir nokta, hepsi aynı boyda, renk mevki puanına göre — natural parlak yeşil, accomplished yeşil,
+        /// competent sarı, unconvincing turuncu, awkward koyu kahve; kenarlar siyah. Noktaya tıklanınca Highlight o mevkiye geçer (seçili noktanın dışına turuncu halka);
+        /// ipucunda kademe, puan ve o mevkideki yıldız.</summary>
         private VisualElement Pitch()
         {
             var pitch = new VisualElement(); pitch.AddToClassList("pitch");
             VisualElement Part(string cls) { var v = new VisualElement(); v.AddToClassList(cls); pitch.Add(v); return v; }
             Part("pitch-half"); Part("pitch-circle"); Part("pitch-box-top"); Part("pitch-box-bottom");
-            foreach (var alt in _p.AltPositions) pitch.Add(Dot(alt, false));
-            pitch.Add(Dot(_p.Position, true));
+            foreach (var kv in PosXY)
+            {
+                var pos = kv.Key;
+                int r = pos == Position.ST ? Math.Max(_p.PosRating(Position.ST), _p.PosRating(Position.CF)) : _p.PosRating(pos);
+                if ((pos == Position.GK) != _p.IsGoalkeeper) r = 1;   // kaleci ↔ saha: hep awkward
+                var (x, y) = kv.Value;
+                bool selected = !_hlWingBack && (_hlPos == Position.CF ? Position.ST : _hlPos) == pos;
+                pitch.Add(Dot(x, y, r, PositionFormat.Fm(pos, System.Array.Empty<Position>()), PositionFit.StarsAt(_p, pos), selected,
+                    () => { if (_hlPos != pos || _hlWingBack) { _hlPos = pos; _hlWingBack = false; UIShell.Instance.Rebuild(); } }));
+            }
+            // Kanat bekler (WB L/R): DM satırının kenarları; puan türetilmiş (0,6 × bek + 0,4 × kanat orta saha) — Highlight'ta bek ağırlıkları vurgulanır
+            foreach (bool right in new[] { false, true })
+            {
+                int r = PositionFit.WingBackRating(_p, right);
+                bool selected = _hlWingBack && _hlPos == (right ? Position.RB : Position.LB);
+                pitch.Add(Dot(right ? 82 : 18, 58, r, right ? "WB (R)" : "WB (L)", PositionFit.WingBackStars(_p, right), selected,
+                    () => { if (!selected) { _hlPos = right ? Position.RB : Position.LB; _hlWingBack = true; UIShell.Instance.Rebuild(); } }));
+            }
+            // Seçili (Highlight) mevkinin dışına beyaz halka (FM): noktanın kendi siyah kenarı değişmez
+            var hl = _hlPos == Position.CF ? Position.ST : _hlPos;
+            float selX = 50, selY = 50; bool hasSel = true;
+            if (_hlWingBack) { selX = _hlPos == Position.RB ? 82 : 18; selY = 58; }
+            else if (PosXY.TryGetValue(hl, out var sel)) { selX = sel.x; selY = sel.y; }
+            else hasSel = false;
+            if (hasSel)
+            {
+                var ring = new VisualElement { pickingMode = PickingMode.Ignore }; ring.AddToClassList("pos-ring");
+                ring.style.position = UnityEngine.UIElements.Position.Absolute;
+                ring.style.left = Length.Percent(selX); ring.style.top = Length.Percent(selY);
+                ring.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
+                pitch.Add(ring);
+            }
             return pitch;
         }
 
-        private VisualElement Dot(Position pos, bool main)
+        /// <summary>Krokide bir nokta: konum (%), mevki puanı (renk), ipucu adı ve o yerdeki yıldız; tıklanınca Highlight o yere geçer.</summary>
+        private VisualElement Dot(float x, float y, int rating, string name, double stars, bool selected, Action onClick)
         {
-            var d = new VisualElement(); d.AddToClassList("pos-dot"); d.AddToClassList(main ? "main" : "alt");
-            if (pos == _hlPos) d.AddToClassList("selected");
-            var (x, y) = PosXY.TryGetValue(pos, out var xy) ? xy : (50f, 50f);
+            var d = new VisualElement(); d.AddToClassList("pos-dot");
+            var fam = PositionFit.Of(rating);
+            d.AddToClassList(fam == Familiarity.Natural ? "natural" : fam == Familiarity.Accomplished ? "accomplished" : fam == Familiarity.Competent ? "competent" : fam == Familiarity.Unconvincing ? "unconvincing" : "awkward");
             d.style.position = UnityEngine.UIElements.Position.Absolute;
             d.style.left = Length.Percent(x); d.style.top = Length.Percent(y);
             d.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
-            d.tooltip = PositionFormat.Fm(pos, System.Array.Empty<Position>()) + (pos == _hlPos ? " (highlighted)" : " — click to highlight");
-            d.RegisterCallback<ClickEvent>(_ => { if (_hlPos != pos) { _hlPos = pos; UIShell.Instance.Rebuild(); } });
+            d.tooltip = $"{name} · {PositionFit.Label(fam)} ({rating}) · {stars:0.0}★" + (selected ? "  (highlighted)" : "  — click to highlight");
+            d.RegisterCallback<ClickEvent>(_ => onClick());
             return d;
         }
 
@@ -341,8 +375,18 @@ namespace SuperLig.Game.Pages
             var box = new VisualElement(); box.AddToClassList("box"); var tick = new Label("✓"); tick.AddToClassList("tick"); box.Add(tick); check.Add(box);
             check.RegisterCallback<ClickEvent>(_ => { s_hlOn = !s_hlOn; check.EnableInClassList("on", s_hlOn); foreach (var r in hlRows) ApplyHighlight(r, s_hlOn); });
             hl.Add(check);
-            var hlLabel = new Label($"Highlight: {PositionFormat.Fm(_hlPos, System.Array.Empty<Position>())}"); hlLabel.AddToClassList("wline"); hlLabel.AddToClassList("hdr-strong"); hl.Add(hlLabel);
-            var hlNote = new Label("cyan frame = attribute used in this position's rating · click a position on the pitch to change"); hlNote.AddToClassList("wline"); hlNote.AddToClassList("muted"); hlNote.style.marginLeft = 10; hl.Add(hlNote);
+            // Highlight: seçili mevkinin uzun adı + o mevkideki yıldız (ipucunda kademe); açıklama notu yok
+            var hlPos = _hlPos == Position.CF ? Position.ST : _hlPos;
+            // Kanat bek seçiliyse ad "Wing Back (Right/Left)", kademe ve yıldız türetilmiş puandan; nitelik ağırlıkları bekinki (WingBackOvr bek ağırlıklarıyla hesaplanır)
+            bool wbRight = _hlPos == Position.RB;
+            string hlName = _hlWingBack ? (wbRight ? "Wing Back (Right)" : "Wing Back (Left)") : PositionFormat.LongName(hlPos);
+            int hlRating = _hlWingBack ? PositionFit.WingBackRating(_p, wbRight) : _p.PosRating(hlPos);
+            var hlFam = _hlWingBack ? PositionFit.Of(hlRating) : PositionFit.FamiliarityAt(_p, hlPos);
+            double hlStarVal = _hlWingBack ? PositionFit.WingBackStars(_p, wbRight) : PositionFit.StarsAt(_p, hlPos);
+            var hlLabel = new Label($"Highlight: {hlName} · {PositionFit.Label(hlFam)}"); hlLabel.AddToClassList("wline"); hlLabel.AddToClassList("hdr-strong"); hl.Add(hlLabel);
+            var hlStars = MakeStars(hlStarVal, false, 12); hlStars.style.marginLeft = 10; hlStars.style.flexShrink = 0;
+            hlStars.tooltip = $"{hlStarVal:0.0}★ at {hlName} · {PositionFit.Label(hlFam)} ({hlRating})";
+            hl.Add(hlStars);
             body.Add(hl);   // bilgi düzeyi etiketi artık COACH SUMMARY kartında, yıldızların yanında (ScoutBadge)
 
             var cols = new VisualElement(); cols.AddToClassList("row");
@@ -446,9 +490,10 @@ namespace SuperLig.Game.Pages
         private VisualElement FitnessWidget()
         {
             var w = Widget("FITNESS", out var body, 1f);
-            body.Add(Line(_p.Injured ? "Injured" : _p.Sharpness < 60 ? "Lacking match sharpness" : "Fully fit", "hdr-strong"));
-            body.Add(Meter("Condition", _p.Condition));
-            body.Add(Meter("Match sharpness", _p.Sharpness));
+            body.Add(Line(_p.Injury != null ? $"Injured — {_p.Injury.Name}" : SuperLig.Core.Sim.Fitness.Headline(_p.Condition, _p.Sharpness), "hdr-strong"));
+            if (_p.Injury != null) body.Add(Line($"Out for {SuperLig.Core.Sim.Injuries.Label(_p.Injury, World.Calendar.Today)} · {SuperLig.Core.Sim.Injuries.SeverityLabel(_p.Injury.Severity).ToLowerInvariant()} injury, since {_p.Injury.Start:d MMM}", "attr-lo"));   // kesin süre yok: aralık, zamanla daralır
+            body.Add(Meter("Condition", _p.Condition, SuperLig.Core.Sim.Fitness.ConditionText(_p.Condition)));      // yüzde yok: söz + çubuk (yüzde ipucunda)
+            body.Add(Meter("Match sharpness", _p.Sharpness, SuperLig.Core.Sim.Fitness.SharpnessText(_p.Sharpness)));
             body.Add(Line("Injury risk: —", "muted"));
             return w;
         }
@@ -495,10 +540,11 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- Yardımcılar (Widget/Row/Line/PlaceholderWidget: Page tabanında) ----------
-        private static VisualElement Meter(string label, int pct)
+        private static VisualElement Meter(string label, int pct, string text = null)
         {
             var row = new VisualElement(); row.AddToClassList("meter-row");
-            var l = new Label($"{label}  {pct}%"); l.AddToClassList("wline"); row.Add(l);
+            var l = new Label(text != null ? $"{label}  ·  {text}" : $"{label}  {pct}%"); l.AddToClassList("wline"); row.Add(l);
+            if (text != null) row.tooltip = $"{label}: {pct}%";
             var m = new VisualElement(); m.AddToClassList("meter");
             var f = new VisualElement(); f.AddToClassList("meter-fill"); f.style.width = Length.Percent(pct);
             f.AddToClassList(pct >= 75 ? "fill-hi" : pct >= 50 ? "fill-mid" : "fill-lo");

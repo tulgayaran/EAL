@@ -103,6 +103,7 @@ namespace SuperLig.Core.Rating
             foreach (var p in world.Players) if (!p.Potential.HasValue) p.Potential = Generate(p, seed);
             GkAttributeGenerator.Assign(world, seed, log: false);
             HiddenAttributeGenerator.Assign(world, seed, log: false);
+            PositionRatingGen.AssignMissing(world, seed);   // Positions_FM: sütun varsa okunmuştur (elle düzenleme korunur), yoksa üretilir
 
             // 2) Satırları kopyala, üç sütunu ekle/güncelle
             var rows = CsvReader.ReadFile(srcPath).ToList();
@@ -119,6 +120,7 @@ namespace SuperLig.Core.Rating
             var fmCols = ((Attr[])Enum.GetValues(typeof(Attr))).Select(a => (a, idx: Ensure(AttrInfo.Name(a) + PlayerCsvLoader.FmSuffix))).ToArray();
             var hidCols = HiddenInfo.All.Select(h => (h, idx: Ensure(HiddenInfo.Name(h)))).ToArray();   // gizli nitelikler 1–99 (ekranda yok, _20 yazılmaz)
             var phCols = AttrInfo.Placeholder.Select(a => (a, idx: Ensure(AttrInfo.Name(a)))).ToArray();   // yer tutucu Mental nitelikleri 1–99 (şimdilik 1)
+            int iPosR = Ensure(PositionRatingGen.CsvColumn);   // mevki puanları "CB:20;LB:17;CDM:13"
 
             var inv = CultureInfo.InvariantCulture;
             using var w = new StreamWriter(dstPath, false, new UTF8Encoding(true));
@@ -141,6 +143,7 @@ namespace SuperLig.Core.Rating
                         f[idx] = AttrInfo.IsGeneratedGkAttr(a) && !p.IsGoalkeeper ? "" : p.Attributes.Fm(a).ToString(inv);
                     foreach (var (h, idx) in hidCols) f[idx] = p.Hidden[h].ToString(inv);
                     foreach (var (a, idx) in phCols) f[idx] = p.Attributes[a].ToString(inv);
+                    f[iPosR] = PositionRatingGen.ToCsv(p);
                 }
                 w.WriteLine(string.Join(",", Strip(f).Select(Quote)));
                 n++;

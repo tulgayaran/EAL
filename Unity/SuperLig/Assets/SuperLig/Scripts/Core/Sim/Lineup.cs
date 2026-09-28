@@ -157,10 +157,10 @@ namespace SuperLig.Core.Sim
                 Player pick = null;
                 foreach (var pos in slot.Prefs)
                 {
-                    pick = pool.Where(p => !used.Contains(p.Id) && p.CanPlay(pos)).OrderByDescending(p => p.OvrAt(pos)).FirstOrDefault();
+                    pick = pool.Where(p => !used.Contains(p.Id) && p.CanPlay(pos)).OrderByDescending(p => Rating.PositionFit.BestAtSlot(p, slot).ovr).ThenByDescending(p => p.OvrAt(pos)).FirstOrDefault();   // yerdeki güç (WBL/WBR: türetilmiş kanat bek puanı)
                     if (pick != null) break;
                 }
-                if (pick == null && !strict) pick = pool.Where(p => !used.Contains(p.Id) && slot.IsGk == p.IsGoalkeeper).OrderByDescending(p => p.OvrAt(slot.Prefs[0])).FirstOrDefault();   // mevkisi tutan yoksa en yakın
+                if (pick == null && !strict) pick = pool.Where(p => !used.Contains(p.Id) && slot.IsGk == p.IsGoalkeeper).OrderByDescending(p => Rating.PositionFit.BestAtSlot(p, slot).ovr).FirstOrDefault();   // mevkisi tutan yoksa yerde (aşinalık cezasıyla) en güçlü
                 if (pick == null) continue;
                 used.Add(pick.Id); lineup.Slots[pick.Id] = code;
             }
@@ -224,15 +224,13 @@ namespace SuperLig.Core.Sim
             var gkId = PlayerAt("GK");
             if (!gkId.HasValue) list.Add("No goalkeeper");
             else if (world.GetPlayer(gkId.Value)?.IsGoalkeeper != true) list.Add("The goalkeeper slot holds an outfield player");
-            int misfit = 0;
+            // Mevki dışı oyuncu bir sorun DEĞİLDİR: yerdeki gücü aşinalık cezasıyla düşer ve yıldız olarak görünür (Rating.PositionFit); yalnızca kaleci/saha karışıklığı uyarılır
             foreach (var kv in Slots)
             {
                 var slot = Slot(kv.Value); if (slot == null || slot.IsGk) continue;
                 var p = world.GetPlayer(kv.Key); if (p == null) continue;
-                if (p.IsGoalkeeper) { list.Add($"{p.Name} is a goalkeeper playing at {kv.Value}"); continue; }
-                if (!slot.Prefs.Any(p.CanPlay)) misfit++;
+                if (p.IsGoalkeeper) list.Add($"{p.Name} is a goalkeeper playing at {kv.Value}");
             }
-            if (misfit > 0) list.Add($"{misfit} player{(misfit > 1 ? "s" : "")} out of position");
             return list;
         }
     }

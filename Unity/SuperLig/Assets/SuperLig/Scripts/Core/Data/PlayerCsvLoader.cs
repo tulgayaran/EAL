@@ -80,6 +80,7 @@ namespace SuperLig.Core.Data
             // İsteğe bağlı: oyunun bir kez üretip CSV'ye yazdığı gizli potansiyel (bkz. PotentialGenerator / konsol "csv-turet").
             // Sütun yoksa potansiyel dünya kurulurken üretilir. CA_Yildiz / PA_Yildiz sütunları bilgi amaçlıdır (formülden türetilir, okunmaz).
             int iPot = col.TryGetValue(PotentialColumn, out var ip) ? ip : -1;
+            int iPosR = col.TryGetValue(Rating.PositionRatingGen.CsvColumn, out var ipr) ? ipr : -1;   // Positions_FM: mevki puanları (elle düzenlenebilir; yoksa dünya kurulurken üretilir)
             int iTm = col.TryGetValue(TmValueColumn, out var itm) ? itm : -1;
             report.PotentialColumnPresent = iPot >= 0;
 
@@ -127,6 +128,7 @@ namespace SuperLig.Core.Data
                     p.Position = pos;
                     foreach (var code in ParseList(r[iAlt]))
                         if (PositionExtensions.TryParse(code, out var ap) && ap != pos && !p.AltPositions.Contains(ap)) p.AltPositions.Add(ap);
+                    if (iPosR >= 0 && iPosR < r.Length) Rating.PositionRatingGen.Parse(p, r[iPosR]);
                     p.PlayStyles.AddRange(ParseList(r[iStyle]));
                     if (fm)
                     {

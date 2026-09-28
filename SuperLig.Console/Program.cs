@@ -35,6 +35,75 @@ namespace SuperLig.ConsoleApp
                 return 0;
             }
 
+            // Araç: bir oyuncunun mevki tablosu — SuperLig.Console mevki-bak <ad parçası> [kaynak.csv]
+            //   Her mevki için: mevki puanı ve kademe, o mevkinin ağırlıklarıyla ham OVR, aşinalık cezası, yerdeki OVR ve yıldız; kanat bekler de. Yıldız neden farklı diye bakmak için.
+            if (args.Length > 1 && args[0].Equals("mevki-bak", StringComparison.OrdinalIgnoreCase))
+            {
+                string src = args.Length > 2 ? args[2] : FindCsv();
+                if (src == null || !File.Exists(src)) { Console.Error.WriteLine("CSV bulunamadı."); return 1; }
+                var pw = new World();
+                PlayerCsvLoader.Load(pw, CsvReader.ReadFile(src));
+                HiddenAttributeGenerator.Assign(pw, PotentialGenerator.CsvSeed, log: false);
+                PositionRatingGen.AssignMissing(pw, PotentialGenerator.CsvSeed);
+                foreach (var p in pw.Players.Where(x => x.Name.IndexOf(args[1], StringComparison.OrdinalIgnoreCase) >= 0).Take(5))
+                {
+                    Console.WriteLine($"{p.Name} ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age}, {(p.PreferredFoot == Foot.Left ? "sol" : "sağ")} ayak) OVR {p.Ovr} = {p.CurrentStars:0.0}★ · {PositionRatingGen.ToCsv(p)}");
+                    Console.WriteLine("  mevki      puan  kademe        ham OVR  ceza  OVR  yıldız  anahtar nitelikler (kırmızı)");
+                    foreach (Position pos in Enum.GetValues(typeof(Position)))
+                    {
+                        if (pos == Position.CF) continue;
+                        int rt = (pos == Position.GK) != p.IsGoalkeeper ? 1 : p.PosRating(pos);
+                        var red = RatingCalculator.WeightsOf(pos).Where(w => p.Attributes.Fm(w.a) < 10).Select(w => $"{AttrInfo.Code(w.a)} {p.Attributes.Fm(w.a)}").ToList();
+                        Console.WriteLine($"  {PositionFormat.Fm(pos, Array.Empty<Position>()),-9} {rt,4}  {PositionRatingGen.Level(rt),-12} {p.OvrAt(pos),7}  {PositionFit.Penalty(p, pos),4}  {PositionFit.OvrAt(p, pos),3}  {PositionFit.StarsAt(p, pos),5:0.0}★  {string.Join(", ", red)}");
+                    }
+                    foreach (bool right in new[] { false, true })
+                    {
+                        int rt = PositionFit.WingBackRating(p, right);
+                        Console.WriteLine($"  {(right ? "WB (R)" : "WB (L)"),-9} {rt,4}  {PositionRatingGen.Level(rt),-12} {p.OvrAt(right ? Position.RB : Position.LB),7}  {PositionFit.Penalty(rt),4}  {PositionFit.WingBackOvr(p, right),3}  {PositionFit.WingBackStars(p, right),5:0.0}★");
+                    }
+                    Console.WriteLine();
+                }
+                return 0;
+            }
+
+            // Araç: mevki puanları sütununu yaz — SuperLig.Console mevki-yaz [kaynak.csv] [hedef.csv]
+            //   Yalnızca Positions_FM sütununu ekler/günceller, diğer sütunlara DOKUNMAZ (csv-turet EA formatı içindir; FM dosyasına uygulanmaz). Var olan elle düzenlemeler korunur; "yeniden" eklenirse hepsi baştan üretilir.
+            if (args.Length > 0 && args[0].Equals("mevki-yaz", StringComparison.OrdinalIgnoreCase))
+            {
+                string src = args.Length > 1 ? args[1] : FindCsv();
+                if (src == null || !File.Exists(src)) { Console.Error.WriteLine("CSV bulunamadı."); return 1; }
+                string dst = args.Length > 2 ? args[2] : src;
+                var pw = new World();
+                PlayerCsvLoader.Load(pw, CsvReader.ReadFile(src));
+                HiddenAttributeGenerator.Assign(pw, PotentialGenerator.CsvSeed, log: false);   // Versatility (CSV'de varsa oradan)
+                bool redo = args.Any(a => a.Equals("yeniden", StringComparison.OrdinalIgnoreCase));   // "yeniden": sütundaki değerleri atıp hepsini baştan üret
+                if (redo) foreach (var p in pw.Players) p.PositionRatings.Clear();
+                int gen = PositionRatingGen.AssignMissing(pw, PotentialGenerator.CsvSeed);
+                var byId = pw.Players.ToDictionary(p => p.Id);
+                var rows = CsvReader.ReadFile(src).ToList();
+                var header = rows[0].Select(h => h.Trim()).ToList();
+                int iId = header.FindIndex(h => h.Equals("ID", StringComparison.OrdinalIgnoreCase));
+                int iCol = header.FindIndex(h => h.Equals(PositionRatingGen.CsvColumn, StringComparison.OrdinalIgnoreCase));
+                if (iCol < 0) { header.Add(PositionRatingGen.CsvColumn); iCol = header.Count - 1; }
+                string Q(string v) { v ??= ""; return v.IndexOfAny(new[] { ',', '"', '\n', '\r' }) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v; }
+                string tmp = dst + ".tmp"; int n = 0;
+                using (var w = new StreamWriter(tmp, false, new UTF8Encoding(true)))
+                {
+                    w.WriteLine(string.Join(",", header.Select(Q)));
+                    for (int r = 1; r < rows.Count; r++)
+                    {
+                        var f = rows[r].ToList();
+                        if (f.Count == 1 && string.IsNullOrWhiteSpace(f[0])) continue;
+                        while (f.Count < header.Count) f.Add("");
+                        if (iId >= 0 && int.TryParse(f[iId].Trim(), out var id) && byId.TryGetValue(id, out var p)) f[iCol] = PositionRatingGen.ToCsv(p);
+                        w.WriteLine(string.Join(",", f.Select(Q))); n++;
+                    }
+                }
+                File.Copy(tmp, dst, true); File.Delete(tmp);
+                Console.WriteLine($"{n} satır yazıldı → {dst}  (Positions_FM: {gen} oyuncuya üretildi, {pw.Players.Count - gen} oyuncuda sütundan korundu)");
+                return 0;
+            }
+
             // Araç: ad araması denemesi — SuperLig.Console ara "kyl mba" gundogan ...  (PlayerSearch: aksan/büyük-küçük duyarsız, parçalı)
             if (args.Length > 1 && args[0].Equals("ara", StringComparison.OrdinalIgnoreCase))
             {
@@ -372,7 +441,43 @@ namespace SuperLig.ConsoleApp
                 var ai = world.Players.Where(p => p.ClubId.HasValue && !world.GetClub(p.ClubId.Value).IsHuman).ToList();
                 Console.WriteLine($"Sözleşme: {own.Name} maaş {Money.Format(own.Wage)} p/a = {Money.Format(ContractTerms.Weekly(own.Wage))} p/w · görünme {Money.Format(ContractTerms.AppearanceFee(own.Wage))} · gol {Money.Format(ContractTerms.GoalBonus(own.Wage))} · asist {Money.Format(ContractTerms.AssistBonus(own.Wage))} · yedek {Money.Format(ContractTerms.UnusedSubFee(own.Wage))} · başlangıç {ContractTerms.Started(world, own):dd.MM.yyyy} · bitiş {ContractTerms.Expires(own):dd.MM.yyyy} · maaş payı %{100 * ContractTerms.WageShare(world, own):0.0}; yapay zekâ oyuncularında bitiş yılı dağılımı " + string.Join(", ", ai.GroupBy(p => p.ContractUntil).OrderBy(g => g.Key).Select(g => $"{g.Key}: {g.Count()}")));
             }
+            // MEVKİ AŞİNALIĞI: yerdeki yıldız = OvrAt(mevki) − ceza (ana 0 · ikincil 2 · komşu 6 · uzak 12)
+            {
+                var samples = new[] { world.PlayersOf(hc0).FirstOrDefault(p => p.Position == Position.CB), world.PlayersOf(hc0).FirstOrDefault(p => p.Position == Position.ST), world.PlayersOf(hc0).FirstOrDefault(p => p.Position == Position.RB) }.Where(p => p != null).ToList();
+                foreach (var p in samples)
+                    Console.WriteLine($"Mevki aşinalığı: {p.Name} ({PositionFormat.Fm(p.Position, p.AltPositions)}, CA {p.CurrentStars:0.0}★) → " + string.Join(" · ", new[] { Position.CB, Position.LB, Position.CDM, Position.CM, Position.RW, Position.ST }.Select(pos => $"{PositionFormat.Fm(pos, Array.Empty<Position>())} {PositionFit.StarsAt(p, pos):0.0}★ ({PositionFit.Label(PositionFit.FamiliarityAt(p, pos)).ToLowerInvariant()}, OVR {p.OvrAt(pos)}→{PositionFit.OvrAt(p, pos)})")));
+                // Kanat bek (WB L/R): türetilmiş puan = 0,6 × bek + 0,4 × kanat orta saha — D (R) + M (R) → natural, salt bek → competent 13, salt kanat → unconvincing 9
+                var wbSamples = new[] { world.Players.FirstOrDefault(p => p.Position == Position.RB && p.PosRating(Position.RM) >= 15), world.Players.FirstOrDefault(p => p.Position == Position.RB && p.PosRating(Position.RM) < 5), world.Players.FirstOrDefault(p => p.Position == Position.RM && p.PosRating(Position.RB) < 5) }.Where(p => p != null).ToList();
+                foreach (var p in wbSamples)
+                    Console.WriteLine($"Kanat bek: {p.Name} ({PositionFormat.Fm(p.Position, p.AltPositions)}; D (R) {p.PosRating(Position.RB)}, M (R) {p.PosRating(Position.RM)}) → WB (R) {PositionFit.WingBackRating(p, true)} {PositionFit.Label(PositionFit.Of(PositionFit.WingBackRating(p, true))).ToLowerInvariant()} {PositionFit.WingBackStars(p, true):0.0}★ (yer WBR {PositionFit.StarsAtSlot(p, "WBR"):0.0}★, {PositionFit.Label(PositionFit.FamiliarityAtSlot(p, "WBR")).ToLowerInvariant()}) · WB (L) {PositionFit.WingBackRating(p, false)}");
+                // Kanat tutarlılığı: ek kanat mevkileri oyuncunun kendi kanadında (orta oyuncuda ayağına göre); kuralı çiğneyen 0 olmalı
+                int sideBad = world.Players.Count(p => !p.IsGoalkeeper && !PositionRatingGen.SideConsistent(p));
+                var dr = world.Players.FirstOrDefault(p => p.Name.Contains("Driussi")) ?? world.Players.First(p => p.Position == Position.CM && p.AltPositions.Contains(Position.CAM));
+                Console.WriteLine($"Kanat tutarlılığı: kuralı çiğneyen {sideBad} oyuncu · {dr.Name} ({(dr.PreferredFoot == Foot.Left ? "sol" : "sağ")} ayak): {PositionRatingGen.ToCsv(dr)}");
+                var lu = Lineup.AutoPick(world, hc0);
+                int natural = 0, other = 0;
+                foreach (var kv in lu.Slots) { if (Lineup.IsBenchCode(kv.Value)) continue; var pl = world.GetPlayer(kv.Key); if (PositionFit.FamiliarityAtSlot(pl, kv.Value) == Familiarity.Natural) natural++; else other++; }
+                Console.WriteLine($"Quick Pick: ilk 11'de doğal mevkide {natural}, başka rolde {other}");
+            }
             Console.WriteLine("Başlangıç morali: " + string.Join(", ", world.Players.GroupBy(p => p.Morale).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
+            // SEZON BAŞI SAKATLIKLARI: her insan kulübüne 4–5 sakat (yarısı hafif 4–6 hf, biri ağır 2–3 ay, kalan orta 6–8 hf); gösterim aralığı gün geçtikçe daralır, gerçek gün hep içinde
+            {
+                var hurt = world.PlayersOf(hc0).Where(p => p.Injury != null).OrderBy(p => p.Injury.Severity).ToList();
+                Console.WriteLine($"Sakatlıklar ({hc0.Name}, seeded={world.InjuriesSeeded}): {hurt.Count} oyuncu · kadroda sakat başlayan {hc0.Tactics.Count(t => t.Lineup != null && hurt.Any(p => t.Lineup.Slots.ContainsKey(p.Id)))} taktik (0 olmalı)");
+                bool rangeOk = true;
+                foreach (var p in hurt)
+                {
+                    var inj = p.Injury; var steps = new System.Collections.Generic.List<string>();
+                    for (int d = 0; d <= inj.TotalDays; d += Math.Max(1, inj.TotalDays / 5))
+                    {
+                        var day = world.Calendar.Today.AddDays(d); var (lo, hi) = Injuries.Range(inj, day); int left = inj.DaysLeft(day);
+                        if (left > 0 && (left < lo || left > hi)) rangeOk = false;
+                        steps.Add($"g{d}: {Injuries.Label(inj, day)} [{lo}–{hi}, gerçek {left}]");
+                    }
+                    Console.WriteLine($"  {p.Name} ({PositionFormat.Fm(p.Position, System.Array.Empty<Position>())}): {inj.Name}, {Injuries.SeverityLabel(inj.Severity).ToLowerInvariant()}, gizli {inj.TotalDays} gün, CON {p.Condition} ({Fitness.ConditionText(p.Condition)}) SHP {p.Sharpness} ({Fitness.SharpnessText(p.Sharpness)}) → " + string.Join(" · ", steps));
+                }
+                Console.WriteLine($"  aralık her gün gerçeği kapsıyor: {rangeOk}");
+            }
             // Sezon bilgi modeli: scout listesi (draft'ta sunulan 250) derecesiyle, diğer herkes vague
             var scoutedLabels = hc0.ScoutedPlayerIds.Select(id => Knowledge.InfoLabel(world, hc0, world.GetPlayer(id))).GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count());
             var othersLabels = world.Players.Where(p => !hc0.ScoutedPlayerIds.Contains(p.Id) && p.ClubId != hc0.Id).Select(p => Knowledge.InfoLabel(world, hc0, p)).GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count());

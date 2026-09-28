@@ -27,13 +27,17 @@ namespace SuperLig.Core.Sim
 
         // ---------- Yeni mevki ----------
 
-        /// <summary>Oyuncunun öğrenebileceği mevkiler: kendi ve ikincil mevkileri dışındaki saha mevkileri (kaleciler hiçbir şey öğrenmez, saha oyuncusu kaleci olmaz).</summary>
+        /// <summary>Oyuncunun çalışabileceği mevkiler: mevki puanı 20'nin altındaki saha mevkileri (kaleciler hiçbir şey öğrenmez, saha oyuncusu kaleci olmaz).
+        /// Tamamlanınca puan 16 (accomplished) olur; zaten 16+ ise 20 (natural).</summary>
         public static IEnumerable<Position> Options(Player p)
         {
             if (p.Position == Position.GK) yield break;
             foreach (Position pos in Enum.GetValues(typeof(Position)))
-                if (pos != Position.GK && pos != Position.CF && !p.CanPlay(pos)) yield return pos;   // CF, FM yazımında ST ile aynı ("ST (C)"): ayrı hedef değil
+                if (pos != Position.GK && pos != Position.CF && p.PosRating(pos) < 20) yield return pos;   // CF, FM yazımında ST ile aynı ("ST (C)"): ayrı hedef değil
         }
+
+        /// <summary>Öğrenme bitince ulaşılacak puan: &lt;16 → 16 (accomplished), 16–19 → 20 (natural).</summary>
+        public static int TargetRating(Player p, Position pos) => p.PosRating(pos) >= 16 ? 20 : 16;
 
         public static bool CanLearn(Player p, Position target) => Options(p).Contains(target);
 
@@ -49,16 +53,17 @@ namespace SuperLig.Core.Sim
 
         public static int DaysLeft(Player p) => p.LearningPosition == null ? 0 : (int)Math.Ceiling((100 - p.LearningProgress) / DailyRate(p));
 
-        /// <summary>Biten günün ilerlemesi; mevki tamamlandıysa true (AltPositions'a eklenir, odak temizlenir).</summary>
-        public static bool DayTick(Player p, bool matchDay)
+        /// <summary>Biten günün ilerlemesi; mevki tamamlandıysa ulaşılan puan (16 ya da 20), yoksa 0. Puan yazılır (≥ 15 → ikincil mevki listesine), hedef temizlenir.</summary>
+        public static int DayTick(Player p, bool matchDay)
         {
-            if (p.LearningPosition == null || matchDay) return false;
+            if (p.LearningPosition == null || matchDay) return 0;
             p.LearningProgress = Math.Min(100, p.LearningProgress + DailyRate(p));
-            if (p.LearningProgress < 100) return false;
+            if (p.LearningProgress < 100) return 0;
             var pos = p.LearningPosition.Value;
-            if (!p.CanPlay(pos)) p.AltPositions.Add(pos);
+            int target = TargetRating(p, pos);
+            p.SetPosRating(pos, target);
             p.LearningPosition = null; p.LearningProgress = 0;
-            return true;
+            return target;
         }
 
         public static string Label(Position pos) => PositionFormat.Fm(pos, Array.Empty<Position>());

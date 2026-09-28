@@ -13,7 +13,7 @@
     --red: rgb(255, 85, 85);
     --yellow: rgb(224, 192, 96);
     --mine: rgb(200, 130, 255);   /* insan menajerin kulübü: puan tablolarında ve maç listelerinde mor */
-    --sidebar-w: 190px;
+    --sidebar-w: 170px;   /* sol menü (daraltıldı) */
 }
 
 .root { flex-direction: row; flex-grow: 1; background-color: var(--bg); color: var(--text); font-size: 13px; }
@@ -165,7 +165,8 @@
 .slot-badge.out { background-color: rgb(70, 72, 90); color: rgb(190, 192, 205); }
 /* INF etiketi: küçük renkli rozet (Inj kırmızı; Wnt/Agn/Spt/Wtg yeşil, Rst amber, Unr kırmızı — geldikçe) */
 .inf-badge { width: 34px; height: 18px; border-radius: 3px; font-size: 10px; -unity-font-style: bold; color: white; -unity-text-align: middle-center; padding: 0; margin: 0; background-color: rgb(47, 111, 79); }
-.inf-badge.inj, .inf-badge.unr { background-color: rgb(192, 57, 43); }
+.inf-badge.inj, .inf-badge.unr { background-color: rgb(192, 57, 43); }   /* orta / ağır sakatlık kırmızı */
+.inf-badge.inj.light { background-color: rgb(224, 128, 24); }               /* hafif sakatlık (4–6 hafta) turuncu */
 .inf-badge.rst { background-color: rgb(185, 119, 14); }
 .stars { flex-direction: row; align-items: center; justify-content: center; height: 26px; }
 .star { width: 11px; height: 11px; margin: 0 2px; border-radius: 2px; background-color: rgb(52, 54, 70); overflow: hidden; }
@@ -180,7 +181,7 @@
 .star.shape .star-fill .star-img { -unity-background-image-tint-color: rgb(255, 196, 60); }
 .star.shape.pa .star-fill .star-img { -unity-background-image-tint-color: rgb(120, 200, 255); }
 .icon-cell { align-items: center; justify-content: center; height: 26px; }
-.dot { width: 14px; height: 14px; border-radius: 7px; background-color: var(--dim); }   /* CON / SHP daireleri */
+.dot { width: 14px; height: 14px; background-color: rgba(0, 0, 0, 0); }   /* CON / SHP pasta daireleri: Painter2D çizer (SquadPage.DrawPie) */
 .morale-dot { width: 16px; height: 16px; border-radius: 8px; align-items: center; justify-content: center; }   /* MOR: renkli daire + dönen koyu ok */
 .morale-arrow { width: 16px; height: 16px; }
 .last5 { flex-direction: row; align-items: flex-end; justify-content: center; height: 26px; padding-bottom: 5px; }
@@ -250,11 +251,15 @@
 .pitch-circle { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; border-width: 1px; border-color: rgb(120, 170, 135); border-radius: 22px; }
 .pitch-box-top { position: absolute; left: 22%; right: 22%; top: 0; height: 15%; border-width: 1px; border-color: rgb(120, 170, 135); border-top-width: 0; }
 .pitch-box-bottom { position: absolute; left: 22%; right: 22%; bottom: 0; height: 15%; border-width: 1px; border-color: rgb(120, 170, 135); border-bottom-width: 0; }
-.pos-dot { width: 14px; height: 14px; border-radius: 7px; border-width: 2px; border-color: rgba(0, 0, 0, 0); }
+.pos-dot { width: 18px; height: 18px; border-radius: 9px; border-width: 2px; border-color: rgb(12, 12, 16); }   /* FM 2026: hepsi aynı boy, renk mevki puanına göre; kenar siyah */
 .pos-dot:hover { border-color: rgba(255, 255, 255, 0.6); }
-.pos-dot.main { width: 18px; height: 18px; border-radius: 9px; background-color: var(--green); }
-.pos-dot.alt { background-color: var(--accent); }
-.pos-dot.selected { border-color: white; }   /* Highlight'taki mevki: beyaz halka */
+.pos-ring { width: 25px; height: 25px; border-radius: 13px; border-width: 2px; border-color: white; background-color: rgba(0, 0, 0, 0); }   /* seçili (Highlight) mevkinin dış halkası: beyaz, noktadan biraz büyük */
+.pos-dot.natural { background-color: rgb(110, 255, 120); }        /* parlak açık yeşil (FM natural) */
+.pos-dot.accomplished { background-color: rgb(30, 150, 62); }      /* koyu yeşil — natural'dan açık seçik ayrılır */
+.pos-dot.competent { background-color: rgb(215, 205, 40); }
+.pos-dot.unconvincing { background-color: rgb(230, 140, 30); }
+.pos-dot.awkward { background-color: rgb(58, 44, 38); }
+
 /* ölçek çubukları / form / istatistik */
 .meter-row { margin-bottom: 6px; }
 .meter { height: 8px; border-radius: 4px; background-color: rgb(52, 54, 70); overflow: hidden; }
@@ -525,7 +530,7 @@
 .tac-card.mid > .tac-card-head { background-color: rgb(124, 84, 184); }
 .tac-card.fwd > .tac-card-head { background-color: rgb(44, 140, 84); }
 .tac-card-code { font-size: 10px; -unity-font-style: bold; color: white; letter-spacing: 1px; margin: 0; padding: 0; height: 18px; -unity-text-align: middle-center; }   /* Unity Label varsayılan iç boşluğu yazıyı aşağı kaydırıyordu */
-.tac-card-warn { position: absolute; right: 4px; top: 0; font-size: 12px; -unity-font-style: bold; color: rgb(255, 178, 74); }
+.tac-card-stars { align-self: center; margin: 0 0 4px 0; }   /* saha kartı: yerdeki yıldız (rol/aşinalık yazısı yok — ipucunda) */
 .tac-card-name { font-size: 11px; -unity-font-style: bold; color: var(--text); -unity-text-align: middle-center; height: 22px; margin: 0; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Boş yer: halka + kod; seçili oyuncu varken hedef olarak belirginleşir */
 /* Boş yer kartla aynı boyda (44 px) ve halka tam ortada → kartlarla aynı hizada; kod halkanın altında */
@@ -551,19 +556,19 @@
 .tac-sub-pos { font-size: 10px; color: var(--dim); height: 13px; margin: 0; padding: 0; -unity-text-align: middle-left; overflow: hidden; white-space: nowrap; }
 /* Tactics: sahanın üstündeki kontrol bloğu — yuva düğmeleri, aşinalık çubuğu, açılır listeler */
 /* TACTIC kartı (sahanın solunda, dikey): yuva düğmeleri satırı, sonra etiket + alan blokları */
-.tac-vlbl { font-size: 11px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin: 14px 0 5px 0; }
-.tac-slot { flex-grow: 1; height: 36px; margin: 0 4px 0 0; padding: 0; border-radius: 5px; border-width: 1px; border-color: var(--line); background-color: rgba(255, 255, 255, 0.05); color: var(--dim); font-size: 16px; -unity-font-style: bold; }
+.tac-vlbl { font-size: 10px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin: 12px 0 4px 0; }
+.tac-slot { flex-grow: 1; height: 32px; margin: 0 4px 0 0; padding: 0; border-radius: 5px; border-width: 1px; border-color: var(--line); background-color: rgba(255, 255, 255, 0.05); color: var(--dim); font-size: 14px; -unity-font-style: bold; }
 .tac-slot:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.5); }
 .tac-slot.active { background-color: var(--accent); border-color: var(--accent); color: rgb(20, 18, 30); }
 .tac-fam-bar { flex-grow: 1; height: 10px; border-radius: 5px; background-color: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .tac-fam-fill { height: 100%; border-radius: 5px; }
-.tac-fam-txt { font-size: 12px; color: var(--text); margin-left: 8px; -unity-text-align: middle-right; }
-.tac-fam-name { font-size: 11px; color: var(--dim); margin-top: 3px; }
+.tac-fam-txt { font-size: 11px; color: var(--text); margin-left: 8px; -unity-text-align: middle-right; }
+.tac-fam-name { font-size: 10px; color: var(--dim); margin-top: 3px; }
 /* Taktik açılır listeleri: kartın tam eni, büyük yazı, 34 px yükseklik (years-dd'nin küçük ölçüsünü ezer) */
-.tac-dd { width: 100%; min-width: 0; margin: 0; height: 36px; font-size: 14px; }
-.tac-dd > .unity-base-popup-field__input { min-height: 34px; height: 34px; padding: 0 6px 0 10px; border-radius: 4px; }
-.tac-dd .unity-base-popup-field__text { min-width: 0; flex-shrink: 1; font-size: 14px; }
-.tac-auto { width: 100%; height: 36px; margin: 18px 0 0 0; font-size: 13px; }
+.tac-dd { width: 100%; min-width: 0; margin: 0; height: 32px; font-size: 12px; }
+.tac-dd > .unity-base-popup-field__input { min-height: 30px; height: 30px; padding: 0 6px 0 10px; border-radius: 4px; }
+.tac-dd .unity-base-popup-field__text { min-width: 0; flex-shrink: 1; font-size: 12px; }
+.tac-auto { width: 100%; height: 32px; margin: 16px 0 0 0; font-size: 12px; }
 
 /* Açılır liste penceresi (DropdownField'ın listesi panelin köküne eklenir; bu sayfa UIShell'de panel köküne de yüklenir): koyu fon.
    Kaydırma çubukları ve en az genişlik USS ile değil UIShell.FixDropdownMenu ile (ScrollView çubukları satır içi biçemle açıyor). */

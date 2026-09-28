@@ -87,7 +87,7 @@ namespace SuperLig.Game.Pages
             var opp = World.GetClub(next.HomeClubId == MyClub.Id ? next.AwayClubId : next.HomeClubId);
             foreach (var c in new[] { opp, MyClub })
             {
-                var inj = World.PlayersOf(c).Where(p => p.Injured).Select(p => p.Name).ToList();
+                var inj = World.PlayersOf(c).Where(p => p.Injury != null).OrderBy(p => p.Injury.Severity).Select(p => $"{p.Name} ({SuperLig.Core.Sim.Injuries.Label(p.Injury, World.Calendar.Today)})").ToList();
                 body.Add(Line(c.Name, "tiny-title"));
                 body.Add(Line(inj.Count == 0 ? "No injuries" : "Injured: " + string.Join(", ", inj), inj.Count == 0 ? "muted" : "attr-lo"));
                 body.Add(Line("Suspended: — (cards arrive with the match engine)", "muted"));

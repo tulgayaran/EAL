@@ -249,8 +249,8 @@ namespace SuperLig.Game.Pages
                 l.text = tag;
                 l.ClearClassList(); l.AddToClassList("inf-badge");
                 l.style.display = tag.Length == 0 ? DisplayStyle.None : DisplayStyle.Flex;
-                if (tag == "Inj") l.AddToClassList("inj");
-                e.tooltip = p.Injured ? "Injured" : "";
+                if (p.Injury != null) { l.AddToClassList("inj"); if (p.Injury.Severity == InjurySeverity.Light) l.AddToClassList("light"); }   // hafif sakatlık turuncu, orta/ağır kırmızı
+                e.tooltip = p.Injury != null ? $"{p.Injury.Name} — {Injuries.OutFor(p.Injury, GameBootstrap.Instance.World.Calendar.Today)}" : "";
             };
             return c;
         }
@@ -259,7 +259,7 @@ namespace SuperLig.Game.Pages
         internal static Column StarCol(List<Player> rows, string name, string title, Func<Player, (double low, double high)> value, bool potential, float width = 92)
         {
             var c = new Column { name = name, title = title, width = width, resizable = false }; CenterHeader(c);   // yıldızlar hücrede ortalı → başlık da
-            c.makeCell = () => MakeStars(0, potential);
+            c.makeCell = () => MakeStars(0, potential, 10);   // listelerde bir tık küçük (0,9×)
             c.bindCell = (e, i) =>
             {
                 var (lo, hi) = value(rows[i]);
@@ -269,18 +269,61 @@ namespace SuperLig.Game.Pages
             return c;
         }
 
-        /// <summary>CON / SHP: değere göre renklenen nokta (FM'deki kalp/ok ikonlarının yerine); değer ipucunda.</summary>
+        /// <summary>CON / SHP: pasta daire — değer düştükçe daire boşalır. Daire PieSegments dilime bölünür (her biri %100/PieSegments), dolu dilim sayısı = yuvarla(değer / dilim),
+        /// en az bir dilim hep görünür; dolgu saat 12'den saat yönünde, boş kısım koyu, çevresinde ince aynı renkte halka. Renk değere göre (FitnessColor); değer ipucunda.</summary>
         internal static Column IconCol(List<Player> rows, string name, string title, Func<Player, int> value, string label)
         {
             var c = new Column { name = name, title = title, width = 44, resizable = false }; CenterHeader(c);
-            c.makeCell = () => { var w = new VisualElement(); w.AddToClassList("icon-cell"); var d = new VisualElement(); d.AddToClassList("dot"); w.Add(d); return w; };
+            c.makeCell = () => { var w = new VisualElement(); w.AddToClassList("icon-cell"); var d = new VisualElement(); d.AddToClassList("dot"); d.generateVisualContent += DrawPie; w.Add(d); return w; };
             c.bindCell = (e, i) =>
             {
-                int v = value(rows[i]);
-                e[0].style.backgroundColor = FitnessColor(v);
-                e.tooltip = $"{label}: {v}%";
+                var p = rows[i]; int v = value(p);
+                bool cross = name == "con" && p.Injury != null;   // sakat: CON dairesi yerine artı işareti (hafif turuncu, orta/ağır kırmızı)
+                e[0].userData = cross ? (p.Injury.Severity == InjurySeverity.Light ? InjuredLight : InjuredHeavy) : v; e[0].MarkDirtyRepaint();
+                e.tooltip = cross ? $"Injured — {p.Injury.Name}, {Injuries.OutFor(p.Injury, GameBootstrap.Instance.World.Calendar.Today)} · condition {Fitness.ConditionText(v).ToLowerInvariant()} ({v}%)"
+                                  : $"{label}: {(name == "con" ? Fitness.ConditionText(v) : Fitness.SharpnessText(v))} ({v}%)";
             };
             return c;
+        }
+
+        public const int PieSegments = 6;
+        private const int InjuredHeavy = -1, InjuredLight = -2;
+
+        /// <summary>Pasta daire çizimi (Painter2D): koyu tam daire, üstüne değer kadar dilim (renk FitnessColor), çevrede 1 px aynı renkte halka.</summary>
+        private static void DrawPie(MeshGenerationContext ctx)
+        {
+            var el = ctx.visualElement; var p = ctx.painter2D;
+            float w = el.resolvedStyle.width, h = el.resolvedStyle.height;
+            if (float.IsNaN(w) || w <= 0) return;
+            int raw = el.userData is int iv ? iv : 0;
+            var center = new UnityEngine.Vector2(w / 2f, h / 2f); float r = Math.Min(w, h) / 2f;
+            if (raw < 0)
+            {
+                // Sakat: dolu daire + beyaz artı (FM'in sağlık işareti)
+                p.fillColor = raw == InjuredLight ? new UnityEngine.Color(1.00f, 0.62f, 0.25f) : new UnityEngine.Color(1.00f, 0.36f, 0.36f);   // FM'in mercan kırmızısı; hafif sakatlık turuncu
+                p.BeginPath(); p.Arc(center, r, 0f, 360f); p.ClosePath(); p.Fill();
+                p.strokeColor = UnityEngine.Color.white; p.lineWidth = Math.Max(2f, r * 0.34f); p.lineCap = LineCap.Butt;
+                float a = r * 0.55f;
+                p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(center.x - a, center.y)); p.LineTo(new UnityEngine.Vector2(center.x + a, center.y)); p.Stroke();
+                p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(center.x, center.y - a)); p.LineTo(new UnityEngine.Vector2(center.x, center.y + a)); p.Stroke();
+                return;
+            }
+            int v = Math.Max(0, Math.Min(100, raw));
+            var color = FitnessColor(v);
+            // boş zemin
+            p.fillColor = new UnityEngine.Color(0.16f, 0.17f, 0.21f);
+            p.BeginPath(); p.Arc(center, r, 0f, 360f); p.ClosePath(); p.Fill();
+            // dolu dilimler: saat 12'den (−90°) saat yönünde
+            int filled = Math.Max(1, (int)Math.Round(v / (100.0 / PieSegments)));
+            float sweep = 360f * filled / PieSegments;
+            p.fillColor = color;
+            p.BeginPath();
+            if (filled >= PieSegments) p.Arc(center, r, 0f, 360f);
+            else { p.MoveTo(center); p.Arc(center, r, -90f, -90f + sweep); p.LineTo(center); }
+            p.ClosePath(); p.Fill();
+            // çevre halkası
+            p.strokeColor = new UnityEngine.Color(color.r, color.g, color.b, 0.75f); p.lineWidth = 1.2f;
+            p.BeginPath(); p.Arc(center, r - 0.6f, 0f, 360f); p.ClosePath(); p.Stroke();
         }
 
         /// <summary>MOR sütunu (FM göstergesi): renkli daire içinde koyu ok; ok morale göre döner — Superb kuzey, Very Good kuzey-kuzeydoğu, Good kuzeydoğu, Okay doğu, Poor güneydoğu,

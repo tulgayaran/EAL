@@ -320,7 +320,7 @@ namespace SuperLig.Game
             _card.Add(buttons);
         }
 
-        /// <summary>Amblem ızgarası: 20 hazır tasarım (56 px), seçili olan turuncu çerçeveli, "None" = renkli harf rozeti. Başka insan kulübünün (dünyada ya da bu ekranda önceki koltukta) aldığı amblem soluk ve tıklanamaz.</summary>
+        /// <summary>Amblem ızgarası: Badges klasöründeki bütün PNG'ler (56 px; Crests.All, tasarımın varsayılan renkleriyle), seçili olan turuncu çerçeveli, "None" = renkli harf rozeti. Seçilince kulüp renkleri tasarımın çiftine döner; renk değiştirilince büyük önizlemedeki amblem o renklere boyanır. Başka insan kulübünün (dünyada ya da bu ekranda önceki koltukta) aldığı amblem soluk ve tıklanamaz.</summary>
         private VisualElement CrestPicker(SeatSetup d)
         {
             var box = new VisualElement(); box.style.marginTop = 10;
@@ -344,7 +344,7 @@ namespace SuperLig.Game
             foreach (var cr in Crests.All)
             {
                 var tile = new VisualElement(); tile.AddToClassList("crest-tile");
-                var tex = Crests.Texture(cr.Id);
+                var tex = Crests.Texture(cr.Id, cr.Primary, cr.Secondary);   // ızgarada tasarımın varsayılan renkleri; büyük önizleme kulübün seçtiği renklerle
                 if (tex != null) { var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore }; img.style.width = 48; img.style.height = 48; tile.Add(img); }
                 else { var l = new Label(cr.Name) { pickingMode = PickingMode.Ignore }; l.AddToClassList("crest-none"); tile.Add(l); }
                 string taken = TakenBy(cr.Id);
@@ -355,7 +355,7 @@ namespace SuperLig.Game
                     var c = cr;
                     tile.RegisterCallback<ClickEvent>(_ =>
                     {
-                        d.BadgeId = c.Id; d.PrimaryColor = c.Primary; d.SecondaryColor = c.Secondary;   // renkler amblemin çiftine döner (sonradan değiştirilebilir)
+                        d.BadgeId = c.Id; if (!string.IsNullOrEmpty(c.Primary)) d.PrimaryColor = c.Primary; if (!string.IsNullOrEmpty(c.Secondary)) d.SecondaryColor = c.Secondary;   // renkler amblemin çiftine döner (sonradan değiştirilebilir)
                         Refresh(); ShowIdentityPage();   // renk satırları da yenilensin
                     });
                 }
@@ -373,7 +373,7 @@ namespace SuperLig.Game
         private void UpdateBadge(SeatSetup d)
         {
             if (_badge == null) return;
-            var tex = Crests.Texture(d.BadgeId);
+            var tex = Crests.Texture(d.BadgeId, d.PrimaryColor, d.SecondaryColor);   // amblem seçili renklerle boyanır; renk değişince yenilenir
             _badge.EnableInClassList("has-crest", tex != null);
             _badge.style.backgroundImage = tex != null ? new StyleBackground(tex) : new StyleBackground(StyleKeyword.None);
             if (tex != null)

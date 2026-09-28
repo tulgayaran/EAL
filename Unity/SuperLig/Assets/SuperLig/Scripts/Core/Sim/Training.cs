@@ -21,13 +21,14 @@ namespace SuperLig.Core.Sim
         public IEnumerable<(int day, TrainingSession am, TrainingSession pm)> Entries => _days.OrderBy(kv => kv.Key).Select(kv => (kv.Key, kv.Value.am, kv.Value.pm));
         public int Count => _days.Count;
 
-        /// <summary>Haftanın gününe göre varsayılan (lig pazar): Pzt fizik/pas · Sal hücum/taktik · Çar savunma/pas · Per fizik/hücum · Cum taktik/dinlenme · Cmt taktik/dinlenme · Paz dinlenme.</summary>
+        /// <summary>Haftanın gününe göre varsayılan (lig pazar): Pzt fizik/savunma · Sal hücum/taktik · Çar savunma/pas · Per hücum/savunma · Cum taktik/dinlenme · Cmt taktik/dinlenme · Paz dinlenme.
+        /// Haftada 12 seans: Tactical 3, Defending 3, Attacking 2, Physical 1, Possession 1, Rest 2 (+ pazar) — fizik ve pas haftada birer, gerisi hücum/savunma.</summary>
         public static (TrainingSession am, TrainingSession pm) DefaultFor(DayOfWeek dow) => dow switch
         {
-            DayOfWeek.Monday => (TrainingSession.Physical, TrainingSession.Possession),
+            DayOfWeek.Monday => (TrainingSession.Physical, TrainingSession.Defending),
             DayOfWeek.Tuesday => (TrainingSession.Attacking, TrainingSession.Tactical),
             DayOfWeek.Wednesday => (TrainingSession.Defending, TrainingSession.Possession),
-            DayOfWeek.Thursday => (TrainingSession.Physical, TrainingSession.Attacking),
+            DayOfWeek.Thursday => (TrainingSession.Attacking, TrainingSession.Defending),
             DayOfWeek.Friday => (TrainingSession.Tactical, TrainingSession.Rest),
             DayOfWeek.Saturday => (TrainingSession.Tactical, TrainingSession.Rest),
             _ => (TrainingSession.Rest, TrainingSession.Rest)

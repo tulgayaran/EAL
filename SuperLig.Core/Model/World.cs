@@ -35,6 +35,8 @@ namespace SuperLig.Core.Model
         public Fixture Fixture { get; set; } = new Fixture();
         /// <summary>Kuruluş draft'ı (oyun başı; bkz. DraftGenerator / GameSession).</summary>
         public DraftState Draft { get; set; } = new DraftState();
+        /// <summary>Sezon başı sakatlıkları verildi mi (draft kapanınca; eski kayıt açılınca da bir kez).</summary>
+        public bool InjuriesSeeded { get; set; }
         /// <summary>Avrupa kupaları (draft kapanışında kurulur; bkz. EuroDraw). İlk sezon insanlar Avrupa Ligi'nde.</summary>
         public EuroCompetition ChampionsLeague { get; set; }
         public EuroCompetition EuropaLeague { get; set; }

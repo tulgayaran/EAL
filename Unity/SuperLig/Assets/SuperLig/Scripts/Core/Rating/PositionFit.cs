@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SuperLig.Core.Model;
+using SuperLig.Core.Sim;
+
+namespace SuperLig.Core.Rating
+{
+    /// <summary>Mevki aşinalığı (FM kademeleri): natural 20 · accomplished 15–19 · competent 10–14 · unconvincing 5–9 · awkward 1–4.</summary>
+    public enum Familiarity { Natural, Accomplished, Competent, Unconvincing, Awkward }
+
+    /// <summary>
+    /// Oyuncunun bir MEVKİDEKİ gücü: OvrAt(mevki) — mevkinin ağırlıklarıyla hesaplanan OVR — eksi aşinalık cezası. Ceza = yuvarla((20 − mevki puanı) × 0,8):
+    /// natural 20 → 0, accomplished 17 → 2, competent 12 → 6, unconvincing 7 → 10, awkward 2 → 14; kaleci ↔ saha oyuncusu ayrımı zaten OVR'da −25.
+    /// Komşuluk (mevki puanı üretiminde ve komşu tanımında): CB–RB/LB/CDM, RB–LB (karşı bek), RB–RM, LB–LM, CDM–CM, CM–CAM/RM/LM, CAM–RW/LW/ST/CF, RM–RW, LM–LW,
+    /// RM–LM, RW–LW, RW/LW–ST/CF, CF–ST. Sahadaki bir YER (Lineup.PitchSlot) için oyuncunun yerin tercih mevkilerinden en iyisi alınır (oyuncu yerde en iyi bildiği
+    /// rolü oynar). Yıldız = StarRating(OVR); Tactics bu yıldızı gösterir, Quick Pick buna göre dizer.
+    /// Kanat bek (WB L/R, DM satırının kenarları): veri setinde ayrı mevki yok, TÜRETİLİR — puan = yuvarla(0,6 × bek puanı + 0,4 × aynı kanattaki orta saha puanı):
+    /// D (R) + M (R) natural → WB (R) natural 20; salt bek → competent 13; salt kanat orta saha → unconvincing 9; ikisi de yoksa awkward. WB yerindeki OVR = bek
+    /// ağırlıklarıyla OVR − bu türetilmiş puanın cezası; WBL/WBR yerleri yalnızca bununla değerlenir (oyuncu sayfası krokisi, Tactics yıldızı, Quick Pick aynı sayıyı görür).
+    /// </summary>
+    public static class PositionFit
+    {
+        public const double PenaltyPerPoint = 0.8;
+
+        private static readonly (Position a, Position b)[] Neighbours =
+        {
+            (Position.CB, Position.RB), (Position.CB, Position.LB), (Position.CB, Position.CDM), (Position.RB, Position.LB),
+            (Position.RB, Position.RM), (Position.LB, Position.LM), (Position.CDM, Position.CM),
+            (Position.CM, Position.CAM), (Position.CM, Position.RM), (Position.CM, Position.LM),
+            (Position.CAM, Position.RW), (Position.CAM, Position.LW), (Position.CAM, Position.ST), (Position.CAM, Position.CF),
+            (Position.RM, Position.RW), (Position.LM, Position.LW), (Position.RM, Position.LM), (Position.RW, Position.LW),
+            (Position.RW, Position.ST), (Position.LW, Position.ST), (Position.RW, Position.CF), (Position.LW, Position.CF), (Position.CF, Position.ST),
+        };
+
+        public static bool AreNeighbours(Position x, Position y) => x == y || Neighbours.Any(n => (n.a == x && n.b == y) || (n.a == y && n.b == x));
+
+        /// <summary>Oyuncunun mevkiye aşinalığı (mevki puanından; kaleci ↔ saha her zaman awkward).</summary>
+        public static Familiarity FamiliarityAt(Player p, Position pos)
+        {
+            if ((pos == Position.GK) != p.IsGoalkeeper) return Familiarity.Awkward;
+            return Of(p.PosRating(pos));
+        }
+
+        public static Familiarity Of(int rating) => rating >= 20 ? Familiarity.Natural : rating >= 15 ? Familiarity.Accomplished : rating >= 10 ? Familiarity.Competent : rating >= 5 ? Familiarity.Unconvincing : Familiarity.Awkward;
+
+        /// <summary>Mevki puanından ceza (OVR puanı).</summary>
+        public static int Penalty(int rating) => (int)Math.Round((20 - Math.Max(1, Math.Min(20, rating))) * PenaltyPerPoint);
+        public static int Penalty(Player p, Position pos) => (pos == Position.GK) != p.IsGoalkeeper ? Penalty(1) : Penalty(p.PosRating(pos));
+
+        /// <summary>Mevkideki OVR (aşinalık cezasıyla).</summary>
+        public static int OvrAt(Player p, Position pos) => Attributes.Clamp(p.OvrAt(pos) - Penalty(p, pos));
+
+        /// <summary>Mevkideki yıldız (1–5, yarım adım).</summary>
+        public static double StarsAt(Player p, Position pos) => StarRating.FromOvr(OvrAt(p, pos));
+
+        // ---- Kanat bek (WB L/R): ayrı mevki değil, türetilmiş — puan = 0,6 × bek + 0,4 × kanat orta saha (D (R) + M (R) natural → WB (R) natural; salt bek → competent 13; salt kanat → unconvincing 9) ----
+        public static int WingBackRating(Player p, bool right)
+        {
+            if (p.IsGoalkeeper) return 1;
+            int fb = p.PosRating(right ? Position.RB : Position.LB), wm = p.PosRating(right ? Position.RM : Position.LM);
+            return Math.Max(1, Math.Min(20, (int)Math.Round(0.6 * fb + 0.4 * wm)));
+        }
+
+        /// <summary>Kanat bek yerindeki OVR: bek ağırlıklarıyla OVR − türetilmiş puanın cezası.</summary>
+        public static int WingBackOvr(Player p, bool right) => Attributes.Clamp(p.OvrAt(right ? Position.RB : Position.LB) - Penalty(WingBackRating(p, right)));
+        public static double WingBackStars(Player p, bool right) => StarRating.FromOvr(WingBackOvr(p, right));
+
+        public static bool IsWingBackSlot(string slotCode) => slotCode == "WBR" || slotCode == "WBL";
+
+        /// <summary>Sahadaki yer için en iyi mevki (yerin tercihlerinden, oyuncunun en yüksek OVR aldığı) ve o mevkideki OVR. WBL/WBR yeri yalnızca türetilmiş kanat bek puanıyla değerlenir (mevki = bek).</summary>
+        public static (Position pos, int ovr) BestAtSlot(Player p, PitchSlot slot)
+        {
+            if (IsWingBackSlot(slot.Code)) { bool right = slot.Code == "WBR"; return (right ? Position.RB : Position.LB, WingBackOvr(p, right)); }
+            Position best = slot.Prefs[0]; int bestOvr = int.MinValue;
+            foreach (var pos in slot.Prefs) { int o = OvrAt(p, pos); if (o > bestOvr) { bestOvr = o; best = pos; } }
+            return (best, bestOvr);
+        }
+
+        /// <summary>Yerdeki aşinalık: WBL/WBR için türetilmiş kanat bek puanının kademesi, diğer yerlerde en iyi mevkinin aşinalığı.</summary>
+        public static Familiarity FamiliarityAtSlot(Player p, PitchSlot slot)
+        {
+            if (IsWingBackSlot(slot.Code)) return p.IsGoalkeeper ? Familiarity.Awkward : Of(WingBackRating(p, slot.Code == "WBR"));
+            return FamiliarityAt(p, BestAtSlot(p, slot).pos);
+        }
+        public static Familiarity FamiliarityAtSlot(Player p, string slotCode) { var slot = Lineup.Slot(slotCode); return slot == null ? FamiliarityAt(p, p.Position) : FamiliarityAtSlot(p, slot); }
+
+        public static (Position pos, int ovr) BestAtSlot(Player p, string slotCode)
+        {
+            var slot = Lineup.Slot(slotCode);
+            return slot == null ? (p.Position, p.Ovr) : BestAtSlot(p, slot);
+        }
+
+        /// <summary>Yerdeki yıldız.</summary>
+        public static double StarsAtSlot(Player p, string slotCode) => StarRating.FromOvr(BestAtSlot(p, slotCode).ovr);
+
+        public static string Label(Familiarity f) => f switch { Familiarity.Natural => "Natural", Familiarity.Accomplished => "Accomplished", Familiarity.Competent => "Competent", Familiarity.Unconvincing => "Unconvincing", _ => "Awkward" };
+    }
+}

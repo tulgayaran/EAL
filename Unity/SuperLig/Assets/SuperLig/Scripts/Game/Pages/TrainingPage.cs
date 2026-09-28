@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SuperLig.Core.Commands;
 using SuperLig.Core.Model;
+using SuperLig.Core.Rating;
 using SuperLig.Core.Sim;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -313,17 +314,17 @@ namespace SuperLig.Game.Pages
         /// <summary>NEW POSITION sütunu: "None" + öğrenilebilecek mevkiler; seçim hemen IndividualTrainingCommand (Target=Position) ile gider.</summary>
         private Column PositionCol(List<Player> rows)
         {
-            var c = new Column { name = "newpos", title = "NEW POSITION", width = 150, resizable = true, sortable = false };
+            var c = new Column { name = "newpos", title = "NEW POSITION", width = 240, resizable = true, sortable = false };
             SquadPage.LeftHeader(c);
             c.makeCell = () =>
             {
                 var cell = new VisualElement(); cell.AddToClassList("cell"); cell.style.paddingLeft = 4; cell.style.justifyContent = Justify.Center;
-                var dd = new DropdownField(new List<string> { "None" }, 0); dd.AddToClassList("years-dd"); dd.AddToClassList("ind-dd"); dd.style.width = 136;
+                var dd = new DropdownField(new List<string> { "None" }, 0); dd.AddToClassList("years-dd"); dd.AddToClassList("ind-dd"); dd.style.width = 226;
                 dd.RegisterValueChangedCallback(ev =>
                 {
                     if (!(dd.userData is Player p)) return;
                     Position? target = null;
-                    foreach (var opt in IndividualTraining.Options(p)) if (Choice(opt) == ev.newValue) { target = opt; break; }
+                    foreach (var opt in IndividualTraining.Options(p)) if (Choice(p, opt) == ev.newValue) { target = opt; break; }
                     var r = Boot.Send(new IndividualTrainingCommand { PlayerId = p.Id, Target = IndividualTarget.Position, NewPosition = target });
                     UIShell.Instance.Toast(r.Message);
                     UIShell.Instance.Rebuild();
@@ -334,15 +335,16 @@ namespace SuperLig.Game.Pages
             c.bindCell = (e, i) =>
             {
                 var p = rows[i]; var dd = e.Q<DropdownField>();
-                var choices = new List<string> { "None" }; choices.AddRange(IndividualTraining.Options(p).Select(Choice));
+                var choices = new List<string> { "None" }; choices.AddRange(IndividualTraining.Options(p).Select(o => Choice(p, o)));
                 dd.choices = choices; dd.userData = p;
-                dd.SetValueWithoutNotify(p.LearningPosition.HasValue ? Choice(p.LearningPosition.Value) : "None");
+                dd.SetValueWithoutNotify(p.LearningPosition.HasValue ? Choice(p, p.LearningPosition.Value) : "None");
                 dd.SetEnabled(choices.Count > 1);
-                dd.tooltip = p.Position == Position.GK ? "Goalkeepers do not retrain" : "New position to learn";
+                dd.tooltip = p.Position == Position.GK ? "Goalkeepers do not retrain" : "Position to work on — below accomplished goes to accomplished, accomplished goes to natural";
             };
             return c;
         }
-        private static string Choice(Position pos) => IndividualTraining.Label(pos);
+        /// <summary>Açılır liste satırı: "D (L) · competent → accomplished" (bugünkü kademe → hedef kademe).</summary>
+        private static string Choice(Player p, Position pos) => $"{IndividualTraining.Label(pos)} · {PositionRatingGen.Level(p.PosRating(pos)).ToLowerInvariant()} → {PositionRatingGen.Level(IndividualTraining.TargetRating(p, pos)).ToLowerInvariant()}";
 
         /// <summary>ADDITIONAL FOCUS sütunu: "None" + geliştirilebilecek nitelikler (grup sırasıyla, yanında bugünkü değer); seçim hemen IndividualTrainingCommand (Target=Attribute) ile gider.</summary>
         private Column FocusCol(List<Player> rows)
