@@ -13,7 +13,8 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// TRAINING: FM'deki gibi gün gün takvim — her hafta bir satır, her gün bir sütun; günde iki hücre (AM / PM). Hücreler renkli (Physical kırmızı · Attacking yeşil ·
-    /// Defending mavi · Tactical mor · Possession koyu sarı · Rest gri); maç günü iki hücrenin yerini tek maç hücresi alır (hepsi Süper Lig mavisi; turnuva adı yazıda; rakip amblemi, H/A, sonuç) ve boyanamaz.
+    /// Defending mavi · Technical turkuaz · Tactical mor · Possession koyu sarı · Match Practice turuncu · Rest gri); seçilmemiş hücre koyu ve "Choose a training…" yazar
+    /// (oyun başında hepsi böyledir; pazartesi hafta dolmadan gün ilerlemez). Maç günü iki hücrenin yerini tek maç hücresi alır (hepsi Süper Lig mavisi; turnuva adı yazıda; rakip amblemi, H/A, sonuç) ve boyanamaz.
     /// Geçmiş günler soluk ve kilitli, bugün başlığı turuncu. Boyama: paletten fırça seç, hücreye tıkla ya da basılı tutup sürükle; sağ tık = Rest.
     /// Onay yoktur: her fırça darbesi (tıklama ya da sürükleme) bırakılınca boyanan günler tek TrainingCommand ile hemen çekirdeğe gider (sürükleme sırasında
     /// işaretçi takvime kilitlenir, altındaki hücre panel.Pick ile bulunur). » = o haftanın düzenini sezon sonuna kadar tekrarla; DEFAULTS = gelecek günleri hafta içi
@@ -46,14 +47,17 @@ namespace SuperLig.Game.Pages
             TrainingSession.Attacking => new Color(0.18f, 0.63f, 0.26f),    // #2EA043 yeşil
             TrainingSession.Defending => new Color(0.20f, 0.47f, 0.78f),    // #3478C8 mavi
             TrainingSession.Tactical => new Color(0.56f, 0.27f, 0.68f),     // #8E44AD mor
-            TrainingSession.Possession => new Color(0.85f, 0.64f, 0.0f),     // #D9A400 koyu sarı (turkuaz Defending mavisine, amber Europa turuncusuna yakındı)
+            TrainingSession.Possession => new Color(0.85f, 0.64f, 0.0f),     // #D9A400 koyu sarı
+            TrainingSession.Technical => new Color(0.13f, 0.62f, 0.62f),     // #219E9E turkuaz
+            TrainingSession.MatchPractice => new Color(0.91f, 0.39f, 0.11f), // #E8641B turuncu (maç hücresi artık mavi olduğundan turuncu serbest)
+            TrainingSession.None => new Color(0.16f, 0.17f, 0.21f),          // seçilmemiş: koyu zemin
             _ => new Color(0.34f, 0.35f, 0.41f)                             // #565A68 gri
         };
         /// <summary>Maç hücresi rengi — turnuvadan bağımsız Süper Lig mavisi (#3B5BDB); Europa turuncusu Possession sarısıyla karışıyordu.</summary>
         private static readonly Color MatchColor = new Color(0.23f, 0.36f, 0.86f);
 
         private int DayIndexOf(DateTime d) => (d.Date - World.Settings.SeasonStart.Date).Days;
-        private (TrainingSession am, TrainingSession pm) Shown(int day, DayOfWeek dow) => _edits.TryGetValue(day, out var e) ? e : _club.Training.Get(day, dow);
+        private (TrainingSession am, TrainingSession pm) Shown(int day, DayOfWeek dow) => _edits.TryGetValue(day, out var e) ? e : _club.Training.Get(day, dow, template: false);   // insan kulübü: seçilmemiş gün None
 
         public override VisualElement Build(string tab)
         {
@@ -224,7 +228,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Günü ekrandaki hedefe getirir; kulüpteki değerle aynıysa darbeden düşer.</summary>
         private void SetDay(int day, DayOfWeek dow, (TrainingSession am, TrainingSession pm) v)
         {
-            if (_club.Training.Get(day, dow) == v) _edits.Remove(day); else _edits[day] = v;
+            if (_club.Training.Get(day, dow, template: false) == v) _edits.Remove(day); else _edits[day] = v;
         }
 
         /// <summary>Darbede biriken günleri tek TrainingCommand ile gönderir; reddedilirse hücreler kulüpteki değere döner.</summary>
@@ -251,10 +255,11 @@ namespace SuperLig.Game.Pages
             for (int d = 0; d < 7; d++)
             {
                 var date = weekStart.AddDays(d); int idx = DayIndexOf(date);
-                pattern[date.DayOfWeek] = _matchDays.Contains(idx) ? TrainingSchedule.DefaultFor(date.DayOfWeek) : Shown(idx, date.DayOfWeek);
+                pattern[date.DayOfWeek] = _matchDays.Contains(idx) ? TrainingSchedule.DefaultFor(date.DayOfWeek) : Shown(idx, date.DayOfWeek);   // kaynak haftada maç günüyse şablon
             }
             int firstNext = DayIndexOf(weekStart.AddDays(7));
-            foreach (var c in _cells.Where(x => !x.Pm && x.Day >= firstNext && x.Day >= World.Calendar.DayIndex)) SetDay(c.Day, c.Dow, pattern[c.Dow]);
+            foreach (var c in _cells.Where(x => !x.Pm && x.Day >= firstNext && x.Day >= World.Calendar.DayIndex))
+                if (pattern[c.Dow].am != TrainingSession.None && pattern[c.Dow].pm != TrainingSession.None) SetDay(c.Day, c.Dow, pattern[c.Dow]);   // boş gün kopyalanmaz
             Flush();
             UIShell.Instance.Toast($"Week of {weekStart.ToString("d MMM", Ui)} repeated for the following weeks");
         }
@@ -265,6 +270,7 @@ namespace SuperLig.Game.Pages
         {
             var v = Shown(c.Day, c.Dow); var s = c.Pm ? v.pm : v.am;
             c.El.style.backgroundColor = SessionColor(s);
+            c.El.EnableInClassList("none", s == TrainingSession.None);
             c.Txt.text = TrainingSchedule.Label(s);
         }
 
@@ -272,7 +278,9 @@ namespace SuperLig.Game.Pages
 
         private void RefreshStatus()
         {
-            _status.text = "Days you have not touched follow the weekday template: Mon Physical/Possession · Tue Attacking/Tactical · Wed Defending/Possession · Thu Physical/Attacking · Fri & Sat Tactical/Rest · Sun Rest.";
+            bool filled = Session.TrainingWeekFilled(_club);
+            _status.text = filled ? "This week is complete. Every week must be filled by Monday — the day will not advance until it is. DEFAULTS fills every future day with the weekday template."
+                                  : "Choose a session for every empty cell this week — the day will not advance on Monday until the week is complete. DEFAULTS fills every future day with the weekday template.";
             _refreshSide?.Invoke();
         }
 
@@ -422,7 +430,8 @@ namespace SuperLig.Game.Pages
                 {
                     var date = _today.AddDays(d); int idx = DayIndexOf(date);
                     if (_matchDays.Contains(idx)) { matchDays++; activeGain += Tactic.DailyChange(true, 0); continue; }
-                    var (a, p) = Shown(idx, date.DayOfWeek); counts[a]++; counts[p]++;
+                    var (a, p) = Shown(idx, date.DayOfWeek);
+                    if (a != TrainingSession.None) counts[a]++; if (p != TrainingSession.None) counts[p]++;   // seçilmemiş seans sayılmaz (None palette yok → sözlükte anahtarı yok)
                     activeGain += Tactic.DailyChange(true, (a == TrainingSession.Tactical ? 1 : 0) + (p == TrainingSession.Tactical ? 1 : 0));
                 }
                 int total = counts.Values.Sum();

@@ -117,13 +117,11 @@ namespace SuperLig.Core.Model
 
         // ---- Kuruluş draft'ı (bkz. DraftGenerator) ----
         /// <summary>Her menajere sunulan liste büyüklüğü.</summary>
-        [DataMember(Order = 40)] public int DraftListSize = 250;
-        /// <summary>Bant alt sınırları (OVR): A herkese tam; B, C, D scout karışımıyla.</summary>
+        [DataMember(Order = 40)] public int DraftListSize = 150;
+        /// <summary>Bant alt sınırları (OVR): A herkese tam; B, C, D sabit karışımla.</summary>
         [DataMember(Order = 41)] public int DraftBandA = 86, DraftBandB = 75, DraftBandC = 70, DraftBandD = 60;
-        /// <summary>B/C/D karışımı (%): scout bütçesi min / standart / max iken; arada doğrusal ara değer.</summary>
-        [DataMember(Order = 42)] public double[] DraftMixMin = { 25, 35, 40 };
-        [DataMember(Order = 43)] public double[] DraftMixStd = { 34, 33, 33 };
-        [DataMember(Order = 44)] public double[] DraftMixMax = { 55, 30, 15 };
+        /// <summary>B/C/D karışımı (%), herkese aynı — scout bütçesinden bağımsız (bütçe yalnızca aralık belirsizliğini etkiler).</summary>
+        [DataMember(Order = 42)] public double[] DraftMix = { 34, 33, 33 };
         /// <summary>İstek listesi: en az / en çok oyuncu (ön seçimler dahil); en az kaleci.</summary>
         [DataMember(Order = 45)] public int DraftWishMin = 20, DraftWishMax = 30, DraftMinGoalkeepers = 2;
         /// <summary>DOĞRUDAN İMZA (toplantı kararı 2026-09-21): açık artırmadan sonra pazarlık YOK — menajer listesinde kalanları açılış şartlarıyla (kulübün ilk fiyatı, menajerin ilk maaşı)

@@ -203,25 +203,29 @@
   "KnowPublicBandA": true,
   "KnowPublicPct": 11,
   "KnowDraftLevel": 3,
-  "DraftListSize": 250,
+  "KnowScoutExactPct": [
+    25,
+    40,
+    60,
+    80,
+    100
+  ],
+  "KnowScoutOnePct": [
+    50,
+    45,
+    35,
+    20,
+    0
+  ],
+  "DraftListSize": 150,
   "DraftBandA": 86,
   "DraftBandB": 75,
   "DraftBandC": 70,
   "DraftBandD": 60,
-  "DraftMixMin": [
-    25,
-    35,
-    40
-  ],
-  "DraftMixStd": [
+  "DraftMix": [
     34,
     33,
     33
-  ],
-  "DraftMixMax": [
-    55,
-    30,
-    15
   ],
   "DraftMinGoalkeepers": 2,
   "DraftWishMax": 30,

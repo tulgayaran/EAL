@@ -28,7 +28,7 @@ namespace SuperLig.Game.Pages
         public override string Id => "player";
         public override string Title => _p.Name;
         public override string Icon => "☺";
-        public override IReadOnlyList<string> Tabs => null;   // Şimdilik yalnızca Overview; FM'in diğer sekmeleri açık nokta
+        public override IReadOnlyList<string> Tabs => new[] { "Overview", "Contract", "Compare" };   // üst şerit (FM'in Overview / Contract / … başlıkları); Transfer, Development, Reports… ilgili sistemlerle
 
         public override VisualElement Build(string tab)
         {
@@ -36,7 +36,7 @@ namespace SuperLig.Game.Pages
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.AddToClassList("page");
             var root = scroll.contentContainer;
 
-            // --- Başlık: geri, ad, alt satır ---
+            // --- Başlık: geri, ad, alt satır (her sekmede) ---
             var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("player-head");
             var back = new Button(() => UIShell.Instance.Back()) { text = "‹", tooltip = "Back" }; back.AddToClassList("back-btn");
             head.Add(back);
@@ -45,8 +45,10 @@ namespace SuperLig.Game.Pages
             var name = new Label(_p.Name); name.AddToClassList("player-name"); titles.Add(name);
             var sub = new Label($"{PositionFormat.Fm(_p.Position, _p.AltPositions)}  ·  {club?.Name ?? "Free agent"}  ·  {_p.Age} years old  ·  {_p.Nation}"); sub.AddToClassList("player-sub"); titles.Add(sub);
             head.Add(titles);
-            var ab = ActionsButton(club); ab.style.marginLeft = 40; head.Add(ab);   // adın hemen sağında (sağ kenara değil)
             root.Add(head);
+
+            if (tab == "Contract") { root.Add(ContractTab(club)); return scroll; }
+            if (tab == "Compare") { root.Add(CompareTab()); return scroll; }
 
             // --- Üst kartlar ---
             root.Add(Row(IdentityCard(club), ContractCard(club), CoachSummaryCard(club)));
@@ -96,33 +98,35 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
-        /// <summary>ACTIONS ▾ (başlığın sağı): Make an offer · Add to / Remove from shortlist · Contract details. Kendi oyuncumuzda yalnızca Contract details.</summary>
-        private VisualElement ActionsButton(Club club)
+        /// <summary>CONTRACT sekmesi: sözleşme kartı (FM düzeni, üç sütun) + transfer düğmeleri (başkasının oyuncusunda: Make an offer, Add to / Remove from shortlist).</summary>
+        private VisualElement ContractTab(Club club)
         {
-            var btn = new Button { text = "ACTIONS  ▾" }; btn.AddToClassList("tool-btn"); btn.AddToClassList("actions-btn"); btn.style.alignSelf = Align.Center;
-            btn.clicked += () =>
+            var box = new VisualElement();
+            box.Add(ContractCardBody(club));
+            var my = MyClub; bool own = my != null && _p.ClubId == my.Id;
+            if (!own && my != null)
             {
-                var my = MyClub; bool own = my != null && _p.ClubId == my.Id;
-                var menu = new GenericDropdownMenu();
-                if (!own && my != null)
+                var row = new VisualElement(); row.AddToClassList("row"); row.style.marginTop = 10;
+                var offer = new Button(() =>
                 {
-                    menu.AddItem("Make an offer", false, () =>
-                    {
-                        var tw = World.Calendar.TransferWindow(World.Calendar.Today);
-                        if (!tw.open) UIShell.Instance.Toast($"The transfer window is closed — it opens on {tw.opens?.ToString("d MMMM yyyy", Ui) ?? "—"}.");
-                        else UIShell.Instance.Toast("Offers are not available yet — the transfer system is next.");
-                    });
-                    bool listed = my.ShortlistIds.Contains(_p.Id);
-                    menu.AddItem(listed ? "Remove from shortlist" : "Add to shortlist", false, () =>
-                    {
-                        var r = Boot.Send(new ShortlistCommand { PlayerId = _p.Id, Add = !listed });
-                        UIShell.Instance.Toast(r.Message);
-                    });
-                }
-                menu.AddItem("Contract details", false, () => ShowContract(club));
-                menu.DropDown(btn.worldBound, btn, anchored: false);   // anchored=true menüyü düğme genişliğine sıkıştırıyordu; içerik genişliğinde açılsın
-            };
-            return btn;
+                    var tw = World.Calendar.TransferWindow(World.Calendar.Today);
+                    if (!tw.open) UIShell.Instance.Toast($"The transfer window is closed — it opens on {tw.opens?.ToString("d MMMM yyyy", Ui) ?? "—"}.");
+                    else UIShell.Instance.Toast("Offers are not available yet — the transfer system is next.");
+                }) { text = "MAKE AN OFFER" }; offer.AddToClassList("tool-btn"); offer.style.marginLeft = 0; row.Add(offer);
+                bool listed = my.ShortlistIds.Contains(_p.Id);
+                var sl = new Button(() => { var r = Boot.Send(new ShortlistCommand { PlayerId = _p.Id, Add = !listed }); UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = listed ? "REMOVE FROM SHORTLIST" : "ADD TO SHORTLIST" };
+                sl.AddToClassList("tool-btn"); row.Add(sl);
+                box.Add(row);
+            }
+            return box;
+        }
+
+        /// <summary>COMPARE sekmesi: karşılaştırılacak oyuncu seçici (kendi kadromuz + U21, kısa liste, scout listesi; ad araması); tıklayınca karşılaştırma sayfası.</summary>
+        private VisualElement CompareTab()
+        {
+            var w = Widget("COMPARE WITH", out var body, 0f); w.style.marginRight = 0;   // grow YOK: sütun düzeninde flexBasis 0 kutuyu 60 px'e sıkıştırıyordu (satırlar üst üste biniyordu)
+            body.Add(ComparePage.BuildPicker(_p, other => UIShell.Instance.Open(new ComparePage(_p, other))));
+            return w;
         }
 
         /// <summary>CONTRACT kutusu: maaş (yıllık ve haftalık), bitiş, kısa liste durumu; CONTRACT DETAILS ▶ pencereyi açar.</summary>
@@ -134,16 +138,15 @@ namespace SuperLig.Game.Pages
             body.Add(Line($"Expires: {(exp.HasValue ? exp.Value.ToString("d MMMM yyyy", Ui) : "—")}", null));
             var my = MyClub;
             body.Add(Line(my != null && my.ShortlistIds.Contains(_p.Id) ? "On your shortlist" : my != null && _p.ClubId == my.Id ? "Your player" : "Not on your shortlist", "muted"));
-            var b = new Button(() => ShowContract(club)) { text = "CONTRACT DETAILS  ▶" }; b.AddToClassList("tool-btn"); b.style.marginLeft = 0; b.style.marginTop = 6; b.style.alignSelf = Align.FlexStart; body.Add(b);
+            var b = new Button(() => UIShell.Instance.Show(this, "Contract")) { text = "CONTRACT DETAILS  ▶" }; b.AddToClassList("tool-btn"); b.style.marginLeft = 0; b.style.marginTop = 6; b.style.alignSelf = Align.FlexStart; body.Add(b);
             return w;
         }
 
-        /// <summary>Sözleşme penceresi (FM düzeni): CONTRACT · BONUSES · CLAUSES üç sütun.</summary>
-        private void ShowContract(Club club)
+        /// <summary>Sözleşme kartı (FM düzeni): CONTRACT · BONUSES · CLAUSES üç sütun — Contract sekmesinin gövdesi.</summary>
+        private VisualElement ContractCardBody(Club club)
         {
-            var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("wide"); card.AddToClassList("contract-card");
-            var t = new Label($"CONTRACT — {_p.Name}"); t.AddToClassList("modal-title"); t.style.alignSelf = Align.FlexStart; card.Add(t);
-            var cols = new VisualElement(); cols.AddToClassList("row"); cols.style.alignItems = Align.FlexStart; cols.style.marginTop = 8; card.Add(cols);
+            var card = Widget("CONTRACT", out var cbody, 0f); card.style.width = 960; card.AddToClassList("contract-card");
+            var cols = new VisualElement(); cols.AddToClassList("row"); cols.style.alignItems = Align.FlexStart; cols.style.marginTop = 4; cbody.Add(cols);
 
             VisualElement Col(string title, float grow) { var c = new VisualElement(); c.AddToClassList("contract-col"); c.style.flexGrow = grow; c.style.flexBasis = 0; var h = new Label(title); h.AddToClassList("widget-title"); h.style.marginBottom = 8; c.Add(h); cols.Add(c); return c; }
             VisualElement KV(VisualElement host, string k, string v, bool strong = false) { var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("contract-kv"); var kl = new Label(k); kl.AddToClassList("contract-k"); if (strong) kl.AddToClassList("strong"); r.Add(kl); var sp = new VisualElement(); sp.style.flexGrow = 1; r.Add(sp); var vl = new Label(v); vl.AddToClassList("contract-v"); if (strong) vl.AddToClassList("strong"); r.Add(vl); host.Add(r); return r; }
@@ -182,11 +185,7 @@ namespace SuperLig.Game.Pages
             // CLAUSES
             var c3 = Col("CLAUSES", 0.8f); c3.style.marginLeft = 24;
             c3.Add(Line("No clauses", "muted"));
-
-            var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 16; actions.style.justifyContent = Justify.FlexEnd;
-            var close = new Button(() => UIShell.Instance.CloseModal()) { text = "CLOSE" }; close.AddToClassList("setup-btn"); close.AddToClassList("compact"); actions.Add(close);
-            card.Add(actions);
-            UIShell.Instance.ShowModal(card);
+            return card;
         }
 
         private VisualElement CoachSummaryCard(Club club)
@@ -264,13 +263,12 @@ namespace SuperLig.Game.Pages
             if (active != null && lbl != "full")
             {
                 int left = Math.Max(0, (active.Due - World.Calendar.Today).Days);
-                var sb = new Label("SCOUTING…"); sb.AddToClassList("neg-tag"); sb.style.marginRight = 0; sb.style.backgroundColor = new UnityEngine.Color(0.22f, 0.52f, 0.86f);
+                var sb = new Label("SCOUTING…"); sb.AddToClassList("know-tag"); sb.style.backgroundColor = new UnityEngine.Color(0.22f, 0.52f, 0.86f); sb.style.color = UnityEngine.Color.white;
                 sb.tooltip = active.Full ? $"A scout is on him — the full report should be back {(left <= 5 ? "any day now" : "in " + GameSession.ApproxDuration(left))} (currently known as {lbl})."
                                          : $"A scout is on him — report in {left} day{(left == 1 ? "" : "s")} (currently known as {lbl}).";
                 return sb;
             }
-            var color = lbl == "full" ? AttrHigh : lbl == "scouted" ? new UnityEngine.Color(0.22f, 0.62f, 0.78f) : lbl == "good" ? new UnityEngine.Color(0.66f, 0.86f, 0.36f) : lbl == "fair" ? AttrMid : AttrLow;
-            var b = new Label($"SCOUTING · {lbl.ToUpperInvariant()}"); b.AddToClassList("neg-tag"); b.style.marginRight = 0; b.style.backgroundColor = color;
+            var b = PlayerCols.KnowledgeTag(lbl);   // listelerdeki rozetle aynı
             b.tooltip = lbl == "full" ? "Fully known: every value is exact."
                       : lbl == "scouted" ? $"Scouted: the values are your scouts' estimates, not exact figures — with a scouting level of {MyClub.ScoutLevel:0.0} some attributes may be a point or two off. Signing the player reveals the real values."
                       : $"Known as {lbl}: current ability and attributes are shown as ranges (CA ±{Knowledge.CaWidth(World, MyClub, _p):0.#}★). Signing the player reveals everything.";
@@ -344,6 +342,41 @@ namespace SuperLig.Game.Pages
                 var ring = new VisualElement { pickingMode = PickingMode.Ignore }; ring.AddToClassList("pos-ring");
                 ring.style.position = UnityEngine.UIElements.Position.Absolute;
                 ring.style.left = Length.Percent(selX); ring.style.top = Length.Percent(selY);
+                ring.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
+                pitch.Add(ring);
+            }
+            return pitch;
+        }
+
+        /// <summary>Tıklanmayan küçük kroki (karşılaştırma sayfası): aynı ızgara ve renkler, halka ana mevkide; scale ile boyut (1 = oyuncu sayfasındaki 170×230).</summary>
+        internal static VisualElement StaticPitch(Player p, float scale = 1f)
+        {
+            var pitch = new VisualElement(); pitch.AddToClassList("pitch"); pitch.style.width = 170 * scale; pitch.style.height = 230 * scale;
+            VisualElement Part(string cls) { var v = new VisualElement(); v.AddToClassList(cls); pitch.Add(v); return v; }
+            Part("pitch-half"); Part("pitch-circle"); Part("pitch-box-top"); Part("pitch-box-bottom");
+            VisualElement Dot(float x, float y, int rating, string name, double stars)
+            {
+                var d = new VisualElement(); d.AddToClassList("pos-dot"); var fam = PositionFit.Of(rating);
+                d.AddToClassList(fam == Familiarity.Natural ? "natural" : fam == Familiarity.Accomplished ? "accomplished" : fam == Familiarity.Competent ? "competent" : fam == Familiarity.Unconvincing ? "unconvincing" : "awkward");
+                d.style.position = UnityEngine.UIElements.Position.Absolute; d.style.left = Length.Percent(x); d.style.top = Length.Percent(y);
+                d.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
+                d.tooltip = $"{name} · {PositionFit.Label(fam)} ({rating}) · {stars:0.0}★";
+                return d;
+            }
+            foreach (var kv in PosXY)
+            {
+                var pos = kv.Key;
+                int r = pos == Position.ST ? Math.Max(p.PosRating(Position.ST), p.PosRating(Position.CF)) : p.PosRating(pos);
+                if ((pos == Position.GK) != p.IsGoalkeeper) r = 1;
+                pitch.Add(Dot(kv.Value.x, kv.Value.y, r, PositionFormat.Fm(pos, System.Array.Empty<Position>()), PositionFit.StarsAt(p, pos)));
+            }
+            foreach (bool right in new[] { false, true })
+                pitch.Add(Dot(right ? 82 : 18, 58, PositionFit.WingBackRating(p, right), right ? "WB (R)" : "WB (L)", PositionFit.WingBackStars(p, right)));
+            var main = p.Position == Position.CF ? Position.ST : p.Position;
+            if (PosXY.TryGetValue(main, out var sel))
+            {
+                var ring = new VisualElement { pickingMode = PickingMode.Ignore }; ring.AddToClassList("pos-ring");
+                ring.style.position = UnityEngine.UIElements.Position.Absolute; ring.style.left = Length.Percent(sel.x); ring.style.top = Length.Percent(sel.y);
                 ring.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
                 pitch.Add(ring);
             }

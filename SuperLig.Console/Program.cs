@@ -15,6 +15,23 @@ namespace SuperLig.ConsoleApp
     /// <summary>Çekirdeği Unity olmadan denemek için konsol: dünya kur, listele, birkaç gün ilerlet, kaydet/yükle.</summary>
     internal static class Program
     {
+        /// <summary>Test yardımcısı: koltuğun bu haftası (bugün → pazar) dolu değilse hafta içi şablonuyla doldurur (menajer gibi) — pazartesi kilidi açılır.</summary>
+        static void FillTrainingWeek(GameSession ses, World w, int seat)
+        {
+            var hc = w.GetHumanClub(seat); if (hc == null || ses.TrainingWeekFilled(hc)) return;
+            int start = w.Calendar.DayIndex, end = start + (6 - (((int)w.Calendar.Today.DayOfWeek + 6) % 7));
+            var days = new System.Collections.Generic.List<int>(); var am = new System.Collections.Generic.List<TrainingSession>(); var pm = new System.Collections.Generic.List<TrainingSession>();
+            for (int d = start; d <= end; d++) { if (ses.IsMatchDay(hc.Id, d)) continue; var t = TrainingSchedule.DefaultFor(w.Settings.SeasonStart.AddDays(d).DayOfWeek); days.Add(d); am.Add(t.am); pm.Add(t.pm); }
+            if (days.Count > 0) ses.Execute(new TrainingCommand { Seat = seat, Days = days.ToArray(), Am = am.ToArray(), Pm = pm.ToArray() });
+        }
+
+        /// <summary>Test yardımcısı: koltukların haftasını doldurup Continue der.</summary>
+        static void Cont(GameSession ses, World w, params int[] seats)
+        {
+            foreach (int s in seats) FillTrainingWeek(ses, w, s);
+            foreach (int s in seats) ses.Execute(new ContinueCommand { Seat = s });
+        }
+
         private static int Main(string[] args)
         {
 
@@ -172,8 +189,8 @@ namespace SuperLig.ConsoleApp
                 var first = d1.Wish.First(); var n1 = ses.GetNegotiation(0, first);
                 Console.WriteLine("  pazarlık: " + ses.Execute(new NegotiateOfferCommand { Seat = 0, PlayerId = first, Fee = n1.FeeAsk, Wage = n1.WageAsk }).Message);
                 Console.WriteLine("Pazarlık bitir: " + (ses.Execute(new NegotiationDoneCommand { Seat = 0 }).Message ?? "ok") + $" → evre {w1.Draft.Stage}, kadro {w1.GetHumanClub(0).PlayerIds.Count} + U21 {w1.GetHumanClub(0).YouthPlayerIds.Count}, transfer {w1.Draft.Transfers.Count}");
-                int q1 = ses.Inbox[0].FindIndex(m => m.Pending); if (q1 >= 0) ses.Execute(new InboxReplyCommand { Seat = 0, MessageIndex = q1, Yes = false });
-                for (int i = 0; i < 3; i++) ses.Execute(new ContinueCommand { Seat = 0 });
+                int q1 = ses.Inbox[0].FindIndex(m => m.Pending && m.ActionKey == GameSession.AskAssistantFriendlies); if (q1 >= 0) ses.Execute(new InboxReplyCommand { Seat = 0, MessageIndex = q1, Yes = false });
+                for (int i = 0; i < 3; i++) Cont(ses, w1, 0);
                 Console.WriteLine($"3 Continue: {w1.Calendar.Today:dd.MM.yyyy}");
                 return 0;
             }
@@ -336,8 +353,16 @@ namespace SuperLig.ConsoleApp
                 int extra = 0;
                 while (world.Draft.Stage == DraftStage.Lists && world.Draft.ListRound >= 3 && extra++ < 5)
                 {
+                    // Menajer gibi: açık artırmada kalecisi gidip listesinde 2 kaleci kalmayan koltuk listesinden bir kaleci daha ekler (150'lik listede kaleci azdır)
+                    int added = 0;
+                    foreach (var (seat, stx) in new[] { (0, dl), (1, d2) })
+                    {
+                        int gks = stx.Wish.Count(id => world.GetPlayer(id).IsGoalkeeper) + world.GetHumanClub(seat).PlayerIds.Count(id => world.GetPlayer(id).IsGoalkeeper);
+                        foreach (var id in stx.Offered.Where(id => world.GetPlayer(id).IsGoalkeeper && !stx.InWish(id) && session.DraftAvailable(id)).Take(Math.Max(0, GameConfig.Current.DraftMinGoalkeepers - gks)))
+                            if (session.Execute(new DraftToggleCommand { Seat = seat, PlayerId = id }).Ok) added++;
+                    }
                     var r0 = session.Execute(new DraftSubmitCommand { Seat = 0 }); var r1 = session.Execute(new DraftSubmitCommand { Seat = 1 });
-                    Console.WriteLine($"  liste turu {world.Draft.ListRound}: değişiklik yok, gönder (0) {r0.Message ?? "ok"} / (1) {r1.Message ?? "ok"} → evre {world.Draft.Stage}");
+                    Console.WriteLine($"  liste turu {world.Draft.ListRound}: {(added > 0 ? $"kaleci eklendi {added}" : "değişiklik yok")}, gönder (0) {r0.Message ?? "ok"} / (1) {r1.Message ?? "ok"} → evre {world.Draft.Stage}");
                 }
             }
             var hc0 = world.GetHumanClub(0);
@@ -415,13 +440,21 @@ namespace SuperLig.ConsoleApp
             Console.WriteLine($"Kadro 0: {hc0.PlayerIds.Count} oyuncu, kasa {Money.Format(hc0.TransferBudget)}; reddedenler {hc0.RefusedPlayerIds.Count}");
             // SEZON ÖNCESİ SORUSU: yanıt gelmeden Continue reddedilir; koltuk 0 YES (yardımcı antrenör hazırlık maçlarını ayarlar), koltuk 1 NO
             {
-                int q0 = session.Inbox[0].FindIndex(m => m.Pending), qq1 = session.Inbox[1].FindIndex(m => m.Pending);
+                int q0 = session.Inbox[0].FindIndex(m => m.Pending && m.ActionKey == GameSession.AskAssistantFriendlies), qq1 = session.Inbox[1].FindIndex(m => m.Pending && m.ActionKey == GameSession.AskAssistantFriendlies);
                 var blocked = session.Execute(new ContinueCommand { Seat = 0 });
                 var yes = session.Execute(new InboxReplyCommand { Seat = 0, MessageIndex = q0, Yes = true });
                 var no = session.Execute(new InboxReplyCommand { Seat = 1, MessageIndex = qq1, Yes = false });
                 var again = session.Execute(new InboxReplyCommand { Seat = 0, MessageIndex = q0, Yes = false });
                 var pre = world.Friendlies.Where(m => m.HomeClubId == hc0.Id || m.AwayClubId == hc0.Id).ToList();
                 Console.WriteLine($"Sezon öncesi sorusu: soru var={q0 >= 0}/{qq1 >= 0} · yanıtsız Continue ok={blocked.Ok} ({blocked.Message}) · YES: {yes.Message} · NO: {no.Message} · ikinci yanıt ok={again.Ok}");
+                // HAFTALIK ANTRENMAN: ilk gün takvim boş → mesaj (RESPONSE REQUIRED) + Continue kilidi; hafta doldurulunca mesaj kapanır, gün ilerler
+                int tq = session.Inbox[0].FindIndex(m => m.ActionKey == GameSession.AskTrainingWeek);
+                bool tPending = tq >= 0 && session.Inbox[0][tq].Pending;
+                var tBlocked = session.Execute(new ContinueCommand { Seat = 0 });
+                var tReply = session.Execute(new InboxReplyCommand { Seat = 0, MessageIndex = tq, Yes = true });
+                bool wasEmpty = !hc0.Training.IsSet(world.Calendar.DayIndex);
+                FillTrainingWeek(session, world, 0);
+                Console.WriteLine($"Haftalık antrenman: mesaj var={tq >= 0} (bekliyor={tPending}) · boş takvimle Continue ok={tBlocked.Ok} ({tBlocked.Message}) · yes/no ile kapanmaz: {tReply.Message} · ilk gün boştu={wasEmpty} · hafta dolduruldu → dolu={session.TrainingWeekFilled(hc0)}, mesaj kapandı={(tq >= 0 && !session.Inbox[0][tq].Pending)}");
                 Console.WriteLine($"  yardımcı antrenör: {pre.Count} hazırlık maçı → " + string.Join(" · ", pre.Select(m => $"{m.Date:dd.MM} {(m.HomeClubId == hc0.Id ? "v" : "at")} {world.GetClub(m.HomeClubId == hc0.Id ? m.AwayClubId : m.HomeClubId).Name} ({world.GetClub(m.HomeClubId == hc0.Id ? m.AwayClubId : m.HomeClubId).Best11(world):0})")) + $"; bekleyen yanıt={session.PendingResponse(0)}/{session.PendingResponse(1)}");
             }
             // TRANSFER PENCERESİ + KISA LİSTE + SÖZLEŞME: kuruluş sezonunda pencere kapalı (1 Ocak'ta açılır); kısa listeye ekle/çıkar; sözleşme kalemleri
@@ -496,7 +529,7 @@ namespace SuperLig.ConsoleApp
             string Lbls() => string.Join(", ", targets.Select(t => $"{t.Name} → {Knowledge.InfoLabel(world, hc0, t)}"));
             for (int day = 0; day < 70; day++)
             {
-                session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });
+                Cont(session, world, 0, 1);
                 if (day == 6) { Console.WriteLine($"  {day + 1}. gün: {Lbls()}"); var r2 = session.Execute(new ScoutPlayerCommand { Seat = 0, PlayerId = targets[1].Id, Mode = ScoutMode.Week }); Console.WriteLine($"  scout {targets[1].Name} ikinci hafta: {r2.Message}"); }
                 if (day == 13 || day == 52) Console.WriteLine($"  {day + 1}. gün: {Lbls()}; süren görev {hc0.ScoutAssignments.Count}");
             }
@@ -616,7 +649,7 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine($"  taktik 2 (etkin {hc0.ActiveTactic + 1}): {t2.StyleName} / {t2.MentalityName} / {t2.Lineup?.FormationName}, aşinalık {t2.Familiarity:0}; kadro kopyalandı: {t2.Lineup?.StarterCount}");
                 session.Execute(new TacticCommand { Seat = 0, Op = TacticOp.SetStyle, Slot = 0, Style = "Park the Bus" });
                 Console.WriteLine($"  taktik 1 stil değişti: {t1.StyleName}, aşinalık {t1.Familiarity:0} (yarıya)");
-                session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });
+                Cont(session, world, 0, 1);
                 Console.WriteLine($"  bir gün sonra (varsayılan takvim, {world.Calendar.Today:ddd}): taktik 1 {t1.Familiarity:0.0}, taktik 2 {t2.Familiarity:0.0}");
                 session.Execute(new TacticCommand { Seat = 0, Op = TacticOp.Select, Slot = 0 });
                 // ANTRENMAN TAKVİMİ: yarın iki Tactical seans → etkin taktik +1,5; ertesi gün Rest/Rest → −0,25; maç günü ve geçmiş gün kilitli
@@ -624,12 +657,12 @@ namespace SuperLig.ConsoleApp
                 var tc = new TrainingCommand { Seat = 0, Days = new[] { d0 - 1, d0 + 1, d0 + 2 }, Am = new[] { TrainingSession.Rest, TrainingSession.Tactical, TrainingSession.Rest }, Pm = new[] { TrainingSession.Rest, TrainingSession.Tactical, TrainingSession.Rest } };
                 Console.WriteLine("  antrenman takvimi: " + session.Execute(tc).Message + $" (geçmiş gün {d0 - 1} atlandı: {!hc0.Training.IsSet(d0 - 1)})");
                 bool md1 = session.IsMatchDay(hc0.Id, d0 + 1), md2 = session.IsMatchDay(hc0.Id, d0 + 2);
-                session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });   // d0 biter (varsayılan), d0+1'e gelinir
+                Cont(session, world, 0, 1);   // d0 biter (varsayılan), d0+1'e gelinir
                 double f1 = t1.Familiarity, f2 = t2.Familiarity; var dayT = world.Calendar.Today;
-                session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });   // d0+1 biter: Tactical×2
+                Cont(session, world, 0, 1);   // d0+1 biter: Tactical×2
                 Console.WriteLine($"  Tactical×2 günü ({dayT:ddd dd.MM}{(md1 ? ", MAÇ GÜNÜ" : "")}) bitti: taktik 1 {f1:0.0} → {t1.Familiarity:0.0} ({t1.Familiarity - f1:+0.00;-0.00}), taktik 2 {f2:0.0} → {t2.Familiarity:0.0} ({t2.Familiarity - f2:+0.00;-0.00})");
                 f1 = t1.Familiarity; dayT = world.Calendar.Today;
-                session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });   // d0+2 biter: Rest×2
+                Cont(session, world, 0, 1);   // d0+2 biter: Rest×2
                 Console.WriteLine($"  Rest×2 günü ({dayT:ddd dd.MM}{(md2 ? ", MAÇ GÜNÜ" : "")}) bitti: taktik 1 {f1:0.0} → {t1.Familiarity:0.0} ({t1.Familiarity - f1:+0.00;-0.00})");
                 // BİREYSEL ANTRENMAN: bir saha oyuncusuna yeni mevki; 3 gün ilerleme; kaleciye ve sahip olduğu mevkiye ret; başka kulübün oyuncusuna ret
                 var learner = world.PlayersOf(hc0).FirstOrDefault(x => x.Position != Position.CB && !x.AltPositions.Contains(Position.CB) && x.Position != Position.GK);
@@ -643,11 +676,11 @@ namespace SuperLig.ConsoleApp
                     var other = world.PlayersOf(world.GetHumanClub(1)).First();
                     var rOther = session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = other.Id, NewPosition = Position.CB });
                     Console.WriteLine($"  ret kontrolleri: kendi mevkisi ok={rOwn.Ok} · kaleci ok={rGk?.Ok} · başka kulüp ok={rOther.Ok}");
-                    for (int i = 0; i < 3; i++) { session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 }); }
+                    for (int i = 0; i < 3; i++) { Cont(session, world, 0, 1); }
                     Console.WriteLine($"  3 gün sonra: ilerleme {learner.LearningProgress:0.0}% (kalan ~{IndividualTraining.DaysLeft(learner)} gün)");
                     learner.LearningProgress = 99.5;   // tamamlanmayı test et
                     int inboxBefore = session.Inbox[0].Count;
-                    session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 });
+                    Cont(session, world, 0, 1);
                     Console.WriteLine($"  tamamlandı: CB oynayabilir={learner.CanPlay(Position.CB)} · odak temiz={learner.LearningPosition == null} · mesaj={(session.Inbox[0].Skip(inboxBefore).FirstOrDefault(m => m.Title.StartsWith(learner.Name))?.Title ?? "YOK")}");
                     var r2 = session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = learner.Id, NewPosition = Position.CB });
                     Console.WriteLine($"  tekrar CB: ok={r2.Ok} ({r2.Message})");
@@ -668,15 +701,15 @@ namespace SuperLig.ConsoleApp
                     var rMax = learner.Attributes[maxAttr] >= IndividualTraining.FocusListCeiling ? session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = learner.Id, Target = IndividualTarget.Attribute, FocusAttr = maxAttr }) : null;
                     var rGkA = keeper != null ? session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = keeper.Id, Target = IndividualTarget.Attribute, FocusAttr = Attr.Finishing }) : null;
                     Console.WriteLine($"  ret kontrolleri: ekran-20 nitelik ok={rMax?.Ok} · kaleciye Finishing ok={rGkA?.Ok} · odak korunuyor={learner.FocusAttr == fa}");
-                    for (int i = 0; i < 3; i++) { session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 }); }
+                    for (int i = 0; i < 3; i++) { Cont(session, world, 0, 1); }
                     Console.WriteLine($"  3 gün sonra: odak ilerleme {learner.FocusProgress:0.0} (iç {learner.Attributes[fa]}, ekran {learner.Attributes.Fm(fa)})");
                     learner.Attributes[fa] = 5 * fmBefore; learner.FocusProgress = 99.5;   // bandın son iç puanı + dolmak üzere → bir sonraki gün ekran basamağı atlar
                     int inboxB = session.Inbox[0].Count;
-                    for (int i = 0; i < 4 && learner.Attributes[fa] == 5 * fmBefore; i++) { session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 }); }   // maç gününde durur → ilk maçsız gün
+                    for (int i = 0; i < 4 && learner.Attributes[fa] == 5 * fmBefore; i++) { Cont(session, world, 0, 1); }   // maç gününde durur → ilk maçsız gün
                     var stepMsg = session.Inbox[0].Skip(inboxB).FirstOrDefault(m => m.Title.StartsWith(learner.Name + ":"));
                     Console.WriteLine($"  basamak: {AttrInfo.Name(fa)} {fmBefore} → {learner.Attributes.Fm(fa)} (iç {learner.Attributes[fa]}) · mesaj={(stepMsg?.Title ?? "YOK")} · odak sürüyor={learner.FocusAttr == fa}");
                     learner.Attributes[fa] = 98; learner.FocusProgress = 99.9; inboxB = session.Inbox[0].Count;
-                    for (int i = 0; i < 4 && learner.FocusAttr != null; i++) { session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 }); }
+                    for (int i = 0; i < 4 && learner.FocusAttr != null; i++) { Cont(session, world, 0, 1); }
                     Console.WriteLine($"  tavan: iç {learner.Attributes[fa]} · odak temiz={learner.FocusAttr == null} · mesaj={(session.Inbox[0].Skip(inboxB).FirstOrDefault(m => m.Title.Contains("maximum"))?.Title ?? "YOK")}");
                     learner.Attributes[fa] = rawBefore;   // testi geri al
                     var rClr = session.Execute(new IndividualTrainingCommand { Seat = 0, PlayerId = learner.Id, Target = IndividualTarget.Attribute, FocusAttr = null });
@@ -726,7 +759,7 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine("  4M öde: " + session.Execute(new LoanCommand { Seat = 0, Op = LoanOp.Repay, Amount = 4_000_000 }).Message);
                 Console.WriteLine($"  → kredi {Money.Format(c0.Loan)}, kasa {Money.Format(c0.TransferBudget)} (fark {Money.Format(c0.TransferBudget - before)}), aylık faiz {Money.Format(GameSession.LoanMonthlyInterest(c0))} (%{GameConfig.Current.LoanInterestMonthlyPct})");
                 long cashBefore = c0.TransferBudget; int inboxBefore = session.Inbox[0].Count; int days = 0;
-                while (world.Calendar.Today.Day != 1 && days++ < 40) { session.Execute(new ContinueCommand { Seat = 0 }); session.Execute(new ContinueCommand { Seat = 1 }); }
+                while (world.Calendar.Today.Day != 1 && days++ < 40) { Cont(session, world, 0, 1); }
                 var msg = session.Inbox[0].Skip(inboxBefore).FirstOrDefault(m => m.Title == "Loan interest");
                 Console.WriteLine($"  {world.Calendar.Today:dd.MM.yyyy}: kasa {Money.Format(cashBefore)} → {Money.Format(c0.TransferBudget)} (faiz {Money.Format(cashBefore - c0.TransferBudget)}); mesaj: {(msg != null ? "var — " + msg.Body.Split('.')[0] : "YOK")}");
                 Console.WriteLine();

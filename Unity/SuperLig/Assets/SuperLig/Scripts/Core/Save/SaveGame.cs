@@ -383,6 +383,7 @@ namespace SuperLig.Core.Save
             else if (version < 28) Rating.PositionRatingGen.Regenerate(session.World, Rating.PotentialGenerator.CsvSeed);   // üretim kuralı değişti (kanat tutarlılığı, toplam sayı dağılımı): ek mevkiler yeniden üretilir (CSV ile aynı seed → aynı sonuç)
             Rating.PositionRatingGen.ApplyEligibility(session.World);   // kural sonradan değiştiyse kayıttaki üretilmiş ek mevkiler süzülür (idempotent)
             session.SeedStartInjuries();   // eski kayıt (v29 öncesi): draft bitmişse sezon başı sakatlıkları bir kez verilir (bayrakla; yeni kayıtta zaten verilmiştir)
+            if (session.World.Calendar.Today.DayOfWeek == DayOfWeek.Monday || session.World.Calendar.DayIndex == 0) session.AskTrainingWeeks();   // pazartesi / ilk gün: hafta dolu değilse mesaj (idempotent)
             // Eski kayıt: moral hiç dağıtılmamışsa (herkes aynı) başlangıç dağılımı uygulanır — yarısı Very Good, yarısı Good (seed'e göre)
             if (session.World.Players.Count > 1 && session.World.Players.Select(p => p.Morale).Distinct().Count() == 1)
             {

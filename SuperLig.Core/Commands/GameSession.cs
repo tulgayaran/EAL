@@ -77,7 +77,9 @@ namespace SuperLig.Core.Commands
             switch (cmd)
             {
                 case ContinueCommand _:
-                    if (PendingResponse(cmd.Seat)) return CommandResult.Fail("Response required — answer the question in your inbox first.");
+                    if (PendingResponse(cmd.Seat))
+                        return CommandResult.Fail(Inbox[cmd.Seat].Any(m => m.Pending && m.ActionKey != AskTrainingWeek) ? "Response required — answer the question in your inbox first."
+                                                                                                                       : "Fill in this week's training schedule first — every day needs a morning and an afternoon session (Training page).");
                     _ready[cmd.Seat] = true; ReadyChanged?.Invoke(cmd.Seat, true);
                     if (AllReady) AdvanceDay();
                     return CommandResult.Success();
@@ -252,6 +254,7 @@ namespace SuperLig.Core.Commands
                         hc.Training.Set(tr.Days[i], tr.Am[i], tr.Pm[i]); changed++;
                     }
                     GameLog.Event(World.Calendar.Today, $"antrenman takvimi ({hc.Name}): {changed} gün ayarlandı");
+                    ResolveTrainingWeek(cmd.Seat);   // hafta dolduysa "response required" mesajı kapanır
                     return CommandResult.Success(changed == 0 ? "Nothing to change (past days and match days are locked)." : $"Training schedule saved for {changed} day{(changed == 1 ? "" : "s")}.");
                 }
 
@@ -1254,6 +1257,49 @@ namespace SuperLig.Core.Commands
             EuroDraw.RunFaCup(World, (seat, title, body) => Post(seat, InboxKind.Board, title, body), World.Settings.Seed);
             SeedStartInjuries();
             EnsurePreSeasonQuestion();
+            AskTrainingWeeks();
+        }
+
+        // ---------- Haftalık antrenman zorunluluğu ----------
+        public const string AskTrainingWeek = "training-week";
+
+        /// <summary>Haftanın sonu (pazar) gün indeksi.</summary>
+        private int WeekEndIndex(DateTime today) => World.Calendar.DayIndex + (6 - (((int)today.DayOfWeek + 6) % 7));
+
+        /// <summary>Bugünden pazara kadar kulübün maçsız her gününde iki seans da seçilmiş mi.</summary>
+        public bool TrainingWeekFilled(Club club)
+        {
+            if (club == null) return true;
+            int end = WeekEndIndex(World.Calendar.Today);
+            for (int d = World.Calendar.DayIndex; d <= end; d++)
+            {
+                if (IsMatchDay(club.Id, d)) continue;
+                var v = club.Training.Get(d, World.Settings.SeasonStart.AddDays(d).DayOfWeek, template: false);
+                if (v.am == Sim.TrainingSession.None || v.pm == Sim.TrainingSession.None) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Pazartesi (ve oyunun ilk günü): haftası dolu olmayan her koltuğa RESPONSE REQUIRED mesajı; hafta dolunca kendiliğinden kapanır (ResolveTrainingWeek). Gün dolmadan ilerlemez (Continue).</summary>
+        public void AskTrainingWeeks()
+        {
+            if (World.Draft == null || !World.Draft.Resolved) return;
+            for (int s = 0; s < World.HumanSeats; s++)
+            {
+                if (!SeatOccupied[s]) continue;
+                var hc = World.GetHumanClub(s); if (hc == null || TrainingWeekFilled(hc)) continue;
+                if (Inbox[s].Any(m => m.ActionKey == AskTrainingWeek && m.Answer == null)) continue;
+                var today = World.Calendar.Today; var sunday = World.Settings.SeasonStart.AddDays(WeekEndIndex(today));
+                Ask(s, InboxKind.Board, "Weekly training schedule needed",
+                    $"The coaching staff are waiting for this week's plan (**{today:d MMM} – {sunday:d MMM}**). Please fill in the training schedule on the Training page — a morning and an afternoon session for every day without a match.\n\nThe day will not advance until the week is complete.", AskTrainingWeek);
+            }
+        }
+
+        /// <summary>Hafta dolduysa bekleyen antrenman mesajı yanıtlanmış sayılır.</summary>
+        private void ResolveTrainingWeek(int seat)
+        {
+            var hc = World.GetHumanClub(seat); if (hc == null || !TrainingWeekFilled(hc)) return;
+            foreach (var m in Inbox[seat].Where(m => m.ActionKey == AskTrainingWeek && m.Answer == null)) { m.Answer = true; m.Read = true; }
         }
 
         /// <summary>Sezon başı sakatlıkları (Sim.Injuries): draft kapanınca her insan kulübüne 4–5 sakat; bir kez (World.InjuriesSeeded). Eski kayıt açılınca da çağrılır.</summary>
@@ -1377,7 +1423,7 @@ namespace SuperLig.Core.Commands
             foreach (var club in World.Clubs)
             {
                 if (!club.InSuperLig) continue;
-                int k = club.Training.TacticalSessions(dayDone, dowDone, IsMatchDay(club.Id, dayDone));
+                int k = club.Training.TacticalSessions(dayDone, dowDone, IsMatchDay(club.Id, dayDone), template: !club.IsHuman);   // insan kulübünde seçilmemiş gün = seans yok
                 for (int i = 0; i < club.Tactics.Length; i++) club.Tactics[i].DayTick(i == club.ActiveTactic, k);
             }
             // Bireysel antrenman (yeni mevki + ek odak niteliği): insan kulüplerinin oyuncuları biten günde ilerler; mevki tamamlanınca / nitelik basamak atlayınca gelen kutusuna mesaj
@@ -1420,6 +1466,7 @@ namespace SuperLig.Core.Commands
                 GameLog.Event(World.Calendar.Today, $"takvim olayı: {e.Type} {e.Text}");
                 Broadcast(InboxKind.Calendar, e.Text, e.Type.ToString());
             }
+            if (World.Calendar.Today.DayOfWeek == DayOfWeek.Monday) AskTrainingWeeks();   // yeni hafta: takvim dolu değilse mesaj + gün kilidi
             foreach (var p in DayProcessors) p.OnDayStart(World, this);
             DayAdvanced?.Invoke(World);
         }
@@ -1446,6 +1493,7 @@ namespace SuperLig.Core.Commands
             if (index < 0 || index >= Inbox[seat].Count) return CommandResult.Fail("message not found");
             var m = Inbox[seat][index];
             if (!m.RequiresResponse) return CommandResult.Fail("This message needs no answer.");
+            if (m.ActionKey == AskTrainingWeek) return CommandResult.Fail("Fill in the training schedule on the Training page — the message closes by itself.");
             if (m.Answer != null) return CommandResult.Fail("Already answered.");
             m.Answer = yes; m.Read = true;
             GameLog.Event(World.Calendar.Today, $"gelen kutusu yanıtı (koltuk {seat}): {m.ActionKey} = {(yes ? "yes" : "no")}");

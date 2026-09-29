@@ -127,13 +127,38 @@ namespace SuperLig.Game.Pages
             ["club"] = p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "",
             ["nat"] = p => p.Nation,
             ["kn"] = p => Knowledge.Degree(World, Viewer, p),
-            ["band"] = p => p.Ovr,
             ["src"] = p => World.Draft.Seats[GameBootstrap.Instance.LocalSeat]?.IsOffered(p.Id) == true ? 1 : 0,
         };
 
-        /// <summary>Bilgi düzeyi: full (tam) / good / fair / vague — oyuncunun tanınırlık derecesi (herkese aynı), renk yeşil → sarı → kırmızı.</summary>
-        public static Column Info(List<Player> rows) =>
-            SquadPage.TextCol(rows, "kn", "INFO", 70, p => Knowledge.InfoLabel(World, Viewer, p),
-                p => { double f = Knowledge.Factor(World, Viewer, p); return f <= 0 ? "attr-hi" : f < 0.75 ? "attr-mid" : "attr-lo"; }, center: true);
+        /// <summary>Bilgi düzeyi sütunu: renkli rozet (FULL yeşil · SCOUTED mavi · GOOD açık yeşil · FAIR sarı · VAGUE kırmızı) — her listede aynı görünüm (KnowledgeTag).</summary>
+        public static Column Info(List<Player> rows)
+        {
+            var c = new Column { name = "kn", title = "INFO", width = 84, resizable = false, sortable = false }; SquadPage.CenterHeader(c);
+            c.makeCell = () => { var w = new VisualElement(); w.AddToClassList("icon-cell"); var t = new Label(); t.AddToClassList("know-tag"); w.Add(t); return w; };
+            c.bindCell = (e, i) => SetKnowledgeTag((Label)e[0], Knowledge.InfoLabel(World, Viewer, rows[i]));
+            return c;
+        }
+
+        /// <summary>Bilgi düzeyi rozeti (Label): metin büyük harf, fon düzeye göre. Oyuncu sayfası, listeler ve karşılaştırma seçicisi aynı rozeti kullanır.</summary>
+        public static Label KnowledgeTag(string label)
+        {
+            var t = new Label(); t.AddToClassList("know-tag"); SetKnowledgeTag(t, label); return t;
+        }
+
+        public static void SetKnowledgeTag(Label t, string label)
+        {
+            t.text = (label ?? "").ToUpperInvariant();
+            t.style.backgroundColor = KnowledgeColor(label);
+            t.style.color = label == "vague" ? UnityEngine.Color.white : new UnityEngine.Color(0.08f, 0.08f, 0.10f);
+        }
+
+        public static UnityEngine.Color KnowledgeColor(string label) => label switch
+        {
+            "full" => Page.AttrHigh,
+            "scouted" => new UnityEngine.Color(0.22f, 0.62f, 0.78f),
+            "good" => new UnityEngine.Color(0.66f, 0.86f, 0.36f),
+            "fair" => Page.AttrMid,
+            _ => Page.AttrLow
+        };
     }
 }

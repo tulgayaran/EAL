@@ -24,7 +24,6 @@ namespace SuperLig.Game.Pages
         public override string Icon => "★";
 
         private string _search = "";
-        private int _band = -1;          // -1 hepsi, 0..3 = A..D (yalnızca test modunda)
         private int _group = -1;         // -1 hepsi, 0..3 = GK/D/M/F
         private string _minM = "", _maxM = "";   // serbest fiyat aralığı (€M), boş = sınırsız
         private string _minAge = "", _maxAge = ""; // yaş aralığı, boş = sınırsız
@@ -43,13 +42,11 @@ namespace SuperLig.Game.Pages
             var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
             int round = World.Draft.ListRound;
             var title = new Label(pre ? "DRAFT — STEP 1: YOUR OWN PICKS" : round >= 2 ? $"DRAFT — ROUND {round}: ADD MORE FROM YOUR SCOUTING LIST" : "DRAFT — STEP 2: SCOUTING LIST"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
-            bool dev = Boot.devShowBands;
             string infoText = pre
                 ? $"Before your scouts report, search the whole database and add up to {c.DraftPrePicks} players — they stay pinned at the top of the table  ·  transfer budget {Money.Format(club.TransferBudget)} (fees + first-year wages)"
                 : round >= 2
                 ? $"Your list is open again: {st.Confirmed.Count} confirmed from round 1 (nobody else wanted them — keep or remove them as you like), {club.PlayerIds.Count} already signed at auction  ·  add more from your scouting list (players sold at auction are gone)  ·  list max {c.DraftWishMax}, at least {c.DraftWishMin} in total  ·  when everyone has submitted, contested players go to auction again and the list opens once more — a round with no contested players ends the draft and you sign  ·  transfer budget {Money.Format(club.TransferBudget)}"
-                : $"{st.Offered.Count} players offered (scouting budget {st.ScoutPct:0.#}% shapes the mix" + (dev ? $"; TEST: {st.BandCounts[0]} rated {c.DraftBandA}+" : "") +
-                  $")  ·  {st.Offered.Count(id => Knowledge.IsPublic(World, World.GetPlayer(id)))} fully known, the rest between good and vague (INFO column) — every manager sees the same  ·  complete the list to {c.DraftWishMin}–{c.DraftWishMax}  ·  transfer budget {Money.Format(club.TransferBudget)} (fees + first-year wages)";
+                : $"{st.Offered.Count} players offered  ·  {st.Offered.Count(id => Knowledge.IsPublic(World, World.GetPlayer(id)))} fully known, the rest between good and vague (INFO column) — every manager sees the same  ·  complete the list to {c.DraftWishMin}–{c.DraftWishMax}  ·  transfer budget {Money.Format(club.TransferBudget)} (fees + first-year wages)";
             var info = new Label(infoText); info.AddToClassList("muted"); head.Add(info);
             page.Add(head);
 
@@ -77,20 +74,18 @@ namespace SuperLig.Game.Pages
         {
             var c = GameConfig.Current;
             bool pre = st.Phase == DraftPhase.PrePicks;
-            bool dev = Boot.devShowBands;
             var panel = new VisualElement(); panel.style.flexGrow = 1; panel.style.marginRight = 10;
 
             var rows = new List<Player>();
             var keys = PlayerCols.DefaultKeys();
             var note = new Label(); note.AddToClassList("muted"); note.style.marginTop = 4; note.style.whiteSpace = WhiteSpace.Normal;
             MultiColumnListView lv = null;
-            string[] bandNames = { $"{c.DraftBandA}+", $"{c.DraftBandB}–{c.DraftBandA - 1}", $"{c.DraftBandC}–{c.DraftBandB - 1}", $"{c.DraftBandD}–{c.DraftBandC - 1}" };
 
             // Fiyat aralığı (€M, serbest): boş = sınırsız
             static double ParseM(string t) => double.TryParse((t ?? "").Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : -1;
             bool InRange(long v) { double lo = ParseM(_minM), hi = ParseM(_maxM); return (lo < 0 || v >= lo * 1e6) && (hi < 0 || v <= hi * 1e6); }
             bool InAge(int age) { double lo = ParseM(_minAge), hi = ParseM(_maxAge); return (lo < 0 || age >= lo) && (hi < 0 || age <= hi); }
-            bool Filter(Player p) => p != null && (_band < 0 || Band(p) == _band) && (_group < 0 || (int)p.Position.Group() == _group) && InRange(p.Value) && InAge(p.Age);
+            bool Filter(Player p) => p != null && (_group < 0 || (int)p.Position.Group() == _group) && InRange(p.Value) && InAge(p.Age);
             void Fill()   // arama kutusu yeniden çizilmeden liste yerinde yenilenir (odak kaybolmasın)
             {
                 var picked = st.Wish.Select(World.GetPlayer).Where(Filter).ToList();        // sabit üst grup
@@ -127,7 +122,6 @@ namespace SuperLig.Game.Pages
                 tools.Add(search);
                 var sep0 = new Label("  |  "); sep0.AddToClassList("muted"); tools.Add(sep0);
             }
-            if (!(dev && !pre)) _band = -1;
             string[] groups = { "GK", "D", "M", "F" };
             tools.Add(Toggle("ALL POS", _group == -1, () => { _group = -1; }));
             for (int g = 0; g < 4; g++) { int gg = g; tools.Add(Toggle(groups[g], _group == g, () => { _group = gg; })); }
@@ -169,7 +163,6 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.TextCol(rows, "src", "SOURCE", 84, p => st.PrePicks.Contains(p.Id) ? "✱ own pick" : st.InWish(p.Id) ? "✓ picked" : pre ? "search" : "scouts",
                                        p => st.InWish(p.Id) ? "attr-mid" : "dim", center: true));
             cols.Add(PlayerCols.Info(rows));
-            if (dev && !pre) cols.Add(SquadPage.TextCol(rows, "band", "BAND (TEST)", 80, p => bandNames[Band(p)], p => "dim", center: true));
             lv = SquadPage.MakeList(rows, cols, openOnClick: false);
             PlayerCols.EnableSorting(lv, rows, keys, _sort, Fill);
             panel.Add(lv);
@@ -184,12 +177,6 @@ namespace SuperLig.Game.Pages
             var b = new Button(() => { set(); UIShell.Instance.Rebuild(); }) { text = text };
             b.AddToClassList("tool-btn"); b.EnableInClassList("active", active);
             return b;
-        }
-
-        private static int Band(Player p)
-        {
-            var c = GameConfig.Current;
-            return p.Ovr >= c.DraftBandA ? 0 : p.Ovr >= c.DraftBandB ? 1 : p.Ovr >= c.DraftBandC ? 2 : 3;
         }
 
         // ---------- Sağ: özet + gönder (satırlar tabloda) ----------
@@ -226,15 +213,6 @@ namespace SuperLig.Game.Pages
 
             var problems = Session.DraftProblems(Boot.LocalSeat);
             string problem = problems.Count > 0 ? problems[0] : null;
-            if (Boot.devShowBands && !pre)   // TEST: OVR bant filtresi (oyuncuya gösterilmez; sürüm öncesi kapatılacak) — araç şeridine sığmadığı için burada
-            {
-                body.Add(Line("TEST — OVR band filter", "tiny-title"));
-                string[] bandNames = { $"{c.DraftBandA}+", $"{c.DraftBandB}–{c.DraftBandA - 1}", $"{c.DraftBandC}–{c.DraftBandB - 1}", $"{c.DraftBandD}–{c.DraftBandC - 1}" };
-                var bandRow = new VisualElement(); bandRow.AddToClassList("row"); bandRow.AddToClassList("tools"); bandRow.style.flexWrap = Wrap.Wrap;
-                bandRow.Add(Toggle("ALL", _band == -1, () => { _band = -1; }));
-                for (int b = 0; b < 4; b++) { int bb = b; bandRow.Add(Toggle(bandNames[b], _band == b, () => { _band = bb; })); }
-                body.Add(bandRow);
-            }
             if (st.Submitted)
             {
                 var ok = Line("✓ LIST SUBMITTED — waiting for the other managers. Press CONTINUE.", "hdr-strong"); ok.style.color = AttrHigh; ok.style.marginTop = 10; ok.style.whiteSpace = WhiteSpace.Normal; body.Add(ok);

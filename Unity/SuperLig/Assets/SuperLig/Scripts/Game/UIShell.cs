@@ -627,7 +627,7 @@ namespace SuperLig.Game
             _tabbar.EnableInClassList("hidden", tabs == null);
             if (tabs != null)
             {
-                _currentTab = tab ?? (_lastTab.TryGetValue(page.Id, out var lt) ? lt : tabs[0]);
+                _currentTab = tab ?? (_pages.Contains(page) && _lastTab.TryGetValue(page.Id, out var lt) ? lt : tabs[0]);   // menü dışı sayfa (oyuncu) hep ilk sekmeyle açılır
                 foreach (var t in tabs)
                 {
                     var tb = new Button(() => Show(page, t)) { text = t };

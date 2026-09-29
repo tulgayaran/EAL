@@ -630,6 +630,8 @@
 .trn-cell.match { height: 62px; min-height: 62px; max-height: 62px; padding: 0 4px; }
 .trn-cell.match:hover { border-color: rgba(255, 255, 255, 0.35); }
 .trn-cell-txt { font-size: 11px; -unity-font-style: bold; color: white; margin: 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.trn-cell.none { border-color: rgba(255, 255, 255, 0.12); }                       /* seçilmemiş hücre: koyu zemin, ince çerçeve, soluk italik yazı */
+.trn-cell.none .trn-cell-txt { color: var(--dim); -unity-font-style: italic; }
 .trn-mcomp { align-self: stretch; font-size: 9px; letter-spacing: 1px; color: rgba(255, 255, 255, 0.8); margin: 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .trn-mopp { align-self: stretch; font-size: 12px; -unity-font-style: bold; color: white; margin: 1px 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .trn-mnote { align-self: stretch; font-size: 10px; color: rgba(255, 255, 255, 0.85); margin: 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -695,3 +697,46 @@
 .fr-name { flex-grow: 1; flex-basis: 0; font-size: 12px; -unity-font-style: bold; color: var(--text); margin: 0; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fr-where { width: 190px; font-size: 11px; color: var(--dim); margin: 0; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .fr-str { width: 110px; font-size: 11px; -unity-font-style: bold; -unity-text-align: middle-right; margin: 0; padding: 0; white-space: nowrap; }
+
+/* ---- Oyuncu karşılaştırma (ComparePage): A yeşil, B mavi ---- */
+.cmp-head { padding: 10px 14px; border-width: 0; }
+.cmp-name { font-size: 18px; -unity-font-style: bold; color: white; margin: 0; }
+.cmp-sub { font-size: 12px; color: rgba(255, 255, 255, 0.85); margin: 0; }
+.cmp-value { font-size: 15px; -unity-font-style: bold; color: white; background-color: rgba(0, 0, 0, 0.28); border-radius: 10px; padding: 2px 10px; margin: 0 0 3px 0; }
+.cmp-know { font-size: 10px; -unity-font-style: bold; letter-spacing: 1px; color: rgba(255, 255, 255, 0.85); margin-top: 3px; }
+.radar { align-self: center; margin: 6px 0; }
+.radar-label { flex-direction: row; align-items: center; }
+.radar-chip { min-width: 22px; height: 18px; border-radius: 9px; font-size: 11px; -unity-font-style: bold; color: white; -unity-text-align: middle-center; padding: 0 5px; margin: 0 3px 0 0; }
+.radar-chip.a { background-color: rgb(46, 140, 70); }
+.radar-chip.b { background-color: rgb(40, 100, 200); }
+.radar-chip.est { opacity: 0.75; }
+.radar-name { font-size: 12px; -unity-font-style: bold; color: var(--text); margin: 0 0 0 2px; }
+.cmp-col { min-width: 250px; }
+.cmp-hdr { align-items: center; margin-bottom: 4px; }
+.cmp-hname { width: 60px; font-size: 10px; -unity-font-style: bold; letter-spacing: 1px; -unity-text-align: middle-center; margin: 0; }
+.cmp-hname.a { color: rgb(110, 222, 110); }
+.cmp-hname.b { color: rgb(120, 180, 255); }
+.cmp-row { align-items: center; }
+.cmp-row.avg { border-top-width: 1px; border-top-color: var(--line); margin-top: 3px; padding-top: 2px; }
+.cmp-row.avg .attr-name { color: var(--dim); }
+.cmp-val { width: 44px; font-size: 12px; -unity-font-style: bold; -unity-text-align: middle-center; margin: 0; padding: 0; }
+.cmp-val.dim { color: var(--dim); -unity-font-style: normal; }
+.cmp-bar { width: 90px; height: 12px; border-radius: 3px; background-color: rgb(32, 34, 44); margin: 0 4px; flex-shrink: 0; }
+.cmp-bar-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background-color: rgb(80, 82, 96); }
+.cmp-bar-fill { position: absolute; top: 1px; bottom: 1px; border-radius: 2px; }
+.cmp-bar-fill.a { background-color: rgb(80, 190, 100); }
+.cmp-bar-fill.b { background-color: rgb(80, 140, 240); }
+.cmp-picker { width: 760px; }
+.cmp-group-head { align-items: center; height: 34px; padding: 0 6px; margin-top: 4px; border-radius: 4px; background-color: var(--panel-2); }
+.cmp-group-head:hover { background-color: rgb(52, 54, 70); }
+.cmp-group-arrow { width: 22px; height: 22px; margin: 0 6px 0 2px; }   /* Painter2D üçgen (ComparePage.DrawTriangle); açıkken 90° döner */
+.cmp-group-title { font-size: 11px; -unity-font-style: bold; letter-spacing: 1px; color: var(--text); margin: 0 6px 0 4px; }
+.cmp-group-count { font-size: 11px; color: var(--dim); margin: 0; }
+.cmp-group-body { padding: 2px 0 4px 22px; }
+.cmp-pick-row { align-items: center; height: 26px; padding: 0 6px; border-radius: 3px; }
+.cmp-pick-row:hover { background-color: var(--panel-2); }
+.cmp-pick-name { width: 220px; font-size: 12px; -unity-font-style: bold; color: var(--text); margin: 0; }
+.cmp-pick-pos { width: 130px; font-size: 11px; color: var(--dim); margin: 0; }
+.cmp-pick-age { width: 30px; font-size: 11px; color: var(--dim); margin: 0; -unity-text-align: middle-center; }
+.cmp-pick-club { width: 180px; font-size: 11px; color: var(--dim); margin: 0 0 0 10px; }
+.know-tag { width: 58px; height: 18px; border-radius: 4px; padding: 0; margin: 0; font-size: 10px; -unity-font-style: bold; letter-spacing: 1px; color: rgb(20, 20, 26); -unity-text-align: middle-center; flex-shrink: 0; }   /* bilgi düzeyi rozeti: her yerde aynı sabit boy (VAGUE sığacak kadar), yazı ortalı (PlayerCols.KnowledgeTag) */

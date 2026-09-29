@@ -7,12 +7,12 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.WorldGen
 {
     /// <summary>
-    /// Her insan koltuğuna sunulacak scout listesini üretir (GameConfig: DraftListSize, bantlar, karışım çapaları).
+    /// Her insan koltuğuna sunulacak scout listesini üretir (GameConfig: DraftListSize, bantlar, sabit B/C/D karışımı).
     ///   • Liste, menajer ÖN SEÇİMİNİ (arama ile en çok DraftPrePicks oyuncu) gönderince üretilir; ön seçimler havuzdan çıkarılır —
     ///     B/C/D bantlarında yerlerine aynı banttan başka oyuncu gelir; A bandı herkese tam verildiğinden A'daki ön seçimin yeri B/C/D karışımına eklenir.
     ///   • Bant A (OVR ≥ DraftBandA) HERKESE tam verilir — en iyi oyuncular herkesin listesinde olsun (adalet).
-    ///   • Kalan yerler B / C / D bantlarına, koltuğun scout bütçesi yüzdesine göre paylaştırılır: üç çapa (min / standart / max karışım)
-    ///     arasında doğrusal ara değer — kademe yok, slider sürekli.
+    ///   • Kalan yerler B / C / D bantlarına SABİT oranla paylaştırılır (DraftMix, herkese aynı) — scout bütçesi listeyi değil, yalnızca
+    ///     aralık belirsizliğini (CA/PA ve nitelik aralıkları, scout tahmin doğruluğu) etkiler.
     ///   • Her bantta mevki dengesi: GK %10 · D %35 · M %35 · F %20 (havuz oranı), seed'li rastgele (seed + koltuk).
     ///   • U21 listesine düşenler (yaş ≤ 21 ve OVR &lt; 70) draft listesine girmez. Lig kulüplerinin oyuncuları girer (ikame kuralı).
     /// </summary>
@@ -68,8 +68,8 @@ namespace SuperLig.Core.WorldGen
             st.BandCounts[0] = bandA.Count;
             st.ReplacedInBandA = st.PrePicks.Count(id => world.GetPlayer(id)?.Ovr >= c.DraftBandA);
 
-            // B/C/D karışımı (yüzde): scout yüzdesine göre çapalar arasında ara değer
-            double[] mix = Interpolate(st.ScoutPct, c.ScoutMinPct, c.ScoutDefaultPct, c.ScoutMaxPct, c.DraftMixMin, c.DraftMixStd, c.DraftMixMax);
+            // B/C/D karışımı (yüzde): sabit, herkese aynı (scout bütçesinden bağımsız)
+            double[] mix = Normalize(c.DraftMix);
             int remaining = Math.Max(0, c.DraftListSize - bandA.Count);
             var bands = new[]
             {
@@ -79,7 +79,7 @@ namespace SuperLig.Core.WorldGen
             var quotaLog = new string[3];
             for (int b = 0; b < 3; b++)
             {
-                int quota = (int)Math.Round(remaining * mix[b] / 100.0);
+                int quota = b < 2 ? (int)Math.Round(remaining * mix[b] / 100.0) : Math.Max(0, remaining - st.BandCounts[1] - st.BandCounts[2]);   // son bant kalanı alır: liste tam DraftListSize
                 var inBand = pool.Where(p => p.Ovr >= bands[b].lo && p.Ovr <= bands[b].hi).ToList();
                 var picked = new List<Player>();
                 var gq = new int[4]; var gHave = new int[4];
@@ -104,7 +104,7 @@ namespace SuperLig.Core.WorldGen
             // sabit belirsizlikle kısmi). Veri yalnızca imzayla açılır. Bütçe farkı oyun başlayınca (kulübün ScoutLevel'ı) devreye girer.
             var offered = st.Offered.Select(world.GetPlayer).ToList();
             GameLog.Sub($"Koltuk {seat} {club?.Name} — scout listesi üretildi (scout %{st.ScoutPct:0.#}, seviye {club?.ScoutLevel:0.0})");
-            GameLog.Line($"Karışım B/C/D %{Fmt(mix)} (çapalar min {Fmt(c.DraftMixMin)} · std {Fmt(c.DraftMixStd)} · max {Fmt(c.DraftMixMax)}, scout %{c.ScoutMinPct:0.#}–{c.ScoutDefaultPct:0.#}–{c.ScoutMaxPct:0.#}) → liste {st.Offered.Count}: " +
+            GameLog.Line($"Karışım B/C/D %{Fmt(mix)} (sabit, scout bütçesinden bağımsız) → liste {st.Offered.Count}: " +
                          $"A {st.BandCounts[0]} (herkese tam liste), B {st.BandCounts[1]}, C {st.BandCounts[2]}, D {st.BandCounts[3]}; ön seçim {st.PrePicks.Count} (A bandından {st.ReplacedInBandA} → yerleri B/C/D'ye); " +
                          $"rastgele tohum {seed}+koltuk; toplam değer {Money.Format(offered.Sum(p => p.Value))}");
             GameLog.Line($"Kamu bilgisi (herkese aynı): {InfoSummary(world, offered)}");
@@ -134,16 +134,11 @@ namespace SuperLig.Core.WorldGen
             l.Count(p => p.IsGoalkeeper).ToString(), Money.Format(l.Sum(p => p.Value))
         };
 
-        /// <summary>Üç çapa arasında parça parça doğrusal ara değer (x &lt; min → min karışımı, x &gt; max → max karışımı).</summary>
-        public static double[] Interpolate(double x, double xMin, double xStd, double xMax, double[] mMin, double[] mStd, double[] mMax)
+        /// <summary>Karışımı yüzdeye normalize eder (toplam 100).</summary>
+        public static double[] Normalize(double[] m)
         {
-            int n = Math.Min(mMin.Length, Math.Min(mStd.Length, mMax.Length));
-            var r = new double[n];
-            double t; double[] a, b;
-            if (x <= xStd) { t = xStd > xMin ? Math.Max(0, (x - xMin) / (xStd - xMin)) : 1; a = mMin; b = mStd; }
-            else { t = xMax > xStd ? Math.Min(1, (x - xStd) / (xMax - xStd)) : 0; a = mStd; b = mMax; }
-            for (int i = 0; i < n; i++) r[i] = a[i] + (b[i] - a[i]) * t;
-            double sum = r.Sum(); if (sum > 0) for (int i = 0; i < n; i++) r[i] = r[i] * 100.0 / sum;
+            var r = (double[])m.Clone(); double sum = r.Sum();
+            if (sum > 0) for (int i = 0; i < r.Length; i++) r[i] = r[i] * 100.0 / sum;
             return r;
         }
 
@@ -154,7 +149,7 @@ namespace SuperLig.Core.WorldGen
             world.Draft = new DraftState { Active = true };
             GameLog.Section("Kuruluş draft'ı");
             GameLog.Line($"1) Ön seçim: arama ile en çok {c.DraftPrePicks} oyuncu. 2) Scout listesi {c.DraftListSize} oyuncu; bant A ≥ {c.DraftBandA} herkese tam; bilgi draft boyunca herkese eşit: %{c.KnowPublicPct} kamu tam{(c.KnowPublicBandA ? " + bant A" : "")}, gerisi full–partial arası derecede (çarpan {c.KnowMinFactor}–1 × sabit seviye {c.KnowDraftLevel}); imza açar; " +
-                         $"B {c.DraftBandB}–{c.DraftBandA - 1}, C {c.DraftBandC}–{c.DraftBandB - 1}, D {c.DraftBandD}–{c.DraftBandC - 1}; karışım çapaları (B/C/D %): min {Fmt(c.DraftMixMin)} · standart {Fmt(c.DraftMixStd)} · max {Fmt(c.DraftMixMax)}; " +
+                         $"B {c.DraftBandB}–{c.DraftBandA - 1}, C {c.DraftBandC}–{c.DraftBandB - 1}, D {c.DraftBandD}–{c.DraftBandC - 1}; karışım (B/C/D %, sabit): {Fmt(Normalize(c.DraftMix))}; " +
                          $"istek toplam {c.DraftWishMin}–{c.DraftWishMax}, en az {c.DraftMinGoalkeepers} kaleci; Σ bonservis + Σ yıllık maaş ≤ transfer bütçesi");
             for (int s = 0; s < World.HumanSeats; s++)
             {

@@ -262,6 +262,12 @@ namespace SuperLig.Game.Pages
             {
                 answer.Clear();
                 if (!m.RequiresResponse) return;
+                if (m.ActionKey == GameSession.AskTrainingWeek)   // yanıt yok: takvim dolunca kendiliğinden kapanır; düğme Training sayfasına götürür
+                {
+                    if (m.Answer != null) { var a = new Label("Schedule complete."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return; }
+                    var go = new Button(() => UIShell.Instance.ShowPage("training")) { text = "GO TO TRAINING  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; answer.Add(go);
+                    return;
+                }
                 if (m.Answer != null) { var a = new Label($"You answered {(m.Answer == true ? "YES" : "NO")}."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return; }
                 int idx = Session.Inbox[Boot.LocalSeat].IndexOf(m);
                 var q = new Label("Your answer:"); q.AddToClassList("inbox-answer-text"); q.style.marginRight = 16; answer.Add(q);

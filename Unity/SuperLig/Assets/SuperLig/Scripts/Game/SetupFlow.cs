@@ -417,7 +417,7 @@ namespace SuperLig.Game
         private static readonly Dictionary<string, string> ItemHints = new Dictionary<string, string>
         {
             ["Facilities"] = "Training ground level → player development, fewer injuries",
-            ["Scouting"] = "Scout level 1–5 for the whole game → better draft list mix, narrower CA/PA/attribute ranges on unknown players, later: faster scout reports",
+            ["Scouting"] = "Scout level 1–5 for the whole game → narrower CA/PA and attribute ranges on unknown players, more accurate scout estimates, later: faster scout reports",
             ["Coaching"] = "Coach quality → training efficiency",
             ["U21 academy"] = "How much you can spend on young players (U21 list)",
         };
