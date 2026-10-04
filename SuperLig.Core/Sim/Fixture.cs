@@ -63,6 +63,8 @@ namespace SuperLig.Core.Sim
     /// <summary>Turnuva: lig, iki Avrupa kupası, yerli kupa (ileride).</summary>
     public enum CompetitionKind { SuperLig, ChampionsLeague, EuropaLeague, FaCup, Friendly }
 
+    public sealed class MatchGoal { public int Minute; public int PlayerId; public int ClubId; public bool Penalty; public int AssistId = -1; }
+
     public sealed class Match
     {
         public int Round { get; set; }
@@ -77,6 +79,10 @@ namespace SuperLig.Core.Sim
         /// <summary>0 = lig / lig evresi, 1–2 = eleme turu ayağı, 3 = tek maçlık final.</summary>
         public int Leg { get; set; }
         public bool IsLeague => Competition == CompetitionKind.SuperLig;
+        /// <summary>Maç anahtarı (komut kayıtları ve seed): yarışma, tur, ayak, kulüpler.</summary>
+        public string Key => $"{(int)Competition}:{Round}:{Leg}:{HomeClubId}:{AwayClubId}";
+        /// <summary>Goller (dakika, oyuncu, kulüp; penaltı) — maç motorundan; fikstür ve sonuç ekranları için.</summary>
+        public List<MatchGoal> Goals { get; } = new List<MatchGoal>();
         public override string ToString() => $"{Competition} R{Round}{(Leg > 0 ? "L" + Leg : "")} {Date:dd.MM} {HomeClubId} v {AwayClubId}" + (Played ? $" {HomeGoals}-{AwayGoals}" : "");
     }
 }

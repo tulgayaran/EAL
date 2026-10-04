@@ -117,7 +117,7 @@ namespace SuperLig.Core.Sim
         {
             var slots = FormationSlots(formation);
             var lineup = new Lineup();
-            var pool = world.PlayersOf(club).Where(p => !p.Injured).ToList();
+            var pool = world.PlayersOf(club).Where(p => p.Available).ToList();
             var used = new HashSet<int>();
             Fill(lineup, slots, pool, used, true); Fill(lineup, slots, pool, used, false);
             FillBench(lineup, pool, used);
@@ -128,7 +128,7 @@ namespace SuperLig.Core.Sim
         public void SetFormation(World world, Club club, string formation)
         {
             var slots = FormationSlots(formation);
-            var pool = world.PlayersOf(club).Where(p => !p.Injured).ToList();
+            var pool = world.PlayersOf(club).Where(p => p.Available).ToList();
             var starters = pool.Where(p => IsStarter(p.Id)).ToList();
             var bench = Slots.Where(kv => IsBenchCode(kv.Value)).OrderBy(kv => Order(kv.Value)).Select(kv => kv.Key).ToList();
             Slots.Clear();
@@ -230,6 +230,13 @@ namespace SuperLig.Core.Sim
                 var slot = Slot(kv.Value); if (slot == null || slot.IsGk) continue;
                 var p = world.GetPlayer(kv.Key); if (p == null) continue;
                 if (p.IsGoalkeeper) list.Add($"{p.Name} is a goalkeeper playing at {kv.Value}");
+            }
+            foreach (var kv in Slots)
+            {
+                if (!IsPitchCode(kv.Value)) continue;
+                var p = world.GetPlayer(kv.Key); if (p == null) continue;
+                if (p.Injured) list.Add($"{p.Name} is injured");
+                else if (p.BanMatches > 0) list.Add($"{p.Name} is suspended ({p.BanMatches} match{(p.BanMatches > 1 ? "es" : "")})");
             }
             return list;
         }

@@ -117,7 +117,7 @@ namespace SuperLig.Core.Model
 
         // ---- Kuruluş draft'ı (bkz. DraftGenerator) ----
         /// <summary>Her menajere sunulan liste büyüklüğü.</summary>
-        [DataMember(Order = 40)] public int DraftListSize = 150;
+        [DataMember(Order = 40)] public int DraftListSize = 250;
         /// <summary>Bant alt sınırları (OVR): A herkese tam; B, C, D sabit karışımla.</summary>
         [DataMember(Order = 41)] public int DraftBandA = 86, DraftBandB = 75, DraftBandC = 70, DraftBandD = 60;
         /// <summary>B/C/D karışımı (%), herkese aynı — scout bütçesinden bağımsız (bütçe yalnızca aralık belirsizliğini etkiler).</summary>
@@ -176,6 +176,43 @@ namespace SuperLig.Core.Model
         /// vague ~2 ay / fair ~1 ay / good ~2 hafta (ScoutFullDays*), gerçek süre ± ScoutFullDaysJitter gün rastgele (ekranda yalnızca "about 2 months" yazar).</summary>
         [DataMember(Order = 65)] public int ScoutWeekDays = 7, ScoutFullDaysVague = 60, ScoutFullDaysFair = 30, ScoutFullDaysGood = 14, ScoutFullDaysJitter = 7;
         [DataMember(Order = 66)] public long ScoutWeekFee = 10_000, ScoutFullFeeBase = 100_000, ScoutFullFeePerStep = 50_000;
+
+        // ---- Gelirler (Sim.Finance; §6.4) — tek kasa: hepsi transfer bütçesine girer ----
+        /// <summary>Kombine geliri: sezonun ilk maç ayının 1'inde tek seferde.</summary>
+        [DataMember(Order = 70)] public long IncomeSeasonTickets = 30_000_000;
+        /// <summary>Her ayın 1'i: sponsorluk (reklam) ve forma/ürün satışı.</summary>
+        [DataMember(Order = 71)] public long IncomeSponsorshipMonthly = 4_000_000, IncomeMerchandisingMonthly = 2_000_000;
+        /// <summary>Maç başına TV geliri (ev ya da deplasman), CompetitionKind sırasıyla: Süper Lig, Champions League, Europa League, FA Cup, hazırlık.</summary>
+        [DataMember(Order = 72)] public long[] IncomeTvPerMatch = { 1_200_000, 3_500_000, 1_800_000, 400_000, 50_000 };
+        /// <summary>Ev maçı başına bilet geliri (Gate Receipts), aynı sırayla.</summary>
+        [DataMember(Order = 73)] public long[] IncomeGatePerHomeMatch = { 1_500_000, 3_000_000, 2_000_000, 600_000, 200_000 };
+        /// <summary>Maç günü geliri (yiyecek, içecek, otopark): bilet gelirinin yüzdesi.</summary>
+        [DataMember(Order = 74)] public double IncomeMatchDayPct = 20;
+        // ---- Giderler (§6.5): A takımı maaşları ayın 1'i yıllık toplamın 1/12'si (ayar yok) ----
+        /// <summary>Deplasman maçı başına yol gideri, CompetitionKind sırasıyla.</summary>
+        [DataMember(Order = 75)] public long[] ExpenseTravelPerAwayMatch = { 40_000, 150_000, 150_000, 40_000, 20_000 };
+        /// <summary>Ev maçı gideri (güvenlik, temizlik, personel): bilet gelirinin yüzdesi.</summary>
+        [DataMember(Order = 76)] public double ExpenseMatchDayPct = 10;
+
+        // ---- Maç motoru (§9, Sim.Match) — kalibrasyon sabitleri ----
+        /// <summary>Düello eğimi: P = lojistik(logit(taban) + eğim × (A − D)); A, D 1–20 ölçeğinde.</summary>
+        [DataMember(Order = 80)] public double MatchDuelSlope = 0.13;
+        /// <summary>Evre taban olasılıkları (eşit güçte): kurma, ilerleme, yaratma, uzun top (kurmadan doğrudan son üçlüğe).</summary>
+        [DataMember(Order = 81)] public double MatchBaseBuildUp = 0.72, MatchBaseProgress = 0.44, MatchBaseCreate = 0.22, MatchBaseLongBall = 0.28;
+        /// <summary>Pozisyon türlerinin temel xG'si, ChanceType sırasıyla: kafa, bire bir, cut-back, ceza sahası içi, uzaktan, penaltı, serbest vuruş, korner.</summary>
+        [DataMember(Order = 82)] public double[] MatchXg = { 0.13, 0.32, 0.21, 0.12, 0.04, 0.76, 0.06, 0.04 };
+        /// <summary>Şut sonucunda bitirici, kaleci ve baskı eğimleri (12'ye göre fark × eğim, logit).</summary>
+        [DataMember(Order = 83)] public double MatchFinishSlope = 0.13, MatchKeeperSlope = 0.12, MatchPressureSlope = 0.05;
+        /// <summary>Ev sahibi çarpanı (seyirci doluluğu × bu kadar bileşiklere eklenir) ve takım günlük form sapması (rastgelelik).</summary>
+        [DataMember(Order = 84)] public double MatchHomeBoost = 0.025, MatchDayFormSd = 0.04;
+        /// <summary>Faul yüzdesi (düello başına, savunan kazanınca), sarı kart yüzdesi (faul başına), doğrudan kırmızı yüzdesi.</summary>
+        [DataMember(Order = 85)] public double MatchFoulPct = 30, MatchYellowPct = 11, MatchRedPct = 0.5;
+        /// <summary>Sakatlık: top sahipliği başına takım başına yüzde (×1000): ~0,15 sakatlık / takım / maç.</summary>
+        [DataMember(Order = 86)] public double MatchInjuryPerMille = 1.3;
+        /// <summary>Yorgunluk: dakika başına enerji kaybı (Stamina 20 → ×0,7, 1 → ×1,27; pres ×1,3'e kadar).</summary>
+        [DataMember(Order = 87)] public double MatchFatiguePerMinute = 0.42;
+        /// <summary>Adım süreleri (saniye): kurma, ilerleme, yaratma, şut/sonrası, duran top; tempo 1 → ×0,65, tempo 0 → ×1,35.</summary>
+        [DataMember(Order = 88)] public double[] MatchStepSeconds = { 14, 11, 9, 12, 16 };
 
         /// <summary>DataContract okuma alan başlangıç değerlerini çalıştırmaz; dosyada olmayan alanlar 0 kalmasın diye önce varsayılanlar kopyalanır.</summary>
         [OnDeserializing]

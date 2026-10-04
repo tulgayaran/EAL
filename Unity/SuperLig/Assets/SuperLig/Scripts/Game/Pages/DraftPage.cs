@@ -42,11 +42,7 @@ namespace SuperLig.Game.Pages
             var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
             int round = World.Draft.ListRound;
             var title = new Label(pre ? "DRAFT — STEP 1: YOUR OWN PICKS" : round >= 2 ? $"DRAFT — ROUND {round}: ADD MORE FROM YOUR SCOUTING LIST" : "DRAFT — STEP 2: SCOUTING LIST"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
-            string infoText = pre
-                ? $"Before your scouts report, search the whole database and add up to {c.DraftPrePicks} players — they stay pinned at the top of the table  ·  transfer budget {Money.Format(club.TransferBudget)} (fees + first-year wages)"
-                : round >= 2
-                ? $"Your list is open again: {st.Confirmed.Count} confirmed from round 1 (nobody else wanted them — keep or remove them as you like), {club.PlayerIds.Count} already signed at auction  ·  add more from your scouting list (players sold at auction are gone)  ·  list max {c.DraftWishMax}, at least {c.DraftWishMin} in total  ·  when everyone has submitted, contested players go to auction again and the list opens once more — a round with no contested players ends the draft and you sign  ·  transfer budget {Money.Format(club.TransferBudget)}"
-                : $"{st.Offered.Count} players offered  ·  {st.Offered.Count(id => Knowledge.IsPublic(World, World.GetPlayer(id)))} fully known, the rest between good and vague (INFO column) — every manager sees the same  ·  complete the list to {c.DraftWishMin}–{c.DraftWishMax}  ·  transfer budget {Money.Format(club.TransferBudget)} (fees + first-year wages)";
+            string infoText = $"Transfer budget {Money.Format(club.TransferBudget)}  (fees + first-year wages)";   // uzun açıklama yok (karar): yalnızca bütçe
             var info = new Label(infoText); info.AddToClassList("muted"); head.Add(info);
             page.Add(head);
 

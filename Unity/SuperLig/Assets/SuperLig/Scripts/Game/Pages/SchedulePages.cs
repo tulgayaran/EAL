@@ -278,7 +278,7 @@ namespace SuperLig.Game.Pages
                 if (t != null)
                 {
                     bool home = t.LowId == MyClub.Id; var opp = World.GetClub(home ? t.HighId : t.LowId);
-                    var l = Line($"{(home ? "v" : "at")} {opp?.Name} — {t.First.Date.ToString("ddd d MMM", Ui)}{(t.Second != null ? " / " + t.Second.Date.ToString("d MMM", Ui) : "")}{(t.Complete ? "   " + t.Aggregate : "")}", "hdr-strong");
+                    var l = Line($"{(home ? "v" : "at")} {opp?.Name}{(t.Complete ? "   " + t.Aggregate : "")}", "hdr-strong");   // tarih yok: eşleşme satırlarında zaten yazar
                     var mine = ClubLogos.NameWithLogo(opp, l.text, 26, false, "hdr-strong"); mine.style.flexGrow = 0; mine.style.marginBottom = 6;
                     var ml = mine.Q<Label>(); ml.AddToClassList("link"); ml.pickingMode = PickingMode.Position; ml.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(opp)); scroll.Add(mine);
                 }
@@ -286,7 +286,7 @@ namespace SuperLig.Game.Pages
             // Turlar: eşleşmeler fikstür satırı gibi (amblem 26, satır 30; insan kulüpleri mor; adlar tıklanır)
             foreach (var rd in cup.Rounds.AsEnumerable().Reverse())
             {
-                scroll.Add(Line($"{rd.Name.ToUpperInvariant()} — {rd.Ties[0].First.Date.ToString("d MMM", Ui)}", "tiny-title"));
+                if (rd != cup.CurrentRound || cup.Stage == CupStage.Finished) scroll.Add(Line(rd.Name.ToUpperInvariant(), "tiny-title"));   // mevcut turun başlığı üstte zaten var; tarih yazılmaz
                 foreach (var t in rd.Ties) scroll.Add(TieRow(t));
             }
             b.Add(scroll);
@@ -338,7 +338,6 @@ namespace SuperLig.Game.Pages
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1;
             string stage = comp.Stage == EuroStage.LeaguePhase ? $"League phase · matchday {Math.Min(8, comp.LeagueMatchdaysPlayed + 1)} of 8" : EuroCompetition.StageName(comp.Stage);
             var stageL = Line(stage, "hdr-strong"); scroll.Add(stageL);
-            scroll.Add(Muted(mine ? $"{MyClub.Name}: {Ordinal(comp.RankOf(MyClub.Id))} in the table" : "36 clubs · one table · 8 matches each"));
             if (comp.Stage == EuroStage.Finished && comp.WinnerId.HasValue) scroll.Add(Line($"Champions: {World.GetClub(comp.WinnerId.Value)?.Name}", "hdr-strong"));
 
             // Tablo en üstte
@@ -377,7 +376,6 @@ namespace SuperLig.Game.Pages
             return p;
         }
 
-        private static string Ordinal(int n) => n % 100 >= 11 && n % 100 <= 13 ? n + "th" : n % 10 == 1 ? n + "st" : n % 10 == 2 ? n + "nd" : n % 10 == 3 ? n + "rd" : n + "th";
     }
 
     /// <summary>Avrupa kupası lig evresi tablosu (36 satır; bölge rengi: 1–8 yeşil, 9–24 sarı, 25–36 kırmızı; kendi kulübü vurgulu; takıma tıklayınca kadro).</summary>

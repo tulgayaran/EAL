@@ -296,6 +296,7 @@ namespace SuperLig.Game
             }
             var (world, report) = task.Result;
             Report = report;
+            world.Reseed();   // maç tuzu: yeni oyunda rastgele
             Session = new GameSession(world, occupiedSeats: world.HumanCount) { Online = Online, SetupReport = string.Join("\n", report.Log) };
             Session.SetupCompleted += OnSetupCompleted;
             Debug.Log($"SuperLig dünyası kuruldu ({_buildMs} ms; {world.HumanCount} menajer)\n" + string.Join("\n", report.Log));
@@ -399,6 +400,7 @@ namespace SuperLig.Game
                 if (Session == null) GameLog.Start(logPath, "SuperLig günlüğü — Unity (kayıttan)");
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var session = SaveGame.ReadFile(path, out int seat);
+                session.World.Reseed();   // diskten yükleme: maç tuzu yenilenir (aynı maç yeniden oynanınca aynı skor çıkmasın); ağ anlık görüntüsü (NetClient) yenilemez
                 _buildTask = null; _pendingSettings = null;
                 if (Session != null) Session.SetupCompleted -= OnSetupCompleted;
                 Session = session; Report = null;

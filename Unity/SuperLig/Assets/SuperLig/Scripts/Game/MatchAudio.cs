@@ -1,0 +1,126 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace SuperLig.Game
+{
+    /// <summary>
+    /// Maç sesleri (§11.14): StreamingAssets/Audio altındaki dosyalar — hit.mp3 (topa vuruş), whistle.mp3 (hakem düdüğü: başlama, devre arası, bitiş), goal.mp3 (gol),
+    /// crowd1..8.mp3 (stat atmosferi; olanlar yüklenir: karışık sırayla hepsi bir kez çalınır, sonra yeniden karıştırılır — aynı parça peş peşe gelmez; 4 sn çapraz geçiş; golde 6 sn yükselir, haylayt arasında kısılır, maçtan çıkınca söner).
+    /// Yüklenen dosyalar konsola yazılır (MatchAudio: …).
+    /// Eksik dosya sessizce atlanır. Tek örnek; ilk kullanımda kurulur.
+    /// </summary>
+    public sealed class MatchAudio : MonoBehaviour
+    {
+        public static MatchAudio Instance { get; private set; }
+        private AudioSource _a, _b, _fx;
+        private AudioClip _hit, _whistle, _goal; private readonly List<AudioClip> _crowd = new List<AudioClip>();
+        private bool _active, _usingA = true, _fading; private int _last = -1; private readonly List<int> _order = new List<int>(); private int _pos;
+        private float _swellUntil; private bool _quiet;
+        private const float CrowdVol = 0.55f, QuietVol = 0.30f, SwellVol = 1.0f, Fade = 4f;
+
+        public static MatchAudio Ensure()
+        {
+            if (Instance == null) { var go = new GameObject("MatchAudio"); DontDestroyOnLoad(go); go.AddComponent<MatchAudio>(); }
+            return Instance;
+        }
+
+        private void Awake()
+        {
+            Instance = this;
+            _a = gameObject.AddComponent<AudioSource>(); _b = gameObject.AddComponent<AudioSource>(); _fx = gameObject.AddComponent<AudioSource>();
+            foreach (var s in new[] { _a, _b, _fx }) { s.playOnAwake = false; s.loop = false; s.spatialBlend = 0f; }
+            if (FindFirstObjectByType<AudioListener>() == null) gameObject.AddComponent<AudioListener>();
+            StartCoroutine(Load());
+        }
+
+        private IEnumerator Load()
+        {
+            string dir = Path.Combine(Application.streamingAssetsPath, "Audio");
+            yield return LoadClip(Path.Combine(dir, "hit.mp3"), c => _hit = c);
+            yield return LoadClip(Path.Combine(dir, "whistle.mp3"), c => _whistle = c);
+            yield return LoadClip(Path.Combine(dir, "goal.mp3"), c => _goal = c);
+            for (int i = 1; i <= 8; i++) { int idx = i; yield return LoadClip(Path.Combine(dir, $"crowd{idx}.mp3"), c => { c.name = $"crowd{idx}"; _crowd.Add(c); }); }   // crowd1..8: olanlar yüklenir
+            Debug.Log($"MatchAudio: hit={(_hit != null)} whistle={(_whistle != null)} goal={(_goal != null)} crowd={_crowd.Count} [{string.Join(", ", _crowd.ConvertAll(c => $"{c.name} {c.length:0}s"))}]");
+        }
+
+        private static IEnumerator LoadClip(string path, Action<AudioClip> set)
+        {
+            if (!File.Exists(path)) yield break;
+            var type = Path.GetExtension(path).ToLowerInvariant() switch { ".ogg" => AudioType.OGGVORBIS, ".wav" => AudioType.WAV, _ => AudioType.MPEG };
+            using var req = UnityWebRequestMultimedia.GetAudioClip(new Uri(path).AbsoluteUri, type);
+            yield return req.SendWebRequest();
+            if (req.result != UnityWebRequest.Result.Success) yield break;
+            var clip = DownloadHandlerAudioClip.GetContent(req);
+            if (clip != null) set(clip);
+        }
+
+        /// <summary>Stat atmosferi başlar (maç ekranı açılınca).</summary>
+        public void StartCrowd() { _active = true; }
+        /// <summary>Söner (EXIT / CONTINUE).</summary>
+        public void StopCrowd() { _active = false; }
+        /// <summary>Haylayt arasında kısık.</summary>
+        public void SetQuiet(bool quiet) { _quiet = quiet; }
+        public void Hit() { if (_hit != null) _fx.PlayOneShot(_hit, 0.8f); }
+        public void Whistle(int times = 1) { if (_whistle != null) StartCoroutine(WhistleCo(times)); }
+        public void Swell() { _swellUntil = Time.time + 6f; }
+        /// <summary>Gol: gol sesi + tribün yükselir.</summary>
+        public void Goal() { if (_goal != null) _fx.PlayOneShot(_goal, 1.0f); Swell(); }
+
+        private IEnumerator WhistleCo(int times)
+        {
+            for (int i = 0; i < times; i++) { _fx.PlayOneShot(_whistle, 0.9f); yield return new WaitForSeconds(Mathf.Min(0.7f, _whistle.length + 0.15f)); }
+        }
+
+        private void Update()
+        {
+            var cur = _usingA ? _a : _b;
+            float target = !_active ? 0f : Time.time < _swellUntil ? SwellVol : _quiet ? QuietVol : CrowdVol;
+            if (_active && _crowd.Count > 0)
+            {
+                if (!cur.isPlaying && !_fading) { Next(cur, target); }
+                else if (!_fading && cur.clip != null && cur.time > cur.clip.length - Fade - 0.1f) StartCoroutine(Crossfade(target));
+            }
+            if (!_fading)
+            {
+                cur.volume = Mathf.MoveTowards(cur.volume, target, Time.deltaTime * 0.6f);
+                if (!_active && cur.volume <= 0.001f && cur.isPlaying) cur.Stop();
+            }
+        }
+
+        private void Next(AudioSource src, float vol)
+        {
+            if (_crowd.Count == 0) return;
+            if (_pos >= _order.Count)
+            {
+                // karışık çalma listesi: hepsi bir kez, ilk parça bir öncekiyle aynı olmasın
+                _order.Clear(); for (int k = 0; k < _crowd.Count; k++) _order.Add(k);
+                for (int k = _order.Count - 1; k > 0; k--) { int j = UnityEngine.Random.Range(0, k + 1); (_order[k], _order[j]) = (_order[j], _order[k]); }
+                if (_order.Count > 1 && _order[0] == _last) (_order[0], _order[_order.Count - 1]) = (_order[_order.Count - 1], _order[0]);
+                _pos = 0;
+            }
+            int i = _order[_pos++];
+            _last = i; src.clip = _crowd[i]; src.volume = vol; src.Play();
+            Debug.Log($"MatchAudio: crowd → {_crowd[i].name}");
+        }
+
+        private IEnumerator Crossfade(float target)
+        {
+            _fading = true;
+            var from = _usingA ? _a : _b; var to = _usingA ? _b : _a;
+            Next(to, 0f);
+            float t0 = Time.time, v0 = from.volume;
+            while (Time.time - t0 < Fade)
+            {
+                float k = (Time.time - t0) / Fade;
+                float tv = !_active ? 0f : Time.time < _swellUntil ? SwellVol : _quiet ? QuietVol : CrowdVol;
+                from.volume = v0 * (1f - k); to.volume = tv * k;
+                yield return null;
+            }
+            from.Stop(); _usingA = !_usingA; _fading = false;
+        }
+    }
+}

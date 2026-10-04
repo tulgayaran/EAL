@@ -92,6 +92,12 @@ namespace SuperLig.Core.Model
         public int Sharpness { get; set; } = 50;         // % maç formu
         public Morale Morale { get; set; } = Morale.Good;
         public Happiness PlayingTimeHappiness { get; set; } = Happiness.Satisfied;
+        /// <summary>Forma numarası (0 = verilmedi; Sim.SquadNumbers). Klasik dağılım: 1 kaleci, 2 sağ bek, 3 sol bek, 4–6 stoper/DM, 7/11 kanat, 8 orta, 9 forvet, 10 hücum ortası; kalanlar 12'den.</summary>
+        public int Number { get; set; }
+        /// <summary>Sezon içi sarı kart sayacı (5'te 1 maç ceza, sayaç sıfırlanır) ve kalan ceza maçı (kırmızı: ikinci sarı 1, doğrudan 2).</summary>
+        public int Yellows { get; set; }
+        public int BanMatches { get; set; }
+        public bool Available => !Injured && BanMatches <= 0;
         public int Apps { get; set; }
         public int SubApps { get; set; }
         public int Goals { get; set; }

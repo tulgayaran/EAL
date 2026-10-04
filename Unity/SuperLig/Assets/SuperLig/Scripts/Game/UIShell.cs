@@ -27,6 +27,7 @@ namespace SuperLig.Game
 
         private UIDocument _doc;
         private VisualElement _menu, _tabbar, _pageHost, _readyDots, _clubLogo;
+        private VisualElement _sidebar, _topbar;
         private Label _clubName, _managerName, _dateLabel, _brandSub, _netLabel;
         private Button _continueBtn;
         private TextField _search;
@@ -65,6 +66,7 @@ namespace SuperLig.Game
             ApplyScale();
             var root = _doc.rootVisualElement;
             _menu = root.Q<VisualElement>("menu");
+            _sidebar = root.Q<VisualElement>("sidebar"); _topbar = root.Q<VisualElement>("topbar");
             _tabbar = root.Q<VisualElement>("tabbar");
             _pageHost = root.Q<VisualElement>("page-host");
             _readyDots = root.Q<VisualElement>("ready-dots");
@@ -558,10 +560,10 @@ namespace SuperLig.Game
         private readonly List<(Page page, string tab)> _history = new List<(Page, string)>();
 
         /// <summary>Menüde olmayan bir sayfayı (oyuncu detayı vb.) geçmişe ekleyerek açar.</summary>
-        public void Open(Page page)
+        public void Open(Page page, string tab = null)
         {
             if (_current != null) _history.Add((_current, _currentTab));
-            Show(page);
+            Show(page, tab);
         }
 
         /// <summary>Menü sayfasını id ile açar ("squad", "competitions"…).</summary>
@@ -618,6 +620,7 @@ namespace SuperLig.Game
         public void Show(Page page, string tab = null)
         {
             _current = page;
+            SetChrome(!(page is MatchPage));
             // Menü vurgusu: menü sayfasıysa kendisi; menü dışı sayfaysa (oyuncu detayı) açıldığı menü sayfası
             var menuPage = _pages.Contains(page) ? page : _history.Select(h => h.page).LastOrDefault(_pages.Contains);
             foreach (var b in _menu.Children()) b.EnableInClassList("active", menuPage != null && b.name == "menu-" + menuPage.Id);
@@ -722,6 +725,7 @@ namespace SuperLig.Game
                 text = !done ? (DealPageId == "signing" ? "SIGNING: SUBMIT FIRST" : "NEGOTIATIONS: FINISH FIRST") : HandOver(nx); dim = !done || nx < 0 || !boot.HotSeat;
             }
             else if (boot.Session.PendingResponse(boot.LocalSeat)) { text = "RESPONSE REQUIRED"; dim = false; }   // gelen kutusunda yanıtsız soru: gün ilerlemez
+            else if (!waiting && MatchPending()) { text = "PLAY MATCH  ▶"; dim = false; }                             // bugün maç var ve izlenmedi: önce maç ekranı
             else { text = waiting ? "WAITING…" : "CONTINUE  ▶▶"; dim = waiting; }
             _continueBtn.text = text;
             _continueBtn.EnableInClassList("waiting", dim);
@@ -899,6 +903,7 @@ namespace SuperLig.Game
                 }
             }
             if (s.IsReady(boot.LocalSeat)) { boot.Send(new CancelContinueCommand()); RefreshTopbar(); return; }
+            if (MatchPending()) { OpenMatch(); return; }   // maç günü: önce maç izlenir (CONTINUE maç ekranından gelir)
             boot.Send(new ContinueCommand());   // herkes hazırsa gün burada ilerler (DayAdvanced)
             // Sıcak koltuk: sıradaki hazır olmayan menajere geç (gün ilerlediyse hepsi sıfırlandı → ilk koltuk)
             int next = s.NextUnreadySeat(boot.LocalSeat);
@@ -907,6 +912,37 @@ namespace SuperLig.Game
         }
 
         private void OnReadyChanged(int seat, bool ready) => RefreshTopbar();
+
+        // --- Maç günü: koltuk bugünkü maçını izledi mi (sıcak koltukta koltuk başına) ---
+        private readonly HashSet<string> _watched = new HashSet<string>();
+        private bool MatchPending()
+        {
+            var boot = GameBootstrap.Instance; var club = boot?.MyClub; if (club == null || boot.World?.Draft == null || (boot.World.Draft.Active && !boot.World.Draft.Resolved)) return false;
+            var m = boot.Session.MatchToday(club.Id);
+            return m != null && !_watched.Contains($"{boot.LocalSeat}:{m.Key}");
+        }
+        public void MatchWatched(string key) => _watched.Add($"{GameBootstrap.Instance.LocalSeat}:{key}");
+        /// <summary>Maç ekranındaki CONTINUE: ana sayfaya dön ve günü ilerlet (sonuç gün sonu simülasyonuyla işlenir, gelen kutusuna düşer).</summary>
+        public void AfterMatch() { _matchPage = null; _history.Clear(); ShowPage("home"); OnContinue(); }
+        /// <summary>EXIT: maç ekranından çıkar (maç izlenmiş sayılmaz; PLAY MATCH aynı maça kaldığı yerden döner — sayfa örneği ve motorlar korunur).</summary>
+        public void ExitMatch() { _history.Clear(); ShowPage("home"); }
+
+        // --- Maç ekranı tam ekrandır: kenar çubuğu, üst şerit ve sekmeler gizlenir; sayfa örneği gün boyunca korunur (çıkıp dönünce kaldığı yerden) ---
+        private MatchPage _matchPage; private string _matchDay;
+        private void OpenMatch()
+        {
+            string day = GameBootstrap.Instance.World.Calendar.Today.ToString("yyyyMMdd") + ":" + GameBootstrap.Instance.LocalSeat;
+            if (_matchPage == null || _matchDay != day) { _matchPage = new MatchPage(); _matchDay = day; }
+            Open(_matchPage);
+        }
+        private void SetChrome(bool visible)
+        {
+            var d = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_sidebar != null) _sidebar.style.display = d;
+            if (_topbar != null) _topbar.style.display = d;
+            if (_tabbar != null) { if (visible) _tabbar.style.display = StyleKeyword.Null; else _tabbar.style.display = DisplayStyle.None; }
+            if (_pageHost != null) { _pageHost.style.paddingLeft = visible ? 16 : 10; _pageHost.style.paddingRight = visible ? 16 : 10; _pageHost.style.paddingTop = visible ? 12 : 8; }
+        }
 
         private void OnDayAdvanced(Core.Model.World w)
         {

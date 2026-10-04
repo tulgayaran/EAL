@@ -8,9 +8,10 @@ using UnityEngine.UIElements;
 namespace SuperLig.Game.Pages
 {
     /// <summary>
-    /// TRANSFERS › Transfer Centre: üstte transfer penceresi durumu (OPEN / CLOSED, kapanış ya da açılış tarihi) ve transfer bütçesi; solda transfer hareketleri
-    /// (teklif/karşı teklif sistemi gelince dolar; şimdilik boş), sağda KISA LİSTE (oyuncu sayfasındaki ACTIONS › Add to shortlist ile; ✕ ile çıkarılır, ad tıklanınca oyuncu).
-    /// Kuruluş sezonunda yaz penceresi yoktur: oyun açılınca pencere KAPALI görünür ve 1 Ocak'taki açılış yazılır. Clauses sekmesi madde sistemiyle gelecek.
+    /// TRANSFERS › Transfer Centre: üstte transfer penceresi durumu (OPEN / CLOSED, kapanış ya da açılış tarihi) ve transfer bütçesi; solda TRANSFER ACTIVITY —
+    /// benim teklif görüşmelerim (World.Deals, en yeni üstte): oyuncu, mevki, kulüp, bonservis + maaş, durum (TALKS tur/sabır · AGREED katılım tarihi · JOINED · WITHDRAWN · OVER),
+    /// satıra tıklayınca oyuncunun Contract sekmesi (teklif kartı). Sağda KISA LİSTE (oyuncu sayfasındaki Add to shortlist ile; ✕ ile çıkarılır, ad tıklanınca oyuncu).
+    /// Kuruluş sezonunda yaz penceresi yoktur: oyun açılınca pencere KAPALI görünür ve 1 Ocak'taki açılış yazılır; teklif pencere kapalıyken de yapılır. Clauses sekmesi madde sistemiyle gelecek.
     /// </summary>
     public sealed class TransfersPage : Page
     {
@@ -47,15 +48,48 @@ namespace SuperLig.Game.Pages
 
             var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1;
 
-            // Sol: transfer hareketleri (şimdilik boş)
+            // Sol: transfer hareketleri — benim görüşmelerim (en yeni üstte)
             var act = Panel("TRANSFER ACTIVITY", out var ab); act.style.flexGrow = 1; act.style.flexBasis = 0; act.style.marginRight = 10;
-            ab.Add(Muted(tw.open ? "No transfer activity." : $"No transfer activity — the window is closed{(tw.opens.HasValue ? " until " + tw.opens.Value.ToString("d MMMM", Ui) : "")}."));
+            var deals = club == null ? new List<TransferDeal>() : World.Deals.Where(d => d.Seat == Boot.LocalSeat).OrderByDescending(d => d.Active).ThenByDescending(d => d.Id).ToList();
+            if (deals.Count == 0) ab.Add(Muted("No transfer activity — open a player's page and use MAKE AN OFFER on the Contract tab. Offers can be made while the window is closed; the player joins when it opens."));
+            else
+            {
+                var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.minHeight = 0;
+                var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("auc-row"); hdr.AddToClassList("auc-hdr");
+                hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("CLUB", "auc-club")); hdr.Add(Cell("STATUS", "auc-act"));
+                scroll.Add(hdr);
+                foreach (var d in deals)
+                {
+                    var p = World.GetPlayer(d.PlayerId); if (p == null) continue;
+                    var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
+                    if (!d.Active) row.AddToClassList("closed");
+                    row.RegisterCallback<ClickEvent>(_ => UIShell.Instance.Open(new PlayerPage(p), "Contract"));
+                    var nm = Cell(p.Name, "auc-name"); nm.AddToClassList("link"); row.Add(nm);
+                    var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
+                    row.Add(Cell(d.SellerClubId.HasValue ? World.GetClub(d.SellerClubId.Value)?.Name ?? "—" : "Free agent", "auc-club"));
+                    var n = d.Talks;
+                    string status = d.Status switch
+                    {
+                        DealStatus.Talks => n == null || n.Round == 0 ? $"talks open · their terms {Money.Format(n?.CounterFee ?? 0)} + {Money.Format(n?.CounterWage ?? 0)} p/a"
+                                                                     : $"round {n.Round} · " + (n.CounterFee > 0 ? $"club wants {Money.Format(n.CounterFee)}" : "fee ok") + " · " + (n.CounterWage > 0 ? $"player asks {Money.Format(n.CounterWage)}" : "wage ok") + $" · patience {n.Mood}%",
+                        DealStatus.Agreed => $"✓ agreed {Money.Format(d.Fee)} + {Money.Format(d.Wage)} p/a · {d.Years} yrs · joins {d.CompletesOn?.ToString("d MMMM", Ui)}",
+                        DealStatus.Completed => $"✓ joined {d.CompletesOn?.ToString("d MMMM", Ui)} · {Money.Format(d.Fee)} + {Money.Format(d.Wage)} p/a · {d.Years} yrs",
+                        DealStatus.Failed => "✗ talks over — agent walked away",
+                        _ => n != null && n.Status == NegotiationStatus.Dropped ? "withdrawn" : "✗ agreed terms with another club",
+                    };
+                    var sc = Cell(status, "auc-act");
+                    sc.style.color = d.Status == DealStatus.Agreed || d.Status == DealStatus.Completed ? AttrHigh : d.Status == DealStatus.Talks ? AttrMid : AttrLow;
+                    row.Add(sc);
+                    scroll.Add(row);
+                }
+                ab.Add(scroll);
+            }
             body.Add(act);
 
             // Sağ: kısa liste
             var sl = Panel("SHORTLIST", out var sb); sl.style.flexGrow = 1.4f; sl.style.flexBasis = 0; sl.style.marginRight = 0;
             var rows = club == null ? new List<Player>() : club.ShortlistIds.Select(World.GetPlayer).Where(p => p != null).OrderByDescending(p => p.Value).ThenBy(p => p.Name).ToList();
-            if (rows.Count == 0) sb.Add(Muted("Your shortlist is empty — use ACTIONS › Add to shortlist on a player's page."));
+            if (rows.Count == 0) sb.Add(Muted("Your shortlist is empty — use ADD TO SHORTLIST on a player's Contract tab."));
             else
             {
                 var cols = new Columns();
@@ -77,6 +111,8 @@ namespace SuperLig.Game.Pages
             page.Add(body);
             return page;
         }
+
+        private static Label Cell(string text, string cls) { var l = new Label(text); l.AddToClassList("auc-cell"); l.AddToClassList(cls); return l; }
 
         private string Days(DateTime d)
         {

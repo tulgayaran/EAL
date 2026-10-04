@@ -740,3 +740,124 @@
 .cmp-pick-age { width: 30px; font-size: 11px; color: var(--dim); margin: 0; -unity-text-align: middle-center; }
 .cmp-pick-club { width: 180px; font-size: 11px; color: var(--dim); margin: 0 0 0 10px; }
 .know-tag { width: 58px; height: 18px; border-radius: 4px; padding: 0; margin: 0; font-size: 10px; -unity-font-style: bold; letter-spacing: 1px; color: rgb(20, 20, 26); -unity-text-align: middle-center; flex-shrink: 0; }   /* bilgi düzeyi rozeti: her yerde aynı sabit boy (VAGUE sığacak kadar), yazı ortalı (PlayerCols.KnowledgeTag) */
+
+/* Finances › Income: kalem listesi, üst şerit, aylık grafik */
+.fin-row { align-items: center; height: 26px; padding: 0 6px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.fin-row.sub { padding-left: 28px; height: 24px; }
+.fin-row.total { border-bottom-width: 0; margin-top: 4px; }
+.fin-row.total .fin-name { -unity-font-style: bold; color: var(--dim); font-size: 10px; letter-spacing: 1px; }
+.fin-row.total .fin-amt { -unity-font-style: bold; color: var(--text); }
+.fin-toggle { margin: 0; flex-shrink: 0; }
+.fin-toggle .unity-toggle__checkmark { width: 14px; height: 14px; }
+.fin-dot { width: 10px; height: 10px; border-radius: 5px; margin-left: 8px; margin-right: 8px; flex-shrink: 0; }
+.fin-name { flex-grow: 1; font-size: 12px; color: var(--text); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-row.sub .fin-name { font-size: 11px; color: var(--dim); }
+.fin-amt { width: 74px; font-size: 12px; color: var(--text); margin: 0; -unity-text-align: middle-right; flex-shrink: 0; }
+.fin-row.sub .fin-amt { font-size: 11px; color: var(--dim); }
+.fin-name.off, .fin-amt.off { opacity: 0.45; }
+.fin-strip { align-items: flex-start; margin-bottom: 10px; padding: 10px 14px; border-radius: 6px; background-color: var(--panel-2); }
+.fin-stat { flex-grow: 1; flex-basis: 0; margin-right: 12px; }
+.fin-stat-title { font-size: 10px; letter-spacing: 1px; -unity-font-style: bold; color: var(--dim); margin: 0 0 2px 0; }
+.fin-stat-value { font-size: 18px; -unity-font-style: bold; color: var(--text); margin: 0; }
+.fin-stat-sub { font-size: 11px; color: var(--dim); margin: 0; }
+.fin-chart { flex-shrink: 0; margin-top: 4px; }
+.fin-axis { font-size: 10px; color: var(--dim); margin: 0; padding: 0; -unity-text-align: middle-right; }
+.fin-months { margin-top: 4px; }
+.fin-month { flex-grow: 1; flex-basis: 0; align-items: center; padding: 4px 0; border-top-width: 2px; border-top-color: rgba(0, 0, 0, 0); }
+.fin-month.now { border-top-color: var(--accent); }
+.fin-month.future .fin-month-name, .fin-month.future .fin-month-val { opacity: 0.4; }
+.fin-month-name { font-size: 10px; letter-spacing: 1px; -unity-font-style: bold; color: var(--dim); margin: 0; }
+.fin-month-val { font-size: 12px; color: var(--text); margin: 0; }
+
+/* Maç günü ekranı (MatchPage) */
+.mp-head { align-items: center; justify-content: center; margin-bottom: 4px; }
+.mp-team { font-size: 20px; -unity-font-style: bold; color: var(--text); margin: 0 12px; }
+.mp-score { font-size: 34px; -unity-font-style: bold; color: var(--accent); margin: 0 18px; min-width: 110px; -unity-text-align: middle-center; }
+.mp-ctl { align-items: center; margin-bottom: 8px; padding: 4px 8px; border-radius: 6px; background-color: var(--panel-2); }
+.mp-clock { font-size: 22px; -unity-font-style: bold; color: var(--text); width: 70px; margin: 0; }
+.mp-status { font-size: 12px; color: var(--dim); margin: 0 0 0 10px; }
+.mp-btn { margin-left: 6px; height: 30px; min-width: 40px; padding: 0 10px; }
+.mp-btn.on { background-color: var(--accent); color: rgb(20, 20, 26); border-color: var(--accent); }
+.mp-btn.play { height: 40px; min-width: 64px; margin-right: 8px; align-items: center; justify-content: center; padding: 0; }
+.mp-play-icon { width: 22px; height: 24px; }
+.mp-skip-clock { position: absolute; left: 50%; top: 50%; translate: -50% -50%; font-size: 72px; -unity-font-style: bold; color: white; margin: 0; padding: 6px 28px; border-radius: 14px; background-color: rgba(0, 0, 0, 0.45); -unity-text-align: middle-center; }
+.mp-row { align-items: center; height: 26px; padding: 0 4px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.mp-row.pick { height: 30px; }
+.mp-row.pick:hover { background-color: rgba(255, 255, 255, 0.06); }
+.mp-row.sel { background-color: rgba(255, 178, 74, 0.18); }
+.mp-num { width: 24px; height: 20px; border-radius: 10px; font-size: 11px; -unity-font-style: bold; -unity-text-align: middle-center; margin: 0 8px 0 0; padding: 0; flex-shrink: 0; }
+.mp-name { flex-grow: 1; font-size: 12px; color: var(--text); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-slot { width: 44px; font-size: 10px; color: var(--dim); margin: 0; -unity-text-align: middle-center; flex-shrink: 0; }
+.mp-energy { width: 40px; height: 6px; border-radius: 3px; background-color: rgba(255, 255, 255, 0.08); overflow: hidden; margin: 0 6px; flex-shrink: 0; }
+.mp-energy-fill { height: 100%; border-radius: 3px; }
+.mp-rating { width: 34px; font-size: 13px; -unity-font-style: bold; margin: 0; -unity-text-align: middle-right; flex-shrink: 0; }
+.mp-marks { width: 40px; font-size: 10px; margin: 0 0 0 4px; flex-shrink: 0; }
+.mp-ticker { padding: 2px 4px; overflow: hidden; justify-content: flex-end; }
+.mp-line { font-size: 12px; color: var(--dim); margin: 0; padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-line.goal { color: var(--green); -unity-font-style: bold; font-size: 13px; }
+.mp-line.big { color: var(--text); }
+.mp-line.bad { color: var(--red); }
+.mp-bench { flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.mp-bcard { width: 136px; margin: 3px 8px 3px 0; }
+.mp-bcard .mp-fcard-head { height: 18px; }
+.mp-bcard .tac-card-code { font-size: 10px; height: 18px; letter-spacing: 1px; }
+.mp-bcard .mp-fcard-name { font-size: 12px; height: 22px; }
+.mp-bcard .mp-frating.sub { font-size: 10px; height: 18px; }
+.mp-bcard.off { opacity: 0.5; }
+.mp-frating.sub { background-color: transparent; color: var(--dim); font-size: 9px; -unity-font-style: normal; min-width: 0; padding: 0 2px; }
+.mp-bench-title { font-size: 10px; letter-spacing: 1px; -unity-font-style: bold; color: var(--dim); margin: 0 10px 0 0; }
+.mp-chip { align-items: center; padding: 2px 8px 2px 2px; margin: 2px 6px 2px 0; border-radius: 12px; background-color: var(--panel-2); }
+.mp-chip.off { opacity: 0.5; }
+.mp-chip-name { font-size: 11px; color: var(--text); margin: 0; }
+.mp-score-row { align-items: center; height: 24px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.mp-score-comp { width: 26px; font-size: 9px; letter-spacing: 1px; color: var(--dim); margin: 0; }
+.mp-score-team { flex-grow: 1; flex-basis: 0; font-size: 11px; color: var(--text); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-score-val { width: 48px; font-size: 12px; -unity-font-style: bold; color: var(--accent); margin: 0; -unity-text-align: middle-center; }
+.mp-pitch { height: 540px; width: 834px; border-radius: 6px; overflow: hidden; -unity-background-scale-mode: stretch-to-fill; }
+.mp-dot { position: absolute; width: 23px; height: 23px; border-radius: 12px; border-width: 2px; translate: -50% -50%; align-items: center; justify-content: center; transition-property: left, top; transition-duration: 0.12s; transition-timing-function: linear; }
+.mp-dot.active { border-color: white; }
+.mp-dot-name { position: absolute; top: 100%; left: 50%; translate: -50% 0; margin: 2px 0 0 0; padding: 0 5px; font-size: 10px; -unity-font-style: bold; color: white; white-space: nowrap; border-radius: 6px; background-color: rgba(0, 0, 0, 0.6); display: none; }
+.mp-dot.active .mp-dot-name { display: flex; }
+.mp-dot-num { font-size: 10px; -unity-font-style: bold; margin: 0; padding: 0; }
+.mp-ball { position: absolute; width: 7px; height: 7px; border-radius: 4px; background-color: white; border-width: 1px; border-color: rgb(30, 30, 30); translate: -50% -50%; transition-property: left, top; transition-duration: 0.08s; transition-timing-function: linear; }
+
+/* Maç günü yan paneller: küçük diziliş sahası (Tactics düzeni) */
+.mp-form-pitch { width: 100%; height: 400px; background-color: rgb(38, 96, 58); border-width: 2px; border-color: rgb(140, 190, 155); border-radius: 4px; overflow: visible; }
+.mp-form-half { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background-color: rgb(140, 190, 155); }
+.mp-form-circle { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; translate: -50% -50%; border-width: 1px; border-color: rgb(140, 190, 155); border-radius: 30px; }
+.mp-form-box-top { position: absolute; left: 20%; right: 20%; top: 0; height: 14%; border-width: 1px; border-color: rgb(140, 190, 155); border-top-width: 0; }
+.mp-form-box-bottom { position: absolute; left: 20%; right: 20%; bottom: 0; height: 14%; border-width: 1px; border-color: rgb(140, 190, 155); border-bottom-width: 0; }
+.mp-fcard { width: 60px; }
+.mp-fcard-head { height: 15px; }
+.mp-fcard .tac-card-code { font-size: 9px; height: 15px; letter-spacing: 0; }
+.mp-fcard-name { font-size: 10px; height: 18px; padding: 0 2px; }
+.mp-frating { align-self: center; min-width: 34px; height: 17px; border-radius: 9px; margin: 0 0 3px 0; padding: 0 5px; font-size: 12px; -unity-font-style: bold; color: white; -unity-text-align: middle-center; background-color: rgb(46, 48, 66); }
+.mp-fmarks { position: absolute; right: 2px; top: 16px; font-size: 9px; margin: 0; padding: 0; }
+.mp-fenergy { height: 3px; }
+
+.mp-bottom { margin-top: 8px; align-items: flex-start; }
+.mp-score-goals { padding: 0 0 4px 26px; }
+.mp-score-scorers { flex-grow: 1; flex-basis: 0; font-size: 10px; color: var(--dim); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-score-row { height: 26px; }
+.mp-stat-row { align-items: center; height: 19px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.mp-stat-row.head { border-bottom-width: 2px; }
+.mp-stat-row.head .mp-stat-val, .mp-stat-row.head .mp-stat-name { font-size: 9px; letter-spacing: 1px; -unity-font-style: bold; color: var(--dim); }
+.mp-stat-val { width: 70px; font-size: 11px; color: var(--text); margin: 0; flex-shrink: 0; }
+.mp-stat-name { flex-grow: 1; font-size: 11px; color: var(--dim); margin: 0; -unity-text-align: middle-center; }
+
+/* Maç günü: canlı puan tablosu */
+.mp-tbl-row { align-items: center; height: 20px; padding: 0 4px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.mp-tbl-row.head { height: 18px; }
+.mp-tbl-row.head > Label { font-size: 9px; letter-spacing: 1px; -unity-font-style: bold; color: var(--dim); }
+.mp-tbl-row.zone1 { background-color: rgba(76, 217, 100, 0.10); }
+.mp-tbl-row.zone2 { background-color: rgba(76, 217, 100, 0.05); }
+.mp-tbl-row.mine .mp-tbl-name { color: var(--accent); -unity-font-style: bold; }
+.mp-tbl-row.opp .mp-tbl-name { color: rgb(120, 170, 255); -unity-font-style: bold; }
+.mp-tbl-pos { width: 32px; font-size: 11px; color: var(--dim); margin: 0; }
+.mp-tbl-team { flex-grow: 1; min-width: 0; }
+.mp-tbl-name { font-size: 11px; color: var(--text); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-tbl-name.live { -unity-font-style: italic; }
+.mp-tbl-num { width: 34px; font-size: 11px; color: var(--text); margin: 0; -unity-text-align: middle-center; flex-shrink: 0; }
+.mp-tbl-num.pts { -unity-font-style: bold; }
+.mp-arrow { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.mp-ball.art { width: 13px; height: 13px; border-radius: 0; border-width: 0; background-color: rgba(0, 0, 0, 0); -unity-background-scale-mode: scale-to-fit; }

@@ -107,6 +107,40 @@ namespace SuperLig.Core.Commands
         public override string Describe(World world) => $"Pazarlık teklifi {PlayerName(world, PlayerId)}: bonservis {Model.Money.Format(Fee)}, maaş {Model.Money.Format(Wage)}";
     }
 
+    /// <summary>Sezon içi transfer teklifi (oyuncu sayfası › Contract › MAKE AN OFFER): Fee &lt; 0 → yalnızca görüşmeyi aç (açılış şartları görünür); değilse bir teklif turu.
+    /// Years = sözleşme yılı (1–5). Pencere kapalıyken de görüşülür; anlaşılınca oyuncu pencere açılınca katılır (TransferDeal).</summary>
+    /// <summary>Maç içi değişiklik: sahiplik sırası Chain'den önce uygulanır (canlı ekranda hemen, gün sonu simülasyonunda aynı noktada).</summary>
+    public sealed class MatchSubCommand : Command
+    {
+        public string MatchKey { get; set; } = ""; public int Chain { get; set; } public int OutId { get; set; } public int InId { get; set; }
+        public override string Describe() => $"Maç değişikliği {MatchKey} @{Chain}: {OutId} → {InId}";
+        public override string Describe(World world) => $"Maç değişikliği @{Chain}: {PlayerName(world, InId)} ↔ {PlayerName(world, OutId)}";
+    }
+    /// <summary>Maç içi taktik değişikliği (stil, mentalite).</summary>
+    public sealed class MatchTacticCommand : Command
+    {
+        public string MatchKey { get; set; } = ""; public int Chain { get; set; } public int Style { get; set; } public int Mentality { get; set; }
+        public override string Describe() => $"Maç taktiği {MatchKey} @{Chain}: stil {Style}, mentalite {Mentality}";
+    }
+
+    public sealed class TransferOfferCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public long Fee { get; set; } = -1;
+        public long Wage { get; set; }
+        public int Years { get; set; } = 3;
+        public override string Describe() => Fee < 0 ? $"Transfer görüşmesi açıldı {PlayerId}" : $"Transfer teklifi {PlayerId}: bonservis {Model.Money.Format(Fee)}, maaş {Model.Money.Format(Wage)}, {Years} yıl";
+        public override string Describe(World world) => Fee < 0 ? $"Transfer görüşmesi açıldı {PlayerName(world, PlayerId)}" : $"Transfer teklifi {PlayerName(world, PlayerId)}: bonservis {Model.Money.Format(Fee)}, maaş {Model.Money.Format(Wage)}, {Years} yıl";
+    }
+
+    /// <summary>Sezon içi görüşmeden vazgeç (yalnızca pazarlık sürerken; anlaşılmış transfer geri alınmaz).</summary>
+    public sealed class TransferWithdrawCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public override string Describe() => $"Transfer görüşmesinden vazgeçildi {PlayerId}";
+        public override string Describe(World world) => $"Transfer görüşmesinden vazgeçildi {PlayerName(world, PlayerId)}";
+    }
+
     /// <summary>Pazarlıktan vazgeç: oyuncu listeden çıkar.</summary>
     public sealed class NegotiateDropCommand : Command
     {

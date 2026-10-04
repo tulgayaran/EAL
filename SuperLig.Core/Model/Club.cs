@@ -67,8 +67,11 @@ namespace SuperLig.Core.Model
         /// <summary>Etkin taktiğin kadro seçimi (11 + 9 yedek). null = henüz seçilmedi (Quick Pick ya da Tactics ile).</summary>
         public Sim.Lineup Lineup { get => Tactic.Lineup; set => Tactic.Lineup = value; }
 
-        // Finans (iskelet; ayrıntılar sonra)
+        // Finans
+        /// <summary>Kasa bakiyesi (€): kasa hareketlerinin (bonservis, faiz, gelirler) toplamı; ayrılmış ama ödenmemiş bonservisler düşülmemiştir (TransferBudget'ta düşülür).</summary>
         public long Balance { get; set; }
+        /// <summary>Finans defteri: gelir (+) ve gider (−) satırları tarih sırasıyla (Sim.Finance; FINANCES › Income / Expenditure). Kayıt ve ağda taşınır.</summary>
+        public List<FinanceEntry> Ledger { get; } = new List<FinanceEntry>();
         /// <summary>
         /// Scout seviyesi 1–5 (sürekli): oyun başı scout bütçesi yüzdesinden (ScoutMinPct → 1, ScoutMaxPct → 5). Tüm oyun boyunca
         /// tanınmayan oyuncuların belirsizliğini (Knowledge), ileride scout raporu hızını/kalitesini belirler. AI kulüpler 3.

@@ -37,6 +37,14 @@ namespace SuperLig.Core.Model
         public DraftState Draft { get; set; } = new DraftState();
         /// <summary>Sezon başı sakatlıkları verildi mi (draft kapanınca; eski kayıt açılınca da bir kez).</summary>
         public bool InjuriesSeeded { get; set; }
+        /// <summary>Maç içi komut kayıtları (değişiklik, taktik): maç anahtarı + sahiplik sırası; gün sonu simülasyonu aynı noktada uygular (deterministik tekrar). Maç oynanınca temizlenir.</summary>
+        public List<MatchCommandRecord> MatchCommands { get; } = new List<MatchCommandRecord>();
+        /// <summary>Maç tuzu: maç seed'lerine karışır. Yeni oyunda ve her kayıt yüklemede rastgele yenilenir (aynı maç yeniden oynanınca aynı skor çıkmasın);
+        /// ağda host'un anlık görüntüsüyle istemcilere gider, oturum içinde sabittir (izlenen maç = gün sonu sonucu).</summary>
+        public int MatchSalt { get; set; }
+        public void Reseed() { unchecked { MatchSalt = (int)(DateTime.UtcNow.Ticks * 2654435761L) ^ Guid.NewGuid().GetHashCode(); } }
+        /// <summary>Sezon içi transfer görüşmeleri ve anlaşmaları (insan kulüpleri; Model.TransferDeal).</summary>
+        public List<TransferDeal> Deals { get; } = new List<TransferDeal>();
         /// <summary>Avrupa kupaları (draft kapanışında kurulur; bkz. EuroDraw). İlk sezon insanlar Avrupa Ligi'nde.</summary>
         public EuroCompetition ChampionsLeague { get; set; }
         public EuroCompetition EuropaLeague { get; set; }
@@ -91,6 +99,9 @@ namespace SuperLig.Core.Model
     }
 
     /// <summary>Dünya kurulum ayarları; seed ile aynı dünya yeniden üretilir (host paylaşır).</summary>
+    /// <summary>Maç içi komut kaydı: Kind 0 = değişiklik (A çıkan, B giren), 1 = taktik (A stil, B mentalite).</summary>
+    public sealed class MatchCommandRecord { public string MatchKey = ""; public int Chain; public int ClubId; public int Kind; public int A; public int B; }
+
     public sealed class WorldSettings
     {
         public int Seed { get; set; } = 2026;

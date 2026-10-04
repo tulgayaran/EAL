@@ -13,7 +13,7 @@ namespace SuperLig.Game.Pages
     /// Oyuncu sayfası (FM "Player › Overview" düzeni, bkz. Şema 12). Herhangi bir listede oyuncuya tıklayınca açılır; "‹" ile geri.
     /// Üst: kimlik kartı · sözleşme kartı · antrenör özeti (CA / PA yıldızı).
     /// Orta: mevki haritası + rol/görev · nitelikler (Teknik / Zihinsel / Fizik; kaleciye Kaleci; FM ölçeği 1–20) · bilgi paneli.
-    /// Alt widget'lar: FITNESS · TRAINING · CONTRACT · BANS · FORM · SEASON STATS · TRANSFER STATUS.
+    /// Alt widget'lar: FITNESS · TRAINING · CONTRACT · BANS · FORM · SEASON STATS · TRANSFER STATUS (bizim teklif görüşmemizin durumu).
     /// Alınmayanlar (karar 2026-09-12): Dynamics, Biography, Playing Time Pathway, Plans, Career Stats.
     /// Elimizde olmayan veriler yer tutucu (soluk metin) — ilgili sistem gelince dolacak.
     /// </summary>
@@ -67,7 +67,7 @@ namespace SuperLig.Game.Pages
             root.Add(Row(
                 FormWidget(),
                 SeasonStatsWidget(),
-                PlaceholderWidget("TRANSFER STATUS", "Not transfer listed", "Loan status: —", "Instructions: —", "", "Coming with the transfer system")));
+                TransferStatusWidget()));
 
             return scroll;
         }
@@ -98,7 +98,12 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
-        /// <summary>CONTRACT sekmesi: sözleşme kartı (FM düzeni, üç sütun) + transfer düğmeleri (başkasının oyuncusunda: Make an offer, Add to / Remove from shortlist).</summary>
+        /// <summary>
+        /// CONTRACT sekmesi: sözleşme kartı (FM düzeni, üç sütun); başkasının (yapay zekâ kulübü / serbest) oyuncusunda altında TEKLİF KARTI ve düğmeler.
+        /// MAKE AN OFFER görüşmeyi açar (TransferOfferCommand, Fee = −1): kulüp fiyatını, menajer maaşını söyler; kart draft pazarlığındakiyle aynı (SharedOfferCard) —
+        /// bonservis, yıllık maaş, sözleşme yılı (1–5), TOTAL, USE TERMS / COUNTER, SEND OFFER, WITHDRAW. Pencere kapalıyken de görüşülür: anlaşınca bonservis
+        /// bütçeden hemen ayrılır, oyuncu pencere açılınca katılır (kart: "joins on …"). Masadan kalkan menajer o sezon bir daha görüşmez; WITHDRAW sonrası yeniden açılabilir.
+        /// </summary>
         private VisualElement ContractTab(Club club)
         {
             var box = new VisualElement();
@@ -106,19 +111,59 @@ namespace SuperLig.Game.Pages
             var my = MyClub; bool own = my != null && _p.ClubId == my.Id;
             if (!own && my != null)
             {
+                var deal = Session.GetDeal(Boot.LocalSeat, _p.Id);
+                if (deal != null && deal.Talks != null) box.Add(OfferBox(deal, my));
+                bool takenElsewhere = World.Deals.Any(d => d.PlayerId == _p.Id && d.Seat != Boot.LocalSeat && d.Status == DealStatus.Agreed);
+                bool canOpen = (deal == null || deal.Status == DealStatus.Cancelled) && !takenElsewhere;
                 var row = new VisualElement(); row.AddToClassList("row"); row.style.marginTop = 10;
-                var offer = new Button(() =>
+                if (canOpen)
                 {
-                    var tw = World.Calendar.TransferWindow(World.Calendar.Today);
-                    if (!tw.open) UIShell.Instance.Toast($"The transfer window is closed — it opens on {tw.opens?.ToString("d MMMM yyyy", Ui) ?? "—"}.");
-                    else UIShell.Instance.Toast("Offers are not available yet — the transfer system is next.");
-                }) { text = "MAKE AN OFFER" }; offer.AddToClassList("tool-btn"); offer.style.marginLeft = 0; row.Add(offer);
+                    var offer = new Button(() =>
+                    {
+                        var r = Boot.Send(new TransferOfferCommand { PlayerId = _p.Id, Fee = -1, Wage = 0, Years = _offer.Years });
+                        if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
+                        UIShell.Instance.Rebuild();
+                    }) { text = deal == null ? "MAKE AN OFFER" : "OPEN TALKS AGAIN" }; offer.AddToClassList("tool-btn"); offer.style.marginLeft = 0; row.Add(offer);
+                }
                 bool listed = my.ShortlistIds.Contains(_p.Id);
                 var sl = new Button(() => { var r = Boot.Send(new ShortlistCommand { PlayerId = _p.Id, Add = !listed }); UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = listed ? "REMOVE FROM SHORTLIST" : "ADD TO SHORTLIST" };
-                sl.AddToClassList("tool-btn"); row.Add(sl);
+                sl.AddToClassList("tool-btn"); if (!canOpen) sl.style.marginLeft = 0; row.Add(sl);
                 box.Add(row);
             }
             return box;
+        }
+
+        private readonly NegotiationPage.OfferState _offer = new NegotiationPage.OfferState();
+
+        /// <summary>Sezon içi teklif kartı (ortak kart): açık görüşmede teklif satırı; anlaşmada katılım tarihi, kopmada/bırakmada durum satırı.</summary>
+        private VisualElement OfferBox(TransferDeal deal, Club my)
+        {
+            var n = deal.Talks; bool open = deal.Status == DealStatus.Talks && n.Status == NegotiationStatus.Open;
+            var tw = World.Calendar.TransferWindow(World.Calendar.Today);
+            string joins = deal.CompletesOn.HasValue && deal.CompletesOn.Value.Date > World.Calendar.Today.Date ? $"he joins when the window opens on {deal.CompletesOn.Value.ToString("d MMMM yyyy", Ui)}." : "he is in your squad.";
+            VisualElement closed = null;
+            if (!open)
+            {
+                closed = new VisualElement(); closed.AddToClassList("row"); closed.AddToClassList("neg-actions");
+                string text = deal.Status == DealStatus.Agreed ? $"Agreed on {deal.AgreedOn?.ToString("d MMMM yyyy", Ui)} — {Money.Format(deal.Fee)} set aside from your transfer budget; {joins}"
+                            : deal.Status == DealStatus.Completed ? $"Joined {my.Name} on {deal.CompletesOn?.ToString("d MMMM yyyy", Ui)}."
+                            : deal.Status == DealStatus.Failed ? "His agent will not talk to you again this season."
+                            : deal.Status == DealStatus.Cancelled && n.Status != NegotiationStatus.Dropped ? "He agreed terms with another club."
+                            : "You can open talks again with the button below.";
+                var l = Muted(text); l.style.whiteSpace = WhiteSpace.NoWrap; closed.Add(l);
+            }
+            var opt = new NegotiationPage.OfferCardOptions
+            {
+                Title = tw.open ? "OFFER · TRANSFER WINDOW OPEN" : $"OFFER · WINDOW OPENS {(tw.opens?.ToString("d MMMM", Ui) ?? "—").ToUpperInvariant()}",
+                DropText = "WITHDRAW", DropTip = "End the talks — you can open them again later",
+                DealNote = joins, DroppedNote = "Talks withdrawn.", Years = true, TwoRows = true, NameLink = false,
+            };
+            var card = NegotiationPage.SharedOfferCard(World, my, _p, n, _offer, open,
+                (fee, wage, years) => Boot.Send(new TransferOfferCommand { PlayerId = _p.Id, Fee = fee, Wage = wage, Years = years }),
+                () => { var r = Boot.Send(new TransferWithdrawCommand { PlayerId = _p.Id }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); },
+                opt, closed);
+            card.style.width = 960; card.style.marginTop = 10;
+            return card;
         }
 
         /// <summary>COMPARE sekmesi: karşılaştırılacak oyuncu seçici (kendi kadromuz + U21, kısa liste, scout listesi; ad araması); tıklayınca karşılaştırma sayfası.</summary>
@@ -139,6 +184,30 @@ namespace SuperLig.Game.Pages
             var my = MyClub;
             body.Add(Line(my != null && my.ShortlistIds.Contains(_p.Id) ? "On your shortlist" : my != null && _p.ClubId == my.Id ? "Your player" : "Not on your shortlist", "muted"));
             var b = new Button(() => UIShell.Instance.Show(this, "Contract")) { text = "CONTRACT DETAILS  ▶" }; b.AddToClassList("tool-btn"); b.style.marginLeft = 0; b.style.marginTop = 6; b.style.alignSelf = Align.FlexStart; body.Add(b);
+            return w;
+        }
+
+        /// <summary>TRANSFER STATUS kutusu: kendi oyuncumuzda liste durumu; başkasının oyuncusunda bizim görüşmemizin durumu (talks / agreed, joins … / withdrawn / over) ve kısa liste. Düğme Contract sekmesine gider.</summary>
+        private VisualElement TransferStatusWidget()
+        {
+            var w = Widget("TRANSFER STATUS", out var body, 1f);
+            var my = MyClub;
+            if (my == null || _p.ClubId == my.Id)
+            {
+                body.Add(Line("Not transfer listed", null));
+                body.Add(Line("Loan status: —", "muted"));
+                return w;
+            }
+            var deal = Session.GetDeal(Boot.LocalSeat, _p.Id);
+            string st = deal == null ? "No offer made"
+                : deal.Status == DealStatus.Talks ? (deal.Talks.Round == 0 ? "Talks open — their terms are on the table" : $"Talks open — round {deal.Talks.Round}, patience {deal.Talks.Mood}%")
+                : deal.Status == DealStatus.Agreed ? $"Agreed — joins {deal.CompletesOn?.ToString("d MMMM", Ui)} for {Money.Format(deal.Fee)} + {Money.Format(deal.Wage)} p/a"
+                : deal.Status == DealStatus.Completed ? "Joined your club"
+                : deal.Status == DealStatus.Failed ? "Talks over — his agent will not talk to you this season"
+                : "Talks withdrawn";
+            var l = Line(st, null); l.style.color = deal == null ? new UnityEngine.Color(0.59f, 0.6f, 0.66f) : deal.Status == DealStatus.Agreed || deal.Status == DealStatus.Completed ? AttrHigh : deal.Status == DealStatus.Talks ? AttrMid : AttrLow; body.Add(l);
+            body.Add(Line(my.ShortlistIds.Contains(_p.Id) ? "On your shortlist" : "Not on your shortlist", "muted"));
+            var b = new Button(() => UIShell.Instance.Show(this, "Contract")) { text = (deal != null && deal.Active ? "GO TO TALKS" : "MAKE AN OFFER") + "  ▶" }; b.AddToClassList("tool-btn"); b.style.marginLeft = 0; b.style.marginTop = 6; b.style.alignSelf = Align.FlexStart; body.Add(b);
             return w;
         }
 

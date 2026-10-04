@@ -217,7 +217,7 @@
     20,
     0
   ],
-  "DraftListSize": 150,
+  "DraftListSize": 250,
   "DraftBandA": 86,
   "DraftBandB": 75,
   "DraftBandC": 70,
@@ -279,5 +279,31 @@
   "ScoutWeekDays": 7,
   "ScoutFullFeeBase": 100000,
   "ScoutFullFeePerStep": 50000,
-  "ScoutWeekFee": 10000
+  "ScoutWeekFee": 10000,
+  "IncomeSeasonTickets": 30000000,
+  "IncomeSponsorshipMonthly": 4000000,
+  "IncomeMerchandisingMonthly": 2000000,
+  "IncomeTvPerMatch": [
+    1200000,
+    3500000,
+    1800000,
+    400000,
+    50000
+  ],
+  "IncomeGatePerHomeMatch": [
+    1500000,
+    3000000,
+    2000000,
+    600000,
+    200000
+  ],
+  "IncomeMatchDayPct": 20,
+  "ExpenseTravelPerAwayMatch": [
+    40000,
+    150000,
+    150000,
+    40000,
+    20000
+  ],
+  "ExpenseMatchDayPct": 10
 }

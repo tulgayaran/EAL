@@ -154,9 +154,9 @@ namespace SuperLig.Game.Pages
 
         public static UnityEngine.Color KnowledgeColor(string label) => label switch
         {
-            "full" => Page.AttrHigh,
+            "full" => new UnityEngine.Color(0.22f, 0.95f, 0.42f),      // parlak yeşil (#38F26B) — GOOD'un limonundan açık seçik ayrılır
             "scouted" => new UnityEngine.Color(0.22f, 0.62f, 0.78f),
-            "good" => new UnityEngine.Color(0.66f, 0.86f, 0.36f),
+            "good" => new UnityEngine.Color(0.70f, 0.85f, 0.32f),      // limon yeşili
             "fair" => Page.AttrMid,
             _ => Page.AttrLow
         };
