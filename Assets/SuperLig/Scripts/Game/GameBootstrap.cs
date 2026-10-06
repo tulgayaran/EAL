@@ -27,9 +27,9 @@ namespace SuperLig.Game
 
         [Header("Açılış")]
         /// <summary>Açılış ekranı ve müziği KODDAN yönetilir (Inspector değil — sahnede kayıtlı değer kod varsayılanını eziyordu ve her açma/kapama alan adı değiştirmeyi gerektiriyordu).
-        /// Şimdilik ikisi de KAPALI: oyun doğrudan ana menüyle açılır. Açmak için bu iki sabiti true yap.</summary>
-        public const bool IntroEnabled = false;
-        public const bool IntroMusicEnabled = false;
+        /// Şimdilik ikisi de KAPALI: oyun doğrudan ana menüyle açılır. Açmak için bu iki ayarı true yap.</summary>
+        public static readonly bool IntroEnabled = false;
+        public static readonly bool IntroMusicEnabled = false;
         [Tooltip("Oyun başı kurulum ekranlarını (oyuncu sayısı, kimlik, bütçe) atla; devHumanCount kadar koltuk varsayılanlarla açılır. Build'de kapalı olsun.")]
         public bool skipSetup = false;
         [Range(1, 4)] public int devHumanCount = 2;

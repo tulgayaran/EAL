@@ -5,30 +5,25 @@ obj/
 *.suo
 .vs/
 
-# --- Unity projesi (Unity/SuperLig) — yalnızca Assets, Packages, ProjectSettings sürümlenir ---
-Unity/SuperLig/[Ll]ibrary/
-Unity/SuperLig/[Tt]emp/
-Unity/SuperLig/[Oo]bj/
-Unity/SuperLig/[Bb]uild/
-Unity/SuperLig/[Bb]uilds/
-Unity/SuperLig/[Ll]ogs/
-Unity/SuperLig/[Uu]ser[Ss]ettings/
-Unity/SuperLig/[Mm]emoryCaptures/
-Unity/SuperLig/[Rr]ecordings/
-Unity/SuperLig/*.csproj
-Unity/SuperLig/*.sln
-Unity/SuperLig/.vs/
-Unity/SuperLig/.idea/
-Unity/SuperLig/*.pidb.meta
-Unity/SuperLig/*.pdb.meta
-Unity/SuperLig/*.mdb.meta
-Unity/SuperLig/crashlytics-build.properties
-
-# Yanlış yere yazılmış eski kopya (silinecek)
-Unity/Assets/
+# --- Unity projesi (depo kökü = Unity proje kökü) — yalnızca Assets, Packages, ProjectSettings sürümlenir ---
+/[Ll]ibrary/
+/[Tt]emp/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/*.csproj
+/SuperLig.sln
+/.idea/
+/*.pidb.meta
+/*.pdb.meta
+/*.mdb.meta
+/crashlytics-build.properties
+/SuperLig.log
 
 # --- Geçici / yerel ---
-Unity/SuperLig/SuperLig.log
 Design/_semalar.html
 *.tmp
 Thumbs.db

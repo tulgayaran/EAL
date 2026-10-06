@@ -19,7 +19,8 @@ namespace SuperLig.Game
         private AudioSource _a, _b, _fx;
         private AudioClip _hit, _whistle, _goal; private readonly List<AudioClip> _crowd = new List<AudioClip>();
         private bool _active, _usingA = true, _fading; private int _last = -1; private readonly List<int> _order = new List<int>(); private int _pos;
-        private float _swellUntil; private bool _quiet;
+        private readonly System.Random _rng = new System.Random(unchecked(Environment.TickCount * 31 + (int)(DateTime.Now.Ticks & 0x7fffffff)));   // çalma sırası her açılışta farklı (oyunun seed'li Random'ından bağımsız)
+        private float _swellUntil; private bool _quiet, _loaded, _paused;   // _loaded: bütün dosyalar yüklenmeden çalma listesi kurulmaz (yoksa ilk yüklenen crowd1 hep ilk çalar)
         private const float CrowdVol = 0.55f, QuietVol = 0.30f, SwellVol = 1.0f, Fade = 4f;
 
         public static MatchAudio Ensure()
@@ -44,6 +45,7 @@ namespace SuperLig.Game
             yield return LoadClip(Path.Combine(dir, "whistle.mp3"), c => _whistle = c);
             yield return LoadClip(Path.Combine(dir, "goal.mp3"), c => _goal = c);
             for (int i = 1; i <= 8; i++) { int idx = i; yield return LoadClip(Path.Combine(dir, $"crowd{idx}.mp3"), c => { c.name = $"crowd{idx}"; _crowd.Add(c); }); }   // crowd1..8: olanlar yüklenir
+            _loaded = true;
             Debug.Log($"MatchAudio: hit={(_hit != null)} whistle={(_whistle != null)} goal={(_goal != null)} crowd={_crowd.Count} [{string.Join(", ", _crowd.ConvertAll(c => $"{c.name} {c.length:0}s"))}]");
         }
 
@@ -64,6 +66,12 @@ namespace SuperLig.Game
         public void StopCrowd() { _active = false; }
         /// <summary>Haylayt arasında kısık.</summary>
         public void SetQuiet(bool quiet) { _quiet = quiet; }
+        /// <summary>Maç durdurulunca tribün de durur (devam edince kaldığı yerden).</summary>
+        public void SetPaused(bool paused)
+        {
+            _paused = paused;
+            foreach (var src in new[] { _a, _b }) { if (src == null) continue; if (paused) { if (src.isPlaying) src.Pause(); } else src.UnPause(); }
+        }
         public void Hit() { if (_hit != null) _fx.PlayOneShot(_hit, 0.8f); }
         public void Whistle(int times = 1) { if (_whistle != null) StartCoroutine(WhistleCo(times)); }
         public void Swell() { _swellUntil = Time.time + 6f; }
@@ -79,7 +87,8 @@ namespace SuperLig.Game
         {
             var cur = _usingA ? _a : _b;
             float target = !_active ? 0f : Time.time < _swellUntil ? SwellVol : _quiet ? QuietVol : CrowdVol;
-            if (_active && _crowd.Count > 0)
+            if (_paused) return;
+            if (_active && _loaded && _crowd.Count > 0)
             {
                 if (!cur.isPlaying && !_fading) { Next(cur, target); }
                 else if (!_fading && cur.clip != null && cur.time > cur.clip.length - Fade - 0.1f) StartCoroutine(Crossfade(target));
@@ -98,12 +107,13 @@ namespace SuperLig.Game
             {
                 // karışık çalma listesi: hepsi bir kez, ilk parça bir öncekiyle aynı olmasın
                 _order.Clear(); for (int k = 0; k < _crowd.Count; k++) _order.Add(k);
-                for (int k = _order.Count - 1; k > 0; k--) { int j = UnityEngine.Random.Range(0, k + 1); (_order[k], _order[j]) = (_order[j], _order[k]); }
+                for (int k = _order.Count - 1; k > 0; k--) { int j = _rng.Next(0, k + 1); (_order[k], _order[j]) = (_order[j], _order[k]); }
                 if (_order.Count > 1 && _order[0] == _last) (_order[0], _order[_order.Count - 1]) = (_order[_order.Count - 1], _order[0]);
                 _pos = 0;
             }
             int i = _order[_pos++];
             _last = i; src.clip = _crowd[i]; src.volume = vol; src.Play();
+            if (_last >= 0 && _pos == 1 && src.clip.length > 20f) src.time = (float)(_rng.NextDouble() * (src.clip.length - 10f));   // listenin ilk parçası rastgele bir yerinden başlar
             Debug.Log($"MatchAudio: crowd → {_crowd[i].name}");
         }
 

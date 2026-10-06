@@ -16,7 +16,8 @@ namespace SuperLig.Game.Pages
         {
             public int Id; public bool OnPitch, Moving, Active;
             public float X, Y;          // yüzde
-            public float DX, DY;        // hareket yönü (yüzde birimi)
+            public float DX, DY;        // hareket yönü (yüzde birimi; yumuşatılmış)
+            public float SX, SY;        // yumuşatılmış hız (m / adım)
         }
         public readonly Dictionary<int, Actor> Actors = new Dictionary<int, Actor>();
         public float BallX = 50, BallY = 50, BallLift;
@@ -27,7 +28,7 @@ namespace SuperLig.Game.Pages
 
         public MatchScene(MatchSim sim) { _sim = sim; }
 
-        /// <summary>t: gösterim saati (maç saniyesi). İkinci parametre uyumluluk için (kullanılmaz).</summary>
+        /// <summary>t: gösterim saati (maç saniyesi); dt: bir önceki çağrıdan beri geçen maç saniyesi (yön yumuşatma için; büyük değer anında yerleştirir).</summary>
         public void Update(double t, double dt = 0)
         {
             var f = _sim.FrameAt(t, out var next); if (f == null) return;
@@ -45,9 +46,13 @@ namespace SuperLig.Game.Pages
                 float x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u;
                 if (mirror) { x = (float)MatchSim.L - x; y = (float)MatchSim.W - y; }
                 a.X = x / (float)MatchSim.L * 100f; a.Y = y / (float)MatchSim.W * 100f;
-                float dx = x1 - x0, dy = y1 - y0; if (mirror) { dx = -dx; dy = -dy; } float d = Mathf.Sqrt(dx * dx + dy * dy);
-                a.Moving = d > 0.35f;   // adımda 0,35 m'den çok (≈ 0,7 m/s) → ok
-                if (a.Moving) { a.DX = dx / (float)MatchSim.L * 100f / d; a.DY = dy / (float)MatchSim.W * 100f / d; }
+                float dx = x1 - x0, dy = y1 - y0; if (mirror) { dx = -dx; dy = -dy; }
+                // yön yumuşatma: adım farkı her yarım saniyede sıçrar; ok 0,35 sn zaman sabitiyle yeni yöne döner (ani 180° çevrilme ve titreme yok)
+                float k = dt >= 5 ? 1f : 1f - (float)Math.Exp(-Math.Max(0, dt) / 0.35);
+                a.SX += (dx - a.SX) * k; a.SY += (dy - a.SY) * k;
+                float d = Mathf.Sqrt(a.SX * a.SX + a.SY * a.SY);
+                a.Moving = a.Moving ? d > 0.20f : d > 0.35f;   // adımda 0,35 m'den çok (≈ 0,7 m/s) → ok; 0,20'nin altına inince söner (titremesin)
+                if (a.Moving && d > 0.001f) { a.DX = a.SX / (float)MatchSim.L * 100f / d; a.DY = a.SY / (float)MatchSim.W * 100f / d; }
             }
             float bx = f.BallX + ((next?.BallX ?? f.BallX) - f.BallX) * u, by = f.BallY + ((next?.BallY ?? f.BallY) - f.BallY) * u, bz = f.BallZ + ((next?.BallZ ?? f.BallZ) - f.BallZ) * u;
             if (mirror) { bx = (float)MatchSim.L - bx; by = (float)MatchSim.W - by; }

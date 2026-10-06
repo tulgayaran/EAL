@@ -108,7 +108,7 @@ namespace SuperLig.Core.Sim.Matches
         public string Score => $"{HomeGoals}-{AwayGoals}";
     }
 
-    /// <summary>Canlı ekran için oyuncu görünümü (MatchEngine.Live).</summary>
+    /// <summary>Canlı ekran için oyuncu görünümü (MatchSim.Live).</summary>
     public sealed class LivePlayer
     {
         public int PlayerId; public string Slot = ""; public bool OnPitch, Gk, Used; public int Row; public double Energy; public PlayerMatch Rec;

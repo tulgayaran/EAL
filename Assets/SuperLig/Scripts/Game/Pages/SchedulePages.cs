@@ -59,17 +59,23 @@ namespace SuperLig.Game.Pages
             Col("date", "DATE", 150, m => (m.Date.Date == today ? "▶ " : "") + m.Date.ToString("ddd dd MMM", Ui), false, null, true);
             Col("time", "TIME", 56, m => m.IsLeague || m.Competition == CompetitionKind.Friendly ? "15:00" : "20:00", true);
             {
-                // Rakip: küçük amblem + ad; insan rakip mor; satır zemini turnuva rengi
+                // Rakip: küçük amblem + ad; insan rakip mor; satır zemini turnuva rengi; tıklanınca rakibin kulüp sayfası
                 var c = new Column { name = "opp", title = "OPPOSITION", width = 230 };
                 SquadPage.Header(c, false);
-                c.makeCell = () => { var e = ClubLogos.TeamCell(); e.AddToClassList("fx-cell"); return e; };
+                c.makeCell = () =>
+                {
+                    var e = ClubLogos.TeamCell(); e.AddToClassList("fx-cell"); e.AddToClassList("link"); e.pickingMode = PickingMode.Position;
+                    e.RegisterCallback<ClickEvent>(ev => { if (e.userData is Club cc) { ev.StopPropagation(); UIShell.Instance.OpenClub(cc); } });
+                    return e;
+                };
                 c.bindCell = (e, i) =>
                 {
                     var r = rows[i];
                     foreach (var k in Classes) e.RemoveFromClassList(k);
+                    e.userData = null;
                     if (r.Header != null) { ClubLogos.Bind(e, null, ""); e.AddToClassList("fx-month"); return; }
                     var m = r.M; var opp = World.GetClub(m.HomeClubId == MyClub.Id ? m.AwayClubId : m.HomeClubId);
-                    ClubLogos.Bind(e, opp);
+                    ClubLogos.Bind(e, opp); e.userData = opp;
                     e.AddToClassList(CompClass(m));
                     if (m.Date.Date < today) e.AddToClassList("past"); else if (m.Date.Date == today) e.AddToClassList("today");
                     if (opp?.IsHuman == true) e.AddToClassList("human");
