@@ -1339,10 +1339,12 @@ namespace SuperLig.Core.Commands
                 if (!club.InSuperLig) continue;
                 bool md = IsMatchDay(club.Id, dayDone);
                 var (am, pm) = club.Training.Get(dayDone, dowDone, template: !club.IsHuman);
-                int gain = 5 + (am == TrainingSession.Rest ? 3 : am == TrainingSession.Physical ? -2 : 0) + (pm == TrainingSession.Rest ? 3 : pm == TrainingSession.Physical ? -2 : 0);
+                int mod = (am == TrainingSession.Rest ? 3 : am == TrainingSession.Physical ? -2 : 0) + (pm == TrainingSession.Rest ? 3 : pm == TrainingSession.Physical ? -2 : 0);
                 foreach (var pid in club.PlayerIds)
                 {
                     var p = World.GetPlayer(pid); if (p == null || p.Injured) continue;
+                    // toparlanma eksikle orantılı: günde 5 + (100 − kondisyon) / 4 — maç sonu 60'tan 3 günde 88'e, 5 günde 96'ya (sabit +5 ile 8 gün sürüyor, oyuncular maça yorgun çıkıyordu); Rest +3, Physical −2 seans başına
+                    int gain = 5 + (100 - p.Condition) / 4 + mod;
                     if (!md) p.Condition = Math.Min(100, p.Condition + gain);
                     if (!md && dayDone % 2 == 0) p.Sharpness = Math.Max(0, p.Sharpness - 1);
                 }

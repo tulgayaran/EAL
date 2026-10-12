@@ -10,8 +10,8 @@ namespace SuperLig.Core.Sim.Matches
     public enum Lane { Left, Centre, Right }
     /// <summary>Pozisyon türleri; temel xG değerleri GameConfig.MatchXg (aynı sırayla).</summary>
     public enum ChanceType { Header, OneOnOne, CutBack, BoxShot, LongShot, Penalty, FreeKick, Corner }
-    public enum ShotOutcome { Goal, Saved, Missed, Blocked }
-    public enum MatchEventType { KickOff, HalfTime, FullTime, Possession, Step, LongBall, Turnover, Counter, Chance, Goal, Foul, YellowCard, RedCard, Injury, Substitution, Corner, Penalty }
+    public enum ShotOutcome { Goal, Saved, Missed, Blocked, Post }   // Post: direkten döner (isabetsiz sayılır)
+    public enum MatchEventType { KickOff, HalfTime, FullTime, Possession, Step, LongBall, Turnover, Counter, Chance, Goal, Foul, YellowCard, RedCard, Injury, Substitution, Corner, Penalty, Tackle, Interception }   // Tackle: ikili mücadele (Success = hücumcu kazandı); Interception: pas kesme (Team = pası veren takım)
 
     /// <summary>Oyuncu bileşik puanları (1–20 ölçeği; MatchRatings.Compute). Düellolar bunlarla oynanır.</summary>
     public enum Comp { BuildUp, Carry, Create, Cross, Finish, LongShot, Heading, Defend, Press, Aerial, Pace, GkStop, GkAerial, GkDist, FreeKick, Penalty, Count }
@@ -52,6 +52,8 @@ namespace SuperLig.Core.Sim.Matches
         public double Xg { get; set; }
         /// <summary>0 hiç · 1 yarım pozisyon (son üçlüğe girdi) · 2 pozisyon (şut) · 3 büyük pozisyon (xG ≥ 0,2) · 4 gol.</summary>
         public int Highlight { get; set; }
+        /// <summary>Sahiplikte topun (tutan oyuncuda, ceza sahası genişliği içinde) rakip kaleye en çok yaklaştığı nokta, takım bakışıyla metre (0 kendi kale çizgisi, 105 rakip kale çizgisi); 88,5 ceza sahası çizgisi. Köşe vuruşu ve kenardan orta sayılmaz.</summary>
+        public double Depth { get; set; }
     }
 
     public sealed class TeamStats
@@ -60,6 +62,7 @@ namespace SuperLig.Core.Sim.Matches
         public double Xg;
         public int PossessionSeconds;
         public int Chains, FinalThirdEntries, LongBalls, Counters;
+        public int Tackles, TacklesWon, Interceptions;   // ikili mücadele (müdahale) sayısı ve kazanılanı; pas kesme
         public double PossessionPct(TeamStats other) { int t = PossessionSeconds + other.PossessionSeconds; return t == 0 ? 50 : 100.0 * PossessionSeconds / t; }
     }
 
@@ -77,6 +80,8 @@ namespace SuperLig.Core.Sim.Matches
         public double Points { get; set; }
         public bool Played => OnSecond >= 0;
         public double Rating => Played ? Math.Round(Math.Max(3.0, Math.Min(10.0, 6.7 + Points)), 1) : 0;
+        /// <summary>Canlı puan (maç sürerken): puan birikimi maçın ilerleyişine göre açılır — 0'da ×0,6, bitişte ×1,0; erken dakikalarda birkaç ikili mücadele puanı uçurmaz, maç ilerledikçe gerçek değerine oturur.</summary>
+        public double RatingAt(double progress) => Played ? Math.Round(Math.Max(3.0, Math.Min(10.0, 6.7 + Points * (0.6 + 0.4 * Math.Max(0, Math.Min(1, progress))))), 1) : 0;
         public int Goals, Assists, Shots, OnTarget, DuelsWon, DuelsLost, ChancesCreated, Saves, Fouls, Yellow;
         public bool Red;
         public InjurySeverity? Injury { get; set; }

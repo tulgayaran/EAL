@@ -37,10 +37,10 @@ namespace SuperLig.Game.Pages
         private int _speedIdx = 1;        // 0 ×½ · 1 ×1 · 2 ×2 · 3 ×4
         private bool _paused, _halfPause, _finished;
         private bool _skipping;           // haylaytlar arası: boş saha, saat hızlı akar
-        private double _hlEnd = -1;       // gösterilen haylaytın bitiş saniyesi
+        private double _hlEnd = -1;       // gösterilen haylaytın bitiş saniyesi (tehlike sürüyorsa Tick'te uzar)
+        private MatchChain _hlChain;       // gösterilen haylaytın sahipliği (başlama vuruşu parçalarında null)
         private readonly HashSet<int> _shownWindows = new HashSet<int>(), _shownChains = new HashSet<int>();   // 10 dakikalık pencerelerden haylayt gösterilenler (sıradan parça kararı için)
         private const double SkipSpeed = 60;   // haylayt arası saat hızı (maç sn / gerçek sn): 1 dakika 1 sn'de
-        private double _goalHold;         // gol sonrası bekleme (gerçek saniye)
         private long _lastTick;
         private int _shownEvents;         // yorum şeridine yazılan olay sayısı
         private IVisualElementScheduledItem _timer;
@@ -55,9 +55,10 @@ namespace SuperLig.Game.Pages
         private static readonly float[] RowY = { 9f, 25.5f, 42f, 58.5f, 75f, 91f };
         private readonly Dictionary<int, VisualElement> _dots = new Dictionary<int, VisualElement>();
         private VisualElement _ball, _ballShadow; private bool _snap;   // _snap: haylayt başında daireler geçişsiz yerleşir
-        private float _ballSpin, _ballPrevX, _ballPrevY, _spinSign = 1f; private bool _ballPrevOk;   // top yuvarlanma açısı (3 m'de bir tur)
+        private float _ballSpin, _ballPrevX, _ballPrevY, _spinSign = 1f; private bool _ballPrevOk;   // top yuvarlanma (kare dizisi: 3 m'de bir tur = 4 kare; kare yoksa döndürme açısı)
+        private int _ballFrame = -1;      // gösterilen yuvarlanma karesi (dizi sırası 2-3-4-1 içindeki indeks); −1: henüz konmadı
         private MatchScene _scene;        // 2D hareket modeli (yalnızca görsel)
-        private double _holdAt = -1;      // gol: top ağa girince bekleme başlar
+        private double _holdAt = -1;      // gol: topun ağa girdiği gösterim saniyesi (gol sesi o anda)
         private const double Lookahead = 25;   // motor gösterim saatinin bu kadar önünde koşar (sonraki vuruş bilinsin diye)
         private Button _pauseBtn, _tacBtn, _contBtn;
         private VisualElement _playIcon; private bool _playIconPause;   // ▶ / ❚❚ Painter2D ile (yazı tipine bağlı kalmasın)
@@ -141,7 +142,7 @@ namespace SuperLig.Game.Pages
                 _runners.Add(r);
                 if (r.Mine) _my = r;
             }
-            _clock = 0; _paused = true; _status = null; _skipping = false; _hlEnd = 8;   // başlama vuruşu ve birkaç pas, sonra boş saha
+            _clock = 0; _paused = true; _status = null; _skipping = false; _hlEnd = 8; _hlChain = null;   // başlama vuruşu ve birkaç pas, sonra boş saha
             if (_my != null) _scene = new MatchScene(_my.Engine);
         }
 
@@ -158,7 +159,6 @@ namespace SuperLig.Game.Pages
             long now = DateTime.UtcNow.Ticks; double dt = (now - _lastTick) / 1e7; _lastTick = now;
             if (dt > 0.5) dt = 0.5;
             if (_paused || _finished) return;
-            if (_goalHold > 0) { _goalHold -= dt; return; }
             var e = _my.Engine;
             double before = _clock;
             if (!_skipping)
@@ -166,9 +166,14 @@ namespace SuperLig.Game.Pages
                 _clock += dt * Speeds[_speedIdx] * PlayRate;
                 if (_hlEnd >= 0 && _clock >= _hlEnd)
                 {
-                    _clock = _hlEnd;
-                    var next = NextHighlight(_clock);
-                    if (next != null && HighlightStart(next) <= _clock) EnterHighlight(next); else EnterSkip();   // sıradaki haylayt zaten başladıysa kesintisiz sürer
+                    double ext = _hlChain != null ? HighlightEnd(_hlChain) : _hlEnd;   // tehlike hâlâ sürüyorsa (top hücum eden takımda, ileride) haylayt uzar — motor önden ürettikçe kesinleşir
+                    if (ext > _hlEnd + 0.01) _hlEnd = ext;
+                    else
+                    {
+                        _clock = _hlEnd;
+                        var next = NextHighlight(_clock);
+                        if (next != null && HighlightStart(next) <= _clock) EnterHighlight(next); else EnterSkip();   // sıradaki haylayt zaten başladıysa kesintisiz sürer
+                    }
                 }
             }
             else
@@ -179,7 +184,7 @@ namespace SuperLig.Game.Pages
                 _clock = Math.Min(before + dt * SkipSpeed, target);
                 if (next != null && _clock >= target) { _clock = target; EnterHighlight(next); }
             }
-            if (_holdAt >= 0 && _clock >= _holdAt) { _clock = _holdAt; _holdAt = -1; _goalHold = _speedIdx <= 1 ? 0.6 : 0.3; }   // golde kısa an: top ağda donar, sevinç hemen başlar
+            if (_holdAt >= 0 && _clock >= _holdAt) { _holdAt = -1; MatchAudio.Instance?.Goal(); }   // gol sesi topun ağa girdiği karede; akış durmaz (top çizgide donup sonra ağa gitmez), sevinç hemen başlar
             // motorlar gösterim saatinin biraz önünde koşar (sonraki vuruşun hedefi bilinsin diye; komutlar yine sonraki sahiplikte)
             foreach (var r in _runners)
             {
@@ -191,7 +196,7 @@ namespace SuperLig.Game.Pages
             if (!_halfPause && e.HalfTimeReached && _clock >= e.Report.FirstHalfSeconds)
             {
                 _halfPause = true; _clock = e.Report.FirstHalfSeconds; _paused = true;
-                _skipping = false; _hlEnd = e.Report.FirstHalfSeconds + 8;   // ikinci yarı: başlama vuruşu gösterilir
+                _skipping = false; _hlEnd = e.Report.FirstHalfSeconds + 8; _hlChain = null;   // ikinci yarı: başlama vuruşu gösterilir
                 ShowEvents(); UpdateHeader(); _scene.Update(_clock, _clock - before); ApplyScene(); _status.text = "HALF-TIME — press ▶ to continue"; SetPlayIcon(false);
                 return;
             }
@@ -200,6 +205,8 @@ namespace SuperLig.Game.Pages
                 _clock = e.Report.TotalSeconds; _finished = true; _skipping = false;
                 ShowEvents(); UpdateHeader(); RefreshLists(); RefreshScores(); RefreshStats(); RefreshTable(); _scene.Update(_clock, _clock - before); ApplyScene();
                 _status.text = "FULL-TIME"; _contBtn.style.display = DisplayStyle.Flex; _pauseBtn.SetEnabled(false); _tacBtn.SetEnabled(false);
+                MatchAudio.Instance?.SetQuiet(true);
+                ShowFullTimeModal();   // maç sonu ekranı: skor, golcüler, istatistik, oyuncu puanları
                 return;
             }
             ShowEvents(); UpdateHeader(); RefreshLists(); RefreshScores(); RefreshStats(); RefreshTable();
@@ -207,13 +214,21 @@ namespace SuperLig.Game.Pages
             PlayKicks();
         }
 
-        /// <summary>Gösterim saatinin geçtiği karelerdeki vuruşlar (pas, orta, şut) ses verir; haylayt arasında susar.</summary>
+        /// <summary>Gösterim saatinin geçtiği karelerdeki vuruşlar (pas, orta, şut) ses verir; haylayt arasında susar. Aynı tarama ikili mücadele ve pas kesme karelerini yakalar: ilgili daireler 0,7 sn sarı halka alır.</summary>
+        private readonly Dictionary<int, double> _flash = new Dictionary<int, double>();   // oyuncu → vurgunun bittiği gösterim saniyesi
         private void PlayKicks()
         {
-            var frames = _my.Engine.Frames; var audio = MatchAudio.Instance; if (audio == null) return;
+            var frames = _my.Engine.Frames; var audio = MatchAudio.Instance;
             bool hit = false;
-            while (_audioIdx < frames.Count && frames[_audioIdx].T <= _clock) { if (frames[_audioIdx].Kick) hit = true; _audioIdx++; }
-            if (hit && !_skipping) audio.Hit();
+            while (_audioIdx < frames.Count && frames[_audioIdx].T <= _clock)
+            {
+                var f = frames[_audioIdx];
+                if (f.Kick) hit = true;
+                if (f.DuelA >= 0) { _flash[f.DuelA] = _clock + 0.7; _flash[f.DuelB] = _clock + 0.7; }
+                if (f.Intercept >= 0) _flash[f.Intercept] = _clock + 0.7;
+                _audioIdx++;
+            }
+            if (hit && !_skipping) audio?.Hit();
         }
 
         /// <summary>Kayıtlı ama motora uygulanmamış komutlar (ağdan gelenler dahil) sahiplik sırasına gelince uygulanır.</summary>
@@ -229,22 +244,25 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- haylayt seçimi ----------
-        /// <summary>Haylayt mı: gol ve büyük pozisyon (Highlight ≥ 3) ile kart/sakatlık her zaman; sıradan şut (Highlight 2) %55; şutsuz son üçlük atağı (Highlight 1, ≥ 8 sn) %12; ayrıca her 10 dakikalık pencerede
-        /// henüz haylayt gösterilmediyse, pencerelerin %60'ında, pencerenin rastgele bir dakikasından sonraki ilk sıradan sahiplik ("sıradan parça" — maça bağlanma hissi).</summary>
+        /// <summary>Haylayt mı — gol tehlikesi ağırlıklı: gol ve büyük pozisyon (Highlight ≥ 3) ile kart/sakatlık her zaman; sıradan şut (Highlight 2) en yüksek xG'sine göre %90 (xG ≥ 0,06) / %60 (0,03–0,06) / %40 (uzak şut);
+        /// şutsuz atak yalnız top ceza sahasına girdiyse (Depth ≥ 88,5 — kenar ortası ve korner sayılmaz; ≥ 6 sn) %15, orta sahada ya da son üçlüğün başında biten atak hiç; duran top (korner, son üçlükte serbest vuruş, penaltı) %30;
+        /// ayrıca her 10 dakikalık pencerede henüz haylayt gösterilmediyse, pencerelerin %40'ında, pencerenin rastgele bir dakikasından (3.–8,5. dk) sonraki ilk sıradan sahiplik ("sıradan parça" — maça bağlanma hissi).</summary>
         private bool IsHighlight(MatchChain c)
         {
             if (c.Highlight >= 3) return true;
-            if (c.Highlight == 2 && Noise(c.Index, 3) < 0.55) return true;
-            if (c.Highlight == 1 && c.EndSecond - c.StartSecond >= 8 && Noise(c.Index, 4) < 0.12) return true;   // şutsuz biten atak da haylayt olabilir (son üçlüğe giriş; kanat atağı, sürüş, ikili mücadele): %12
-            if (SetPieceSecond(c) >= 0 && Noise(c.Index, 5) < 0.5) return true;   // duran top (korner, son üçlükte serbest vuruş, penaltı): %50 — haylayt doğrudan duran topla başlar
+            if (c.Highlight == 2) { double xg = MaxXg(c); if (Noise(c.Index, 3) < (xg >= 0.06 ? 0.9 : xg >= 0.03 ? 0.6 : 0.4)) return true; }
+            if (c.Highlight == 1 && c.Depth >= 88.5 && c.EndSecond - c.StartSecond >= 6 && Noise(c.Index, 4) < 0.15) return true;   // şutsuz ama ceza sahasına girmiş atak (sürüş, ikili mücadele, kesilen pas): %15
+            if (SetPieceSecond(c) >= 0 && Noise(c.Index, 5) < 0.3) return true;   // duran top (korner, son üçlükte serbest vuruş, penaltı): %30 — haylayt doğrudan duran topla başlar
             foreach (var x in c.Events) if (x.Type == MatchEventType.YellowCard || x.Type == MatchEventType.RedCard || x.Type == MatchEventType.Injury) return true;
             int w = c.StartSecond / 600;
             if (_shownWindows.Contains(w)) return false;
             double h1 = Noise(w, 1), h2 = Noise(w, 2);
-            if (h1 >= 0.6) return false;
-            double fillerAt = 600 * w + 600 * (0.15 + 0.7 * h2);
+            if (h1 >= 0.4) return false;
+            double fillerAt = 600 * w + 600 * (0.3 + 0.55 * h2);
             return c.StartSecond >= fillerAt;
         }
+
+        private static double MaxXg(MatchChain c) { double m = 0; foreach (var x in c.Events) if ((x.Type == MatchEventType.Chance || x.Type == MatchEventType.Goal) && x.Xg > m) m = x.Xg; return m; }
 
         private double Noise(int a, int b) { unchecked { uint h = (uint)(_my.Seed * 2654435761u) ^ (uint)(a * 40503 + b * 97); h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15; return (h % 10007) / 10007.0; } }
 
@@ -267,47 +285,118 @@ namespace SuperLig.Game.Pages
             return -1;
         }
 
-        /// <summary>Haylaytın başı. Sahiplik kilit olaydan (şut, gol, kart, sakatlık) 20 sn'den kısaysa geriye uzatılır — ama rakibin ceza sahamızdaki atağından değil:
-        /// ya en yakın duran toptan (45 sn içinde) ya da hücum eden takımın topu kendi yarı sahasında tuttuğu ilk andan başlar; ikisi de yoksa sahipliğin başından. Devre arası aşılmaz.</summary>
+        /// <summary>Haylaytın başı — her zaman rakip kaleden uzak bir yer ya da bir duran top. Kilit an: ilk kilit olay (şut, gol, kart, sakatlık, penaltı); olay yoksa atağın en derin anı.
+        /// Sahiplikte tehlikeli duran top varsa (korner, son üçlükte serbest vuruş, penaltı) haylayt onunla başlar. Yoksa kilit andan en az 6 sn geriye gidilerek topun rakip kaleye en az 45 m uzakta
+        /// olduğu (kimde olursa olsun) ya da ölü olduğu son an bulunur (28 sn içinde); oradan geriye izlenir (en çok 8 sn): ölü top görülürse oradan (taç, serbest vuruş, kale vuruşu),
+        /// top rakipten kazanıldıysa kazanmadan ~1 sn önce (kendi ceza sahamızdaysa kazanma anında — rakibin atağı gösterilmez), kendi sahipliğimizse 8 sn'ye kadar geriden; top orada da uzaktaysa 1,5 sn giriş payı.
+        /// 28 sn boyunca top rakip kalenin yakınındaysa ve hiç ölmediyse (sürekli baskı, rakibin uzun kurulumu) topun o aralıkta en uzakta olduğu andan. Haylayt kilit andan en çok 25 sn önce başlar. Devre arası aşılmaz.</summary>
         private double HighlightStart(MatchChain c)
         {
             var e = _my.Engine; var r = e.Report;
-            int key = c.EndSecond;
-            foreach (var x in c.Events) if (x.Type == MatchEventType.Chance || x.Type == MatchEventType.Goal || x.Type == MatchEventType.YellowCard || x.Type == MatchEventType.RedCard || x.Type == MatchEventType.Injury || x.Type == MatchEventType.Penalty) { key = x.Second; break; }
             double half = r.FirstHalfSeconds, floor = c.StartSecond >= half ? half : 0;
-            double start = c.StartSecond;
-            if (key - start < 20)
-            {
-                bool home = c.Team == 0, secondHalf = c.StartSecond >= half;
-                var ours11 = new HashSet<int>(e.Live(c.Team).Select(lp => lp.PlayerId));
-                double deadAt = -1, ownHalfAt = -1;
-                for (double t = key - 0.5; t >= Math.Max(floor, key - 45); t -= 0.5)
-                {
-                    var f = e.FrameAt(t, out _); if (f == null) break;
-                    if (f.Dead) { deadAt = t; break; }   // duran top: buradan başla (korner, taç, serbest vuruş, kale vuruşu)
-                    bool ours = f.Holder >= 0 && ours11.Contains(f.Holder);
-                    bool ownHalf = (home != secondHalf) ? f.BallX < MatchSim.L / 2 : f.BallX > MatchSim.L / 2;   // ev sahibi ilk yarı sağa hücum eder: kendi yarı sahası x < 52,5; ikinci yarı aynalanır
-                    if (ours && ownHalf) ownHalfAt = t;
-                }
-                if (deadAt >= 0) start = Math.Min(start, deadAt);
-                else if (ownHalfAt >= 0) start = Math.Min(start, ownHalfAt);
-            }
+            bool attackRight = AttacksRight(c);
+            double Gx(SimFrame f) => attackRight ? f.BallX : MatchSim.L - f.BallX;
+            KeyWindow(c, out double key, out _);
             int sp = SetPieceSecond(c);
-            if (sp >= 0 && sp <= key) start = Math.Max(c.StartSecond, sp - 1);   // duran top varsa haylayt onunla başlar: korner / serbest vuruş dizilişi ve vuruş görünür
+            if (sp >= 0 && sp <= key && key - sp <= 25) return Math.Max(floor, sp - 1);   // duran top varsa (kilit andan en çok 25 sn önce) haylayt onunla başlar: korner / serbest vuruş dizilişi ve vuruş görünür
+            var ours11 = new HashSet<int>(e.Live(c.Team).Select(lp => lp.PlayerId));
+            double lo = Math.Max(floor, key - 28), tf = -1; SimFrame f0 = null;
+            for (double t = key - 6; t >= lo; t -= 0.5)
+            {
+                var f = e.FrameAt(t, out _); if (f == null) break;
+                if (f.Dead || Gx(f) <= 60) { tf = t; f0 = f; break; }   // duran top ya da top uzakta (kimde olursa olsun: rakipten kazanma da görünür)
+            }
+            if (tf < 0)
+            {
+                // 28 sn boyunca top rakip kalenin yakınında ve hiç ölmedi (sürekli baskı ya da rakibin uzun kurulumu): topun en uzakta olduğu andan
+                double far = double.MaxValue, tfar = key - 20;
+                for (double t = key - 6; t >= lo; t -= 0.5) { var f = e.FrameAt(t, out _); if (f == null) break; double g = Gx(f); if (g < far) { far = g; tfar = t; } }
+                return Math.Max(floor, tfar - 1.5);
+            }
+            if (f0.Dead) return Math.Max(floor, tf - 0.5);
+            bool ownBox = Gx(f0) < 20;
+            double start = tf, oppSince = -1;
+            for (double t = tf - 0.5; t >= Math.Max(Math.Max(lo, tf - 8), key - 25); t -= 0.5)   // haylayt kilit andan en çok 25 sn önce başlar
+            {
+                var f = e.FrameAt(t, out _); if (f == null) break;
+                if (f.Dead) { start = t - 0.5; break; }                       // taç, serbest vuruş, kale vuruşu: oradan
+                if (Gx(f) > 60) break;                                         // daha önce ileride dolaşan top: o kısmı alma
+                bool opp = f.Holder >= 0 && !ours11.Contains(f.Holder);
+                if (opp) { if (ownBox) break; if (oppSince < 0) oppSince = t; if (oppSince - t >= 1.0) break; } else oppSince = -1;
+                start = t;
+            }
+            var fl = e.FrameAt(start - 1.5, out _);
+            if (fl != null && (fl.Dead || Gx(fl) <= 60)) start -= 1.5;   // giriş payı, ancak top orada da uzaktaysa (yoksa haylayt kale önünden başlardı)
             return Math.Max(floor, start);
         }
 
-        /// <summary>Haylaytın bitişi: son olaydan 4,5 sn sonra (golde 6: ağ + sevinç).</summary>
-        private static double HighlightEnd(MatchChain c)
+        /// <summary>Hücum eden takım sağa mı oynuyor: ev sahibi ilk yarı sağa hücum eder, ikinci yarı aynalanır.</summary>
+        private bool AttacksRight(MatchChain c) => (c.Team == 0) != (c.StartSecond >= _my.Engine.Report.FirstHalfSeconds);
+
+        private static bool IsKeyEvent(MatchEvent x) => x.Type == MatchEventType.Chance || x.Type == MatchEventType.Goal || x.Type == MatchEventType.YellowCard || x.Type == MatchEventType.RedCard || x.Type == MatchEventType.Injury || x.Type == MatchEventType.Penalty;
+
+        /// <summary>Sahipliğin kilit penceresi. Çapa: gol, yoksa en yüksek xG'li kilit olay (şut, kart, sakatlık, penaltı); first = çapadan en çok 25 sn önceki ilk kilit olay, last = çapadan en çok 25 sn sonraki son kilit olay
+        /// (aynı sahiplikte 73 sn arayla iki şut varsa haylayt ikisini birden kapsamaz, önemli olanı alır). Kilit olay yoksa ikisi de atağın en derin anıdır (top rakip kaleye en yakın) — motor o kareleri henüz üretmediyse eldekilerin en derini.</summary>
+        private void KeyWindow(MatchChain c, out double first, out double last)
         {
-            int last = c.StartSecond;
-            foreach (var x in c.Events) if (x.Type != MatchEventType.Substitution && x.Type != MatchEventType.Possession && x.Second > last) last = x.Second;
-            return last + (c.Goal ? 6.0 : 4.5);
+            MatchEvent anchor = null;
+            foreach (var x in c.Events) if (IsKeyEvent(x) && (anchor == null || x.Type == MatchEventType.Goal || (anchor.Type != MatchEventType.Goal && x.Xg > anchor.Xg))) anchor = x;
+            if (anchor != null)
+            {
+                first = last = anchor.Second;
+                foreach (var x in c.Events) if (IsKeyEvent(x) && x.Second >= anchor.Second - 25 && x.Second <= anchor.Second + 25) { if (x.Second < first) first = x.Second; if (x.Second > last) last = x.Second; }
+                return;
+            }
+            var e = _my.Engine; bool right = AttacksRight(c);
+            double best = -1, key = c.EndSecond;
+            for (double t = c.StartSecond; t <= c.EndSecond; t += 0.5) { var f = e.FrameAt(t, out _); if (f == null || f.T < t - 0.3) break; double g = right ? f.BallX : MatchSim.L - f.BallX; if (g > best) { best = g; key = t; } }
+            first = last = key;
+        }
+
+        /// <summary>Haylaytın bitişi: tehlike bitince. Golde golden 6 sn sonra (ağ + sevinç). Yoksa kilit andan (son kilit olay ya da şutsuz atakta en derin an) sonra kareler izlenir:
+        /// top hücum eden takımdayken kesilmez — rakip kapınca ya da top oyun dışına çıkınca 2 sn sonra, top rakip kaleden 37 m'den uzağa alınıp 3 sn orada kalınca biter;
+        /// en az kilit an + 4,5 sn, en çok sahipliğin bitişi + 3 sn. Motor henüz o kareleri üretmediyse eldeki son kareye göre geçici bir bitiş döner; Tick bitişe gelince yeniden hesaplar.</summary>
+        private double HighlightEnd(MatchChain c)
+        {
+            var e = _my.Engine;
+            KeyWindow(c, out _, out double from);   // son kilit olay (şut, kart…) ya da şutsuz atakta en derin an; faul, korner gibi sıradan olaylar haylaytı uzatmaz
+            if (c.Goal) return from + 6.0;
+            double end = from + 4.5;
+            var ours11 = new HashSet<int>(e.Live(c.Team).Select(lp => lp.PlayerId));
+            bool right = AttacksRight(c);
+            double cap = c.EndSecond + 3.0, limit = Math.Min(c.EndSecond + 2.5, from + 30);   // şutsuz baskı en çok 30 sn uzar
+            bool live = false, ours = true; double backSince = -1;   // ours: top havadayken (tutan yok) son tutana göre
+            for (double t = from + 0.5; t <= limit; t += 0.5)
+            {
+                var f = e.FrameAt(t, out _);
+                if (f == null || f.T < t - 0.3) break;   // kare henüz üretilmedi: eldeki kadarıyla (geçici) bitiş
+                if (!f.Dead) live = true;
+                if (f.Holder >= 0) ours = ours11.Contains(f.Holder);
+                if (live && f.Dead) return Math.Max(end, t + 2.0);            // top oyun dışı (aut, taç, faul, kurtarış sonrası kale vuruşu)
+                if (!ours) return Math.Max(end, t + 2.0);                      // rakip kaptı
+                double gx = right ? f.BallX : MatchSim.L - f.BallX;
+                if (ours && gx < 68) { if (backSince < 0) backSince = t; if (t - backSince >= 3) return Math.Max(end, backSince + 1.5); }   // atak bitti, top geriye alındı
+                else backSince = -1;
+                end = Math.Max(end, Math.Min(t + 2.5, cap));
+            }
+            return end;
+        }
+
+        /// <summary>Golün ağa girdiği an: şut olayından sonra topun kale çizgisini geçtiği (ölü) ilk kare; kare yoksa vuruş + 0,8 sn.</summary>
+        private double NetSecond(int shotSecond)
+        {
+            var e = _my.Engine;
+            for (double t = shotSecond; t <= shotSecond + 3.0; t += 0.5)
+            {
+                var f = e.FrameAt(t, out _); if (f == null) break;
+                if (f.T >= shotSecond && f.Dead && (f.BallX > MatchSim.L || f.BallX < 0)) return Math.Max(shotSecond, f.T);   // ölü karenin kendisi: top ağda (0,1 sn öncesi topu çizginin önünde yakalıyordu)
+            }
+            return shotSecond + 0.8;
         }
 
         private void EnterHighlight(MatchChain c)
         {
-            _skipping = false; _hlEnd = HighlightEnd(c); _shownWindows.Add(c.StartSecond / 600); _shownChains.Add(c.Index);
+            _skipping = false; _hlChain = c; _hlEnd = HighlightEnd(c); _shownWindows.Add(c.StartSecond / 600); _shownChains.Add(c.Index);
             _scene.Update(_clock, 100);   // anında yerleş
             _audioIdx = _my.Engine.FrameIndexAfter(_clock); MatchAudio.Instance?.SetQuiet(false);
             if (_status != null && !_paused) _status.text = GameSession.CompetitionLabel(_my.Match.Competition);
@@ -315,7 +404,7 @@ namespace SuperLig.Game.Pages
 
         private void EnterSkip()
         {
-            _skipping = true; _hlEnd = -1; MatchAudio.Instance?.SetQuiet(true);
+            _skipping = true; _hlEnd = -1; _hlChain = null; MatchAudio.Instance?.SetQuiet(true);
             if (_status != null && !_paused) _status.text = GameSession.CompetitionLabel(_my.Match.Competition) + "  ▶▶";
         }
 
@@ -412,7 +501,10 @@ namespace SuperLig.Game.Pages
             var col = new VisualElement(); col.style.width = SideWidth; col.style.flexShrink = 0; col.style.minHeight = 0;
             col.Add(FormPanel(false));
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.minHeight = 0; scroll.style.marginTop = 8; scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-            var scw = Widget("LATEST SCORES", out var scb, 0f); scw.style.marginRight = 0; _scores = new VisualElement(); scb.Add(_scores); scroll.Add(scw);
+            // LATEST SCORES sabit yükseklikte (240 px ≈ 9 satır), kendi içinde kayar; puan tablosu altında
+            var scw = Widget("LATEST SCORES", out var scb, 0f); scw.style.marginRight = 0; scw.style.flexShrink = 0;
+            var ssv = new ScrollView(ScrollViewMode.Vertical); ssv.AddToClassList("mp-score-scroll"); ssv.horizontalScrollerVisibility = ScrollerVisibility.Hidden; ssv.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            _scores = new VisualElement(); ssv.Add(_scores); scb.Add(ssv); scroll.Add(scw);
             if (HasTable())
             {
                 var tw = Widget(_my.Match.Competition == CompetitionKind.SuperLig ? "LEAGUE TABLE" : "STANDINGS", out var tb, 0f); tw.style.marginTop = 8; tw.style.marginRight = 0;
@@ -480,7 +572,7 @@ namespace SuperLig.Game.Pages
                 var pos = new Label(Ordinal(i + 1)); pos.AddToClassList("mp-tbl-pos"); row.Add(pos);
                 var team = new VisualElement(); team.AddToClassList("row"); team.AddToClassList("mp-tbl-team"); team.style.alignItems = Align.Center;
                 var b = ClubLogos.Badge(c, 16); b.style.marginRight = 6; b.style.flexShrink = 0; team.Add(b);
-                var n = new Label(c?.ShortName ?? c?.Name ?? "?"); n.AddToClassList("mp-tbl-name"); if (r.Live) n.AddToClassList("live"); team.Add(n); row.Add(team);
+                var n = new Label(ClubLabel(c)); n.AddToClassList("mp-tbl-name"); if (r.Live) n.AddToClassList("live"); team.Add(n); row.Add(team);
                 var pl = new Label(r.P.ToString()); pl.AddToClassList("mp-tbl-num"); row.Add(pl);
                 var gd = new Label(r.GD.ToString()); gd.AddToClassList("mp-tbl-num"); row.Add(gd);
                 var pt = new Label(r.Pts.ToString()); pt.AddToClassList("mp-tbl-num"); pt.AddToClassList("pts"); row.Add(pt);
@@ -527,7 +619,7 @@ namespace SuperLig.Game.Pages
             foreach (var lp in live)
             {
                 if (!_formCards[team].TryGetValue(lp.PlayerId, out var c)) continue;
-                double rating = lp.Rec.Rating;
+                double rating = _finished ? lp.Rec.Rating : lp.Rec.RatingAt(_clock / Math.Max(1.0, _my.Engine.Report.TotalSeconds > 0 ? _my.Engine.Report.TotalSeconds : 5600));   // canlı puan: maç ilerledikçe açılır (erken dakikalarda birkaç olay puanı uçurmaz)
                 c.rating.text = rating.ToString("0.0");
                 c.rating.style.backgroundColor = rating >= 7.5 ? new Color(0.20f, 0.55f, 0.22f) : rating >= 6.5 ? new Color(0.18f, 0.19f, 0.26f) : new Color(0.55f, 0.18f, 0.16f);
                 c.energy.style.width = new Length((float)Math.Max(0, Math.Min(100, lp.Energy)), LengthUnit.Percent);
@@ -613,11 +705,11 @@ namespace SuperLig.Game.Pages
                 var hc = World.GetClub(r.Match.HomeClubId); var ac = World.GetClub(r.Match.AwayClubId);
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("mp-score-row");
                 var comp = new Label(ShortComp(r.Match.Competition)); comp.AddToClassList("mp-score-comp"); row.Add(comp);
-                var h = new Label(hc?.ShortName ?? hc?.Name); h.AddToClassList("mp-score-team"); h.style.unityTextAlign = TextAnchor.MiddleRight; row.Add(h);
+                var h = new Label(ClubLabel(hc)); h.AddToClassList("mp-score-team"); h.style.unityTextAlign = TextAnchor.MiddleRight; row.Add(h);
                 var hb = ClubLogos.Badge(hc, 18); hb.style.marginLeft = 4; hb.style.marginRight = 4; hb.style.flexShrink = 0; row.Add(hb);
                 var sc = new Label($"{hg} : {ag}"); sc.AddToClassList("mp-score-val"); row.Add(sc);
                 var ab = ClubLogos.Badge(ac, 18); ab.style.marginLeft = 4; ab.style.marginRight = 4; ab.style.flexShrink = 0; row.Add(ab);
-                var a = new Label(ac?.ShortName ?? ac?.Name); a.AddToClassList("mp-score-team"); row.Add(a);
+                var a = new Label(ClubLabel(ac)); a.AddToClassList("mp-score-team"); row.Add(a);
                 _scores.Add(row);
                 if (goals.Count > 0)
                 {
@@ -632,10 +724,13 @@ namespace SuperLig.Game.Pages
 
         private string Sur(int id) { var p = World.GetPlayer(id); if (p == null) return "?"; int i = p.Name.LastIndexOf(' '); return i < 0 ? p.Name : p.Name.Substring(i + 1); }
 
+        /// <summary>Kulüp adı (skor satırı, puan tablosu): kısa ad varsa o; yoksa adı (kayıttan gelen boş kısa ad adı gizlemez).</summary>
+        private static string ClubLabel(Club c) => c == null ? "?" : string.IsNullOrWhiteSpace(c.ShortName) ? c.Name : c.ShortName;
+
         /// <summary>Gösterim saatine kadar olan olaylardan takım istatistikleri (motor bir sahiplik önde olabilir): şut, isabet, xG, dışarı/blok, büyük pozisyon, top, korner, faul, düello, kart.</summary>
-        private (int shots, int on, double xg, int off, int big, int poss, int corners, int fouls, int duelsW, int duelsL, int yel, int red) LiveStats(int team)
+        private (int shots, int on, double xg, int off, int big, int poss, int corners, int fouls, int duelsW, int duelsL, int yel, int red, int tackles, int intercepts) LiveStats(int team)
         {
-            var rep = _my.Engine.Report; int shots = 0, on = 0, off = 0, big = 0, corners = 0, fouls = 0, dw = 0, dl = 0, yel = 0, red = 0; double xg = 0;
+            var rep = _my.Engine.Report; int shots = 0, on = 0, off = 0, big = 0, corners = 0, fouls = 0, dw = 0, dl = 0, yel = 0, red = 0, tk = 0, ic = 0; double xg = 0;
             foreach (var e in rep.Events)
             {
                 if (e.Second > _clock) break;
@@ -650,15 +745,17 @@ namespace SuperLig.Game.Pages
                     case MatchEventType.Foul: if (e.Team == team) fouls++; break;
                     case MatchEventType.YellowCard: if (e.Team == team) yel++; break;
                     case MatchEventType.RedCard: if (e.Team == team) red++; break;
-                    case MatchEventType.Step: case MatchEventType.LongBall:
+                    case MatchEventType.Step: case MatchEventType.LongBall: case MatchEventType.Tackle: case MatchEventType.Interception:
                         if (e.Team == team) { if (e.Success) dw++; else dl++; } else { if (e.Success) dl++; else dw++; }
+                        if (e.Type == MatchEventType.Tackle && !e.Success && e.Team != team) tk++;        // savunan (e.Team'in rakibi) topu aldı
+                        if (e.Type == MatchEventType.Interception && e.Team != team) ic++;
                         break;
                 }
             }
             int mine = 0, all = 0;
             foreach (var c in rep.Chains) { if (c.StartSecond > _clock) break; int end = Math.Min(c.EndSecond, (int)_clock); int d = Math.Max(0, end - c.StartSecond); all += d; if (c.Team == team) mine += d; }
             int poss = all == 0 ? 50 : (int)Math.Round(100.0 * mine / all);
-            return (shots, on, xg, off, big, poss, corners, fouls, dw, dl, yel, red);
+            return (shots, on, xg, off, big, poss, corners, fouls, dw, dl, yel, red, tk, ic);
         }
 
         private string _statsSig;
@@ -690,6 +787,8 @@ namespace SuperLig.Game.Pages
             Row("Corners", a.corners.ToString(), b.corners.ToString());
             Row("Fouls", a.fouls.ToString(), b.fouls.ToString());
             Row("Duels Won", a.duelsW + a.duelsL > 0 ? $"{100 * a.duelsW / (a.duelsW + a.duelsL)}% ({a.duelsW}/{a.duelsW + a.duelsL})" : "-", b.duelsW + b.duelsL > 0 ? $"{100 * b.duelsW / (b.duelsW + b.duelsL)}% ({b.duelsW}/{b.duelsW + b.duelsL})" : "-");
+            Row("Tackles Won", a.tackles.ToString(), b.tackles.ToString());
+            Row("Interceptions", a.intercepts.ToString(), b.intercepts.ToString());
             Row("Yellow Cards", a.yel.ToString(), b.yel.ToString());
             Row("Red Cards", a.red.ToString(), b.red.ToString());
         }
@@ -722,9 +821,10 @@ namespace SuperLig.Game.Pages
                 if (e.Second > _clock) break;
                 if (string.IsNullOrEmpty(e.Text)) continue;
                 var l = new Label($"{e.Minute}'  {e.Text}"); l.AddToClassList("mp-line");
-                if (e.Type == MatchEventType.Goal) { l.AddToClassList("goal"); if (_clock - e.Second < 120) { _holdAt = e.Second + 1.2; MatchAudio.Instance?.Goal(); } }
+                if (e.Type == MatchEventType.Goal) { l.AddToClassList("goal"); if (_clock - e.Second < 120) _holdAt = NetSecond(e.Second); }   // gol sesi: top ağa girdiği karede (vuruş anında değil)
                 if (_clock - e.Second < 120 && (e.Type == MatchEventType.KickOff || e.Type == MatchEventType.HalfTime)) MatchAudio.Instance?.Whistle(1);
                 if (_clock - e.Second < 120 && e.Type == MatchEventType.FullTime) MatchAudio.Instance?.Whistle(3);
+                if (!_skipping && _clock - e.Second < 3 && e.Type == MatchEventType.Foul) MatchAudio.Instance?.ShortWhistle();   // faul: kısa düdük — yalnız haylayt içinde (saat ileri sararken çalmaz)
                 else if (e.Type == MatchEventType.RedCard || e.Type == MatchEventType.Injury) l.AddToClassList("bad");
                 else if (e.Type == MatchEventType.Chance && e.Xg >= 0.2) l.AddToClassList("big");
                 _ticker.Add(l); added = true;
@@ -765,7 +865,8 @@ namespace SuperLig.Game.Pages
             }
             _ballShadow = new VisualElement { pickingMode = PickingMode.Ignore }; _ballShadow.AddToClassList("mp-ball-shadow"); _pitch.Add(_ballShadow);
             _ball = new VisualElement(); _ball.AddToClassList("mp-ball");
-            var ballArt = PitchArt.Ball;
+            var ballArt = PitchArt.BallFrames != null ? PitchArt.BallFrames[0] : PitchArt.Ball;
+            _ballFrame = -1;
             if (ballArt != null) { _ball.AddToClassList("art"); _ball.style.backgroundImage = new StyleBackground(ballArt); }
             _pitch.Add(_ball);
             _skipClock = new Label("0'") { pickingMode = PickingMode.Ignore }; _skipClock.AddToClassList("mp-skip-clock"); _skipClock.style.display = DisplayStyle.None; _pitch.Add(_skipClock);
@@ -817,6 +918,7 @@ namespace SuperLig.Game.Pages
                 var (mx, my) = PitchArt.Map(a.X, a.Y);
                 d.style.left = new Length(mx, LengthUnit.Percent); d.style.top = new Length(my, LengthUnit.Percent);
                 d.EnableInClassList("active", a.Active);
+                d.EnableInClassList("duel", _flash.TryGetValue(a.Id, out double fu) && fu > _clock);   // ikili mücadele / pas kesme: kısa sarı halka
                 var arrow = d.Q<VisualElement>(className: "mp-arrow");
                 if (arrow != null)
                 {
@@ -824,24 +926,38 @@ namespace SuperLig.Game.Pages
                     else arrow.style.display = DisplayStyle.None;
                 }
             }
-            if (_skipping) { _snap = true; _ballPrevOk = false; _ball.style.display = DisplayStyle.None; _ballShadow.style.display = DisplayStyle.None; return; }
-            _snap = false;
             var (bx, by) = PitchArt.Map(_scene.BallX, _scene.BallY);
+            // atlarken top gizli ama yeri güncellenir ve haylayt başında geçişsiz (snap) yerleşir: top bir önceki haylaytın bittiği yerden yeni yerine "uçmaz"
+            _ball.EnableInClassList("snap", _snap); _ballShadow.EnableInClassList("snap", _snap);
+            if (_skipping)
+            {
+                _snap = true; _ballPrevOk = false;
+                _ball.style.left = new Length(bx, LengthUnit.Percent); _ball.style.top = new Length(by, LengthUnit.Percent); _ballShadow.style.left = new Length(bx, LengthUnit.Percent); _ballShadow.style.top = new Length(by, LengthUnit.Percent);
+                _ball.style.display = DisplayStyle.None; _ballShadow.style.display = DisplayStyle.None; return;
+            }
+            _snap = false;
             float lift = _scene.BallLift;   // 0 yerde … 1 = 4,5 m
             // gölge yerde kalır (yükseldikçe büyür, solar); top yukarı kayar ve büyür
             _ballShadow.style.left = new Length(bx, LengthUnit.Percent); _ballShadow.style.top = new Length(by, LengthUnit.Percent); _ballShadow.style.display = DisplayStyle.Flex;
-            float ss = 1f + 0.8f * lift; _ballShadow.style.scale = new Scale(new Vector2(ss, ss)); _ballShadow.style.opacity = 0.55f - 0.20f * lift;
+            float ss = 1f + 0.8f * lift; _ballShadow.style.scale = new Scale(new Vector2(ss, ss)); _ballShadow.style.opacity = 0.55f - 0.30f * lift;
             _ball.style.left = new Length(bx, LengthUnit.Percent); _ball.style.top = new Length(by, LengthUnit.Percent); _ball.style.display = DisplayStyle.Flex;
-            _ball.style.translate = new Translate(new Length(-50, LengthUnit.Percent), new Length(-50 - 300f * lift, LengthUnit.Percent));   // 4,5 m'de ~3 top çapı yukarı
-            float sc = 1f + 0.9f * lift; _ball.style.scale = new Scale(new Vector2(sc, sc));
-            // top yuvarlanır: gidilen yol kadar döner (3 m'de bir tur), sağa giderken saat yönünde, sola giderken tersine; ölü top taşınması (8 m üstü sıçrama) döndürmez
+            _ball.style.translate = new Translate(new Length(-50, LengthUnit.Percent), new Length(-50 - 420f * lift, LengthUnit.Percent));   // 4,5 m'de ~4 top çapı yukarı: havadaki top (üstten kaçan şut, orta) bir bakışta okunur
+            float sc = 1f + 1.0f * lift; _ball.style.scale = new Scale(new Vector2(sc, sc));   // yükseldikçe en çok 2 katına büyür (tepe yüksekliği uçuş uzaklığıyla: kısa top az yükselir), gölgesi yerde kalır
+            // top yuvarlanır: gidilen yol kadar (3 m'de bir tur) — StreamingAssets/ball1..4.png varsa kare dizisi 2-3-4-1 sırayla oynar (sağa giderken ileri, sola giderken geri; 0,75 m'de bir kare, havada da),
+            // yoksa tek görsel döner; ölü top taşınması (8 m üstü sıçrama) ilerletmez
             if (_ballPrevOk)
             {
                 float ddx = _scene.BallX - _ballPrevX, ddy = _scene.BallY - _ballPrevY, dist = Mathf.Sqrt(ddx * ddx + ddy * ddy);
                 if (dist < 8f) { if (Mathf.Abs(ddx) > 0.25f * dist) _spinSign = ddx > 0 ? 1f : -1f; _ballSpin = Mathf.Repeat(_ballSpin + _spinSign * dist / 3f * 360f, 360f); }
             }
             _ballPrevX = _scene.BallX; _ballPrevY = _scene.BallY; _ballPrevOk = true;
-            _ball.style.rotate = new Rotate(new Angle(_ballSpin, AngleUnit.Degree));
+            var frames = PitchArt.BallFrames;
+            if (frames != null)
+            {
+                int fi = Mathf.FloorToInt(_ballSpin / 90f) & 3;   // 0–360° → 4 kare: 2, 3, 4, 1
+                if (fi != _ballFrame) { _ballFrame = fi; _ball.style.backgroundImage = new StyleBackground(frames[fi]); }
+            }
+            else _ball.style.rotate = new Rotate(new Angle(_ballSpin, AngleUnit.Degree));
         }
 
         // =====================================================================
@@ -886,7 +1002,7 @@ namespace SuperLig.Game.Pages
             foreach (var lp in e.Live(team).Where(p => p.OnPitch).OrderBy(p => Lineup.Order(p.Slot)))
             {
                 var p = World.GetPlayer(lp.PlayerId); if (p == null) continue;
-                var row = PickRow(p, lp.Slot, lp.Rec.Rating, lp.Energy, lp.PlayerId == _subOut);
+                var row = PickRow(p, lp.Slot, lp.Rec.RatingAt(_clock / 5600.0), lp.Energy, lp.PlayerId == _subOut);
                 int id = lp.PlayerId; row.RegisterCallback<ClickEvent>(_ => { _subOut = id; UIShell.Instance.CloseModal(); ShowTacticsModal(); });
                 pb.Add(row);
             }
@@ -923,7 +1039,30 @@ namespace SuperLig.Game.Pages
         /// <summary>Saha görseli: StreamingAssets/pitch.png varsa arka plan olur (oran görselden), yoksa Painter2D ile çizilir (105×68).</summary>
         private static class PitchArt
         {
-            private static bool s_tried, s_ballTried; private static Texture2D s_tex, s_ball;
+            private static bool s_tried, s_ballTried, s_framesTried; private static Texture2D s_tex, s_ball; private static Texture2D[] s_frames;
+            /// <summary>Yuvarlanma kareleri: StreamingAssets/ball1.png … ball4.png (saydam), gösterim sırası 2-3-4-1; biri eksikse null (tek görsel döndürülür).</summary>
+            public static Texture2D[] BallFrames
+            {
+                get
+                {
+                    if (s_framesTried) return s_frames; s_framesTried = true;
+                    try
+                    {
+                        int[] order = { 2, 3, 4, 1 }; var list = new Texture2D[4];
+                        for (int i = 0; i < 4; i++)
+                        {
+                            string path = System.IO.Path.Combine(Application.streamingAssetsPath, $"ball{order[i]}.png");
+                            if (!System.IO.File.Exists(path)) return null;
+                            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = $"ball{order[i]}", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                            if (!t.LoadImage(System.IO.File.ReadAllBytes(path))) { UnityEngine.Object.Destroy(t); return null; }
+                            list[i] = t;
+                        }
+                        s_frames = list;
+                    }
+                    catch (Exception e) { Debug.LogWarning("Top kareleri okunamadı: " + e.Message); s_frames = null; }
+                    return s_frames;
+                }
+            }
             /// <summary>Top görseli: StreamingAssets/ball.png (saydam arka planlı); yoksa beyaz daire.</summary>
             public static Texture2D Ball
             {
@@ -966,6 +1105,102 @@ namespace SuperLig.Game.Pages
             /// <summary>Görseldeki oyun alanı (çizgilerin içi), görselin yüzdesi: pitch.jpg'de kale çizgileri %5,4–94,5, taç çizgileri %7,7–92,2; çizimde kenar boşluğu 10 px.</summary>
             public static (float x0, float x1, float y0, float y1) Area => Texture != null ? (5.4f, 94.5f, 7.7f, 92.2f) : (2f, 98f, 3f, 97f);
             public static (float x, float y) Map(float x, float y) { var a = Area; return (a.x0 + (a.x1 - a.x0) * x / 100f, a.y0 + (a.y1 - a.y0) * y / 100f); }
+        }
+
+        // =====================================================================
+        // Maç sonu ekranı
+        // =====================================================================
+        /// <summary>Maç bitince açılır: skor ve golcüler, iki takımın maç istatistikleri yan yana, iki takımın oyuncu tabloları (numara, ad, yer, dakika, gol / asist, şut, kart, puan — puan renkli).
+        /// CONTINUE günü sürdürür (CONTINUE ▶▶ düğmesiyle aynı); CLOSE sahaya döner, düğme kontrol şeridinde kalır.</summary>
+        private void ShowFullTimeModal()
+        {
+            if (_my == null) return;
+            var e = _my.Engine; var rep = e.Report;
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("wide"); card.style.width = 1120;
+            var title = new Label($"FULL-TIME    {ClubLabel(HomeClub)}  {rep.HomeGoals} - {rep.AwayGoals}  {ClubLabel(AwayClub)}"); title.AddToClassList("modal-title"); title.style.unityTextAlign = TextAnchor.MiddleCenter; card.Add(title);
+            // golcüler: ev solda, deplasman sağda (soyadı ve dakika)
+            string Scorers(int team)
+            {
+                var parts = new List<string>();
+                foreach (var g in rep.Events.Where(x => x.Type == MatchEventType.Goal && x.Team == team))
+                {
+                    var p = World.GetPlayer(g.PlayerId); string nm = p == null ? "?" : p.Name; int i = nm.LastIndexOf(' '); if (i >= 0) nm = nm.Substring(i + 1);
+                    parts.Add($"{nm} {g.Minute}'");
+                }
+                return string.Join(", ", parts);
+            }
+            var sc = new VisualElement(); sc.AddToClassList("row"); sc.style.justifyContent = Justify.SpaceBetween; sc.style.marginBottom = 10;
+            var sl = new Label(Scorers(0)); sl.AddToClassList("muted"); sl.style.flexGrow = 1; sl.style.unityTextAlign = TextAnchor.MiddleLeft; sc.Add(sl);
+            var sr = new Label(Scorers(1)); sr.AddToClassList("muted"); sr.style.flexGrow = 1; sr.style.unityTextAlign = TextAnchor.MiddleRight; sc.Add(sr);
+            card.Add(sc);
+            var cols = new VisualElement(); cols.AddToClassList("row"); cols.style.alignItems = Align.FlexStart;
+            // oyuncu tabloları
+            VisualElement TeamTable(int team, Club club)
+            {
+                var w = Widget(ClubLabel(club).ToUpperInvariant(), out var body, 1f); w.style.marginRight = team == 0 ? 10 : 0;
+                var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("mp-row");
+                void H(string txt, float width, TextAnchor al = TextAnchor.MiddleCenter) { var l = new Label(txt); l.AddToClassList("mp-slot"); l.style.width = width; l.style.unityTextAlign = al; head.Add(l); }
+                H("", 32); var hn = new Label("PLAYER"); hn.AddToClassList("mp-slot"); hn.style.flexGrow = 1; hn.style.flexShrink = 1; hn.style.minWidth = 0; hn.style.width = StyleKeyword.Auto; hn.style.unityTextAlign = TextAnchor.MiddleLeft; head.Add(hn);
+                H("POS", 54); H("MIN", 36); H("G", 24); H("A", 24); H("SH", 28); H("", 28); H("RAT", 40, TextAnchor.MiddleRight);
+                body.Add(head);
+                var recs = rep.Players.Where(r => r.Team == team && r.Played).OrderBy(r => r.Started ? 0 : 1).ThenBy(r => r.Started ? Lineup.Order(r.Slot) : r.OnSecond).ToList();
+                foreach (var r in recs)
+                {
+                    var p = World.GetPlayer(r.PlayerId); if (p == null) continue;
+                    var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("mp-row");
+                    var num = new Label(Num(p) > 0 ? Num(p).ToString() : "-"); num.AddToClassList("mp-num"); ColorDot(num, club); row.Add(num);
+                    // ad sütunu daralabilir (min-width 0): uzun ad puan sütununu dışarı itmez, üç noktayla kısalır
+                    var name = new Label(p.Name + (r.Started ? "" : "  (sub)")); name.AddToClassList("mp-name"); name.style.minWidth = 0; name.style.flexShrink = 1; row.Add(name);
+                    Label C(string txt, float width, TextAnchor al = TextAnchor.MiddleCenter) { var l = new Label(txt); l.AddToClassList("mp-slot"); l.style.width = width; l.style.unityTextAlign = al; l.style.overflow = Overflow.Hidden; l.style.whiteSpace = WhiteSpace.NoWrap; row.Add(l); return l; }
+                    // sonradan giren: yedek kodu (S3) yerine doğal mevkisi
+                    string pos = r.Slot.Length >= 2 && r.Slot[0] == 'S' && char.IsDigit(r.Slot[1]) ? PositionFormat.Fm(p.Position, System.Array.Empty<Position>()) : r.Slot;
+                    C(pos, 54); C(r.MinutesPlayed(rep.TotalSeconds).ToString(), 36); C(r.Goals > 0 ? r.Goals.ToString() : "", 24); C(r.Assists > 0 ? r.Assists.ToString() : "", 24); C(r.Shots > 0 ? r.Shots.ToString() : "", 28);
+                    var cardL = C(r.Red ? "R" : r.Yellow > 0 ? "Y" : "", 28); if (r.Red) cardL.style.color = AttrLow; else if (r.Yellow > 0) cardL.style.color = AttrMid;
+                    var rt = new Label(r.Rating.ToString("0.0")); rt.AddToClassList("mp-rating"); rt.style.width = 40; rt.style.color = r.Rating >= 7.5 ? AttrHigh : r.Rating >= 6.5 ? AttrMid : AttrLow; row.Add(rt);
+                    body.Add(row);
+                }
+                return w;
+            }
+            cols.Add(TeamTable(0, HomeClub));
+            // istatistik ortada
+            var stw = Widget("MATCH STATS", out var stb, 0f); stw.style.width = 300; stw.style.marginRight = 10; stw.style.flexShrink = 0;
+            {
+                var a = LiveStats(0); var b = LiveStats(1);
+                void Row(string name, string l, string r)
+                {
+                    var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("mp-stat-row");
+                    var ll = new Label(l); ll.AddToClassList("mp-stat-val"); row.Add(ll);
+                    var nl = new Label(name); nl.AddToClassList("mp-stat-name"); row.Add(nl);
+                    var rl = new Label(r); rl.AddToClassList("mp-stat-val"); rl.style.unityTextAlign = TextAnchor.MiddleRight; row.Add(rl);
+                    stb.Add(row);
+                }
+                var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("mp-stat-row"); head.AddToClassList("head");
+                var hl = new Label(ClubLabel(HomeClub)); hl.AddToClassList("mp-stat-val"); head.Add(hl);
+                var ht = new Label(""); ht.AddToClassList("mp-stat-name"); head.Add(ht);
+                var hr = new Label(ClubLabel(AwayClub)); hr.AddToClassList("mp-stat-val"); hr.style.unityTextAlign = TextAnchor.MiddleRight; head.Add(hr);
+                stb.Add(head);
+                Row("Goals", rep.HomeGoals.ToString(), rep.AwayGoals.ToString());
+                Row("Shots", a.shots.ToString(), b.shots.ToString());
+                Row("On Target", a.on.ToString(), b.on.ToString());
+                Row("xG", a.xg.ToString("0.00"), b.xg.ToString("0.00"));
+                Row("Clear Cut Chances", a.big.ToString(), b.big.ToString());
+                Row("Possession", $"{a.poss}%", $"{b.poss}%");
+                var ph = e.PassStats(0); var pa = e.PassStats(1);
+                Row("Passes", $"{ph.passes} ({(ph.passes > 0 ? 100 * ph.ok / ph.passes : 0)}%)", $"{pa.passes} ({(pa.passes > 0 ? 100 * pa.ok / pa.passes : 0)}%)");
+                Row("Corners", a.corners.ToString(), b.corners.ToString());
+                Row("Fouls", a.fouls.ToString(), b.fouls.ToString());
+                Row("Tackles Won", a.tackles.ToString(), b.tackles.ToString());
+                Row("Interceptions", a.intercepts.ToString(), b.intercepts.ToString());
+                Row("Yellow / Red", $"{a.yel} / {a.red}", $"{b.yel} / {b.red}");
+            }
+            cols.Add(stw);
+            cols.Add(TeamTable(1, AwayClub));
+            card.Add(cols);
+            var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 12; actions.style.justifyContent = Justify.FlexEnd;
+            var close = new Button(() => UIShell.Instance.CloseModal()) { text = "CLOSE" }; close.AddToClassList("tool-btn"); close.style.height = 32; actions.Add(close);
+            var cont = new Button(() => { UIShell.Instance.CloseModal(); MatchAudio.Instance?.StopCrowd(); UIShell.Instance.MatchWatched(_my.Match.Key); UIShell.Instance.AfterMatch(); }) { text = "CONTINUE  ▶▶" }; cont.AddToClassList("setup-btn"); cont.AddToClassList("compact"); cont.style.marginLeft = 10; actions.Add(cont);
+            card.Add(actions);
+            UIShell.Instance.ShowModal(card);
         }
 
         private VisualElement PickRow(Player p, string slot, double rating, double energy, bool selected)

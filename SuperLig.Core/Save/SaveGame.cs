@@ -348,7 +348,8 @@ namespace SuperLig.Core.Save
             return h;
         }
 
-        public static GameSession ReadFile(string path, out int localSeat) => FromBytes(File.ReadAllBytes(path), out localSeat);
+        /// <summary>Dosyadan yükleme: maç tuzu yenilenir — kayıt yüklenip aynı maç yeniden oynanınca farklı bir maç oynanır (oyuncuların günü, şutlar, haylaytlar). Ağ anlık görüntüsü (<see cref="FromBytes"/>) tuzu korur: iki bilgisayar aynı maçı hesaplar.</summary>
+        public static GameSession ReadFile(string path, out int localSeat) { var s = FromBytes(File.ReadAllBytes(path), out localSeat); s.World.Reseed(); return s; }
 
         public static GameSession FromBytes(byte[] bytes, out int localSeat)
         {

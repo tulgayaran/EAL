@@ -74,6 +74,14 @@ namespace SuperLig.Game
         }
         public void Hit() { if (_hit != null) _fx.PlayOneShot(_hit, 0.8f); }
         public void Whistle(int times = 1) { if (_whistle != null) StartCoroutine(WhistleCo(times)); }
+        /// <summary>Faul: kısa düdük (0,35 sn kesilir).</summary>
+        public void ShortWhistle() { if (_whistle != null) StartCoroutine(ShortWhistleCo()); }
+        private IEnumerator ShortWhistleCo()
+        {
+            var src = gameObject.AddComponent<AudioSource>(); src.playOnAwake = false; src.clip = _whistle; src.volume = 0.8f; src.Play();
+            yield return new WaitForSeconds(0.35f);
+            src.Stop(); Destroy(src);
+        }
         public void Swell() { _swellUntil = Time.time + 6f; }
         /// <summary>Gol: gol sesi + tribün yükselir.</summary>
         public void Goal() { if (_goal != null) _fx.PlayOneShot(_goal, 1.0f); Swell(); }

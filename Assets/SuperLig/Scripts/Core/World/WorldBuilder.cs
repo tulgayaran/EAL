@@ -25,7 +25,7 @@ namespace SuperLig.Core.WorldGen
         public static World Build(IEnumerable<string[]> csvRows, WorldSettings settings, out BuildReport report)
         {
             report = new BuildReport();
-            var world = new World { Settings = settings };
+            var world = new World { Settings = settings }; world.Reseed();   // maç tuzu: aynı dünya seed'iyle kurulan iki oyunda bile maçlar farklı akar
 
             GameLog.Section("Dünya kurulumu — ayarlar");
             GameLog.Line($"Seed: {settings.Seed}   (aynı seed → aynı kura, aynı fikstür)");
