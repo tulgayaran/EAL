@@ -122,6 +122,19 @@ namespace SuperLig.Core.Commands
         public string MatchKey { get; set; } = ""; public int Chain { get; set; } public int Style { get; set; } public int Mentality { get; set; }
         public override string Describe() => $"Maç taktiği {MatchKey} @{Chain}: stil {Style}, mentalite {Mentality}";
     }
+    /// <summary>Maç içi mevki değişikliği: sahadaki oyuncu başka bir yere (boş yere taşıma ya da iki oyuncunun yer değiştirmesi — ikincisi iki komutla). Kaleci yeri yalnız kaleciye.</summary>
+    public sealed class MatchMoveCommand : Command
+    {
+        public string MatchKey { get; set; } = ""; public int Chain { get; set; } public int PlayerId { get; set; } public string Slot { get; set; } = "";
+        public override string Describe() => $"Maç mevki {MatchKey} @{Chain}: {PlayerId} → {Slot}";
+        public override string Describe(World world) => $"Maç mevki @{Chain}: {PlayerName(world, PlayerId)} → {Slot}";
+    }
+    /// <summary>Maç içi talimat değişikliği: on dokuz kademe tek sayıda (Tactic.PackInstructions); motor 3–5 maç dakikası sonra uygular.</summary>
+    public sealed class MatchInstructionsCommand : Command
+    {
+        public string MatchKey { get; set; } = ""; public int Chain { get; set; } public long Packed { get; set; }   // 19 kademe, 5 tabanı (Tactic.PackInstructions)
+        public override string Describe() => $"Maç talimatları {MatchKey} @{Chain}: {Packed}";
+    }
 
     public sealed class TransferOfferCommand : Command
     {
@@ -265,18 +278,21 @@ namespace SuperLig.Core.Commands
         };
     }
 
-    public enum TacticOp { Select, SetStyle, SetMentality }
-    /// <summary>Taktik yuvası hamlesi: Select (Slot 0–2 etkin olur; boşsa etkin taktiğin kadrosu kopyalanır) · SetStyle (Slot, Style etiketi/adı) · SetMentality (Slot, Mentality).</summary>
+    public enum TacticOp { Select, SetStyle, SetMentality, SetInstruction }
+    /// <summary>Taktik yuvası hamlesi: Select (Slot 0–2 etkin olur; boşsa etkin taktiğin kadrosu kopyalanır) · SetStyle (Slot, Style etiketi/adı) · SetMentality (Slot, Mentality) · SetInstruction (Slot, Instr 0–7, Level −2 … +2).</summary>
     public sealed class TacticCommand : Command
     {
         public TacticOp Op { get; set; }
         public int Slot { get; set; }
         public string Style { get; set; }
         public string Mentality { get; set; }
+        public int Instr { get; set; }
+        public int Level { get; set; }
         public override string Describe() => Op switch
         {
             TacticOp.Select => $"Taktik: yuva {Slot + 1} etkin",
             TacticOp.SetStyle => $"Taktik: yuva {Slot + 1} stil {Style}",
+            TacticOp.SetInstruction => $"Taktik: yuva {Slot + 1} talimat {Instr} = {Level}",
             _ => $"Taktik: yuva {Slot + 1} mentalite {Mentality}"
         };
     }

@@ -55,7 +55,7 @@ namespace SuperLig.Game.Pages
             mid.Add(NmRule());
             { var tl = new VisualElement(); tl.AddToClassList("row"); tl.style.alignItems = Align.Center; tl.style.justifyContent = Justify.Center;
               var hl = NmLine(h.Name, "nm-title"); hl.AddToClassList("link"); var hc = h; hl.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(hc)); tl.Add(hl);
-              tl.Add(NmLine("  v  ", "nm-title"));
+              { var vl = NmLine("v", "nm-title"); vl.style.marginLeft = 12; vl.style.marginRight = 12; tl.Add(vl); }   // boşluk metinle değil kenar payıyla: UI Toolkit sondaki boşlukları yutuyordu ("Fener  vGirona")
               var al = NmLine(a.Name, "nm-title"); al.AddToClassList("link"); var ac = a; al.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(ac)); tl.Add(al);
               mid.Add(tl); }   // kulüp adları tıklanır → kulüp sayfası
             bool friendly = next.Competition == CompetitionKind.Friendly;

@@ -593,9 +593,13 @@ namespace SuperLig.ConsoleApp
                     var benchP = lu.Slots.Where(kv => Lineup.IsBenchCode(kv.Value)).Select(kv => world.GetPlayer(kv.Key)).First(pp => !pp.IsGoalkeeper).Id;
                     var subR = session.Execute(new MatchSubCommand { Seat = 0, MatchKey = todayMatch.Key, Chain = 50, OutId = starter, InId = benchP });
                     var bad = session.Execute(new MatchSubCommand { Seat = 1, MatchKey = todayMatch.Key, Chain = 50, OutId = starter, InId = benchP });
+                    // mevki değişikliği: giren oyuncu 60. sahiplikte boş bir yere (ilk 11'de dolu olmayan ilk saha oyuncusu yeri) taşınır — önceden hesaplanan rapor ve gün sonu aynı olmalı
+                    var emptySlot = Lineup.Pitch.First(sl => !sl.IsGk && !lu.PlayerAt(sl.Code).HasValue).Code;
+                    var mvR = session.Execute(new MatchMoveCommand { Seat = 0, MatchKey = todayMatch.Key, Chain = 60, PlayerId = benchP, Slot = emptySlot });
                     var (hIn, aIn, mseed) = session.MatchInputs(todayMatch);
                     var pre = new MatchSim(world).Play(hIn, aIn, mseed, session.MatchCommandsFor(todayMatch));
-                    bool subApplied = pre.Events.Any(e => e.Type == MatchEventType.Substitution && e.PlayerId == benchP && e.OtherId == starter);
+                    bool subApplied = pre.Events.Any(e => e.Type == MatchEventType.Substitution && e.PlayerId == benchP && e.OtherId == starter)
+                        && mvR.Ok && pre.Events.Any(e => e.Type == MatchEventType.Substitution && e.PlayerId == benchP && (e.Text ?? "").Contains("moves to " + emptySlot));
                     Cont(session, world, 0, 1);
                     bool same = todayMatch.Played && todayMatch.HomeGoals == pre.HomeGoals && todayMatch.AwayGoals == pre.AwayGoals && todayMatch.Goals.Count == pre.Goals.Count();
                     var msg = session.Inbox[0].LastOrDefault(mm => mm.Kind == InboxKind.Match);

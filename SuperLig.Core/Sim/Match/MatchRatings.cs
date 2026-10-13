@@ -64,6 +64,12 @@ namespace SuperLig.Core.Sim.Matches
         public sealed class Dials
         {
             public double Tempo, Direct, Width, Press, Risk, Forward;
+            /// <summary>Talimat düğmeleri (0,5 nötr): savunma hattı yüksekliği, çalım isteği, müdahale sertliği, zaman geçirme.</summary>
+            public double Line = 0.5, Dribble = 0.5, Tackle = 0.5, TimeWaste = 0.5;
+            /// <summary>Yalnız talimattan (0,5 nötr): kontra isteği, şut seçimi (0 ceza sahasına kadar taşı … 1 gör-vur), orta sıklığı, orta türü (0 yerden … 1 havadan), kaleci dağıtımı (0 kısa … 1 uzun), markaj sıkılığı, ofsayt tuzağı, rakip kaleciye baskı, karşı pres.</summary>
+            public double Counter = 0.5, Shoot = 0.5, CrossFreq = 0.5, CrossHigh = 0.5, GkLong = 0.5, Mark = 0.5, Trap = 0.5, PreventGk = 0.5, CounterPress = 0.5;
+            /// <summary>Hücum odağı: FocusSide −1 sol … +1 sağ (0 yok); FocusWide +1 kanatlar, −1 orta, 0 karışık. Korner: −2 kısa · −1 yakın direk · 0 karışık · +1 uzak direk · +2 ceza sahası önü.</summary>
+            public double FocusSide, FocusWide; public int Corner;
             public Dials Clone() => (Dials)MemberwiseClone();
         }
 
@@ -83,7 +89,18 @@ namespace SuperLig.Core.Sim.Matches
             double fam = Math.Max(0, Math.Min(100, t.Familiarity)) / 100.0, k = 0.5 + 0.5 * fam;
             d.Tempo = .5 + (d.Tempo - .5) * k; d.Direct = .5 + (d.Direct - .5) * k; d.Width = .5 + (d.Width - .5) * k;
             d.Press = .5 + (d.Press - .5) * k; d.Risk = .5 + (d.Risk - .5) * k; d.Forward = .5 + (d.Forward - .5) * k;
+            // Maç talimatları aşinalıktan sonra, kademe başına: genişlik / tempo / direktlik / pres ±0,12 (iki kademe ±0,24 — stiller arası farkın yarısı), savunma hattı / çalım / müdahale ±0,20, zaman geçirme ±0,25
+            var ins = t.Instr ?? new int[Tactic.InstructionCount];
+            d.Width += 0.12 * ins[(int)Instruction.Width]; d.Tempo += 0.12 * ins[(int)Instruction.Tempo]; d.Direct += 0.12 * ins[(int)Instruction.Directness]; d.Press += 0.12 * ins[(int)Instruction.Pressing];
+            d.Line = 0.5 + 0.20 * ins[(int)Instruction.DefensiveLine]; d.Dribble = 0.5 + 0.20 * ins[(int)Instruction.Dribbling]; d.Tackle = 0.5 + 0.20 * ins[(int)Instruction.Tackling]; d.TimeWaste = 0.5 + 0.25 * ins[(int)Instruction.TimeWasting];
+            // Yeni düğmeler: beş kademeliler 0,5 ± 0,20 / kademe, üç kademeliler 0 / 0,5 / 1
+            d.Shoot = 0.5 + 0.20 * ins[(int)Instruction.Shooting]; d.CrossFreq = 0.5 + 0.20 * ins[(int)Instruction.Crossing]; d.Mark = 0.5 + 0.20 * ins[(int)Instruction.Marking];
+            d.Counter = 0.5 + 0.5 * ins[(int)Instruction.CounterAttack]; d.CrossHigh = 0.5 + 0.5 * ins[(int)Instruction.CrossType]; d.GkLong = 0.5 + 0.5 * ins[(int)Instruction.GkDistribution];
+            d.Trap = 0.5 + 0.5 * ins[(int)Instruction.OffsideTrap]; d.PreventGk = 0.5 + 0.5 * ins[(int)Instruction.PreventGk]; d.CounterPress = 0.5 + 0.5 * ins[(int)Instruction.CounterPress];
+            int f = ins[(int)Instruction.Focus]; d.FocusSide = f == -2 ? -1 : f == 2 ? 1 : 0; d.FocusWide = f == -1 ? 1 : f == 1 ? -1 : 0; d.Corner = ins[(int)Instruction.Corners];
             d.Tempo = C(d.Tempo); d.Direct = C(d.Direct); d.Width = C(d.Width); d.Press = C(d.Press); d.Risk = C(d.Risk); d.Forward = C(d.Forward);
+            d.Line = C(d.Line); d.Dribble = C(d.Dribble); d.Tackle = C(d.Tackle); d.TimeWaste = C(d.TimeWaste);
+            d.Shoot = C(d.Shoot); d.CrossFreq = C(d.CrossFreq); d.Mark = C(d.Mark); d.Counter = C(d.Counter); d.CrossHigh = C(d.CrossHigh); d.GkLong = C(d.GkLong); d.Trap = C(d.Trap); d.PreventGk = C(d.PreventGk); d.CounterPress = C(d.CounterPress);
             return d;
         }
         private static double C(double v) => Math.Max(0, Math.Min(1, v));

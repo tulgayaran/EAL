@@ -188,6 +188,13 @@ namespace SuperLig.Core.Commands
                     return RecordMatchCommand(cmd.Seat, ms.MatchKey, ms.Chain, 0, ms.OutId, ms.InId);
                 case MatchTacticCommand mt:
                     return RecordMatchCommand(cmd.Seat, mt.MatchKey, mt.Chain, 1, mt.Style, mt.Mentality);
+                case MatchInstructionsCommand mi:
+                    return RecordMatchCommand(cmd.Seat, mi.MatchKey, mi.Chain, 2, (int)(mi.Packed & 0x3FFFFFFF), (int)(mi.Packed >> 30));
+                case MatchMoveCommand mm:
+                {
+                    int si = Array.FindIndex(Sim.Lineup.Pitch, s => s.Code == mm.Slot); if (si < 0) return CommandResult.Fail("unknown slot");
+                    return RecordMatchCommand(cmd.Seat, mm.MatchKey, mm.Chain, 3, mm.PlayerId, si);   // B: yerin Lineup.Pitch dizinindeki sırası
+                }   // 19 kademelik paket iki int'e bölünür (A: alt 30 bit, B: üst)
 
                 case ShortlistCommand sl:
                 {
@@ -444,6 +451,10 @@ namespace SuperLig.Core.Commands
                 case TacticOp.SetMentality:
                     if (!Sim.Tactic.TryParseMentality(c.Mentality, out var m)) return CommandResult.Fail("unknown mentality");
                     if (t.Mentality != m) { t.Mentality = m; t.Familiarity = Math.Max(0, t.Familiarity - Sim.Tactic.MentalityChangePenalty); }
+                    break;
+                case TacticOp.SetInstruction:
+                    if (c.Instr < 0 || c.Instr >= Sim.Tactic.InstructionCount) return CommandResult.Fail("unknown instruction");
+                    t.Set((Sim.Instruction)c.Instr, c.Level);   // talimat aşinalığı etkilemez
                     break;
             }
             GameLog.Event(World.Calendar.Today, $"taktik ({club.Name}): yuva {c.Slot + 1} {t.StyleName} / {t.MentalityName} / {t.Lineup?.FormationName ?? "-"}, aşinalık {t.Familiarity:0}{(club.ActiveTactic == c.Slot ? " (etkin)" : "")}");
@@ -1235,7 +1246,7 @@ namespace SuperLig.Core.Commands
                     if (lineup == null || lineup.Problems(World).Count > 0) lineup = Lineup.AutoPick(World, c, lineup?.FormationName);
                 }
                 else { AiTactics.Prepare(World, c, opp); tactic = c.Tactic; lineup = tactic.Lineup; }
-                return new MatchTeamInput { Club = c, Name = c.Name, Home = home, Crowd = 1.0, Lineup = lineup, Tactic = new Tactic { Style = tactic.Style, Mentality = tactic.Mentality, Familiarity = tactic.Familiarity } };
+                return new MatchTeamInput { Club = c, Name = c.Name, Home = home, Crowd = 1.0, Lineup = lineup, Tactic = new Tactic { Style = tactic.Style, Mentality = tactic.Mentality, Familiarity = tactic.Familiarity, Instr = tactic.InstrCopy() } };
             }
             return (Input(hc, ac, true), Input(ac, hc, false), MatchSim.SeedFor(World, m));
         }
@@ -1249,6 +1260,7 @@ namespace SuperLig.Core.Commands
             var m = MatchesOn(World.Calendar.Today).FirstOrDefault(x => x.Key == key);
             if (m == null || m.Played) return CommandResult.Fail("No such match today.");
             if (m.HomeClubId != club.Id && m.AwayClubId != club.Id) return CommandResult.Fail("Not your match.");
+            if (kind == 3) { var pm = World.GetPlayer(a); if (pm == null || pm.ClubId != club.Id) return CommandResult.Fail("player not found"); }
             if (kind == 0)
             {
                 var po = World.GetPlayer(a); var pi = World.GetPlayer(b);

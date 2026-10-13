@@ -58,7 +58,7 @@ namespace SuperLig.Core.Sim.Matches
 
     public sealed class TeamStats
     {
-        public int Goals, Shots, OnTarget, Blocked, BigChances, Corners, Fouls, Yellows, Reds, Offsides;
+        public int Goals, Shots, OnTarget, Blocked, BigChances, Corners, Fouls, Yellows, Reds, Offsides, OffsideTraps;   // OffsideTraps: ofsayt tuzağı talimatıyla hattın öne bastığı pas sayısı
         public double Xg;
         public int PossessionSeconds;
         public int Chains, FinalThirdEntries, LongBalls, Counters;

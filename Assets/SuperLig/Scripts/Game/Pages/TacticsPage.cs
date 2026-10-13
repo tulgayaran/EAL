@@ -5,6 +5,7 @@ using SuperLig.Core.Commands;
 using SuperLig.Core.Model;
 using SuperLig.Core.Rating;
 using SuperLig.Core.Sim;
+using UnityEngine;
 using UnityEngine.UIElements;
 using Position = SuperLig.Core.Model.Position;   // UIElements.Position ile çakışmayı önler
 
@@ -160,7 +161,130 @@ namespace SuperLig.Game.Pages
             // Otomatik seçim
             var auto = new Button(() => { var r = Boot.Send(new LineupCommand { Op = LineupOp.AutoPick }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = "AUTO PICK", tooltip = "Best XI + 9 substitutes by ability, in the current formation" };
             auto.AddToClassList("tool-btn"); auto.AddToClassList("tac-auto"); body.Add(auto);
+
+            // Maç talimatları: ayrı pencere (19 kaydırıcı karta sığmaz) — AUTO PICK'in altında INSTRUCTIONS düğmesi ve kaç talimatın varsayılandan farklı olduğu
+            int set = t.Instr.Count(v => v != 0);
+            var insBtn = new Button(() => ShowInstructionsModal(club)) { text = "INSTRUCTIONS", tooltip = (set == 0 ? "All instructions at the style's default" : $"{set} instruction{(set > 1 ? "s" : "")} set") + " — in and out of possession; saved as you change them, no familiarity cost" };
+            insBtn.AddToClassList("tool-btn"); insBtn.AddToClassList("tac-auto"); insBtn.AddToClassList("tac-ins-btn"); body.Add(insBtn);
             return w;
+        }
+
+        /// <summary>Talimat penceresi (hafta içi): on dokuz kaydırıcı iki sütunda (IN POSSESSION / OUT OF POSSESSION); her kaydırma anında `TacticCommand` (SetInstruction) ile etkin yuvaya kaydedilir, aşinalığı etkilemez; CLOSE sayfayı yeniler.</summary>
+        private void ShowInstructionsModal(Club club)
+        {
+            var t = club.Tactic;
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.style.width = InstructionWindowWidth;
+            var title = new Label($"MATCH INSTRUCTIONS — TACTIC {club.ActiveTactic + 1}"); title.AddToClassList("modal-title"); card.Add(title);
+            card.Add(InstructionColumns(t.InstrCopy(), (i, lv) => { var r = Boot.Send(new TacticCommand { Op = TacticOp.SetInstruction, Slot = club.ActiveTactic, Instr = i, Level = lv }); if (!r.Ok) UIShell.Instance.Toast(r.Message); }));
+            var note = new Label("Saved as you change them. The middle setting leaves the style's own value; instructions do not affect familiarity."); note.AddToClassList("muted"); note.style.fontSize = 11; note.style.marginTop = 4; note.style.whiteSpace = WhiteSpace.Normal; card.Add(note);
+            var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 10;
+            var reset = new Button(() =>
+            {
+                foreach (var ins in Tactic.Instructions) if (t.Get(ins) != 0) { var r = Boot.Send(new TacticCommand { Op = TacticOp.SetInstruction, Slot = club.ActiveTactic, Instr = (int)ins, Level = 0 }); if (!r.Ok) { UIShell.Instance.Toast(r.Message); break; } }
+                UIShell.Instance.CloseModal(); UIShell.Instance.Rebuild(); ShowInstructionsModal(club);
+            }) { text = "RESET ALL" }; reset.AddToClassList("tool-btn"); reset.style.height = 32; actions.Add(reset);
+            var close = new Button(() => { UIShell.Instance.CloseModal(); UIShell.Instance.Rebuild(); }) { text = "CLOSE" }; close.AddToClassList("tool-btn"); close.style.marginLeft = 10; close.style.height = 32; actions.Add(close);
+            card.Add(actions);
+            UIShell.Instance.ShowModal(card);
+        }
+
+        /// <summary>Üç sütun (her biri 390 px): IN POSSESSION — BUILD-UP (6) · IN POSSESSION — FINAL THIRD (6) · OUT OF POSSESSION (7); MatchPage'in talimat penceresi de bunu kullanır. Pencere eni 1270 px.</summary>
+        public const int InstructionWindowWidth = 1270;
+        public static VisualElement InstructionColumns(int[] values, Action<int, int> onChange)
+        {
+            Label VLbl(string text) { var l = new Label(text); l.AddToClassList("tac-vlbl"); l.AddToClassList("tac-ins-group"); l.style.marginTop = 0; return l; }
+            var cols = new VisualElement(); cols.AddToClassList("row"); cols.style.alignItems = Align.FlexStart; cols.style.alignSelf = Align.Stretch; cols.style.justifyContent = Justify.Center;
+            string[] titles = { "IN POSSESSION — BUILD-UP", "IN POSSESSION — FINAL THIRD", "OUT OF POSSESSION" };
+            for (int g = 0; g < 3; g++)
+            {
+                var c = new VisualElement(); c.style.width = 390; c.style.flexShrink = 0; if (g < 2) c.style.marginRight = 24;
+                c.Add(VLbl(titles[g])); c.Add(InstructionRows(values, g, onChange)); cols.Add(c);
+            }
+            return cols;
+        }
+
+        /// <summary>Talimat satırları (ekran sırası Tactic.Instructions; inPossession: topa sahipken olanlar, değilse top rakipteyken): üstte ad ve kademe adı, altta beş ya da üç kademeli kaydırıcı. onChange(talimat indeksi, kademe).
+        /// Kademe adı kaydırırken anında güncellenir; MatchPage'in taktik penceresi de aynı satırları kullanır.</summary>
+        /// <summary>Pencere grupları: 0 topa sahipken — kurulum (genişlik, tempo, direktlik, çalım, zaman geçirme, kaleci dağıtımı); 1 topa sahipken — son üçlük (geçiş, şut, orta, orta türü, odak, korner); 2 top rakipteyken.</summary>
+        public static int GroupOf(Instruction i) => !Tactic.InPossession(i) ? 2 : i == Instruction.CounterAttack || i == Instruction.Shooting || i == Instruction.Crossing || i == Instruction.CrossType || i == Instruction.Focus || i == Instruction.Corners ? 1 : 0;
+
+        public static VisualElement InstructionRows(int[] values, int group, Action<int, int> onChange)
+        {
+            var box = new VisualElement(); box.style.width = new Length(100, LengthUnit.Percent);
+            foreach (var ins in Tactic.Instructions)
+            {
+                if (GroupOf(ins) != group) continue;
+                int idx = (int)ins; var insC = ins;
+                var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("tac-ins-row"); row.style.alignItems = Align.Center;
+                // küçük saha resmi (Painter2D, yazı tipine ve görsel dosyasına bağlı değil): kademeye göre değişir
+                var icon = new VisualElement { pickingMode = PickingMode.Ignore }; icon.AddToClassList("tac-ins-icon");
+                icon.generateVisualContent += ctx => InstructionArt.Draw(ctx, insC, values[idx]);
+                row.Add(icon);
+                var right = new VisualElement(); right.style.flexGrow = 1; right.style.minWidth = 0;
+                var head = new VisualElement(); head.AddToClassList("row"); head.style.justifyContent = Justify.SpaceBetween;
+                var name = new Label(Tactic.InstructionLabel(ins)); name.AddToClassList("tac-ins-name"); head.Add(name);
+                var lvl = new Label(Tactic.LevelLabel(ins, values[idx])); lvl.AddToClassList("tac-ins-level"); head.Add(lvl);
+                right.Add(head);
+                int r = Tactic.Range(ins); var sl = new SliderInt(-r, r) { value = values[idx] }; sl.AddToClassList("tac-ins-slider");   // beş ya da üç kademe
+                sl.RegisterValueChangedCallback(ev => { values[idx] = ev.newValue; lvl.text = Tactic.LevelLabel(ins, ev.newValue); icon.MarkDirtyRepaint(); onChange?.Invoke(idx, ev.newValue); });
+                right.Add(sl);
+                row.Add(right);
+                box.Add(row);
+            }
+            return box;
+        }
+
+        /// <summary>Talimat resimleri: 48×32 px küçük saha (hücum sağa), üstünde kademeye göre değişen bir işaret — genişlikte hücum hattının açıklığı, tempoda ok sayısı, savunma hattında hattın yeri…
+        /// Painter2D ile çizilir; görsel dosyası ve yazı tipi gerektirmez.</summary>
+        public static class InstructionArt
+        {
+            static readonly Color Line = new Color(1f, 1f, 1f, 0.35f), Mark = new Color(1f, 0.70f, 0.29f), Mark2 = new Color(0.47f, 0.67f, 1f);
+            static float K = 1f;   // ölçek: 48 px taban enine göre (nokta yarıçapı, ok başı, çizgi kalınlığı)
+            public static void Draw(MeshGenerationContext ctx, Instruction ins, int level)
+            {
+                var p = ctx.painter2D; var rc = ctx.visualElement.contentRect; float w = rc.width, h = rc.height; if (w < 8 || h < 8) return;
+                K = w / 48f;
+                float t = (level + Tactic.Range(ins)) / (2f * Tactic.Range(ins));   // 0 … 1
+                // saha
+                p.lineWidth = 1f; p.strokeColor = Line; p.fillColor = new Color(0.16f, 0.36f, 0.22f);
+                Rect(p, 0.5f, 0.5f, w - 1, h - 1, true);
+                p.strokeColor = Line; p.BeginPath(); p.MoveTo(new Vector2(w / 2, 1)); p.LineTo(new Vector2(w / 2, h - 1)); p.Stroke();
+                Rect(p, 0.5f, h * 0.3f, w * 0.14f, h * 0.4f, false); Rect(p, w - 0.5f - w * 0.14f, h * 0.3f, w * 0.14f, h * 0.4f, false);
+                p.lineWidth = 2f * K; p.strokeColor = Mark; p.fillColor = Mark;
+                switch (ins)
+                {
+                    case Instruction.Width: { float sp = h * (0.10f + 0.36f * t); for (int i = -1; i <= 1; i++) Dot(p, w * 0.70f, h / 2 + i * sp, 2.2f); break; }
+                    case Instruction.Tempo: { int n = 1 + (int)Math.Round(t * 4); for (int i = 0; i < n; i++) Chevron(p, w * 0.25f + i * w * 0.13f, h / 2, 4f); break; }
+                    case Instruction.Directness: { Arrow(p, w * 0.22f, h / 2, w * (0.30f + 0.48f * t), h / 2); break; }
+                    case Instruction.Dribbling: { float a = 1.5f + 4f * t; p.BeginPath(); p.MoveTo(new Vector2(w * 0.25f, h / 2)); for (int i = 1; i <= 6; i++) p.LineTo(new Vector2(w * 0.25f + i * w * 0.08f, h / 2 + (i % 2 == 0 ? a : -a))); p.Stroke(); break; }
+                    case Instruction.TimeWasting: { float cx = w / 2, cy = h / 2, r = h * 0.32f; p.lineWidth = 1.5f * K; p.BeginPath(); p.Arc(new Vector2(cx, cy), r, 0, 360); p.Stroke(); double ang = -90 + 300 * t; p.BeginPath(); p.MoveTo(new Vector2(cx, cy)); p.LineTo(new Vector2(cx + r * 0.8f * (float)Math.Cos(ang * Math.PI / 180), cy + r * 0.8f * (float)Math.Sin(ang * Math.PI / 180))); p.Stroke(); break; }
+                    case Instruction.CounterAttack: { if (level > 0) { Arrow(p, w * 0.2f, h * 0.42f, w * 0.85f, h * 0.42f); Arrow(p, w * 0.2f, h * 0.62f, w * 0.85f, h * 0.62f); } else if (level == 0) Arrow(p, w * 0.2f, h / 2, w * 0.8f, h / 2); else { Dot(p, w * 0.35f, h / 2, 2.5f); Dot(p, w * 0.5f, h * 0.3f, 2f); Dot(p, w * 0.5f, h * 0.7f, 2f); } break; }
+                    case Instruction.Shooting: { float sx = w * (0.82f - 0.36f * t); Dot(p, sx, h / 2, 2.4f); p.lineWidth = 1.5f * K; p.BeginPath(); p.MoveTo(new Vector2(sx, h / 2)); p.LineTo(new Vector2(w - 1, h * 0.45f)); p.Stroke(); break; }
+                    case Instruction.Crossing: { int n = 1 + (int)Math.Round(t * 2); for (int i = 0; i < n; i++) { float y0 = i == 0 ? h * 0.12f : i == 1 ? h * 0.88f : h * 0.5f; Curve(p, w * 0.72f, y0, w * 0.9f, h / 2); } break; }
+                    case Instruction.CrossType: { float lift = h * (0.05f + 0.35f * t); p.lineWidth = 1.5f * K; p.BeginPath(); p.MoveTo(new Vector2(w * 0.7f, h * 0.9f)); p.BezierCurveTo(new Vector2(w * 0.8f, h * 0.9f - lift * 2.2f), new Vector2(w * 0.88f, h * 0.5f - lift), new Vector2(w * 0.92f, h * 0.5f)); p.Stroke(); break; }
+                    case Instruction.Focus: { p.fillColor = new Color(1f, 0.70f, 0.29f, 0.45f); if (level == -2) Rect(p, w * 0.5f, 1, w * 0.5f - 1, h * 0.3f, true, false); else if (level == 2) Rect(p, w * 0.5f, h * 0.7f, w * 0.5f - 1, h * 0.3f - 1, true, false); else if (level == -1) { Rect(p, w * 0.5f, 1, w * 0.5f - 1, h * 0.3f, true, false); Rect(p, w * 0.5f, h * 0.7f, w * 0.5f - 1, h * 0.3f - 1, true, false); } else if (level == 1) Rect(p, w * 0.5f, h * 0.33f, w * 0.5f - 1, h * 0.34f, true, false); else Rect(p, w * 0.5f, h * 0.15f, w * 0.5f - 1, h * 0.7f, true, false); break; }
+                    case Instruction.GkDistribution: { Dot(p, w * 0.1f, h / 2, 2.4f); Arrow(p, w * 0.14f, h / 2, w * (0.3f + 0.55f * t), h / 2 - h * 0.25f * t); break; }
+                    case Instruction.Corners: { Dot(p, w - 2 * K, 2 * K, 2f); float tx = level == -2 ? w * 0.84f : level == -1 ? w * 0.92f : level == 1 ? w * 0.9f : level == 2 ? w * 0.74f : w * 0.88f, ty = level == -2 ? h * 0.16f : level == -1 ? h * 0.35f : level == 1 ? h * 0.66f : level == 2 ? h * 0.5f : h * 0.5f; Curve(p, w - 2 * K, 2 * K, tx, ty); break; }
+                    case Instruction.Pressing: { float px = w * (0.30f + 0.45f * t); for (int i = -1; i <= 1; i++) Arrow(p, px - w * 0.14f, h / 2 + i * h * 0.28f, px, h / 2 + i * h * 0.12f); break; }
+                    case Instruction.CounterPress: { if (level > 0) { Dot(p, w * 0.7f, h / 2, 2.2f); for (int i = -1; i <= 1; i += 2) Arrow(p, w * 0.5f, h / 2 + i * h * 0.3f, w * 0.64f, h / 2 + i * h * 0.08f); } else if (level == 0) Arrow(p, w * 0.5f, h / 2, w * 0.66f, h / 2); else { for (int i = -1; i <= 1; i += 2) Arrow(p, w * 0.6f, h / 2 + i * h * 0.25f, w * 0.3f, h / 2 + i * h * 0.25f); } break; }
+                    case Instruction.DefensiveLine: { float lx = w * (0.18f + 0.40f * t); p.BeginPath(); p.MoveTo(new Vector2(lx, h * 0.12f)); p.LineTo(new Vector2(lx, h * 0.88f)); p.Stroke(); for (int i = -1; i <= 1; i++) Dot(p, lx, h / 2 + i * h * 0.3f, 2f); break; }
+                    case Instruction.OffsideTrap: { float lx = w * (0.3f + 0.12f * t); p.BeginPath(); p.MoveTo(new Vector2(lx, h * 0.12f)); p.LineTo(new Vector2(lx, h * 0.88f)); p.Stroke(); p.fillColor = Mark2; Dot(p, lx + (level > 0 ? -5f : level < 0 ? 7f : 3f) * K, h / 2, 2.4f); if (level > 0) { p.fillColor = Mark; Arrow(p, lx + 2 * K, h * 0.5f, lx + 9 * K, h * 0.5f); } break; }
+                    case Instruction.Tackling: { p.fillColor = Mark2; Dot(p, w * 0.5f, h / 2, 2.4f); p.fillColor = Mark; p.strokeColor = Mark; float d = (9f - 4f * t) * K; Dot(p, w * 0.5f - d, h / 2, 2.2f + 1.5f * t); p.lineWidth = (1f + 1.5f * t) * K; p.BeginPath(); p.MoveTo(new Vector2(w * 0.5f - d + 2 * K, h / 2)); p.LineTo(new Vector2(w * 0.5f - 2.5f * K, h / 2)); p.Stroke(); break; }
+                    case Instruction.Marking: { for (int i = -1; i <= 1; i += 2) { p.fillColor = Mark2; Dot(p, w * 0.42f, h / 2 + i * h * 0.26f, 2.2f); p.fillColor = Mark; Dot(p, w * 0.42f - (9f - 6f * t) * K, h / 2 + i * h * 0.26f, 2.2f); } break; }
+                    case Instruction.PreventGk: { p.fillColor = Mark2; Dot(p, w * 0.93f, h / 2, 2.4f); Dot(p, w * 0.78f, h * 0.3f, 2f); Dot(p, w * 0.78f, h * 0.7f, 2f); p.fillColor = Mark; float fx = w * (0.30f + 0.52f * t); Dot(p, fx, h * 0.3f, 2.2f); Dot(p, fx, h * 0.7f, 2.2f); break; }
+                    default: break;
+                }
+            }
+            static void Rect(Painter2D p, float x, float y, float w, float h, bool fill, bool stroke = true) { p.BeginPath(); p.MoveTo(new Vector2(x, y)); p.LineTo(new Vector2(x + w, y)); p.LineTo(new Vector2(x + w, y + h)); p.LineTo(new Vector2(x, y + h)); p.ClosePath(); if (fill) p.Fill(); if (stroke) p.Stroke(); }
+            static void Dot(Painter2D p, float x, float y, float r) { p.BeginPath(); p.Arc(new Vector2(x, y), r * K, 0, 360); p.Fill(); }
+            static void Chevron(Painter2D p, float x, float y, float s) { s *= K; p.BeginPath(); p.MoveTo(new Vector2(x - s * 0.6f, y - s)); p.LineTo(new Vector2(x + s * 0.4f, y)); p.LineTo(new Vector2(x - s * 0.6f, y + s)); p.Stroke(); }
+            static void Arrow(Painter2D p, float x0, float y0, float x1, float y1)
+            {
+                p.BeginPath(); p.MoveTo(new Vector2(x0, y0)); p.LineTo(new Vector2(x1, y1)); p.Stroke();
+                float dx = x1 - x0, dy = y1 - y0, l = (float)Math.Sqrt(dx * dx + dy * dy); if (l < 0.5f) return; dx /= l; dy /= l;
+                float a = 4f * K, b = 2.5f * K; p.BeginPath(); p.MoveTo(new Vector2(x1, y1)); p.LineTo(new Vector2(x1 - dx * a - dy * b, y1 - dy * a + dx * b)); p.LineTo(new Vector2(x1 - dx * a + dy * b, y1 - dy * a - dx * b)); p.ClosePath(); p.Fill();
+            }
+            static void Curve(Painter2D p, float x0, float y0, float x1, float y1) { p.lineWidth = 1.5f * K; p.BeginPath(); p.MoveTo(new Vector2(x0, y0)); p.QuadraticCurveTo(new Vector2((x0 + x1) / 2 + 4, (y0 + y1) / 2), new Vector2(x1, y1)); p.Stroke(); Dot(p, x1, y1, 1.8f); }
         }
 
         /// <summary>Dolu kartların yatay konumu (FM gibi araları kapanır): kanat yerler (sütun 0/4) sabit %10/%90; satırın orta yerleri dolu olanlara göre eşit aralıklı —

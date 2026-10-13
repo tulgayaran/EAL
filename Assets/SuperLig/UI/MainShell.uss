@@ -569,6 +569,18 @@
 .tac-dd > .unity-base-popup-field__input { min-height: 30px; height: 30px; padding: 0 6px 0 10px; border-radius: 4px; }
 .tac-dd .unity-base-popup-field__text { min-width: 0; flex-shrink: 1; font-size: 13px; }
 .tac-auto { width: 100%; height: 32px; margin: 16px 0 0 0; font-size: 13px; }
+.tac-ins-btn { height: 40px; margin-top: 10px; font-size: 14px; letter-spacing: 1px; -unity-font-style: bold; }   /* INSTRUCTIONS: talimat penceresini açar */
+/* Maç talimatları (pencere, 1,3× ölçek): solda saha resmi, ad solda, kademe adı sağda (vurgulu), altında beş ya da üç kademeli kaydırıcı (SliderInt; etiketsiz) */
+.tac-ins-group { font-size: 13px; margin-bottom: 8px; }
+.tac-ins-row { margin-bottom: 10px; }
+.tac-ins-icon { width: 62px; height: 42px; margin-right: 12px; flex-shrink: 0; }   /* Painter2D saha resmi: kademeye göre değişir */
+.tac-ins-name { font-size: 14px; color: var(--text); }
+.tac-ins-level { font-size: 14px; color: var(--accent); -unity-font-style: bold; }
+.tac-ins-slider { margin: 2px 0 0 0; height: 22px; }
+.tac-ins-slider > .unity-base-field__input { margin: 0; }
+.tac-ins-slider .unity-base-slider__tracker { height: 4px; margin-top: -2px; border-radius: 2px; background-color: rgba(255, 255, 255, 0.18); border-width: 0; }
+.tac-ins-slider .unity-base-slider__dragger { width: 16px; height: 16px; margin-top: -8px; border-radius: 8px; border-width: 0; background-color: var(--accent); }
+.tac-ins-slider .unity-base-slider__dragger-border { display: none; }
 
 /* Açılır liste penceresi (DropdownField'ın listesi panelin köküne eklenir; bu sayfa UIShell'de panel köküne de yüklenir): koyu fon.
    Kaydırma çubukları ve en az genişlik USS ile değil UIShell.FixDropdownMenu ile (ScrollView çubukları satır içi biçemle açıyor). */
@@ -793,29 +805,49 @@
 .mp-energy-fill { height: 100%; border-radius: 3px; }
 .mp-rating { width: 34px; font-size: 13px; -unity-font-style: bold; margin: 0; -unity-text-align: middle-right; flex-shrink: 0; }
 .mp-marks { width: 40px; font-size: 10px; margin: 0 0 0 4px; flex-shrink: 0; }
+.mp-comm { border-radius: 6px; background-color: var(--panel-2); padding: 4px 10px; }   /* yorum: başlıksız; son satırlar altta */
 .mp-ticker { padding: 2px 4px; overflow: hidden; justify-content: flex-end; }
+.mp-line-row { align-items: center; height: 17px; flex-shrink: 0; }
+.mp-line-chip { width: 10px; height: 10px; border-radius: 3px; border-width: 1px; margin: 0 8px 0 0; flex-shrink: 0; }
 .mp-line { font-size: 12px; color: var(--dim); margin: 0; padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mp-line.goal { color: var(--green); -unity-font-style: bold; font-size: 13px; }
 .mp-line.big { color: var(--text); }
 .mp-line.bad { color: var(--red); }
-.mp-bench { flex-wrap: wrap; align-items: center; margin-top: 8px; }
-.mp-bcard { width: 136px; margin: 3px 8px 3px 0; }
-.mp-bcard .mp-fcard-head { height: 18px; }
-.mp-bcard .tac-card-code { font-size: 10px; height: 18px; letter-spacing: 1px; }
-.mp-bcard .mp-fcard-name { font-size: 12px; height: 22px; }
-.mp-bcard .mp-frating.sub { font-size: 10px; height: 18px; }
-.mp-bcard.off { opacity: 0.5; }
 .mp-frating.sub { background-color: transparent; color: var(--dim); font-size: 9px; -unity-font-style: normal; min-width: 0; padding: 0 2px; }
-.mp-bench-title { font-size: 10px; letter-spacing: 1px; -unity-font-style: bold; color: var(--dim); margin: 0 10px 0 0; }
-.mp-chip { align-items: center; padding: 2px 8px 2px 2px; margin: 2px 6px 2px 0; border-radius: 12px; background-color: var(--panel-2); }
-.mp-chip.off { opacity: 0.5; }
-.mp-chip-name { font-size: 11px; color: var(--text); margin: 0; }
-.mp-score-row { align-items: center; height: 24px; border-bottom-width: 1px; border-bottom-color: var(--line); }
-.mp-score-comp { width: 26px; font-size: 9px; letter-spacing: 1px; color: var(--dim); margin: 0; }
-.mp-score-team { flex-grow: 1; flex-basis: 0; min-width: 0; font-size: 10px; color: var(--text); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mp-score-scroll { height: 240px; flex-shrink: 0; }
+/* Maç ekranı alt şeridi (FM düzeni): solda TACTICS & SUBS · diziliş/stil · MENTALITY · INSTRUCTIONS · SHOUTS; ortada ilk 11 kartları (ya da yedekler); sağda dikey SUBS sekmesi */
+.mp-bar { flex-shrink: 0; align-items: stretch; margin-top: 8px; padding: 6px 8px; border-radius: 6px; background-color: var(--panel-2); height: 122px; }
+.mp-bar-left { width: 320px; flex-shrink: 0; margin-right: 10px; justify-content: space-between; }
+.mp-bar-small { height: 30px; font-size: 12px; letter-spacing: 1px; -unity-font-style: bold; padding: 0 14px; margin: 0; align-self: stretch; }   /* TACTICS & SUBS: sol bloğun tam eni */
+.mp-bar-form { font-size: 13px; -unity-font-style: bold; color: var(--text); margin: 3px 0; padding: 0 2px; }
+.mp-bar-form:hover { color: var(--accent); }
+.mp-ment { width: 150px; flex-shrink: 0; padding: 4px 6px; border-radius: 5px; background-color: rgba(255, 255, 255, 0.05); margin-right: 8px; }
+.mp-bar-cap { font-size: 9px; letter-spacing: 1px; -unity-font-style: bold; color: var(--dim); margin: 0 0 3px 0; }
+.mp-ment-dd { height: 26px; font-size: 12px; }
+.mp-ment-dd > .unity-base-popup-field__input { min-height: 24px; height: 24px; }
+.mp-bar-btns { flex-grow: 1; justify-content: space-between; }
+.mp-bar-btn { height: 26px; font-size: 11px; letter-spacing: 1px; margin: 0; padding: 0 8px; }
+.mp-xi { flex-grow: 1; min-width: 0; align-items: stretch; }
+.mp-xcard { width: auto; flex-grow: 1; flex-basis: 0; min-width: 0; margin: 0 3px; }   /* diziliş kartının büyüğü, yan yana eşit en */
+.mp-xcard.off { opacity: 0.5; }
+.mp-xcard-head { height: 22px; }
+.mp-xcard .mp-xcard-code { font-size: 11px; height: 22px; letter-spacing: 1px; }
+.mp-xcard .mp-xcard-name { font-size: 13px; height: 26px; }
+.mp-xcard .mp-xrating { font-size: 13px; min-width: 42px; height: 20px; margin: 4px 0 6px 0; }
+.mp-xcard .mp-xrating.sub { font-size: 11px; color: var(--dim); background-color: transparent; }
+.mp-xcard .mp-xmarks { top: 24px; right: 4px; font-size: 11px; }
+.mp-xtrack { width: 56px; height: 4px; border-radius: 2px; background-color: rgba(255, 255, 255, 0.10); overflow: hidden; align-self: center; margin: 0 0 5px 0; flex-shrink: 0; }
+.mp-xenergy { height: 100%; border-radius: 2px; }
+.mp-draft-in { border-color: rgb(90, 150, 240); }   /* taktik penceresi: bu taslakta oyuna giren */
+.mp-draft-off { opacity: 0.45; }                      /* çıkan / oynamış: sürüklenmez */
+.mp-subs-tab { width: 26px; margin: 0 0 0 6px; padding: 0; border-radius: 5px; border-width: 1px; border-color: var(--line); background-color: rgba(255, 255, 255, 0.05); color: var(--dim); font-size: 10px; letter-spacing: 1px; -unity-font-style: bold; -unity-text-align: middle-center; white-space: normal; }
+.mp-subs-tab:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.5); }
+.mp-subs-tab.on { background-color: var(--accent); border-color: var(--accent); color: rgb(20, 18, 30); }
+.mp-score-row { align-items: center; height: 30px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.mp-score-comp { width: 28px; font-size: 10px; letter-spacing: 1px; color: var(--dim); margin: 0; }
+.mp-score-team { flex-grow: 1; flex-basis: 0; min-width: 0; font-size: 12px; color: var(--text); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-score-scroll { height: 320px; flex-shrink: 0; }   /* sabit boy (9 maç satırı + pay): goller geldikçe büyümez, puan tablosu yerinden oynamaz; taşınca kendi kaydırma çubuğu çıkar */
 .mp-score-scroll > .unity-scroll-view__content-viewport { padding-right: 2px; }
-.mp-score-val { width: 48px; font-size: 12px; -unity-font-style: bold; color: var(--accent); margin: 0; -unity-text-align: middle-center; }
+.mp-score-val { width: 52px; font-size: 14px; -unity-font-style: bold; color: var(--accent); margin: 0; -unity-text-align: middle-center; }
 .mp-pitch { height: 540px; width: 834px; border-radius: 6px; overflow: hidden; -unity-background-scale-mode: stretch-to-fill; }
 .mp-dot { position: absolute; width: 22px; height: 22px; border-radius: 11px; border-width: 2px; translate: -50% -50%; align-items: center; justify-content: center; transition-property: left, top; transition-duration: 0.12s; transition-timing-function: linear; }
 .mp-dot.active { border-color: white; }
@@ -847,27 +879,27 @@
 
 .mp-bottom { margin-top: 8px; align-items: flex-start; }
 .mp-score-goals { padding: 0 0 4px 26px; }
-.mp-score-scorers { flex-grow: 1; flex-basis: 0; font-size: 10px; color: var(--dim); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mp-score-row { height: 26px; }
-.mp-stat-row { align-items: center; height: 19px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.mp-score-scorers { flex-grow: 1; flex-basis: 0; font-size: 11px; color: var(--dim); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-score-row { height: 30px; }
+.mp-stat-row { align-items: center; height: 23px; border-bottom-width: 1px; border-bottom-color: var(--line); }
 .mp-stat-row.head { border-bottom-width: 2px; }
-.mp-stat-row.head .mp-stat-val, .mp-stat-row.head .mp-stat-name { font-size: 9px; letter-spacing: 1px; -unity-font-style: bold; color: var(--dim); }
-.mp-stat-val { width: 70px; font-size: 11px; color: var(--text); margin: 0; flex-shrink: 0; }
-.mp-stat-name { flex-grow: 1; font-size: 11px; color: var(--dim); margin: 0; -unity-text-align: middle-center; }
+.mp-stat-row.head .mp-stat-val, .mp-stat-row.head .mp-stat-name { font-size: 10px; letter-spacing: 1px; -unity-font-style: bold; color: var(--dim); }
+.mp-stat-val { width: 76px; font-size: 13px; color: var(--text); margin: 0; flex-shrink: 0; }
+.mp-stat-name { flex-grow: 1; font-size: 13px; color: var(--dim); margin: 0; -unity-text-align: middle-center; }
 
 /* Maç günü: canlı puan tablosu */
-.mp-tbl-row { align-items: center; height: 20px; padding: 0 4px; border-bottom-width: 1px; border-bottom-color: var(--line); }
-.mp-tbl-row.head { height: 18px; }
-.mp-tbl-row.head > Label { font-size: 9px; letter-spacing: 1px; -unity-font-style: bold; color: var(--dim); }
+.mp-tbl-row { align-items: center; height: 24px; padding: 0 4px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.mp-tbl-row.head { height: 20px; }
+.mp-tbl-row.head > Label { font-size: 10px; letter-spacing: 1px; -unity-font-style: bold; color: var(--dim); }
 .mp-tbl-row.zone1 { background-color: rgba(76, 217, 100, 0.10); }
 .mp-tbl-row.zone2 { background-color: rgba(76, 217, 100, 0.05); }
 .mp-tbl-row.mine .mp-tbl-name { color: var(--accent); -unity-font-style: bold; }
 .mp-tbl-row.opp .mp-tbl-name { color: rgb(120, 170, 255); -unity-font-style: bold; }
-.mp-tbl-pos { width: 32px; font-size: 11px; color: var(--dim); margin: 0; }
+.mp-tbl-pos { width: 36px; font-size: 12px; color: var(--dim); margin: 0; }
 .mp-tbl-team { flex-grow: 1; min-width: 0; }
-.mp-tbl-name { font-size: 11px; color: var(--text); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mp-tbl-name.live { -unity-font-style: italic; }
-.mp-tbl-num { width: 34px; font-size: 11px; color: var(--text); margin: 0; -unity-text-align: middle-center; flex-shrink: 0; }
+.mp-tbl-name { font-size: 13px; color: var(--text); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-tbl-name.live { -unity-font-style: normal; }   /* bugün oynayan takım: ayrı biçim yok (italik kaldırıldı) */
+.mp-tbl-num { width: 36px; font-size: 13px; color: var(--text); margin: 0; -unity-text-align: middle-center; flex-shrink: 0; }
 .mp-tbl-num.pts { -unity-font-style: bold; }
 .mp-arrow { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .mp-ball.art { width: 9px; height: 9px; border-radius: 0; border-width: 0; background-color: rgba(0, 0, 0, 0); -unity-background-scale-mode: scale-to-fit; }

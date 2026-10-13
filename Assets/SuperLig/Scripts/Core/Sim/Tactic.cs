@@ -10,6 +10,11 @@ namespace SuperLig.Core.Sim
     /// <summary>Mentalite: ne kadar risk, ne kadar ileri.</summary>
     public enum Mentality { VeryDefensive, Defensive, Balanced, Attacking, VeryAttacking }
 
+    /// <summary>Maç talimatları (FM'deki takım talimatları gibi). Topa sahipken: genişlik, tempo, zaman geçirme, çalım, pas uzunluğu, kontra, şut seçimi, orta sıklığı ve türü, kaleci dağıtımı, hücum odağı, korner;
+    /// top rakipteyken: müdahale sertliği, savunma hattı, pres, ofsayt tuzağı, markaj, rakip kaleciye baskı, karşı pres.
+    /// Beş ya da üç kademe (−2 … +2 / −1 … +1; 0 = stilin varsayılanı). Stil ve mentaliteden türeyen düğmeleri kaydırır ya da kendi düğmesini kurar (MatchRatings.DialsOf). Sıra kayıt ve ağ paketinin sırasıdır: yeni talimat sona eklenir.</summary>
+    public enum Instruction { Width, Tempo, TimeWasting, Dribbling, Directness, Tackling, DefensiveLine, Pressing, CounterAttack, Shooting, Crossing, CrossType, GkDistribution, Focus, Corners, OffsideTrap, Marking, PreventGk, CounterPress }
+
     /// <summary>
     /// Bir taktik: stil + mentalite + diziliş/kadro (Lineup) + aşinalık. Kulübün 3 taktik yuvası vardır (FM gibi); biri etkindir, maçta o oynanır.
     /// Aşinalık 0–100: etkin taktik her gün biraz artar, diğerleri yavaş düşer; stil değişince yarıya iner, mentalite ve diziliş değişince biraz düşer (ilk taslak — antrenman sistemiyle ayarlanır).
@@ -21,6 +26,60 @@ namespace SuperLig.Core.Sim
         /// <summary>Aşinalık 0–100.</summary>
         public double Familiarity { get; set; }
         public Lineup Lineup { get; set; }
+        /// <summary>Maç talimatları: Instruction sırasıyla kademeler (−2 … +2 ya da −1 … +1). Aşinalığı etkilemez; maç içinde değişince 3–5 dakikada yerleşir.</summary>
+        public int[] Instr { get; set; } = new int[InstructionCount];
+        public const int InstructionCount = 19;
+        public int Get(Instruction i) => Instr[(int)i];
+        public void Set(Instruction i, int level) { int r = Range(i); Instr[(int)i] = Math.Max(-r, Math.Min(r, level)); }
+        /// <summary>Kademe yarıçapı: beş kademeli talimatta 2, üç kademeli (kontra, orta türü, kaleci dağıtımı, ofsayt tuzağı, rakip kaleciye baskı, karşı pres) 1.</summary>
+        public static int Range(Instruction i) => i == Instruction.CounterAttack || i == Instruction.CrossType || i == Instruction.GkDistribution || i == Instruction.OffsideTrap || i == Instruction.PreventGk || i == Instruction.CounterPress ? 1 : 2;
+        /// <summary>Bütün kademeleri tek sayıya sıkıştırır (5 tabanı, 19 basamak; komut kaydı ve ağ için): 0 … 5¹⁹ (long).</summary>
+        public long PackInstructions() { long v = 0; for (int i = InstructionCount - 1; i >= 0; i--) v = v * 5 + (Instr[i] + 2); return v; }
+        public static int[] UnpackInstructions(long packed) { var a = new int[InstructionCount]; for (int i = 0; i < InstructionCount; i++) { a[i] = (int)(packed % 5) - 2; packed /= 5; } return a; }
+        public int[] InstrCopy() => (int[])Instr.Clone();
+        /// <summary>Ekran sırası: topa sahipken (genişlik … korner), sonra top rakipteyken (müdahale … karşı pres).</summary>
+        public static readonly Instruction[] Instructions =
+        {
+            Instruction.Width, Instruction.Tempo, Instruction.Directness, Instruction.Dribbling, Instruction.TimeWasting, Instruction.CounterAttack, Instruction.Shooting, Instruction.Crossing, Instruction.CrossType, Instruction.Focus, Instruction.GkDistribution, Instruction.Corners,
+            Instruction.Pressing, Instruction.CounterPress, Instruction.DefensiveLine, Instruction.OffsideTrap, Instruction.Tackling, Instruction.Marking, Instruction.PreventGk,
+        };
+        public static bool InPossession(Instruction i) => !(i == Instruction.Tackling || i == Instruction.DefensiveLine || i == Instruction.Pressing || i == Instruction.OffsideTrap || i == Instruction.Marking || i == Instruction.PreventGk || i == Instruction.CounterPress);
+        public static string InstructionLabel(Instruction i) => i switch
+        {
+            Instruction.Width => "Attacking width", Instruction.Tempo => "Tempo", Instruction.TimeWasting => "Time wasting", Instruction.Dribbling => "Dribbling", Instruction.Directness => "Passing directness",
+            Instruction.CounterAttack => "Transition", Instruction.Shooting => "Shooting", Instruction.Crossing => "Crossing", Instruction.CrossType => "Cross type", Instruction.GkDistribution => "GK distribution",
+            Instruction.Focus => "Attacking focus", Instruction.Corners => "Corners",
+            Instruction.Tackling => "Tackling", Instruction.DefensiveLine => "Defensive line", Instruction.Pressing => "Pressing", Instruction.OffsideTrap => "Offside trap", Instruction.Marking => "Marking",
+            Instruction.PreventGk => "Opposition keeper", _ => "After losing the ball"
+        };
+        /// <summary>Kademe adı (−2 … +2 ya da −1 … +1).</summary>
+        public static string LevelLabel(Instruction i, int level)
+        {
+            int r = Range(i); int k = Math.Max(-r, Math.Min(r, level)) + r;
+            string[] a = i switch
+            {
+                Instruction.Width => new[] { "Very narrow", "Narrow", "Normal", "Wide", "Very wide" },
+                Instruction.Tempo => new[] { "Very slow", "Slower", "Normal", "Faster", "Very fast" },
+                Instruction.TimeWasting => new[] { "Never", "Rarely", "Normal", "Often", "Very often" },
+                Instruction.Dribbling => new[] { "Much less", "Less", "Normal", "More", "Much more" },
+                Instruction.Directness => new[] { "Very short", "Shorter", "Normal", "More direct", "Very direct" },
+                Instruction.CounterAttack => new[] { "Hold up play", "Normal", "Counter-attack" },
+                Instruction.Shooting => new[] { "Work into box", "Fewer long shots", "Normal", "More long shots", "Shoot on sight" },
+                Instruction.Crossing => new[] { "Much fewer", "Fewer", "Normal", "More", "Much more" },
+                Instruction.CrossType => new[] { "Low", "Mixed", "Floated" },
+                Instruction.GkDistribution => new[] { "Short", "Mixed", "Long" },
+                Instruction.Focus => new[] { "Left wing", "Both wings", "Mixed", "Through the middle", "Right wing" },
+                Instruction.Corners => new[] { "Short", "Near post", "Mixed", "Far post", "Edge of box" },
+                Instruction.Tackling => new[] { "Very soft", "Soft", "Normal", "Hard", "Very hard" },
+                Instruction.DefensiveLine => new[] { "Very low", "Low", "Normal", "High", "Very high" },
+                Instruction.OffsideTrap => new[] { "Drop off", "Normal", "Offside trap" },
+                Instruction.Marking => new[] { "Zonal", "Looser", "Normal", "Tighter", "Man-to-man" },
+                Instruction.PreventGk => new[] { "Sit off", "Normal", "Prevent short" },
+                Instruction.CounterPress => new[] { "Regroup", "Normal", "Counter-press" },
+                _ => new[] { "Much less", "Less", "Normal", "More", "Much more" },
+            };
+            return a[k];
+        }
 
         public string StyleName => StyleLabel(Style);
         public string MentalityName => MentalityLabel(Mentality);
