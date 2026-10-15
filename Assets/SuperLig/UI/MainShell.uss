@@ -181,6 +181,8 @@
 .star.shape .star-fill .star-img { -unity-background-image-tint-color: rgb(255, 196, 60); }
 .star.shape.pa .star-fill .star-img { -unity-background-image-tint-color: rgb(120, 200, 255); }
 .icon-cell { align-items: center; justify-content: center; height: 26px; }
+.rating-cell { align-items: center; justify-content: center; height: 26px; }   /* listelerde puan rozeti (AV 5 / AV RAT) */
+.rating-pill { min-width: 46px; height: 18px; border-radius: 9px; padding: 0 6px; margin: 0; font-size: 12px; -unity-font-style: bold; -unity-text-align: middle-center; }
 .dot { width: 14px; height: 14px; background-color: rgba(0, 0, 0, 0); }   /* CON / SHP pasta daireleri: Painter2D çizer (SquadPage.DrawPie) */
 .morale-dot { width: 16px; height: 16px; border-radius: 8px; align-items: center; justify-content: center; }   /* MOR: renkli daire + dönen koyu ok */
 .morale-arrow { width: 16px; height: 16px; }
@@ -833,6 +835,7 @@
 .mp-xcard .mp-xcard-code { font-size: 11px; height: 22px; letter-spacing: 1px; }
 .mp-xcard .mp-xcard-name { font-size: 13px; height: 26px; }
 .mp-xcard .mp-xrating { font-size: 13px; min-width: 42px; height: 20px; margin: 4px 0 6px 0; }
+.mp-ftrating { width: 44px; min-width: 44px; height: 18px; margin: 0; font-size: 12px; align-self: center; }   /* maç sonu tablosunda puan rozeti */
 .mp-xcard .mp-xrating.sub { font-size: 11px; color: var(--dim); background-color: transparent; }
 .mp-xcard .mp-xmarks { top: 24px; right: 4px; font-size: 11px; }
 .mp-xtrack { width: 56px; height: 4px; border-radius: 2px; background-color: rgba(255, 255, 255, 0.10); overflow: hidden; align-self: center; margin: 0 0 5px 0; flex-shrink: 0; }

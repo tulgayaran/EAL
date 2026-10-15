@@ -399,11 +399,11 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.IconCol(rows, "shp", "SHP", p => p.Sharpness, "Match sharpness"));
             cols.Add(SquadPage.MoraleCol(rows));   // FM ok göstergesi (Squad ile aynı)
             cols.Add(SquadPage.Last5Col(rows, 84, "LAST 5"));
-            cols.Add(SquadPage.TextCol(rows, "l5av", "AV 5", 46, p => p.RecentRatings.Count == 0 ? "-" : p.AvgRatingLast(5).ToString("0.00"), p => p.RecentRatings.Count == 0 ? "dim" : SquadPage.RatingClass(p.AvgRatingLast(5)), center: true));
+            cols.Add(SquadPage.RatingCol(rows, "l5av", "AV 5", 54, p => p.AvgRatingLast(5)));
             cols.Add(SquadPage.TextCol(rows, "apps", "APPS", 50, p => p.SubApps > 0 ? $"{p.Apps} ({p.SubApps})" : p.Apps.ToString(), center: true));
             cols.Add(SquadPage.TextCol(rows, "gls", "GLS", 40, p => p.Goals.ToString(), center: true));
             cols.Add(SquadPage.TextCol(rows, "ast", "AST", 40, p => p.Assists.ToString(), center: true));
-            cols.Add(SquadPage.TextCol(rows, "avr", "AV RAT", 54, p => p.RecentRatings.Count == 0 ? "-" : p.AvgRating.ToString("0.00"), p => p.RecentRatings.Count == 0 ? "dim" : SquadPage.RatingClass(p.AvgRating), center: true));
+            cols.Add(SquadPage.RatingCol(rows, "avr", "AV RAT", 58, p => p.AvgRating));
             var lv = SquadPage.MakeList(rows, cols, openOnClick: false);   // tık/sürükle aşağıda kendi işleyicimizle (listenin seçimi yalnızca vurgu)
             // İmlecin altındaki satır: kaydırma içeriğinin yerel koordinatı / sabit satır yüksekliği (içerik kaydırmayı içerir; başlık içeriğin dışında)
             Player RowAt(UnityEngine.Vector2 worldPos)

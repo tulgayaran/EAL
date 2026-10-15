@@ -128,11 +128,11 @@ namespace SuperLig.Game.Pages
             cols.Add(MoraleCol(rows));
             cols.Add(TextCol(rows, "hap", "PLAYING TIME HAPPINESS", 150, p => HappinessText(p.PlayingTimeHappiness), p => HappinessClass(p.PlayingTimeHappiness)));
             cols.Add(Last5Col(rows));
-            cols.Add(TextCol(rows, "l5av", "AV 5", 52, p => p.RecentRatings.Count == 0 ? "-" : p.AvgRatingLast(5).ToString("0.00"), p => p.RecentRatings.Count == 0 ? "dim" : RatingClass(p.AvgRatingLast(5)), center: true));
+            cols.Add(RatingCol(rows, "l5av", "AV 5", 56, p => p.AvgRatingLast(5)));
             cols.Add(TextCol(rows, "apps", "APPS", 60, p => p.SubApps > 0 ? $"{p.Apps} ({p.SubApps})" : p.Apps.ToString(), center: true));
             cols.Add(TextCol(rows, "gls", "GLS", 44, p => p.Goals.ToString(), center: true));
             cols.Add(TextCol(rows, "ast", "AST", 44, p => p.Assists.ToString(), center: true));
-            cols.Add(TextCol(rows, "avr", "AV RAT", 58, p => p.RecentRatings.Count == 0 ? "-" : p.AvgRating.ToString("0.00"), p => p.RecentRatings.Count == 0 ? "dim" : RatingClass(p.AvgRating), center: true));
+            cols.Add(RatingCol(rows, "avr", "AV RAT", 62, p => p.AvgRating));
             return MakeList(rows, cols);
         }
 
@@ -184,6 +184,24 @@ namespace SuperLig.Game.Pages
         }
         internal static void CenterHeader(Column c) => Header(c, true);
         internal static void LeftHeader(Column c) => Header(c, false);
+
+        /// <summary>Puan rozeti sütunu (FM): yuvarlak altlık — ≥ 7,0 yeşil (siyah yazı) · 6,5–6,9 gri · altı turuncu (beyaz yazı); maç oynamamışsa "-" soluk. Maç ekranındaki rozetle aynı renkler.</summary>
+        internal static Column RatingCol(List<Player> rows, string name, string title, float width, Func<Player, double> value)
+        {
+            var c = new Column { name = name, title = title, width = width, resizable = true, sortable = false };
+            Header(c, true);
+            c.makeCell = () => { var w = new VisualElement(); w.AddToClassList("rating-cell"); var l = new Label(); l.AddToClassList("rating-pill"); w.Add(l); return w; };
+            c.bindCell = (e, i) =>
+            {
+                var p = rows[i]; var l = e.Q<Label>(className: "rating-pill");
+                if (p.RecentRatings.Count == 0) { l.text = "-"; l.AddToClassList("empty"); l.style.backgroundColor = new UnityEngine.Color(0, 0, 0, 0); l.style.color = new UnityEngine.Color(0.55f, 0.57f, 0.62f); return; }
+                double r = value(p); l.RemoveFromClassList("empty"); l.text = r.ToString("0.00");
+                bool green = r >= 7.0;
+                l.style.color = green ? new UnityEngine.Color(0.06f, 0.08f, 0.06f) : UnityEngine.Color.white;
+                l.style.backgroundColor = green ? new UnityEngine.Color(0.38f, 0.72f, 0.22f) : r >= 6.5 ? new UnityEngine.Color(0.25f, 0.27f, 0.31f) : new UnityEngine.Color(0.85f, 0.50f, 0.12f);
+            };
+            return c;
+        }
 
         internal static Column TextCol(List<Player> rows, string name, string title, float width, Func<Player, string> text, Func<Player, string> cls = null, bool center = false)
         {

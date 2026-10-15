@@ -261,21 +261,21 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- haylayt seçimi ----------
-        /// <summary>Haylayt mı — gol tehlikesi ağırlıklı: gol ve büyük pozisyon (Highlight ≥ 3) ile kart/sakatlık her zaman; sıradan şut (Highlight 2) en yüksek xG'sine göre %90 (xG ≥ 0,06) / %60 (0,03–0,06) / %40 (uzak şut);
-        /// şutsuz atak yalnız top ceza sahasına girdiyse (Depth ≥ 88,5 — kenar ortası ve korner sayılmaz; ≥ 6 sn) %15, orta sahada ya da son üçlüğün başında biten atak hiç; duran top (korner, son üçlükte serbest vuruş, penaltı) %30;
-        /// ayrıca her 10 dakikalık pencerede henüz haylayt gösterilmediyse, pencerelerin %40'ında, pencerenin rastgele bir dakikasından (3.–8,5. dk) sonraki ilk sıradan sahiplik ("sıradan parça" — maça bağlanma hissi).</summary>
+        /// <summary>Haylayt mı — gol tehlikesi ağırlıklı: gol ve büyük pozisyon (Highlight ≥ 3) ile kart/sakatlık her zaman; sıradan şut (Highlight 2) en yüksek xG'sine göre %100 (xG ≥ 0,06) / %80 (0,03–0,06) / %55 (uzak şut);
+        /// şutsuz atak yalnız top ceza sahasına girdiyse (Depth ≥ 88,5 — kenar ortası ve korner sayılmaz; ≥ 6 sn) %30, orta sahada ya da son üçlüğün başında biten atak hiç; duran top (korner, son üçlükte serbest vuruş, penaltı) %45;
+        /// ayrıca her 7,5 dakikalık pencerede henüz haylayt gösterilmediyse, pencerelerin %55'inde, pencerenin rastgele bir anından (%30–85) sonraki ilk sıradan sahiplik ("sıradan parça" — maça bağlanma hissi).</summary>
         private bool IsHighlight(MatchChain c)
         {
             if (c.Highlight >= 3) return true;
-            if (c.Highlight == 2) { double xg = MaxXg(c); if (Noise(c.Index, 3) < (xg >= 0.06 ? 0.9 : xg >= 0.03 ? 0.6 : 0.4)) return true; }
-            if (c.Highlight == 1 && c.Depth >= 88.5 && c.EndSecond - c.StartSecond >= 6 && Noise(c.Index, 4) < 0.15) return true;   // şutsuz ama ceza sahasına girmiş atak (sürüş, ikili mücadele, kesilen pas): %15
-            if (SetPieceSecond(c) >= 0 && Noise(c.Index, 5) < 0.3) return true;   // duran top (korner, son üçlükte serbest vuruş, penaltı): %30 — haylayt doğrudan duran topla başlar
+            if (c.Highlight == 2) { double xg = MaxXg(c); if (Noise(c.Index, 3) < (xg >= 0.06 ? 1.0 : xg >= 0.03 ? 0.8 : 0.55)) return true; }   // sıradan şut: xG ≥ 0,06 her zaman, 0,03–0,06 %80, uzak şut %55
+            if (c.Highlight == 1 && c.Depth >= 88.5 && c.EndSecond - c.StartSecond >= 6 && Noise(c.Index, 4) < 0.30) return true;   // şutsuz ama ceza sahasına girmiş atak (sürüş, ikili mücadele, kesilen pas): %30
+            if (SetPieceSecond(c) >= 0 && Noise(c.Index, 5) < 0.45) return true;   // duran top (korner, son üçlükte serbest vuruş, penaltı): %45 — haylayt doğrudan duran topla başlar
             foreach (var x in c.Events) if (x.Type == MatchEventType.YellowCard || x.Type == MatchEventType.RedCard || x.Type == MatchEventType.Injury) return true;
-            int w = c.StartSecond / 600;
+            int w = c.StartSecond / 450;   // 7,5 dakikalık pencereler: henüz haylayt gösterilmemiş pencerede %55 ile sıradan bir parça (maça bağlanma hissi)
             if (_shownWindows.Contains(w)) return false;
             double h1 = Noise(w, 1), h2 = Noise(w, 2);
-            if (h1 >= 0.4) return false;
-            double fillerAt = 600 * w + 600 * (0.3 + 0.55 * h2);
+            if (h1 >= 0.55) return false;
+            double fillerAt = 450 * w + 450 * (0.3 + 0.55 * h2);
             return c.StartSecond >= fillerAt;
         }
 
@@ -413,7 +413,7 @@ namespace SuperLig.Game.Pages
 
         private void EnterHighlight(MatchChain c)
         {
-            _skipping = false; _hlChain = c; _hlEnd = HighlightEnd(c); _shownWindows.Add(c.StartSecond / 600); _shownChains.Add(c.Index);
+            _skipping = false; _hlChain = c; _hlEnd = HighlightEnd(c); _shownWindows.Add(c.StartSecond / 450); _shownChains.Add(c.Index);
             _scene.Update(_clock, 100);   // anında yerleş
             _audioIdx = _my.Engine.FrameIndexAfter(_clock); MatchAudio.Instance?.SetQuiet(false);
             if (_status != null && !_paused) _status.text = GameSession.CompetitionLabel(_my.Match.Competition);
@@ -636,7 +636,7 @@ namespace SuperLig.Game.Pages
                 if (!_formCards[team].TryGetValue(lp.PlayerId, out var c)) continue;
                 double rating = _finished ? lp.Rec.Rating : lp.Rec.RatingAt(_clock / Math.Max(1.0, _my.Engine.Report.TotalSeconds > 0 ? _my.Engine.Report.TotalSeconds : 5600));   // canlı puan: maç ilerledikçe açılır (erken dakikalarda birkaç olay puanı uçurmaz)
                 c.rating.text = rating.ToString("0.0");
-                c.rating.style.backgroundColor = rating >= 7.5 ? new Color(0.20f, 0.55f, 0.22f) : rating >= 6.5 ? new Color(0.18f, 0.19f, 0.26f) : new Color(0.55f, 0.18f, 0.16f);
+                RatingStyle(c.rating, rating);
                 c.energy.style.width = new Length((float)Math.Max(0, Math.Min(100, lp.Energy)), LengthUnit.Percent);
                 c.energy.style.backgroundColor = lp.Energy >= 70 ? AttrHigh : lp.Energy >= 45 ? AttrMid : AttrLow;
                 string marks = (lp.Rec.Goals > 0 ? new string('⚽', Math.Min(3, lp.Rec.Goals)) : "") + (lp.Rec.Red ? " ▮" : lp.Rec.Yellow > 0 ? " ▮" : "");
@@ -755,7 +755,7 @@ namespace SuperLig.Game.Pages
                 {
                     double rating = _finished ? lp.Rec.Rating : lp.Rec.RatingAt(_clock / Math.Max(1.0, _my.Engine.Report.TotalSeconds > 0 ? _my.Engine.Report.TotalSeconds : 5600));
                     c.rating.text = rating.ToString("0.0");
-                    c.rating.style.backgroundColor = rating >= 7.5 ? new Color(0.20f, 0.55f, 0.22f) : rating >= 6.5 ? new Color(0.18f, 0.19f, 0.26f) : new Color(0.55f, 0.18f, 0.16f);
+                    RatingStyle(c.rating, rating);
                 }
                 double en = lp.OnPitch || lp.Used ? lp.Energy : World.GetPlayer(lp.PlayerId)?.Condition ?? 0;
                 c.energy.style.width = new Length((float)Math.Max(0, Math.Min(100, en)), LengthUnit.Percent);
@@ -842,7 +842,7 @@ namespace SuperLig.Game.Pages
         private string Sur(int id) { var p = World.GetPlayer(id); if (p == null) return "?"; int i = p.Name.LastIndexOf(' '); return i < 0 ? p.Name : p.Name.Substring(i + 1); }
 
         /// <summary>Kulüp adı (skor satırı, puan tablosu): kısa ad varsa o; yoksa adı (kayıttan gelen boş kısa ad adı gizlemez).</summary>
-        private static string ClubLabel(Club c) => c == null ? "?" : string.IsNullOrWhiteSpace(c.ShortName) ? c.Name : c.ShortName;
+        private static string ClubLabel(Club c) => c == null ? "?" : c.Name;   // puan tablosu, son skorlar, maç sonu: kulübün adı (3 harfli kısa kod yalnız skor başlığında — StatHead)
         /// <summary>İstatistik başlığı: kısa ad; yoksa kulüp adının ilk üç harfi büyük (Girona FC → GIR).</summary>
         private static string StatHead(Club c) => c == null ? "?" : !string.IsNullOrWhiteSpace(c.ShortName) ? c.ShortName : new string(c.Name.Where(char.IsLetter).Take(3).ToArray()).ToUpperInvariant();
 
@@ -913,6 +913,14 @@ namespace SuperLig.Game.Pages
         }
 
         private static string ShortComp(CompetitionKind c) => c switch { CompetitionKind.SuperLig => "SL", CompetitionKind.ChampionsLeague => "CL", CompetitionKind.EuropaLeague => "EL", CompetitionKind.FaCup => "FA", _ => "FR" };
+
+        /// <summary>Puan rozeti (FM): 7,0+ yeşil, 6,5–6,9 gri, 6,5 altı turuncu; yazı beyaz, altlık yuvarlak (mp-frating).</summary>
+        private static void RatingStyle(Label l, double rating)
+        {
+            bool green = rating >= 7.0;
+            l.style.color = green ? new Color(0.06f, 0.08f, 0.06f) : Color.white;   // yeşil rozette siyah yazı (FM), gri ve turuncuda beyaz
+            l.style.backgroundColor = green ? new Color(0.38f, 0.72f, 0.22f) : rating >= 6.5 ? new Color(0.25f, 0.27f, 0.31f) : new Color(0.85f, 0.50f, 0.12f);
+        }
 
         private static void ColorDot(Label l, Club c)
         {
@@ -1151,7 +1159,7 @@ namespace SuperLig.Game.Pages
             }
             pb.Add(pitch); cols.Add(pw);
 
-            var bw = Widget("BENCH — drag onto a player to substitute", out var bb, 0f); bw.style.width = 250; bw.style.flexShrink = 0;
+            var bw = Widget("BENCH", out var bb, 0f); bw.style.width = 250; bw.style.flexShrink = 0;
             var offIds = new HashSet<int>(_draftSubs.Select(sb => sb.outId)); var inIds = new HashSet<int>(_draftSubs.Select(sb => sb.inId));
             foreach (var lp in live.Where(x => !x.OnPitch && !x.Used && !inIds.Contains(x.PlayerId)).OrderBy(x => Lineup.Order(x.Slot)))
             {
@@ -1168,7 +1176,7 @@ namespace SuperLig.Game.Pages
 
             var cw = Widget("PENDING CHANGES", out var cb, 1f); cw.style.marginRight = 0;
             var changes = DraftChanges(live);
-            if (changes.Count == 0) { var none = new Label("No changes yet.\nDrag a player to another spot to move him, onto a team-mate to swap, or drag a substitute onto a player."); none.AddToClassList("muted"); none.style.whiteSpace = WhiteSpace.Normal; none.style.fontSize = 11; cb.Add(none); }
+            if (changes.Count == 0) { var none = new Label("No changes yet."); none.AddToClassList("muted"); none.style.fontSize = 11; cb.Add(none); }
             foreach (var ch in changes) { var l = new Label("•  " + ch); l.style.fontSize = 12; l.style.marginBottom = 4; l.style.whiteSpace = WhiteSpace.Normal; cb.Add(l); }
             cols.Add(cw);
             card.Add(cols);
@@ -1237,7 +1245,7 @@ namespace SuperLig.Game.Pages
             double rating = lp != null && lp.OnPitch ? (_finished ? lp.Rec.Rating : lp.Rec.RatingAt(_clock / Math.Max(1.0, _my.Engine.Report.TotalSeconds > 0 ? _my.Engine.Report.TotalSeconds : 5600))) : 0;
             double energy = lp != null && lp.OnPitch ? lp.Energy : p.Condition;
             var rt = new Label(comingOn ? "IN" : rating.ToString("0.0")); rt.AddToClassList("mp-frating"); rt.style.marginBottom = 2;
-            rt.style.backgroundColor = comingOn ? new Color(0.20f, 0.45f, 0.75f) : rating >= 7.5 ? new Color(0.20f, 0.55f, 0.22f) : rating >= 6.5 ? new Color(0.18f, 0.19f, 0.26f) : new Color(0.55f, 0.18f, 0.16f); card.Add(rt);
+            if (comingOn) rt.style.backgroundColor = new Color(0.20f, 0.45f, 0.75f); else RatingStyle(rt, rating); card.Add(rt);
             var en = new VisualElement(); en.AddToClassList("mp-fenergy"); en.style.width = new Length((float)Math.Max(0, Math.Min(100, energy)), LengthUnit.Percent); en.style.backgroundColor = energy >= 70 ? AttrHigh : energy >= 45 ? AttrMid : AttrLow; card.Add(en);
             var (bestPos, bestOvr) = PositionFit.BestAtSlot(p, slot);
             card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {slot.Title}\n{StarRating.FromOvr(bestOvr):0.0}★ here · condition {energy:0}%\nDrag to another spot or onto a team-mate · click: player page";
@@ -1264,7 +1272,7 @@ namespace SuperLig.Game.Pages
             var name = new Label(Short(p.Name)); name.AddToClassList("tac-sub-name"); col.Add(name);
             var pos = new Label(PositionFormat.Fm(p.Position, p.AltPositions)); pos.AddToClassList("tac-sub-pos"); col.Add(pos);
             row.Add(col);
-            if (!inactive) { var en = new Label($"{condition:0}%"); en.AddToClassList("tac-sub-pos"); en.style.width = 34; en.style.color = condition >= 70 ? AttrHigh : condition >= 45 ? AttrMid : AttrLow; row.Add(en); }
+            if (!inactive && condition < 90) { var en = new Label($"{condition:0}%"); en.AddToClassList("tac-sub-pos"); en.style.width = 34; en.style.color = condition >= 70 ? AttrHigh : condition >= 45 ? AttrMid : AttrLow; row.Add(en); }   // kondisyon yalnız düşükse (90 altı) yazılır
             row.tooltip = inactive ? p.Name : $"{p.Name} · condition {condition:0}%\nDrag onto a player on the pitch to bring him on · click: player page";
             if (!inactive) { DraftDraggable(row, p, null); _mTargets.Add((row, "B:" + p.Id)); }
             return row;
@@ -1530,7 +1538,7 @@ namespace SuperLig.Game.Pages
                     string pos = r.Slot.Length >= 2 && r.Slot[0] == 'S' && char.IsDigit(r.Slot[1]) ? PositionFormat.Fm(p.Position, System.Array.Empty<Position>()) : r.Slot;
                     C(pos, 54); C(r.MinutesPlayed(rep.TotalSeconds).ToString(), 36); C(r.Goals > 0 ? r.Goals.ToString() : "", 24); C(r.Assists > 0 ? r.Assists.ToString() : "", 24); C(r.Shots > 0 ? r.Shots.ToString() : "", 28);
                     var cardL = C(r.Red ? "R" : r.Yellow > 0 ? "Y" : "", 28); if (r.Red) cardL.style.color = AttrLow; else if (r.Yellow > 0) cardL.style.color = AttrMid;
-                    var rt = new Label(r.Rating.ToString("0.0")); rt.AddToClassList("mp-rating"); rt.style.width = 40; rt.style.color = r.Rating >= 7.5 ? AttrHigh : r.Rating >= 6.5 ? AttrMid : AttrLow; row.Add(rt);
+                    var rt = new Label(r.Rating.ToString("0.0")); rt.AddToClassList("mp-frating"); rt.AddToClassList("mp-ftrating"); RatingStyle(rt, r.Rating); row.Add(rt);
                     body.Add(row);
                 }
                 return w;
