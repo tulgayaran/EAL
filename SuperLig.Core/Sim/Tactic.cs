@@ -90,12 +90,18 @@ namespace SuperLig.Core.Sim
         // stil değişimi ×0,5; mentalite −10; diziliş −15
         public const double SessionGain = 1.5, DecayPerDay = 0.25, StyleChangeFactor = 0.5, MentalityChangePenalty = 10, FormationChangePenalty = 15;
 
-        /// <summary>Günlük değişim: etkin taktik ve o gün k taktik seansı → +1,5k; yoksa −0,25.</summary>
-        public static double DailyChange(bool active, int tacticalSessions) => active && tacticalSessions > 0 ? SessionGain * tacticalSessions : -DecayPerDay;
+        /// <summary>Günlük değişim: çalışılan taktik (antrenmanda seçilen yuva) ve o gün k taktik seansı → +1,5k; yoksa −0,25.</summary>
+        public static double DailyChange(bool trained, int tacticalSessions) => trained && tacticalSessions > 0 ? SessionGain * tacticalSessions : -DecayPerDay;
+        /// <summary>Maç gününde oynanan (etkin) taktik: +0,5 (oynamak da öğretir; çalışılmayan etkin taktik maç günü erimez).</summary>
+        public const double MatchGain = 0.5;
+        /// <summary>Başlangıç aşinalığı (yeni oyun, insan kulübü): %40–50 arası rastgele — sıfırdan başlanmaz, oyuncular stili az çok tanır.</summary>
+        public static double InitialFamiliarity(Random rnd) => 40 + rnd.NextDouble() * 10;
 
-        public void DayTick(bool active, int tacticalSessions)
+        public void DayTick(bool trained, int tacticalSessions) => DayTick(trained, tacticalSessions, false);
+        public void DayTick(bool trained, int tacticalSessions, bool playedMatch)
         {
-            Familiarity = Math.Max(0, Math.Min(100, Familiarity + DailyChange(active, tacticalSessions)));
+            double d = playedMatch && tacticalSessions == 0 ? MatchGain : DailyChange(trained, tacticalSessions);
+            Familiarity = Math.Max(0, Math.Min(100, Familiarity + d));
         }
 
         public static readonly TacticStyle[] Styles = { TacticStyle.Gegenpress, TacticStyle.ControlPossession, TacticStyle.WingPlay, TacticStyle.CounterAttack, TacticStyle.ParkTheBus };

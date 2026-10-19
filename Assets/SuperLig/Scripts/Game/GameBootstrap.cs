@@ -132,8 +132,7 @@ namespace SuperLig.Game
             if (colon > 0 && int.TryParse(host.Substring(colon + 1), out var pp)) { port = pp; host = host.Substring(0, colon); }
             if (string.IsNullOrEmpty(host)) { onResult?.Invoke("Enter the host's address"); return; }
             if (Session == null) Debug.Log("GameConfig: " + GameConfig.Load(Path.Combine(Application.streamingAssetsPath, GameConfig.FileName)));
-            string logPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "SuperLig.log"));
-            if (Session == null) GameLog.Start(logPath, "SuperLig günlüğü — Unity (istemci)");
+            if (Session == null) GameLog.Start(GameLogPath, "SuperLig günlüğü — Unity (istemci)");
             _connectName = string.IsNullOrWhiteSpace(managerName) ? "Manager" : managerName.Trim();
             _connectResult = onResult; NetPort = port;
             NetStatus = $"Connecting to {host}:{port}…";
@@ -224,6 +223,8 @@ namespace SuperLig.Game
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             DontDestroyOnLoad(gameObject);
+            Debug.Log("Data folder: " + DataDir);
+            MigrateOldSaves();
         }
 
         private void Start()
@@ -265,8 +266,8 @@ namespace SuperLig.Game
                 return;
             }
             int useSeed = seed != 0 ? seed : (System.Environment.TickCount & 0x7fffffff);
-            // Günlük: editörde proje kökü, exe'de exe'nin yanı → SuperLig.log (her Play'de sıfırlanır)
-            string logPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "SuperLig.log"));
+            // Günlük: editörde proje kökü, build'de Belgeler\SuperLig → SuperLig.log (her Play'de sıfırlanır)
+            string logPath = GameLogPath;
             Debug.Log("Günlük: " + logPath);
             _pendingSettings = new WorldSettings { Seed = useSeed, HumanCount = humanCount };
             var settings = _pendingSettings;
@@ -364,9 +365,54 @@ namespace SuperLig.Game
             FinishSetup(new SetupFlow.SetupData { Count = seats.Length, Seats = seats });
         }
 
+        // ---------- Kullanıcı veri klasörü: Belgeler\SuperLig ----------
+        /// <summary>Oyunun kullanıcı verisi klasörü — her PC'de aynı, gizli olmayan yer: Belgeler\SuperLig (Windows: C:\Users\&lt;kullanıcı&gt;\Documents\SuperLig).
+        /// Altında Saves\ (kayıtlar), MatchLogs\ (maç kayıtları) ve build'de SuperLig.log (oyun günlüğü); test eden arkadaş bu klasörü olduğu gibi gönderir.
+        /// Belgeler klasörü yoksa ya da yazılamıyorsa Unity'nin persistentDataPath'i (AppData\LocalLow\&lt;şirket&gt;\&lt;oyun&gt;) kullanılır.</summary>
+        public static string DataDir { get { if (s_dataDir == null) s_dataDir = ResolveDataDir(); return s_dataDir; } }
+        private static string s_dataDir;
+        private static string ResolveDataDir()
+        {
+            try
+            {
+                string docs = System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments);
+                if (!string.IsNullOrEmpty(docs) && Directory.Exists(docs))
+                {
+                    string dir = Path.Combine(docs, "SuperLig"); Directory.CreateDirectory(dir);
+                    string probe = Path.Combine(dir, ".write-test"); File.WriteAllText(probe, "ok"); File.Delete(probe);   // yazılabiliyor mu
+                    return dir;
+                }
+            }
+            catch (System.Exception ex) { Debug.LogWarning("Documents\\SuperLig unavailable, using persistentDataPath: " + ex.Message); }
+            return Application.persistentDataPath;
+        }
+        /// <summary>Maç kayıtları (MatchPage akış kaydı): DataDir\MatchLogs.</summary>
+        public static string MatchLogsDir => Path.Combine(DataDir, "MatchLogs");
+        /// <summary>Oyun günlüğü: editörde proje kökü (SuperLig.log), build'de DataDir\SuperLig.log (exe'nin yanı yazılamayabilir; test eden tek klasörü gönderir). Her Play'de sıfırlanır.</summary>
+        public static string GameLogPath => Application.isEditor ? Path.GetFullPath(Path.Combine(Application.dataPath, "..", "SuperLig.log")) : Path.Combine(DataDir, "SuperLig.log");
+
+        /// <summary>Eski kayıt yeri (AppData\LocalLow\&lt;şirket&gt;\&lt;oyun&gt;\saves) → Belgeler\SuperLig\Saves: yeni klasörde olmayan dosyalar bir kez kopyalanır (eskiler silinmez).</summary>
+        private void MigrateOldSaves()
+        {
+            try
+            {
+                string old = Path.Combine(Application.persistentDataPath, "saves");
+                if (!Directory.Exists(old) || string.Equals(Path.GetFullPath(old).TrimEnd('\\', '/'), Path.GetFullPath(SavesDir).TrimEnd('\\', '/'), System.StringComparison.OrdinalIgnoreCase)) return;
+                int n = 0;
+                foreach (var f in Directory.GetFiles(old, "*" + SaveGame.Extension))
+                {
+                    string dst = Path.Combine(SavesDir, Path.GetFileName(f));
+                    if (File.Exists(dst)) continue;
+                    Directory.CreateDirectory(SavesDir); File.Copy(f, dst); n++;
+                }
+                if (n > 0) Debug.Log($"Saves migrated: {n} file(s) {old} → {SavesDir}");
+            }
+            catch (System.Exception ex) { Debug.LogWarning("Save migration failed: " + ex.Message); }
+        }
+
         // ---------- Kaydet / yükle: adlı dosyalar (ağ gelince yalnızca host) ----------
-        /// <summary>Kayıt klasörü: kullanıcı verisi klasörü altında saves/ (Windows: %USERPROFILE%\AppData\LocalLow\<şirket>\<oyun>\saves\<ad>.slsave).</summary>
-        public string SavesDir => Path.Combine(Application.persistentDataPath, "saves");
+        /// <summary>Kayıt klasörü: DataDir\Saves\&lt;ad&gt;.slsave (Windows: C:\Users\&lt;kullanıcı&gt;\Documents\SuperLig\Saves).</summary>
+        public string SavesDir => Path.Combine(DataDir, "Saves");
         public string SavePathFor(string name) => Path.Combine(SavesDir, SaveBrowser.Sanitize(name) + SaveGame.Extension);
         public List<SaveBrowser.Entry> ListSaves() => SaveBrowser.List();
         public bool HasSave => ListSaves().Count > 0;
@@ -396,8 +442,7 @@ namespace SuperLig.Game
             try
             {
                 if (Session == null) Debug.Log("GameConfig: " + GameConfig.Load(Path.Combine(Application.streamingAssetsPath, GameConfig.FileName)));
-                string logPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "SuperLig.log"));
-                if (Session == null) GameLog.Start(logPath, "SuperLig günlüğü — Unity (kayıttan)");
+                if (Session == null) GameLog.Start(GameLogPath, "SuperLig günlüğü — Unity (kayıttan)");
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var session = SaveGame.ReadFile(path, out int seat);
                 session.World.Reseed();   // diskten yükleme: maç tuzu yenilenir (aynı maç yeniden oynanınca aynı skor çıkmasın); ağ anlık görüntüsü (NetClient) yenilemez

@@ -27,7 +27,9 @@ namespace SuperLig.Game.Pages
         public override string Icon => "⚑";
         public override IReadOnlyList<string> Tabs => new[] { "Calendar", "Individual" };
 
-        private const int CellH = 30, HeadH = 20, Gap = 2, MaxWeeks = 46;
+        private const int CellH = 30, HeadH = 20, Gap = 2, MaxWeeks = 60;
+        private static readonly Color PastGrey = new Color(0.27f, 0.28f, 0.32f);
+        private bool _scrolledToWeek;   // geçmiş hücreler: seans rengi yerine tek gri (yazısı kalır), geçmiş haftalar takvimde durur
 
         private readonly Dictionary<int, (TrainingSession am, TrainingSession pm)> _edits = new Dictionary<int, (TrainingSession, TrainingSession)>();   // süren fırça darbesinin günleri (bırakınca gönderilir)
         private TrainingSession _brush = TrainingSession.Tactical;
@@ -61,6 +63,7 @@ namespace SuperLig.Game.Pages
 
         public override VisualElement Build(string tab)
         {
+            _scrolledToWeek = false;
             var club = MyClub;
             var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
             if (club == null) { page.Add(Placeholder("No club.")); return page; }
@@ -120,10 +123,12 @@ namespace SuperLig.Game.Pages
             var defaults = new Button(SetDefaults) { text = "DEFAULTS", tooltip = "Put every future day back on the weekday template" }; defaults.AddToClassList("tool-btn"); tools.Add(defaults);
             body.Add(tools);
 
-            // Haftalar: bugünün pazartesisinden sezon sonuna (son maç haftası) kadar
+            // Haftalar: sezon başının pazartesisinden sezon sonuna (son maç haftası) kadar — geçmiş haftalar silinmez, gri kalır; açılışta bugünün haftasına kayar
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.flexShrink = 1;
             HookPainting(scroll);
-            var monday = _today.AddDays(-(((int)_today.DayOfWeek + 6) % 7));
+            var seasonStart = _today.AddDays(-World.Calendar.DayIndex);
+            var monday = seasonStart.AddDays(-(((int)seasonStart.DayOfWeek + 6) % 7));
+            VisualElement thisWeekRow = null;
             var lastMatch = matchByDay.Count > 0 ? matchByDay.Values.Max(m => m.Date.Date) : _today.AddDays(7 * 12);
             int weeks = Mathf.Clamp((lastMatch - monday).Days / 7 + 1, 4, MaxWeeks);
             int todayIdx = World.Calendar.DayIndex;
@@ -131,6 +136,7 @@ namespace SuperLig.Game.Pages
             {
                 var weekStart = monday.AddDays(7 * wk);
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("trn-week");
+                if (_today >= weekStart && _today < weekStart.AddDays(7)) thisWeekRow = row; else if (weekStart.AddDays(7) <= _today) row.AddToClassList("past");
                 // Sol: hafta no + tekrar düğmesi + AM/PM etiketleri
                 var left = new VisualElement(); left.AddToClassList("trn-wk");
                 var top = new VisualElement(); top.AddToClassList("row"); top.style.alignItems = Align.Center; top.style.height = HeadH;
@@ -154,6 +160,7 @@ namespace SuperLig.Game.Pages
                 }
                 scroll.Add(row);
             }
+            if (thisWeekRow != null) { var tw = thisWeekRow; scroll.RegisterCallback<GeometryChangedEvent>(_ => { if (tw.layout.height > 0 && scroll.contentContainer.layout.height > 0 && !_scrolledToWeek) { _scrolledToWeek = true; scroll.scrollOffset = new Vector2(0, Mathf.Max(0, tw.layout.yMin - 6)); } }); }   // açılışta bugünün haftası üstte
             body.Add(scroll);
             _status = Line("", "muted"); _status.style.marginTop = 6; _status.style.marginBottom = 0; body.Add(_status);
             return w;
@@ -198,7 +205,7 @@ namespace SuperLig.Game.Pages
         private VisualElement MatchCell(Club club, Match m, bool past)
         {
             var el = new VisualElement(); el.AddToClassList("trn-cell"); el.AddToClassList("match"); if (past) el.AddToClassList("past");
-            el.style.backgroundColor = MatchColor;   // bütün maçlar aynı mavi (turnuva rengi seans renkleriyle karışıyordu; turnuva adı yazıda)
+            el.style.backgroundColor = past ? PastGrey : MatchColor;   // bütün maçlar aynı mavi (turnuva rengi seans renkleriyle karışıyordu; turnuva adı yazıda); geçmiş maç gri (skoru yazıda)
             bool home = m.HomeClubId == club.Id; var opp = World.GetClub(home ? m.AwayClubId : m.HomeClubId);
             var logo = ClubLogos.Logo(opp, 30);
             if (logo != null) { logo.style.position = UnityEngine.UIElements.Position.Absolute; logo.style.left = 6; logo.style.top = 16; el.Add(logo); el.style.paddingLeft = 36; el.style.paddingRight = 36; }
@@ -269,7 +276,7 @@ namespace SuperLig.Game.Pages
         private void RefreshCell(Cell c)
         {
             var v = Shown(c.Day, c.Dow); var s = c.Pm ? v.pm : v.am;
-            c.El.style.backgroundColor = SessionColor(s);
+            c.El.style.backgroundColor = c.Past ? PastGrey : SessionColor(s);
             c.El.EnableInClassList("none", s == TrainingSession.None);
             c.Txt.text = TrainingSchedule.Label(s);
         }
@@ -406,12 +413,21 @@ namespace SuperLig.Game.Pages
             col.Add(sum);
 
             var fam = Widget("TACTIC FAMILIARITY · NEXT 7 DAYS", out var fb, 0f); fam.style.marginRight = 0; fam.style.marginBottom = 0; fam.style.flexShrink = 0;
-            var famTxt = new List<(int slot, Label txt)>();
+            var famHint = new Label("TRAIN: the tactic worked on in Tactical sessions this week (● = played in matches)"); famHint.AddToClassList("muted"); famHint.style.fontSize = 10; famHint.style.marginBottom = 6; famHint.style.whiteSpace = WhiteSpace.Normal; fb.Add(famHint);
+            var famTxt = new List<(int slot, Label txt)>(); var trainBtns = new List<(int slot, Button btn)>();
             for (int i = 0; i < club.Tactics.Length; i++)
             {
-                var t = club.Tactics[i];
+                var t = club.Tactics[i]; int slot = i;
                 var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginBottom = 6;
-                var name = new Label($"{i + 1}{(i == club.ActiveTactic ? " ●" : "")}  {t.StyleName} · {t.Lineup?.FormationName ?? "–"}"); name.AddToClassList("trn-eff-name"); name.style.width = 150; row.Add(name);
+                var tb = new Button(() =>
+                {
+                    var r = Boot.Send(new TrainingTacticCommand { Slot = slot });
+                    if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
+                    foreach (var (s2, b2) in trainBtns) b2.EnableInClassList("active", s2 == club.TrainedTactic);
+                    _refreshSide?.Invoke();
+                }) { text = "TRAIN", tooltip = $"Train tactic {i + 1} this week: Tactical sessions raise its familiarity (+1.5 per session); the others fade −0.25 a day" };
+                tb.AddToClassList("tool-btn"); tb.AddToClassList("trn-tac-btn"); tb.EnableInClassList("active", i == club.TrainedTactic); row.Add(tb); trainBtns.Add((i, tb));
+                var name = new Label($"{i + 1}{(i == club.ActiveTactic ? " ●" : "")}  {t.StyleName} · {t.Lineup?.FormationName ?? "–"}"); name.AddToClassList("trn-eff-name"); name.style.width = 130; row.Add(name);
                 var fbar = new VisualElement(); fbar.AddToClassList("tac-fam-bar"); fbar.style.width = 70; fbar.style.flexGrow = 0;
                 var fill = new VisualElement(); fill.AddToClassList("tac-fam-fill"); fill.style.width = Length.Percent((float)t.Familiarity);
                 fill.style.backgroundColor = t.Familiarity >= 70 ? AttrHigh : t.Familiarity >= 45 ? AttrMid : AttrLow; fbar.Add(fill); row.Add(fbar);
@@ -425,22 +441,23 @@ namespace SuperLig.Game.Pages
             {
                 // Önümüzdeki 7 gün: seans sayıları (maç günü = seans yok) ve taktik projeksiyonu
                 var counts = new Dictionary<TrainingSession, int>(); foreach (var s in TrainingSchedule.All) counts[s] = 0;
-                int matchDays = 0; double activeGain = 0;
+                int matchDays = 0; double trainedGain = 0, activeGain = 0, otherLoss = 0;   // çalışılan yuva: seanslarla; etkin (oynanan) yuva: maç günü +0,5, diğer günler −0,25 (çalışılan değilse); diğerleri −0,25/gün
                 for (int d = 0; d < 7; d++)
                 {
                     var date = _today.AddDays(d); int idx = DayIndexOf(date);
-                    if (_matchDays.Contains(idx)) { matchDays++; activeGain += Tactic.DailyChange(true, 0); continue; }
+                    if (_matchDays.Contains(idx)) { matchDays++; trainedGain += Tactic.DailyChange(true, 0); activeGain += Tactic.MatchGain; otherLoss += Tactic.DailyChange(false, 0); continue; }
                     var (a, p) = Shown(idx, date.DayOfWeek);
                     if (a != TrainingSession.None) counts[a]++; if (p != TrainingSession.None) counts[p]++;   // seçilmemiş seans sayılmaz (None palette yok → sözlükte anahtarı yok)
-                    activeGain += Tactic.DailyChange(true, (a == TrainingSession.Tactical ? 1 : 0) + (p == TrainingSession.Tactical ? 1 : 0));
+                    trainedGain += Tactic.DailyChange(true, (a == TrainingSession.Tactical ? 1 : 0) + (p == TrainingSession.Tactical ? 1 : 0));
+                    activeGain += Tactic.DailyChange(false, 0); otherLoss += Tactic.DailyChange(false, 0);
                 }
                 int total = counts.Values.Sum();
                 foreach (var kv in segs) { int n = counts[kv.Key]; kv.Value.style.width = Length.Percent(total == 0 ? 0 : 100f * n / total); kv.Value.style.display = n == 0 ? DisplayStyle.None : DisplayStyle.Flex; }
                 sumTxt.text = string.Join("   ", TrainingSchedule.All.Where(s => counts[s] > 0).Select(s => $"{TrainingSchedule.Label(s)} {counts[s]}")) + (matchDays > 0 ? $"   ·   {matchDays} match day{(matchDays == 1 ? "" : "s")}" : "");
-                double otherLoss = 7 * Tactic.DailyChange(false, 0);
                 foreach (var (slot, txt) in famTxt)
                 {
-                    var t = club.Tactics[slot]; double d = slot == club.ActiveTactic ? activeGain : otherLoss;
+                    var t = club.Tactics[slot]; int trained = club.TrainedTactic;
+                    double d = slot == trained ? trainedGain + (slot == club.ActiveTactic ? matchDays * (Tactic.MatchGain - Tactic.DailyChange(true, 0)) : 0) : slot == club.ActiveTactic ? activeGain : otherLoss;   // çalışılan ve oynanan aynıysa maç günleri +0,5
                     txt.text = $"{t.Familiarity:0}% {t.FamiliarityLabel}   {(d >= 0 ? "+" : "")}{d:0.0}";
                     txt.style.color = d > 0 ? AttrHigh : AttrLow;
                 }

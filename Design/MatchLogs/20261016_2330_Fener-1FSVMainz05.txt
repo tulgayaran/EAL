@@ -1,0 +1,57 @@
+SUPERLIG MAÇ KAYDI
+Maç: Fener 0-0 1. FSV Mainz 05 · Europa League · seed -586677811 · EXIT ile yarım: 00:00
+Takımlar: E = ev sahibi (Fener), D = deplasman (1. FSV Mainz 05); oyuncu kodu E7 = ev sahibi 7 numara
+Koordinatlar: EKRAN koordinatı — x 0 sol kale çizgisi … 105 sağ kale çizgisi, y 0 üst taç … 68 alt taç (kale y 30,3–37,7). İlk yarı ev sahibi soldan sağa hücum eder; ikinci yarıda takımlar yer değiştirir (kareler aynalanmış yazılır, ekranla aynı).
+Kare satırı: saat | top x,y z yükseklik durum (held/flight/loose/dead; air = havadan, shot, cross) [tutan] | sonra her oyuncu: kod yer x,y >hedef x,y [bayraklar] — bayraklar: S sprint · C topla sürüyor · B hızlanma · X geçilmiş · rol: p1 ilk presçi · p2 ikinci presçi · int pas okuyor · mark adam alıyor · rec alıcı · gkp kaleciye baskı · fb kanattaki topa çıkan bek · * topu tutan
+
+KADRO E — Fener
+  E1   GK   Predrag Rajković             sahada  puan 6.7  (id 241727)
+  E3   DL   Ricardo Pereira              sahada  puan 6.7  (id 210243)
+  E5   DCL  Milan Škriniar               sahada  puan 6.7  (id 232363)
+  E12  DCR  Virgil van Dijk              sahada  puan 6.7  (id 203376)
+  E2   DR   Ainsley Maitland-Niles       sahada  puan 6.7  (id 225782)
+  E13  MCL  Youssouf Fofana              sahada  puan 6.7  (id 245630)
+  E4   MCR  N'Golo Kanté                 sahada  puan 6.7  (id 215914)
+  E11  WL   Sadio Mané                   sahada  puan 6.7  (id 208722)
+  E10  AMC  Christopher Nkunku           sahada  puan 6.7  (id 232411)
+  E7   WR   Anderson Oliveira            sahada  puan 6.7  (id 254225)
+  E9   STC  Oyarzabal                    sahada  puan 6.7  (id 230142)
+  E29  S1   Marek Rodák                  yedek  puan 0.0  (id 222951)
+  E15  S2   Matthias Ginter              yedek  puan 0.0  (id 207862)
+  E16  S3   Habib Diarra                 yedek  puan 0.0  (id 264293)
+  E17  S4   Ruiz de Galarreta            yedek  puan 0.0  (id 205157)
+  E18  S5   Taison                       yedek  puan 0.0  (id 188803)
+  E19  S6   Alexander Bah                yedek  puan 0.0  (id 245235)
+  E6   S7   Kevin Akpoguma               yedek  puan 0.0  (id 211856)
+  E20  S8   Santiago Ascacíbar           yedek  puan 0.0  (id 232244)
+  E21  S9   Nicolae Stanciu              yedek  puan 0.0  (id 212207)
+KADRO D — 1. FSV Mainz 05
+  D1   GK   Robin Zentner                sahada  puan 6.7  (id 224251)
+  D2   DL   Phillipp Mwene               sahada  puan 6.7  (id 216275)
+  D3   DCL  Stefan Bell                  sahada  puan 6.7  (id 198352)
+  D4   DCR  Dominik Kohr                 sahada  puan 6.7  (id 212212)
+  D5   DR   Anthony Caci                 sahada  puan 6.7  (id 236636)
+  D6   DMC  Kaishū Sano                  sahada  puan 6.7  (id 73078)
+  D7   ML   Benedict Hollerbach          sahada  puan 6.7  (id 258715)
+  D8   MCL  Lee Jae Sung                 sahada  puan 6.7  (id 221671)
+  D9   MCR  Nadiem Amiri                 sahada  puan 6.7  (id 225309)
+  D10  MR   Paul Nebel                   sahada  puan 6.7  (id 257075)
+  D11  STC  William Bøving               sahada  puan 6.7  (id 256127)
+  D12  S1   Lasse Rieß                   yedek  puan 0.0  (id 263116)
+  D13  S2   Andreas Hanche-Olsen         yedek  puan 0.0  (id 228518)
+  D14  S3   Maxim Leitsch                yedek  puan 0.0  (id 234843)
+  D15  S4   Danny da Costa               yedek  puan 0.0  (id 202429)
+  D16  S5   Silvan Widmer                yedek  puan 0.0  (id 216158)
+  D17  S6   Arnaud Nordin                yedek  puan 0.0  (id 236518)
+  D18  S7   Lennard Maloney              yedek  puan 0.0  (id 240669)
+  D19  S8   Armindo Sieb                 yedek  puan 0.0  (id 259162)
+  D20  S9   Sota Kawasaki                yedek  puan 0.0  (id 266061)
+
+HAYLAYTLAR (0)
+
+OLAYLAR
+  00:00 [E] KickOff — Kick-off: Fener v 1. FSV Mainz 05
+
+KARARLAR (haylayt içindekiler; seçilen → seçenekler: tür→hedef fayda)
+
+KARELER (haylayt içindeki her 0,5 sn)

@@ -903,6 +903,8 @@ namespace SuperLig.Game
                 }
             }
             if (s.IsReady(boot.LocalSeat)) { boot.Send(new CancelContinueCommand()); RefreshTopbar(); return; }
+            // maç günü kadro sorunu (sakat / cezalı oyuncu ilk 11'de, eksik oyuncu): maça çıkılmaz, gün ilerlemez — Tactics'e yönlendir (oturum da ContinueCommand'ı reddeder)
+            { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", "LATER"); return; } }
             if (MatchPending()) { OpenMatch(); return; }   // maç günü: önce maç izlenir (CONTINUE maç ekranından gelir)
             boot.Send(new ContinueCommand());   // herkes hazırsa gün burada ilerler (DayAdvanced)
             // Sıcak koltuk: sıradaki hazır olmayan menajere geç (gün ilerlediyse hepsi sıfırlandı → ilk koltuk)

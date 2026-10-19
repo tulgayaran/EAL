@@ -20,6 +20,8 @@ namespace SuperLig.Core.Sim.Matches
     public sealed class MatchEvent
     {
         public int Second { get; set; }
+        /// <summary>Olayın tam zamanı (motor saniyesi, 0,5 sn çözünürlük). Second tam saniyeye yuvarlanmıştır; ekran yorum satırını ve faul düdüğünü buna göre verir — yoksa olay bir saniyeye kadar erken görünüyor, faul "rakip yakında değilken" çalınıyordu.</summary>
+        public double At { get; set; }
         public int Minute => Second / 60 + 1;
         public MatchEventType Type { get; set; }
         public int Team { get; set; }
@@ -80,8 +82,10 @@ namespace SuperLig.Core.Sim.Matches
         public double Points { get; set; }
         public bool Played => OnSecond >= 0;
         public double Rating => Played ? Math.Round(Math.Max(3.0, Math.Min(10.0, 6.7 + Points)), 1) : 0;
-        /// <summary>Canlı puan (maç sürerken): puan birikimi maçın ilerleyişine göre açılır — 0'da ×0,6, bitişte ×1,0; erken dakikalarda birkaç ikili mücadele puanı uçurmaz, maç ilerledikçe gerçek değerine oturur.</summary>
-        public double RatingAt(double progress) => Played ? Math.Round(Math.Max(3.0, Math.Min(10.0, 6.7 + Points * (0.6 + 0.4 * Math.Max(0, Math.Min(1, progress))))), 1) : 0;
+        /// <summary>Sonuç payı (maç sürerken motor her adımda o anki skora göre yazar: galibiyet / mağlubiyet / fark, gol yememe, olay dengesi); maç bitince Points'e katılır ve sıfırlanır. Canlı puanda maçın ilerleyişiyle açılır — son düdükte sıçrama olmaz.</summary>
+        public double ResultPts { get; set; }
+        /// <summary>Canlı puan (maç sürerken): puan birikimi maçın ilerleyişine göre açılır — 0'da ×0,6, bitişte ×1,0; sonuç payı ilerleyişle doğrusal (bitişte tam) — erken dakikalarda birkaç ikili mücadele puanı uçurmaz, maç ilerledikçe gerçek değerine oturur, son düdükte değişmez.</summary>
+        public double RatingAt(double progress) { double pr = Math.Max(0, Math.Min(1, progress)); return Played ? Math.Round(Math.Max(3.0, Math.Min(10.0, 6.7 + Points * (0.6 + 0.4 * pr) + ResultPts)), 1) : 0; }   // sonuç payı motorda sahadaki süreyle zaten ölçekli
         public int Goals, Assists, Shots, OnTarget, DuelsWon, DuelsLost, ChancesCreated, Saves, Fouls, Yellow;
         public bool Red;
         public InjurySeverity? Injury { get; set; }

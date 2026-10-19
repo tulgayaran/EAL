@@ -250,14 +250,22 @@ namespace SuperLig.Core.Model
             return (low, high);
         }
 
-        /// <summary>PA aralığı: tam tanınıyorsa oyuncunun kendi (belirsiz) aralığı; değilse derecesine göre daha geniş.</summary>
+        /// <summary>PA aralığı: tam tanınıyorsa oyuncunun kendi (belirsiz) aralığı; scout tahminiyse ±½ kaymış aralık; değilse derecesine göre daha geniş.
+        /// Her yolda iki değişmez: PA aralığının alt sınırı gösterilen CA aralığının alt sınırından, üst sınırı CA'nın üst sınırından küçük olamaz (potansiyel mevcut yeteneğin altında görünmez);
+        /// 30+ yaşta PA = CA — aynı aralık (belirsiz CA'da da PA onunla birebir aynı görünür).</summary>
         public static (double low, double high) PaRange(World world, Club viewer, Player p)
         {
-            if (IsScouted(world, viewer, p)) return EstimatePaRange(world, viewer, p);
-            var (lo, hi) = p.PotentialRange;
-            if (IsKnown(world, viewer, p)) return (lo, hi);
-            double e = PaExtra(world, viewer, p);
-            return (Math.Max(Rating.StarRating.Min, lo - e), Math.Min(5.0, hi + e));
+            var (caLo, caHi) = CaRange(world, viewer, p);
+            if (p.Age >= Player.PaCertainAge) return (caLo, caHi);
+            double lo, hi;
+            if (IsScouted(world, viewer, p)) (lo, hi) = EstimatePaRange(world, viewer, p);
+            else
+            {
+                (lo, hi) = p.PotentialRange;
+                if (!IsKnown(world, viewer, p)) { double e = PaExtra(world, viewer, p); lo = Math.Max(Rating.StarRating.Min, lo - e); hi = Math.Min(5.0, hi + e); }
+            }
+            lo = Math.Max(lo, caLo); hi = Math.Max(Math.Max(hi, caHi), lo);
+            return (lo, hi);
         }
 
         /// <summary>Nitelik genişlik sınıfı sayısı: 1 = KESİN (tam), 2 = dar, 3 = orta, 4 = azami genişlik.</summary>

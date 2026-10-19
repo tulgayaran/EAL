@@ -9,7 +9,7 @@ namespace SuperLig.Game
 {
     /// <summary>
     /// Kayıt dosyaları listesi (kurulum ekranındaki LOAD GAME ve oyun içi LOAD): her satırda ad, kulüp · menajer, oyun tarihi, çevrimdışı/çevrimiçi (kaç menajer), kayıt zamanı;
-    /// LOAD ve DELETE düğmeleri. Dosyalar GameBootstrap.SavesDir altında "<ad>.slsave"; ad = dosya adı. Bozuk dosya "unreadable" satırıyla listelenir (silinebilir).
+    /// LOAD ve DELETE düğmeleri. Dosyalar GameBootstrap.SavesDir (Belgeler\SuperLig\Saves) altında "<ad>.slsave"; ad = dosya adı; klasör yolu listenin altında yazar. Bozuk dosya "unreadable" satırıyla listelenir (silinebilir).
     /// </summary>
     public static class SaveBrowser
     {
@@ -33,7 +33,7 @@ namespace SuperLig.Game
         {
             var box = new VisualElement(); box.AddToClassList("save-list");
             var entries = List();
-            if (entries.Count == 0) { var none = new Label("No saved games."); none.AddToClassList("setup-note"); box.Add(none); return box; }
+            if (entries.Count == 0) { var none = new Label("No saved games."); none.AddToClassList("setup-note"); box.Add(none); box.Add(FolderNote()); return box; }
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.AddToClassList("save-scroll");
             foreach (var e in entries)
             {
@@ -60,7 +60,16 @@ namespace SuperLig.Game
                 scroll.Add(row);
             }
             box.Add(scroll);
+            box.Add(FolderNote());
             return box;
+        }
+
+        /// <summary>Kayıt klasörünün yolu (test edenler dosyayı bulup gönderebilsin).</summary>
+        private static Label FolderNote()
+        {
+            var l = new Label("Folder: " + (GameBootstrap.Instance?.SavesDir ?? "")) { tooltip = "Save files live here; match logs are in the MatchLogs folder next to it" };
+            l.AddToClassList("setup-note"); l.style.marginTop = 6; l.style.opacity = 0.7f; l.style.unityFontStyleAndWeight = UnityEngine.FontStyle.Normal; l.style.fontSize = 11;
+            return l;
         }
 
         /// <summary>Dosya adı olarak kullanılamayacak karakterleri temizler.</summary>

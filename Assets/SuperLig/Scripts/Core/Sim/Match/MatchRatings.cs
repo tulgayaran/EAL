@@ -59,6 +59,16 @@ namespace SuperLig.Core.Sim.Matches
             Morale.VeryPoor => 0.95, Morale.Poor => 0.97, Morale.Okay => 0.99, Morale.Good => 1.00, Morale.VeryGood => 1.01, _ => 1.02,
         };
 
+        /// <summary>Form: son 5 maçın ortalama puanı 6,8'in üstündeyse bütün niteliklere küçük artı, altındaysa eksi — ±0,8 puan sapma ±%1,6 (en çok); 2 maçtan az kayıt yoksa etkisiz, 5 maça kadar kayıt sayısıyla orantılı.
+        /// Etki bilerek küçüktür: maç günü rastgelesi (tutarlılığa göre ±%2–10) ve takım günü (±%4) baskın kalır, formsuz oyuncu iyi bir maçla çıkabilir.</summary>
+        public const double FormCenter = 6.8, FormPerPoint = 0.02, FormMaxDiff = 0.8;
+        public static double FormFactor(Player p)
+        {
+            int n = Math.Min(5, p.RecentRatings.Count); if (n < 2) return 1.0;
+            double d = Math.Max(-FormMaxDiff, Math.Min(FormMaxDiff, p.AvgRatingLast(5) - FormCenter));
+            return 1.0 + FormPerPoint * d * (n / 5.0);
+        }
+
         // ---------- Taktik düğmeleri ----------
         /// <summary>0–1 ayarlar: tempo, direktlik, genişlik, pres yüksekliği, risk, ileri çıkan sayı.</summary>
         public sealed class Dials

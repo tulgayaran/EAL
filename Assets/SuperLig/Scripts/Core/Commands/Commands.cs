@@ -184,6 +184,13 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Antrenman takvimi: {Days?.Length ?? 0} gün" + (Days != null && Days.Length > 0 ? $" (gün {System.Linq.Enumerable.Min(Days)}–{System.Linq.Enumerable.Max(Days)})" : "");
     }
 
+    /// <summary>Antrenmanda çalışılan taktik yuvası (TRAINING › TACTIC FAMILIARITY): Tactical seansların kazancı bu yuvaya; −1 = etkin taktik.</summary>
+    public sealed class TrainingTacticCommand : Command
+    {
+        public int Slot { get; set; } = -1;
+        public override string Describe() => $"Antrenman taktiği: {(Slot < 0 ? "etkin" : (Slot + 1).ToString())}";
+    }
+
     /// <summary>Bireysel antrenman sütunu: yeni mevki ya da ek odak (nitelik).</summary>
     public enum IndividualTarget : byte { Position, Attribute }
 

@@ -67,7 +67,7 @@ namespace SuperLig.Core.Sim
             TrainingSession.Physical => "Stamina, pace and strength — players tire less; costs condition on the day.",
             TrainingSession.Attacking => "Finishing, movement and crossing; long term the attacking attributes of forwards and wingers.",
             TrainingSession.Defending => "Shape, marking and tackling; long term the defensive attributes of defenders and midfielders.",
-            TrainingSession.Tactical => "Familiarity with the active tactic: +1.5 per session (two sessions = +3 a day). A day without it: −0.25.",
+            TrainingSession.Tactical => "Familiarity with the trained tactic (chosen under TACTIC FAMILIARITY): +1.5 per session (two sessions = +3 a day). A day without it: −0.25; the tactic played in a match gains +0.5 that day.",
             TrainingSession.Possession => "Passing accuracy and composure under pressure; long term passing, vision and first touch.",
             TrainingSession.Technical => "Ball work — first touch, dribbling, passing, crossing, set pieces; long term the technical attributes.",
             TrainingSession.MatchPractice => "A practice match: match sharpness up, condition down; a little tactical familiarity.",

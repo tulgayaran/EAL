@@ -70,8 +70,8 @@ namespace SuperLig.Game.Pages
         // ---------- Saha ----------
         private VisualElement PitchPanel(Club club, Lineup lu)
         {
-            // Saha 105×68 oranına yakın: 420 px panelde ~400 px en, 600 px boy (5'li satırda 80 px kartlar 84 px aralıkla)
-            var w = Widget("LINEUP", out var body, 0f); w.style.width = 420; w.style.flexShrink = 0;
+            // 520 px panelde 500 px en, 600 px boy: 5'li satırda 80 px kartlar %10/30/50/70/90'da 100 px aralıkla (20 px boşluk) — 420 px'te 84 px aralık kartları iç içe sokuyordu; sağdaki kadro tablosunun payı daralır
+            var w = Widget("LINEUP", out var body, 0f); w.style.width = 520; w.style.flexShrink = 0;
             var pitch = new VisualElement(); pitch.AddToClassList("tac-pitch"); _pitch = pitch;
             // Çizgiler: orta çizgi, orta yuvarlak, ceza sahaları, kale alanları
             foreach (var cls in new[] { "tac-half", "tac-circle", "tac-box-top", "tac-box-bottom", "tac-six-top", "tac-six-bottom" }) { var l = new VisualElement(); l.AddToClassList(cls); l.pickingMode = PickingMode.Ignore; pitch.Add(l); }
@@ -114,7 +114,7 @@ namespace SuperLig.Game.Pages
             body.Add(slots);
 
             // Aşinalık
-            var famLbl = VLbl("FAMILIARITY"); famLbl.tooltip = "Grows daily while the tactic is active (≈ 2 months to full); drops when you change style (halved), mentality (−10) or formation (−15)";
+            var famLbl = VLbl("FAMILIARITY"); famLbl.tooltip = "Grows with Tactical training sessions on the tactic chosen under TRAINING › TACTIC FAMILIARITY (+1.5 per session) and +0.5 per match played with it; untrained tactics fade −0.25 a day; drops when you change style (halved), mentality (−10) or formation (−15). New saves start at 40–50%";
             body.Add(famLbl);
             var famRow = new VisualElement(); famRow.AddToClassList("row"); famRow.style.alignItems = Align.Center;
             var bar = new VisualElement(); bar.AddToClassList("tac-fam-bar");
@@ -289,7 +289,7 @@ namespace SuperLig.Game.Pages
 
         /// <summary>Dolu kartların yatay konumu (FM gibi araları kapanır): kanat yerler (sütun 0/4) sabit %10/%90; satırın orta yerleri dolu olanlara göre eşit aralıklı —
         /// satırda kanat da doluysa %10–%90 arası (k+1) parçaya (4'lü defans: DCL %36,7 · DCR %63,3; 5'li: %30/%50/%70), kanat yoksa 1 → %50, 2 → %37/%63, 3 → %25/%50/%75.
-        /// Tek stoper kalırsa ortaya gelir. Sürükleme sırasında kartlar kendi sütununa döner (boş yerlerin halkaları açıkta kalsın diye); bırakınca yeniden kapanır.</summary>
+        /// Tek stoper kalırsa ortaya gelir. Sürükleme sırasında kartlar yerinde kalır; kart bırakılınca yeni kadroya göre yeniden kapanır.</summary>
         private static Dictionary<string, float> CardPositions(Lineup lu, bool columns = false)
         {
             var pos = new Dictionary<string, float>();
@@ -449,8 +449,7 @@ namespace SuperLig.Game.Pages
                     _ghost = new VisualElement(); _ghost.AddToClassList("tac-ghost"); _ghost.pickingMode = PickingMode.Ignore;
                     var name = new Label(ShortName(p?.Name ?? "")); name.AddToClassList("tac-ghost-name"); _ghost.Add(name);
                     _page.Add(_ghost);
-                    _pitch?.AddToClassList("dragging");
-                    LayoutCards(columns: true);   // halkalar açıkta kalsın
+                    _pitch?.AddToClassList("dragging");   // kartlar yerinde kalır (eskiden sütun düzenine açılıyordu: üçlü defans sürüklerken kenara kayıyordu); boş halkalar kendi sütununda, kartın altında kalan halka bırakınca yine çalışır
                 }
                 var local = _page.WorldToLocal(e.position);
                 _ghost.style.left = local.x - 44; _ghost.style.top = local.y - 20;
@@ -479,7 +478,7 @@ namespace SuperLig.Game.Pages
             _dragId = -1; _dragging = false;
             if (_ghost != null) { _ghost.RemoveFromHierarchy(); _ghost = null; }
             _pitch?.RemoveFromClassList("dragging");
-            LayoutCards(columns: false);
+            LayoutCards(columns: false);   // bırakınca kapanmış düzen (sütun düzenine geçilmediğinden çoğu zaman değişmez)
             foreach (var (t, _) in _targets) t.EnableInClassList("drop-hover", false);
         }
 

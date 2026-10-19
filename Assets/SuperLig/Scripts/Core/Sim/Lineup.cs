@@ -148,6 +148,9 @@ namespace SuperLig.Core.Sim
         }
 
         /// <summary>strict: yalnızca yerin tercih mevkilerinden birini oynayabilen; değilse kaleci/saha ayrımıyla en yüksek OVR (mevki dışı).</summary>
+        /// <summary>Otomatik seçimde yerdeki güç, kondisyonla düzeltilmiş: %75'in altındaki her puan 0,4 OVR götürür (kondisyonu %50 olan 85'lik oyuncu 75'lik dinç oyuncunun gerisine düşer) — yapay zekâ ve Quick Pick yorgun oyuncuyla maça çıkmaz.</summary>
+        private static double FitScore(Player p, PitchSlot slot) => Rating.PositionFit.BestAtSlot(p, slot).ovr - 0.4 * Math.Max(0, 75 - p.Condition);
+
         private static void Fill(Lineup lineup, string[] slots, List<Player> pool, HashSet<int> used, bool strict)
         {
             foreach (var code in slots)
@@ -157,10 +160,10 @@ namespace SuperLig.Core.Sim
                 Player pick = null;
                 foreach (var pos in slot.Prefs)
                 {
-                    pick = pool.Where(p => !used.Contains(p.Id) && p.CanPlay(pos)).OrderByDescending(p => Rating.PositionFit.BestAtSlot(p, slot).ovr).ThenByDescending(p => p.OvrAt(pos)).FirstOrDefault();   // yerdeki güç (WBL/WBR: türetilmiş kanat bek puanı)
+                    pick = pool.Where(p => !used.Contains(p.Id) && p.CanPlay(pos)).OrderByDescending(p => FitScore(p, slot)).ThenByDescending(p => p.OvrAt(pos)).FirstOrDefault();   // yerdeki güç (WBL/WBR: türetilmiş kanat bek puanı)
                     if (pick != null) break;
                 }
-                if (pick == null && !strict) pick = pool.Where(p => !used.Contains(p.Id) && slot.IsGk == p.IsGoalkeeper).OrderByDescending(p => Rating.PositionFit.BestAtSlot(p, slot).ovr).FirstOrDefault();   // mevkisi tutan yoksa yerde (aşinalık cezasıyla) en güçlü
+                if (pick == null && !strict) pick = pool.Where(p => !used.Contains(p.Id) && slot.IsGk == p.IsGoalkeeper).OrderByDescending(p => FitScore(p, slot)).FirstOrDefault();   // mevkisi tutan yoksa yerde (aşinalık cezasıyla) en güçlü
                 if (pick == null) continue;
                 used.Add(pick.Id); lineup.Slots[pick.Id] = code;
             }
@@ -233,10 +236,10 @@ namespace SuperLig.Core.Sim
             }
             foreach (var kv in Slots)
             {
-                if (!IsPitchCode(kv.Value)) continue;
+                bool bench = IsBenchCode(kv.Value); if (!IsPitchCode(kv.Value) && !bench) continue;   // yedeklerdeki sakat / cezalı da sorundur: maç kadrosuna giremez
                 var p = world.GetPlayer(kv.Key); if (p == null) continue;
-                if (p.Injured) list.Add($"{p.Name} is injured");
-                else if (p.BanMatches > 0) list.Add($"{p.Name} is suspended ({p.BanMatches} match{(p.BanMatches > 1 ? "es" : "")})");
+                if (p.Injured) list.Add($"{p.Name} is injured{(bench ? " (bench)" : "")}");
+                else if (p.BanMatches > 0) list.Add($"{p.Name} is suspended ({p.BanMatches} match{(p.BanMatches > 1 ? "es" : "")}{(bench ? ", bench" : "")})");
             }
             return list;
         }

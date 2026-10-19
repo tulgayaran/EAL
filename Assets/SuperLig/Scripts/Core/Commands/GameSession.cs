@@ -81,6 +81,7 @@ namespace SuperLig.Core.Commands
                     if (PendingResponse(cmd.Seat))
                         return CommandResult.Fail(Inbox[cmd.Seat].Any(m => m.Pending && m.ActionKey != AskTrainingWeek) ? "Response required — answer the question in your inbox first."
                                                                                                                        : "Fill in this week's training schedule first — every day needs a morning and an afternoon session (Training page).");
+                    { string lp = LineupProblem(cmd.Seat); if (lp != null) return CommandResult.Fail(lp); }   // maç günü: sakat / cezalı oyuncuyla ya da eksik kadroyla maça çıkılmaz
                     _ready[cmd.Seat] = true; ReadyChanged?.Invoke(cmd.Seat, true);
                     if (AllReady) AdvanceDay();
                     return CommandResult.Success();
@@ -259,6 +260,16 @@ namespace SuperLig.Core.Commands
                     p.LearningPosition = target; p.LearningProgress = 0;
                     GameLog.Event(World.Calendar.Today, $"bireysel antrenman ({hc.Name}): {p.Name} → {target} (puan {p.PosRating(target)} → {Sim.IndividualTraining.TargetRating(p, target)})");
                     return CommandResult.Success($"{p.Name} starts working on {Sim.IndividualTraining.Label(target)} ({Rating.PositionRatingGen.Level(p.PosRating(target)).ToLowerInvariant()} → {Rating.PositionRatingGen.Level(Sim.IndividualTraining.TargetRating(p, target)).ToLowerInvariant()}) — about {Sim.IndividualTraining.DaysLeft(p)} days.");
+                }
+
+                case TrainingTacticCommand tt:
+                {
+                    var hc = World.GetHumanClub(cmd.Seat);
+                    if (hc == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
+                    if (tt.Slot < -1 || tt.Slot >= hc.Tactics.Length) return CommandResult.Fail("invalid tactic slot");
+                    hc.TrainingTactic = tt.Slot;
+                    GameLog.Event(World.Calendar.Today, $"antrenman taktiği ({hc.Name}): yuva {(tt.Slot < 0 ? "etkin" : (tt.Slot + 1).ToString())}");
+                    return CommandResult.Success(tt.Slot < 0 ? "Training follows the active tactic." : $"Tactic {tt.Slot + 1} is trained this week.");
                 }
 
                 case TrainingCommand tr:
@@ -1313,6 +1324,15 @@ namespace SuperLig.Core.Commands
 
         public static string CompetitionLabel(CompetitionKind c) => c switch { CompetitionKind.SuperLig => "Süper Lig", CompetitionKind.ChampionsLeague => "Champions League", CompetitionKind.EuropaLeague => "Europa League", CompetitionKind.FaCup => "FA Cup", _ => "Friendly" };
 
+        /// <summary>Maç günü kadro sorunu (sakat ya da cezalı oyuncu ilk 11'de, eksik oyuncu, kaleci yok): varsa gün ilerlemez — menajer Tactics sayfasında düzeltir. Maç günü değilse ya da sorun yoksa null.</summary>
+        public string LineupProblem(int seat)
+        {
+            var club = World.GetHumanClub(seat); if (club == null || World.Draft == null || (World.Draft.Active && !World.Draft.Resolved)) return null;
+            if (MatchToday(club.Id) == null) return null;
+            var problems = club.Tactic?.Lineup?.Problems(World); if (problems == null || problems.Count == 0) return null;
+            return "Line-up problem — " + string.Join("; ", problems.Take(3)) + ". Fix your line-up on the Tactics page before the match.";
+        }
+
         /// <summary>Raporu dünyaya işler: maç, goller, oyuncu istatistikleri (maç, gol, asist, puan), kondisyon = enerji, form +, sakatlıklar, sarı/kırmızı cezaları, ceza sayaçları.</summary>
         private void ApplyResult(Match m, MatchReport r)
         {
@@ -1335,6 +1355,7 @@ namespace SuperLig.Core.Commands
                 if (pm.Red) p.BanMatches += pm.Yellow >= 1 ? 1 : 2;   // ikinci sarı 1, doğrudan kırmızı 2 maç
                 else if (pm.Yellow > 0 && m.Competition != CompetitionKind.Friendly) { p.Yellows += pm.Yellow; if (p.Yellows >= 5) { p.Yellows -= 5; p.BanMatches += 1; } }
             }
+            MoraleModel.AfterMatch(World, m, r);   // moral: sonuç, tablo, seri, kişisel maç, kadro dışı kalma (Sim.MoraleModel)
             // Cezalı oyuncular maçı dışarıda geçirdi: bir maç düşer (sakat ve kadro dışı olsa da)
             foreach (int cid in new[] { m.HomeClubId, m.AwayClubId })
             {
@@ -1343,18 +1364,20 @@ namespace SuperLig.Core.Commands
             }
         }
 
-        /// <summary>Günlük kondisyon ve form (§9.2): maç oynamayan sağlıklı oyuncu günde +5 kondisyon (Rest seansı +3'er, Physical −2'şer; maç günü değişmez), tavan 100; form iki günde 1 düşer.</summary>
+        /// <summary>Günlük kondisyon ve form (§9.2): maç oynamayan sağlıklı oyuncu günde +5 kondisyon (Rest seansı +3'er, Physical −2'şer; maç günü değişmez), tavan 100; form iki günde 1 düşer.
+        /// Bütün kulüpler (Avrupa rakipleri dâhil — eskiden yalnız Süper Lig kulüpleri toparlanıyordu: Avrupa'da oynayan yapay zekâ takımı ikinci maçına %40 kondisyonla çıkıyordu).</summary>
         private void DailyCondition(int dayDone, DayOfWeek dowDone)
         {
             foreach (var club in World.Clubs)
             {
-                if (!club.InSuperLig) continue;
                 bool md = IsMatchDay(club.Id, dayDone);
                 var (am, pm) = club.Training.Get(dayDone, dowDone, template: !club.IsHuman);
                 int mod = (am == TrainingSession.Rest ? 3 : am == TrainingSession.Physical ? -2 : 0) + (pm == TrainingSession.Rest ? 3 : pm == TrainingSession.Physical ? -2 : 0);
                 foreach (var pid in club.PlayerIds)
                 {
-                    var p = World.GetPlayer(pid); if (p == null || p.Injured) continue;
+                    var p = World.GetPlayer(pid); if (p == null) continue;
+                    MoraleModel.Daily(p, dayDone);   // moral 3 günde 1 puan merkeze gevşer (sakat da)
+                    if (p.Injured) continue;
                     // toparlanma eksikle orantılı: günde 5 + (100 − kondisyon) / 4 — maç sonu 60'tan 3 günde 88'e, 5 günde 96'ya (sabit +5 ile 8 gün sürüyor, oyuncular maça yorgun çıkıyordu); Rest +3, Physical −2 seans başına
                     int gain = 5 + (100 - p.Condition) / 4 + mod;
                     if (!md) p.Condition = Math.Min(100, p.Condition + gain);
@@ -1530,8 +1553,10 @@ namespace SuperLig.Core.Commands
             foreach (var club in World.Clubs)
             {
                 if (!club.InSuperLig) continue;
-                int k = club.Training.TacticalSessions(dayDone, dowDone, IsMatchDay(club.Id, dayDone), template: !club.IsHuman);   // insan kulübünde seçilmemiş gün = seans yok
-                for (int i = 0; i < club.Tactics.Length; i++) club.Tactics[i].DayTick(i == club.ActiveTactic, k);
+                bool md0 = IsMatchDay(club.Id, dayDone);
+                int k = club.Training.TacticalSessions(dayDone, dowDone, md0, template: !club.IsHuman);   // insan kulübünde seçilmemiş gün = seans yok
+                int trained = club.IsHuman ? club.TrainedTactic : club.ActiveTactic;   // çalışılan yuva (TRAINING sayfasında seçilir; yapay zekâ hep etkin taktik)
+                for (int i = 0; i < club.Tactics.Length; i++) club.Tactics[i].DayTick(i == trained, k, md0 && i == club.ActiveTactic);   // etkin taktik maç günü +0,5 (oynanır), çalışılan seanslarla, diğerleri −0,25
             }
             // Bireysel antrenman (yeni mevki + ek odak niteliği): insan kulüplerinin oyuncuları biten günde ilerler; mevki tamamlanınca / nitelik basamak atlayınca gelen kutusuna mesaj
             foreach (var club in World.Clubs)

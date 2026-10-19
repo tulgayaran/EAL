@@ -14,7 +14,8 @@ namespace SuperLig.Game.Pages
     /// kısa liste, scout listesi; ad araması). Sol oyuncu (A) yeşil, sağ oyuncu (B) mavi — başlık kartları, altlarında özet + mevki krokisi (en iyi mevki ve yıldız),
     /// ortada sekiz eksenli örümcek grafik (Defending · Physical · Speed · Vision · Attacking · Technical · Aerial · Mental; iki kaleci karşılaştırılıyorsa kaleci eksenleri),
     /// altta nitelik tablosu: her satırda A değeri (yeşil) · fark çubuğu (ortadan sola yeşil A üstünse, sağa mavi B üstünse; uzunluk farkla orantılı) · B değeri (mavi);
-    /// grup ortalamaları, ayak / boy / kilo. Kısmen tanınan oyuncu: değerler aralık olarak yazılır ("9–13"), çubuk ve grafik aralığın ortasını kullanır; oyuncunun bilgi
+    /// ayak / boy / kilo (grup ortalaması satırı yok). Tablonun altında oyuncu sayfasındaki gibi Highlight kutusu: onay kutusu + "Highlight attributes for" + mevki listesi (varsayılan A'nın ana mevkisi;
+    /// iki kaleci karşılaştırılıyorsa yalnız Goalkeeper) — açıkken o mevkinin OVR'ında kullanılan niteliklerin satırları cyan çerçeveli (USS .attr-row.hl); onay kutusu oturum boyunca hatırlanır. Kısmen tanınan oyuncu: değerler aralık olarak yazılır ("9–13"), çubuk ve grafik aralığın ortasını kullanır; oyuncunun bilgi
     /// düzeyi başlık kartında rozetle görünür (tam bilinmeyen oyuncunun grafik çizgisi kesiklidir). CHANGE ile B değişir, SWAP ile taraflar yer değiştirir.
     /// </summary>
     public sealed class ComparePage : Page
@@ -23,7 +24,10 @@ namespace SuperLig.Game.Pages
         public override string Id => "compare";
         public override string Title => "Compare";
         public override string Icon => "⇄";
-        public ComparePage(Player a, Player b) { _a = a; _b = b; }
+        public ComparePage(Player a, Player b) { _a = a; _b = b; _hlPos = a.Position == Position.CF ? Position.ST : a.Position; }
+        private static bool s_hlOn = false;   // Highlight açık/kapalı (oturum boyunca hatırlanır; oyun açılınca KAPALI — oyuncu sayfasıyla aynı)
+        private Position _hlPos;              // vurgulanan mevki: A'nın ana mevkisi; alttaki listeden değişir
+        private static readonly Position[] HlPositions = { Position.CB, Position.RB, Position.LB, Position.CDM, Position.CM, Position.RM, Position.LM, Position.CAM, Position.RW, Position.LW, Position.ST };
 
         private static readonly Color ColA = new Color(0.36f, 0.78f, 0.42f), ColB = new Color(0.42f, 0.66f, 1.00f);
         private static readonly Color HeadA = new Color(0.20f, 0.50f, 0.28f), HeadB = new Color(0.15f, 0.38f, 0.78f);
@@ -210,21 +214,21 @@ namespace SuperLig.Game.Pages
             var w = Widget(null, out var body, 1f); w.style.marginRight = 0; w.style.minWidth = 780;
             var cols = new VisualElement(); cols.AddToClassList("row");
             bool bothGk = _a.IsGoalkeeper && _b.IsGoalkeeper;
+            if (bothGk) _hlPos = Position.GK; else if (_hlPos == Position.GK) _hlPos = Position.CB;
             var groups = AttrInfo.Groups.Where(g => g.name != "Goalkeeping" && g.name != "Technical").ToList();
             groups.Insert(0, AttrInfo.Groups.First(g => g.name == (bothGk ? "Goalkeeping" : "Technical")));
+            var hlRows = new List<(VisualElement row, Attr[] attrs)>();   // vurgulanabilir satırlar: mevki değişince / onay kutusunda ağırlığa göre çerçeve
             foreach (var (gname, attrs) in groups)
             {
                 var col = new VisualElement(); col.AddToClassList("attr-col"); col.AddToClassList("cmp-col");
                 col.Add(Line(gname.ToUpperInvariant(), "attr-title"));   // sütun başında adlar yazmaz: renk (yeşil sol / mavi sağ) yeter
-                var list = attrs.Select(a => (name: AttrInfo.Name(a), va: Val(_a, a), vb: Val(_b, a))).ToList();
+                var list = attrs.Select(a => (name: AttrInfo.Name(a), va: Val(_a, a), vb: Val(_b, a), attrs: new[] { a })).ToList();
                 if (gname == "Goalkeeping")
                 {
                     (int lo, int hi, double mid, bool exact) Pas(Player p) { var s = Val(p, Attr.ShortPassing); var l = Val(p, Attr.LongPassing); return ((s.lo + l.lo + 1) / 2, (s.hi + l.hi + 1) / 2, (s.mid + l.mid) / 2, s.exact && l.exact); }
-                    list.Add(("Passing", Pas(_a), Pas(_b)));
+                    list.Add(("Passing", Pas(_a), Pas(_b), new[] { Attr.ShortPassing, Attr.LongPassing }));
                 }
-                double sumA = 0, sumB = 0;
-                foreach (var r in list.OrderBy(x => x.name, StringComparer.Ordinal)) { col.Add(CmpRow(r.name, r.va, r.vb)); sumA += r.va.mid; sumB += r.vb.mid; }
-                col.Add(CmpRow("Average", Avg(sumA / list.Count), Avg(sumB / list.Count), true));
+                foreach (var r in list.OrderBy(x => x.name, StringComparer.Ordinal)) { var row = CmpRow(r.name, r.va, r.vb); hlRows.Add((row, r.attrs)); col.Add(row); }
                 if (gname == "Physical")
                 {
                     col.Add(PlainCmpRow("Preferred foot", _a.PreferredFoot == Foot.Left ? "Left" : "Right", _b.PreferredFoot == Foot.Left ? "Left" : "Right"));
@@ -235,15 +239,37 @@ namespace SuperLig.Game.Pages
             }
             if (cols.childCount > 0) cols[cols.childCount - 1].style.marginRight = 0;
             body.Add(cols);
+
+            // Highlight (oyuncu sayfasındaki gibi, tablonun altında): onay kutusu + "Highlight attributes for" + mevki listesi; seçili mevkinin OVR'ında kullanılan satırlar cyan çerçeveli
+            void Apply()
+            {
+                foreach (var (row, ats) in hlRows)
+                {
+                    double wt = ats.Max(a => RatingCalculator.WeightOf(_hlPos, a));
+                    row.EnableInClassList("hl", s_hlOn && wt > 0);
+                    row.tooltip = s_hlOn && wt > 0 ? $"Used in the {PositionFormat.LongName(_hlPos)} rating (weight {wt:0} of 100)" : null;
+                }
+            }
+            var hl = new VisualElement(); hl.AddToClassList("row"); hl.AddToClassList("hl-row"); hl.style.marginBottom = 0; hl.style.marginTop = 10;
+            var check = new VisualElement(); check.AddToClassList("checkbox"); check.EnableInClassList("on", s_hlOn); check.tooltip = "Frame the attributes used in the chosen position's rating";
+            var box = new VisualElement(); box.AddToClassList("box"); var tick = new Label("✓"); tick.AddToClassList("tick"); box.Add(tick); check.Add(box);
+            check.RegisterCallback<ClickEvent>(_ => { s_hlOn = !s_hlOn; check.EnableInClassList("on", s_hlOn); Apply(); });
+            hl.Add(check);
+            var hlLabel = new Label("Highlight attributes for"); hlLabel.AddToClassList("wline"); hlLabel.AddToClassList("hdr-strong"); hl.Add(hlLabel);
+            var posList = bothGk ? new List<Position> { Position.GK } : HlPositions.ToList();
+            var names = posList.Select(PositionFormat.LongName).ToList();
+            var dd = new DropdownField(names, Math.Max(0, posList.IndexOf(_hlPos))) { tooltip = "Position whose rating attributes are framed" }; dd.AddToClassList("years-dd"); dd.AddToClassList("tac-dd"); dd.style.width = 250; dd.style.marginLeft = 8;
+            dd.RegisterValueChangedCallback(e => { int i = names.IndexOf(e.newValue); if (i >= 0) { _hlPos = posList[i]; Apply(); } });
+            hl.Add(dd);
+            body.Add(hl);
+            Apply();
             return w;
         }
 
-        private static (int lo, int hi, double mid, bool exact) Avg(double v) { int r = (int)Math.Round(v); return (r, r, v, true); }
-
         /// <summary>Satır: ad · A değeri (yeşil; aralıksa "9–13") · fark çubuğu (ortadan: A üstünse sola yeşil, B üstünse sağa mavi; tam genişlik = 10 puan) · B değeri (mavi).</summary>
-        private static VisualElement CmpRow(string name, (int lo, int hi, double mid, bool exact) a, (int lo, int hi, double mid, bool exact) b, bool bold = false)
+        private static VisualElement CmpRow(string name, (int lo, int hi, double mid, bool exact) a, (int lo, int hi, double mid, bool exact) b)
         {
-            var row = new VisualElement(); row.AddToClassList("attr-row"); row.AddToClassList("cmp-row"); if (bold) row.AddToClassList("avg");
+            var row = new VisualElement(); row.AddToClassList("attr-row"); row.AddToClassList("cmp-row");
             var nm = new Label(name); nm.AddToClassList("attr-name"); nm.style.flexGrow = 1; row.Add(nm);
             var la = new Label(a.exact ? ((int)Math.Round(a.mid)).ToString() : $"{a.lo}–{a.hi}"); la.AddToClassList("cmp-val"); la.AddToClassList("a"); la.style.color = AttrColor((int)Math.Round(a.mid)); row.Add(la);
             var bar = new VisualElement(); bar.AddToClassList("cmp-bar");

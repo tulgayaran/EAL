@@ -90,7 +90,9 @@ namespace SuperLig.Core.Model
         // --- Sezon içi durum (iskelet: varsayılanlar; maç/antrenman motoru güncelleyecek) ---
         public int Condition { get; set; } = 100;        // % kondisyon
         public int Sharpness { get; set; } = 50;         // % maç formu
-        public Morale Morale { get; set; } = Morale.Good;
+        public Morale Morale { get; set; } = Morale.Good;   // kademe; MoralePts'ten türer (Sim.MoraleModel)
+        public int MoralePts { get; set; } = 65;             // gizli moral puanı 0–100 (Sim.MoraleModel: sonuçlar, tablo, kişisel maç, kadro dışı kalma; 3 günde 1 puan 62'ye gevşer)
+        public int BenchRun { get; set; }                    // üst üste 20 dk'dan az oynadığı resmî maç sayısı (oynama süresi mutluluğu ve moral)
         public Happiness PlayingTimeHappiness { get; set; } = Happiness.Satisfied;
         /// <summary>Forma numarası (0 = verilmedi; Sim.SquadNumbers). Klasik dağılım: 1 kaleci, 2 sağ bek, 3 sol bek, 4–6 stoper/DM, 7/11 kanat, 8 orta, 9 forvet, 10 hücum ortası; kalanlar 12'den.</summary>
         public int Number { get; set; }
@@ -129,7 +131,20 @@ namespace SuperLig.Core.Model
         /// </summary>
         public double PaLow { get; set; } = -1;
         public double PaHigh { get; set; } = -1;
-        public (double low, double high) PotentialRange => PaLow < 0 ? (PotentialStars, PotentialStars) : (PaLow, PaHigh);
+        /// <summary>Bu yaştan itibaren potansiyel kesindir ve mevcut yeteneğe eşittir (PA = CA; belirsizlik aralığı yok) — 30+ oyuncunun "gelişme payı" kalmamıştır.</summary>
+        public const int PaCertainAge = 30;
+        /// <summary>Gösterilen potansiyel aralığı — iki değişmez kuralla: PA'nın alt sınırı CA'dan küçük olamaz (CA antrenmanla yükselse de aralık onun altında kalmaz) ve 30+ yaşta PA = CA (aralık yok).</summary>
+        public (double low, double high) PotentialRange
+        {
+            get
+            {
+                double ca = CurrentStars;
+                if (Age >= PaCertainAge) return (ca, ca);
+                if (PaLow < 0) { double t = PotentialStars; return (t, t); }
+                double low = Math.Max(PaLow, ca), high = Math.Max(PaHigh, low);
+                return (low, high);
+            }
+        }
 
         public override string ToString() => $"{Name} ({Position}, {Age}) OVR {Ovr}";
     }

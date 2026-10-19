@@ -198,7 +198,7 @@ namespace SuperLig.Game.Pages
                 double r = value(p); l.RemoveFromClassList("empty"); l.text = r.ToString("0.00");
                 bool green = r >= 7.0;
                 l.style.color = green ? new UnityEngine.Color(0.06f, 0.08f, 0.06f) : UnityEngine.Color.white;
-                l.style.backgroundColor = green ? new UnityEngine.Color(0.38f, 0.72f, 0.22f) : r >= 6.5 ? new UnityEngine.Color(0.25f, 0.27f, 0.31f) : new UnityEngine.Color(0.85f, 0.50f, 0.12f);
+                l.style.backgroundColor = green ? new UnityEngine.Color(0.38f, 0.72f, 0.22f) : r >= 6.5 ? new UnityEngine.Color(0.25f, 0.27f, 0.31f) : r <= 6.2 + 1e-9 ? new UnityEngine.Color(0.78f, 0.16f, 0.16f) : new UnityEngine.Color(0.85f, 0.50f, 0.12f);   // 6,2 ve altı kırmızı (maç ekranıyla aynı kademeler)
             };
             return c;
         }

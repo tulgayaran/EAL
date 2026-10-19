@@ -52,7 +52,7 @@ namespace SuperLig.Core.WorldGen
             Rating.WageModel.Assign(world, Rating.PotentialGenerator.CsvSeed);       // yıllık maaş (OVR bazlı formül)
             Model.ContractTerms.AssignContractEnds(world, settings.SeasonStart.Year, Rating.PotentialGenerator.CsvSeed);   // yapay zekâ kulüplerinin oyuncularına sözleşme bitiş yılı (1–4 yıl; 33+ yaş 1–2)
             // Başlangıç morali: oyuncuların yarısı Very Good, yarısı Good (seed'e göre deterministik); moral sistemi maç/oynama süresiyle gelecek
-            { var mr = new Random(unchecked(settings.Seed * 7 + 101)); foreach (var p in world.Players) p.Morale = mr.Next(2) == 0 ? Model.Morale.VeryGood : Model.Morale.Good; }
+            { var mr = new Random(unchecked(settings.Seed * 7 + 101)); foreach (var p in world.Players) Sim.MoraleModel.Set(p, 58 + mr.Next(26)); }   // sezon başı moral Good–Very Good arası (58–83 puan)
             // Başlangıç kondisyonu ve maç formu: tatil dönüşü — kondisyon 72–96 (çoğu açık yeşil, dörtte biri yeşil, azı sarı), maç formu 45–80 (sarı / açık yeşil); maç motoru ve antrenman değiştirecek
             { var fr = new Random(unchecked(settings.Seed * 11 + 202)); foreach (var p in world.Players) { p.Condition = 72 + fr.Next(25); p.Sharpness = 45 + fr.Next(36); } }
 
@@ -118,6 +118,8 @@ namespace SuperLig.Core.WorldGen
                     LeagueName = "Süper Lig", IsHuman = true, Seat = s, InSuperLig = true, ManagerName = $"Manager {s + 1}",
                     ShortName = $"TM{s + 1}", StadiumName = $"{settings.HumanClubNames[s]} Arena"
                 };
+                var famRnd = new Random(settings.Seed * 31 + s * 7 + 11);
+                foreach (var t in h.Tactics) t.Familiarity = Sim.Tactic.InitialFamiliarity(famRnd);   // üç yuva da %40–50 arası rastgele aşinalıkla başlar (sıfırdan değil)
                 world.AddClub(h);
                 world.SuperLigClubIds.Add(h.Id);
             }

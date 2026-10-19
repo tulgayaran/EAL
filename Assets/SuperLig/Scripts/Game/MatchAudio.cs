@@ -16,8 +16,8 @@ namespace SuperLig.Game
     public sealed class MatchAudio : MonoBehaviour
     {
         public static MatchAudio Instance { get; private set; }
-        private AudioSource _a, _b, _fx;
-        private AudioClip _hit, _whistle, _goal; private readonly List<AudioClip> _crowd = new List<AudioClip>();
+        private AudioSource _a, _b, _fx, _music;
+        private AudioClip _hit, _whistle, _goal, _walkout, _redCard; private readonly List<AudioClip> _crowd = new List<AudioClip>();
         private bool _active, _usingA = true, _fading; private int _last = -1; private readonly List<int> _order = new List<int>(); private int _pos;
         private readonly System.Random _rng = new System.Random(unchecked(Environment.TickCount * 31 + (int)(DateTime.Now.Ticks & 0x7fffffff)));   // çalma sırası her açılışta farklı (oyunun seed'li Random'ından bağımsız)
         private float _swellUntil; private bool _quiet, _loaded, _paused;   // _loaded: bütün dosyalar yüklenmeden çalma listesi kurulmaz (yoksa ilk yüklenen crowd1 hep ilk çalar)
@@ -32,8 +32,8 @@ namespace SuperLig.Game
         private void Awake()
         {
             Instance = this;
-            _a = gameObject.AddComponent<AudioSource>(); _b = gameObject.AddComponent<AudioSource>(); _fx = gameObject.AddComponent<AudioSource>();
-            foreach (var s in new[] { _a, _b, _fx }) { s.playOnAwake = false; s.loop = false; s.spatialBlend = 0f; }
+            _a = gameObject.AddComponent<AudioSource>(); _b = gameObject.AddComponent<AudioSource>(); _fx = gameObject.AddComponent<AudioSource>(); _music = gameObject.AddComponent<AudioSource>();
+            foreach (var s in new[] { _a, _b, _fx, _music }) { s.playOnAwake = false; s.loop = false; s.spatialBlend = 0f; }
             if (FindFirstObjectByType<AudioListener>() == null) gameObject.AddComponent<AudioListener>();
             StartCoroutine(Load());
         }
@@ -44,9 +44,11 @@ namespace SuperLig.Game
             yield return LoadClip(Path.Combine(dir, "hit.mp3"), c => _hit = c);
             yield return LoadClip(Path.Combine(dir, "whistle.mp3"), c => _whistle = c);
             yield return LoadClip(Path.Combine(dir, "goal.mp3"), c => _goal = c);
+            yield return LoadClip(Path.Combine(dir, "walkout.mp3"), c => _walkout = c);   // sahaya çıkış müziği (maç başı seremonisi; yoksa sessiz)
+            yield return LoadClip(Path.Combine(dir, "redcardwhistle.mp3"), c => _redCard = c);   // kırmızı kart düdüğü (yoksa üç kısa düdük)
             for (int i = 1; i <= 8; i++) { int idx = i; yield return LoadClip(Path.Combine(dir, $"crowd{idx}.mp3"), c => { c.name = $"crowd{idx}"; _crowd.Add(c); }); }   // crowd1..8: olanlar yüklenir
             _loaded = true;
-            Debug.Log($"MatchAudio: hit={(_hit != null)} whistle={(_whistle != null)} goal={(_goal != null)} crowd={_crowd.Count} [{string.Join(", ", _crowd.ConvertAll(c => $"{c.name} {c.length:0}s"))}]");
+            Debug.Log($"MatchAudio: hit={(_hit != null)} whistle={(_whistle != null)} goal={(_goal != null)} walkout={(_walkout != null)} crowd={_crowd.Count} [{string.Join(", ", _crowd.ConvertAll(c => $"{c.name} {c.length:0}s"))}]");
         }
 
         private static IEnumerator LoadClip(string path, Action<AudioClip> set)
@@ -60,6 +62,15 @@ namespace SuperLig.Game
             if (clip != null) set(clip);
         }
 
+        /// <summary>Sahaya çıkış müziği (StreamingAssets/Audio/walkout.mp3): seremoni başında çalar, bitince 1,5 sn'de söner. Tribün bu sırada kısık (SetQuiet).</summary>
+        public void PlayWalkout() { if (_walkout == null || _music == null) return; _music.clip = _walkout; _music.volume = 0.9f; _music.time = 0f; _music.Play(); }
+        public void StopWalkout(float fade = 1.5f) { if (_music != null && _music.isPlaying) StartCoroutine(FadeOutMusic(fade)); }
+        private IEnumerator FadeOutMusic(float fade)
+        {
+            float v0 = _music.volume, t0 = Time.time;
+            while (Time.time - t0 < fade && _music.isPlaying) { _music.volume = v0 * (1f - (Time.time - t0) / fade); yield return null; }
+            _music.Stop(); _music.volume = v0;
+        }
         /// <summary>Stat atmosferi başlar (maç ekranı açılınca).</summary>
         public void StartCrowd() { _active = true; }
         /// <summary>Söner (EXIT / CONTINUE).</summary>
@@ -82,6 +93,8 @@ namespace SuperLig.Game
             yield return new WaitForSeconds(0.35f);
             src.Stop(); Destroy(src);
         }
+        /// <summary>Kırmızı kart: redcardwhistle.mp3; dosya yoksa üç düdük.</summary>
+        public void RedCardWhistle() { if (_redCard != null) _fx.PlayOneShot(_redCard, 1.0f); else Whistle(3); }
         public void Swell() { _swellUntil = Time.time + 6f; }
         /// <summary>Gol: gol sesi + tribün yükselir.</summary>
         public void Goal() { if (_goal != null) _fx.PlayOneShot(_goal, 1.0f); Swell(); }

@@ -69,7 +69,7 @@ page = f"""<!DOCTYPE html>
  .done{{color:{C['done']};font-weight:bold}} .todo{{color:{C['todo']};font-weight:bold}}
  p{{margin:.4em 0}}
  table{{border-collapse:collapse;margin:.6em 0}} td,th{{border:1px solid {C['border']};padding:3px 8px}}
- .sema{{margin:12px 0}} .sema svg{{max-width:100%;height:auto}}
+ .sema{{margin:12px 0;page-break-inside:avoid;break-inside:avoid}} .sema svg{{max-width:100%;max-height:250mm;width:auto;height:auto}}
  .foot{{margin-top:2em;color:{C['foot']};font-size:.85em;border-top:1px solid {C['footrule']};padding-top:6px}}
 </style></head><body>
 {body}

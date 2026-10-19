@@ -28,6 +28,7 @@ namespace SuperLig.Game.Pages
         private IReadOnlyList<int> _ids;
 
         public MatchScene(MatchSim sim) { _sim = sim; }
+        private Dictionary<int, int> _teamOf; private HashSet<int> _gkIds;   // oyuncu → takım, kaleciler (ayaktaki topun ekran yeri için)
 
         /// <summary>t: gösterim saati (maç saniyesi); dt: bir önceki çağrıdan beri geçen maç saniyesi (yön yumuşatma için; büyük değer anında yerleştirir).</summary>
         public void Update(double t, double dt = 0)
@@ -84,6 +85,16 @@ namespace SuperLig.Game.Pages
             }
             if (mirror) { bx = (float)MatchSim.L - bx; by = (float)MatchSim.W - by; }
             BallX = bx / (float)MatchSim.L * 100f; BallY = by / (float)MatchSim.W * 100f; BallLift = Mathf.Clamp01(bz / 4.5f);
+            // Ayaktaki top ekranda topu tutanın ÖNÜNDE: koşuyorsa ok yönünde, duruyorsa ya da kaleciyse hücum yönünde 1,4 m. Motor topu hız yönüne koyar; pası karşılamaya koşan alıcının hızı kendi kalesine baktığından
+            // top dairenin arkasında (ok öne bakarken) görünüyordu. Yalnız görüntü: motorun top yeri (pas / hat hesapları) değişmez — vuruş anında top motorun yerinden çıkar (en çok 2,8 m, 7 m/karede fark edilmez).
+            if (f.Holder >= 0 && Actors.TryGetValue(f.Holder, out var ha) && ha.OnPitch)
+            {
+                if (_teamOf == null) { _teamOf = new Dictionary<int, int>(); _gkIds = new HashSet<int>(); for (int tm = 0; tm < 2; tm++) foreach (var lp in _sim.Live(tm)) { _teamOf[lp.PlayerId] = tm; if (lp.Gk) _gkIds.Add(lp.PlayerId); } }
+                int team = _teamOf.TryGetValue(f.Holder, out var tt) ? tt : 0;
+                float ax = (team == 0 ? 1f : -1f) * (mirror ? -1f : 1f), dx = ax, dy = 0f;   // ekranda ev sahibi ilk yarı sağa hücum eder
+                if (!_gkIds.Contains(f.Holder) && ha.Moving) { float dl = Mathf.Sqrt(ha.SX * ha.SX + ha.SY * ha.SY); if (dl > 0.001f) { dx = ha.SX / dl; dy = ha.SY / dl; } }
+                BallX = ha.X + dx * 1.4f / (float)MatchSim.L * 100f; BallY = ha.Y + dy * 1.4f / (float)MatchSim.W * 100f; BallLift = 0f;
+            }
             // son dokunan: topa vuran (pas, orta, şut, uzaklaştırma — gelişine vuran da) ya da pası kesen 1,2 sn kırmızı kalır — kimin nereye vurduğu okunur; top yeni birine değince o alır
             if (f.Kicker >= 0 || f.Intercept >= 0) { _lastTouch = f.Kicker >= 0 ? f.Kicker : f.Intercept; _lastTouchUntil = f.T + 1.2; }
             Holder = nextHolder >= 0 && nhDist < 2.0f ? nextHolder : f.Holder >= 0 ? f.Holder : t < _lastTouchUntil ? _lastTouch : -1;   // yalnız topu gerçekten tutan (havadaki pasın alıcısı işaretlenmez: pas yolda kesilebilir); top ayağına değdiği anda — kareler arasında — kırmızıya döner

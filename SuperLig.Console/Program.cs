@@ -42,6 +42,7 @@ namespace SuperLig.ConsoleApp
         static void Cont(GameSession ses, World w, params int[] seats)
         {
             foreach (int s in seats) FillTrainingWeek(ses, w, s);
+            foreach (int s in seats) if (ses.LineupProblem(s) != null) ses.Execute(new LineupCommand { Seat = s, Op = LineupOp.AutoPick });   // maç günü kadro sorunu (sakat / cezalı) gün kilidi: denemede otomatik seçim
             foreach (int s in seats) ses.Execute(new ContinueCommand { Seat = s });
         }
 
@@ -617,6 +618,10 @@ namespace SuperLig.ConsoleApp
             }
             {
                 var played = world.Fixture.Matches.Where(m => m.Played).ToList();
+                // MORAL: lider, orta sıra ve sonuncu kulübün moral ortalaması ve kademe dağılımı (MoraleModel: sonuç, tablo, seri, kişisel maç, kadro dışı)
+                var ranked = world.SuperLigClubIds.OrderBy(id => MoraleModel.LeagueRank(world, id)).ToList();
+                string MorOf(int id) { var c = world.GetClub(id); var ps = world.PlayersOf(c).ToList(); return $"{c.Name} ({MoraleModel.LeagueRank(world, id)}.) ort {ps.Average(p => p.MoralePts):0} [{string.Join(" ", ps.GroupBy(p => p.Morale).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"))}] oynama: {string.Join(" ", ps.GroupBy(p => p.PlayingTimeHappiness).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"))}"; }
+                Console.WriteLine("  moral: " + MorOf(ranked[0]) + " · " + MorOf(ranked[ranked.Count / 2]) + " · " + MorOf(ranked[ranked.Count - 1]));
                 Console.WriteLine($"Lig ({played.Count} maç oynandı, {matchDays} maç günü): " + string.Join(" · ", LeagueTop(world, 5)) + $"; gol/maç {(played.Count > 0 ? played.Average(m => m.HomeGoals + m.AwayGoals) : 0):0.00}, ev galibiyeti %{(played.Count > 0 ? 100.0 * played.Count(m => m.HomeGoals > m.AwayGoals) / played.Count : 0):0}; Avrupa oynanan {world.EuroCompetitions.Sum(c => c.League.Count(m => m.Played))}, hazırlık {world.Friendlies.Count(m => m.Played)}; cezalı {world.Players.Count(pp => pp.BanMatches > 0)}, sakat (maçtan) {world.SuperLigClubs.SelectMany(c => world.PlayersOf(c)).Count(pp => pp.Injured && pp.Injury.Start > settings.SeasonStart.AddDays(20))}");
             }
             Console.WriteLine($"  70. gün: {Lbls()}; scout harcaması {Money.Format(hc0.ScoutingSpent)}, kasa {Money.Format(hc0.TransferBudget)}; süren görev {hc0.ScoutAssignments.Count}");
