@@ -43,14 +43,15 @@ namespace SuperLig.Game
         [Tooltip("Otomatik ölçeğe çarpan: yazılar dahil her şey bu oranda büyür (1.0 = tasarım boyutu). 1080p'de yazılar küçük kaldığı için 1.15.")]
         public float uiScaleBoost = 1.15f;
 
-        /// <summary>Arayüzün tasarlandığı mantıksal genişlik (px). Pencere bundan darsa ölçek küçültülür ki sığsın.</summary>
-        public const float DesignWidth = 1600f;
+        /// <summary>Arayüzün tasarlandığı mantıksal boyut (px): her sayfa 1600 × 1000'e sığacak şekilde kurulur. Pencere bu ölçekte bundan dar ya da alçak kalıyorsa
+        /// ölçek küçültülür ki sığsın — mantıksal görüş alanı hiçbir ekranda 1600 × 1000'in altına düşmez (1512×982 → ölçek 0,945; 1920×1080 → 1,08; 2560×1440 → DPI ölçeği).</summary>
+        public const float DesignWidth = 1600f, DesignHeight = 1000f;
 
         /// <summary>
         /// UI ölçeği, her PC'de otomatik:
         ///  1) Windows ölçeğinden başla (DPI/96: 1080p %100 → 1.0, 4K %150 → 1.5, dizüstü %125 → 1.25),
         ///  2) uiScaleBoost ile çarp (yazılar bir tık büyük dursun),
-        ///  3) pencere bu ölçekte DesignWidth'ten dar kalıyorsa (HD 1366 gibi) sığacak kadar küçült,
+        ///  3) pencere bu ölçekte DesignWidth'ten dar ya da DesignHeight'tan alçak kalıyorsa (1080p, HD 1366 gibi) sığacak kadar küçült,
         ///  4) elle uiScale verilmişse hepsini ezer.
         /// </summary>
         public float EffectiveUiScale
@@ -60,7 +61,7 @@ namespace SuperLig.Game
                 if (uiScale > 0.05f) return uiScale;
                 float k = Screen.dpi > 1 ? Screen.dpi / 96f : 1f;
                 k = Mathf.Clamp(k, 0.75f, 3f) * Mathf.Max(0.5f, uiScaleBoost);
-                float fit = Screen.width / DesignWidth;          // pencereyi tasarım genişliğine sığdıran en büyük ölçek
+                float fit = Mathf.Min(Screen.width / DesignWidth, Screen.height / DesignHeight);   // pencereyi tasarım boyutuna (en VE boy) sığdıran en büyük ölçek
                 if (k > fit) k = Mathf.Max(0.6f, fit);
                 return k;
             }

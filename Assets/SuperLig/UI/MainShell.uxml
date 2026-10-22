@@ -8,7 +8,7 @@
                 <ui:Label name="brand-sub" text="Manager" class="brand-sub" />
             </ui:VisualElement>
             <ui:ScrollView name="menu" class="menu" />
-            <ui:Label name="version" text="skeleton v0.1" class="version" />
+            <ui:Label name="version" text="version 0.1" class="version" />
         </ui:VisualElement>
         <ui:VisualElement name="main" class="main">
             <ui:VisualElement name="topbar" class="topbar">

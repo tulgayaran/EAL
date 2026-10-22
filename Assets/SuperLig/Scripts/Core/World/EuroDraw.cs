@@ -9,10 +9,10 @@ namespace SuperLig.Core.WorldGen
 {
     /// <summary>
     /// Avrupa kupalarının kurası — draft kapanınca (insan kadroları belli olunca; güç sırası Best11'e göre). İki kupa, 36'şar takım; bir kulüp yalnızca birinde oynar.
-    ///  · Şampiyonlar Ligi: Süper Lig dışındaki aday kulüplerden en güçlü 36 (ilk sezon yapay zekâ; sonraki sezonlarda ligin ilk 4'ü de girer — açık nokta).
-    ///  · Avrupa Ligi: Süper Lig'den SuperLigSlots kulüp (sonraki sezonlarda ligin 5–6–7'si + FA Cup şampiyonu; ilk sezonda önceki sezon olmadığından bütün insan
-    ///    kulüpleri + kalan yerler ligin ORTA gruptaki yapay zekâ kulüplerinden; insan sayısı 4 ve üstüyse ligden başka kulüp alınmaz) + kalan yerler lig dışı
-    ///    havuzdan GÜÇLÜ–ORTA–ZAYIF 7:6:3 oranıyla (kalan havuz Best11'e göre üçe bölünür; 32 yer → 14 / 12 / 6).
+    ///  · Şampiyonlar Ligi: ilk sezon gerçek hayattaki İngiliz katılımcılar (WorldSettings.ChampionsLeagueClubs; insan kulüpleri ilk sezon girmez) + diğer ülkelerin aday lig kulüplerinden en güçlüler (36'ya); sonraki sezonlarda ligin ilk 4'ü — açık nokta.
+    ///  · Avrupa Ligi: ligden SuperLigSlots kulüp (sonraki sezonlarda ligin 5–6–7'si + FA Cup şampiyonu); ilk sezonda önceki sezon olmadığından yalnız insan kulüpleri,
+    ///    İngiliz yapay zekâ kulübü yok; kalan yerler diğer ülkelerin lig dışı havuzundan GÜÇLÜ–ORTA–ZAYIF 7:6:3 oranıyla (kalan havuz Best11'e göre üçe bölünür).
+    ///  · FA Cup: ligin 20 kulübü + İngiltere alt liglerinden 44 (Championship, League One, League Two; lige alınmayan Premier League kulüpleri dâhil).
     /// Torbalar Best11'e göre; takvim: ŞL salı, AL perşembe (FA Cup çarşamba, lig pazar). İnsanların kupasının maç günleri takvime olay olarak girer.
     /// </summary>
     public static class EuroDraw
@@ -28,25 +28,17 @@ namespace SuperLig.Core.WorldGen
             var settings = world.Settings;
             GameLog.Section("Avrupa kupaları kurası (draft kapanışı)");
             var humans = world.Clubs.Where(c => c.IsHuman).OrderByDescending(c => c.Best11(world)).ToList();
-            var pool = world.Clubs.Where(c => c.Tier.HasValue && !c.InSuperLig && !c.IsHuman && c.PlayerIds.Count >= 11)
+            var pool = world.Clubs.Where(c => c.Tier.HasValue && !c.InSuperLig && !c.InChampionship && !c.IsHuman && c.PlayerIds.Count >= 11)   // lig dışı aday lig kulüpleri; Championship'tekiler (lige alınmayan İngiliz kulüpleri) Avrupa'ya girmez
                 .OrderByDescending(c => c.Best11(world)).ToList();
             if (pool.Count < 2 * EuroCompetition.Teams) { GameLog.Line($"UYARI: havuz {pool.Count} kulüp, iki kupa için {2 * EuroCompetition.Teams} gerekir — kura atlandı"); return; }
 
-            // Şampiyonlar Ligi: en güçlü 36 (lig dışı)
-            var cl = pool.Take(EuroCompetition.Teams).ToList();
-            var rest = pool.Skip(EuroCompetition.Teams).ToList();
+            // Şampiyonlar Ligi: ilk sezon gerçek hayattaki İngiliz katılımcılar (settings.ChampionsLeagueClubs; ligdeyse ve insan değilse) + diğer ülkelerden en güçlüler → 36
+            var clEng = settings.ChampionsLeagueClubs.Select(n => world.Clubs.FirstOrDefault(c => !c.IsHuman && c.InSuperLig && string.Equals(c.Name, n, StringComparison.OrdinalIgnoreCase))).Where(c => c != null).Distinct().ToList();
+            var cl = clEng.Concat(pool.Take(EuroCompetition.Teams - clEng.Count)).ToList();
+            var rest = pool.Skip(EuroCompetition.Teams - clEng.Count).ToList();
 
-            // Avrupa Ligi — Süper Lig'den: insanlar + (4 − insan) ORTA grup yapay zekâ kulübü (ilk sezon; önceki sezon sırası yok)
+            // Avrupa Ligi — ligden yalnız insan kulüpleri (ilk sezon: önceki sezon sırası yok; İngiliz yapay zekâ kulüpleri ilk sezon Avrupa'da oynamaz — ligin Avrupa yerleri sonraki sezon lig sırasına bağlanır)
             var fromLeague = new List<Club>(humans);
-            int leagueExtra = Math.Max(0, SuperLigSlots - humans.Count);
-            if (leagueExtra > 0)
-            {
-                var aiLeague = world.SuperLigClubs.Where(c => !c.IsHuman).ToList();
-                var mid = aiLeague.Where(c => c.Tier == Tier.Mid).OrderBy(_ => rng.Next()).ToList();
-                var fill = mid.Take(leagueExtra).ToList();
-                if (fill.Count < leagueExtra) fill.AddRange(aiLeague.Except(mid).OrderBy(c => Math.Abs(c.Best11(world) - aiLeague.Average(x => x.Best11(world)))).Take(leagueExtra - fill.Count));   // orta grup yetmezse ortalamaya en yakınlar
-                fromLeague.AddRange(fill);
-            }
             // Avrupa Ligi — lig dışı: kalan havuz güç sırasına göre üçe bölünür, yerler 7:6:3 dağıtılır
             int need = EuroCompetition.Teams - fromLeague.Count;
             int ratioSum = StrengthRatio.Sum();
@@ -57,8 +49,8 @@ namespace SuperLig.Core.WorldGen
             picked.AddRange(thirds[1].OrderBy(_ => rng.Next()).Take(midN));
             picked.AddRange(thirds[2].OrderBy(_ => rng.Next()).Take(weak));
             var el = fromLeague.Concat(picked).OrderByDescending(c => c.Best11(world)).ToList();
-            GameLog.Line($"Avrupa Ligi katılımcıları: Süper Lig'den {fromLeague.Count} ({humans.Count} insan + {leagueExtra} orta grup: {string.Join(", ", fromLeague.Where(c => !c.IsHuman).Select(c => c.Name))}); lig dışı {need} = güçlü {strong} / orta {midN} / zayıf {weak} (kalan havuz {rest.Count} kulüp, üçe bölündü)");
-            GameLog.Line($"Şampiyonlar Ligi katılımcıları: lig dışı en güçlü {cl.Count} (Best11 {cl.Last().Best11(world):0.0}–{cl.First().Best11(world):0.0}); iki kupada ortak kulüp yok: {(!cl.Intersect(el).Any() ? "doğru" : "HATA")}");
+            GameLog.Line($"Avrupa Ligi katılımcıları: ligden {fromLeague.Count} insan kulübü (İngiliz yapay zekâ kulübü yok); diğer ülkelerden {need} = güçlü {strong} / orta {midN} / zayıf {weak} (kalan havuz {rest.Count} kulüp, üçe bölündü)");
+            GameLog.Line($"Şampiyonlar Ligi katılımcıları: İngiltere'den {clEng.Count} ({string.Join(", ", clEng.Select(c => c.Name))}) + diğer ülkelerden en güçlü {cl.Count - clEng.Count}; iki kupada ortak kulüp yok: {(!cl.Intersect(el).Any() ? "doğru" : "HATA")}");
 
             var log = new List<string>();
             world.ChampionsLeague = EuroCompetition.Create(CompetitionKind.ChampionsLeague, cl.Select(c => c.Id).ToList(), id => world.GetClub(id)?.Country, EuroDates.For(settings.SeasonStart.Year, DayOfWeek.Tuesday), rng, log);
@@ -97,7 +89,7 @@ namespace SuperLig.Core.WorldGen
                     $"**{h.Name}** are in the {e.Name} league phase: 36 clubs, one table, 8 matches against 8 different opponents (two from each pot, one home and one away). " +
                     $"The top 8 go straight to the round of 16, 9th–24th play a two-legged play-off, 25th–36th are out. Matches are on Thursdays (Champions League Tuesdays, FA Cup Wednesdays, league Sundays).\n\n**Your fixtures:** {opps}. See Competitions.");
             }
-            GameLog.Event(world.Calendar.Today, $"Avrupa kupaları kuruldu: {world.ChampionsLeague.Name} 36 kulüp (yapay zekâ), {world.EuropaLeague.Name} 36 kulüp ({humans.Count} insan)");
+            GameLog.Event(world.Calendar.Today, $"Avrupa kupaları kuruldu: {world.ChampionsLeague.Name} 36 kulüp ({clEng.Count} İngiliz, yapay zekâ), {world.EuropaLeague.Name} 36 kulüp ({humans.Count} insan)");
         }
 
         /// <summary>Lig dışı yerlerin güçlü : orta : zayıf dağılımı (FA Cup): güçlü sabit 4, kalanın %70'i orta, %30'u zayıf.</summary>
@@ -113,8 +105,12 @@ namespace SuperLig.Core.WorldGen
             var rng = new Random(unchecked(seed * 613 + 777));
             GameLog.Section("FA Cup kurası (draft kapanışı)");
             var league = world.SuperLigClubs.ToList();
-            var pool = world.Clubs.Where(c => c.Tier.HasValue && !c.InSuperLig && !c.IsHuman && c.PlayerIds.Count >= 11).OrderByDescending(c => c.Best11(world)).ToList();
             int need = DomesticCup.Teams - league.Count;
+            // Havuz: ligin ülkesindeki alt lig kulüpleri (Championship, League One, League Two — lige alınmayan Premier League kulüpleri dâhil); yetmezse aday liglerin lig dışı kulüpleri
+            string country = world.Settings.LeagueCountry ?? "";
+            var pool = world.Clubs.Where(c => !c.InSuperLig && !c.IsHuman && c.PlayerIds.Count >= 11 && c.LeagueKey != null && c.LeagueKey.StartsWith(country)).OrderByDescending(c => c.Best11(world)).ToList();
+            bool domestic = pool.Count >= need;
+            if (!domestic) { GameLog.Line($"UYARI: ülke içi alt lig kulübü {pool.Count} < {need}; eksik yerler aday liglerden tamamlanır"); pool.AddRange(world.Clubs.Where(c => c.Tier.HasValue && !c.InSuperLig && !c.IsHuman && c.PlayerIds.Count >= 11 && !pool.Contains(c)).OrderByDescending(c => c.Best11(world))); }
             if (pool.Count < need) { GameLog.Line($"UYARI: havuz {pool.Count} kulüp, {need} gerekir — FA Cup atlandı"); return; }
             var thirds = new[] { pool.Take(pool.Count / 3).ToList(), pool.Skip(pool.Count / 3).Take(pool.Count / 3).ToList(), pool.Skip(2 * (pool.Count / 3)).ToList() };
             int strong = Math.Min(FaCupStrong, need), midN = (int)Math.Round((need - strong) * FaCupMidShare), weak = need - strong - midN;
@@ -122,10 +118,11 @@ namespace SuperLig.Core.WorldGen
             picked.AddRange(thirds[0].OrderBy(_ => rng.Next()).Take(strong));
             picked.AddRange(thirds[1].OrderBy(_ => rng.Next()).Take(midN));
             picked.AddRange(thirds[2].OrderBy(_ => rng.Next()).Take(weak));
+            if (picked.Count < need) picked.AddRange(pool.Except(picked).OrderBy(_ => rng.Next()).Take(need - picked.Count));   // küçük havuzda (ülke içi 74 kulüp) dilim yetmezse kalan havuzdan tamamlanır
             var all = league.Concat(picked).ToList();
             var dates = DomesticCup.DefaultDates(world.Settings.SeasonStart.Year, world.Fixture.Matches.Max(m => m.Date));
             world.FaCup = DomesticCup.Create(all.Select(c => c.Id).ToList(), dates, rng);
-            GameLog.Line($"Katılımcılar: Süper Lig {league.Count} + lig dışı {need} (güçlü {strong}: {string.Join(", ", picked.Take(strong).Select(c => c.Name))}; orta {midN}, zayıf {weak}); havuz {pool.Count} kulüp üçe bölündü");
+            GameLog.Line($"Katılımcılar: {world.Settings.LeagueName} {league.Count} + lig dışı {need} ({(domestic ? "ülke içi alt ligler" : "aday ligler")}; güçlü {strong}: {string.Join(", ", picked.Take(strong).Select(c => c.Name))}; orta {midN}, zayıf {weak}); havuz {pool.Count} kulüp üçe bölündü");
             GameLog.Line($"Tur günleri: 1. tur {dates[0]:dd.MM.yyyy} · 2. tur {dates[1]:dd.MM} · 3. tur {dates[2]:dd.MM} · çeyrek {dates[3]:dd.MM} · yarı {dates[4]:dd.MM}/{dates[5]:dd.MM} · final {dates[6]:dd.MM.yyyy} (tek maç; yarı final rövanşlı)");
             GameLog.Sub("1. tur kurası");
             foreach (var t in world.FaCup.Rounds[0].Ties) GameLog.Line($"{world.GetClub(t.LowId).Name} v {world.GetClub(t.HighId).Name}");
@@ -139,7 +136,7 @@ namespace SuperLig.Core.WorldGen
                 var t = world.FaCup.Rounds[0].Ties.First(x => x.LowId == h.Id || x.HighId == h.Id);
                 bool home = t.LowId == h.Id; var opp = world.GetClub(home ? t.HighId : t.LowId);
                 post(h.Seat, $"{world.FaCup.Name} first round draw: {(home ? "v" : "at")} {opp.Name}",
-                    $"64 clubs — all of the Süper Lig and 44 from around Europe. Single-match knockout up to the quarter-finals, two-legged semi-finals, one-off final on {dates[6]:d MMMM}.\n\n" +
+                    $"64 clubs — all of the Premier League and 44 from the lower divisions. Single-match knockout up to the quarter-finals, two-legged semi-finals, one-off final on {dates[6]:d MMMM}.\n\n" +
                     $"First round on **{t.First.Date:d MMMM}**: **{world.GetClub(t.LowId).Name} v {world.GetClub(t.HighId).Name}**. Each round is drawn after the previous one. The winner goes into next season's Europa League.");
             }
             GameLog.Event(world.Calendar.Today, $"FA Cup kuruldu: 64 kulüp, 1. tur {dates[0]:dd.MM.yyyy}");

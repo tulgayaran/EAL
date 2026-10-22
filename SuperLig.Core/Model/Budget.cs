@@ -6,7 +6,7 @@ namespace SuperLig.Core.Model
     /// <summary>
     /// Oyun başı bütçe dağılımı (tasarım: "İnsan takımları — oyun başı bütçe dağılımı"). Para birimi €.
     /// Herkese eşit toplam; menajer dört kalemi slider'la ayırır, kalan transfer bütçesidir (tek kasa: bonservis + sezon içi maaşlar).
-    /// Kalem sınırları toplamın yüzdesi; toplam ve yüzdeler GameConfig.json'dan (BudgetRules).
+    /// Kalem sınırları € olarak; toplam ve sınırlar GameConfig.json'dan (BudgetRules).
     /// </summary>
     public sealed class ClubBudget
     {
@@ -34,32 +34,34 @@ namespace SuperLig.Core.Model
         public ClubBudget Clone() => (ClubBudget)MemberwiseClone();
     }
 
-    /// <summary>Bir kalemin sınırları (toplamın yüzdesi) ve varsayılanı.</summary>
+    /// <summary>Bir kalemin sınırları (€, toplamdan bağımsız) ve varsayılanı; toplamı aşamaz. Yüzdeler bilgi için (ekranda sınırların yanında).</summary>
     public sealed class BudgetItemRule
     {
         public string Name { get; }
-        public double MinPct { get; }
-        public double MaxPct { get; }
-        public double DefaultPct { get; }
-        public BudgetItemRule(string name, double minPct, double maxPct, double defaultPct) { Name = name; MinPct = minPct; MaxPct = maxPct; DefaultPct = defaultPct; }
-        public long Min(long total) => Money.RoundStep((long)Math.Round(total * MinPct / 100.0));
-        public long Max(long total) => Money.RoundStep((long)Math.Round(total * MaxPct / 100.0));
-        public long Default(long total) => Money.RoundStep((long)Math.Round(total * DefaultPct / 100.0));
+        public long MinValue { get; }
+        public long MaxValue { get; }
+        public long DefaultValue { get; }
+        public BudgetItemRule(string name, long min, long max, long def) { Name = name; MinValue = min; MaxValue = max; DefaultValue = def; }
+        public long Min(long total) => Money.RoundStep(Math.Min(MinValue, total));
+        public long Max(long total) => Money.RoundStep(Math.Min(MaxValue, total));
+        public long Default(long total) => Money.RoundStep(Math.Min(DefaultValue, total));
+        public double MinPct(long total) => total <= 0 ? 0 : 100.0 * Min(total) / total;
+        public double MaxPct(long total) => total <= 0 ? 0 : 100.0 * Max(total) / total;
         public bool Allows(long total, long value) => value >= Min(total) && value <= Max(total);
     }
 
     /// <summary>
-    /// Kurallar — GameConfig.json'dan okunur. Varsayılan (toplantı kararı 2026-09-21): toplam €500M; tesis €10–30M (%2–6, vars. 4), scout €5–20M (%1–4, vars. 2,5),
-    /// coach €10–25M (%2–5, vars. 3,5), U21 €5–30M (%1–6, vars. 3,5); kalan = transfer bütçesi ≥ %10 (vars. 86,5 = €432,5M) — bonservis ve maaşlar bu tek kasadan. Stad genişleme sonraki sezonlarda.
+    /// Kurallar — GameConfig.json'dan okunur. Varsayılan: toplam €850M; tesis €10–40M (vars. 25), scout €10–30M (vars. 20), coach €15–40M (vars. 27,5), U21 €10–35M (vars. 22,5);
+    /// kalan = transfer bütçesi ≥ %20 (€170M; vars. €755M) — bonservis ve maaşlar bu tek kasadan. Stad genişleme sonraki sezonlarda.
     /// </summary>
     public static class BudgetRules
     {
         private static GameConfig C => GameConfig.Current;
         public static long DefaultTotal => C.StartingBudget;
-        public static BudgetItemRule Facilities => new BudgetItemRule("Facilities", C.FacilitiesMinPct, C.FacilitiesMaxPct, C.FacilitiesDefaultPct);
-        public static BudgetItemRule Scout => new BudgetItemRule("Scouting", C.ScoutMinPct, C.ScoutMaxPct, C.ScoutDefaultPct);
-        public static BudgetItemRule Coach => new BudgetItemRule("Coaching", C.CoachMinPct, C.CoachMaxPct, C.CoachDefaultPct);
-        public static BudgetItemRule Youth => new BudgetItemRule("U21 academy", C.YouthMinPct, C.YouthMaxPct, C.YouthDefaultPct);
+        public static BudgetItemRule Facilities => new BudgetItemRule("Facilities", C.FacilitiesMin, C.FacilitiesMax, C.FacilitiesDefault);
+        public static BudgetItemRule Scout => new BudgetItemRule("Scouting", C.ScoutMin, C.ScoutMax, C.ScoutDefault);
+        public static BudgetItemRule Coach => new BudgetItemRule("Coaching", C.CoachMin, C.CoachMax, C.CoachDefault);
+        public static BudgetItemRule Youth => new BudgetItemRule("U21 academy", C.YouthMin, C.YouthMax, C.YouthDefault);
         public static double TransferMinPct => C.TransferMinPct;
         public static long TransferMin(long total) => (long)Math.Round(total * TransferMinPct / 100.0);
 
@@ -83,16 +85,28 @@ namespace SuperLig.Core.Model
         }
     }
 
-    /// <summary>Para biçimi: € — "€500M", "€12.5M", "€850K". Slider adımı GameConfig.BudgetStep (varsayılan €0,5M).</summary>
+    /// <summary>Para biçimi: € — "€500M", "€12.5M", "€850K". Slider adımı GameConfig.BudgetStep (varsayılan €0,5M).
+    /// Oyuncu parası (bonservis, maaş) €0,1M katıdır (FeeStep / WageModel.Round): listeler €M'yi tek ondalıkla, işaretsiz gösterir (Plain) ve toplamlar gizli yuvarlama taşımaz.</summary>
     public static class Money
     {
         public static long Step => Math.Max(1, GameConfig.Current.BudgetStep);
         public static long RoundStep(long v) => (long)Math.Round(v / (double)Step) * Step;
 
-        /// <summary>Bonservis / piyasa değeri adımı (bütçe slider'ının €0,5M'sinden ince — karar: €1,5M'lik oyuncuda €0,5M adım pazarlığı imkânsız kılıyordu):
-        /// &lt; €10M → 10K (€1,44M), &lt; €100M → 100K (€23,7M), üstü 500K. Teklif kutusu da 10K'ya yuvarlar.</summary>
-        public static long FeeStep(long v) => v < 10_000_000 ? 10_000 : v < 100_000_000 ? 100_000 : 500_000;
+        /// <summary>Bonservis / piyasa değeri adımı: &lt; €100M → €0,1M (listelerde tek ondalık: 1.4 · 23.7), üstü €0,5M. Teklif kutuları ve komutlar da bu adıma yuvarlar.</summary>
+        public static long FeeStep(long v) => v < 100_000_000 ? 100_000 : 500_000;
         public static long RoundFee(long v) { long s = FeeStep(v); return Math.Max(s, (long)Math.Round(v / (double)s) * s); }
+        /// <summary>İnsan teklifi (bonservis): 0 kalır (bedelsiz), üstü bonservis adımına yuvarlanır.</summary>
+        public static long RoundOffer(long v) => v <= 0 ? 0 : RoundFee(v);
+
+        /// <summary>Liste hücresi, € işaretsiz: milyon ve üstü tek ondalıkla "2.9M" / "12.0M" / "120.5M", milyon altı "300K" — € yalnızca sütun başlığında.</summary>
+        public static string Plain(long v)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            string sign = v < 0 ? "-" : ""; v = Math.Abs(v);
+            if (v >= 1_000_000) return sign + (v / 1e6).ToString("0.0", inv) + "M";
+            if (v >= 1_000) return sign + (v / 1e3).ToString("0.#", inv) + "K";
+            return sign + v.ToString(inv);
+        }
 
         public static string Format(long v)
         {

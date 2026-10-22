@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SuperLig.Core.Commands;
 using SuperLig.Core.Model;
+using SuperLig.Core.Sim;
 using UnityEngine.UIElements;
 
 namespace SuperLig.Game.Pages
@@ -124,11 +125,112 @@ namespace SuperLig.Game.Pages
             ["pa"] = p => Knowledge.PaRange(World, Viewer, p).high,
             ["val"] = p => p.Value,
             ["wage"] = p => p.Wage,
+            ["cost"] = p => Cost1Y(p),
             ["club"] = p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "",
             ["nat"] = p => p.Nation,
             ["kn"] = p => Knowledge.Degree(World, Viewer, p),
             ["src"] = p => World.Draft.Seats[GameBootstrap.Instance.LocalSeat]?.IsOffered(p.Id) == true ? 1 : 0,
         };
+
+        /// <summary>Mini mevki haritası (FM'in position map'i): koyu plaka üstünde 6 satır × 3 sütun nokta — ST · AML AMC AMR · ML MC MR · WBL DM WBR · DL DC DR · GK (SquadCoverage.Roles);
+        /// ST ve GK satırında yalnız orta nokta, diğer satırlarda üç (awkward koyu gri), renk o yerdeki aşinalık: natural parlak yeşil · accomplished yeşil · competent sarı · unconvincing turuncu. Nokta 7 px, dikey aralık 2 px, yatay 8 px; plaka 43 × 58 px → liste satırı MapRowHeight (64 px).</summary>
+        public const float MapRowHeight = 64;
+        public static VisualElement PosMap(Player p, int dot = 7, int gap = 2, int gapX = 8)
+        {
+            var grid = new VisualElement { pickingMode = PickingMode.Ignore }; grid.AddToClassList("pm-grid");
+            var roles = SuperLig.Core.Rating.SquadCoverage.Roles;
+            for (int r = 0; r < 6; r++)
+            {
+                var row = new VisualElement { pickingMode = PickingMode.Ignore }; row.AddToClassList("pm-row");
+                for (int c = 0; c < 3; c++)
+                {
+                    var d = new VisualElement { pickingMode = PickingMode.Ignore }; d.AddToClassList("pm-dot"); d.style.width = dot; d.style.height = dot; d.style.marginRight = c < 2 ? gapX : 0; d.style.marginBottom = r < 5 ? gap : 0;   // yatay aralık daha geniş (plaka 43 × 58 px)
+                    var role = System.Array.Find(roles, x => x.Row == r && x.Col == c);
+                    if ((r == 0 || r == 5) && c != 1) d.AddToClassList("empty");   // ST ve GK satırında yalnız orta nokta (oyuncu sayfasındaki krokiyle aynı)
+                    if (role != null && p != null)
+                    {
+                        int rt = SuperLig.Core.Rating.SquadCoverage.RoleRating(p, role);   // rolün mevkisinin aşinalığı (oyuncu sayfasındaki krokiyle aynı)
+                        var f = SuperLig.Core.Rating.PositionFit.Of(rt);
+                        if (f == SuperLig.Core.Rating.Familiarity.Natural) d.AddToClassList("natural"); else if (f == SuperLig.Core.Rating.Familiarity.Accomplished) d.AddToClassList("accomplished"); else if (f == SuperLig.Core.Rating.Familiarity.Competent) d.AddToClassList("competent"); else if (f == SuperLig.Core.Rating.Familiarity.Unconvincing) d.AddToClassList("unconvincing");
+                    }
+                    row.Add(d);
+                }
+                grid.Add(row);
+            }
+            if (p != null) grid.tooltip = "Positions: " + PositionFormat.Fm(p.Position, p.AltPositions) + "  (bright green natural · green accomplished · yellow competent · orange unconvincing · grey awkward)";
+            return grid;
+        }
+
+        /// <summary>Mevki haritası sütunu (listelerde; satır boyu MapRowHeight ile).</summary>
+        public static Column PosMapCol(List<Player> rows, float width = 58)
+        {
+            var c = new Column { name = "pmap", title = "", width = width, resizable = false, sortable = false }; SquadPage.CenterHeader(c);
+            c.makeCell = () => { var w = new VisualElement(); w.AddToClassList("pm-cell"); return w; };
+            c.bindCell = (e, i) => { e.Clear(); e.Add(PosMap(rows[i])); };
+            return c;
+        }
+
+        /// <summary>İki satırlı ad sütunu: üstte ad (tıklanır → oyuncu sayfası), altında soluk alt satır (örn. "26-year-old striker"). Satır boyu 50 px ile.</summary>
+        public static Column NameSub(List<Player> rows, Func<Player, string> sub, float width = 220)
+        {
+            var c = new Column { name = "name", title = "NAME", width = width, resizable = true }; SquadPage.LeftHeader(c);
+            c.makeCell = () =>
+            {
+                var w = new VisualElement(); w.AddToClassList("cell"); w.AddToClassList("name-sub-cell");
+                var l = new Label(); l.AddToClassList("link"); l.AddToClassList("name-sub-main"); l.RegisterCallback<ClickEvent>(_ => { if (l.userData is Player p) { UIShell.Instance.CloseModal(); UIShell.Instance.Open(new PlayerPage(p)); } }); w.Add(l);   // pencere içindeyse önce kapanır
+                var s = new Label(); s.AddToClassList("name-sub-line"); w.Add(s);
+                return w;
+            };
+            c.bindCell = (e, i) => { var p = rows[i]; var l = (Label)e[0]; l.text = p.Name; l.userData = p; ((Label)e[1]).text = sub(p); };
+            return c;
+        }
+
+        /// <summary>Oyuncunun 1 yıllık toplam maliyeti: bonservis (VALUE) + bir yıllık maaş (WAGE P/A zaten yıllıktır = 12 aylık). Draft bütçesi de aynı toplamla ölçülür.</summary>
+        public static long Cost1Y(Player p) => p.Value + p.Wage;
+
+        /// <summary>VALUE · WAGE P/A · 1Y COST sütun üçlüsü (draft, scouting, arama listeleri aynı görünüm): hücreler € işaretsiz, "2.9M" / "300K" (Money.Plain);
+        /// € yalnızca başlıkta. Bonservis ve maaş €0,1M katı olduğundan gösterilen rakamlar tam, toplam = parçaların toplamı.</summary>
+        public static void AddMoneyCols(Columns cols, List<Player> rows)
+        {
+            cols.Add(SquadPage.TextCol(rows, "val", "VALUE €", 76, p => Money.Plain(p.Value), p => "num", center: true));
+            cols.Add(SquadPage.TextCol(rows, "wage", "WAGE P/A €", 92, p => Money.Plain(p.Wage), p => "num", center: true));
+            cols.Add(SquadPage.TextCol(rows, "cost", "1Y COST €", 86, p => Money.Plain(Cost1Y(p)), p => "num", center: true));
+        }
+
+        // ---------- Araç şeridi aralık filtreleri (fiyat / yaş / maliyet) ----------
+
+        /// <summary>Serbest aralık kutusu: boş = sınırsız; virgül de ondalık sayılır; geçersiz → -1.</summary>
+        public static double ParseNum(string t) => double.TryParse((t ?? "").Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : -1;
+
+        /// <summary>v, [min,max] aralığında mı (kutular scale ile çarpılır: €M için 1e6, yaş için 1).</summary>
+        public static bool InRange(string min, string max, double v, double scale = 1)
+        {
+            double lo = ParseNum(min), hi = ParseNum(max);
+            return (lo < 0 || v >= lo * scale) && (hi < 0 || v <= hi * scale);
+        }
+
+        /// <summary>Sayfa alanında tutulan aralık (yeniden çizimde korunur).</summary>
+        public sealed class NumRange
+        {
+            public string Min = "", Max = "";
+            public bool Empty => string.IsNullOrWhiteSpace(Min) && string.IsNullOrWhiteSpace(Max);
+            public bool Has(double v, double scale = 1) => InRange(Min, Max, v, scale);
+        }
+
+        /// <summary>Araç şeridine "ALL …" temizleme düğmesi + min/max kutuları ekler; yazarken onChange (liste yerinde yenilenir, sayfa yeniden çizilmez).</summary>
+        public static void RangeTools(VisualElement tools, string allText, string minLabel, NumRange r, Action onChange, bool separator = true)
+        {
+            if (separator) { var sep = new Label("  |  "); sep.AddToClassList("muted"); tools.Add(sep); }
+            TextField minF = null, maxF = null; Button all = null;
+            all = new Button(() => { r.Min = ""; r.Max = ""; minF.SetValueWithoutNotify(""); maxF.SetValueWithoutNotify(""); all.EnableInClassList("active", true); onChange(); }) { text = allText };
+            all.AddToClassList("tool-btn"); all.EnableInClassList("active", r.Empty); tools.Add(all);
+            tools.Add(new Label(minLabel) { pickingMode = PickingMode.Ignore });
+            minF = new TextField { value = r.Min }; minF.AddToClassList("draft-search"); minF.AddToClassList("range");
+            minF.RegisterValueChangedCallback(e => { r.Min = e.newValue; all.EnableInClassList("active", r.Empty); onChange(); }); tools.Add(minF);
+            tools.Add(new Label("max") { pickingMode = PickingMode.Ignore });
+            maxF = new TextField { value = r.Max }; maxF.AddToClassList("draft-search"); maxF.AddToClassList("range");
+            maxF.RegisterValueChangedCallback(e => { r.Max = e.newValue; all.EnableInClassList("active", r.Empty); onChange(); }); tools.Add(maxF);
+        }
 
         /// <summary>Bilgi düzeyi sütunu: renkli rozet (FULL yeşil · SCOUTED mavi · GOOD açık yeşil · FAIR sarı · VAGUE kırmızı) — her listede aynı görünüm (KnowledgeTag).</summary>
         public static Column Info(List<Player> rows)

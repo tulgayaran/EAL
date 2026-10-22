@@ -37,17 +37,17 @@ namespace SuperLig.Game.Pages
 
             var cols = new Columns();
             if (draft) cols.Add(PlayerCols.DraftAction(rows));
-            cols.Add(PlayerCols.Name(rows, 210));
+            cols.Add(PlayerCols.NameSub(rows, p => $"{p.Age}-year-old {PositionFormat.LongName(p.Position).ToLowerInvariant()}", 210));   // Scouting ile aynı satır
+            cols.Add(PlayerCols.PosMapCol(rows));
             cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 120, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(SquadPage.TextCol(rows, "age", "AGE", 44, p => p.Age.ToString(), center: true));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
-            cols.Add(SquadPage.TextCol(rows, "val", "VALUE", 76, p => Money.Format(p.Value), p => "num", center: true));
-            cols.Add(SquadPage.TextCol(rows, "wage", "WAGE P/A", 88, p => Money.Format(p.Wage), p => "num", center: true));
+            PlayerCols.AddMoneyCols(cols, rows);   // VALUE · WAGE P/A · 1Y COST
             cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 180, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "Free agent", p => "dim"));
             cols.Add(PlayerCols.Nat(rows, 130));
             cols.Add(PlayerCols.Info(rows));
-            var lv = SquadPage.MakeList(rows, cols, openOnClick: false);
+            var lv = SquadPage.MakeList(rows, cols, openOnClick: false, rowHeight: PlayerCols.MapRowHeight);
             PlayerCols.EnableSorting(lv, rows, keys, _sort);
             page.Add(lv);
             var st = World.Draft.Seats[GameBootstrap.Instance.LocalSeat];

@@ -16,21 +16,20 @@ namespace SuperLig.Core.Model
     {
         public const string FileName = "GameConfig.json";
 
-        /// <summary>Herkese eşit başlangıç bütçesi (€). Toplantı kararı (2026-09-21): 500M (önce 750M, 900M).</summary>
-        [DataMember(Order = 1)] public long StartingBudget = 500_000_000;
+        /// <summary>Herkese eşit başlangıç bütçesi (€).</summary>
+        [DataMember(Order = 1)] public long StartingBudget = 850_000_000;
 
         /// <summary>Bütçe slider adımı (€).</summary>
         [DataMember(Order = 2)] public long BudgetStep = 500_000;
 
-        // Kalem sınırları, toplamın yüzdesi (bkz. tasarım "Oyun başı bütçe dağılımı"). Dağıtılmayan kalan = TRANSFER bütçesi (bonservis + maaşlar, tek kasa).
-        // Toplantı kararı (2026-09-21) € olarak: tesis 10–30M, scout 5–20M, coach 10–25M, U21 5–30M — 500M'nin yüzdesi olarak yazıldı (varsayılan orta nokta).
-        [DataMember(Order = 11)] public double FacilitiesMinPct = 2, FacilitiesMaxPct = 6, FacilitiesDefaultPct = 4;
-        [DataMember(Order = 13)] public double ScoutMinPct = 1, ScoutMaxPct = 4, ScoutDefaultPct = 2.5;
-        [DataMember(Order = 14)] public double CoachMinPct = 2, CoachMaxPct = 5, CoachDefaultPct = 3.5;
-        [DataMember(Order = 15)] public double YouthMinPct = 1, YouthMaxPct = 6, YouthDefaultPct = 3.5;
-        /// <summary>Kalan (transfer bütçesi) en az bu yüzde. Tek kasa: bonservisler ve sezon içi maaşlar buradan ödenir.</summary>
-        [DataMember(Order = 16)] public double TransferMinPct = 10;
-        /// <summary>KREDİ: her menajer toplam başlangıç bütçesinin en çok %LoanMaxPct'i (500M → €50M) kadar kredi alabilir — oyunun her anında FINANCES › Debt and Loans'tan
+        // Kalem sınırları € olarak (bkz. tasarım "Oyun başı bütçe dağılımı"): tesis 10–40M, scout 10–30M, coach 15–40M, U21 10–35M; varsayılan orta nokta. Dağıtılmayan kalan = TRANSFER bütçesi (bonservis + maaşlar, tek kasa).
+        [DataMember(Order = 11)] public long FacilitiesMin = 10_000_000, FacilitiesMax = 40_000_000, FacilitiesDefault = 25_000_000;
+        [DataMember(Order = 13)] public long ScoutMin = 10_000_000, ScoutMax = 30_000_000, ScoutDefault = 20_000_000;
+        [DataMember(Order = 14)] public long CoachMin = 15_000_000, CoachMax = 40_000_000, CoachDefault = 27_500_000;
+        [DataMember(Order = 15)] public long YouthMin = 10_000_000, YouthMax = 35_000_000, YouthDefault = 22_500_000;
+        /// <summary>Kalan (transfer bütçesi) en az toplamın bu yüzdesi (850M → 170M). Tek kasa: bonservisler ve sezon içi maaşlar buradan ödenir.</summary>
+        [DataMember(Order = 16)] public double TransferMinPct = 20;
+        /// <summary>KREDİ: her menajer toplam başlangıç bütçesinin en çok %LoanMaxPct'i (850M → €85M) kadar kredi alabilir — oyunun her anında FINANCES › Debt and Loans'tan
         /// (LoanCommand) ve ayrıca her açık artırmadan önce sorulan soruda (LoanDecideCommand); ikisi aynı limiti kullanır. Geri ödeme kasadan, istendiği zaman.
         /// FAİZ: aylık %LoanInterestMonthlyPct (0,5) — her ay başı anapara üzerinden kasadan düşer (GameSession.ChargeLoanInterest), gelen kutusuna yazılır.</summary>
         [DataMember(Order = 16)] public double LoanMaxPct = 10, LoanInterestMonthlyPct = 0.5;
@@ -54,7 +53,7 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 24)] public double ValuePerOvr = 1.24;
         /// <summary>Oyuncu başına deterministik gürültü ±% (formül yolu).</summary>
         [DataMember(Order = 25)] public double ValueNoisePct = 10;
-        /// <summary>Transfermarkt değerine oyuncu başına esneme payı ±% (karar: TM'nin kaba basamakları yüzünden bir sürü oyuncu tam €1,5M idi; 6 → €1,41–1,59M arası dağılır). Yuvarlama 10K (Money.RoundFee).</summary>
+        /// <summary>Transfermarkt değerine oyuncu başına esneme payı ±% (karar: TM'nin kaba basamakları yüzünden bir sürü oyuncu tam €1,5M idi; 6 → €1,41–1,59M arası dağılır, €0,1M adımıyla 1.4 / 1.5 / 1.6). Yuvarlama Money.RoundFee.</summary>
         [DataMember(Order = 25)] public double ValueDataJitterPct = 6;
         /// <summary>Yaş çarpanı, 17'den 37'ye (25 yaş = 1.00); 17 altı ilkini, 37 üstü sonuncuyu kullanır.</summary>
         [DataMember(Order = 26)] public double[] ValueAgeFactor = { 4.0, 4.0, 2.85, 2.45, 1.95, 1.55, 1.35, 1.20, 1.00, 0.89, 0.78, 0.66, 0.56, 0.44, 0.34, 0.27, 0.21, 0.14, 0.11, 0.08, 0.06 };
@@ -74,7 +73,7 @@ namespace SuperLig.Core.Model
         /// <summary>U21 havuzu: OVR bu değerin altında (Yamal gibi yıldızlar draft'ın konusu).</summary>
         [DataMember(Order = 31)] public int U21MaxOvr = 70;
         /// <summary>Draft kapanışında her insan kulübüne kurulan U21 kadrosu (bkz. YouthAcademy): oyuncu sayısı; hedef ortalama OVR, U21 bütçesi payı alt sınırda (YouthMinPct) Low,
-        /// üst sınırda (YouthMaxPct) High (arada doğrusal); oyuncu başına hedef ±Spread rastgele. Havuz OVR aralığı [Min, Max] — karar: en az 1★, en çok 2★, ortalama ~1½★
+        /// üst sınırda (YouthMax) High (arada doğrusal); oyuncu başına hedef ±Spread rastgele. Havuz OVR aralığı [Min, Max] — karar: en az 1★, en çok 2★, ortalama ~1½★
         /// (yıldız ölçeği 4 ile: 1★ &lt;62, 1½★ 62–65, 2★ 66–69 → havuz 58–69, hedef 62 → 65; eski ölçekte 63–74 / 68 → 71 idi).
         /// U21MaxOvr'dan bağımsız. Yüksek pay potansiyeli de ağırlıklandırır.</summary>
         [DataMember(Order = 58)] public int U21SquadSize = 25;
@@ -89,7 +88,7 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 64)] public int U21AiSizeMin = 25, U21AiSizeMax = 30;
 
         // ---- Scout seviyesi ve bilgi belirsizliği (bkz. Knowledge, Club.ScoutLevel) ----
-        /// <summary>Scout seviyesi 1–5: scout bütçesi yüzdesi ScoutMinPct → 1, ScoutMaxPct → 5 (arada doğrusal). Tanınmayan oyuncuda aralık genişlikleri seviyeye göre:</summary>
+        /// <summary>Scout seviyesi 1–5: scout bütçesi ScoutMin → 1, ScoutMax → 5 (arada doğrusal). Tanınmayan oyuncuda aralık genişlikleri seviyeye göre:</summary>
         [DataMember(Order = 35)] public double KnowCaWidthLv1 = 1.5, KnowCaWidthLv5 = 0.5;      // CA yıldız aralığı genişliği (yarım yıldıza yuvarlanır)
         [DataMember(Order = 36)] public double KnowPaExtraLv1 = 1.0, KnowPaExtraLv5 = 0.0;      // PA aralığına eklenen pay (her iki uca)
         [DataMember(Order = 37)] public double KnowAttrWidthLv1 = 5, KnowAttrWidthLv5 = 3;      // nitelik aralığı genişliği (1–20); karar: seviye 5'te bile vague 3 basamak kalsın (eski 6→2 ile sezonda her sınıf ±1 görünüyordu); draft (seviye 3) = 4
@@ -151,7 +150,7 @@ namespace SuperLig.Core.Model
         /// <summary>Absürt teklif eşiği (beklentinin yüzdesi): maaş bunun altındaysa menajer masadan kalkar (dönmemek üzere) — ilk tur hariç (ilk teklif ne olursa olsun masada kalır, yalnızca sabrı düşer ve yumuşamaz); bonservis bunun altındaysa kulüp o tur yumuşamaz.</summary>
         [DataMember(Order = 53)] public double NegInsultPct = 70;
         /// <summary>Reddedilen turda beklentinin yumuşaması (%) — yalnızca diretmediği turda (bkz. Neg*HoldPct / Neg*FloorPct); yuvarlama yutmasın diye en az BİR ADIM iner
-        /// (bonservis Money.FeeStep 10K/100K/500K, maaş 10K/50K). Menajer %2; kulüp %4 (karar: kulüp "çok az pazarlık yapıyor"du — daha büyük adım, daha az diretme, daha düşük taban).</summary>
+        /// (bonservis Money.FeeStep €0,1M / €0,5M, maaş €0,1M). Menajer %2; kulüp %4 (karar: kulüp "çok az pazarlık yapıyor"du — daha büyük adım, daha az diretme, daha düşük taban).</summary>
         [DataMember(Order = 54)] public double NegSoftenPct = 2, NegClubSoftenPct = 4;
         /// <summary>DİRETME (karar: "her düşük teklife ortada buluşmak için inmesin"): teklif beklentinin altında kalan (absürt olmayan) her turda taraf bu olasılıkla (%)
         /// rakamını hiç değiştirmez, aynı beklentiyi tekrarlar; kalan turlarda Neg*SoftenPct kadar yumuşar. Menajer sert (70); kulüp esnek (25 — 70 ve 40 denendi, sabrı olmayan
@@ -184,8 +183,10 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 71)] public long IncomeSponsorshipMonthly = 4_000_000, IncomeMerchandisingMonthly = 2_000_000;
         /// <summary>Maç başına TV geliri (ev ya da deplasman), CompetitionKind sırasıyla: Süper Lig, Champions League, Europa League, FA Cup, hazırlık.</summary>
         [DataMember(Order = 72)] public long[] IncomeTvPerMatch = { 1_200_000, 3_500_000, 1_800_000, 400_000, 50_000 };
-        /// <summary>Ev maçı başına bilet geliri (Gate Receipts), aynı sırayla.</summary>
-        [DataMember(Order = 73)] public long[] IncomeGatePerHomeMatch = { 1_500_000, 3_000_000, 2_000_000, 600_000, 200_000 };
+        /// <summary>Stad kapasitesi (oyun başında her kulübe; sekiz bölüme sabit paylarla bölünür) ve bilet fiyatı sınırları (€, bölüm başına). Bilet geliri (Gate Receipts) = seyirci × fiyat (Sim.Attendance).</summary>
+        [DataMember(Order = 73)] public int StadiumCapacity = 50_000, TicketMin = 5, TicketMax = 300;
+        /// <summary>Seyirci modeli: taban doluluk = AttendanceBaseFill + AttendanceSuccessFill × başarı (0–1); maç günü rastgelesi ± yüzde (standart sapma).</summary>
+        [DataMember(Order = 73)] public double AttendanceBaseFill = 0.30, AttendanceSuccessFill = 1.00, AttendanceNoisePct = 8;
         /// <summary>Maç günü geliri (yiyecek, içecek, otopark): bilet gelirinin yüzdesi.</summary>
         [DataMember(Order = 74)] public double IncomeMatchDayPct = 20;
         // ---- Giderler (§6.5): A takımı maaşları ayın 1'i yıllık toplamın 1/12'si (ayar yok) ----
@@ -202,9 +203,15 @@ namespace SuperLig.Core.Model
         /// <summary>Pozisyon türlerinin temel xG'si, ChanceType sırasıyla: kafa, bire bir, cut-back, ceza sahası içi, uzaktan, penaltı, serbest vuruş, korner.</summary>
         [DataMember(Order = 82)] public double[] MatchXg = { 0.13, 0.32, 0.21, 0.12, 0.04, 0.76, 0.06, 0.04 };
         /// <summary>Şut sonucunda bitirici, kaleci ve baskı eğimleri (12'ye göre fark × eğim, logit).</summary>
-        [DataMember(Order = 83)] public double MatchFinishSlope = 0.13, MatchKeeperSlope = 0.12, MatchPressureSlope = 0.05;
-        /// <summary>Ev sahibi çarpanı (seyirci doluluğu × bu kadar bileşiklere eklenir) ve takım günlük form sapması (rastgelelik).</summary>
-        [DataMember(Order = 84)] public double MatchHomeBoost = 0.025, MatchDayFormSd = 0.04;
+        [DataMember(Order = 83)] public double MatchFinishSlope = 0.15, MatchKeeperSlope = 0.12, MatchPressureSlope = 0.05;
+        /// <summary>Ev sahibi çarpanı: boş statta MatchHomeBoostMin, dolulukla MatchHomeBoost'a doğru büyür (bileşiklere eklenir; maç başına ±%25 rastgele), ve takım günlük form sapması (rastgelelik).</summary>
+        [DataMember(Order = 84)] public double MatchHomeBoost = 0.03, MatchHomeBoostMin = 0.008, MatchDayFormSd = 0.04;
+        /// <summary>Galibiyet priminin motordaki canlandırması: bir aylık maaş yükü kadar primde bu kadar (karekökle; MatchTeamInput.BonusRatio).</summary>
+        [DataMember(Order = 84)] public double MatchBonusBoost = 0.02;
+        /// <summary>Galibiyet primi için yönetimin üst sınırı (GameSession.BonusCap): kasanın %BonusCapCashPct'i + bu sezonun net kârının (artıysa) %BonusCapProfitPct'i, en az BonusCapFloor (zararda bile),
+        /// en çok BonusCapWageMonths aylık maaş yükü; €100K'ya yuvarlı.</summary>
+        [DataMember(Order = 85)] public long BonusCapFloor = 250_000;
+        [DataMember(Order = 85)] public double BonusCapCashPct = 1.0, BonusCapProfitPct = 5.0, BonusCapWageMonths = 1.0;
         /// <summary>Faul yüzdesi (düello başına, savunan kazanınca), sarı kart yüzdesi (faul başına), doğrudan kırmızı yüzdesi.</summary>
         [DataMember(Order = 85)] public double MatchFoulPct = 30, MatchYellowPct = 11, MatchRedPct = 0.5;
         /// <summary>Sakatlık: top sahipliği başına takım başına yüzde (×1000): ~0,15 sakatlık / takım / maç.</summary>
@@ -287,6 +294,6 @@ namespace SuperLig.Core.Model
         }
 
         public override string ToString() =>
-            $"başlangıç bütçesi {Money.Format(StartingBudget)}; tesis {FacilitiesMinPct}–{FacilitiesMaxPct}%, scout {ScoutMinPct}–{ScoutMaxPct}%, coach {CoachMinPct}–{CoachMaxPct}%, U21 {YouthMinPct}–{YouthMaxPct}%, transfer (kalan) ≥ {TransferMinPct}%";
+            $"başlangıç bütçesi {Money.Format(StartingBudget)}; tesis {Money.Format(FacilitiesMin)}–{Money.Format(FacilitiesMax)}, scout {Money.Format(ScoutMin)}–{Money.Format(ScoutMax)}, coach {Money.Format(CoachMin)}–{Money.Format(CoachMax)}, U21 {Money.Format(YouthMin)}–{Money.Format(YouthMax)}, transfer (kalan) ≥ {TransferMinPct}%";
     }
 }

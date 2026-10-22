@@ -8,7 +8,7 @@ namespace SuperLig.Core.Rating
     /// Maaşlar transfer bütçesiyle aynı kasadan ödenir (tek kasa) — draft kısıtı: Σ bonservis + Σ yıllık maaş ≤ transfer bütçesi.
     /// İlk taslak (katsayılar GameConfig): yıllık = WageBaseAt70 × WagePerOvr^(OVR − 70) × (1 ± gürültü), alt sınır WageMin.
     /// OVR bazlı (değer değil): yaşlı oyuncunun değeri düşer ama maaşı düşmez. 60 → €0,15M · 70 → €0,5M · 80 → €3,6M · 90 → €27M/yıl.
-    /// Yuvarlama: &lt;€1M → €10K, üstü €50K.
+    /// Yuvarlama: €0,1M adımı (alt sınır WageMin = €0,1M) — listeler €M'yi tek ondalıkla gösterir, bonservis + maaş toplamı gizli yuvarlama taşımaz.
     /// </summary>
     public static class WageModel
     {
@@ -22,11 +22,8 @@ namespace SuperLig.Core.Rating
             return Math.Max(c.WageMin, Round(v));
         }
 
-        public static long Round(long v)
-        {
-            long step = v < 1_000_000 ? 10_000 : 50_000;
-            return (long)Math.Round(v / (double)step) * step;
-        }
+        public const long Step = 100_000;
+        public static long Round(long v) => (long)Math.Round(v / (double)Step) * Step;
 
         /// <summary>Haftalık gösterim: "€52K p/w".</summary>
         /// <summary>Listelerdeki gösterim: yıllık, "€3.65M p/a".</summary>

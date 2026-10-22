@@ -32,6 +32,27 @@ namespace SuperLig.Core.Commands
         public override string Describe() => "Continue iptal";
     }
 
+    /// <summary>GO TO MATCH: menajer bugünkü maçına hazır (kadro kurulu). Çevrimiçi oyunda bugün maçı olan bütün menajerler deyince maç ekranları birlikte açılır; o zamana kadar WAITING.</summary>
+    public sealed class MatchReadyCommand : Command
+    {
+        public override string Describe() => "Maça hazır";
+    }
+
+    /// <summary>Galibiyet primi (MATCH DAY sayfası): bugünkü maç için takıma vadedilen toplam para (€; 0 = prim yok). GO TO MATCH'e basılana kadar değiştirilebilir; kazanılırsa maç sonunda kasadan düşer.</summary>
+    public sealed class MatchBonusCommand : Command
+    {
+        public long Amount { get; set; }
+        public override string Describe() => $"Galibiyet primi: {Money.Format(Amount)}";
+    }
+
+    /// <summary>Bilet fiyatı (FINANCES › Tickets): stadın bir bölümüne (Stadium.Section kodu) € fiyat; sonraki ev maçından geçerli (günün maçı sabah kesinleşmiştir).</summary>
+    public sealed class TicketPriceCommand : Command
+    {
+        public string Section { get; set; }
+        public int Price { get; set; }
+        public override string Describe() => $"Bilet fiyatı: {Section} €{Price}";
+    }
+
     public sealed class SetManagerNameCommand : Command
     {
         public string ManagerName { get; set; }

@@ -111,17 +111,17 @@ namespace SuperLig.Core.Model
         /// <summary>Koltuk hâlâ içerde ve lider değil → sırası gelince artırmalı ya da pas geçmeli.</summary>
         public bool NeedsDecision(int seat) => !Closed && Bidders.Contains(seat) && !Passed.Contains(seat) && LeaderSeat != seat;
         /// <summary>En az teklif: teklif yoksa piyasa değeri; varsa güncel + max(bonservis adımı, GÜNCEL TEKLİF × AuctionMinRaisePct) — yüzde güncel teklife göre
-        /// (teklif yükseldikçe adım da büyür; eskiden piyasa değerine göreydi, 250M'lik teklifte 208M'in %2'si yetiyordu). Bonservis adımı 10K/100K/500K (Money.FeeStep).</summary>
+        /// (teklif yükseldikçe adım da büyür; eskiden piyasa değerine göreydi, 250M'lik teklifte 208M'in %2'si yetiyordu). Bonservis adımı €0,1M / €0,5M (Money.FeeStep).</summary>
         public long MinBid(long value)
         {
             if (LeaderSeat < 0) return value;
             return Bid + MinStep(value);
         }
-        /// <summary>Asgari artış tutarı (güncel teklif ya da değer üzerinden).</summary>
+        /// <summary>Asgari artış tutarı (güncel teklif ya da değer üzerinden); tabanın bonservis adımına yuvarlanır ki asgari teklif de adım katı kalsın (212.5, 212.7 değil).</summary>
         public long MinStep(long value)
         {
-            long basis = Math.Max(value, Bid);
-            return Math.Max(Money.FeeStep(basis), Money.RoundFee((long)Math.Round(basis * GameConfig.Current.AuctionMinRaisePct / 100.0)));
+            long basis = Math.Max(value, Bid), s = Money.FeeStep(basis);
+            return Math.Max(s, (long)Math.Round(basis * GameConfig.Current.AuctionMinRaisePct / 100.0 / s) * s);
         }
     }
 

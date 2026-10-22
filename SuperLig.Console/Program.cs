@@ -589,6 +589,10 @@ namespace SuperLig.ConsoleApp
                 if (todayMatch != null && !matchTested)
                 {
                     matchTested = true;
+                    // Galibiyet primi: maçtan önce €1M vadedilir; kazanılırsa deftere Bonuses −€1M düşer, yoksa düşmez (prim motora girer: önceden hesaplanan rapor da aynı girdiyle)
+                    long bonusCap = session.BonusCap(hc0);
+                    var bonusBig = session.Execute(new MatchBonusCommand { Seat = 0, Amount = bonusCap + 5_000_000 });   // yönetim sınırının üstü reddedilir
+                    var bonusR = session.Execute(new MatchBonusCommand { Seat = 0, Amount = 1_000_000 });
                     var luIn = session.MatchInputs(todayMatch); var lu = todayMatch.HomeClubId == hc0.Id ? luIn.home.Lineup : luIn.away.Lineup;
                     var starter = lu.Slots.Where(kv => Lineup.IsPitchCode(kv.Value) && kv.Value != "GK").Select(kv => kv.Key).First();
                     var benchP = lu.Slots.Where(kv => Lineup.IsBenchCode(kv.Value)).Select(kv => world.GetPlayer(kv.Key)).First(pp => !pp.IsGoalkeeper).Id;
@@ -603,12 +607,16 @@ namespace SuperLig.ConsoleApp
                         && mvR.Ok && pre.Events.Any(e => e.Type == MatchEventType.Substitution && e.PlayerId == benchP && (e.Text ?? "").Contains("moves to " + emptySlot));
                     Cont(session, world, 0, 1);
                     bool same = todayMatch.Played && todayMatch.HomeGoals == pre.HomeGoals && todayMatch.AwayGoals == pre.AwayGoals && todayMatch.Goals.Count == pre.Goals.Count();
+                    bool won = (todayMatch.HomeClubId == hc0.Id ? todayMatch.HomeGoals > todayMatch.AwayGoals : todayMatch.AwayGoals > todayMatch.HomeGoals);
+                    var bonusRow = hc0.Ledger.LastOrDefault(e => e.Kind == FinanceKind.Bonuses);
+                    bool bonusOk = bonusR.Ok && !bonusBig.Ok && bonusCap >= 250_000 && (won ? bonusRow != null && bonusRow.Amount == -1_000_000 && bonusRow.Date == todayMatch.Date.Date : bonusRow == null);
+                    Console.WriteLine($"  galibiyet primi (yönetim sınırı {Money.Format(bonusCap)}; üstü: {bonusBig.Message}): {bonusR.Message} → {(won ? "kazanıldı" : "kazanılmadı")}, defter: {(bonusRow == null ? "yok" : Money.Format(bonusRow.Amount))} ({(bonusOk ? "OK" : "HATA")})");
                     var msg = session.Inbox[0].LastOrDefault(mm => mm.Kind == InboxKind.Match);
                     var top = LeagueTop(world, 3);
                     Console.WriteLine($"Maç günü ({todayMatch.Date:dd.MM.yyyy}, {todayMatch.Competition}): {world.GetClub(todayMatch.HomeClubId).Name} v {world.GetClub(todayMatch.AwayClubId).Name} → önceden {pre.Score}, gün sonu {todayMatch.HomeGoals}-{todayMatch.AwayGoals}, aynı={same} · değişiklik komutu ok={subR.Ok}, başkasının maçı ok={bad.Ok}, tekrarda uygulandı={subApplied} · goller {string.Join(", ", todayMatch.Goals.Select(g => $"{world.GetPlayer(g.PlayerId)?.Name} {g.Minute}'"))} · mesaj: {msg?.Title}");
                     var played = world.PlayersOf(hc0).Where(pp => pp.Apps + pp.SubApps > 0).ToList();
                     Console.WriteLine($"  oyuncular: {played.Count} oynadı; kondisyon {played.Min(pp => pp.Condition)}–{played.Max(pp => pp.Condition)}, form {played.Min(pp => pp.Sharpness)}–{played.Max(pp => pp.Sharpness)}; puanlar " + string.Join(", ", played.OrderByDescending(pp => pp.AvgRating).Take(4).Select(pp => $"{pp.Name} #{pp.Number} {pp.AvgRating:0.0}")) + $"; numaralar 1–11 dolu={world.PlayersOf(hc0).Count(pp => pp.Number >= 1 && pp.Number <= 11) == 11}, komut kaydı temizlendi={world.MatchCommands.Count == 0}");
-                    Console.WriteLine((same && subR.Ok && !bad.Ok && subApplied && played.Count >= 11) ? "  maç günü: OK" : "  maç günü: HATA");
+                    Console.WriteLine((same && subR.Ok && !bad.Ok && subApplied && played.Count >= 11 && bonusOk) ? "  maç günü: OK" : "  maç günü: HATA");
                     continue;
                 }
                 try { Cont(session, world, 0, 1); }
@@ -641,12 +649,33 @@ namespace SuperLig.ConsoleApp
                 long wageNow = world.PlayersOf(hc0).Sum(p => p.Wage) / 12;
                 var alloc = hc0.Ledger.Where(e => e.Note.EndsWith("season allocation")).ToList();
                 Console.WriteLine($"  giderler: maaş {wageRows.Count}× (son {Money.Format(-wageRows.LastOrDefault()?.Amount ?? 0)} = kadro yıllık/12 {Money.Format(wageNow)}: {(wageRows.Count > 0 && -wageRows.Last().Amount == wageNow)}) · yol {fresh.Count(e => e.Kind == FinanceKind.TravelCosts)}× {Money.Format(-fresh.Where(e => e.Kind == FinanceKind.TravelCosts).Sum(e => e.Amount))} · maç günü gideri {fresh.Count(e => e.Kind == FinanceKind.MatchDayExpenses)}× (%{GameConfig.Current.ExpenseMatchDayPct} bilet: {(-fresh.Where(e => e.Kind == FinanceKind.MatchDayExpenses).Sum(e => e.Amount) == (long)Math.Round(fresh.Where(e => e.Kind == FinanceKind.GateReceipts).Sum(e => e.Amount) * GameConfig.Current.ExpenseMatchDayPct / 100.0))}) · sezon başı yatırım satırları {alloc.Count}: " + string.Join(", ", alloc.Select(e => $"{FinanceInfo.Label(e.Kind)} {Money.Format(-e.Amount)}")));
-                var spend = FinanceInfo.Monthly(hc0.Ledger, e => !FinanceInfo.IsIncome(e.Kind), settings.SeasonStart, 12);
+                var spend = FinanceInfo.Monthly(hc0.Ledger, e => FinanceInfo.IsExpense(e.Kind), settings.SeasonStart, 12);
                 Console.WriteLine("  aylık gider: " + string.Join(" · ", spend.Select((v, i) => $"{settings.SeasonStart.AddMonths(i):MMM} {Money.Format(-v)}").Take(4)));
                 bool tickets = fresh.Any(e => e.Kind == FinanceKind.SeasonTickets && e.Date.Month == settings.FirstMatchDay.Month && e.Date.Day == 1);
                 bool monthly = fresh.Where(e => e.Kind == FinanceKind.Sponsorship).All(e => e.Date.Day == 1) && fresh.Count(e => e.Kind == FinanceKind.Sponsorship) >= 2;
                 bool expOk = wageRows.Count >= 2 && wageRows.All(e => e.Date.Day == 1) && alloc.Count == 4 && fresh.Any(e => e.Kind == FinanceKind.TravelCosts) && fresh.Any(e => e.Kind == FinanceKind.MatchDayExpenses);
                 Console.WriteLine((cashOk && tickets && monthly && expOk && fresh.Any(e => e.Kind == FinanceKind.GateReceipts)) ? "  finans defteri: OK" : "  finans defteri: HATA");
+            }
+            // SEYİRCİ: oynanmış her maçın seyircisi ve bilet geliri var; defterdeki bilet satırı = maçın Gate; başarıya göre doluluk; bilet fiyatı komutu ve tahmin
+            {
+                var pl = world.Fixture.Matches.Where(m => m.Played).ToList();
+                bool allAtt = pl.Count > 0 && pl.All(m => m.Attendance > 0 && m.Gate > 0 && m.Attendance <= world.GetClub(m.HomeClubId).Stadium.Capacity);
+                double avgFill = pl.Count > 0 ? pl.Average(m => Attendance.Fill(world, m)) : 0;
+                var ranked2 = world.SuperLigClubIds.OrderBy(id => MoraleModel.LeagueRank(world, id)).ToList();
+                string FillOf(int id) { var hm = pl.Where(m => m.HomeClubId == id).ToList(); return hm.Count == 0 ? "—" : $"{hm.Average(m => m.Attendance):N0} ({Attendance.Success(world, world.GetClub(id)):0.00})"; }
+                var myHome = pl.Where(m => m.HomeClubId == hc0.Id).ToList();
+                bool gateRows = myHome.All(m => hc0.Ledger.Any(e => e.Kind == FinanceKind.GateReceipts && e.Date.Date == m.Date.Date && e.Amount == m.Gate));
+                var next = world.MatchesOf(hc0.Id).Where(m => !m.Played && m.HomeClubId == hc0.Id).OrderBy(m => m.Date).FirstOrDefault();
+                var exp0 = next != null ? Attendance.Expected(world, next) : (0, 0L);
+                var r1 = session.Execute(new TicketPriceCommand { Seat = 0, Section = "NL", Price = 220 });   // taban 110 → 2 katı: talep düşmeli
+                var r2 = session.Execute(new TicketPriceCommand { Seat = 0, Section = "NL", Price = 1000 });
+                var r3 = session.Execute(new TicketPriceCommand { Seat = 0, Section = "XX", Price = 50 });
+                var exp1 = next != null ? Attendance.Expected(world, next) : (0, 0L);
+                session.Execute(new TicketPriceCommand { Seat = 0, Section = "NL", Price = 110 });   // tabana geri
+                bool priceOk = r1.Ok && !r2.Ok && !r3.Ok && hc0.Stadium.Section("NL").Price == 110 && (next == null || exp1.Item1 < exp0.Item1);
+                Console.WriteLine($"Seyirci ({pl.Count} lig maçı): ortalama doluluk %{avgFill * 100:0}; lider {world.GetClub(ranked2[0]).Name} {FillOf(ranked2[0])} · orta {world.GetClub(ranked2[ranked2.Count / 2]).Name} {FillOf(ranked2[ranked2.Count / 2])} · sonuncu {world.GetClub(ranked2[ranked2.Count - 1]).Name} {FillOf(ranked2[ranked2.Count - 1])} (parantez: başarı)");
+                Console.WriteLine($"  {hc0.Name} ev maçları: " + string.Join(" · ", myHome.Select(m => $"{m.Attendance:N0} {Money.Format(m.Gate)}")) + $"; defter satırları eşleşti={gateRows}" + (next != null ? $"; sonraki ev maçı tahmini {exp0.Item1:N0} / {Money.Format(exp0.Item2)} → NL €220 ile {exp1.Item1:N0} / {Money.Format(exp1.Item2)}" : ""));
+                Console.WriteLine((allAtt && gateRows && priceOk) ? "  seyirci: OK" : "  seyirci: HATA");
             }
             // SCOUT TAHMİNİ: tam raporlu oyuncu "scouted" görünür; değerler tek sayı ama seviyeye göre sapmalı; seviye 5'te tam; deterministik; imzalanınca gerçek
             {
@@ -656,8 +685,8 @@ namespace SuperLig.ConsoleApp
                 int dev1 = Dev(hc0), dev1b = Dev(hc0);
                 var (eca, _) = Knowledge.CaRange(world, hc0, t2); var (epa, _) = Knowledge.PaRange(world, hc0, t2);
                 long saveScout = hc0.Budget.Scout; long total = hc0.Budget.Total;
-                hc0.Budget.Scout = (long)(total * GameConfig.Current.ScoutMaxPct / 100.0); int dev5 = Dev(hc0);
-                hc0.Budget.Scout = (long)(total * GameConfig.Current.ScoutMinPct / 100.0); int devMin = Dev(hc0);
+                hc0.Budget.Scout = GameConfig.Current.ScoutMax; int dev5 = Dev(hc0);
+                hc0.Budget.Scout = GameConfig.Current.ScoutMin; int devMin = Dev(hc0);
                 int maxAbs = attrs.Max(a => Math.Abs(Knowledge.AttrRange(world, hc0, t2, a).low - t2.Attributes.Fm(a)));
                 hc0.Budget.Scout = saveScout;
                 var hc1 = world.GetHumanClub(1); hc1.KnownPlayerIds.Add(t2.Id); int devOther = Dev(hc1); bool sameAsMine = attrs.All(a => Knowledge.AttrRange(world, hc1, t2, a).low == Knowledge.AttrRange(world, hc0, t2, a).low); hc1.KnownPlayerIds.Remove(t2.Id);

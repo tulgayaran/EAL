@@ -10,7 +10,7 @@ namespace SuperLig.Core.WorldGen
     /// U21 kadrosu (altyapı) — draft kapanışında her insan kulübüne otomatik kurulur (bkz. tasarım "Kuruluş draft'ı › Kapanış › U21"):
     /// U21SquadSize (25) genç, her mevkiye (SquadFiller ile aynı 25'lik şablon: 3 GK · 4 CB · 2 RB · 2 LB · 2 CDM · 3 CM · 2 CAM · 4 kanat · 3 ST),
     /// gerçek havuzdan (lig dışı kulüplerin yaş ≤ U21MaxAge, OVR U21SquadOvrMin–U21SquadOvrMax = 63–74 → CA 1★–2★ oyuncuları; serbestler hariç). Rastgele ama bütçeye bağlı:
-    /// seviye L = U21 bütçesi payının YouthMinPct → YouthMaxPct arasındaki konumu (0–1); hedef ortalama OVR = Low + L·(High − Low) (vars. 68 → 71, ortalama ~1½★),
+    /// seviye L = U21 bütçesinin YouthMin → YouthMax arasındaki konumu (0–1); hedef ortalama OVR = Low + L·(High − Low) (vars. 68 → 71, ortalama ~1½★),
     /// oyuncu başına hedef ± Spread (vars. 3) rastgele. POTANSİYEL bant kotasıyla: her oyuncu için gösterilen PA aralığının üst ucuna göre bir bant çekilir
     /// (yüksek ≥ 4★ / orta 2½–3½★ / düşük &lt; 2½★; paylar bütçe payına göre yüksek %8→16, düşük %25→10, orta kalan) ve o banttaki aday tercih edilir —
     /// böylece 25 gençten en çok 2–4ü 4★+ potansiyel gösterir, çoğunluk 2½–3½★ (karar: ilk sürümde neredeyse herkes 4–5★ görünüyordu).
@@ -39,12 +39,12 @@ namespace SuperLig.Core.WorldGen
             (new[] { Position.ST, Position.CF }, 3),
         };
 
-        /// <summary>U21 bütçesi payından seviye 0–1 (YouthMinPct → 0, YouthMaxPct → 1).</summary>
+        /// <summary>U21 bütçesinden seviye 0–1 (YouthMin → 0, YouthMax → 1; €10M → 0, €35M → 1).</summary>
         public static double Level(Club club)
         {
             var c = GameConfig.Current;
-            double pct = club.Budget != null && club.Budget.Total > 0 ? 100.0 * club.Budget.Youth / club.Budget.Total : c.YouthDefaultPct;
-            double t = c.YouthMaxPct > c.YouthMinPct ? (pct - c.YouthMinPct) / (c.YouthMaxPct - c.YouthMinPct) : 0.5;
+            long youth = club.Budget != null && club.Budget.Total > 0 ? club.Budget.Youth : c.YouthDefault;
+            double t = c.YouthMax > c.YouthMin ? (double)(youth - c.YouthMin) / (c.YouthMax - c.YouthMin) : 0.5;
             return Math.Max(0, Math.Min(1, t));
         }
 

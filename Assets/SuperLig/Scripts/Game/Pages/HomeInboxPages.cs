@@ -60,8 +60,11 @@ namespace SuperLig.Game.Pages
               mid.Add(tl); }   // kulüp adları tıklanır → kulüp sayfası
             bool friendly = next.Competition == CompetitionKind.Friendly;
             mid.Add(NmLine(next.IsLeague ? $"{Pos(h.Id)} vs {Pos(a.Id)}" : friendly ? (h.Id == MyClub.Id ? "Home friendly" : "Away friendly") : EuroCompetition.MatchLabel(next), "nm-sub"));
-            mid.Add(NmLine(next.IsLeague ? $"Süper Lig · Matchday {next.Round}" : friendly ? "Friendly" : EuroCompetition.KindName(next.Competition), "nm-sub"));
+            mid.Add(NmLine(next.IsLeague ? $"Premier League · Matchday {next.Round}" : friendly ? "Friendly" : EuroCompetition.KindName(next.Competition), "nm-sub"));
             mid.Add(NmLine($"⌂ {(string.IsNullOrEmpty(h.StadiumName) ? h.Name + " Arena" : h.StadiumName)}     ☁ Weather —", "nm-sub"));
+            // Stadın altında kapasite; maç günü (seyirci kesinleşince) gerçek sayı — tahmin yazılmaz
+            { int cap = h.Stadium?.Capacity ?? 0;
+              mid.Add(NmLine($"Capacity {cap:N0}" + (next.Attendance > 0 ? $"  ·  Attendance {next.Attendance:N0}" : ""), "nm-sub")); }
             mid.Add(NmRule());
             var foot = new VisualElement(); foot.AddToClassList("row"); foot.style.alignSelf = Align.Stretch; foot.style.marginTop = 2;
             var mgr = new VisualElement(); mgr.style.flexGrow = 1; mgr.style.flexBasis = 0; mgr.style.alignItems = Align.Center;
@@ -105,7 +108,7 @@ namespace SuperLig.Game.Pages
             {
                 bool home = m.HomeClubId == MyClub.Id;
                 var opp = World.GetClub(home ? m.AwayClubId : m.HomeClubId);
-                string res = m.Played ? $"{m.HomeGoals}-{m.AwayGoals}" : m.Competition == CompetitionKind.SuperLig ? "SL" : m.Competition == CompetitionKind.EuropaLeague ? "EL" : "CL";
+                string res = m.Played ? $"{m.HomeGoals}-{m.AwayGoals}" : m.Competition == CompetitionKind.SuperLig ? "PL" : m.Competition == CompetitionKind.EuropaLeague ? "EL" : "CL";
                 body.Add(Line($"{m.Date.ToString("dd/MM", Ui)}  {(home ? "H" : "A")}  {opp.Name}   {res}", m.Played ? null : "muted"));
             }
             if (recent.Count == 0 && upcoming.Count == 0) body.Add(Line("No fixtures", "muted"));
@@ -373,12 +376,15 @@ namespace SuperLig.Game.Pages
     {
         public sealed class Row { public int Rank; public int ClubId; public string Name; public int P, W, D, L, GF, GA, Pts; public bool Mine, Human; public int GD => GF - GA; }
 
-        public static List<Row> Compute(Core.Model.World world, int myClubId)
+        public static List<Row> Compute(Core.Model.World world, int myClubId) => Compute(world, myClubId, world.SuperLigClubs, world.Fixture.Matches);
+
+        /// <summary>Herhangi bir lig tablosu (Premier League ya da Championship): kulüpler + o ligin maçları.</summary>
+        public static List<Row> Compute(Core.Model.World world, int myClubId, IEnumerable<Core.Model.Club> clubs, IEnumerable<Match> matches)
         {
-            var rows = world.SuperLigClubs.ToDictionary(c => c.Id, c => new Row { ClubId = c.Id, Name = c.Name, Mine = c.Id == myClubId, Human = c.IsHuman });
-            foreach (var m in world.Fixture.Matches.Where(m => m.Played))
+            var rows = clubs.ToDictionary(c => c.Id, c => new Row { ClubId = c.Id, Name = c.Name, Mine = c.Id == myClubId, Human = c.IsHuman });
+            foreach (var m in matches.Where(m => m.Played))
             {
-                var h = rows[m.HomeClubId]; var a = rows[m.AwayClubId];
+                if (!rows.TryGetValue(m.HomeClubId, out var h) || !rows.TryGetValue(m.AwayClubId, out var a)) continue;
                 h.P++; a.P++; h.GF += m.HomeGoals; h.GA += m.AwayGoals; a.GF += m.AwayGoals; a.GA += m.HomeGoals;
                 if (m.HomeGoals > m.AwayGoals) { h.W++; a.L++; h.Pts += 3; }
                 else if (m.HomeGoals < m.AwayGoals) { a.W++; h.L++; a.Pts += 3; }
@@ -390,9 +396,13 @@ namespace SuperLig.Game.Pages
         }
 
         /// <param name="compact">Home widget'ı için dar sürüm: POS · TEAM · P · GD · PTS.</param>
-        public static VisualElement Build(Core.Model.World world, int myClubId, bool compact = false)
+        public static VisualElement Build(Core.Model.World world, int myClubId, bool compact = false) => Build(world, myClubId, compact, world.SuperLigClubs, world.Fixture.Matches, 0);
+
+        /// <summary>Lig tablosu (genel): kulüpler + maçlar; maxRows > 0 ise yalnız ilk n satır (özet).</summary>
+        public static VisualElement Build(Core.Model.World world, int myClubId, bool compact, IEnumerable<Core.Model.Club> clubs, IEnumerable<Match> matches, int maxRows)
         {
-            var rows = Compute(world, myClubId);
+            var rows = Compute(world, myClubId, clubs, matches);
+            if (maxRows > 0 && rows.Count > maxRows) rows = rows.Take(maxRows).ToList();
             var cols = new Columns();
             void Col(string name, string title, float w, System.Func<Row, string> f, bool center = true)
             {

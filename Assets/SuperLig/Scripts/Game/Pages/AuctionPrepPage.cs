@@ -9,7 +9,7 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// Açık artırma öncesi ARA SAYFA (toplantı kararı 2026-09-21; `DraftStage.AuctionPrep`): listeler gelince çakışan oyuncular (birden çok listede) burada
-    /// gösterilir ve her menajere TEK TEK kredi sorulur — toplam limit başlangıç bütçesinin %LoanMaxPct'i (€50M), kalan limit kadar; kredi anında
+    /// gösterilir ve her menajere TEK TEK kredi sorulur — toplam limit başlangıç bütçesinin %LoanMaxPct'i (€85M), kalan limit kadar; kredi anında
     /// transfer bütçesine (kasaya) girer, geri ödeme/faiz finans sistemiyle. Herkes yanıtlayınca açık artırma açılır (sıcak koltukta sıradaki yanıtlamamış menajere devir).
     /// Her açık artırmada (2., 3. liste turu) yeniden sorulur.
     /// </summary>

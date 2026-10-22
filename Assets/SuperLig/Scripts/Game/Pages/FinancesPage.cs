@@ -9,7 +9,7 @@ using UnityEngine.UIElements;
 namespace SuperLig.Game.Pages
 {
     /// <summary>
-    /// FINANCES. Dolu sekmeler: SUMMARY (kasa, bütçe dağılımı, maaş yükü, kredi özeti), INCOME ve EXPENDITURE (aynı düzen: solda çoktan seçmeli kalem listesi, üstte THIS MONTH /
+    /// FINANCES. Dolu sekmeler: SUMMARY (FM düzeni: kasa, aylık kâr/zarar, bu ayın gelir ve giderleri grafik + kırılım; sağda bütçeler, kredi, en yüksek maaşlar), TICKETS (stad planı, bilet fiyatları), INCOME ve EXPENDITURE (aynı düzen: solda çoktan seçmeli kalem listesi, üstte THIS MONTH /
     /// LAST MONTH / THIS SEASON / LAST SEASON şeridi, altında seçilen kalemlerin AYLIK grafiği: toplam alan + kalem çizgileri; Club.Ledger, Sim.Finance) ve DEBT AND LOANS
     /// (kredi al / öde — oyunun her anında, toplam limit LoanMaxPct × başlangıç bütçesi; faiz aylık LoanInterestMonthlyPct, her ay başı kasadan düşer). Wages ve Sponsors and Other sekmeleri yoktur
     /// (maaş ayrıntısı Summary'de yeter, sponsorluk tek kalemdir); FFP ve Projection finans sistemiyle gelecek. Hamleler LoanCommand ile çekirdeğe gider.
@@ -19,9 +19,11 @@ namespace SuperLig.Game.Pages
         public override string Id => "finances";
         public override string Title => "Finances";
         public override string Icon => "£";
-        public override IReadOnlyList<string> Tabs => new[] { "Summary", "Income", "Expenditure", "FFP", "Debt and Loans", "Projection" };
+        public override IReadOnlyList<string> Tabs => new[] { "Summary", "Income", "Expenditure", "Tickets", "FFP", "Debt and Loans", "Projection" };
 
         private string _take = "", _repay = "";
+        private string _section = "NL";                                            // TICKETS: stad planında seçili bölüm
+        private readonly Dictionary<string, int> _draft = new Dictionary<string, int>();   // bölüm → henüz gönderilmemiş fiyat (kaydırıcı)
 
         public override VisualElement Build(string tab)
         {
@@ -34,32 +36,311 @@ namespace SuperLig.Game.Pages
                 case "Debt and Loans": page.Add(Row(LoanPanel(club), Stack(1f, LoanInfoPanel(club)))); break;
                 case "Income": page.Add(LedgerTab(club, true)); break;
                 case "Expenditure": page.Add(LedgerTab(club, false)); break;
+                case "Tickets": page.Add(TicketsTab(club)); break;
                 case null:
-                case "Summary": page.Add(Row(BudgetPanel(club), WagesPanel(club), LoanSummaryPanel(club))); break;
+                case "Summary": page.Add(SummaryTab(club)); break;
                 default: page.Add(Placeholder($"Finances › {tab} — arrives with the finance system")); break;
             }
             return page;
         }
 
-        // ---------- SUMMARY ----------
-        private VisualElement BudgetPanel(Club club)
+        // ---------- SUMMARY (FM düzeni) ----------
+        /// <summary>
+        /// SUMMARY: solda üst üste OVERALL BALANCE (kasa; ay sonu bakiyeleri, pembe alan), PROFIT / (LOSS) THIS MONTH (bu ay, bu sezon, geçen sezon; aylık net, mor alan — eksi aylar
+        /// sıfır çizgisinin altında) ve yan yana INCOME / EXPENDITURE THIS MONTH (gri / yeşil alan; altında BREAKDOWN — bu ayın kalemleri); sağda BUDGETS (transfer bütçesi, maaş yükü,
+        /// scouting bütçesi, sezon dağılımı), LOAN ve HIGHEST EARNERS. Aylar: defterin ilk ayından bugüne (sezon başı en erken). Kasa geçmişi defterden geriye doğru kurulur
+        /// (bugünkü kasa − sonraki ayların hareketleri; kredi anaparası da deftere yazılır), rakamlar FM gibi eksi parantezli ve kırmızı.
+        /// </summary>
+        private VisualElement SummaryTab(Club club)
         {
-            var w = Widget("BUDGET", out var body, 1f);
+            var today = World.Calendar.Today; var m0 = new DateTime(today.Year, today.Month, 1);
+            var ss = World.Settings.SeasonStart; var s0 = new DateTime(ss.Year, ss.Month, 1);
+            var first = club.Ledger.Count > 0 ? club.Ledger.Min(e => e.Date) : ss; var f0 = new DateTime(first.Year, first.Month, 1);
+            var start = f0 < s0 ? f0 : s0;
+            int n = Math.Max(1, (m0.Year - start.Year) * 12 + m0.Month - start.Month + 1), cur = n - 1;
+            long[] inc = FinanceInfo.Monthly(club.Ledger, e => FinanceInfo.IsIncome(e.Kind), start, n);
+            long[] exp = FinanceInfo.Monthly(club.Ledger, e => FinanceInfo.IsExpense(e.Kind), start, n);   // eksi
+            long[] cash = FinanceInfo.Monthly(club.Ledger, e => true, start, n);                         // kasa hareketi (kredi dahil)
+            long[] net = new long[n], bal = new long[n];
+            for (int i = 0; i < n; i++) net[i] = inc[i] + exp[i];
+            bal[cur] = club.Balance; for (int i = cur - 1; i >= 0; i--) bal[i] = bal[i + 1] - cash[i + 1];
+            long seasonNet = FinanceInfo.Sum(club.Ledger, e => FinanceInfo.IsIncome(e.Kind) || FinanceInfo.IsExpense(e.Kind), ss, ss.AddYears(1));
+            bool hadLast = club.Ledger.Any(e => e.Date >= ss.AddYears(-1) && e.Date < ss);
+            long lastNet = hadLast ? FinanceInfo.Sum(club.Ledger, e => FinanceInfo.IsIncome(e.Kind) || FinanceInfo.IsExpense(e.Kind), ss.AddYears(-1), ss) : 0;
+
+            var row = new VisualElement(); row.AddToClassList("row"); row.style.flexGrow = 1; row.style.alignItems = Align.FlexStart;
+            var left = new ScrollView(ScrollViewMode.Vertical); left.style.flexGrow = 1; left.style.flexBasis = 0; left.style.marginRight = 12; left.style.alignSelf = Align.Stretch;
+
+            // OVERALL BALANCE
+            var pink = new UnityEngine.Color(0.93f, 0.36f, 0.55f);
+            left.Add(SummaryHead("OVERALL BALANCE", club.Balance, pink, null));
+            left.Add(SummaryChart(bal, start, cur, pink, 220));
+            left.Add(Sep());
+            // PROFIT / (LOSS)
+            var purple = new UnityEngine.Color(0.66f, 0.46f, 0.86f);
+            var ph = SummaryHead("PROFIT / (LOSS) THIS MONTH", net[cur], purple, null);
+            ph.Add(SummaryStat("THIS SEASON", seasonNet, true)); ph.Add(SummaryStat("LAST SEASON", lastNet, hadLast));
+            left.Add(ph);
+            left.Add(SummaryChart(net, start, cur, purple, 190));
+            left.Add(Sep());
+            // INCOME / EXPENDITURE yan yana
+            var two = new VisualElement(); two.AddToClassList("row"); two.style.alignItems = Align.FlexStart;
+            var grey = new UnityEngine.Color(0.78f, 0.78f, 0.82f); var green = new UnityEngine.Color(0.45f, 0.75f, 0.30f);
+            var ic = new VisualElement(); ic.style.flexGrow = 1; ic.style.flexBasis = 0; ic.style.marginRight = 16;
+            ic.Add(SummaryHead("INCOME THIS MONTH", inc[cur], grey, "plain")); ic.Add(SummaryChart(inc, start, cur, grey, 150));
+            ic.Add(Breakdown(club, FinanceInfo.IncomeKinds, m0));
+            var ec = new VisualElement(); ec.style.flexGrow = 1; ec.style.flexBasis = 0;
+            ec.Add(SummaryHead("EXPENDITURE THIS MONTH", -exp[cur], green, "plain")); ec.Add(SummaryChart(exp.Select(v => -v).ToArray(), start, cur, green, 150));
+            ec.Add(Breakdown(club, FinanceInfo.ExpenseKinds, m0));
+            two.Add(ic); two.Add(ec);
+            left.Add(two);
+            row.Add(left);
+
+            // Sağ sütun
+            var right = new VisualElement(); right.style.width = 300; right.style.flexShrink = 0;
+            right.Add(BudgetsPanel(club));
+            var lp = LoanSummaryPanel(club); lp.style.marginTop = 8; right.Add(lp);
+            var wp = WagesPanel(club); wp.style.marginTop = 8; right.Add(wp);
+            row.Add(right);
+            return row;
+        }
+
+        private static VisualElement Sep() { var v = new VisualElement(); v.AddToClassList("fs-sep"); return v; }
+
+        /// <summary>FM biçimi: eksi tutar parantezli — "(€40.9M)".</summary>
+        private static string Signed(long v) => v < 0 ? $"({Money.Format(-v)})" : Money.Format(v);
+
+        /// <summary>Bölüm başlığı: renkli yuvarlak simge, küçük başlık, altında büyük tutar (eksi kırmızı; mode "plain" → hep beyaz).</summary>
+        private static VisualElement SummaryHead(string title, long value, UnityEngine.Color color, string mode)
+        {
+            var h = new VisualElement(); h.AddToClassList("fs-head");
+            var ic = new VisualElement(); ic.AddToClassList("fs-icon"); ic.style.backgroundColor = color; h.Add(ic);
+            var col = new VisualElement(); col.AddToClassList("fs-headcol");
+            var t = new Label(title); t.AddToClassList("fs-title"); col.Add(t);
+            var v = new Label(Signed(value)); v.AddToClassList("fs-value"); if (mode != "plain") v.EnableInClassList("neg", value < 0); col.Add(v);
+            h.Add(col);
+            return h;
+        }
+
+        private static VisualElement SummaryStat(string title, long value, bool known)
+        {
+            var col = new VisualElement(); col.AddToClassList("fs-headcol"); col.AddToClassList("fs-stat");
+            var t = new Label(title); t.AddToClassList("fs-title"); col.Add(t);
+            var v = new Label(known ? Signed(value) : "—"); v.AddToClassList("fs-value"); v.EnableInClassList("neg", known && value < 0); col.Add(v);
+            return col;
+        }
+
+        /// <summary>Aylık alan grafiği (Painter2D): sıfır çizgisi, değer artı ise üstünde eksi ise altında dolu alan + çizgi + noktalar; sol eksen 5 kademe; altında ay adları (grafiğin sütunlarıyla hizalı).</summary>
+        private VisualElement SummaryChart(long[] vals, DateTime start, int cur, UnityEngine.Color color, float height)
+        {
+            const int PadL = 64, PadT = 10, PadB = 8;
+            int n = vals.Length;
+            long maxPos = Math.Max(0, vals.Take(cur + 1).DefaultIfEmpty(0).Max()), maxNeg = Math.Max(0, -vals.Take(cur + 1).DefaultIfEmpty(0).Min());
+            long top = maxPos > 0 ? NiceCeiling(maxPos) : 0, bottom = maxNeg > 0 ? NiceCeiling(maxNeg) : 0;
+            if (top == 0 && bottom == 0) top = 1_000_000;
+            long span = top + bottom;
+            var box = new VisualElement(); box.AddToClassList("fs-chartbox");
+            var chart = new VisualElement(); chart.AddToClassList("fs-chart"); chart.style.height = height;
+            float plotH = height - PadT - PadB;
+            float Y(long v) => PadT + plotH - (float)(plotH * (v + bottom) / (double)span);
+            chart.generateVisualContent += ctx =>
+            {
+                var p = ctx.painter2D; var rect = ctx.visualElement.contentRect;
+                float plotW = rect.width - PadL - 8, colW = plotW / n;
+                float X(int i) => PadL + (i + 0.5f) * colW;
+                p.lineWidth = 1f; p.strokeColor = new UnityEngine.Color(1, 1, 1, 0.08f);
+                for (int g = 0; g <= 4; g++) { float y = PadT + plotH * g / 4f; p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(PadL, y)); p.LineTo(new UnityEngine.Vector2(PadL + plotW, y)); p.Stroke(); }
+                // sıfır çizgisi
+                p.strokeColor = new UnityEngine.Color(1, 1, 1, 0.35f); p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(PadL, Y(0))); p.LineTo(new UnityEngine.Vector2(PadL + plotW, Y(0))); p.Stroke();
+                if (cur < 0) return;
+                p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(X(0), Y(0)));
+                for (int i = 0; i <= cur; i++) p.LineTo(new UnityEngine.Vector2(X(i), Y(vals[i])));
+                p.LineTo(new UnityEngine.Vector2(X(cur), Y(0))); p.ClosePath();
+                p.fillColor = new UnityEngine.Color(color.r, color.g, color.b, 0.55f); p.Fill();
+                p.BeginPath(); for (int i = 0; i <= cur; i++) { var pt = new UnityEngine.Vector2(X(i), Y(vals[i])); if (i == 0) p.MoveTo(pt); else p.LineTo(pt); }
+                p.strokeColor = color; p.lineWidth = 2f; p.lineJoin = LineJoin.Round; p.Stroke();
+                p.fillColor = color;
+                for (int i = 0; i <= cur; i++) { p.BeginPath(); p.Arc(new UnityEngine.Vector2(X(i), Y(vals[i])), i == cur ? 4f : 2.5f, 0f, 360f); p.Fill(); }
+            };
+            for (int g = 0; g <= 4; g++)
+            {
+                long v = top - span * g / 4;
+                var l = new Label(Signed(v)); l.AddToClassList("fin-axis");
+                l.style.position = UnityEngine.UIElements.Position.Absolute; l.style.left = 0; l.style.width = PadL - 8; l.style.top = PadT + plotH * g / 4f - 8;
+                chart.Add(l);
+            }
+            box.Add(chart);
+            // ay adları: grafiğin sütunlarıyla hizalı eşit hücreler (çoksa seyreltilir)
+            var months = new VisualElement(); months.AddToClassList("row"); months.AddToClassList("fs-months");
+            var sp = new VisualElement(); sp.style.width = PadL; sp.style.flexShrink = 0; months.Add(sp);
+            int every = n <= 13 ? 1 : n <= 26 ? 2 : 3;
+            for (int i = 0; i < n; i++)
+            {
+                var cell = new Label(i % every == 0 ? start.AddMonths(i).ToString(n <= 13 ? "MMM yyyy" : "MMM yy", Ui) : ""); cell.AddToClassList("fs-month"); if (i == cur) cell.AddToClassList("now");
+                months.Add(cell);
+            }
+            var sp2 = new VisualElement(); sp2.style.width = 8; sp2.style.flexShrink = 0; months.Add(sp2);
+            box.Add(months);
+            return box;
+        }
+
+        /// <summary>BREAKDOWN: bu ayın kalemleri (FM sırası), iki sütun; sıfır kalemler de yazılır.</summary>
+        private VisualElement Breakdown(Club club, FinanceKind[] kinds, DateTime m0)
+        {
+            var box = new VisualElement();
+            var t = new Label("BREAKDOWN"); t.AddToClassList("fs-title"); t.style.marginTop = 6; t.style.marginBottom = 2; box.Add(t);
+            var cols = new VisualElement(); cols.AddToClassList("row");
+            var c1 = new VisualElement(); c1.style.flexGrow = 1; c1.style.flexBasis = 0; c1.style.marginRight = 14;
+            var c2 = new VisualElement(); c2.style.flexGrow = 1; c2.style.flexBasis = 0;
+            int half = (kinds.Length + 1) / 2;
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                var k = kinds[i];
+                long v = Abs(FinanceInfo.Sum(club.Ledger, e => e.Kind == k, m0, m0.AddMonths(1)));
+                var r = new VisualElement(); r.AddToClassList("fs-bd-row");
+                var nm = new Label(FinanceInfo.Label(k)); nm.AddToClassList("fs-bd-name"); r.Add(nm);
+                var am = new Label(Money.Format(v)); am.AddToClassList("fs-bd-amt"); am.EnableInClassList("zero", v == 0); r.Add(am);
+                (i < half ? c1 : c2).Add(r);
+            }
+            cols.Add(c1); cols.Add(c2); box.Add(cols);
+            return box;
+        }
+
+        /// <summary>BUDGETS: transfer bütçesi (kasa) ve başlangıcı, maaş yükü (A takım p/a ve aylık, U21), scouting bütçesi ve görev harcaması, sezon dağılımının diğer kalemleri.</summary>
+        private VisualElement BudgetsPanel(Club club)
+        {
+            var w = Widget("BUDGETS", out var body, 0f); w.style.marginRight = 0;
             var b = club.Budget;
-            body.Add(Line($"Transfer budget: {Money.Format(club.TransferBudget)}", "hdr-strong"));
+            body.Add(Line("TRANSFER BUDGET", "tiny-title"));
+            body.Add(Line(Money.Format(club.TransferBudget), "budget-big"));
+            body.Add(Line($"Transfer pot at the start {Money.Format(b.Transfer)}  ·  season budget {Money.Format(b.Total)}", "muted"));
             body.Add(Line("One pot for transfer fees, player wages through the season and loan interest.", "muted"));
+            var squad = World.PlayersOf(club).ToList(); var youth = club.YouthPlayerIds.Select(World.GetPlayer).Where(p => p != null).ToList();
+            long squadWages = squad.Sum(p => p.Wage), youthWages = youth.Sum(p => p.Wage);
+            body.Add(Line("WAGE BILL", "tiny-title"));
+            body.Add(Line($"{Money.Format(squadWages)} p/a", "budget-big"));
+            body.Add(Line($"First team {squad.Count} players  ·  {Money.Format(squadWages / 12)} a month from the transfer budget", "muted"));
+            body.Add(Line($"U21 {youth.Count} players  ·  {Money.Format(youthWages)} p/a (from the U21 budget)", "muted"));
+            body.Add(Line("SCOUTING BUDGET", "tiny-title"));
+            body.Add(Line(Money.Format(b.Scout), "budget-big"));
+            body.Add(Line($"Scout level {club.ScoutLevel:0.0}  ·  assignments spent {Money.Format(club.ScoutingSpent)} (from the transfer budget)", "muted"));
             body.Add(Line("SEASON ALLOCATION", "tiny-title"));
-            body.Add(Line($"Total budget {Money.Format(b.Total)}"));
-            body.Add(Line($"Facilities {Money.Format(b.Facilities)}  ·  Scouting {Money.Format(b.Scout)}  ·  Coaching {Money.Format(b.Coach)}  ·  U21 {Money.Format(b.Youth)}", "muted"));
-            body.Add(Line($"Transfer pot at the start {Money.Format(b.Transfer)}  ·  spent on scouting missions {Money.Format(club.ScoutingSpent)}", "muted"));
-            var ss = World.Settings.SeasonStart;
-            long income = FinanceInfo.Sum(club.Ledger, e => FinanceInfo.IsIncome(e.Kind), ss, ss.AddYears(1)), spend = -FinanceInfo.Sum(club.Ledger, e => !FinanceInfo.IsIncome(e.Kind), ss, ss.AddYears(1));
-            body.Add(Line($"This season: income {Money.Format(income)}  ·  expenditure {Money.Format(spend)}  ·  net {(income - spend < 0 ? "−" : "")}{Money.Format(Math.Abs(income - spend))}", "muted"));
-            var btns = new VisualElement(); btns.AddToClassList("row"); btns.style.marginTop = 10;
+            body.Add(Line($"Facilities {Money.Format(b.Facilities)}  ·  Coaching {Money.Format(b.Coach)}  ·  U21 {Money.Format(b.Youth)}", "muted"));
+            var btns = new VisualElement(); btns.AddToClassList("row"); btns.style.marginTop = 8;
             var go = new Button(() => UIShell.Instance.ShowPage("finances", "Income")) { text = "INCOME  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; btns.Add(go);
             var go2 = new Button(() => UIShell.Instance.ShowPage("finances", "Expenditure")) { text = "EXPENDITURE  ▶" }; go2.AddToClassList("tool-btn"); btns.Add(go2);
             body.Add(btns);
             return w;
+        }
+
+        // ---------- TICKETS ----------
+        /// <summary>Bölüm yerleşimi: stad planında (560 × 400) sol, üst, en, boy. Kuzey/güney tribünler yatay şerit, batı/doğu dikey; iç şerit alt kat, dış şerit üst kat; ortada saha.</summary>
+        private static readonly Dictionary<string, (int l, int t, int w, int h)> PlanBox = new Dictionary<string, (int, int, int, int)>
+        {
+            ["NU"] = (120, 0, 320, 44), ["NL"] = (120, 48, 320, 44), ["SL"] = (120, 308, 320, 44), ["SU"] = (120, 356, 320, 44),
+            ["WU"] = (0, 100, 56, 200), ["WL"] = (60, 100, 56, 200), ["EL"] = (444, 100, 56, 200), ["EU"] = (504, 100, 56, 200),
+        };
+
+        /// <summary>Stadın kopyası, seçili bölümlerde gönderilmemiş (kaydırıcı) fiyatla — dolu stad geliri ve ortalama bununla.</summary>
+        private Stadium DraftStadium(Stadium st)
+        {
+            var d = new Stadium();
+            foreach (var s in st.Sections) d.Sections.Add(new StadiumSection { Code = s.Code, Name = s.Name, Capacity = s.Capacity, BasePrice = s.BasePrice, Price = _draft.TryGetValue(s.Code, out var p) ? p : s.Price });
+            return d;
+        }
+
+        /// <summary>
+        /// TICKETS: solda stad planı — sekiz bölüm (dört tribün × alt/üst kat), her kutuda kod, fiyat ve koltuk; tıklanan bölüm gölgelenir —, altında dolu stadın geliri ve ortalama bilet;
+        /// sağda seçili bölümün fiyatı (kaydırıcı TicketMin–TicketMax, −/+ €5; SET PRICE → TicketPriceCommand, sonraki ev maçından geçerli) ve bölüm tablosu (satır tıklanır → seçer).
+        /// Beklenen seyirci, takım başarısı, maç önemi gibi talep parametreleri gizlidir — hiçbir yerde yazılmaz; seyirci maç günü açıklanır.
+        /// </summary>
+        private VisualElement TicketsTab(Club club)
+        {
+            var st = club.Stadium ?? Stadium.Default();
+            if (st.Section(_section) == null) _section = st.Sections.FirstOrDefault()?.Code ?? "NL";
+            var cfg = GameConfig.Current;
+
+            var row = new VisualElement(); row.AddToClassList("row"); row.style.flexGrow = 1; row.style.alignItems = Align.FlexStart;
+            var planLabels = new Dictionary<string, Label>();
+            Label totalLbl = null, priceLbl = null; Button setBtn = null;
+
+            void Refresh()
+            {
+                var d = DraftStadium(st);
+                for (int i = 0; i < st.Sections.Count; i++) if (planLabels.TryGetValue(st.Sections[i].Code, out var pl)) pl.text = $"€{d.Sections[i].Price}";
+                var sec = st.Section(_section); int dp = d.Section(_section).Price;
+                if (priceLbl != null) priceLbl.text = $"€{dp}";
+                if (totalLbl != null) totalLbl.text = $"Full house {Money.Format(d.FullGate)}  ·  average ticket €{d.AveragePrice:0}";
+                setBtn?.SetEnabled(dp != sec.Price);
+            }
+
+            // Sol: stad planı
+            string stadName = string.IsNullOrEmpty(club.StadiumName) ? club.Name + " Arena" : club.StadiumName;
+            var pw = Widget($"{stadName.ToUpperInvariant()}  ·  CAPACITY {st.Capacity:N0}", out var pb, 0f); pw.style.width = 600; pw.style.flexShrink = 0; pw.style.marginRight = 12;
+            var plan = new VisualElement(); plan.AddToClassList("st-plan");
+            var pitch = new VisualElement { pickingMode = PickingMode.Ignore }; pitch.AddToClassList("st-pitch"); plan.Add(pitch);
+            foreach (var s in st.Sections)
+            {
+                if (!PlanBox.TryGetValue(s.Code, out var b)) continue;
+                var box = new VisualElement(); box.AddToClassList("st-sec"); box.EnableInClassList("sel", s.Code == _section); box.tooltip = s.Name;
+                box.style.left = b.l; box.style.top = b.t; box.style.width = b.w; box.style.height = b.h;
+                bool wide = b.w > b.h; box.style.flexDirection = wide ? FlexDirection.Row : FlexDirection.Column;
+                var code = new Label(s.Code); code.AddToClassList("st-code"); box.Add(code);
+                var price = new Label(); price.AddToClassList("st-price"); box.Add(price);
+                var seats = new Label(s.Capacity.ToString("N0")); seats.AddToClassList("st-exp"); box.Add(seats);
+                if (wide) { code.style.marginRight = 14; price.style.marginRight = 14; }
+                planLabels[s.Code] = price;
+                var sc = s.Code; box.RegisterCallback<ClickEvent>(_ => { _section = sc; UIShell.Instance.Rebuild(); });
+                plan.Add(box);
+            }
+            pb.Add(plan);
+            totalLbl = Line("", "muted"); totalLbl.style.marginTop = 8; pb.Add(totalLbl);
+            row.Add(pw);
+
+            // Sağ: seçili bölüm — fiyat kaydırıcısı ve bölüm tablosu
+            var cur = st.Section(_section);
+            var sw = Widget($"TICKET PRICE — {cur.Name.ToUpperInvariant()}", out var sb, 1f);
+            sb.Add(Line($"{cur.Capacity:N0} seats  ·  base price €{cur.BasePrice}  ·  current price €{cur.Price}", "muted"));
+            int draft = _draft.TryGetValue(cur.Code, out var dv) ? dv : cur.Price;
+            var pr = new VisualElement(); pr.AddToClassList("row"); pr.style.alignItems = Align.Center; pr.style.marginTop = 8;
+            priceLbl = new Label($"€{draft}"); priceLbl.AddToClassList("st-big"); pr.Add(priceLbl);
+            var minus = new Button { text = "−" }; minus.AddToClassList("tool-btn"); minus.style.marginLeft = 14; pr.Add(minus);
+            var slider = new SliderInt(cfg.TicketMin, cfg.TicketMax) { value = draft }; slider.AddToClassList("st-slider"); slider.style.flexGrow = 1; pr.Add(slider);
+            var plus = new Button { text = "+" }; plus.AddToClassList("tool-btn"); pr.Add(plus);
+            sb.Add(pr);
+            slider.RegisterValueChangedCallback(e => { _draft[cur.Code] = e.newValue; Refresh(); });
+            minus.clicked += () => slider.value = Math.Max(cfg.TicketMin, slider.value - 5);
+            plus.clicked += () => slider.value = Math.Min(cfg.TicketMax, slider.value + 5);
+            var btns = new VisualElement(); btns.AddToClassList("row"); btns.style.marginTop = 10;
+            setBtn = new Button(() =>
+            {
+                int v = _draft.TryGetValue(cur.Code, out var x) ? x : cur.Price;
+                var r = Boot.Send(new TicketPriceCommand { Section = cur.Code, Price = v });
+                UIShell.Instance.Toast(r.Message);
+                if (r.Ok) _draft.Remove(cur.Code);
+                UIShell.Instance.Rebuild();
+            }) { text = "SET PRICE  ▶" }; setBtn.AddToClassList("setup-btn"); setBtn.style.marginLeft = 0; btns.Add(setBtn);
+            var reset = new Button(() => { _draft.Remove(cur.Code); UIShell.Instance.Rebuild(); }) { text = "RESET" }; reset.AddToClassList("tool-btn"); btns.Add(reset);
+            var basePrice = new Button(() => { slider.value = cur.BasePrice; }) { text = $"BASE  €{cur.BasePrice}" }; basePrice.AddToClassList("tool-btn"); btns.Add(basePrice);
+            sb.Add(btns);
+
+            // Bölüm tablosu
+            sb.Add(Line("ALL STANDS", "tiny-title"));
+            var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("st-row"); head.AddToClassList("st-head");
+            foreach (var (txt, wd) in new[] { ("STAND", 190f), ("SEATS", 70f), ("PRICE €", 70f), ("BASE €", 70f) }) { var l = new Label(txt); l.style.width = wd; head.Add(l); }
+            sb.Add(head);
+            foreach (var s in st.Sections)
+            {
+                int dp = _draft.TryGetValue(s.Code, out var p) ? p : s.Price;
+                var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("st-row"); r.EnableInClassList("sel", s.Code == _section);
+                foreach (var (txt, wd) in new[] { (s.Name, 190f), (s.Capacity.ToString("N0"), 70f), (dp.ToString() + (dp != s.Price ? "*" : ""), 70f), (s.BasePrice.ToString(), 70f) }) { var l = new Label(txt); l.style.width = wd; r.Add(l); }
+                var sc = s.Code; r.RegisterCallback<ClickEvent>(_ => { _section = sc; UIShell.Instance.Rebuild(); });
+                sb.Add(r);
+            }
+            if (_draft.Any(kv => st.Section(kv.Key) != null && st.Section(kv.Key).Price != kv.Value)) sb.Add(Line("* not sent yet — select the stand and press SET PRICE.", "muted"));
+            row.Add(sw);
+            Refresh();
+            return row;
         }
 
         // ---------- INCOME / EXPENDITURE (ortak düzen) ----------
@@ -95,7 +376,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Seçili kalemleri süzer (gelir ya da gider tarafı): alt kırılımlı kalemde yarışma da seçili olmalı.</summary>
         private static bool Selected(FinanceEntry e, bool income)
         {
-            if (FinanceInfo.IsIncome(e.Kind) != income || !On(e.Kind)) return false;
+            if ((income ? !FinanceInfo.IsIncome(e.Kind) : !FinanceInfo.IsExpense(e.Kind)) || !On(e.Kind)) return false;   // kredi anaparası (kasa hareketi) iki sekmede de yok
             return !FinanceInfo.HasCompetitions(e.Kind) || !e.Competition.HasValue || On(e.Kind, e.Competition);
         }
         /// <summary>Gider satırları eksi yazılıdır; ekranda mutlak değer.</summary>
@@ -174,13 +455,13 @@ namespace SuperLig.Game.Pages
             var strip = new VisualElement(); strip.AddToClassList("row"); strip.AddToClassList("fin-strip");
             var today = World.Calendar.Today; var m0 = new DateTime(today.Year, today.Month, 1);
             var ss = World.Settings.SeasonStart;
-            var head = new VisualElement(); head.AddToClassList("fin-stat"); head.style.width = 200; head.style.flexGrow = 0;
+            var head = new VisualElement(); head.AddToClassList("fin-stat"); head.style.flexBasis = 200; head.style.flexGrow = 0; head.style.flexShrink = 0;   // .fin-stat'ın flex-basis: 0'ı width'i eziyordu: kutu sıfır ende kalıp THIS MONTH'un üstüne biniyordu
             var h1 = new Label(income ? "TOTAL INCOME" : "TOTAL EXPENDITURE"); h1.AddToClassList("fin-stat-value"); head.Add(h1);
             var h2 = new Label("selected items · all items below"); h2.AddToClassList("fin-stat-sub"); head.Add(h2);
             strip.Add(head);
             void Stat(string title, DateTime from, DateTime to)
             {
-                long sel = Abs(FinanceInfo.Sum(club.Ledger, e => Selected(e, income), from, to)), all = Abs(FinanceInfo.Sum(club.Ledger, e => FinanceInfo.IsIncome(e.Kind) == income, from, to));
+                long sel = Abs(FinanceInfo.Sum(club.Ledger, e => Selected(e, income), from, to)), all = Abs(FinanceInfo.Sum(club.Ledger, e => income ? FinanceInfo.IsIncome(e.Kind) : FinanceInfo.IsExpense(e.Kind), from, to));
                 var box = new VisualElement(); box.AddToClassList("fin-stat");
                 var t = new Label(title); t.AddToClassList("fin-stat-title"); box.Add(t);
                 var v = new Label(Money.Format(sel)); v.AddToClassList("fin-stat-value"); box.Add(v);
@@ -276,17 +557,12 @@ namespace SuperLig.Game.Pages
 
         private VisualElement WagesPanel(Club club)
         {
-            var w = Widget("WAGES", out var body, 1f);
+            var w = Widget("HIGHEST EARNERS", out var body, 0f); w.style.marginRight = 0;
             var squad = World.PlayersOf(club).ToList();
-            var youth = club.YouthPlayerIds.Select(World.GetPlayer).Where(p => p != null).ToList();
-            long squadWages = squad.Sum(p => p.Wage), youthWages = youth.Sum(p => p.Wage);
-            body.Add(Line($"Wage bill: {Money.Format(squadWages + youthWages)} per year", "hdr-strong"));
-            body.Add(Line($"First team {squad.Count} players — {Money.Format(squadWages)} p/a ({Money.Format(squadWages / 12)} a month)", "muted"));
-            body.Add(Line($"U21 {youth.Count} players — {Money.Format(youthWages)} p/a", "muted"));
             var top = squad.OrderByDescending(p => p.Wage).Take(5).ToList();
-            if (top.Count > 0)
+            if (top.Count == 0) body.Add(Line("No players.", "muted"));
+            else
             {
-                body.Add(Line("HIGHEST EARNERS", "tiny-title"));
                 foreach (var p in top)
                 {
                     var l = Line($"{p.Name} — {Money.Format(p.Wage)} p/a"); l.AddToClassList("link"); var pp = p;
@@ -298,7 +574,7 @@ namespace SuperLig.Game.Pages
 
         private VisualElement LoanSummaryPanel(Club club)
         {
-            var w = Widget("LOAN", out var body, 1f);
+            var w = Widget("LOAN", out var body, 0f); w.style.marginRight = 0;
             var c = GameConfig.Current;
             if (club.Loan > 0)
             {

@@ -27,6 +27,9 @@ namespace SuperLig.Game.Pages
         public override string Icon => "🏆";
 
         private EuroCompetition Comp => _kind == CompetitionKind.ChampionsLeague ? World.ChampionsLeague : _kind == CompetitionKind.EuropaLeague ? World.EuropaLeague : null;
+        private bool IsLeagueKind => _kind == CompetitionKind.SuperLig || _kind == CompetitionKind.Championship;
+        private Fixture LeagueFixture => _kind == CompetitionKind.Championship ? World.ChampionshipFixture : World.Fixture;
+        private IEnumerable<Core.Model.Club> LeagueClubs => _kind == CompetitionKind.Championship ? World.ChampionshipClubs : World.SuperLigClubs;
         private DomesticCup Cup => _kind == CompetitionKind.FaCup ? World.FaCup : null;
 
         public override VisualElement Build(string tab)
@@ -42,6 +45,7 @@ namespace SuperLig.Game.Pages
             var name = new Label(Title.ToUpperInvariant()); name.AddToClassList("player-name"); titles.Add(name);
             var cup = Cup;
             string sub = _kind == CompetitionKind.SuperLig ? $"20 clubs · {World.Fixture.RoundCount} matchdays · Holders: —"
+                : _kind == CompetitionKind.Championship ? (World.ChampionshipFixture == null ? "Not set up" : $"{World.ChampionshipClubIds.Count} clubs · {World.ChampionshipFixture.RoundCount} matchdays · Saturdays (some Tuesdays) · AI clubs only — promotion and relegation at the end of the season")
                 : _kind == CompetitionKind.FaCup ? (cup == null ? "Draw after the draft" : $"Holders: {(cup.WinnerId.HasValue ? World.GetClub(cup.WinnerId.Value)?.Name : "—")}  ·  Final {cup.Dates[6].ToString("d MMMM yyyy", Ui)}  ·  64 clubs, single-match knockout, two-legged semi-finals")
                 : comp == null ? "Draw after the draft" : $"Holders: {(comp.WinnerId.HasValue ? World.GetClub(comp.WinnerId.Value)?.Name : "—")}  ·  Final {comp.Dates.Final.ToString("d MMMM yyyy", Ui)}  ·  36 clubs, Swiss-style league phase";
             var subL = new Label(sub); subL.AddToClassList("player-sub"); titles.Add(subL);
@@ -50,7 +54,8 @@ namespace SuperLig.Game.Pages
             var rules = new Button(() => CompetitionRules.Show(_kind, World)) { text = "RULES", tooltip = "Format, qualification and what the winner gets" }; rules.AddToClassList("tool-btn"); rules.style.alignSelf = Align.Center; head.Add(rules);
             root.Add(head);
 
-            if (_kind != CompetitionKind.SuperLig && comp == null && cup == null) { root.Add(Placeholder("The draw is made when the draft closes.")); return scroll; }
+            if (_kind == CompetitionKind.Championship && World.ChampionshipFixture == null) { root.Add(Placeholder("The Championship is not set up in this save.")); return scroll; }
+            if (!IsLeagueKind && comp == null && cup == null) { root.Add(Placeholder("The draw is made when the draft closes.")); return scroll; }
 
             var body = new VisualElement(); body.AddToClassList("row"); body.style.alignItems = Align.FlexStart;
             if (_kind == CompetitionKind.FaCup)
@@ -62,7 +67,7 @@ namespace SuperLig.Game.Pages
                 root.Add(StatsPanel());
                 return scroll;
             }
-            body.Add(_kind == CompetitionKind.SuperLig ? LeaguePanel() : EuroLeftPanel(comp));
+            body.Add(IsLeagueKind ? LeaguePanel() : EuroLeftPanel(comp));
             var right = new VisualElement(); right.style.flexGrow = 1; right.style.flexBasis = 0;
             right.Add(FixturesPanel(comp));
             right.Add(StatsPanel());
@@ -75,7 +80,8 @@ namespace SuperLig.Game.Pages
         private VisualElement LeaguePanel()
         {
             var p = Panel("TABLE", out var b); p.style.width = 640; p.style.flexShrink = 0; p.style.marginRight = 10;
-            b.Add(LeagueTable.Build(World, MyClub.Id));
+            b.Add(LeagueTable.Build(World, MyClub.Id, false, LeagueClubs, LeagueFixture.Matches, 0));
+            if (_kind == CompetitionKind.Championship) b.Add(Muted("Top two go up automatically; 3rd–6th play off for the third place — the rules of promotion and relegation against the Premier League are settled at the end of the season."));
             return p;
         }
 
@@ -241,8 +247,8 @@ namespace SuperLig.Game.Pages
             var p = Panel("FIXTURES / RESULTS", out var b);
             // Maç günleri: lig → 1..38; Avrupa → lig evresi 1..8 + kurulmuş eleme turları (her ayak ayrı gün)
             var days = new List<(string title, DateTime date, List<Match> matches)>();
-            if (_kind == CompetitionKind.SuperLig)
-                for (int r = 1; r <= World.Fixture.RoundCount; r++) { var ms = World.Fixture.Round(r).ToList(); days.Add(($"Matchday {r}", ms[0].Date, ms)); }
+            if (IsLeagueKind)
+                for (int r = 1; r <= LeagueFixture.RoundCount; r++) { var ms = LeagueFixture.Round(r).ToList(); days.Add(($"Matchday {r}", ms[0].Date, ms)); }
             else
             {
                 for (int md = 1; md <= EuroCompetition.LeagueMatchdays; md++) { var ms = comp.League.Where(m => m.Round == md).ToList(); days.Add(($"League phase · Matchday {md}", ms[0].Date, ms)); }
@@ -265,7 +271,7 @@ namespace SuperLig.Game.Pages
             var prev = new Button(() => { _matchday = idx; UIShell.Instance.Rebuild(); }) { text = "‹" }; prev.AddToClassList("tool-btn"); prev.SetEnabled(idx > 0); nav.Add(prev);
             var next = new Button(() => { _matchday = idx + 2; UIShell.Instance.Rebuild(); }) { text = "›" }; next.AddToClassList("tool-btn"); next.SetEnabled(idx < days.Count - 1); nav.Add(next);
             b.Add(nav);
-            b.Add(Muted($"{day.title.ToUpperInvariant()} — KICK OFF {(_kind == CompetitionKind.SuperLig ? "15:00" : "20:00")}"));
+            b.Add(Muted($"{day.title.ToUpperInvariant()} — KICK OFF {(IsLeagueKind ? "15:00" : "20:00")}"));
             foreach (var m in day.matches.OrderBy(m => World.GetClub(m.HomeClubId)?.Name))
             {
                 var h = World.GetClub(m.HomeClubId); var a = World.GetClub(m.AwayClubId);

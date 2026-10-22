@@ -84,7 +84,7 @@ namespace SuperLig.Core.Sim
             return $"{StageName(stage)} · {(m.Leg == 1 ? "1st" : "2nd")} leg";
         }
 
-        public static string KindName(CompetitionKind k) => k switch { CompetitionKind.ChampionsLeague => "Champions League", CompetitionKind.EuropaLeague => "Europa League", CompetitionKind.FaCup => "FA Cup", CompetitionKind.Friendly => "Friendly", _ => "Süper Lig" };
+        public static string KindName(CompetitionKind k) => k switch { CompetitionKind.ChampionsLeague => "Champions League", CompetitionKind.EuropaLeague => "Europa League", CompetitionKind.FaCup => "FA Cup", CompetitionKind.Friendly => "Friendly", CompetitionKind.Championship => "Championship", _ => "Premier League" };
 
         // ---------- Kurulum ----------
         /// <summary>

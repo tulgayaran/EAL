@@ -99,7 +99,7 @@ namespace SuperLig.Game.Pages
             if (first > 0) { int hdr = rows.FindLastIndex(first, r => r.Header != null); lv.schedule.Execute(() => lv.ScrollToItem(Math.Max(0, hdr))).ExecuteLater(50); }
             root.Add(lv);
             var legend = new VisualElement(); legend.AddToClassList("row"); legend.style.marginTop = 6; legend.style.alignItems = Align.Center;
-            foreach (var (txt, cls) in new[] { ("SÜPER LİG", "fx-sl"), ("EUROPA LEAGUE", "fx-el"), ("CHAMPIONS LEAGUE", "fx-cl"), ("FA CUP", "fx-fa"), ("FRIENDLY", "fx-fr") })
+            foreach (var (txt, cls) in new[] { ("PREMIER LEAGUE", "fx-sl"), ("EUROPA LEAGUE", "fx-el"), ("CHAMPIONS LEAGUE", "fx-cl"), ("FA CUP", "fx-fa"), ("FRIENDLY", "fx-fr") })
             {
                 var b = new Label(txt); b.AddToClassList("fx-legend"); b.AddToClassList(cls); legend.Add(b);
             }
@@ -246,10 +246,17 @@ namespace SuperLig.Game.Pages
         {
             var root = new VisualElement(); root.AddToClassList("page"); root.AddToClassList("row");
             var p1 = Panel(null, out var b1); p1.style.width = 600; p1.style.marginRight = 10; p1.style.flexShrink = 0; root.Add(p1);
-            b1.Add(Head("SÜPER LİG", CompetitionKind.SuperLig));
+            b1.Add(Head("PREMIER LEAGUE", CompetitionKind.SuperLig));
             b1.Add(Muted("Board target: —   Performance: —"));
             b1.Add(LeagueTable.Build(World, MyClub.Id));
-            // Avrupa: yalnızca kulübün oynadığı kupa (bir kulüp iki Avrupa kupasında birden oynamaz)
+            // Championship (bir alt lig; yapay zekâ): başlık + ilk 6 (özet) — tam tablo ve maçlar OPEN ile Competition sayfasında
+            if (World.ChampionshipFixture != null)
+            {
+                var ch = Head("CHAMPIONSHIP", CompetitionKind.Championship); ch.style.marginTop = 14; b1.Add(ch);
+                b1.Add(Muted($"{World.ChampionshipClubIds.Count} clubs · {World.ChampionshipFixture.RoundCount} matchdays · AI clubs only — promotion and relegation at the end of the season. Top six:"));
+                b1.Add(LeagueTable.Build(World, MyClub.Id, true, World.ChampionshipClubs, World.ChampionshipFixture.Matches, 6));
+            }
+            // Avrupa: yalnızca kulübün oynadığı kupa (bir kulüp iki Avrupa kupasında birden oynamaz); öbür kupa VIEW ile izlenir
             var mine = World.EuroCompetitions.FirstOrDefault(c => c.Has(MyClub.Id));
             if (mine != null) root.Add(EuroPanel(mine, mine.Name.ToUpperInvariant(), mine.Kind));
             else if (World.EuropaLeague == null) root.Add(EuroPanel(null, "EUROPE", CompetitionKind.EuropaLeague));
@@ -273,7 +280,7 @@ namespace SuperLig.Game.Pages
         {
             var p = Panel(null, out var b); p.style.flexGrow = 1; p.style.flexBasis = 0; p.style.marginRight = 10;
             b.Add(Head("FA CUP", CompetitionKind.FaCup));
-            if (cup == null) { b.Add(Muted("The draw is made when the draft closes (64 clubs: all of the Süper Lig and 44 others; single-match knockout).")); return p; }
+            if (cup == null) { b.Add(Muted("The draw is made when the draft closes (64 clubs: all of the Premier League and 44 from the lower divisions; single-match knockout).")); return p; }
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1;
             scroll.Add(Line(cup.Stage == CupStage.Finished ? $"Champions: {World.GetClub(cup.WinnerId ?? 0)?.Name}" : cup.CurrentRound.Name, "hdr-strong"));
             var ko = cup.KnockedOut(MyClub.Id);
@@ -365,6 +372,13 @@ namespace SuperLig.Game.Pages
                 }
             }
 
+            // Öbür Avrupa kupası (izleme): VIEW düğmesi — bu sezon insan kulübü Şampiyonlar Ligi'nde olmadığından tablo ve maçlar buradan açılır
+            foreach (var other in World.EuroCompetitions.Where(c => c != comp))
+            {
+                var ok = other.Kind;
+                var open = new Button(() => UIShell.Instance.Open(new CompetitionPage(ok))) { text = $"VIEW {other.Name.ToUpperInvariant()}  ▶", tooltip = "Table, fixtures and stages" }; open.AddToClassList("tool-btn"); open.style.marginTop = 10; open.style.marginLeft = 0; open.style.alignSelf = Align.FlexStart;
+                scroll.Add(open);
+            }
             // Kendi maçları (lig evresi) — tablonun altında
             if (mine)
             {

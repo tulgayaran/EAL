@@ -29,7 +29,7 @@ namespace SuperLig.Core.WorldGen
 
             GameLog.Section("Dünya kurulumu — ayarlar");
             GameLog.Line($"Seed: {settings.Seed}   (aynı seed → aynı kura, aynı fikstür)");
-            GameLog.Line($"Eşikler: ÜST ≥ {settings.TopThreshold}, ORTA ≥ {settings.MidThreshold}; kura {settings.TopCount}/{settings.MidCount}/{settings.LowCount}; bir grupta aynı ülkeden en fazla {settings.MaxPerCountryInGroup}");
+            GameLog.Line($"Lig: {settings.LeagueName} ({settings.LeagueKey}); garanti {settings.GuaranteedClubs.Count} kulüp + yedek torba {settings.ReserveClubs.Count}; güç grupları (Avrupa havuzu için) ÜST ≥ {settings.TopThreshold}, ORTA ≥ {settings.MidThreshold}");
             GameLog.Line($"Aday ligler: {string.Join(", ", settings.CandidateLeagues)}");
             GameLog.Line($"Sezon başı {settings.SeasonStart:dd.MM.yyyy}, ilk maç {settings.FirstMatchDay:dd.MM.yyyy}");
 
@@ -72,32 +72,51 @@ namespace SuperLig.Core.WorldGen
             report.LowClubs = candidates.Count(c => c.Tier == Tier.Low);
             report.Log.Add($"Gruplar: ÜST {report.TopClubs}, ORTA {report.MidClubs}, ALT {report.LowClubs} ({candidates.Count} aday kulüp)");
 
-            GameLog.Section("Güç grupları (Best11 = 1 kaleci + en iyi 10 saha oyuncusu, ortalama OVR)");
+            GameLog.Section("Güç grupları (Best11 = 1 kaleci + en iyi 10 saha oyuncusu, ortalama OVR) — Avrupa kupaları ve FA Cup havuzu, kalibrasyon");
             GameLog.Line($"{allCandidates.Count} aday kulüp, {excluded.Count} elendi → {candidates.Count} kulüp: ÜST {report.TopClubs}, ORTA {report.MidClubs}, ALT {report.LowClubs}");
-            if (excluded.Count > 0) GameLog.Line($"Kuraya girmeyenler (kadro < {settings.MinSquadForDraw} ya da 11 kurulamıyor): " + string.Join(", ", excluded.Select(c => $"{c.Name} ({c.PlayerIds.Count})")));
+            if (excluded.Count > 0) GameLog.Line($"Gruplanmayanlar (kadro < {settings.MinSquadForDraw} ya da 11 kurulamıyor): " + string.Join(", ", excluded.Select(c => $"{c.Name} ({c.PlayerIds.Count})")));
             GameLog.Table(new[] { "#", "Kulüp", "Ülke", "Lig", "Kadro", "Best11", "Grup" },
                 candidates.OrderByDescending(c => c.Best11(world)).Select((c, i) => new[] { (i + 1).ToString(), c.Name, c.Country, c.LeagueName, c.PlayerIds.Count.ToString(), c.Best11(world).ToString("0.00"), TierName(c.Tier) }),
                 new[] { true, false, false, false, true, true, false });
 
-            // Kura
-            GameLog.Section($"Kura (seed {settings.Seed})");
+            // Lig kuruluşu: Premier League = insan kulüpleri + garanti gerçek kulüpler + yedek torbadan kurayla (seed) kalan yerler; artan yedekler ve dışarıda kalan İngiliz 1. lig kulüpleri Championship'e
+            GameLog.Section($"Lig kuruluşu — {settings.LeagueName} (seed {settings.Seed})");
             var rng = new Random(settings.Seed);
             var drawn = new List<Club>();
-            // İnsan sayısı 5'ten azsa boş kalan koltuklar gerçek kulüple dolar: her eksik insan için sırayla ÜST, ORTA, ALT, ÜST… +1 (6/6/3 → 4 insan 7/6/3, 3 insan 7/7/3, 2 insan 7/7/4, 1 insan 8/7/4)
-            int extra = World.HumanSeats - settings.HumanCount;
-            int topCount = settings.TopCount, midCount = settings.MidCount, lowCount = settings.LowCount;
-            for (int i = 0; i < extra; i++) { if (i % 3 == 0) topCount++; else if (i % 3 == 1) midCount++; else lowCount++; }
-            GameLog.Line($"İnsan menajer: {settings.HumanCount}; gerçek kulüp {World.SuperLigSize - settings.HumanCount} → kura {topCount}/{midCount}/{lowCount}");
-            drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Top).ToList(), topCount, settings.MaxPerCountryInGroup, rng, report, "ÜST", world));
-            drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Mid).ToList(), midCount, settings.MaxPerCountryInGroup, rng, report, "ORTA", world));
-            drawn.AddRange(DrawGroup(candidates.Where(c => c.Tier == Tier.Low).ToList(), lowCount, settings.MaxPerCountryInGroup, rng, report, "ALT", world));
+            Club FindClub(string name) => world.Clubs.FirstOrDefault(c => !c.IsHuman && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
+                                        ?? world.Clubs.FirstOrDefault(c => !c.IsHuman && c.LeagueKey != null && c.LeagueKey.StartsWith(settings.LeagueCountry) && c.Name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0);
+            var guaranteed = new List<Club>(); var missing = new List<string>();
+            foreach (var n in settings.GuaranteedClubs) { var c = FindClub(n); if (c == null) missing.Add(n); else if (!guaranteed.Contains(c)) guaranteed.Add(c); }
+            var reserve = new List<Club>();
+            foreach (var n in settings.ReserveClubs) { var c = FindClub(n); if (c == null) missing.Add(n); else if (!guaranteed.Contains(c) && !reserve.Contains(c)) reserve.Add(c); }
+            if (missing.Count > 0) GameLog.Line("UYARI: veri setinde bulunamayan kulüpler: " + string.Join(", ", missing));
+            int realSlots = World.SuperLigSize - settings.HumanCount;
+            if (guaranteed.Count > realSlots) { GameLog.Line($"UYARI: garanti kulüp {guaranteed.Count} > boş yer {realSlots}; listenin sonundakiler yedek torbaya alındı"); reserve.InsertRange(0, guaranteed.Skip(realSlots)); guaranteed = guaranteed.Take(realSlots).ToList(); }
+            int fromReserve = Math.Max(0, realSlots - guaranteed.Count);
+            var shuffled = reserve.OrderBy(_ => rng.Next()).ToList();
+            var promoted = shuffled.Take(fromReserve).ToList();
+            var leftover = shuffled.Skip(fromReserve).ToList();
+            report.DrawAttempts = 1;
+            GameLog.Line($"İnsan menajer: {settings.HumanCount} → gerçek kulüp {realSlots}: garanti {guaranteed.Count} + yedek torbadan {promoted.Count} (torba {reserve.Count})");
+            GameLog.Line("Garanti: " + string.Join(", ", guaranteed.Select(c => c.Name)));
+            GameLog.Line("Yedek torba: " + string.Join(", ", reserve.Select(c => c.Name)) + " → kurayla lige: " + (promoted.Count > 0 ? string.Join(", ", promoted.Select(c => c.Name)) : "—"));
+            drawn.AddRange(guaranteed); drawn.AddRange(promoted);
             foreach (var c in drawn) { c.InSuperLig = true; world.SuperLigClubIds.Add(c.Id); }
-            report.Log.Add("Kura: " + string.Join(", ", drawn.Select(c => $"{c.Name} ({c.Tier})")));
-            GameLog.Sub($"Sonuç — Süper Lig'in {drawn.Count} gerçek kulübü");
+            // Championship (24): lige giremeyen yedekler + veri setinde ligde olup listelerde olmayanlar (örn. Sunderland) + veri setinin Championship kulüplerinden Best11'e göre en güçlüler; yapay zekâ oynar
+            var champ = new List<Club>(leftover);
+            foreach (var c in world.Clubs.Where(c => !c.IsHuman && !c.InSuperLig && c.LeagueKey == settings.LeagueKey && !champ.Contains(c)).OrderBy(c => c.Name, StringComparer.Ordinal)) champ.Add(c);
+            string champKey = settings.LeagueCountry + " - Championship";
+            foreach (var c in world.Clubs.Where(c => !c.IsHuman && !c.InSuperLig && c.LeagueKey == champKey && c.PlayerIds.Count >= settings.MinSquadForDraw && !champ.Contains(c)).OrderByDescending(c => c.Best11(world)))
+            { if (champ.Count >= settings.ChampionshipSize) break; champ.Add(c); }
+            if (champ.Count % 2 == 1) champ.RemoveAt(champ.Count - 1);   // çift sayı (round-robin)
+            foreach (var c in champ) { c.InChampionship = true; world.ChampionshipClubIds.Add(c.Id); }
+            GameLog.Line($"Championship ({champ.Count}; yapay zekâ, arka planda oynanır; düşme / çıkma adayları): " + string.Join(", ", champ.Select(c => $"{c.Name} ({c.Best11(world):0.0})")));
+            report.Log.Add($"Lig: {settings.LeagueName} — garanti {guaranteed.Count}, yedekten {promoted.Count} ({string.Join(", ", promoted.Select(c => c.Name))}); Championship {champ.Count} ({string.Join(", ", champ.Select(c => c.Name))})");
+            report.Log.Add("Kura: " + string.Join(", ", drawn.Select(c => $"{c.Name} ({TierName(c.Tier)})")));
+            GameLog.Sub($"Sonuç — {settings.LeagueName}'in {drawn.Count} gerçek kulübü");
             GameLog.Table(new[] { "Grup", "Kulüp", "Ülke", "Best11" },
-                drawn.Select(c => new[] { TierName(c.Tier), c.Name, c.Country, c.Best11(world).ToString("0.00") }), new[] { false, false, false, true });
-            GameLog.Line($"Toplam deneme sayısı: {report.DrawAttempts} (ülke kuralı tutmayınca grup yeniden çekilir)");
-            Rating.StarRating.LogDistribution($"Yıldız dağılımı — Süper Lig'in {drawn.Count} gerçek kulübü", drawn.SelectMany(world.PlayersOf));
+                drawn.OrderByDescending(c => c.Best11(world)).Select(c => new[] { TierName(c.Tier), c.Name, c.Country, c.Best11(world).ToString("0.00") }), new[] { false, false, false, true });
+            Rating.StarRating.LogDistribution($"Yıldız dağılımı — {settings.LeagueName}'in {drawn.Count} gerçek kulübü", drawn.SelectMany(world.PlayersOf));
             var thinDrawn = drawn.Where(c => c.PlayerIds.Count < settings.TargetSquadSize).ToList();
             if (thinDrawn.Count > 0)
                 GameLog.Line($"Takviye bekleyenler (kadro < {settings.TargetSquadSize}; insan kadroları belli olunca havuzdan tamamlanır): " +
@@ -114,8 +133,8 @@ namespace SuperLig.Core.WorldGen
             {
                 var h = new Club
                 {
-                    Id = world.NextClubId(), Name = settings.HumanClubNames[s], Country = "Turkey", LeagueKey = "Süper Lig",
-                    LeagueName = "Süper Lig", IsHuman = true, Seat = s, InSuperLig = true, ManagerName = $"Manager {s + 1}",
+                    Id = world.NextClubId(), Name = settings.HumanClubNames[s], Country = settings.LeagueCountry, LeagueKey = settings.LeagueKey,
+                    LeagueName = settings.LeagueName, IsHuman = true, Seat = s, InSuperLig = true, ManagerName = $"Manager {s + 1}",
                     ShortName = $"TM{s + 1}", StadiumName = $"{settings.HumanClubNames[s]} Arena"
                 };
                 var famRnd = new Random(settings.Seed * 31 + s * 7 + 11);
@@ -153,6 +172,20 @@ namespace SuperLig.Core.WorldGen
                 var date = world.Fixture.Round(r).First().Date;
                 world.Calendar.Events.Add(new CalendarEvent { Date = date, Type = CalendarEventType.MatchDay, Round = r, Text = $"Matchday {r}" });
             }
+            // Championship fikstürü: 46 tur — cumartesileri (lig pazarının bir gün öncesi) ve yetmeyince eşit aralıklı salı günleri (Championship kulüpleri Avrupa'da oynamaz; FA Cup çarşamba)
+            if (world.ChampionshipClubIds.Count >= 4)
+            {
+                int cRounds = 2 * (world.ChampionshipClubIds.Count - 1);
+                var sats = new List<DateTime>(); var lastLeague = world.Fixture.Matches.Max(m => m.Date);
+                for (var d = settings.FirstMatchDay.AddDays(-1); d <= lastLeague; d = d.AddDays(7)) sats.Add(d);
+                var cDates = new List<DateTime>(sats);
+                int extra = cRounds - sats.Count;
+                if (extra > 0) { double step = sats.Count / (double)(extra + 1); for (int i = 1; i <= extra; i++) cDates.Add(sats[Math.Min(sats.Count - 1, (int)Math.Round(i * step))].AddDays(3)); }   // cumartesi + 3 = salı
+                cDates.Sort();
+                world.ChampionshipFixture = Fixture.Generate(world.ChampionshipClubIds, rng, cDates, CompetitionKind.Championship);
+                GameLog.Line($"Championship fikstürü: {world.ChampionshipClubIds.Count} takım, {world.ChampionshipFixture.RoundCount} tur, {world.ChampionshipFixture.Matches.Count} maç; cumartesi {sats.Count} + salı {Math.Max(0, extra)}; {cDates[0]:dd.MM.yyyy} → {cDates[Math.Min(cDates.Count, cRounds) - 1]:dd.MM.yyyy}");
+                report.Log.Add($"Championship: {world.ChampionshipClubIds.Count} takım, {world.ChampionshipFixture.RoundCount} tur");
+            }
             var last = world.Fixture.Matches.Max(m => m.Date);
             world.Calendar.Events.Add(new CalendarEvent { Date = last.AddDays(14), Type = CalendarEventType.SeasonEnd, Text = "Season end" });   // son hafta + FA Cup finali haftası
             world.Calendar.Events.Sort((a, b) => a.Date.CompareTo(b.Date));
@@ -162,24 +195,6 @@ namespace SuperLig.Core.WorldGen
             GameLog.Line($"+ {world.Fixture.RoundCount} maç günü (yukarıdaki fikstür)");
             GameLog.Section("Oyun akışı");
             return world;
-        }
-
-        /// <summary>Gruptan rastgele n kulüp; aynı ülkeden en fazla maxPerCountry, aşılırsa grup yeniden çekilir.</summary>
-        private static List<Club> DrawGroup(List<Club> pool, int n, int maxPerCountry, Random rng, BuildReport report, string groupName, World world)
-        {
-            if (pool.Count < n) throw new InvalidOperationException($"grupta yeterli kulüp yok: {pool.Count} < {n}");
-            GameLog.Sub($"{groupName} grubu — torbada {pool.Count} kulüp, {n} çekilecek");
-            GameLog.Line("Torba: " + string.Join(", ", pool.OrderBy(c => c.Name, StringComparer.Ordinal).Select(c => c.Name)));
-            for (int attempt = 1; attempt <= 1000; attempt++)
-            {
-                report.DrawAttempts++;
-                var pick = pool.OrderBy(_ => rng.Next()).Take(n).ToList();
-                var byCountry = pick.GroupBy(c => c.Country).Select(g => $"{g.Key} {g.Count()}").ToList();
-                bool ok = pick.GroupBy(c => c.Country).All(g => g.Count() <= maxPerCountry);
-                GameLog.Line($"Deneme {attempt}: {string.Join(", ", pick.Select(c => c.Name))}  [{string.Join(", ", byCountry)}] → {(ok ? "GEÇERLİ" : "aynı ülkeden fazla, yeniden")}");
-                if (ok) return pick;
-            }
-            throw new InvalidOperationException("kura kuralı sağlanamadı");
         }
 
         /// <summary>Günlük: kamu bilgisi (tanınırlık) dereceleri — herkese aynı, oyuncu + seed ile deterministik. Bant A yıldızlarının tam listesi (sıra, bilgi),

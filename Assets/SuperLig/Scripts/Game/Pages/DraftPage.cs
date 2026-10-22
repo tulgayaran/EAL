@@ -25,8 +25,9 @@ namespace SuperLig.Game.Pages
 
         private string _search = "";
         private int _group = -1;         // -1 hepsi, 0..3 = GK/D/M/F
-        private string _minM = "", _maxM = "";   // serbest fiyat aralığı (€M), boş = sınırsız
-        private string _minAge = "", _maxAge = ""; // yaş aralığı, boş = sınırsız
+        private readonly PlayerCols.NumRange _price = new PlayerCols.NumRange();   // bonservis aralığı (€M), boş = sınırsız
+        private readonly PlayerCols.NumRange _age = new PlayerCols.NumRange();     // yaş aralığı
+        private readonly PlayerCols.NumRange _cost = new PlayerCols.NumRange();    // 1 yıllık toplam maliyet aralığı (€M): bonservis + yıllık maaş
         private readonly PlayerCols.SortState _sort = new PlayerCols.SortState();   // seçilenler ve kalanlar kendi içinde sıralanır
 
         public override VisualElement Build(string tab)
@@ -77,11 +78,8 @@ namespace SuperLig.Game.Pages
             var note = new Label(); note.AddToClassList("muted"); note.style.marginTop = 4; note.style.whiteSpace = WhiteSpace.Normal;
             MultiColumnListView lv = null;
 
-            // Fiyat aralığı (€M, serbest): boş = sınırsız
-            static double ParseM(string t) => double.TryParse((t ?? "").Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : -1;
-            bool InRange(long v) { double lo = ParseM(_minM), hi = ParseM(_maxM); return (lo < 0 || v >= lo * 1e6) && (hi < 0 || v <= hi * 1e6); }
-            bool InAge(int age) { double lo = ParseM(_minAge), hi = ParseM(_maxAge); return (lo < 0 || age >= lo) && (hi < 0 || age <= hi); }
-            bool Filter(Player p) => p != null && (_group < 0 || (int)p.Position.Group() == _group) && InRange(p.Value) && InAge(p.Age);
+            // Mevki · bonservis (€M) · yaş · 1 yıllık maliyet (€M) — boş kutu = sınırsız
+            bool Filter(Player p) => p != null && (_group < 0 || (int)p.Position.Group() == _group) && _price.Has(p.Value, 1e6) && _age.Has(p.Age) && _cost.Has(PlayerCols.Cost1Y(p), 1e6);
             void Fill()   // arama kutusu yeniden çizilmeden liste yerinde yenilenir (odak kaybolmasın)
             {
                 var picked = st.Wish.Select(World.GetPlayer).Where(Filter).ToList();        // sabit üst grup
@@ -121,45 +119,27 @@ namespace SuperLig.Game.Pages
             string[] groups = { "GK", "D", "M", "F" };
             tools.Add(Toggle("ALL POS", _group == -1, () => { _group = -1; }));
             for (int g = 0; g < 4; g++) { int gg = g; tools.Add(Toggle(groups[g], _group == g, () => { _group = gg; })); }
-            // Fiyat aralığı (€M): ALL PRICES temizler; yazarken liste yerinde yenilenir
-            var sep2 = new Label("  |  "); sep2.AddToClassList("muted"); tools.Add(sep2);
-            TextField minF = null, maxF = null;
-            Button allPrices = null;
-            bool NoRange() => string.IsNullOrWhiteSpace(_minM) && string.IsNullOrWhiteSpace(_maxM);
-            allPrices = new Button(() => { _minM = ""; _maxM = ""; minF.SetValueWithoutNotify(""); maxF.SetValueWithoutNotify(""); allPrices.EnableInClassList("active", true); Fill(); }) { text = "ALL PRICES" };
-            allPrices.AddToClassList("tool-btn"); allPrices.EnableInClassList("active", NoRange()); tools.Add(allPrices);
-            tools.Add(new Label("€M min") { pickingMode = PickingMode.Ignore });
-            minF = new TextField { value = _minM }; minF.AddToClassList("draft-search"); minF.AddToClassList("range"); minF.RegisterValueChangedCallback(e => { _minM = e.newValue; allPrices.EnableInClassList("active", NoRange()); Fill(); }); tools.Add(minF);
-            tools.Add(new Label("max") { pickingMode = PickingMode.Ignore });
-            maxF = new TextField { value = _maxM }; maxF.AddToClassList("draft-search"); maxF.AddToClassList("range"); maxF.RegisterValueChangedCallback(e => { _maxM = e.newValue; allPrices.EnableInClassList("active", NoRange()); Fill(); }); tools.Add(maxF);
-            // Yaş aralığı: ALL AGES temizler; yazarken liste yerinde yenilenir
-            var sep3 = new Label("  |  "); sep3.AddToClassList("muted"); tools.Add(sep3);
-            TextField minA = null, maxA = null;
-            Button allAges = null;
-            bool NoAge() => string.IsNullOrWhiteSpace(_minAge) && string.IsNullOrWhiteSpace(_maxAge);
-            allAges = new Button(() => { _minAge = ""; _maxAge = ""; minA.SetValueWithoutNotify(""); maxA.SetValueWithoutNotify(""); allAges.EnableInClassList("active", true); Fill(); }) { text = "ALL AGES" };
-            allAges.AddToClassList("tool-btn"); allAges.EnableInClassList("active", NoAge()); tools.Add(allAges);
-            tools.Add(new Label("Age min") { pickingMode = PickingMode.Ignore });
-            minA = new TextField { value = _minAge }; minA.AddToClassList("draft-search"); minA.AddToClassList("range"); minA.RegisterValueChangedCallback(e => { _minAge = e.newValue; allAges.EnableInClassList("active", NoAge()); Fill(); }); tools.Add(minA);
-            tools.Add(new Label("max") { pickingMode = PickingMode.Ignore });
-            maxA = new TextField { value = _maxAge }; maxA.AddToClassList("draft-search"); maxA.AddToClassList("range"); maxA.RegisterValueChangedCallback(e => { _maxAge = e.newValue; allAges.EnableInClassList("active", NoAge()); Fill(); }); tools.Add(maxA);
-            toolsOut = tools;   // sayfa üstüne, tam genişlik
+            // Aralık filtreleri: ALL … temizler; yazarken liste yerinde yenilenir (sayfa yeniden çizilmez, odak kaybolmaz)
+            PlayerCols.RangeTools(tools, "ALL PRICES", "€M min", _price, Fill);
+            PlayerCols.RangeTools(tools, "ALL AGES", "Age min", _age, Fill);
+            PlayerCols.RangeTools(tools, "ALL COSTS", "1Y €M min", _cost, Fill);   // bonservis + yıllık maaş
+            toolsOut = tools;   // sayfa üstüne, tam genişlik; sığmazsa alt satıra sarar
 
             var cols = new Columns();
             cols.Add(PlayerCols.DraftAction(rows));
-            cols.Add(PlayerCols.Name(rows));
+            cols.Add(PlayerCols.NameSub(rows, p => $"{p.Age}-year-old {PositionFormat.LongName(p.Position).ToLowerInvariant()}", 200));   // Scouting ile aynı satır: iki satırlı ad + mini mevki haritası
+            cols.Add(PlayerCols.PosMapCol(rows));
             cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 110, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(SquadPage.TextCol(rows, "age", "AGE", 44, p => p.Age.ToString(), center: true));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
-            cols.Add(SquadPage.TextCol(rows, "val", "VALUE", 76, p => Money.Format(p.Value), p => "num", center: true));
-            cols.Add(SquadPage.TextCol(rows, "wage", "WAGE P/A", 88, p => Money.Format(p.Wage), p => "num", center: true));
+            PlayerCols.AddMoneyCols(cols, rows);   // VALUE · WAGE P/A · 1Y COST
             cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 160, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "Free agent", p => "dim"));
             cols.Add(PlayerCols.Nat(rows, 120));
             cols.Add(SquadPage.TextCol(rows, "src", "SOURCE", 84, p => st.PrePicks.Contains(p.Id) ? "✱ own pick" : st.InWish(p.Id) ? "✓ picked" : pre ? "search" : "scouts",
                                        p => st.InWish(p.Id) ? "attr-mid" : "dim", center: true));
             cols.Add(PlayerCols.Info(rows));
-            lv = SquadPage.MakeList(rows, cols, openOnClick: false);
+            lv = SquadPage.MakeList(rows, cols, openOnClick: false, rowHeight: PlayerCols.MapRowHeight);
             PlayerCols.EnableSorting(lv, rows, keys, _sort, Fill);
             panel.Add(lv);
             panel.Add(note);
@@ -206,6 +186,8 @@ namespace SuperLig.Game.Pages
             body.Add(BudgetBar(total, wages, club.TransferBudget));
             if (over) { var warn = Line(GameConfig.Current.DraftDirectSigning ? "Over budget is allowed — after the auction you choose whom to sign within your budget (at least 20 in the squad)." : "Over budget is allowed — but you cannot sign everyone; targets you cannot afford are dropped at resolution.", "muted"); warn.style.whiteSpace = WhiteSpace.Normal; body.Add(warn); }
             body.Add(PositionTiles(wish));
+            body.Add(Line("POSITION COVERAGE — can play (competent+) · average stars at the position", "tiny-title"));   // listedeki oyuncularla mevki planı
+            body.Add(CoveragePlan(wish, 320, World, club));   // tanınmayanların yıldızı aralık
 
             var problems = Session.DraftProblems(Boot.LocalSeat);
             string problem = problems.Count > 0 ? problems[0] : null;

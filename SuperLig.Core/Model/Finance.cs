@@ -15,6 +15,8 @@ namespace SuperLig.Core.Model
         GateReceipts = 0, MatchDayIncome = 1, SeasonTickets = 2, Sponsorship = 3, Merchandising = 4, TvRevenue = 5, PrizeMoney = 6, PlayersSold = 7,
         // gider (FM'in listesinden bize uyanlar: Loyalty Bonuses, Staff Wages, Other yok — teknik ekip Coaching, saha Facilities kalemidir)
         Wages = 20, TransferFees = 21, LoanInterest = 22, Scouting = 23, Bonuses = 24, Coaching = 25, Facilities = 26, YouthSetup = 27, TravelCosts = 28, MatchDayExpenses = 29,
+        // kasa hareketi (gelir/gider değil): kredi anaparası — Summary'nin kasa grafiği defterden kurulur, bu satırlar onun için (Income / Expenditure sekmelerinde ve kâr/zararda sayılmaz)
+        LoanTaken = 40, LoanRepaid = 41,
     }
 
     /// <summary>Defter satırı: tarih, tür, (yarışma), tutar (€; gider negatif), kısa not ("v Galatasaray", "August").</summary>
@@ -30,6 +32,9 @@ namespace SuperLig.Core.Model
     public static class FinanceInfo
     {
         public static bool IsIncome(FinanceKind k) => (int)k < 20;
+        public static bool IsExpense(FinanceKind k) => (int)k >= 20 && (int)k < 40;
+        /// <summary>Kasa hareketi (kredi anaparası): kasayı oynatır, gelir ya da gider değildir.</summary>
+        public static bool IsCashMove(FinanceKind k) => (int)k >= 40;
 
         /// <summary>Income sekmesindeki sıra (FM düzeni).</summary>
         public static readonly FinanceKind[] IncomeKinds =
@@ -71,12 +76,15 @@ namespace SuperLig.Core.Model
             FinanceKind.YouthSetup => "Youth Setup",
             FinanceKind.TravelCosts => "Travel Costs",
             FinanceKind.MatchDayExpenses => "Match Day Expenses",
+            FinanceKind.LoanTaken => "Loan Taken",
+            FinanceKind.LoanRepaid => "Loan Repaid",
             _ => k.ToString(),
         };
 
         public static string Label(CompetitionKind c) => c switch
         {
-            CompetitionKind.SuperLig => "Süper Lig",
+            CompetitionKind.SuperLig => "Premier League",
+            CompetitionKind.Championship => "Championship",
             CompetitionKind.ChampionsLeague => "UEFA Champions League",
             CompetitionKind.EuropaLeague => "UEFA Europa League",
             CompetitionKind.FaCup => "FA Cup",

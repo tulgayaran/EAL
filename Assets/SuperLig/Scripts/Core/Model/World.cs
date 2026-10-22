@@ -28,8 +28,12 @@ namespace SuperLig.Core.Model
         public IReadOnlyCollection<Player> Players => _playersSorted ??= _players.Values.OrderBy(p => p.Id).ToList();
         public IReadOnlyCollection<Club> Clubs => _clubsSorted ??= _clubs.Values.OrderBy(c => c.Id).ToList();
 
-        /// <summary>Süper Lig'deki 20 kulübün id'leri (16 gerçek + 4 insan).</summary>
+        /// <summary>Ligdeki (Premier League) 20 kulübün id'leri: insan kulüpleri + garanti 15 + yedek torbadan kurayla gelenler. Ad tarihseldir (lig eskiden Süper Lig'di): InSuperLig / SuperLigClubIds "ligde" demektir.</summary>
         public List<int> SuperLigClubIds { get; } = new List<int>();
+        /// <summary>Championship (bir alt lig, 24 kulüp): lige giremeyen yedek kulüpler + veri setinde Premier League'de olup lige alınmayanlar + veri setinin Championship kulüplerinden en güçlüler. Yapay zekâ oynar; sezon sonu düşme / çıkma buradan (kural sonraki karar).</summary>
+        public List<int> ChampionshipClubIds { get; } = new List<int>();
+        /// <summary>Championship fikstürü (24 takım, 46 tur; cumartesi + gerektiğinde salı). Yalnız yapay zekâ kulüpleri; gün sonunda ligle aynı motorla oynanır, Competitions'tan izlenir.</summary>
+        public Fixture ChampionshipFixture { get; set; }
 
         public GameCalendar Calendar { get; set; } = new GameCalendar();
         public Fixture Fixture { get; set; } = new Fixture();
@@ -54,13 +58,14 @@ namespace SuperLig.Core.Model
         /// <summary>Hazırlık maçları (menajerin ayarladığı; Sim.Friendlies). Fikstüre, takvime ve maç günü kilidine girer.</summary>
         public List<Match> Friendlies { get; } = new List<Match>();
         /// <summary>Kulübün bütün maçları (lig + Avrupa + FA Cup), tarih sırasıyla.</summary>
-        public IEnumerable<Match> MatchesOf(int clubId) => Fixture.Of(clubId).Concat(EuroCompetitions.SelectMany(c => c.MatchesOf(clubId))).Concat(FaCup?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(Friendlies.Where(m => m.HomeClubId == clubId || m.AwayClubId == clubId)).OrderBy(m => m.Date);
+        public IEnumerable<Match> MatchesOf(int clubId) => Fixture.Of(clubId).Concat(ChampionshipFixture?.Of(clubId) ?? Enumerable.Empty<Match>()).Concat(EuroCompetitions.SelectMany(c => c.MatchesOf(clubId))).Concat(FaCup?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(Friendlies.Where(m => m.HomeClubId == clubId || m.AwayClubId == clubId)).OrderBy(m => m.Date);
 
         // --- Erişim ---
         public Player GetPlayer(int id) => _players.TryGetValue(id, out var p) ? p : null;
         public Club GetClub(int id) => _clubs.TryGetValue(id, out var c) ? c : null;
         public Club GetHumanClub(int seat) => Clubs.FirstOrDefault(c => c.IsHuman && c.Seat == seat);
         public IEnumerable<Club> SuperLigClubs => SuperLigClubIds.Select(GetClub);
+        public IEnumerable<Club> ChampionshipClubs => ChampionshipClubIds.Select(GetClub);
         public IEnumerable<Player> PlayersOf(Club c) => c.PlayerIds.Select(GetPlayer).Where(p => p != null);
         public IEnumerable<Player> YouthOf(Club c) => c.YouthPlayerIds.Select(GetPlayer).Where(p => p != null);
 
@@ -107,10 +112,30 @@ namespace SuperLig.Core.Model
         public int Seed { get; set; } = 2026;
         public double TopThreshold { get; set; } = 80.0;
         public double MidThreshold { get; set; } = 75.0;
-        public int TopCount { get; set; } = 6;   // 5 insan için 6/6/3 = 15 gerçek kulüp; her eksik insan için sırayla ÜST, ORTA, ALT +1 (4 insan 7/6/3, 3 insan 7/7/3, 2 insan 7/7/4, 1 insan 8/7/4)
+        /// <summary>Eski kura ayarları (ÜST / ORTA / ALT grup kurası). Lig artık Premier League'dir ve kura yerine garanti + yedek listesi kullanılır (aşağıda); alanlar kayıt uyumu için duruyor.</summary>
+        public int TopCount { get; set; } = 6;
         public int MidCount { get; set; } = 6;
         public int LowCount { get; set; } = 3;
         public int MaxPerCountryInGroup { get; set; } = 3;
+        /// <summary>Oynanan lig: adı, veri setindeki lig anahtarı ve ülke (insan kulüpleri de bu ligde / ülkede kurulur).</summary>
+        public string LeagueName { get; set; } = "Premier League";
+        public string LeagueKey { get; set; } = "England - Premier League";
+        public string LeagueCountry { get; set; } = "England";
+        /// <summary>Ligde yeri garanti gerçek kulüpler (veri setindeki Team adıyla). İnsan kulüpleri bunlara eklenir; 20'ye kalan yer yedek listesinden kurayla dolar.</summary>
+        public List<string> GuaranteedClubs { get; set; } = new List<string>
+        {
+            "Arsenal", "Aston Villa", "Brighton & Hove Albion", "Chelsea", "Crystal Palace", "Everton", "Liverpool", "Manchester City",
+            "Manchester United", "Newcastle United", "Tottenham Hotspur", "Brentford", "Fulham", "West Ham United", "Wolverhampton Wanderers"
+        };
+        /// <summary>Championship'in takım sayısı (çift devreli, 46 tur): lige giremeyen İngiliz kulüpleri + veri setinin Championship kulüplerinden Best11'e göre en güçlüler.</summary>
+        public int ChampionshipSize { get; set; } = 24;
+        /// <summary>İlk sezon Şampiyonlar Ligi'ne giden İngiliz kulüpleri (gerçek hayattaki katılımcılar; ligdeyseler ve insan değillerse). Sonraki sezonlarda lig sırası belirler.</summary>
+        public List<string> ChampionsLeagueClubs { get; set; } = new List<string> { "Liverpool", "Arsenal", "Manchester City", "Chelsea", "Newcastle United", "Tottenham Hotspur" };
+        /// <summary>Yedek torba: 20 − insan − garanti kadar kulüp buradan kurayla (seed) lige girer; kalanlar Championship'e (bir alt lig) düşer.</summary>
+        public List<string> ReserveClubs { get; set; } = new List<string>
+        {
+            "AFC Bournemouth", "Leeds United", "Nottingham Forest", "Burnley", "Leicester City", "Southampton"
+        };
         /// <summary>Kadrosu bundan küçük kulüpler kuraya girmez (veri eksik; oynanamaz).</summary>
         public int MinSquadForDraw { get; set; } = 18;
         /// <summary>Ligdeki kulüplerin hedef kadro büyüklüğü; altında kalanlar insan kadroları belli olunca havuzdan takviye alır.</summary>

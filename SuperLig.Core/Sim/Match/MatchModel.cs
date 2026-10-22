@@ -131,6 +131,10 @@ namespace SuperLig.Core.Sim.Matches
         public Lineup Lineup { get; set; }
         public Tactic Tactic { get; set; }
         public bool Home { get; set; }
+        /// <summary>Galibiyet primi / aylık maaş yükü (0 = prim yok): takım canlanması MatchBonusBoost × √min(1, oran) — bkz. MatchSim.Build.</summary>
+        public double BonusRatio { get; set; }
+        /// <summary>İnsan menajerin takımı: motor kendiliğinden oyuncu değiştirmez (yorgunluk değişikliği yok; yalnız sakatlanan oyuncu zorunlu olarak değiştirilir), taktik tepkisi vermez.</summary>
+        public bool Human { get; set; }
         public double Crowd { get; set; } = 1.0;
         /// <summary>Kadro kaynağı (World.PlayersOf yerine; testte klonlar için).</summary>
         public List<Player> Players { get; set; }

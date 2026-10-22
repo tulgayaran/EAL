@@ -33,9 +33,20 @@ namespace SuperLig.Core.Sim
             throw new InvalidOperationException("fikstür kuralı sağlanamadı");
         }
 
-        private static Fixture GenerateOnce(IList<int> clubIds, Random rng, DateTime firstMatchDay)
+        /// <summary>Verilen tarih listesiyle çift devreli fikstür (Championship: 24 takım, 46 tur; tur r → dates[r−1]). Tarih sayısı tur sayısından azsa son tarih haftalık sürer.</summary>
+        public static Fixture Generate(IList<int> clubIds, Random rng, IList<DateTime> dates, CompetitionKind kind)
+        {
+            int rounds = 2 * (clubIds.Count - 1);
+            DateTime DateOf(int r) => r < dates.Count ? dates[r] : dates[dates.Count - 1].AddDays(7 * (r - dates.Count + 1));
+            var f = GenerateOnce(clubIds, rng, DateTime.MinValue, DateOf);
+            foreach (var m in f.Matches) m.Competition = kind;
+            return f;
+        }
+
+        private static Fixture GenerateOnce(IList<int> clubIds, Random rng, DateTime firstMatchDay, Func<int, DateTime> dateOf = null)
         {
             int n = clubIds.Count;
+            dateOf ??= r => r < n - 1 ? firstMatchDay.AddDays(7 * r) : firstMatchDay.AddDays(7 * r + 14);   // lig: haftalık, devre arası ~2 hafta
             if (n % 2 != 0) throw new ArgumentException("takım sayısı çift olmalı");
             var ids = clubIds.OrderBy(_ => rng.Next()).ToList();
             var f = new Fixture();
@@ -49,8 +60,8 @@ namespace SuperLig.Core.Sim
                     int a = order[i], b = order[n - 1 - i];
                     bool swap = r % 2 == 1;   // tur tek/çift → ev/deplasman değişir (sabit takım dahil)
                     int home = swap ? b : a, away = swap ? a : b;
-                    f.Matches.Add(new Match { Round = r + 1, HomeClubId = home, AwayClubId = away, Date = firstMatchDay.AddDays(7 * r) });
-                    f.Matches.Add(new Match { Round = r + 1 + rounds, HomeClubId = away, AwayClubId = home, Date = firstMatchDay.AddDays(7 * (r + rounds) + 14) }); // devre arası ~2 hafta
+                    f.Matches.Add(new Match { Round = r + 1, HomeClubId = home, AwayClubId = away, Date = dateOf(r) });
+                    f.Matches.Add(new Match { Round = r + 1 + rounds, HomeClubId = away, AwayClubId = home, Date = dateOf(r + rounds) });
                 }
                 // döndür
                 rot.Insert(0, rot[rot.Count - 1]); rot.RemoveAt(rot.Count - 1);
@@ -60,8 +71,8 @@ namespace SuperLig.Core.Sim
         }
     }
 
-    /// <summary>Turnuva: lig, iki Avrupa kupası, yerli kupa (ileride).</summary>
-    public enum CompetitionKind { SuperLig, ChampionsLeague, EuropaLeague, FaCup, Friendly }
+    /// <summary>Turnuva: lig (Premier League; ad tarihsel), iki Avrupa kupası, yerli kupa, hazırlık, Championship (bir alt lig; yalnız yapay zekâ, arka planda oynanır).</summary>
+    public enum CompetitionKind { SuperLig, ChampionsLeague, EuropaLeague, FaCup, Friendly, Championship }
 
     public sealed class MatchGoal { public int Minute; public int PlayerId; public int ClubId; public bool Penalty; public int AssistId = -1; }
 
@@ -83,6 +94,13 @@ namespace SuperLig.Core.Sim
         public string Key => $"{(int)Competition}:{Round}:{Leg}:{HomeClubId}:{AwayClubId}";
         /// <summary>Goller (dakika, oyuncu, kulüp; penaltı) — maç motorundan; fikstür ve sonuç ekranları için.</summary>
         public List<MatchGoal> Goals { get; } = new List<MatchGoal>();
+        /// <summary>Seyirci sayısı ve bilet geliri (€): maç gününün başında Sim.Attendance ile kesinleşir (0 = henüz hesaplanmadı); motorun ev sahibi çarpanı dolulukla, Gate Receipts bununla.</summary>
+        public int Attendance { get; set; }
+        public long Gate { get; set; }
+        /// <summary>Galibiyet primi (€, iki taraf için ayrı): menajerin MATCH DAY sayfasında bu maç için vadettiği toplam para (MatchBonusCommand). Kazanılırsa maç sonunda Bonuses kalemiyle kasadan düşer;
+        /// motorda takımı canlandırır (aylık maaş yüküne oranla, bkz. MatchSim.Build). 0 = prim yok.</summary>
+        public long HomeBonus { get; set; }
+        public long AwayBonus { get; set; }
         public override string ToString() => $"{Competition} R{Round}{(Leg > 0 ? "L" + Leg : "")} {Date:dd.MM} {HomeClubId} v {AwayClubId}" + (Played ? $" {HomeGoals}-{AwayGoals}" : "");
     }
 }

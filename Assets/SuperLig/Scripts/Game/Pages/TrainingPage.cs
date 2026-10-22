@@ -111,7 +111,7 @@ namespace SuperLig.Game.Pages
             body.style.flexGrow = 1; body.style.flexShrink = 1;   // kaydırma alanı widget'ın kalan yüksekliğini alsın
 
             // Palet + araçlar
-            var tools = new VisualElement(); tools.AddToClassList("row"); tools.style.alignItems = Align.Center; tools.style.marginBottom = 8;
+            var tools = new VisualElement(); tools.AddToClassList("row"); tools.style.alignItems = Align.Center; tools.style.marginBottom = 8; tools.style.flexWrap = Wrap.Wrap;   // dar pencerede DEFAULTS alt satıra sarar, kesilmez
             var bl = Line("BRUSH", "tiny-title"); bl.style.marginTop = 0; bl.style.marginBottom = 0; bl.style.marginRight = 4; tools.Add(bl);
             foreach (var s in TrainingSchedule.All)
             {
@@ -120,7 +120,7 @@ namespace SuperLig.Game.Pages
                 b.AddToClassList("trn-brush"); b.style.backgroundColor = SessionColor(s); tools.Add(b); _brushBtns[s] = b;
             }
             var sp = new VisualElement(); sp.AddToClassList("grow"); tools.Add(sp);
-            var defaults = new Button(SetDefaults) { text = "DEFAULTS", tooltip = "Put every future day back on the weekday template" }; defaults.AddToClassList("tool-btn"); tools.Add(defaults);
+            var defaults = new Button(SetDefaults) { text = "DEFAULTS", tooltip = "Put every future day back on the weekday template" }; defaults.AddToClassList("tool-btn"); defaults.style.marginTop = 2; defaults.style.marginBottom = 2; tools.Add(defaults);
             body.Add(tools);
 
             // Haftalar: sezon başının pazartesisinden sezon sonuna (son maç haftası) kadar — geçmiş haftalar silinmez, gri kalır; açılışta bugünün haftasına kayar

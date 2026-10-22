@@ -41,8 +41,8 @@ namespace SuperLig.Core.Sim
         public static readonly Instruction[] Instructions =
         {
             Instruction.Width, Instruction.Tempo, Instruction.Directness, Instruction.Dribbling, Instruction.TimeWasting, Instruction.CounterAttack, Instruction.Shooting, Instruction.Crossing, Instruction.CrossType, Instruction.Focus, Instruction.GkDistribution, Instruction.Corners,
-            Instruction.Pressing, Instruction.CounterPress, Instruction.DefensiveLine, Instruction.OffsideTrap, Instruction.Tackling, Instruction.Marking, Instruction.PreventGk,
-        };
+            Instruction.Pressing, Instruction.CounterPress, Instruction.DefensiveLine, Instruction.Tackling, Instruction.Marking, Instruction.PreventGk,
+        };   // OffsideTrap talimatı kaldırıldı: enum yeri ve dizideki indeksi (kayıt / ağ uyumu için) durur, ekranda yoktur, motor hep "Normal" sayar (MatchRatings.DialsOf)
         public static bool InPossession(Instruction i) => !(i == Instruction.Tackling || i == Instruction.DefensiveLine || i == Instruction.Pressing || i == Instruction.OffsideTrap || i == Instruction.Marking || i == Instruction.PreventGk || i == Instruction.CounterPress);
         public static string InstructionLabel(Instruction i) => i switch
         {

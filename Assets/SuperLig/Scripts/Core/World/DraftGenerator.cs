@@ -155,7 +155,7 @@ namespace SuperLig.Core.WorldGen
             {
                 if (!occupied[s]) continue;
                 var club = world.GetHumanClub(s);
-                double pct = club != null && club.Budget.Total > 0 ? 100.0 * club.Budget.Scout / club.Budget.Total : c.ScoutDefaultPct;
+                double pct = club != null && club.Budget.Total > 0 ? 100.0 * club.Budget.Scout / club.Budget.Total : 100.0 * c.ScoutDefault / Math.Max(1, c.StartingBudget);   // bilgi: scout payı (%)
                 world.Draft.Seats[s] = new DraftSeatState { Seat = s, ScoutPct = pct, Phase = DraftPhase.PrePicks };
                 GameLog.Line($"Koltuk {s} {club?.Name}: ön seçim adımı açıldı (scout %{pct:0.#})");
             }

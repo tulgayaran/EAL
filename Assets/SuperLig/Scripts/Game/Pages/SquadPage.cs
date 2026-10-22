@@ -21,7 +21,7 @@ namespace SuperLig.Game.Pages
         public override string Id => "squad";
         public override string Title => "Squad";
         public override string Icon => "👕";
-        public override IReadOnlyList<string> Tabs => new[] { "Overview", "Registration", "All Players", "U21" };
+        public override IReadOnlyList<string> Tabs => new[] { "Overview", "Squad Planner", "Registration", "All Players", "U21" };
 
         /// <summary>Gösterilen kulüp (menü sayfasında kendi kulübümüz).</summary>
         protected virtual Club TargetClub => MyClub;
@@ -63,6 +63,7 @@ namespace SuperLig.Game.Pages
             switch (tab)
             {
                 case "All Players": root.Add(AllPlayersTable(rows)); break;
+                case "Squad Planner": root.Add(PlannerTab(players)); break;
                 case "Registration": root.Add(Placeholder("Registration — league/cup squad registration (once the rules are set).")); break;
                 default: root.Add(SelectionInfoTable(rows, club.Lineup)); break;
             }
@@ -122,7 +123,7 @@ namespace SuperLig.Game.Pages
             cols.Add(TextCol(rows, "pos", "POSITION", 120, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
-            cols.Add(TextCol(rows, "val", "VALUE", 74, p => Money.Format(p.Value), p => "num", center: true));
+            cols.Add(TextCol(rows, "val", "VALUE €", 74, p => Money.Plain(p.Value), p => "num", center: true));   // € yalnız başlıkta (listelerde ortak kural)
             cols.Add(IconCol(rows, "con", "CON", p => p.Condition, "Condition"));
             cols.Add(IconCol(rows, "shp", "SHP", p => p.Sharpness, "Match sharpness"));
             cols.Add(MoraleCol(rows));
@@ -137,6 +138,95 @@ namespace SuperLig.Game.Pages
         }
 
         // ---- All Players ----
+        /// <summary>Squad › Squad Planner (FM'in Squad Planner düzeni, dikey saha — kale altta, forvet üstte; Tactics sahasıyla aynı yön): 14 rol kartı yerlerinde (satırlar ST · AM · M · WB/DM · D · GK; sütunlar sol · orta · sağ).
+        /// Her kartta rolü oynayabilenler (competent+) o yerdeki yıldıza göre büyükten küçüğe (1st, 2nd, …; en çok 4 satır, kalanı "+N more"), başlıkta sayı rozeti (gri 0 · kırmızı 1 · sarı 2 · yeşil 3+) ve yıldız ortalaması.</summary>
+        private VisualElement PlannerTab(List<Player> players)
+        {
+            var root = new VisualElement(); root.AddToClassList("row"); root.style.flexGrow = 1; root.style.alignItems = Align.Stretch;
+            // Sol: küçük özet plan (14 rol dairesi — üstte sayı, altında yıldız ortalaması); sağ: büyük planner sahası
+            var left = Widget("POSITION COVERAGE", out var lb, 0f); left.style.width = 340; left.style.flexShrink = 0; left.style.alignSelf = Align.FlexStart;
+            lb.Add(CoveragePlan(players, 400));
+            root.Add(left);
+            var right = new VisualElement(); right.style.flexGrow = 1; right.style.flexBasis = 0; right.style.minWidth = 0; right.style.alignSelf = Align.Stretch;
+            var entries = SuperLig.Core.Rating.SquadCoverage.Compute(players);
+            // "+N more" ile seçilen rol: saha yerine o rolün tam listesi, üstte ‹ BACK TO PLAN
+            var sel = _plannerRole == null ? null : entries.FirstOrDefault(x => x.Role.Code == _plannerRole);
+            if (sel != null) { right.Add(RoleList(sel)); root.Add(right); return root; }
+            var pitch = new VisualElement(); pitch.AddToClassList("sp-pitch");   // boy: sayfanın kalanı (flex-grow), en az 820 px
+            foreach (var cls in new[] { "tac-half", "tac-circle", "tac-box-top", "tac-box-bottom", "tac-six-top", "tac-six-bottom" }) { var l = new VisualElement { pickingMode = PickingMode.Ignore }; l.AddToClassList(cls); pitch.Add(l); }
+            float[] rowY = { 8.5f, 25.1f, 41.7f, 58.3f, 74.9f, 91.5f };   // ST · AM · M · WB/DM · D · GK (kale altta — küçük plan ve Tactics ile aynı yön); saha sayfanın kalan boyunu alır
+            float[] colX = { 15f, 50f, 85f };                     // sol · orta · sağ (saha 900 px: kartlar 240 px, aralarında ~60 px)
+            foreach (var e in entries)
+            {
+                var card = new VisualElement(); card.AddToClassList("sp-card");
+                card.style.position = UnityEngine.UIElements.Position.Absolute;
+                card.style.left = new Length(colX[e.Role.Col], LengthUnit.Percent); card.style.top = new Length(rowY[e.Role.Row], LengthUnit.Percent);
+                card.style.translate = new Translate(new Length(-50, LengthUnit.Percent), new Length(-50, LengthUnit.Percent));
+                var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("sp-head");
+                var code = new Label(e.Role.Code); code.AddToClassList("sp-code"); head.Add(code);
+                var title = new Label(e.Role.Title); title.AddToClassList("sp-title"); head.Add(title);
+                var sp = new VisualElement(); sp.AddToClassList("grow"); head.Add(sp);
+                var badge = new Label(e.Count.ToString()); badge.AddToClassList("sp-badge"); badge.AddToClassList(e.Count == 0 ? "none" : e.Count == 1 ? "lo" : e.Count == 2 ? "mid" : "hi"); badge.tooltip = $"{e.Count} can play here ({e.Natural} natural, {e.Accomplished} accomplished, {e.Competent} competent)"; head.Add(badge);
+                card.Add(head);
+                if (e.Count == 0) { var none = new Label("nobody"); none.AddToClassList("sp-none"); card.Add(none); }
+                const int MaxRows = 4; int shown = 0;   // 5 satır sıkışık görünüyordu
+                foreach (var x in e.Players)
+                {
+                    if (shown >= MaxRows) break;
+                    var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("sp-row");
+                    var ord = new Label(Ordinal(shown + 1)); ord.AddToClassList("sp-ord"); row.Add(ord);
+                    var name = new Label(x.player.Name); name.AddToClassList("sp-name"); name.AddToClassList("link"); var pp = x.player; name.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); row.Add(name);
+                    var fam = new Label(x.rating >= 20 ? "N" : x.rating >= 15 ? "A" : "C"); fam.AddToClassList("sp-fam"); fam.tooltip = x.rating >= 20 ? "natural" : x.rating >= 15 ? "accomplished" : "competent"; row.Add(fam);
+                    var st = MakeStars(x.stars, false, 7, x.starsHigh > x.stars + 1e-9 ? x.starsHigh : -1); st.AddToClassList("sp-stars"); row.Add(st);
+                    card.Add(row); shown++;
+                }
+                if (e.Players.Count > MaxRows)
+                {
+                    // "+N more": üstüne gelince altı çizili, tıklayınca o roldeki herkesin listesi (ROLE penceresi)
+                    string moreTxt = $"+{e.Players.Count - MaxRows} more"; var ee = e;
+                    var more = new Label(moreTxt); more.AddToClassList("sp-more"); more.AddToClassList("link"); more.tooltip = "Everyone who can play here";
+                    more.RegisterCallback<MouseEnterEvent>(_ => more.text = $"<u>{moreTxt}</u>"); more.RegisterCallback<MouseLeaveEvent>(_ => more.text = moreTxt);
+                    more.RegisterCallback<ClickEvent>(_ => { _plannerRole = ee.Role.Code; UIShell.Instance.Rebuild(); });   // saha yerine rol listesi (aynı alanda)
+                    card.Add(more);
+                }
+                pitch.Add(card);
+            }
+            right.Add(pitch);
+            root.Add(right);
+            return root;
+        }
+
+        private string _plannerRole;   // Squad Planner'da "+N more" ile açılan rol (null = saha)
+
+        /// <summary>Rol listesi (FM Squad Planner satırları), planner sahasının yerinde: üstte ‹ BACK TO PLAN ve başlık; sıra · ad + yaş/mevki alt satırı · mini mevki haritası · mevkiler · burada kademe · maaş · sözleşme · değer · bu roldeki yıldız · potansiyel;
+        /// satırlar 64 px (harita sığsın), satıra / ada tıklayınca oyuncu sayfası.</summary>
+        private VisualElement RoleList(SuperLig.Core.Rating.SquadCoverage.Entry e)
+        {
+            var box = new VisualElement(); box.style.flexGrow = 1;
+            var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 8;
+            var back = new Button(() => { _plannerRole = null; UIShell.Instance.Rebuild(); }) { text = "‹  BACK TO PLAN" }; back.AddToClassList("tool-btn"); back.style.marginLeft = 0; head.Add(back);
+            var t = new Label($"{e.Role.Code} — {e.Role.Title.ToUpperInvariant()}   ·   {e.Count} {(e.Count == 1 ? "PLAYER" : "PLAYERS")}" + (e.Count > 0 ? $"   ·   AVERAGE {e.Stars:0.0}★" : "")); t.AddToClassList("panel-title"); t.style.marginBottom = 0; t.style.marginLeft = 14; head.Add(t);
+            box.Add(head);
+            var rows = e.Players.Select(x => x.player).ToList();
+            var byId = e.Players.ToDictionary(x => x.player.Id, x => x);
+            var cols = new Columns();
+            cols.Add(TextCol(rows, "ord", "CHOICE", 64, p => Ordinal(rows.IndexOf(p) + 1), p => "dim", center: true));
+            cols.Add(PlayerCols.NameSub(rows, p => $"{p.Age}-year-old {PositionFormat.LongName(p.Position).ToLowerInvariant()}", 230));
+            cols.Add(PlayerCols.PosMapCol(rows));
+            cols.Add(TextCol(rows, "pos", "POSITION", 150, p => PositionFormat.Fm(p.Position, p.AltPositions)));
+            cols.Add(TextCol(rows, "fam", "HERE", 100, p => { var r = byId[p.Id].rating; return r >= 20 ? "Natural" : r >= 15 ? "Accomplished" : "Competent"; }, p => "dim"));
+            cols.Add(TextCol(rows, "wage", "WAGE P/A €", 92, p => Money.Plain(p.Wage), p => "num", center: true));
+            cols.Add(TextCol(rows, "exp", "EXPIRES", 84, p => p.ContractUntil > 0 ? $"30/6/{p.ContractUntil}" : "—", p => "dim", center: true));
+            cols.Add(TextCol(rows, "val", "VALUE €", 80, p => Money.Plain(p.Value), p => "num", center: true));
+            cols.Add(StarCol(rows, "role", "ROLE ABILITY", p => { var x = byId[p.Id]; return (x.stars, x.starsHigh); }, false, 100));
+            cols.Add(PlayerCols.Pa(rows, 100));
+            var lv = MakeList(rows, cols, openOnClick: true, rowHeight: PlayerCols.MapRowHeight);
+            box.Add(lv);
+            return box;
+        }
+
+        private static string Ordinal(int n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");
+
         private static VisualElement AllPlayersTable(List<Player> rows)
         {
             var cols = new Columns();
@@ -150,7 +240,7 @@ namespace SuperLig.Game.Pages
             cols.Add(TextCol(rows, "w", "WEIGHT", 70, p => p.WeightKg + " kg", center: true));
             cols.Add(TextCol(rows, "age", "AGE", 50, p => p.Age.ToString(), center: true));
             cols.Add(TextCol(rows, "foot", "FOOT", 60, p => p.PreferredFoot == Foot.Left ? "Left" : "Right", center: true));
-            cols.Add(TextCol(rows, "val", "TRANSFER VALUE", 120, p => Money.Format(p.Value), p => p.ValueFromData ? "num" : "dim", center: true));
+            cols.Add(TextCol(rows, "val", "TRANSFER VALUE €", 120, p => Money.Plain(p.Value), p => p.ValueFromData ? "num" : "dim", center: true));
             return MakeList(rows, cols);
         }
 
@@ -423,12 +513,12 @@ namespace SuperLig.Game.Pages
             return c;
         }
 
-        internal static MultiColumnListView MakeList(List<Player> items, Columns cols, bool openOnClick = true)
+        internal static MultiColumnListView MakeList(List<Player> items, Columns cols, bool openOnClick = true, float rowHeight = 26)
         {
             var lv = new MultiColumnListView(cols)
             {
                 itemsSource = items,
-                fixedItemHeight = 26,
+                fixedItemHeight = rowHeight,
                 showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly,
                 selectionType = SelectionType.Single,
                 sortingMode = ColumnSortingMode.None,

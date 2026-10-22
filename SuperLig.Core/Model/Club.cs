@@ -26,12 +26,16 @@ namespace SuperLig.Core.Model
         /// <summary>İnsan kulübünün seçtiği hazır amblem (StreamingAssets/Badges/&lt;id&gt;.png; "" = yok → renkli harf rozeti). Aynı sezonda iki insan kulübü aynı amblemi alamaz.</summary>
         public string BadgeId { get; set; } = "";
         public string StadiumName { get; set; }
+        /// <summary>Stad: sekiz bölüm, kapasite ve bilet fiyatları (oyun başında herkese 50.000; FINANCES › Tickets). Seyirci ve bilet geliri Sim.Attendance ile.</summary>
+        public Stadium Stadium { get; set; } = Stadium.Default();
 
         /// <summary>Oyun başı bütçe dağılımı (yalnızca insan kulüpleri; Allocated = ekrandan geçti).</summary>
         public ClubBudget Budget { get; set; } = ClubBudget.Default();
 
-        /// <summary>Süper Lig'de mi (20 takımdan biri).</summary>
+        /// <summary>Ligde mi (Premier League'in 20 takımından biri). Ad tarihseldir (lig eskiden Süper Lig'di).</summary>
         public bool InSuperLig { get; set; }
+        /// <summary>Championship'te mi (bir alt lig, 24 kulüp; lige giremeyen İngiliz kulüpleri + veri setinin Championship kulüpleri). Kayıtta World.ChampionshipClubIds listesinden kurulur.</summary>
+        public bool InChampionship { get; set; }
         /// <summary>Güç grubu (Best11'e göre; insan takımları için kuruluşta null).</summary>
         public Tier? Tier { get; set; }
 
@@ -78,7 +82,7 @@ namespace SuperLig.Core.Model
         /// <summary>Finans defteri: gelir (+) ve gider (−) satırları tarih sırasıyla (Sim.Finance; FINANCES › Income / Expenditure). Kayıt ve ağda taşınır.</summary>
         public List<FinanceEntry> Ledger { get; } = new List<FinanceEntry>();
         /// <summary>
-        /// Scout seviyesi 1–5 (sürekli): oyun başı scout bütçesi yüzdesinden (ScoutMinPct → 1, ScoutMaxPct → 5). Tüm oyun boyunca
+        /// Scout seviyesi 1–5 (sürekli): oyun başı scout bütçesinden (ScoutMin → 1, ScoutMax → 5; €10M → 1, €30M → 5). Tüm oyun boyunca
         /// tanınmayan oyuncuların belirsizliğini (Knowledge), ileride scout raporu hızını/kalitesini belirler. AI kulüpler 3.
         /// </summary>
         public double ScoutLevel
@@ -87,8 +91,7 @@ namespace SuperLig.Core.Model
             {
                 if (!IsHuman || Budget == null || Budget.Total <= 0) return 3;
                 var c = GameConfig.Current;
-                double pct = 100.0 * Budget.Scout / Budget.Total;
-                double t = c.ScoutMaxPct > c.ScoutMinPct ? (pct - c.ScoutMinPct) / (c.ScoutMaxPct - c.ScoutMinPct) : 0.5;
+                double t = c.ScoutMax > c.ScoutMin ? (double)(Budget.Scout - c.ScoutMin) / (c.ScoutMax - c.ScoutMin) : 0.5;
                 return 1 + 4 * System.Math.Max(0, System.Math.Min(1, t));
             }
         }

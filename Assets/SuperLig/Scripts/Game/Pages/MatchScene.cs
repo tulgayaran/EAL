@@ -23,6 +23,9 @@ namespace SuperLig.Game.Pages
         public float BallX = 50, BallY = 50, BallLift;
         public int Holder = -1;
         private int _lastTouch = -1; private double _lastTouchUntil = -1;
+        // Ayaktaki topun çizim yönü ve geçiş payı (yalnız görüntü): yön yumuşatılır, top ayağa gelince / ayaktan çıkınca / tutan değişince çizilen yer sıçramaz, fark 0,3 sn'de erir
+        private float _hdx = 1f, _hdy = 0f; private int _drawHolder = -1; private bool _hasLast; private float _lastBxp, _lastByp, _offX, _offY; private double _offT0 = -1, _offUntil = -1;
+        private const float HeldDist = 1.4f, BlendSec = 0.3f, MaxBlendM = 4f;
 
         private readonly MatchSim _sim;
         private IReadOnlyList<int> _ids;
@@ -84,17 +87,37 @@ namespace SuperLig.Game.Pages
                 if (a.Moving && d > 0.001f) { a.DX = a.SX / (float)MatchSim.L * 100f / d; a.DY = a.SY / (float)MatchSim.W * 100f / d; }
             }
             if (mirror) { bx = (float)MatchSim.L - bx; by = (float)MatchSim.W - by; }
-            BallX = bx / (float)MatchSim.L * 100f; BallY = by / (float)MatchSim.W * 100f; BallLift = Mathf.Clamp01(bz / 4.5f);
-            // Ayaktaki top ekranda topu tutanın ÖNÜNDE: koşuyorsa ok yönünde, duruyorsa ya da kaleciyse hücum yönünde 1,4 m. Motor topu hız yönüne koyar; pası karşılamaya koşan alıcının hızı kendi kalesine baktığından
-            // top dairenin arkasında (ok öne bakarken) görünüyordu. Yalnız görüntü: motorun top yeri (pas / hat hesapları) değişmez — vuruş anında top motorun yerinden çıkar (en çok 2,8 m, 7 m/karede fark edilmez).
-            if (f.Holder >= 0 && Actors.TryGetValue(f.Holder, out var ha) && ha.OnPitch)
+            float bxp = bx / (float)MatchSim.L * 100f, byp = by / (float)MatchSim.W * 100f; BallLift = Mathf.Clamp01(bz / 4.5f);
+            // Ayaktaki top ekranda topu tutanın ÖNÜNDE, 1,4 m: yön = hücum yönü + koşu yönü × 0,8 × min(1, hız / 3 m/s) — hücum yönü hep ağır basar: pası karşılamaya geri koşan alıcıda bile top kalenin
+            // tarafında kalır, hiç arkaya geçmez (eskiden koşu yönü alınıyordu: alıcı dönerken top dairenin çevresinde 180° dolanıyor, duruş/koşu eşiği her değişince sıçrıyordu). Yön 0,25 sn zaman sabitiyle
+            // yumuşatılır. Yalnız görüntü: motorun top yeri (pas / hat hesapları) değişmez.
+            Actor ha = null; bool held = f.Holder >= 0 && Actors.TryGetValue(f.Holder, out ha) && ha.OnPitch;
+            if (held)
             {
                 if (_teamOf == null) { _teamOf = new Dictionary<int, int>(); _gkIds = new HashSet<int>(); for (int tm = 0; tm < 2; tm++) foreach (var lp in _sim.Live(tm)) { _teamOf[lp.PlayerId] = tm; if (lp.Gk) _gkIds.Add(lp.PlayerId); } }
                 int team = _teamOf.TryGetValue(f.Holder, out var tt) ? tt : 0;
-                float ax = (team == 0 ? 1f : -1f) * (mirror ? -1f : 1f), dx = ax, dy = 0f;   // ekranda ev sahibi ilk yarı sağa hücum eder
-                if (!_gkIds.Contains(f.Holder) && ha.Moving) { float dl = Mathf.Sqrt(ha.SX * ha.SX + ha.SY * ha.SY); if (dl > 0.001f) { dx = ha.SX / dl; dy = ha.SY / dl; } }
-                BallX = ha.X + dx * 1.4f / (float)MatchSim.L * 100f; BallY = ha.Y + dy * 1.4f / (float)MatchSim.W * 100f; BallLift = 0f;
+                float ax = (team == 0 ? 1f : -1f) * (mirror ? -1f : 1f), tx = ax, ty = 0f;   // ekranda ev sahibi ilk yarı sağa hücum eder
+                float sp = Mathf.Sqrt(ha.SX * ha.SX + ha.SY * ha.SY);   // m / adım (adım 0,5 sn)
+                if (!_gkIds.Contains(f.Holder) && sp > 0.001f) { float wv = 0.8f * Mathf.Min(1f, sp * 2f / 3f); tx += ha.SX / sp * wv; ty += ha.SY / sp * wv; }
+                float tl = Mathf.Sqrt(tx * tx + ty * ty); if (tl < 0.001f) { tx = ax; ty = 0f; tl = 1f; } tx /= tl; ty /= tl;
+                bool fresh = f.Holder != _drawHolder || dt >= 5;   // topu yeni alan: yön anında (eski tutanın yönü kalmasın)
+                float kd = fresh ? 1f : 1f - (float)Math.Exp(-Math.Max(0, dt) / 0.25);
+                _hdx += (tx - _hdx) * kd; _hdy += (ty - _hdy) * kd;
+                float hl = Mathf.Sqrt(_hdx * _hdx + _hdy * _hdy); if (hl < 0.001f) { _hdx = ax; _hdy = 0f; } else { _hdx /= hl; _hdy /= hl; }
+                bxp = ha.X + _hdx * HeldDist / (float)MatchSim.L * 100f; byp = ha.Y + _hdy * HeldDist / (float)MatchSim.W * 100f; BallLift = 0f;
             }
+            // Geçiş: top ayağa geldi / ayaktan çıktı / tutan değişti → çizilen yer ile yeni hesaplanan yer arasındaki fark 0,3 sn'de erir (vuruşta top ayağın önünden çıkar, alışta varış noktasından ayağın önüne kayar; sıçrama yok).
+            // 4 m'den büyük fark (ölü top taşınması, devre arası aynalama) karıştırılmaz.
+            int hNow = held ? f.Holder : -1;
+            if (hNow != _drawHolder && _hasLast && dt < 5 && dt >= 0)
+            {
+                float ox = (_lastBxp - bxp) * (float)MatchSim.L / 100f, oy = (_lastByp - byp) * (float)MatchSim.W / 100f;
+                if (ox * ox + oy * oy <= MaxBlendM * MaxBlendM) { _offX = _lastBxp - bxp; _offY = _lastByp - byp; _offT0 = t; _offUntil = t + BlendSec; } else _offUntil = -1;
+            }
+            _drawHolder = hNow;
+            if (t >= _offT0 && t < _offUntil) { float wo = 1f - (float)((t - _offT0) / BlendSec); bxp += _offX * wo; byp += _offY * wo; }
+            _lastBxp = bxp; _lastByp = byp; _hasLast = true;
+            BallX = bxp; BallY = byp;
             // son dokunan: topa vuran (pas, orta, şut, uzaklaştırma — gelişine vuran da) ya da pası kesen 1,2 sn kırmızı kalır — kimin nereye vurduğu okunur; top yeni birine değince o alır
             if (f.Kicker >= 0 || f.Intercept >= 0) { _lastTouch = f.Kicker >= 0 ? f.Kicker : f.Intercept; _lastTouchUntil = f.T + 1.2; }
             Holder = nextHolder >= 0 && nhDist < 2.0f ? nextHolder : f.Holder >= 0 ? f.Holder : t < _lastTouchUntil ? _lastTouch : -1;   // yalnız topu gerçekten tutan (havadaki pasın alıcısı işaretlenmez: pas yolda kesilebilir); top ayağına değdiği anda — kareler arasında — kırmızıya döner

@@ -22,7 +22,7 @@ namespace SuperLig.Core.Save
     {
         public const string Extension = ".slsave";
         private const string Magic = "SLSV";
-        private const int Version = 38;   // 38: Player.MoralePts/BenchRun + Club.LossRun (moral modeli; eski kayıtta puan kademeden türetilir); 37: Club.TrainingTactic (antrenmanda çalışılan taktik yuvası); 36: Tactic.Instr 19 kademe (sayı yazılır); 35: Tactic.Instr (maç talimatları, sekiz kademe); 34: World.MatchSalt (maç tuzu; yüklemede yenilenir); 33: forma numarası, sarı kart sayacı ve ceza (Player), maç golleri (Match.Goals), maç içi komut kayıtları (World.MatchCommands); 32: gider kalemleri (eski kayıtta sezon başı yatırım kalemleri deftere yazılır); 31: Club.Ledger (finans defteri: gelir/gider satırları); 30: World.Deals (sezon içi transfer görüşmeleri/anlaşmaları); 29: Player.Injury (sakatlık: ad, ağırlık, başlangıç, gizli süre, tuz) + World.InjuriesSeeded (eski kayıtta draft bitmişse sezon başı sakatlıkları verilir); 28: toplam mevki sayısı dağılımı (eski kayıt yeniden üretilir); 27: mevki puanlarında kanat tutarlılığı (eski kayıt yeniden üretilir); 26: Player.PositionRatings (mevki puanları 1–20); 25: Club.ShortlistIds (kısa liste); 24: Player.FocusAttr/FocusProgress (bireysel antrenman: ek odak niteliği); 23: InboxMessage.ActionKey/Answer (yanıt bekleyen mesaj); 22: World.Friendlies (hazırlık maçları); 21: Club.BadgeId (hazır amblem); 20: Player.LearningPosition/Progress (bireysel antrenman: yeni mevki); 19: Club.Training gün gün takvim (16–18'deki dilim planı yerine); 18: World.FaCup (yerli kupa); 17: Match.Competition/Leg + Avrupa kupaları (World.ChampionsLeague/EuropaLeague); 16: Club.Training (antrenman planı: 10 dilim + yoğunluk); 15: SetupDone/Ready bayrakları + SetupComplete + SetupReport (ağ anlık görüntüsü); 14: başlıkta Online/HumanCount/kulüp/menajer/tarih, 5 koltuk (eski kayıtta 4); 13: Club.Tactics (3 yuva: stil, mentalite, aşinalık, kadro) + ActiveTactic; 12: Club.Loan + DraftSeatState.LoanDecided (açık artırma öncesi kredi); 11: DraftState.ListRound + SoldPlayerIds, DraftSeatState.Confirmed (2. liste turu); 10: Player.ContractUntil + DraftSeatState.Picks/ContractYears (doğrudan imza); 9: Negotiation.OpenFeeAsk + pazarlığa özgü diretme/taban yüzdeleri; 8: Negotiation.OpenWageAsk (menajerin yumuşama tabanı; eski kayıtta WageAsk); 6: Club.ScoutReports + ScoutAssignments + ScoutingSpent (scout görevleri); 7: ScoutAssignment.Steps; 2: pazarlıkta sabır puanı (Mood) + taraf satırları; 3: KnownPlayerIds artık scout listesini içermez (eski kayıtta temizlenir); 4: Club.YouthPlayerIds (U21 kadrosu); 5: Club.ScoutedPlayerIds (sezon scout listesi; eski kayıtta draft listesinden kurulur)
+        private const int Version = 42;   // 42: Match.HomeBonus/AwayBonus (galibiyet primi); 41: Club.Stadium (bölümler: kod, ad, kapasite, fiyat, taban) + Match.Attendance/Gate (seyirci ve bilet geliri); 40: Championship fikstürü + WorldSettings.ChampionshipSize / ChampionsLeagueClubs; 39: Premier League kuruluşu — WorldSettings.GuaranteedClubs / ReserveClubs / lig adı, World.ChampionshipClubIds;   // 38: Player.MoralePts/BenchRun + Club.LossRun (moral modeli; eski kayıtta puan kademeden türetilir); 37: Club.TrainingTactic (antrenmanda çalışılan taktik yuvası); 36: Tactic.Instr 19 kademe (sayı yazılır); 35: Tactic.Instr (maç talimatları, sekiz kademe); 34: World.MatchSalt (maç tuzu; yüklemede yenilenir); 33: forma numarası, sarı kart sayacı ve ceza (Player), maç golleri (Match.Goals), maç içi komut kayıtları (World.MatchCommands); 32: gider kalemleri (eski kayıtta sezon başı yatırım kalemleri deftere yazılır); 31: Club.Ledger (finans defteri: gelir/gider satırları); 30: World.Deals (sezon içi transfer görüşmeleri/anlaşmaları); 29: Player.Injury (sakatlık: ad, ağırlık, başlangıç, gizli süre, tuz) + World.InjuriesSeeded (eski kayıtta draft bitmişse sezon başı sakatlıkları verilir); 28: toplam mevki sayısı dağılımı (eski kayıt yeniden üretilir); 27: mevki puanlarında kanat tutarlılığı (eski kayıt yeniden üretilir); 26: Player.PositionRatings (mevki puanları 1–20); 25: Club.ShortlistIds (kısa liste); 24: Player.FocusAttr/FocusProgress (bireysel antrenman: ek odak niteliği); 23: InboxMessage.ActionKey/Answer (yanıt bekleyen mesaj); 22: World.Friendlies (hazırlık maçları); 21: Club.BadgeId (hazır amblem); 20: Player.LearningPosition/Progress (bireysel antrenman: yeni mevki); 19: Club.Training gün gün takvim (16–18'deki dilim planı yerine); 18: World.FaCup (yerli kupa); 17: Match.Competition/Leg + Avrupa kupaları (World.ChampionsLeague/EuropaLeague); 16: Club.Training (antrenman planı: 10 dilim + yoğunluk); 15: SetupDone/Ready bayrakları + SetupComplete + SetupReport (ağ anlık görüntüsü); 14: başlıkta Online/HumanCount/kulüp/menajer/tarih, 5 koltuk (eski kayıtta 4); 13: Club.Tactics (3 yuva: stil, mentalite, aşinalık, kadro) + ActiveTactic; 12: Club.Loan + DraftSeatState.LoanDecided (açık artırma öncesi kredi); 11: DraftState.ListRound + SoldPlayerIds, DraftSeatState.Confirmed (2. liste turu); 10: Player.ContractUntil + DraftSeatState.Picks/ContractYears (doğrudan imza); 9: Negotiation.OpenFeeAsk + pazarlığa özgü diretme/taban yüzdeleri; 8: Negotiation.OpenWageAsk (menajerin yumuşama tabanı; eski kayıtta WageAsk); 6: Club.ScoutReports + ScoutAssignments + ScoutingSpent (scout görevleri); 7: ScoutAssignment.Steps; 2: pazarlıkta sabır puanı (Mood) + taraf satırları; 3: KnownPlayerIds artık scout listesini içermez (eski kayıtta temizlenir); 4: Club.YouthPlayerIds (U21 kadrosu); 5: Club.ScoutedPlayerIds (sezon scout listesi; eski kayıtta draft listesinden kurulur)
 
         /// <summary>Dosya başlığındaki özet (yükleme ekranı için hızlı okuma).</summary>
         public sealed class Header { public int Version; public DateTime SavedAt; public string Description; public bool Online; public int HumanCount; public string Club; public string Manager; public string Date; }
@@ -85,6 +85,8 @@ namespace SuperLig.Core.Save
                 w.Write(world.MatchCommands.Count);   // v33
                 foreach (var mc in world.MatchCommands) { WriteStr(w, mc.MatchKey); w.Write(mc.Chain); w.Write(mc.ClubId); w.Write(mc.Kind); w.Write(mc.A); w.Write(mc.B); }
                 w.Write(world.MatchSalt);   // v34
+                WriteInts(w, world.ChampionshipClubIds);   // v39
+                w.Write(world.ChampionshipFixture != null); if (world.ChampionshipFixture != null) { w.Write(world.ChampionshipFixture.Matches.Count); foreach (var m in world.ChampionshipFixture.Matches) WriteMatch(w, m); }   // v40
                 // Oturum
                 for (int s = 0; s < World.HumanSeats; s++) w.Write(session.SeatOccupied[s]);
                 // v15: kurulum bayrakları + Continue bayrakları (ağ anlık görüntüsü: istemci host'un tam durumundan başlar)
@@ -135,6 +137,8 @@ namespace SuperLig.Core.Save
             w.Write(s.MinSquadForDraw); w.Write(s.TargetSquadSize); w.Write(s.NoHumanClashRounds);
             w.Write(s.SeasonStart.Ticks); w.Write(s.FirstMatchDay.Ticks);
             WriteStrs(w, s.CandidateLeagues); WriteStrs(w, s.HumanClubNames);
+            WriteStr(w, s.LeagueName); WriteStr(w, s.LeagueKey); WriteStr(w, s.LeagueCountry); WriteStrs(w, s.GuaranteedClubs); WriteStrs(w, s.ReserveClubs);   // v39
+            w.Write(s.ChampionshipSize); WriteStrs(w, s.ChampionsLeagueClubs);   // v40
         }
 
         private static void WriteCalendar(BinaryWriter w, GameCalendar c)
@@ -173,6 +177,10 @@ namespace SuperLig.Core.Save
             // v31: finans defteri
             w.Write(c.Ledger.Count);
             foreach (var e in c.Ledger) { w.Write(e.Date.Ticks); w.Write((byte)e.Kind); w.Write(e.Competition.HasValue ? (sbyte)e.Competition.Value : (sbyte)-1); w.Write(e.Amount); WriteStr(w, e.Note); }
+            // v41: stad bölümleri
+            var st = c.Stadium ?? Stadium.Default();
+            w.Write(st.Sections.Count);
+            foreach (var sec in st.Sections) { WriteStr(w, sec.Code); WriteStr(w, sec.Name); w.Write(sec.Capacity); w.Write(sec.Price); w.Write(sec.BasePrice); }
         }
 
         private static void WriteMatch(BinaryWriter w, Match m)
@@ -180,6 +188,8 @@ namespace SuperLig.Core.Save
             w.Write(m.Round); w.Write(m.Date.Ticks); w.Write(m.HomeClubId); w.Write(m.AwayClubId); w.Write(m.Played); w.Write(m.HomeGoals); w.Write(m.AwayGoals);
             w.Write((int)m.Competition); w.Write(m.Leg);   // v17
             w.Write(m.Goals.Count); foreach (var g in m.Goals) { w.Write(g.Minute); w.Write(g.PlayerId); w.Write(g.ClubId); w.Write(g.Penalty); w.Write(g.AssistId); }   // v33
+            w.Write(m.Attendance); w.Write(m.Gate);   // v41
+            w.Write(m.HomeBonus); w.Write(m.AwayBonus);   // v42
         }
 
         private static Match ReadMatch(BinaryReader r, int version)
@@ -187,6 +197,8 @@ namespace SuperLig.Core.Save
             var m = new Match { Round = r.ReadInt32(), Date = new DateTime(r.ReadInt64()), HomeClubId = r.ReadInt32(), AwayClubId = r.ReadInt32(), Played = r.ReadBoolean(), HomeGoals = r.ReadInt32(), AwayGoals = r.ReadInt32() };
             if (version >= 17) { m.Competition = (CompetitionKind)r.ReadInt32(); m.Leg = r.ReadInt32(); }
             if (version >= 33) { int ng = r.ReadInt32(); for (int i = 0; i < ng; i++) m.Goals.Add(new MatchGoal { Minute = r.ReadInt32(), PlayerId = r.ReadInt32(), ClubId = r.ReadInt32(), Penalty = r.ReadBoolean(), AssistId = r.ReadInt32() }); }
+            if (version >= 41) { m.Attendance = r.ReadInt32(); m.Gate = r.ReadInt64(); }
+            if (version >= 42) { m.HomeBonus = r.ReadInt64(); m.AwayBonus = r.ReadInt64(); }
             return m;
         }
 
@@ -365,7 +377,7 @@ namespace SuperLig.Core.Save
             if (version >= 14) { online = r.ReadBoolean(); r.ReadInt32(); r.ReadString(); r.ReadString(); r.ReadString(); }   // v14 başlık ekleri
             int seats = version >= 14 ? World.HumanSeats : 4;   // v≤13 kayıtlarda 4 koltuk yazılıydı
 
-            var world = new World { Settings = ReadSettings(r) };
+            var world = new World { Settings = ReadSettings(r, version) };
             ReadCalendar(r, world.Calendar);
             int nc = r.ReadInt32();
             for (int i = 0; i < nc; i++) world.AddClub(ReadClub(r, version));
@@ -398,6 +410,8 @@ namespace SuperLig.Core.Save
                 for (int i = 0; i < nmc; i++) world.MatchCommands.Add(new MatchCommandRecord { MatchKey = r.ReadString(), Chain = r.ReadInt32(), ClubId = r.ReadInt32(), Kind = r.ReadInt32(), A = r.ReadInt32(), B = r.ReadInt32() });
             }
             if (version >= 34) world.MatchSalt = r.ReadInt32();
+            if (version >= 39) { world.ChampionshipClubIds.AddRange(ReadInts(r)); foreach (var id in world.ChampionshipClubIds) { var cc = world.GetClub(id); if (cc != null) cc.InChampionship = true; } }
+            if (version >= 40 && r.ReadBoolean()) { var cf = new Fixture(); int ncm = r.ReadInt32(); for (int i = 0; i < ncm; i++) cf.Matches.Add(ReadMatch(r, version)); world.ChampionshipFixture = cf; }
             // v≤4: scout listesi yoktu → draft kapandıysa her insan kulübüne draft'ta sunulan liste yazılır (aynı bilgi modeli)
             if (version <= 4 && world.Draft != null && world.Draft.Resolved)
                 for (int s = 0; s < World.HumanSeats; s++)
@@ -470,7 +484,7 @@ namespace SuperLig.Core.Save
         private static List<string> ReadStrs(BinaryReader r) { int n = r.ReadInt32(); var l = new List<string>(n); for (int i = 0; i < n; i++) l.Add(r.ReadString()); return l; }
         private static int? ReadNullableInt(BinaryReader r) => r.ReadBoolean() ? r.ReadInt32() : (int?)null;
 
-        private static WorldSettings ReadSettings(BinaryReader r)
+        private static WorldSettings ReadSettings(BinaryReader r, int version)
         {
             var s = new WorldSettings();
             s.Seed = r.ReadInt32(); s.HumanCount = r.ReadInt32(); s.TopThreshold = r.ReadDouble(); s.MidThreshold = r.ReadDouble();
@@ -478,6 +492,8 @@ namespace SuperLig.Core.Save
             s.MinSquadForDraw = r.ReadInt32(); s.TargetSquadSize = r.ReadInt32(); s.NoHumanClashRounds = r.ReadInt32();
             s.SeasonStart = new DateTime(r.ReadInt64()); s.FirstMatchDay = new DateTime(r.ReadInt64());
             s.CandidateLeagues = ReadStrs(r); s.HumanClubNames = ReadStrs(r).ToArray();
+            if (version >= 39) { s.LeagueName = r.ReadString(); s.LeagueKey = r.ReadString(); s.LeagueCountry = r.ReadString(); s.GuaranteedClubs = ReadStrs(r); s.ReserveClubs = ReadStrs(r); }
+            if (version >= 40) { s.ChampionshipSize = r.ReadInt32(); s.ChampionsLeagueClubs = ReadStrs(r); }
             return s;
         }
 
@@ -535,6 +551,12 @@ namespace SuperLig.Core.Save
                     e.Amount = r.ReadInt64(); e.Note = r.ReadString();
                     c.Ledger.Add(e);
                 }
+            }
+            if (version >= 41)
+            {
+                int ns = r.ReadInt32(); var st = new Stadium();
+                for (int i = 0; i < ns; i++) st.Sections.Add(new StadiumSection { Code = r.ReadString(), Name = r.ReadString(), Capacity = r.ReadInt32(), Price = r.ReadInt32(), BasePrice = r.ReadInt32() });
+                if (ns > 0) c.Stadium = st;
             }
             // v≤2: scout listesinin tamamı KnownPlayerIds'e yazılıyordu (tam bilgi). Yeni modelde bilgi dereceli ve herkese eşit; imzalananlar zaten kadroda → eski listeyi at.
             if (version <= 2) c.KnownPlayerIds.RemoveWhere(id => !c.PlayerIds.Contains(id));

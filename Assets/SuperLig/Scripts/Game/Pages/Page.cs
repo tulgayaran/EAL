@@ -209,6 +209,35 @@ namespace SuperLig.Game.Pages
         }
 
 
+        /// <summary>Mevki kapsama planı (SquadCoverage): 14 rol dairesi — üstte o rolü oynayabilen (competent+) sayısı, dairede rol kodu, altında o yerdeki yıldız ortalaması
+        /// (yarım yıldıza yuvarlı); daire rengi derinliğe göre: gri kimse yok · kırmızı 1 · sarı 2 · yeşil 3+. İpucu: ortalama, kademe dağılımı ve ilk adlar (yıldızlarıyla).</summary>
+        protected static VisualElement CoveragePlan(IEnumerable<Player> players, float height = 330, World world = null, Club viewer = null)
+        {
+            var entries = SuperLig.Core.Rating.SquadCoverage.Compute(players, world, viewer);   // world + viewer verilirse tanınmayan oyuncuların yıldızı aralık (beyaz kısım)
+            var pitch = new VisualElement { pickingMode = PickingMode.Ignore }; pitch.AddToClassList("cov-pitch"); pitch.style.height = height;
+            foreach (var cls in new[] { "mp-form-half", "mp-form-circle", "mp-form-box-top", "mp-form-box-bottom" }) { var l = new VisualElement { pickingMode = PickingMode.Ignore }; l.AddToClassList(cls); pitch.Add(l); }
+            float[] rowY = { 9f, 25.5f, 42f, 58.5f, 75f, 91f }; float[] colX = { 18f, 50f, 82f };
+            foreach (var e in entries)
+            {
+                var cell = new VisualElement(); cell.AddToClassList("cov-cell");
+                cell.style.position = UnityEngine.UIElements.Position.Absolute;
+                cell.style.left = new Length(colX[e.Role.Col], LengthUnit.Percent); cell.style.top = new Length(rowY[e.Role.Row], LengthUnit.Percent);
+                cell.style.translate = new Translate(new Length(-50, LengthUnit.Percent), new Length(-50, LengthUnit.Percent));
+                // Daire + sağ üst köşesinde sayı rozeti (sayı dairenin üstünde ayrı satırken 320 px'lik planda alttaki sıranın yıldızlarıyla çakışıyordu)
+                var wrap = new VisualElement { pickingMode = PickingMode.Ignore }; wrap.AddToClassList("cov-dotwrap");
+                var dot = new Label(e.Role.Code); dot.AddToClassList("cov-dot"); dot.AddToClassList(e.Count == 0 ? "none" : e.Count == 1 ? "lo" : e.Count == 2 ? "mid" : "hi"); wrap.Add(dot);
+                var n = new Label(e.Count.ToString()); n.AddToClassList("cov-count"); n.EnableInClassList("none", e.Count == 0); wrap.Add(n);
+                cell.Add(wrap);
+                if (e.Count == 0) { var none = new Label("—"); none.AddToClassList("cov-pct"); cell.Add(none); }
+                else { var st = MakeStars(e.StarsHalf, false, 9, e.Uncertain ? e.StarsHighHalf : -1); st.AddToClassList("cov-stars"); cell.Add(st); }
+                string Rng(double lo, double hi) => hi > lo + 1e-9 ? $"{lo:0.#}–{hi:0.#}★" : $"{lo:0.#}★";
+                string names = string.Join(", ", e.Players.Take(6).Select(x => $"{x.player.Name} {Rng(x.stars, x.starsHigh)} ({(x.rating >= 20 ? "N" : x.rating >= 15 ? "A" : "C")})")) + (e.Players.Count > 6 ? $" +{e.Players.Count - 6}" : "");
+                cell.tooltip = $"{e.Role.Title}: {e.Count} can play here" + (e.Count > 0 ? $" — average {Rng(e.Stars, e.StarsHigh)} at this position ({e.Natural} natural, {e.Accomplished} accomplished, {e.Competent} competent)\n{names}" : "") + "\nStars = each player's rating at this position (weights of the position minus familiarity penalty), averaged; white part = players you do not know in full";
+                pitch.Add(cell);
+            }
+            return pitch;
+        }
+
         /// <summary>Para kutusu metni: "540K", "3.1M", "1.2B" (€ işareti yok).</summary>
         protected static string MoneyText(long v) => Money.Format(v).TrimStart('€');
 

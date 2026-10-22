@@ -94,16 +94,16 @@ namespace SuperLig.Game.Pages
             {
                 var cols = new Columns();
                 cols.Add(RemoveCol(rows));
-                cols.Add(PlayerCols.Name(rows, 200));
+                cols.Add(PlayerCols.NameSub(rows, p => $"{p.Age}-year-old {PositionFormat.LongName(p.Position).ToLowerInvariant()}", 200));   // Scouting ile aynı satır
+                cols.Add(PlayerCols.PosMapCol(rows));
                 cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 110, p => PositionFormat.Fm(p.Position, p.AltPositions)));
                 cols.Add(SquadPage.TextCol(rows, "age", "AGE", 44, p => p.Age.ToString(), center: true));
                 cols.Add(PlayerCols.Ca(rows));
                 cols.Add(PlayerCols.Pa(rows));
-                cols.Add(SquadPage.TextCol(rows, "val", "VALUE", 76, p => Money.Format(p.Value), p => "num", center: true));
-                cols.Add(SquadPage.TextCol(rows, "wage", "WAGE P/A", 88, p => Money.Format(p.Wage), p => "num", center: true));
+                PlayerCols.AddMoneyCols(cols, rows);   // VALUE € · WAGE P/A € · 1Y COST € (€ yalnız başlıkta)
                 cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 170, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "Free agent", p => "dim"));
                 cols.Add(PlayerCols.Info(rows));
-                var lv = SquadPage.MakeList(rows, cols, openOnClick: false);
+                var lv = SquadPage.MakeList(rows, cols, openOnClick: false, rowHeight: PlayerCols.MapRowHeight);
                 lv.style.flexGrow = 1;
                 sb.Add(lv);
             }

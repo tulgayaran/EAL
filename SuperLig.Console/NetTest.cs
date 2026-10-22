@@ -91,7 +91,7 @@ namespace SuperLig.ConsoleApp
 
             Check(host.Submit(new SetBudgetCommand { Facilities = 20_000_000, Scout = 12_500_000, Coach = 17_500_000, Youth = 17_500_000 }).Ok, "host bütçe");
             Check(a.Submit(new SetBudgetCommand { Facilities = 30_000_000, Scout = 20_000_000, Coach = 25_000_000, Youth = 30_000_000 }).Ok, "Mehmet bütçe (ağdan)");
-            Check(b.Submit(new SetBudgetCommand { Facilities = 10_000_000, Scout = 10_000_000, Coach = 10_000_000, Youth = 10_000_000 }).Ok, "Ali bütçe (ağdan)");
+            Check(b.Submit(new SetBudgetCommand { Facilities = 10_000_000, Scout = 10_000_000, Coach = 15_000_000, Youth = 10_000_000 }).Ok, "Ali bütçe (ağdan)");
             int setupEvents = 0; hostSession.SetupCompleted += () => setupEvents++;
             int aSetup = 0; a.Session.SetupCompleted += () => aSetup++;
             Check(host.Submit(new SetupDoneCommand()).Ok && !hostSession.SetupComplete, "host tamam (henüz herkes değil)");

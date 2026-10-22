@@ -7,7 +7,7 @@ namespace SuperLig.Core.Sim
     /// <summary>
     /// Kulüp gelirleri (§6.4). Tek kasa: her gelir transfer bütçesine (ve bakiyeye) girer, defterde (Club.Ledger) satır olur.
     /// Günlük akış (GameSession.AdvanceDay → Daily): ayın 1'i sponsorluk ve forma/ürün geliri; sezonun ilk maç ayının 1'i kombine (Season Tickets);
-    /// kulübün o günkü her maçında yarışmaya göre TV geliri (ev/deplasman); ev maçında bilet geliri (Gate Receipts) ve onun yüzdesi kadar maç günü geliri
+    /// kulübün o günkü her maçında yarışmaya göre TV geliri (ev/deplasman); ev maçında bilet geliri (Gate Receipts = seyirci × bölüm fiyatları, Sim.Attendance; not satırında seyirci sayısı) ve onun yüzdesi kadar maç günü geliri
     /// (yiyecek, içecek, otopark). Ödül parası (lig sırası, kupa turları) ve oyuncu satışı maç sonuçları/transferlerle yazılır. Tutarlar GameConfig.Income*.
     /// Giderler (§6.5): ayın 1'i A takımı maaşları (yıllık toplamın 1/12'si, Player Wages); deplasman maçında yol gideri (Travel Costs, yarışmaya göre);
     /// ev maçında maç günü gideri (Match Day Expenses, bilet gelirinin yüzdesi). Sezon başı yatırım kalemleri (Coaching, Facilities, Scouting, Youth Setup) bütçe
@@ -70,9 +70,10 @@ namespace SuperLig.Core.Sim
                     if (travel > 0) Book(club, today, FinanceKind.TravelCosts, -travel, m.Competition, note);
                     continue;
                 }
-                long gate = k < c.IncomeGatePerHomeMatch.Length ? c.IncomeGatePerHomeMatch[k] : 0;
+                if (m.Attendance <= 0 && !m.Played) Attendance.Settle(world, m);   // olağan akışta AdvanceDay günün maçlarını önce kesinleştirir
+                long gate = m.Gate;   // seyirci × bölüm fiyatları (Sim.Attendance)
                 if (gate <= 0) continue;
-                Book(club, today, FinanceKind.GateReceipts, gate, m.Competition, note);
+                Book(club, today, FinanceKind.GateReceipts, gate, m.Competition, note + " · " + m.Attendance.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " attendance");
                 long md = (long)Math.Round(gate * c.IncomeMatchDayPct / 100.0);
                 if (md > 0) Book(club, today, FinanceKind.MatchDayIncome, md, m.Competition, note);
                 long mde = (long)Math.Round(gate * c.ExpenseMatchDayPct / 100.0);

@@ -534,7 +534,7 @@ namespace SuperLig.Game
                     Refresh();
                 });
                 // Karar 2026-09-21: kalem açıklaması ekranda değil (ItemHints ipucunda kalır), yalnızca alt–üst sınır
-                var row = MakeRow(rule.Name.ToUpperInvariant(), $"{Money.Format(rule.Min(total))} – {Money.Format(rule.Max(total))}   ({rule.MinPct:0.#}% – {rule.MaxPct:0.#}%)", slider, out var value);
+                var row = MakeRow(rule.Name.ToUpperInvariant(), $"{Money.Format(rule.Min(total))} – {Money.Format(rule.Max(total))}   ({rule.MinPct(total):0.#}% – {rule.MaxPct(total):0.#}%)", slider, out var value);
                 if (ItemHints.TryGetValue(rule.Name, out var h)) row.tooltip = h;
                 row.AddToClassList("colored"); row.style.borderLeftColor = ParseColor(segColors[rows.Count], Color.grey);   // çubuktaki rengiyle aynı sol şerit
                 rows.Add((rule, slider, value, () => g(b)));

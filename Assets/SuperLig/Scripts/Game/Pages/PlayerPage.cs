@@ -61,7 +61,7 @@ namespace SuperLig.Game.Pages
                 FitnessWidget(),
                 PlaceholderWidget("TRAINING", "Training focus: —", "Intensity: —", "Training rating: —", "", "Coming with the Training screen"),
                 ContractWidget(club),
-                PlaceholderWidget("BANS", "No bans", "", "Süper Lig · FA Cup · UEFA: card counters arrive with the match engine")));
+                PlaceholderWidget("BANS", "No bans", "", "Premier League · FA Cup · UEFA: card counters arrive with the match engine")));
 
             // --- Widget satırı 2 ---
             root.Add(Row(
@@ -429,7 +429,7 @@ namespace SuperLig.Game.Pages
                 d.AddToClassList(fam == Familiarity.Natural ? "natural" : fam == Familiarity.Accomplished ? "accomplished" : fam == Familiarity.Competent ? "competent" : fam == Familiarity.Unconvincing ? "unconvincing" : "awkward");
                 d.style.position = UnityEngine.UIElements.Position.Absolute; d.style.left = Length.Percent(x); d.style.top = Length.Percent(y);
                 d.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
-                d.tooltip = $"{name} · {PositionFit.Label(fam)} ({rating}) · {stars:0.0}★";
+                var (sLo, sHi) = SuperLig.Core.Rating.SquadCoverage.StarsRange(GameBootstrap.Instance?.World, GameBootstrap.Instance?.MyClub, p, stars); d.tooltip = $"{name} · {PositionFit.Label(fam)} ({rating}) · " + (sHi > sLo + 1e-9 ? $"{sLo:0.0}–{sHi:0.0}★ (not fully known)" : $"{sLo:0.0}★");
                 return d;
             }
             foreach (var kv in PosXY)
@@ -461,7 +461,8 @@ namespace SuperLig.Game.Pages
             d.style.position = UnityEngine.UIElements.Position.Absolute;
             d.style.left = Length.Percent(x); d.style.top = Length.Percent(y);
             d.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
-            d.tooltip = $"{name} · {PositionFit.Label(fam)} ({rating}) · {stars:0.0}★" + (selected ? "  (highlighted)" : "  — click to highlight");
+            var (sLo, sHi) = SuperLig.Core.Rating.SquadCoverage.StarsRange(World, MyClub, _p, stars);   // tanınmayan oyuncuda yıldız aralık (gerçek CA sızmaz)
+            d.tooltip = $"{name} · {PositionFit.Label(fam)} ({rating}) · " + (sHi > sLo + 1e-9 ? $"{sLo:0.0}–{sHi:0.0}★ (not fully known)" : $"{sLo:0.0}★") + (selected ? "  (highlighted)" : "  — click to highlight");
             d.RegisterCallback<ClickEvent>(_ => onClick());
             return d;
         }
@@ -486,8 +487,9 @@ namespace SuperLig.Game.Pages
             var hlFam = _hlWingBack ? PositionFit.Of(hlRating) : PositionFit.FamiliarityAt(_p, hlPos);
             double hlStarVal = _hlWingBack ? PositionFit.WingBackStars(_p, wbRight) : PositionFit.StarsAt(_p, hlPos);
             var hlLabel = new Label($"Highlight: {hlName} · {PositionFit.Label(hlFam)}"); hlLabel.AddToClassList("wline"); hlLabel.AddToClassList("hdr-strong"); hl.Add(hlLabel);
-            var hlStars = MakeStars(hlStarVal, false, 12); hlStars.style.marginLeft = 10; hlStars.style.flexShrink = 0;
-            hlStars.tooltip = $"{hlStarVal:0.0}★ at {hlName} · {PositionFit.Label(hlFam)} ({hlRating})";
+            var (hlLo, hlHi) = SuperLig.Core.Rating.SquadCoverage.StarsRange(World, MyClub, _p, hlStarVal);   // tanınmayan oyuncuda aralık: kesin kısım sarı, belirsiz beyaz
+            var hlStars = MakeStars(hlLo, false, 12, hlHi > hlLo + 1e-9 ? hlHi : -1); hlStars.style.marginLeft = 10; hlStars.style.flexShrink = 0;
+            hlStars.tooltip = (hlHi > hlLo + 1e-9 ? $"{hlLo:0.0}–{hlHi:0.0}★ (not fully known)" : $"{hlLo:0.0}★") + $" at {hlName} · {PositionFit.Label(hlFam)} ({hlRating})";
             hl.Add(hlStars);
             body.Add(hl);   // bilgi düzeyi etiketi artık COACH SUMMARY kartında, yıldızların yanında (ScoutBadge)
 
@@ -626,7 +628,7 @@ namespace SuperLig.Game.Pages
         {
             var w = Widget("SEASON STATS", out var body, 1.6f);
             body.Add(StatRow("COMPETITION", "APPS", "GLS", "AST", "AV RAT", true));
-            body.Add(StatRow("Süper Lig", _p.SubApps > 0 ? $"{_p.Apps} ({_p.SubApps})" : _p.Apps.ToString(), _p.Goals.ToString(), _p.Assists.ToString(), _p.RecentRatings.Count == 0 ? "—" : _p.AvgRating.ToString("0.00"), false));
+            body.Add(StatRow("Premier League", _p.SubApps > 0 ? $"{_p.Apps} ({_p.SubApps})" : _p.Apps.ToString(), _p.Goals.ToString(), _p.Assists.ToString(), _p.RecentRatings.Count == 0 ? "—" : _p.AvgRating.ToString("0.00"), false));
             body.Add(StatRow("FA Cup", "—", "—", "—", "—", false));
             body.Add(StatRow("UEFA", "—", "—", "—", "—", false));
             body.Add(Line("Per-competition stats arrive with the match engine", "muted"));

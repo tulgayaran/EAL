@@ -153,7 +153,7 @@ namespace SuperLig.Core.Sim
             }
             // Karşı teklif teklifin üstünde olmalı (yumuşama teklifin altına inerse bir adım üstü istenir)
             if (!n.ClubAgreed && n.FeeAsk <= offerFee) n.FeeAsk = Money.RoundFee(offerFee + Money.FeeStep(offerFee));
-            if (!n.PlayerAgreed && n.WageAsk <= offerWage) n.WageAsk = Rating.WageModel.Round(offerWage + Math.Max(10_000, offerWage / 50));
+            if (!n.PlayerAgreed && n.WageAsk <= offerWage) n.WageAsk = Rating.WageModel.Round(offerWage + Math.Max(Rating.WageModel.Step, offerWage / 50));
             n.CounterFee = n.ClubAgreed ? 0 : n.FeeAsk; n.CounterWage = n.PlayerAgreed ? 0 : n.WageAsk;
             string ask = Money.Format(n.CounterFee), askW = Money.Format(n.CounterWage);
             if (!n.ClubAgreed) n.ClubLine = insultFee ? $"won't even discuss {fee} — {ask}" : clubFinal ? $"final price — {ask}" : heldClub && n.Round > 1 ? $"won't budge — {ask}" : $"wants {ask}";

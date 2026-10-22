@@ -59,6 +59,11 @@ namespace SuperLig.Game.Pages
         {
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("tools"); row.style.alignItems = Align.Center;
             var title = new Label("TACTICS"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; row.Add(title);
+            // Maç günü: günün maçları sayfasına dönüş (akış adımı değişmez, üst düğme GO TO MATCH kalır)
+            if (Session.MatchToday(club.Id) != null)
+            {
+                var back = new Button(() => UIShell.Instance.ShowPage("matchday")) { text = "‹  MATCH DAY" }; back.AddToClassList("tool-btn"); back.style.marginLeft = 0; back.style.marginRight = 10; row.Add(back);
+            }
 
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); row.Add(spacer);
             var problems = lu.Problems(World);

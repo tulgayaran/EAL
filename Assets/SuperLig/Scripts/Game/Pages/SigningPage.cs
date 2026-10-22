@@ -74,18 +74,19 @@ namespace SuperLig.Game.Pages
 
             var cols = new Columns();
             cols.Add(ActionCol(rows, st, changed));
-            cols.Add(PlayerCols.Name(rows, 200));
+            cols.Add(PlayerCols.NameSub(rows, p => $"{p.Age}-year-old {PositionFormat.LongName(p.Position).ToLowerInvariant()}", 200));   // Scouting ile aynı satır
+            cols.Add(PlayerCols.PosMapCol(rows));
             cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 110, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(SquadPage.TextCol(rows, "age", "AGE", 44, p => p.Age.ToString(), center: true));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
-            cols.Add(SquadPage.TextCol(rows, "fee", "FEE", 82, p => Money.Format(Session.SigningTerms(Boot.LocalSeat, p.Id).fee), p => "num", center: true));
-            cols.Add(SquadPage.TextCol(rows, "ask", "WAGE P/A", 88, p => Money.Format(Session.SigningTerms(Boot.LocalSeat, p.Id).wage), p => "num", center: true));
+            cols.Add(SquadPage.TextCol(rows, "fee", "FEE €", 82, p => Money.Plain(Session.SigningTerms(Boot.LocalSeat, p.Id).fee), p => "num", center: true));   // € yalnız başlıkta
+            cols.Add(SquadPage.TextCol(rows, "ask", "WAGE P/A €", 92, p => Money.Plain(Session.SigningTerms(Boot.LocalSeat, p.Id).wage), p => "num", center: true));
             cols.Add(YearsCol(rows, st, changed));
             cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 160, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "Free agent", p => "dim"));
             cols.Add(PlayerCols.Nat(rows, 120));
             cols.Add(PlayerCols.Info(rows));
-            lv = SquadPage.MakeList(rows, cols, openOnClick: false);
+            lv = SquadPage.MakeList(rows, cols, openOnClick: false, rowHeight: PlayerCols.MapRowHeight);
             PlayerCols.EnableSorting(lv, rows, keys, _sort, Fill);
             panel.Add(lv);
             panel.Add(note);
@@ -160,14 +161,17 @@ namespace SuperLig.Game.Pages
             var w = Widget("MY SIGNINGS", out var body, 0f);
             w.style.width = 300; w.style.flexShrink = 0; w.style.flexGrow = 1;
             var picked = st.Wish.Where(st.Picks.Contains).Select(World.GetPlayer).ToList();
-            int need = Session.SigningNeed(Boot.LocalSeat);
+            int need = Session.SigningNeed(Boot.LocalSeat), target = Session.SigningTarget(Boot.LocalSeat);
             var (fees, wages) = Session.SigningTotals(Boot.LocalSeat);
             int squad = club.PlayerIds.Count;
-            body.Add(Line($"Selected: {picked.Count}   ·   need at least {need}", "hdr-strong"));
+            body.Add(Line($"Selected: {picked.Count}   ·   need at least {target}", "hdr-strong"));
+            if (need < target) { var cap = Line($"Your budget covers only {need} of your list at the cheapest — {need} is accepted; the squad is topped up later.", "muted"); cap.style.whiteSpace = WhiteSpace.Normal; cap.style.color = AttrLow; body.Add(cap); }
             body.Add(Line($"Squad after signing: {squad + picked.Count} (now {squad}, target {c.DraftSignMin}+)   ·   Goalkeepers: {World.PlayersOf(club).Count(p => p.IsGoalkeeper) + picked.Count(p => p.IsGoalkeeper)}", "muted"));
             body.Add(BudgetBar(fees, wages, club.TransferBudget));
             body.Add(Line($"Fees {Money.Format(fees)} + first-year wages {Money.Format(wages)} = {Money.Format(fees + wages)}   ·   left {Money.Format(club.TransferBudget - fees - wages)}", "muted"));
             body.Add(PositionTiles(World.PlayersOf(club).Concat(picked)));
+            body.Add(Line("POSITION COVERAGE — can play (competent+) · average stars at the position", "tiny-title"));   // kadro + seçilenlerle mevki planı
+            body.Add(CoveragePlan(World.PlayersOf(club).Concat(picked), 320, World, club));   // tanınmayanların yıldızı aralık
 
             if (st.NegotiationDone)
             {

@@ -73,6 +73,8 @@ namespace SuperLig.Core.Sim.Matches
             public double ShapeShift, ShapeSide;   // topla beraber bütün takımın aniden sıçramasını önleyen blok merkezi
             public int SupportFor = -1; public double SupportRefresh; public int SupportSide = 1;
             public PS Press1;   // önceki adımın ilk presçisi
+            public List<PS> Gaps = new List<PS>();   // insan takımı: sakatlanıp çıkan, yeri doldurulmamış oyuncular (menajer boş yere yedek sokar: ApplySub(out = sakatın kimliği))
+            public PS StandIn; public string StandInSlot;   // kaleye geçen saha oyuncusu ve boşalttığı yer (kaleci yedeği gelince yerine döner)
             public Dictionary<PS, PS> Marks = new Dictionary<PS, PS>();   // önceki adımın adam alma eşlemesi (yapışkan: adam tehdit olmaktan çıkana ya da uzaklaşana kadar aynı savunmacı): başkası belirgin biçimde (2,5 m) daha yakın olmadıkça değişmez — kovalayan adam sabit kovalar   // yan destek hangi yanda (ikinci bağlantı öbür yana açılır)
             public Dictionary<PS, int> Support = new Dictionary<PS, int>();
         }
@@ -97,7 +99,10 @@ namespace SuperLig.Core.Sim.Matches
         public int Clock => (int)_tm;
         public double Time => _tm;
         public bool Done { get; private set; }
+        /// <summary>Sıradaki sahipliğin numarası: canlı ekranın komutları bu numarayla kaydedilir ve o sahiplik BAŞLAYINCA uygulanır (canlı ve gün sonu tekrarı aynı anda → aynı sonuç).</summary>
         public int NextChain => _chainNo + 1;
+        /// <summary>Şu an süren sahipliğin numarası (0 = henüz başlamadı).</summary>
+        public int CurrentChain => _chainNo;
         public bool HalfTimeReached => _halfTime;
         public int SubsLeft(int team) => _t[team].SubsLeft;
         public MatchRatings.Dials Dials(int team) => _t[team].D;
@@ -107,6 +112,19 @@ namespace SuperLig.Core.Sim.Matches
         public long PendingInstructions(int team) => _t[team].PendingInstr;
         public (int crosses, int longBalls, int gkPasses, int gkLong) PlayStats(int team) => (_t[team].Crosses, _t[team].Stats.LongBalls, _t[team].GkPasses, _t[team].GkLong);
         public IEnumerable<LivePlayer> Live(int team) => _t[team].All.Select(p => new LivePlayer { PlayerId = p.P.Id, Slot = p.Slot, OnPitch = p.OnPitch, Gk = p.Gk, Used = p.Rec.OnSecond >= 0, Row = p.Row, Energy = p.Energy, Rec = p.Rec });
+        /// <summary>İnsan takımının doldurulmamış boşlukları (sakatlanıp çıkan oyuncu, yeri): menajer yedeği bu oyuncunun "yerine" sokar — ApplySub(team, sakatın kimliği, yedek).</summary>
+        public IEnumerable<(int playerId, string slot, bool gk)> Gaps(int team)
+        {
+            var t = _t[team]; bool standIn = t.StandIn != null && t.StandIn.OnPitch && t.StandIn.Gk && !t.StandIn.P.IsGoalkeeper;
+            return t.Gaps.Select(g => (g.P.Id, g.Gk && standIn && t.StandInSlot != null ? t.StandInSlot : g.Slot, g.Gk));   // kaleci sakatlandı, saha oyuncusu kaleye geçtiyse boş yer onun eski yeridir
+        }
+        /// <summary>Kadro durumu GÖSTERİM saatine göre: motor ekranın önünde koşar (sonraki haylaytı bulmak için dakikalarca ilerleyebilir); sahada olan / çıkan / giren t anına göre verilir ki ekran 75. dakikada "off 79'" göstermesin.</summary>
+        public IEnumerable<LivePlayer> LiveAt(int team, double t) => _t[team].All.Select(p =>
+        {
+            bool used = p.Rec.OnSecond >= 0 && p.Rec.OnSecond <= t;
+            bool on = used && (p.Rec.OffSecond < 0 || p.Rec.OffSecond > t);
+            return new LivePlayer { PlayerId = p.P.Id, Slot = p.Slot, OnPitch = on, Gk = p.Gk, Used = used, Row = p.Row, Energy = p.Energy, Rec = p.Rec };
+        });
 
         /// <summary>Canlı ekran: açıkken her adımın yerleri saklanır (yalnızca izlenen maçta).</summary>
         public bool KeepFrames { get; set; }
@@ -172,8 +190,8 @@ namespace SuperLig.Core.Sim.Matches
         {
             if (_r == null || Done) return false;
             _kick = false;
-            // kayıtlı komutlar (gün sonu tekrarı): sahiplik sırası gelince
-            while (_cmds.Count > 0 && _cmds[0].Chain <= _chainNo + 1)
+            // kayıtlı komutlar (gün sonu tekrarı): kaydedildiği sahiplik başlayınca — canlı ekran da aynı koşulla uygular (MatchPage.ApplyNewCommands), yoksa tekrar canlıdan sapardı
+            while (_cmds.Count > 0 && _cmds[0].Chain <= _chainNo)
             {
                 var c = _cmds[0]; _cmds.RemoveAt(0);
                 int team = _t[0].In.Club != null && _t[0].In.Club.Id == c.ClubId ? 0 : _t[1].In.Club != null && _t[1].In.Club.Id == c.ClubId ? 1 : -1;
@@ -242,12 +260,43 @@ namespace SuperLig.Core.Sim.Matches
             error = null; var t = _t[team];
             var outP = t.All.FirstOrDefault(p => p.P.Id == outId && p.OnPitch);
             var inP = t.All.FirstOrDefault(p => p.P.Id == inId && !p.OnPitch && p.Rec.OnSecond < 0);
-            if (outP == null) { error = "That player is not on the pitch."; return false; }
             if (inP == null) { error = "That player is not available on the bench."; return false; }
             if (t.SubsLeft <= 0) { error = "No substitutions left."; return false; }
+            if (outP == null)
+            {
+                var gap = t.Gaps.FirstOrDefault(g => g.P.Id == outId);   // sakatlanıp çıkanın boş yeri dolduruluyor
+                if (gap == null) { error = "That player is not on the pitch."; return false; }
+                return FillGap(t, gap, inP, out error);
+            }
             if (outP.Gk != inP.P.IsGoalkeeper) { error = outP.Gk ? "Only a goalkeeper can replace the goalkeeper." : "A goalkeeper can only replace the goalkeeper."; return false; }
             Substitute(t, outP, inP, outP.Slot);
             return true;
+        }
+
+        /// <summary>Boş yere yedek (insan takımı, sakatlık sonrası): sakatlanan kaleciyse ve bir saha oyuncusu kaleye geçtiyse — gelen kaleciyse kaleye geçen eski yerine döner, gelen saha oyuncusuysa kaleye geçenin boşalttığı yere girer.</summary>
+        private bool FillGap(TS t, PS gap, PS inP, out string error)
+        {
+            error = null; string slot;
+            bool standIn = t.StandIn != null && t.StandIn.OnPitch && t.StandIn.Gk && !t.StandIn.P.IsGoalkeeper, hasKeeper = t.Gk != null;
+            if (gap.Gk)
+            {
+                if (inP.P.IsGoalkeeper) { if (standIn) RestoreStandIn(t); else if (hasKeeper) { error = "There is already a goalkeeper on the pitch."; return false; } slot = "GK"; }
+                else { if (!hasKeeper) { error = "Only a goalkeeper can replace the goalkeeper."; return false; } slot = t.StandInSlot ?? gap.Slot; }   // kaleye geçenin (ya da gelen kalecinin yerine çıkanın) boşalttığı yer
+            }
+            else if (inP.P.IsGoalkeeper) { error = "A goalkeeper can only replace the goalkeeper."; return false; }
+            else slot = gap.Slot;
+            t.Gaps.Remove(gap);
+            Substitute(t, gap, inP, slot);   // sakat zaten dışarıda: çıkış dakikası korunur
+            RefreshMenDials();
+            return true;
+        }
+
+        private void RestoreStandIn(TS t)
+        {
+            var s = t.StandIn; var slot = Lineup.Slot(t.StandInSlot); t.StandIn = null;
+            if (s == null || slot == null || !s.OnPitch) return;
+            s.Gk = false; s.Slot = slot.Code; s.Row = slot.Row; s.Col = slot.Col;
+            Emit(MatchEventType.Substitution, t.Index, player: s.P.Id, text: $"{Surname(s.P.Name)} leaves the goal, back to {slot.Code}");
         }
 
         /// <summary>Maç içi talimat değişikliği (sekiz kademe, Tactic.PackInstructions): hemen değil, 3–5 maç dakikası sonra (motorun kurasıyla) yerleşir — oyuncular yeni talimatı sahada ancak böyle alır. Aynı komut iki kez gelirse süre yeniden başlamaz.</summary>
@@ -282,7 +331,12 @@ namespace SuperLig.Core.Sim.Matches
         {
             var ts = new TS { In = input, Index = index, Stats = _r.Stats[index], BaseD = MatchRatings.DialsOf(input.Tactic ?? new Tactic { Familiarity = 100 }) }; ts.D = ts.BaseD.Clone();
             ts.DayForm = 1.0 + Gauss() * _c.MatchDayFormSd;
-            ts.Boost = input.Home ? 1.0 + _c.MatchHomeBoost * Math.Max(0, Math.Min(1, input.Crowd)) : 1.0;
+            // Ev sahibi çarpanı: boş statta bile küçük bir pay (MatchHomeBoostMin), dolulukla MatchHomeBoost'a doğru büyür; maç başına ±%25 rastgele (seyircinin o günkü etkisi)
+            double fill = Math.Max(0, Math.Min(1, input.Crowd));
+            ts.Boost = input.Home ? 1.0 + _c.MatchHomeBoostMin + (_c.MatchHomeBoost - _c.MatchHomeBoostMin) * fill * Math.Max(0.5, Math.Min(1.5, 1.0 + 0.25 * Gauss())) : 1.0;
+            // Galibiyet primi: bir aylık maaş yükü kadar prim en çok MatchBonusBoost (+%2) canlandırır, küçük primde karekökle (€1M ≈ +%0,6 — €10M'lik aylık yükte); maç başına ±%25 rastgele
+            // (takımın primi nasıl karşıladığı), üst sınır: oran 1'de kesilir — daha büyük prim daha çok canlandırmaz. Seyirci çarpanı da aynı biçimde sınırlı (en çok MatchHomeBoost) ve rastgeledir.
+            if (input.BonusRatio > 0) ts.Boost *= 1.0 + _c.MatchBonusBoost * Math.Sqrt(Math.Min(1, input.BonusRatio)) * Math.Max(0.5, Math.Min(1.5, 1.0 + 0.25 * Gauss()));
             ts.Coord = 0.96 + 0.04 * Math.Max(0, Math.Min(100, input.Tactic?.Familiarity ?? 100)) / 100.0;
             var players = input.Players ?? (input.Club != null ? _world.PlayersOf(input.Club).ToList() : new List<Player>());
             var byId = players.ToDictionary(p => p.Id);
@@ -370,6 +424,8 @@ namespace SuperLig.Core.Sim.Matches
             gx = gx / l - 1.0; gy /= l; l = Math.Sqrt(gx * gx + gy * gy); gx /= l; gy /= l;
         }
         private static double Gy(int team, double y) => team == 0 ? y : W - y;
+        /// <summary>Ev sahibinin stad doluluğu 0–1 (hakem eğilimi: dolu statta ev sahibine daha az, konuğa daha çok sarı).</summary>
+        private double HomeFill => Math.Max(0, Math.Min(1, _t[0].In.Crowd));
         private double Gauss() { double u1 = 1.0 - _rng.NextDouble(), u2 = _rng.NextDouble(); return Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2); }
         private double Rnd() => _rng.NextDouble();
         private static double Dist(double x0, double y0, double x1, double y1) { double dx = x1 - x0, dy = y1 - y0; return Math.Sqrt(dx * dx + dy * dy); }
@@ -785,6 +841,10 @@ namespace SuperLig.Core.Sim.Matches
             if (_b.State == BallState.Flight && !_b.IsShot && _b.Receiver != null && _b.Receiver.Team != ti) { target = _b.Receiver; flight = true; hxg = Gx(ti, _b.FX1); hyg = Gy(ti, _b.FY1); return FbEngage(p, target, hxg, hyg, true, ti); }
             return false;
         }
+        /// <summary>Bekleyen duran topun vurucusu düşünce (değişiklik, kırmızı): topa en yakın saha oyuncusu; kale vuruşunda kaleci; kimse yoksa listenin ilki.</summary>
+        private PS NearestTaker(TS t) => _restart == Restart.GoalKick && t.Gk != null && t.Gk.OnPitch ? t.Gk
+            : t.Pitch.Where(p => !p.Gk).OrderBy(p => Dist(p.X, p.Y, _restartX, _restartY)).FirstOrDefault() ?? t.Pitch.FirstOrDefault();
+
         private PS KickOffTaker(int team) => _t[team].Pitch.Where(p => !p.Gk).OrderBy(p => p.Row).ThenBy(p => Math.Abs(p.Col - 2)).FirstOrDefault();
 
         /// <summary>Gol sonrası santraya dönüş: sevinç biter, diziliş kurulur, herkes yerine yürür / koşar (Behave: kickOff hedefi), top 5 sn'de ağdan santra noktasına taşınır. Herkes 1,5 m içine gelince (en geç 20 sn) SetKickOff aynı dizilişle başlatır.</summary>
@@ -853,8 +913,9 @@ namespace SuperLig.Core.Sim.Matches
 
         private void ExecuteRestart()
         {
-            var kind = _restart; _restart = Restart.None; var t = _t[_restartTeam];
-            var taker = _taker != null && _taker.OnPitch ? _taker : t.Pitch.FirstOrDefault();
+            var kind = _restart; var t = _t[_restartTeam];
+            var taker = _taker != null && _taker.OnPitch ? _taker : NearestTaker(t);   // vurucu sahadan çıktıysa topa en yakın saha oyuncusu (kaleci değil — kale vuruşu dışında)
+            _restart = Restart.None;
             if (taker == null) { Loose(_restartX, _restartY, 0, 0, _restartTeam); return; }
             taker.X = _restartX + (taker.Team == 0 ? -0.8 : 0.8); taker.Y = Clamp(_restartY, 0.5, W - 0.5); taker.VX = taker.VY = 0;   // durur: top hücum yönünde önüne konur (koşu yönünde geriye sıçramaz)
             _b.X = _restartX; _b.Y = _restartY; _b.State = BallState.Held; _b.Holder = taker; _b.LastTeam = _restartTeam; _deadPath.Clear();
@@ -2379,7 +2440,7 @@ namespace SuperLig.Core.Sim.Matches
             def.Stats.Fouls++; d.Rec.Fouls++; d.Rec.Points -= 0.02;
             Emit(MatchEventType.Foul, def.Index, lane: lane, phase: phase, player: d.P.Id, other: a.P.Id, text: $"Foul by {Surname(d.P.Name)} on {Surname(a.P.Name)}");
             double red = _c.MatchRedPct / 100.0 * (0.5 + d.P.Hidden.Fm(HiddenAttr.Dirtiness) / 20.0);
-            double yellow = _c.MatchYellowPct / 100.0 * (0.7 + 0.6 * d.P.Hidden.Fm(HiddenAttr.Dirtiness) / 20.0) * (phase == MatchPhase.Create ? 1.3 : 1.0) * (def.In.Home ? 0.95 : 1.05) * (d.Rec.Yellow >= 1 ? 0.40 : 1.0);
+            double yellow = _c.MatchYellowPct / 100.0 * (0.7 + 0.6 * d.P.Hidden.Fm(HiddenAttr.Dirtiness) / 20.0) * (phase == MatchPhase.Create ? 1.3 : 1.0) * (def.In.Home ? 1.0 - 0.06 * HomeFill : 1.0 + 0.06 * HomeFill) * (d.Rec.Yellow >= 1 ? 0.40 : 1.0);
             double r = Rnd();
             if (r < red) SendOff(def, d, "Red card", true);
             else if (r < red + yellow)
@@ -2444,9 +2505,10 @@ namespace SuperLig.Core.Sim.Matches
             if (type == ChanceType.Header || type == ChanceType.Corner) xg *= 0.5;
             if (_b.Holder == s && _tm - s.ReceivedAt < 0.7) xg *= 0.85;   // tek dokunuşla (aceleyle) vuruş: isabet düşer
             if (dg > 30) xg *= 0.5; else if (dg > 22) xg *= 0.7;
-            if (md < 1.5) xg *= 0.65; else if (md < 2.5) xg *= 0.80; else if (md < 3.5) xg *= 0.92;   // markajcı üstündeyse (1,5 m) vuruş zor, 2,5 m'de baskı altında, 3,5 m'de hafif — çarpanlar üst üste binince penaltı noktasından baskılı şut 0,03'e iniyordu (gerçek 0,06–0,08)
+            if (md < 1.5) xg *= 0.60; else if (md < 2.5) xg *= 0.75; else if (md < 3.5) xg *= 0.92;   // markajcı üstündeyse (1,5 m) vuruş zor, 2,5 m'de baskı altında, 3,5 m'de hafif — çarpanlar üst üste binince penaltı noktasından baskılı şut 0,03'e iniyordu (gerçek 0,06–0,08)
             int crowd = 0; foreach (var o in _t[1 - s.Team].Pitch) if (!o.Gk && Dist(o, s) < 3.5) crowd++;
             if (crowd >= 2) xg *= 0.85;   // kalabalık ceza sahası: ikinci savunmacı da yakınsa
+            else if (m == null && dg < 18 && type != ChanceType.Header && type != ChanceType.Corner) xg *= 1.2;   // ceza sahasında serbest vurucu (3,5 m'de kimse yok): rahat vuruş — penaltı noktasından 0,33 → 0,40, bire birde 0,45 → 0,54
             xg /= 1 + 0.20 * Blockers(s);
             int advX = _t[1 - s.Team].Missing - _t[s.Team].Missing; if (advX > 0) xg *= 1 + 0.08 * advX;   // eksik rakip: daha çok alan, daha rahat vuruş
             return Clamp(xg, 0.01, 0.6);
@@ -2593,16 +2655,18 @@ namespace SuperLig.Core.Sim.Matches
         // =====================================================================
         // Değişiklik, sakatlık, yorgunluk, bitiş
         // =====================================================================
+        /// <summary>Kaleci sahadan çıktı (kırmızı kart, sakatlık): yapay zekâ kulübü yedek kaleciyi bir saha oyuncusunun yerine sokar; insan takımında motor yedek kullanmaz — en uzun saha oyuncusu kaleye geçer,
+        /// menajer isterse yedek kaleciyi sokar (kaleye geçen yerine döner).</summary>
         private void ReplaceKeeper(TS t)
         {
-            var sub = t.Bench.FirstOrDefault(b => !b.OnPitch && b.Rec.OnSecond < 0 && b.P.IsGoalkeeper);
+            var sub = t.In.Human ? null : t.Bench.FirstOrDefault(b => !b.OnPitch && b.Rec.OnSecond < 0 && b.P.IsGoalkeeper);
             if (sub != null && t.SubsLeft > 0)
             {
                 var victim = t.Pitch.Where(x => !x.Gk).OrderBy(x => Eff(x, x.Comp[(int)Comp.Defend] + x.Comp[(int)Comp.Create])).First();
                 Substitute(t, victim, sub, "GK"); return;
             }
             var stand = t.Pitch.Where(x => !x.Gk).OrderByDescending(x => x.P.HeightCm + x.Comp[(int)Comp.Aerial]).FirstOrDefault();
-            if (stand != null) { stand.Gk = true; stand.Slot = "GK"; stand.Row = 5; stand.HX = 5; stand.HY = 34; Emit(MatchEventType.Substitution, t.Index, player: stand.P.Id, text: $"{Surname(stand.P.Name)} goes in goal"); }
+            if (stand != null) { t.StandIn = stand; t.StandInSlot = stand.Slot; stand.Gk = true; stand.Slot = "GK"; stand.Row = 5; stand.HX = 5; stand.HY = 34; Emit(MatchEventType.Substitution, t.Index, player: stand.P.Id, text: $"{Surname(stand.P.Name)} goes in goal"); }
         }
 
         private void InjuryCheck()
@@ -2618,7 +2682,15 @@ namespace SuperLig.Core.Sim.Matches
                 for (int i = 0; i < pitch.Count; i++) { r -= w[i]; if (r <= 0) { hit = pitch[i]; break; } }
                 double s = Rnd(); var sev = s < 0.65 ? InjurySeverity.Light : s < 0.92 ? InjurySeverity.Medium : InjurySeverity.Serious;
                 hit.Rec.Injury = sev;
-                Emit(MatchEventType.Injury, t.Index, player: hit.P.Id, text: $"{Surname(hit.P.Name)} is injured ({Injuries.SeverityLabel(sev).ToLowerInvariant()})");
+                Emit(MatchEventType.Injury, t.Index, player: hit.P.Id, text: $"{Surname(hit.P.Name)} is injured ({Injuries.SeverityLabel(sev).ToLowerInvariant()})" + (t.In.Human && sev != InjurySeverity.Light ? " — cannot continue" : ""));
+                if (t.In.Human)
+                {
+                    // İnsan takımı: motor değişiklik yapmaz (canlı ekran durur, menajer karar verir). Hafif: oyuncu yorgun devam eder; orta / ağır: sahadan çıkar, yeri boş kalır (Gaps) — menajer yedek sokana kadar eksik oynanır.
+                    if (sev == InjurySeverity.Light) hit.Energy = Math.Min(hit.Energy, 45);
+                    else { hit.OnPitch = false; hit.Rec.OffSecond = (int)_tm; t.Gaps.Add(hit); if (hit.Gk) ReplaceKeeper(t); RefreshMenDials(); }
+                    if (_b.Holder == hit && !hit.OnPitch) Loose(_b.X, _b.Y, 0, 0, _b.LastTeam);
+                    continue;
+                }
                 var sub = BestSub(t, hit);
                 if (sub != null && t.SubsLeft > 0) Substitute(t, hit, sub, hit.Slot);
                 else if (hit.Gk) { hit.OnPitch = false; hit.Rec.OffSecond = (int)_tm; ReplaceKeeper(t); RefreshMenDials(); }
@@ -2636,21 +2708,26 @@ namespace SuperLig.Core.Sim.Matches
 
         private void Substitute(TS t, PS outP, PS inP, string slotCode)
         {
-            outP.OnPitch = false; outP.Rec.OffSecond = (int)_tm;
+            if (outP.OnPitch) { outP.OnPitch = false; outP.Rec.OffSecond = (int)_tm; }   // boş yere giriş: sakatın çıkış dakikası korunur
             var slot = Lineup.Slot(slotCode);
             inP.OnPitch = true; inP.Rec.OnSecond = (int)_tm; inP.Slot = slotCode; inP.Row = slot?.Row ?? 5; inP.Col = slot?.Col ?? 2; inP.Gk = slot != null && slot.IsGk;
-            inP.HX = outP.HX; inP.HY = outP.HY; inP.KX = outP.KX; inP.KY = outP.KY; inP.X = Gx(t.Index, 52); inP.Y = Gy(t.Index, -0.5); inP.TX = outP.X; inP.TY = outP.Y;
+            inP.HX = outP.HX; inP.HY = outP.HY; inP.KX = outP.KX; inP.KY = outP.KY; inP.X = Gx(t.Index, 52); inP.Y = outP.HY < 34 ? -0.5 : W + 0.5; inP.TX = outP.X; inP.TY = outP.Y;   // orta çizgi hizasından, yerine yakın taçtan girer (karşı taçtan sahayı boydan boya koşmasın)
             inP.Fam = slot == null ? 1.0 : MatchRatings.FamiliarityFactor(PositionFit.FamiliarityAtSlot(inP.P, slot));
+            var homes = Homes(t.Pitch.Select(q => q.Slot)); foreach (var q in t.Pitch) if (homes.TryGetValue(q.Slot, out var h)) { q.HX = h.x; q.HY = h.y; }   // şekil yeniden (boş yere giriş / kaleye geçenin dönüşü)
             t.SubsLeft--; RefreshWide(t);
             if (_b.Holder == outP) Loose(_b.X, _b.Y, 0, 0, _b.LastTeam);
+            // Ölü topta çıkan oyuncu vurucuysa vuruş topa en yakın saha oyuncusuna geçer (eskiden vurucu sahada olmayınca ExecuteRestart listenin ilkini — kaleciyi — topa ışınlıyordu)
+            if (_taker == outP && _restart != Restart.None) _taker = NearestTaker(t);
             Emit(MatchEventType.Substitution, t.Index, player: inP.P.Id, other: outP.P.Id, text: $"Substitution ({t.In.Name}): {Surname(inP.P.Name)} for {Surname(outP.P.Name)}");
         }
 
+        /// <summary>Yapay zekâ kulübünün yorgunluk değişiklikleri (58. dakikadan sonra, top ölüyken, 5 dakikada bir). İnsan takımına dokunulmaz: değişiklik yalnız menajerin komutuyla (sakatlık hariç, InjuryCheck).</summary>
         private void AutoSubs()
         {
             if (_tm < 58 * 60 || _b.State != BallState.Dead) return;
             foreach (var t in _t)
             {
+                if (t.In.Human) continue;
                 if (t.SubsLeft <= 0 || _tm - t.LastSubCheck < 300) continue;
                 t.LastSubCheck = _tm;
                 if (_tm > _r.TotalSeconds - 6 * 60) continue;

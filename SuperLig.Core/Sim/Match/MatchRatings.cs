@@ -106,7 +106,7 @@ namespace SuperLig.Core.Sim.Matches
             // Yeni düğmeler: beş kademeliler 0,5 ± 0,20 / kademe, üç kademeliler 0 / 0,5 / 1
             d.Shoot = 0.5 + 0.20 * ins[(int)Instruction.Shooting]; d.CrossFreq = 0.5 + 0.20 * ins[(int)Instruction.Crossing]; d.Mark = 0.5 + 0.20 * ins[(int)Instruction.Marking];
             d.Counter = 0.5 + 0.5 * ins[(int)Instruction.CounterAttack]; d.CrossHigh = 0.5 + 0.5 * ins[(int)Instruction.CrossType]; d.GkLong = 0.5 + 0.5 * ins[(int)Instruction.GkDistribution];
-            d.Trap = 0.5 + 0.5 * ins[(int)Instruction.OffsideTrap]; d.PreventGk = 0.5 + 0.5 * ins[(int)Instruction.PreventGk]; d.CounterPress = 0.5 + 0.5 * ins[(int)Instruction.CounterPress];
+            d.Trap = 0.5;   // ofsayt tuzağı talimatı kaldırıldı: hat hep olağan (eski kayıttaki değer yok sayılır) d.PreventGk = 0.5 + 0.5 * ins[(int)Instruction.PreventGk]; d.CounterPress = 0.5 + 0.5 * ins[(int)Instruction.CounterPress];
             int f = ins[(int)Instruction.Focus]; d.FocusSide = f == -2 ? -1 : f == 2 ? 1 : 0; d.FocusWide = f == -1 ? 1 : f == 1 ? -1 : 0; d.Corner = ins[(int)Instruction.Corners];
             d.Tempo = C(d.Tempo); d.Direct = C(d.Direct); d.Width = C(d.Width); d.Press = C(d.Press); d.Risk = C(d.Risk); d.Forward = C(d.Forward);
             d.Line = C(d.Line); d.Dribble = C(d.Dribble); d.Tackle = C(d.Tackle); d.TimeWaste = C(d.TimeWaste);

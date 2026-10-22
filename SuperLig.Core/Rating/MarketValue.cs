@@ -13,7 +13,7 @@ namespace SuperLig.Core.Rating
     ///        Baz €2,3M (25 yaş, orta saha, OVR 70); PerOvr 1,24 (her OVR puanı +%24);
     ///        yaş: 17–18 ×4,0 · 21 ×1,95 · 25 ×1,00 · 29 ×0,56 · 32 ×0,27 · 34 ×0,14 · 37 ×0,06 (gençlerde potansiyel primi bu tabloda);
     ///        mevki: GK 1,00 · CB 1,37 · bek 1,27 · DM/CM 1,33 · AM 1,28 · RM/LM 1,22 · kanat 1,33 · ST 1,47.
-    ///   Yuvarlama: &lt;€1M → €50K, &lt;€10M → €100K, üstü → €0,5M.
+    ///   Yuvarlama: &lt;€100M → €0,1M, üstü → €0,5M (Money.FeeStep).
     /// </summary>
     public static class MarketValue
     {
@@ -45,7 +45,7 @@ namespace SuperLig.Core.Rating
             };
         }
 
-        /// <summary>Piyasa yuvarlaması = bonservis adımı (Money.RoundFee): &lt;10M → 10K, &lt;100M → 100K, üstü 500K (karar: kaba yuvarlama herkesi €1,5M yapıyordu).</summary>
+        /// <summary>Piyasa yuvarlaması = bonservis adımı (Money.RoundFee): &lt;€100M → €0,1M, üstü €0,5M (€0,5M adım herkesi €1,5M yapıyordu; €0,1M ile TM esnemesi 1.4 / 1.5 / 1.6'ya dağılır).</summary>
         public static long Round(long v) => Money.RoundFee(v);
 
         /// <summary>Transfermarkt değerine oyuncu başına deterministik esneme payı (± ValueDataJitterPct) — TM değerleri kaba basamaklı (€1,5M · €2M …), bir sürü oyuncu aynı fiyattaydı;
@@ -71,7 +71,7 @@ namespace SuperLig.Core.Rating
             if (!log) return;
             GameLog.Sub("Piyasa değeri (bonservis)");
             GameLog.Line($"{fromData} oyuncu Transfermarkt değeriyle (CSV TM_Value; oyuncu başına deterministik esneme ±%{c.ValueDataJitterPct:0.#}, seed {seed}), {formula} oyuncu formülle; ölçek ×{c.ValueScale:0.##}. " +
-                         $"Formül: {Money.Format((long)c.ValueBaseAt70)} × {c.ValuePerOvr}^(OVR−70) × yaş × mevki ± %{c.ValueNoisePct:0}. Yuvarlama: <€10M 10K, <€100M 100K, üstü 500K.");
+                         $"Formül: {Money.Format((long)c.ValueBaseAt70)} × {c.ValuePerOvr}^(OVR−70) × yaş × mevki ± %{c.ValueNoisePct:0}. Yuvarlama: <€100M 0,1M, üstü 0,5M.");
             var top = world.Players.OrderByDescending(p => p.Value).Take(8)
                 .Select(p => new[] { p.Name, p.Age.ToString(), p.Position.ToString(), p.Ovr.ToString(), Money.Format(p.Value), p.ValueFromData ? "TM" : "formül" });
             GameLog.Table(new[] { "Oyuncu", "Yaş", "Mev", "OVR", "Değer", "Kaynak" }, top, new[] { false, true, false, true, true, false });
