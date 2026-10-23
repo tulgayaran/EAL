@@ -117,7 +117,7 @@ namespace SuperLig.Core.Net
         private void HandleHello(int peer, BinaryReader r)
         {
             int ver = r.ReadInt32(); string name = r.ReadString(); string token = r.ReadString();
-            if (ver != NetProtocol.Version) { Refuse(peer, $"Version mismatch (host {NetProtocol.Version}, you {ver})"); return; }
+            if (ver != NetProtocol.Version) { Refuse(peer, $"Version mismatch — the host runs game version {NetProtocol.GameVersion} (protocol {NetProtocol.Version}, yours {ver}). Everyone must use the same build."); return; }
             int seat = -1;
             for (int s = 1; s < World.HumanSeats; s++) if (_seats[s] != null && _seats[s].Token == token) { seat = s; break; }   // geri dönen
             if (seat < 0)

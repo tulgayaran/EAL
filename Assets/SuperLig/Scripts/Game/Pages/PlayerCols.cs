@@ -47,6 +47,10 @@ namespace SuperLig.Game.Pages
                 b.tooltip = notOffered ? "Only players on your scouting list can be added in step 2" : "";
                 b.SetEnabled(!locked && !notOffered);
                 b.EnableInClassList("remove", inWish);
+                // Seçilenler (üst grup) ile seçilmeyenlerin sınırı: seçilmeyenlerin ilk satırının üstüne kalın turuncu çizgi (satır kabına sınıf; satırlar geri dönüşümlü, her bağlamada yeniden ayarlanır)
+                bool sep = !inWish && i > 0 && st != null && st.InWish(rows[i - 1].Id);
+                void MarkRow() { var row = b.parent; while (row != null && !row.ClassListContains("unity-multi-column-view__row-container")) row = row.parent; row?.EnableInClassList("pick-sep", sep); }
+                if (b.parent != null) MarkRow(); else b.schedule.Execute(MarkRow);
             };
             return c;
         }

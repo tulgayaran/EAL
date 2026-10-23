@@ -118,7 +118,7 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine($"  {h.StartSecond / 60 + 1,2}' [{(h.Goal ? "GOL" : h.Highlight == 3 ? "BÜYÜK" : "poz")}] {(h.Team == 0 ? rep.HomeName : rep.AwayName)} {h.Events[0].Lane}{(h.Counter ? " kontra" : "")}: {string.Join(" ", steps)} → {last?.Text}");
             }
             var others = rep.Events.Where(e => e.Type == MatchEventType.YellowCard || e.Type == MatchEventType.RedCard || e.Type == MatchEventType.Injury || e.Type == MatchEventType.Substitution).ToList();
-            Console.WriteLine("  olaylar: " + string.Join(" · ", others.Select(e => $"{e.Minute}' {e.Text}")));
+            Console.WriteLine("  olaylar: " + string.Join(" · ", others.Select(e => $"{e.MinuteText}' {e.Text}")));
             Console.WriteLine($"  süre: {played} maç, maç başına {swm.ElapsedMilliseconds / Math.Max(1, played)} ms");
             foreach (int t in new[] { 0, 1 })
                 Console.WriteLine($"  puanlar {(t == 0 ? rep.HomeName : rep.AwayName)}: " + string.Join(", ", rep.Players.Where(p => p.Team == t && p.Rating > 0).OrderByDescending(p => p.Rating).Select(p => $"{Sur(world, p.PlayerId)} {p.Slot} {p.Rating:0.0}{(p.Goals > 0 ? " ⚽" + p.Goals : "")}{(p.Assists > 0 ? " A" + p.Assists : "")}")));

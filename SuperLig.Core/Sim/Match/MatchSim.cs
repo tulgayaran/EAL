@@ -2680,13 +2680,13 @@ namespace SuperLig.Core.Sim.Matches
                 var w = pitch.Select(p => (0.5 + p.P.Hidden.Fm(HiddenAttr.InjuryProneness) / 20.0) * (1.0 + (100 - p.Energy) / 100.0)).ToList();
                 double r = Rnd() * w.Sum(); PS hit = pitch[pitch.Count - 1];
                 for (int i = 0; i < pitch.Count; i++) { r -= w[i]; if (r <= 0) { hit = pitch[i]; break; } }
-                double s = Rnd(); var sev = s < 0.65 ? InjurySeverity.Light : s < 0.92 ? InjurySeverity.Medium : InjurySeverity.Serious;
+                double s = Rnd(); var sev = s < 0.40 ? InjurySeverity.Minor : s < 0.65 ? InjurySeverity.Light : s < 0.92 ? InjurySeverity.Medium : InjurySeverity.Serious;   // %40 çok hafif · %25 hafif · %27 orta · %8 ağır
                 hit.Rec.Injury = sev;
-                Emit(MatchEventType.Injury, t.Index, player: hit.P.Id, text: $"{Surname(hit.P.Name)} is injured ({Injuries.SeverityLabel(sev).ToLowerInvariant()})" + (t.In.Human && sev != InjurySeverity.Light ? " — cannot continue" : ""));
+                Emit(MatchEventType.Injury, t.Index, player: hit.P.Id, text: $"{Surname(hit.P.Name)} is injured ({Injuries.SeverityLabel(sev).ToLowerInvariant()})" + (t.In.Human && sev > InjurySeverity.Light ? " — cannot continue" : ""));
                 if (t.In.Human)
                 {
-                    // İnsan takımı: motor değişiklik yapmaz (canlı ekran durur, menajer karar verir). Hafif: oyuncu yorgun devam eder; orta / ağır: sahadan çıkar, yeri boş kalır (Gaps) — menajer yedek sokana kadar eksik oynanır.
-                    if (sev == InjurySeverity.Light) hit.Energy = Math.Min(hit.Energy, 45);
+                    // İnsan takımı: motor değişiklik yapmaz (canlı ekran durur, menajer karar verir). Çok hafif / hafif: oyuncu yorgun devam eder; orta / ağır: sahadan çıkar, yeri boş kalır (Gaps) — menajer yedek sokana kadar eksik oynanır.
+                    if (sev <= InjurySeverity.Light) hit.Energy = Math.Min(hit.Energy, 45);
                     else { hit.OnPitch = false; hit.Rec.OffSecond = (int)_tm; t.Gaps.Add(hit); if (hit.Gk) ReplaceKeeper(t); RefreshMenDials(); }
                     if (_b.Holder == hit && !hit.OnPitch) Loose(_b.X, _b.Y, 0, 0, _b.LastTeam);
                     continue;
@@ -2694,7 +2694,7 @@ namespace SuperLig.Core.Sim.Matches
                 var sub = BestSub(t, hit);
                 if (sub != null && t.SubsLeft > 0) Substitute(t, hit, sub, hit.Slot);
                 else if (hit.Gk) { hit.OnPitch = false; hit.Rec.OffSecond = (int)_tm; ReplaceKeeper(t); RefreshMenDials(); }
-                else if (sev != InjurySeverity.Light || t.SubsLeft == 0 && Rnd() < 0.5) { hit.OnPitch = false; hit.Rec.OffSecond = (int)_tm; RefreshMenDials(); }
+                else if (sev > InjurySeverity.Light || t.SubsLeft == 0 && Rnd() < 0.5) { hit.OnPitch = false; hit.Rec.OffSecond = (int)_tm; RefreshMenDials(); }
                 else hit.Energy = Math.Min(hit.Energy, 45);
                 if (_b.Holder == hit && !hit.OnPitch) Loose(_b.X, _b.Y, 0, 0, _b.LastTeam);
             }
@@ -2779,7 +2779,12 @@ namespace SuperLig.Core.Sim.Matches
         // =====================================================================
         private void Emit(MatchEventType type, int team, Lane lane = Lane.Centre, MatchPhase phase = MatchPhase.BuildUp, int player = -1, int other = -1, bool success = false, ChanceType chance = ChanceType.BoxShot, double xg = 0, ShotOutcome outcome = ShotOutcome.Missed, string text = "")
         {
-            var e = new MatchEvent { Second = Math.Min((int)_tm, _r.TotalSeconds), At = Math.Min(_tm, _r.TotalSeconds), Type = type, Team = team, Lane = lane, Phase = phase, PlayerId = player, OtherId = other, Success = success, Chance = chance, Xg = xg, Outcome = outcome, Chain = _chain?.Index ?? 0, Text = text, HomeGoals = _r.HomeGoals, AwayGoals = _r.AwayGoals };
+            int sec = Math.Min((int)_tm, _r.TotalSeconds);
+            // Gösterim dakikası: süren dakika; ikinci yarıda 45 + ikinci yarının saniyesi (ilk yarının uzatması atılır — devre düdüğü ilk yarıya yazılır); 45 / 90'ı aşan kısım uzatma
+            bool second = _halfTime && type != MatchEventType.HalfTime;
+            int minute = second ? 45 + (sec - _r.FirstHalfSeconds) / 60 + 1 : sec / 60 + 1, cap = second ? 90 : 45, added = Math.Max(0, minute - cap);
+            if (added > 0) minute = cap;
+            var e = new MatchEvent { Second = sec, At = Math.Min(_tm, _r.TotalSeconds), Minute = minute, Added = added, Type = type, Team = team, Lane = lane, Phase = phase, PlayerId = player, OtherId = other, Success = success, Chance = chance, Xg = xg, Outcome = outcome, Chain = _chain?.Index ?? 0, Text = text, HomeGoals = _r.HomeGoals, AwayGoals = _r.AwayGoals };
             _r.Events.Add(e);
             if (_chain != null && type != MatchEventType.KickOff && type != MatchEventType.HalfTime && type != MatchEventType.FullTime) _chain.Events.Add(e);
         }

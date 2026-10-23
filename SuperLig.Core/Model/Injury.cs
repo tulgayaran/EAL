@@ -2,12 +2,12 @@ using System;
 
 namespace SuperLig.Core.Model
 {
-    /// <summary>Sakatlık ağırlığı: hafif 4–6 hafta (INF kutusu turuncu) · orta 6–8 hafta (kırmızı) · ağır 2–3 ay (kırmızı).</summary>
-    public enum InjurySeverity { Light, Medium, Serious }
+    /// <summary>Sakatlık ağırlığı: çok hafif 1–3 hafta (CON işareti turuncu) · hafif 3–6 hafta (turuncu) · orta 6–9 hafta (kırmızı) · ağır 2–3 ay (kırmızı). Kayıtta sayı yazılır (v44 öncesi kayıtta 0/1/2 = hafif/orta/ağır).</summary>
+    public enum InjurySeverity { Minor, Light, Medium, Serious }
 
     /// <summary>
     /// Bir sakatlık. Gerçek süre (TotalDays) saklanır ama menajere hiç gösterilmez; ekranda yalnızca bir ARALIK vardır (Sim.Injuries.Range/Label):
-    /// başta ağırlık sınıfının aralığı ("4–6 weeks"), gün geçtikçe daralır — kalan gün etrafında yarı genişliği kalan süreyle orantılı küçülen bir pencere
+    /// başta ağırlık sınıfının içinde sakatlığa özgü bir aralık ("1–2 weeks", "4–6 weeks"), gün geçtikçe daralır — kalan gün etrafında yarı genişliği kalan süreyle orantılı küçülen bir pencere
     /// (sınıf penceresiyle kesişimi), merkezi sakatlığa özgü sabit bir kaymayla gerçek günün üstüne oturmaz. Gerçek gün her zaman aralığın içindedir.
     /// </summary>
     public sealed class Injury

@@ -28,7 +28,7 @@
 .menu-item:hover { background-color: rgb(40, 36, 60); color: var(--text); }
 .menu-item.active { background-color: rgb(48, 42, 72); color: var(--text); border-left-width: 3px; border-left-color: var(--accent); }
 .menu-icon { width: 18px; margin-right: 10px; color: var(--accent); -unity-text-align: middle-center; }
-.version { color: var(--dim); font-size: 10px; padding: 8px 14px; }
+.version { color: var(--dim); font-size: 15px; padding: 8px 14px; }
 
 /* ---- Ana alan ---- */
 .main { flex-grow: 1; flex-direction: column; }
@@ -47,7 +47,8 @@
 .manager-name { font-size: 12px; color: var(--dim); }
 .topbar-spacer { flex-grow: 1; }
 .ready-dots { flex-direction: row; margin-right: 14px; }
-.ready-dot { width: 10px; height: 10px; border-radius: 5px; margin-left: 5px; background-color: rgb(80, 80, 95); }
+.ready-dot { width: 12px; height: 12px; border-radius: 6px; margin-left: 6px; background-color: rgb(80, 80, 95); }
+.ready-pop { position: absolute; padding: 4px 8px; border-radius: 4px; background-color: rgb(30, 32, 44); border-width: 1px; border-color: var(--line); color: var(--text); font-size: 12px; white-space: nowrap; }   /* noktanın üstüne gelince: menajer · kulüp — durum */
 .ready-dot.ready { background-color: var(--green); }
 .ready-dot.offline { background-color: rgb(60, 60, 70); border-width: 1px; border-color: var(--red); }
 /* Ağ durumu (üst şerit): HOST · 2/3, ONLINE, OFFLINE */
@@ -60,7 +61,7 @@
 .topbar-btn.quit:hover { background-color: rgba(255, 85, 85, 0.18); color: white; }
 .date-label { color: var(--dim); margin-right: 16px; font-size: 13px; }
 .date-label.today-event { color: var(--accent); }
-.continue-btn { height: 34px; padding: 0 18px; background-color: var(--blue); color: white; -unity-font-style: bold; border-width: 0; border-radius: 4px; font-size: 13px; }
+.continue-btn { height: 34px; min-width: 200px; padding: 0 18px; background-color: var(--blue); color: white; -unity-font-style: bold; border-width: 0; border-radius: 4px; font-size: 13px; -unity-text-align: middle-center; }   /* sabit en: WAITING… ↔ CONTINUE geçişinde şerit kaymaz */
 .continue-btn:hover { background-color: rgb(80, 112, 240); }
 .continue-btn.waiting { background-color: rgb(70, 72, 90); color: var(--dim); }
 .continue-btn.response { background-color: var(--red); color: white; }   /* gelen kutusunda yanıtsız soru: gün ilerlemez */
@@ -311,6 +312,7 @@
 
 /* ---- Oyun başı kurulum (SetupFlow): kaç menajer, kimlik, bütçe — tam ekran katman + ortada kart ---- */
 .setup { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(11, 12, 17); align-items: center; justify-content: center; }
+.setup-quit { position: absolute; top: 16px; right: 16px; margin: 0; }   /* açılış ekranlarında QUIT */
 .setup-card { width: 780px; max-height: 96%; padding: 26px 30px; background-color: var(--panel); border-width: 1px; border-color: var(--line); border-radius: 8px; }
 .setup-title { font-size: 22px; -unity-font-style: bold; color: var(--accent); letter-spacing: 3px; margin-bottom: 6px; }
 .setup-note { font-size: 13px; color: var(--dim); white-space: normal; margin-bottom: 6px; }
@@ -484,6 +486,7 @@
 .name-sub-main { font-size: 13px; color: var(--text); margin: 0; padding: 0; height: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .name-sub-line { font-size: 11px; color: var(--dim); margin: 0; padding: 0; height: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sp-more.link:hover { color: var(--accent); }
+.unity-multi-column-view__row-container.pick-sep { border-top-width: 3px; border-top-color: var(--accent); }   /* draft listesi: seçilenler ile seçilmeyenlerin sınırı */
 
 /* ---- FINANCES › TICKETS: stad planı (sekiz bölüm; tıklanan gölgelenir) ve bölüm tablosu ---- */
 .st-plan { width: 560px; height: 400px; margin: 4px 0 0 0; background-color: rgba(0, 0, 0, 0.25); border-radius: 6px; flex-shrink: 0; align-self: center; }
@@ -521,10 +524,15 @@
 .cov-dotwrap { width: 32px; height: 32px; margin: 4px 0 1px 0; overflow: visible; flex-shrink: 0; }   /* daire + sayı rozeti; hücre 320 px'lik planın sıra aralığına (≈53 px) sığar */
 .cov-count { position: absolute; top: -7px; right: -11px; min-width: 18px; height: 18px; border-radius: 9px; background-color: rgb(20, 22, 30); border-width: 1px; border-color: rgba(255, 255, 255, 0.85); color: white; font-size: 11px; -unity-font-style: bold; -unity-text-align: middle-center; margin: 0; padding: 0 3px; }
 .cov-count.none { color: rgba(255, 255, 255, 0.55); border-color: rgba(255, 255, 255, 0.4); }
+.cov-count.lo { color: rgb(235, 90, 90); }     /* rozetin rakamı derinliğe göre: 1 kırmızı · 2 sarı · 3+ yeşil */
+.cov-count.mid { color: rgb(240, 190, 60); }
+.cov-count.hi { color: rgb(80, 210, 110); }
 .cov-dot { width: 32px; height: 32px; border-radius: 16px; border-width: 2px; border-color: rgba(255, 255, 255, 0.8); background-color: rgba(0, 0, 0, 0.35); color: white; font-size: 9px; -unity-font-style: bold; -unity-text-align: middle-center; margin: 0; padding: 0; flex-shrink: 0; }
-.cov-dot.hi { background-color: rgb(40, 160, 80); }
-.cov-dot.mid { background-color: rgb(200, 150, 30); color: rgb(20, 18, 30); }
-.cov-dot.lo { background-color: rgb(190, 60, 60); }
+.cov-dot.s5 { background-color: rgb(30, 130, 65); }                            /* daire rengi o yerdeki yıldız ortalaması: 4+ koyu yeşil */
+.cov-dot.s4 { background-color: rgb(60, 170, 85); }                            /* 3½ yeşil */
+.cov-dot.s3 { background-color: rgb(200, 150, 30); color: rgb(20, 18, 30); }   /* 3 sarı */
+.cov-dot.s2 { background-color: rgb(210, 110, 40); }                           /* 2½ turuncu */
+.cov-dot.s1 { background-color: rgb(190, 60, 60); }                            /* < 2½ kırmızı */
 .cov-dot.none { background-color: rgba(0, 0, 0, 0.25); border-color: rgba(255, 255, 255, 0.35); color: rgba(255, 255, 255, 0.55); }
 .cov-pct { font-size: 11px; -unity-font-style: bold; color: white; margin: 0; padding: 0; height: 14px; -unity-text-align: middle-center; }
 .cov-stars { margin-top: 1px; height: 14px; }   /* dairenin altında o yerdeki yıldız ortalaması (yarım yıldıza yuvarlı) */
@@ -956,6 +964,7 @@
 .mp-score-row { align-items: center; height: 30px; border-bottom-width: 1px; border-bottom-color: var(--line); }
 .mp-score-comp { width: 28px; font-size: 10px; letter-spacing: 1px; color: var(--dim); margin: 0; }
 .mp-score-team { flex-grow: 1; flex-basis: 0; min-width: 0; font-size: 12px; color: var(--text); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-score-team.human { color: var(--mine); }   /* LATEST SCORES: insan kulüpleri mor (puan tablosu ve fikstürle aynı) */
 .mp-score-scroll { height: 320px; flex-shrink: 0; }   /* sabit boy (9 maç satırı + pay): goller geldikçe büyümez, puan tablosu yerinden oynamaz; taşınca kendi kaydırma çubuğu çıkar */
 .mp-score-scroll > .unity-scroll-view__content-viewport { padding-right: 2px; }
 .mp-score-val { width: 52px; font-size: 14px; -unity-font-style: bold; color: var(--accent); margin: 0; -unity-text-align: middle-center; }

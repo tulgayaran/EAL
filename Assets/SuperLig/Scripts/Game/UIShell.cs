@@ -76,6 +76,7 @@ namespace SuperLig.Game
             _managerName = root.Q<Label>("manager-name");
             _dateLabel = root.Q<Label>("date-label");
             _brandSub = root.Q<Label>("brand-sub");
+            var verLabel = root.Q<Label>("version"); if (verLabel != null) verLabel.text = "version " + SuperLig.Core.Net.NetProtocol.GameVersion;   // tek kaynak: NetProtocol.GameVersion (UXML'deki metin yedek)
             _continueBtn = root.Q<Button>("continue-btn");
             _continueBtn.clicked += OnContinue;
             var saveBtn = root.Q<Button>("save-btn"); var loadBtn = root.Q<Button>("load-btn");
@@ -321,6 +322,9 @@ namespace SuperLig.Game
                 if (stageChanged) { _history.Clear(); Show(StartPage()); Toast(StageToast(d)); }
                 else if (turnChanged) { if (d.AuctionTurnSeat == boot.LocalSeat) { Show(StartPage()); Toast("Auction: your turn"); } else Rebuild(); }
                 else if (cmd is MatchReadyCommand && TryStartMatch()) { }   // son menajer de GO TO MATCH dedi: maç ekranı herkeste birlikte açılır
+                else if (_current is MatchPage) { }   // maç ekranı kendi yeniler (komutları ve ilerlemeyi her karede okur); ağdan gelen her komutta yeniden kurulmasın — duraklatılmışken 0-0 0' görünüyor, görünüm sıfırlanıyordu
+                else if (cmd is DraftToggleCommand && PlayerCols.DraftChanged != null) PlayerCols.DraftChanged();   // başka menajerin + ADD / − REMOVE'u: liste yerinde yenilenir (sayfa yeniden kurulunca herkesin listesi başa kayıyordu)
+                else if (cmd is DraftToggleCommand && cmd.Seat != boot.LocalSeat && (_current is SearchPage || _current is ScoutingPage)) { }   // başkasının seçimi benim arama / scouting listemi değiştirmez: kaydırma yerinde kalsın
                 else Rebuild();
             });
         }
@@ -688,8 +692,13 @@ namespace SuperLig.Game
                 bool offline = ls != null && !ls.Connected;
                 d.EnableInClassList("ready", boot.Session.IsReady(s));
                 d.EnableInClassList("offline", offline);
-                string who = w.GetHumanClub(s)?.ShortName ?? $"Seat {s + 1}";
-                d.tooltip = offline ? $"{who}: not connected" : $"{who}: {(boot.Session.IsReady(s) ? "ready" : "waiting")}";
+                var hc = w.GetHumanClub(s); string who = hc == null ? $"Seat {s + 1}" : string.IsNullOrEmpty(hc.ManagerName) ? "Manager " + (s + 1) : hc.ManagerName;   // yalnız menajer adı (kulüp yazılmaz)
+                string status = offline ? "not connected" : boot.Session.IsReady(s) ? "ready" : "waiting";
+                d.tooltip = $"{who}: {status}";
+                // Üstüne gelince kim olduğu: küçük etiket (çalışma zamanında ipucu balonu çıkmıyor)
+                var dd = d; string txt = $"{who}  —  {status}";
+                d.RegisterCallback<MouseEnterEvent>(_ => ShowDotPop(dd, txt));
+                d.RegisterCallback<MouseLeaveEvent>(_ => HideDotPop());
                 _readyDots.Add(d);
             }
             if (_netLabel == null) { _netLabel = _doc.rootVisualElement.Q<Label>("net-label"); }
@@ -734,8 +743,8 @@ namespace SuperLig.Game
                 // Maç günü akışı: CONTINUE → günün maçları · CONTINUE → Tactics (maç kadrosu) · GO TO MATCH → (çevrimiçi: herkes basınca) maç ekranı
                 if (boot.Session.MatchReady(boot.LocalSeat))
                 {
-                    var others = boot.Session.MatchWaitingSeats().Select(x => w.GetHumanClub(x)?.ShortName ?? $"Seat {x + 1}").ToList();
-                    text = others.Count == 0 ? "GO TO MATCH  ▶" : $"WAITING FOR {string.Join(", ", others)}…"; dim = others.Count > 0;
+                    bool othersWaiting = boot.Session.MatchWaitingSeats().Any();
+                    text = othersWaiting ? "WAITING…" : "GO TO MATCH  ▶"; dim = othersWaiting;   // kimin beklendiği noktalardan okunur (ad yazılmaz; düğme sabit ende)
                 }
                 else { text = MdStage >= 2 ? "GO TO MATCH  ▶" : "CONTINUE  ▶▶"; dim = false; }
             }
@@ -745,6 +754,16 @@ namespace SuperLig.Game
             _continueBtn.EnableInClassList("response", !draftOn && boot.Session.PendingResponse(boot.LocalSeat));
             _continueBtn.tooltip = draftOn ? "The season starts when the draft is resolved" : "";
         }
+
+        // ---------- Hazır noktalarının etiketi: noktanın altında, kim ve durumu ----------
+        private Label _dotPop;
+        private void ShowDotPop(VisualElement dot, string text)
+        {
+            if (_dotPop == null) { _dotPop = new Label { pickingMode = PickingMode.Ignore }; _dotPop.AddToClassList("ready-pop"); _doc.rootVisualElement.Add(_dotPop); }
+            _dotPop.text = text; _dotPop.style.display = DisplayStyle.Flex;
+            var r = dot.worldBound; _dotPop.style.left = r.xMin - 60; _dotPop.style.top = r.yMax + 6;
+        }
+        private void HideDotPop() { if (_dotPop != null) _dotPop.style.display = DisplayStyle.None; }
 
         // ---------- Kaydet / yükle: adlı dosyalar ----------
         /// <summary>SAVE: ad sorulur (varsayılan: yüklenen dosyanın adı ya da "Kulüp – tarih"); aynı ad varsa üstüne yazılır (onay sorulur).</summary>
@@ -882,7 +901,9 @@ namespace SuperLig.Game
         private void OnContinue()
         {
             var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
-            if (!(d.Active && !d.Resolved) && s.PendingResponse(boot.LocalSeat)) { ShowPage("inbox"); Toast("Answer the question in your inbox first"); return; }
+            // Günlüğe: düğmenin neden günü ilerletmediği (ağ sorunlarını log'dan bulmak için — "herkes takıldı" derken sebep görünsün)
+            void Blocked(string why) => Core.Data.GameLog.Event(boot.World.Calendar.Today, $"continue engellendi (koltuk {boot.LocalSeat}): {why}");
+            if (!(d.Active && !d.Resolved) && s.PendingResponse(boot.LocalSeat)) { Blocked("gelen kutusunda yanıt bekleyen mesaj"); ShowPage("inbox"); Toast("Answer the question in your inbox first"); return; }
             if (d.Active && !d.Resolved)
             {
                 // Draft sürerken gün ilerlemez; düğme sıcak koltukta devir işi görür
@@ -915,15 +936,15 @@ namespace SuperLig.Game
                     return;
                 }
             }
-            if (s.IsReady(boot.LocalSeat)) { boot.Send(new CancelContinueCommand()); RefreshTopbar(); return; }
+            if (s.IsReady(boot.LocalSeat)) { Blocked("zaten hazırdı → Continue iptal"); boot.Send(new CancelContinueCommand()); RefreshTopbar(); return; }
             if (MatchPending())
             {
                 // Maç günü akışı (koltuk + gün): 0 CONTINUE → günün maçları sayfası · 1 CONTINUE → Tactics (maç kadrosu) · 2 GO TO MATCH → hazır; çevrimiçi oyunda bugün maçı olan herkes basınca maç ekranları birlikte açılır
-                if (s.MatchReady(boot.LocalSeat)) { if (!TryStartMatch()) Toast("Waiting for the other managers to go to the match"); return; }
+                if (s.MatchReady(boot.LocalSeat)) { if (!TryStartMatch()) { Blocked("maç bekleniyor: " + string.Join(", ", s.MatchWaitingSeats())); Toast("Waiting for the other managers to go to the match"); } return; }
                 int st = MdStage;
                 if (st == 0) { MdStage = 1; ShowPage("matchday"); RefreshTopbar(); return; }
                 if (st == 1) { MdStage = 2; ShowPage("tactics"); RefreshTopbar(); Toast("Set your match squad, then press GO TO MATCH"); return; }
-                { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", "LATER"); return; } }
+                { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Blocked("kadro sorunu: " + lp); Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", "LATER"); return; } }
                 if (boot.Networked)
                 {
                     var r = boot.Send(new MatchReadyCommand()); if (!r.Ok) { Toast(r.Message); return; }
@@ -933,7 +954,7 @@ namespace SuperLig.Game
                 return;
             }
             // kadro sorunu (sakat / cezalı oyuncu ilk 11'de, eksik oyuncu): gün ilerlemez — Tactics'e yönlendir (oturum da ContinueCommand'ı reddeder)
-            { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", "LATER"); return; } }
+            { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Blocked("kadro sorunu: " + lp); Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", "LATER"); return; } }
             boot.Send(new ContinueCommand());   // herkes hazırsa gün burada ilerler (DayAdvanced)
             // Sıcak koltuk: sıradaki hazır olmayan menajere geç (gün ilerlediyse hepsi sıfırlandı → ilk koltuk)
             int next = s.NextUnreadySeat(boot.LocalSeat);

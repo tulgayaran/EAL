@@ -224,6 +224,7 @@ namespace SuperLig.Game
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             DontDestroyOnLoad(gameObject);
+            StartUnityLogMirror();   // Unity'nin Player.log'u (AppData\LocalLow) Belgeler\SuperLig\Player.log'a da yazılır — istisnalar dâhil; arkadaşlardan tek klasör istenir
             Debug.Log("Data folder: " + DataDir);
             MigrateOldSaves();
         }
@@ -371,6 +372,31 @@ namespace SuperLig.Game
         /// Altında Saves\ (kayıtlar), MatchLogs\ (maç kayıtları) ve build'de SuperLig.log (oyun günlüğü); test eden arkadaş bu klasörü olduğu gibi gönderir.
         /// Belgeler klasörü yoksa ya da yazılamıyorsa Unity'nin persistentDataPath'i (AppData\LocalLow\&lt;şirket&gt;\&lt;oyun&gt;) kullanılır.</summary>
         public static string DataDir { get { if (s_dataDir == null) s_dataDir = ResolveDataDir(); return s_dataDir; } }
+
+        // ---------- Unity günlüğünün aynası: Belgeler\SuperLig\Player.log (her açılışta sıfırlanır; bir önceki Player-prev.log olarak saklanır) ----------
+        private static StreamWriter s_unityLog; private static readonly object s_unityLogLock = new object();
+        private void StartUnityLogMirror()
+        {
+            if (Application.isEditor) return;
+            try
+            {
+                string path = Path.Combine(DataDir, "Player.log"), prev = Path.Combine(DataDir, "Player-prev.log");
+                if (File.Exists(path)) { if (File.Exists(prev)) File.Delete(prev); File.Move(path, prev); }
+                s_unityLog = new StreamWriter(path, false, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+                s_unityLog.WriteLine($"SuperLig {Application.version} — Unity {Application.unityVersion} — {System.DateTime.Now:dd.MM.yyyy HH:mm:ss} — {SystemInfo.operatingSystem}, {Screen.width}x{Screen.height}");
+                Application.logMessageReceivedThreaded += (msg, stack, type) =>
+                {
+                    lock (s_unityLogLock)
+                    {
+                        if (s_unityLog == null) return;
+                        s_unityLog.WriteLine($"[{System.DateTime.Now:HH:mm:ss}] {type}: {msg}");
+                        if ((type == LogType.Exception || type == LogType.Error) && !string.IsNullOrEmpty(stack)) s_unityLog.WriteLine(stack);
+                    }
+                };
+                Application.quitting += () => { lock (s_unityLogLock) { s_unityLog?.Dispose(); s_unityLog = null; } };
+            }
+            catch (System.Exception ex) { Debug.LogWarning("Player.log aynası açılamadı: " + ex.Message); }
+        }
         private static string s_dataDir;
         private static string ResolveDataDir()
         {

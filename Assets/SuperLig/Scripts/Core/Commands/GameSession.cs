@@ -34,6 +34,13 @@ namespace SuperLig.Core.Commands
         /// <summary>Hazırlık (Continue) bayrağı — ağ anlık görüntüsü için.</summary>
         public bool ReadyFlag(int seat) => _ready[seat];
         public void SetReadyFlag(int seat, bool v) => _ready[seat] = v;
+        public bool MatchReadyFlag(int seat) => _matchReady[seat];
+        public void SetMatchReadyFlag(int seat, bool v) => _matchReady[seat] = v;
+        public (string key, int chain) MatchProgressRaw(int seat) => _matchProgress[seat];
+        public void SetMatchProgressRaw(int seat, string key, int chain) => _matchProgress[seat] = (key, chain);
+        /// <summary>Diskten yüklenen oyun: günün geçici bayrakları (Continue hazır, GO TO MATCH, maç ilerlemesi) sıfırdan başlar — kayıttaki bayrak yeni oturumda ilk CONTINUE'u "iptal"e çeviriyordu.
+        /// Ağ anlık görüntüsü (NetClient) sıfırlamaz: bağlanan koltuk host'un o anki bayraklarını alır (durum özeti eşit olsun).</summary>
+        public void ResetTurnFlags() { for (int s = 0; s < World.HumanSeats; s++) { _ready[s] = false; _matchReady[s] = false; _matchProgress[s] = (null, -1); } }
 
         /// <summary>Gelen kutusu (koltuk başına). Ağda her istemci yalnızca kendi kutusunu alır.</summary>
         public List<InboxMessage>[] Inbox { get; } = Enumerable.Range(0, World.HumanSeats).Select(_ => new List<InboxMessage>()).ToArray();
@@ -62,6 +69,10 @@ namespace SuperLig.Core.Commands
             }
         }
         public bool AllMatchReady => !MatchWaitingSeats().Any();
+        // Kilit adım (iki insanın maçı): koltuğun bildirdiği son sahiplik (maç anahtarıyla); gün geçince silinir, kayda girmez
+        private readonly (string key, int chain)[] _matchProgress = new (string, int)[World.HumanSeats];
+        /// <summary>Koltuğun bu maç için bildirdiği sahiplik; bildirmediyse −1.</summary>
+        public int MatchProgress(int seat, string key) => seat >= 0 && seat < World.HumanSeats && _matchProgress[seat].key == key ? _matchProgress[seat].chain : -1;
         public event Action<int> MatchReadyChanged;   // seat
         /// <summary>Dolu koltuk sayısı (1–4).</summary>
         public int OccupiedCount => SeatOccupied.Count(o => o);
@@ -103,6 +114,15 @@ namespace SuperLig.Core.Commands
                 case CancelContinueCommand _:
                     _ready[cmd.Seat] = false; ReadyChanged?.Invoke(cmd.Seat, false);
                     return CommandResult.Success();
+
+                case MatchProgressCommand mp:
+                {
+                    var pc = World.GetHumanClub(cmd.Seat); if (pc == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
+                    var pm = MatchesOn(World.Calendar.Today).FirstOrDefault(x => x.Key == mp.MatchKey);
+                    if (pm == null || (pm.HomeClubId != pc.Id && pm.AwayClubId != pc.Id)) return CommandResult.Fail("Not your match.");
+                    if (mp.Chain > _matchProgress[cmd.Seat].chain || _matchProgress[cmd.Seat].key != mp.MatchKey) _matchProgress[cmd.Seat] = (mp.MatchKey, mp.Chain);   // geriye gitmez
+                    return CommandResult.Success();
+                }
 
                 case MatchReadyCommand _:
                 {
@@ -1385,8 +1405,8 @@ namespace SuperLig.Core.Commands
                     bool home = m.HomeClubId == hc.Id; int gf = home ? m.HomeGoals : m.AwayGoals, ga = home ? m.AwayGoals : m.HomeGoals;
                     var opp = World.GetClub(home ? m.AwayClubId : m.HomeClubId);
                     var motm = r.Players.Where(p => p.Team == (home ? 0 : 1) && p.Played).OrderByDescending(p => p.Rating).FirstOrDefault();
-                    string scorers = string.Join(", ", m.Goals.Where(g => g.ClubId == hc.Id).Select(g => $"{World.GetPlayer(g.PlayerId)?.Name} {g.Minute}'{(g.Penalty ? " (pen)" : "")}"));
-                    string oppScorers = string.Join(", ", m.Goals.Where(g => g.ClubId != hc.Id).Select(g => $"{World.GetPlayer(g.PlayerId)?.Name} {g.Minute}'"));
+                    string scorers = string.Join(", ", m.Goals.Where(g => g.ClubId == hc.Id).Select(g => $"{World.GetPlayer(g.PlayerId)?.Name} {g.MinuteText}'{(g.Penalty ? " (pen)" : "")}"));
+                    string oppScorers = string.Join(", ", m.Goals.Where(g => g.ClubId != hc.Id).Select(g => $"{World.GetPlayer(g.PlayerId)?.Name} {g.MinuteText}'"));
                     string verdict = gf > ga ? "won" : gf < ga ? "lost" : "drew";
                     Post(s, InboxKind.Match, $"{CompetitionLabel(m.Competition)}: {hc.Name} {gf}-{ga} {opp?.Name}",
                         $"You **{verdict}** {gf}-{ga} {(home ? "at home to" : "away at")} **{opp?.Name}**.{(scorers.Length > 0 ? " Goals: " + scorers + "." : "")}{(oppScorers.Length > 0 ? " Their goals: " + oppScorers + "." : "")}\n\n" +
@@ -1414,7 +1434,7 @@ namespace SuperLig.Core.Commands
         private void ApplyResult(Match m, MatchReport r)
         {
             m.Played = true; m.HomeGoals = r.HomeGoals; m.AwayGoals = r.AwayGoals; m.Goals.Clear();
-            foreach (var e in r.Goals) m.Goals.Add(new MatchGoal { Minute = e.Minute, PlayerId = e.PlayerId, ClubId = e.Team == 0 ? m.HomeClubId : m.AwayClubId, Penalty = e.Chance == ChanceType.Penalty, AssistId = e.OtherId });
+            foreach (var e in r.Goals) m.Goals.Add(new MatchGoal { Minute = e.Minute, Added = e.Added, PlayerId = e.PlayerId, ClubId = e.Team == 0 ? m.HomeClubId : m.AwayClubId, Penalty = e.Chance == ChanceType.Penalty, AssistId = e.OtherId });
             var rng = new Random(unchecked(r.Seed * 3 + 11));
             var inSquad = new HashSet<int>();
             foreach (var pm in r.Players)
@@ -1508,17 +1528,20 @@ namespace SuperLig.Core.Commands
             foreach (var m in Inbox[seat].Where(m => m.ActionKey == AskTrainingWeek && m.Answer == null)) { m.Answer = true; m.Read = true; }
         }
 
-        /// <summary>Sezon başı sakatlıkları (Sim.Injuries): draft kapanınca her insan kulübüne 4–5 sakat; bir kez (World.InjuriesSeeded). Eski kayıt açılınca da çağrılır.</summary>
+        /// <summary>Sezon başı sakatlıkları (Sim.Injuries.SeedHumanClubs): draft kapanınca bütün insan kulüplerine tek planla 4–5 sakat — aynı ağırlık listesi, yuva başına ortak hedef yıldız,
+        /// her kulüpte hedefe en yakın yıldızlı oyuncu (kulüpler arasında dengeli); bir kez (World.InjuriesSeeded). Eski kayıt açılınca da çağrılır.</summary>
         public void SeedStartInjuries()
         {
             if (World.InjuriesSeeded || World.Draft == null || !World.Draft.Resolved) return;
             World.InjuriesSeeded = true;
+            var clubs = new List<Club>();
+            for (int s = 0; s < World.HumanSeats; s++) { var c = World.GetHumanClub(s); if (c != null) clubs.Add(c); }
+            var all = Sim.Injuries.SeedHumanClubs(World, clubs, World.Calendar.Today, World.Settings.Seed);
             for (int s = 0; s < World.HumanSeats; s++)
             {
-                var club = World.GetHumanClub(s); if (club == null) continue;
-                var hurt = Sim.Injuries.SeedClub(World, club, World.Calendar.Today, World.Settings.Seed);
+                var club = World.GetHumanClub(s); if (club == null || !all.TryGetValue(club.Id, out var hurt)) continue;
                 if (hurt.Count == 0) continue;
-                GameLog.Event(World.Calendar.Today, $"sezon başı sakatlıkları {club.Name}: " + string.Join(", ", hurt.Select(p => $"{p.Name} {p.Injury.Name} {p.Injury.TotalDays}g")));
+                GameLog.Event(World.Calendar.Today, $"sezon başı sakatlıkları {club.Name}: " + string.Join(", ", hurt.Select(p => $"{p.Name} {Rating.StarRating.Text(p.CurrentStars)} {Sim.Injuries.SeverityLabel(p.Injury.Severity)} {p.Injury.Name} {p.Injury.TotalDays}g")));
                 if (!SeatOccupied[s]) continue;
                 Post(s, InboxKind.Player, $"Pre-season medical: {hurt.Count} players injured",
                     "The medical staff report the following after the pre-season checks:\n\n" +
@@ -1618,7 +1641,7 @@ namespace SuperLig.Core.Commands
 
         private void AdvanceDay()
         {
-            for (int s = 0; s < World.HumanSeats; s++) { _ready[s] = false; _matchReady[s] = false; }
+            for (int s = 0; s < World.HumanSeats; s++) { _ready[s] = false; _matchReady[s] = false; _matchProgress[s] = (null, -1); }
             int dayDone = World.Calendar.DayIndex; var dowDone = World.Calendar.Today.DayOfWeek;   // biten günün antrenmanı işlenir (bugünün hücreleri Continue'ya kadar değiştirilebilir)
             PlayMatchesOfDay();                                                                  // biten günün maçları (gün sonu simülasyonu; canlı ekran aynı motoru aynı seed ve komutlarla koşar)
             DailyCondition(dayDone, dowDone);

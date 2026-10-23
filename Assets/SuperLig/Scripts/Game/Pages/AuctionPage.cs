@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using SuperLig.Core.Commands;
 using SuperLig.Core.Model;
 using UnityEngine.UIElements;
@@ -92,7 +93,9 @@ namespace SuperLig.Game.Pages
 
             if (a.History.Count > 0)
             {
-                var hist = Muted("History: " + string.Join("  →  ", a.History.Select(h => $"{World.GetHumanClub(h.Seat)?.ShortName} {Money.Format(h.Amount)}")));
+                // Yalnız son teklif (bütün zincir yazılınca satır uzayıp sayfayı dolduruyordu); kaçıncı teklif olduğu sayıyla
+                var last = a.History[a.History.Count - 1]; var prev = a.History.Count >= 2 ? a.History[a.History.Count - 2] : null;
+                var hist = Muted($"Last bid: {World.GetHumanClub(last.Seat)?.ShortName} {Money.Format(last.Amount)}" + (prev != null ? $"  (+{Money.Format(last.Amount - prev.Amount)})" : "") + $"  ·  bid {a.History.Count}");
                 hist.style.marginTop = 4; hist.style.whiteSpace = WhiteSpace.Normal; body.Add(hist);
             }
 
@@ -204,6 +207,23 @@ namespace SuperLig.Game.Pages
             body.Add(BudgetBar(spent, wages, club.TransferBudget + spent));
             body.Add(PositionTiles(squad));
             var bud = Line($"Transfer budget left: {Money.Format(club.TransferBudget)}", "hdr-strong"); bud.style.marginTop = 8; bud.style.color = AttrHigh; body.Add(bud);
+            // Planlanan harcama: şu an önde olduğum açık artırmalar (teklif + ilk yıl maaşı) + listemde kalan çekişmesiz oyuncular (açık artırma sonrası değer + maaşla imza) → bunlardan sonra kalan para
+            {
+                var st = d.Seats[seat];
+                var open = d.Auction.Where(x => !x.Closed).ToList();
+                var leading = open.Where(x => x.LeaderSeat == seat).ToList();
+                var openIds = new HashSet<int>(open.Select(x => x.PlayerId));
+                var direct = (st?.Wish ?? new List<int>()).Where(id => !openIds.Contains(id)).Select(World.GetPlayer).Where(x => x != null).ToList();
+                var contested = (st?.Wish ?? new List<int>()).Where(id => openIds.Contains(id) && !leading.Any(x => x.PlayerId == id)).Select(World.GetPlayer).Where(x => x != null).ToList();
+                long leadCost = leading.Sum(x => x.Bid + (World.GetPlayer(x.PlayerId)?.Wage ?? 0));
+                long directCost = direct.Sum(x => { var (f, wg) = Session.SigningTerms(seat, x.Id); return f + wg; });
+                long left = club.TransferBudget - leadCost - directCost;
+                body.Add(Line("PLANNED SPEND  (fee + first-year wage)", "tiny-title"));
+                body.Add(Line($"Leading now: {leading.Count} · {Money.Format(leadCost)}", "muted"));
+                body.Add(Line($"Rest of your list (signed after the auction): {direct.Count} · {Money.Format(directCost)}", "muted"));
+                var lf = Line($"Left after these: {(left < 0 ? "−" : "")}{Money.Format(Math.Abs(left))}", "hdr-strong"); lf.style.color = left < 0 ? AttrLow : AttrHigh; body.Add(lf);
+                if (contested.Count > 0) body.Add(Line($"Still contested, not leading: {contested.Count} · at least {Money.Format(contested.Sum(x => x.Value + x.Wage))}", "muted"));
+            }
             if (a.Bidders.Contains(seat) && !a.Closed)
             {
                 long maxBid = club.TransferBudget - p.Wage;

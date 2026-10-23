@@ -68,13 +68,15 @@ namespace SuperLig.Core.Rating
 
         public static bool IsWingBackSlot(string slotCode) => slotCode == "WBR" || slotCode == "WBL";
 
-        /// <summary>Sahadaki yer için en iyi mevki (yerin tercihlerinden, oyuncunun en yüksek OVR aldığı) ve o mevkideki OVR. WBL/WBR yeri yalnızca türetilmiş kanat bek puanıyla değerlenir (mevki = bek).</summary>
+        /// <summary>Sahadaki yerin mevkisi ve oyuncunun o mevkideki OVR'ı (aşinalık cezasıyla). Yer = tek mevki: DC/DCL/DCR = CB, DL = LB, DR = RB, ML = LM, MR = RM, DM = CDM, MC = CM, AMC = CAM, WL = LW, WR = RW,
+        /// ST yerleri = ST ya da CF'nin yükseği; WBL/WBR türetilmiş kanat bek puanı. Eskiden yerin tercih listesinden en iyi mevki alınıyordu (DCL: CB, LB, CDM) — bek stoper yerine konunca
+        /// bek puanıyla 4★ görünüyor ve motor onu natural sayıyordu; oyuncu sayfasındaki kroki ise CB'de awkward 1,5★ diyordu. Artık taktik sahası, kroki, mini harita ve motor aynı sayıyı kullanır.</summary>
         public static (Position pos, int ovr) BestAtSlot(Player p, PitchSlot slot)
         {
             if (IsWingBackSlot(slot.Code)) { bool right = slot.Code == "WBR"; return (right ? Position.RB : Position.LB, WingBackOvr(p, right)); }
-            Position best = slot.Prefs[0]; int bestOvr = int.MinValue;
-            foreach (var pos in slot.Prefs) { int o = OvrAt(p, pos); if (o > bestOvr) { bestOvr = o; best = pos; } }
-            return (best, bestOvr);
+            Position pos = slot.Prefs[0]; int ovr = OvrAt(p, pos);
+            if (pos == Position.ST) { int cf = OvrAt(p, Position.CF); if (cf > ovr) { ovr = cf; pos = Position.CF; } }   // forvet yeri: ST ya da CF — hangisi yüksekse
+            return (pos, ovr);
         }
 
         /// <summary>Yerdeki aşinalık: WBL/WBR için türetilmiş kanat bek puanının kademesi, diğer yerlerde en iyi mevkinin aşinalığı.</summary>

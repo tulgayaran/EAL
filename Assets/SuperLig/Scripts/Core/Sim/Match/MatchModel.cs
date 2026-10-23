@@ -22,7 +22,13 @@ namespace SuperLig.Core.Sim.Matches
         public int Second { get; set; }
         /// <summary>Olayın tam zamanı (motor saniyesi, 0,5 sn çözünürlük). Second tam saniyeye yuvarlanmıştır; ekran yorum satırını ve faul düdüğünü buna göre verir — yoksa olay bir saniyeye kadar erken görünüyor, faul "rakip yakında değilken" çalınıyordu.</summary>
         public double At { get; set; }
-        public int Minute => Second / 60 + 1;
+        /// <summary>Gösterim dakikası — süren dakika (0:30 → 1'; 10:30 → 11'), ikinci yarıda 45 + ilk yarıdan bu yana geçen süre (ilk yarının uzatması sayılmaz; yoksa ikinci yarı yorumu saatin 2–4 dakika önünde gidiyordu).
+        /// Uzatmada 45 / 90'da durur, fazlası Added ("45+2", "90+3"). Motor Emit'te yazar.</summary>
+        public int Minute { get; set; }
+        /// <summary>Uzatma dakikası (0 = normal süre).</summary>
+        public int Added { get; set; }
+        /// <summary>"11", "45+2", "90+3" (kesme işareti çağıranın).</summary>
+        public string MinuteText => Added > 0 ? $"{Minute}+{Added}" : Minute.ToString();
         public MatchEventType Type { get; set; }
         public int Team { get; set; }
         public Lane Lane { get; set; }

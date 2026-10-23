@@ -74,7 +74,8 @@ namespace SuperLig.Core.Sim
     /// <summary>Turnuva: lig (Premier League; ad tarihsel), iki Avrupa kupası, yerli kupa, hazırlık, Championship (bir alt lig; yalnız yapay zekâ, arka planda oynanır).</summary>
     public enum CompetitionKind { SuperLig, ChampionsLeague, EuropaLeague, FaCup, Friendly, Championship }
 
-    public sealed class MatchGoal { public int Minute; public int PlayerId; public int ClubId; public bool Penalty; public int AssistId = -1; }
+    /// <summary>Gol: gösterim dakikası (süren dakika; uzatma Added ile "45+2") — MatchEvent.Minute/Added ile aynı.</summary>
+    public sealed class MatchGoal { public int Minute; public int Added; public int PlayerId; public int ClubId; public bool Penalty; public int AssistId = -1; public string MinuteText => Added > 0 ? $"{Minute}+{Added}" : Minute.ToString(); }
 
     public sealed class Match
     {

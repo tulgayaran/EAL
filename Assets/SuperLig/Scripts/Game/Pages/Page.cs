@@ -210,7 +210,8 @@ namespace SuperLig.Game.Pages
 
 
         /// <summary>Mevki kapsama planı (SquadCoverage): 14 rol dairesi — üstte o rolü oynayabilen (competent+) sayısı, dairede rol kodu, altında o yerdeki yıldız ortalaması
-        /// (yarım yıldıza yuvarlı); daire rengi derinliğe göre: gri kimse yok · kırmızı 1 · sarı 2 · yeşil 3+. İpucu: ortalama, kademe dağılımı ve ilk adlar (yıldızlarıyla).</summary>
+        /// (yarım yıldıza yuvarlı). Daire rengi o yerdeki yıldız ortalamasına göre (gri kimse yok · kırmızı &lt; 2½ · turuncu 2½ · sarı 3 · yeşil 3½ · koyu yeşil 4+); sağ üstteki rozetin RAKAMI derinliğe göre
+        /// (kırmızı 1 · sarı 2 · yeşil 3+, soluk 0). İpucu: ortalama, kademe dağılımı ve ilk adlar (yıldızlarıyla).</summary>
         protected static VisualElement CoveragePlan(IEnumerable<Player> players, float height = 330, World world = null, Club viewer = null)
         {
             var entries = SuperLig.Core.Rating.SquadCoverage.Compute(players, world, viewer);   // world + viewer verilirse tanınmayan oyuncuların yıldızı aralık (beyaz kısım)
@@ -225,8 +226,9 @@ namespace SuperLig.Game.Pages
                 cell.style.translate = new Translate(new Length(-50, LengthUnit.Percent), new Length(-50, LengthUnit.Percent));
                 // Daire + sağ üst köşesinde sayı rozeti (sayı dairenin üstünde ayrı satırken 320 px'lik planda alttaki sıranın yıldızlarıyla çakışıyordu)
                 var wrap = new VisualElement { pickingMode = PickingMode.Ignore }; wrap.AddToClassList("cov-dotwrap");
-                var dot = new Label(e.Role.Code); dot.AddToClassList("cov-dot"); dot.AddToClassList(e.Count == 0 ? "none" : e.Count == 1 ? "lo" : e.Count == 2 ? "mid" : "hi"); wrap.Add(dot);
-                var n = new Label(e.Count.ToString()); n.AddToClassList("cov-count"); n.EnableInClassList("none", e.Count == 0); wrap.Add(n);
+                double avg = e.StarsHalf;   // daire rengi: yıldız ortalaması (tanınmayanlarda alt sınır)
+                var dot = new Label(e.Role.Code); dot.AddToClassList("cov-dot"); dot.AddToClassList(e.Count == 0 ? "none" : avg >= 4.0 ? "s5" : avg >= 3.5 ? "s4" : avg >= 3.0 ? "s3" : avg >= 2.5 ? "s2" : "s1"); wrap.Add(dot);
+                var n = new Label(e.Count.ToString()); n.AddToClassList("cov-count"); n.AddToClassList(e.Count == 0 ? "none" : e.Count == 1 ? "lo" : e.Count == 2 ? "mid" : "hi"); wrap.Add(n);   // rozetin rakamı: derinlik
                 cell.Add(wrap);
                 if (e.Count == 0) { var none = new Label("—"); none.AddToClassList("cov-pct"); cell.Add(none); }
                 else { var st = MakeStars(e.StarsHalf, false, 9, e.Uncertain ? e.StarsHighHalf : -1); st.AddToClassList("cov-stars"); cell.Add(st); }

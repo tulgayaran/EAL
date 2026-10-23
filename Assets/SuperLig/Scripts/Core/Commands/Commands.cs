@@ -38,6 +38,17 @@ namespace SuperLig.Core.Commands
         public override string Describe() => "Maça hazır";
     }
 
+    /// <summary>Canlı maç ilerlemesi (kilit adım — iki insan kulübünün maçı): "motorum şu sahipliğe girdi; bu ve daha küçük sahiplikler için başka komut göndermeyeceğim".
+    /// Karşı taraf bu sahipliğe ancak bu mesaj geldikten sonra girer, böylece iki ekrandaki motor aynı komutları aynı sahiplikte uygular. int.MaxValue = maç bitti / EXIT (artık beklenmez).
+    /// Dünyayı değiştirmez, günlüğe yazılmaz, kayda girmez.</summary>
+    public sealed class MatchProgressCommand : Command
+    {
+        public string MatchKey { get; set; }
+        public int Chain { get; set; }
+        public override bool LogCommand => false;
+        public override string Describe() => $"Maç ilerlemesi: {MatchKey} sahiplik {Chain}";
+    }
+
     /// <summary>Galibiyet primi (MATCH DAY sayfası): bugünkü maç için takıma vadedilen toplam para (€; 0 = prim yok). GO TO MATCH'e basılana kadar değiştirilebilir; kazanılırsa maç sonunda kasadan düşer.</summary>
     public sealed class MatchBonusCommand : Command
     {

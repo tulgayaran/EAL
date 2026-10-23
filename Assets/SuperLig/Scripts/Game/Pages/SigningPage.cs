@@ -158,8 +158,13 @@ namespace SuperLig.Game.Pages
         private VisualElement SummaryPanel(DraftSeatState st)
         {
             var c = GameConfig.Current; var club = MyClub;
-            var w = Widget("MY SIGNINGS", out var body, 0f);
-            w.style.width = 300; w.style.flexShrink = 0; w.style.flexGrow = 1;
+            var w = Widget("MY SIGNINGS", out var wbody, 0f);
+            w.style.width = 300; w.style.flexShrink = 0; w.style.flexGrow = 1; w.style.minHeight = 0;
+            // Gövde: üstte kaydırılabilir içerik, altta hep görünen SIGN düğmesi (kısa ekranda düğme taşmasın — Draft sayfasıyla aynı)
+            wbody.style.flexGrow = 1; wbody.style.minHeight = 0; wbody.style.flexDirection = FlexDirection.Column;
+            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.minHeight = 0; wbody.Add(scroll);
+            var body = scroll.contentContainer;
+            var foot = new VisualElement(); foot.style.flexShrink = 0; wbody.Add(foot);
             var picked = st.Wish.Where(st.Picks.Contains).Select(World.GetPlayer).ToList();
             int need = Session.SigningNeed(Boot.LocalSeat), target = Session.SigningTarget(Boot.LocalSeat);
             var (fees, wages) = Session.SigningTotals(Boot.LocalSeat);
@@ -170,20 +175,19 @@ namespace SuperLig.Game.Pages
             body.Add(BudgetBar(fees, wages, club.TransferBudget));
             body.Add(Line($"Fees {Money.Format(fees)} + first-year wages {Money.Format(wages)} = {Money.Format(fees + wages)}   ·   left {Money.Format(club.TransferBudget - fees - wages)}", "muted"));
             body.Add(PositionTiles(World.PlayersOf(club).Concat(picked)));
-            body.Add(Line("POSITION COVERAGE — can play (competent+) · average stars at the position", "tiny-title"));   // kadro + seçilenlerle mevki planı
+            body.Add(Line("POSITION COVERAGE", "tiny-title"));   // kadro + seçilenlerle mevki planı
             body.Add(CoveragePlan(World.PlayersOf(club).Concat(picked), 320, World, club));   // tanınmayanların yıldızı aralık
 
             if (st.NegotiationDone)
             {
-                var ok = Line("✓ SIGNINGS SUBMITTED — waiting for the other managers. Press CONTINUE.", "hdr-strong"); ok.style.color = AttrHigh; ok.style.marginTop = 10; ok.style.whiteSpace = WhiteSpace.Normal; body.Add(ok);
+                var ok = Line("✓ SIGNINGS SUBMITTED — waiting for the other managers. Press CONTINUE.", "hdr-strong"); ok.style.color = AttrHigh; ok.style.marginTop = 10; ok.style.whiteSpace = WhiteSpace.Normal; foot.Add(ok);
                 return w;
             }
             var problems = Session.SigningProblems(Boot.LocalSeat);
-            if (problems.Count == 0) { var msg = Line("Ready — every selected player signs at the terms shown.", "muted"); msg.style.marginTop = 10; msg.style.whiteSpace = WhiteSpace.Normal; body.Add(msg); }
-            else
+            if (problems.Count > 0)
             {
                 bool first = true;
-                foreach (var pr in problems) { var msg = Line(pr, "muted"); msg.style.marginTop = first ? 10 : 2; msg.style.whiteSpace = WhiteSpace.Normal; msg.style.color = AttrLow; body.Add(msg); first = false; }
+                foreach (var pr in problems) { var msg = Line(pr, "muted"); msg.style.marginTop = first ? 8 : 2; msg.style.whiteSpace = WhiteSpace.Normal; msg.style.color = AttrLow; foot.Add(msg); first = false; }
             }
             var submit = new Button(() =>
             {
@@ -193,7 +197,7 @@ namespace SuperLig.Game.Pages
                 UIShell.Instance.AfterNegotiationDone();   // sıradaki koltuğa devir; herkes gönderdiyse draft kapandı → Home
             }) { text = $"SIGN {picked.Count} PLAYERS  ▶" };
             submit.AddToClassList("setup-btn"); submit.style.marginTop = 8; submit.SetEnabled(problems.Count == 0);
-            body.Add(submit);
+            foot.Add(submit);
             return w;
         }
     }

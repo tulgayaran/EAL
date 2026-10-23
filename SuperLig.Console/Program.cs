@@ -545,7 +545,7 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine($"Quick Pick: ilk 11'de doğal mevkide {natural}, başka rolde {other}");
             }
             Console.WriteLine("Başlangıç morali: " + string.Join(", ", world.Players.GroupBy(p => p.Morale).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
-            // SEZON BAŞI SAKATLIKLARI: her insan kulübüne 4–5 sakat (yarısı hafif 4–6 hf, biri ağır 2–3 ay, kalan orta 6–8 hf); gösterim aralığı gün geçtikçe daralır, gerçek gün hep içinde
+            // SEZON BAŞI SAKATLIKLARI: bütün insan kulüplerine tek planla 4–5 sakat (bir ağır 2–3 ay, 1–2 çok hafif 1–3 hf, kalan hafif 3–6 / orta 6–9 hf; yuva başına ortak hedef yıldız → kulüpler arasında dengeli); gösterim aralığı gün geçtikçe daralır, gerçek gün hep içinde
             {
                 var hurt = world.PlayersOf(hc0).Where(p => p.Injury != null).OrderBy(p => p.Injury.Severity).ToList();
                 Console.WriteLine($"Sakatlıklar ({hc0.Name}, seeded={world.InjuriesSeeded}): {hurt.Count} oyuncu · kadroda sakat başlayan {hc0.Tactics.Count(t => t.Lineup != null && hurt.Any(p => t.Lineup.Slots.ContainsKey(p.Id)))} taktik (0 olmalı)");
@@ -562,6 +562,18 @@ namespace SuperLig.ConsoleApp
                     Console.WriteLine($"  {p.Name} ({PositionFormat.Fm(p.Position, System.Array.Empty<Position>())}): {inj.Name}, {Injuries.SeverityLabel(inj.Severity).ToLowerInvariant()}, gizli {inj.TotalDays} gün, CON {p.Condition} ({Fitness.ConditionText(p.Condition)}) SHP {p.Sharpness} ({Fitness.SharpnessText(p.Sharpness)}) → " + string.Join(" · ", steps));
                 }
                 Console.WriteLine($"  aralık her gün gerçeği kapsıyor: {rangeOk}");
+                // Denge: her insan kulübünün sakatları yıldızlarıyla; ağırlık başına kulüpler arası en büyük yıldız farkı (hedef ortak olduğundan küçük kalmalı)
+                var humans = world.Clubs.Where(c => c.IsHuman).OrderBy(c => c.Seat).ToList();
+                foreach (var c in humans)
+                    Console.WriteLine($"  {c.Name}: " + string.Join(", ", world.PlayersOf(c).Where(p => p.Injury != null).OrderByDescending(p => p.Injury.Severity).Select(p => $"{p.Name} {StarRating.Text(p.CurrentStars)} {Injuries.SeverityLabel(p.Injury.Severity).ToLowerInvariant()} ({Injuries.Label(p.Injury, world.Calendar.Today)})")));
+                double worst = 0; int nmin = int.MaxValue, nmax = 0;
+                foreach (var c in humans) { int k = world.PlayersOf(c).Count(p => p.Injury != null); nmin = Math.Min(nmin, k); nmax = Math.Max(nmax, k); }
+                foreach (var sv in new[] { InjurySeverity.Serious, InjurySeverity.Minor })
+                {
+                    var stars = humans.Select(c => world.PlayersOf(c).Where(p => p.Injury != null && p.Injury.Severity == sv).Select(p => p.CurrentStars).DefaultIfEmpty(0).Max()).ToList();
+                    if (stars.Count > 1) worst = Math.Max(worst, stars.Max() - stars.Min());
+                }
+                Console.WriteLine($"  sakatlık dengesi: kulüp başına sakat {nmin}–{nmax} (eşit olmalı), ağır/çok hafif yuvalarında kulüpler arası en büyük yıldız farkı {worst:0.0}★ (≤ 1 olmalı): {(nmin == nmax && worst <= 1.0 ? "OK" : "HATA")}");
             }
             // Sezon bilgi modeli: scout listesi (draft'ta sunulan 250) derecesiyle, diğer herkes vague
             var scoutedLabels = hc0.ScoutedPlayerIds.Select(id => Knowledge.InfoLabel(world, hc0, world.GetPlayer(id))).GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count());
@@ -601,10 +613,29 @@ namespace SuperLig.ConsoleApp
                     // mevki değişikliği: giren oyuncu 60. sahiplikte boş bir yere (ilk 11'de dolu olmayan ilk saha oyuncusu yeri) taşınır — önceden hesaplanan rapor ve gün sonu aynı olmalı
                     var emptySlot = Lineup.Pitch.First(sl => !sl.IsGk && !lu.PlayerAt(sl.Code).HasValue).Code;
                     var mvR = session.Execute(new MatchMoveCommand { Seat = 0, MatchKey = todayMatch.Key, Chain = 60, PlayerId = benchP, Slot = emptySlot });
+                    // Kilit adım ilerleme bildirimi: koltuğun maçı için saklanır, geriye gitmez, başkasının maçı reddedilir (dünyayı ve özeti değiştirmez)
+                    long hashBefore = session.StateHash();
+                    var pg1 = session.Execute(new MatchProgressCommand { Seat = 0, MatchKey = todayMatch.Key, Chain = 7 });
+                    var pg2 = session.Execute(new MatchProgressCommand { Seat = 0, MatchKey = todayMatch.Key, Chain = 3 });
+                    var pg3 = session.Execute(new MatchProgressCommand { Seat = 1, MatchKey = todayMatch.Key, Chain = 9 });
+                    bool progOk = pg1.Ok && pg2.Ok && !pg3.Ok && session.MatchProgress(0, todayMatch.Key) == 7 && session.MatchProgress(1, todayMatch.Key) == -1 && session.StateHash() == hashBefore;
+                    Console.WriteLine($"  maç ilerlemesi (kilit adım): 7 → {session.MatchProgress(0, todayMatch.Key)}, 3 geriye götürmedi, başkasının maçı: {pg3.Message} ({(progOk ? "OK" : "HATA")})");
                     var (hIn, aIn, mseed) = session.MatchInputs(todayMatch);
                     var pre = new MatchSim(world).Play(hIn, aIn, mseed, session.MatchCommandsFor(todayMatch));
                     bool subApplied = pre.Events.Any(e => e.Type == MatchEventType.Substitution && e.PlayerId == benchP && e.OtherId == starter)
                         && mvR.Ok && pre.Events.Any(e => e.Type == MatchEventType.Substitution && e.PlayerId == benchP && (e.Text ?? "").Contains("moves to " + emptySlot));
+                    // Gösterim dakikası: süren dakika; ikinci yarıda 45 + ikinci yarının saniyesi (ilk yarının uzatması sayılmaz); 45 / 90 üstü uzatma ("45+2"); devre düdüğü ilk yarıya yazılır
+                    bool minOk = true; string minBad = "";
+                    foreach (var ev in pre.Events)
+                    {
+                        bool second = ev.Second >= pre.FirstHalfSeconds && ev.Type != MatchEventType.HalfTime;
+                        int want = second ? 45 + (ev.Second - pre.FirstHalfSeconds) / 60 + 1 : ev.Second / 60 + 1, cap = second ? 90 : 45;
+                        int wantMin = Math.Min(want, cap), wantAdd = Math.Max(0, want - cap);
+                        if (ev.Minute != wantMin || ev.Added != wantAdd) { minOk = false; minBad = $"{ev.Type} sn {ev.Second}: {ev.MinuteText} (beklenen {wantMin}+{wantAdd})"; break; }
+                    }
+                    var ht = pre.Events.First(ev => ev.Type == MatchEventType.HalfTime); var ft = pre.Events.Last(ev => ev.Type == MatchEventType.FullTime);
+                    var secondHalf = pre.Events.Where(ev => ev.Second > pre.FirstHalfSeconds).Take(3).Select(ev => $"{ev.MinuteText}' @ {ev.Second / 60}:{ev.Second % 60:00}");
+                    Console.WriteLine($"  olay dakikaları: devre {ht.MinuteText}' (ilk yarı {pre.FirstHalfSeconds / 60}:{pre.FirstHalfSeconds % 60:00}), bitiş {ft.MinuteText}' (toplam {pre.TotalSeconds / 60}:{pre.TotalSeconds % 60:00}); ikinci yarı ilk olaylar " + string.Join(", ", secondHalf) + $" → {(minOk ? "OK" : "HATA " + minBad)}");
                     Cont(session, world, 0, 1);
                     bool same = todayMatch.Played && todayMatch.HomeGoals == pre.HomeGoals && todayMatch.AwayGoals == pre.AwayGoals && todayMatch.Goals.Count == pre.Goals.Count();
                     bool won = (todayMatch.HomeClubId == hc0.Id ? todayMatch.HomeGoals > todayMatch.AwayGoals : todayMatch.AwayGoals > todayMatch.HomeGoals);
@@ -616,7 +647,7 @@ namespace SuperLig.ConsoleApp
                     Console.WriteLine($"Maç günü ({todayMatch.Date:dd.MM.yyyy}, {todayMatch.Competition}): {world.GetClub(todayMatch.HomeClubId).Name} v {world.GetClub(todayMatch.AwayClubId).Name} → önceden {pre.Score}, gün sonu {todayMatch.HomeGoals}-{todayMatch.AwayGoals}, aynı={same} · değişiklik komutu ok={subR.Ok}, başkasının maçı ok={bad.Ok}, tekrarda uygulandı={subApplied} · goller {string.Join(", ", todayMatch.Goals.Select(g => $"{world.GetPlayer(g.PlayerId)?.Name} {g.Minute}'"))} · mesaj: {msg?.Title}");
                     var played = world.PlayersOf(hc0).Where(pp => pp.Apps + pp.SubApps > 0).ToList();
                     Console.WriteLine($"  oyuncular: {played.Count} oynadı; kondisyon {played.Min(pp => pp.Condition)}–{played.Max(pp => pp.Condition)}, form {played.Min(pp => pp.Sharpness)}–{played.Max(pp => pp.Sharpness)}; puanlar " + string.Join(", ", played.OrderByDescending(pp => pp.AvgRating).Take(4).Select(pp => $"{pp.Name} #{pp.Number} {pp.AvgRating:0.0}")) + $"; numaralar 1–11 dolu={world.PlayersOf(hc0).Count(pp => pp.Number >= 1 && pp.Number <= 11) == 11}, komut kaydı temizlendi={world.MatchCommands.Count == 0}");
-                    Console.WriteLine((same && subR.Ok && !bad.Ok && subApplied && played.Count >= 11 && bonusOk) ? "  maç günü: OK" : "  maç günü: HATA");
+                    Console.WriteLine((same && subR.Ok && !bad.Ok && subApplied && played.Count >= 11 && bonusOk && progOk && minOk) ? "  maç günü: OK" : "  maç günü: HATA");
                     continue;
                 }
                 try { Cont(session, world, 0, 1); }

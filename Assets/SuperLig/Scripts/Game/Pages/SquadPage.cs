@@ -357,7 +357,7 @@ namespace SuperLig.Game.Pages
                 l.text = tag;
                 l.ClearClassList(); l.AddToClassList("inf-badge");
                 l.style.display = tag.Length == 0 ? DisplayStyle.None : DisplayStyle.Flex;
-                if (p.Injury != null) { l.AddToClassList("inj"); if (p.Injury.Severity == InjurySeverity.Light) l.AddToClassList("light"); }   // hafif sakatlık turuncu, orta/ağır kırmızı
+                if (p.Injury != null) { l.AddToClassList("inj"); if (p.Injury.Severity <= InjurySeverity.Light) l.AddToClassList("light"); }   // çok hafif / hafif sakatlık turuncu, orta / ağır kırmızı
                 e.tooltip = p.Injury != null ? $"{p.Injury.Name} — {Injuries.OutFor(p.Injury, GameBootstrap.Instance.World.Calendar.Today)}" : "";
             };
             return c;
@@ -387,7 +387,7 @@ namespace SuperLig.Game.Pages
             {
                 var p = rows[i]; int v = value(p);
                 bool cross = name == "con" && p.Injury != null;   // sakat: CON dairesi yerine artı işareti (hafif turuncu, orta/ağır kırmızı)
-                e[0].userData = cross ? (p.Injury.Severity == InjurySeverity.Light ? InjuredLight : InjuredHeavy) : v; e[0].MarkDirtyRepaint();
+                e[0].userData = cross ? (p.Injury.Severity <= InjurySeverity.Light ? InjuredLight : InjuredHeavy) : v; e[0].MarkDirtyRepaint();
                 e.tooltip = cross ? $"Injured — {p.Injury.Name}, {Injuries.OutFor(p.Injury, GameBootstrap.Instance.World.Calendar.Today)} · condition {Fitness.ConditionText(v).ToLowerInvariant()} ({v}%)"
                                   : $"{label}: {(name == "con" ? Fitness.ConditionText(v) : Fitness.SharpnessText(v))} ({v}%)";
             };

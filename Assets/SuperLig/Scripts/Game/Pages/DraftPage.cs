@@ -160,8 +160,13 @@ namespace SuperLig.Game.Pages
         {
             var c = GameConfig.Current; var club = MyClub;
             bool pre = st.Phase == DraftPhase.PrePicks;
-            var w = Widget(pre ? "MY OWN PICKS" : "MY DRAFT LIST", out var body, 0f);
-            w.style.width = 300; w.style.flexShrink = 0; w.style.flexGrow = 1;   // tablo kadar uzasın
+            var w = Widget(pre ? "MY OWN PICKS" : "MY DRAFT LIST", out var wbody, 0f);
+            w.style.width = 300; w.style.flexShrink = 0; w.style.flexGrow = 1; w.style.minHeight = 0;   // tablo kadar uzasın
+            // Gövde: üstte kaydırılabilir içerik (özet, bütçe, mevki planı), altta hep görünen gönder düğmesi — kısa ekranda (1512 × 982 Mac: mantıksal 1000 px) düğme ekran dışına taşıyordu
+            wbody.style.flexGrow = 1; wbody.style.minHeight = 0; wbody.style.flexDirection = FlexDirection.Column;
+            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.minHeight = 0; wbody.Add(scroll);
+            var body = scroll.contentContainer;
+            var foot = new VisualElement(); foot.style.flexShrink = 0; wbody.Add(foot);
             var wish = st.Wish.Select(World.GetPlayer).ToList();
             long total = wish.Sum(p => p.Value), wages = wish.Sum(p => p.Wage);
             int gk = wish.Count(p => p.IsGoalkeeper);
@@ -170,8 +175,7 @@ namespace SuperLig.Game.Pages
             if (pre)
             {
                 body.Add(Line($"Own picks: {st.PrePicks.Count} / {c.DraftPrePicks}", "hdr-strong"));
-                body.Add(Line("You may submit fewer, or none. Picks are the top rows of the table.", "muted"));
-                body.Add(Line($"Final list will be {c.DraftWishMin}–{c.DraftWishMax} players, at least {c.DraftMinGoalkeepers} goalkeepers.", "muted"));
+                body.Add(Line($"Fewer or none is fine. Final list {c.DraftWishMin}–{c.DraftWishMax} players, {c.DraftMinGoalkeepers}+ goalkeepers.", "muted"));
             }
             else if (World.Draft.ListRound >= 2)
             {
@@ -186,25 +190,21 @@ namespace SuperLig.Game.Pages
             body.Add(BudgetBar(total, wages, club.TransferBudget));
             if (over) { var warn = Line(GameConfig.Current.DraftDirectSigning ? "Over budget is allowed — after the auction you choose whom to sign within your budget (at least 20 in the squad)." : "Over budget is allowed — but you cannot sign everyone; targets you cannot afford are dropped at resolution.", "muted"); warn.style.whiteSpace = WhiteSpace.Normal; body.Add(warn); }
             body.Add(PositionTiles(wish));
-            body.Add(Line("POSITION COVERAGE — can play (competent+) · average stars at the position", "tiny-title"));   // listedeki oyuncularla mevki planı
+            body.Add(Line("POSITION COVERAGE", "tiny-title"));   // listedeki oyuncularla mevki planı (sayı rozeti: oynayabilen; altında yıldız ortalaması)
             body.Add(CoveragePlan(wish, 320, World, club));   // tanınmayanların yıldızı aralık
 
             var problems = Session.DraftProblems(Boot.LocalSeat);
             string problem = problems.Count > 0 ? problems[0] : null;
             if (st.Submitted)
             {
-                var ok = Line("✓ LIST SUBMITTED — waiting for the other managers. Press CONTINUE.", "hdr-strong"); ok.style.color = AttrHigh; ok.style.marginTop = 10; ok.style.whiteSpace = WhiteSpace.Normal; body.Add(ok);
+                var ok = Line("✓ LIST SUBMITTED — waiting for the other managers. Press CONTINUE.", "hdr-strong"); ok.style.color = AttrHigh; ok.style.marginTop = 10; ok.style.whiteSpace = WhiteSpace.Normal; foot.Add(ok);
             }
             else
             {
-                if (problems.Count == 0)
-                {
-                    var msg = Line(pre ? "Submit your picks to receive your scouting list." : "Ready to submit.", "muted"); msg.style.marginTop = 10; msg.style.whiteSpace = WhiteSpace.Normal; body.Add(msg);
-                }
-                else
+                if (problems.Count > 0)
                 {
                     bool first = true;
-                    foreach (var pr in problems) { var msg = Line(pr, "muted"); msg.style.marginTop = first ? 10 : 2; msg.style.whiteSpace = WhiteSpace.Normal; msg.style.color = AttrLow; body.Add(msg); first = false; }
+                    foreach (var pr in problems) { var msg = Line(pr, "muted"); msg.style.marginTop = first ? 8 : 2; msg.style.whiteSpace = WhiteSpace.Normal; msg.style.color = AttrLow; foot.Add(msg); first = false; }
                 }
                 var submit = new Button(() =>
                 {
@@ -216,7 +216,7 @@ namespace SuperLig.Game.Pages
                     else { UIShell.Instance.Rebuild(); UIShell.Instance.RefreshTopbarPublic(); }
                 }) { text = pre ? "SUBMIT PICKS  ▶" : World.Draft.ListRound >= 2 ? $"SUBMIT ROUND {World.Draft.ListRound}  ▶" : "SUBMIT MY LIST  ▶" };
                 submit.AddToClassList("setup-btn"); submit.style.marginTop = 8; submit.SetEnabled(problem == null);
-                body.Add(submit);
+                foot.Add(submit);
             }
             return w;
         }

@@ -50,8 +50,33 @@ namespace SuperLig.Game
             _overlay = new VisualElement { name = "setup" }; _overlay.AddToClassList("setup");
             _card = new VisualElement(); _card.AddToClassList("setup-card");
             _overlay.Add(_card);
+            // QUIT: açılış ekranlarının hepsinde (ana menü, kayıt listesi, lobi, kimlik, bütçe) sağ üstte — onay sorar, ağı kapatır, çıkar
+            var quit = new Button(AskQuit) { text = "QUIT", tooltip = "Quit the game" }; quit.AddToClassList("tool-btn"); quit.AddToClassList("topbar-btn"); quit.AddToClassList("quit"); quit.AddToClassList("setup-quit");
+            _overlay.Add(quit);
             _root.Add(_overlay);
             ShowMainMenu();
+        }
+
+        private void AskQuit()
+        {
+            var boot = GameBootstrap.Instance;
+            var dim = new VisualElement(); dim.AddToClassList("modal");
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.style.width = 420;
+            var t = new Label("Quit SuperLig?"); t.AddToClassList("modal-title"); card.Add(t);
+            if (boot != null && boot.Net == GameBootstrap.NetMode.Host) card.Add(Note("You are the host: the other managers will be disconnected."));
+            var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 12; actions.style.justifyContent = Justify.FlexEnd;
+            var cancel = new Button(() => dim.RemoveFromHierarchy()) { text = "CANCEL" }; cancel.AddToClassList("tool-btn"); actions.Add(cancel);
+            var ok = new Button(() =>
+            {
+                boot?.StopNetwork();
+                SuperLig.Core.Data.GameLog.Close();
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.isPlaying = false;
+#else
+                Application.Quit();
+#endif
+            }) { text = "QUIT" }; ok.AddToClassList("setup-btn"); ok.AddToClassList("compact"); ok.style.marginLeft = 8; actions.Add(ok);
+            card.Add(actions); dim.Add(card); _overlay.Add(dim);
         }
 
         // ---------- 0) Ana menü ----------
