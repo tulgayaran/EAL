@@ -59,7 +59,7 @@ namespace SuperLig.Core.WorldGen
             var rng = new Random(unchecked(seed * 7919 + seat * 131 + 17));
             st.Offered.Clear();
 
-            bool Eligible(Player p) => InPool(p) && !(p.ClubId.HasValue && world.GetClub(p.ClubId.Value).IsHuman) && !st.PrePicks.Contains(p.Id);
+            bool Eligible(Player p) => InPool(p) && !(p.ClubId.HasValue && world.GetClub(p.ClubId.Value).IsHuman) && !world.Draft.SoldPlayerIds.Contains(p.Id) && !st.PrePicks.Contains(p.Id);   // insan kulübüne gidenler (ön seçim imzası, açık artırma) listeye girmez
             var pool = world.Players.Where(Eligible).ToList();
 
             // Bant A: herkese tam (ön seçimler hariç — yerleri B/C/D'ye gider)

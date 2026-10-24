@@ -238,6 +238,14 @@ namespace SuperLig.Core.Commands
             : $"Bireysel antrenman (mevki): oyuncu {PlayerId} → {(NewPosition.HasValue ? NewPosition.Value.ToString() : "yok")}";
     }
 
+    /// <summary>A takımı ↔ U21 kadrosu: ToYouth=true oyuncuyu U21'e indirir (yaş ≤ U21MaxAge; bütün taktik yuvalarının kadrosundan çıkar), false A takımına yükseltir.</summary>
+    public sealed class SquadMoveCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public bool ToYouth { get; set; }
+        public override string Describe() => $"Kadro: oyuncu {PlayerId} → {(ToYouth ? "U21" : "A takımı")}";
+    }
+
     /// <summary>Kısa liste (oyuncu sayfası ACTIONS): Add=true ekler, false çıkarır.</summary>
     public sealed class ShortlistCommand : Command
     {

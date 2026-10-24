@@ -1,5 +1,6 @@
 using System;
 using SuperLig.Core.Model;
+using SuperLig.Core.Sim;
 
 namespace SuperLig.Core.Rating
 {
@@ -15,7 +16,7 @@ namespace SuperLig.Core.Rating
         public static long Estimate(Player p, int seed = PotentialGenerator.CsvSeed)
         {
             var c = GameConfig.Current;
-            double w = c.WageBaseAt70 * Math.Pow(c.WagePerOvr, p.Ovr - 70);
+            double w = c.WageBaseAt70 * DMath.Pow(c.WagePerOvr, p.Ovr - 70);
             var rng = new Random(unchecked(seed * 29 + p.Id * 3 + 7));
             double noise = (rng.NextDouble() * 2 - 1) * c.WageNoisePct / 100.0;
             long v = (long)Math.Round(w * (1 + noise));

@@ -141,6 +141,7 @@ namespace SuperLig.Core.Model
         public bool PicksSubmitted => Phase != DraftPhase.PrePicks;
         /// <summary>Son liste gönderildi, değiştirilemez.</summary>
         public bool Submitted => Phase == DraftPhase.Submitted;
+
         /// <summary>Bant istatistiği (günlük/ekran): A, B, C, D sayıları.</summary>
         public int[] BandCounts { get; set; } = new int[4];
         public double ScoutPct { get; set; }

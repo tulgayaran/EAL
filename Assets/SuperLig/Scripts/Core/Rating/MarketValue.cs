@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using SuperLig.Core.Data;
 using SuperLig.Core.Model;
+using SuperLig.Core.Sim;
 
 namespace SuperLig.Core.Rating
 {
@@ -20,7 +21,7 @@ namespace SuperLig.Core.Rating
         public static long Estimate(Player p, int seed = PotentialGenerator.CsvSeed)
         {
             var c = GameConfig.Current;
-            double v = c.ValueBaseAt70 * Math.Pow(c.ValuePerOvr, p.Ovr - 70) * AgeFactor(p.Age) * PosFactor(p.Position);
+            double v = c.ValueBaseAt70 * DMath.Pow(c.ValuePerOvr, p.Ovr - 70) * AgeFactor(p.Age) * PosFactor(p.Position);
             var rng = new Random(unchecked(seed * 23 + p.Id * 5 + 11));
             double noise = (rng.NextDouble() * 2 - 1) * c.ValueNoisePct / 100.0;
             return Round((long)Math.Round(v * (1 + noise) * c.ValueScale));

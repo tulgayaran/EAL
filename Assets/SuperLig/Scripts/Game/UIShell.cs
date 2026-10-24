@@ -690,10 +690,11 @@ namespace SuperLig.Game
                 var d = new VisualElement(); d.AddToClassList("ready-dot");
                 var ls = lobby?.FirstOrDefault(l => l.Seat == s);
                 bool offline = ls != null && !ls.Connected;
-                d.EnableInClassList("ready", boot.Session.IsReady(s));
+                bool done = boot.Session.SeatDone(s);   // adıma göre: draft'ta liste / kredi / sıra / pazarlık, maç günü GO TO MATCH, diğer günler CONTINUE
+                d.EnableInClassList("ready", done);
                 d.EnableInClassList("offline", offline);
                 var hc = w.GetHumanClub(s); string who = hc == null ? $"Seat {s + 1}" : string.IsNullOrEmpty(hc.ManagerName) ? "Manager " + (s + 1) : hc.ManagerName;   // yalnız menajer adı (kulüp yazılmaz)
-                string status = offline ? "not connected" : boot.Session.IsReady(s) ? "ready" : "waiting";
+                string status = offline ? "not connected" : done ? "ready" : "waiting";
                 d.tooltip = $"{who}: {status}";
                 // Üstüne gelince kim olduğu: küçük etiket (çalışma zamanında ipucu balonu çıkmıyor)
                 var dd = d; string txt = $"{who}  —  {status}";
@@ -710,7 +711,7 @@ namespace SuperLig.Game
                 _netLabel.text = nt; _netLabel.style.display = nt.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
                 _netLabel.EnableInClassList("ok", cls == "ok"); _netLabel.EnableInClassList("warn", cls == "warn"); _netLabel.EnableInClassList("bad", cls == "bad");
             }
-            string HandOver(int nx) => nx < 0 ? "WAITING…" : boot.HotSeat ? $"HAND OVER TO {w.GetHumanClub(nx)?.ShortName}  ▶" : $"WAITING FOR {w.GetHumanClub(nx)?.ShortName}…";
+            string HandOver(int nx) => nx < 0 ? "WAITING…" : boot.HotSeat ? $"HAND OVER TO {w.GetHumanClub(nx)?.ShortName}  ▶" : "WAITING…";   // çevrimiçi: kimin beklendiği noktalardan okunur (ad yazılmaz)
             bool waiting = boot.Session.IsReady(boot.LocalSeat) && boot.Session.SeatOccupied[boot.LocalSeat];
             var draft = w.Draft;
             bool draftOn = draft.Active && !draft.Resolved;
@@ -764,6 +765,18 @@ namespace SuperLig.Game
             var r = dot.worldBound; _dotPop.style.left = r.xMin - 60; _dotPop.style.top = r.yMax + 6;
         }
         private void HideDotPop() { if (_dotPop != null) _dotPop.style.display = DisplayStyle.None; }
+
+        /// <summary>Genel üstüne-gelince etiketi (çalışma zamanında ipucu balonu çıkmadığından): çapanın altında, sola taşmaz. Inj rozeti gibi küçük öğeler için.</summary>
+        public void ShowHover(VisualElement anchor, string text)
+        {
+            if (string.IsNullOrEmpty(text)) { HideDotPop(); return; }
+            if (_dotPop == null) { _dotPop = new Label { pickingMode = PickingMode.Ignore }; _dotPop.AddToClassList("ready-pop"); _doc.rootVisualElement.Add(_dotPop); }
+            _dotPop.text = text; _dotPop.style.display = DisplayStyle.Flex;
+            var r = anchor.worldBound; float rw = _doc.rootVisualElement.resolvedStyle.width;
+            float left = r.xMin; if (!float.IsNaN(rw) && rw > 0 && left + 320 > rw) left = Math.Max(4, rw - 320);
+            _dotPop.style.left = left; _dotPop.style.top = r.yMax + 4;
+        }
+        public void HideHover() => HideDotPop();
 
         // ---------- Kaydet / yükle: adlı dosyalar ----------
         /// <summary>SAVE: ad sorulur (varsayılan: yüklenen dosyanın adı ya da "Kulüp – tarih"); aynı ad varsa üstüne yazılır (onay sorulur).</summary>

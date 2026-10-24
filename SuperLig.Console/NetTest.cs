@@ -118,6 +118,11 @@ namespace SuperLig.ConsoleApp
             Check(oh.SequenceEqual(oa) && oh.SequenceEqual(ob),
                 $"scout listesi (ön seçim sonrası) üç kopyada aynı: {oh.Count} oyuncu (küme eşit: {new HashSet<int>(oh).SetEquals(oa)}, ilk fark: {Enumerable.Range(0, Math.Min(oh.Count, oa.Count)).FirstOrDefault(i => oh[i] != oa[i])})");
             Check(AllSame(), "durum özeti eşit: " + Hashes());
+            Check(host.Submit(new DraftPicksSubmitCommand()).Ok && b.Submit(new DraftPicksSubmitCommand()).Ok, "host ve Ali ön seçim gönderdi (seçimsiz) → çözüm: çekişmesiz ön seçim hemen imzalanır");
+            Pump();
+            var hc1 = world.GetHumanClub(1);
+            Check(world.GetPlayer(pick.Id).ClubId == hc1.Id && a.Session.World.GetPlayer(pick.Id).ClubId == hc1.Id && b.Session.World.GetPlayer(pick.Id).ClubId == hc1.Id && !world.Draft.Seats[1].InWish(pick.Id), $"{pick.Name} Mehmet'e imzalandı (üç kopyada), listeden çıktı");
+            Check(AllSame(), "durum özeti eşit: " + Hashes());
 
             // ---- 4) kopma + geri dönme
             Console.WriteLine("\n4) KOPMA VE GERİ DÖNME");

@@ -138,6 +138,8 @@ namespace SuperLig.Core.Net
         {
             long seq = r.ReadInt64(); int seat = r.ReadInt32(); int cmdId = r.ReadInt32();
             var bytes = NetProtocol.ReadBytes(r); long hostHash = r.ReadInt64();
+            long[] hostParts = null;
+            if (r.BaseStream.Position < r.BaseStream.Length) { int np = r.ReadInt32(); hostParts = new long[np]; for (int i = 0; i < np; i++) hostParts[i] = r.ReadInt64(); }
             if (Session == null) return;
             if (_resyncPending)
             {
@@ -160,7 +162,15 @@ namespace SuperLig.Core.Net
             if (mine) _waitResult = res.Ok ? res : CommandResult.Success(res.Message);   // host kabul etti: yerel kopyada da uygulanmış olmalı
             if (!res.Ok || myHash != hostHash)
             {
-                Log?.Invoke(!res.Ok ? $"host'un kabul ettiği komut yerelde reddedildi ({res.Message}) → yeniden eşitleme" : $"durum özeti tutmadı (sıra {seq}) → yeniden eşitleme");
+                string diff = "";
+                if (hostParts != null)
+                {
+                    var myParts = Session.StateHashParts(); var names = new System.Collections.Generic.List<string>();
+                    for (int i = 0; i < hostParts.Length && i < myParts.Length; i++) if (hostParts[i] != myParts[i]) names.Add(i < GameSession.HashPartNames.Length ? GameSession.HashPartNames[i] : i.ToString());
+                    diff = names.Count == 0 ? "" : " — tutmayan bölümler: " + string.Join(", ", names);
+                }
+                Log?.Invoke(!res.Ok ? $"host'un kabul ettiği komut yerelde reddedildi ({res.Message}; komut: koltuk {seat} {cmd.Describe()}) → yeniden eşitleme"
+                                    : $"durum özeti tutmadı (sıra {seq}; komut: koltuk {seat} {cmd.Describe()}){diff} → yeniden eşitleme");
                 RequestResync();
             }
             Applied?.Invoke(seat, cmd);

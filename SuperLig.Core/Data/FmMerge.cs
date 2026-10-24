@@ -371,7 +371,7 @@ namespace SuperLig.Core.Data
             {
                 uint h = 2166136261; h = (h ^ (uint)id) * 16777619; h = (h ^ (uint)salt) * 16777619; h = (h ^ 7919u) * 16777619;
                 double u1 = ((h & 0xffff) + 1) / 65537.0; double u2 = (((h >> 16) & 0xffff) + 1) / 65537.0;
-                return Math.Sqrt(-2 * Math.Log(u1)) * Math.Cos(2 * Math.PI * u2);
+                return Math.Sqrt(-2 * Sim.DMath.Log(u1)) * Sim.DMath.Cos(2 * Math.PI * u2);   // platformdan bağımsız (DMath)
             }
         }
 

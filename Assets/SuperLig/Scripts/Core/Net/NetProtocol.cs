@@ -15,7 +15,7 @@ namespace SuperLig.Core.Net
         /// <summary>Oyunun sürüm etiketi (menünün altında "version X.Y.Z"). Arkadaşlara gönderilen her derlemede artar.</summary>
         public const string GameVersion = "0.2.0";
         /// <summary>Protokol sürümü: Hello'da gönderilir, tutmazsa host Refuse der. Kayıt / kodek / anlık görüntü biçimi değişen her yayında artırılır — eski derleme yeni host'a bağlanamaz (yoksa farklı kodla aynı maçı oynayıp ayrı sonuçlar görürlerdi).</summary>
-        public const int Version = 2;
+        public const int Version = 4;
         public const int DefaultPort = 7777;
 
         public enum Msg : byte { Hello = 1, Welcome, Refuse, Cmd, Apply, Reject, Lobby, Resync, Ping, Pong }

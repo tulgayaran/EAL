@@ -28,6 +28,8 @@ namespace SuperLig.Core.Data
             Close();
             var dir = System.IO.Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            // Bir önceki günlük silinmez: <ad>-prev.log olarak saklanır (ağ oturumundan sonra tek oyunculu açılış eski günlüğü eziyordu, inceleme yapılamıyordu)
+            try { if (File.Exists(path)) { string prev = System.IO.Path.Combine(dir ?? "", System.IO.Path.GetFileNameWithoutExtension(path) + "-prev" + System.IO.Path.GetExtension(path)); if (File.Exists(prev)) File.Delete(prev); File.Move(path, prev); } } catch { }
             _w = new StreamWriter(path, false, new UTF8Encoding(false)) { AutoFlush = true };
             Path = path; _section = 0; _sub = 0;
             _w.WriteLine(new string('═', 78));

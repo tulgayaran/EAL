@@ -655,6 +655,10 @@ namespace SuperLig.Game.Pages
             {
                 int idx = i; var b = new Button(() => { _speedIdx = idx; RefreshSpeedButtons(); if (_rewinding && _status != null) _status.text = $"◀◀ REWIND ×{(_speedIdx == 0 ? "½" : Speeds[_speedIdx].ToString("0"))} — press ▶ to play from here"; }) { text = i == 0 ? "×½" : $"×{Speeds[i]:0}" }; b.AddToClassList("tool-btn"); b.AddToClassList("mp-btn"); b.name = "spd" + i; ctl.Add(b);
             }
+            // Ses: VOL kaydırıcısı (0–1; tribün, efektler, çıkış müziği; PlayerPrefs'te kalır)
+            var volLbl = new Label("VOL"); volLbl.AddToClassList("mp-vol-lbl"); ctl.Add(volLbl);
+            var vol = new Slider(0f, 1f) { value = MatchAudio.Volume, tooltip = "Match sound volume (crowd, whistle, goal, walk-out music)" }; vol.AddToClassList("mp-vol");
+            vol.RegisterValueChangedCallback(e => MatchAudio.SetVolume(e.newValue)); ctl.Add(vol);
             var namesToggle = new Toggle("NAMES") { value = true, tooltip = "Show every player's name" }; namesToggle.AddToClassList("mp-toggle");
             namesToggle.RegisterValueChangedCallback(e => _pitch?.EnableInClassList("names", e.newValue)); ctl.Add(namesToggle);
             _contBtn = new Button(() => { SuperLig.Core.Data.GameLog.Event(World.Calendar.Today, $"maç ekranı (koltuk {Boot.LocalSeat}): CONTINUE (şerit)"); MatchAudio.Instance?.StopCrowd(); UIShell.Instance.MatchWatched(_my.Match.Key); UIShell.Instance.AfterMatch(); }) { text = "CONTINUE  ▶▶" }; _contBtn.AddToClassList("setup-btn"); _contBtn.AddToClassList("compact"); _contBtn.style.display = DisplayStyle.None; _contBtn.style.marginLeft = 10; ctl.Add(_contBtn);
@@ -1077,6 +1081,7 @@ namespace SuperLig.Game.Pages
                 var r = list[i]; var c = World.GetClub(r.ClubId);
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("mp-tbl-row");
                 if (r.ClubId == myId) row.AddToClassList("mine"); else if (r.ClubId == oppId) row.AddToClassList("opp");
+                if (c?.IsHuman == true) row.AddToClassList("human");   // insan kulüpleri mor (puan tablosu ve fikstürle aynı)
                 if (comp == CompetitionKind.SuperLig ? i < 4 : i < 8) row.AddToClassList("zone1"); else if (comp == CompetitionKind.SuperLig ? i < 7 : i < 24) row.AddToClassList("zone2");
                 var pos = new Label(Ordinal(i + 1)); pos.AddToClassList("mp-tbl-pos"); row.Add(pos);
                 var team = new VisualElement(); team.AddToClassList("row"); team.AddToClassList("mp-tbl-team"); team.style.alignItems = Align.Center;
@@ -1303,13 +1308,13 @@ namespace SuperLig.Game.Pages
         }
 
         private string _scoresSig;
-        /// <summary>Günün diğer maçları (kilit adım): amblem, ad, skor; altında golcüler (dakika). Değişmediyse yeniden çizilmez.</summary>
+        /// <summary>Günün maçları (kilit adım) — kendi maçım ilk satırda, sonra diğerleri: amblem, ad, skor; altında golcüler (dakika). Kendi maçımın golcüleri ve dakikaları da burada görülür. Değişmediyse yeniden çizilmez.</summary>
         private void RefreshScores()
         {
             if (_scores == null) return;
             var sb = new System.Text.StringBuilder();
             var rows = new List<(Runner r, int hg, int ag, List<MatchEvent> goals)>();
-            foreach (var r in _runners.Where(x => !x.Mine))
+            foreach (var r in _runners.OrderByDescending(x => x.Mine))
             {
                 var goals = r.Engine.Report.Events.Where(e => e.Second <= _clock && e.Type == MatchEventType.Goal).ToList();
                 int hg = goals.Count(g => g.Team == 0), ag = goals.Count - hg;
@@ -1344,7 +1349,7 @@ namespace SuperLig.Game.Pages
                     _scores.Add(gl);
                 }
             }
-            if (_scores.childCount == 0) _scores.Add(Muted("No other matches today."));
+            if (_scores.childCount == 0) _scores.Add(Muted("No matches today."));
         }
 
         private string Sur(int id) { var p = World.GetPlayer(id); if (p == null) return "?"; int i = p.Name.LastIndexOf(' '); return i < 0 ? p.Name : p.Name.Substring(i + 1); }
@@ -1896,10 +1901,16 @@ namespace SuperLig.Game.Pages
             // Üst şerit: stil, mentalite, INSTRUCTIONS, kalan değişiklik
             var top = new VisualElement(); top.AddToClassList("row"); top.style.alignItems = Align.Center; top.style.marginBottom = 8; top.style.alignSelf = Align.Stretch;
             var styles = Tactic.Styles.Select(Tactic.StyleLabel).ToList(); var ments = Tactic.Mentalities.Select(Tactic.MentalityLabel).ToList();
+            // Diziliş: hazır dizilişlerden biri seçilince sahadaki oyuncular (taslak) yeni yerlere en uygun biçimde dağıtılır (kaleci kalede kalır; eksik adam varsa en zayıf yer boş kalır);
+            // gönderim yine CONFIRM ile, her oyuncu için bir mevki komutu (aynı sahiplikte uygulanır) — Tactics sayfası GO TO MATCH'ten sonra kilitli olduğundan diziliş değişikliği buradan
+            void Refresh() => card.schedule.Execute(() => { UIShell.Instance.CloseModal(); ShowTacticsModal(); });
+            top.Add(new Label("Formation") { pickingMode = PickingMode.Ignore });
+            var curForm = DraftFormationName(); var formNames = Lineup.Formations.Select(f => f.name).ToList(); if (curForm == null) formNames.Insert(0, "Custom");
+            var ddF = new DropdownField(formNames, curForm == null ? 0 : formNames.IndexOf(curForm)) { tooltip = "Formation — the players on the pitch are re-fitted to the new shape; sent with CONFIRM" }; ddF.AddToClassList("years-dd"); ddF.AddToClassList("tac-dd"); ddF.style.width = 110; ddF.style.marginLeft = 6; ddF.style.marginRight = 14; top.Add(ddF);
+            ddF.RegisterValueChangedCallback(_ => { if (ddF.index >= 0 && formNames[ddF.index] != "Custom" && formNames[ddF.index] != DraftFormationName()) { ApplyDraftFormation(formNames[ddF.index]); Refresh(); } });
             top.Add(new Label("Style") { pickingMode = PickingMode.Ignore });
             var ddS = new DropdownField(styles, styles.IndexOf(Tactic.StyleLabel(_draftStyle))); ddS.AddToClassList("years-dd"); ddS.AddToClassList("tac-dd"); ddS.style.width = 200; ddS.style.marginLeft = 6; ddS.style.marginRight = 14; top.Add(ddS);
-            // Stil / mentalite değişince pencere yeniden kurulur: PENDING CHANGES listesi ve CONFIRM düğmesi (değişiklik yoksa kapalı) güncel kalır
-            void Refresh() => card.schedule.Execute(() => { UIShell.Instance.CloseModal(); ShowTacticsModal(); });
+            // Stil / mentalite / diziliş değişince pencere yeniden kurulur: PENDING CHANGES listesi ve CONFIRM düğmesi (değişiklik yoksa kapalı) güncel kalır
             ddS.RegisterValueChangedCallback(_ => { if (ddS.index >= 0) { _draftStyle = Tactic.Styles[ddS.index]; Refresh(); } });
             top.Add(new Label("Mentality") { pickingMode = PickingMode.Ignore });
             var ddM = new DropdownField(ments, ments.IndexOf(Tactic.MentalityLabel(_draftMent))); ddM.AddToClassList("years-dd"); ddM.AddToClassList("tac-dd"); ddM.style.width = 170; ddM.style.marginLeft = 6; top.Add(ddM);
@@ -1964,6 +1975,28 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>Bekleyen değişikliklerin listesi (okunur): değişiklikler, mevki taşımaları, stil / mentalite.</summary>
+        /// <summary>Taslaktaki sahanın diziliş adı (yer kümesi hazır dizilişlerden birine eşitse; değilse null = Custom).</summary>
+        private string DraftFormationName()
+        {
+            var occ = new HashSet<string>(_draftSlot.Values);
+            foreach (var (name, slots) in Lineup.Formations) if (occ.Count == slots.Length && slots.All(occ.Contains)) return name;
+            return null;
+        }
+
+        /// <summary>Taslağı hazır dizilişe geçirir: kaleci kalede kalır; saha oyuncuları yeni yerlere (oyuncu, yer, yerdeki güç) çiftleri en iyiden başlayarak dağıtılır — her oyuncu ve her yer bir kez.
+        /// Oyuncu yerden azsa (kırmızı kart) en zayıf kalan yer boş kalır. Gönderim CONFIRM ile, değişen her oyuncuya bir mevki komutu.</summary>
+        private void ApplyDraftFormation(string formation)
+        {
+            var preset = Lineup.Formations.FirstOrDefault(f => f.name == formation); if (preset.slots == null) return;
+            var targets = preset.slots.Where(c => c != "GK").ToList();
+            var ids = _draftSlot.Where(kv => kv.Value != "GK").Select(kv => kv.Key).ToList();
+            var pairs = new List<(int id, string code, int fit)>();
+            foreach (int id in ids) { var p = World.GetPlayer(id); if (p == null) continue; foreach (var code in targets) pairs.Add((id, code, PositionFit.BestAtSlot(p, code).ovr)); }
+            pairs.Sort((a, b) => b.fit != a.fit ? b.fit.CompareTo(a.fit) : a.id != b.id ? a.id.CompareTo(b.id) : string.CompareOrdinal(a.code, b.code));
+            var usedId = new HashSet<int>(); var usedSlot = new HashSet<string>();
+            foreach (var pr in pairs) { if (usedId.Contains(pr.id) || usedSlot.Contains(pr.code)) continue; _draftSlot[pr.id] = pr.code; usedId.Add(pr.id); usedSlot.Add(pr.code); }
+        }
+
         private List<string> DraftChanges(List<LivePlayer> live)
         {
             var list = new List<string>();

@@ -78,7 +78,7 @@ namespace SuperLig.Core.Sim
         {
             if (r <= 1) return 1 + 0.4 * (1 - r);
             double eps = 2.2 - 1.6 * Math.Max(0, Math.Min(1, success));
-            return Math.Exp(-eps * (r - 1));
+            return DMath.Exp(-eps * (r - 1));
         }
 
         /// <summary>Bölüm bölüm beklenen seyirci (rastgelesiz) — bilet sayfası tahmini. noise 1 = beklenen.</summary>
@@ -116,7 +116,7 @@ namespace SuperLig.Core.Sim
             var home = w.GetClub(m.HomeClubId); var stadium = home?.Stadium ?? Stadium.Default();
             var rng = new Random(unchecked(MatchSim.SeedFor(w, m) * 31 + 0x2A7));
             double u1 = 1.0 - rng.NextDouble(), u2 = rng.NextDouble();
-            double g = Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
+            double g = Math.Sqrt(-2.0 * DMath.Log(u1)) * DMath.Cos(2.0 * Math.PI * u2);
             double noise = Math.Max(0.75, Math.Min(1.25, 1.0 + g * GameConfig.Current.AttendanceNoisePct / 100.0));
             var per = PerSection(w, m, stadium, noise);
             long gate = 0; int att = 0;

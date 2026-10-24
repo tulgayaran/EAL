@@ -17,14 +17,28 @@ namespace SuperLig.Core.Sim
 
     /// <summary>
     /// Bir taktik: stil + mentalite + diziliş/kadro (Lineup) + aşinalık. Kulübün 3 taktik yuvası vardır (FM gibi); biri etkindir, maçta o oynanır.
-    /// Aşinalık 0–100: etkin taktik her gün biraz artar, diğerleri yavaş düşer; stil değişince yarıya iner, mentalite ve diziliş değişince biraz düşer (ilk taslak — antrenman sistemiyle ayarlanır).
+    /// Aşinalık 0–100, ÖĞRENİLENDEN türetilir: yuva her stil için ayrı bir öğrenilmiş değer (StyleFam) ve takımın alıştığı mentalite ile dizilişi (TrainedMentality, TrainedFormation) tutar;
+    /// görünen aşinalık = seçili stilin öğrenilmiş değeri − (mentalite alışılandan farklıysa 10) − (diziliş alışılandan farklıysa 15). Stil, mentalite ya da diziliş DEĞİŞTİRMEK öğrenileni
+    /// silmez: aynı gün geri dönülürse eski değer olduğu gibi döner (eskiden her stil değişimi aşinalığı yarıya indiriyordu — stilleri gezip bakmak bile %0'a götürüyordu). Gün biterken
+    /// (DayTick) o günkü mentalite ve diziliş alışılan olur, cezaları öğrenilene işlenir, sonra günlük değişim uygulanır: çalışılan stil artar, diğer stiller −0,25 erir.
     /// </summary>
     public sealed class Tactic
     {
         public TacticStyle Style { get; set; } = TacticStyle.ControlPossession;
         public Mentality Mentality { get; set; } = Mentality.Balanced;
-        /// <summary>Aşinalık 0–100.</summary>
-        public double Familiarity { get; set; }
+        /// <summary>Stil başına öğrenilmiş aşinalık (0–100; Styles sırası = enum sırası).</summary>
+        public double[] StyleFam { get; } = new double[5];
+        /// <summary>Takımın alıştığı mentalite ve diziliş (null = henüz alışılan diziliş yok, ceza yok). Gün biterken o günkü değer olur.</summary>
+        public Mentality TrainedMentality { get; set; } = Mentality.Balanced;
+        public string TrainedFormation { get; set; }
+        /// <summary>Seçili stilin öğrenilmiş aşinalığı.</summary>
+        public double Learned => StyleFam[(int)Style];
+        /// <summary>Görünen aşinalık 0–100: öğrenilen − mentalite cezası − diziliş cezası. Yazmak = takım bugünkü stil / mentalite / dizilişi bu düzeyde biliyor (alışılan = bugünkü).</summary>
+        public double Familiarity
+        {
+            get => Math.Max(0, Math.Min(100, Learned - (Mentality != TrainedMentality ? MentalityChangePenalty : 0) - (TrainedFormation != null && Lineup != null && Lineup.FormationName != TrainedFormation ? FormationChangePenalty : 0)));
+            set { StyleFam[(int)Style] = Math.Max(0, Math.Min(100, value)); TrainedMentality = Mentality; TrainedFormation = Lineup?.FormationName; }
+        }
         public Lineup Lineup { get; set; }
         /// <summary>Maç talimatları: Instruction sırasıyla kademeler (−2 … +2 ya da −1 … +1). Aşinalığı etkilemez; maç içinde değişince 3–5 dakikada yerleşir.</summary>
         public int[] Instr { get; set; } = new int[InstructionCount];
@@ -86,8 +100,8 @@ namespace SuperLig.Core.Sim
         public string FamiliarityLabel => Familiarity >= 90 ? "Fluid" : Familiarity >= 70 ? "Accomplished" : Familiarity >= 45 ? "Competent" : Familiarity >= 20 ? "Awkward" : "Unfamiliar";
 
         // Aşinalık dinamiği: etkin taktik her Tactical antrenman seansında +1,5 (iki seans → +3/gün; hafta içi şablonu 3 seans → haftada +3,5 ≈ bir sezonda tam,
-        // her gün iki taktik seansı → haftada +14,5 ≈ 7 haftada tam); taktik seansı olmayan gün (maç günü dahil) etkin taktik −0,25, etkin olmayan taktikler her gün −0,25;
-        // stil değişimi ×0,5; mentalite −10; diziliş −15
+        // her gün iki taktik seansı → haftada +14,5 ≈ 7 haftada tam); taktik seansı olmayan gün (maç günü dahil) etkin taktik −0,25, etkin olmayan taktikler ve seçili olmayan stiller her gün −0,25;
+        // mentalite alışılandan farklı −10, diziliş farklı −15 (görünen aşinalıktan; gün biterken öğrenilene işlenir). StyleChangeFactor yalnız maç içi stil değişiminde (MatchSim.ApplyTactic).
         public const double SessionGain = 1.5, DecayPerDay = 0.25, StyleChangeFactor = 0.5, MentalityChangePenalty = 10, FormationChangePenalty = 15;
 
         /// <summary>Günlük değişim: çalışılan taktik (antrenmanda seçilen yuva) ve o gün k taktik seansı → +1,5k; yoksa −0,25.</summary>
@@ -96,12 +110,22 @@ namespace SuperLig.Core.Sim
         public const double MatchGain = 0.5;
         /// <summary>Başlangıç aşinalığı (yeni oyun, insan kulübü): %40–50 arası rastgele — sıfırdan başlanmaz, oyuncular stili az çok tanır.</summary>
         public static double InitialFamiliarity(Random rnd) => 40 + rnd.NextDouble() * 10;
+        /// <summary>Yeni oyun: seçili stil f, diğer stiller f/2 (stil değiştirince sıfırdan değil yarıdan başlar); alışılan mentalite / diziliş = bugünkü.</summary>
+        public void InitFamiliarity(double f)
+        {
+            Familiarity = f;
+            for (int i = 0; i < StyleFam.Length; i++) if (i != (int)Style) StyleFam[i] = Math.Max(0, Math.Min(100, f * StyleChangeFactor));
+        }
 
         public void DayTick(bool trained, int tacticalSessions) => DayTick(trained, tacticalSessions, false);
         public void DayTick(bool trained, int tacticalSessions, bool playedMatch)
         {
+            // Alışma: bugünkü mentalite ve diziliş artık alışılan — cezaları öğrenilene işlenir (görünen değer korunur)
+            double eff = Familiarity;
+            StyleFam[(int)Style] = eff; TrainedMentality = Mentality; if (Lineup != null) TrainedFormation = Lineup.FormationName;
             double d = playedMatch && tacticalSessions == 0 ? MatchGain : DailyChange(trained, tacticalSessions);
-            Familiarity = Math.Max(0, Math.Min(100, Familiarity + d));
+            StyleFam[(int)Style] = Math.Max(0, Math.Min(100, eff + d));
+            for (int i = 0; i < StyleFam.Length; i++) if (i != (int)Style) StyleFam[i] = Math.Max(0, StyleFam[i] - DecayPerDay);   // seçili olmayan stiller erir
         }
 
         public static readonly TacticStyle[] Styles = { TacticStyle.Gegenpress, TacticStyle.ControlPossession, TacticStyle.WingPlay, TacticStyle.CounterAttack, TacticStyle.ParkTheBus };

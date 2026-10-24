@@ -109,6 +109,20 @@ namespace SuperLig.Game.Pages
             var box = new VisualElement();
             box.Add(ContractCardBody(club));
             var my = MyClub; bool own = my != null && _p.ClubId == my.Id;
+            if (own)
+            {
+                // Kendi oyuncum: A takımı ↔ U21 (SquadMoveCommand; U21'e inmek için yaş ≤ U21MaxAge)
+                bool inYouth = my.YouthPlayerIds.Contains(_p.Id); int maxAge = SuperLig.Core.Model.GameConfig.Current.U21MaxAge;
+                var row = new VisualElement(); row.AddToClassList("row"); row.style.marginTop = 10; row.style.alignItems = Align.Center;
+                if (inYouth || _p.Age <= maxAge)
+                {
+                    var mv = new Button(() => { var r = Boot.Send(new SquadMoveCommand { PlayerId = _p.Id, ToYouth = !inYouth }); UIShell.Instance.Toast(r.Message); if (r.Ok) UIShell.Instance.Rebuild(); })
+                    { text = inYouth ? "PROMOTE TO FIRST TEAM" : "MOVE TO U21 SQUAD", tooltip = inYouth ? "His wage joins the first-team bill" : "Leaves every tactic's line-up; his wage leaves the first-team bill" };
+                    mv.AddToClassList("tool-btn"); mv.style.marginLeft = 0; row.Add(mv);
+                }
+                row.Add(Muted(inYouth ? "In the U21 squad — trained by the club, outside the first-team squad and wage bill." : _p.Age <= maxAge ? "First-team player." : $"First-team player — only players aged {maxAge} or under can be moved to the U21 squad."));
+                box.Add(row);
+            }
             if (!own && my != null)
             {
                 var deal = Session.GetDeal(Boot.LocalSeat, _p.Id);

@@ -175,7 +175,7 @@ namespace SuperLig.Game.Pages
             if (pre)
             {
                 body.Add(Line($"Own picks: {st.PrePicks.Count} / {c.DraftPrePicks}", "hdr-strong"));
-                body.Add(Line($"Fewer or none is fine. Final list {c.DraftWishMin}–{c.DraftWishMax} players, {c.DraftMinGoalkeepers}+ goalkeepers.", "muted"));
+                var note = Line($"Fewer or none is fine. Own picks must fit your transfer budget: when every manager has submitted, picks nobody else wanted are signed at once at market value; contested ones go to auction. Final list {c.DraftWishMin}–{c.DraftWishMax} players, {c.DraftMinGoalkeepers}+ goalkeepers.", "muted"); note.style.whiteSpace = WhiteSpace.Normal; body.Add(note);
             }
             else if (World.Draft.ListRound >= 2)
             {
@@ -184,11 +184,13 @@ namespace SuperLig.Game.Pages
             }
             else
             {
-                body.Add(Line($"Players: {wish.Count}/{c.DraftWishMin}   (max {c.DraftWishMax})", "hdr-strong"));
-                body.Add(Line($"Own picks: {st.PrePicks.Count}   ·   Goalkeepers: {gk}/{c.DraftMinGoalkeepers}", "muted"));
+                int ownSigned = World.Draft.Transfers.Count(t => t.Seat == Boot.LocalSeat && !t.Auction);   // 1. turda açık artırma yokken tek imza yolu ön seçim çözümüdür
+                body.Add(Line($"Players: {wish.Count}/{c.DraftWishMin}   (max {c.DraftWishMax})" + (club.PlayerIds.Count > 0 ? $"   ·   with squad: {wish.Count + club.PlayerIds.Count}" : ""), "hdr-strong"));
+                body.Add(Line($"Own picks on the list: {st.PrePicks.Count}" + (ownSigned > 0 ? $"   ·   signed from own picks: {ownSigned}" : "") + $"   ·   Goalkeepers: {gk}/{c.DraftMinGoalkeepers}", "muted"));
+                if (!Session.AllPicksSubmitted && st.PrePicks.Count > 0) { var wait = Line("Own picks are resolved when every manager has submitted their picks: uncontested ones are signed at once.", "muted"); wait.style.whiteSpace = WhiteSpace.Normal; body.Add(wait); }
             }
             body.Add(BudgetBar(total, wages, club.TransferBudget));
-            if (over) { var warn = Line(GameConfig.Current.DraftDirectSigning ? "Over budget is allowed — after the auction you choose whom to sign within your budget (at least 20 in the squad)." : "Over budget is allowed — but you cannot sign everyone; targets you cannot afford are dropped at resolution.", "muted"); warn.style.whiteSpace = WhiteSpace.Normal; body.Add(warn); }
+            if (over && !pre) { var warn = Line(GameConfig.Current.DraftDirectSigning ? "Over budget is allowed — after the auction you choose whom to sign within your budget (at least 20 in the squad)." : "Over budget is allowed — but you cannot sign everyone; targets you cannot afford are dropped at resolution.", "muted"); warn.style.whiteSpace = WhiteSpace.Normal; body.Add(warn); }
             body.Add(PositionTiles(wish));
             body.Add(Line("POSITION COVERAGE", "tiny-title"));   // listedeki oyuncularla mevki planı (sayı rozeti: oynayabilen; altında yıldız ortalaması)
             body.Add(CoveragePlan(wish, 320, World, club));   // tanınmayanların yıldızı aralık

@@ -107,7 +107,7 @@ namespace SuperLig.Core.Net
                 {
                     case NetProtocol.Msg.Hello: HandleHello(peer, r); break;
                     case NetProtocol.Msg.Cmd: HandleCmd(peer, r); break;
-                    case NetProtocol.Msg.Resync: if (_peerSeat.TryGetValue(peer, out int s)) SendWelcome(peer, s); break;
+                    case NetProtocol.Msg.Resync: if (_peerSeat.TryGetValue(peer, out int s)) { Log?.Invoke($"koltuk {s} yeniden eşitleme istedi (sıra {Seq})"); SendWelcome(peer, s); } break;
                     case NetProtocol.Msg.Ping: Transport.Send(peer, NetProtocol.Pack(NetProtocol.Msg.Pong, null)); break;
                 }
             }
@@ -151,9 +151,9 @@ namespace SuperLig.Core.Net
         private void Broadcast(Command cmd, int seat, int cmdId)
         {
             Seq++;
-            long hash = Session.StateHash();
+            var parts = Session.StateHashParts(); long hash = 1469598103934665603L; unchecked { foreach (var p in parts) hash = (hash ^ p) * 1099511628211L; }
             var bytes = CommandCodec.Encode(cmd);
-            var pkt = NetProtocol.Pack(NetProtocol.Msg.Apply, w => { w.Write(Seq); w.Write(seat); w.Write(cmdId); NetProtocol.WriteBytes(w, bytes); w.Write(hash); });
+            var pkt = NetProtocol.Pack(NetProtocol.Msg.Apply, w => { w.Write(Seq); w.Write(seat); w.Write(cmdId); NetProtocol.WriteBytes(w, bytes); w.Write(hash); w.Write(parts.Length); foreach (var p in parts) w.Write(p); });   // bölüm özetleri: istemci tutmayanı günlüğe yazar
             foreach (var p in _peerSeat.Keys.ToList()) Transport.Send(p, pkt);
             if (cmd is ContinueCommand || cmd is CancelContinueCommand) BroadcastLobby();
         }

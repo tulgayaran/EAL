@@ -153,7 +153,7 @@ namespace SuperLig.Game
             }
             var t = task.Result;
             Client = new NetClient(t, _connectName, NetToken);
-            Client.Log += m => Debug.Log("[net client] " + m);
+            Client.Log += m => { Debug.Log("[net client] " + m); try { if (World != null) GameLog.Event(World.Calendar.Today, "ağ: " + m); } catch { } };   // yeniden eşitleme nedeni ve kopma oyun günlüğüne de
             Client.Refused += reason => { NetStatus = "Refused: " + reason; };
             Client.Disconnected += () => { NetStatus = "Connection to the host was lost"; NetDisconnected?.Invoke(); };
             Client.LobbyChanged += () => LobbyChanged?.Invoke();
@@ -403,6 +403,8 @@ namespace SuperLig.Game
             try
             {
                 string docs = System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments);
+                // Mac'te Mono MyDocuments'ı ev klasörü verir (/Users/ad) → /Users/ad/Documents varsa oraya (Belgeler ile aynı yer)
+                if (Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor) { string mdocs = Path.Combine(docs ?? "", "Documents"); if (Directory.Exists(mdocs)) docs = mdocs; }
                 if (!string.IsNullOrEmpty(docs) && Directory.Exists(docs))
                 {
                     string dir = Path.Combine(docs, "SuperLig"); Directory.CreateDirectory(dir);

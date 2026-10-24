@@ -138,7 +138,7 @@ namespace SuperLig.Core.WorldGen
                     ShortName = $"TM{s + 1}", StadiumName = $"{settings.HumanClubNames[s]} Arena"
                 };
                 var famRnd = new Random(settings.Seed * 31 + s * 7 + 11);
-                foreach (var t in h.Tactics) t.Familiarity = Sim.Tactic.InitialFamiliarity(famRnd);   // üç yuva da %40–50 arası rastgele aşinalıkla başlar (sıfırdan değil)
+                foreach (var t in h.Tactics) t.InitFamiliarity(Sim.Tactic.InitialFamiliarity(famRnd));   // üç yuva da %40–50 arası rastgele aşinalıkla başlar (sıfırdan değil); seçili olmayan stiller yarısı
                 world.AddClub(h);
                 world.SuperLigClubIds.Add(h.Id);
             }

@@ -11,7 +11,7 @@ namespace SuperLig.Game
     /// Maç sesleri (§11.14): StreamingAssets/Audio altındaki dosyalar — hit.mp3 (topa vuruş), whistle.mp3 (hakem düdüğü: başlama, devre arası, bitiş), goal.mp3 (gol),
     /// crowd1..8.mp3 (stat atmosferi; olanlar yüklenir: karışık sırayla hepsi bir kez çalınır, sonra yeniden karıştırılır — aynı parça peş peşe gelmez; 4 sn çapraz geçiş; golde 6 sn yükselir, haylayt arasında kısılır, maçtan çıkınca söner).
     /// Yüklenen dosyalar konsola yazılır (MatchAudio: …).
-    /// Eksik dosya sessizce atlanır. Tek örnek; ilk kullanımda kurulur.
+    /// Eksik dosya sessizce atlanır. Tek örnek; ilk kullanımda kurulur. Ses düzeyi (Volume, 0–1) maç ekranındaki VOL kaydırıcısından; PlayerPrefs'te saklanır, bütün maç seslerini (tribün, efektler, çıkış müziği) çarpar.
     /// </summary>
     public sealed class MatchAudio : MonoBehaviour
     {
@@ -22,6 +22,17 @@ namespace SuperLig.Game
         private readonly System.Random _rng = new System.Random(unchecked(Environment.TickCount * 31 + (int)(DateTime.Now.Ticks & 0x7fffffff)));   // çalma sırası her açılışta farklı (oyunun seed'li Random'ından bağımsız)
         private float _swellUntil; private bool _quiet, _loaded, _paused;   // _loaded: bütün dosyalar yüklenmeden çalma listesi kurulmaz (yoksa ilk yüklenen crowd1 hep ilk çalar)
         private const float CrowdVol = 0.55f, QuietVol = 0.30f, SwellVol = 1.0f, Fade = 4f;
+        private const string VolumeKey = "SuperLig.MatchVolume";
+        private static float _volume = -1f;
+        /// <summary>Maç sesi düzeyi 0–1 (varsayılan 1; PlayerPrefs). Tribün hedefi, efektler ve çıkış müziği bununla çarpılır.</summary>
+        public static float Volume { get { if (_volume < 0f) _volume = Mathf.Clamp01(PlayerPrefs.GetFloat(VolumeKey, 1f)); return _volume; } }
+        public static void SetVolume(float v)
+        {
+            _volume = Mathf.Clamp01(v); PlayerPrefs.SetFloat(VolumeKey, _volume); PlayerPrefs.Save();
+            var i = Instance; if (i == null) return;
+            if (i._fx != null) i._fx.volume = _volume;
+            if (i._music != null && i._music.isPlaying) i._music.volume = 0.9f * _volume;
+        }
 
         public static MatchAudio Ensure()
         {
@@ -34,6 +45,7 @@ namespace SuperLig.Game
             Instance = this;
             _a = gameObject.AddComponent<AudioSource>(); _b = gameObject.AddComponent<AudioSource>(); _fx = gameObject.AddComponent<AudioSource>(); _music = gameObject.AddComponent<AudioSource>();
             foreach (var s in new[] { _a, _b, _fx, _music }) { s.playOnAwake = false; s.loop = false; s.spatialBlend = 0f; }
+            _fx.volume = Volume;   // PlayOneShot ölçeği kaynağın düzeyiyle çarpılır
             if (FindFirstObjectByType<AudioListener>() == null) gameObject.AddComponent<AudioListener>();
             StartCoroutine(Load());
         }
@@ -63,7 +75,7 @@ namespace SuperLig.Game
         }
 
         /// <summary>Sahaya çıkış müziği (StreamingAssets/Audio/walkout.mp3): seremoni başında çalar, bitince 1,5 sn'de söner. Tribün bu sırada kısık (SetQuiet).</summary>
-        public void PlayWalkout() { if (_walkout == null || _music == null) return; _music.clip = _walkout; _music.volume = 0.9f; _music.time = 0f; _music.Play(); }
+        public void PlayWalkout() { if (_walkout == null || _music == null) return; _music.clip = _walkout; _music.volume = 0.9f * Volume; _music.time = 0f; _music.Play(); }
         public void StopWalkout(float fade = 1.5f) { if (_music != null && _music.isPlaying) StartCoroutine(FadeOutMusic(fade)); }
         private IEnumerator FadeOutMusic(float fade)
         {
@@ -89,7 +101,7 @@ namespace SuperLig.Game
         public void ShortWhistle() { if (_whistle != null) StartCoroutine(ShortWhistleCo()); }
         private IEnumerator ShortWhistleCo()
         {
-            var src = gameObject.AddComponent<AudioSource>(); src.playOnAwake = false; src.clip = _whistle; src.volume = 0.8f; src.Play();
+            var src = gameObject.AddComponent<AudioSource>(); src.playOnAwake = false; src.clip = _whistle; src.volume = 0.8f * Volume; src.Play();
             yield return new WaitForSeconds(0.35f);
             src.Stop(); Destroy(src);
         }
@@ -107,7 +119,7 @@ namespace SuperLig.Game
         private void Update()
         {
             var cur = _usingA ? _a : _b;
-            float target = !_active ? 0f : Time.time < _swellUntil ? SwellVol : _quiet ? QuietVol : CrowdVol;
+            float target = (!_active ? 0f : Time.time < _swellUntil ? SwellVol : _quiet ? QuietVol : CrowdVol) * Volume;
             if (_paused) return;
             if (_active && _loaded && _crowd.Count > 0)
             {
@@ -147,7 +159,7 @@ namespace SuperLig.Game
             while (Time.time - t0 < Fade)
             {
                 float k = (Time.time - t0) / Fade;
-                float tv = !_active ? 0f : Time.time < _swellUntil ? SwellVol : _quiet ? QuietVol : CrowdVol;
+                float tv = (!_active ? 0f : Time.time < _swellUntil ? SwellVol : _quiet ? QuietVol : CrowdVol) * Volume;
                 from.volume = v0 * (1f - k); to.volume = tv * k;
                 yield return null;
             }

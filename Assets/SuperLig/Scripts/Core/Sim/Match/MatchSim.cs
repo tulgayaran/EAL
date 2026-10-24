@@ -426,7 +426,7 @@ namespace SuperLig.Core.Sim.Matches
         private static double Gy(int team, double y) => team == 0 ? y : W - y;
         /// <summary>Ev sahibinin stad doluluğu 0–1 (hakem eğilimi: dolu statta ev sahibine daha az, konuğa daha çok sarı).</summary>
         private double HomeFill => Math.Max(0, Math.Min(1, _t[0].In.Crowd));
-        private double Gauss() { double u1 = 1.0 - _rng.NextDouble(), u2 = _rng.NextDouble(); return Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2); }
+        private double Gauss() { double u1 = 1.0 - _rng.NextDouble(), u2 = _rng.NextDouble(); return Math.Sqrt(-2.0 * DMath.Log(u1)) * DMath.Cos(2.0 * Math.PI * u2); }
         private double Rnd() => _rng.NextDouble();
         private static double Dist(double x0, double y0, double x1, double y1) { double dx = x1 - x0, dy = y1 - y0; return Math.Sqrt(dx * dx + dy * dy); }
         private static double Dist(PS a, PS b) => Dist(a.X, a.Y, b.X, b.Y);
@@ -542,7 +542,7 @@ namespace SuperLig.Core.Sim.Matches
             double u0 = _b.FT1 <= _b.FT0 ? 1 : Clamp((_tm - Dt - _b.FT0) / (_b.FT1 - _b.FT0), 0, 1);
             _segX0 = _b.FX0 + (_b.FX1 - _b.FX0) * u0; _segY0 = _b.FY0 + (_b.FY1 - _b.FY0) * u0;   // bir önceki adımdaki yer (pas çizgisi üstünde): top adımda 7 m gider, kesme topun geçtiği parçaya bakar
             _b.X = _b.FX0 + (_b.FX1 - _b.FX0) * u; _b.Y = _b.FY0 + (_b.FY1 - _b.FY0) * u;
-            _b.Z = _b.Chip && _b.IsShot ? 4.5 * Math.Pow(u, 1.3) : _b.Lofted || _b.Chip ? ApexZ() * Math.Sin(u * Math.PI) : (_b.IsShot ? 0.6 : 0.3) * Math.Sin(u * Math.PI);   // üstten kaçan şut yükselmeye devam eder (kale çizgisinde ~3,5 m: üstünden aşar)
+            _b.Z = _b.Chip && _b.IsShot ? 4.5 * DMath.Pow(u, 1.3) : _b.Lofted || _b.Chip ? ApexZ() * DMath.Sin(u * Math.PI) : (_b.IsShot ? 0.6 : 0.3) * DMath.Sin(u * Math.PI);   // üstten kaçan şut yükselmeye devam eder (kale çizgisinde ~3,5 m: üstünden aşar)
             _segU = u; _flightPending = true;
         }
 
@@ -1439,7 +1439,7 @@ namespace SuperLig.Core.Sim.Matches
                             if (p.Row <= 2) tx = Math.Min(tx, Math.Max(oppLine, bx) - 0.8);
                             // çakılı ileri oyuncu yok: hatta / şekil yerinde bekleyen ileri oyuncu (satır ≤ 1; destekçi, alıcı, ceza sahası koşucusu değil) hat boyunca yavaş salınır — genlik 2 m, süre 4–6 sn (oyuncuya göre faz):
                             // savunmacının önünde sürekli küçük hareket, pas hattı açılıp kapanır; yerinde durma kuralı bu oyuncuya işlemez (Sway)
-                            if (p.Row <= 1 && !support.ContainsKey(p) && !boxRun && p != _b.Receiver) { double T = 4.0 + p.Idx % 3; ty += 2.0 * Math.Sin(2 * Math.PI * _tm / T + p.Idx * 1.3); p.Sway = true; }
+                            if (p.Row <= 1 && !support.ContainsKey(p) && !boxRun && p != _b.Receiver) { double T = 4.0 + p.Idx % 3; ty += 2.0 * DMath.Sin(2 * Math.PI * _tm / T + p.Idx * 1.3); p.Sway = true; }
                         }
                     }
                     if (celeb)
@@ -1463,7 +1463,7 @@ namespace SuperLig.Core.Sim.Matches
                                 // takım golü atanın çevresinde toplanır: halka (3–5 m), herkes kendi açısında
                                 double sx = Gx(ti, _scorer.X), sy = Gy(ti, _scorer.Y);
                                 double ang = p.Idx * 1.91 + _celebKind, r = 3.0 + (p.Idx % 3) * 1.0;
-                                tx = sx + Math.Cos(ang) * r; ty = sy + Math.Sin(ang) * r; p.Sprint = true;
+                                tx = sx + DMath.Cos(ang) * r; ty = sy + DMath.Sin(ang) * r; p.Sprint = true;
                             }
                         }
                     }
@@ -1501,11 +1501,11 @@ namespace SuperLig.Core.Sim.Matches
                         {
                             int k = p.Col;
                             if (fkDist >= 30) { tx = Math.Min(oppLine - 1.0, 88) - 1.5 * ((k + p.Row) % 3); ty = 34 + 3.5 * (((k * 3 + p.Row * 2) % 5) - 2); }   // 30–42 m serbest vuruş: ileri oyuncular ceza sahası önünde hat hizasında sık bir küme (orta gelince içeri koşarlar)
-                            else { tx = 90 + 4 * Math.Sin(k * 1.7 + p.Row); ty = 24 + 20 * ((k + p.Row * 2) % 5) / 4.0; }   // korner / yakın serbest vuruş: ceza sahasının içine dağılım
+                            else { tx = 90 + 4 * DMath.Sin(k * 1.7 + p.Row); ty = 24 + 20 * ((k + p.Row * 2) % 5) / 4.0; }   // korner / yakın serbest vuruş: ceza sahasının içine dağılım
                             // kısa korner talimatı: kornerin bulunduğu kanattaki kanat oyuncusu (yoksa en yakın satır ≤ 2) bayrağın 9 m yakınına gelir — pas adresi
                             if (_restart == Restart.Corner && D.Corner == -2 && p == ShortCornerMate(t, _taker)) { double fy = Gy(ti, _restartY); tx = 96; ty = fy < 34 ? 9 : W - 9; }
                         }
-                        else if (!att && p.Row >= 2) { int k = p.Col; tx = fkDist >= 30 ? 15 - 1.2 * ((k + p.Row) % 3) : 7 + 4 * Math.Sin(k * 1.3 + p.Row); ty = fkDist >= 30 ? 34 + 3.5 * (((k * 3 + p.Row * 3) % 5) - 2) : 24 + 20 * ((k + p.Row * 3) % 5) / 4.0; }   // savunma: uzak serbest vuruşta ceza sahası çizgisinde hat, yakında ceza sahası içi
+                        else if (!att && p.Row >= 2) { int k = p.Col; tx = fkDist >= 30 ? 15 - 1.2 * ((k + p.Row) % 3) : 7 + 4 * DMath.Sin(k * 1.3 + p.Row); ty = fkDist >= 30 ? 34 + 3.5 * (((k * 3 + p.Row * 3) % 5) - 2) : 24 + 20 * ((k + p.Row * 3) % 5) / 4.0; }   // savunma: uzak serbest vuruşta ceza sahası çizgisinde hat, yakında ceza sahası içi
                     }
                     bool chasing = p == looseNear || p == press1 || p == press2 || p == _b.Receiver || (dead && p == _taker) || antic.ContainsKey(p);
                     p.Chase = chasing;
@@ -2010,7 +2010,7 @@ namespace SuperLig.Core.Sim.Matches
             {
                 double xg = Xg(h, ChanceType.BoxShot, out _);
                 double dgoal = Dist(hx, hy, L, 34);
-                double shotAng = Math.Abs(Math.Atan2(GoalY1 - hy, L - hx) - Math.Atan2(GoalY0 - hy, L - hx)) * 180 / Math.PI;   // kale açısı: 10°'nin altından (çizgi dibi, köşe) şut seçeneği yok — kesme pası / orta
+                double shotAng = Math.Abs(DMath.Atan2(GoalY1 - hy, L - hx) - DMath.Atan2(GoalY0 - hy, L - hx)) * 180 / Math.PI;   // kale açısı: 10°'nin altından (çizgi dibi, köşe) şut seçeneği yok — kesme pası / orta
                 // zayıf pozisyondan şut yok (xG < 0,06): top çevrilir — baskı altında 0,03'e kadar iner; uzaktan şut (20 m üstü) ayrı: xG tabanında da denenir, sıklığı risk düğmesinden
                 if (dgoal < 34 && shotAng >= 10 && (sixYardZone && xg >= 0.02 || xg >= 0.06 || pressured && xg >= 0.03 || dgoal > 20 && xg >= 0.015))   /* altıpas çevresinde eşik düşük (0,02): kalabalıkta bile şut seçenek */
                 {
@@ -2066,7 +2066,7 @@ namespace SuperLig.Core.Sim.Matches
             // (En iyinin %20'si gibi göreli taban denendi: hücumu keskinleştirdi — şut 23,5 → 30,5, gol 2,8 → 3,8 / maç — vazgeçildi; mutlak 0,02 tabanı yalnız saçmayı eler.)
             if (options.Count > 1 && options.Any(o => !((o.kind == 0 || o.kind == 4 || o.kind == 5) && o.u < 0.02))) options.RemoveAll(o => (o.kind == 0 || o.kind == 4 || o.kind == 5) && o.u < 0.02);   // en az bir seçenek kalır (duran top vurucusunda yalnız paslar var)
             double tmp = 0.12, sum = 0; var w = new double[options.Count];
-            for (int i = 0; i < options.Count; i++) { w[i] = Math.Exp((options[i].u - bestU) / tmp); sum += w[i]; }
+            for (int i = 0; i < options.Count; i++) { w[i] = DMath.Exp((options[i].u - bestU) / tmp); sum += w[i]; }
             double r = Rnd() * sum; int pick = options.Count - 1;
             for (int i = 0; i < options.Count; i++) { r -= w[i]; if (r <= 0) { pick = i; break; } }
             var o2 = options[pick];
@@ -2149,7 +2149,7 @@ namespace SuperLig.Core.Sim.Matches
             double best = double.NegativeInfinity, bx = hx, by = hy, bestSpace = 0;
             for (int i = -2; i <= 2; i++)
             {
-                double angle = i * 28 * Math.PI / 180, cx = Clamp(hx + Math.Cos(angle) * 7, 2, L - 2), cy = Clamp(hy + Math.Sin(angle) * 7, 2, W - 2);
+                double angle = i * 28 * Math.PI / 180, cx = Clamp(hx + DMath.Cos(angle) * 7, 2, L - 2), cy = Clamp(hy + DMath.Sin(angle) * 7, 2, W - 2);
                 if (Dist(hx, hy, cx, cy) < 2) continue;   // çizgide yerinde koşma seçeneği oluşmasın
                 double room = 8;
                 foreach (var o in opp.Pitch)
@@ -2161,7 +2161,7 @@ namespace SuperLig.Core.Sim.Matches
                 }
                 double space = Clamp((room - 1.0) / 3.5, 0, 1);   // 1 m'de kapalı, 4,5 m'de tam açık
                 // kaleye yönelim: son üçlükte (60 m+) açık koridor kaleye bakıyorsa primli — kanattaki sürücü yanında engel yokken dümdüz çizgi dibine koşmaz, içeri kırıp kaleye yönelir
-                double gdx = L - hx, gdy = 34 - hy, gdl = Math.Sqrt(gdx * gdx + gdy * gdy), align = gdl < 1 ? 0 : (Math.Cos(angle) * gdx + Math.Sin(angle) * gdy) / gdl;
+                double gdx = L - hx, gdy = 34 - hy, gdl = Math.Sqrt(gdx * gdx + gdy * gdy), align = gdl < 1 ? 0 : (DMath.Cos(angle) * gdx + DMath.Sin(angle) * gdy) / gdl;
                 double score = space + 0.12 * (cx - hx) / 7 - 0.03 * Math.Abs(i) + (hx > 60 ? 0.22 : 0.06) * Math.Max(0, align) * space;
                 if (score > best)
                 {
@@ -2169,11 +2169,11 @@ namespace SuperLig.Core.Sim.Matches
                     double len = 7;
                     if (space > 0.45)
                     {
-                        double fx = Clamp(hx + Math.Cos(angle) * 14, 2, L - 2), fy = Clamp(hy + Math.Sin(angle) * 14, 2, W - 2), room2 = 8;
+                        double fx = Clamp(hx + DMath.Cos(angle) * 14, 2, L - 2), fy = Clamp(hy + DMath.Sin(angle) * 14, 2, W - 2), room2 = 8;
                         foreach (var o in opp.Pitch) { double ox = Gx(ti, o.X), oy = Gy(ti, o.Y); if (ox < hx - 1.0) continue; room2 = Math.Min(room2, SegDist(ox, oy, cx, cy, fx, fy)); }
                         len = room2 > 4 ? 14 : room2 > 2.5 ? 10 : 7;
                     }
-                    best = score; bx = Clamp(hx + Math.Cos(angle) * len, 2, L - 2); by = Clamp(hy + Math.Sin(angle) * len, 2, W - 2); bestSpace = space;
+                    best = score; bx = Clamp(hx + DMath.Cos(angle) * len, 2, L - 2); by = Clamp(hy + DMath.Sin(angle) * len, 2, W - 2); bestSpace = space;
                 }
             }
             return (bx, by, bestSpace);
@@ -2186,13 +2186,13 @@ namespace SuperLig.Core.Sim.Matches
             double best = double.NegativeInfinity, bx = hx + 1, by = hy;
             for (int k = 0; k < 8; k++)
             {
-                double angle = k * Math.PI / 4, cx = Clamp(hx + Math.Cos(angle) * len, 2, L - 2), cy = Clamp(hy + Math.Sin(angle) * len, 2, W - 2);
+                double angle = k * Math.PI / 4, cx = Clamp(hx + DMath.Cos(angle) * len, 2, L - 2), cy = Clamp(hy + DMath.Sin(angle) * len, 2, W - 2);
                 if (Dist(hx, hy, cx, cy) < 1.5) continue;
-                if (!allowForward && Math.Cos(angle) > 0.5) continue;   // ileri yönler kapalı (yana / geriye kontrol)
+                if (!allowForward && DMath.Cos(angle) > 0.5) continue;   // ileri yönler kapalı (yana / geriye kontrol)
                 double room = 9, mate = 9;
                 foreach (var o in opp.Pitch) room = Math.Min(room, SegDist(o.X, o.Y, Gx(ti, hx), Gy(ti, hy), Gx(ti, cx), Gy(ti, cy)));
                 foreach (var q in _t[ti].Pitch) if (q != h) mate = Math.Min(mate, Dist(q.X, q.Y, Gx(ti, cx), Gy(ti, cy)));
-                double score = Math.Min(room, 6) + forwardBias * Math.Cos(angle) - (cx < 8 ? 3 : 0) - Math.Max(0, 5 - mate) * 0.8;   // yön serbest (ileri hafif primli), kendi kale önüne geri sürme yok, takım arkadaşının dibine sürüklenme yok
+                double score = Math.Min(room, 6) + forwardBias * DMath.Cos(angle) - (cx < 8 ? 3 : 0) - Math.Max(0, 5 - mate) * 0.8;   // yön serbest (ileri hafif primli), kendi kale önüne geri sürme yok, takım arkadaşının dibine sürüklenme yok
                 if (score > best) { best = score; bx = cx; by = cy; }
             }
             return (bx, by);
@@ -2499,9 +2499,9 @@ namespace SuperLig.Core.Sim.Matches
             if (type == ChanceType.Penalty) { pressure = 0; return _c.MatchXg[(int)ChanceType.Penalty]; }
             if (type == ChanceType.FreeKick) { pressure = 0; return _c.MatchXg[(int)ChanceType.FreeKick]; }
             double dg = Dist(sx, sy, L, 34);
-            double a0 = Math.Atan2(GoalY0 - sy, L - sx), a1 = Math.Atan2(GoalY1 - sy, L - sx);
+            double a0 = DMath.Atan2(GoalY0 - sy, L - sx), a1 = DMath.Atan2(GoalY1 - sy, L - sx);
             double ang = Math.Abs(a1 - a0) * 180 / Math.PI;
-            double xg = 1.05 * Math.Exp(-0.105 * dg) * (0.20 + 0.80 * Math.Min(1, ang / 40));   // dar açı cezası sert: çizgi dibinden (4 m, 19°) 0,25 → kesme pası tercih edilir
+            double xg = 1.05 * DMath.Exp(-0.105 * dg) * (0.20 + 0.80 * Math.Min(1, ang / 40));   // dar açı cezası sert: çizgi dibinden (4 m, 19°) 0,25 → kesme pası tercih edilir
             if (type == ChanceType.Header || type == ChanceType.Corner) xg *= 0.5;
             if (_b.Holder == s && _tm - s.ReceivedAt < 0.7) xg *= 0.85;   // tek dokunuşla (aceleyle) vuruş: isabet düşer
             if (dg > 30) xg *= 0.5; else if (dg > 22) xg *= 0.7;

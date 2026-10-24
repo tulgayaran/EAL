@@ -10,7 +10,7 @@ namespace SuperLig.Core.Rating
     public enum Familiarity { Natural, Accomplished, Competent, Unconvincing, Awkward }
 
     /// <summary>
-    /// Oyuncunun bir MEVKİDEKİ gücü: OvrAt(mevki) — mevkinin ağırlıklarıyla hesaplanan OVR — eksi aşinalık cezası. Ceza = yuvarla((20 − mevki puanı) × 0,8):
+    /// Oyuncunun bir MEVKİDEKİ gücü: OvrAt(mevki) — mevkinin ağırlıklarıyla hesaplanan OVR, natural olmadığı mevkide doğal tavanla (NaturalCeiling) sınırlı — eksi aşinalık cezası. Ceza = yuvarla((20 − mevki puanı) × 0,8):
     /// natural 20 → 0, accomplished 17 → 2, competent 12 → 6, unconvincing 7 → 10, awkward 2 → 14; kaleci ↔ saha oyuncusu ayrımı zaten OVR'da −25.
     /// Komşuluk (mevki puanı üretiminde ve komşu tanımında): CB–RB/LB/CDM, RB–LB (karşı bek), RB–RM, LB–LM, CDM–CM, CM–CAM/RM/LM, CAM–RW/LW/ST/CF, RM–RW, LM–LW,
     /// RM–LM, RW–LW, RW/LW–ST/CF, CF–ST. Sahadaki bir YER (Lineup.PitchSlot) için oyuncunun yerin tercih mevkilerinden en iyisi alınır (oyuncu yerde en iyi bildiği
@@ -48,8 +48,27 @@ namespace SuperLig.Core.Rating
         public static int Penalty(int rating) => (int)Math.Round((20 - Math.Max(1, Math.Min(20, rating))) * PenaltyPerPoint);
         public static int Penalty(Player p, Position pos) => (pos == Position.GK) != p.IsGoalkeeper ? Penalty(1) : Penalty(p.PosRating(pos));
 
-        /// <summary>Mevkideki OVR (aşinalık cezasıyla).</summary>
-        public static int OvrAt(Player p, Position pos) => Attributes.Clamp(p.OvrAt(pos) - Penalty(p, pos));
+        private static readonly Position[] AllPositions = (Position[])Enum.GetValues(typeof(Position));
+
+        /// <summary>Doğal tavan: oyuncunun natural (20) olduğu mevkilerdeki en yüksek ham OVR (en az ana mevkisininki). Natural olmadığı hiçbir yerde ham OVR bunun üstüne çıkamaz:
+        /// ağırlık tabloları mevkiden mevkiye farklı olduğundan hücumcu bir bek sağ orta sahanın ağırlıklarıyla kendi mevkisinden yüksek çıkıyordu (Hakimi: D (R) natural 4★, M (R)
+        /// accomplished 4½★) — oyuncu bilmediği yerde bildiği yerden iyi olamaz (FM: yetenek tek sayıdır, aşinalık yalnız düşürür). Tavan ceza öncesi uygulanır; natural mevkiler arasında
+        /// fark kalır (stoper ve bek ikisi de natural ise ikisinin OVR'ı ayrı ayrı hesaplanır), natural olmayan mevkide yıldız en çok ana mevkininki kadardır, eksi ceza.</summary>
+        public static int NaturalCeiling(Player p)
+        {
+            int best = p.Ovr;
+            foreach (var pos in AllPositions)
+                if (pos != p.Position && (pos == Position.GK) == p.IsGoalkeeper && p.PosRating(pos) >= 20) { int o = p.OvrAt(pos); if (o > best) best = o; }
+            return best;
+        }
+
+        /// <summary>Mevkideki OVR (doğal tavan ve aşinalık cezasıyla).</summary>
+        public static int OvrAt(Player p, Position pos)
+        {
+            int ovr = p.OvrAt(pos);
+            if (FamiliarityAt(p, pos) != Familiarity.Natural) ovr = Math.Min(ovr, NaturalCeiling(p));
+            return Attributes.Clamp(ovr - Penalty(p, pos));
+        }
 
         /// <summary>Mevkideki yıldız (1–5, yarım adım).</summary>
         public static double StarsAt(Player p, Position pos) => StarRating.FromOvr(OvrAt(p, pos));
@@ -62,8 +81,13 @@ namespace SuperLig.Core.Rating
             return Math.Max(1, Math.Min(20, (int)Math.Round(0.6 * fb + 0.4 * wm)));
         }
 
-        /// <summary>Kanat bek yerindeki OVR: bek ağırlıklarıyla OVR − türetilmiş puanın cezası.</summary>
-        public static int WingBackOvr(Player p, bool right) => Attributes.Clamp(p.OvrAt(right ? Position.RB : Position.LB) - Penalty(WingBackRating(p, right)));
+        /// <summary>Kanat bek yerindeki OVR: bek ağırlıklarıyla OVR (türetilmiş puan natural değilse doğal tavanla sınırlı) − türetilmiş puanın cezası.</summary>
+        public static int WingBackOvr(Player p, bool right)
+        {
+            int rt = WingBackRating(p, right), ovr = p.OvrAt(right ? Position.RB : Position.LB);
+            if (rt < 20 || p.IsGoalkeeper) ovr = Math.Min(ovr, NaturalCeiling(p));
+            return Attributes.Clamp(ovr - Penalty(rt));
+        }
         public static double WingBackStars(Player p, bool right) => StarRating.FromOvr(WingBackOvr(p, right));
 
         public static bool IsWingBackSlot(string slotCode) => slotCode == "WBR" || slotCode == "WBL";

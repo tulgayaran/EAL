@@ -160,7 +160,7 @@ namespace SuperLig.Core.Sim.Matches
             _ => wide ? 0.7 * c[(int)Comp.Defend] + 0.3 * c[(int)Comp.Pace] : c[(int)Comp.Defend],
         };
 
-        public static double Logistic(double x) => 1.0 / (1.0 + Math.Exp(-x));
-        public static double Logit(double p) => Math.Log(p / (1 - p));
+        public static double Logistic(double x) => 1.0 / (1.0 + DMath.Exp(-x));
+        public static double Logit(double p) => DMath.Log(p / (1 - p));
     }
 }

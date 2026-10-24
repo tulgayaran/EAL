@@ -116,7 +116,9 @@ namespace SuperLig.Game.Pages
                 long step = a.MinStep(p.Value);   // asgari artış: güncel teklifin %2'si (en az bonservis adımı 10K/100K/500K)
                 // İlk kısayol asgari artış: "+2%" yazar (AuctionMinRaisePct), ilk teklifte "MIN" (= piyasa değeri)
                 string minLbl = a.LeaderSeat >= 0 ? $"+{GameConfig.Current.AuctionMinRaisePct:0.#}%" : "MIN";
-                var quick = new[] { (minLbl, min), ("+5%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.05)))), ("+10%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.10)))) };
+                // MAX = kasanın elverdiği en yüksek teklif (transfer bütçesi − ilk yıl maaşı, bonservis adımına aşağı yuvarlı); asgarinin altındaysa düğme kapalı
+                long maxBid = Math.Max(0, Money.RoundFee(MyClub.TransferBudget - p.Wage - Money.FeeStep(Math.Max(1, MyClub.TransferBudget)) / 2));
+                var quick = new[] { (minLbl, min), ("+5%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.05)))), ("+10%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.10)))), ("MAX", maxBid) };
                 var quickBtns = new System.Collections.Generic.List<Button>();
                 Button raise = null;   // aşağıda kurulur; kısayollar ve canlı denetim bunu açıp kapatır
                 for (int qi = 0; qi < quick.Length; qi++)
@@ -128,7 +130,7 @@ namespace SuperLig.Game.Pages
                         for (int k = 0; k < quickBtns.Count; k++) quickBtns[k].EnableInClassList("active", k == idx);
                         amount.EnableInClassList("invalid", false); raise?.SetEnabled(true);
                     }) { text = quick[qi].Item1, tooltip = Money.Format(v) };
-                    q.AddToClassList("tool-btn"); q.EnableInClassList("active", _quick == idx); quickBtns.Add(q); act.Add(q);
+                    q.AddToClassList("tool-btn"); q.EnableInClassList("active", _quick == idx); if (quick[qi].Item1 == "MAX") { q.tooltip = $"Highest bid your budget allows: {Money.Format(v)} (budget {Money.Format(MyClub.TransferBudget)} − wage {Money.Format(p.Wage)})"; q.SetEnabled(v >= min); } quickBtns.Add(q); act.Add(q);
                 }
                 // Elle yazılan tutar CANLI denetlenir: asgarinin (güncel teklif + %2) altındaysa kutu kırmızı, RAISE kapalı; basınca da bir kez daha denetlenir (çekirdek de reddeder)
                 string minMsg = a.LeaderSeat >= 0 ? $"Minimum bid is {Money.Format(min)} (current bid + {GameConfig.Current.AuctionMinRaisePct:0.#}%)" : $"Minimum bid is the market value {Money.Format(min)}";
