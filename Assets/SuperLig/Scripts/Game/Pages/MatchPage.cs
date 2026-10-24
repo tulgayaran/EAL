@@ -989,7 +989,7 @@ namespace SuperLig.Game.Pages
         private VisualElement LeftColumn()
         {
             var col = new VisualElement(); col.style.width = SideWidth; col.style.flexShrink = 0; col.style.marginRight = 8; col.style.minHeight = 0; col.style.overflow = Overflow.Hidden;
-            _formWidget = FormPanel(false); col.Add(_formWidget);
+            _formWidget = FormPanel(); col.Add(_formWidget);
             // MATCH STATS asla ezilmez (flexShrink 0; satırlar tek satırlık, sabit boy): sığmayan yer diziliş sahasından alınır (FitPitch → _formPitchH)
             var stw = Widget("MATCH STATS", out var stb, 0f); stw.style.marginRight = 0; stw.style.marginTop = 8; stw.style.flexShrink = 0; _statsWidget = stw; _stats = new VisualElement(); stb.Add(_stats);
             var btns = new VisualElement(); btns.AddToClassList("row"); btns.AddToClassList("mp-sbar-btns");
@@ -1026,19 +1026,37 @@ namespace SuperLig.Game.Pages
         /// <summary>Rakip diziliş sahasının o anki boyu (kurulmadıysa hedef boy).</summary>
         private float CurrentFormPitchH()
         {
-            var host = _formHost[1 - MyTeam]; if (host == null || host.childCount == 0) return _formPitchH;
+            var host = _formHost[ShownTeam]; if (host == null || host.childCount == 0) return _formPitchH;
             float h = host[0].resolvedStyle.height; return float.IsNaN(h) || h <= 0 ? _formPitchH : h;
         }
-        private void ApplyFormPitchH() { var host = _formHost[1 - MyTeam]; if (host != null && host.childCount > 0) host[0].style.height = _formPitchH; }
+        private void ApplyFormPitchH() { foreach (var host in _formHost) if (host != null && host.childCount > 0) host[0].style.height = _formPitchH; }
 
-        /// <summary>Diziliş paneli (sahanın hemen yanında): kulübün adıyla diziliş sahası (Tactics sayfasındaki düzen: yer kartları, altında canlı puan).</summary>
-        private VisualElement FormPanel(bool mine)
+        /// <summary>Diziliş panelinde gösterilen takım (açılır listeden; varsayılan rakip). Sayfa yeniden kurulsa da korunur.</summary>
+        private int _formShown = -1;
+        private int ShownTeam => _formShown >= 0 ? _formShown : 1 - MyTeam;
+
+        /// <summary>Diziliş paneli (sahanın hemen yanında): başlıkta takım seçici (rakip / kendi kulübüm; varsayılan rakip), altında seçili takımın diziliş sahası (Tactics sayfasındaki düzen: yer kartları, altında canlı puan).
+        /// İki takımın sahası da kurulur, yalnız seçili olan görünür ve yenilenir.</summary>
+        private VisualElement FormPanel()
         {
-            int team = mine ? MyTeam : 1 - MyTeam;
-            var club = team == 0 ? HomeClub : AwayClub;
-            var w = Widget((club?.Name ?? "?").ToUpperInvariant(), out var body, 0f); w.style.width = new Length(100, LengthUnit.Percent); w.style.flexShrink = 0; w.style.marginRight = 0;
-            _formHost[team] = new VisualElement(); _formHost[team].style.alignItems = Align.Center; _formSig[team] = null; body.Add(_formHost[team]);   // diziliş sahası en çok 340 px, ortalı (yan panel genişleyince kartlar yayılmaz)
+            int opp = 1 - MyTeam; if (_formShown < 0) _formShown = opp;
+            var w = Widget(null, out var body, 0f); w.style.width = new Length(100, LengthUnit.Percent); w.style.flexShrink = 0; w.style.marginRight = 0;
+            var head = new VisualElement(); head.AddToClassList("widget-head");
+            var icon = new VisualElement(); icon.AddToClassList("widget-icon"); head.Add(icon);
+            string NameOf(int t) => ((t == 0 ? HomeClub : AwayClub)?.Name ?? "?").ToUpperInvariant();
+            var choices = new List<string> { NameOf(opp), NameOf(MyTeam) };
+            var dd = new DropdownField(choices, _formShown == opp ? 0 : 1) { tooltip = "Which team's line-up to show — the opposition or your own" }; dd.AddToClassList("years-dd"); dd.AddToClassList("mp-form-dd");
+            dd.RegisterValueChangedCallback(_ => { _formShown = dd.index == 0 ? opp : MyTeam; ApplyFormShown(); });
+            head.Add(dd); w.Insert(0, head);
+            for (int t = 0; t < 2; t++) { _formHost[t] = new VisualElement(); _formHost[t].style.alignItems = Align.Center; _formSig[t] = null; body.Add(_formHost[t]); }   // diziliş sahası en çok 340 px, ortalı (yan panel genişleyince kartlar yayılmaz)
+            ApplyFormShown();
             return w;
+        }
+
+        private void ApplyFormShown()
+        {
+            for (int t = 0; t < 2; t++) if (_formHost[t] != null) _formHost[t].style.display = t == ShownTeam ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_my != null) { RefreshFormation(ShownTeam); ApplyFormPitchH(); }
         }
 
         private VisualElement _table; private string _tableSig;
@@ -1101,7 +1119,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Diziliş sahası: kadro değişmediyse yalnızca puan/enerji/işaret güncellenir; değişiklikte yeniden kurulur.</summary>
         private void RefreshFormation(int team)
         {
-            var host = _formHost[team]; if (host == null) return;
+            var host = _formHost[team]; if (host == null || team != ShownTeam) return;   // yalnız seçili takımın sahası yenilenir (öbürü gizli; seçilince hemen kurulur)
             var live = _my.Engine.LiveAt(team, _clock).Where(p => p.OnPitch).ToList();   // gösterim saatine göre (motor önde koşar)
             string sig = string.Join(",", live.OrderBy(p => p.PlayerId).Select(p => $"{p.PlayerId}:{p.Slot}"));
             if (sig != _formSig[team])

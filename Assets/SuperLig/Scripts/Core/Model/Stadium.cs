@@ -37,8 +37,8 @@ namespace SuperLig.Core.Model
         {
             ("NL", "North Stand Lower", 15, 110), ("NU", "North Stand Upper", 11, 80),
             ("SL", "South Stand Lower", 15, 85), ("SU", "South Stand Upper", 11, 60),
-            ("WL", "West Stand Lower", 14, 48), ("WU", "West Stand Upper", 10, 34),
-            ("EL", "East Stand Lower", 14, 48), ("EU", "East Stand Upper", 10, 34),
+            ("WL", "West Stand Lower", 14, 50), ("WU", "West Stand Upper", 10, 35),
+            ("EL", "East Stand Lower", 14, 50), ("EU", "East Stand Upper", 10, 35),
         };
 
         public static Stadium Default(int capacity = 0)
@@ -58,5 +58,7 @@ namespace SuperLig.Core.Model
 
         /// <summary>Şablonun taban fiyatı (kayıt okuma ve eski kayıtlar için).</summary>
         public static int TemplateBasePrice(string code) { foreach (var t in Template) if (t.code == code) return t.price; return 45; }
+        /// <summary>Bilet fiyatları 5'in katıdır (45 · 50 · 55…): en yakın kata yuvarlar (eski kayıttaki 48 / 34 → 50 / 35).</summary>
+        public static int RoundTo5(int price) => (int)Math.Round(price / 5.0) * 5;
     }
 }

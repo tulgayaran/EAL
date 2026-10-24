@@ -203,7 +203,7 @@ namespace SuperLig.Core.Model
         /// <summary>Pozisyon türlerinin temel xG'si, ChanceType sırasıyla: kafa, bire bir, cut-back, ceza sahası içi, uzaktan, penaltı, serbest vuruş, korner.</summary>
         [DataMember(Order = 82)] public double[] MatchXg = { 0.13, 0.32, 0.21, 0.12, 0.04, 0.76, 0.06, 0.04 };
         /// <summary>Şut sonucunda bitirici, kaleci ve baskı eğimleri (12'ye göre fark × eğim, logit).</summary>
-        [DataMember(Order = 83)] public double MatchFinishSlope = 0.15, MatchKeeperSlope = 0.12, MatchPressureSlope = 0.05;
+        [DataMember(Order = 83)] public double MatchFinishSlope = 0.11, MatchKeeperSlope = 0.12, MatchPressureSlope = 0.05;
         /// <summary>Ev sahibi çarpanı: boş statta MatchHomeBoostMin, dolulukla MatchHomeBoost'a doğru büyür (bileşiklere eklenir; maç başına ±%25 rastgele), ve takım günlük form sapması (rastgelelik).</summary>
         [DataMember(Order = 84)] public double MatchHomeBoost = 0.03, MatchHomeBoostMin = 0.008, MatchDayFormSd = 0.04;
         /// <summary>Galibiyet priminin motordaki canlandırması: bir aylık maaş yükü kadar primde bu kadar (karekökle; MatchTeamInput.BonusRatio).</summary>

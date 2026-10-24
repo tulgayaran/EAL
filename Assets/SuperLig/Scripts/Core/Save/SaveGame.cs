@@ -559,7 +559,7 @@ namespace SuperLig.Core.Save
             if (version >= 41)
             {
                 int ns = r.ReadInt32(); var st = new Stadium();
-                for (int i = 0; i < ns; i++) st.Sections.Add(new StadiumSection { Code = r.ReadString(), Name = r.ReadString(), Capacity = r.ReadInt32(), Price = r.ReadInt32(), BasePrice = r.ReadInt32() });
+                for (int i = 0; i < ns; i++) st.Sections.Add(new StadiumSection { Code = r.ReadString(), Name = r.ReadString(), Capacity = r.ReadInt32(), Price = Stadium.RoundTo5(r.ReadInt32()), BasePrice = Stadium.RoundTo5(r.ReadInt32()) });   // fiyatlar 5'in katı (eski kayıt 48 / 34 → 50 / 35)
                 if (ns > 0) c.Stadium = st;
             }
             // v≤2: scout listesinin tamamı KnownPlayerIds'e yazılıyordu (tam bilgi). Yeni modelde bilgi dereceli ve herkese eşit; imzalananlar zaten kadroda → eski listeyi at.

@@ -74,8 +74,9 @@ namespace SuperLig.Core.Commands
         public bool AllMatchReady => !MatchWaitingSeats().Any();
 
         /// <summary>Koltuğun bulunduğu adımdaki işini bitirip bitirmediği — üst çubuktaki hazır noktaları bunu gösterir (yalnız CONTINUE bayrağı draft boyunca hep "bekliyor" gösteriyordu).
-        /// Draft: liste evresinde liste gönderildi mi · kredi sorusu yanıtlandı mı · açık artırmada sıra onda değilse bitmiş sayılır · pazarlık / imza bitti mi. Maç günü, herkes GO TO MATCH
-        /// demeden önce: basan yeşil; herkes basınca (maç oynanırken) yeniden CONTINUE bayrağı (maçtan sonra herkes CONTINUE der). Diğer zamanlarda CONTINUE bayrağı. Boş koltuk hep bitmiş.</summary>
+        /// Draft: liste evresinde liste gönderildi mi · kredi sorusu yanıtlandı mı · açık artırmada sıra onda değilse bitmiş sayılır · pazarlık / imza bitti mi. Maç günü: GO TO MATCH diyen yeşil —
+        /// maçı bitirene (ilerlemesini "sonsuz" bildirene: maç sonu ya da EXIT) kadar; sonra yeniden CONTINUE bayrağı (maçtan sonra herkes CONTINUE der). Eskiden "herkes basınca gri" kuralı vardı:
+        /// maçı olmayan koltuklar sayılmadığından tek maçlı günde basan hemen griye dönüyor, kimin beklendiği görünmüyordu. Diğer zamanlarda CONTINUE bayrağı. Boş koltuk hep bitmiş.</summary>
         public bool SeatDone(int seat)
         {
             if (seat < 0 || seat >= World.HumanSeats || !SeatOccupied[seat]) return true;
@@ -92,7 +93,9 @@ namespace SuperLig.Core.Commands
                 }
             }
             if (_ready[seat]) return true;
-            return _matchReady[seat] && !AllMatchReady;
+            if (!_matchReady[seat]) return false;
+            var mc = World.GetHumanClub(seat); var m = mc != null ? MatchToday(mc.Id) : null;
+            return m != null && MatchProgress(seat, m.Key) != int.MaxValue;   // maça gitti, maçı henüz bitirmedi → yeşil; bitirdi (sonsuz ilerleme) → CONTINUE bekleniyor → gri
         }
         // Kilit adım (iki insanın maçı): koltuğun bildirdiği son sahiplik (maç anahtarıyla); gün geçince silinir, kayda girmez
         private readonly (string key, int chain)[] _matchProgress = new (string, int)[World.HumanSeats];
@@ -176,6 +179,7 @@ namespace SuperLig.Core.Commands
                     var sec = hc.Stadium?.Section(tp.Section ?? ""); if (sec == null) return CommandResult.Fail("No such stand.");
                     var cfg = GameConfig.Current;
                     if (tp.Price < cfg.TicketMin || tp.Price > cfg.TicketMax) return CommandResult.Fail($"Ticket prices run from €{cfg.TicketMin} to €{cfg.TicketMax}.");
+                    if (tp.Price % 5 != 0) return CommandResult.Fail("Ticket prices move in steps of €5.");
                     sec.Price = tp.Price;
                     GameLog.Event(World.Calendar.Today, $"bilet fiyatı ({hc.Name}): {sec.Name} €{tp.Price}");
                     return CommandResult.Success($"{sec.Name}: €{tp.Price} a ticket (from your next home match).");
@@ -1516,15 +1520,21 @@ namespace SuperLig.Core.Commands
             var today = World.Calendar.Today;
             var list = MatchesOn(today).Where(m => !m.Played).ToList();
             if (list.Count == 0) return;
-            var engine = new MatchSim(World);
-            var results = new List<(Match m, MatchReport r)>();
-            foreach (var m in list)
+            // Girdiler sırayla hazırlanır (yapay zekâ taktiği kulübün yuvasına yazılır — ana iş parçacığında), maçlar PARALEL oynanır (her maçın kendi motoru ve seed'i; motor dünyayı
+            // okur ama yazmaz), sonuçlar yine liste sırasıyla işlenir — sonuç sıralı oynatmayla bit bit aynı (determinizm), süre çekirdek sayısına bölünür. Eskiden 18 Avrupa / 12 Championship
+            // maçlı gün 0,5 sn × maç = 6–10 sn donduruyordu ("maç gününden bir gün önce oyun takılıyor").
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var inputs = new List<(Match m, MatchTeamInput h, MatchTeamInput a, int seed, List<MatchCommandRecord> cmds)>();
+            foreach (var m in list) { var (h, a, seed) = MatchInputs(m); inputs.Add((m, h, a, seed, MatchCommandsFor(m).ToList())); }
+            var reps = new MatchReport[inputs.Count];
+            System.Threading.Tasks.Parallel.For(0, inputs.Count, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i =>
             {
-                var (h, a, seed) = MatchInputs(m);
-                var rep = engine.Play(h, a, seed, MatchCommandsFor(m));
-                ApplyResult(m, rep);
-                results.Add((m, rep));
-            }
+                var (m, h, a, seed, cmds) = inputs[i];
+                reps[i] = new MatchSim(World).Play(h, a, seed, cmds);
+            });
+            var results = new List<(Match m, MatchReport r)>();
+            for (int i = 0; i < inputs.Count; i++) { ApplyResult(inputs[i].m, reps[i]); results.Add((inputs[i].m, reps[i])); }
+            GameLog.Event(today, $"gün sonu maçları: {inputs.Count} maç, {sw.ElapsedMilliseconds} ms ({Math.Max(1, Environment.ProcessorCount - 1)} iş parçacığı)");
             World.MatchCommands.RemoveAll(c => list.Any(m => m.Key == c.MatchKey));
             // gelen kutusu: insan kulüplerinin maçı
             for (int s = 0; s < World.HumanSeats; s++)

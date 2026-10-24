@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using SuperLig.Core.Data;
 using SuperLig.Core.Model;
@@ -125,6 +126,107 @@ namespace SuperLig.ConsoleApp
             // Determinizm
             var rep2 = engine.Play(Team(top, true, TacticStyle.Gegenpress, Mentality.Attacking), Team(low, false, TacticStyle.ParkTheBus, Mentality.Defensive), 12345);
             Console.WriteLine($"  determinizm: aynı seed → aynı skor {rep2.Score == rep.Score}, aynı olay sayısı {rep2.Events.Count == rep.Events.Count}, aynı xG {Math.Abs(rep2.Stats[0].Xg - rep.Stats[0].Xg) < 1e-9}");
+        }
+
+        /// <summary>GOL DAĞILIMI ve HAREKET YAYILIMI — SuperLig.Console gol-dagilim [csv] [maç] [seed]: rastgele eşleşmelerde (bütün kademeler) gollerin ve şutların yer satırına göre payı
+        /// (ST · AM/kanat · orta · DM/kanat bek · defans · kaleci), penaltı / kafa / uzaktan payı, kulüp başına en golcünün payı (yoğunlaşma); hareket: her oyuncunun maç boyunca x/y
+        /// sapması (m), gezdiği 5×5 m hücre sayısı (≥ %0,5 zaman), yer satırına göre ortalama. Motor değişikliklerinin önce/sonra ölçüsü.</summary>
+        public static void GoalDistribution(string csv, int n, int seed)
+        {
+            var settings = new WorldSettings { Seed = seed };
+            var world = WorldBuilder.Build(CsvReader.ReadFile(csv), settings, out _);
+            GameLog.Close();
+            var clubs = world.SuperLigClubs.Where(c => !c.IsHuman && c.PlayerIds.Count >= 14).ToList();
+            var engine = new MatchSim(world) { KeepFrames = true };
+            var rng = new Random(seed * 31 + 7);
+            MatchTeamInput Team(Club c, bool home) => new MatchTeamInput { Club = c, Name = c.Name, Home = home, Crowd = 1.0, Lineup = Lineup.AutoPick(world, c), Tactic = new Tactic { Style = TacticStyle.ControlPossession, Mentality = Mentality.Balanced, Familiarity = 100 } };
+            string[] grp = { "ST", "AM/W", "M", "DM/WB", "DEF", "GK/?" };
+            int Grp(string slot) { var sl = Lineup.Slot(slot); return sl == null ? 5 : sl.Row == 5 ? 5 : sl.Row; }
+            var goals = new int[6]; var shots = new int[6]; var xg = new double[6];
+            int pens = 0, headers = 0, longs = 0, total = 0, cornerGoals = 0, cutBacks = 0, oneOnOnes = 0, cornersAll = 0; var shotType = new int[8]; var shotTypeXg = new double[8];
+            var byClubPlayer = new Dictionary<int, Dictionary<int, int>>(); var clubGoals = new Dictionary<int, int>();
+            var bySlot = new Dictionary<string, int>();
+            // hareket
+            var sdX = new List<double>[6]; var sdY = new List<double>[6]; var cells = new List<double>[6]; for (int g = 0; g < 6; g++) { sdX[g] = new List<double>(); sdY[g] = new List<double>(); cells[g] = new List<double>(); }
+            // Rol başına boyuna konum (takım bakışı, m): topa sahipken / değilken ortalama x ve rakip yarı sahasında geçen zaman payı — "bek hep orta çizgide" tipi sorunlar için
+            string[] roleName = { "FB", "CB", "WB/DM", "CM", "W", "AM", "ST" };
+            int RoleOf(PitchSlot sl) => sl.Row == 4 ? (sl.Col == 0 || sl.Col == 4 ? 0 : 1) : sl.Row == 3 ? 2 : sl.Row == 2 ? 3 : sl.Row == 1 ? (sl.Col == 0 || sl.Col == 4 ? 4 : 5) : 6;
+            var posSum = new double[7, 2]; var posN = new int[7, 2]; var oppHalf = new int[7, 2];
+            var binSum = new double[7, 11]; var binN = new int[7, 11]; var binT = new double[7, 11]; var binTN = new int[7, 11]; var binD = new double[7, 11]; var binDN = new int[7, 11]; var ballD = new int[11];   // topa sahipken: topun x'ine (10 m'lik dilim) göre rolün ortalama x'i
+            var lagSum = new double[7]; var lagN = new int[7]; var heat = new long[7, 21, 14]; var fbHist = new long[3, 11];   // bek x dağılımı (10 m): hücumda / savunmada / top boşta-uçarken   // rol ısı haritası (takım bakışı, 5 m hücre) — SUPERLIG_HEAT_DIR verilirse CSV yazılır   // topa sahipken, top 60 m'den ilerideyken hedef x − yer x (takım bakışı): hedef mi geride, oyuncu mu yetişemiyor
+            double sumG = 0; int matches = 0;
+            for (int i = 0; i < n; i++)
+            {
+                var a = clubs[rng.Next(clubs.Count)]; Club b; do b = clubs[rng.Next(clubs.Count)]; while (b == a);
+                var r = engine.Play(Team(a, true), Team(b, false), rng.Next()); matches++; sumG += r.HomeGoals + r.AwayGoals;
+                var slotOf = r.Players.ToDictionary(pm => pm.PlayerId, pm => pm.Slot);
+                int corners = r.Stats[0].Corners + r.Stats[1].Corners; cornersAll += corners;
+                foreach (var e in r.Events)
+                {
+                    if (e.Type == MatchEventType.Substitution && e.PlayerId >= 0 && e.OtherId >= 0 && slotOf.TryGetValue(e.OtherId, out var outSlot)) slotOf[e.PlayerId] = outSlot;   // yedek, çıkanın yerini alır (gol o yere yazılır)
+                    if (e.Type == MatchEventType.Goal)
+                    {
+                        string sl = slotOf.TryGetValue(e.PlayerId, out var s0) ? s0 : "-"; int g = Grp(sl); goals[g]++; total++;
+                        bySlot[sl] = bySlot.TryGetValue(sl, out var c0) ? c0 + 1 : 0 + 1;
+                        if (e.Chance == ChanceType.Penalty) pens++; if (e.Chance == ChanceType.Header) headers++; if (e.Chance == ChanceType.LongShot) longs++; if (e.Chance == ChanceType.Corner) cornerGoals++; if (e.Chance == ChanceType.CutBack) cutBacks++; if (e.Chance == ChanceType.OneOnOne) oneOnOnes++;
+                        int clubId = e.Team == 0 ? a.Id : b.Id;
+                        if (!byClubPlayer.TryGetValue(clubId, out var d)) byClubPlayer[clubId] = d = new Dictionary<int, int>();
+                        d[e.PlayerId] = d.TryGetValue(e.PlayerId, out var c1) ? c1 + 1 : 1; clubGoals[clubId] = clubGoals.TryGetValue(clubId, out var c2) ? c2 + 1 : 1;
+                    }
+                    else if (e.Type == MatchEventType.Chance && e.PlayerId >= 0) { string sl = slotOf.TryGetValue(e.PlayerId, out var s1) ? s1 : "-"; int g = Grp(sl); shots[g]++; xg[g] += e.Xg; shotType[(int)e.Chance]++; shotTypeXg[(int)e.Chance] += e.Xg; }
+                }
+                // hareket: ilk 11 (maç boyu sahada kalanlar), kare kare
+                var fr = engine.Frames; if (fr.Count > 100)
+                {
+                    for (int k = 0; k < r.Players.Count; k++)
+                    {
+                        var pm = r.Players[k]; if (!pm.Started || pm.OffSecond >= 0 || Lineup.Slot(pm.Slot) == null) continue;
+                        int g = Grp(pm.Slot); if (g == 5) continue;
+                        double sx = 0, sy = 0, sxx = 0, syy = 0; int cnt = 0; var cellCount = new Dictionary<int, int>();
+                        int role = RoleOf(Lineup.Slot(pm.Slot)); var teamOf = r.Players.ToDictionary(q => q.PlayerId, q => q.Team);
+                        foreach (var f in fr)
+                        {
+                            if (f.Dead) continue; float x = f.X[k], y = f.Y[k]; if (x < 0) continue; sx += x; sy += y; sxx += x * x; syy += y * y; cnt++; int cell = (int)(x / 5) * 100 + (int)(y / 5); cellCount[cell] = cellCount.TryGetValue(cell, out var cc) ? cc + 1 : 1;
+                            double tx = pm.Team == 0 ? x : 105 - x; int pid = f.Holder >= 0 ? f.Holder : f.Receiver >= 0 ? f.Receiver : f.Kicker; int poss = pid >= 0 && teamOf.TryGetValue(pid, out var ht) ? (ht == pm.Team ? 0 : 1) : -1;   // pas havadayken sahiplik pası atan / alacak olanın takımında
+                            { double tyv = pm.Team == 0 ? y : 68 - y; heat[role, Math.Max(0, Math.Min(20, (int)(tx / 5))), Math.Max(0, Math.Min(13, (int)(tyv / 5)))]++; }
+                            if (poss >= 0) { posSum[role, poss] += tx; posN[role, poss]++; if (tx > 52.5) oppHalf[role, poss]++; }
+                            if (role == 0) fbHist[poss < 0 ? 2 : poss, Math.Max(0, Math.Min(10, (int)(tx / 10)))]++;
+                            if (poss == 1) { double bxT = pm.Team == 0 ? f.BallX : 105 - f.BallX; int bin = Math.Max(0, Math.Min(10, (int)(bxT / 10))); binD[role, bin] += tx; binDN[role, bin]++; if (role == 0) ballD[bin]++; }
+                            if (poss == 0) { double bxT = pm.Team == 0 ? f.BallX : 105 - f.BallX; int bin = Math.Max(0, Math.Min(10, (int)(bxT / 10))); binSum[role, bin] += tx; binN[role, bin]++; if (f.TX != null) { binT[role, bin] += pm.Team == 0 ? f.TX[k] : 105 - f.TX[k]; binTN[role, bin]++; } if (bxT > 60 && f.TX != null) { double ttx = pm.Team == 0 ? f.TX[k] : 105 - f.TX[k]; lagSum[role] += ttx - tx; lagN[role]++; } }
+                        }
+                        if (cnt < 100) continue;
+                        double mx = sx / cnt, my = sy / cnt; sdX[g].Add(Math.Sqrt(Math.Max(0, sxx / cnt - mx * mx))); sdY[g].Add(Math.Sqrt(Math.Max(0, syy / cnt - my * my)));
+                        cells[g].Add(cellCount.Count(kv => kv.Value >= cnt * 0.005));
+                    }
+                }
+            }
+            var heatDir = Environment.GetEnvironmentVariable("SUPERLIG_HEAT_DIR");
+            if (!string.IsNullOrEmpty(heatDir)) for (int ro = 0; ro < 7; ro++) File.WriteAllLines(Path.Combine(heatDir, $"heat_{roleName[ro].Replace('/', '-')}.csv"), Enumerable.Range(0, 14).Select(yy => string.Join(",", Enumerable.Range(0, 21).Select(xx => heat[ro, xx, yy].ToString()))));
+            Console.WriteLine($"GOL DAĞILIMI ({matches} maç, {total} gol, maç başına {sumG / Math.Max(1, matches):0.00}):");
+            Console.WriteLine("  grup     gol    pay   şut   pay   xG/şut");
+            for (int g = 0; g < 6; g++) Console.WriteLine($"  {grp[g],-7} {goals[g],4}  %{100.0 * goals[g] / Math.Max(1, total),4:0}  {shots[g],5}  %{100.0 * shots[g] / Math.Max(1, shots.Sum()),4:0}   {(shots[g] > 0 ? xg[g] / shots[g] : 0):0.000}");
+            Console.WriteLine($"  tür: penaltı %{100.0 * pens / Math.Max(1, total):0} · kafa (açık oyun) %{100.0 * headers / Math.Max(1, total):0} · korner %{100.0 * cornerGoals / Math.Max(1, total):0} (korner {(double)cornersAll / Math.Max(1, matches):0.0}/maç → gol %{100.0 * cornerGoals / Math.Max(1, cornersAll):0.0}) · kesme pası %{100.0 * cutBacks / Math.Max(1, total):0} · bire bir %{100.0 * oneOnOnes / Math.Max(1, total):0} · uzaktan %{100.0 * longs / Math.Max(1, total):0}");
+            Console.WriteLine("  şut türleri (sayı · xG/şut): " + string.Join(" · ", Enumerable.Range(0, 8).Where(k => shotType[k] > 0).Select(k => $"{(ChanceType)k} {shotType[k]} ({shotTypeXg[k] / shotType[k]:0.000})")));
+            Console.WriteLine("  yere göre: " + string.Join(" · ", bySlot.OrderByDescending(kv => kv.Value).Take(14).Select(kv => $"{kv.Key} {kv.Value}")));
+            // yoğunlaşma: kulüp başına en golcünün payı (≥ 8 gol atan kulüpler)
+            var conc = byClubPlayer.Where(kv => clubGoals[kv.Key] >= 8).Select(kv => (club: world.GetClub(kv.Key), top: kv.Value.OrderByDescending(x => x.Value).First(), tot: clubGoals[kv.Key], scorers: kv.Value.Count)).ToList();
+            Console.WriteLine($"  en golcünün kulüp gollerindeki payı: ortalama %{(conc.Count > 0 ? conc.Average(c => 100.0 * c.top.Value / c.tot) : 0):0} · gol atan oyuncu sayısı ort. {(conc.Count > 0 ? conc.Average(c => c.scorers) : 0):0.0} · " + string.Join(" · ", conc.OrderByDescending(c => (double)c.top.Value / c.tot).Take(5).Select(c => $"{c.club.ShortName} {Sur(world, c.top.Key)} {c.top.Value}/{c.tot}")));
+            Console.WriteLine($"HAREKET YAYILIMI (ilk 11, maç boyu; m) — serbest hareket uygulanan oyuncu-adım payı %{100.0 * MatchSim.DbgDriftOn / Math.Max(1, MatchSim.DbgDriftAll):0}:");
+            Console.WriteLine("  grup     sd x   sd y   hücre(5×5, ≥%0,5)");
+            for (int g = 0; g < 5; g++) if (sdX[g].Count > 0) Console.WriteLine($"  {grp[g],-7} {sdX[g].Average(),5:0.0}  {sdY[g].Average(),5:0.0}   {cells[g].Average(),5:0.0}");
+            Console.WriteLine("  rol      topa sahipken: ort. x  rakip yarı %   ·  savunmada: ort. x  rakip yarı %   (takım bakışı; kendi kale 0, rakip kale 105)");
+            for (int ro = 0; ro < 7; ro++) if (posN[ro, 0] > 0) Console.WriteLine($"  {roleName[ro],-7} {posSum[ro, 0] / posN[ro, 0],22:0.0}  {100.0 * oppHalf[ro, 0] / posN[ro, 0],10:0}%   ·  {posSum[ro, 1] / Math.Max(1, posN[ro, 1]),10:0.0}  {100.0 * oppHalf[ro, 1] / Math.Max(1, posN[ro, 1]),10:0}%");
+            Console.WriteLine("  topa sahipken topun x'ine göre rolün ort. x'i (top 0-10 · 10-20 · … · 90-100 m):");
+            for (int ro = 0; ro < 7; ro++) if (posN[ro, 0] > 0)
+            {
+                Console.WriteLine($"  {roleName[ro],-7} " + string.Join(" ", Enumerable.Range(0, 10).Select(b => binN[ro, b] > 0 ? $"{binSum[ro, b] / binN[ro, b],5:0}" : "    -")) + $"   hedef − yer (top 60 m+): {(lagN[ro] > 0 ? lagSum[ro] / lagN[ro] : 0):+0.0;-0.0} m");
+                Console.WriteLine($"   hedef  " + string.Join(" ", Enumerable.Range(0, 10).Select(b => binTN[ro, b] > 0 ? $"{binT[ro, b] / binTN[ro, b],5:0}" : "    -")));
+            }
+            Console.WriteLine("  savunmada topun x'ine göre rolün ort. x'i:");
+            for (int ro = 0; ro < 7; ro++) if (posN[ro, 1] > 0) Console.WriteLine($"  {roleName[ro],-7} " + string.Join(" ", Enumerable.Range(0, 10).Select(b => binDN[ro, b] > 0 ? $"{binD[ro, b] / binDN[ro, b],5:0}" : "    -")));
+            { double tt = ballD.Sum(); Console.WriteLine($"  top %   " + string.Join(" ", Enumerable.Range(0, 10).Select(b => $"{100.0 * ballD[b] / Math.Max(1, tt),5:0}"))); }
+            for (int ph = 0; ph < 3; ph++) { double tt = Enumerable.Range(0, 11).Sum(b => fbHist[ph, b]); Console.WriteLine($"  bek x dağılımı ({(ph == 0 ? "hücumda" : ph == 1 ? "savunmada" : "top boşta")}, %{100 * tt / Math.Max(1, Enumerable.Range(0, 3).Sum(q => Enumerable.Range(0, 11).Sum(b => fbHist[q, b]))):0} zaman): " + string.Join(" ", Enumerable.Range(0, 10).Select(b => $"{100.0 * fbHist[ph, b] / Math.Max(1, tt),4:0}"))); }
+            { int tot = Enumerable.Range(0, 10).Sum(b => binN[0, b]); if (tot > 0) Console.WriteLine($"  top %   " + string.Join(" ", Enumerable.Range(0, 10).Select(b => $"{100.0 * binN[0, b] / tot,5:0}")) + $"   (topa sahipken topun bulunduğu dilim payı; ort. x {Enumerable.Range(0, 10).Sum(b => binN[0, b] * (b * 10 + 5.0)) / tot:0.0} m)"); }
         }
 
         private static string Sur(World w, int id) { var p = w.GetPlayer(id); if (p == null) return "?"; int i = p.Name.LastIndexOf(' '); return i < 0 ? p.Name : p.Name.Substring(i + 1); }

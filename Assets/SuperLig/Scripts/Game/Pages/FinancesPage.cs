@@ -308,7 +308,7 @@ namespace SuperLig.Game.Pages
             var slider = new SliderInt(cfg.TicketMin, cfg.TicketMax) { value = draft }; slider.AddToClassList("st-slider"); slider.style.flexGrow = 1; pr.Add(slider);
             var plus = new Button { text = "+" }; plus.AddToClassList("tool-btn"); pr.Add(plus);
             sb.Add(pr);
-            slider.RegisterValueChangedCallback(e => { _draft[cur.Code] = e.newValue; Refresh(); });
+            slider.RegisterValueChangedCallback(e => { int v = Math.Max(cfg.TicketMin, Math.Min(cfg.TicketMax, Stadium.RoundTo5(e.newValue))); if (v != e.newValue) slider.SetValueWithoutNotify(v); _draft[cur.Code] = v; Refresh(); });   // kaydırıcı 5'er 5'er: 45 · 50 · 55 (fiyatlar 5'in katı)
             minus.clicked += () => slider.value = Math.Max(cfg.TicketMin, slider.value - 5);
             plus.clicked += () => slider.value = Math.Min(cfg.TicketMax, slider.value + 5);
             var btns = new VisualElement(); btns.AddToClassList("row"); btns.style.marginTop = 10;

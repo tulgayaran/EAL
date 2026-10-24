@@ -627,21 +627,20 @@
 .tac-card { width: 80px; border-radius: 5px; border-width: 2px; border-color: rgba(0, 0, 0, 0.45); background-color: rgb(28, 30, 42); overflow: hidden; }
 .tac-card:hover { border-color: rgba(255, 255, 255, 0.7); }
 .tac-card.selected { border-color: rgb(253, 214, 115); }
-.tac-card-head { flex-direction: row; align-items: center; justify-content: center; height: 18px; }
+.tac-card-head { flex-direction: row; align-items: center; justify-content: center; height: 18px; }   /* yer kodu ortada; sağ köşede ▾ (mutlak konumlu, ad satırından yer almaz) */
 .tac-card.gk  > .tac-card-head { background-color: rgb(196, 148, 40); }
 .tac-card.def > .tac-card-head { background-color: rgb(52, 112, 190); }
 .tac-card.mid > .tac-card-head { background-color: rgb(124, 84, 184); }
 .tac-card.fwd > .tac-card-head { background-color: rgb(44, 140, 84); }
 .tac-card-code { font-size: 11px; -unity-font-style: bold; color: white; letter-spacing: 1px; margin: 0; padding: 0; height: 18px; -unity-text-align: middle-center; }   /* Unity Label varsayılan iç boşluğu yazıyı aşağı kaydırıyordu */
 .tac-card-stars { align-self: center; margin: 0 0 4px 0; }   /* saha kartı: yerdeki yıldız (rol/aşinalık yazısı yok — ipucunda) */
-.tac-card-name { font-size: 12px; -unity-font-style: bold; color: var(--text); -unity-text-align: middle-center; height: 22px; margin: 0; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tac-card-name { font-size: 11px; -unity-font-style: bold; letter-spacing: -0.5px; color: var(--text); -unity-text-align: middle-center; height: 22px; margin: 0; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* 11 px, sıkı harf aralığı: ad kartın tam enine (▾ artık üst şeritte) */
 /* Boş yer: halka + kod; seçili oyuncu varken hedef olarak belirginleşir */
 /* Boş yer kartla aynı boyda (44 px) ve halka tam ortada → kartlarla aynı hizada; kod halkanın altında */
 /* Yer menüsü (FM): kartta adın altındaki ▾ ve kadro tablosunda adın yanındaki ▾ → o yerde oynayabilecek alternatifler, yıldıza göre */
-.tac-card-namerow { flex-direction: row; align-items: center; height: 22px; min-height: 22px; max-height: 22px; overflow: hidden; }
-.tac-dd { background-size: 9px 6px; background-repeat: no-repeat; background-position: center; -unity-background-image-tint-color: rgba(255, 255, 255, 0.9); }   /* ok: koddan verilen üçgen dokusu */
-.tac-card-dd { width: 14px; height: 18px; margin: 0 1px 0 0; padding: 0; border-radius: 3px; background-color: rgba(255, 255, 255, 0.10); flex-shrink: 0; }
-.tac-card-dd:hover { color: white; background-color: rgba(255, 255, 255, 0.25); }
+.dd-arrow { background-size: 9px 6px; background-repeat: no-repeat; background-position: center; -unity-background-image-tint-color: rgba(255, 255, 255, 0.95); }   /* ok: koddan verilen üçgen dokusu (sınıf "tac-dd" idi — taktik açılır listelerinin sınıfıyla çakışıp 100% en alıyor, kartın dışına taşıyordu) */
+.tac-card-dd { position: absolute; right: 1px; top: 2px; width: 14px; height: 14px; margin: 0; padding: 0; border-radius: 3px; background-color: rgba(0, 0, 0, 0.22); flex-shrink: 0; }   /* üst şeridin sağ köşesi */
+.tac-card-dd:hover { background-color: rgba(0, 0, 0, 0.45); }
 .name-dd { width: 22px; height: 22px; margin: 0; padding: 0; border-radius: 3px; background-size: 11px 7px; }
 .name-dd:hover { color: white; background-color: rgba(255, 255, 255, 0.14); }
 .slot-pop { position: absolute; background-color: rgb(24, 26, 34); border-width: 1px; border-color: rgba(255, 255, 255, 0.28); border-radius: 6px; padding: 6px 8px 4px 8px; }
@@ -968,6 +967,8 @@
 .mp-head { align-items: center; justify-content: center; margin-bottom: 4px; }
 .mp-team { font-size: 20px; -unity-font-style: bold; color: var(--text); margin: 0 12px; }
 .mp-score-block { align-items: center; margin: 0 18px; min-width: 110px; }   /* skor + altında maç saati, ortalı */
+.mp-form-dd { flex-grow: 1; min-width: 0; height: 22px; margin: 0; }   /* diziliş panelinin başlığı: takım seçici (rakip / kendi kulübüm) */
+.mp-form-dd .unity-base-popup-field__text { font-size: 12px; -unity-font-style: bold; color: var(--accent); letter-spacing: 1px; }
 .mp-vol-lbl { font-size: 10px; letter-spacing: 1px; color: var(--dim); margin: 0 4px 0 10px; -unity-font-style: bold; }
 .mp-vol { width: 96px; margin: 0 8px 0 0; }
 .mp-vol .unity-base-slider__input { margin: 0; }

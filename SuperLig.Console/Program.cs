@@ -78,6 +78,17 @@ namespace SuperLig.ConsoleApp
                 return 0;
             }
 
+            // Araç: GOL DAĞILIMI ve HAREKET YAYILIMI — SuperLig.Console gol-dagilim [kaynak.csv] [maç sayısı] [seed]
+            if (args.Length > 0 && args[0].Equals("gol-dagilim", StringComparison.OrdinalIgnoreCase))
+            {
+                string src = args.Length > 1 ? args[1] : FindCsv();
+                if (src == null || !File.Exists(src)) { Console.Error.WriteLine("CSV bulunamadı."); return 1; }
+                int n = args.Length > 2 && int.TryParse(args[2], out var nn) ? nn : 60;
+                int sd = args.Length > 3 && int.TryParse(args[3], out var ss) ? ss : 7;
+                MatchCalibration.GoalDistribution(src, n, sd);
+                return 0;
+            }
+
             // Araç: bir oyuncunun mevki tablosu — SuperLig.Console mevki-bak <ad parçası> [kaynak.csv]
             //   Her mevki için: mevki puanı ve kademe, o mevkinin ağırlıklarıyla ham OVR, aşinalık cezası, yerdeki OVR ve yıldız; kanat bekler de. Yıldız neden farklı diye bakmak için.
             if (args.Length > 1 && args[0].Equals("mevki-bak", StringComparison.OrdinalIgnoreCase))
@@ -662,8 +673,22 @@ namespace SuperLig.ConsoleApp
                     var liveOk = session.Execute(new MatchMoveCommand { Seat = 0, MatchKey = todayMatch.Key, Chain = 70, PlayerId = benchP, Slot = emptySlot });
                     bool lockOk = ready.Ok && !lockedLu.Ok && !lockedTc.Ok && lockedLu.Message == GameSession.MatchLockedMessage && liveOk.Ok;
                     Console.WriteLine($"  GO TO MATCH kilidi: hazır={ready.Ok} · kadro komutu reddedildi={!lockedLu.Ok} · taktik komutu reddedildi={!lockedTc.Ok} · maç içi komut kabul={liveOk.Ok} → {(lockOk ? "OK" : "HATA")}");
+                    // Hazır noktaları maç günü: GO TO MATCH diyen yeşil, demeyen (maçı olan) gri; maçı olmayan koltuk CONTINUE'ya göre
+                    bool m1 = session.MatchToday(world.GetHumanClub(1).Id) != null;
+                    Console.WriteLine($"  hazır noktaları (maç günü): koltuk 0 GO TO MATCH → {session.SeatDone(0)} (beklenen True) · koltuk 1 (maçı {(m1 ? "var" : "yok")}) → {session.SeatDone(1)} (beklenen False) · bekleyenler: {string.Join(",", session.MatchWaitingSeats())} → {(session.SeatDone(0) && !session.SeatDone(1) ? "OK" : "HATA")}");
                     var (hIn, aIn, mseed) = session.MatchInputs(todayMatch);
                     var pre = new MatchSim(world).Play(hIn, aIn, mseed, session.MatchCommandsFor(todayMatch));
+                    // Paralel oynatma determinizmi: günün bütün maçları önce sırayla (tek motor), sonra iki iş parçacığıyla ayrı motorlarda — skorlar ve olay sayıları bire bir aynı olmalı
+                    {
+                        var firstRound = world.Fixture.Matches.Where(x => !x.Played).OrderBy(x => x.Date).FirstOrDefault()?.Date ?? world.Calendar.Today;
+                        var dayList = session.MatchesOn(firstRound).Where(x => !x.Played).ToList();   // ilk lig günü (10 maç): paralel yolu gerçek yükle sınar
+                        var ins = dayList.Select(x => { var (h2, a2, sd2) = session.MatchInputs(x); return (h2, a2, sd2, cmds: session.MatchCommandsFor(x).ToList()); }).ToList();
+                        var seqE = new MatchSim(world); var seq = ins.Select(z => seqE.Play(z.h2, z.a2, z.sd2, z.cmds)).Select(r => (r.HomeGoals, r.AwayGoals, r.Events.Count, r.Players.Sum(pp => pp.Points))).ToList();
+                        var par = new (int, int, int, double)[ins.Count];
+                        System.Threading.Tasks.Parallel.For(0, ins.Count, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 2 }, i => { var r = new MatchSim(world).Play(ins[i].h2, ins[i].a2, ins[i].sd2, ins[i].cmds); par[i] = (r.HomeGoals, r.AwayGoals, r.Events.Count, r.Players.Sum(pp => pp.Points)); });
+                        bool parOk = seq.Count == par.Length && seq.Select((z, i) => z.Equals(par[i])).All(b => b);
+                        Console.WriteLine($"  paralel oynatma: {ins.Count} maç sıralı = 2 iş parçacığı → {(parOk ? "OK" : "HATA")} ({string.Join(" ", seq.Select(z => $"{z.HomeGoals}-{z.AwayGoals}"))})");
+                    }
                     bool subApplied = pre.Events.Any(e => e.Type == MatchEventType.Substitution && e.PlayerId == benchP && e.OtherId == starter)
                         && mvR.Ok && pre.Events.Any(e => e.Type == MatchEventType.Substitution && e.PlayerId == benchP && (e.Text ?? "").Contains("moves to " + emptySlot));
                     // Gösterim dakikası: süren dakika; ikinci yarıda 45 + ikinci yarının saniyesi (ilk yarının uzatması sayılmaz); 45 / 90 üstü uzatma ("45+2"); devre düdüğü ilk yarıya yazılır

@@ -320,7 +320,7 @@
     0.06,
     0.04
   ],
-  "MatchFinishSlope": 0.15,
+  "MatchFinishSlope": 0.11,
   "MatchKeeperSlope": 0.12,
   "MatchPressureSlope": 0.05,
   "MatchBonusBoost": 0.02,

@@ -343,14 +343,12 @@ namespace SuperLig.Game.Pages
         private VisualElement PlayerCard(Player p, PitchSlot slot, Lineup lu)
         {
             var card = new VisualElement(); card.AddToClassList("tac-card"); card.AddToClassList(SquadPage.SlotGroupClass(slot.Code));
+            // Üst şerit: yer kodu ortada, sağ köşede ▾ (FM: bu yerde oynayabilecek alternatifler) — ad satırı kartın tam enini kullanır
             var head = new VisualElement(); head.AddToClassList("tac-card-head");
             var code = new Label(slot.Code); code.AddToClassList("tac-card-code"); head.Add(code);
+            head.Add(DdButton(slot.Code, "tac-card-dd"));
             card.Add(head);
-            // Ad satırı: ad (62 px) + sağında ayrı ▾ kutusu (14 px; FM: bu yerde oynayabilecek alternatifler) — kart 80 px, boyu değişmez
-            var nameRow = new VisualElement(); nameRow.AddToClassList("tac-card-namerow");
-            var name = new Label(ShortName(p.Name)); name.AddToClassList("tac-card-name"); name.style.width = 62; name.style.height = 22; nameRow.Add(name);
-            nameRow.Add(DdButton(slot.Code, "tac-card-dd"));
-            card.Add(nameRow);
+            var name = new Label(ShortName(p.Name)); name.AddToClassList("tac-card-name"); card.Add(name);
             // Yerdeki yıldız: oyuncunun bu yerde (aşinalık cezasıyla) gücü; ana mevkisinden farklı bir rol oynuyorsa altında hangi mevki
             var (bestPos, bestOvr) = PositionFit.BestAtSlot(p, slot);
             double starsHere = StarRating.FromOvr(bestOvr);
@@ -590,7 +588,7 @@ namespace SuperLig.Game.Pages
         private VisualElement _slotPop;
 
         private static bool IsInside(VisualElement v, VisualElement root) { while (v != null) { if (v == root) return true; v = v.parent; } return false; }
-        private static bool InDd(IEventHandler t) { var v = t as VisualElement; while (v != null) { if (v.ClassListContains("tac-dd")) return true; v = v.parent; } return false; }
+        private static bool InDd(IEventHandler t) { var v = t as VisualElement; while (v != null) { if (v.ClassListContains("dd-arrow")) return true; v = v.parent; } return false; }
 
         private static Texture2D _arrowTex;
         /// <summary>Aşağı üçgen dokusu (18×12, beyaz, kenarlar 4×4 örneklemeyle yumuşak); USS'de background-size / position ile kutuya oturur.</summary>
@@ -617,7 +615,7 @@ namespace SuperLig.Game.Pages
         private VisualElement DdButton(string code, string cls)
         {
             // Ok: yazı tipi glifi (kartta çıkmıyordu) ya da Painter2D (kartta çıkmıyordu) yerine ARKA PLAN RESMİ — çalışma zamanında üretilen 18×12 px üçgen dokusu (arka plan rengi kartta da çiziliyor)
-            var dd = new VisualElement(); dd.AddToClassList("tac-dd"); dd.AddToClassList(cls); dd.tooltip = "Who else can play here";
+            var dd = new VisualElement(); dd.AddToClassList("dd-arrow"); dd.AddToClassList(cls); dd.tooltip = "Who else can play here";   // sınıf adı "dd-arrow": "tac-dd" taktik açılır listelerinin sınıfıydı (width 100% / height 32 px) — kartta ok kartın dışına taşıp görünmüyordu
             dd.style.backgroundImage = new StyleBackground(ArrowTexture());
             dd.RegisterCallback<PointerDownEvent>(e => { if (e.button != 0) return; e.StopPropagation(); string c = dd.userData as string ?? code; if (_slotPop != null && _slotPopCode == c) { CloseSlotMenu(); return; } OpenSlotMenu(c, dd); });
             return dd;
@@ -654,10 +652,10 @@ namespace SuperLig.Game.Pages
             var cands = World.PlayersOf(club).Where(p => (!occupant.HasValue || p.Id != occupant.Value) && (bench || slot == null || PositionFit.FamiliarityAtSlot(p, slot) != Familiarity.Awkward)).OrderByDescending(StarsAt).ThenBy(p => p.Name).ToList();
             var pop = new VisualElement(); pop.AddToClassList("slot-pop"); _slotPop = pop; _slotPopCode = code;
             var head = new VisualElement(); head.AddToClassList("slot-pop-head");
-            string title = bench ? $"SUBSTITUTE {code.Substring(1)} — ALTERNATIVES" : $"{(slot?.Title ?? code).ToUpperInvariant()} ({code}) — WHO CAN PLAY HERE";
-            var tl = new Label(title); tl.AddToClassList("slot-pop-title"); head.Add(tl);
             var occ = occupant.HasValue ? World.GetPlayer(occupant.Value) : null;
-            var sub = new Label(occ != null ? $"now: {occ.Name} {StarsAt(occ):0.#}★" : "empty"); sub.AddToClassList("muted"); sub.style.marginRight = 8; head.Add(sub);
+            // Başlık: "SWAP <yerdeki> WITH…" (yer boşsa "<yer> (kod) — PICK A PLAYER"); altta açıklama satırı yok
+            string title = occ != null ? $"SWAP {occ.Name.ToUpperInvariant()} ({code}, {StarsAt(occ):0.#}★) WITH…" : $"{(slot?.Title ?? code).ToUpperInvariant()} ({code}) — PICK A PLAYER";
+            var tl = new Label(title); tl.AddToClassList("slot-pop-title"); head.Add(tl);
             var close = new Button(CloseSlotMenu) { text = "✕" }; close.AddToClassList("slot-pop-close"); head.Add(close);
             pop.Add(head);
             var cols = new Columns();
@@ -685,10 +683,9 @@ namespace SuperLig.Game.Pages
                 page.schedule.Execute(() => UIShell.Instance.Rebuild());   // SAYFANIN zamanlayıcısıyla: menü kapanınca listenin (lv) zamanlanmış işi çalışmaz (panelden ayrılan elemanın zamanlayıcısı durur) — komut işleniyor ama ekran yenilenmiyordu, değişiklik görünmüyordu
             }, TrickleDown.TrickleDown);
             pop.Add(lv);
-            pop.Add(Muted(bench ? "Click a player to put him here. Red CON cross = injured." : "Players awkward in this position are not listed. Click a player to put him here. Red CON cross = injured."));
             _page.Add(pop);
             // Konum: çapanın altında; sağa / aşağı taşarsa sola / yukarı
-            const float W = 660f; float H = 28 + 6 + 28 + shown * 26 + 4 + 22 + 12;
+            const float W = 660f; float H = 28 + 6 + 28 + shown * 26 + 4 + 12;
             var a = _page.WorldToLocal(new UnityEngine.Vector2(anchor.worldBound.xMin, anchor.worldBound.yMax));
             float pw = _page.resolvedStyle.width, ph = _page.resolvedStyle.height;
             float left = a.x, top = a.y + 4;

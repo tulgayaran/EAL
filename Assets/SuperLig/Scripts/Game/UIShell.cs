@@ -779,7 +779,7 @@ namespace SuperLig.Game
         public void HideHover() => HideDotPop();
 
         // ---------- Kaydet / yükle: adlı dosyalar ----------
-        /// <summary>SAVE: ad sorulur (varsayılan: yüklenen dosyanın adı ya da "Kulüp – tarih"); aynı ad varsa üstüne yazılır (onay sorulur).</summary>
+        /// <summary>SAVE: ad sorulur (varsayılan: yüklenen dosyanın adı ya da "Kulüp – tarih"); aynı adda dosya varsa — yüklenen kaydın kendisi de olsa — "Are you sure?" onayı istenir, onaylanınca üstüne yazılır.</summary>
         private void OnSave()
         {
             var boot = GameBootstrap.Instance;
@@ -794,8 +794,12 @@ namespace SuperLig.Game
                     Toast(p != null ? $"Saved as \"{System.IO.Path.GetFileNameWithoutExtension(p)}\"" : "Save failed");
                     var loadBtn = _doc.rootVisualElement.Q<Button>("load-btn"); if (loadBtn != null) loadBtn.SetEnabled(boot.HasSave);
                 }
-                if (System.IO.File.Exists(path) && System.IO.Path.GetFileNameWithoutExtension(path) != boot.CurrentSaveName)
-                    Confirm("Overwrite?", $"A save named \"{SaveBrowser.Sanitize(name)}\" already exists.", "Replace it with the current game?", DoSave, "Overwrite", "Cancel");
+                if (System.IO.File.Exists(path))
+                {
+                    bool same = System.IO.Path.GetFileNameWithoutExtension(path) == boot.CurrentSaveName;
+                    string when = ""; try { when = System.IO.File.GetLastWriteTime(path).ToString("d MMM yyyy HH:mm", UiCulture); } catch { }
+                    Confirm("Are you sure?", $"A save named \"{SaveBrowser.Sanitize(name)}\" already exists{(when.Length > 0 ? $" (saved {when})" : "")}{(same ? " — it is the game you loaded" : "")}.", "Overwrite it with the current game? The old save cannot be recovered.", DoSave, "Overwrite", "Cancel");
+                }
                 else DoSave();
             });
         }
