@@ -34,8 +34,13 @@ namespace SuperLig.Game.Pages
             info.AddToClassList("muted"); head.Add(info);
             page.Add(head);
 
+            // Ana sütun: üstte bu ana kadar imzalananlar (liste — çekişmesiz ön seçimler, herkes listesini gönderince açık artırmadan hemen önce imzalanır; önceki turların açık artırma kazançları),
+            // altında bu menajerin listesindeki çekişmeli oyuncular; sağ sütunda yalnız kredi sorusu
             var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1;
-            body.Add(ContestedList(seat));
+            var left = new VisualElement(); left.style.flexGrow = 1; left.style.flexBasis = 0; left.style.minWidth = 0; left.style.marginRight = 10;
+            left.Add(SignedList(seat));
+            left.Add(ContestedList(seat));
+            body.Add(left);
             var right = new VisualElement(); right.style.width = 340; right.style.flexShrink = 0;
             right.Add(LoanPanel(st, club));
             body.Add(right);
@@ -43,15 +48,48 @@ namespace SuperLig.Game.Pages
             return page;
         }
 
+        /// <summary>İmzalananlar listesi (ana sütunun üstünde): çekişmesiz ön seçimler (✓ own pick — herkes son listesini gönderince, açık artırmadan hemen önce imzalanır) ve önceki turların açık artırma kazançları (✓ auction);
+        /// sütunlar çekişmeli listeyle aynı düzende (oyuncu, mevki, yaş, uyruk, bonservis, maaş, 1 yıllık maliyet, nasıl). Scout listesinden gelenler burada yoktur — onlar draft'ın en sonunda imza sayfasında imzalanır.</summary>
+        private VisualElement SignedList(int seat)
+        {
+            var d = World.Draft;
+            var mine = d.Transfers.Where(t => t.Seat == seat).Select(t => (t, p: World.GetPlayer(t.PlayerId))).Where(x => x.p != null).ToList();
+            var w = Widget("SIGNED SO FAR", out var body, 0f); w.style.marginBottom = 10; w.style.flexShrink = 0;
+            if (mine.Count == 0) { body.Add(Muted("None of your own picks was uncontested — nothing signed yet. Players from your scouting list are signed at the end of the draft.")); return w; }
+            long fees = mine.Sum(x => x.t.Fee), wages = mine.Sum(x => x.p.Wage);
+            body.Add(Line($"{mine.Count} signed · total {Money.Format(fees + wages)}", "hdr-strong"));   // toplam: bonservis + ilk yıl maaşı (ayrıntı satırlarda)
+            var left = Line($"Transfer budget left: {Money.Format(Session.DraftSpendable(seat))}", "hdr-strong"); left.style.color = AttrHigh; left.style.marginBottom = 4; body.Add(left);   // kasa − imzalananların ilk yıl maaşı (bonservis kasadan zaten düştü)
+            var scroll = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden }; scroll.style.maxHeight = 250;   // ~7 satır; fazlası kayar, çekişmeli liste aşağıda görünür kalır
+            var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("auc-row"); hdr.AddToClassList("auc-hdr");
+            hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("AGE", "auc-age")); hdr.Add(Cell("NAT", "auc-nat")); hdr.Add(Cell("FEE", "auc-num")); hdr.Add(Cell("WAGE P/A", "auc-num")); hdr.Add(Cell("1Y COST", "auc-num")); hdr.Add(Cell("SIGNED", "auc-club"));
+            body.Add(hdr);
+            foreach (var (t, p) in mine.OrderByDescending(x => x.t.Fee + x.p.Wage))
+            {
+                var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
+                var n = Cell(p.Name, "auc-name"); n.AddToClassList("link"); var pp = p; n.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); row.Add(n);
+                var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
+                row.Add(Cell(p.Age.ToString(), "auc-age"));
+                var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);
+                row.Add(Cell(Money.Format(t.Fee), "auc-num"));
+                row.Add(Cell(Money.Format(p.Wage), "auc-num"));
+                row.Add(Cell(Money.Format(t.Fee + p.Wage), "auc-num"));
+                var src = Cell(t.Auction ? "✓ auction" : "✓ own pick", "auc-club"); src.style.color = AttrHigh; row.Add(src);
+                scroll.Add(row);
+            }
+            body.Add(scroll);
+            body.Add(Muted("Uncontested own picks are signed at market value once every manager has submitted their list. Your scouting-list players are signed at the very end of the draft."));
+            return w;
+        }
+
         /// <summary>Çakışma listesi — yalnızca BU menajerin listesindeki çakışanlar (başkalarının arasındaki çakışma onu ilgilendirmez): sıra (açık artırma sırası), oyuncu, mevki, yaş, uyruk, değer, maaş, isteyenler.</summary>
         private VisualElement ContestedList(int seat)
         {
             var d = World.Draft;
-            var w = Widget("CONTESTED PLAYERS ON YOUR LIST", out var body, 1f); w.style.marginRight = 10;
-            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1;
+            var w = Widget("CONTESTED PLAYERS ON YOUR LIST", out var body, 1f); w.style.minHeight = 160;
             var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("auc-row"); hdr.AddToClassList("auc-hdr");
             hdr.Add(Cell("#", "auc-age")); hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("AGE", "auc-age")); hdr.Add(Cell("NAT", "auc-nat")); hdr.Add(Cell("VALUE", "auc-num")); hdr.Add(Cell("WAGE P/A", "auc-num")); hdr.Add(Cell("WANTED BY", "auc-club"));
-            scroll.Add(hdr);
+            body.Add(hdr);   // başlık kaymaz, satırlar kayar
+            var scroll = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden }; scroll.style.flexGrow = 1; scroll.style.minHeight = 0;
             int mine = 0;
             for (int i = 0; i < d.Auction.Count; i++)
             {
@@ -83,7 +121,7 @@ namespace SuperLig.Game.Pages
             var c = GameConfig.Current;
             var w = Widget("LOAN BEFORE THE AUCTION", out var body, 0f);
             long limit = Session.LoanLimit(), remaining = Session.LoanRemaining(Boot.LocalSeat);
-            body.Add(Line($"Transfer budget: {Money.Format(club.TransferBudget)}", "hdr-strong"));
+            body.Add(Line($"Transfer budget left: {Money.Format(Session.DraftSpendable(Boot.LocalSeat))}", "hdr-strong"));   // draft boyunca harcanabilir: kasa − imzalananların ilk yıl maaşı (bonservis kasadan düştü) — SIGNED SO FAR'daki rakamla aynı
             body.Add(Line($"Loan limit {Money.Format(limit)} ({c.LoanMaxPct:0}% of the starting budget)  ·  taken so far {Money.Format(club.Loan)}{(club.Loan > 0 ? $" (interest {Money.Format(GameSession.LoanMonthlyInterest(club))}/month)" : "")}  ·  available {Money.Format(remaining)}", "muted"));
             if (st.LoanDecided)
             {

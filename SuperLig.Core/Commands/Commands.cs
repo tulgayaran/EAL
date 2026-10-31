@@ -167,6 +167,19 @@ namespace SuperLig.Core.Commands
         public string MatchKey { get; set; } = ""; public int Chain { get; set; } public long Packed { get; set; }   // 19 kademe, 5 tabanı (Tactic.PackInstructions)
         public override string Describe() => $"Maç talimatları {MatchKey} @{Chain}: {Packed}";
     }
+    /// <summary>Geçici deneme kipi (üst şerit INSTANT RESULT / RUN SEASON): açıkken insan kulüplerinin maç kadrosunu ve taktiğini de yapay zekâ kurar (kulübün kayıtlı taktiğine dokunmadan), CONTINUE gelen kutusu / kadro / antrenman
+    /// kilitlerine takılmaz ve bütün koltukları hazır sayar; antrenman şablonla yürür, haftalık antrenman sorusu sorulmaz. Oturum düzeyindedir (kayda ve anlık görüntüye girmez: yalnız tek oyuncu).</summary>
+    public sealed class AutoPlayCommand : Command
+    {
+        public bool On { get; set; }
+        public override string Describe() => On ? "Otomatik oynatma açık" : "Otomatik oynatma kapalı";
+    }
+    /// <summary>Maç içi bağırış (SHOUTS): Shout = Sim.Matches.Shout (0 Encourage · 1 Demand More · 2 Concentrate · 3 Calm Down · 4 Praise · 5 Berate); motor sahiplik başında uygular, bekleme süresindeyse (15–20 dk) yok sayar.</summary>
+    public sealed class MatchShoutCommand : Command
+    {
+        public string MatchKey { get; set; } = ""; public int Chain { get; set; } public int Shout { get; set; }
+        public override string Describe() => $"Maç bağırışı {MatchKey} @{Chain}: {Shout}";
+    }
 
     public sealed class TransferOfferCommand : Command
     {
@@ -305,8 +318,9 @@ namespace SuperLig.Core.Commands
     }
 
     // ---- Kadro / diziliş (Tactics sayfası) ----
-    public enum LineupOp { AutoPick, SetFormation, Swap, MoveTo, Drop }
-    /// <summary>Kadro hamlesi: AutoPick (Formation: diziliş adı, boş = mevcut/varsayılan) · SetFormation (Formation) · Swap (PlayerId ↔ OtherId) · MoveTo (PlayerId → Slot: yer kodu ya da S1…S9) · Drop (PlayerId kadro dışı).</summary>
+    public enum LineupOp { AutoPick, SetFormation, Swap, MoveTo, Drop, Restore }
+    /// <summary>Kadro hamlesi: AutoPick (Formation: diziliş adı, boş = mevcut/varsayılan) · SetFormation (Formation) · Swap (PlayerId ↔ OtherId) · MoveTo (PlayerId → Slot: yer kodu ya da S1…S9) · Drop (PlayerId kadro dışı) ·
+    /// Restore (Slot: "id:yer;id:yer;…" — kadronun tamamı verilen hale döner; Tactics sayfasındaki UNDO).</summary>
     public sealed class LineupCommand : Command
     {
         public LineupOp Op { get; set; }
@@ -321,6 +335,7 @@ namespace SuperLig.Core.Commands
             LineupOp.SetFormation => $"Kadro: diziliş {Formation}",
             LineupOp.Swap => $"Kadro: {PlayerName(world, PlayerId)} ↔ {PlayerName(world, OtherId)}",
             LineupOp.MoveTo => $"Kadro: {PlayerName(world, PlayerId)} → {Slot}",
+            LineupOp.Restore => "Kadro: geri alındı",
             _ => $"Kadro: {PlayerName(world, PlayerId)} kadro dışı"
         };
     }

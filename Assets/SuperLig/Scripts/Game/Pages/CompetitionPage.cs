@@ -11,7 +11,7 @@ namespace SuperLig.Game.Pages
     /// Turnuva sayfası (FM "Competition › Overview" düzeni): Competitions'ta bir kupaya tıklayınca açılır, ‹ ile geri. Başlıkta ad, kupa sahibi ve final tarihi.
     /// Solda EVRE seçici (lig evresi / play-off / son 16 …) ve tablo — POS · INF (Q1–Q8 son 16, PI play-off) · TEAM · P W D L GD PTS, bölgeler yazı rengiyle (1–8 yeşil, 9–24 sarı, 25–36 soluk; Competitions sütunuyla aynı)
     /// (1–8 yeşil, 9–24 mavi); eleme evresi seçilince eşleşmeler. Sağda FIXTURES / RESULTS: maç günü gezgini (‹ ›) ile o günün bütün maçları; altında PLAYER STATS
-    /// (gol, ortalama not, asist, maçın adamı, gol yemeden, sarı kart) — maç motoruyla dolar. Süper Lig için de aynı sayfa (38 hafta); FA Cup için tek geniş panel: tur seçici + seçili turun
+    /// (gol, ortalama not, asist, maçın adamı, gol yemeden, sarı kart; ilk üç, kulübüyle — kutu başlığı tıklanınca o türün tam listesi) — maç motoruyla dolar. Süper Lig için de aynı sayfa (38 hafta); FA Cup için tek geniş panel: tur seçici + seçili turun
     /// eşleşmeleri iki sütunda (kura sırası), sağda MY CUP RUN (tur tur rakip, tarih, sonuç), altta istatistikler
     /// (tek maç; yarı final rövanşlı) ve kulübün durumu (kupada / elendi).
     /// </summary>
@@ -46,7 +46,7 @@ namespace SuperLig.Game.Pages
             var cup = Cup;
             string sub = _kind == CompetitionKind.SuperLig ? $"20 clubs · {World.Fixture.RoundCount} matchdays · Holders: —"
                 : _kind == CompetitionKind.Championship ? (World.ChampionshipFixture == null ? "Not set up" : $"{World.ChampionshipClubIds.Count} clubs · {World.ChampionshipFixture.RoundCount} matchdays · Saturdays (some Tuesdays) · AI clubs only — promotion and relegation at the end of the season")
-                : _kind == CompetitionKind.FaCup ? (cup == null ? "Draw after the draft" : $"Holders: {(cup.WinnerId.HasValue ? World.GetClub(cup.WinnerId.Value)?.Name : "—")}  ·  Final {cup.Dates[6].ToString("d MMMM yyyy", Ui)}  ·  64 clubs, single-match knockout, two-legged semi-finals")
+                : _kind == CompetitionKind.FaCup ? (cup == null ? "Draw after the draft" : $"Holders: {(cup.WinnerId.HasValue ? World.GetClub(cup.WinnerId.Value)?.Name : "—")}  ·  Final {cup.Dates[cup.Dates.Length - 1].ToString("d MMMM yyyy", Ui)} at Wembley  ·  64 clubs from the third round, single matches, no replays")
                 : comp == null ? "Draw after the draft" : $"Holders: {(comp.WinnerId.HasValue ? World.GetClub(comp.WinnerId.Value)?.Name : "—")}  ·  Final {comp.Dates.Final.ToString("d MMMM yyyy", Ui)}  ·  36 clubs, Swiss-style league phase";
             var subL = new Label(sub); subL.AddToClassList("player-sub"); titles.Add(subL);
             head.Add(titles);
@@ -128,7 +128,7 @@ namespace SuperLig.Game.Pages
             row.Add(dd);
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); row.Add(spacer);
             var rd = cup.Rounds[cur];
-            row.Add(Muted($"{rd.Ties[0].First.Date.ToString("dddd d MMMM yyyy", Ui)}{(rd.Stage == CupStage.SemiFinals ? " / " + rd.Ties[0].Second.Date.ToString("d MMMM", Ui) : "")}  ·  kick off 20:00  ·  {rd.Ties.Count} {(rd.Ties.Count == 1 ? "match" : "ties")}"));
+            row.Add(Muted($"{rd.Ties[0].First.Date.ToString("dddd d MMMM yyyy", Ui)}{(rd.Ties[0].Second != null ? " / " + rd.Ties[0].Second.Date.ToString("d MMMM", Ui) : "")}  ·  kick off {(rd.Stage == CupStage.Final ? "17:00" : "20:00")}{(rd.Stage >= CupStage.SemiFinals ? "  ·  " + DomesticCup.NeutralVenue : "")}  ·  {rd.Ties.Count} {(rd.Ties.Count == 1 ? "match" : "ties")}"));
             b.Add(row);
             // Eşleşmeler kura sırasıyla; uzun turlar iki sütun (64 → 16 satır)
             var cols = new VisualElement(); cols.AddToClassList("row"); cols.style.alignItems = Align.FlexStart;
@@ -140,7 +140,7 @@ namespace SuperLig.Game.Pages
                 cols.Add(col);
             }
             b.Add(cols);
-            b.Add(Muted(rd.Stage == CupStage.SemiFinals ? "Two legs; aggregate decides, then extra time and penalties." : rd.Stage == CupStage.Final ? "One-off final." : "Single match; a draw goes to extra time and penalties. The next round is drawn when this one is complete. First drawn plays at home."));
+            b.Add(Muted(rd.Stage == CupStage.SemiFinals ? (rd.Ties[0].Second != null ? "Two legs; aggregate decides, then extra time and penalties." : "Single match at Wembley (neutral venue — no home advantage); a draw goes to extra time and penalties.") : rd.Stage == CupStage.Final ? "One-off final at Wembley (neutral venue); a draw goes to extra time and penalties." : "Single match, no replay; a draw goes to extra time and penalties. The next round is drawn when this one is complete. First drawn plays at home."));
             return p;
         }
 
@@ -285,19 +285,165 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- Sağ alt: oyuncu istatistikleri (maç motoruyla) ----------
+        /// <summary>İstatistik türü: başlık, tam listedeki sütun başlığı, değer, biçim, en az puanlanmış maç (ortalama puan için 3).</summary>
+        private sealed class StatCat
+        {
+            public string Title, Col, Fmt; public Func<CompStats, double> F; public int MinRated;
+            public StatCat(string title, string col, Func<CompStats, double> f, string fmt, int minRated) { Title = title; Col = col; F = f; Fmt = fmt; MinRated = minRated; }
+        }
+        private static readonly StatCat[] Cats =
+        {
+            new StatCat("GOALS", "GLS", c => c.Goals, "0", 0), new StatCat("AVERAGE RATING", "AV RAT", c => c.AvgRating, "0.00", 3), new StatCat("ASSISTS", "AST", c => c.Assists, "0", 0),
+            new StatCat("PLAYER OF THE MATCH", "POM", c => c.MotM, "0", 0), new StatCat("CLEAN SHEETS", "CS", c => c.CleanSheets, "0", 0), new StatCat("YELLOW CARDS", "YEL", c => c.Yellows, "0", 0),
+        };
+
+        /// <summary>Bu yarışmada türün değeri olan bütün oyuncular, sıralı: değer (çoktan aza), eşitlikte daha az dakika, sonra ad. Sıra numarası eşit değerde paylaşılır (=3rd).
+        /// Oyuncunun bugünkü kulübü gösterilir (sezon içinde kulüp değiştirdiyse yeni kulübü).</summary>
+        private List<(Player p, CompStats s, int rank, bool tied)> Ranked(StatCat cat)
+        {
+            int comp = (int)_kind;
+            var list = World.Players.Select(pl => (pl, s: pl.StatsIn(comp))).Where(x => x.s != null && x.s.Rated >= cat.MinRated && cat.F(x.s) > 0)
+                .OrderByDescending(x => cat.F(x.s)).ThenBy(x => x.s.Minutes).ThenBy(x => x.pl.Name).ToList();
+            var res = new List<(Player, CompStats, int, bool)>(list.Count);
+            for (int i = 0, rank = 1; i < list.Count; i++)
+            {
+                string v = cat.F(list[i].s).ToString(cat.Fmt);
+                if (i > 0 && v != cat.F(list[i - 1].s).ToString(cat.Fmt)) rank = i + 1;
+                bool tied = (i > 0 && v == cat.F(list[i - 1].s).ToString(cat.Fmt)) || (i + 1 < list.Count && v == cat.F(list[i + 1].s).ToString(cat.Fmt));
+                res.Add((list[i].pl, list[i].s, rank, tied));
+            }
+            return res;
+        }
+
+        /// <summary>PLAYER STATS: bu yarışmanın sezon ilk üçleri (oyuncu başına yarışma kaydı, Player.CompStats): gol, puan ortalaması (en az 3 puanlanmış maç), asist, maçın oyuncusu,
+        /// gol yemeden biten maç, sarı kart — sıra · ad · kulüp (amblem + ad) · değer; satır tıklanınca oyuncu sayfası, kulüp adı tıklanınca kulüp sayfası.
+        /// Kutunun başlığı tıklanınca o türün tam listesi açılır (ShowStatList).</summary>
         private VisualElement StatsPanel()
         {
             var p = Panel("PLAYER STATS", out var b);
             var grid = new VisualElement(); grid.AddToClassList("row"); grid.style.flexWrap = Wrap.Wrap;
-            foreach (var t in new[] { "GOALS", "AVERAGE RATING", "ASSISTS", "PLAYER OF THE MATCH", "CLEAN SHEETS", "YELLOW CARDS" })
+            bool any = false;
+            foreach (var cat in Cats)
             {
-                var w = Widget(t, out var body, 0f); w.style.width = Length.Percent(32); w.style.marginRight = 6; w.style.marginBottom = 6;
-                for (int i = 1; i <= 3; i++) body.Add(Line($"{Ordinal(i)}   —", "muted"));
+                var w = Widget(cat.Title, out var body, 0f); w.style.width = Length.Percent(32); w.style.marginRight = 6; w.style.marginBottom = 6;
+                var head = w.Q<Label>(className: "widget-title");
+                if (head != null) { head.text = cat.Title + "  ›"; head.AddToClassList("link"); head.tooltip = $"All players — {cat.Title.ToLowerInvariant()} in the {Title}"; var cc = cat; head.RegisterCallback<ClickEvent>(_ => ShowStatList(cc)); }
+                var top = Ranked(cat).Take(3).ToList(); any |= top.Count > 0;
+                for (int i = 0; i < 3; i++)
+                {
+                    if (i >= top.Count) { body.Add(Line($"{Ordinal(i + 1)}   —", "muted")); continue; }
+                    var (pl, st, rank, tied) = top[i];
+                    body.Add(StatRow(pl, (tied ? "=" : "") + Ordinal(rank), cat.F(st).ToString(cat.Fmt)));
+                }
                 grid.Add(w);
             }
             b.Add(grid);
-            b.Add(Muted("Per-competition player statistics arrive with the match engine."));
+            if (!any) b.Add(Muted("Statistics fill in as matches are played."));
             return p;
+        }
+
+        /// <summary>Özet satırı: sıra · oyuncu adı (kısalır) · kulüp amblemi + adı (kısalır) · değer. İnsan kulüpleri mor, kendi kulübüm kalın.</summary>
+        private VisualElement StatRow(Player pl, string rank, string val)
+        {
+            var club = pl.ClubId.HasValue ? World.GetClub(pl.ClubId.Value) : null;
+            bool human = club?.IsHuman == true, mine = club != null && club.Id == MyClub.Id;
+            var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("cs-row");
+            var rk = new Label(rank); rk.AddToClassList("cs-rank"); row.Add(rk);
+            var nm = new Label(pl.Name) { tooltip = pl.Name }; nm.AddToClassList("cs-name"); nm.EnableInClassList("human", human); nm.EnableInClassList("mine", mine); row.Add(nm);
+            var cl = new VisualElement(); cl.AddToClassList("row"); cl.AddToClassList("cs-club");
+            if (club != null) { var bd = ClubLogos.Badge(club, 16); bd.style.flexShrink = 0; bd.style.marginRight = 5; cl.Add(bd); }
+            var cn = new Label(club?.Name ?? "No club") { tooltip = club?.Name }; cn.AddToClassList("cs-club-name"); cn.EnableInClassList("human", human); cl.Add(cn);
+            if (club != null) { cn.AddToClassList("link"); var c0 = club; cn.RegisterCallback<ClickEvent>(e => { e.StopPropagation(); UIShell.Instance.OpenClub(c0); }); }
+            row.Add(cl);
+            var v = new Label(val); v.AddToClassList("cs-val"); row.Add(v);
+            var pp = pl; row.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp));
+            return row;
+        }
+
+        /// <summary>Tam listenin satırı: sıra (değer sırasıyla, eşitlikte paylaşılır) ve özgün yeri (sıralama kaldırılınca geri döner).</summary>
+        private sealed class StatRowData { public Player P; public CompStats S; public int Rank; public bool Tied; public int Idx; }
+        private const int StatListMax = 100;
+
+        /// <summary>Tam liste penceresi (özet kutusunun başlığı tıklanınca): bu yarışmada türün değeri olan oyuncuların ilk 100'ü — POS (eşitlikte paylaşılır, "=3rd") · PLAYER · CLUB (amblem + ad) ·
+        /// APPS (ilk 11 (yedekten)) · gol listesinde MIN/G (gol başına dakika) · değer. Sütun başlığına tıklayınca o sütuna göre sıralanır (ilk tık / ikinci tık yön değiştirir; sıra numarası oyuncuda kalır);
+        /// satır tıklanınca pencere kapanır, oyuncu sayfası açılır. Esc / dışarı tık / CLOSE kapatır.</summary>
+        private void ShowStatList(StatCat cat)
+        {
+            var all = Ranked(cat);
+            var rows = all.Take(StatListMax).Select((r, i) => new StatRowData { P = r.p, S = r.s, Rank = r.rank, Tied = r.tied, Idx = i }).ToList();
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("cs-card");
+            var t = new Label($"{cat.Title} — {Title.ToUpperInvariant()}"); t.AddToClassList("modal-title"); t.style.alignSelf = Align.Center; card.Add(t);
+            string count = all.Count > StatListMax ? $"Top {StatListMax} of {all.Count} players" : $"{all.Count} player{(all.Count == 1 ? "" : "s")}";
+            var sub = new Label(all.Count == 0 ? "Nobody yet — statistics fill in as matches are played." : $"{count} this season{(cat.MinRated > 0 ? $" · at least {cat.MinRated} rated matches" : "")} · click a column to sort · click a player for his profile");
+            sub.AddToClassList("cs-sub"); card.Add(sub);
+            if (rows.Count > 0)
+            {
+                Core.Model.Club ClubOf(StatRowData r) => r.P.ClubId.HasValue ? World.GetClub(r.P.ClubId.Value) : null;
+                var cols = new Columns();
+                void Col(string cname, string title, float w, Func<StatRowData, string> f, bool center = true, bool bold = false)
+                {
+                    var c = new Column { name = cname, title = title, width = w, sortable = true };
+                    SquadPage.Header(c, center);
+                    c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); if (bold) l.style.unityFontStyleAndWeight = UnityEngine.FontStyle.Bold; return l; };
+                    c.bindCell = (e, i) =>
+                    {
+                        var l = (Label)e; var r = rows[i]; l.text = f(r);
+                        var club = ClubOf(r);
+                        l.EnableInClassList("human", club?.IsHuman == true && cname == "player"); l.EnableInClassList("mine", club != null && club.Id == MyClub.Id && cname == "player");
+                    };
+                    cols.Add(c);
+                }
+                Col("pos", "POS", 56, r => (r.Tied ? "=" : "") + Ordinal(r.Rank));
+                Col("player", "PLAYER", 250, r => r.P.Name, false);
+                {
+                    var c = new Column { name = "club", title = "CLUB", width = 230, sortable = true };
+                    SquadPage.Header(c, false);
+                    c.makeCell = ClubLogos.TeamCell;
+                    c.bindCell = (e, i) =>
+                    {
+                        var club = ClubOf(rows[i]); ClubLogos.Bind(e, club, club?.Name ?? "No club");
+                        e.EnableInClassList("human", club?.IsHuman == true); e.EnableInClassList("mine", club != null && club.Id == MyClub.Id);
+                    };
+                    cols.Add(c);
+                }
+                Col("apps", "APPS", 76, r => r.S.SubApps > 0 ? $"{r.S.Apps} ({r.S.SubApps})" : r.S.Apps.ToString());
+                bool goals = cat.Col == "GLS";
+                if (goals) Col("ming", "MIN/G", 66, r => r.S.Goals > 0 ? (r.S.Minutes / r.S.Goals).ToString() : "—");
+                Col("val", cat.Col, 66, r => cat.F(r.S).ToString(cat.Fmt), true, true);
+
+                // Sıralama anahtarları (sütun adı → anahtar); eşitlikte özgün sıra
+                var keys = new Dictionary<string, Func<StatRowData, IComparable>>
+                {
+                    ["pos"] = r => r.Idx,
+                    ["player"] = r => r.P.Name,
+                    ["club"] = r => ClubOf(r)?.Name ?? "",
+                    ["apps"] = r => r.S.Played * 1000 + r.S.Apps,   // toplam maç, eşitlikte ilk 11
+                    ["ming"] = r => r.S.Goals > 0 ? r.S.Minutes / r.S.Goals : int.MaxValue,
+                    ["val"] = r => cat.F(r.S),
+                };
+                var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 27, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly, selectionType = SelectionType.Single, sortingMode = ColumnSortingMode.Custom };
+                lv.columnSortingChanged += () =>
+                {
+                    var d = lv.sortedColumns.FirstOrDefault();
+                    List<StatRowData> sorted;
+                    if (d == null || !keys.TryGetValue(d.columnName, out var key)) sorted = rows.OrderBy(r => r.Idx).ToList();   // sıralama kaldırıldı → değer sırası
+                    else sorted = d.direction == SortDirection.Descending ? rows.OrderByDescending(key).ThenBy(r => r.Idx).ToList() : rows.OrderBy(key).ThenBy(r => r.Idx).ToList();
+                    rows.Clear(); rows.AddRange(sorted); lv.ClearSelection(); lv.RefreshItems();
+                };
+                SquadPage.FixHeader(lv);
+                lv.style.height = Math.Min(540, 27 * rows.Count + 28 + 6);
+                lv.selectionChanged += objs =>
+                {
+                    if (lv.selectedIndex < 0 || lv.selectedIndex >= rows.Count) return;
+                    var pl = rows[lv.selectedIndex].P;
+                    lv.schedule.Execute(() => { UIShell.Instance.CloseModal(); OpenPlayer(pl); });
+                };
+                card.Add(lv);
+            }
+            var act = new VisualElement(); act.AddToClassList("row"); act.AddToClassList("modal-actions"); act.style.marginTop = 14;
+            var cb = new Button(() => UIShell.Instance.CloseModal()) { text = "CLOSE" }; cb.AddToClassList("setup-btn"); cb.AddToClassList("compact"); act.Add(cb);
+            card.Add(act);
+            UIShell.Instance.ShowModal(card);
         }
 
         private static string Ordinal(int n) => n % 100 >= 11 && n % 100 <= 13 ? n + "th" : n % 10 == 1 ? n + "st" : n % 10 == 2 ? n + "nd" : n % 10 == 3 ? n + "rd" : n + "th";

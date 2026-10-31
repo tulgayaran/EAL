@@ -14,6 +14,7 @@ namespace SuperLig.Game.Pages
     {
         private readonly string _query;
         private readonly PlayerCols.SortState _sort = new PlayerCols.SortState();
+        private readonly PlayerFilter _filter = new PlayerFilter();   // FILTER penceresi (sonuçlar süzülür; sayfa yeniden çizilir)
         public SearchPage(string query) { _query = (query ?? "").Trim(); }
 
         public override string Id => "search";
@@ -27,10 +28,12 @@ namespace SuperLig.Game.Pages
             var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
             var back = new Button(() => UIShell.Instance.Back()) { text = "‹", tooltip = "Back" }; back.AddToClassList("back-btn"); head.Add(back);
             var title = new Label($"SEARCH — \"{_query}\""); title.AddToClassList("page-title"); title.style.marginBottom = 0; head.Add(title);
+            var sp = new VisualElement(); sp.AddToClassList("grow"); head.Add(sp);
+            head.Add(_filter.MakeButton(() => UIShell.Instance.Rebuild()));
             page.Add(head);
 
             if (_query.Length < 2) { page.Add(Placeholder("Type at least 2 letters in the search box and press Enter.")); return page; }
-            var rows = PlayerSearch.Find(World.Players, _query, 300);   // aksan/büyük-küçük duyarsız, parçalı ("kyl mba"), isabet → değer sırası
+            var rows = _filter.Apply(PlayerSearch.Find(World.Players, _query, 300));   // aksan/büyük-küçük duyarsız, parçalı ("kyl mba"), isabet → değer sırası; FILTER penceresi süzer
             var keys = PlayerCols.DefaultKeys();
             PlayerCols.Apply(rows, keys, _sort);
             bool draft = World.Draft.Active && !World.Draft.Resolved;

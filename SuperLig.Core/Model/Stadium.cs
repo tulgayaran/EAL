@@ -19,8 +19,8 @@ namespace SuperLig.Core.Model
     }
 
     /// <summary>
-    /// Stad: sekiz bölüm (dört tribün × iki kat); kapasite bölümlerin toplamıdır. Oyun başında her kulübe aynı 50.000 kişilik stad verilir (GameConfig.StadiumCapacity;
-    /// bölüm payları sabittir). İnsan menajer FINANCES › Tickets sekmesinde bölüm bölüm bilet fiyatı belirler (TicketPriceCommand); yapay zekâ taban fiyatta kalır.
+    /// Stad: sekiz bölüm (dört tribün × iki kat); kapasite bölümlerin toplamıdır. İnsan kulüplerine oyun başında 50.000 kişilik stad verilir (GameConfig.StadiumCapacity);
+    /// yapay zekâ kulüpleri gerçek stadının kapasitesini alır (Data.StadiumData; tabloda yoksa kadro değerinden üretilir). Bölüm payları sabittir. İnsan menajer FINANCES › Tickets sekmesinde bölüm bölüm bilet fiyatı belirler (TicketPriceCommand); yapay zekâ taban fiyatta kalır.
     /// </summary>
     public sealed class Stadium
     {

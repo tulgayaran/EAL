@@ -23,6 +23,7 @@ namespace SuperLig.Game.Pages
         public override string Icon => "✎";
 
         private readonly PlayerCols.SortState _sort = new PlayerCols.SortState();
+        private readonly PlayerFilter _filter = new PlayerFilter();   // FILTER penceresi (liste yerinde süzülür)
 
         public override VisualElement Build(string tab)
         {
@@ -36,14 +37,16 @@ namespace SuperLig.Game.Pages
             var title = new Label("DRAFT — STEP 3: SIGN YOUR PLAYERS"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
             var info = new Label(st.NegotiationDone
                 ? "Your signings are done — waiting for the other managers."
-                : $"No haggling: each club has named its price and each agent his wage — take it or leave it  ·  pick a contract length per player (they accept any)  ·  the total (fees + first-year wages) must fit your transfer budget {Money.Format(club.TransferBudget)}");
+                : $"No haggling: each club has named its price and each agent his wage — take it or leave it  ·  pick a contract length per player (they accept any)  ·  the total (fees + first-year wages) must fit what you have left to spend: {Money.Format(Session.DraftSpendable(Boot.LocalSeat))}");
             info.AddToClassList("muted"); head.Add(info);
+            var sp = new VisualElement(); sp.AddToClassList("grow"); head.Add(sp);
+            Action fillList = null; head.Add(_filter.MakeButton(() => fillList?.Invoke()));   // FILTER: liste yerinde süzülür
             page.Add(head);
 
             var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1;
             var summaryHost = new VisualElement(); summaryHost.style.flexShrink = 0; summaryHost.style.flexDirection = FlexDirection.Column; summaryHost.style.alignSelf = Align.Stretch;
             Action refreshSummary = () => { summaryHost.Clear(); summaryHost.Add(SummaryPanel(st)); UIShell.Instance.RefreshTopbarPublic(); };
-            body.Add(TablePanel(st, refreshSummary));
+            body.Add(TablePanel(st, refreshSummary, out fillList));
             summaryHost.Add(SummaryPanel(st));
             body.Add(summaryHost);
             page.Add(body);
@@ -51,7 +54,7 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- Sol: tablo (listede kalanlar; seçililer üstte) ----------
-        private VisualElement TablePanel(DraftSeatState st, Action onChanged)
+        private VisualElement TablePanel(DraftSeatState st, Action onChanged, out Action fillOut)
         {
             var c = GameConfig.Current;
             var panel = new VisualElement(); panel.style.flexGrow = 1; panel.style.marginRight = 10;
@@ -59,12 +62,13 @@ namespace SuperLig.Game.Pages
             var keys = PlayerCols.DefaultKeys();
             keys["fee"] = p => Session.SigningTerms(Boot.LocalSeat, p.Id).fee;
             keys["ask"] = p => Session.SigningTerms(Boot.LocalSeat, p.Id).wage;
+            keys["cost"] = p => { var (f, w) = Session.SigningTerms(Boot.LocalSeat, p.Id); return f + w; };   // 1Y COST: bonservis + ilk yıl maaşı (bütçe kuralının ölçtüğü)
             MultiColumnListView lv = null;
             var note = new Label(); note.AddToClassList("muted"); note.style.marginTop = 4; note.style.whiteSpace = WhiteSpace.Normal;
             void Fill()
             {
-                var picked = st.Wish.Where(st.Picks.Contains).Select(World.GetPlayer).ToList();
-                var rest = st.Wish.Where(id => !st.Picks.Contains(id)).Select(World.GetPlayer).ToList();
+                var picked = st.Wish.Where(st.Picks.Contains).Select(World.GetPlayer).Where(_filter.Match).ToList();
+                var rest = st.Wish.Where(id => !st.Picks.Contains(id)).Select(World.GetPlayer).Where(_filter.Match).ToList();
                 PlayerCols.Apply(picked, keys, _sort); PlayerCols.Apply(rest, keys, _sort);
                 rows.Clear(); rows.AddRange(picked); rows.AddRange(rest);
                 lv?.RefreshItems();
@@ -82,6 +86,7 @@ namespace SuperLig.Game.Pages
             cols.Add(PlayerCols.Pa(rows));
             cols.Add(SquadPage.TextCol(rows, "fee", "FEE €", 82, p => Money.Plain(Session.SigningTerms(Boot.LocalSeat, p.Id).fee), p => "num", center: true));   // € yalnız başlıkta
             cols.Add(SquadPage.TextCol(rows, "ask", "WAGE P/A €", 92, p => Money.Plain(Session.SigningTerms(Boot.LocalSeat, p.Id).wage), p => "num", center: true));
+            cols.Add(SquadPage.TextCol(rows, "cost", "1Y COST €", 86, p => { var (f, w) = Session.SigningTerms(Boot.LocalSeat, p.Id); return Money.Plain(f + w); }, p => "num", center: true));   // öteki listelerdeki gibi: bonservis + ilk yıl maaşı
             cols.Add(YearsCol(rows, st, changed));
             cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 160, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "Free agent", p => "dim"));
             cols.Add(PlayerCols.Nat(rows, 120));
@@ -91,6 +96,7 @@ namespace SuperLig.Game.Pages
             panel.Add(lv);
             panel.Add(note);
             Fill();
+            fillOut = Fill;
             return panel;
         }
 
@@ -169,14 +175,15 @@ namespace SuperLig.Game.Pages
             int need = Session.SigningNeed(Boot.LocalSeat), target = Session.SigningTarget(Boot.LocalSeat);
             var (fees, wages) = Session.SigningTotals(Boot.LocalSeat);
             int squad = club.PlayerIds.Count;
-            body.Add(Line($"Selected: {picked.Count}   ·   need at least {target}", "hdr-strong"));
+            // Başlık kadro üzerinden (gereken DraftSignMin TOPLAM kadrodur; daha önce imzalananlar — açık artırma, çekişmesiz ön seçim — sayılır): "Squad 25 / 25 needed", altında "5 already signed + 20 selected here"
+            var sq = Line($"Squad: {squad + picked.Count} / {c.DraftSignMin} needed", "hdr-strong"); sq.style.color = picked.Count < need ? AttrLow : AttrHigh; body.Add(sq);   // eksikse kırmızı, tamamsa yeşil
+            body.Add(Line($"{squad} already signed + {picked.Count} selected here", "muted"));   // "(at least N more)" yazılmaz (karar)
             if (need < target) { var cap = Line($"Your budget covers only {need} of your list at the cheapest — {need} is accepted; the squad is topped up later.", "muted"); cap.style.whiteSpace = WhiteSpace.Normal; cap.style.color = AttrLow; body.Add(cap); }
-            body.Add(Line($"Squad after signing: {squad + picked.Count} (now {squad}, target {c.DraftSignMin}+)   ·   Goalkeepers: {World.PlayersOf(club).Count(p => p.IsGoalkeeper) + picked.Count(p => p.IsGoalkeeper)}", "muted"));
-            body.Add(BudgetBar(fees, wages, club.TransferBudget));
-            body.Add(Line($"Fees {Money.Format(fees)} + first-year wages {Money.Format(wages)} = {Money.Format(fees + wages)}   ·   left {Money.Format(club.TransferBudget - fees - wages)}", "muted"));
+            body.Add(Line($"Goalkeepers after signing: {World.PlayersOf(club).Count(p => p.IsGoalkeeper) + picked.Count(p => p.IsGoalkeeper)}", "muted"));
+            body.Add(DraftBudgetBar(Boot.LocalSeat, fees, wages, "Selected"));   // imzalananlar (açık artırma, ön seçim) soluk dilimde
+            // "Selected: fees + wages = …" satırı yok: FEES / WAGES kutuları ve çubuğun altındaki hesap dökümü (Selected → Left after that) aynı bilgiyi verir
             body.Add(PositionTiles(World.PlayersOf(club).Concat(picked)));
-            body.Add(Line("POSITION COVERAGE", "tiny-title"));   // kadro + seçilenlerle mevki planı
-            body.Add(CoveragePlan(World.PlayersOf(club).Concat(picked), 320, World, club));   // tanınmayanların yıldızı aralık
+            body.Add(CoverageBox("POSITION COVERAGE", () => World.PlayersOf(club).Concat(picked), 320, World, club, club));   // kadro + seçilenlerle; sağ üstte görünüm: ortalama kapsama / Best XI   // kadro + seçilenlerle mevki planı
 
             if (st.NegotiationDone)
             {

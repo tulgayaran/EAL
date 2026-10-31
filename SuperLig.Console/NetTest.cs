@@ -108,7 +108,7 @@ namespace SuperLig.ConsoleApp
 
             // ---- 3) draft ön seçimi ağdan
             Console.WriteLine("\n3) DRAFT ÖN SEÇİMİ");
-            var pick = world.Players.Where(p => p.Ovr >= 84 && !(p.ClubId.HasValue && world.GetClub(p.ClubId.Value).IsHuman)).OrderByDescending(p => p.Value).First();
+            var pick = world.Players.Where(p => p.Ovr >= 84 && !DraftGenerator.Superstar(p) && !(p.ClubId.HasValue && world.GetClub(p.ClubId.Value).IsHuman)).OrderByDescending(p => p.Value).First();   // süperstarlar ilk sezon alınamaz
             var tr = a.Submit(new DraftToggleCommand { PlayerId = pick.Id });
             Check(tr.Ok && world.Draft.Seats[1].PrePicks.Contains(pick.Id), $"Mehmet ön seçim ({pick.Name}) host'ta görünüyor: {tr.Message}");
             Check(b.Session.World.Draft.Seats[1].PrePicks.Contains(pick.Id), "Ali'nin kopyasında da Mehmet'in ön seçimi var");
@@ -118,10 +118,10 @@ namespace SuperLig.ConsoleApp
             Check(oh.SequenceEqual(oa) && oh.SequenceEqual(ob),
                 $"scout listesi (ön seçim sonrası) üç kopyada aynı: {oh.Count} oyuncu (küme eşit: {new HashSet<int>(oh).SetEquals(oa)}, ilk fark: {Enumerable.Range(0, Math.Min(oh.Count, oa.Count)).FirstOrDefault(i => oh[i] != oa[i])})");
             Check(AllSame(), "durum özeti eşit: " + Hashes());
-            Check(host.Submit(new DraftPicksSubmitCommand()).Ok && b.Submit(new DraftPicksSubmitCommand()).Ok, "host ve Ali ön seçim gönderdi (seçimsiz) → çözüm: çekişmesiz ön seçim hemen imzalanır");
+            Check(host.Submit(new DraftPicksSubmitCommand()).Ok && b.Submit(new DraftPicksSubmitCommand()).Ok, "host ve Ali ön seçim gönderdi (seçimsiz) → ön seçim adımı bitti (imza yok: ön seçimler herkes son listesini gönderince, açık artırmadan önce çözülür)");
             Pump();
             var hc1 = world.GetHumanClub(1);
-            Check(world.GetPlayer(pick.Id).ClubId == hc1.Id && a.Session.World.GetPlayer(pick.Id).ClubId == hc1.Id && b.Session.World.GetPlayer(pick.Id).ClubId == hc1.Id && !world.Draft.Seats[1].InWish(pick.Id), $"{pick.Name} Mehmet'e imzalandı (üç kopyada), listeden çıktı");
+            Check(world.GetPlayer(pick.Id).ClubId != hc1.Id && a.Session.World.GetPlayer(pick.Id).ClubId != hc1.Id && b.Session.World.GetPlayer(pick.Id).ClubId != hc1.Id && world.Draft.Seats[1].InWish(pick.Id) && a.Session.World.Draft.Seats[1].InWish(pick.Id) && b.Session.World.Draft.Seats[1].InWish(pick.Id) && world.Draft.Seats[1].Phase == DraftPhase.Scouting, $"{pick.Name} henüz imzalanmadı, üç kopyada da Mehmet'in listesinde (scout adımı)");
             Check(AllSame(), "durum özeti eşit: " + Hashes());
 
             // ---- 4) kopma + geri dönme

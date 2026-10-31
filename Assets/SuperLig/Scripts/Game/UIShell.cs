@@ -79,6 +79,9 @@ namespace SuperLig.Game
             var verLabel = root.Q<Label>("version"); if (verLabel != null) verLabel.text = "version " + SuperLig.Core.Net.NetProtocol.GameVersion;   // tek kaynak: NetProtocol.GameVersion (UXML'deki metin yedek)
             _continueBtn = root.Q<Button>("continue-btn");
             _continueBtn.clicked += OnContinue;
+            _instantBtn = root.Q<Button>("instant-btn"); _seasonBtn = root.Q<Button>("season-btn");   // geçici deneme düğmeleri (otomatik oynatma)
+            if (_instantBtn != null) { _instantBtn.clicked -= OnInstant; _instantBtn.clicked += OnInstant; }
+            if (_seasonBtn != null) { _seasonBtn.clicked -= OnRunSeason; _seasonBtn.clicked += OnRunSeason; }
             var saveBtn = root.Q<Button>("save-btn"); var loadBtn = root.Q<Button>("load-btn");
             if (saveBtn != null) { saveBtn.clicked -= OnSave; saveBtn.clicked += OnSave; }
             if (loadBtn != null) { loadBtn.clicked -= OnLoad; loadBtn.clicked += OnLoad; loadBtn.SetEnabled(GameBootstrap.Instance != null && GameBootstrap.Instance.HasSave); }
@@ -264,6 +267,79 @@ namespace SuperLig.Game
         {
             // Pencere boyutu değişirse (tam ekran, sürükleme) ölçeği yeniden hesapla
             if (Screen.width != _lastScreen.x || Screen.height != _lastScreen.y) ApplyScale();
+            if (_autoRun != 0) AutoRunTick();
+        }
+
+        // =====================================================================
+        // Geçici deneme düğmeleri: INSTANT RESULT (sıradaki maç gününü anında oynat, ertesi gün dur) · RUN SEASON (sezon maçları bitene kadar; tekrar tıklayınca durur)
+        // Otomatik oynatma kipinde (AutoPlayCommand) insan kulüplerinin kadrosunu da yapay zekâ kurar, CONTINUE kilitsiz ilerler; gün sonu maçları arka planda oynanır (DayEndPending), her kare bir gün gönderilir.
+        // Yalnız tek oyuncu (oturum bayrağı kayda / anlık görüntüye girmez).
+        // =====================================================================
+        private Button _instantBtn, _seasonBtn;
+        private int _autoRun;                 // 0 kapalı · 1 INSTANT RESULT · 2 RUN SEASON
+        private System.DateTime? _autoTarget; // INSTANT RESULT: oynanacak maç günü
+        private int _autoWaitDay = -1, _autoDays, _autoMatches;
+
+        private void OnInstant() { if (_autoRun != 0) StopAutoRun(false); else StartAutoRun(1); }
+        private void OnRunSeason() { if (_autoRun != 0) StopAutoRun(false); else StartAutoRun(2); }
+
+        private void StartAutoRun(int mode)
+        {
+            var boot = GameBootstrap.Instance; var s = boot?.Session; var w = boot?.World; if (s == null || w == null) return;
+            if (boot.Networked) { Toast("Test tools work in single-player games only."); return; }
+            if (w.Draft != null && w.Draft.Active && !w.Draft.Resolved) { Toast("Finish the draft first."); return; }
+            if (s.DayEndPending) { Toast("The day is still being processed — try again in a moment."); return; }
+            if (_current is MatchPage) { Toast("Leave the match screen first."); return; }
+            if (mode == 1) { _autoTarget = s.NextMatchDate(); if (_autoTarget == null) { Toast("No matches left to play."); return; } }
+            else if (!s.SeasonMatchesLeft) { Toast("The season is complete — no matches left."); return; }
+            var r = boot.Send(new AutoPlayCommand { On = true }); if (!r.Ok) { Toast(r.Message); return; }
+            _autoRun = mode; _autoWaitDay = -1; _autoDays = 0; _autoMatches = s.AllMatches().Count(m => m.Played);
+            Toast(mode == 1 ? $"Playing the matches of {_autoTarget:d MMM} — AI picks every squad" : "Running the season — click STOP to halt");
+            RefreshAutoButtons();
+        }
+
+        private void AutoRunTick()
+        {
+            var boot = GameBootstrap.Instance; var s = boot?.Session; if (s == null) { _autoRun = 0; RefreshAutoButtons(); return; }
+            if (s.DayEndPending) return;   // günün maçları arka planda sürüyor (PumpDayEnd bitirince gün ilerler)
+            int day = s.World.Calendar.DayIndex;
+            if (_autoWaitDay == day) { Toast("Could not advance the day — stopped."); StopAutoRun(false); return; }   // CONTINUE günü ilerletmedi
+            bool done = _autoRun == 1 ? (_autoTarget == null || s.World.Calendar.Today.Date > _autoTarget.Value.Date) : !s.SeasonMatchesLeft;
+            if (done || _autoDays >= 420) { StopAutoRun(true); return; }
+            _autoWaitDay = day; _autoDays++;
+            var r = boot.Send(new ContinueCommand());
+            if (!r.Ok) { Toast(r.Message); StopAutoRun(false); return; }
+            if (!s.DayEndPending && s.World.Calendar.DayIndex == day) { Toast("Could not advance the day — stopped."); StopAutoRun(false); }
+        }
+
+        private void StopAutoRun(bool finished)
+        {
+            var boot = GameBootstrap.Instance; var s = boot?.Session; int mode = _autoRun; _autoRun = 0;
+            if (s != null && s.AutoPlay) boot.Send(new AutoPlayCommand { On = false });
+            RefreshAutoButtons();
+            if (s == null) return;
+            int played = s.AllMatches().Count(m => m.Played) - _autoMatches;
+            SuperLig.Core.Sim.Match myMatch = null;
+            if (mode == 1 && finished && _autoTarget != null)
+            {
+                var club = boot.MyClub; myMatch = club == null ? null : s.MatchesOn(_autoTarget.Value).FirstOrDefault(m => m.Played && (m.HomeClubId == club.Id || m.AwayClubId == club.Id));
+                if (myMatch == null) Toast($"{played} matches played on {_autoTarget:d MMM} — you had no match that day");
+            }
+            else if (mode == 2) Toast(finished ? $"Season complete — {played} matches in {_autoDays} days" : $"Stopped after {_autoDays} days ({played} matches)");
+            RefreshTopbar(); Rebuild();
+            if (myMatch != null)
+            {   // INSTANT RESULT: kendi maçımın maç sonu ekranı (gün sonu raporundan; canlı maçtaki pencerenin aynısı, OK ile kapanır)
+                var rep = s.LastReport(myMatch.Key);
+                if (rep != null) MatchPage.ShowReport(myMatch, rep, null);
+                else Toast($"Instant result: {boot.World.GetClub(myMatch.HomeClubId)?.Name} {myMatch.HomeGoals}-{myMatch.AwayGoals} {boot.World.GetClub(myMatch.AwayClubId)?.Name}  ·  {played} matches played");
+            }
+        }
+
+        private void RefreshAutoButtons()
+        {
+            if (_instantBtn != null) { _instantBtn.text = _autoRun == 1 ? "STOP  ■" : "INSTANT RESULT"; _instantBtn.EnableInClassList("running", _autoRun == 1); _instantBtn.SetEnabled(_autoRun != 2); }
+            if (_seasonBtn != null) { _seasonBtn.text = _autoRun == 2 ? $"STOP  ■  ({_autoDays} d)" : "RUN SEASON"; _seasonBtn.EnableInClassList("running", _autoRun == 2); _seasonBtn.SetEnabled(_autoRun != 1); }
+            if (_continueBtn != null) _continueBtn.SetEnabled(_autoRun == 0);
         }
 
         private void OnDisable()
@@ -325,9 +401,16 @@ namespace SuperLig.Game
                 else if (_current is MatchPage) { }   // maç ekranı kendi yeniler (komutları ve ilerlemeyi her karede okur); ağdan gelen her komutta yeniden kurulmasın — duraklatılmışken 0-0 0' görünüyor, görünüm sıfırlanıyordu
                 else if (cmd is DraftToggleCommand && PlayerCols.DraftChanged != null) PlayerCols.DraftChanged();   // başka menajerin + ADD / − REMOVE'u: liste yerinde yenilenir (sayfa yeniden kurulunca herkesin listesi başa kayıyordu)
                 else if (cmd is DraftToggleCommand && cmd.Seat != boot.LocalSeat && (_current is SearchPage || _current is ScoutingPage)) { }   // başkasının seçimi benim arama / scouting listemi değiştirmez: kaydırma yerinde kalsın
+                else if (cmd.Seat != boot.LocalSeat && !AffectsOthers(cmd)) { }   // başkasının kendi kulübüne ait komutu (kadro, taktik, antrenman, kısa liste, bilet…) benim sayfamı değiştirmez: yeniden kurulmaz — gelen kutusunda okunan mesaj, listelerin kaydırması yerinde kalır
                 else Rebuild();
             });
         }
+
+        /// <summary>Başka koltuğun komutu benim ekranımda görünen bir şeyi değiştirir mi? Yalnızca kulüpler arası / paylaşılan durum: draft (liste teslimi, açık artırma teklifi, pazarlık, imza, kiralık kararı),
+        /// transfer teklifi / geri çekme, hazırlık maçı teklifi. Gün ilerlemesi DayAdvanced ile, hazır noktaları üst şeritle, maç ekranı kendi döngüsüyle yenilenir.</summary>
+        private static bool AffectsOthers(Command cmd) =>
+            cmd is DraftSubmitCommand || cmd is DraftPicksSubmitCommand || cmd is AuctionBidCommand || cmd is NegotiateOfferCommand || cmd is NegotiateDropCommand || cmd is NegotiationDoneCommand
+            || cmd is SignSubmitCommand || cmd is LoanDecideCommand || cmd is TransferOfferCommand || cmd is TransferWithdrawCommand || cmd is FriendlyCommand || cmd is SetupClubCommand || cmd is SetManagerNameCommand || cmd is SetupDoneCommand;
 
         private static string StageToast(DraftState d)
         {
@@ -648,6 +731,7 @@ namespace SuperLig.Game
                 _lastTab[page.Id] = _currentTab;
             }
             else _currentTab = null;
+            page.OnShow();
             Rebuild();
         }
 
@@ -655,8 +739,20 @@ namespace SuperLig.Game
         public void Rebuild()
         {
             if (_current == null || GameBootstrap.Instance?.World == null) return;
+            // Kaydırma yerinde kalır: sayfadaki bütün kaydırma görünümlerinin (listelerin içindekiler dâhil) konumu belge sırasıyla saklanır, yeni sayfa yerleşince aynı sırayla geri yazılır —
+            // ağdan gelen komut, gün ilerlemesi ya da yanıt sonrası yeniden kurulan sayfa başa kaymaz
+            var offsets = _pageHost.Query<ScrollView>().ToList().Select(sv => sv.scrollOffset).ToList();
             _pageHost.Clear();
             _pageHost.Add(_current.Build(_currentTab));
+            if (offsets.Count == 0 || offsets.All(o => o.sqrMagnitude < 0.01f)) return;
+            var fresh = _pageHost.Query<ScrollView>().ToList();
+            for (int i = 0; i < fresh.Count && i < offsets.Count; i++)
+            {
+                if (offsets[i].sqrMagnitude < 0.01f) continue;
+                var sv = fresh[i]; var want = offsets[i]; int tries = 0;
+                void Restore(GeometryChangedEvent _) { sv.scrollOffset = want; if (++tries >= 3 || (sv.scrollOffset - want).sqrMagnitude < 1f) sv.contentContainer.UnregisterCallback<GeometryChangedEvent>(Restore); }
+                sv.contentContainer.RegisterCallback<GeometryChangedEvent>(Restore);   // içerik yerleşince (liste satırları gelince) konum geri yazılır
+            }
         }
 
         private void RefreshTopbar()
@@ -738,6 +834,7 @@ namespace SuperLig.Game
                 int nx = NextNegotiationSeat();
                 text = !done ? (DealPageId == "signing" ? "SIGNING: SUBMIT FIRST" : "NEGOTIATIONS: FINISH FIRST") : HandOver(nx); dim = !done || nx < 0 || !boot.HotSeat;
             }
+            else if (boot.Session.DayEndPending) { text = "CONTINUE  ▶▶"; dim = true; }   // gün sonu maçları arka planda oynanıyor (kısa sürer): düğme sönük — tıklama işe yaramaz, ileti yok; bitince gün ilerler, düğme yanar
             else if (boot.Session.PendingResponse(boot.LocalSeat)) { text = "RESPONSE REQUIRED"; dim = false; }   // gelen kutusunda yanıtsız soru: gün ilerlemez
             else if (!waiting && MatchPending())
             {
@@ -762,19 +859,22 @@ namespace SuperLig.Game
         {
             if (_dotPop == null) { _dotPop = new Label { pickingMode = PickingMode.Ignore }; _dotPop.AddToClassList("ready-pop"); _doc.rootVisualElement.Add(_dotPop); }
             _dotPop.text = text; _dotPop.style.display = DisplayStyle.Flex;
-            var r = dot.worldBound; _dotPop.style.left = r.xMin - 60; _dotPop.style.top = r.yMax + 6;
+            _dotPop.BringToFront(); var r = dot.worldBound; _dotPop.style.left = r.xMin - 60; _dotPop.style.top = r.yMax + 6; _dotPop.style.bottom = StyleKeyword.Auto;
         }
         private void HideDotPop() { if (_dotPop != null) _dotPop.style.display = DisplayStyle.None; }
 
-        /// <summary>Genel üstüne-gelince etiketi (çalışma zamanında ipucu balonu çıkmadığından): çapanın altında, sola taşmaz. Inj rozeti gibi küçük öğeler için.</summary>
+        /// <summary>Genel üstüne-gelince etiketi (çalışma zamanında ipucu balonu çıkmadığından): çapanın altında (ekranın altına sığmıyorsa üstünde), sağa taşmaz; hep en önde.
+        /// Inj rozeti, maç ekranındaki ruh hali yüzleri gibi küçük öğeler için.</summary>
         public void ShowHover(VisualElement anchor, string text)
         {
             if (string.IsNullOrEmpty(text)) { HideDotPop(); return; }
             if (_dotPop == null) { _dotPop = new Label { pickingMode = PickingMode.Ignore }; _dotPop.AddToClassList("ready-pop"); _doc.rootVisualElement.Add(_dotPop); }
-            _dotPop.text = text; _dotPop.style.display = DisplayStyle.Flex;
-            var r = anchor.worldBound; float rw = _doc.rootVisualElement.resolvedStyle.width;
+            _dotPop.text = text; _dotPop.style.display = DisplayStyle.Flex; _dotPop.BringToFront();
+            var r = anchor.worldBound; float rw = _doc.rootVisualElement.resolvedStyle.width, rh = _doc.rootVisualElement.resolvedStyle.height;
             float left = r.xMin; if (!float.IsNaN(rw) && rw > 0 && left + 320 > rw) left = Math.Max(4, rw - 320);
-            _dotPop.style.left = left; _dotPop.style.top = r.yMax + 4;
+            _dotPop.style.left = left;
+            if (!float.IsNaN(rh) && rh > 0 && r.yMax + 44 > rh) { _dotPop.style.top = StyleKeyword.Auto; _dotPop.style.bottom = rh - r.yMin + 4; }   // alt şerit gibi ekranın dibindeki öğeler: etiket üstte
+            else { _dotPop.style.bottom = StyleKeyword.Auto; _dotPop.style.top = r.yMax + 4; }
         }
         public void HideHover() => HideDotPop();
 
@@ -920,6 +1020,7 @@ namespace SuperLig.Game
             var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
             // Günlüğe: düğmenin neden günü ilerletmediği (ağ sorunlarını log'dan bulmak için — "herkes takıldı" derken sebep görünsün)
             void Blocked(string why) => Core.Data.GameLog.Event(boot.World.Calendar.Today, $"continue engellendi (koltuk {boot.LocalSeat}): {why}");
+            if (s.DayEndPending) { Blocked("gün sonu maçları arka planda sürüyor"); return; }   // gün sonu arka planda oynanırken ikinci tıklama bir sonraki günü de ilerletmesin
             if (!(d.Active && !d.Resolved) && s.PendingResponse(boot.LocalSeat)) { Blocked("gelen kutusunda yanıt bekleyen mesaj"); ShowPage("inbox"); Toast("Answer the question in your inbox first"); return; }
             if (d.Active && !d.Resolved)
             {
@@ -967,7 +1068,7 @@ namespace SuperLig.Game
                     var r = boot.Send(new MatchReadyCommand()); if (!r.Ok) { Toast(r.Message); return; }
                     if (!TryStartMatch()) { RefreshTopbar(); Toast("Waiting for the other managers to go to the match"); }
                 }
-                else OpenMatch();   // tek oyuncu / sıcak koltuk: hemen
+                else { var r = boot.Send(new MatchReadyCommand()); if (!r.Ok) { Toast(r.Message); return; } OpenMatch(); }   // tek oyuncu / sıcak koltuk: hemen — ama komut yine gider: kadro / taktik kilidi ve maç seed'i kilidi (gün sonu tekrarı canlı maçla aynı kalsın; eskiden komutsuz açılıyor, maçtan sonra taktik değiştirilince ya da kayıt yüklenince tekrar farklı çıkıyordu)
                 return;
             }
             // kadro sorunu (sakat / cezalı oyuncu ilk 11'de, eksik oyuncu): gün ilerlemez — Tactics'e yönlendir (oturum da ContinueCommand'ı reddeder)
@@ -1030,6 +1131,7 @@ namespace SuperLig.Game
         private void OnDayAdvanced(Core.Model.World w)
         {
             RefreshTopbar();
+            if (_autoRun != 0) { RefreshAutoButtons(); return; }   // otomatik oynatmada her gün sayfa yeniden çizilmez (durunca çizilir); üst şerit tarihi ve gün sayacı ilerler
             Rebuild();
         }
     }

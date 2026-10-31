@@ -59,19 +59,19 @@ namespace SuperLig.Core.Sim
             foreach (var m in world.MatchesOf(club.Id).Where(m => m.Date.Date == today.Date))
             {
                 int k = (int)m.Competition;
-                bool home = m.HomeClubId == club.Id;
+                bool home = m.HomeClubId == club.Id, neutral = DomesticCup.IsNeutral(m);   // tarafsız saha (FA Cup yarı final / final, Wembley): iki kulüp de deplasman gideri öder, hasılat yarı yarıya
                 var opp = world.GetClub(home ? m.AwayClubId : m.HomeClubId);
-                string note = (home ? "v " : "at ") + (opp?.Name ?? "?");
+                string note = (neutral ? "v " : home ? "v " : "at ") + (opp?.Name ?? "?") + (neutral ? " · " + DomesticCup.NeutralVenue : "");
                 long tv = k < c.IncomeTvPerMatch.Length ? c.IncomeTvPerMatch[k] : 0;
                 if (tv > 0) Book(club, today, FinanceKind.TvRevenue, tv, m.Competition, note);
-                if (!home)
+                if (!home || neutral)
                 {
                     long travel = k < c.ExpenseTravelPerAwayMatch.Length ? c.ExpenseTravelPerAwayMatch[k] : 0;
                     if (travel > 0) Book(club, today, FinanceKind.TravelCosts, -travel, m.Competition, note);
-                    continue;
+                    if (!neutral) continue;
                 }
                 if (m.Attendance <= 0 && !m.Played) Attendance.Settle(world, m);   // olağan akışta AdvanceDay günün maçlarını önce kesinleştirir
-                long gate = m.Gate;   // seyirci × bölüm fiyatları (Sim.Attendance)
+                long gate = neutral ? m.Gate / 2 : m.Gate;   // seyirci × bölüm fiyatları (Sim.Attendance); tarafsız sahada yarısı
                 if (gate <= 0) continue;
                 Book(club, today, FinanceKind.GateReceipts, gate, m.Competition, note + " · " + m.Attendance.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " attendance");
                 long md = (long)Math.Round(gate * c.IncomeMatchDayPct / 100.0);

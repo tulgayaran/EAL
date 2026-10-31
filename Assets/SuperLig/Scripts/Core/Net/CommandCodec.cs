@@ -14,7 +14,7 @@ namespace SuperLig.Core.Net
         private enum Tag : byte
         {
             Continue = 1, CancelContinue, SetManagerName, SetupClub, SetBudget, SetupDone, DraftToggle, DraftPicksSubmit, DraftSubmit, AuctionBid,
-            NegotiateOffer, NegotiateDrop, NegotiationDone, LoanDecide, SignToggle, SignYears, SignSubmit, Lineup, Tactic, ScoutPlayer, Loan, Training, IndividualTraining, Friendly, InboxReply, Shortlist, TransferOffer, TransferWithdraw, MatchSub, MatchTactic, MatchInstructions, MatchMove, TrainingTactic, MatchReady, TicketPrice, MatchBonus, MatchProgress, SquadMove
+            NegotiateOffer, NegotiateDrop, NegotiationDone, LoanDecide, SignToggle, SignYears, SignSubmit, Lineup, Tactic, ScoutPlayer, Loan, Training, IndividualTraining, Friendly, InboxReply, Shortlist, TransferOffer, TransferWithdraw, MatchSub, MatchTactic, MatchInstructions, MatchMove, TrainingTactic, MatchReady, TicketPrice, MatchBonus, MatchProgress, SquadMove, MatchShout, AutoPlay
         }
 
         public static byte[] Encode(Command c)
@@ -67,6 +67,8 @@ namespace SuperLig.Core.Net
                 case MatchTacticCommand x: w.Write((byte)Tag.MatchTactic); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.Style); w.Write(x.Mentality); break;
                 case MatchInstructionsCommand x: w.Write((byte)Tag.MatchInstructions); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.Packed); break;   // Packed: long
                 case MatchMoveCommand x: w.Write((byte)Tag.MatchMove); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.PlayerId); w.Write(x.Slot ?? ""); break;
+                case MatchShoutCommand x: w.Write((byte)Tag.MatchShout); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.Shout); break;
+                case AutoPlayCommand x: w.Write((byte)Tag.AutoPlay); w.Write(c.Seat); w.Write(x.On); break;
                 case TrainingTacticCommand x: w.Write((byte)Tag.TrainingTactic); w.Write(c.Seat); w.Write(x.Slot); break;
                 case MatchReadyCommand _: w.Write((byte)Tag.MatchReady); w.Write(c.Seat); break;
                 case TicketPriceCommand x: w.Write((byte)Tag.TicketPrice); w.Write(c.Seat); Str(w, x.Section); w.Write(x.Price); break;
@@ -116,6 +118,8 @@ namespace SuperLig.Core.Net
                 case Tag.MatchTactic: c = new MatchTacticCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), Style = r.ReadInt32(), Mentality = r.ReadInt32() }; break;
                 case Tag.MatchInstructions: c = new MatchInstructionsCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), Packed = r.ReadInt64() }; break;
                 case Tag.MatchMove: c = new MatchMoveCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), PlayerId = r.ReadInt32(), Slot = r.ReadString() }; break;
+                case Tag.MatchShout: c = new MatchShoutCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), Shout = r.ReadInt32() }; break;
+                case Tag.AutoPlay: c = new AutoPlayCommand { On = r.ReadBoolean() }; break;
                 case Tag.TrainingTactic: c = new TrainingTacticCommand { Slot = r.ReadInt32() }; break;
                 case Tag.MatchReady: c = new MatchReadyCommand(); break;
                 case Tag.TicketPrice: c = new TicketPriceCommand { Section = r.ReadString(), Price = r.ReadInt32() }; break;

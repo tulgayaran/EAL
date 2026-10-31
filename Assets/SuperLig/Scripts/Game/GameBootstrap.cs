@@ -288,6 +288,8 @@ namespace SuperLig.Game
             // Ağ: olaylar ana iş parçacığında (komut uygulama, lobi, kopma)
             Host?.Poll();
             Client?.Poll();
+            // Gün sonu maçları arka planda oynanır (ekran donmaz): oturum ertelenmiş kipte çalışır, biten gün sonu her kare burada işlenir ve gün ilerler (DayAdvanced)
+            if (Session != null) { Session.DeferDayEnd = true; Session.PumpDayEnd(); }
             if (_connectTask != null && _connectTask.IsCompleted) FinishConnect();
             if (_gameReadyPending) { _gameReadyPending = false; GameReady?.Invoke(); }
             if (_buildTask == null || !_buildTask.IsCompleted) return;

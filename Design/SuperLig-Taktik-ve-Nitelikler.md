@@ -1,179 +1,463 @@
-# SuperLig — Taktik, Diziliş ve Talimatların Maça Etkisi · Oyuncu Niteliklerinin Maça Yansıması
+# SuperLig — Taktiklerin Maça Etkisi · Oyuncu Niteliklerinin Maça Yansıması
 
-Bu belge iki soruya formülleriyle yanıt verir: menajerin seçtiği **stil, mentalite, diziliş ve maç talimatları** maçın hangi hesabına nasıl girer; **oyuncunun nitelikleri** (ham FM nitelikleri, gizli nitelikler, boy, kondisyon, keskinlik, moral, form, mevki aşinalığı) hangi bileşik puana dönüşür ve o bileşik motorda nerede kullanılır. Bütün formüller koddaki hâliyle verilir (`MatchRatings.cs`, `MatchSim.cs`, `Tactic.cs`, `Lineup.cs`, `PositionFit.cs`); fonksiyon adları motorun akış belgesindeki (`SuperLig-Akis-MacMotoru`) adlardır. Motorun genel işleyişi `SuperLig-MacMotoru` belgesindedir; bu belge yalnız "taktik ve nitelik → formül" bağını toplar.
+Bu belge taktiğin maça etkisinin tek ve tam kaynağıdır. Menajerin seçtiği **stil, mentalite, maç talimatları ve diziliş** motorun hangi değişkenine, ne kadar girer; o değişken maçta ne işe yarar; FM'in personel notlarının (staff feedback) motordaki karşılığı nedir ve ölçüldüğünde ne değişir. İkinci kısım **oyuncu niteliklerinin** hangi bileşik puana dönüştüğünü ve o bileşiğin motorda nerede kullanıldığını anlatır. Bütün formüller koddaki hâliyle verilir (`MatchRatings.cs`, `MatchSim.cs`, `Tactic.cs`, `Lineup.cs`, `PositionFit.cs`, `AiTactics.cs`). Motorun genel işleyişi `SuperLig-MacMotoru` belgesindedir; tasarım belgesinin maç motoru bölümü ve motor belgesinin "Taktik düğmeleri nereye bağlı" bölümü bu belgenin özetidir.
 
-Gösterim: düğmeler 0–1 arasında sayılardır ve harfle anılır — **T** tempo, **D** direktlik, **W** genişlik, **P** pres, **R** risk, **F** ileri; talimat düğmeleri adıyla (Line, Dribble, Tackle, TimeWaste, Counter, Shoot, CrossFreq, CrossHigh, GkLong, Mark, Trap, PreventGk, CounterPress, FocusSide, FocusWide, Corner). `(x)⁺` = max(0, x). Nitelikler 1–20 ölçeğindedir (`Attributes.Fm`), "/20" ile 0–1'e indirgenir. Koordinatlar takım bakışıdır: x hücum yönünde 0 (kendi kale çizgisi) … 105 (rakip kale çizgisi), y 0 … 68 (orta 34).
+## 1. Belge nasıl okunur
 
-## 1. Taktiğin motora giriş kapısı: düğmeler
+**1.1 Düğmeler.** Motor "Gegenpress" ya da "Work into box" adını hiçbir yerde kullanmaz. Stil, mentalite, aşinalık ve on sekiz talimat maç başında `MatchRatings.DialsOf` ile 0–1 arası **düğmelere** çevrilir ve motor yalnız bu düğmeleri okur (bölüm 3). Yedi düğmenin tabanı stilden gelir: **T** tempo, **D** direktlik, **W** genişlik, **P** pres, **R** risk, **F** ileri, **C** geçiş (Counter); mentalite bunlardan beşini kaydırır (T, D, P, R, F), talimat beşini (T, D, W, P, C) — R ve F'nin talimatı yoktur. On bir düğme yalnız talimattan gelir, talimat verilmemişse 0,5'tir (etkisiz): Line (savunma hattı), Dribble (çalım), Tackle (müdahale), TimeWaste (zaman geçirme), Shoot (şut), CrossFreq (orta sıklığı), CrossHigh (orta türü), GkLong (kaleci dağıtımı), Mark (markaj), PreventGk (rakip kaleci), CounterPress (top kaybından sonra). Hücum odağı iki sayıya (FocusSide, FocusWide), korner bir kademeye (Corner) çevrilir. `(x)⁺` = max(0, x). Koordinatlar takım bakışıdır: x hücum yönünde 0 (kendi kale çizgisi) … 105 (rakip kale çizgisi), y 0 … 68 (orta 34).
 
-Motorda "Gegenpress" ya da "Work into box" diye bir dal yoktur. Stil, mentalite, aşinalık ve on dokuz talimat maç başında (`Build` → `MatchRatings.DialsOf`) **yirmi iki düğmeye** çevrilir ve motor yalnız bu düğmeleri okur (`TS.D`). Dönüşüm dört adımdır ve sıra önemlidir.
+**1.2 Karar ve kura — bir çarpan ne demektir.** Topu tutan oyuncu her kararda seçeneklerine (her takım arkadaşına pas, ara pas, taşıma, şut, orta, bekleme, uzaklaştırma, degaj) 0–1 arası bir **fayda** biçer; en iyi dört pas dışındakiler elenir ve seçim kurayla yapılır: ağırlık = exp((fayda − en iyi fayda) / sıcaklık), sıcaklık 0,12 × (1 + 0,4 (T − 0,5) × 2) (tempoyla 0,07–0,17; Control Possession'da 0,09–0,13, bölüm 6.2). En iyi seçenek çoğunlukla ama her zaman değil seçilir. Bu belgedeki "×1,20" gibi çarpanlar bir seçeneğin faydasını çarpar; etkisi faydanın büyüklüğüne bağlıdır. Tipik bir pasın faydası 0,30 iken ×1,20 faydayı 0,06 artırır ve o pasın kuradaki ağırlığını exp(0,06 / 0,12) = ×1,65 yapar; ×0,80 ağırlığı ×0,61'e indirir. Yani %20'lik bir çarpan, aynı durumda o seçeneğin seçilme sıklığını kabaca %40–60 oynatır. Düğmenin konum değiştirdiği yerlerde (savunma hattı, pres tetiği, kanat çizgisi) etki doğrudan metredir.
 
-**1.1 Stil tabanı.** Altı ana düğme stilden gelir:
+**1.3 Ölçüm yöntemi.** Bütün ölçüler aynı yöntemle alınır: aynı kulüp (Brighton & Hove Albion, orta sınıf) kendisinin kopyasıyla oynar, tarafsız sahada (seyirci yok), aşinalık 100, mentalite Balanced. Talimat ölçüsünde ölçülen takım talimatı alır, rakip almaz; stil ve mentalite ölçüsünde iki tarafın taktiği yazılıdır. Her kademe ya da eşleşme 50 maçtır (pres 40) ve aynı tohum dizisiyle oynanır, böylece kademeler arasındaki fark yalnız talimattan gelir. 50 maçta ortalamanın gürültüsü xG için yaklaşık ±0,09, şut için ±0,6'dır; daha küçük farklar anlam taşımaz. "Kademeler denk" demek, kademelerin net xG farkının (atılan − yenen) bu gürültü içinde kalmasıdır: talimat oyunun biçimini değiştirir, tek başına bedava avantaj vermez.
 
-| Stil | T tempo | D direkt | W genişlik | P pres | R risk | F ileri |
+## 2. Motor değişkenleri sözlüğü — neye yarar
+
+Bu bölüm, sonraki bölümlerde "şu değişken ×1,2 olur" denirken o değişkenin maçta ne işe yaradığını anlatır. Her değişkenin yanında onu oynatan düğmeler yazılıdır.
+
+**2.1 Karar süresi** (`NextDecision`; T, TimeWaste, C). Topu alan oyuncunun ilk kararına kadar geçen süre: 0,8–1,8 sn (kazanılan topta 0,6–1,4) × tempo çarpanı × zaman geçirme çarpanı × geçiş çarpanı × (1,12 − 0,25 × Decisions/20). Bu süre boyunca oyuncu topla güvenli yöne hareket eder (dikilmez). Kısa karar süresi topu rakip savunma yerleşmeden ileri taşır; uzun karar süresi arkadaşlara koşu ve açılma zamanı verir ama presçiye de yaklaşma zamanı verir. Sürüşte yeniden karar aralığı 2,0 sn (8 m'den uzun sürüşte 1,2 sn) aynı tempo çarpanıyla. Kale önünde, altıpasta ve bire birde karar süresi sabit ve kısadır; taktik bunu değiştirmez.
+
+**2.2 Pres gelmeden pas** (bir dokunuş; T). Bir rakip 0,6 sn içinde 2,5 m'ye girecekse top bekletilmez: topu aldıktan (0,75 − 0,45 × Decisions/20) sn × (1,30 − 0,60 T) sonra karar gelir. Yüksek tempoda topu çabuk bırakır, düşük tempoda bir an fazla tutar ve presçiye yakalanabilir. Ayrıca 2,5 m içinde rakip varken karar 0,8 sn öne çekilir.
+
+**2.3 Bekleme seçeneği** (`wait`; T, TimeWaste). Topu tutanın "şimdi oynamıyorum" seçeneği: baskısız 0,20 (76 m'den ileride 0,30), baskıda 0,06 (0,10), 88 m'den ileride 0,08, altıpasta 0,02. Seçilirse oyuncu topla 3 m güvenli yöne kayar ve 0,7 sn sonra yeniden karar verir. Önü açık sürücüde (40 m'den ileride) ×0,25. Yüksek bekleme payı topu ayakta tutar, oyunu yavaşlatır, sahipliği uzatır; düşük payı her kararda bir şey yapmaya zorlar.
+
+**2.4 Pas adayının faydası** (W, D, R ve talimatlar). Her takım arkadaşı (4–55 m) için fayda = hat açıklığı × alıcı serbestliği × ilerleme ödülü × uzaklık çarpanı × alıcı niteliği × durum çarpanları.
+
+1. **Hat açıklığı** (`open`, 0–1): pas çizgisine rakiplerin yakınlığı (yerden pas) ya da varış bölgesinin boşluğu (havadan). Kapalı hatta pas seçilmez.
+2. **Alıcı serbestliği** (`recv`, 0,30–1; R): alıcının 6 m içinde rakip yoksa 1; 2 m'de markajlıysa 0,30 + 0,25 R. Yüksek risk markajlı adama da pas attırır (top kaybı riskiyle), düşük risk yalnız boş adamı arar.
+3. **İlerleme ödülü** (`pf`; D): pf = 0,52 + (0,10 + 0,50 D) × clamp(ilerleme / 30 m, −1, 1) + (son üçlüğe ileri pas 0,10) + (boş ileri arkadaş 0,10). Eğim düşükse yan ve geri pas ileri pas kadar iyidir (top çevrilir); yüksekse ileri pas açık ara öne geçer.
+4. **Uzaklık çarpanı** (`distF`; D): 10 m'den kısa pas 0,6 + 0,04 × m; 10–35 m 1,0; 35 m'den uzun pas 0,16 (boş alıcıya 0,26) + 0,42 D; kanat değişimi 0,50. Uzun topun ne kadar kabul edildiğini belirler.
+5. **Alıcı niteliği**: 0,75 + 0,25 × yaratma bileşiği/20.
+6. **Durum çarpanları**: havadan pas (markajlı adama 0,18 + 0,22 D, boş adama 0,28 + 0,25 D, kanat değişimine 0,42 + 0,2 D), geçişte ileri pas primi ve geri pas cezası (2.14), genişlik ve direktliğin kısa / uzun pas çarpanları (6.1, 6.3), hücum odağı (6.10), kaleci yalnız topu tutan kendi 35 m'sinde baskı altındayken pas adayıdır (30 m içinde ×0,85, 30–35 m ×0,5), pası yeni verene 6 sn içinde ileri gitmeyen geri dönüş pası ×0,55 (baskıda ×0,80).
+
+**2.5 Havadan pas eşiği** (D). Uzaklığı 40 − 12 D m'yi geçen pas havadan atılır. Havadan top kesilmez ama hava düellosuna ve ikinci topa gider; yerden pas kesilebilir ama ayağa gelir.
+
+**2.6 Pas hızı ve sapması** (T). Yerden pas hızı (12 + 0,14 × uzaklık, 10–22 m/s), havadan 17 m/s; ikisi de × (0,88 + 0,24 T). Hızlı pas rakibin kesme koşusundan kaçar ama alıcıya sert gelir. Sapma (Gauss, her eksende): 25 m'ye kadar yerden pas σ = 0,8 × (1,35 − 0,7 × kurma/20) × (0,7 + 0,6 T) m (T 0,5'te 0,52–0,94 m); 25 m'den uzun ya da havadan pas σ = (0,8 + 1,8 × (1 − uzun pas/20)) × (0,78 + 0,45 T) m, 30 m'den uzun havadan pasta ayrıca × (1 + (uzaklık − 30) / 40). Pasçının 2 m içinde rakip varsa sapma ×1,25. Sapma büyüdükçe top alıcının önüne değil yanına düşer; alıcı yetişemezse ya da rakip daha yakınsa top el değiştirir.
+
+**2.7 Aceleye gelen pas** (T). Pasların bir bölümü yanlış yöne ve yanlış ağırlıkta çıkar: olasılık clamp(0,015 + 0,06 (T − 0,5) × 2; 0–0,10) × (1,3 − 0,6 × kurma/20) × (baskıda 1,6). Top alıcının 10 m içindeki en yakın rakibine doğru gider (yolun %60–100'ü), hızı ×0,6–1,3; alıcı o topa gitmez, en yakın savunmacı gider. T ≤ 0,375'te hiç yoktur.
+
+**2.8 Kontrol** (T). Alıcı 3 m içindeyse topu tutma olasılığı 0,995 × (rakip 1,5 m'de 0,65, 3 m'de 0,85) × (0,95 + 0,05 × taşıma/20) × (84 m'den ileride 3 m'de rakip varsa 0,85) × (havadan düşen topta 4 m'de rakip varsa 0,80) × (aşırtmada 0,70 + 0,15 × taşıma/20) × (orta dışında takım arkadaşının pasında 1 − 0,10 (T − 0,5) × 2); sonuç en çok 1. Kontrol kaçarsa top boşta kalır ya da yakındaki rakibe geçer.
+
+**2.9 Sürüş payı ve taşıma** (R, Dribble, C, W). Taşıma, açık bir koridora kısa koşudur. Taşıma faydası (0,14 + 0,46 × alan + 0,30 × (alan − 0,6)⁺ / 0,4) × (0,55 + 0,45 × taşıma/20) × bölge × durum (geçişte × (0,9 + 0,25 cf), 2.14) × (0,75 + 0,5 Dribble). Her oyuncunun bir sahiplikte **doğal sürüş payı** vardır: carryCap = ((12 + 10 × taşıma/20 + 8 R) × (rakip yarı sahasındaki ileri / kanat oyuncusu 1,4) × (0,8 + 0,4 Dribble) + (geçişte 4 + 8 C)) × (1 − 0,35 × yorgunluk) m. Payın yarısına kadar sürüş tam değerlidir, sonra faydası doğrusal erir (önü açıkken 0,45, değilse 0,25 tabanına) ve pas öne geçer. Büyük pay, topu tek oyuncunun uzun süre taşımasıdır (yarar ama kaybeder); küçük pay, topu hızla arkadaşa bırakmaktır.
+
+**2.10 Çalım (yön kırma)** (Dribble). Topla süren oyuncu (kendi 40 m'si dışında, 2 m/s+) yanında ya da arkasında 2,6 m içinde kovalayan varken 8 sn'de bir (0,05 + 0,20 × Dribbling/20) × (0,6 + 0,8 Dribble) olasılıkla rakibi geçmeyi dener. Sonuç taşıma bileşiği ile rakibin savunma bileşiğinin düellosudur (sürücüye ilk hamle payı +0,3 logit): kazanırsa rakip 1 sn geçilmiş sayılır ve sürücü 8 m kararlı sürüşle kaleye yönelir; kaybederse topu kaptırır.
+
+**2.11 Ara pas eşiği** (R). Hattın arkasına koşan arkadaşa ara pas, hat açıklığı 0,45 − 0,25 R'nin üstündeyse yerden atılır; altındaysa ve hattın arkasında 6 m+ yer varsa aşırtma olur. Faydası × (0,7 + 0,6 R), geçişte ayrıca × cf (2.14). Yüksek risk daha kapalı hatlarda da ara pas dener.
+
+**2.12 Şut faydası** (Shoot, R). Şut adayı xG'ye göre seçilir: fayda = 1,3 × xG × (22 m'den uzakta (0,5 + R) × (0,4 + 1,2 Shoot)) + küçük primler (baskısız ceza sahası önü, uzaktan şut yeteneği × (0,5 + Shoot)). Zayıf yerden (18 m+, xG < 0,10) şut Shoot'a göre ×0,36 … ×1,8; kaleye 22 m içinde (altıpas çevresi hariç) zayıf pozisyon (xG < 0,18) × 0,9 × clamp(xG / 0,18, 0,25, 1) × (1,3 − 0,6 × (1 − Shoot)), iyi pozisyon × (1,15 − 0,3 × (1 − Shoot)). Şut faydası, oyuncunun pas yerine ne sıklıkla vurduğunu belirler.
+
+**2.13 Orta faydası** (W, CrossFreq). Kanattan son üçlükte orta = 0,8 × (0,07 + 0,035 × min(3, ceza sahasındaki arkadaş) + 0,09 × orta/20) × (0,5 + 1,0 W) × (0,1 + 1,8 CrossFreq) × bölge (88 m+ 1,0 / 78 m+ 0,8 + 0,1 k / geride 0,5 + 0,2 k; k = (CrossFreq − 0,5) × 2). Orta bölgesi x > 68 − 6k ve |y − 34| > 14 − 2k.
+
+**2.14 Geçiş** (`CounterActive`, `cf`, `cb`; C, P). Top kazanıldıktan sonraki 2 + 4 C sn her zaman geçiştir; ondan sonra 12 sn'ye kadar, rakibin savunması kurulmadıysa (topun ilerisinde 6 + 2 (C − 0,5) × 2'den az rakip saha oyuncusu) geçiş sürer. Geçişte ileri pasın (6 m+) faydası × cf, cf = 1 + (0,15 + 0,30 (1 − P)) × (0,5 + C); kendi 70 m'sinde geri pasın faydası × cb, cb = max(0,5; 1 − 0,5 (C − 0,5) × 2) (C < 0,5'te 1'in üstüne çıkar: topu tutan takım geçişte de geriye oynar); taşıma faydası × (0,9 + 0,25 cf) ve sürüş payı + 4 + 8 C m; ara pas faydası × cf; karar süresi (topu kazananınki dahil) × (1 − 0,35 (C − 0,5) × 2); koşucular 15 m'den itibaren ve topu tutan baskıdayken de hatta sprintle çıkar.
+
+**2.15 Blok kayması ve hücum şekli** (F, W). Hücumda takımın bloğu topu izler: kayma = clamp((top x − 36) × (0,62 + 0,25 F), −7, 46) m (adımda en çok 4 m). Hücum şeklinin eni: her oyuncunun y'si 34 + (ev y − 34) × (0,72 + 0,68 W); kanat oyuncuları (top 35 m'yi geçince) çizgiye 14 − 10 W m'de durur; hücum ortası satırındaki kanat oyuncusu topu tutanın en az 4 + 6 F m önündedir ve top ortadayken (45 m+) yarı alana içeri kesme mesafesi (ters ayak 9 m, düz ayak 4 m) × (0,6 + 0,8 F). Topu tutanın destek noktalarının yanal açıklığı aynı (0,72 + 0,68 W) ölçekle. Geniş şekil savunmayı açar ve uzun / kanat değişimi pasını kolaylaştırır; dar şekil kısa pas seçeneği ve top kaybında yakınlık verir.
+
+**2.16 Bek itişi ve artçı savunma** (F, W). Bek itişi push = clamp(0,4 + 0,8 (F − 0,3) + 0,3 (W − 0,5) + (tek kanat adamı 0,3), 0, 1); bek x ≥ top − 4 + 22 × push (uzak kanattaki bek − 5 m; kurulumda en az min(top + 8, 26) m; en çok ofsayt çizgisi − 1 ve 88 m). Artçı: stoperler (ve F < 0,7 ise merkez DM) x ≤ 38 + 12 F + 0,3 × (top − 36). F ≥ 0,5 iken bek bindirir (aynı kanattaki kanat oyuncusu topla 58 m'yi geçince dışından topun 10 m önüne sprint) ve top kendi kanadındayken çizgideki kanat oyuncusunun en çok 10 m gerisine çıkar (en az 3 m gerisinde kalır); boşa koşucu sayısı 2; dönüşümlü olarak bir merkez orta saha topu tutanın 6 + 8 F m önüne (en çok 84 m) geç koşu yapar; top 68 m'yi geçince orta saha satırı da ceza sahası doldurmaya katılır (kanattaki orta saha uzak direğe, merkez orta saha top kanattayken yakın tarafta ceza yayı önüne, 82 m). F < 0,5 iken koşucu 1, ceza sahasını yalnız forvet ve hücum ortası satırı doldurur (koşarak giren yalnız onlardır). İleri düğmesi hücuma katılan kişi sayısıdır: yüksekse atak kalabalık, geride az kişi kalır.
+
+**2.17 Pres tetiği ve presçiler** (P, CounterPress, W, PreventGk). Topa en yakın oyuncu (ilk presçi) top tetik mesafesi içindeyse ona koşar. Tetik kendi yarı sahamızda (top kalemize 55 m içinde) 14 + 14 P m (karşı pres penceresinde + 12 P × CounterPress), rakip yarı sahasında (55 m'den uzakta) 3 + 12 P m (topu yeni alana + 5, P < 0,5 ise + 2; taç kenarındakine + 3); karşı pres penceresinde iki yarıda da + (0,5 − W) × 20 m. Yorgun presçinin tetiği × (1 − 0,4 × yorgunluk). İkinci presçi 15 m içinden; rakip yarı sahasında yalnız P ≥ 0,6, kendi yarımızda P ≥ 0,4 (top kalemize 30 m içindeyken her zaman). Büyük tetik topu tutana daha uzaktan basar: rakibin karar süresi kısalır, pası baskı altında (sapma ×1,25) çıkar, top yukarıda kazanılır; ama presçi yerinden çıktığı için arkasında alan kalır.
+
+**2.18 Savunma hattı ve satır tavanları** (P, Line). Savunmada en geri hat (defans), topun şimdiki ve 1,5 sn sonraki yerinden kalemize yakın olanının (18 − 8 P) − (Line − 0,5) × 12 m gerisinde, 11 m ile 44 + 12 P (+ rakip kendi kalesine indikçe 8 m'ye kadar) + BlockVar arasında; blok merkezi (22 − 8 P) − (Line − 0,5) × 12 m geride, 9 ile 50 + BlockVar m arasında. BlockVar her top kaybında yeniden çekilen ± 7 m'lik sapmadır (N(0; 3,5)): blok kimi sahiplikte birkaç metre yukarıda basar, kiminde oturur. Orta saha hattın en çok 9 + 7 P m (top kendi üçlüğümüzdeyse 6 + 4 P) önünde, hücum ortası ve kanatlar 8 + 12 P, forvetler 10 + 18 P m (Sit off'ta 6 m daha derin). Yüksek hat ve sıkı tavanlar rakibi kendi yarısına sıkıştırır ve topu yukarıda kazandırır; arkada alan bırakır. Düşük hat arkayı kapatır, rakibe orta sahayı bırakır.
+
+**2.19 Savunma bloğunun eni** (P, rakibin W). Savunmada her oyuncunun y'si 34 + (ev y − 34) × (0,50 + 0,20 P) × (1 + 0,25 (rakip W − 0,5)), üstüne topa doğru kayma (topun yanal sapmasının %45'i). Dar blok ortayı kapatır, kanadı bırakır; geniş hücum eden rakip bloğu açar.
+
+**2.20 Adam alma menzili** (Mark). Top kalemize 80 m içindeyken tehdit eden rakipler (topa 32 m, kalemize 50 m içinde, topun 6 m gerisinden ileride) en yakın boş savunmacılara bağlanır (en çok 5, yapışkan çiftler). Savunmacının erişimi (8 + 10 × Marking/20) × (defans ve defansif orta saha satırı 1,1 · orta saha 1,0 · ileri 0,75) × (0,8 + 0,4 Mark) m; adamına kale tarafındaki mesafe 2,6 m (ceza sahasında 1,5) × (1,4 − 0,8 Mark). Geniş erişim ve yapışık durma rakibin pasını ve şutunu zorlaştırır; adamı takip eden savunmacı bölgesini boşaltır.
+
+**2.21 Müdahale** (Tackle). Topu tutana en yakın iki savunmacı, 2,0 m içindeyse (üstüne gelen sürücüye 2,3 m) her adımda müdahale fırsatı bulur: %20 (ceza sahasında %30, altıpasta %55) × (üstüne gelen sürücüye 2,4) × (topu yeni alana 0,5) × (arkadan 0,35 + 0,5 × Tackling/20) × (arkadan yetişene 2) × (0,6 + 0,8 Tackle); gövdesine takılmış sürücüye sabit %60 (çarpansız). Kazanma olasılığı Logistic(eğim × (savunma − taşıma) + 0,5 (Tackle − 0,5)); faul olasılığı × (0,5 + 1,0 Tackle) (ayrıca Aggression, Dirtiness, arkadan ×1,6). Sık ve sert müdahale topu çok kazanır, çok faul verir.
+
+**2.22 Enerji bedeli** (P). Topsuz koşu enerjisi × (0,8 + 0,4 P), presçinin ayrıca ×1,2. Enerji düştükçe hız, tetik ve etkin nitelikler düşer; çok pres yapan takım maç sonunda daha yorgundur.
+
+## 3. Düğmelerin hesaplanması
+
+**3.1 Stil tabanı.** Yedi düğme stilden gelir:
+
+| Stil | T tempo | D direkt | W genişlik | P pres | R risk | F ileri | C geçiş |
+|---|---|---|---|---|---|---|---|
+| Gegenpress | 0,65 | 0,45 | 0,50 | 0,80 | 0,55 | 0,60 | 0,60 |
+| Control Possession | 0,40 | 0,25 | 0,45 | 0,55 | 0,40 | 0,55 | 0,35 |
+| Wing Play | 0,55 | 0,50 | 0,80 | 0,50 | 0,50 | 0,60 | 0,50 |
+| Counter Attack | 0,50 | 0,70 | 0,55 | 0,30 | 0,55 | 0,45 | 0,85 |
+| Park the Bus | 0,40 | 0,60 | 0,40 | 0,20 | 0,30 | 0,30 | 0,65 |
+
+**3.2 Mentalite** kaydırır: m = −2 (Very Defensive) … +2 (Very Attacking); T + 0,05 m, R + 0,10 m, F + 0,10 m, P + 0,05 m, D + 0,03 m. Genişlik ve geçiş mentaliteden etkilenmez. İki uç arasında risk ve ileri 0,40, tempo ve pres 0,20, direktlik 0,12 fark vardır (bölüm 5).
+
+**3.3 Aşinalık** yedi stil düğmesini nötre çeker: k = 0,5 + 0,5 × aşinalık/100; düğme = 0,5 + (düğme − 0,5) × k. Aşinalık 100'de stil tam, 0'da stilin yarısı silinir (Gegenpress P 0,80 → aşinalık 40'ta 0,5 + 0,30 × 0,7 = 0,71). Aşinalık ayrıca her oyuncunun etkin değerine takım çarpanı olarak girer: Coord = 0,96 + 0,04 × aşinalık/100 (bölüm 8.2). Görünen aşinalık = 0,7 × seçili stilin öğrenilmiş değeri + 0,3 × seçili mentalitenin değeri − (diziliş alışılandan farklıysa 15) (tasarım belgesi, taktik aşinalığı).
+
+**3.4 Talimatlar** aşinalıktan sonra, aşinalıktan bağımsız eklenir (talimat anlık emirdir, stil gibi öğrenilmez). Kademe k = −2 … +2; üç kademelilerde −1 … +1:
+
+| Talimat (ekran adı) | Kademeler | Düğme | Formül |
+|---|---|---|---|
+| Attacking width | Very narrow · Narrow · Normal · Wide · Very wide | W | W + 0,12 k |
+| Tempo | Much lower · Lower · Standard · Higher · Much higher | T | T + 0,12 k |
+| Passing directness | Much shorter · Shorter · Standard · More direct · Much more direct | D | D + 0,12 k |
+| Dribbling | Discourage · Balanced · Encourage | Dribble | 0,5 + 0,40 k (0,1 / 0,5 / 0,9) |
+| Time wasting | Never · Rarely · Normal · Often · Very often | TimeWaste | 0,5 + 0,25 k (0 … 1) |
+| Transition | Hold up play · Normal · Counter-attack | C | stil tabanı + 0,35 k |
+| Shooting | Work into box · Normal · Shoot on sight | Shoot | 0,5 + 0,40 k (0,1 / 0,5 / 0,9) |
+| Crossing | Fewer · Normal · More | CrossFreq | 0,5 + 0,40 k (0,1 / 0,5 / 0,9) |
+| Cross type | Low · Mixed · Floated | CrossHigh | 0,5 + 0,5 k (0 / 0,5 / 1) |
+| Attacking focus | Left wing · Both wings · Mixed · Through the middle · Right wing | FocusSide, FocusWide | Left −1 / Right +1; Both wings +1 / Through the middle −1; Mixed 0, 0 |
+| GK distribution | Short · Mixed · Long | GkLong | 0,5 + 0,5 k (0 / 0,5 / 1) |
+| Corners | Short · Near post · Mixed · Far post · Edge of box | Corner | k olduğu gibi (−2 … +2) |
+| Pressing | Much less · Less · Normal · More · Much more | P | P + 0,12 k |
+| After losing the ball | Regroup · Normal · Counter-press | CounterPress | 0,5 + 0,5 k (0 / 0,5 / 1) |
+| Defensive line | Very low · Low · Normal · High · Very high | Line | 0,5 + 0,20 k (0,1 … 0,9) |
+| Tackling | Very soft · Soft · Normal · Hard · Very hard | Tackle | 0,5 + 0,20 k (0,1 … 0,9) |
+| Marking | Zonal · Looser · Normal · Tighter · Man-to-man | Mark | 0,5 + 0,20 k (0,1 … 0,9) |
+| Opposition keeper | Sit off · Normal · Prevent short | PreventGk | 0,5 + 0,5 k (0 / 0,5 / 1) |
+
+Bütün düğmeler sonda 0–1'e kırpılır. Bir kademe (±0,12) stiller arası farkın yaklaşık yarısıdır: Control Possession'ın genişliği 0,45, Very wide ile 0,69 (Wing Play 0,80'e yakın); presi 0,55, Much more ile 0,79 (Gegenpress 0,80). Talimat stili ezmez ama belirgin oynatır. Eski kayıtta beş kademeli yazılmış üç kademeli talimatlar (şut, orta, çalım) yüklenirken ±1'e kırpılır.
+
+**3.5 Örnek.** Gegenpress, Attacking (m = +1), aşinalık 60 (k = 0,8), talimatlar Wide (+1) ve Much more pressing (+2): T = 0,5 + (0,70 − 0,5) × 0,8 = 0,66; D = 0,5 + (0,48 − 0,5) × 0,8 = 0,48; W = 0,5 + 0 + 0,12 = 0,62; P = 0,5 + (0,85 − 0,5) × 0,8 + 0,24 = 1,0 (kırpıldı); R = 0,5 + (0,65 − 0,5) × 0,8 = 0,62; F = 0,5 + (0,70 − 0,5) × 0,8 = 0,66; C = 0,5 + (0,60 − 0,5) × 0,8 = 0,58.
+
+**3.6 Maç içinde değişim.** Stil ya da mentalite değişikliği (`ApplyTactic`) hemen uygulanır; stil değişirse aşinalık yarıya iner, düğmeler o aşinalıkla yeniden kurulur ve Coord yeniden hesaplanır. Talimat paketi (`ApplyInstructions`) 180 + 0–120 sn sonra yerleşir (`SettleInstructions`: oyuncular talimatı sahada ancak böyle alır); aynı paket ikinci kez gelirse süre yeniden başlamaz. Bağırışlar 10–15 dakika için tempo, pres, risk, hat, müdahale ve ileri düğmelerine küçük paylar ekler (tasarım belgesi, bağırışlar). **Eksik adam** (kırmızı kart, değişiksiz sakatlık) düğmeleri yeniden kurar: fazla olan takım adam başına P + 0,12, Line + 0,06, W + 0,08, R + 0,04; eksik takım adam başına P − 0,15, Line − 0,08, W − 0,08, T − 0,04, D + 0,08; eksik takımın etkin değerleri adam başına ×0,96, enerjisi adam başına %12 hızlı iner; fazla takımın alıcıları adam başına ×1,10 daha serbest sayılır, şut xG'si ×1,08.
+
+**3.7 Takım çarpanları.** Maç başında takım için üç sabit çekilir ve her oyuncunun her etkin değerine girer (bölüm 8.2): günün takım formu DayForm = 1 + N(0; 0,04); ev sahibi Boost = 1 + 0,008 + 0,022 × seyirci doluluğu × rastgele(0,5–1,5) (deplasmanda 1); galibiyet primi iki takımda da ayrıca × (1 + 0,02 × √min(1, prim / aylık maaş yükü) × rastgele(0,5–1,5)); Coord (3.3).
+
+**3.8 Yapay zekânın talimatları.** Yapay zekâ kulüpleri de talimat verir (`AiTactics.Prepare`, maç içinde `AiManage`; ayrıntısı tasarım belgesinin yapay zekâ menajeri bölümünde). Maç başında stile göre bir paket (Gegenpress: pres +1, karşı pres, tempo +1; Control Possession: tempo −1, direktlik −1, Work into box, kısa dağıtım; Wing Play: genişlik +1, More crosses, Both wings, forvet satırında kafa bileşiği 14+ oyuncu varsa Floated; Counter Attack: hat −1, direktlik +1, Counter-attack, pres −1, tempo +1, uzun dağıtım; Park the Bus: hat −2, pres −2, zaman geçirme +1, direktlik +1, Counter-attack, genişlik −1, markaj +1), rakibin stiline göre düzeltme (Gegenpress'e karşı direktlik +1, Counter-attack, uzun dağıtım; Park the Bus'a karşı genişlik +1, More crosses, tempo −1, Work into box; Counter Attack'a karşı hat −1, karşı pres) ve menajer karakterine göre (cesur: pres +1, yalnız Gegenpress, Control Possession ve Wing Play'de; temkinli: hat −1, müdahale −1). Maç içinde skora ve süreye göre "hepsi hücuma" (pres, hat, orta, tempo +1, zaman geçirme Never), "zaman geçir" (zaman geçirme +1/+2, hat −1, tempo −1) ve eksik adam paketleri gelir.
+
+## 4. Stiller
+
+Stil yedi düğmenin tabanıdır (3.1); bu bölüm her stilin bu tabanla motor değişkenlerinde aldığı değerleri ve ölçülen sonucu verir. Değerler Balanced, aşinalık 100, talimatsızdır.
+
+**4.1 Stillerin türetilmiş değerleri.**
+
+Topa sahipken:
+
+| Stil | Havadan eşiği | İlerleme eğimi | Kanat çizgiye | Hücum eni | Karar süresi | Geçiş penceresi | cf / cb |
+|---|---|---|---|---|---|---|---|
+| Gegenpress | 34,6 m | 0,325 | 9,0 m | ×1,06 | ×0,88 | 4,4 sn | ×1,23 / ×0,90 |
+| Control Possession | 37,0 m | 0,225 | 9,5 m | ×1,03 | ×1,08 | 3,4 sn | ×1,24 / ×1,15 |
+| Wing Play | 34,0 m | 0,350 | 6,0 m | ×1,26 | ×0,96 | 4,0 sn | ×1,30 / ×1,00 |
+| Counter Attack | 31,6 m | 0,450 | 8,5 m | ×1,09 | ×1,00 | 5,4 sn | ×1,49 / ×0,65 |
+| Park the Bus | 32,8 m | 0,400 | 10,0 m | ×0,99 | ×1,08 | 4,6 sn | ×1,45 / ×0,85 |
+
+Top rakipteyken:
+
+| Stil | Pres tetiği kendi / rakip yarı | Hat (top −) | Forvet (hat +) | Blok eni | Artçı (top 36) | Bek itişi | Koşucu |
+|---|---|---|---|---|---|---|---|
+| Gegenpress | 25,2 / 12,6 m | 11,6 m | 24,4 m | ×0,66 | 45,2 m | 0,64 | 2 |
+| Control Possession | 21,7 / 9,6 m | 13,6 m | 19,9 m | ×0,61 | 44,6 m | 0,59 | 2 |
+| Wing Play | 21,0 / 9,0 m | 14,0 m | 19,0 m | ×0,60 | 45,2 m | 0,73 | 2 |
+| Counter Attack | 18,2 / 6,6 m | 15,6 m | 15,4 m | ×0,56 | 43,4 m | 0,54 | 1 |
+| Park the Bus | 16,8 / 5,4 m | 16,4 m | 13,6 m | ×0,54 | 41,6 m | 0,37 | 1 |
+
+Sütunlar: havadan eşiği 40 − 12 D (2.5); kanat oyuncusunun çizgiye uzaklığı 14 − 10 W ve hücum şeklinin eni 0,72 + 0,68 W (2.15); karar süresi çarpanı 1,40 − 0,80 T (2.1); ilerleme eğimi 0,10 + 0,50 D (2.4); pres tetiği 14 + 14 P / 3 + 12 P (rakip yarıda topu yeni alana + 5, P < 0,5 ise + 2; 2.17); savunma hattının topa uzaklığı 18 − 8 P ve forvet tavanı 10 + 18 P (2.18); savunma bloğunun eni 0,50 + 0,20 P (2.19); artçı 38 + 12 F ve bek itişi (2.16); geçiş penceresi 2 + 4 C, ileri pas primi cf ve geri pas çarpanı cb (2.14).
+
+**4.2 Stillerin karakteri.**
+
+1. **Gegenpress** en hızlı karar veren (×0,88), en yukarıdan basan stildir: kendi yarımızda 25 m'den, rakip yarısında 13 m'den (topu yeni alana 18 m) basar, rakip yarısında ikinci presçiyi de gönderir (P ≥ 0,6), hattı topun 11,6 m gerisinde tutar ve forvetler hattın 24 m önünde kalır. Topsuz koşu enerjisi ×1,12 (en yorucu). Yüksek tempo aceleye gelen pası %3,3'e çıkarır (6.2). Sonuç: top çok el değiştirir, maç açık ve hızlıdır.
+2. **Control Possession** en yavaş (×1,08) ve en kısa oynayan stildir: havadan eşiği 37 m, ilerleme eğimi 0,225 (yan pas ileri pas kadar iyi), kısa pas ×1,15 ve baskısız geri pas ×0,875 (6.3). Geçişte bile topu tutar (C 0,35: geri pas ×1,15). Aceleye gelen pas neredeyse yoktur (%0,3). Sonuç: en yüksek pas isabeti ve topla oynama, az ama temiz pozisyon.
+3. **Wing Play** genişlikle tanımlanır (W 0,80): kanat oyuncuları çizgiye 6 m, hücum şekli ×1,26, orta faydası ×1,30, kanattaki boş adama pas ×1,30, kısa pas ×0,79 ve uzun pas ×1,21 (6.1); bek itişi en yüksek (0,73: bek topun 12 m önünde). Rakibin savunma bloğunu %7,5 açar. Sonuç: en çok orta, kanat değişimi ve kafa pozisyonu.
+4. **Counter Attack** en direkt (havadan eşiği 31,6 m, ilerleme eğimi 0,45) ve en uzun geçişi olan stildir (C 0,85: pencere 5,4 sn, rakip bloğu kurulana kadar 12 sn'ye uzar; ileri pas ×1,49, geri pas ×0,65, karar ×0,76). Presi düşük (rakip yarısında 6,6 m'den basar, forvetler adam alır), hattı derindir. Sonuç: az topla oynar, kazandığı topu hızla ileri taşır.
+5. **Park the Bus** en derin ve en kapalı stildir: hat topun 16,4 m gerisinde, forvet hattın yalnız 13,6 m önünde, pres tetiği 16,8 / 5,4 m, blok eni ×0,54, artçı 41,6 m, bek itişi 0,37 (bek topun yalnız 4 m önünde; diğer stillerde 8–12 m), koşucu 1. Risk 0,30: markajlı adama pas az, uzaktan şut ×0,80. Sonuç: az şut verir, az şut atar.
+
+**4.3 Risk düğmesi (R).** Talimatı yoktur; stil ve mentaliteden gelir (mentalite kademe başına ± 0,10). Topu tutanın cesaretidir.
+
+| Stil | R | Markajlı alıcı (2 m) | Ara pas eşiği | Ara pas faydası | Uzaktan şut | Sürüş payına + 8 R | Kendi üçlüğünde taşıma |
+|---|---|---|---|---|---|---|---|
+| Gegenpress | 0,55 | 0,438 | 0,312 | ×1,03 | ×1,05 | 4,4 m | ×1,02 |
+| Control Possession | 0,40 | 0,400 | 0,350 | ×0,94 | ×0,90 | 3,2 m | ×0,96 |
+| Wing Play | 0,50 | 0,425 | 0,325 | ×1,00 | ×1,00 | 4,0 m | ×1,00 |
+| Counter Attack | 0,55 | 0,438 | 0,312 | ×1,03 | ×1,05 | 4,4 m | ×1,02 |
+| Park the Bus | 0,30 | 0,375 | 0,375 | ×0,88 | ×0,80 | 2,4 m | ×0,92 |
+
+Formüller: markajlı alıcının serbestliği 0,30 + 0,25 R (2.4); ara pas eşiği 0,45 − 0,25 R ve faydası × (0,7 + 0,6 R) (2.11); 22 m'den uzak şut × (0,5 + R) ve baskısız 20 m+ şuta + 0,02 R × 2 Shoot (2.12); sürüş payına + 8 R m (2.9); kendi üçlüğünde (35 m'ye kadar) taşıma × (0,8 + 0,4 R). Yüksek risk markajlı adama, kapalı hatta ara pasa ve uzaktan şuta daha çok gider; top kaybı da artar.
+
+**4.4 İleri düğmesi (F).** Talimatı yoktur; stil ve mentaliteden gelir (mentalite kademe başına ± 0,10). Hücuma kaç kişinin katıldığıdır.
+
+| Stil | F | Hücumda blok kayması (top 75 m) | Artçı (top 60 m) | Bek itişi | Bek (top 60 m) | Koşucu / ceza sahasına giren satır |
 |---|---|---|---|---|---|---|
-| Gegenpress | 0,65 | 0,45 | 0,50 | 0,80 | 0,55 | 0,60 |
-| Control Possession | 0,40 | 0,25 | 0,45 | 0,55 | 0,40 | 0,55 |
-| Wing Play | 0,55 | 0,50 | 0,80 | 0,50 | 0,50 | 0,60 |
-| Counter Attack | 0,50 | 0,70 | 0,55 | 0,30 | 0,55 | 0,45 |
-| Park the Bus | 0,40 | 0,60 | 0,40 | 0,20 | 0,30 | 0,30 |
+| Gegenpress | 0,60 | 30,0 m | 52,4 m | 0,64 | 70,1 m | 2 / orta saha satırı da |
+| Control Possession | 0,55 | 29,5 m | 51,8 m | 0,59 | 68,9 m | 2 / orta saha satırı da |
+| Wing Play | 0,60 | 30,0 m | 52,4 m | 0,73 | 72,1 m | 2 / orta saha satırı da |
+| Counter Attack | 0,45 | 28,6 m | 50,6 m | 0,54 | 67,8 m | 1 / forvet ve hücum ortası |
+| Park the Bus | 0,30 | 27,1 m | 48,8 m | 0,37 | 64,1 m | 1 / forvet ve hücum ortası |
 
-**1.2 Mentalite** kaydırır: m = −2 (Very Defensive) … +2 (Very Attacking); T += 0,05 m, R += 0,10 m, F += 0,10 m, P += 0,05 m, D += 0,03 m. İki uç arasında risk ve ileri 0,40, tempo ve pres 0,20, direktlik 0,12 fark vardır. Genişlik mentaliteden etkilenmez.
+Formüller (2.15, 2.16): blok kayması (top − 36) × (0,62 + 0,25 F); artçı x ≤ 38 + 12 F + 0,3 × (top − 36); bek itişi clamp(0,4 + 0,8 (F − 0,3) + 0,3 (W − 0,5), 0, 1) ve bek x ≥ top − 4 + 22 × itiş (uzak kanattaki bek − 5 m); F ≥ 0,5 iken bek bindirir ve içeriden koşar (top kendi kanadındayken çizgideki kanat oyuncusunun en çok 10 m gerisine çıkar), boşa koşucu 2, bir merkez orta saha dönüşümlü olarak topun 6 + 8 F m önüne geç koşu yapar, top 68 m'yi geçince orta saha satırı da ceza sahası doldurmaya katılır; F < 0,5 iken bek çaprazda 8 m geride durur, koşucu 1. Hücum ortası satırındaki kanat oyuncusu topu tutanın en az 4 + 6 F m önündedir, içeri kesme mesafesi × (0,6 + 0,8 F). F ≥ 0,7 ise merkez DM de artçıdan çıkar. Yüksek F atağı kalabalıklaştırır, top kaybında geride az kişi bırakır.
 
-**1.3 Aşinalık** altı ana düğmeyi nötre çeker: k = 0,5 + 0,5 × aşinalık/100; düğme = 0,5 + (düğme − 0,5) × k. Aşinalık 100'de stil tam, 0'da stilin yarısı silinir (Gegenpress P 0,80 → aşinalık 40'ta 0,5 + 0,30 × 0,7 = 0,71). Aşinalık ayrıca her oyuncunun etkin değerine takım çarpanı olarak girer: Coord = 0,96 + 0,04 × aşinalık/100 (bölüm 6.2).
+**4.5 Ölçü: stiller.** 50'şer maç, aynı kulübün iki kopyası, Balanced, tarafsız (1.3). Önce her stilin kendi aynasıyla oyunu (stilin maç biçimi), sonra eşleşmeler (A'nın gözünden).
 
-**1.4 Talimatlar** aşinalıktan sonra, aşinalıktan bağımsız eklenir (kademe k = −2 … +2; üç kademeli talimatlarda −1 … +1):
+| Ayna | Pas / isabet | Şut | xG | Gol | Orta | Son üçlüğe giriş | Kazanılan müdahale | Faul |
+|---|---|---|---|---|---|---|---|---|
+| Gegenpress v Gegenpress | 544 / %73 | 28,1 | 2,09 | 1,93 | 32 | 51 | 79 | 12,3 |
+| Control Possession v Control Possession | 564 / %84 | 17,0 | 1,16 | 1,18 | 24 | 33 | 68 | 9,8 |
+| Wing Play v Wing Play | 532 / %81 | 18,6 | 1,27 | 1,21 | 31 | 35 | 65 | 10,1 |
+| Counter Attack v Counter Attack | 522 / %83 | 19,4 | 1,19 | 1,12 | 33 | 32 | 61 | 9,6 |
+| Park the Bus v Park the Bus | 550 / %89 | 12,6 | 0,71 | 0,63 | 24 | 22 | 52 | 7,5 |
 
-| Talimat (ekran adı) | Düğme | Formül |
+| A v B | G-B-M (A) | Topla oynama A | Pas isabeti A / B | Şut A / B | xG A / B | Gol A / B | Orta A / B | Son üçlüğe giriş A / B |
+|---|---|---|---|---|---|---|---|---|
+| Gegenpress v Control Possession | 17-18-15 | %48 | %76 / %80 | 25,3 / 21,3 | 1,79 / 1,47 | 1,40 / 1,24 | 31 / 27 | 48 / 38 |
+| Gegenpress v Wing Play | 19-11-20 | %53 | %78 / %75 | 25,5 / 22,1 | 1,80 / 1,73 | 1,58 / 1,64 | 33 / 30 | 48 / 39 |
+| Gegenpress v Counter Attack | 14-15-21 | %60 | %82 / %73 | 21,6 / 20,8 | 1,31 / 1,55 | 1,28 / 1,44 | 31 / 30 | 43 / 34 |
+| Gegenpress v Park the Bus | 20-16-14 | %58 | %83 / %78 | 21,8 / 16,7 | 1,47 / 1,20 | 1,14 / 1,10 | 32 / 25 | 43 / 26 |
+| Control Possession v Wing Play | 16-17-17 | %56 | %86 / %78 | 18,0 / 17,3 | 1,30 / 1,27 | 1,06 / 1,10 | 25 / 30 | 33 / 34 |
+| Control Possession v Counter Attack | 9-14-27 | %64 | %90 / %76 | 14,5 / 17,3 | 0,88 / 1,15 | 0,70 / 1,18 | 24 / 28 | 27 / 27 |
+| Control Possession v Park the Bus | 11-20-19 | %62 | %91 / %82 | 13,9 / 12,8 | 0,83 / 0,83 | 0,58 / 0,76 | 25 / 21 | 28 / 21 |
+| Wing Play v Counter Attack | 13-17-20 | %56 | %84 / %80 | 18,8 / 18,0 | 1,27 / 1,31 | 1,04 / 1,20 | 33 / 32 | 36 / 29 |
+| Wing Play v Park the Bus | 15-18-17 | %52 | %84 / %85 | 17,2 / 14,0 | 1,05 / 1,02 | 0,94 / 1,04 | 32 / 24 | 34 / 23 |
+| Counter Attack v Park the Bus | 18-22-10 | %42 | %83 / %89 | 17,0 / 14,0 | 1,03 / 0,85 | 1,04 / 0,78 | 31 / 25 | 28 / 25 |
+
+Okuma: stillerin biçimi belirgin. Gegenpress maçı açar (aynasında iki taraf 28 şut, %73 isabet), Park the Bus kapatır (13 şut, 0,71 xG). Control Possession Gegenpress dışındaki eşleşmelerde %56–64 topla oynar ve %86–91 isabetle pas atar; Gegenpress'e karşı bile isabeti (%80) rakibinkinden yüksektir. Counter Attack topu rakibe bırakır (%36–42 topla oynama), Wing Play hemen her eşleşmede en çok ortayı yapar. xG'de (net, gürültü ±0,13): Counter Attack Gegenpress'i (+ 0,24), Control Possession'ı (+ 0,27) ve Park the Bus'ı (+ 0,18) geçer, Wing Play'le berabere; Gegenpress Control Possession'ı (+ 0,32) ve Park the Bus'ı (+ 0,27) geçer, Wing Play'le berabere, Counter Attack'a yenilir; Wing Play üç eşleşmesinde berabere, Gegenpress'in az gerisinde; Control Possession ile Park the Bus birbiriyle berabere, ikisi de Gegenpress'e ve Counter Attack'a yenilir. **Denge notu:** dört eşleşmenin net xG toplamı Counter Attack + 0,73, Gegenpress + 0,42, Wing Play − 0,11, Park the Bus − 0,48, Control Possession − 0,56 — Counter Attack en güçlü, Control Possession en zayıf stil (topu tutuyor ama pozisyon üretmiyor); stillerin kalibrasyonunda ele alınacak. Bilinen sapma: Gegenpress aynasında şut sayısı (takım başına 28) gerçek futbolun iki katıdır — yüksek pres ve yüksek tempo birleşince top çok çabuk el değiştiriyor (motor belgesi, bilinen zayıflıklar).
+
+## 5. Mentalite
+
+**5.1 Kayma.** Mentalite kademesi m (Very Defensive −2 … Very Attacking +2) stil tabanına eklenir (3.2): T + 0,05 m, R + 0,10 m, F + 0,10 m, P + 0,05 m, D + 0,03 m. Genişlik ve geçiş değişmez. Mentalite tek başına bir talimat değil, beş düğmenin birlikte kaymasıdır: en çok risk ve ileri (topu tutanın cesareti, hücuma katılan kişi sayısı), sonra tempo ve pres oynar.
+
+**5.2 Kademelerin türetilmiş değerleri** (Control Possession tabanında):
+
+| Mentalite | T | D | P | R | F |
+|---|---|---|---|---|---|
+| Very Defensive | 0,30 | 0,19 | 0,45 | 0,20 | 0,35 |
+| Defensive | 0,35 | 0,22 | 0,50 | 0,30 | 0,45 |
+| Balanced | 0,40 | 0,25 | 0,55 | 0,40 | 0,55 |
+| Attacking | 0,45 | 0,28 | 0,60 | 0,50 | 0,65 |
+| Very Attacking | 0,50 | 0,31 | 0,65 | 0,60 | 0,75 |
+
+| Mentalite | Karar süresi | Pres tetiği kendi / rakip | Hat (top −) | Forvet (hat +) | Markajlı alıcı | Ara pas eşiği / faydası | Uzaktan şut | Artçı (top 36) | Bek itişi | Koşucu |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Very Defensive | ×1,16 | 20,3 / 8,4 m | 14,4 m | 18,1 m | 0,350 | 0,400 / ×0,82 | ×0,70 | 42,2 m | 0,43 | 1 |
+| Defensive | ×1,12 | 21,0 / 9,0 m | 14,0 m | 19,0 m | 0,375 | 0,375 / ×0,88 | ×0,80 | 43,4 m | 0,51 | 1 |
+| Balanced | ×1,08 | 21,7 / 9,6 m | 13,6 m | 19,9 m | 0,400 | 0,350 / ×0,94 | ×0,90 | 44,6 m | 0,59 | 2 |
+| Attacking | ×1,04 | 22,4 / 10,2 m | 13,2 m | 20,8 m | 0,425 | 0,325 / ×1,00 | ×1,00 | 45,8 m | 0,67 | 2 |
+| Very Attacking | ×1,00 | 23,1 / 10,8 m | 12,8 m | 21,7 m | 0,450 | 0,300 / ×1,06 | ×1,10 | 47,0 m | 0,74 | 2 |
+
+Bindirme, ikinci koşucu ve orta sahanın ceza sahasına girişi F ≥ 0,5 ister: Control Possession'da Defensive ve Very Defensive (F 0,45 / 0,35) bunları kapatır. Rakip yarısında ikinci presçi P ≥ 0,6 ister: Control Possession'da Attacking ve üstü açar.
+
+**5.3 Ölçü: mentalite** (Control Possession, ölçülen takımın mentalitesi değişir, rakip Control Possession / Balanced; 50'şer maç):
+
+| Mentalite | G-B-M | Topla oynama | Pas isabeti | Şut / yenen şut | xG / yenen xG | Son üçlüğe giriş / rakibin | Kazanılan müdahale | Faul |
+|---|---|---|---|---|---|---|---|---|
+| Very Defensive | 10-17-23 | %49 | %86,3 | 12,3 / 14,0 | 0,81 / 0,97 | 24 / 30 | 61 | 9,7 |
+| Defensive | 22-15-13 | %48 | %85,3 | 14,5 / 15,2 | 0,94 / 1,07 | 28 / 32 | 65 | 9,7 |
+| Balanced | 14-15-21 | %49 | %84,1 | 17,9 / 16,1 | 1,16 / 1,16 | 34 / 32 | 69 | 9,5 |
+| Attacking | 17-18-15 | %48 | %81,6 | 19,0 / 16,9 | 1,27 / 1,24 | 38 / 34 | 72 | 11,3 |
+| Very Attacking | 20-12-18 | %47 | %80,3 | 20,1 / 19,2 | 1,51 / 1,36 | 40 / 35 | 75 | 12,2 |
+
+Okuma: hücuma kaydıkça takım daha çok girer (son üçlüğe giriş 24 → 40), daha çok vurur (12,3 → 20,1 şut, xG 0,81 → 1,51), daha yukarıda top kazanır (müdahale 61 → 75) ama daha çok pozisyon da verir (yenen şut 14,0 → 19,2, yenen xG 0,97 → 1,36), pas isabeti düşer (%86,3 → %80,3), faul artar, maç açılır. Net xG Very Defensive − 0,16, Defensive − 0,13, Attacking + 0,03, Very Attacking + 0,15: hücum mentalitesi biraz kazandırır, savunma mentalitesi biraz kaybettirir ama maçı kapatır (iki tarafın şutu da düşer) — sonucu korumaya yarar. Mentalite topla oynamayı değiştirmez (%47–49): topun kimde olduğunu stil ve talimatlar, maçın ne kadar açık olduğunu mentalite belirler.
+
+## 6. Talimatlar
+
+Her talimat için: kademeler ve düğme; dokunduğu her değişken, kademe kademe sayısıyla (stil düğmelerinde Control Possession tabanında); maçta neye yaradığı; FM personel notlarının karşılığı; ölçü. FM notlarına göre kalibre edilmiş yedi talimat (genişlik, tempo, direktlik, çalım, geçiş, orta, pres) ölçüleriyle verilir; kalan on birinin ölçüsü kalibre edildikçe eklenir (6.19).
+
+### 6.1 Attacking width — Very narrow · Narrow · Normal · Wide · Very wide (W + 0,12 k)
+
+Control Possession'da W 0,21 / 0,33 / 0,45 / 0,57 / 0,69. Dokunduğu değişkenler:
+
+| Değişken | Formül | Very narrow | Narrow | Normal | Wide | Very wide |
+|---|---|---|---|---|---|---|
+| Kanat oyuncusu çizgiye (2.15) | 14 − 10 W | 11,9 m | 10,7 m | 9,5 m | 8,3 m | 7,1 m |
+| Hücum şekli eni, destek açıklığı (2.15) | 0,72 + 0,68 W | ×0,86 | ×0,94 | ×1,03 | ×1,11 | ×1,19 |
+| Kısa pas (< 12 m) faydası | 1 + 0,7 (0,5 − W) | ×1,20 | ×1,12 | ×1,04 | ×0,95 | ×0,87 |
+| Uzun pas (> 25 m, kanat değişimi hariç) | 1 − 0,7 (0,5 − W) | ×0,80 | ×0,88 | ×0,97 | ×1,05 | ×1,13 |
+| Kanatta boş adama pas | 0,90 + 0,50 W | ×1,00 | ×1,07 | ×1,13 | ×1,19 | ×1,25 |
+| Orta faydası (2.13) | 0,5 + 1,0 W | ×0,71 | ×0,83 | ×0,95 | ×1,07 | ×1,19 |
+| Sıkışıklık: rakip yarısında orta koridordaki alıcının serbestliği | 1 − 0,5 (0,5 − W)⁺ | ×0,86 | ×0,92 | ×0,98 | ×1 | ×1 |
+| Karşı pres tetiği (kayıp sonrası pencerede, 2.17) | + (0,5 − W) × 20 | + 5,8 m | + 3,4 m | + 1,0 m | − 1,4 m | − 3,8 m |
+| Rakibin savunma bloğunun eni (2.19) | 1 + 0,25 (W − 0,5) | ×0,93 | ×0,96 | ×0,99 | ×1,02 | ×1,05 |
+| Kanatta önü açık sürüş | 1 + 0,35 W | ×1,07 | ×1,12 | ×1,16 | ×1,20 | ×1,24 |
+| Bek itişi (2.16) | + 0,3 (W − 0,5) | 0,51 | 0,55 | 0,59 | 0,62 | 0,66 |
+
+Uzak kanattaki bek içeri daralır (y = 17 + 4 W, stoperlerle üçlü kurar). **Maçta:** dar şekil oyuncuları birbirine yakın tutar — kısa pas seçeneği çoğalır, top kaybında presçi yakındadır, ama orta koridor kalabalıktır ve kanat değişimi zordur. Geniş şekil rakibin bloğunu açar, kanat değişimini ve ortayı kolaylaştırır; kısa pas seçeneği azalır, top kaybında oyuncular dağınıktır. **FM notları:** dar → kısa pas seçeneği çok, karşı pres yeri iyi, oyun sıkışık, kanat değişimi zor; geniş → rakip savunması açılır, kanat değişimi kolay, kısa pas seçeneği az, karşı pres yeri kötü. **Ölçü** (Control Possession v Control Possession, 100'er maç; Very narrow / Narrow / Normal / Wide / Very wide): kısa pas payı %34 / 30 / 27 / 25 / 22, uzun pas %20 / 22 / 25 / 28 / 31, kanat değişimi 28 / 32 / 37 / 42 / 49 (tamamlanan %78 / 79 / 81 / 83 / 84), rakip bloğunun eni 28,0 / 28,3 / 28,7 / 29,4 / 29,8 m, kendi yanal yayılım σ 14,2 / 14,5 / 14,8 / 15,1 / 15,5 m, orta koridora pas 56 / 58 / 57 / 56 / 53, top kaybından 5 sn içinde rakip yarısında geri kazanma %12 / 11 / 11 / 10 / 9, orta 25 / 25 / 27 / 27 / 29, şut 18,0 / 17,2 / 18,0 / 17,8 / 17,1, xG 1,26 / 1,17 / 1,18 / 1,19 / 1,22, yenilen xG 1,20 / 1,08 / 1,13 / 1,12 / 1,15 — beş kademe denk, yolu farklı: dar = kısa pas ve karşı pres, geniş = kanat değişimi ve orta.
+
+### 6.2 Tempo — Much lower · Lower · Standard · Higher · Much higher (T + 0,12 k)
+
+Control Possession'da T 0,16 / 0,28 / 0,40 / 0,52 / 0,64.
+
+| Değişken | Formül | Much lower | Lower | Standard | Higher | Much higher |
+|---|---|---|---|---|---|---|
+| Karar süresi (2.1) | 1,40 − 0,80 T | ×1,27 | ×1,18 | ×1,08 | ×0,98 | ×0,89 |
+| Pres gelmeden pas eşiği (2.2) | 1,30 − 0,60 T | ×1,20 | ×1,13 | ×1,06 | ×0,99 | ×0,92 |
+| Bekleme seçeneği (2.3) | 1 − 0,7 (T − 0,5) × 2 | ×1,48 | ×1,31 | ×1,14 | ×0,97 | ×0,80 |
+| Kura sıcaklığı (1.2) | 0,12 × (1 + 0,4 (T − 0,5) × 2) | 0,087 | 0,099 | 0,110 | 0,122 | 0,133 |
+| Pas hızı (2.6) | 0,88 + 0,24 T | ×0,92 | ×0,95 | ×0,98 | ×1,00 | ×1,03 |
+| 25 m'ye kadar yerden pas sapması (2.6) | 0,7 + 0,6 T | ×0,80 | ×0,87 | ×0,94 | ×1,01 | ×1,08 |
+| 25 m'den uzun / havadan pas sapması (2.6) | 0,78 + 0,45 T | ×0,85 | ×0,91 | ×0,96 | ×1,01 | ×1,07 |
+| Aceleye gelen pas olasılığı (2.7, kurma 10, baskısız) | clamp(0,015 + 0,06 (T − 0,5) × 2) × 1,0 | 0 | 0 | %0,3 | %1,7 | %3,2 |
+| Alıcının kontrolü (2.8; orta hariç, sonuç en çok 1) | 1 − 0,10 (T − 0,5) × 2 | ×1,07 | ×1,04 | ×1,02 | ×1,00 | ×0,97 |
+
+**Maçta:** yüksek tempo topu çabuk ve sert oynar: rakip savunması yerleşmeden son üçlüğe girer, topta oyalanma azalır; karşılığında seçimler acelecidir, pas sapar, bir kısmı doğrudan rakibe gider, sert gelen pas zor kontrol edilir. Düşük tempo topu tutar, en iyi seçeneği bekler, pası temiz atar; rakibe toparlanma zamanı bırakır ve presçiye yakalanma riski taşır. Rakibin toparlanması motorda ayrı bir kural değildir: top daha hızlı dolaştığı için savunma şekline geç kalır. **FM notları:** yüksek → rakibe toparlanma süresi az, topta oyalanma az, top kontrolü az, aceleye gelen pas çok; düşük → tersi. **Ölçü** (Control Possession v Control Possession, 50'şer maç; Much lower / Standard / Much higher): topa sahiplik %51 / 48 / 46; topu tutma süresi 2,84 / 2,62 / 2,44 sn, 3 sn'den uzun tutuş %32 / 31 / 29, rakip yarısında bekleme kararı %23 / 19 / 16; pas hızı 13,5 / 14,3 / 15,1 m/s; aceleye gelen pas 0 / 2 / 17 maç başına, pas isabeti %84,2 / 83,6 / 79,6, rakibin kesmesi 50 / 53 / 56; sahiplik başından son üçlüğe giriş 15,8 / 14,6 / 13,8 sn, giriş 30 / 33 / 34; şut 15,2 / 18,3 / 19,0, xG 1,16 / 1,26 / 1,33, yenilen xG 1,18 / 1,23 / 1,29 — kademeler denk. Gegenpress'e karşı yavaş oynayan takım müdahaleyle 77, hızlı oynayan 72 top kaybeder (xG 1,40 / 1,61 / 1,62, yenilen 1,56 / 1,63 / 1,77); Counter Attack'a karşı topla oynama %64 / 62 / 58, pas isabeti %91 / 90 / 85, şut 11,6 / 14,5 / 16,3, xG 0,72 / 0,88 / 0,98, yenilen 1,08 / 0,93 / 1,10.
+
+### 6.3 Passing directness — Much shorter · Shorter · Standard · More direct · Much more direct (D + 0,12 k)
+
+Control Possession'da D 0,01 / 0,13 / 0,25 / 0,37 / 0,49.
+
+| Değişken | Formül | Much shorter | Shorter | Standard | More direct | Much more direct |
+|---|---|---|---|---|---|---|
+| Havadan pas eşiği (2.5) | 40 − 12 D | 39,9 m | 38,4 m | 37,0 m | 35,6 m | 34,1 m |
+| İlerleme eğimi (2.4) | 0,10 + 0,50 D | 0,105 | 0,165 | 0,225 | 0,285 | 0,345 |
+| 35 m+ pasın uzaklık çarpanı, markajlı / boş (2.4) | 0,16 / 0,26 + 0,42 D | 0,16 / 0,26 | 0,21 / 0,31 | 0,27 / 0,37 | 0,32 / 0,42 | 0,37 / 0,47 |
+| 15 m içinde geri olmayan pas | 1 + 0,6 (0,5 − D) | ×1,29 | ×1,22 | ×1,15 | ×1,08 | ×1,01 |
+| Baskısız geri pas (4,5 m+, kendi 60 m'sinde, D < 0,5) | 1 − 0,5 (0,5 − D) | ×0,76 | ×0,82 | ×0,88 | ×0,94 | ×1,00 |
+| Kendi 30 m'sinde baskıda uzaklaştırma | 0,45 + 0,45 D | 0,45 | 0,51 | 0,56 | 0,62 | 0,67 |
+| Havadan pas: markajlı / boş adama / kanat değişimi | 0,18 + 0,22 D / 0,28 + 0,25 D / 0,42 + 0,2 D | 0,18 / 0,28 / 0,42 | 0,21 / 0,31 / 0,45 | 0,24 / 0,34 / 0,47 | 0,26 / 0,37 / 0,49 | 0,29 / 0,40 / 0,52 |
+| Kaleci degajının uzun seçeneği | + 0,60 D | + 0,01 | + 0,08 | + 0,15 | + 0,22 | + 0,29 |
+
+**Maçta:** kısa oyunda yan pas ileri pas kadar değerlidir, kısa pas öne geçer ve top geriye çevrilip durmaz, kısa adımlarla ilerler — topa sahiplik ve pas isabeti artar, rakip savunmaya yerleşme zamanı bulur. Direkt oyunda ileri pas açık ara öne geçer, uzun top ve havadan top çoğalır — hücum alanına çabuk girilir, kendi yarıda riskli pas azalır (tehlikeli top kaybı düşer), ama top hava düellosuna ve ikinci topa gider, sahiplik düşer. Niteliğe bağımlılık kendiliğindendir: kısa oyunun pas sapması kurma bileşiğine, uzun topun sapması uzun pas niteliğine, varıştaki hava düellosu Aerial bileşiğine bağlıdır. **FM notları:** kısa → sahiplik çok, top kaybı az, rakibe toparlanma süresi çok, teknik kalite ister; direkt → hücum alanına çabuk, tehlikeli top kaybı az, sahiplik az, fiziksel güç ister. **Ölçü** (Control Possession v Control Possession, 50'şer maç; Much shorter / Standard / Much more direct): topa sahiplik %51 / 49 / 47, pas 594 / 545 / 509, pas isabeti %85,2 / 83,5 / 81,3, 30 m+ havadan top 23 / 32 / 47, hava düellosu 14 / 16 / 20; kendi üçlüğünde canlı top kaybı 11,6 / 9,7 / 8,7 ve o kayıplardan 10 sn içinde yenen xG 0,29 / 0,22 / 0,21; son üçlüğe giriş 31,5 / 33,1 / 38,4 (top kazanıldıktan sonraki 8 sn içinde 16,2 / 17,0 / 18,6); şut 16,4 / 17,5 / 19,3, xG 1,18 / 1,18 / 1,27, yenilen xG 1,23 / 1,13 / 1,23 — kademeler denk. Park the Bus'a karşı topla oynama %64 / 62 / 57, giriş 22 / 27 / 34, xG 0,72 / 0,77 / 0,93, yenilen 0,80 / 0,82 / 0,94; Gegenpress'e karşı kısa oyun cezalanır: kendi üçlüğünde kayıp 16,8 / 13,6 / 12,7, tehlikeli kayıptan yenen xG 0,55 / 0,40 / 0,37, yenilen xG 1,95 / 1,82 / 1,61.
+
+### 6.4 Dribbling — Discourage · Balanced · Encourage (Dribble 0,1 / 0,5 / 0,9)
+
+| Değişken | Formül | Discourage | Balanced | Encourage |
+|---|---|---|---|---|
+| Doğal sürüş payı (2.9) | × (0,8 + 0,4 Dribble) | ×0,84 | ×1,00 | ×1,16 |
+| Taşıma seçeneğinin faydası (2.9) | × (0,75 + 0,5 Dribble) | ×0,80 | ×1,00 | ×1,20 |
+| Yön kırma (çalım) denemesi olasılığı (2.10) | × (0,6 + 0,8 Dribble) | ×0,68 | ×1,00 | ×1,32 |
+
+**Maçta:** çalım isteyen takımın oyuncusu daha uzun sürer, kovalayanı geçmeyi daha sık dener ve pası geç seçer; başarılı çalım bir savunmacıyı 1 sn oyun dışı bırakır ve sürücüyü kaleye yöneltir, başarısız çalım topu kaybettirir. Az çalım topu hızla arkadaşa bırakır, takım şekli bozulmaz. Çalımın sonucu niteliktendir (taşıma bileşiği ile rakibin savunma bileşiği). **FM notları:** Discourage → topu tutar, hücum yapısını korur, savunmayı pasla açmaya muhtaç, hücum öngörülebilir; Encourage → başarılı olursa savunmayı bozar, faul kazanır, topu daha çok kaybeder, olağanüstü 1v1 oyuncusu ister. **Ölçü** (Control Possession v Control Possession, 50'şer maç; Discourage / Balanced / Encourage): topa sahiplik %51 / 49 / 47, pas 644 / 547 / 482, çalım denemesi 18 / 28 / 42 (kazanılan %63 / 62 / 64), sürerken kaybedilen top 19 / 22 / 25, toplam canlı top kaybı 100 / 104 / 107, kazanılan faul 9,0 / 9,6 / 10,3, kazanılan çalımdan 6 sn içinde şut 1,1 / 1,8 / 2,8 (xG 0,09 / 0,14 / 0,20), son üçlüğe girişte ileride kalan oyuncu 5,7 / 6,0 / 6,2, şut 15,8 / 17,7 / 19,3, xG 1,11 / 1,17 / 1,33, yenilen xG 1,03 / 1,12 / 1,17 — kademeler denk. Park the Bus'a karşı xG 0,67 / 0,77 / 0,94, yenilen 0,80 / 0,78 / 0,87; Gegenpress'e karşı xG 1,60 / 1,55 / 1,50, yenilen 1,73 / 1,85 / 1,94.
+
+### 6.5 Time wasting — Never · Rarely · Normal · Often · Very often (TimeWaste 0 / 0,25 / 0,5 / 0,75 / 1)
+
+| Değişken | Formül | Never | Rarely | Normal | Often | Very often |
+|---|---|---|---|---|---|---|
+| Bekleme seçeneği (2.3) | 1 + 3,0 (TW − 0,5)⁺ − 0,8 (0,5 − TW)⁺ | ×0,60 | ×0,80 | ×1,00 | ×1,75 | ×2,50 |
+| Karar süresi (2.1) | 1 + 1,0 (TW − 0,5)⁺ − 0,4 (0,5 − TW)⁺ | ×0,80 | ×0,90 | ×1,00 | ×1,25 | ×1,50 |
+| Kalecinin topu elinde tutması | 3,0 + U(0; 1,5) + (TW − 0,5) × 4 sn, en az 1,5 | − 2 sn | − 1 sn | 0 | + 1 sn | + 2 sn |
+| Duran top beklemesi (topu kullanan takımın; santra dahil) | 1 + 1,2 (TW − 0,5)⁺ − 0,5 (0,5 − TW)⁺ | ×0,75 | ×0,88 | ×1,00 | ×1,30 | ×1,60 |
+
+**Maçta:** zaman geçiren takım topu ayakta tutar, kararı geciktirir, kaleci ve duran top bekletir — oynanan süre ve topla oynanan sahiplik sayısı azalır, iki takımın da şutu düşer; öne geçen takımın sonucu korumasına yarar. Never ters yönde her şeyi hızlandırır (geride kalan takımın son dakikaları). Yapay zekâ skora göre bu talimatı kendisi açar ve kapatır (3.8). **Ölçü:** kalibrasyon bekliyor.
+
+### 6.6 Transition — Hold up play · Normal · Counter-attack (C = stil tabanı + 0,35 k)
+
+Stil tabanı: Counter Attack 0,85 · Park the Bus 0,65 · Gegenpress 0,60 · Wing Play 0,50 · Control Possession 0,35 (aşinalık çekimine girer). Control Possession'da C 0 / 0,35 / 0,70; Counter Attack'ta 0,50 / 0,85 / 1,00.
+
+| Değişken (2.14) | Formül | CP Hold up | CP Normal | CP Counter | CA Hold up | CA Normal | CA Counter |
+|---|---|---|---|---|---|---|---|
+| Her zaman geçiş penceresi | 2 + 4 C | 2,0 sn | 3,4 sn | 4,8 sn | 4,0 sn | 5,4 sn | 6,0 sn |
+| Rakip bloğu kurulmadıysa 12 sn'ye uzar: önünde şundan az rakip varken | 6 + 2 (C − 0,5) × 2 | uzamaz (C ≤ 0,05) | 5,4 | 6,8 | 6,0 | 7,4 | 8,0 |
+| İleri pas (6 m+) primi cf | 1 + (0,15 + 0,30 (1 − P)) (0,5 + C) | ×1,14 | ×1,24 | ×1,34 | ×1,36 | ×1,49 | ×1,54 |
+| Kendi 70 m'sinde geri pas cb | max(0,5; 1 − 0,5 (C − 0,5) × 2) | ×1,50 | ×1,15 | ×0,80 | ×1,00 | ×0,65 | ×0,50 |
+| Karar süresi (topu kazananınki dahil) | 1 − 0,35 (C − 0,5) × 2 | ×1,35 | ×1,11 | ×0,86 | ×1,00 | ×0,76 | ×0,65 |
+| Sürüş payına ek | + 4 + 8 C | + 4,0 m | + 6,8 m | + 9,6 m | + 8,0 m | + 10,8 m | + 12,0 m |
+| Taşıma faydası | × (0,9 + 0,25 cf) | ×1,19 | ×1,21 | ×1,24 | ×1,24 | ×1,27 | ×1,29 |
+
+Ara pasın faydası da × cf. Geçişte koşucular top 15 m'yi geçince (normalde 28 m) ve topu tutan baskıdayken de çıkar, hatta sprintle (eşik 1,5 m; normalde 4 m) gider. **Maçta:** Counter-attack kazanılan topu rakip yerleşmeden ileri taşır: hızlı karar, ileri pas, uzun sürüş, koşucular hatta; Hold up play geçişte de topu tutar, geriye oynar, takımın yerleşmesini bekler. **Ölçü** (50'şer maç; kendi yarı sahasında canlı top kazanma → 12 sn içinde son üçlük / 15 sn içinde şut / o şutların xG'si, maç başına): Counter Attack v Control Possession 56 kazanma → 3,6 / 2,8 / 0,17 (rakip 54 → 1,8 / 1,2 / 0,06), şut 18,8 / 13,7, xG 1,30 / 0,81, topla oynama %32; Counter Attack v Gegenpress 76 → 6,3 / 4,6 / 0,30 (rakip 66 → 3,6 / 2,7 / 0,17), şut 23,0 / 21,3, xG 1,64 / 1,43. Kalan zayıflık: kendi yarıda kazanılan topların yalnız %6'sı 12 sn içinde son üçlüğe giriyor (gerçekte %10–15); geçişte ilk pasın yönü ve forvetin arkasına koşan ikinci oyuncu ele alınacak (motor belgesi, bilinen zayıflıklar).
+
+### 6.7 Shooting — Work into box · Normal · Shoot on sight (Shoot 0,1 / 0,5 / 0,9)
+
+| Değişken (2.12) | Formül | Work into box | Normal | Shoot on sight |
+|---|---|---|---|---|
+| 22 m'den uzak şut | × (0,4 + 1,2 Shoot) (ayrıca × (0,5 + R)) | ×0,52 | ×1,00 | ×1,48 |
+| Zayıf yerden şut (18 m+, xG < 0,10) | Shoot ≤ 0,5: × (0,2 + 1,6 Shoot); üstü × (1 + 2 (Shoot − 0,5)) | ×0,36 | ×1,00 | ×1,80 |
+| Baskısız, 30 m içinde zayıf yerden şuta ek | + 0,06 (Shoot − 0,5)⁺ × 2 | 0 | 0 | + 0,048 |
+| Kaleye 22 m içinde (altıpas çevresi hariç) zayıf pozisyon (xG < 0,18) — talimat payı | 0,9 × clamp(xG / 0,18; 0,25; 1) × (1,3 − 0,6 × (1 − Shoot)) | ×0,76 | ×1,00 | ×1,24 |
+| Kaleye 22 m içinde iyi pozisyon (xG ≥ 0,18) | × (1,15 − 0,3 × (1 − Shoot)) | ×0,88 | ×1,00 | ×1,12 |
+| Uzaktan şut yeteneği primi (18–30 m, baskısız, orta koridor) | 0,16 × ((LongShot − 8) / 10)² × (0,5 + Shoot) | ×0,6 | ×1,0 | ×1,4 |
+| İçeri kırma şutu (kanat hücumcusu, yarı alan) | × (0,6 + 0,8 Shoot) | ×0,68 | ×1,00 | ×1,32 |
+| Ceza sahası çevresinde arkadaşa pas: aday eşiği | xG_alıcı > max(0,04; xG_tutan × (0,6 − 0,3 × (1 − Shoot))) | %33 | %45 | %57 |
+| Ceza sahası çevresinde arkadaşa pas: faydası | × (0,7 + 0,8 × (1 − Shoot)) | ×1,42 | ×1,10 | ×0,78 |
+
+**Maçta:** Work into box zayıf yerden vurmaz, topu ceza sahasında işler (daha iyi yerdeki arkadaşa bırakma, kesme pası), şut az ama nitelikli olur; Shoot on sight ilk fırsatta vurur, uzaktan ve dar açıdan şut çoğalır, şut başına xG düşer. **Ölçü:** kalibrasyon bekliyor.
+
+### 6.8 Crossing — Fewer · Normal · More (CrossFreq 0,1 / 0,5 / 0,9)
+
+k = (CrossFreq − 0,5) × 2 = −0,8 / 0 / + 0,8.
+
+| Değişken (2.13) | Formül | Fewer | Normal | More |
+|---|---|---|---|---|
+| Orta faydası | × (0,1 + 1,8 CrossFreq) | ×0,28 | ×1,00 | ×1,72 |
+| Orta bölgesinin başladığı x | 68 − 6 k | 72,8 m | 68 m | 63,2 m |
+| Orta bölgesi: orta çizgiden en az | 14 − 2 k | 15,6 m | 14 m | 12,4 m |
+| Bölge payı 78–88 m (erken orta) | 0,8 + 0,1 k | 0,72 | 0,80 | 0,88 |
+| Bölge payı 78 m gerisi | 0,5 + 0,2 k | 0,34 | 0,50 | 0,66 |
+| Kesme pasının taban faydası | 0,95 + 0,04 (0,5 − CrossFreq) × 2 | 0,98 | 0,95 | 0,92 |
+
+**Maçta:** More (FM'in Hit Early Crosses'ı) daha geriden ve daha içeriden, erken ortayı sever; Fewer (Work Ball Into Box) ancak 73 m'den ileride ve neredeyse yalnız çizgi dibinden ortalar, kesme pasını biraz daha çok seçer. **FM notları:** Hit Early Crosses daha çok orta ve kafa, Work Ball Into Box az orta ve sabırlı oyun. **Ölçü:** takım başına orta 15 / 25 / 30, kafa pozisyonu 2,8 / 4,0 / 4,8; toplam şut ve pozisyon kalitesi farkı küçük.
+
+### 6.9 Cross type — Low · Mixed · Floated (CrossHigh 0 / 0,5 / 1)
+
+Yerden orta olasılığı (korner hariç) = (1 − CrossHigh) × (çizgi dibinde, 86 m+ 1,0; geriden 0,5): Low'da çizgi dibinden her orta, geriden yarısı yerden; Mixed'de çizgi dibinden yarısı, geriden dörtte biri; Floated'da hiçbiri. Yerden orta: hedef penaltı noktası / ceza sahası önü (altıpas noktalarına − 0,8 puan), alıcı bitiricilik bileşiğine göre seçilir, top 22 m/s, kafa yok — alıcı topu alır ve kesme pasına geliş kuralıyla ilk dokunuşta vurur. Havadan orta: alıcı kafa bileşiğine göre, top 16 m/s, varışta hava düellosu (savunan avantajlı). **Maçta:** Low kısa ve hızlı forvete, Floated uzun ve güçlü kafacıya göredir; yapay zekâ kadrosunda forvet satırında kafa bileşiği 14+ oyuncu varsa Wing Play'de Floated seçer. **Ölçü:** kalibrasyon bekliyor.
+
+### 6.10 Attacking focus — Left wing · Both wings · Mixed · Through the middle · Right wing
+
+Left wing FocusSide −1, Right wing + 1; Both wings FocusWide + 1, Through the middle − 1; Mixed ikisi de 0. 40 m'den ilerideki alıcıya pasın faydası × (1 + 0,25 × FocusSide × lat) × (1 + 0,20 × FocusWide × (2 × wideness − 1)); lat = clamp((y_alıcı − 34) / 30, −1, 1) (−1 sol çizgi … + 1 sağ çizgi), wideness = min(1, |y_alıcı − 34| / 24). Sayılarla: Right wing sağ çizgideki alıcıya ×1,25, sol çizgidekine ×0,75; Both wings çizgideki alıcıya ×1,20, tam ortadakine ×0,80; Through the middle tersi (ortaya ×1,20, çizgiye ×0,80). **Maçta:** hücumun hangi koridordan gideceğini seçer — rakibin zayıf kanadına ya da kendi en iyi kanat oyuncusuna yüklenmek için. **Ölçü:** kalibrasyon bekliyor.
+
+### 6.11 GK distribution — Short · Mixed · Long (GkLong 0 / 0,5 / 1)
+
+Kalecinin uzun seçeneği (hedef: 30–78 m'deki en ileri dört oyuncudan en iyi kafacı, Aerial + Heading) faydası = ((kale vuruşu ya da elindeki top 0,22, ayağındaki pas 0,12) + 0,60 D + (25 m içinde boş kısa adres yoksa 0,35) + (10 m içinde rakip varsa 0,30)) × (0,5 + GkLong) + 0,6 (GkLong − 0,5)⁺ × 2: Short ×0,5, Mixed ×1,0, Long ×1,5 + 0,6. Short'ta ayrıca 30 m içindeki yerden paslar ×1,4. Kaleci topu elle aldıysa 3–4,5 sn tutar (zaman geçirmeyle ± 2 sn), ayağına gelen geri pası 0,8–1,4 sn'de oynar. **Maçta:** Short kurmayı geriden başlatır (rakip basarsa risk oyuncunundur), Long baskıyı atlar, topu hava düellosuna ve ikinci topa gönderir. **Ölçü:** kalibrasyon bekliyor.
+
+### 6.12 Corners — Short · Near post · Mixed · Far post · Edge of box (Corner −2 … + 2)
+
+Kornerde dokuz aday teslim noktası (yakın direk / penaltı noktası / uzak direk sütunları; 97, 93, 88 m) puanlanır: 4 m içindeki her takım arkadaşı + 1 + 0,1 × (4 − uzaklık) (adres oyuncusu + 0,5), her rakip − 1,3 − 0,1 × (4 − uzaklık), rastgele 0–0,3. Talimat seçilen sütuna + 2 puan verir (Near post yakın direk, Far post uzak direk, Edge of box 88 m sırası) — seçimi belirler, kalabalık yalnız kendi içinde ayırır. Short: korner tarafındaki kanat oyuncusu (satır ≤ 2) 96 m'ye, çizgiden 9 m içeri gelir; korneri kullanan %75 olasılıkla 14 m içindeki en yakın arkadaşına yerden pas verir, oyun sürer (ceza sahasına giriş, orta ya da kesme pası); kalan %25 normal orta. **Ölçü:** kalibrasyon bekliyor.
+
+### 6.13 Pressing — Much less · Less · Normal · More · Much more (P + 0,12 k)
+
+Control Possession'da P 0,31 / 0,43 / 0,55 / 0,67 / 0,79.
+
+| Değişken | Formül | Much less | Less | Normal | More | Much more |
+|---|---|---|---|---|---|---|
+| Pres tetiği, kendi yarımız (2.17) | 14 + 14 P | 18,3 m | 20,0 m | 21,7 m | 23,4 m | 25,1 m |
+| Pres tetiği, rakip yarısı | 3 + 12 P | 6,7 m | 8,2 m | 9,6 m | 11,0 m | 12,5 m |
+| Topu yeni alana ek | P ≥ 0,5 ise + 5, değilse + 2 | + 2 | + 2 | + 5 | + 5 | + 5 |
+| İkinci presçi rakip yarısında / kendi yarımızda | P ≥ 0,6 / P ≥ 0,4 | yok / yok | yok / var | yok / var | var / var | var / var |
+| Savunma hattı topun gerisinde (2.18) | 18 − 8 P | 15,5 m | 14,6 m | 13,6 m | 12,6 m | 11,7 m |
+| Forvet tavanı (hat +) | 10 + 18 P | 15,6 m | 17,7 m | 19,9 m | 22,1 m | 24,2 m |
+| Orta saha tavanı (hat +) | 9 + 7 P | 11,2 m | 12,0 m | 12,9 m | 13,7 m | 14,5 m |
+| Savunma bloğunun eni (2.19) | 0,50 + 0,20 P | ×0,56 | ×0,59 | ×0,61 | ×0,63 | ×0,66 |
+| Forvet adam alır | P < 0,4 | evet | hayır | hayır | hayır | hayır |
+| Topsuz koşu enerjisi (2.22) | 0,8 + 0,4 P | ×0,92 | ×0,97 | ×1,02 | ×1,07 | ×1,12 |
+| Geçişte ileri pas primi cf (2.14, C 0,35) | (0,15 + 0,30 (1 − P)) payı | ×1,30 | ×1,27 | ×1,24 | ×1,21 | ×1,18 |
+
+Baskı altındaki (presçi 2 m içinde) rakibin pas sapması ×1,25; 2,5 m'ye gelen presçi rakibin kararını 0,8 sn öne çeker. **Maçta:** yüksek pres topu tutana daha uzaktan ve daha yukarıda basar: rakibe az zaman ve yer bırakır, onu hataya zorlar, topu yukarıda kazanır; karşılığında presçiler yerinden çıkar, savunmanın arkasında ve arasında alan kalır, takım daha çok yorulur. Düşük pres bloğu kurar, rakibe topu verir. **FM notları:** yüksek → rakibe zaman ve alan az, rakibi hataya zorlar, yerinden çıkan savunma, daha çok yorulma; düşük → tersi. **Ölçü** (Control Possession v Control Possession, 40'ar maç; Much less / Less / Normal / More / Much more): rakibin pas sayısı 731 / 662 / 590 / 553 / 505 ve isabeti %90 / 88 / 85 / 83 / 80; kazanılan müdahale 50 / 57 / 62 / 68 / 68, kesme 38 / 42 / 48 / 51 / 53; topla oynama %39 / 44 / 49 / 51 / 55; kendi şutu 12 / 14 / 16 / 18 / 18; rakibin son üçlüğe girişi 25 / 25 / 30 / 32 / 33 ve xG'si 0,76 / 0,88 / 1,05 / 1,27 / 1,26; ilk 11'in maç sonu enerjisi 30,5 / 29,2 / 27,5 / 26,2 / 25,2; faul 7 / 8 / 10 / 10 / 10,5.
+
+### 6.14 After losing the ball — Regroup · Normal · Counter-press (CounterPress 0 / 0,5 / 1)
+
+| Değişken | Formül | Regroup | Normal | Counter-press |
+|---|---|---|---|---|
+| Karşı pres penceresi (top kaybından sonra) | 2 + 4 CounterPress | 2 sn | 4 sn | 6 sn |
+| Pencerede kendi yarımızda tetik ek (2.17; P 0,55) | + 12 P × CounterPress | + 0 | + 3,3 m | + 6,6 m |
+| İleri oyuncuların hücum yerini koruması | 1 + 3 CounterPress | 1 sn | 2,5 sn | 4 sn |
+| Rakip yarısında ilk 2 sn presçi | Regroup'ta yok | yok | var | var |
+
+Pencerede genişliğin karşı pres payı da işler (+ (0,5 − W) × 20 m, 6.1). **Maçta:** Counter-press topu kaybettiği yerde hemen geri ister, ileri oyuncular yerini korur — top yukarıda geri kazanılır, kazanılamazsa savunma dağınık yakalanır. Regroup önce şekle döner: kayıptan sonra kimse basmaz, blok kurulur. **Ölçü:** kalibrasyon bekliyor.
+
+### 6.15 Defensive line — Very low · Low · Normal · High · Very high (Line 0,1 / 0,3 / 0,5 / 0,7 / 0,9)
+
+Savunma hattı ve blok merkezinin topa uzaklığına + (Line − 0,5) × 12 m: − 4,8 / − 2,4 / 0 / + 2,4 / + 4,8 m (2.18); hat kale çizgisine 11 m'den (blok 9 m'den) çok yaklaşmaz ve 44 + 12 P m'yi (+ rakip kendi kalesine indikçe 8 m) geçmez. Orta saha, hücum ortası ve forvet tavanları hatta göre olduğundan bütün blok birlikte kayar. Eksik adamda hat adam başına − 0,08, fazla adamda + 0,06 (3.6). **Maçta:** yüksek hat rakibi kendi yarısına sıkıştırır, pres ve top kazanma yukarıda olur, hatlar arası mesafe kısalır; arkaya atılan topa (ara pas, aşırtma) alan bırakır. Düşük hat arkayı kapatır, rakibe orta sahayı verir. **Ölçü:** kalibrasyon bekliyor.
+
+### 6.16 Tackling — Very soft · Soft · Normal · Hard · Very hard (Tackle 0,1 / 0,3 / 0,5 / 0,7 / 0,9)
+
+| Değişken (2.21) | Formül | Very soft | Soft | Normal | Hard | Very hard |
+|---|---|---|---|---|---|---|
+| Müdahale fırsatı | × (0,6 + 0,8 Tackle) | ×0,68 | ×0,84 | ×1,00 | ×1,16 | ×1,32 |
+| Kazanma lojiti | + 0,5 (Tackle − 0,5) | − 0,20 | − 0,10 | 0 | + 0,10 | + 0,20 |
+| Faul olasılığı | × (0,5 + 1,0 Tackle) | ×0,60 | ×0,80 | ×1,00 | ×1,20 | ×1,40 |
+
+Gövdesine takılmış sürücüye fırsat sabit %60'tır, talimat çarpanı uygulanmaz. **Maçta:** sert müdahale daha sık dalar ve biraz daha çok kazanır — top daha çok geri alınır; karşılığında faul, kart ve tehlikeli bölgede serbest vuruş artar. Yumuşak müdahale ayakta kalır, jokey eder, faul vermez ama sürücüyü durdurmakta zorlanır. **Ölçü:** kalibrasyon bekliyor.
+
+### 6.17 Marking — Zonal · Looser · Normal · Tighter · Man-to-man (Mark 0,1 / 0,3 / 0,5 / 0,7 / 0,9)
+
+| Değişken (2.20) | Formül | Zonal | Looser | Normal | Tighter | Man-to-man |
+|---|---|---|---|---|---|---|
+| Adam alma menzili | × (0,8 + 0,4 Mark) | ×0,84 | ×0,92 | ×1,00 | ×1,08 | ×1,16 |
+| Adamına kale tarafı mesafe (ceza sahası dışı / içi) | 2,6 / 1,5 m × (1,4 − 0,8 Mark) | 3,4 / 2,0 m | 3,0 / 1,7 m | 2,6 / 1,5 m | 2,2 / 1,3 m | 1,8 / 1,0 m |
+
+Top tarafındaki mesafe sabittir (0,8 m; ceza sahasında 1,0). Menzil ayrıca Marking niteliğine (8 + 10 × Marking/20) ve satıra (defans ve defansif orta saha ×1,1, orta saha ×1,0, ileri ×0,75) bağlıdır. **Maçta:** Man-to-man savunmacıyı adamına yapıştırır ve daha uzaktaki adamı da alır — rakibin pası ve şutu zorlaşır, ama adamını izleyen savunmacı bölgesini boşaltır. Zonal adamla arada boşluk bırakır, pas hattını ve bölgeyi tutar. **Ölçü:** kalibrasyon bekliyor.
+
+### 6.18 Opposition keeper — Sit off · Normal · Prevent short (PreventGk 0 / 0,5 / 1)
+
+Normal: kaleci topu elle tutarken basılmaz (takım şekline döner), ayağındaki topa basılır. Sit off: ayaktaki kaleciye de basılmaz ve forvetler savunmada 6 m daha derinde durur (2.18). Prevent short: rakip kaleci topu tutarken forvet ve merkez hücum ortası rakip stoperle kalecinin arasına girer (her biri ayrı stoperin 2,5 m kale tarafı, `PreventTarget`) — kısa adres kapanır, kaleci uzuna zorlanır. **Maçta:** Prevent short rakibin geriden kurmasını keser (uzun topa ve hava düellosuna zorlar), ama forvetler yukarıda kaldığından rakibe orta sahada alan kalır; Sit off rakibe kurma izni verir, blok derin ve sağlam kalır. **Ölçü:** kalibrasyon bekliyor.
+
+### 6.19 Kalibrasyon durumu
+
+| Talimat | FM notlarına göre kalibre | Ölçü |
 |---|---|---|
-| Attacking width | W | W += 0,12 k |
-| Tempo | T | T += 0,12 k |
-| Passing directness | D | D += 0,12 k |
-| Pressing | P | P += 0,12 k |
-| Defensive line | Line | 0,5 + 0,20 k |
-| Dribbling | Dribble | 0,5 + 0,20 k |
-| Tackling | Tackle | 0,5 + 0,20 k |
-| Time wasting | TimeWaste | 0,5 + 0,25 k |
-| Shooting | Shoot | 0,5 + 0,20 k (Work into box 0,1 … Shoot on sight 0,9) |
-| Crossing | CrossFreq | 0,5 + 0,20 k |
-| Marking | Mark | 0,5 + 0,20 k (Zonal 0,1 … Man-to-man 0,9) |
-| Transition | Counter | 0,5 + 0,5 k (Hold up play 0 · Normal 0,5 · Counter-attack 1) |
-| Cross type | CrossHigh | 0,5 + 0,5 k (Low 0 · Mixed 0,5 · Floated 1) |
-| GK distribution | GkLong | 0,5 + 0,5 k (Short 0 · Mixed 0,5 · Long 1) |
-| Offside trap | Trap | 0,5 + 0,5 k (Drop off 0 · Normal 0,5 · Offside trap 1) |
-| Opposition keeper | PreventGk | 0,5 + 0,5 k (Sit off 0 · Normal 0,5 · Prevent short 1) |
-| After losing the ball | CounterPress | 0,5 + 0,5 k (Regroup 0 · Normal 0,5 · Counter-press 1) |
-| Attacking focus | FocusSide, FocusWide | Left wing: FocusSide −1 · Right wing: +1 · Both wings: FocusWide +1 · Through the middle: FocusWide −1 · Mixed: 0, 0 |
-| Corners | Corner | k olduğu gibi: Short −2 · Near post −1 · Mixed 0 · Far post +1 · Edge of box +2 |
+| Attacking width | evet | 100'er maç (6.1) |
+| Tempo | evet | 50'şer maç (6.2) |
+| Passing directness | evet | 50'şer maç (6.3) |
+| Dribbling | evet | 50'şer maç (6.4) |
+| Transition | evet | 50'şer maç (6.6) |
+| Crossing | evet | 6.8 |
+| Pressing | evet | 40'ar maç (6.13) |
+| Time wasting, Shooting, Cross type, Attacking focus, GK distribution, Corners, After losing the ball, Defensive line, Tackling, Marking, Opposition keeper | bekliyor | kalibrasyonda eklenecek |
 
-Bir kademe talimat (±0,12) stiller arası farkın yaklaşık yarısıdır: Control Possession genişliği 0,45, Very wide ile 0,69 (Wing Play 0,80'e yakın); presi 0,55, Much more ile 0,79 (Gegenpress 0,80). Bütün düğmeler sonda 0–1'e kırpılır.
+Kalibrasyon yöntemi her talimat için aynıdır: FM'in personel notlarındaki artı ve eksilerin her biri motorda ölçülebilir bir sayıya bağlanır, kademeler 50'şer maçla ölçülür; bir not görünmüyorsa motora mekanizma eklenir ya da çarpan ayarlanır; sonunda kademelerin net xG'si denk olmalıdır (1.3).
 
-**1.5 Örnek.** Gegenpress, Attacking (m = +1), aşinalık 60 (k = 0,8), talimatlar "Wide" (+1) ve "Much more pressing" (+2): T = 0,5 + (0,70 − 0,5) × 0,8 = 0,66; D = 0,5 + (0,48 − 0,5) × 0,8 = 0,48; W = 0,5 + 0 + 0,12 = 0,62; P = 0,5 + (0,85 − 0,5) × 0,8 + 0,24 = 1,0 (kırpıldı); R = 0,5 + (0,65 − 0,5) × 0,8 = 0,62; F = 0,5 + (0,70 − 0,5) × 0,8 = 0,66.
-
-**1.6 Maç içinde değişim.** `ApplyTactic(stil, mentalite)` hemen uygular; stil değişirse aşinalık yarıya iner (düğmeler o aşinalıkla kurulur) ve Coord yeniden hesaplanır. `ApplyInstructions` yeni paketi 180 + 0–120 sn sonra yerleştirir (`SettleInstructions`; oyuncular talimatı sahada ancak böyle alır); aynı paket ikinci kez gelirse süre yeniden başlamaz. **Eksik adam** (kırmızı kart, değişiksiz sakatlık) düğmeleri `RefreshMenDials` ile yeniden kurar: fazla olan takım adam başına P +0,12, Line +0,06, W +0,08, R +0,04; eksik takım adam başına P −0,15, Line −0,08, W −0,08, T −0,04, D +0,08; ayrıca eksik takımın bütün etkin değerleri adam başına ×0,96, enerjisi adam başına %12 hızlı iner, fazla takımın alıcıları adam başına ×1,10 daha serbest sayılır, şut xG'si adam başına ×1,08 ve baskı −1,5.
-
-**1.7 Takım çarpanları.** Maç başında takım için üç sabit çekilir ve her oyuncunun her etkin değerine girer (bölüm 6.2): günün takım formu DayForm = 1 + N(0, 0,04); ev sahibi Boost = 1 + 0,025 × seyirci (0–1; sahada 1,0); Coord (1.3). Deplasman takımında Boost = 1.
-
-## 2. Topa sahipken: düğme → formül
-
-Her düğme için dokunduğu her formül, kodda geçtiği fonksiyonla.
-
-**2.1 Tempo (T).**
-
-- İlk karar süresi (`Gain`): NextDecision = 0,8 + U(0, 1,0) sn (top kazanılmışsa 0,6 + U(0, 0,8)) × tf × (1,12 − 0,25 × Decisions/20); tf = (1,15 − 0,30 T) × zaman geçirme payı × kontra payı. T = 0,4 → ×1,03; T = 0,65 → ×0,955.
-- Sürüşte yeniden karar aralığı (`Decide`, taşıma): 2,0 sn (8 m'den sonra 1,2 sn) × (1,15 − 0,30 T); ceza sahasında sabit 0,6 sn.
-- Pas hızı (`Pass`): v = (havadan 17; yerden 12 + 0,14 × uzaklık, 10–22 m/s) × (0,92 + 0,16 T).
-- Pas sapması (`Pass`): kısa / yerden σ = 0,8 × (1,35 − 0,7 × BuildUp_etkin/20) × (0,8 + 0,4 T) m; uzun / havadan σ = (0,8 + 1,8 × (1 − LongPassing_etkin/20)) × (0,85 + 0,3 T) × (30 m'den uzun havadan pasta 1 + (uzaklık − 30)/40) m. Yüksek tempo hızlı ama daha isabetsiz pas.
-
-**2.2 Direktlik (D).**
-
-- Havadan pas eşiği (`Decide`): uzaklık > 40 − 12 D m (D = 0,25 → 37 m; 0,7 → 31,6 m).
-- İlerleme ödülü: pf = 0,52 + (0,18 + 0,25 D) × clamp(ilerleme/30 m, −1, 1) + (son üçlüğe ileri pas 0,10).
-- Uzaklık çarpanı: 35 m'den uzun pasta distF = (boş alıcı 0,32 / markajlı 0,22) + 0,25 D; kanat değişiminde 0,50; 10 m'den kısa pasta 0,6 + 0,04 × uzaklık.
-- Havadan pas çarpanı: kanat değişimi 0,42 + 0,2 D; boş alıcı 0,28 + 0,25 D; markajlı 0,18 + 0,22 D.
-- Uzaklaştırma (kendi üçlüğünde baskıda en ileri arkadaşa uzun top): fayda 0,45 + 0,45 D.
-- Kaleci degajı: uzun seçeneğin faydasında + 0,60 D (bölüm 2.15).
-
-**2.3 Genişlik (W).**
-
-- Kanat oyuncusunun (satır ≤ 2 kanat ya da yalnız kanat adamı bek) çizgiye uzaklığı, top 35 m'yi geçince (`Behave`): y = 14 − 10 W (sol) / 54 + 10 W (sağ). W = 0,8 → çizgiye 6 m.
-- Hücum şeklinin eni: her oyuncunun y'si 34 + (HY − 34) × (0,90 + 0,40 W) (taç çizgisine 4 m'den çok yaklaşmaz).
-- Orta faydası × (0,6 + 0,8 W); kanatta boş adama pas × (1 + 0,30 W) (yanal 20 m+, rakip yok, geriye değil, 30 m'den ileride); kanatta önü açık sürüş × (1 + 0,35 W).
-- Bek itişi: push = clamp(0,4 + 0,8 (F − 0,3) + 0,3 (W − 0,5) + (yalnız kanat adamı 0,3), 0, 1) (bölüm 2.6).
-
-**2.4 Risk (R).**
-
-- Markajlı alıcıya pas: alıcı serbestliği recv = 0,30 + 0,25 R + (0,70 − 0,25 R) × clamp((rakibe uzaklık × (1 + 0,10 × adam farkı) − 2)/4, 0, 1); 6 m'de rakip yoksa 1.
-- Ara pas: hat eşiği gate = 0,45 − 0,25 R (hat açıklığı bunun altındaysa yerden ara pas yok, 15–36 m'de ve hattın arkasında 6 m+ yer varsa aşırtma); fayda × (0,7 + 0,6 R).
-- Uzaktan şut (22 m+): fayda × (0,5 + R) × (0,4 + 1,2 Shoot); baskısız 20 m+ şuta + 0,02 R × 2 Shoot.
-- Taşıma: kendi üçlüğünde (35 m'ye kadar) × (0,8 + 0,4 R); doğal sürüş payı carryCap'te + 8 R m (2.8).
-
-**2.5 Tempo dışı karar hızlandırıcılar** düğme değildir ama aynı yere girer: presçi 2,5 m'ye gelince karar 0,8 sn erkene çekilir; 0,6 sn içinde presçi geleceği belliyse ve topu alalı oneTouch = 0,75 − 0,45 × Decisions/20 sn geçtiyse hemen oynanır.
-
-**2.6 İleri (F).**
-
-- Hücumda blokun öne kayması (`Behave`, takım): shift = clamp((top x − 36) × (0,55 + 0,25 F), −7, 44) m; blok merkezi adımda en çok 4 m kayar.
-- Artçı savunma: stoperler (ve F < 0,7 ise merkez DM) x ≤ 38 + 12 F + 0,3 × (top − 36).
-- Bekler: itiş push (2.3) ile x ≥ top − 10 + 22 push (uzak kanattaki bek −8 m); kurulumda top kendi üçlüğündeyken x ≥ min(top + 8, 26); üst sınır ofsayt çizgisi − 1 ve 88 m. F ≥ 0,5 iken kanattaki topu tutana bindirme, çizgideki kanat oyuncusunun 8 m gerisine kadar çıkma, son üçlükte içeriden koşu (underlap); F < 0,5 iken çaprazda 8 m geride durur.
-- Boşa koşucu sayısı: F ≥ 0,5 → 2, değilse 1. Ceza sahası doldurma (top 68 m'yi geçince): giren satırlar F ≥ 0,5 iken ≤ 2 (orta saha da girer), değilse ≤ 1.
-
-**2.7 Çalım (Dribble).** Doğal sürüş payı × (0,7 + 0,6 Dribble) (×0,76 … ×1,24); taşıma seçeneğinin faydası × (0,6 + 0,8 Dribble) (×0,68 … ×1,32). Çalım (yön kırma, `TryFeint`) talimattan değil nitelikten gelir (bölüm 6.5).
-
-**2.8 Sürüş payı (birleşik).** carryCap = ((12 + 10 × Carry/20 + 8 R) × (rakip yarı sahasında ileri / kanat oyuncusu 1,4) × (0,7 + 0,6 Dribble) + (geçişte 4 + 8 Counter)) × (1 − 0,35 × yorgunluk) m; bu payın yarısına kadar tam, sonra sürüş faydası doğrusal iner (önü açıkken 0,45, değilse 0,25 tabanına).
-
-**2.9 Zaman geçirme (TimeWaste).**
-
-- Bekleme seçeneğinin faydası × (1 + 3,0 (TW − 0,5)⁺ − 0,8 (0,5 − TW)⁺) (×0,6 … ×2,5).
-- Karar süresi tf × (1 + 1,0 (TW − 0,5)⁺ − 0,4 (0,5 − TW)⁺) (×0,8 … ×1,5).
-- Kalecinin topu elinde tutması: 3,0 + U(0, 1,5) + (TW − 0,5) × 4 sn (en az 1,5).
-- Duran top beklemesi × (1 + 1,2 (TW − 0,5)⁺ − 0,5 (0,5 − TW)⁺) (×0,75 … ×1,6).
-
-**2.10 Geçiş / kontra (Counter).** Geçiş penceresi: top kazanıldıktan sonraki 2 + 4 Counter sn (2 / 4 / 6). Pencerede ileri pas (ilerleme > 0,2 × 30 m) × cf, cf = 1 + (0,10 + 0,30 (1 − P)) × (0,5 + Counter) — düşük presli takım kontrayı daha çok sever; ara pas faydası da × cf. Taşıma: sürüş payı + 4 + 8 Counter m, fayda × (0,9 + 0,25 cf). Topu alanın karar süresi × (1 − 0,35 (Counter − 0,5) × 2) (kontra ×0,65, topu tut ×1,35).
-
-**2.11 Şut (Shoot).** workBox = 1 − Shoot.
-
-- 22 m'den uzak şut × (0,5 + R) × (0,4 + 1,2 Shoot); baskısız 20 m+ şuta + 0,02 R × 2 Shoot.
-- Zayıf pozisyon (18 m+, xG < 0,10): Shoot ≤ 0,5 → × (0,2 + 1,6 Shoot), > 0,5 → × (1 + 2 (Shoot − 0,5)); baskısız 30 m içinde + 0,06 (Shoot − 0,5)⁺ × 2.
-- Ceza sahası içi (22 m içinde, altıpas dışı): xG < 0,15 → × 0,8 × (1,3 − 0,6 workBox) (×0,6 … ×1,0); xG ≥ 0,15 → × (1,15 − 0,3 workBox) (×0,88 … ×1,12).
-- Ceza sahası çevresinde arkadaşa pas (`boxPass`): aday eşiği xG_alıcı > max(0,04; xG_tutan × (0,6 − 0,3 workBox)); fayda = max(mevcut; 1,3 × xG_alıcı × hat_açıklığı × (0,55 + 0,45 recv) × (0,7 + 0,8 workBox) × rel), rel = 1,0 (alıcı ≥ 1,15 ×) / 0,75 (≥ 0,7 ×) / 0,55; hat açıklığı kesme / bırakma payıyla (1,5 m/s) ölçülür ve geri pas yasağından muaftır.
-
-**2.12 Orta sıklığı (CrossFreq).** Orta faydası = 0,8 × (0,07 + 0,035 × min(3, ceza sahasındaki arkadaş) + 0,09 × Cross/20) × (0,6 + 0,8 W) × (0,5 + CrossFreq) × (88 m+ 1,0 / 78 m+ 0,8 / 0,5).
-
-**2.13 Orta türü (CrossHigh).** Yerden orta olasılığı (korner hariç) = (1 − CrossHigh) × (86 m+ 1,0 / 0,5). Yerden orta: hedef altıpas değil penaltı noktası / ceza sahası önü (altıpas noktaları −0,8), alıcı Finish'e göre, 22 m/s, kafa yok — alıcı topu alır ve gelişine vuruş kuralı işler. Havadan: alıcı Heading'e göre, 16 m/s, varışta hava düellosu.
-
-**2.14 Hücum odağı (FocusSide, FocusWide).** Rakip yarı sahasına (40 m+) pas: × (1 + 0,25 FocusSide × lat) × (1 + 0,20 FocusWide × (2 wideness − 1)); lat = clamp((y_alıcı − 34)/30, −1, 1), wideness = min(1, |y_alıcı − 34|/24). Sağ kanat odağı çizgideki sağ alıcıya ×1,25, sol çizgidekine ×0,75; "both wings" çizgiye ×1,20, ortaya ×0,80; "through the middle" tersi.
-
-**2.15 Kaleci dağıtımı (GkLong).** Uzun seçenek (orta üçlükteki en ileri dört oyuncudan en iyi kafacı: Aerial + Heading) faydası = ((kale vuruşu / elinde 0,22, pas 0,12) + 0,60 D + (kısa adres yoksa 0,35) + (10 m'de rakip varsa 0,30)) × (0,5 + GkLong) + 0,6 (GkLong − 0,5)⁺ × 2; GkLong < 0,5 ise 30 m içindeki yerden paslar ×1,4. Kaleciye geri pas faydası ×0,5 (baskı altında kendi üçlüğünde ×0,85).
-
-**2.16 Korner (Corner).** −2 kısa: %75 bayrağın 9 m yakınına gelen kanat oyuncusuna yerden pas (oyun sürer). −1 / +1 / +2: dokuz aday teslim noktasından yakın direk / uzak direk / ceza sahası önü sütununa +2 puan (seçimi belirler; kalabalık yalnız kendi içinde ayırır).
-
-## 3. Top rakipteyken: düğme → formül
-
-**3.1 Pres (P).**
-
-- İlk presçi tetiği (`Behave`): top rakip yarı sahasında (55 m+) 3 + 12 P m (+5 topu yeni alana — P < 0,5 ise +2 —, +3 taç kenarındakine); kendi yarı sahamızda 14 + 14 P m (+ karşı pres penceresinde 6 P × 2 CounterPress). P = 0,2: 5 / 17 m; P = 0,8: 13 / 25 m. Yorgun presçi tetiği × (1 − 0,4 × yorgunluk).
-- İkinci presçi: 15 m × (1 − 0,4 × yorgunluk) içinden; rakip yarı sahasında yalnız P ≥ 0,6, kendi yarı sahamızda P ≥ 0,4 (kendi üçlüğümüzde her zaman).
-- Savunma hattı: blok merkezi topun 1,5 sn sonraki yerinin (22 − 8 P) m gerisinde; bireysel hat line = top_ileri − (18 − 8 P) + (Line − 0,5) × 12, 11–50 m. Satır tavanları: orta saha ≤ line + (top kendi üçlüğümüzdeyse 6 + 4 P, değilse 9 + 7 P); hücum ortası ve kanatlar ≤ line + 8 + 12 P; forvetler ≤ line + 10 + 18 P − (PreventGk < 0,5 ise 6). Düşük preste forvet hat + 15 m'de bekler, yüksek preste hat + 24 m'de önde kalır.
-- Savunmada blokun eni × (0,50 + 0,20 P); forvetler yalnız P < 0,4 iken adam alır.
-- Kontra çarpanında (1 − P) payı (2.10).
-
-**3.2 Savunma hattı (Line).** Hat ve blok kayması + (Line − 0,5) × 12 m: Very high +4,8 m, Very low −4,8 m (3.1'deki iki formülde).
-
-**3.3 Müdahale (Tackle).** Müdahale fırsatı × (0,6 + 0,8 Tackle) (×0,68 … ×1,32); kazanma lojiti + 0,5 (Tackle − 0,5) (±0,2); faul olasılığı × (0,5 + 1,0 Tackle) (×0,6 … ×1,4). Fırsat tabanı adım başına %20 (ceza sahası %30, altıpas %55, gövdeye takılmış sürücüye %60) × sürücüye 2,4 × topu yeni alana 0,5 × arkadan (0,35 + 0,5 × Tackling/20) × arkadan yetişene 2 × Tackle payı; kazanma p = Logistic(0,13 × (Defend_d − Carry_h) + 0,5 (Tackle − 0,5)).
-
-**3.4 Ofsayt tuzağı (Trap).** `PassOffside`: alıcı rakip yarı sahada, topun önünde ve hattın 3 m yakınındaysa, hat kuruluysa (en az üç savunmacı hattın 2,5 m içinde): Trap > 0,5 → olasılık 0,35 + 0,35 (Trap − 0,5) × 2 (Offside trap %70) ile hat pas anında 2 m öne basar — alıcı hattı erken geçtiyse ofsayt, zamanlamayı tutturduysa savunma 2 m ileride kalır; Trap < 0,5 (Drop off) → hat 1,5 m geri çekilir.
-
-**3.5 Markaj (Mark).** Adam alma menzili Tether = (8 + 10 × Marking/20) × (satır ≥ 3: 1,1 · satır 2: 1,0 · satır ≤ 1: 0,75) × (0,8 + 0,4 Mark) m (Zonal ×0,84 … Man-to-man ×1,16); adamın kale tarafındaki mesafe (ceza sahası dışı 2,6 m, içi 1,5 m) × (1,4 − 0,8 Mark) (×1,32 … ×0,68), top tarafı 0,8 / 1,0 m sabit. En çok 5 adam, yapışkan çiftler, ceza sahasındaki tehditte savunmacı erişimi ×1,5.
-
-**3.6 Rakip kaleci (PreventGk).** > 0,5: rakip kaleci topu tutarken forvet ve merkez hücum ortası rakip stoperle kalecinin arasına (stoperin 2,5 m kale tarafı; her forvet ayrı stoper, `PreventTarget`). < 0,5: ayaktaki kaleciye de basılmaz (presçi yok), forvetler savunmada 6 m daha derin.
-
-**3.7 Karşı pres (CounterPress).** Pencere 2 + 4 CounterPress sn: kendi yarı sahada tetik + 6 P × 2 CounterPress; ileri oyuncuların (satır ≤ 1, presçi değil) top kaybından sonra hücum yerini koruması 1 + 3 CounterPress sn (1 / 2,5 / 4); CounterPress < 0,5 ("Regroup"): top kaybından sonraki 2 sn rakip yarı sahasında pres yok, şekil kurulur.
-
-**3.8 Mentalite ve stilin savunmaya dolaylı etkisi.** Pres (3.1) ve ileri (2.6) düğmeleri mentaliteyle kayar; Very Defensive'de P −0,10 ve F −0,20: hat 0,8 m daha derin, forvet blokla geri, iki stoper + DM 2,4 m daha geride, boşa koşucu 1.
-
-## 4. Stil ve mentalite birleşimleri: sayılarla
-
-**4.1 Beş stil, Balanced, aşinalık 100 — doğrudan okunan sonuçlar:**
-
-| Stil | Havadan pas eşiği 40 − 12 D | Kanat y (sol) 14 − 10 W | Pres tetiği (kendi / rakip yarı) | Hat: top − (18 − 8 P) | Artçı x ≤ 38 + 12 F (top 36'da) | Kontra cf (Counter 0,5) |
-|---|---|---|---|---|---|---|
-| Gegenpress | 34,6 m | 9 m | 25,2 / 12,6 m | top − 11,6 | 45,2 | 1,16 |
-| Control Possession | 37,0 m | 9,5 m | 21,7 / 9,6 m | top − 13,6 | 44,6 | 1,24 |
-| Wing Play | 34,0 m | 6 m | 21,0 / 9,0 m | top − 14,0 | 45,2 | 1,25 |
-| Counter Attack | 31,6 m | 8,5 m | 18,2 / 6,6 m | top − 15,6 | 43,4 | 1,31 |
-| Park the Bus | 32,8 m | 10 m | 16,8 / 5,4 m | top − 16,4 | 41,6 | 1,34 |
-
-**4.2 Mentalitenin uçları (Control Possession):** Very Attacking → T 0,50, D 0,31, P 0,65, R 0,60, F 0,75: pres tetiği 23,1 / 10,8 m, artçı 47 m, boşa koşucu 2, ara pas eşiği 0,30, uzaktan şut ×1,10; Very Defensive → T 0,30, D 0,19, P 0,45, R 0,20, F 0,35: tetik 20,3 / 8,4 m, artçı 42,2 m, koşucu 1, ara pas eşiği 0,40, uzaktan şut ×0,70, kendi üçlüğünde taşıma ×0,88.
-
-**4.3 Ölçülen etki** (aynı kulübün iki kopyası, 12'şer maç; gürültü ±0,15 xG): Control Possession v aynısı şut 16,8 / 14,1, xG 1,15 / 1,10, topla oynama %50 / %50. Very Attacking v Very Defensive: şut 19,7 / 9,4, xG 1,43 / 0,65, son üçlüğe giriş 38 / 18, topla oynama %43 / %57, faul 10,1 / 7,3. Gegenpress v Park the Bus: şut 20,6 / 9,4, xG 1,23 / 0,74, orta 32,6 / 8,3, korner 3,4 / 0,9, son üçlüğe giriş 46 / 17. Wing Play v Counter Attack: orta 35,0 / 19,1, şut 19,4 / 13,6, xG 1,34 / 1,04. Talimat ölçüleri (Control Possession / Balanced, taban şut 16 / 16, müdahale 89, faul 7,6, pas 643): tackling +2 müdahale 102, faul 12,5; −2 müdahale 74, faul 3,7; time wasting +2 pas 595, şut 14; line +2 ve pressing +2 müdahale 101, kesme 57, şut 20; line −2 ve pressing −2 rakibin topla oynaması %57, şut 12, xG 0,77; topa sahipken dördü +2 topla oynama %43, pas 454 (%79), şut 21, orta 29, xG 1,39; dördü −2 topla oynama %58, pas 901 (%89), şut 10, orta 7, xG 0,60; Counter-attack şut 15 → 17; Shoot on sight şut 18 (uzaktan 4,5), Work into box 14 (2,3); crossing +2 orta 21 / −2 11; Low cross kafa 0,4 → 0,2, Floated 1,0; GK Long uzun dağıtım 0,1 → 9,7; offside trap rakibin ofsaytı 0,2 → 1,5.
-
-## 5. Dizilişin etkisi
+## 7. Dizilişin etkisi
 
 Diziliş bir düğme değildir: motor dizilişi yalnız on bir **yer kodu** (`Lineup.PitchSlot`) olarak görür ve her yerin **satırı** (Row: 0 forvet · 1 hücum ortası / kanat · 2 orta saha · 3 ön libero / kanat beki · 4 defans · 5 kaleci) ile **sütunu** (Col: 0 sol kanat · 1–3 iç · 4 sağ kanat) bütün rol kurallarına girer. Aynı stil farklı dizilişlerle farklı oynar çünkü kim "forvet", kim "kanat", kim "bek" sayılıyor dizilişten gelir.
 
-**5.1 Ev yerleri** (`Homes`, takım bakışı, m): satır → x: kaleci 5 · defans 17 · ön libero 27 · orta saha 36 · hücum ortası 44 · forvet 52; sütun → y: kanatlar 9 / 59; iç oyuncular tek ise 34, iki ise 23 / 45, üç ve fazlası 16 … 52 eşit aralık. Şekil tabanı her adım ev yeri + blok kayması (2.6, 3.1) + genişlik (2.3) ile kurulur; her oyuncunun kişisel sapması (NoiseX σ 1,2 m, NoiseY σ 1,0 m, hat payı Slack σ 1,3 m) eklenir.
+**7.1 Ev yerleri** (`Homes`, takım bakışı, m): satır → x: kaleci 5 · defans 17 · ön libero 27 · orta saha 36 · hücum ortası 44 · forvet 52; sütun → y: kanatlar 9 / 59; iç oyuncular tek ise 34, iki ise 23 / 45, üç ve fazlası 16 … 52 eşit aralık. Şekil tabanı her adım ev yeri + blok kayması (4.4, 6.13) + genişlik (6.1) ile kurulur; her oyuncunun kişisel sapması (NoiseX σ 1,2 m, NoiseY σ 1,0 m, hat payı Slack σ 1,3 m) eklenir.
 
-**5.2 Hazır dizilişler ve motorun gördüğü roller:**
+**7.2 Hazır dizilişler ve motorun gördüğü roller:**
 
 | Diziliş | Yerler | Forvet (satır 0) | Kanat (sütun 0/4, satır ≤ 2) | Bek / kanat beki (sütun 0/4, satır ≥ 3) | Yalnız kanat adamı bek (LoneWide) |
 |---|---|---|---|---|---|
@@ -187,25 +471,25 @@ Diziliş bir düğme değildir: motor dizilişi yalnız on bir **yer kodu** (`Li
 | 5-3-2 | WBR DCR DC DCL WBL · MCR MC MCL · STL STR | 2 | — | WBR, WBL | WBR, WBL |
 | 4-3-1-2 | DR DCR DCL DL · MCR MC MCL · AMC · STL STR | 2 | — | DR, DL | DR, DL |
 
-LoneWide bek (kanadında önünde satır ≤ 2 oyuncu yok) kanat hücumcusu (WideAtt) sayılır: genişliği o verir (2.3), boşa koşucu olabilir, kanattan sürüş kuralları ona işler, itişi +0,3 (6,6 m daha önde). 3-4-3'te bek yoktur: kanat orta sahaları geniş durur, stoperler artçı kalır; 4-3-1-2 ve 3-5-2'de kanat orta sahası yoktur: beklerin / kanat beklerinin ileri çıkışı genişliği belirler.
+LoneWide bek (kanadında önünde satır ≤ 2 oyuncu yok) kanat hücumcusu (WideAtt) sayılır: genişliği o verir (6.1), boşa koşucu olabilir, kanattan sürüş kuralları ona işler, itişi +0,3 (6,6 m daha önde). 3-4-3'te bek yoktur: kanat orta sahaları geniş durur, stoperler artçı kalır; 4-3-1-2 ve 3-5-2'de kanat orta sahası yoktur: beklerin / kanat beklerinin ileri çıkışı genişliği belirler.
 
-**5.3 Savunmada satır kademeleri** (3.1): defans (satır ≥ 3) hat + Slack; orta saha hat + 9–16 m; hücum ortası ve kanatlar hat + 8–20 m (4-2-3-1 savunmada 4-4-1-1 olur); forvetler hat + 10–28 m. Orta stoperler (satır 4, sütun 1–3) top 25 m'den uzakta ve sürücü yavaşsa presçi sıralamasında 6 m ceza alır (hattan çıkmaz); örtücü stoper (`IsCoverCb`) yalnız satır 4'ten; toparlanma koşusu satır ≤ 2'den; forvetler P < 0,4 iken adam alır (yüksek preste presçi kalırlar); markaj menzili satıra göre (3.5); rakip kaleciye baskıda forvet ve iç hücum ortası (satır 0, satır 1 iç) görev alır. Bek çıkışı (`FbEngage`) yalnız sütun 0/4, satır ≥ 3'ten: kanattaki topa 20 m (uçuşta 26 m) içindeyse 6 m önüne.
+**7.3 Savunmada satır kademeleri** (6.13): defans (satır ≥ 3) hat + Slack; orta saha hat + 9–16 m; hücum ortası ve kanatlar hat + 8–20 m (4-2-3-1 savunmada 4-4-1-1 olur); forvetler hat + 10–28 m. Orta stoperler (satır 4, sütun 1–3) top 25 m'den uzakta ve sürücü yavaşsa presçi sıralamasında 6 m ceza alır (hattan çıkmaz); örtücü stoper (`IsCoverCb`) yalnız satır 4'ten; toparlanma koşusu satır ≤ 2'den; forvetler P < 0,4 iken adam alır (yüksek preste presçi kalırlar); markaj menzili satıra göre (6.17); rakip kaleciye baskıda forvet ve iç hücum ortası (satır 0, satır 1 iç) görev alır. Bek çıkışı (`FbEngage`) yalnız sütun 0/4, satır ≥ 3'ten: kanattaki topa 20 m (uçuşta 26 m) içindeyse 6 m önüne.
 
-**5.4 Hücumda satır / sütun kuralları** (akış belgesi "hücum kuralları" sırası): forvet ≥ top + 16 (rakip hattının 4 m içinde), iç hücum ortası ≥ top + 8, kanat ≥ top + 2, orta saha ≥ top − 5; kanatlar ve LoneWide bek çizgiye (2.3); uzak kanat içeri (22 / 46), kanattan kaçış sprinti her 4 sn'de kendi evresinde; bindirme, bek itişi, underlap (2.6); stoperler orta çizgiden en çok 18 m açılır; iç hücum ortası forvetin koridorundan (yanal 7 m, boyuna 16 m) kaçar; kanat oyuncusu kendi bekinin 12 m yakınında beklemez; boşa koşucular satır ≤ 1 ya da WideAtt'tan (yorgunluk sıralamada 8 m ceza); ceza sahası doldurma: forvet 92 − 3|Col − 2| m'de penaltı noktası / yakın direk, iç hücum ortası 87 m uzak taraf, uzak kanat 91 / 88 m, yakın orta saha 82 m ceza yayı; hatta bekleyen ileri oyuncu (satır ≤ 1) 2 m salınır (4–6 sn periyot).
+**7.4 Hücumda satır / sütun kuralları** (akış belgesi "hücum kuralları" sırası): forvet ≥ top + 16 (rakip hattının 4 m içinde), iç hücum ortası ≥ top + 8, kanat ≥ top + 2, orta saha ≥ top − 5; kanatlar ve LoneWide bek çizgiye (6.1); uzak kanat içeri (22 / 46), kanattan kaçış sprinti her 4 sn'de kendi evresinde; bindirme, bek itişi, underlap (4.4); stoperler orta çizgiden en çok 18 m açılır; iç hücum ortası forvetin koridorundan (yanal 7 m, boyuna 16 m) kaçar; kanat oyuncusu kendi bekinin 12 m yakınında beklemez; boşa koşucular satır ≤ 1 ya da WideAtt'tan (yorgunluk sıralamada 8 m ceza); ceza sahası doldurma: forvet 92 − 3|Col − 2| m'de penaltı noktası / yakın direk, iç hücum ortası 87 m uzak taraf, uzak kanat 91 / 88 m, yakın orta saha 82 m ceza yayı; hatta bekleyen ileri oyuncu (satır ≤ 1) 2 m salınır (4–6 sn periyot).
 
-**5.5 Destek üçgeni** (`SupportRoles`, dizilişten bağımsız): topu tutanın arkasında emniyet (0), ilerisinde bağlantı (1), yanlarda çıkış (2, 3) — en yakın uygun oyuncular, birkaç saniye yapışkan; `SupportPoint` noktaları çakışmaz.
+**7.5 Destek üçgeni** (`SupportRoles`, dizilişten bağımsız): topu tutanın arkasında emniyet (0), ilerisinde bağlantı (1), yanlarda çıkış (2, 3) — en yakın uygun oyuncular, birkaç saniye yapışkan; `SupportPoint` noktaları çakışmaz.
 
-**5.6 Duran top ve santra dizilişleri.** Korner ve 42 m içindeki serbest vuruşta hücumun satır ≤ 2 oyuncuları ceza sahasına (90 + 4 sin(k) m, 24–44 m yanal), savunmanın satır ≥ 2 oyuncuları önlerine; baraj en yakın 1–6 savunmacı; kale vuruşunda ileri oyuncular hatta. Santra (`KickOffShape`): vuran takımda forvet santra noktasında, diğer ileri / orta saha oyuncuları yuvarlağın kenarında 6,5–8 m geride, kanatlar orta çizgide 21 m açıkta, bekler 14 m, stoperler 19,5 m geride; karşı takımda iki forvet yuvarlağın kenarında, tek forvet 9,5 m geride ortada, hücum ortası 10 (13,5) m, orta saha 11,5 m, ön libero 14 m, kanatlar 13 m, bekler 17 m, stoperler 19 m geride; kaleci ceza noktası civarında.
+**7.6 Duran top ve santra dizilişleri.** Korner ve 42 m içindeki serbest vuruşta hücumun satır ≤ 2 oyuncuları ceza sahasına (90 + 4 sin(k) m, 24–44 m yanal), savunmanın satır ≥ 2 oyuncuları önlerine; baraj en yakın 1–6 savunmacı; kale vuruşunda ileri oyuncular hatta. Santra (`KickOffShape`): vuran takımda forvet santra noktasında, diğer ileri / orta saha oyuncuları yuvarlağın kenarında 6,5–8 m geride, kanatlar orta çizgide 21 m açıkta, bekler 14 m, stoperler 19,5 m geride; karşı takımda iki forvet yuvarlağın kenarında, tek forvet 9,5 m geride ortada, hücum ortası 10 (13,5) m, orta saha 11,5 m, ön libero 14 m, kanatlar 13 m, bekler 17 m, stoperler 19 m geride; kaleci ceza noktası civarında.
 
-**5.7 Yapay zekânın dizilişi** (`AiTactics.Prepare`): her hazır dizilişte Quick Pick (`Lineup.AutoPick`) ile ilk 11'in yerdeki OVR toplamı hesaplanır, en yüksek olan seçilir (0,5 puan histerezis); stil ilk 11'in bileşik ortalamalarından — gp = Press + 0,5 Pace, cp = 1,5 BuildUp, wp = Cross + 0,5 Pace − 0,3 BuildUp, ca = Pace + 0,5 Aerial − 0,5 BuildUp — en büyüğü (Gegenpress / Control Possession / Wing Play / Counter Attack); mentalite Best11 farkından (≥ +6 Attacking, ≤ −6 Defensive; ≤ −10 Park the Bus + Defensive; ≤ −6 ve Control Possession ise Counter Attack); aşinalık 100.
+**7.7 Yapay zekânın dizilişi** (`AiTactics.Prepare`): her hazır dizilişte Quick Pick (`Lineup.AutoPick`) ile ilk 11'in yerdeki OVR toplamı hesaplanır, en yüksek olan seçilir (0,5 puan histerezis); stil ilk 11'in bileşik ortalamalarından — gp = Press + 0,5 Pace, cp = 1,5 BuildUp, wp = Cross + 0,5 Pace − 0,3 BuildUp, ca = Pace + 0,5 Aerial − 0,5 BuildUp — en büyüğü (Gegenpress / Control Possession / Wing Play / Counter Attack); mentalite Best11 farkından (≥ +6 Attacking, ≤ −6 Defensive; ≤ −10 Park the Bus + Defensive; ≤ −6 ve Control Possession ise Counter Attack); aşinalık 100.
 
-**5.8 Ölçülen etki** (Control Possession / Balanced, rakip 4-2-3-1, 16'şar maç; taban 4-2-3-1 v 4-2-3-1 şut 16 / 15, xG 1,15 / 1,05): 4-3-3 şut 15 / 13, xG 0,96 / 0,72; 3-4-3 17 / 15, 0,97 / 1,21; 4-1-4-1 10 / 13, 0,72 / 0,75 (orta 8); 4-4-2 12 / 14, 0,60 / 0,86; 4-3-1-2 13 / 17, 0,62 / 1,25; 3-5-2 10 / 16, 0,48 / 0,91 (topla oynama %59, son üçlüğe giriş 18 / 33); 5-3-2 12 / 17, 0,64 / 1,26. Kanatsız dizilişler topu tutar ama ceza sahasına girişi azdır.
+**7.8 Ölçülen etki** (Control Possession / Balanced, rakip 4-2-3-1, 16'şar maç; taban 4-2-3-1 v 4-2-3-1 şut 16 / 15, xG 1,15 / 1,05): 4-3-3 şut 15 / 13, xG 0,96 / 0,72; 3-4-3 17 / 15, 0,97 / 1,21; 4-1-4-1 10 / 13, 0,72 / 0,75 (orta 8); 4-4-2 12 / 14, 0,60 / 0,86; 4-3-1-2 13 / 17, 0,62 / 1,25; 3-5-2 10 / 16, 0,48 / 0,91 (topla oynama %59, son üçlüğe giriş 18 / 33); 5-3-2 12 / 17, 0,64 / 1,26. Kanatsız dizilişler topu tutar ama ceza sahasına girişi azdır.
 
-## 6. Alt belge: oyuncu nitelikleri maça nasıl yansıyor
+## 8. Oyuncu nitelikleri maça nasıl yansıyor
 
-Oyuncu maça dört katmanla girer: ham nitelikler önce **on altı bileşik puana** (6.1) dönüşür; her bileşik kullanılacağı anda **etkin değere** (6.2: aşinalık, enerji, keskinlik, moral, maç günü rastgelesi, form, takım çarpanları) çevrilir; birkaç ham nitelik bileşiğe girmeden **doğrudan** okunur (6.5); maç başında oyuncu başına **sabitler** (6.3) kurulur. Aşağıda her bileşiğin hangi fonksiyonda hangi formüle girdiği verilir (6.4).
+Oyuncu maça dört katmanla girer: ham nitelikler önce **on altı bileşik puana** (8.1) dönüşür; her bileşik kullanılacağı anda **etkin değere** (8.2: aşinalık, enerji, keskinlik, moral, maç günü rastgelesi, form, takım çarpanları) çevrilir; birkaç ham nitelik bileşiğe girmeden **doğrudan** okunur (8.5); maç başında oyuncu başına **sabitler** (8.3) kurulur. Aşağıda her bileşiğin hangi fonksiyonda hangi formüle girdiği verilir (8.4).
 
-**6.1 Ham nitelik → bileşik** (`MatchRatings.Compute`, 1–20'ye kırpılır; boy payı = clamp((boy − 181)/8, −1,5, +1,5)):
+**8.1 Ham nitelik → bileşik** (`MatchRatings.Compute`, 1–20'ye kırpılır; boy payı = clamp((boy − 181)/8, −1,5, +1,5)):
 
 | Bileşik | Formül |
 |---|---|
@@ -217,32 +501,32 @@ Oyuncu maça dört katmanla girer: ham nitelikler önce **on altı bileşik puan
 | LongShot (uzaktan şut) | ,55 LongShots + ,15 Finishing + ,15 BallControl + ,15 Composure |
 | Heading (kafa) | ,50 Heading + ,25 Jumping + ,15 Strength + ,10 Bravery + boy payı |
 | Defend (savunma) | ,25 Tackling + ,22 Marking + ,18 Anticipation + ,10 Concentration + ,10 Strength + ,08 Aggression + ,07 Decisions |
-| Press (pres) | ,30 WorkRate + ,20 Stamina + ,15 Acceleration + ,15 Aggression + ,10 Teamwork + ,10 Tackling — motorda kullanılmaz (6.9) |
+| Press (pres) | ,30 WorkRate + ,20 Stamina + ,15 Acceleration + ,15 Aggression + ,10 Teamwork + ,10 Tackling — motorda kullanılmaz (8.9) |
 | Aerial (hava topu) | ,40 Heading + ,30 Jumping + ,20 Strength + ,10 Bravery + boy payı |
 | Pace (hız) | ,50 Acceleration + ,50 SprintSpeed |
 | FreeKick | ,60 FreeKickAccuracy + ,25 LongShots + ,15 Composure |
 | Penalty | ,60 Penalties + ,25 Composure + ,15 Finishing |
 | GkStop (kurtarış) | ,35 GkReflexes + ,20 GkHandling + ,20 GkPositioning + ,15 GkOneOnOnes + ,10 Agility (saha oyuncusu 4) |
 | GkAerial (kaleci hava) | ,40 GkAerialReach + ,20 GkCommunication + ,15 GkPunching + ,25 GkHandling + boy payı (saha oyuncusu 5) |
-| GkDist (dağıtım) | ,50 GkKicking + ,30 GkThrowing + ,20 Composure — motorda kullanılmaz (6.9) |
+| GkDist (dağıtım) | ,50 GkKicking + ,30 GkThrowing + ,20 Composure — motorda kullanılmaz (8.9) |
 
-**6.2 Etkin değer** (`Eff(p, bileşik)`) — bileşik kullanılacağı her anda:
+**8.2 Etkin değer** (`Eff(p, bileşik)`) — bileşik kullanılacağı her anda:
 
 Eff = bileşik × Fam × EnergyFactor(Energy) × SharpnessFactor × MoraleFactor × Noise × Form × DayForm × Boost × Coord × (1 − 0,04 × eksik adam)
 
 | Çarpan | Formül / değerler |
 |---|---|
 | Fam (mevki aşinalığı, `PositionFit.FamiliarityAtSlot`) | Natural 1,00 · Accomplished 0,96 · Competent 0,90 · Unconvincing 0,82 · Awkward 0,72. Yerin tercih mevkilerinden (ör. DR: RB, RM, CB) oyuncunun en iyi bildiği alınır; mevki puanı ≥ 20 Natural, ≥ 15 Accomplished, ≥ 10 Competent, ≥ 5 Unconvincing. Kanat beki yerleri (WBL/WBR) ayrı puanla. |
-| EnergyFactor | 1 − 0,30 × (1 − Energy/100): 100 → 1,00 · 70 → 0,91 · 50 → 0,85 · 0 → 0,70. Energy maç başında max(30, kondisyon), maç boyunca iner (6.3). |
+| EnergyFactor | 1 − 0,30 × (1 − Energy/100): 100 → 1,00 · 70 → 0,91 · 50 → 0,85 · 0 → 0,70. Energy maç başında max(30, kondisyon), maç boyunca iner (8.3). |
 | SharpnessFactor | 0,97 + 0,06 × keskinlik/100 (0,97 … 1,03). |
 | MoraleFactor | Very Poor 0,95 · Poor 0,97 · Okay 0,99 · Good 1,00 · Very Good 1,01 · Superb 1,02. |
 | Noise (maç günü rastgelesi) | 1 + N(0, 0,02 + 0,08 × (1 − Consistency/20)); her maç yeniden çekilir — tutarlı oyuncu ±%2–3, tutarsız ±%10 (bütün bileşiklere aynı çarpan). |
 | Form | 1 + 0,02 × clamp(son 5 maç ortalama puanı − 6,8, −0,8, +0,8) × n/5 (n = kayıt sayısı, 2'den azsa 1,0): en çok ±%1,6. |
-| DayForm, Boost, Coord, eksik adam | Takım çarpanları (1.6–1.7). |
+| DayForm, Boost, Coord, eksik adam | Takım çarpanları (3.6–3.7). |
 
-Bileşik olmayan doğrudan nitelikler (6.5) bu çarpanlardan geçmez — yalnız `LongPassing` pas sapmasında `Eff` ile okunur.
+Bileşik olmayan doğrudan nitelikler (8.5) bu çarpanlardan geçmez — yalnız `LongPassing` pas sapmasında `Eff` ile okunur.
 
-**6.3 Oyuncu başına sabitler** (`Build`, maç başında):
+**8.3 Oyuncu başına sabitler** (`Build`, maç başında):
 
 | Sabit | Formül | Nerede |
 |---|---|---|
@@ -250,12 +534,12 @@ Bileşik olmayan doğrudan nitelikler (6.5) bu çarpanlardan geçmez — yalnız
 | React | 0,5 + U(0, 1) × (1,2 − 0,6 × Defend/20) sn | `Target`: aktör olmayan oyuncunun hedefe tepki yumuşatması (iyi savunmacı daha çabuk) |
 | Tempo (topsuz canlılık) | 0,85 + 0,30 × WorkRate/20 (0,87 … 1,15) | `Move`: topla ilgisi olmayan oyuncunun temposu, topa uzaklıkla (35 m'de ×0,65) birlikte |
 | Slack, NoiseX, NoiseY | N(0, 1,3) m hat payı; N(0, 1,2) / N(0, 1,0) m yer sapması | `Behave`: savunma hattı ve şekil yeri |
-| Noise, Form, Fam, Base = max(30, kondisyon), Energy = Base | 6.2 | — |
-| Burst = 1 (sprint deposu), PaceNoise = 1 | — | `Move` (6.5 Stamina) |
+| Noise, Form, Fam, Base = max(30, kondisyon), Energy = Base | 8.2 | — |
+| Burst = 1 (sprint deposu), PaceNoise = 1 | — | `Move` (8.5 Stamina) |
 
 Enerji maç boyunca (`Move`): adımda − koşulan metre × (1 + 0,12 × eksik adam) × (hız > 5,5 m/s 0,0068 · > 3 m/s 0,0038 · yürüyüş 0,0024) × (1,3 − 0,6 × Stamina/20) × (kaleci 0,4) − 0,0012 × 0,5; devre arasında +5. Ölçek: 12 km koşan saha oyuncusu ~54 enerji harcar (devre arasında ~70, bitişte ~50). Yorgunluk `Tire` = clamp((72 − Energy)/52, 0, 1) hız, ivme, sprint tabanı ve deposu, pres tetiği, sürüş payı, markajdan sıyrılma sıklığı ve koşucu sırasına girer.
 
-**6.4 Bileşik → kullanıldığı formül:**
+**8.4 Bileşik → kullanıldığı formül:**
 
 | Bileşik | Fonksiyon | Formül |
 |---|---|---|
@@ -263,7 +547,7 @@ Enerji maç boyunca (`Move`): adımda − koşulan metre × (1 + 0,12 × eksik a
 | BuildUp | `ThroughBall` | aşırtmanın boy hatası σ = 1,5 + 2,5 × (1 − Eff/20) + 0,06 × (uzaklık − 20)⁺ m; aşırtma faydası × (0,8 + 0,2 × BuildUp/20) |
 | BuildUp | `AutoSubs` | yorgun oyuncunun değeri Eff(BuildUp + Defend); giren bunun %85'inden iyiyse değişiklik |
 | Carry | `Move` | sürüş çarpanı 0,66 + 0,12 × Carry/20 + 0,12 × Pace/20 (hızlanmada +0,15, en çok 0,95) |
-| Carry | `Decide` | sürüş payı 12 + 10 × Carry/20 (+ …; 2.8); taşıma faydası × (0,55 + 0,45 × Carry/20) |
+| Carry | `Decide` | sürüş payı 12 + 10 × Carry/20 (+ …; 2.9); taşıma faydası × (0,55 + 0,45 × Carry/20) |
 | Carry | `TryFeint`, `Tackles` | ikili mücadele: p_savunma = Logistic(0,13 × (Defend_d − Carry_h) + …); çalımda sürücüye +0,3 lojit |
 | Carry | `FlightResolve` | kontrol olasılığı × (0,95 + 0,05 × Carry/20); aşırtmayı kontrol 0,70 + 0,15 × Carry/20; varışta rakibin ayağı topun üstündeyse kaptırma 0,7 × Logistic(0,10 × (Defend_o − Carry_r)) |
 | Create | `Decide` | alıcı kalitesi q = 0,75 + 0,25 × Create_alıcı/20 (pas faydası çarpanı); ara pas faydası × (0,8 + 0,2 × Create_verici/20) |
@@ -282,7 +566,7 @@ Enerji maç boyunca (`Move`): adımda − koşulan metre × (1 + 0,12 × eksik a
 | Defend | `FlightResolve` | yol üstü kesme q = Logistic(0,13 × (Eff − 10)): gövdeden geçen top %90, 1,6 m'de 0,75 q, 2,4 m'de 0,30 q |
 | Defend | `Tackles`, `TryFeint` | ikili mücadele (yukarıda) |
 | Defend | `Xg` | şutçuya 3,5 m içindeki en yakın rakibin baskısı = Eff(Defend) − 12 (lojite −0,05 × baskı) |
-| Defend | `Build` | React (6.3); `AutoSubs`, `ReplaceKeeper` |
+| Defend | `Build` | React (8.3); `AutoSubs`, `ReplaceKeeper` |
 | Pace | `Build`, `Move` | MaxSpeed; sürüş çarpanı; hızlanma olasılığı (0,25 + 0,45 × Pace/20) × (1 − 0,5 × yorgunluk) |
 | Pace | `Decide` | ara pas faydası × (0,6 + 0,4 × Pace_alıcı/20) |
 | FreeKick, Penalty | `SetRestart`, `Shoot` | vurucu seçimi (serbest vuruşta FreeKick − uzaklık × 0,3 / 0,6; penaltıda en iyi Penalty); fin = Eff(FreeKick / Penalty); xG sabit: penaltı 0,76, serbest vuruş 0,06 |
@@ -291,7 +575,7 @@ Enerji maç boyunca (`Move`): adımda − koşulan metre × (1 + 0,12 × eksik a
 
 Ek olarak kaleci değişiminde `BestSub` ve `Lineup.AutoPick` yerdeki OVR'yi (`PositionFit.BestAtSlot`) kullanır; bu OVR mevki ağırlıklarıyla hesaplanır ve maç motoruna girmez — yalnız kadro seçimine.
 
-**6.5 Doğrudan okunan ham nitelikler** (bileşiğe girmeden):
+**8.5 Doğrudan okunan ham nitelikler** (bileşiğe girmeden):
 
 | Nitelik | Fonksiyon | Formül |
 |---|---|---|
@@ -299,27 +583,27 @@ Ek olarak kaleci değişiminde `BestSub` ve `Lineup.AutoPick` yerdeki OVR'yi (`P
 | Decisions | `Decide` | tek dokunuş süresi oneTouch = 0,75 − 0,45 × Decisions/20 sn (presçi gelirken bu süre dolunca hemen oynar) |
 | Acceleration | `Move` | ivme accel = (3,0 + 2,5 × Acceleration/20) × (1 − 0,25 × yorgunluk) m/s²; hızlanma süresi 1,2 + 1,2 × Acceleration/20 sn |
 | Stamina | `Move` | enerji tüketimi × (1,3 − 0,6 × Stamina/20); sprint deposu boşalması × (1,3 − 0,6 × Stamina/20) (tam hızda 8–12 sn) |
-| WorkRate | `Build` | topsuz canlılık Tempo (6.3) |
-| Marking | `Behave` | adam alma menzili 8 + 10 × Marking/20 m (× satır × Mark; 3.5) |
+| WorkRate | `Build` | topsuz canlılık Tempo (8.3) |
+| Marking | `Behave` | adam alma menzili 8 + 10 × Marking/20 m (× satır × Mark; 6.17) |
 | Positioning | `Behave` | açıya kaçma: hedef kayması en iyi yana, Positioning/20 > 0,6 ise koşarak (3 m'den uzaksa); markajdan sıyrılma koşusu Positioning/20 > 0,6 ise sprint |
-| Dribbling | `TryFeint` | çalım denemesi olasılığı 0,05 + 0,20 × Dribbling/20 (10 → %15, 18 → %23; 8 sn'de bir, 2,6 m'de kovalayan varken) |
+| Dribbling | `TryFeint` | çalım denemesi olasılığı (0,05 + 0,20 × Dribbling/20) × (0,6 + 0,8 Dribble talimatı) (10 → %15, 18 → %23; 8 sn'de bir, 2,6 m'de kovalayan varken) |
 | LongPassing | `Pass` | uzun / havadan pas sapması σ = 0,8 + 1,8 × (1 − Eff/20) m (× tempo payı) |
 | Tackling | `Tackles` | arkadan müdahale fırsatı × (0,35 + 0,5 × Tackling/20) |
 | Aggression | `Tackles` | faul olasılığı × (0,6 + 0,4 × Aggression/20) |
 
-**6.6 Gizli nitelikler:**
+**8.6 Gizli nitelikler:**
 
 | Gizli nitelik | Etki |
 |---|---|
-| Consistency | maç günü rastgelesi Noise σ = 0,02 + 0,08 × (1 − Consistency/20) (6.2) |
+| Consistency | maç günü rastgelesi Noise σ = 0,02 + 0,08 × (1 − Consistency/20) (8.2) |
 | Dirtiness | faul × (0,8 + 0,4 × Dirtiness/20); kırmızı kart olasılığı 0,005 × (0,5 + Dirtiness/20); sarı 0,11 × (0,7 + 0,6 × Dirtiness/20) × (yaratma evresinde 1,3) × (ev sahibi 0,95 / deplasman 1,05) × (ikinci sarıda 0,40) |
 | InjuryProneness | sakatlanacak oyuncu ağırlığı (0,5 + InjuryProneness/20) × (1 + (100 − Energy)/100); takım başına adımda ‰1,3 × 0,5/45 olasılık |
 | ImportantMatches, Versatility, kişilik (Adaptability, Ambition, Controversy, Loyalty, Pressure, Professionalism, Sportsmanship, Temperament) | motorda kullanılmaz (Versatility mevki puanı üretiminde) |
 
-**6.7 Boy** (`HeightCm`): Heading, Aerial ve GkAerial bileşiklerine boy payı clamp((boy − 181)/8, −1,5, +1,5) puan; değişiksiz kaleci kaybında kaleye geçecek saha oyuncusu seçiminde boy + Aerial.
+**8.7 Boy** (`HeightCm`): Heading, Aerial ve GkAerial bileşiklerine boy payı clamp((boy − 181)/8, −1,5, +1,5) puan; değişiksiz kaleci kaybında kaleye geçecek saha oyuncusu seçiminde boy + Aerial.
 
-**6.8 Durum değişkenleri** (maçtan maça değişir): kondisyon → Energy (6.2–6.3; maç sonunda kondisyon = EnergyEnd); keskinlik (maçla +1 … +6, oynamayınca −1); moral (`MoraleModel`); form (son beş maçın puanı); mevki aşinalığı (bireysel antrenmanla değişir); taktik aşinalığı (Coord ve düğmeler, bölüm 1). Enerji 62 − 0,1 × (dakika − 60) altına inen saha oyuncusu `AutoSubs` ile değiştirilir (58. dakikadan sonra, 5 dakikada bir, giren çıkanın %85'inden iyiyse).
+**8.8 Durum değişkenleri** (maçtan maça değişir): kondisyon → Energy (8.2–8.3; maç sonunda kondisyon = EnergyEnd); keskinlik (maçla +1 … +6, oynamayınca −1); moral (`MoraleModel`); form (son beş maçın puanı); mevki aşinalığı (bireysel antrenmanla değişir); taktik aşinalığı (Coord ve düğmeler, bölüm 1). Enerji 62 − 0,1 × (dakika − 60) altına inen saha oyuncusu `AutoSubs` ile değiştirilir (58. dakikadan sonra, 5 dakikada bir, giren çıkanın %85'inden iyiyse).
 
-**6.9 Maça yansımayan nitelikler.** Press bileşiği ve GkDist bileşiği hesaplanır ama motorun hiçbir formülünde yoktur (Press yalnız yapay zekânın stil seçiminde, bölüm 5.7); dolayısıyla Teamwork yalnız Press üzerinden, GkKicking ve GkThrowing yalnız GkDist üzerinden tanımlıdır ve maça etkisizdir. Balance, Determination, Leadership, GkEccentricity hiçbir bileşiğe girmez. Pres koşusunun hızı ve dayanıklılığı Pace, Acceleration, Stamina ve WorkRate'ten gelir; kaleci dağıtımının isabeti saha oyuncusuyla aynı pas formülünden (BuildUp / LongPassing — kalecide bunlar EA'dan gelen ham değerlerdir).
+**8.9 Maça yansımayan nitelikler.** Press bileşiği ve GkDist bileşiği hesaplanır ama motorun hiçbir formülünde yoktur (Press yalnız yapay zekânın stil seçiminde, bölüm 7.7); dolayısıyla Teamwork yalnız Press üzerinden, GkKicking ve GkThrowing yalnız GkDist üzerinden tanımlıdır ve maça etkisizdir. Balance, Determination, Leadership, GkEccentricity hiçbir bileşiğe girmez. Pres koşusunun hızı ve dayanıklılığı Pace, Acceleration, Stamina ve WorkRate'ten gelir; kaleci dağıtımının isabeti saha oyuncusuyla aynı pas formülünden (BuildUp / LongPassing — kalecide bunlar EA'dan gelen ham değerlerdir).
 
-**6.10 Puan (rating).** Nitelikler puana olaylar üzerinden yansır: Rating = 6,7 + Points (3–10), canlı puan 6,7 + Points × (0,6 + 0,4 × ilerleme) + sonuç payı. Olay puanları: ikili mücadele / kesme kazanma +0,03, kaybetme −0,02; isabetli şut +0,02; büyük fırsat (q ≥ 0,20) kaçırma −0,15; fırsat yaratma +0,08; gol +0,50 (penaltı +0,30), asist +0,30, takım arkadaşlarına +0,04; yenilen golde kaleci −0,20, defans −0,12, orta saha −0,08, ileri −0,05; kurtarış +0,10 (büyük fırsatta +0,20); faul −0,02, sarı −0,10, kırmızı −0,60. Sonuç payı (sahadaki süreyle orantılı): galibiyet +0,15 (fark başına +0,03, en çok +0,24), mağlubiyet −0,15 (fark başına −0,05, en çok −0,30), gol yememiş kaleci ve defans +0,20, olay dengesi −0,12; 30 dakikadan az oynayanın puanı ×0,6. İyi bitirici daha çok gol, iyi savunmacı daha çok kazanılan mücadele ve kesme üretir; puan buradan gelir, nitelikten doğrudan değil.
+**8.10 Puan (rating).** Nitelikler puana olaylar üzerinden yansır: Rating = 6,7 + Points (3–10), canlı puan 6,7 + Points × (0,6 + 0,4 × ilerleme) + sonuç payı. Olay puanları: ikili mücadele / kesme kazanma +0,03, kaybetme −0,02; isabetli şut +0,02; büyük fırsat (q ≥ 0,20) kaçırma −0,15; fırsat yaratma +0,08; gol +0,50 (penaltı +0,30), asist +0,30, takım arkadaşlarına +0,04; yenilen golde kaleci −0,20, defans −0,12, orta saha −0,08, ileri −0,05; kurtarış +0,10 (büyük fırsatta +0,20); faul −0,02, sarı −0,10, kırmızı −0,60. Sonuç payı (sahadaki süreyle orantılı): galibiyet +0,15 (fark başına +0,03, en çok +0,24), mağlubiyet −0,15 (fark başına −0,05, en çok −0,30), gol yememiş kaleci ve defans +0,20, olay dengesi −0,12; 30 dakikadan az oynayanın puanı ×0,6. İyi bitirici daha çok gol, iyi savunmacı daha çok kazanılan mücadele ve kesme üretir; puan buradan gelir, nitelikten doğrudan değil.

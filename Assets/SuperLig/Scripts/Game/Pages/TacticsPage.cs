@@ -49,9 +49,53 @@ namespace SuperLig.Game.Pages
         private static readonly float[] ColX = { 10f, 30f, 50f, 70f, 90f };
         private static readonly float[] RowY = { 9f, 25.5f, 42f, 58.5f, 75f, 91f };
 
+        // ---------- Geri alma (UNDO) ----------
+        /// <summary>Sayfaya girişten beri yapılan hamlelerin öncesi (en yeni sonda): etkin yuva | stil | mentalite | kadro ("id:yer;…"). Sayfaya her girişte ve gün değişince boşalır;
+        /// talimatlar (kendi penceresinde RESET var) girmez. Her geri alma bir hamleyi geri sarar.</summary>
+        private readonly List<string> _undo = new List<string>();
+        private DateTime _undoDay;
+        private const int UndoMax = 100;
+
+        public override void OnShow() { _undo.Clear(); _undoDay = World?.Calendar.Today ?? default; }
+
+        private static string Pack(Lineup lu) => lu == null ? "" : string.Join(";", lu.Slots.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}:{kv.Value}"));
+        private static string Snap(Club c) { var t = c.Tactic; return $"{c.ActiveTactic}|{t.Style}|{t.Mentality}|{Pack(c.Lineup)}"; }
+
+        /// <summary>Kadro / taktik hamlesini gönderir; başarılıysa önceki hali geri alma yığınına yazar (aynı hal üst üste yazılmaz).</summary>
+        private CommandResult Do(Command cmd)
+        {
+            var club = MyClub; if (_undoDay != World.Calendar.Today) { _undo.Clear(); _undoDay = World.Calendar.Today; }
+            string before = Snap(club);
+            var r = Boot.Send(cmd);
+            if (r.Ok && (_undo.Count == 0 || _undo[_undo.Count - 1] != before) && Snap(club) != before)
+            {
+                _undo.Add(before); if (_undo.Count > UndoMax) _undo.RemoveAt(0);
+            }
+            return r;
+        }
+
+        /// <summary>Son hamleyi geri alır: gerekirse önce etkin yuva, sonra stil, mentalite ve kadro (LineupOp.Restore) eski haline döner.</summary>
+        private void Undo()
+        {
+            var club = MyClub; string cur = Snap(club);
+            while (_undo.Count > 0 && _undo[_undo.Count - 1] == cur) _undo.RemoveAt(_undo.Count - 1);
+            if (_undo.Count == 0) { UIShell.Instance.Rebuild(); return; }
+            var s = _undo[_undo.Count - 1]; _undo.RemoveAt(_undo.Count - 1);
+            var f = s.Split(new[] { '|' }, 4);
+            int slot = int.Parse(f[0]);
+            CommandResult Fail(CommandResult r) { _undo.Clear(); UIShell.Instance.Toast("Cannot undo: " + r.Message); UIShell.Instance.Rebuild(); return r; }
+            if (club.ActiveTactic != slot) { var r = Boot.Send(new TacticCommand { Op = TacticOp.Select, Slot = slot }); if (!r.Ok) { Fail(r); return; } }
+            var t = club.Tactics[slot];
+            if (t.Style.ToString() != f[1]) { var r = Boot.Send(new TacticCommand { Op = TacticOp.SetStyle, Slot = slot, Style = f[1] }); if (!r.Ok) { Fail(r); return; } }
+            if (t.Mentality.ToString() != f[2]) { var r = Boot.Send(new TacticCommand { Op = TacticOp.SetMentality, Slot = slot, Mentality = f[2] }); if (!r.Ok) { Fail(r); return; } }
+            if (Pack(club.Lineup) != f[3]) { var r = Boot.Send(new LineupCommand { Op = LineupOp.Restore, Slot = f[3] }); if (!r.Ok) { Fail(r); return; } }
+            UIShell.Instance.Rebuild();
+        }
+
         public override VisualElement Build(string tab)
         {
             var club = MyClub;
+            if (_undoDay != World.Calendar.Today) { _undo.Clear(); _undoDay = World.Calendar.Today; }
             var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
             _page = page; _targets.Clear(); _ghost = null; _dragId = -1; _dragging = false; _slotPop = null; _table = null; _tableRowAt = null; _tableCodeAt = null; _formPop = null; _formBtn = null;
             page.RegisterCallback<PointerDownEvent>(e =>
@@ -130,7 +174,7 @@ namespace SuperLig.Game.Pages
             for (int i = 0; i < club.Tactics.Length; i++)
             {
                 int slot = i; var ti = club.Tactics[i];
-                var b = new Button(() => { var r = Boot.Send(new TacticCommand { Op = TacticOp.Select, Slot = slot }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = (i + 1).ToString() };
+                var b = new Button(() => { var r = Do(new TacticCommand { Op = TacticOp.Select, Slot = slot }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = (i + 1).ToString() };
                 b.AddToClassList("tac-slot"); if (i == club.ActiveTactic) b.AddToClassList("active");
                 b.tooltip = $"Tactic {i + 1}: {ti.StyleName} · {ti.MentalityName} · {ti.Lineup?.FormationName ?? "no lineup yet"} · familiarity {ti.FamiliarityLabel.ToLowerInvariant()}";
                 if (i == club.Tactics.Length - 1) b.style.marginRight = 0;
@@ -139,13 +183,15 @@ namespace SuperLig.Game.Pages
             body.Add(slots);
 
             // Aşinalık
-            var famLbl = VLbl("FAMILIARITY"); famLbl.tooltip = "Grows with Tactical training sessions on the tactic chosen under TRAINING › TACTIC FAMILIARITY (+1.5 per session) and +0.5 per match played with it; untrained tactics fade −0.25 a day. Each style keeps its own familiarity — switching style shows that style's level and switching back restores the old one; a mentality or formation the squad is not used to costs −10 / −15 until a day has passed with it.";
+            var famLbl = VLbl("FAMILIARITY"); famLbl.tooltip = "Made of the style (70%) and the mentality (30%): each style and each mentality keeps its own familiarity, starting the season at 30–35. Tactical training sessions on the tactic chosen under TRAINING › TACTIC FAMILIARITY raise the chosen style and mentality (+1.5 per session), each match played with them +0.5; unused ones fade −0.25 a day but never below where they started. A formation the squad is not used to costs −15 until a day has passed with it.";
             body.Add(famLbl);
             var famRow = new VisualElement(); famRow.AddToClassList("row"); famRow.style.alignItems = Align.Center;
             var bar = new VisualElement(); bar.AddToClassList("tac-fam-bar");
             var fill = new VisualElement(); fill.AddToClassList("tac-fam-fill"); fill.style.width = new Length((float)t.Familiarity, LengthUnit.Percent);
             fill.style.backgroundColor = t.Familiarity >= 70 ? AttrHigh : t.Familiarity >= 45 ? AttrMid : AttrLow;
             bar.Add(fill); famRow.Add(bar);
+            bool formPen = t.TrainedFormation != null && t.Lineup != null && t.Lineup.FormationName != t.TrainedFormation;
+            bar.tooltip = $"{t.Familiarity:0}% — style {t.StyleName} {t.StyleFam[(int)t.Style]:0} · mentality {t.MentalityName} {t.MentFam[(int)t.Mentality]:0}{(formPen ? $" · new formation −{Tactic.FormationChangePenalty:0} until a day has passed" : "")}";
             body.Add(famRow);   // çubuğun yanında yüzde yazılmaz (kademe adı altta yeter)
             var famName = new Label(t.FamiliarityLabel); famName.AddToClassList("tac-fam-name"); body.Add(famName);
 
@@ -154,15 +200,15 @@ namespace SuperLig.Game.Pages
             var styles = Tactic.Styles.Select(Tactic.StyleLabel).ToList();
             var ddStyle = new DropdownField(styles, styles.IndexOf(t.StyleName)) { tooltip = "Tactical style — the team's game plan. Each style keeps its own familiarity; switching shows that style's level, switching back restores the old one" };
             ddStyle.AddToClassList("years-dd"); ddStyle.AddToClassList("tac-dd");
-            ddStyle.RegisterValueChangedCallback(e => { var r = Boot.Send(new TacticCommand { Op = TacticOp.SetStyle, Slot = club.ActiveTactic, Style = e.newValue }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); });
+            ddStyle.RegisterValueChangedCallback(e => { var r = Do(new TacticCommand { Op = TacticOp.SetStyle, Slot = club.ActiveTactic, Style = e.newValue }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); });
             body.Add(ddStyle);
 
             // Mentalite
             body.Add(VLbl("MENTALITY"));
             var ments = Tactic.Mentalities.Select(Tactic.MentalityLabel).ToList();
-            var ddMent = new DropdownField(ments, ments.IndexOf(t.MentalityName)) { tooltip = "Mentality — how much risk the team takes; one the squad is not used to costs 10 familiarity until a day has passed with it" };
+            var ddMent = new DropdownField(ments, ments.IndexOf(t.MentalityName)) { tooltip = "Mentality — how much risk the team takes. Each mentality keeps its own familiarity (30% of the total): switching shows that mentality's level, switching back restores the old one" };
             ddMent.AddToClassList("years-dd"); ddMent.AddToClassList("tac-dd");
-            ddMent.RegisterValueChangedCallback(e => { var r = Boot.Send(new TacticCommand { Op = TacticOp.SetMentality, Slot = club.ActiveTactic, Mentality = e.newValue }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); });
+            ddMent.RegisterValueChangedCallback(e => { var r = Do(new TacticCommand { Op = TacticOp.SetMentality, Slot = club.ActiveTactic, Mentality = e.newValue }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); });
             body.Add(ddMent);
 
             // Diziliş: kendi açılır menümüz (Unity'nin DropdownField'ı üstüne gelinen satırı bildirmez) — satırın üstüne gelince sağda dizilişin mini şeması
@@ -175,13 +221,17 @@ namespace SuperLig.Game.Pages
             _formBtn = formBtn; body.Add(formBtn);
 
             // Otomatik seçim
-            var auto = new Button(() => { var r = Boot.Send(new LineupCommand { Op = LineupOp.AutoPick }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = "AUTO PICK", tooltip = "Best XI + 9 substitutes by ability, in the current formation" };
+            var auto = new Button(() => { var r = Do(new LineupCommand { Op = LineupOp.AutoPick }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = "AUTO PICK", tooltip = "Strongest eleven for the current formation — the Squad Planner's Best XI solver (every fit player tried in every position, highest total of stars; condition below 75 marks a player down) — plus 9 substitutes by ability" };
             auto.AddToClassList("tool-btn"); auto.AddToClassList("tac-auto"); body.Add(auto);
 
             // Maç talimatları: ayrı pencere (19 kaydırıcı karta sığmaz) — AUTO PICK'in altında INSTRUCTIONS düğmesi ve kaç talimatın varsayılandan farklı olduğu
             int set = t.Instr.Count(v => v != 0);
             var insBtn = new Button(() => ShowInstructionsModal(club)) { text = "INSTRUCTIONS", tooltip = (set == 0 ? "All instructions at the style's default" : $"{set} instruction{(set > 1 ? "s" : "")} set") + " — in and out of possession; saved as you change them, no familiarity cost" };
             insBtn.AddToClassList("tool-btn"); insBtn.AddToClassList("tac-auto"); insBtn.AddToClassList("tac-ins-btn"); body.Add(insBtn);
+            // Geri alma (INSTRUCTIONS'ın altında): sayfaya girişten beri yapılan yer / yedek / kadro dışı / diziliş / AUTO PICK / stil / mentalite / yuva hamleleri, sondan başa birer birer
+            int n = _undo.Count; bool locked = Session.MatchReady(Boot.LocalSeat);
+            var undo = new Button(Undo) { text = n > 0 ? $"UNDO  ({n})" : "UNDO", tooltip = n > 0 ? $"Undo the last change — {n} change{(n > 1 ? "s" : "")} since you opened Tactics" : "Nothing to undo — moves, substitutes, formation, style and mentality changes made on this page can be undone" };
+            undo.AddToClassList("tool-btn"); undo.AddToClassList("tac-auto"); undo.AddToClassList("tac-undo"); undo.SetEnabled(n > 0 && !locked); body.Add(undo);
             return w;
         }
 
@@ -191,7 +241,7 @@ namespace SuperLig.Game.Pages
             var t = club.Tactic;
             var card = new VisualElement(); card.AddToClassList("modal-card"); card.style.width = InstructionWindowWidth;
             var title = new Label($"MATCH INSTRUCTIONS — TACTIC {club.ActiveTactic + 1}"); title.AddToClassList("modal-title"); card.Add(title);
-            card.Add(InstructionColumns(t.InstrCopy(), (i, lv) => { var r = Boot.Send(new TacticCommand { Op = TacticOp.SetInstruction, Slot = club.ActiveTactic, Instr = i, Level = lv }); if (!r.Ok) UIShell.Instance.Toast(r.Message); }));
+            card.Add(InstructionColumns(t.InstrCopy(), (i, lv) => { var r = Boot.Send(new TacticCommand { Op = TacticOp.SetInstruction, Slot = club.ActiveTactic, Instr = i, Level = lv }); if (!r.Ok) UIShell.Instance.Toast(r.Message); }, t));
             var note = new Label("Saved as you change them. The middle setting leaves the style's own value; instructions do not affect familiarity."); note.AddToClassList("muted"); note.style.fontSize = 11; note.style.marginTop = 4; note.style.whiteSpace = WhiteSpace.Normal; card.Add(note);
             var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 10;
             var reset = new Button(() =>
@@ -206,17 +256,53 @@ namespace SuperLig.Game.Pages
 
         /// <summary>Üç sütun (her biri 390 px): IN POSSESSION — BUILD-UP (6) · IN POSSESSION — FINAL THIRD (6) · OUT OF POSSESSION (7); MatchPage'in talimat penceresi de bunu kullanır. Pencere eni 1270 px.</summary>
         public const int InstructionWindowWidth = 1270;
-        public static VisualElement InstructionColumns(int[] values, Action<int, int> onChange)
+        /// <summary>Üç talimat sütunu ve altında çelişki uyarıları (InstructionWarnings; her kaydırmada yenilenir). tac: stil / mentalite bağlamı (stil ve mentaliteyle çelişen talimat uyarıları için; null olabilir).</summary>
+        public static VisualElement InstructionColumns(int[] values, Action<int, int> onChange, Tactic tac = null)
         {
             Label VLbl(string text) { var l = new Label(text); l.AddToClassList("tac-vlbl"); l.AddToClassList("tac-ins-group"); l.style.marginTop = 0; return l; }
+            var box = new VisualElement(); box.style.alignSelf = Align.Stretch;
             var cols = new VisualElement(); cols.AddToClassList("row"); cols.style.alignItems = Align.FlexStart; cols.style.alignSelf = Align.Stretch; cols.style.justifyContent = Justify.Center;
+            var warn = new VisualElement(); warn.AddToClassList("tac-warn-box");
+            void Refresh() { warn.Clear(); foreach (var w in InstructionWarnings(values, tac)) { var l = new Label("!  " + w); l.AddToClassList("tac-warn"); warn.Add(l); } warn.style.display = warn.childCount > 0 ? DisplayStyle.Flex : DisplayStyle.None; }
             string[] titles = { "IN POSSESSION — BUILD-UP", "IN POSSESSION — FINAL THIRD", "OUT OF POSSESSION" };
             for (int g = 0; g < 3; g++)
             {
                 var c = new VisualElement(); c.style.width = 390; c.style.flexShrink = 0; if (g < 2) c.style.marginRight = 24;
-                c.Add(VLbl(titles[g])); c.Add(InstructionRows(values, g, onChange)); cols.Add(c);
+                c.Add(VLbl(titles[g])); c.Add(InstructionRows(values, g, (i, lv) => { onChange?.Invoke(i, lv); Refresh(); })); cols.Add(c);
             }
-            return cols;
+            box.Add(cols); box.Add(warn); Refresh();
+            return box;
+        }
+
+        /// <summary>Birbiriyle, stille ya da mentaliteyle çelişen talimatlar için uyarı cümleleri (FM'in taktik ekranındaki uyarılar gibi; engellemez, yalnız söyler).
+        /// Kurallar kademelerle: yüksek hat + az pres, derin hat + çok pres, yüksek tempo + zaman geçirme, direkt + yavaş tempo, dar + erken orta, erken orta + ortadan hücum, gör-vur + topu ceza sahasına işleme, kanat odağı + dar, kontra + yüksek hat ve çok pres, Wing Play + az orta,
+        /// karşı pres + az pres, kaleciye baskı + derin hat, uzun kaleci dağıtımı + Control Possession, zaman geçirme + hücum mentalitesi, Park the Bus + çok pres / yüksek hat.</summary>
+        public static List<string> InstructionWarnings(int[] v, Tactic tac)
+        {
+            int L(Instruction i) => v[(int)i];
+            var w = new List<string>();
+            if (L(Instruction.DefensiveLine) >= 1 && L(Instruction.Pressing) <= -1) w.Add("A high defensive line with little pressing leaves space behind the defence.");
+            if (L(Instruction.DefensiveLine) <= -1 && L(Instruction.Pressing) >= 1) w.Add("Heavy pressing with a deep line stretches the team — gaps open between the lines.");
+            if (L(Instruction.Tempo) >= 1 && L(Instruction.TimeWasting) >= 1) w.Add("A high tempo and time wasting pull in opposite directions.");
+            if (L(Instruction.Directness) >= 1 && L(Instruction.Tempo) <= -1) w.Add("Direct passing at a slow tempo: long balls arrive before the support does.");
+            if (L(Instruction.Width) <= -1 && L(Instruction.Crossing) >= 1) w.Add("A narrow shape with early crosses — few players wide enough to cross.");
+            if (L(Instruction.Crossing) >= 1 && L(Instruction.Focus) == 1) w.Add("Hitting early crosses while attacking through the middle — the ball rarely reaches the wings.");
+            if (L(Instruction.Shooting) >= 1 && L(Instruction.Crossing) <= -1) w.Add("Shoot on sight with working the ball into the box: one asks for patience, the other for the first chance.");
+            if (L(Instruction.Width) <= -1 && (L(Instruction.Focus) == -1 || L(Instruction.Focus) == 1)) w.Add("Attacking through the wings with a narrow shape.");
+            if (L(Instruction.CounterAttack) >= 1 && L(Instruction.DefensiveLine) >= 1 && L(Instruction.Pressing) >= 1) w.Add("Counter-attacks need space to run into — a high line and heavy pressing leave little.");
+            if (L(Instruction.CounterPress) >= 1 && L(Instruction.Pressing) <= -1) w.Add("Counter-press with little pressing: the trigger is weak.");
+            if (L(Instruction.PreventGk) >= 1 && L(Instruction.DefensiveLine) <= -1) w.Add("Pressing the goalkeeper with a deep line stretches the team over 60 metres.");
+            if (tac != null)
+            {
+                if (L(Instruction.GkDistribution) >= 1 && tac.Style == TacticStyle.ControlPossession) w.Add("Long goalkeeper distribution works against a possession style.");
+                if (L(Instruction.TimeWasting) >= 1 && (tac.Mentality == Mentality.Attacking || tac.Mentality == Mentality.VeryAttacking)) w.Add("Time wasting with an attacking mentality.");
+                if (tac.Style == TacticStyle.ParkTheBus && (L(Instruction.Pressing) >= 1 || L(Instruction.DefensiveLine) >= 1)) w.Add("Park the Bus with heavy pressing or a high line is no longer a low block.");
+                if (tac.Style == TacticStyle.Gegenpress && L(Instruction.Pressing) <= -1) w.Add("Gegenpress with little pressing loses what the style is built on.");
+                if (tac.Style == TacticStyle.WingPlay && L(Instruction.Width) <= -1) w.Add("Wing Play with a narrow shape loses its width.");
+                if (tac.Style == TacticStyle.WingPlay && L(Instruction.Crossing) <= -1) w.Add("Wing Play with few crosses loses its main weapon.");
+                if (tac.Style == TacticStyle.CounterAttack && L(Instruction.DefensiveLine) >= 1 && L(Instruction.Pressing) >= 1) w.Add("Counter Attack with a high line and heavy pressing leaves no space to counter into.");
+            }
+            return w;
         }
 
         /// <summary>Talimat satırları (ekran sırası Tactic.Instructions; inPossession: topa sahipken olanlar, değilse top rakipteyken): üstte ad ve kademe adı, altta beş ya da üç kademeli kaydırıcı. onChange(talimat indeksi, kademe).
@@ -284,7 +370,6 @@ namespace SuperLig.Game.Pages
                     case Instruction.Pressing: { float px = w * (0.30f + 0.45f * t); for (int i = -1; i <= 1; i++) Arrow(p, px - w * 0.14f, h / 2 + i * h * 0.28f, px, h / 2 + i * h * 0.12f); break; }
                     case Instruction.CounterPress: { if (level > 0) { Dot(p, w * 0.7f, h / 2, 2.2f); for (int i = -1; i <= 1; i += 2) Arrow(p, w * 0.5f, h / 2 + i * h * 0.3f, w * 0.64f, h / 2 + i * h * 0.08f); } else if (level == 0) Arrow(p, w * 0.5f, h / 2, w * 0.66f, h / 2); else { for (int i = -1; i <= 1; i += 2) Arrow(p, w * 0.6f, h / 2 + i * h * 0.25f, w * 0.3f, h / 2 + i * h * 0.25f); } break; }
                     case Instruction.DefensiveLine: { float lx = w * (0.18f + 0.40f * t); p.BeginPath(); p.MoveTo(new Vector2(lx, h * 0.12f)); p.LineTo(new Vector2(lx, h * 0.88f)); p.Stroke(); for (int i = -1; i <= 1; i++) Dot(p, lx, h / 2 + i * h * 0.3f, 2f); break; }
-                    case Instruction.OffsideTrap: { float lx = w * (0.3f + 0.12f * t); p.BeginPath(); p.MoveTo(new Vector2(lx, h * 0.12f)); p.LineTo(new Vector2(lx, h * 0.88f)); p.Stroke(); p.fillColor = Mark2; Dot(p, lx + (level > 0 ? -5f : level < 0 ? 7f : 3f) * K, h / 2, 2.4f); if (level > 0) { p.fillColor = Mark; Arrow(p, lx + 2 * K, h * 0.5f, lx + 9 * K, h * 0.5f); } break; }
                     case Instruction.Tackling: { p.fillColor = Mark2; Dot(p, w * 0.5f, h / 2, 2.4f); p.fillColor = Mark; p.strokeColor = Mark; float d = (9f - 4f * t) * K; Dot(p, w * 0.5f - d, h / 2, 2.2f + 1.5f * t); p.lineWidth = (1f + 1.5f * t) * K; p.BeginPath(); p.MoveTo(new Vector2(w * 0.5f - d + 2 * K, h / 2)); p.LineTo(new Vector2(w * 0.5f - 2.5f * K, h / 2)); p.Stroke(); break; }
                     case Instruction.Marking: { for (int i = -1; i <= 1; i += 2) { p.fillColor = Mark2; Dot(p, w * 0.42f, h / 2 + i * h * 0.26f, 2.2f); p.fillColor = Mark; Dot(p, w * 0.42f - (9f - 6f * t) * K, h / 2 + i * h * 0.26f, 2.2f); } break; }
                     case Instruction.PreventGk: { p.fillColor = Mark2; Dot(p, w * 0.93f, h / 2, 2.4f); Dot(p, w * 0.78f, h * 0.3f, 2f); Dot(p, w * 0.78f, h * 0.7f, 2f); p.fillColor = Mark; float fx = w * (0.30f + 0.52f * t); Dot(p, fx, h * 0.3f, 2.2f); Dot(p, fx, h * 0.7f, 2.2f); break; }
@@ -312,7 +397,7 @@ namespace SuperLig.Game.Pages
 
         /// <summary>Dolu yerlerin yatay konumu (%): satırdaki kenar yerleri 10 / 90, ortadakiler kenarlar arasında eşit aralıkla (dörtlü defans 10 · 36,7 · 63,3 · 90); kenarsız satırda 1 → 50, 2 → 37 / 63, 3 → 25 / 50 / 75.
         /// Taktik sahasının kartları ve diziliş menüsünün mini şeması aynı hesabı kullanır.</summary>
-        private static Dictionary<string, float> SpreadX(IEnumerable<string> codes)
+        internal static Dictionary<string, float> SpreadX(IEnumerable<string> codes)
         {
             var pos = new Dictionary<string, float>();
             var set = new HashSet<string>(codes);
@@ -331,11 +416,28 @@ namespace SuperLig.Game.Pages
 
         private readonly Dictionary<string, VisualElement> _cardBySlot = new Dictionary<string, VisualElement>();
 
-        /// <summary>Kartları yeniden yerleştirir: sürüklerken sütun düzeni, değilse kapanmış düzen.</summary>
-        private void LayoutCards(bool columns)
+        /// <summary>Sürüklerken kartların yeri: kapanmış düzen, ama bir satırda boş bir yerin halkası bir kartın altında kalıyorsa (yatay fark kart yarısı + halka yarıçapı, %10,5'ten az)
+        /// o satırın kartları kendi sütununa açılır — ör. üçlü ortada tek kalan MCR ortaya (%50) kayar, boş MC halkası da %50'dedir: sürüklerken MCR %70'e döner, MC halkası açıkta kalır.
+        /// Çakışmayan satırlar (üçlü defans, dörtlü defans, ikili orta) yerinden oynamaz.</summary>
+        private static Dictionary<string, float> DragPositions(Lineup lu)
+        {
+            var pos = SpreadX(lu.OccupiedCodes);
+            var occ = new HashSet<string>(lu.OccupiedCodes);
+            for (int r = 0; r < Lineup.Rows; r++)
+            {
+                var cards = Lineup.Pitch.Where(sl => sl.Row == r && occ.Contains(sl.Code)).ToList();
+                var empties = Lineup.Pitch.Where(sl => sl.Row == r && !occ.Contains(sl.Code)).ToList();
+                bool clash = empties.Any(e => cards.Any(c => pos.TryGetValue(c.Code, out var cx) && Math.Abs(ColX[e.Col] - cx) < 10.5f));
+                if (clash) foreach (var c in cards) pos[c.Code] = ColX[c.Col];
+            }
+            return pos;
+        }
+
+        /// <summary>Kartları yeniden yerleştirir: sürüklerken halkaları örtmeyen düzen (DragPositions), değilse kapanmış düzen.</summary>
+        private void LayoutCards(bool dragging)
         {
             var lu = MyClub?.Lineup; if (lu == null) return;
-            var x = CardPositions(lu, columns);
+            var x = dragging ? DragPositions(lu) : CardPositions(lu);
             foreach (var kv in _cardBySlot) if (x.TryGetValue(kv.Key, out var px)) kv.Value.style.left = new Length(px, LengthUnit.Percent);
         }
 
@@ -427,7 +529,6 @@ namespace SuperLig.Game.Pages
                 return "";   // yedek dolu
             };
             body.Add(lv);
-            body.Add(Muted("Drag a row onto the pitch, or onto another row to take his place (a substitute's row puts him on the bench; an empty row adds him to the bench). Click opens the player; right-click drops him from the squad."));
             return w;
         }
 
@@ -454,8 +555,9 @@ namespace SuperLig.Game.Pages
                     _ghost = new VisualElement(); _ghost.AddToClassList("tac-ghost"); _ghost.pickingMode = PickingMode.Ignore;
                     var name = new Label(ShortName(p?.Name ?? "")); name.AddToClassList("tac-ghost-name"); _ghost.Add(name);
                     _page.Add(_ghost);
-                    ShowFit(p);   // sahadaki her yer sürüklenen oyuncunun o yerdeki yıldızına göre renklenir (FM): kırmızı < 2½ · turuncu 2½ · sarı 3 · yeşil 3½ · koyu yeşil 4+
-                    _pitch?.AddToClassList("dragging");   // kartlar yerinde kalır (eskiden sütun düzenine açılıyordu: üçlü defans sürüklerken kenara kayıyordu); boş halkalar kendi sütununda, kartın altında kalan halka bırakınca yine çalışır
+                    ShowFit(p);   // sahadaki her yer sürüklenen oyuncunun o yerdeki yıldızına göre renklenir (FM): kırmızı < 2½ · turuncu 2½ · sarı 3 · koyu yeşil 3½ · parlak yeşil 4+
+                    _pitch?.AddToClassList("dragging");   // kartlar yerinde kalır; yalnız boş bir halkayı örten kartın satırı kendi sütununa açılır (DragPositions — hiçbir halka kartın altında kalmaz)
+                    LayoutCards(dragging: true);
                 }
                 var local = _page.WorldToLocal(e.position);
                 _ghost.style.left = local.x - 44; _ghost.style.top = local.y - 20;
@@ -474,7 +576,7 @@ namespace SuperLig.Game.Pages
                 if (code == null && _table != null && _table.worldBound.Contains(e.position)) { code = _tableCodeAt(e.position); if (code == "") { UIShell.Instance.Toast("The bench is full — drop him onto a substitute to swap"); return; } }
                 if (code == null) return;                             // hedef dışına bırakıldı → hiçbir şey
                 if (MyClub.Lineup.SlotOf(id) == code) return;         // kendi yerine
-                var r = Boot.Send(new LineupCommand { Op = LineupOp.MoveTo, PlayerId = id, Slot = code });   // doluysa yer değiştirir, boşsa taşır
+                var r = Do(new LineupCommand { Op = LineupOp.MoveTo, PlayerId = id, Slot = code });   // doluysa yer değiştirir, boşsa taşır
                 if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
                 el.schedule.Execute(() => UIShell.Instance.Rebuild());
             }, TrickleDown.TrickleDown);
@@ -510,7 +612,7 @@ namespace SuperLig.Game.Pages
             if (_ghost != null) { _ghost.RemoveFromHierarchy(); _ghost = null; }
             _pitch?.RemoveFromClassList("dragging");
             ClearFit();
-            LayoutCards(columns: false);   // bırakınca kapanmış düzen (sütun düzenine geçilmediğinden çoğu zaman değişmez)
+            LayoutCards(dragging: false);   // bırakınca kapanmış düzen (çakışan satır yoksa zaten değişmez)
             foreach (var (t, _) in _targets) t.EnableInClassList("drop-hover", false);
             _table?.ClearSelection();
         }
@@ -519,7 +621,7 @@ namespace SuperLig.Game.Pages
         private VisualElement _formPop, _formBtn;
 
         /// <summary>Mini diziliş şeması: yeşil saha (orta çizgi, orta yuvarlak, ceza sahaları) ve 11 yerin noktası — renk yerin mevki grubunun (kaleci sarı, defans mavi, orta saha mor, forvet yeşil).</summary>
-        private static VisualElement MiniFormation(IEnumerable<string> codes)
+        internal static VisualElement MiniFormation(IEnumerable<string> codes)
         {
             var pitch = new VisualElement { pickingMode = PickingMode.Ignore }; pitch.AddToClassList("form-mini");
             foreach (var cls in new[] { "mp-form-half", "mp-form-circle", "mp-form-box-top", "mp-form-box-bottom" }) { var l = new VisualElement { pickingMode = PickingMode.Ignore }; l.AddToClassList(cls); pitch.Add(l); }
@@ -559,7 +661,7 @@ namespace SuperLig.Game.Pages
                     if (e.button != 0) return; e.StopPropagation();
                     var page = _page; CloseFormationMenu();
                     if (nm == cur) return;
-                    var r = Boot.Send(new LineupCommand { Op = LineupOp.SetFormation, Formation = nm });
+                    var r = Do(new LineupCommand { Op = LineupOp.SetFormation, Formation = nm });
                     if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
                     page.schedule.Execute(() => UIShell.Instance.Rebuild());   // sayfanın zamanlayıcısıyla (menü kapandı, kendi elemanları panelden ayrıldı)
                 });
@@ -592,7 +694,7 @@ namespace SuperLig.Game.Pages
 
         private static Texture2D _arrowTex;
         /// <summary>Aşağı üçgen dokusu (18×12, beyaz, kenarlar 4×4 örneklemeyle yumuşak); USS'de background-size / position ile kutuya oturur.</summary>
-        private static Texture2D ArrowTexture()
+        internal static Texture2D ArrowTexture()
         {
             if (_arrowTex != null) return _arrowTex;
             const int W = 18, H = 12; var tex = new Texture2D(W, H, TextureFormat.RGBA32, false) { name = "dd-arrow", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
@@ -677,7 +779,7 @@ namespace SuperLig.Game.Pages
                 var local = sv.contentContainer.WorldToLocal(e.position); if (local.y < 0) return;
                 int idx = (int)(local.y / lv.fixedItemHeight); if (idx < 0 || idx >= cands.Count) return;
                 var pick = cands[idx]; e.StopPropagation();
-                var r = Boot.Send(new LineupCommand { Op = LineupOp.MoveTo, PlayerId = pick.Id, Slot = code });   // doluysa yer değiştirir (yerdeki, seçilenin eski yerine: yedeğe ya da kadro dışına), boşsa taşır
+                var r = Do(new LineupCommand { Op = LineupOp.MoveTo, PlayerId = pick.Id, Slot = code });   // doluysa yer değiştirir (yerdeki, seçilenin eski yerine: yedeğe ya da kadro dışına), boşsa taşır
                 if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
                 var page = _page; CloseSlotMenu();
                 page.schedule.Execute(() => UIShell.Instance.Rebuild());   // SAYFANIN zamanlayıcısıyla: menü kapanınca listenin (lv) zamanlanmış işi çalışmaz (panelden ayrılan elemanın zamanlayıcısı durur) — komut işleniyor ama ekran yenilenmiyordu, değişiklik görünmüyordu
@@ -710,7 +812,7 @@ namespace SuperLig.Game.Pages
         private void DropPlayer(Player p)
         {
             if (MyClub.Lineup == null || MyClub.Lineup.SlotOf(p.Id) == "-") { UIShell.Instance.Toast($"{p.Name} is not in the matchday squad"); return; }
-            var r = Boot.Send(new LineupCommand { Op = LineupOp.Drop, PlayerId = p.Id });
+            var r = Do(new LineupCommand { Op = LineupOp.Drop, PlayerId = p.Id });
             if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
             UIShell.Instance.Toast($"{p.Name} dropped from the squad");
             UIShell.Instance.Rebuild();

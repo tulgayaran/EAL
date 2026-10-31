@@ -19,6 +19,7 @@ namespace SuperLig.Game.Pages
         public override string Title => "Transfers";
         public override string Icon => "⇄";
         public override IReadOnlyList<string> Tabs => new[] { "Transfer Centre", "Clauses" };
+        private readonly PlayerFilter _filter = new PlayerFilter();   // kısa liste FILTER penceresi
 
         public override VisualElement Build(string tab)
         {
@@ -88,8 +89,11 @@ namespace SuperLig.Game.Pages
 
             // Sağ: kısa liste
             var sl = Panel("SHORTLIST", out var sb); sl.style.flexGrow = 1.4f; sl.style.flexBasis = 0; sl.style.marginRight = 0;
-            var rows = club == null ? new List<Player>() : club.ShortlistIds.Select(World.GetPlayer).Where(p => p != null).OrderByDescending(p => p.Value).ThenBy(p => p.Name).ToList();
-            if (rows.Count == 0) sb.Add(Muted("Your shortlist is empty — use ADD TO SHORTLIST on a player's Contract tab."));
+            var all = club == null ? new List<Player>() : club.ShortlistIds.Select(World.GetPlayer).Where(p => p != null).OrderByDescending(p => p.Value).ThenBy(p => p.Name).ToList();
+            var rows = _filter.Apply(all);
+            if (all.Count > 0) { var ft = new VisualElement(); ft.AddToClassList("row"); ft.AddToClassList("tools"); ft.Add(Muted($"{rows.Count} of {all.Count}")); var fsp = new VisualElement(); fsp.AddToClassList("grow"); ft.Add(fsp); ft.Add(_filter.MakeButton(() => UIShell.Instance.Rebuild())); sb.Add(ft); }
+            if (all.Count == 0) sb.Add(Muted("Your shortlist is empty — use ADD TO SHORTLIST on a player's Contract tab."));
+            else if (rows.Count == 0) sb.Add(Muted("No shortlisted player matches the filter."));
             else
             {
                 var cols = new Columns();

@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Globalization;
 using SuperLig.Core.Commands;
 using SuperLig.Core.Model;
+using SuperLig.Core.Sim;
 using UnityEngine.UIElements;
 using Position = SuperLig.Core.Model.Position;   // UIElements.Position ile çakışmayı önler
 
@@ -28,6 +30,8 @@ namespace SuperLig.Game.Pages
 
         /// <summary>Sekme için içerik üret (sekme yoksa tab = null).</summary>
         public abstract VisualElement Build(string tab);
+        /// <summary>Sayfaya girilince (menü, geri, sekme) — Build'den önce; yeniden çizimde (Rebuild) çağrılmaz. Sayfa durumu sıfırlamak için (Tactics: geri alma yığını).</summary>
+        public virtual void OnShow() { }
 
         // --- Yardımcılar ---
         protected static VisualElement Panel(string title, out VisualElement body)
@@ -72,11 +76,12 @@ namespace SuperLig.Game.Pages
         private static UnityEngine.Texture2D _starTex; private static bool _starTried;
         private static UnityEngine.Texture2D StarTex { get { if (!_starTried) { _starTried = true; _starTex = UnityEngine.Resources.Load<UnityEngine.Texture2D>("Stars/star"); } return _starTex; } }
 
-        protected static VisualElement MakeStars(double value, bool potential, int size = 11, double high = -1)
+        protected static VisualElement MakeStars(double value, bool potential, int size = 11, double high = -1, int exactPx = 0)
         {
             var box = new VisualElement(); box.AddToClassList("stars");
             var tex = StarTex;
-            if (tex != null) size = (int)System.Math.Round(size * 1.45);   // yıldız şekli kareden büyük, aralık dar (USS .star.shape)
+            if (exactPx > 0) size = exactPx;   // piksel olarak tam boy (dar yerler: Best XI mini sahası)
+            else if (tex != null) size = (int)System.Math.Round(size * 1.45);   // yıldız şekli kareden büyük, aralık dar (USS .star.shape)
             for (int k = 0; k < 5; k++)
             {
                 var s = new VisualElement(); s.AddToClassList("star"); if (potential) s.AddToClassList("pa"); if (tex != null) s.AddToClassList("shape");
@@ -163,12 +168,34 @@ namespace SuperLig.Game.Pages
         /// <summary>Veri gelene kadar yer tutucu widget: ilk satır kalın, boş satır = boşluk, gerisi soluk.</summary>
         // ---------- Görseller: bütçe çubuğu ve mevki kutuları ----------
         /// <summary>Transfer bütçesi çubuğu: bonservis (turuncu) + maaş (mavi) + kalan (yeşil); aşımda kırmızı. Altında üç rakam kutusu.</summary>
-        protected static VisualElement BudgetBar(long fees, long wages, long budget)
+        protected static VisualElement BudgetBar(long fees, long wages, long budget) => BudgetBar(fees, wages, budget, 0, 0, 0);
+
+        /// <summary>Draft bütçe çubuğu (Draft, Auction, Negotiation, Signing sayfaları): draft'ta imzalananlar çubuğun başında SOLUK dilim (bonservisi kasadan düşmüş, ilk yıl maaşı ayrılmış),
+        /// ardından listedekiler; taban = transfer bütçesi + imzalananların bonservisi. FEES / WAGES kutuları yalnız LİSTEDEKİLERİ gösterir (imzalananlar ayrı satırda: ödenen bonservis, ayrılan maaş); LEFT = harcanabilir − liste —
+        /// adım geçişinde (ön seçimler imzalanınca) LEFT artmaz, maliyetler sıfırlanmaz. Altında hesap satırı: harcanabilir = bütçe − ödenen bonservis − ayrılan maaş.</summary>
+        protected VisualElement DraftBudgetBar(int seat, long fees, long wages, string listLabel = "This list")
+        {
+            var club = World.GetHumanClub(seat); var (n, sf, sw) = Session.DraftSigned(seat);
+            return BudgetBar(fees, wages, (club?.TransferBudget ?? 0) + sf, n, sf, sw, listLabel);
+        }
+
+        /// <summary>Hesap dökümü satırı: solda etiket, sağda tutar (paragraf yerine — okunaklı, karar). indent: alt kalem.</summary>
+        private static VisualElement KvRow(string label, string value, bool strong = false, UnityEngine.Color? color = null, bool indent = false)
+        {
+            var r = new VisualElement(); r.AddToClassList("row"); r.style.justifyContent = Justify.SpaceBetween; r.style.marginTop = 1;
+            var a = new Label(label); a.AddToClassList(strong ? "hdr-strong" : "muted"); if (indent) a.style.paddingLeft = 12;
+            var b = new Label(value); b.AddToClassList(strong ? "hdr-strong" : "muted"); b.style.unityTextAlign = UnityEngine.TextAnchor.MiddleRight;
+            if (color.HasValue) { a.style.color = color.Value; b.style.color = color.Value; }
+            r.Add(a); r.Add(b); return r;
+        }
+
+        protected static VisualElement BudgetBar(long fees, long wages, long budget, int signedCount, long signedFees, long signedWages, string listLabel = "This list")
         {
             var box = new VisualElement(); box.style.marginTop = 8;
-            long used = fees + wages; bool over = used > budget; long scale = System.Math.Max(1, System.Math.Max(budget, used));
+            long used = signedFees + signedWages + fees + wages; bool over = used > budget; long scale = System.Math.Max(1, System.Math.Max(budget, used));
             var bar = new VisualElement(); bar.AddToClassList("budget-bar"); bar.style.marginTop = 0; bar.style.height = 14;
             VisualElement Seg(string cls, long v) { var sg = new VisualElement(); sg.AddToClassList("budget-seg"); sg.AddToClassList(cls); sg.style.width = Length.Percent(UnityEngine.Mathf.Max(0f, 100f * v / scale)); bar.Add(sg); return sg; }
+            if (signedFees + signedWages > 0) { Seg("fees", signedFees).AddToClassList("signed"); Seg("wages", signedWages).AddToClassList("signed"); }
             Seg("fees", fees); Seg("wages", wages);
             if (over) Seg("over", 0); else Seg("reserve", budget - used);
             if (over) { var ov = new VisualElement(); ov.AddToClassList("budget-seg"); ov.AddToClassList("over"); ov.style.width = Length.Percent(100f * (used - budget) / scale); bar.Add(ov); }
@@ -179,7 +206,22 @@ namespace SuperLig.Game.Pages
             row.Add(Stat(over ? "OVER BY" : "LEFT", Money.Format(System.Math.Abs(budget - used)), over ? "over" : "reserve"));
             row[row.childCount - 1].style.marginRight = 0;
             box.Add(row);
-            var tot = Muted($"{Money.Format(used)} of {Money.Format(budget)} transfer budget"); tot.style.marginTop = 2; tot.style.unityTextAlign = UnityEngine.TextAnchor.MiddleRight; box.Add(tot);
+            if (signedCount > 0)
+            {
+                // İmzalananlar ayrı: bonservis kasadan çıktı, ilk yıl maaşı ayrıldı; harcanabilir = bütçe − ikisi. Kutular yalnız listeyi gösterir — "seçili oyuncular o kadar etmiyor" karışıklığı olmasın
+                long spendable = budget - signedFees - signedWages;
+                // Hesap dökümü alt alta (paragraf değil — karar): bütçe → imzalananlar (soluk dilim) → harcanabilir → liste → kalan
+                long after = spendable - fees - wages;
+                var list = new VisualElement(); list.style.marginTop = 6; box.Add(list);
+                list.Add(KvRow("Transfer budget", Money.Format(budget)));
+                list.Add(KvRow($"Signed so far ({signedCount}, faded)", ""));
+                list.Add(KvRow("fees paid", "−" + Money.Format(signedFees), indent: true));
+                list.Add(KvRow("first-year wages reserved", "−" + Money.Format(signedWages), indent: true));
+                list.Add(KvRow("Left to spend", Money.Format(spendable), strong: true));
+                list.Add(KvRow(listLabel, "−" + Money.Format(fees + wages)));
+                list.Add(KvRow(after < 0 ? "Over by" : "Left after that", Money.Format(System.Math.Abs(after)), strong: true, color: after < 0 ? AttrLow : AttrHigh));
+            }
+            else { var tot = Muted($"{Money.Format(used)} of {Money.Format(budget)} transfer budget is used"); tot.style.marginTop = 2; tot.style.whiteSpace = WhiteSpace.Normal; tot.style.unityTextAlign = UnityEngine.TextAnchor.MiddleLeft; box.Add(tot); }   // sola yaslı (karar)
             return box;
         }
 
@@ -209,7 +251,7 @@ namespace SuperLig.Game.Pages
         }
 
 
-        /// <summary>Mevki kapsama planı (SquadCoverage): 14 rol dairesi — üstte o rolü oynayabilen (competent+) sayısı, dairede rol kodu, altında o yerdeki yıldız ortalaması
+        /// <summary>Mevki kapsama planı (SquadCoverage): 14 rol dairesi — üstte o rolü oynayabilen (natural + accomplished; competent sayılmaz, ipucunda yedek olarak anılır) sayısı, dairede rol kodu, altında o yerdeki yıldız ortalaması
         /// (yarım yıldıza yuvarlı). Daire rengi o yerdeki yıldız ortalamasına göre (gri kimse yok · kırmızı &lt; 2½ · turuncu 2½ · sarı 3 · yeşil 3½ · koyu yeşil 4+); sağ üstteki rozetin RAKAMI derinliğe göre
         /// (kırmızı 1 · sarı 2 · yeşil 3+, soluk 0). İpucu: ortalama, kademe dağılımı ve ilk adlar (yıldızlarıyla).</summary>
         protected static VisualElement CoveragePlan(IEnumerable<Player> players, float height = 330, World world = null, Club viewer = null)
@@ -234,10 +276,112 @@ namespace SuperLig.Game.Pages
                 else { var st = MakeStars(e.StarsHalf, false, 9, e.Uncertain ? e.StarsHighHalf : -1); st.AddToClassList("cov-stars"); cell.Add(st); }
                 string Rng(double lo, double hi) => hi > lo + 1e-9 ? $"{lo:0.#}–{hi:0.#}★" : $"{lo:0.#}★";
                 string names = string.Join(", ", e.Players.Take(6).Select(x => $"{x.player.Name} {Rng(x.stars, x.starsHigh)} ({(x.rating >= 20 ? "N" : x.rating >= 15 ? "A" : "C")})")) + (e.Players.Count > 6 ? $" +{e.Players.Count - 6}" : "");
-                cell.tooltip = $"{e.Role.Title}: {e.Count} can play here" + (e.Count > 0 ? $" — average {Rng(e.Stars, e.StarsHigh)} at this position ({e.Natural} natural, {e.Accomplished} accomplished, {e.Competent} competent)\n{names}" : "") + "\nStars = each player's rating at this position (weights of the position minus familiarity penalty), averaged; white part = players you do not know in full";
+                string backups = e.Backups.Count == 0 ? "" : "\nAlso competent here (not counted): " + string.Join(", ", e.Backups.Take(4).Select(x => $"{x.player.Name} {Rng(x.stars, x.starsHigh)}")) + (e.Backups.Count > 4 ? $" +{e.Backups.Count - 4}" : "");
+                cell.tooltip = $"{e.Role.Title}: {e.Count} natural or accomplished here" + (e.Count > 0 ? $" — average {Rng(e.Stars, e.StarsHigh)} at this position ({e.Natural} natural, {e.Accomplished} accomplished)\n{names}" : "") + backups + "\nStars = each player's rating at this position (weights of the position minus familiarity penalty), averaged over natural and accomplished players only; white part = players you do not know in full";
                 pitch.Add(cell);
             }
             return pitch;
+        }
+
+        /// <summary>Mevki planı görünümü (iki sekme, planın hemen üstünde; bütün sayfalarda ortak ve yeniden kurulunca korunur): "Average" = CoveragePlan (14 rol, sayı + yıldız ortalaması);
+        /// "Best XI" = o anki oyunculardan kulübün etkin taktiğinin dizilişine Squad Planner mantığıyla (Rating.BestXi.Solve: yıldız toplamı en büyük atama) seçilen 11.</summary>
+        protected static string CoverageMode = "Average";
+        /// <summary>Best XI sekmesinde seçili diziliş (null = kulübün etkin taktiğinin dizilişi); bütün sayfalarda ortak, yeniden kurulunca korunur.</summary>
+        protected static string CoverageFormation;
+        protected static readonly string[] CoverageModes = { "Average", "Best XI" };
+
+        /// <summary>Kutu başlığı (widget başlığı gibi: sarı daire + sarı başlık; title null = başlık yok — widget'ın kendi başlığı var), altında iki sekme (solda Average, sağda Best XI; açılır liste değil),
+        /// altında plan; sekme değişince yalnız plan yeniden kurulur (sayfa değil — draft'ta liste kayması olmasın).</summary>
+        protected static VisualElement CoverageBox(string title, Func<IEnumerable<Player>> players, float height, World world, Club viewer, Club club)
+        {
+            var box = new VisualElement();
+            if (title != null)
+            {
+                var head = new VisualElement(); head.AddToClassList("widget-head"); head.style.marginTop = 10; head.style.marginBottom = 2;
+                var icon = new VisualElement(); icon.AddToClassList("widget-icon"); head.Add(icon);
+                var t = new Label(title); t.AddToClassList("widget-title"); head.Add(t);
+                box.Add(head);
+            }
+            var tabs = new VisualElement(); tabs.AddToClassList("cov-tabs"); box.Add(tabs);
+            var host = new VisualElement(); box.Add(host);
+            var btns = new List<Button>();
+            void Fill()
+            {
+                for (int k = 0; k < btns.Count; k++) btns[k].EnableInClassList("active", CoverageModes[k] == CoverageMode);
+                host.Clear(); host.Add(CoverageMode == "Best XI" ? BestXiPlan(players(), height * 1.2f, world, viewer, club, Fill) : CoveragePlan(players(), height, world, viewer));
+            }
+            if (!CoverageModes.Contains(CoverageMode)) CoverageMode = CoverageModes[0];
+            foreach (var m in CoverageModes)
+            {
+                string mode = m;
+                var b = new Button(() => { if (CoverageMode == mode) return; CoverageMode = mode; Fill(); }) { text = mode.ToUpperInvariant(),
+                    tooltip = mode == "Best XI" ? "The strongest eleven these players can field in your tactic's formation (Squad Planner logic)" : "How many players can play each position and their average stars there" };
+                b.AddToClassList("cov-tab"); tabs.Add(b); btns.Add(b);
+            }
+            Fill();
+            return box;
+        }
+
+        /// <summary>Küçük Best XI sahası (POSITION COVERAGE'ın yerinde): kulübün etkin taktiğinin dizilişi (yoksa varsayılan), 11 yerde daire (yer kodu; renk yerdeki yıldıza göre, CoveragePlan ile aynı ölçek),
+        /// altında soyad ve yıldız (tanınmayanlarda aralık — beyaz kısım); boş yer gri "—". Altta özet: diziliş · toplam · oyuncu başına. İpucu: oyuncu, yer, kademe, "o olmazsa".</summary>
+        protected static VisualElement BestXiPlan(IEnumerable<Player> players, float height, World world, Club viewer, Club club, Action refill = null)
+        {
+            var pool = players.Where(p => p != null).Distinct().ToList();
+            var names = Lineup.Formations.Select(f => f.name).ToList();
+            string tacticFormation = club?.Tactic?.Lineup != null && names.Contains(club.Tactic.Lineup.FormationName) ? club.Tactic.Lineup.FormationName
+                                   : club?.Lineup != null && names.Contains(club.Lineup.FormationName) ? club.Lineup.FormationName : Lineup.DefaultFormation;
+            string formation = CoverageFormation != null && names.Contains(CoverageFormation) ? CoverageFormation : tacticFormation;
+            var wrap = new VisualElement();
+            // Diziliş seçimi (hazır dizilişler; varsayılan etkin taktiğin dizilişi) — değişince yalnız plan yeniden kurulur
+            var frow = new VisualElement(); frow.AddToClassList("row"); frow.style.alignItems = Align.Center; frow.style.marginTop = 6;
+            var fl = Muted("Formation"); fl.style.marginRight = 6; frow.Add(fl);
+            var dd = new DropdownField(names, names.IndexOf(formation)) { tooltip = $"Formation for the Best XI (your active tactic plays {tacticFormation})" };
+            dd.AddToClassList("years-dd"); dd.AddToClassList("tac-dd"); dd.style.minWidth = 110;
+            dd.RegisterValueChangedCallback(e => { CoverageFormation = e.newValue; refill?.Invoke(); });
+            frow.Add(dd); wrap.Add(frow);
+            var pitch = new VisualElement { pickingMode = PickingMode.Ignore }; pitch.AddToClassList("cov-pitch"); pitch.style.height = height;
+            foreach (var cls in new[] { "mp-form-half", "mp-form-circle", "mp-form-box-top", "mp-form-box-bottom" }) { var l = new VisualElement { pickingMode = PickingMode.Ignore }; l.AddToClassList(cls); pitch.Add(l); }
+            wrap.Add(pitch);
+            if (pool.Count == 0) { pitch.Add(Muted("No players yet.")); return wrap; }
+            var r = SuperLig.Core.Rating.BestXi.Solve(pool, formation);
+            float[] rowY = { 9f, 25.5f, 42f, 58.5f, 75f, 91f }; float[] colX = { 10f, 30f, 50f, 70f, 90f };
+            var xs = TacticsPage.SpreadX(r.Picks.Select(pk => pk.Slot));
+            string Sur(Player p) { if (p == null) return "—"; int i = p.Name.LastIndexOf(' '); return i < 0 ? p.Name : p.Name.Substring(i + 1); }
+            string Rng(double lo, double hi) => hi > lo + 1e-9 ? $"{lo:0.#}–{hi:0.#}★" : $"{lo:0.#}★";
+            var xi = new HashSet<int>(r.Picks.Where(q => q.Player != null).Select(q => q.Player.Id));
+            foreach (var pk in r.Picks)
+            {
+                var slot = pk.PitchSlot; var p = pk.Player;
+                var cell = new VisualElement(); cell.AddToClassList("cov-cell");
+                cell.style.position = UnityEngine.UIElements.Position.Absolute;
+                float x = xs.TryGetValue(slot.Code, out var px) ? px : colX[slot.Col];
+                // ortaya doğru sıkışık (kenar %10 → %17): uzun soyadlar sahadan taşmasın
+                cell.style.left = new Length(50f + (x - 50f) * 0.82f, LengthUnit.Percent);
+                cell.style.top = new Length(rowY[slot.Row], LengthUnit.Percent);
+                cell.style.translate = new Translate(new Length(-50, LengthUnit.Percent), new Length(-50, LengthUnit.Percent));
+                var dw = new VisualElement { pickingMode = PickingMode.Ignore }; dw.AddToClassList("cov-dotwrap"); dw.style.width = 28; dw.style.height = 28; dw.style.marginTop = 2; dw.style.marginBottom = 0;
+                var (lo, hi) = p == null ? (0.0, 0.0) : SuperLig.Core.Rating.SquadCoverage.StarsRange(world, viewer, p, pk.Stars);
+                var dot = new Label(slot.Code); dot.AddToClassList("cov-dot"); dot.style.width = 28; dot.style.height = 28; dot.style.fontSize = 8;
+                dot.AddToClassList(p == null ? "none" : lo >= 4.0 ? "s5" : lo >= 3.5 ? "s4" : lo >= 3.0 ? "s3" : lo >= 2.5 ? "s2" : "s1"); dw.Add(dot); cell.Add(dw);
+                var nm = new Label(Sur(p)); nm.AddToClassList("cov-pct"); nm.style.fontSize = 10; nm.style.height = 13; cell.Add(nm);
+                if (p == null) { cell.tooltip = $"{slot.Title}: nobody left for this position"; pitch.Add(cell); continue; }
+                var st = MakeStars(lo, false, 8, hi > lo + 1e-9 ? hi : -1, 11); st.AddToClassList("cov-stars"); st.style.marginTop = 0; cell.Add(st);   // 11 px (12 px'te dört kişilik sırada yan yana sığmıyordu)
+                string ifOut = "nobody";
+                if (pk.IfOut.Count > 0)
+                {
+                    var here = pk.IfOut.FirstOrDefault(c => c.slot == pk.Slot);
+                    var moves = pk.IfOut.Where(c => c.player != null && xi.Contains(c.player.Id)).Select(c => $"{Sur(c.player)} moves to {c.slot}").ToList();
+                    var newcomers = pk.IfOut.Where(c => c.player != null && !xi.Contains(c.player.Id)).Select(c => $"{c.player.Name} comes in at {c.slot}").ToList();
+                    ifOut = (here.player != null ? $"{here.player.Name} here" : "the position is left empty") + (moves.Count > 0 ? " · " + string.Join(", ", moves) : "") + (newcomers.Count > 0 ? " · " + string.Join(", ", newcomers) : "");
+                }
+                cell.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {p.Age} · {slot.Title}\n{Rng(lo, hi)} here ({SuperLig.Core.Rating.PositionFit.Label(pk.Fam).ToLowerInvariant()})\nIf he is out: {ifOut}" + (hi > lo + 1e-9 ? "\nWhite part = you do not know him in full" : "");
+                cell.pickingMode = PickingMode.Position;
+                pitch.Add(cell);
+            }
+            var sum = Muted($"{r.TotalStars:0.#}★ in total · {r.AverageStars:0.00}★ per player" + (r.Filled < 11 ? $" · {11 - r.Filled} empty" : "")); sum.style.marginTop = 4; sum.style.whiteSpace = WhiteSpace.Normal;
+            sum.tooltip = "Every player is tried in every position of the formation and the eleven with the highest total of stars at their positions is chosen (the Squad Planner's Best XI solver) in the formation chosen above.";
+            wrap.Add(sum);
+            return wrap;
         }
 
         /// <summary>Para kutusu metni: "540K", "3.1M", "1.2B" (€ işareti yok).</summary>

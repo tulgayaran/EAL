@@ -9,15 +9,18 @@ namespace SuperLig.Core.Rating
     /// <summary>
     /// Mevki kapsama planı (draft listesi, imza listesi, Squad › Coverage): sahadaki 14 rol için bir oyuncu kümesinde o rolü oynayabilenlerin SAYISI ve o yerdeki
     /// YILDIZ ORTALAMASI. Rol = sahadaki yerlerin tek temsilcisi (DCL/DC/DCR → DC, MCL/MC/MCR → MC, STL/STC/STR → ST…); yerdeki puan = yerin tercih mevkilerinden
-    /// oyuncunun en yüksek mevki puanı (1–20; kanat bek türetilmiş puan; kaleci ↔ saha 1). "Oynayabilir" = puan ≥ 10 (competent ve üstü; unconvincing / awkward sayılmaz).
+    /// oyuncunun en yüksek mevki puanı (1–20; kanat bek türetilmiş puan; kaleci ↔ saha 1). "Oynayabilir" = puan ≥ 15 (natural ve accomplished — oyuncunun listelenen mevkileri;
+    /// filtredeki mevki seçimiyle aynı küme). Competent (10–14) oyuncular sayıya ve ortalamaya girmez; yalnız ipucunda "yedek" olarak anılır (Backups).
     /// Yıldız = oyuncunun o YERDEKİ yıldızı (PositionFit.StarsAtSlot: yerin ağırlıklarıyla OVR − aşinalık cezası → StarRating); plan sayılanların yıldız ortalamasını gösterir.
     /// BİLGİ: tam tanınmayan oyuncuda (Knowledge.CaRange bir aralık) yerdeki yıldız da aralıktır — bilinen CA aralığı, oyuncunun o yerdeki yıldızı ile ana mevki yıldızı arasındaki
     /// farkla kaydırılır (aralık genişliği korunur; gerçek CA sızmaz). Ortalama alt ve üst sınır ayrı tutulur: plan altta kesin kısmı sarı, aradaki belirsizliği beyaz çizer.
     /// </summary>
     public static class SquadCoverage
     {
-        /// <summary>Oynayabilir eşiği (mevki puanı): 10 = competent.</summary>
-        public const int MinRating = 10;
+        /// <summary>Oynayabilir eşiği (mevki puanı): 15 = accomplished (natural 20 dahil) — sayı ve yıldız ortalaması yalnız bunlarla.</summary>
+        public const int MinRating = 15;
+        /// <summary>Yedek eşiği: competent (10–14) — sayılmaz, ipucunda anılır.</summary>
+        public const int BackupRating = 10;
 
         /// <summary>Plan rolleri: kod, temsil ettiği saha yeri, rolün MEVKİSİ (aşinalık ve yıldız bu mevkiden — yerin yedek tercihleri değil: STC yerine forvet "WL" yerinde de oynayabilir ama bu kanat aşinalığı değildir),
         /// plan satırı (0 forvet … 5 kaleci) ve sütunu (0 sol, 1 orta, 2 sağ). WBL/WBR: türetilmiş kanat bek puanı (PositionFit.WingBackRating).</summary>
@@ -47,6 +50,8 @@ namespace SuperLig.Core.Rating
         {
             public Role Role; public int Count; public double Stars, StarsHigh; public int Natural, Accomplished, Competent;
             public List<(Player player, int rating, double stars, double starsHigh)> Players = new List<(Player, int, double, double)>();
+            /// <summary>Competent (10–14) oyuncular: sayıya ve ortalamaya girmez, yıldıza göre azalan.</summary>
+            public List<(Player player, int rating, double stars, double starsHigh)> Backups = new List<(Player, int, double, double)>();
             /// <summary>Gösterim için yarım yıldıza yuvarlanmış ortalama (alt / üst).</summary>
             public double StarsHalf => Math.Round(Stars * 2) / 2;
             public double StarsHighHalf => Math.Round(StarsHigh * 2) / 2;
@@ -99,12 +104,14 @@ namespace SuperLig.Core.Rating
                 var e = new Entry { Role = r };
                 foreach (var p in list)
                 {
-                    int rt = RoleRating(p, r); if (rt < MinRating) continue;
+                    int rt = RoleRating(p, r); if (rt < BackupRating) continue;
                     var (lo, hi) = RoleStarsRange(world, viewer, p, r);
+                    if (rt < MinRating) { e.Backups.Add((p, rt, lo, hi)); e.Competent++; continue; }   // competent: sayılmaz
                     e.Players.Add((p, rt, lo, hi));
-                    var f = PositionFit.Of(rt); if (f == Familiarity.Natural) e.Natural++; else if (f == Familiarity.Accomplished) e.Accomplished++; else e.Competent++;
+                    if (PositionFit.Of(rt) == Familiarity.Natural) e.Natural++; else e.Accomplished++;
                 }
                 e.Players.Sort((a, b) => b.stars != a.stars ? b.stars.CompareTo(a.stars) : b.rating.CompareTo(a.rating));
+                e.Backups.Sort((a, b) => b.stars != a.stars ? b.stars.CompareTo(a.stars) : b.rating.CompareTo(a.rating));
                 e.Count = e.Players.Count;
                 e.Stars = e.Count == 0 ? 0 : e.Players.Average(x => x.stars);
                 e.StarsHigh = e.Count == 0 ? 0 : e.Players.Average(x => x.starsHigh);

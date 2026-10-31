@@ -11,59 +11,68 @@ namespace SuperLig.Core.Sim
     public enum Mentality { VeryDefensive, Defensive, Balanced, Attacking, VeryAttacking }
 
     /// <summary>Maç talimatları (FM'deki takım talimatları gibi). Topa sahipken: genişlik, tempo, zaman geçirme, çalım, pas uzunluğu, kontra, şut seçimi, orta sıklığı ve türü, kaleci dağıtımı, hücum odağı, korner;
-    /// top rakipteyken: müdahale sertliği, savunma hattı, pres, ofsayt tuzağı, markaj, rakip kaleciye baskı, karşı pres.
+    /// top rakipteyken: müdahale sertliği, savunma hattı, pres, markaj, rakip kaleciye baskı, karşı pres.
     /// Beş ya da üç kademe (−2 … +2 / −1 … +1; 0 = stilin varsayılanı). Stil ve mentaliteden türeyen düğmeleri kaydırır ya da kendi düğmesini kurar (MatchRatings.DialsOf). Sıra kayıt ve ağ paketinin sırasıdır: yeni talimat sona eklenir.</summary>
-    public enum Instruction { Width, Tempo, TimeWasting, Dribbling, Directness, Tackling, DefensiveLine, Pressing, CounterAttack, Shooting, Crossing, CrossType, GkDistribution, Focus, Corners, OffsideTrap, Marking, PreventGk, CounterPress }
+    public enum Instruction { Width, Tempo, TimeWasting, Dribbling, Directness, Tackling, DefensiveLine, Pressing, CounterAttack, Shooting, Crossing, CrossType, GkDistribution, Focus, Corners, Marking, PreventGk, CounterPress }
 
     /// <summary>
     /// Bir taktik: stil + mentalite + diziliş/kadro (Lineup) + aşinalık. Kulübün 3 taktik yuvası vardır (FM gibi); biri etkindir, maçta o oynanır.
-    /// Aşinalık 0–100, ÖĞRENİLENDEN türetilir: yuva her stil için ayrı bir öğrenilmiş değer (StyleFam) ve takımın alıştığı mentalite ile dizilişi (TrainedMentality, TrainedFormation) tutar;
-    /// görünen aşinalık = seçili stilin öğrenilmiş değeri − (mentalite alışılandan farklıysa 10) − (diziliş alışılandan farklıysa 15). Stil, mentalite ya da diziliş DEĞİŞTİRMEK öğrenileni
-    /// silmez: aynı gün geri dönülürse eski değer olduğu gibi döner (eskiden her stil değişimi aşinalığı yarıya indiriyordu — stilleri gezip bakmak bile %0'a götürüyordu). Gün biterken
-    /// (DayTick) o günkü mentalite ve diziliş alışılan olur, cezaları öğrenilene işlenir, sonra günlük değişim uygulanır: çalışılan stil artar, diğer stiller −0,25 erir.
+    /// Aşinalık 0–100, ÖĞRENİLENDEN türetilir: yuva her stil için (StyleFam) ve her mentalite için (MentFam) ayrı bir öğrenilmiş değer ve takımın alıştığı dizilişi (TrainedFormation) tutar;
+    /// görünen aşinalık = 0,7 × seçili stilin değeri + 0,3 × seçili mentalitenin değeri − (diziliş alışılandan farklıysa 15). Stil, mentalite ya da diziliş DEĞİŞTİRMEK öğrenileni silmez:
+    /// aynı gün geri dönülürse eski değer olduğu gibi döner. Yeni oyunda bütün değerler (3 yuva × 5 stil + 5 mentalite) ayrı ayrı 30–35 arası rastgele başlar ve bu başlangıç değeri o değerin
+    /// TABANIDIR: erime ve diziliş cezası hiçbir değeri tabanının altına indiremez (hiçbir stil ya da mentalite sıfıra inmez). Gün biterken (DayTick) alışılmamış dizilişin cezası öğrenilene işlenir
+    /// (stil ve mentalite değerinden 15, tabana kadar), diziliş alışılan olur, sonra günlük değişim: çalışılan / oynanan stil ve mentalite artar, diğerleri −0,25 erir.
     /// </summary>
     public sealed class Tactic
     {
         public TacticStyle Style { get; set; } = TacticStyle.ControlPossession;
         public Mentality Mentality { get; set; } = Mentality.Balanced;
-        /// <summary>Stil başına öğrenilmiş aşinalık (0–100; Styles sırası = enum sırası).</summary>
+        /// <summary>Stil başına öğrenilmiş aşinalık (0–100; dizin = TacticStyle sayısı).</summary>
         public double[] StyleFam { get; } = new double[5];
-        /// <summary>Takımın alıştığı mentalite ve diziliş (null = henüz alışılan diziliş yok, ceza yok). Gün biterken o günkü değer olur.</summary>
-        public Mentality TrainedMentality { get; set; } = Mentality.Balanced;
+        /// <summary>Mentalite başına öğrenilmiş aşinalık (0–100; dizin = Mentality sayısı).</summary>
+        public double[] MentFam { get; } = new double[5];
+        /// <summary>Tabanlar: yeni oyunda çekilen başlangıç değerleri (30–35) — erime ve diziliş cezası değeri bunun altına indiremez.</summary>
+        public double[] StyleFloor { get; } = new double[5];
+        public double[] MentFloor { get; } = new double[5];
+        /// <summary>Takımın alıştığı diziliş (null = henüz alışılan diziliş yok, ceza yok). Gün biterken o günkü değer olur.</summary>
         public string TrainedFormation { get; set; }
-        /// <summary>Seçili stilin öğrenilmiş aşinalığı.</summary>
-        public double Learned => StyleFam[(int)Style];
-        /// <summary>Görünen aşinalık 0–100: öğrenilen − mentalite cezası − diziliş cezası. Yazmak = takım bugünkü stil / mentalite / dizilişi bu düzeyde biliyor (alışılan = bugünkü).</summary>
+        /// <summary>Görünen aşinalıkta stilin ve mentalitenin payı.</summary>
+        public const double StyleWeight = 0.7, MentalityWeight = 0.3;
+        /// <summary>Öğrenilen: 0,7 × seçili stil + 0,3 × seçili mentalite.</summary>
+        public double Learned => StyleWeight * StyleFam[(int)Style] + MentalityWeight * MentFam[(int)Mentality];
+        /// <summary>Görünen aşinalık 0–100: öğrenilen − diziliş cezası. Yazmak = takım bugünkü stil, mentalite ve dizilişi bu düzeyde biliyor (stil ve mentalite değeri bu olur, alışılan diziliş = bugünkü).</summary>
         public double Familiarity
         {
-            get => Math.Max(0, Math.Min(100, Learned - (Mentality != TrainedMentality ? MentalityChangePenalty : 0) - (TrainedFormation != null && Lineup != null && Lineup.FormationName != TrainedFormation ? FormationChangePenalty : 0)));
-            set { StyleFam[(int)Style] = Math.Max(0, Math.Min(100, value)); TrainedMentality = Mentality; TrainedFormation = Lineup?.FormationName; }
+            get => Math.Max(0, Math.Min(100, Learned - (TrainedFormation != null && Lineup != null && Lineup.FormationName != TrainedFormation ? FormationChangePenalty : 0)));
+            set { double v = Math.Max(0, Math.Min(100, value)); StyleFam[(int)Style] = v; MentFam[(int)Mentality] = v; TrainedFormation = Lineup?.FormationName; }
         }
         public Lineup Lineup { get; set; }
         /// <summary>Maç talimatları: Instruction sırasıyla kademeler (−2 … +2 ya da −1 … +1). Aşinalığı etkilemez; maç içinde değişince 3–5 dakikada yerleşir.</summary>
         public int[] Instr { get; set; } = new int[InstructionCount];
-        public const int InstructionCount = 19;
+        public const int InstructionCount = 18;   // 18: ofsayt tuzağı talimatı kaldırıldı (eski kayıt ve komut kaydı yüklenirken 19 kademeden 15. düşer — SaveGame)
         public int Get(Instruction i) => Instr[(int)i];
         public void Set(Instruction i, int level) { int r = Range(i); Instr[(int)i] = Math.Max(-r, Math.Min(r, level)); }
-        /// <summary>Kademe yarıçapı: beş kademeli talimatta 2, üç kademeli (kontra, orta türü, kaleci dağıtımı, ofsayt tuzağı, rakip kaleciye baskı, karşı pres) 1.</summary>
-        public static int Range(Instruction i) => i == Instruction.CounterAttack || i == Instruction.CrossType || i == Instruction.GkDistribution || i == Instruction.OffsideTrap || i == Instruction.PreventGk || i == Instruction.CounterPress ? 1 : 2;
-        /// <summary>Bütün kademeleri tek sayıya sıkıştırır (5 tabanı, 19 basamak; komut kaydı ve ağ için): 0 … 5¹⁹ (long).</summary>
+        /// <summary>Kademe yarıçapı: beş kademeli talimatta 2, üç kademeli (kontra, şut, orta sıklığı, orta türü, kaleci dağıtımı, rakip kaleciye baskı, karşı pres) 1.</summary>
+        public static int Range(Instruction i) => i == Instruction.CounterAttack || i == Instruction.Shooting || i == Instruction.Crossing || i == Instruction.CrossType || i == Instruction.GkDistribution || i == Instruction.PreventGk || i == Instruction.CounterPress || i == Instruction.Dribbling ? 1 : 2;
+        /// <summary>Kademeyi talimatın yarıçapına kırpar (eski kayıt / komut kaydında beş kademeliyken ±2 yazılmış şut ve orta kademeleri ±1 olur).</summary>
+        public static int Clamp(Instruction i, int level) { int r = Range(i); return Math.Max(-r, Math.Min(r, level)); }
+        /// <summary>Bütün kademeleri tek sayıya sıkıştırır (5 tabanı, 18 basamak; komut kaydı ve ağ için): 0 … 5¹⁸ (long).</summary>
         public long PackInstructions() { long v = 0; for (int i = InstructionCount - 1; i >= 0; i--) v = v * 5 + (Instr[i] + 2); return v; }
-        public static int[] UnpackInstructions(long packed) { var a = new int[InstructionCount]; for (int i = 0; i < InstructionCount; i++) { a[i] = (int)(packed % 5) - 2; packed /= 5; } return a; }
+        public static int[] UnpackInstructions(long packed) { var a = new int[InstructionCount]; for (int i = 0; i < InstructionCount; i++) { a[i] = Clamp((Instruction)i, (int)(packed % 5) - 2); packed /= 5; } return a; }
         public int[] InstrCopy() => (int[])Instr.Clone();
         /// <summary>Ekran sırası: topa sahipken (genişlik … korner), sonra top rakipteyken (müdahale … karşı pres).</summary>
         public static readonly Instruction[] Instructions =
         {
             Instruction.Width, Instruction.Tempo, Instruction.Directness, Instruction.Dribbling, Instruction.TimeWasting, Instruction.CounterAttack, Instruction.Shooting, Instruction.Crossing, Instruction.CrossType, Instruction.Focus, Instruction.GkDistribution, Instruction.Corners,
             Instruction.Pressing, Instruction.CounterPress, Instruction.DefensiveLine, Instruction.Tackling, Instruction.Marking, Instruction.PreventGk,
-        };   // OffsideTrap talimatı kaldırıldı: enum yeri ve dizideki indeksi (kayıt / ağ uyumu için) durur, ekranda yoktur, motor hep "Normal" sayar (MatchRatings.DialsOf)
-        public static bool InPossession(Instruction i) => !(i == Instruction.Tackling || i == Instruction.DefensiveLine || i == Instruction.Pressing || i == Instruction.OffsideTrap || i == Instruction.Marking || i == Instruction.PreventGk || i == Instruction.CounterPress);
+        };
+        public static bool InPossession(Instruction i) => !(i == Instruction.Tackling || i == Instruction.DefensiveLine || i == Instruction.Pressing || i == Instruction.Marking || i == Instruction.PreventGk || i == Instruction.CounterPress);
         public static string InstructionLabel(Instruction i) => i switch
         {
             Instruction.Width => "Attacking width", Instruction.Tempo => "Tempo", Instruction.TimeWasting => "Time wasting", Instruction.Dribbling => "Dribbling", Instruction.Directness => "Passing directness",
             Instruction.CounterAttack => "Transition", Instruction.Shooting => "Shooting", Instruction.Crossing => "Crossing", Instruction.CrossType => "Cross type", Instruction.GkDistribution => "GK distribution",
             Instruction.Focus => "Attacking focus", Instruction.Corners => "Corners",
-            Instruction.Tackling => "Tackling", Instruction.DefensiveLine => "Defensive line", Instruction.Pressing => "Pressing", Instruction.OffsideTrap => "Offside trap", Instruction.Marking => "Marking",
+            Instruction.Tackling => "Tackling", Instruction.DefensiveLine => "Defensive line", Instruction.Pressing => "Pressing", Instruction.Marking => "Marking",
             Instruction.PreventGk => "Opposition keeper", _ => "After losing the ball"
         };
         /// <summary>Kademe adı (−2 … +2 ya da −1 … +1).</summary>
@@ -73,20 +82,19 @@ namespace SuperLig.Core.Sim
             string[] a = i switch
             {
                 Instruction.Width => new[] { "Very narrow", "Narrow", "Normal", "Wide", "Very wide" },
-                Instruction.Tempo => new[] { "Very slow", "Slower", "Normal", "Faster", "Very fast" },
+                Instruction.Tempo => new[] { "Much lower", "Lower", "Standard", "Higher", "Much higher" },
                 Instruction.TimeWasting => new[] { "Never", "Rarely", "Normal", "Often", "Very often" },
-                Instruction.Dribbling => new[] { "Much less", "Less", "Normal", "More", "Much more" },
-                Instruction.Directness => new[] { "Very short", "Shorter", "Normal", "More direct", "Very direct" },
+                Instruction.Dribbling => new[] { "Discourage", "Balanced", "Encourage" },
+                Instruction.Directness => new[] { "Much shorter", "Shorter", "Standard", "More direct", "Much more direct" },
                 Instruction.CounterAttack => new[] { "Hold up play", "Normal", "Counter-attack" },
-                Instruction.Shooting => new[] { "Work into box", "Fewer long shots", "Normal", "More long shots", "Shoot on sight" },
-                Instruction.Crossing => new[] { "Much fewer", "Fewer", "Normal", "More", "Much more" },
+                Instruction.Shooting => new[] { "Work into box", "Normal", "Shoot on sight" },
+                Instruction.Crossing => new[] { "Fewer", "Normal", "More" },
                 Instruction.CrossType => new[] { "Low", "Mixed", "Floated" },
                 Instruction.GkDistribution => new[] { "Short", "Mixed", "Long" },
                 Instruction.Focus => new[] { "Left wing", "Both wings", "Mixed", "Through the middle", "Right wing" },
                 Instruction.Corners => new[] { "Short", "Near post", "Mixed", "Far post", "Edge of box" },
                 Instruction.Tackling => new[] { "Very soft", "Soft", "Normal", "Hard", "Very hard" },
                 Instruction.DefensiveLine => new[] { "Very low", "Low", "Normal", "High", "Very high" },
-                Instruction.OffsideTrap => new[] { "Drop off", "Normal", "Offside trap" },
                 Instruction.Marking => new[] { "Zonal", "Looser", "Normal", "Tighter", "Man-to-man" },
                 Instruction.PreventGk => new[] { "Sit off", "Normal", "Prevent short" },
                 Instruction.CounterPress => new[] { "Regroup", "Normal", "Counter-press" },
@@ -99,33 +107,49 @@ namespace SuperLig.Core.Sim
         public string MentalityName => MentalityLabel(Mentality);
         public string FamiliarityLabel => Familiarity >= 90 ? "Fluid" : Familiarity >= 70 ? "Accomplished" : Familiarity >= 45 ? "Competent" : Familiarity >= 20 ? "Awkward" : "Unfamiliar";
 
-        // Aşinalık dinamiği: etkin taktik her Tactical antrenman seansında +1,5 (iki seans → +3/gün; hafta içi şablonu 3 seans → haftada +3,5 ≈ bir sezonda tam,
-        // her gün iki taktik seansı → haftada +14,5 ≈ 7 haftada tam); taktik seansı olmayan gün (maç günü dahil) etkin taktik −0,25, etkin olmayan taktikler ve seçili olmayan stiller her gün −0,25;
-        // mentalite alışılandan farklı −10, diziliş farklı −15 (görünen aşinalıktan; gün biterken öğrenilene işlenir). StyleChangeFactor yalnız maç içi stil değişiminde (MatchSim.ApplyTactic).
-        public const double SessionGain = 1.5, DecayPerDay = 0.25, StyleChangeFactor = 0.5, MentalityChangePenalty = 10, FormationChangePenalty = 15;
+        // Aşinalık dinamiği: çalışılan taktiğin seçili stili ve mentalitesi her Tactical antrenman seansında +1,5 (iki seans → +3/gün; hafta içi şablonu 3 seans → haftada +3,5 ≈ bir sezonda tam,
+        // her gün iki taktik seansı → haftada +14,5 ≈ 7 haftada tam); taktik seansı olmayan gün etkin taktik −0,25 (maç günü oynanan +0,5), etkin olmayan taktikler, seçili olmayan stiller ve
+        // mentaliteler her gün −0,25 — hepsi tabanlarına kadar; diziliş farklı −15 (görünen aşinalıktan; gün biterken öğrenilene işlenir). StyleChangeFactor yalnız maç içi stil değişiminde (MatchSim.ApplyTactic).
+        public const double SessionGain = 1.5, DecayPerDay = 0.25, StyleChangeFactor = 0.5, FormationChangePenalty = 15, StartMin = 30, StartMax = 35;
 
         /// <summary>Günlük değişim: çalışılan taktik (antrenmanda seçilen yuva) ve o gün k taktik seansı → +1,5k; yoksa −0,25.</summary>
         public static double DailyChange(bool trained, int tacticalSessions) => trained && tacticalSessions > 0 ? SessionGain * tacticalSessions : -DecayPerDay;
         /// <summary>Maç gününde oynanan (etkin) taktik: +0,5 (oynamak da öğretir; çalışılmayan etkin taktik maç günü erimez).</summary>
         public const double MatchGain = 0.5;
-        /// <summary>Başlangıç aşinalığı (yeni oyun, insan kulübü): %40–50 arası rastgele — sıfırdan başlanmaz, oyuncular stili az çok tanır.</summary>
-        public static double InitialFamiliarity(Random rnd) => 40 + rnd.NextDouble() * 10;
-        /// <summary>Yeni oyun: seçili stil f, diğer stiller f/2 (stil değiştirince sıfırdan değil yarıdan başlar); alışılan mentalite / diziliş = bugünkü.</summary>
-        public void InitFamiliarity(double f)
+        /// <summary>Yeni oyun (insan kulübü, her yuva): 5 stilin ve 5 mentalitenin her biri ayrı ayrı 30–35 arası rastgele; bu değerler aynı zamanda tabanlardır. Alışılan diziliş = bugünkü.</summary>
+        public void InitFamiliarity(Random rnd)
         {
-            Familiarity = f;
-            for (int i = 0; i < StyleFam.Length; i++) if (i != (int)Style) StyleFam[i] = Math.Max(0, Math.Min(100, f * StyleChangeFactor));
+            for (int i = 0; i < StyleFam.Length; i++) StyleFam[i] = StyleFloor[i] = StartMin + rnd.NextDouble() * (StartMax - StartMin);
+            for (int i = 0; i < MentFam.Length; i++) MentFam[i] = MentFloor[i] = StartMin + rnd.NextDouble() * (StartMax - StartMin);
+            TrainedFormation = Lineup?.FormationName;
         }
+
+        /// <summary>Değeri d kadar değiştirir: 0–100 içinde, düşüşte tabanın altına inmez (zaten altındaysa olduğu yerde kalır).</summary>
+        private static double Step(double v, double d, double floor) => d >= 0 ? Math.Min(100, v + d) : v <= floor ? v : Math.Max(floor, v + d);
 
         public void DayTick(bool trained, int tacticalSessions) => DayTick(trained, tacticalSessions, false);
         public void DayTick(bool trained, int tacticalSessions, bool playedMatch)
         {
-            // Alışma: bugünkü mentalite ve diziliş artık alışılan — cezaları öğrenilene işlenir (görünen değer korunur)
-            double eff = Familiarity;
-            StyleFam[(int)Style] = eff; TrainedMentality = Mentality; if (Lineup != null) TrainedFormation = Lineup.FormationName;
+            int s = (int)Style, m = (int)Mentality;
+            // Alışma: alışılmamış dizilişle biten günün cezası öğrenilene işlenir (stil ve mentalite değerinden 15, tabana kadar), diziliş artık alışılan
+            if (TrainedFormation != null && Lineup != null && Lineup.FormationName != TrainedFormation)
+            {
+                StyleFam[s] = Step(StyleFam[s], -FormationChangePenalty, StyleFloor[s]); MentFam[m] = Step(MentFam[m], -FormationChangePenalty, MentFloor[m]);
+            }
+            if (Lineup != null) TrainedFormation = Lineup.FormationName;
             double d = playedMatch && tacticalSessions == 0 ? MatchGain : DailyChange(trained, tacticalSessions);
-            StyleFam[(int)Style] = Math.Max(0, Math.Min(100, eff + d));
-            for (int i = 0; i < StyleFam.Length; i++) if (i != (int)Style) StyleFam[i] = Math.Max(0, StyleFam[i] - DecayPerDay);   // seçili olmayan stiller erir
+            StyleFam[s] = Step(StyleFam[s], d, StyleFloor[s]); MentFam[m] = Step(MentFam[m], d, MentFloor[m]);
+            for (int i = 0; i < StyleFam.Length; i++) if (i != s) StyleFam[i] = Step(StyleFam[i], -DecayPerDay, StyleFloor[i]);   // seçili olmayan stiller erir (tabana kadar)
+            for (int i = 0; i < MentFam.Length; i++) if (i != m) MentFam[i] = Step(MentFam[i], -DecayPerDay, MentFloor[i]);   // seçili olmayan mentaliteler de
+        }
+
+        /// <summary>Eski kayıt (mentalite aşinalığı yoktu): tabanlar 30–35 rastgele, stiller en az tabanları; mentaliteler tabanları, alışılan mentalite = seçili stilin değeri (görünen aşinalık değişmez).</summary>
+        public void MigrateFamiliarity(Random rnd, Mentality trainedMentality)
+        {
+            double cur = StyleFam[(int)Style];
+            for (int i = 0; i < StyleFam.Length; i++) { StyleFloor[i] = StartMin + rnd.NextDouble() * (StartMax - StartMin); StyleFam[i] = Math.Max(StyleFam[i], StyleFloor[i]); }
+            for (int i = 0; i < MentFam.Length; i++) MentFam[i] = MentFloor[i] = StartMin + rnd.NextDouble() * (StartMax - StartMin);
+            MentFam[(int)trainedMentality] = Math.Max(MentFloor[(int)trainedMentality], Math.Max(cur, StyleFam[(int)Style]));
         }
 
         public static readonly TacticStyle[] Styles = { TacticStyle.Gegenpress, TacticStyle.ControlPossession, TacticStyle.WingPlay, TacticStyle.CounterAttack, TacticStyle.ParkTheBus };

@@ -66,7 +66,7 @@ namespace SuperLig.Core.Sim
                     int mins = has ? pm.MinutesPlayed(r.TotalSeconds) : 0;
                     if (mins >= 20)
                     {
-                        if (!friendly) { d += pm.Rating >= 7.5 ? 2 : pm.Rating >= 7.0 ? 1 : pm.Rating <= 6.2 ? -1 : 0; d += Math.Min(1, pm.Goals + pm.Assists); }
+                        if (!friendly) { d += pm.Rating >= 7.5 ? 2 : pm.Rating >= 7.0 ? 1 : pm.Rating <= 6.2 ? -1 : 0; d += Math.Min(1, pm.Goals + pm.Assists); d += Math.Sign(r.ShoutScore[team]); }   // menajerin bağırışları: olumlu karşılananlar olumsuzlardan çoksa +1, azsa −1 (MatchSim.ApplyShout)
                         p.BenchRun = 0;
                         p.PlayingTimeHappiness = pm.Started ? Happiness.VeryHappy : Happiness.Happy;
                     }

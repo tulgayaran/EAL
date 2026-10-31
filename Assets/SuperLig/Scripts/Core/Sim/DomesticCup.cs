@@ -4,7 +4,8 @@ using System.Linq;
 
 namespace SuperLig.Core.Sim
 {
-    public enum CupStage { Round1 = 1, Round2, Round3, QuarterFinals, SemiFinals, Final, Finished }
+    /// <summary>FA Cup turları (3. turdan başlar: Premier League ve Championship kulüpleri gerçek FA Cup'ta 3. turda girer). Sayılar kayıtta ve Match.Round'da.</summary>
+    public enum CupStage { ThirdRound = 1, FourthRound, FifthRound, QuarterFinals, SemiFinals, Final, Finished }
 
     public sealed class CupRound
     {
@@ -16,9 +17,10 @@ namespace SuperLig.Core.Sim
     }
 
     /// <summary>
-    /// Yerli kupa (FA Cup): 64 takım, TEK MAÇ eleme (1. tur 64→32, 2. tur 32→16, 3. tur 16→8, çeyrek 8→4), yarı final RÖVANŞLI, final tek maç.
-    /// Her turun kurası bir önceki tur bitince çekilir (gerçek FA Cup gibi; ilk çekilen ev sahibi). Tek maçta beraberlik → uzatma/penaltı (maç motoru; yoksa yazı-tura).
-    /// Katılımcılar: bütün Süper Lig + lig dışı havuzdan 44 (bkz. EuroDraw.RunFaCup). Bütün turlar ÇARŞAMBA (final dahil). Şampiyon bir sonraki sezon Avrupa Ligi'ne gider.
+    /// Yerli kupa (FA Cup), gerçek FA Cup biçimi: 64 takım 3. turdan (3. tur 64→32, 4. tur 32→16, 5. tur 16→8, çeyrek 8→4, yarı 4→2, final), HER TUR TEK MAÇ — tekrar maçı yok,
+    /// beraberlik → uzatma/penaltı (maç motoru; yoksa yazı-tura). Yarı finaller ve final TARAFSIZ sahada (Wembley, 90.000; ev sahibi avantajı yok, hasılat ikiye bölünür).
+    /// Her turun kurası bir önceki tur bitince çekilir, seri başı yok, ilk çekilen ev sahibi. Katılımcılar: gerçek 2025–26 FA Cup 3. turunun 64 kulübü (bkz. EuroDraw.RunFaCup).
+    /// Turlar gerçek FA Cup hafta sonlarını izleyen ÇARŞAMBA (lig pazar, Championship cumartesi oynar), final son lig haftasından sonraki cumartesi. Şampiyon bir sonraki sezon Avrupa Ligi'ne gider.
     /// </summary>
     public sealed class DomesticCup
     {
@@ -27,10 +29,18 @@ namespace SuperLig.Core.Sim
         public string Name { get; set; } = "FA Cup";
         public List<int> ClubIds { get; } = new List<int>();
         public List<CupRound> Rounds { get; } = new List<CupRound>();
-        public CupStage Stage { get; set; } = CupStage.Round1;
+        public CupStage Stage { get; set; } = CupStage.ThirdRound;
         public int? WinnerId { get; set; }
-        /// <summary>Tur tarihleri: [0..3] 1.–3. tur ve çeyrek (tek maç), [4],[5] yarı final ayakları, [6] final.</summary>
+        /// <summary>Tur tarihleri: [0..3] 3.–5. tur ve çeyrek, [4] yarı final, [5] final (hepsi tek maç).</summary>
         public DateTime[] Dates { get; set; }
+
+        /// <summary>Tarafsız saha (yarı finaller ve final): Wembley.</summary>
+        public const string NeutralVenue = "Wembley Stadium";
+        public const int NeutralCapacity = 90000;
+        private static Model.Stadium _neutral;
+        public static Model.Stadium NeutralStadium => _neutral ??= Model.Stadium.Default(NeutralCapacity);
+        /// <summary>Maç tarafsız sahada mı (FA Cup yarı final ve final): ev sahibi avantajı yok, seyirci Wembley'e göre, hasılat iki kulübe yarı yarıya.</summary>
+        public static bool IsNeutral(Match m) => m != null && m.Competition == CompetitionKind.FaCup && m.Round >= (int)CupStage.SemiFinals;
 
         public CupRound CurrentRound => Rounds.LastOrDefault();
         public IEnumerable<Match> AllMatches => Rounds.SelectMany(r => r.Ties).SelectMany(t => new[] { t.First, t.Second }).Where(m => m != null);
@@ -52,34 +62,36 @@ namespace SuperLig.Core.Sim
 
         public static string StageName(CupStage s) => s switch
         {
-            CupStage.Round1 => "First round", CupStage.Round2 => "Second round", CupStage.Round3 => "Third round", CupStage.QuarterFinals => "Quarter-finals",
+            CupStage.ThirdRound => "Third round", CupStage.FourthRound => "Fourth round", CupStage.FifthRound => "Fifth round", CupStage.QuarterFinals => "Quarter-finals",
             CupStage.SemiFinals => "Semi-finals", CupStage.Final => "Final", _ => "Finished"
         };
 
         public static string MatchLabel(Match m)
         {
             var stage = (CupStage)m.Round;
-            if (stage == CupStage.SemiFinals) return $"Semi-final · {(m.Leg == 1 ? "1st" : "2nd")} leg";
+            if (stage == CupStage.SemiFinals) return m.Leg == 1 || m.Leg == 2 ? $"Semi-final · {(m.Leg == 1 ? "1st" : "2nd")} leg" : "Semi-final · Wembley";   // iki ayaklı yarı final eski kayıtta kalabilir
+            if (stage == CupStage.Final) return "Final · Wembley";
             return stage == CupStage.QuarterFinals ? "Quarter-final" : StageName(stage);
         }
 
         public static DateTime[] DefaultDates(int seasonStartYear, DateTime leagueLastMatch)
         {
             DateTime Snap(int y, int mo, int d, DayOfWeek day) { var t = new DateTime(y, mo, d); while (t.DayOfWeek != day) t = t.AddDays(1); return t; }
-            int y0 = seasonStartYear, y1 = seasonStartYear + 1;
-            // Hep ÇARŞAMBA (final dahil: son lig haftasından sonraki çarşamba); Avrupa haftalarıyla (salı/perşembe) çakışmayan haftalar
+            int y1 = seasonStartYear + 1;
+            // Gerçek FA Cup takvimi (2026–27: 3. tur 9 Ocak, 4. tur 13 Şubat, 5. tur 6 Mart, çeyrek 3 Nisan, yarı 24 Nisan cumartesileri) — oyunda o hafta sonunu izleyen ÇARŞAMBA
+            // (lig pazar, Championship cumartesi oynar; Avrupa salı/perşembe); final son lig haftasından sonraki CUMARTESİ (Wembley)
             var d = DayOfWeek.Wednesday;
-            var final = leagueLastMatch.AddDays(1); while (final.DayOfWeek != d) final = final.AddDays(1);   // son lig maçından sonraki ilk çarşamba
-            return new[] { Snap(y0, 10, 5, d), Snap(y0, 12, 14, d), Snap(y1, 2, 1, d), Snap(y1, 3, 22, d), Snap(y1, 4, 19, d), Snap(y1, 5, 10, d), final };
+            var final = leagueLastMatch.AddDays(1); while (final.DayOfWeek != DayOfWeek.Saturday) final = final.AddDays(1);
+            return new[] { Snap(y1, 1, 9, d), Snap(y1, 2, 13, d), Snap(y1, 3, 6, d), Snap(y1, 4, 3, d), Snap(y1, 4, 24, d), final };
         }
 
-        /// <summary>64 kulüple kurar ve 1. tur kurasını çeker.</summary>
+        /// <summary>64 kulüple kurar ve 3. tur kurasını çeker.</summary>
         public static DomesticCup Create(IList<int> clubIds, DateTime[] dates, Random rng)
         {
             if (clubIds.Count != Teams) throw new ArgumentException($"{Teams} kulüp gerekir, {clubIds.Count} verildi");
             var c = new DomesticCup { Dates = dates };
             c.ClubIds.AddRange(clubIds);
-            c.Draw(CupStage.Round1, clubIds.ToList(), rng);
+            c.Draw(CupStage.ThirdRound, clubIds.ToList(), rng);
             return c;
         }
 
@@ -91,16 +103,8 @@ namespace SuperLig.Core.Sim
             {
                 int home = order[i], away = order[i + 1];
                 var t = new Tie { HighId = away, LowId = home };
-                if (stage == CupStage.SemiFinals)
-                {
-                    t.First = new Match { Competition = Kind, Round = (int)stage, Leg = 1, Date = Dates[4], HomeClubId = home, AwayClubId = away };
-                    t.Second = new Match { Competition = Kind, Round = (int)stage, Leg = 2, Date = Dates[5], HomeClubId = away, AwayClubId = home };
-                }
-                else
-                {
-                    var date = stage == CupStage.Final ? Dates[6] : Dates[(int)stage - 1];
-                    t.First = new Match { Competition = Kind, Round = (int)stage, Leg = 3, Date = date, HomeClubId = home, AwayClubId = away };
-                }
+                // Her tur tek maç (Leg 3): ilk çekilen ev sahibi; yarı final ve finalde saha tarafsız (IsNeutral — ilk çekilen yalnız sıralama için "ev sahibi")
+                t.First = new Match { Competition = Kind, Round = (int)stage, Leg = 3, Date = Dates[(int)stage - 1], HomeClubId = home, AwayClubId = away };
                 round.Ties.Add(t);
             }
             Rounds.Add(round); Stage = stage;

@@ -112,16 +112,39 @@ namespace SuperLig.Core.Sim
         }
 
         // ---- Otomatik seçim ----
-        /// <summary>Quick Pick: verilen dizilişteki (yoksa varsayılan) her yere, tercih sırasına göre oynayabilen en yüksek OVR'lı oyuncu; sonra 9 yedek OVR'a göre (en az 1 kaleci).</summary>
-        public static Lineup AutoPick(World world, Club club, string formation = null)
+        /// <summary>Quick Pick / AUTO PICK: verilen dizilişin (yoksa varsayılan) 11 yerine, oynayabilen (sakat ve cezalı olmayan) oyuncular arasından YERDEKİ YILDIZ TOPLAMINI en büyük yapan dağılım
+        /// (Rating.BestXi — Squad Planner'ın Best XI'i ile aynı çözücü: 11 yer × kadro atama problemi, Macar algoritması; yerleri sırayla doldurmaz), yerdeki OVR'a kondisyon cezasıyla
+        /// (75'in altında her puan −0,4: yorgun oyuncu geriye düşer); sonra 9 yedek OVR'a göre (en az 1 kaleci). minCondition > 0: kondisyonu bunun altındakiler ilk 11'e girmez (yapay zekâ rotasyonu) —
+        /// kalan havuz 14 oyuncu ve 2 kaleciden azsa eşik uygulanmaz; dinlenenler yedeğe yazılır. noiseSigma > 0: yapay zekâ menajerin ALGI SAPMASI — her oyuncunun her yerdeki OVR'ına
+        /// noiseSeed'den türeyen deterministik Gauss gürültüsü (σ OVR) eklenir; en iyi kadro yerine "menajerin gördüğü" en iyi kadro seçilir (AiTactics: maç başına %80–95 isabet → σ 1–4 OVR).</summary>
+        public static Lineup AutoPick(World world, Club club, string formation = null, int minCondition = 0, int noiseSeed = 0, double noiseSigma = 0)
         {
             var slots = FormationSlots(formation);
             var lineup = new Lineup();
-            var pool = world.PlayersOf(club).Where(p => p.Available).ToList();
+            var all = world.PlayersOf(club).Where(p => p.Available).ToList();
+            var pool = all;
+            if (minCondition > 0) { var fresh = all.Where(p => p.Condition >= minCondition).ToList(); if (fresh.Count >= 14 && fresh.Count(p => p.IsGoalkeeper) >= 2) pool = fresh; }
+            double OvrAt(Player p, PitchSlot s) => Rating.PositionFit.BestAtSlot(p, s).ovr - ConditionPenalty * Math.Max(0, ConditionFull - p.Condition) + (noiseSigma > 0 ? noiseSigma * Noise(noiseSeed, p.Id, s.Code) : 0);
+            string fname = DefaultFormation; foreach (var (name, fs) in Formations) if (ReferenceEquals(fs, slots)) fname = name;
+            var r = Rating.BestXi.Solve(pool, fname, OvrAt, false);
             var used = new HashSet<int>();
-            Fill(lineup, slots, pool, used, true); Fill(lineup, slots, pool, used, false);
-            FillBench(lineup, pool, used);
+            foreach (var pk in r.Picks) if (pk.Player != null) { lineup.Slots[pk.Player.Id] = pk.Slot; used.Add(pk.Player.Id); }
+            FillBench(lineup, all, used);
             return lineup;
+        }
+
+        /// <summary>Kondisyon cezası: 75'in altında her kondisyon puanı için yerdeki OVR'dan 0,4 (kondisyon 55 → −8 OVR ≈ bir yıldız).</summary>
+        public const double ConditionPenalty = 0.4; public const int ConditionFull = 75;
+
+        /// <summary>Deterministik Gauss gürültüsü (ortalama 0, σ 1): seed + oyuncu + yer karmasından (Box–Muller). Aynı maçta her dizilişte aynı algı (diziliş seçimi gürültüden değil, kadrodan).</summary>
+        public static double Noise(int seed, int playerId, string slot)
+        {
+            uint h = (uint)seed * 2654435761u ^ (uint)(playerId * 40503 + 17);
+            foreach (char c in slot ?? "") h = (h ^ c) * 16777619u;
+            uint h1 = h ^ (h >> 15); h1 *= 2246822519u; h1 ^= h1 >> 13; h1 *= 3266489917u; h1 ^= h1 >> 16;
+            uint h2 = h1 * 0x9E3779B1u + 0x7F4A7C15u; h2 ^= h2 >> 15; h2 *= 0x2C1B3C6Du; h2 ^= h2 >> 12;
+            double u1 = (h1 % 1000003 + 1) / 1000004.0, u2 = (h2 % 1000003) / 1000003.0;
+            return Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
         }
 
         /// <summary>Dizilişi değiştirir: önce mevcut ilk 11 yeni yerlere en uygun biçimde dağıtılır (kalanlar yedeğe), boş kalan yerler kadrodan doldurulur.</summary>
@@ -141,7 +164,7 @@ namespace SuperLig.Core.Sim
             FillBench(this, pool, used);
         }
 
-        private static string[] FormationSlots(string formation)
+        public static string[] FormationSlots(string formation)
         {
             foreach (var (name, slots) in Formations) if (string.Equals(name, formation ?? DefaultFormation, StringComparison.OrdinalIgnoreCase)) return slots;
             return Formations[0].slots;

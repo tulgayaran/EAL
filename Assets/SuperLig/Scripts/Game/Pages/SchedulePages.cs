@@ -280,7 +280,7 @@ namespace SuperLig.Game.Pages
         {
             var p = Panel(null, out var b); p.style.flexGrow = 1; p.style.flexBasis = 0; p.style.marginRight = 10;
             b.Add(Head("FA CUP", CompetitionKind.FaCup));
-            if (cup == null) { b.Add(Muted("The draw is made when the draft closes (64 clubs: all of the Premier League and 44 from the lower divisions; single-match knockout).")); return p; }
+            if (cup == null) { b.Add(Muted("The draw is made when the draft closes (64 clubs from the third round — the real 2025–26 field; single matches, no replays; semi-finals and final at Wembley).")); return p; }
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1;
             scroll.Add(Line(cup.Stage == CupStage.Finished ? $"Champions: {World.GetClub(cup.WinnerId ?? 0)?.Name}" : cup.CurrentRound.Name, "hdr-strong"));
             var ko = cup.KnockedOut(MyClub.Id);
@@ -329,16 +329,15 @@ namespace SuperLig.Game.Pages
             l.AddToClassList("link"); l.pickingMode = PickingMode.Position; var cc = c; l.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(cc));
         }
 
-        /// <summary>Sütun başlığı + RULES (kurallar penceresi) + OPEN (turnuva sayfası); başlığa tıklamak da sayfayı açar.</summary>
+        /// <summary>Sütun başlığı "AD  ›" (tıklayınca turnuva sayfası — GOALS / ASSISTS kutularının başlığı gibi; OPEN düğmesi yok) + sağda RULES (kurallar penceresi).</summary>
         private VisualElement Head(string title, CompetitionKind kind)
         {
             var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginBottom = 6;
-            var t = new Label(title); t.AddToClassList("panel-title"); t.AddToClassList("link"); t.style.marginBottom = 0; t.tooltip = "Open the competition page";
+            var t = new Label(title + "  ›"); t.AddToClassList("panel-title"); t.AddToClassList("link"); t.style.marginBottom = 0; t.tooltip = "Open the competition page — table, fixtures by matchday, stages, player stats";
             t.RegisterCallback<ClickEvent>(_ => UIShell.Instance.Open(new CompetitionPage(kind)));
             row.Add(t);
             var sp = new VisualElement(); sp.AddToClassList("grow"); row.Add(sp);
             var rules = new Button(() => CompetitionRules.Show(kind, World)) { text = "RULES", tooltip = "Format, qualification and what the winner gets" }; rules.AddToClassList("tool-btn"); rules.style.marginLeft = 0; row.Add(rules);
-            var open = new Button(() => UIShell.Instance.Open(new CompetitionPage(kind))) { text = "OPEN  ▶", tooltip = "Table, fixtures by matchday, stages, player stats" }; open.AddToClassList("tool-btn"); row.Add(open);
             return row;
         }
 

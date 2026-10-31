@@ -24,6 +24,8 @@
                 <ui:Button name="quit-btn" text="QUIT" class="tool-btn topbar-btn quit" tooltip="Quit the game (save first)" />
                 <ui:Label name="net-label" text="" class="net-label" />
                 <ui:VisualElement name="ready-dots" class="ready-dots" />
+                <ui:Button name="instant-btn" text="INSTANT RESULT" class="tool-btn topbar-btn temp-btn" tooltip="Test tool: play the next match day instantly (AI picks every squad, yours too) and stop the day after" />
+                <ui:Button name="season-btn" text="RUN SEASON" class="tool-btn topbar-btn temp-btn" tooltip="Test tool: play every remaining match of the season (league, cups, Europe) with AI-picked squads; click again to stop" />
                 <ui:Label name="date-label" text="—" class="date-label" />
                 <ui:Button name="continue-btn" text="CONTINUE  ▶▶" class="continue-btn" />
             </ui:VisualElement>

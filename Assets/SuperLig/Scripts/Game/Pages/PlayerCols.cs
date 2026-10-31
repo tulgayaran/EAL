@@ -40,15 +40,17 @@ namespace SuperLig.Game.Pages
                 var p = rows[i]; var b = (Button)e; b.userData = p;
                 var st = World.Draft.Seats[GameBootstrap.Instance.LocalSeat];
                 bool inWish = st != null && st.InWish(p.Id);
-                bool locked = st == null || st.Submitted;
+                bool signed = Viewer != null && p.ClubId.HasValue && p.ClubId == Viewer.Id;   // draft'ta imzalandı (ön seçim / açık artırma): listede değil, düğme kapalı
+                bool locked = st == null || st.Submitted || signed;
                 // 2. adımda yalnızca scout listesindekiler eklenebilir (ön seçimler 1. adımda yapıldı); 2. liste turunda onaylılar da serbest (karar: vazgeçilebilir)
                 bool notOffered = !locked && !inWish && st.Phase == DraftPhase.Scouting && !st.IsOffered(p.Id);
-                b.text = locked ? (inWish ? "✓" : "") : inWish ? "− REMOVE" : notOffered ? "not on list" : "+ ADD";
+                b.text = signed ? "✓ SIGNED" : locked ? (inWish ? "✓" : "") : inWish ? "− REMOVE" : notOffered ? "not on list" : "+ ADD";
                 b.tooltip = notOffered ? "Only players on your scouting list can be added in step 2" : "";
                 b.SetEnabled(!locked && !notOffered);
                 b.EnableInClassList("remove", inWish);
                 // Seçilenler (üst grup) ile seçilmeyenlerin sınırı: seçilmeyenlerin ilk satırının üstüne kalın turuncu çizgi (satır kabına sınıf; satırlar geri dönüşümlü, her bağlamada yeniden ayarlanır)
-                bool sep = !inWish && i > 0 && st != null && st.InWish(rows[i - 1].Id);
+                bool Top(Player x) => st != null && (st.InWish(x.Id) || (Viewer != null && x.ClubId.HasValue && x.ClubId == Viewer.Id));   // üst grup: imzalananlar + listedekiler
+                bool sep = !Top(p) && i > 0 && Top(rows[i - 1]);
                 void MarkRow() { var row = b.parent; while (row != null && !row.ClassListContains("unity-multi-column-view__row-container")) row = row.parent; row?.EnableInClassList("pick-sep", sep); }
                 if (b.parent != null) MarkRow(); else b.schedule.Execute(MarkRow);
             };
@@ -201,7 +203,7 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.TextCol(rows, "cost", "1Y COST €", 86, p => Money.Plain(Cost1Y(p)), p => "num", center: true));
         }
 
-        // ---------- Araç şeridi aralık filtreleri (fiyat / yaş / maliyet) ----------
+        // ---------- Aralık ölçütleri (FILTER penceresi: değer / maliyet / CA / PA; PlayerFilter) ----------
 
         /// <summary>Serbest aralık kutusu: boş = sınırsız; virgül de ondalık sayılır; geçersiz → -1.</summary>
         public static double ParseNum(string t) => double.TryParse((t ?? "").Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : -1;
@@ -213,27 +215,12 @@ namespace SuperLig.Game.Pages
             return (lo < 0 || v >= lo * scale) && (hi < 0 || v <= hi * scale);
         }
 
-        /// <summary>Sayfa alanında tutulan aralık (yeniden çizimde korunur).</summary>
+        /// <summary>Filtre penceresinde tutulan aralık (metin; boş = sınırsız).</summary>
         public sealed class NumRange
         {
             public string Min = "", Max = "";
             public bool Empty => string.IsNullOrWhiteSpace(Min) && string.IsNullOrWhiteSpace(Max);
             public bool Has(double v, double scale = 1) => InRange(Min, Max, v, scale);
-        }
-
-        /// <summary>Araç şeridine "ALL …" temizleme düğmesi + min/max kutuları ekler; yazarken onChange (liste yerinde yenilenir, sayfa yeniden çizilmez).</summary>
-        public static void RangeTools(VisualElement tools, string allText, string minLabel, NumRange r, Action onChange, bool separator = true)
-        {
-            if (separator) { var sep = new Label("  |  "); sep.AddToClassList("muted"); tools.Add(sep); }
-            TextField minF = null, maxF = null; Button all = null;
-            all = new Button(() => { r.Min = ""; r.Max = ""; minF.SetValueWithoutNotify(""); maxF.SetValueWithoutNotify(""); all.EnableInClassList("active", true); onChange(); }) { text = allText };
-            all.AddToClassList("tool-btn"); all.EnableInClassList("active", r.Empty); tools.Add(all);
-            tools.Add(new Label(minLabel) { pickingMode = PickingMode.Ignore });
-            minF = new TextField { value = r.Min }; minF.AddToClassList("draft-search"); minF.AddToClassList("range");
-            minF.RegisterValueChangedCallback(e => { r.Min = e.newValue; all.EnableInClassList("active", r.Empty); onChange(); }); tools.Add(minF);
-            tools.Add(new Label("max") { pickingMode = PickingMode.Ignore });
-            maxF = new TextField { value = r.Max }; maxF.AddToClassList("draft-search"); maxF.AddToClassList("range");
-            maxF.RegisterValueChangedCallback(e => { r.Max = e.newValue; all.EnableInClassList("active", r.Empty); onChange(); }); tools.Add(maxF);
         }
 
         /// <summary>Bilgi düzeyi sütunu: renkli rozet (FULL yeşil · SCOUTED mavi · GOOD açık yeşil · FAIR sarı · VAGUE kırmızı) — her listede aynı görünüm (KnowledgeTag).</summary>

@@ -53,6 +53,9 @@ namespace SuperLig.Core.Sim.Matches
         public static double EnergyFactor(double energy) => 1.0 - 0.30 * (1.0 - Math.Max(0, Math.Min(100, energy)) / 100.0);
 
         public static double SharpnessFactor(int sharpness) => 0.97 + 0.06 * Math.Max(0, Math.Min(100, sharpness)) / 100.0;
+        /// <summary>Maç formunun yorgunluğa etkisi (enerji kaybı çarpanı): 85 ve üstü (Match sharp / Ready) ×1; altında doğrusal artar — 70 ×1,06 · 50 ×1,14 · 30 ×1,23 · 0 ×1,35.
+        /// Maç pratiği eksik oyuncu daha çabuk yorulur (FM: "lacking match fitness"); enerji düştükçe sakatlık riski de artar (MatchSim.InjuryCheck).</summary>
+        public static double SharpnessTire(int sharpness) => 1.0 + 0.35 * Math.Max(0, 85 - Math.Max(0, Math.Min(100, sharpness))) / 85.0;
 
         public static double MoraleFactor(Morale m) => m switch
         {
@@ -76,8 +79,8 @@ namespace SuperLig.Core.Sim.Matches
             public double Tempo, Direct, Width, Press, Risk, Forward;
             /// <summary>Talimat düğmeleri (0,5 nötr): savunma hattı yüksekliği, çalım isteği, müdahale sertliği, zaman geçirme.</summary>
             public double Line = 0.5, Dribble = 0.5, Tackle = 0.5, TimeWaste = 0.5;
-            /// <summary>Yalnız talimattan (0,5 nötr): kontra isteği, şut seçimi (0 ceza sahasına kadar taşı … 1 gör-vur), orta sıklığı, orta türü (0 yerden … 1 havadan), kaleci dağıtımı (0 kısa … 1 uzun), markaj sıkılığı, ofsayt tuzağı, rakip kaleciye baskı, karşı pres.</summary>
-            public double Counter = 0.5, Shoot = 0.5, CrossFreq = 0.5, CrossHigh = 0.5, GkLong = 0.5, Mark = 0.5, Trap = 0.5, PreventGk = 0.5, CounterPress = 0.5;
+            /// <summary>Yalnız talimattan (0,5 nötr): kontra isteği, şut seçimi (0 ceza sahasına kadar taşı … 1 gör-vur), orta sıklığı, orta türü (0 yerden … 1 havadan), kaleci dağıtımı (0 kısa … 1 uzun), markaj sıkılığı, rakip kaleciye baskı, karşı pres.</summary>
+            public double Counter = 0.5, Shoot = 0.5, CrossFreq = 0.5, CrossHigh = 0.5, GkLong = 0.5, Mark = 0.5, PreventGk = 0.5, CounterPress = 0.5;
             /// <summary>Hücum odağı: FocusSide −1 sol … +1 sağ (0 yok); FocusWide +1 kanatlar, −1 orta, 0 karışık. Korner: −2 kısa · −1 yakın direk · 0 karışık · +1 uzak direk · +2 ceza sahası önü.</summary>
             public double FocusSide, FocusWide; public int Corner;
             public Dials Clone() => (Dials)MemberwiseClone();
@@ -88,29 +91,29 @@ namespace SuperLig.Core.Sim.Matches
         {
             var d = t.Style switch
             {
-                TacticStyle.Gegenpress => new Dials { Tempo = .65, Direct = .45, Width = .50, Press = .80, Risk = .55, Forward = .60 },
-                TacticStyle.ControlPossession => new Dials { Tempo = .40, Direct = .25, Width = .45, Press = .55, Risk = .40, Forward = .55 },
-                TacticStyle.WingPlay => new Dials { Tempo = .55, Direct = .50, Width = .80, Press = .50, Risk = .50, Forward = .60 },
-                TacticStyle.CounterAttack => new Dials { Tempo = .50, Direct = .70, Width = .55, Press = .30, Risk = .55, Forward = .45 },
-                _ => new Dials { Tempo = .40, Direct = .60, Width = .40, Press = .20, Risk = .30, Forward = .30 },
-            };
+                TacticStyle.Gegenpress => new Dials { Tempo = .65, Direct = .45, Width = .50, Press = .80, Risk = .55, Forward = .60, Counter = .60 },
+                TacticStyle.ControlPossession => new Dials { Tempo = .40, Direct = .25, Width = .45, Press = .55, Risk = .40, Forward = .55, Counter = .35 },
+                TacticStyle.WingPlay => new Dials { Tempo = .55, Direct = .50, Width = .80, Press = .50, Risk = .50, Forward = .60, Counter = .50 },
+                TacticStyle.CounterAttack => new Dials { Tempo = .50, Direct = .70, Width = .55, Press = .30, Risk = .55, Forward = .45, Counter = .85 },
+                _ => new Dials { Tempo = .40, Direct = .60, Width = .40, Press = .20, Risk = .30, Forward = .30, Counter = .65 },
+            };   // Counter (geçiş): stilin tabanı — Counter Attack 0,85 (kontra), Park the Bus 0,65, Gegenpress 0,60, Wing Play 0,50, Control Possession 0,35 (topu tut); eskiden yalnız talimattan (0 / 0,5 / 1): Counter Attack stili kontra atmıyordu
             int m = (int)t.Mentality - 2;   // −2 … +2
             d.Tempo += .05 * m; d.Risk += .10 * m; d.Forward += .10 * m; d.Press += .05 * m; d.Direct += .03 * m;
             double fam = Math.Max(0, Math.Min(100, t.Familiarity)) / 100.0, k = 0.5 + 0.5 * fam;
             d.Tempo = .5 + (d.Tempo - .5) * k; d.Direct = .5 + (d.Direct - .5) * k; d.Width = .5 + (d.Width - .5) * k;
-            d.Press = .5 + (d.Press - .5) * k; d.Risk = .5 + (d.Risk - .5) * k; d.Forward = .5 + (d.Forward - .5) * k;
+            d.Press = .5 + (d.Press - .5) * k; d.Risk = .5 + (d.Risk - .5) * k; d.Forward = .5 + (d.Forward - .5) * k; d.Counter = .5 + (d.Counter - .5) * k;
             // Maç talimatları aşinalıktan sonra, kademe başına: genişlik / tempo / direktlik / pres ±0,12 (iki kademe ±0,24 — stiller arası farkın yarısı), savunma hattı / çalım / müdahale ±0,20, zaman geçirme ±0,25
             var ins = t.Instr ?? new int[Tactic.InstructionCount];
             d.Width += 0.12 * ins[(int)Instruction.Width]; d.Tempo += 0.12 * ins[(int)Instruction.Tempo]; d.Direct += 0.12 * ins[(int)Instruction.Directness]; d.Press += 0.12 * ins[(int)Instruction.Pressing];
-            d.Line = 0.5 + 0.20 * ins[(int)Instruction.DefensiveLine]; d.Dribble = 0.5 + 0.20 * ins[(int)Instruction.Dribbling]; d.Tackle = 0.5 + 0.20 * ins[(int)Instruction.Tackling]; d.TimeWaste = 0.5 + 0.25 * ins[(int)Instruction.TimeWasting];
+            d.Line = 0.5 + 0.20 * ins[(int)Instruction.DefensiveLine]; d.Dribble = 0.5 + 0.40 * ins[(int)Instruction.Dribbling]; d.Tackle = 0.5 + 0.20 * ins[(int)Instruction.Tackling]; d.TimeWaste = 0.5 + 0.25 * ins[(int)Instruction.TimeWasting];   // çalım üç kademeli (Discourage / Balanced / Encourage): 0,1 / 0,5 / 0,9
             // Yeni düğmeler: beş kademeliler 0,5 ± 0,20 / kademe, üç kademeliler 0 / 0,5 / 1
-            d.Shoot = 0.5 + 0.20 * ins[(int)Instruction.Shooting]; d.CrossFreq = 0.5 + 0.20 * ins[(int)Instruction.Crossing]; d.Mark = 0.5 + 0.20 * ins[(int)Instruction.Marking];
-            d.Counter = 0.5 + 0.5 * ins[(int)Instruction.CounterAttack]; d.CrossHigh = 0.5 + 0.5 * ins[(int)Instruction.CrossType]; d.GkLong = 0.5 + 0.5 * ins[(int)Instruction.GkDistribution];
-            d.Trap = 0.5;   // ofsayt tuzağı talimatı kaldırıldı: hat hep olağan (eski kayıttaki değer yok sayılır) d.PreventGk = 0.5 + 0.5 * ins[(int)Instruction.PreventGk]; d.CounterPress = 0.5 + 0.5 * ins[(int)Instruction.CounterPress];
+            d.Shoot = 0.5 + 0.40 * ins[(int)Instruction.Shooting]; d.CrossFreq = 0.5 + 0.40 * ins[(int)Instruction.Crossing]; d.Mark = 0.5 + 0.20 * ins[(int)Instruction.Marking];   // şut ve orta üç kademeli (±1): 0,1 / 0,5 / 0,9 — eski beş kademenin uçlarıyla aynı (Work into box … Shoot on sight; Fewer … More)
+            d.Counter += 0.35 * ins[(int)Instruction.CounterAttack]; d.CrossHigh = 0.5 + 0.5 * ins[(int)Instruction.CrossType]; d.GkLong = 0.5 + 0.5 * ins[(int)Instruction.GkDistribution];
+            d.PreventGk = 0.5 + 0.5 * ins[(int)Instruction.PreventGk]; d.CounterPress = 0.5 + 0.5 * ins[(int)Instruction.CounterPress];
             int f = ins[(int)Instruction.Focus]; d.FocusSide = f == -2 ? -1 : f == 2 ? 1 : 0; d.FocusWide = f == -1 ? 1 : f == 1 ? -1 : 0; d.Corner = ins[(int)Instruction.Corners];
             d.Tempo = C(d.Tempo); d.Direct = C(d.Direct); d.Width = C(d.Width); d.Press = C(d.Press); d.Risk = C(d.Risk); d.Forward = C(d.Forward);
             d.Line = C(d.Line); d.Dribble = C(d.Dribble); d.Tackle = C(d.Tackle); d.TimeWaste = C(d.TimeWaste);
-            d.Shoot = C(d.Shoot); d.CrossFreq = C(d.CrossFreq); d.Mark = C(d.Mark); d.Counter = C(d.Counter); d.CrossHigh = C(d.CrossHigh); d.GkLong = C(d.GkLong); d.Trap = C(d.Trap); d.PreventGk = C(d.PreventGk); d.CounterPress = C(d.CounterPress);
+            d.Shoot = C(d.Shoot); d.CrossFreq = C(d.CrossFreq); d.Mark = C(d.Mark); d.Counter = C(d.Counter); d.CrossHigh = C(d.CrossHigh); d.GkLong = C(d.GkLong); d.PreventGk = C(d.PreventGk); d.CounterPress = C(d.CounterPress);
             return d;
         }
         private static double C(double v) => Math.Max(0, Math.Min(1, v));

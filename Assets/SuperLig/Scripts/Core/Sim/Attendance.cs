@@ -13,7 +13,8 @@ namespace SuperLig.Core.Sim
     /// FA Cup 0,85 · Championship 0,8 · hazırlık 0,5; eleme ayağı ×1,1, final ×1,2; iki insan kulübünün maçı (derbi) ×1,3; güçlü rakip (kadro gücü ligin üst %40'ı) ×1,15'e kadar.
     /// Fiyat etkisi bölümün taban fiyatına oranla (r = fiyat / taban): ucuzlayınca 1 + 0,4 × (1 − r) (bedava bilet bile en çok +%40 — başarısız takıma kimse gelmez);
     /// pahalanınca exp(−ε × (r − 1)), ε = 2,2 − 1,6 × başarı: başarılı takım fiyat 1,3 katına çıksa da stadı doldurur, 2 katında yarıya düşer; başarısız takımda 1,5 kat fiyat seyirciyi %60 düşürür.
-    /// Maç günü rastgelesi ±%8 (standart sapma; seed'den deterministik — canlı ekran ve gün sonu tekrarı aynı sayıyı görür). Bilet geliri = Σ bölüm seyircisi × bölüm fiyatı.
+    /// Maç günü rastgelesi ±%8 (standart sapma; seed'den deterministik — canlı ekran ve gün sonu tekrarı aynı sayıyı görür). Talep stadı doldursa da tam dolu olmaz: 5–50 koltuk boş kalır
+    /// (aynı kuradan, rastgele bölümlerden). Bilet geliri = Σ bölüm seyircisi × bölüm fiyatı.
     /// Maç gününün başında (AdvanceDay) günün bütün maçları için kesinleşir ve Match.Attendance / Gate'e yazılır: o günkü fiyat değişikliği sonraki ev maçına kalır.
     /// </summary>
     public static class Attendance
@@ -81,6 +82,9 @@ namespace SuperLig.Core.Sim
             return DMath.Exp(-eps * (r - 1));
         }
 
+        /// <summary>Maçın oynandığı stat: FA Cup yarı final ve finalde Wembley (DomesticCup.NeutralStadium), yoksa ev sahibinin stadı.</summary>
+        public static Stadium StadiumOf(World w, Match m) => DomesticCup.IsNeutral(m) ? DomesticCup.NeutralStadium : w.GetClub(m.HomeClubId)?.Stadium ?? Stadium.Default();
+
         /// <summary>Bölüm bölüm beklenen seyirci (rastgelesiz) — bilet sayfası tahmini. noise 1 = beklenen.</summary>
         public static int[] PerSection(World w, Match m, Stadium stadium, double noise = 1.0)
         {
@@ -102,7 +106,7 @@ namespace SuperLig.Core.Sim
         /// <summary>Beklenen seyirci ve bilet geliri (rastgelesiz; bilet sayfası ve Home).</summary>
         public static (int attendance, long gate) Expected(World w, Match m, Stadium stadium = null)
         {
-            stadium ??= w.GetClub(m.HomeClubId)?.Stadium ?? Stadium.Default();
+            stadium ??= StadiumOf(w, m);
             var per = PerSection(w, m, stadium);
             long gate = 0; int att = 0;
             for (int i = 0; i < per.Length; i++) { att += per[i]; gate += (long)per[i] * stadium.Sections[i].Price; }
@@ -113,12 +117,17 @@ namespace SuperLig.Core.Sim
         public static void Settle(World w, Match m)
         {
             if (m.Played || m.Attendance > 0) return;
-            var home = w.GetClub(m.HomeClubId); var stadium = home?.Stadium ?? Stadium.Default();
+            var stadium = StadiumOf(w, m);
             var rng = new Random(unchecked(MatchSim.SeedFor(w, m) * 31 + 0x2A7));
             double u1 = 1.0 - rng.NextDouble(), u2 = rng.NextDouble();
             double g = Math.Sqrt(-2.0 * DMath.Log(u1)) * DMath.Cos(2.0 * Math.PI * u2);
             double noise = Math.Max(0.75, Math.Min(1.25, 1.0 + g * GameConfig.Current.AttendanceNoisePct / 100.0));
             var per = PerSection(w, m, stadium, noise);
+            if (per.Length > 0 && per.Sum() >= stadium.Capacity)
+            {   // tam dolu stat hiç olmaz: 5–50 koltuk boş kalır (rastgele bölümlerden; aynı kuradan — canlı ekran ve gün sonu tekrarı aynı sayıyı görür)
+                int empty = rng.Next(5, 51);
+                for (int k = 0; k < empty; k++) { int i = rng.Next(per.Length); if (per[i] > 0) per[i]--; else k--; }
+            }
             long gate = 0; int att = 0;
             for (int i = 0; i < per.Length; i++) { att += per[i]; gate += (long)per[i] * stadium.Sections[i].Price; }
             m.Attendance = Math.Max(1, att); m.Gate = gate;
@@ -127,7 +136,7 @@ namespace SuperLig.Core.Sim
         /// <summary>Doluluk 0–1 (motorun ev sahibi çarpanı için).</summary>
         public static double Fill(World w, Match m)
         {
-            int cap = w.GetClub(m.HomeClubId)?.Stadium?.Capacity ?? 0;
+            int cap = StadiumOf(w, m).Capacity;
             return cap <= 0 ? 1.0 : Math.Max(0, Math.Min(1, (double)m.Attendance / cap));
         }
     }

@@ -11,7 +11,24 @@ namespace SuperLig.Core.Sim.Matches
     /// <summary>Pozisyon türleri; temel xG değerleri GameConfig.MatchXg (aynı sırayla).</summary>
     public enum ChanceType { Header, OneOnOne, CutBack, BoxShot, LongShot, Penalty, FreeKick, Corner }
     public enum ShotOutcome { Goal, Saved, Missed, Blocked, Post }   // Post: direkten döner (isabetsiz sayılır)
-    public enum MatchEventType { KickOff, HalfTime, FullTime, Possession, Step, LongBall, Turnover, Counter, Chance, Goal, Foul, YellowCard, RedCard, Injury, Substitution, Corner, Penalty, Tackle, Interception }   // Tackle: ikili mücadele (Success = hücumcu kazandı); Interception: pas kesme (Team = pası veren takım)
+    public enum MatchEventType { KickOff, HalfTime, FullTime, Possession, Step, LongBall, Turnover, Counter, Chance, Goal, Foul, YellowCard, RedCard, Injury, Substitution, Corner, Penalty, Tackle, Interception, Shout }   // Tackle: ikili mücadele (Success = hücumcu kazandı); Interception: pas kesme (Team = pası veren takım); Shout: menajer bağırışı (Success = takım olumlu karşıladı)
+
+    /// <summary>Kenar bağırışları (SHOUTS): motor bağlama göre (skor, dakika, takımın oyunu, kartlar) olumlu / nötr / olumsuz karşılar — MatchSim.ApplyShout. Biri yapılınca hepsi 15–20 maç dakikası (motorun kurası) kapalı; devre arası sayacı sıfırlar.</summary>
+    public enum Shout { Encourage, DemandMore, Concentrate, CalmDown, Praise, Berate }
+    public static class Shouts
+    {
+        public const int Count = 6;
+        public static string Label(Shout s) => s switch { Shout.Encourage => "Encourage", Shout.DemandMore => "Demand More", Shout.Concentrate => "Concentrate", Shout.CalmDown => "Calm Down", Shout.Praise => "Praise", _ => "Berate" };
+        /// <summary>Kartlardaki yüz: −3 Deflated · −2 Frustrated · −1 Nervous · 0 Calm · 1 Composed · 2 Motivated · 3 Fired up; 4 Angry (öfke), 5 Distracted (dalgınlık) (MatchSim.StateOf).</summary>
+        public static string MoodLabel(int state) => state switch { 5 => "Distracted", 4 => "Angry", 3 => "Fired up", 2 => "Motivated", 1 => "Composed", 0 => "Calm", -1 => "Nervous", -2 => "Frustrated", _ => "Deflated" };
+        /// <summary>Durumun açıklaması (kart ipucu).</summary>
+        public static string MoodHint(int state) => state switch
+        {
+            5 => "Switched off — hasn't seen the ball for a while", 4 => "Temper up — a foul or a card is close",
+            3 => "Playing on the front foot — everything he touches comes off", 2 => "Confident, wants the ball", 1 => "Settled, doing his job", 0 => "Neutral — nothing special either way",
+            -1 => "Edgy, a touch hesitant", -2 => "Annoyed, head going down", _ => "Lost belief — needs a lift",
+        };
+    }
 
     /// <summary>Oyuncu bileşik puanları (1–20 ölçeği; MatchRatings.Compute). Düellolar bunlarla oynanır.</summary>
     public enum Comp { BuildUp, Carry, Create, Cross, Finish, LongShot, Heading, Defend, Press, Aerial, Pace, GkStop, GkAerial, GkDist, FreeKick, Penalty, Count }
@@ -66,11 +83,12 @@ namespace SuperLig.Core.Sim.Matches
 
     public sealed class TeamStats
     {
-        public int Goals, Shots, OnTarget, Blocked, BigChances, Corners, Fouls, Yellows, Reds, Offsides, OffsideTraps;   // OffsideTraps: ofsayt tuzağı talimatıyla hattın öne bastığı pas sayısı
+        public int Goals, Shots, OnTarget, Blocked, BigChances, Corners, Fouls, Yellows, Reds, Offsides;
         public double Xg;
         public int PossessionSeconds;
         public int Chains, FinalThirdEntries, LongBalls, Counters;
         public int Tackles, TacklesWon, Interceptions;   // ikili mücadele (müdahale) sayısı ve kazanılanı; pas kesme
+        public int Passes, PassesOk;   // pas denemesi ve tamamlanan (maç sonunda motordan yazılır — kare kaydı olmadan da maç sonu ekranı pasları gösterir)
         public double PossessionPct(TeamStats other) { int t = PossessionSeconds + other.PossessionSeconds; return t == 0 ? 50 : 100.0 * PossessionSeconds / t; }
     }
 
@@ -112,6 +130,10 @@ namespace SuperLig.Core.Sim.Matches
         public List<MatchChain> Chains { get; } = new List<MatchChain>();
         public TeamStats[] Stats { get; } = { new TeamStats(), new TeamStats() };
         public List<PlayerMatch> Players { get; } = new List<PlayerMatch>();
+        /// <summary>Takımın bağırış dengesi: olumlu karşılanan − olumsuz karşılanan (maç sonu morale ±1, MoraleModel.AfterMatch).</summary>
+        public int[] ShoutScore { get; } = new int[2];
+        /// <summary>Taktik kaydı: insan ya da yapay zekâ menajerin maçı etkileyen her hamlesi (stil / mentalite, talimat isteği ve yerleşmesi, bağırış, yapay zekâ değişikliği) dakikası ve sayısal etkisiyle — maç kaydı dosyasına TAC satırları (MatchPage).</summary>
+        public List<TacticLogEntry> TacticLog { get; } = new List<TacticLogEntry>();
         public IEnumerable<MatchEvent> Goals => Events.Where(e => e.Type == MatchEventType.Goal);
         /// <summary>Haylaytlar: goller + en tehlikeli n atak (xG sırası), zaman sırasıyla.</summary>
         public List<MatchChain> Highlights(int dangerous = 6)
@@ -123,10 +145,15 @@ namespace SuperLig.Core.Sim.Matches
         public string Score => $"{HomeGoals}-{AwayGoals}";
     }
 
+    /// <summary>Taktik kaydı satırı: an (motor saniyesi), gösterim dakikası ("63", "45+2"), takım (0 ev / 1 deplasman), tür (TACTIC · INSTRUCTIONS · IN EFFECT · SHOUT · SUB), kim (manager / AI) ve sayısal etkiler.</summary>
+    public sealed class TacticLogEntry { public double At; public string Minute = ""; public int Team; public string Kind = ""; public string Who = ""; public string Text = ""; }
+
     /// <summary>Canlı ekran için oyuncu görünümü (MatchSim.Live).</summary>
     public sealed class LivePlayer
     {
         public int PlayerId; public string Slot = ""; public bool OnPitch, Gk, Used; public int Row; public double Energy; public PlayerMatch Rec;
+        /// <summary>Maç içi ruh hali durumu (−3 … +3; Shouts.MoodLabel) — LiveAt'te gösterim saatine göre (motor önde koşar; gol görünmeden yüz gülmesin).</summary>
+        public int Mood;
     }
 
     /// <summary>Motora verilen takım: kulüp, kadro (ilk 11 + yedekler), taktik, ev sahibi mi, seyirci doluluğu 0–1.</summary>
@@ -139,10 +166,20 @@ namespace SuperLig.Core.Sim.Matches
         public bool Home { get; set; }
         /// <summary>Galibiyet primi / aylık maaş yükü (0 = prim yok): takım canlanması MatchBonusBoost × √min(1, oran) — bkz. MatchSim.Build.</summary>
         public double BonusRatio { get; set; }
-        /// <summary>İnsan menajerin takımı: motor kendiliğinden oyuncu değiştirmez (yorgunluk değişikliği yok; yalnız sakatlanan oyuncu zorunlu olarak değiştirilir), taktik tepkisi vermez.</summary>
+        /// <summary>İnsan menajerin takımı: motor kendiliğinden oyuncu değiştirmez (yorgunluk değişikliği yok; yalnız sakatlanan oyuncu zorunlu olarak değiştirilir), taktik tepkisi vermez. Otomatik oynatmada insan kulübü de false (yapay zekâ yönetir).</summary>
         public bool Human { get; set; }
+        /// <summary>Yapay zekâ menajer karakteri (AiTactics.ProfileOf; maç içi kararların eşikleri: temkinli / dengeli / cesur).</summary>
+        public AiProfile AiProfile { get; set; } = AiProfile.Balanced;
         public double Crowd { get; set; } = 1.0;
         /// <summary>Kadro kaynağı (World.PlayersOf yerine; testte klonlar için).</summary>
         public List<Player> Players { get; set; }
+        /// <summary>Motorun kendi kopyası (taktik ayrı nesne): maç içi stil / mentalite / talimat değişiklikleri girdiye yazılmaz — aynı girdiyle kurulan ikinci motor (canlı ekran ile gün sonu tekrarı,
+        /// deneme) aynı başlangıçtan oynar. Eskiden motor girdinin taktiğini değiştiriyordu (talimatlar yerinde, stil değişiminde yeni nesne girdiye yazılıyordu).</summary>
+        public MatchTeamInput ForEngine()
+        {
+            var c = (MatchTeamInput)MemberwiseClone();
+            if (Tactic != null) c.Tactic = new Tactic { Style = Tactic.Style, Mentality = Tactic.Mentality, Familiarity = Tactic.Familiarity, Instr = Tactic.InstrCopy() };
+            return c;
+        }
     }
 }

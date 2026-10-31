@@ -79,6 +79,9 @@ namespace SuperLig.Core.Model
         public long Wage { get; set; }
         /// <summary>Sözleşme bitiş yılı (sezon sonu, Haziran; 0 = bilinmiyor/yok — AI kulüp oyuncuları şimdilik). Draft'ta doğrudan imzada menajer seçer (1–5 yıl).</summary>
         public int ContractUntil { get; set; }
+        /// <summary>Transfer listesinde / kiralık listesinde (liste filtresinin TRANSFER STATUS / LOAN STATUS ölçütleri; listeleme komutu ve kaydı listeleme özelliğiyle gelir — şimdilik hep false).</summary>
+        public bool TransferListed { get; set; }
+        public bool LoanListed { get; set; }
 
         /// <summary>Bireysel antrenman: öğrenilen yeni mevki (null = yok) ve ilerleme 0–100 (Sim.IndividualTraining). Bitince mevki AltPositions'a girer.</summary>
         public Position? LearningPosition { get; set; }
@@ -104,6 +107,13 @@ namespace SuperLig.Core.Model
         public int SubApps { get; set; }
         public int Goals { get; set; }
         public int Assists { get; set; }
+        /// <summary>Yarışma başına sezon istatistikleri (anahtar: CompetitionKind sayısı — lig, Championship, Avrupa, kupa, hazırlık ayrı): maç, gol, asist, puan, maçın oyuncusu, kart,
+        /// gol yemeden biten maç (kaleci), şut, dakika. Her maç sonunda GameSession.ApplyResult yazar; kayda girer (v48). Oynamadığı yarışmanın kaydı yoktur.</summary>
+        public Dictionary<int, CompStats> CompStats { get; } = new Dictionary<int, CompStats>();
+        /// <summary>Yarışmadaki sezon istatistiği (yoksa null).</summary>
+        public CompStats StatsIn(int comp) => CompStats.TryGetValue(comp, out var cs) ? cs : null;
+        /// <summary>Yarışmadaki sezon istatistiği (yoksa açılır).</summary>
+        public CompStats StatsFor(int comp) { if (!CompStats.TryGetValue(comp, out var cs)) CompStats[comp] = cs = new CompStats(); return cs; }
         public List<double> RecentRatings { get; } = new List<double>();   // son maçlar (en yeni sonda)
         public double AvgRating => RecentRatings.Count == 0 ? 0 : RecentRatings.Average();
         /// <summary>Son n maçın ortalama puanı (maç yoksa 0).</summary>
@@ -147,5 +157,18 @@ namespace SuperLig.Core.Model
         }
 
         public override string ToString() => $"{Name} ({Position}, {Age}) OVR {Ovr}";
+    }
+}
+
+namespace SuperLig.Core.Model
+{
+    /// <summary>Oyuncunun bir yarışmadaki sezon istatistikleri (Player.CompStats): ilk 11 / yedekten maç, gol, asist, maçın oyuncusu (maçın en yüksek puanı), sarı / kırmızı kart,
+    /// gol yemeden biten maç (ilk 11'de kaleci), şut, dakika; puan ortalaması = puan toplamı / puanlanan maç.</summary>
+    public sealed class CompStats
+    {
+        public int Apps, SubApps, Goals, Assists, MotM, Yellows, Reds, CleanSheets, Shots, Minutes, Rated;
+        public double RatingSum;
+        public int Played => Apps + SubApps;
+        public double AvgRating => Rated == 0 ? 0 : RatingSum / Rated;
     }
 }

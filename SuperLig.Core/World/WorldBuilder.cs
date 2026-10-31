@@ -50,6 +50,8 @@ namespace SuperLig.Core.WorldGen
             { int gen = Rating.PositionRatingGen.AssignMissing(world, Rating.PotentialGenerator.CsvSeed); if (gen > 0) GameLog.Line($"Mevki puanları üretildi: {gen} oyuncu (CSV'de Positions_FM yoktu; csv-turet yazar)"); }   // Versatility'den sonra
             Rating.MarketValue.Assign(world, Rating.PotentialGenerator.CsvSeed);   // piyasa değeri: TM_Value ya da formül
             Rating.WageModel.Assign(world, Rating.PotentialGenerator.CsvSeed);       // yıllık maaş (OVR bazlı formül)
+            { var (real, gen) = Data.StadiumData.Assign(world); GameLog.Line($"Stadlar: {real} kulüp gerçek stad (ad + kapasite), {gen} kulüp kadro değerinden üretilen kapasite"); }
+            { var (real, gen) = Data.ClubColors.Assign(world); GameLog.Line($"Kulüp renkleri: {real} kulüp gerçek renk (ana + ikinci), {gen} kulüp forma paletinden"); }   // yapay zekâ kulüpleri; insan kulüpleri kuruluştaki renklerle   // piyasa değerinden sonra (üretilen kapasite kadro değerine bağlı)
             Model.ContractTerms.AssignContractEnds(world, settings.SeasonStart.Year, Rating.PotentialGenerator.CsvSeed);   // yapay zekâ kulüplerinin oyuncularına sözleşme bitiş yılı (1–4 yıl; 33+ yaş 1–2)
             // Başlangıç morali: oyuncuların yarısı Very Good, yarısı Good (seed'e göre deterministik); moral sistemi maç/oynama süresiyle gelecek
             { var mr = new Random(unchecked(settings.Seed * 7 + 101)); foreach (var p in world.Players) Sim.MoraleModel.Set(p, 58 + mr.Next(26)); }   // sezon başı moral Good–Very Good arası (58–83 puan)
@@ -138,7 +140,7 @@ namespace SuperLig.Core.WorldGen
                     ShortName = $"TM{s + 1}", StadiumName = $"{settings.HumanClubNames[s]} Arena"
                 };
                 var famRnd = new Random(settings.Seed * 31 + s * 7 + 11);
-                foreach (var t in h.Tactics) t.InitFamiliarity(Sim.Tactic.InitialFamiliarity(famRnd));   // üç yuva da %40–50 arası rastgele aşinalıkla başlar (sıfırdan değil); seçili olmayan stiller yarısı
+                foreach (var t in h.Tactics) t.InitFamiliarity(famRnd);   // üç yuvanın 5 stili ve 5 mentalitesi ayrı ayrı 30–35 arası rastgele (tabanları da bu: hiçbiri sıfıra inmez)
                 world.AddClub(h);
                 world.SuperLigClubIds.Add(h.Id);
             }

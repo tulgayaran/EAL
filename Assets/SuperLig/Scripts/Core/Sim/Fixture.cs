@@ -102,6 +102,9 @@ namespace SuperLig.Core.Sim
         /// motorda takımı canlandırır (aylık maaş yüküne oranla, bkz. MatchSim.Build). 0 = prim yok.</summary>
         public long HomeBonus { get; set; }
         public long AwayBonus { get; set; }
+        /// <summary>Kilitlenmiş maç seed'i (0 = henüz yok): bir insan menajer GO TO MATCH deyince (MatchReadyCommand) o anki seed buraya yazılır ve kayda girer — canlı izlenen maç ile gün sonu yeniden oynatması
+        /// arada kayıt / yükleme (maç tuzu yenilenir) olsa da aynı seed'le koşar; izlenen 2-1, puan tablosunda 3-1 olmaz.</summary>
+        public int Seed { get; set; }
         public override string ToString() => $"{Competition} R{Round}{(Leg > 0 ? "L" + Leg : "")} {Date:dd.MM} {HomeClubId} v {AwayClubId}" + (Played ? $" {HomeGoals}-{AwayGoals}" : "");
     }
 }

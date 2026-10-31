@@ -69,7 +69,7 @@ namespace SuperLig.Game.Pages
             var stats = new VisualElement(); stats.AddToClassList("row"); stats.style.marginTop = 4; stats.style.alignItems = Align.Center;
             var (caLo, caHi) = Knowledge.CaRange(World, MyClub, p); var (paLo, paHi) = Knowledge.PaRange(World, MyClub, p);
             stats.Add(Muted("CA ")); stats.Add(MakeStars(caLo, false, 12, caHi)); stats.Add(Muted("   PA ")); stats.Add(MakeStars(paLo, true, 12, paHi));
-            stats.Add(Muted($"   ·   value {Money.Format(p.Value)}   ·   wage {Money.Format(p.Wage)} p/a"));
+            stats.Add(Muted($"   ·   value {Money.Format(p.Value)}   ·   wage {Money.Format(p.Wage)} p/a   ·   1y cost {Money.Format(p.Value + p.Wage)}"));   // 1 yıllık maliyet = değer + ilk yıl maaşı (açılış teklifinde); kazanan kendi teklifi + maaşı öder
             body.Add(stats);
 
             var bidLine = new VisualElement(); bidLine.AddToClassList("row"); bidLine.style.marginTop = 10; bidLine.style.alignItems = Align.Center;
@@ -116,8 +116,9 @@ namespace SuperLig.Game.Pages
                 long step = a.MinStep(p.Value);   // asgari artış: güncel teklifin %2'si (en az bonservis adımı 10K/100K/500K)
                 // İlk kısayol asgari artış: "+2%" yazar (AuctionMinRaisePct), ilk teklifte "MIN" (= piyasa değeri)
                 string minLbl = a.LeaderSeat >= 0 ? $"+{GameConfig.Current.AuctionMinRaisePct:0.#}%" : "MIN";
-                // MAX = kasanın elverdiği en yüksek teklif (transfer bütçesi − ilk yıl maaşı, bonservis adımına aşağı yuvarlı); asgarinin altındaysa düğme kapalı
-                long maxBid = Math.Max(0, Money.RoundFee(MyClub.TransferBudget - p.Wage - Money.FeeStep(Math.Max(1, MyClub.TransferBudget)) / 2));
+                // MAX = verilebilecek en yüksek teklif: harcanabilir − ilk yıl maaşı − kadroyu 25'e tamamlayacak en ucuz liste oyuncuları (AuctionMaxBid; bonservis adımına aşağı yuvarlı); asgarinin altındaysa düğme kapalı
+                long cash = Session.DraftSpendable(seat);   // transfer bütçesi − imzalananların ilk yıl maaşı
+                long maxBid = Math.Max(0, Session.AuctionMaxBid(seat, p.Id));
                 var quick = new[] { (minLbl, min), ("+5%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.05)))), ("+10%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.10)))), ("MAX", maxBid) };
                 var quickBtns = new System.Collections.Generic.List<Button>();
                 Button raise = null;   // aşağıda kurulur; kısayollar ve canlı denetim bunu açıp kapatır
@@ -130,7 +131,7 @@ namespace SuperLig.Game.Pages
                         for (int k = 0; k < quickBtns.Count; k++) quickBtns[k].EnableInClassList("active", k == idx);
                         amount.EnableInClassList("invalid", false); raise?.SetEnabled(true);
                     }) { text = quick[qi].Item1, tooltip = Money.Format(v) };
-                    q.AddToClassList("tool-btn"); q.EnableInClassList("active", _quick == idx); if (quick[qi].Item1 == "MAX") { q.tooltip = $"Highest bid your budget allows: {Money.Format(v)} (budget {Money.Format(MyClub.TransferBudget)} − wage {Money.Format(p.Wage)})"; q.SetEnabled(v >= min); } quickBtns.Add(q); act.Add(q);
+                    q.AddToClassList("tool-btn"); q.EnableInClassList("active", _quick == idx); if (quick[qi].Item1 == "MAX") { q.tooltip = $"Highest bid that still leaves money to complete a squad of {GameConfig.Current.DraftSignMin}: {Money.Format(v)}"; q.SetEnabled(v >= min); } quickBtns.Add(q); act.Add(q);
                 }
                 // Elle yazılan tutar CANLI denetlenir: asgarinin (güncel teklif + %2) altındaysa kutu kırmızı, RAISE kapalı; basınca da bir kez daha denetlenir (çekirdek de reddeder)
                 string minMsg = a.LeaderSeat >= 0 ? $"Minimum bid is {Money.Format(min)} (current bid + {GameConfig.Current.AuctionMinRaisePct:0.#}%)" : $"Minimum bid is the market value {Money.Format(min)}";
@@ -171,7 +172,7 @@ namespace SuperLig.Game.Pages
             var w = Widget("AUCTION ORDER", out var body, 1f); w.style.marginTop = 10;
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1;
             var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("auc-row"); hdr.AddToClassList("auc-hdr");
-            hdr.Add(Cell("#", "auc-age")); hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("NAT", "auc-nat")); hdr.Add(Cell("VALUE", "auc-num")); hdr.Add(Cell("BIDDERS", "auc-club")); hdr.Add(Cell("RESULT", "auc-club"));
+            hdr.Add(Cell("#", "auc-age")); hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("NAT", "auc-nat")); hdr.Add(Cell("VALUE", "auc-num")); hdr.Add(Cell("1Y COST", "auc-num")); hdr.Add(Cell("BIDDERS", "auc-club")); hdr.Add(Cell("RESULT", "auc-club"));
             scroll.Add(hdr);
             for (int i = 0; i < d.Auction.Count; i++)
             {
@@ -183,13 +184,15 @@ namespace SuperLig.Game.Pages
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
                 var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);
                 row.Add(Cell(Money.Format(p.Value), "auc-num"));
+                row.Add(Cell(Money.Format(p.Value + p.Wage), "auc-num"));   // 1Y COST: değer + ilk yıl maaşı — açılış teklifindeki maliyet (teklif yükseldikçe artar)
                 row.Add(Cell(string.Join(", ", a.Bidders.Select(s => World.GetHumanClub(s)?.ShortName ?? $"S{s + 1}")), "auc-club"));
                 string res = i == d.AuctionIndex ? "under the hammer" : a.Sold ? $"{World.GetHumanClub(a.LeaderSeat)?.ShortName} {Money.Format(a.Bid)}" : a.Dropped ? "dropped (no bids)" : "waiting";
                 var rc = Cell(res, "auc-club"); if (a.Sold && a.LeaderSeat == seat) rc.style.color = AttrHigh; else if (a.Dropped) rc.style.color = AttrLow; row.Add(rc);
                 scroll.Add(row);
             }
             body.Add(scroll);
-            body.Add(Muted("★ = on your list. Most valuable first; the first word rotates between managers."));
+            var note = Muted("★ = on your list. Most valuable first; the first word rotates between managers. 1Y COST = market value + first-year wage, the cost at the opening bid; the winner pays his own bid + the wage, so the real cost rises with the bidding.");
+            note.style.whiteSpace = WhiteSpace.Normal; body.Add(note);
             return w;
         }
 
@@ -205,10 +208,10 @@ namespace SuperLig.Game.Pages
             body.Add(Line($"Contested players on your list: {mine.Count}", "hdr-strong"));
             body.Add(Line($"Won: {mine.Count(x => x.Sold && x.LeaderSeat == seat)}  ·  Lost: {mine.Count(x => x.Sold && x.LeaderSeat != seat)}  ·  Dropped: {mine.Count(x => x.Dropped)}  ·  To come: {mine.Count(x => !x.Closed && d.Auction.IndexOf(x) > d.AuctionIndex)}", "muted"));
             var squad = World.PlayersOf(club).ToList();
-            long spent = d.Transfers.Where(t => t.Seat == seat).Sum(t => t.Fee), wages = squad.Sum(x => x.Wage);
-            body.Add(BudgetBar(spent, wages, club.TransferBudget + spent));
+            long cash = Session.DraftSpendable(seat);   // transfer bütçesi − imzalananların ilk yıl maaşı (ayrılmış)
+            body.Add(DraftBudgetBar(seat, 0, 0));
             body.Add(PositionTiles(squad));
-            var bud = Line($"Transfer budget left: {Money.Format(club.TransferBudget)}", "hdr-strong"); bud.style.marginTop = 8; bud.style.color = AttrHigh; body.Add(bud);
+            var bud = Line($"Left to spend: {Money.Format(cash)}", "hdr-strong"); bud.style.marginTop = 8; bud.style.color = AttrHigh; body.Add(bud);
             // Planlanan harcama: şu an önde olduğum açık artırmalar (teklif + ilk yıl maaşı) + listemde kalan çekişmesiz oyuncular (açık artırma sonrası değer + maaşla imza) → bunlardan sonra kalan para
             {
                 var st = d.Seats[seat];
@@ -219,7 +222,7 @@ namespace SuperLig.Game.Pages
                 var contested = (st?.Wish ?? new List<int>()).Where(id => openIds.Contains(id) && !leading.Any(x => x.PlayerId == id)).Select(World.GetPlayer).Where(x => x != null).ToList();
                 long leadCost = leading.Sum(x => x.Bid + (World.GetPlayer(x.PlayerId)?.Wage ?? 0));
                 long directCost = direct.Sum(x => { var (f, wg) = Session.SigningTerms(seat, x.Id); return f + wg; });
-                long left = club.TransferBudget - leadCost - directCost;
+                long left = cash - leadCost - directCost;
                 body.Add(Line("PLANNED SPEND  (fee + first-year wage)", "tiny-title"));
                 body.Add(Line($"Leading now: {leading.Count} · {Money.Format(leadCost)}", "muted"));
                 body.Add(Line($"Rest of your list (signed after the auction): {direct.Count} · {Money.Format(directCost)}", "muted"));
@@ -228,9 +231,11 @@ namespace SuperLig.Game.Pages
             }
             if (a.Bidders.Contains(seat) && !a.Closed)
             {
-                long maxBid = club.TransferBudget - p.Wage;
-                body.Add(Line($"Max you can bid for {p.Name}: {Money.Format(Math.Max(0, maxBid))}  (budget − first-year wage {Money.Format(p.Wage)})", "muted"));
-                if (myTurn && min > maxBid) { var o = Line("You cannot afford the minimum raise — pass.", "hdr-strong"); o.style.color = AttrLow; body.Add(o); }
+                long maxBid = Session.AuctionMaxBid(seat, p.Id);   // harcanabilir − ilk yıl maaşı − kadroyu 25'e tamamlayacak en ucuz liste oyuncuları
+                long reserve = Math.Max(0, cash - p.Wage - maxBid);
+                var mx = Line($"Max you can bid for {p.Name}: {Money.Format(Math.Max(0, maxBid))}", "muted"); mx.style.whiteSpace = WhiteSpace.Normal; body.Add(mx);
+                var mxn = Line($"Left to spend {Money.Format(cash)} − first-year wage {Money.Format(p.Wage)}" + (reserve > 0 ? $" − {Money.Format(reserve)} kept for the cheapest players on your list to complete a squad of {GameConfig.Current.DraftSignMin}" : ""), "muted"); mxn.style.whiteSpace = WhiteSpace.Normal; body.Add(mxn);
+                if (myTurn && min > maxBid) { var o = Line(min + p.Wage > cash ? "You cannot afford the minimum raise — pass." : $"The minimum raise would leave too little to complete a squad of {GameConfig.Current.DraftSignMin} — pass.", "hdr-strong"); o.style.color = AttrLow; o.style.whiteSpace = WhiteSpace.Normal; body.Add(o); }
             }
             body.Add(Line($"Remaining on your list after the auction: {d.Seats[seat]?.Wish.Count ?? 0} players → negotiations", "muted"));
             return w;

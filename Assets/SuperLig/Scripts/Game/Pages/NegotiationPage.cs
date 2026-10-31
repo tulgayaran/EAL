@@ -75,6 +75,7 @@ namespace SuperLig.Game.Pages
             {
                 DropText = "DROP", DropTip = "Give up on this player (he stays available in the transfer window)",
                 DealNote = $"{Surname(p.Name)} is in your squad.", DroppedNote = "Removed from your list.",
+                Budget = Session.DraftSpendable(seat),   // draft: transfer bütçesi − imzalananların ilk yıl maaşı (ayrılmış)
             };
             return SharedOfferCard(World, club, p, n, _offer, open,
                 (fee, wage, years) => Boot.Send(new NegotiateOfferCommand { PlayerId = p.Id, Fee = fee, Wage = wage }),
@@ -94,6 +95,7 @@ namespace SuperLig.Game.Pages
             public bool Years;          // sezon içi transfer: 1–5 yıl açılır listesi
             public bool TwoRows;        // SEND OFFER / WITHDRAW ikinci şeritte (dar kart)
             public bool NameLink = true; // oyuncu sayfasındayken kapalı
+            public long? Budget;        // TOTAL'ın karşılaştırıldığı para: draft'ta harcanabilir (DraftSpendable), boşsa transfer bütçesi (sezon içi)
         }
 
         /// <summary>
@@ -155,7 +157,7 @@ namespace SuperLig.Game.Pages
                 Button sendBtn = null;
                 void UpdateTotal()
                 {
-                    long f = ParseMoney(fee.value), wg = ParseWage(wage.value), total = f + wg, budget = club.TransferBudget;
+                    long f = ParseMoney(fee.value), wg = ParseWage(wage.value), total = f + wg, budget = opt.Budget ?? club.TransferBudget;   // draft: imzalananların maaşı ayrılmış
                     bool over = total > budget;
                     totVal.text = Money.Format(total); totVal.style.color = over ? AttrLow : AttrHigh;
                     totNote.text = over ? $"over by {Money.Format(total - budget)}" : $"left {Money.Format(budget - total)}";
@@ -318,9 +320,8 @@ namespace SuperLig.Game.Pages
             var squad = World.PlayersOf(club).ToList();
             body.Add(Line($"Squad: {squad.Count} players", "hdr-strong"));
             body.Add(Line($"Signed at auction: {mine.Count(t => t.Auction)}  ·  by negotiation: {mine.Count(t => !t.Auction)}  ·  targets left: {st.Wish.Count}  ·  walked away: {st.Negotiations.Values.Count(n => n.Status == NegotiationStatus.WalkedAway)}", "muted"));
-            // Bütçe çubuğu: harcanan bonservis + kadronun yıllık maaşı + kalan (draft ekranıyla aynı görsel); bütçe = başlangıç transfer bütçesi
-            long spent = mine.Sum(t => t.Fee), wages = squad.Sum(p => p.Wage);
-            body.Add(BudgetBar(spent, wages, club.TransferBudget + spent));
+            // Bütçe çubuğu: imzalananların bonservisi + ilk yıl maaşı (soluk) + kalan (draft ekranıyla aynı görsel); taban = transfer bütçesi + imzalananların bonservisi
+            body.Add(DraftBudgetBar(seat, 0, 0));
             body.Add(PositionTiles(squad));
 
             if (st.NegotiationDone)

@@ -27,6 +27,15 @@ namespace SuperLig.Core.WorldGen
             return p != null && !(p.Age <= c.U21MaxAge && p.Ovr < c.U21MaxOvr) && p.Ovr >= c.DraftBandD;
         }
 
+        /// <summary>Süperstar: GameConfig.DraftStars ad listesindeki oyuncu (Vini Jr., Mbappé, Haaland, Yamal, Messi, Ronaldo) — ilk sezon draft listelerine girmez, ön seçimle alınamaz, transfer teklifi yapılamaz.</summary>
+        public static bool Superstar(Player p)
+        {
+            var stars = GameConfig.Current.DraftStars;
+            return p != null && stars != null && Array.IndexOf(stars, p.Name) >= 0;
+        }
+        /// <summary>İlk sezonda süperstar alınamaz (draft ve transfer); sonraki sezonlarda serbest.</summary>
+        public static bool StarLocked(World world, Player p) => world.Calendar.Season <= 1 && Superstar(p);
+
         /// <summary>Bant harfi: A ≥ DraftBandA, B ≥ DraftBandB, C ≥ DraftBandC, D ≥ DraftBandD, altı "-".</summary>
         public static string Band(Player p)
         {
@@ -59,7 +68,7 @@ namespace SuperLig.Core.WorldGen
             var rng = new Random(unchecked(seed * 7919 + seat * 131 + 17));
             st.Offered.Clear();
 
-            bool Eligible(Player p) => InPool(p) && !(p.ClubId.HasValue && world.GetClub(p.ClubId.Value).IsHuman) && !world.Draft.SoldPlayerIds.Contains(p.Id) && !st.PrePicks.Contains(p.Id);   // insan kulübüne gidenler (ön seçim imzası, açık artırma) listeye girmez
+            bool Eligible(Player p) => InPool(p) && !StarLocked(world, p) && !(p.ClubId.HasValue && world.GetClub(p.ClubId.Value).IsHuman) && !world.Draft.SoldPlayerIds.Contains(p.Id) && !st.PrePicks.Contains(p.Id);   // süperstarlar (hücum, OVR ≥ DraftStarOvr) ilk sezon listede yok   // insan kulübüne gidenler (ön seçim imzası, açık artırma) listeye girmez
             var pool = world.Players.Where(Eligible).ToList();
 
             // Bant A: herkese tam (ön seçimler hariç — yerleri B/C/D'ye gider)

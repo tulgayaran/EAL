@@ -292,15 +292,18 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- INDIVIDUAL: oyuncu listesi + iki bireysel antrenman sütunu (NEW POSITION · ADDITIONAL FOCUS) ----------
+        private readonly PlayerFilter _indFilter = new PlayerFilter();   // FILTER penceresi
         private VisualElement IndividualPanel(Club club)
         {
             var root = new VisualElement(); root.style.flexGrow = 1;
             var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("tools"); head.style.alignItems = Align.Center;
             var title = new Label("INDIVIDUAL TRAINING"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
+            var hsp = new VisualElement(); hsp.AddToClassList("grow"); head.Add(hsp);
+            head.Add(_indFilter.MakeButton(() => UIShell.Instance.Rebuild()));   // FILTER penceresi (ilk takım + U21 listesi)
             root.Add(head);
 
-            var rows = World.PlayersOf(club).OrderBy(p => p.Position).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name).ToList();
-            var youth = World.YouthOf(club).OrderBy(p => p.Position).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name).ToList();
+            var rows = _indFilter.Apply(World.PlayersOf(club).OrderBy(p => p.Position).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name));
+            var youth = _indFilter.Apply(World.YouthOf(club).OrderBy(p => p.Position).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name));
             var youthIds = new HashSet<int>(youth.Select(p => p.Id));
             rows.AddRange(youth);
 
@@ -425,7 +428,7 @@ namespace SuperLig.Game.Pages
                     if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
                     foreach (var (s2, b2) in trainBtns) b2.EnableInClassList("active", s2 == club.TrainedTactic);
                     _refreshSide?.Invoke();
-                }) { text = "TRAIN", tooltip = $"Train tactic {i + 1} this week: Tactical sessions raise its familiarity (+1.5 per session); the others fade −0.25 a day" };
+                }) { text = "TRAIN", tooltip = $"Train tactic {i + 1} this week: Tactical sessions raise its chosen style and mentality (+1.5 per session); the others fade −0.25 a day, never below their starting level" };
                 tb.AddToClassList("tool-btn"); tb.AddToClassList("trn-tac-btn"); tb.EnableInClassList("active", i == club.TrainedTactic); row.Add(tb); trainBtns.Add((i, tb));
                 var name = new Label($"{i + 1}{(i == club.ActiveTactic ? " ●" : "")}  {t.StyleName} · {t.Lineup?.FormationName ?? "–"}"); name.AddToClassList("trn-eff-name"); name.style.width = 130; row.Add(name);
                 var fbar = new VisualElement(); fbar.AddToClassList("tac-fam-bar"); fbar.style.width = 70; fbar.style.flexGrow = 0;

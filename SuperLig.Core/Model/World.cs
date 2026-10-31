@@ -57,6 +57,12 @@ namespace SuperLig.Core.Model
         public DomesticCup FaCup { get; set; }
         /// <summary>Hazırlık maçları (menajerin ayarladığı; Sim.Friendlies). Fikstüre, takvime ve maç günü kilidine girer.</summary>
         public List<Match> Friendlies { get; } = new List<Match>();
+        /// <summary>Bütün yarışmaların çizilmiş maçları (lig, Avrupa, kupa, hazırlık, Championship); kupa turları çekildikçe eklenir.</summary>
+        public IEnumerable<Match> AllMatches() => Fixture.Matches.AsEnumerable()
+            .Concat(EuroCompetitions.SelectMany(c => c.AllMatches))
+            .Concat(FaCup?.Rounds.SelectMany(r => r.Ties).SelectMany(t => new[] { t.First, t.Second }).Where(m => m != null) ?? Enumerable.Empty<Match>())
+            .Concat(Friendlies)
+            .Concat(ChampionshipFixture?.Matches ?? Enumerable.Empty<Match>());
         /// <summary>Kulübün bütün maçları (lig + Avrupa + FA Cup), tarih sırasıyla.</summary>
         public IEnumerable<Match> MatchesOf(int clubId) => Fixture.Of(clubId).Concat(ChampionshipFixture?.Of(clubId) ?? Enumerable.Empty<Match>()).Concat(EuroCompetitions.SelectMany(c => c.MatchesOf(clubId))).Concat(FaCup?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(Friendlies.Where(m => m.HomeClubId == clubId || m.AwayClubId == clubId)).OrderBy(m => m.Date);
 
@@ -129,7 +135,7 @@ namespace SuperLig.Core.Model
         };
         /// <summary>Championship'in takım sayısı (çift devreli, 46 tur): lige giremeyen İngiliz kulüpleri + veri setinin Championship kulüplerinden Best11'e göre en güçlüler.</summary>
         public int ChampionshipSize { get; set; } = 24;
-        /// <summary>İlk sezon Şampiyonlar Ligi'ne giden İngiliz kulüpleri (gerçek hayattaki katılımcılar; ligdeyseler ve insan değillerse). Sonraki sezonlarda lig sırası belirler.</summary>
+        /// <summary>Eski alan (kayıtta durur, kullanılmaz): ilk sezonun Avrupa katılımcıları artık EuroDraw.ChampionsLeague2025 / EuropaLeague2025 listelerinden (gerçek 2025–26 lig evreleri).</summary>
         public List<string> ChampionsLeagueClubs { get; set; } = new List<string> { "Liverpool", "Arsenal", "Manchester City", "Chelsea", "Newcastle United", "Tottenham Hotspur" };
         /// <summary>Yedek torba: 20 − insan − garanti kadar kulüp buradan kurayla (seed) lige girer; kalanlar Championship'e (bir alt lig) düşer.</summary>
         public List<string> ReserveClubs { get; set; } = new List<string>

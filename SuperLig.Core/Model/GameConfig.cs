@@ -122,7 +122,10 @@ namespace SuperLig.Core.Model
         /// <summary>B/C/D karışımı (%), herkese aynı — scout bütçesinden bağımsız (bütçe yalnızca aralık belirsizliğini etkiler).</summary>
         [DataMember(Order = 42)] public double[] DraftMix = { 34, 33, 33 };
         /// <summary>İstek listesi: en az / en çok oyuncu (ön seçimler dahil); en az kaleci.</summary>
-        [DataMember(Order = 45)] public int DraftWishMin = 20, DraftWishMax = 30, DraftMinGoalkeepers = 2;
+        [DataMember(Order = 45)] public int DraftWishMin = 25, DraftWishMax = 30, DraftMinGoalkeepers = 2;
+        /// <summary>Süperstarlar (ad listesi, CSV'deki adla birebir): ilk sezon hiçbir draft listesine girmez, ön seçimle alınamaz, transfer teklifi yapılamaz; ikinci sezondan itibaren serbest.
+        /// Adla seçilir, OVR eşiğiyle değil: yaşlı yıldızlar (Lewandowski) maçta o kadar etkili olmadığından listede değil; boş liste = kural kapalı.</summary>
+        [DataMember(Order = 45)] public string[] DraftStars = { "Vini Jr.", "Kylian Mbappé", "Erling Haaland", "Lamine Yamal", "Lionel Messi", "Cristiano Ronaldo" };
         /// <summary>DOĞRUDAN İMZA (toplantı kararı 2026-09-21): açık artırmadan sonra pazarlık YOK — menajer listesinde kalanları açılış şartlarıyla (kulübün ilk fiyatı, menajerin ilk maaşı)
         /// doğrudan imzalar (add/remove), her oyuncuya sözleşme yılını kendisi seçer (oyuncu itiraz etmez), kadro en az DraftSignMin (açık artırma kazançları dahil; liste yetmiyorsa listenin tamamı),
         /// en az DraftMinGoalkeepers kaleci, bonservis + ilk yıl maaşı toplamı transfer bütçesini aşamaz; SUBMIT ile hepsi birden imzalanır.
@@ -131,7 +134,7 @@ namespace SuperLig.Core.Model
         /// <summary>Liste turları (toplantı kararı 2026-09-21): her açık artırmadan sonra listeler yeniden açılır (satılanlar hariç scout listesinden ekle/çıkar), herkes gönderince
         /// çakışanlar yine açık artırmaya — ÇAKIŞMA OLMAYAN TURA KADAR (3., 4. tur olabilir); çakışmasız biten tur → imza. Bu değer yalnızca güvenlik tavanı (sonsuz döngü olmasın).</summary>
         [DataMember(Order = 47)] public int DraftListRoundsMax = 10;
-        [DataMember(Order = 47)] public int DraftSignMin = 20;
+        [DataMember(Order = 47)] public int DraftSignMin = 25;
         /// <summary>Sözleşme yılı seçenekleri (dropdown) ve varsayılanı.</summary>
         [DataMember(Order = 47)] public int DraftContractMinYears = 1, DraftContractMaxYears = 5, DraftContractDefaultYears = 3;
         /// <summary>Ön seçim: scout listesi gelmeden önce arama ile en çok kaç oyuncu alınabilir.</summary>

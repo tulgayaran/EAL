@@ -61,9 +61,10 @@ namespace SuperLig.Game.Pages
             bool friendly = next.Competition == CompetitionKind.Friendly;
             mid.Add(NmLine(next.IsLeague ? $"{Pos(h.Id)} vs {Pos(a.Id)}" : friendly ? (h.Id == MyClub.Id ? "Home friendly" : "Away friendly") : EuroCompetition.MatchLabel(next), "nm-sub"));
             mid.Add(NmLine(next.IsLeague ? $"Premier League · Matchday {next.Round}" : friendly ? "Friendly" : EuroCompetition.KindName(next.Competition), "nm-sub"));
-            mid.Add(NmLine($"⌂ {(string.IsNullOrEmpty(h.StadiumName) ? h.Name + " Arena" : h.StadiumName)}     ☁ Weather —", "nm-sub"));
+            bool neutral = DomesticCup.IsNeutral(next);   // FA Cup yarı final / final: Wembley (tarafsız)
+            mid.Add(NmLine($"⌂ {(neutral ? DomesticCup.NeutralVenue + " (neutral)" : string.IsNullOrEmpty(h.StadiumName) ? h.Name + " Arena" : h.StadiumName)}     ☁ Weather —", "nm-sub"));
             // Stadın altında kapasite; maç günü (seyirci kesinleşince) gerçek sayı — tahmin yazılmaz
-            { int cap = h.Stadium?.Capacity ?? 0;
+            { int cap = neutral ? DomesticCup.NeutralCapacity : h.Stadium?.Capacity ?? 0;
               mid.Add(NmLine($"Capacity {cap:N0}" + (next.Attendance > 0 ? $"  ·  Attendance {next.Attendance:N0}" : ""), "nm-sub")); }
             mid.Add(NmRule());
             var foot = new VisualElement(); foot.AddToClassList("row"); foot.style.alignSelf = Align.Stretch; foot.style.marginTop = 2;
@@ -124,22 +125,26 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
+        /// <summary>PLAYER STATS: kulübümün lig (Premier League / Championship) sezon istatistiklerinin ilkleri — oyuncu başına yarışma kaydından (Player.CompStats; her maç sonunda yazılır):
+        /// gol kralı, asist, en yüksek puan ortalaması (en az 3 puanlanmış maç), maçın oyuncusu, gol yemeden biten maç (kaleci), sarı kart. Satır tıklanınca oyuncu sayfası.</summary>
         private VisualElement PlayerStatsWidget()
         {
             var w = Widget("PLAYER STATS", out var body, 1f);
             var squad = World.PlayersOf(MyClub).ToList();
             if (squad.Count == 0) { body.Add(Line("Squad is empty (draft pending)", "muted")); return w; }
-            string Top(System.Func<Core.Model.Player, double> f, string fmt)
+            int comp = (int)(MyClub.InChampionship ? CompetitionKind.Championship : CompetitionKind.SuperLig);
+            string Top(System.Func<Core.Model.CompStats, double> f, string fmt, int minRated = 0)
             {
-                var p = squad.OrderByDescending(f).First();
-                return f(p) <= 0 ? "—" : $"{p.Name}  {f(p).ToString(fmt)}";
+                Core.Model.Player best = null; double bv = 0;
+                foreach (var p in squad) { var cs = p.StatsIn(comp); if (cs == null || cs.Rated < minRated) continue; double v = f(cs); if (v > bv) { bv = v; best = p; } }
+                return best == null ? "—" : $"{best.Name}  {bv.ToString(fmt)}";
             }
-            body.Add(KeyValue("Top scorer", Top(p => p.Goals, "0")));
-            body.Add(KeyValue("Highest av. rating", Top(p => p.RecentRatings.Count == 0 ? 0 : p.AvgRating, "0.00")));
-            body.Add(KeyValue("Most assists", Top(p => p.Assists, "0")));
-            body.Add(KeyValue("Pass completion", "—"));
-            body.Add(KeyValue("Player of the match", "—"));
-            body.Add(KeyValue("Yellow cards", "—"));
+            body.Add(KeyValue("Top scorer", Top(c => c.Goals, "0")));
+            body.Add(KeyValue("Most assists", Top(c => c.Assists, "0")));
+            body.Add(KeyValue("Highest av. rating", Top(c => c.AvgRating, "0.00", 3)));
+            body.Add(KeyValue("Player of the match", Top(c => c.MotM, "0")));
+            body.Add(KeyValue("Clean sheets", Top(c => c.CleanSheets, "0")));
+            body.Add(KeyValue("Yellow cards", Top(c => c.Yellows, "0")));
             return w;
         }
 
@@ -224,10 +229,15 @@ namespace SuperLig.Game.Pages
         public override string Id => "inbox";
         public override string Title => "Inbox";
         public override string Icon => "✉";
+        // Okunan mesaj yerinde kalır: koltuk başına son seçilen mesaj ve görülmüş yanıt bekleyen sorular — sayfa yeniden kurulunca (ağdan komut, gün ilerlemesi, yanıt) seçim ilk mesaja atlamaz;
+        // yalnız YENİ gelen yanıt bekleyen soru öne geçer
+        private static readonly Dictionary<int, InboxMessage> _lastSel = new Dictionary<int, InboxMessage>();
+        private static readonly Dictionary<int, HashSet<InboxMessage>> _seenPending = new Dictionary<int, HashSet<InboxMessage>>();
 
         public override VisualElement Build(string tab)
         {
             var root = new VisualElement(); root.AddToClassList("page"); root.AddToClassList("row");
+            int seat = Boot.LocalSeat;
             // En yeni en üstte, e-posta gibi: tarih azalan, aynı gün içinde de sonra gelen önce (OrderByDescending kararlıdır — aynı günün mesajları eklenme sırasında kalıyordu)
             var msgs = Session.Inbox[Boot.LocalSeat].Select((m, i) => (m, i)).OrderByDescending(x => x.m.Date).ThenByDescending(x => x.i).Select(x => x.m).ToList();
 
@@ -292,13 +302,19 @@ namespace SuperLig.Game.Pages
                 var m = sel.OfType<InboxMessage>().FirstOrDefault();
                 if (m == null) return;
                 if (!autoSelect) m.Read = true;   // sayfa açılırken kendiliğinden seçilen mesaj okunmuş sayılmaz; tıklanınca sayılır
+                _lastSel[seat] = m;
                 title.text = m.Title; FillBody(text, m.Body);
                 ShowAnswer(m);
                 list.RefreshItems();
             };
             root.Add(list); root.Add(detail);
-            int firstPending = msgs.FindIndex(m => m.Pending);   // yanıt bekleyen soru varsa o açılır
-            if (msgs.Count > 0) { autoSelect = true; list.SetSelection(firstPending >= 0 ? firstPending : 0); autoSelect = false; }
+            if (!_seenPending.TryGetValue(seat, out var seen)) _seenPending[seat] = seen = new HashSet<InboxMessage>();
+            int newPending = msgs.FindIndex(m => m.Pending && !seen.Contains(m));   // yeni gelen yanıt bekleyen soru varsa o açılır
+            foreach (var m in msgs) if (m.Pending) seen.Add(m);
+            int remembered = _lastSel.TryGetValue(seat, out var lm) ? msgs.IndexOf(lm) : -1;   // son okunan mesaj (varsa) yerinde kalır
+            int firstPending = msgs.FindIndex(m => m.Pending);
+            int sel = newPending >= 0 ? newPending : remembered >= 0 ? remembered : firstPending >= 0 ? firstPending : 0;
+            if (msgs.Count > 0) { autoSelect = true; list.SetSelection(sel); autoSelect = false; if (newPending >= 0) list.RegisterCallbackOnce<GeometryChangedEvent>(_ => list.ScrollToItem(sel)); }   // yeni soru görünür yere kaydırılır; diğer durumda kaydırma yerinde kalır (UIShell.Rebuild geri yazar)
             return root;
         }
     }

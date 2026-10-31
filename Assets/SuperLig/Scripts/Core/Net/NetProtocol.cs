@@ -13,9 +13,9 @@ namespace SuperLig.Core.Net
     public static class NetProtocol
     {
         /// <summary>Oyunun sürüm etiketi (menünün altında "version X.Y.Z"). Arkadaşlara gönderilen her derlemede artar.</summary>
-        public const string GameVersion = "0.3.0";
+        public const string GameVersion = "0.5.0";
         /// <summary>Protokol sürümü: Hello'da gönderilir, tutmazsa host Refuse der. Kayıt / kodek / anlık görüntü biçimi değişen her yayında artırılır — eski derleme yeni host'a bağlanamaz (yoksa farklı kodla aynı maçı oynayıp ayrı sonuçlar görürlerdi).</summary>
-        public const int Version = 4;
+        public const int Version = 12;   // 12: yorgunluk kalibrasyonu (metre başı enerji yarıya — motor değişti); 11: maç formu yorgunluğu (motor değişti), hazırlık maçları genel sayaçlara yazılmaz, kayıt v51; 10: kadro geri alma komutu (LineupOp.Restore); 9: yapay zekâ kulüplerine gerçek stad kapasitesi, tam dolu stat 5–50 eksik (seyirci ev sahibi çarpanını değiştirir), kayıt v50; 8: orta çözümü (hava düellosu), pres (baskıda pas hatası, enerji), üç kademeli şut / orta, otomatik oynatma komutu — motor değişti; 7: bağırış komutu (MatchShout) ve maç içi ruh hali — motor değişti; 6: talimat paketi 18 kademe (ofsayt tuzağı kaldırıldı), kayıt v49; 5: maç motoru değişti (yapay zekâ taktiği hazırlığı, yıldız freni, kanat şutu, ceza sahası boş topu) — eski derleme aynı seed'le farklı maç hesaplar, bağlanamasın
         public const int DefaultPort = 7777;
 
         public enum Msg : byte { Hello = 1, Welcome, Refuse, Cmd, Apply, Reject, Lobby, Resync, Ping, Pong }
