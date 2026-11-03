@@ -158,7 +158,43 @@ namespace SuperLig.Game.Pages
                 pitch.Add(el);
             }
             body.Add(pitch);
+            body.Add(BenchStrip(club, lu));
             return w;
+        }
+
+        /// <summary>Sahanın altındaki YEDEKLER şeridi (karar): S1…S9 yerleri iki sırada kart olarak — dolu yer: kart (sol üstte yer kodu, sağ üstte mevki, altta ad; mevki grubunun rengi), boş yer: kesik çerçeveli "S7".
+        /// Kartlar sahadaki kartlar gibi sürüklenir (sahadaki bir karta bırakınca yer değiştirir, boş halkaya bırakınca girer); sahadan bir kart yedek kartına bırakılınca yer değiştirir, boş yedek yerine bırakılınca yedek olur.
+        /// Tık → oyuncu sayfası; sağ tık → kadro dışı. Kadro tablosundaki PKD sütunu ve tabloya bırakma aynen çalışır.</summary>
+        private VisualElement BenchStrip(Club club, Lineup lu)
+        {
+            var strip = new VisualElement(); strip.AddToClassList("tac-bench");
+            var title = Line("SUBSTITUTES", "tiny-title"); title.style.marginTop = 6; title.style.marginBottom = 2; title.style.width = Length.Percent(100); strip.Add(title);
+            for (int i = 1; i <= Lineup.BenchSize; i++)
+            {
+                string code = "S" + i; var pid = lu.PlayerAt(code);
+                if (!pid.HasValue)
+                {
+                    var empty = new VisualElement(); empty.AddToClassList("tac-bench-card"); empty.AddToClassList("empty");
+                    var ec = new Label(code) { pickingMode = PickingMode.Ignore }; ec.AddToClassList("tac-bench-code"); empty.Add(ec);
+                    empty.tooltip = $"Substitute {i} — empty; drag a player here";
+                    _targets.Add((empty, code)); strip.Add(empty);
+                    continue;
+                }
+                var p = World.GetPlayer(pid.Value); if (p == null) continue;
+                var card = new VisualElement(); card.AddToClassList("tac-bench-card"); card.AddToClassList(PosClass(p.Position));
+                var head = new VisualElement(); head.AddToClassList("tac-bench-head");
+                var sc = new Label(code) { pickingMode = PickingMode.Ignore }; sc.AddToClassList("tac-bench-code"); head.Add(sc);
+                var pos = new Label(PositionFormat.Fm(p.Position, Array.Empty<Position>())) { pickingMode = PickingMode.Ignore }; pos.AddToClassList("tac-bench-pos"); head.Add(pos);
+                card.Add(head);
+                var name = new Label(ShortName(p.Name)) { pickingMode = PickingMode.Ignore }; name.AddToClassList("tac-bench-name"); card.Add(name);
+                if (!p.Available) card.AddToClassList("out");
+                card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {p.Age} · {p.CurrentStars:0.0}★ · condition {p.Condition}%" + (p.Injured ? " · INJURED" : p.BanMatches > 0 ? " · SUSPENDED" : "") + "\nDrag onto the pitch to bring him in (swaps with the player there) · click: player page · right-click: drop from squad";
+                RightClickDrops(card, p);
+                Draggable(card, _ => p, OpenPlayer);
+                _targets.Add((card, code));
+                strip.Add(card);
+            }
+            return strip;
         }
 
         /// <summary>Sahanın solundaki dikey TACTIC kartı: 3 yuva (1·2·3; etkin olan vurgulu), aşinalık çubuğu, STYLE / MENTALITY / FORMATION açılır listeleri, AUTO PICK.
@@ -285,21 +321,19 @@ namespace SuperLig.Game.Pages
             if (L(Instruction.DefensiveLine) <= -1 && L(Instruction.Pressing) >= 1) w.Add("Heavy pressing with a deep line stretches the team — gaps open between the lines.");
             if (L(Instruction.Tempo) >= 1 && L(Instruction.TimeWasting) >= 1) w.Add("A high tempo and time wasting pull in opposite directions.");
             if (L(Instruction.Directness) >= 1 && L(Instruction.Tempo) <= -1) w.Add("Direct passing at a slow tempo: long balls arrive before the support does.");
-            if (L(Instruction.Width) <= -1 && L(Instruction.Crossing) >= 1) w.Add("A narrow shape with early crosses — few players wide enough to cross.");
-            if (L(Instruction.Crossing) >= 1 && L(Instruction.Focus) == 1) w.Add("Hitting early crosses while attacking through the middle — the ball rarely reaches the wings.");
-            if (L(Instruction.Shooting) >= 1 && L(Instruction.Crossing) <= -1) w.Add("Shoot on sight with working the ball into the box: one asks for patience, the other for the first chance.");
+            if (L(Instruction.Width) <= -1 && L(Instruction.Patience) <= -1) w.Add("A narrow shape with early crosses — few players wide enough to cross.");
+            if (L(Instruction.Patience) <= -1 && L(Instruction.Focus) == 1) w.Add("Hitting early crosses while attacking through the middle — the ball rarely reaches the wings.");
             if (L(Instruction.Width) <= -1 && (L(Instruction.Focus) == -1 || L(Instruction.Focus) == 1)) w.Add("Attacking through the wings with a narrow shape.");
             if (L(Instruction.CounterAttack) >= 1 && L(Instruction.DefensiveLine) >= 1 && L(Instruction.Pressing) >= 1) w.Add("Counter-attacks need space to run into — a high line and heavy pressing leave little.");
             if (L(Instruction.CounterPress) >= 1 && L(Instruction.Pressing) <= -1) w.Add("Counter-press with little pressing: the trigger is weak.");
             if (L(Instruction.PreventGk) >= 1 && L(Instruction.DefensiveLine) <= -1) w.Add("Pressing the goalkeeper with a deep line stretches the team over 60 metres.");
             if (tac != null)
             {
-                if (L(Instruction.GkDistribution) >= 1 && tac.Style == TacticStyle.ControlPossession) w.Add("Long goalkeeper distribution works against a possession style.");
                 if (L(Instruction.TimeWasting) >= 1 && (tac.Mentality == Mentality.Attacking || tac.Mentality == Mentality.VeryAttacking)) w.Add("Time wasting with an attacking mentality.");
                 if (tac.Style == TacticStyle.ParkTheBus && (L(Instruction.Pressing) >= 1 || L(Instruction.DefensiveLine) >= 1)) w.Add("Park the Bus with heavy pressing or a high line is no longer a low block.");
                 if (tac.Style == TacticStyle.Gegenpress && L(Instruction.Pressing) <= -1) w.Add("Gegenpress with little pressing loses what the style is built on.");
                 if (tac.Style == TacticStyle.WingPlay && L(Instruction.Width) <= -1) w.Add("Wing Play with a narrow shape loses its width.");
-                if (tac.Style == TacticStyle.WingPlay && L(Instruction.Crossing) <= -1) w.Add("Wing Play with few crosses loses its main weapon.");
+                if (tac.Style == TacticStyle.WingPlay && L(Instruction.Patience) >= 1) w.Add("Wing Play working the ball into the box keeps its crosses for the byline — it loses its main weapon.");
                 if (tac.Style == TacticStyle.CounterAttack && L(Instruction.DefensiveLine) >= 1 && L(Instruction.Pressing) >= 1) w.Add("Counter Attack with a high line and heavy pressing leaves no space to counter into.");
             }
             return w;
@@ -307,8 +341,8 @@ namespace SuperLig.Game.Pages
 
         /// <summary>Talimat satırları (ekran sırası Tactic.Instructions; inPossession: topa sahipken olanlar, değilse top rakipteyken): üstte ad ve kademe adı, altta beş ya da üç kademeli kaydırıcı. onChange(talimat indeksi, kademe).
         /// Kademe adı kaydırırken anında güncellenir; MatchPage'in taktik penceresi de aynı satırları kullanır.</summary>
-        /// <summary>Pencere grupları: 0 topa sahipken — kurulum (genişlik, tempo, direktlik, çalım, zaman geçirme, kaleci dağıtımı); 1 topa sahipken — son üçlük (geçiş, şut, orta, orta türü, odak, korner); 2 top rakipteyken.</summary>
-        public static int GroupOf(Instruction i) => !Tactic.InPossession(i) ? 2 : i == Instruction.CounterAttack || i == Instruction.Shooting || i == Instruction.Crossing || i == Instruction.CrossType || i == Instruction.Focus || i == Instruction.Corners ? 1 : 0;
+        /// <summary>Pencere grupları: 0 topa sahipken — kurulum (genişlik, tempo, direktlik, çalım, zaman geçirme); 1 topa sahipken — son üçlük (geçiş, sabır, odak); 2 top rakipteyken.</summary>
+        public static int GroupOf(Instruction i) => !Tactic.InPossession(i) ? 2 : i == Instruction.CounterAttack || i == Instruction.Patience || i == Instruction.Focus ? 1 : 0;
 
         public static VisualElement InstructionRows(int[] values, int group, Action<int, int> onChange)
         {
@@ -361,12 +395,16 @@ namespace SuperLig.Game.Pages
                     case Instruction.Dribbling: { float a = 1.5f + 4f * t; p.BeginPath(); p.MoveTo(new Vector2(w * 0.25f, h / 2)); for (int i = 1; i <= 6; i++) p.LineTo(new Vector2(w * 0.25f + i * w * 0.08f, h / 2 + (i % 2 == 0 ? a : -a))); p.Stroke(); break; }
                     case Instruction.TimeWasting: { float cx = w / 2, cy = h / 2, r = h * 0.32f; p.lineWidth = 1.5f * K; p.BeginPath(); p.Arc(new Vector2(cx, cy), r, 0, 360); p.Stroke(); double ang = -90 + 300 * t; p.BeginPath(); p.MoveTo(new Vector2(cx, cy)); p.LineTo(new Vector2(cx + r * 0.8f * (float)Math.Cos(ang * Math.PI / 180), cy + r * 0.8f * (float)Math.Sin(ang * Math.PI / 180))); p.Stroke(); break; }
                     case Instruction.CounterAttack: { if (level > 0) { Arrow(p, w * 0.2f, h * 0.42f, w * 0.85f, h * 0.42f); Arrow(p, w * 0.2f, h * 0.62f, w * 0.85f, h * 0.62f); } else if (level == 0) Arrow(p, w * 0.2f, h / 2, w * 0.8f, h / 2); else { Dot(p, w * 0.35f, h / 2, 2.5f); Dot(p, w * 0.5f, h * 0.3f, 2f); Dot(p, w * 0.5f, h * 0.7f, 2f); } break; }
-                    case Instruction.Shooting: { float sx = w * (0.82f - 0.36f * t); Dot(p, sx, h / 2, 2.4f); p.lineWidth = 1.5f * K; p.BeginPath(); p.MoveTo(new Vector2(sx, h / 2)); p.LineTo(new Vector2(w - 1, h * 0.45f)); p.Stroke(); break; }
-                    case Instruction.Crossing: { int n = 1 + (int)Math.Round(t * 2); for (int i = 0; i < n; i++) { float y0 = i == 0 ? h * 0.12f : i == 1 ? h * 0.88f : h * 0.5f; Curve(p, w * 0.72f, y0, w * 0.9f, h / 2); } break; }
-                    case Instruction.CrossType: { float lift = h * (0.05f + 0.35f * t); p.lineWidth = 1.5f * K; p.BeginPath(); p.MoveTo(new Vector2(w * 0.7f, h * 0.9f)); p.BezierCurveTo(new Vector2(w * 0.8f, h * 0.9f - lift * 2.2f), new Vector2(w * 0.88f, h * 0.5f - lift), new Vector2(w * 0.92f, h * 0.5f)); p.Stroke(); break; }
+                    // Sabır: Hit early crosses — geriden iki erken orta; Standard — bir orta, bir pas; Work ball into box — ceza sahası çevresinde pas üçgeni, sonra kaleye
+                    case Instruction.Patience:
+                    {
+                        p.lineWidth = 1.5f * K;
+                        if (level < 0) { Curve(p, w * 0.60f, h * 0.12f, w * 0.90f, h * 0.45f); Curve(p, w * 0.60f, h * 0.88f, w * 0.90f, h * 0.55f); }
+                        else if (level == 0) { Curve(p, w * 0.74f, h * 0.14f, w * 0.90f, h / 2); Dot(p, w * 0.66f, h * 0.66f, 2f); Arrow(p, w * 0.66f, h * 0.66f, w * 0.82f, h * 0.56f); }
+                        else { Dot(p, w * 0.62f, h * 0.30f, 2f); Dot(p, w * 0.70f, h * 0.70f, 2f); Dot(p, w * 0.80f, h * 0.40f, 2f); p.BeginPath(); p.MoveTo(new Vector2(w * 0.62f, h * 0.30f)); p.LineTo(new Vector2(w * 0.70f, h * 0.70f)); p.LineTo(new Vector2(w * 0.80f, h * 0.40f)); p.LineTo(new Vector2(w * 0.91f, h * 0.52f)); p.Stroke(); }
+                        break;
+                    }
                     case Instruction.Focus: { p.fillColor = new Color(1f, 0.70f, 0.29f, 0.45f); if (level == -2) Rect(p, w * 0.5f, 1, w * 0.5f - 1, h * 0.3f, true, false); else if (level == 2) Rect(p, w * 0.5f, h * 0.7f, w * 0.5f - 1, h * 0.3f - 1, true, false); else if (level == -1) { Rect(p, w * 0.5f, 1, w * 0.5f - 1, h * 0.3f, true, false); Rect(p, w * 0.5f, h * 0.7f, w * 0.5f - 1, h * 0.3f - 1, true, false); } else if (level == 1) Rect(p, w * 0.5f, h * 0.33f, w * 0.5f - 1, h * 0.34f, true, false); else Rect(p, w * 0.5f, h * 0.15f, w * 0.5f - 1, h * 0.7f, true, false); break; }
-                    case Instruction.GkDistribution: { Dot(p, w * 0.1f, h / 2, 2.4f); Arrow(p, w * 0.14f, h / 2, w * (0.3f + 0.55f * t), h / 2 - h * 0.25f * t); break; }
-                    case Instruction.Corners: { Dot(p, w - 2 * K, 2 * K, 2f); float tx = level == -2 ? w * 0.84f : level == -1 ? w * 0.92f : level == 1 ? w * 0.9f : level == 2 ? w * 0.74f : w * 0.88f, ty = level == -2 ? h * 0.16f : level == -1 ? h * 0.35f : level == 1 ? h * 0.66f : level == 2 ? h * 0.5f : h * 0.5f; Curve(p, w - 2 * K, 2 * K, tx, ty); break; }
                     case Instruction.Pressing: { float px = w * (0.30f + 0.45f * t); for (int i = -1; i <= 1; i++) Arrow(p, px - w * 0.14f, h / 2 + i * h * 0.28f, px, h / 2 + i * h * 0.12f); break; }
                     case Instruction.CounterPress: { if (level > 0) { Dot(p, w * 0.7f, h / 2, 2.2f); for (int i = -1; i <= 1; i += 2) Arrow(p, w * 0.5f, h / 2 + i * h * 0.3f, w * 0.64f, h / 2 + i * h * 0.08f); } else if (level == 0) Arrow(p, w * 0.5f, h / 2, w * 0.66f, h / 2); else { for (int i = -1; i <= 1; i += 2) Arrow(p, w * 0.6f, h / 2 + i * h * 0.25f, w * 0.3f, h / 2 + i * h * 0.25f); } break; }
                     case Instruction.DefensiveLine: { float lx = w * (0.18f + 0.40f * t); p.BeginPath(); p.MoveTo(new Vector2(lx, h * 0.12f)); p.LineTo(new Vector2(lx, h * 0.88f)); p.Stroke(); for (int i = -1; i <= 1; i++) Dot(p, lx, h / 2 + i * h * 0.3f, 2f); break; }

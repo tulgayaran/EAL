@@ -22,7 +22,7 @@ namespace SuperLig.Core.Save
     {
         public const string Extension = ".slsave";
         private const string Magic = "SLSV";
-        private const int Version = 54;   // 54: FA Cup gerçek biçim — 3. turdan 64 kulüp (gerçek 2025–26 alanı), tek maçlı yarı final, Wembley; tarih dizisi 6 (eski 7'li kayıt dönüştürülür, çekilmiş rövanşlı yarı final kalır); 53: yapay zekâ kulüplerine gerçek renkler (ClubColors; eski kayıtta bir kez verilir — biçim aynı); 52: mentalite başına aşinalık (Tactic.MentFam) ve tabanlar (StyleFloor / MentFloor), alışılan mentalite kalktı — eski kayıtta tabanlar 30–35 rastgele, alışılan mentalitenin değeri = seçili stilin değeri; 51: hazırlık maçları genel sayaçlardan (Apps, SubApps, Goals, Assists) çıkarıldı — eski kayıtta hazırlık kaydı (CompStats) düşülür; 50: yapay zekâ kulüplerine gerçek stad (ad + kapasite; eski kayıtta bir kez verilir — biçim aynı); 49: ofsayt tuzağı talimatı kaldırıldı — 19 kademe 18'e (eski kayıtta 16. kademe düşer; maç komutu kaydındaki talimat paketi yeniden sıkıştırılır)
+        private const int Version = 58;   // 58: orta sıklığı (Crossing) talimatı kaldırıldı (eski kayıtta 15 kademeden 10. düşer) — biçim aynı; 57: orta türü ve korner talimatları kaldırıldı (eski kayıtta 17 kademeden 11. ve 13. düşer), Shooting → Patience (işaret ters çevrilir: Work into box −1 → Work ball into box +1) — biçim aynı; 56: kaleci dağıtımı talimatı kaldırıldı (eski kayıtta 18 kademeden 12. düşer; zaman geçirme ±1'e kırpılır) — biçim aynı; 55: takım antrenmanı alan seviyeleri (Club.TrainingLevels, 5 double; eski kayıtta nötr = şablon dengesi); 54: FA Cup gerçek biçim — 3. turdan 64 kulüp (gerçek 2025–26 alanı), tek maçlı yarı final, Wembley; tarih dizisi 6 (eski 7'li kayıt dönüştürülür, çekilmiş rövanşlı yarı final kalır); 53: yapay zekâ kulüplerine gerçek renkler (ClubColors; eski kayıtta bir kez verilir — biçim aynı); 52: mentalite başına aşinalık (Tactic.MentFam) ve tabanlar (StyleFloor / MentFloor), alışılan mentalite kalktı — eski kayıtta tabanlar 30–35 rastgele, alışılan mentalitenin değeri = seçili stilin değeri; 51: hazırlık maçları genel sayaçlardan (Apps, SubApps, Goals, Assists) çıkarıldı — eski kayıtta hazırlık kaydı (CompStats) düşülür; 50: yapay zekâ kulüplerine gerçek stad (ad + kapasite; eski kayıtta bir kez verilir — biçim aynı); 49: ofsayt tuzağı talimatı kaldırıldı — 19 kademe 18'e (eski kayıtta 16. kademe düşer; maç komutu kaydındaki talimat paketi yeniden sıkıştırılır)
         // 48: Player.CompStats (yarışma başına sezon istatistikleri; eski kayıtta goller ve asistler fikstürden doldurulur)
         // 47: Match.Seed (GO TO MATCH ile kilitlenen maç seed'i)
         // 46:   // 46: Tactic.StyleFam (stil başına öğrenilmiş aşinalık) + TrainedMentality / TrainedFormation (eski kayıtta tek aşinalık seçili stile yazılır); 45: MatchGoal.Added (uzatma dakikası; gol "45+2"); 44: InjurySeverity dört kademe (Minor eklendi; eski kayıtta 0/1/2 = hafif/orta/ağır bir kaydırılır); 43: koltuk başına GO TO MATCH bayrağı ve maç ilerlemesi (anlık görüntü; durum özetindeydi ama kayıtta yoktu → maç günü yeniden bağlanan istemci sonsuz yeniden eşitleme döngüsüne giriyordu); 42: Match.HomeBonus/AwayBonus (galibiyet primi); 41: Club.Stadium (bölümler: kod, ad, kapasite, fiyat, taban) + Match.Attendance/Gate (seyirci ve bilet geliri); 40: Championship fikstürü + WorldSettings.ChampionshipSize / ChampionsLeagueClubs; 39: Premier League kuruluşu — WorldSettings.GuaranteedClubs / ReserveClubs / lig adı, World.ChampionshipClubIds;   // 38: Player.MoralePts/BenchRun + Club.LossRun (moral modeli; eski kayıtta puan kademeden türetilir); 37: Club.TrainingTactic (antrenmanda çalışılan taktik yuvası); 36: Tactic.Instr 19 kademe (sayı yazılır); 35: Tactic.Instr (maç talimatları, sekiz kademe); 34: World.MatchSalt (maç tuzu; yüklemede yenilenir); 33: forma numarası, sarı kart sayacı ve ceza (Player), maç golleri (Match.Goals), maç içi komut kayıtları (World.MatchCommands); 32: gider kalemleri (eski kayıtta sezon başı yatırım kalemleri deftere yazılır); 31: Club.Ledger (finans defteri: gelir/gider satırları); 30: World.Deals (sezon içi transfer görüşmeleri/anlaşmaları); 29: Player.Injury (sakatlık: ad, ağırlık, başlangıç, gizli süre, tuz) + World.InjuriesSeeded (eski kayıtta draft bitmişse sezon başı sakatlıkları verilir); 28: toplam mevki sayısı dağılımı (eski kayıt yeniden üretilir); 27: mevki puanlarında kanat tutarlılığı (eski kayıt yeniden üretilir); 26: Player.PositionRatings (mevki puanları 1–20); 25: Club.ShortlistIds (kısa liste); 24: Player.FocusAttr/FocusProgress (bireysel antrenman: ek odak niteliği); 23: InboxMessage.ActionKey/Answer (yanıt bekleyen mesaj); 22: World.Friendlies (hazırlık maçları); 21: Club.BadgeId (hazır amblem); 20: Player.LearningPosition/Progress (bireysel antrenman: yeni mevki); 19: Club.Training gün gün takvim (16–18'deki dilim planı yerine); 18: World.FaCup (yerli kupa); 17: Match.Competition/Leg + Avrupa kupaları (World.ChampionsLeague/EuropaLeague); 16: Club.Training (antrenman planı: 10 dilim + yoğunluk); 15: SetupDone/Ready bayrakları + SetupComplete + SetupReport (ağ anlık görüntüsü); 14: başlıkta Online/HumanCount/kulüp/menajer/tarih, 5 koltuk (eski kayıtta 4); 13: Club.Tactics (3 yuva: stil, mentalite, aşinalık, kadro) + ActiveTactic; 12: Club.Loan + DraftSeatState.LoanDecided (açık artırma öncesi kredi); 11: DraftState.ListRound + SoldPlayerIds, DraftSeatState.Confirmed (2. liste turu); 10: Player.ContractUntil + DraftSeatState.Picks/ContractYears (doğrudan imza); 9: Negotiation.OpenFeeAsk + pazarlığa özgü diretme/taban yüzdeleri; 8: Negotiation.OpenWageAsk (menajerin yumuşama tabanı; eski kayıtta WageAsk); 6: Club.ScoutReports + ScoutAssignments + ScoutingSpent (scout görevleri); 7: ScoutAssignment.Steps; 2: pazarlıkta sabır puanı (Mood) + taraf satırları; 3: KnownPlayerIds artık scout listesini içermez (eski kayıtta temizlenir); 4: Club.YouthPlayerIds (U21 kadrosu); 5: Club.ScoutedPlayerIds (sezon scout listesi; eski kayıtta draft listesinden kurulur)
@@ -188,6 +188,9 @@ namespace SuperLig.Core.Save
             var st = c.Stadium ?? Stadium.Default();
             w.Write(st.Sections.Count);
             foreach (var sec in st.Sections) { WriteStr(w, sec.Code); WriteStr(w, sec.Name); w.Write(sec.Capacity); w.Write(sec.Price); w.Write(sec.BasePrice); }
+            // v55: takım antrenmanı alan seviyeleri (5)
+            var lv = TeamTraining.LevelsOf(c);
+            for (int i = 0; i < TeamTraining.Areas; i++) w.Write(lv[i]);
         }
 
         private static void WriteMatch(BinaryWriter w, Match m)
@@ -376,12 +379,18 @@ namespace SuperLig.Core.Save
         /// <summary>Dosyadan yükleme: maç tuzu yenilenir — kayıt yüklenip aynı maç yeniden oynanınca farklı bir maç oynanır (oyuncuların günü, şutlar, haylaytlar). Ağ anlık görüntüsü (<see cref="FromBytes"/>) tuzu korur: iki bilgisayar aynı maçı hesaplar.</summary>
         public static GameSession ReadFile(string path, out int localSeat) { var s = FromBytes(File.ReadAllBytes(path), out localSeat); s.World.Reseed(); s.ResetTurnFlags(); return s; }   // diskten: maç tuzu yenilenir, günün bayrakları sıfırlanır
 
-        /// <summary>v49 öncesi kayıttaki maç içi talimat komutu (Kind 2: paket iki int'e bölünmüş): 19 kademelik paket açılır, 16. kademe (ofsayt tuzağı) düşer, 18 kademe olarak yeniden paketlenir.</summary>
+        /// <summary>Eski kayıttaki maç içi talimat komutu (Kind 2: paket iki int'e bölünmüş): v49 öncesi 19 kademelik paket açılır ve 16. kademe (ofsayt tuzağı) düşer; v56 öncesi 18 kademeden 13. (kaleci dağıtımı) düşer;
+        /// v57 öncesi 17 kademeden 14. (korner) ve 12. (orta türü) düşer, 10. (Shooting → Patience) ters çevrilir; v58 öncesi 15 kademeden 11. (orta sıklığı) düşer; bugünkü kademe sayısıyla yeniden paketlenir (kademeler bugünkü aralığa kırpılır).</summary>
         private static MatchCommandRecord RemapInstr(int version, MatchCommandRecord c)
         {
-            if (version >= 49 || c.Kind != 2) return c;
-            long packed = (long)c.A | ((long)c.B << 30); var old = new int[19]; for (int i = 0; i < 19; i++) { old[i] = (int)(packed % 5) - 2; packed /= 5; }
-            var t = new Sim.Tactic(); for (int i = 0, k = 0; i < 19; i++) { if (i == 15) continue; t.Instr[k++] = old[i]; }
+            if (version >= 58 || c.Kind != 2) return c;
+            int n = version < 49 ? 19 : version < 56 ? 18 : version < 57 ? 17 : 15;
+            long packed = (long)c.A | ((long)c.B << 30); var old = new int[n]; for (int i = 0; i < n; i++) { old[i] = (int)(packed % 5) - 2; packed /= 5; }
+            var kept = new List<int>(); for (int i = 0; i < n; i++) { if (version < 49 && i == 15) continue; kept.Add(old[i]); }
+            if (version < 56) kept.RemoveAt(12);   // kaleci dağıtımı (18 kademelik dizide 13.)
+            if (version < 57) { kept.RemoveAt(13); kept.RemoveAt(11); kept[9] = -kept[9]; }   // korner (17 kademelik dizide 14.), orta türü (12.); Shooting → Patience işareti ters
+            kept.RemoveAt(10);   // orta sıklığı (15 kademelik dizide 11.)
+            var t = new Sim.Tactic(); for (int k = 0; k < kept.Count && k < Sim.Tactic.InstructionCount; k++) t.Instr[k] = Sim.Tactic.Clamp((Sim.Instruction)k, kept[k]);
             long np = t.PackInstructions(); c.A = (int)(np & 0x3FFFFFFF); c.B = (int)(np >> 30); return c;
         }
 
@@ -589,7 +598,7 @@ namespace SuperLig.Core.Save
                     }
                     if (version < 52) t.MigrateFamiliarity(new Random(unchecked(c.Id * 7919 + slotIdx * 31 + 52)), trainedMent);   // mentalite aşinalığı ve tabanlar yoktu (deterministik: kulüp + yuva)
                     slotIdx++;
-                    if (version >= 36) { int n = r.ReadInt32(); for (int k = 0; k < n; k++) { int v = r.ReadInt32(); int kk = version < 49 ? (k == 15 ? -1 : k > 15 ? k - 1 : k) : k; if (kk >= 0 && kk < Sim.Tactic.InstructionCount) t.Instr[kk] = Sim.Tactic.Clamp((Sim.Instruction)kk, v); } }   // v<49: 16. kademe (ofsayt tuzağı) düşer; şut ve orta üç kademeye kırpılır (eski beş kademeli ±2 → ±1)
+                    if (version >= 36) { int n = r.ReadInt32(); for (int k = 0; k < n; k++) { int v = r.ReadInt32(); int kk = version < 49 ? (k == 15 ? -1 : k > 15 ? k - 1 : k) : k; if (version < 56 && kk >= 0) kk = kk == 12 ? -1 : kk > 12 ? kk - 1 : kk; if (version < 57 && kk >= 0) { kk = kk == 11 || kk == 13 ? -1 : kk > 13 ? kk - 2 : kk > 11 ? kk - 1 : kk; if (kk == 9) v = -v; } if (version < 58 && kk >= 0) kk = kk == 10 ? -1 : kk > 10 ? kk - 1 : kk; if (kk >= 0 && kk < Sim.Tactic.InstructionCount) t.Instr[kk] = Sim.Tactic.Clamp((Sim.Instruction)kk, v); } }   // v<49: 16. kademe (ofsayt tuzağı) düşer; v<56: 13. (kaleci dağıtımı); v<57: 12. (orta türü) ve 14. (korner) düşer, 10. (Shooting → Patience) ters çevrilir; v<58: 11. (orta sıklığı) düşer; üç kademeliler ±1'e kırpılır
                     else if (version >= 35) for (int k = 0; k < 8; k++) t.Instr[k] = r.ReadInt32();
                     if (r.ReadBoolean()) t.Lineup = ReadLineup();
                 }
@@ -602,6 +611,7 @@ namespace SuperLig.Core.Save
                 for (int i = 0; i < nt; i++) { int day = r.ReadInt32(); var am = (TrainingSession)r.ReadByte(); var pm = (TrainingSession)r.ReadByte(); c.Training.Set(day, am, pm); }
             }
             else if (version >= 16) { for (int i = 0; i < 11; i++) r.ReadInt32(); }   // eski dilim planı (10 dilim + yoğunluk) atılır
+            // (v55 alan seviyeleri stad bölümlerinden sonra okunur — aşağıda)
             if (version >= 25) foreach (var id in ReadInts(r)) c.ShortlistIds.Add(id);
             if (version >= 31)
             {
@@ -620,6 +630,7 @@ namespace SuperLig.Core.Save
                 for (int i = 0; i < ns; i++) st.Sections.Add(new StadiumSection { Code = r.ReadString(), Name = r.ReadString(), Capacity = r.ReadInt32(), Price = Stadium.RoundTo5(r.ReadInt32()), BasePrice = Stadium.RoundTo5(r.ReadInt32()) });   // fiyatlar 5'in katı (eski kayıt 48 / 34 → 50 / 35)
                 if (ns > 0) c.Stadium = st;
             }
+            if (version >= 55) { var lv = new double[TeamTraining.Areas]; for (int i = 0; i < lv.Length; i++) lv[i] = r.ReadDouble(); c.TrainingLevels = lv; }   // eski kayıt: null → nötr (şablon dengesi)
             // v≤2: scout listesinin tamamı KnownPlayerIds'e yazılıyordu (tam bilgi). Yeni modelde bilgi dereceli ve herkese eşit; imzalananlar zaten kadroda → eski listeyi at.
             if (version <= 2) c.KnownPlayerIds.RemoveWhere(id => !c.PlayerIds.Contains(id));
             return c;

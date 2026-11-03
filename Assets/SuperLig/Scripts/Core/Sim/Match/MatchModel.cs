@@ -171,6 +171,8 @@ namespace SuperLig.Core.Sim.Matches
         /// <summary>Yapay zekâ menajer karakteri (AiTactics.ProfileOf; maç içi kararların eşikleri: temkinli / dengeli / cesur).</summary>
         public AiProfile AiProfile { get; set; } = AiProfile.Balanced;
         public double Crowd { get; set; } = 1.0;
+        /// <summary>Takım antrenmanının maça etkisi (TeamTraining.EffectOf; null = nötr — deneme ve harness).</summary>
+        public TrainingEffect Training { get; set; }
         /// <summary>Kadro kaynağı (World.PlayersOf yerine; testte klonlar için).</summary>
         public List<Player> Players { get; set; }
         /// <summary>Motorun kendi kopyası (taktik ayrı nesne): maç içi stil / mentalite / talimat değişiklikleri girdiye yazılmaz — aynı girdiyle kurulan ikinci motor (canlı ekran ile gün sonu tekrarı,

@@ -44,6 +44,27 @@ namespace SuperLig.Core.Data
             _w.WriteLine();
             _w.WriteLine($"— günlük kapandı {DateTime.Now:HH:mm:ss} —");
             _w.Dispose(); _w = null;
+            if (_ai != null) { _ai.Dispose(); _ai = null; }
+        }
+
+        private static StreamWriter _ai;
+        /// <summary>Yapay zekâ taktik günlüğü: ana günlüğün yanındaki "<ad>-AI.log" dosyası (ana günlük açıksa; ilk satırda açılır, Close ile kapanır). Her lig maçından önce yapay zekâ kulübünün diziliş / stil / mentalite / talimat seçimi tek satır (AiTactics.Prepare).</summary>
+        public static void Ai(string text)
+        {
+            if (_w == null) return;
+            try
+            {
+                if (_ai == null)
+                {
+                    string dir = System.IO.Path.GetDirectoryName(Path) ?? "";
+                    string ap = System.IO.Path.Combine(dir, System.IO.Path.GetFileNameWithoutExtension(Path) + "-AI" + System.IO.Path.GetExtension(Path));
+                    _ai = new StreamWriter(ap, false, new UTF8Encoding(false)) { AutoFlush = true };
+                    _ai.WriteLine($"Yapay zekâ taktik günlüğü — lig maçları, maç öncesi hazırlık (AiTactics.Prepare) · {DateTime.Now:dd.MM.yyyy HH:mm:ss}");
+                    _ai.WriteLine("tarih · hafta · kulüp (ev/dep) v rakip · diziliş · stil (sezon stili; olasılıklar GP/CP/WP/CA) · mentalite (g = Best11 farkı + ev + karakter + tablo) · dinlenme eşiği · talimatlar");
+                }
+                _ai.WriteLine(text);
+            }
+            catch { }
         }
 
         /// <summary>Ana bölüm: "1. VERİ YÜKLEME" gibi numaralı başlık.</summary>

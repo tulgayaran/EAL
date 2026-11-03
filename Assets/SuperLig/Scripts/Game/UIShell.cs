@@ -90,7 +90,7 @@ namespace SuperLig.Game
             _search = root.Q<TextField>("search");
             if (_search != null)
             {
-                _search.textEdition.placeholder = "Search players…";
+                _search.textEdition.placeholder = "Search players or teams…";
                 _search.textEdition.hidePlaceholderOnFocus = true;   // imleç girince yer tutucu yazı silinsin
                 _search.RegisterCallback<KeyDownEvent>(e =>
                 {

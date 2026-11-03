@@ -415,6 +415,27 @@ namespace SuperLig.Game.Pages
             var sumTxt = Line("", "trn-sum-txt"); sb.Add(sumTxt);
             col.Add(sum);
 
+            // TAKIM ANTRENMANI: beş alan seviyesi (bugün → 7 gün sonra, nötr çizgisi), sıradaki maça beklenen etki, haftalık yük ve sakatlık riski (TeamTraining)
+            var tt = Widget("TEAM TRAINING · NEXT 7 DAYS", out var ttBody, 0f); tt.style.marginRight = 0; tt.style.flexShrink = 0;
+            var ttHint = new Label("Session levels: the weekday template is neutral (white mark); above it helps in matches, below it hurts. Arrow: where the level goes in 7 days with this calendar."); ttHint.AddToClassList("muted"); ttHint.style.fontSize = 11; ttHint.style.marginBottom = 6; ttHint.style.whiteSpace = WhiteSpace.Normal; ttBody.Add(ttHint);
+            var areaRows = new List<(TrainingArea area, VisualElement fill, VisualElement proj, Label txt)>();
+            foreach (var area in TeamTraining.All)
+            {
+                var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginBottom = 4;
+                var nm = new Label(TeamTraining.Label(area)); nm.AddToClassList("trn-eff-name"); nm.style.width = 92; nm.style.fontSize = 14; row.Add(nm);
+                var abar = new VisualElement(); abar.AddToClassList("tac-fam-bar"); abar.style.width = 100; abar.style.flexGrow = 0; abar.style.overflow = Overflow.Visible;
+                var afill = new VisualElement(); afill.AddToClassList("tac-fam-fill"); afill.style.backgroundColor = SessionColor(TeamTraining.SessionOf(area)); abar.Add(afill);
+                var neutralMark = new VisualElement(); neutralMark.style.position = UnityEngine.UIElements.Position.Absolute; neutralMark.style.top = -2; neutralMark.style.bottom = -2; neutralMark.style.width = 2; neutralMark.style.backgroundColor = new UnityEngine.Color(1, 1, 1, 0.9f);
+                neutralMark.style.left = Length.Percent((float)TeamTraining.Neutral[(int)area]); abar.Add(neutralMark);
+                var projMark = new VisualElement(); projMark.style.position = UnityEngine.UIElements.Position.Absolute; projMark.style.top = 0; projMark.style.bottom = 0; projMark.style.width = 2; projMark.style.backgroundColor = AttrMid; abar.Add(projMark);
+                row.Add(abar);
+                var atxt = new Label(); atxt.AddToClassList("tac-fam-txt"); atxt.style.unityTextAlign = TextAnchor.MiddleLeft; atxt.style.whiteSpace = WhiteSpace.NoWrap; atxt.style.fontSize = 16; row.Add(atxt);
+                ttBody.Add(row); areaRows.Add((area, afill, projMark, atxt));
+            }
+            var ttMatch = new Label(); ttMatch.AddToClassList("muted"); ttMatch.style.fontSize = 12; ttMatch.style.marginTop = 4; ttMatch.style.whiteSpace = WhiteSpace.Normal; ttBody.Add(ttMatch);
+            var ttLoad = new Label(); ttLoad.AddToClassList("muted"); ttLoad.style.fontSize = 12; ttLoad.style.whiteSpace = WhiteSpace.Normal; ttBody.Add(ttLoad);
+            col.Add(tt);
+
             var fam = Widget("TACTIC FAMILIARITY · NEXT 7 DAYS", out var fb, 0f); fam.style.marginRight = 0; fam.style.marginBottom = 0; fam.style.flexShrink = 0;
             var famHint = new Label("TRAIN: the tactic worked on in Tactical sessions this week (● = played in matches)"); famHint.AddToClassList("muted"); famHint.style.fontSize = 10; famHint.style.marginBottom = 6; famHint.style.whiteSpace = WhiteSpace.Normal; fb.Add(famHint);
             var famTxt = new List<(int slot, Label txt)>(); var trainBtns = new List<(int slot, Button btn)>();
@@ -451,12 +472,55 @@ namespace SuperLig.Game.Pages
                     if (_matchDays.Contains(idx)) { matchDays++; trainedGain += Tactic.DailyChange(true, 0); activeGain += Tactic.MatchGain; otherLoss += Tactic.DailyChange(false, 0); continue; }
                     var (a, p) = Shown(idx, date.DayOfWeek);
                     if (a != TrainingSession.None) counts[a]++; if (p != TrainingSession.None) counts[p]++;   // seçilmemiş seans sayılmaz (None palette yok → sözlükte anahtarı yok)
-                    trainedGain += Tactic.DailyChange(true, (a == TrainingSession.Tactical ? 1 : 0) + (p == TrainingSession.Tactical ? 1 : 0));
+                    trainedGain += Tactic.DailyChange(true, TrainingSchedule.TacticalUnits(a) + TrainingSchedule.TacticalUnits(p));   // Tactical 1, Match Practice 1/3
                     activeGain += Tactic.DailyChange(false, 0); otherLoss += Tactic.DailyChange(false, 0);
                 }
                 int total = counts.Values.Sum();
                 foreach (var kv in segs) { int n = counts[kv.Key]; kv.Value.style.width = Length.Percent(total == 0 ? 0 : 100f * n / total); kv.Value.style.display = n == 0 ? DisplayStyle.None : DisplayStyle.Flex; }
                 sumTxt.text = string.Join("   ", TrainingSchedule.All.Where(s => counts[s] > 0).Select(s => $"{TrainingSchedule.Label(s)} {counts[s]}")) + (matchDays > 0 ? $"   ·   {matchDays} match day{(matchDays == 1 ? "" : "s")}" : "");
+                // Takım antrenmanı projeksiyonu: bugünkü seviyeler, ekrandaki takvimle 7 gün (maç günü yalnız erime), sıradaki maç gününe kadar olan seviyelerin maç etkisi
+                {
+                    var c0 = GameConfig.Current; double coach = TeamTraining.CoachFactor(club);
+                    var lvNow = TeamTraining.LevelsOf(club); var lv7 = (double[])lvNow.Clone(); double[] lvMatch = null; int matchIn = -1; int loadSum = 0, trainDays = 0;
+                    for (int d = 0; d < 7; d++)
+                    {
+                        var date = _today.AddDays(d); int idx = DayIndexOf(date); bool mdx = _matchDays.Contains(idx);
+                        if (mdx && lvMatch == null) { lvMatch = (double[])lv7.Clone(); matchIn = d; }
+                        var (a, p) = mdx ? (TrainingSession.None, TrainingSession.None) : Shown(idx, date.DayOfWeek);
+                        TeamTraining.DayTick(lv7, a, p, mdx, coach);
+                        if (!mdx) { loadSum += TeamTraining.Load(a) + TeamTraining.Load(p); trainDays++; }
+                    }
+                    var effNow = TeamTraining.EffectOf(lvNow); var eff7 = TeamTraining.EffectOf(lv7); var effMatch = lvMatch != null ? TeamTraining.EffectOf(lvMatch) : null;
+                    double Pct(TrainingArea a, TrainingEffect e) => a switch { TrainingArea.Attacking => c0.TrainAttackPct, TrainingArea.Defending => c0.TrainDefendPct, TrainingArea.Possession => c0.TrainPossessionPct, TrainingArea.Technical => c0.TrainTechnicalPct, _ => c0.TrainPhysicalEnergyPct } * e.Get(a);
+                    string What(TrainingArea a) => a switch { TrainingArea.Attacking => "finishing", TrainingArea.Defending => "tackling", TrainingArea.Possession => "passing", TrainingArea.Technical => "dribbling", _ => "energy loss" };
+                    // Sayı ve yüzde yok (karar): yalnız ok — yükseliyor ▲ yeşil, sabit → beyaz, düşüyor ▼ kırmızı (7 günde ±1 seviyeden az = sabit); sayılar ipucunda
+                    string Arrow(double delta, double dead) => delta > dead ? "▲" : delta < -dead ? "▼" : "→";
+                    UnityEngine.Color ArrowColor(double delta, double dead) => delta > dead ? AttrHigh : delta < -dead ? AttrLow : UnityEngine.Color.white;
+                    string Hex(UnityEngine.Color c) => UnityEngine.ColorUtility.ToHtmlStringRGB(c);
+                    foreach (var (area, afill, proj, atxt) in areaRows)
+                    {
+                        double now = lvNow[(int)area], later = lv7[(int)area];
+                        afill.style.width = Length.Percent((float)now); proj.style.left = Length.Percent((float)later);
+                        double pe = Pct(area, eff7); bool phys = area == TrainingArea.Physical;
+                        atxt.text = Arrow(later - now, 1.0); atxt.style.color = ArrowColor(later - now, 1.0);
+                        atxt.tooltip = $"{TeamTraining.Label(area)}: {now:0} today → {later:0} in 7 days with this calendar (neutral {TeamTraining.Neutral[(int)area]:0}). In a match: {What(area)} {(phys ? (pe >= 0 ? "−" : "+") : (pe >= 0 ? "+" : "−"))}{Math.Abs(pe):0.0}% (today {(phys ? (Pct(area, effNow) >= 0 ? "−" : "+") : (Pct(area, effNow) >= 0 ? "+" : "−"))}{Math.Abs(Pct(area, effNow)):0.0}%)";
+                    }
+                    if (effMatch != null)
+                    {
+                        // Maça etki: alan adı + ok (nötrün üstü ▲ yeşil yardım, altı ▼ kırmızı zarar, nötr → beyaz); sayılar ipucunda
+                        var parts = TeamTraining.All.Select(a => { double pe = Pct(a, effMatch); bool phys = a == TrainingArea.Physical; double good = phys ? -pe : pe; return $"{What(a)} <color=#{Hex(ArrowColor(good, 0.05))}>{Arrow(good, 0.05)}</color>"; });
+                        ttMatch.text = $"Next match {(matchIn == 0 ? "today" : matchIn == 1 ? "tomorrow" : $"in {matchIn} days")}: " + string.Join(" · ", parts);
+                        ttMatch.tooltip = string.Join("\n", TeamTraining.All.Select(a => { double pe = Pct(a, effMatch); bool phys = a == TrainingArea.Physical; return $"{What(a)} {(phys ? (pe >= 0 ? "−" : "+") : (pe >= 0 ? "+" : "−"))}{Math.Abs(pe):0.0}%"; }));
+                    }
+                    else { ttMatch.text = "No match in the next 7 days."; ttMatch.tooltip = ""; }
+                    double perDay = trainDays == 0 ? 0 : (double)loadSum / trainDays;
+                    string lvl = perDay < 1.5 ? "Low" : perDay < 3.0 ? "Normal" : perDay < 4.5 ? "High" : "Very high";
+                    // Yük: yalnız kademe sözcüğü (Low · Normal · High turuncu · Very high kırmızı); yük / gün, sakatlık riski ve antrenör çarpanı ipucunda
+                    ttLoad.text = $"Training load: <color=#{Hex(perDay < 3.0 ? UnityEngine.Color.white : perDay < 4.5 ? AttrMid : AttrLow)}>{lvl}</color>";
+                    ttLoad.tooltip = $"Load {perDay:0.0} per day (template ≈ 2.3) · injury risk ≈ ×{perDay / 2.3:0.0} of the template · coaching ×{coach:0.00} (from the COACHING budget)";
+                    if (perDay >= 3.0) ttLoad.style.color = perDay >= 4.5 ? AttrLow : AttrMid; else ttLoad.style.color = StyleKeyword.Null;
+                    ttLoad.tooltip = "Each session has a load (Rest 0 · Tactical, Technical, Possession 1 · Attacking, Defending 2 · Physical, Match Practice 3). Training injuries follow the daily load, the player's proneness and low condition; Rest and match days carry no training risk. Coaching budget multiplies session gains (×0.85–1.15).";
+                }
                 foreach (var (slot, txt) in famTxt)
                 {
                     var t = club.Tactics[slot]; int trained = club.TrainedTactic;

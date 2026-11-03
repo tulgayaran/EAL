@@ -143,14 +143,19 @@ namespace SuperLig.ConsoleApp
             Console.WriteLine($"SEZON SİMÜLASYONU: {clubs.Count} kulüp, {seasons} sezon, seed {seed}");
             for (int sn = 0; sn < seasons; sn++)
             {
+                world.Calendar.Season = sn + 1;   // yapay zekâ stil zarı sezon başına (AiTactics.BaseStyle)
+                string Lb(TacticStyle st) => st switch { TacticStyle.Gegenpress => "GP", TacticStyle.ControlPossession => "CP", TacticStyle.WingPlay => "WP", TacticStyle.CounterAttack => "CA", _ => "PB" };
+                Console.WriteLine($"  yapay zekâ stilleri: {string.Join(", ", clubs.Select(c => $"{c.Name.Substring(0, Math.Min(3, c.Name.Length))} {Lb(AiTactics.BaseStyle(world, c))}"))}");
                 var fixtures = new List<(Club h, Club a)>();
                 foreach (var h in clubs) foreach (var a in clubs) if (h != a) fixtures.Add((h, a));
                 var inputs = new List<(MatchTeamInput h, MatchTeamInput a, int seed)>();
+                int useOwn = 0, useCa = 0, usePb = 0;   // bağlama göre stil kullanımı: kendi stili / kontraya dönüş / otobüs (puan tablosu payı bu araçta 0: maçlar birlikte kurulur)
+                void Use(Club c, Tactic t0) { var own = AiTactics.BaseStyle(world, c); if (t0.Style == own) useOwn++; else if (t0.Style == TacticStyle.ParkTheBus) usePb++; else useCa++; }
                 foreach (var (h, a) in fixtures)
                 {
                     var ctxH = new AiTactics.Context { Home = true, Date = world.Calendar.Today, OpponentStyle = AiTactics.BaseStyle(world, a) }; var ctxA = new AiTactics.Context { Home = false, Date = world.Calendar.Today, OpponentStyle = AiTactics.BaseStyle(world, h) };
-                    AiTactics.Prepare(world, h, a, null, ctxH); var th = h.Tactics[0]; var luH = th.Lineup; var tacH = new Tactic { Style = th.Style, Mentality = th.Mentality, Familiarity = 100, Instr = th.InstrCopy() };
-                    AiTactics.Prepare(world, a, h, null, ctxA); var ta = a.Tactics[0]; var luA = ta.Lineup; var tacA = new Tactic { Style = ta.Style, Mentality = ta.Mentality, Familiarity = 100, Instr = ta.InstrCopy() };
+                    AiTactics.Prepare(world, h, a, null, ctxH); var th = h.Tactics[0]; var luH = th.Lineup; var tacH = new Tactic { Style = th.Style, Mentality = th.Mentality, Familiarity = 100, Instr = th.InstrCopy() }; Use(h, th);
+                    AiTactics.Prepare(world, a, h, null, ctxA); var ta = a.Tactics[0]; var luA = ta.Lineup; var tacA = new Tactic { Style = ta.Style, Mentality = ta.Mentality, Familiarity = 100, Instr = ta.InstrCopy() }; Use(a, ta);
                     inputs.Add((new MatchTeamInput { Club = h, Name = h.Name, Home = true, Crowd = 1.0, Lineup = luH, Tactic = tacH, AiProfile = AiTactics.ProfileOf(world, h) }, new MatchTeamInput { Club = a, Name = a.Name, Home = false, Crowd = 1.0, Lineup = luA, Tactic = tacA, AiProfile = AiTactics.ProfileOf(world, a) }, unchecked(seed * 7919 + sn * 100003 + inputs.Count * 131)));
                 }
                 var reps = new MatchReport[inputs.Count];
@@ -177,6 +182,7 @@ namespace SuperLig.ConsoleApp
                 var table = clubs.OrderByDescending(c => pts[c.Id]).ThenByDescending(c => gf[c.Id] - ga[c.Id]).ToList();
                 Console.WriteLine($"Sezon {sn + 1}: {inputs.Count} maç, maç başına {(double)totalGoals / inputs.Count:0.00} gol · 100+ gol atan {clubs.Count(c => gf[c.Id] >= 100)}, 90+ {clubs.Count(c => gf[c.Id] >= 90)}, en çok {gf.Values.Max()} · hat-trick {hat}, 4+ gol {four}, maçta en çok {maxInMatch} ({maxWho})");
                 Console.WriteLine("  " + string.Join(" · ", table.Take(8).Select((c, i) => $"{i + 1}. {c.Name} {pts[c.Id]}p {gf[c.Id]}-{ga[c.Id]}")));
+                { double tu = Math.Max(1, useOwn + useCa + usePb); Console.WriteLine($"  stil kullanımı (takım-maç): kendi stili %{100 * useOwn / tu:0} · kontraya dönüş %{100 * useCa / tu:0} · otobüs %{100 * usePb / tu:0}"); }
                 {   // gol aralığı: aynı maçta ardışık iki gol arasındaki süre (dk) — en küçük, 3 dk altı sayısı, dağılım
                     double minGap = 999; int under3 = 0, gaps = 0; var hist = new int[6];
                     for (int i = 0; i < inputs.Count; i++) { double last = -1; foreach (var e in reps[i].Events) { if (e.Type != MatchEventType.Goal) continue; if (last >= 0) { double g = (e.Second - last) / 60.0; gaps++; if (g < minGap) minGap = g; if (g < 3) under3++; hist[Math.Min(5, (int)(g / 3))]++; } last = e.Second; } }

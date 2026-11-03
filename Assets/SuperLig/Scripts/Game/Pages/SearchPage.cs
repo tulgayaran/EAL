@@ -7,7 +7,8 @@ using UnityEngine.UIElements;
 namespace SuperLig.Game.Pages
 {
     /// <summary>
-    /// Oyuncu arama (üst şeritteki kutudan, Enter): tüm havuzda ada göre. Draft 1. adımında satırlarda + ADD (ön seçim); 2. adımda yalnızca scout listesindekiler eklenebilir.
+    /// Oyuncu ve takım arama (üst şeritteki kutudan, Enter): önce adı eşleşen kulüpler (en çok 12; rozet, ülke · lig, Best XI — tıklanınca kulüp sayfası), altında tüm havuzda ada göre oyuncular.
+    /// Draft 1. adımında satırlarda + ADD (ön seçim); 2. adımda yalnızca scout listesindekiler eklenebilir.
     /// Scout listesinde olmayan oyuncular kısmen tanınır: CA aralık, nitelikler aralık (oyuncu sayfası). Sonuç en çok 300, değere göre sıralı.
     /// </summary>
     public sealed class SearchPage : Page
@@ -33,6 +34,29 @@ namespace SuperLig.Game.Pages
             page.Add(head);
 
             if (_query.Length < 2) { page.Add(Placeholder("Type at least 2 letters in the search box and press Enter.")); return page; }
+            // Takımlar: parçaların hepsi kulübün (kısa) adında geçen kulüpler — isabet (kelime başı), sonra Best XI sırası; en çok 12
+            var tokens = PlayerSearch.Tokens(_query);
+            var clubs = World.Clubs.Where(c => tokens.Length > 0 && (ClubMatch(c.Name, tokens) || ClubMatch(c.ShortName, tokens)))
+                .Select(c => (c, score: ClubScore(c, tokens), best: c.Best11(World)))
+                .OrderByDescending(x => x.score).ThenByDescending(x => x.best).Take(12).ToList();
+            if (clubs.Count > 0)
+            {
+                var tl = new Label("TEAMS"); tl.AddToClassList("widget-title"); tl.style.marginBottom = 4; page.Add(tl);
+                var box = new VisualElement(); box.style.marginBottom = 12;
+                foreach (var (c, _, best) in clubs)
+                {
+                    var club = c;
+                    var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fr-row"); row.style.alignItems = Align.Center;
+                    var badge = ClubLogos.Badge(club, 26, 8); badge.style.marginRight = 8; row.Add(badge);
+                    var name = new Label(club.Name); name.AddToClassList("fr-name"); row.Add(name);
+                    var where = new Label($"{club.Country} · {club.LeagueName}"); where.AddToClassList("fr-where"); row.Add(where);
+                    var str = new Label($"Best XI {best:0}"); str.AddToClassList("fr-str"); str.tooltip = club.IsHuman ? $"Managed by {club.ManagerName}" : ""; row.Add(str);
+                    row.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(club));
+                    box.Add(row);
+                }
+                page.Add(box);
+                var pl = new Label("PLAYERS"); pl.AddToClassList("widget-title"); pl.style.marginBottom = 4; page.Add(pl);
+            }
             var rows = _filter.Apply(PlayerSearch.Find(World.Players, _query, 300));   // aksan/büyük-küçük duyarsız, parçalı ("kyl mba"), isabet → değer sırası; FILTER penceresi süzer
             var keys = PlayerCols.DefaultKeys();
             PlayerCols.Apply(rows, keys, _sort);
@@ -57,9 +81,31 @@ namespace SuperLig.Game.Pages
             string draftNote = !draft || st == null || st.Submitted ? "" : st.Phase == DraftPhase.PrePicks
                 ? $"  Draft step 1: + ADD uses one of your {GameConfig.Current.DraftPrePicks} own picks ({st.PrePicks.Count} used)."
                 : "  Draft step 2: only players on your scouting list can be added.";
-            var note = new Label($"{rows.Count} players (accents and case ignored; several words match anywhere in the name). INFO partial = not on your scouting list: CA and attributes appear as ranges (white = uncertain)." + draftNote);
+            var note = new Label($"{(clubs.Count > 0 ? clubs.Count + (clubs.Count == 1 ? " team, " : " teams, ") : "")}{rows.Count} players (accents and case ignored; several words match anywhere in the name). INFO partial = not on your scouting list: CA and attributes appear as ranges (white = uncertain)." + draftNote);
             note.AddToClassList("muted"); note.style.marginTop = 4; page.Add(note);
             return page;
+        }
+
+        private static bool ClubMatch(string name, string[] tokens)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            var n = PlayerSearch.Normalize(name);
+            foreach (var t in tokens) if (n.IndexOf(t, StringComparison.Ordinal) < 0) return false;
+            return true;
+        }
+
+        /// <summary>Kulüp isabeti: parça adın bir kelimesine eşitse 3, kelime başındaysa 2, içinde geçiyorsa 1 (kısa ad da sayılır); ligdeki kulüp +1.</summary>
+        private static int ClubScore(Club c, string[] tokens)
+        {
+            var words = (PlayerSearch.Normalize(c.Name) + " " + PlayerSearch.Normalize(c.ShortName ?? "")).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            int score = c.InSuperLig ? 1 : 0;
+            foreach (var t in tokens)
+            {
+                int best = 1;
+                foreach (var w in words) { if (w == t) { best = 3; break; } if (w.StartsWith(t, StringComparison.Ordinal)) best = Math.Max(best, 2); }
+                score += best;
+            }
+            return score;
         }
     }
 }

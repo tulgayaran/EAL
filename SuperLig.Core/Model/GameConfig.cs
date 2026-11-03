@@ -17,19 +17,19 @@ namespace SuperLig.Core.Model
         public const string FileName = "GameConfig.json";
 
         /// <summary>Herkese eşit başlangıç bütçesi (€).</summary>
-        [DataMember(Order = 1)] public long StartingBudget = 850_000_000;
+        [DataMember(Order = 1)] public long StartingBudget = 800_000_000;
 
         /// <summary>Bütçe slider adımı (€).</summary>
         [DataMember(Order = 2)] public long BudgetStep = 500_000;
 
-        // Kalem sınırları € olarak (bkz. tasarım "Oyun başı bütçe dağılımı"): tesis 10–40M, scout 10–30M, coach 15–40M, U21 10–35M; varsayılan orta nokta. Dağıtılmayan kalan = TRANSFER bütçesi (bonservis + maaşlar, tek kasa).
+        // Kalem sınırları € olarak (bkz. tasarım "Oyun başı bütçe dağılımı"): tesis 10–40M, scout 10–30M, coach 15–40M, U21 10–35M; varsayılanlar 25 / 20 / 30 / 25 (toplam 100M → transfer 700M). Dağıtılmayan kalan = TRANSFER bütçesi (bonservis + maaşlar, tek kasa).
         [DataMember(Order = 11)] public long FacilitiesMin = 10_000_000, FacilitiesMax = 40_000_000, FacilitiesDefault = 25_000_000;
         [DataMember(Order = 13)] public long ScoutMin = 10_000_000, ScoutMax = 30_000_000, ScoutDefault = 20_000_000;
-        [DataMember(Order = 14)] public long CoachMin = 15_000_000, CoachMax = 40_000_000, CoachDefault = 27_500_000;
-        [DataMember(Order = 15)] public long YouthMin = 10_000_000, YouthMax = 35_000_000, YouthDefault = 22_500_000;
-        /// <summary>Kalan (transfer bütçesi) en az toplamın bu yüzdesi (850M → 170M). Tek kasa: bonservisler ve sezon içi maaşlar buradan ödenir.</summary>
+        [DataMember(Order = 14)] public long CoachMin = 15_000_000, CoachMax = 40_000_000, CoachDefault = 30_000_000;
+        [DataMember(Order = 15)] public long YouthMin = 10_000_000, YouthMax = 35_000_000, YouthDefault = 25_000_000;
+        /// <summary>Kalan (transfer bütçesi) en az toplamın bu yüzdesi (800M → 160M). Tek kasa: bonservisler ve sezon içi maaşlar buradan ödenir.</summary>
         [DataMember(Order = 16)] public double TransferMinPct = 20;
-        /// <summary>KREDİ: her menajer toplam başlangıç bütçesinin en çok %LoanMaxPct'i (850M → €85M) kadar kredi alabilir — oyunun her anında FINANCES › Debt and Loans'tan
+        /// <summary>KREDİ: her menajer toplam başlangıç bütçesinin en çok %LoanMaxPct'i (800M → €80M) kadar kredi alabilir — oyunun her anında FINANCES › Debt and Loans'tan
         /// (LoanCommand) ve ayrıca her açık artırmadan önce sorulan soruda (LoanDecideCommand); ikisi aynı limiti kullanır. Geri ödeme kasadan, istendiği zaman.
         /// FAİZ: aylık %LoanInterestMonthlyPct (0,5) — her ay başı anapara üzerinden kasadan düşer (GameSession.ChargeLoanInterest), gelen kutusuna yazılır.</summary>
         [DataMember(Order = 16)] public double LoanMaxPct = 10, LoanInterestMonthlyPct = 0.5;
@@ -219,6 +219,31 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 85)] public double MatchFoulPct = 30, MatchYellowPct = 11, MatchRedPct = 0.5;
         /// <summary>Sakatlık: top sahipliği başına takım başına yüzde (×1000): ~0,15 sakatlık / takım / maç.</summary>
         [DataMember(Order = 86)] public double MatchInjuryPerMille = 1.3;
+        /// <summary>Takım antrenmanı (Sim.TeamTraining): seans kazanımı (× (1 − seviye/100)), beceri alanlarının yarı ömrü (gün), Physical'ın yarı ömrü; maçtaki en uç yüzdeler (alan 100'de): hücum bileşikleri, savunma bileşikleri, pas bileşiği, pas sapması, aceleci pas,
+        /// teknik bileşikler, kontrol hatası, enerji kaybı; Match Practice maç formu (seans başına, tavan); antrenman sakatlığı (binde, oyuncu-gün başına yük birimi başına).</summary>
+        [DataMember(Order = 120)] public double TrainSessionGain = 15, TrainHalfLifeDays = 7, TrainPhysicalHalfLifeDays = 21;
+        [DataMember(Order = 121)] public double TrainAttackPct = 4, TrainDefendPct = 4, TrainPossessionPct = 4, TrainPassErrPct = 6, TrainRushedPct = 25, TrainTechnicalPct = 4, TrainControlErrPct = 6, TrainPhysicalEnergyPct = 6;
+        [DataMember(Order = 122)] public int TrainMatchPracticeSharpness = 2, TrainMatchPracticeSharpnessCap = 80;
+        [DataMember(Order = 123)] public double TrainingInjuryPerMille = 0.145;
+        /// <summary>Şut seçimi tabanı (xG): ceza sahasında baskısız oyuncu bunun altındaki pozisyondan vurmaz, topu çevirir (baskıda ×0,7, uzaktan ×0,4, içeri kırmada ×0,35, altıpasta ×0,3; kafa ×0,6).</summary>
+        [DataMember(Order = 124)] public double MatchShotXgMin = 0.10;
+        /// <summary>Baskı altındaki (rakip 2 m'de) pasın sapma çarpanı ve aceleci pas olasılığı çarpanı (1,15 / 1,4 denendi: pres mirror'ını değiştirmedi — kalabalık, pas hatasından değil).</summary>
+        [DataMember(Order = 125)] public double MatchPressedPassErr = 1.25, MatchPressedRushed = 1.6;
+        /// <summary>Bitiricilik logit kayması (her şutta): gol / xG oranını 1'e getirir (0'da 0,89 ölçüldü — gol aralığı kuralı ve baskı payı).</summary>
+        [DataMember(Order = 126)] public double MatchFinishBias = 0.20;
+        /// <summary>Geçiş savunması. Karşı pres penceresinde (top kaybından sonra 2 + 4 CounterPress sn) rakip yarı sahasındaki pres tetiğine ek: MatchCpTrigger × (CounterPress − 0,5) × 2 m; ikinci presçinin menziline ek (15 m'ye): MatchCpPress2 × (CounterPress − 0,5) × 2 m (CounterPress ≥ 0,6 ise ikinci presçi her preste gelir); karşı pres markajı: pencerede topun MatchCpMarkRange m içindeki rakip çıkış adresleri alınır (0: kapalı); karşı pres müdahalesi: pencerede topu yeni alana hemen dalınır, fırsat × (1 + MatchCpTackle × karşı pres payı).
+        /// Geçiş gecikmesi (ileri oyuncuların yerini koruması) karşı presli takımda yalnız topa MatchCpHoldRange m içindekiler için (0: herkes); toparlanma sprinti (1: rakip kontradayken topun gerisinde kalan ileri oyuncular koşarak döner).</summary>
+        [DataMember(Order = 127)] public double MatchCpTrigger = 8, MatchCpPress2 = 5, MatchCpMarkRange = 0, MatchCpTackle = 1.5, MatchCpHoldRange = 25, MatchRecoverySprint = 1;
+        /// <summary>Yapay zekâ stil seçimi: kadro uyumu puanları (z-puanı toplamı) softmax ile olasılığa çevrilirken bölen sıcaklık — 0,6: 1 puan önde olan stil ~%75, 0,5 puan ~%60; küçüldükçe en uygun stil kesinleşir, büyüdükçe seçim rastgeleleşir.</summary>
+        [DataMember(Order = 128)] public double AiStyleTemperature = 0.6;
+        /// <summary>Zaman geçirmenin bedeli: etkin zaman geçirme 0,5'in üstündeyken her duran topta vurucunun geciktirmeden sarı kart görme olasılığı (%, × (tw − 0,5) × 2; takım başına maçta en çok bir) — More often'da maç başına ≈ %25.</summary>
+        [DataMember(Order = 129)] public double MatchDelayYellowPct = 1.0;
+        /// <summary>Geçiş (kontra) talimatı: geçişte 25 m+ ileri pasın faydası × (1 + MatchCounterOutlet × (C − 0,5) × 2); geçişte ileri pasın sapması × (1 + MatchCounterPassErr × (C − 0,5)⁺ × 2).</summary>
+        [DataMember(Order = 130)] public double MatchCounterOutlet = 0.6, MatchCounterPassErr = 0.25;
+        /// <summary>Erken orta sapması: MatchEarlyCrossFrom (74 m) gerisinden açılan ortanın sapma σ'sı × (1 + MatchEarlyCrossErr × (74 − x)) — 0,05: 68 m'den ×1,3, 63 m'den ×1,55 (uzun uçuş isabetsiz; Hit early crosses hacim getirir, kalite değil).</summary>
+        [DataMember(Order = 131)] public double MatchEarlyCrossErr = 0.05, MatchEarlyCrossFrom = 74;
+        /// <summary>Hücum odağı (Attacking focus): odak alanındaki oyuncu hücumda MatchFocusForward m önde durur, rakip yarı sahasında sürüş faydası × (1 + MatchFocusCarry); rakip savunması odak alanındaki adamı × (1 + MatchFocusMark) erişimle daha erken ve kale tarafı mesafesi × (1 − MatchFocusMark) ile daha sıkı alır (öngörülebilirlik bedeli).</summary>
+        [DataMember(Order = 132)] public double MatchFocusForward = 3, MatchFocusCarry = 0.15, MatchFocusMark = 0.25;
         /// <summary>Yorgunluk: dakika başına enerji kaybı (Stamina 20 → ×0,7, 1 → ×1,27; pres ×1,3'e kadar).</summary>
         [DataMember(Order = 87)] public double MatchFatiguePerMinute = 0.42;
         /// <summary>Adım süreleri (saniye): kurma, ilerleme, yaratma, şut/sonrası, duran top; tempo 1 → ×0,65, tempo 0 → ×1,35.</summary>

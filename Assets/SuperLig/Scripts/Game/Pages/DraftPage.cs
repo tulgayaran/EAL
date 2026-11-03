@@ -196,8 +196,9 @@ namespace SuperLig.Game.Pages
             {
                 if (problems.Count > 0)
                 {
+                    // bütçe aşımı satırı yazılmaz: bütçe çubuğu OVER BY'ı kırmızı gösterir; yalnız sayı / kaleci eksikleri yazılır (gönderme düğmesi yine kapalı)
                     bool first = true;
-                    foreach (var pr in problems) { var msg = Line(pr, "muted"); msg.style.marginTop = first ? 8 : 2; msg.style.whiteSpace = WhiteSpace.Normal; msg.style.color = AttrLow; foot.Add(msg); first = false; }
+                    foreach (var pr in problems) { if (pr.StartsWith("Over budget")) continue; var msg = Line(pr, "muted"); msg.style.marginTop = first ? 8 : 2; msg.style.whiteSpace = WhiteSpace.Normal; msg.style.color = AttrLow; foot.Add(msg); first = false; }
                 }
                 var submit = new Button(() =>
                 {

@@ -682,6 +682,23 @@
 .tac-card.fit-s5 { border-color: rgb(60, 170, 85); }
 .tac-empty.drop-hover > .tac-empty-dot, .tac-card.drop-hover, .tac-sub.drop-hover { border-color: white; }   /* bırakma hedefi: beyaz çerçeve (yeşil, yıldız rengiyle karışıyordu) */
 .tac-sub.empty.drop-hover { background-color: rgba(110, 222, 110, 0.15); }
+/* Yedekler şeridi (Tactics, sahanın altında): 9 kart iki sırada (5 + 4), 92 px; dolu kart mevki grubunun rengiyle başlık, boş yer kesik çerçeve */
+.tac-bench { flex-direction: row; flex-wrap: wrap; align-items: flex-start; margin-top: 2px; }
+.tac-bench-card { width: 92px; height: 42px; margin: 0 6px 6px 0; border-radius: 5px; border-width: 2px; border-color: rgba(0, 0, 0, 0.45); background-color: rgb(28, 30, 42); overflow: hidden; }
+.tac-bench-card:hover { border-color: rgba(255, 255, 255, 0.7); }
+.tac-bench-card.drop-hover { border-color: white; }
+.tac-bench-card.empty { background-color: transparent; border-color: rgba(255, 255, 255, 0.18); justify-content: center; align-items: center; }
+.tac-bench-card.empty.drop-hover { border-color: white; background-color: rgba(110, 222, 110, 0.15); }
+.tac-bench-card.out { border-color: rgb(190, 60, 60); }
+.tac-bench-head { flex-direction: row; align-items: center; justify-content: space-between; height: 16px; padding: 0 4px; }
+.tac-bench-card.gk  > .tac-bench-head { background-color: rgb(196, 148, 40); }
+.tac-bench-card.def > .tac-bench-head { background-color: rgb(52, 112, 190); }
+.tac-bench-card.mid > .tac-bench-head { background-color: rgb(124, 84, 184); }
+.tac-bench-card.fwd > .tac-bench-head { background-color: rgb(44, 140, 84); }
+.tac-bench-code { font-size: 10px; -unity-font-style: bold; color: white; letter-spacing: 1px; margin: 0; padding: 0; height: 16px; -unity-text-align: middle-left; }
+.tac-bench-card.empty > .tac-bench-code { color: rgba(255, 255, 255, 0.4); -unity-text-align: middle-center; }
+.tac-bench-pos { font-size: 9px; color: rgba(255, 255, 255, 0.85); margin: 0; padding: 0; height: 16px; -unity-text-align: middle-right; overflow: hidden; white-space: nowrap; }
+.tac-bench-name { font-size: 11px; -unity-font-style: bold; letter-spacing: -0.5px; color: var(--text); -unity-text-align: middle-center; height: 22px; margin: 0; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Sürüklenen hayalet kart */
 .tac-ghost { position: absolute; width: 80px; height: 40px; border-radius: 5px; border-width: 2px; border-color: rgb(253, 214, 115); background-color: rgba(28, 30, 42, 0.92); justify-content: center; }
 .tac-ghost-name { font-size: 12px; -unity-font-style: bold; color: white; -unity-text-align: middle-center; }

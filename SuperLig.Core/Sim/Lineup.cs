@@ -76,6 +76,9 @@ namespace SuperLig.Core.Sim
         public const string DefaultFormation = "4-2-3-1";
 
         public static PitchSlot Slot(string code) => Pitch.FirstOrDefault(s => s.Code == code);
+        /// <summary>Mevkinin sahadaki hattı (renk için): ana mevkiyi ilk tercih sayan ilk yerin grubu — kanatlar RW/LW → WR/WL orta saha hattı, ST → forvet; yeri olmayan (CF) mevki grubuna düşer.
+        /// Yedek rozeti ve kartı böylece ilk 11'deki yerin rengiyle aynı olur (Position.Group kadro dengesi içindir, RW/LW'yi forvet sayar).</summary>
+        public static PositionGroup NaturalGroup(Position p) => Pitch.FirstOrDefault(s => s.Prefs.Length > 0 && s.Prefs[0] == p)?.Group ?? p.Group();
         /// <summary>Eski kod → yeni kod (kayıt uyumu): kanatlar AML/AMR → WL/WR.</summary>
         public static string Migrate(string code) => code == "AML" ? "WL" : code == "AMR" ? "WR" : code;
         public static bool IsPitchCode(string code) => Slot(code) != null;

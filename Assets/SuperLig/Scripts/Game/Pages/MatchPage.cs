@@ -479,25 +479,27 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- haylayt seçimi ----------
-        /// <summary>Haylayt mı — gol tehlikesi ağırlıklı: gol ve büyük pozisyon (Highlight ≥ 3) ile kart/sakatlık her zaman; sıradan şut (Highlight 2) en yüksek xG'sine göre %100 (xG ≥ 0,06) / %65 (0,03–0,06) / %40 (uzak şut);
-        /// şutsuz atak yalnız top ceza sahasına girdiyse (Depth ≥ 88,5 — kenar ortası ve korner sayılmaz; ≥ 6 sn) %20, orta sahada ya da son üçlüğün başında biten atak hiç; duran top (korner, son üçlükte serbest vuruş, penaltı) %35;
-        /// ayrıca her 7,5 dakikalık pencerede henüz haylayt gösterilmediyse, pencerelerin %40'ında, pencerenin rastgele bir anından (%30–85) sonraki ilk sıradan sahiplik ("sıradan parça" — maça bağlanma hissi).</summary>
+        /// <summary>Haylayt mı — gol tehlikesi ağırlıklı: gol ve büyük pozisyon (Highlight ≥ 3) ile kart/sakatlık ve penaltı her zaman; sıradan şut (Highlight 2) en yüksek xG'sine göre %100 (xG ≥ 0,10) / %65 (0,06–0,10) / %45 (0,03–0,06) / %30 (uzak şut);
+        /// şutsuz atak yalnız top ceza sahasına girdiyse (Depth ≥ 88,5 — kenar ortası ve korner sayılmaz; ≥ 6 sn) %15, orta sahada ya da son üçlüğün başında biten atak hiç; şutu gösterilmeyen ya da şutsuz duran top (korner, son üçlükte serbest vuruş) %50;
+        /// ayrıca her 7,5 dakikalık pencerede henüz haylayt gösterilmediyse, pencerelerin %30'unda, pencerenin rastgele bir anından (%30–85) sonraki ilk sıradan sahiplik ("sıradan parça" — maça bağlanma hissi).
+        /// Ölçü (4 eşleşme × 25 maç): 29,8 haylayt/maç — önceki kural (xG ≥ 0,06 her zaman, %65/%40, ceza sahası %20, duran top her zaman, dolgu %40) 35,8 veriyordu, çok sık geliyordu.</summary>
         private bool IsHighlight(MatchChain c)
         {
             if (c.Highlight >= 3) return true;
-            if (c.Highlight == 2) { double xg = MaxXg(c); if (Noise(c.Index, 3) < (xg >= 0.06 ? 1.0 : xg >= 0.03 ? 0.65 : 0.40)) return true; }   // sıradan şut: xG ≥ 0,06 her zaman, 0,03–0,06 %65, uzak şut %40
-            if (c.Highlight == 1 && c.Depth >= 88.5 && c.EndSecond - c.StartSecond >= 6 && Noise(c.Index, 4) < 0.20) return true;   // şutsuz ama ceza sahasına girmiş atak (sürüş, ikili mücadele, kesilen pas): %20
-            if (SetPieceSecond(c) >= 0) return true;   // tehlikeli duran top (korner, son üçlükte serbest vuruş, penaltı): her zaman — haylayt doğrudan duran topla başlar (eskiden %35: korner kazanılıp gösterilmiyordu; şutsuz duran top sahipliği maçta ~3, maliyeti küçük)
+            if (c.Highlight == 2) { double xg = MaxXg(c); if (Noise(c.Index, 3) < (xg >= 0.10 ? 1.0 : xg >= 0.06 ? 0.65 : xg >= 0.03 ? 0.45 : 0.30)) return true; }   // sıradan şut: xG ≥ 0,10 her zaman, 0,06–0,10 %65, 0,03–0,06 %45, uzak şut %30
+            if (c.Highlight == 1 && c.Depth >= 88.5 && c.EndSecond - c.StartSecond >= 6 && Noise(c.Index, 4) < 0.15) return true;   // şutsuz ama ceza sahasına girmiş atak (sürüş, ikili mücadele, kesilen pas): %15
+            if (SetPieceSecond(c) >= 0 && (HasPenalty(c) || Noise(c.Index, 5) < 0.50)) return true;   // tehlikeli duran top: penaltı her zaman; korner / son üçlükte serbest vuruş %50 (her zaman gösterilince şutu gösterilmeyen sahiplikleri de geri alıyor, haylayt sayısı şişiyordu) — haylayt doğrudan duran topla başlar
             foreach (var x in c.Events) if (x.Type == MatchEventType.YellowCard || x.Type == MatchEventType.RedCard || x.Type == MatchEventType.Injury) return true;
-            int w = c.StartSecond / 450;   // 7,5 dakikalık pencereler: henüz haylayt gösterilmemiş pencerede %40 ile sıradan bir parça (maça bağlanma hissi)
+            int w = c.StartSecond / 450;   // 7,5 dakikalık pencereler: henüz haylayt gösterilmemiş pencerede %30 ile sıradan bir parça (maça bağlanma hissi)
             if (_shownWindows.Contains(w)) return false;
             double h1 = Noise(w, 1), h2 = Noise(w, 2);
-            if (h1 >= 0.40) return false;
+            if (h1 >= 0.30) return false;
             double fillerAt = 450 * w + 450 * (0.3 + 0.55 * h2);
             return c.StartSecond >= fillerAt;
         }
 
         private static double MaxXg(MatchChain c) { double m = 0; foreach (var x in c.Events) if ((x.Type == MatchEventType.Chance || x.Type == MatchEventType.Goal) && x.Xg > m) m = x.Xg; return m; }
+        private static bool HasPenalty(MatchChain c) { foreach (var x in c.Events) if (x.Type == MatchEventType.Penalty) return true; return false; }
 
         private double Noise(int a, int b) { unchecked { uint h = (uint)(_my.Seed * 2654435761u) ^ (uint)(a * 40503 + b * 97); h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15; return (h % 10007) / 10007.0; } }
 
@@ -1378,7 +1380,8 @@ namespace SuperLig.Game.Pages
             Position.GK => "GK", Position.RB => "DR", Position.LB => "DL", Position.CB => "DC", Position.CDM => "DM", Position.CM => "MC", Position.CAM => "AMC",
             Position.RM => "MR", Position.LM => "ML", Position.RW => "AMR", Position.LW => "AML", _ => "ST",
         };
-        private static string GroupClass(Position p) => p.Group() switch { PositionGroup.Goalkeeper => "gk", PositionGroup.Defender => "def", PositionGroup.Forward => "fwd", _ => "mid" };
+        // Yedek kartının rengi: ana mevkinin sahadaki doğal hattı (kanat RW/LW orta saha moru, ST forvet yeşili) — sahadaki kartla aynı renk
+        private static string GroupClass(Position p) => Lineup.NaturalGroup(p) switch { PositionGroup.Goalkeeper => "gk", PositionGroup.Defender => "def", PositionGroup.Forward => "fwd", _ => "mid" };
 
         private VisualElement _shoutModal;
         /// <summary>SHOUTS penceresi (alt şerit): altı bağırış, her birinin altında motorun o anki bağlam ipucu (MatchSim.ShoutFit — aynı değerlendirmeyle uygulanır: yerinde / nötr / ters teper / tepkisiz). Biri gönderilince (MatchShoutCommand, sonraki sahiplikte
@@ -1577,7 +1580,7 @@ namespace SuperLig.Game.Pages
             (int shots, int on, double xg, int off, int big, int poss, int corners, int fouls, int duelsW, int duelsL, int yel, int red, int tackles, int intercepts, int passes, int passesOk) b, bool full, Club HomeClub, Club AwayClub, int homeGoals, int awayGoals)
         {
             var (cl, cr) = TeamBarColorsFor(HomeClub, AwayClub);
-            // FM düzeni: ad ortada üstte, altında iki yanda değerler ve arada iki renkli çubuk. Maç içinde 8 satır (şut, isabet, xG, net pozisyon, top, korner, faul, kart); maç sonu penceresinde tam liste.
+            // FM düzeni: ad ortada üstte, altında iki yanda değerler ve arada iki renkli çubuk. Maç içinde 9 satır (şut, isabet, xG, net pozisyon, top, korner, faul, kazanılan müdahale, kart); maç sonu penceresinde tam liste.
             var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("mp-sbar-head");
             var hl = new Label(StatHead(HomeClub)); hl.AddToClassList("mp-sbar-team"); hl.style.color = cl; head.Add(hl);   // kısa ad yoksa kulüp adının ilk üç harfi (Girona FC → GIR)
             var hr = new Label(StatHead(AwayClub)); hr.AddToClassList("mp-sbar-team"); hr.style.color = cr; hr.style.unityTextAlign = TextAnchor.MiddleRight; head.Add(hr);
@@ -1606,9 +1609,9 @@ namespace SuperLig.Game.Pages
             if (full) Row("Pass Completion", $"{(a.passes > 0 ? 100 * a.passesOk / a.passes : 0)}%", $"{(b.passes > 0 ? 100 * b.passesOk / b.passes : 0)}%", a.passes > 0 ? 100.0 * a.passesOk / a.passes : 0, b.passes > 0 ? 100.0 * b.passesOk / b.passes : 0);   // yalnız yüzde; çubuklar yüzdeyle orantılı
             Row("Corners", a.corners.ToString(), b.corners.ToString(), a.corners, b.corners);
             Row("Fouls", a.fouls.ToString(), b.fouls.ToString(), a.fouls, b.fouls);
-            if (full) Row("Tackles Won", a.tackles.ToString(), b.tackles.ToString(), a.tackles, b.tackles);
+            Row("Tackles Won", a.tackles.ToString(), b.tackles.ToString(), a.tackles, b.tackles);   // maç içinde de (dokuzuncu satır; diziliş sahası gerekirse kısalır)
             if (full) Row("Interceptions", a.intercepts.ToString(), b.intercepts.ToString(), a.intercepts, b.intercepts);
-            Row("Yellow / Red Cards", $"{a.yel} / {a.red}", $"{b.yel} / {b.red}", a.yel + 3 * a.red, b.yel + 3 * b.red);   // maç içinde de (sekizinci satır; panelin altında yer var)
+            Row("Yellow / Red Cards", $"{a.yel} / {a.red}", $"{b.yel} / {b.red}", a.yel + 3 * a.red, b.yel + 3 * b.red);   // maç içinde de
         }
 
         /// <summary>İstatistik çubuklarının ve xG grafiğinin takım renkleri: kulübün ana rengi; iki ana renk birbirine yakınsa deplasmanın ikincil rengi; çok koyu renk (lacivert zeminde kaybolur) aydınlatılır.</summary>

@@ -66,6 +66,8 @@ namespace SuperLig.Core.Model
         public Sim.Tactic[] Tactics { get; } = { new Sim.Tactic(), new Sim.Tactic(), new Sim.Tactic() };
         /// <summary>Antrenman takvimi (gün gün, sabah/öğleden sonra; TRAINING sayfası). Ayarlanmamış günler haftanın gününe göre şablon; yapay zekâ hep şablon.</summary>
         public Sim.TrainingSchedule Training { get; } = new Sim.TrainingSchedule();
+        /// <summary>Takım antrenmanı alan seviyeleri (0–100; Attacking · Defending · Possession · Technical · Physical — Sim.TeamTraining). null = henüz kurulmadı (nötrle kurulur: TeamTraining.LevelsOf).</summary>
+        public double[] TrainingLevels { get; set; }
         public int ActiveTactic { get; set; }
         /// <summary>Bu hafta antrenmanda çalışılan taktik yuvası (TRAINING sayfası): Tactical seansların aşinalık kazancı bu yuvaya yazılır; −1 = etkin taktik (varsayılan).</summary>
         public int TrainingTactic { get; set; } = -1;

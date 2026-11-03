@@ -51,7 +51,8 @@ namespace SuperLig.Game.Pages
             return v;
         }
 
-        protected static string PosClass(Position p) => p.Group() switch
+        /// <summary>Mevki rengi sınıfı: ana mevkinin sahadaki doğal hattı (Lineup.NaturalGroup) — kanat RW/LW orta saha hattı (mor), ST forvet (yeşil); yedek rozeti ilk 11 rozetiyle aynı renk.</summary>
+        protected static string PosClass(Position p) => Lineup.NaturalGroup(p) switch
         {
             PositionGroup.Goalkeeper => "gk", PositionGroup.Defender => "def", PositionGroup.Midfielder => "mid", _ => "fwd"
         };
@@ -308,7 +309,7 @@ namespace SuperLig.Game.Pages
             void Fill()
             {
                 for (int k = 0; k < btns.Count; k++) btns[k].EnableInClassList("active", CoverageModes[k] == CoverageMode);
-                host.Clear(); host.Add(CoverageMode == "Best XI" ? BestXiPlan(players(), height * 1.2f, world, viewer, club, Fill) : CoveragePlan(players(), height, world, viewer));
+                host.Clear(); host.Add(CoverageMode == "Best XI" ? BestXiPlan(players(), height, world, viewer, club, Fill) : CoveragePlan(players(), height, world, viewer));
             }
             if (!CoverageModes.Contains(CoverageMode)) CoverageMode = CoverageModes[0];
             foreach (var m in CoverageModes)
@@ -322,8 +323,8 @@ namespace SuperLig.Game.Pages
             return box;
         }
 
-        /// <summary>Küçük Best XI sahası (POSITION COVERAGE'ın yerinde): kulübün etkin taktiğinin dizilişi (yoksa varsayılan), 11 yerde daire (yer kodu; renk yerdeki yıldıza göre, CoveragePlan ile aynı ölçek),
-        /// altında soyad ve yıldız (tanınmayanlarda aralık — beyaz kısım); boş yer gri "—". Altta özet: diziliş · toplam · oyuncu başına. İpucu: oyuncu, yer, kademe, "o olmazsa".</summary>
+        /// <summary>Küçük Best XI sahası (POSITION COVERAGE'ın yerinde): seçili diziliş (varsayılan etkin taktiğinki), 11 yerde daire (yer kodu; renk yerdeki yıldıza göre, CoveragePlan ile aynı ölçek),
+        /// altında yalnız soyad (yıldız satırı yok — karar; yıldız ipucunda, tanınmayanlarda aralık); boş yer gri "—". Altta özet: toplam · oyuncu başına. İpucu: oyuncu, yer, kademe, "o olmazsa".</summary>
         protected static VisualElement BestXiPlan(IEnumerable<Player> players, float height, World world, Club viewer, Club club, Action refill = null)
         {
             var pool = players.Where(p => p != null).Distinct().ToList();
@@ -365,7 +366,8 @@ namespace SuperLig.Game.Pages
                 dot.AddToClassList(p == null ? "none" : lo >= 4.0 ? "s5" : lo >= 3.5 ? "s4" : lo >= 3.0 ? "s3" : lo >= 2.5 ? "s2" : "s1"); dw.Add(dot); cell.Add(dw);
                 var nm = new Label(Sur(p)); nm.AddToClassList("cov-pct"); nm.style.fontSize = 10; nm.style.height = 13; cell.Add(nm);
                 if (p == null) { cell.tooltip = $"{slot.Title}: nobody left for this position"; pitch.Add(cell); continue; }
-                var st = MakeStars(lo, false, 8, hi > lo + 1e-9 ? hi : -1, 11); st.AddToClassList("cov-stars"); st.style.marginTop = 0; cell.Add(st);   // 11 px (12 px'te dört kişilik sırada yan yana sığmıyordu)
+                // adın altında o yerdeki yıldızı (küçük, 9 px; tanınmayan oyuncuda aralığın üst kısmı beyaz — draft'ta scout listesinde olmayanlar)
+                var st = MakeStars(lo, false, 0, hi > lo + 1e-9 ? hi : -1, 9); st.AddToClassList("cov-stars"); st.style.height = 10; st.style.marginTop = 0; cell.Add(st);
                 string ifOut = "nobody";
                 if (pk.IfOut.Count > 0)
                 {

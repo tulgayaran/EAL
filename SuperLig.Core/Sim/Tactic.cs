@@ -10,10 +10,10 @@ namespace SuperLig.Core.Sim
     /// <summary>Mentalite: ne kadar risk, ne kadar ileri.</summary>
     public enum Mentality { VeryDefensive, Defensive, Balanced, Attacking, VeryAttacking }
 
-    /// <summary>Maç talimatları (FM'deki takım talimatları gibi). Topa sahipken: genişlik, tempo, zaman geçirme, çalım, pas uzunluğu, kontra, şut seçimi, orta sıklığı ve türü, kaleci dağıtımı, hücum odağı, korner;
+    /// <summary>Maç talimatları (FM'deki takım talimatları gibi). Topa sahipken: genişlik, tempo, zaman geçirme, çalım, pas uzunluğu, geçiş, sabır (son üçlük), hücum odağı;
     /// top rakipteyken: müdahale sertliği, savunma hattı, pres, markaj, rakip kaleciye baskı, karşı pres.
     /// Beş ya da üç kademe (−2 … +2 / −1 … +1; 0 = stilin varsayılanı). Stil ve mentaliteden türeyen düğmeleri kaydırır ya da kendi düğmesini kurar (MatchRatings.DialsOf). Sıra kayıt ve ağ paketinin sırasıdır: yeni talimat sona eklenir.</summary>
-    public enum Instruction { Width, Tempo, TimeWasting, Dribbling, Directness, Tackling, DefensiveLine, Pressing, CounterAttack, Shooting, Crossing, CrossType, GkDistribution, Focus, Corners, Marking, PreventGk, CounterPress }
+    public enum Instruction { Width, Tempo, TimeWasting, Dribbling, Directness, Tackling, DefensiveLine, Pressing, CounterAttack, Patience, Focus, Marking, PreventGk, CounterPress }   // kaldırılanlar eski kayıt ve komut kaydı yüklenirken düşer (SaveGame): kaleci dağıtımı (eski 12.), orta türü (eski 11.), korner (eski 13.), orta sıklığı (eski 10.); Patience eski Shooting'in yeridir (işareti ters: Work ball into box +1)
 
     /// <summary>
     /// Bir taktik: stil + mentalite + diziliş/kadro (Lineup) + aşinalık. Kulübün 3 taktik yuvası vardır (FM gibi); biri etkindir, maçta o oynanır.
@@ -49,29 +49,29 @@ namespace SuperLig.Core.Sim
         public Lineup Lineup { get; set; }
         /// <summary>Maç talimatları: Instruction sırasıyla kademeler (−2 … +2 ya da −1 … +1). Aşinalığı etkilemez; maç içinde değişince 3–5 dakikada yerleşir.</summary>
         public int[] Instr { get; set; } = new int[InstructionCount];
-        public const int InstructionCount = 18;   // 18: ofsayt tuzağı talimatı kaldırıldı (eski kayıt ve komut kaydı yüklenirken 19 kademeden 15. düşer — SaveGame)
+        public const int InstructionCount = 14;   // 14: orta sıklığı kaldırıldı (15 kademeden 10. düşer — SaveGame); 15: orta türü ve korner kaldırıldı (17 kademeden 11. ve 13. düşer); 17: kaleci dağıtımı kaldırıldı (18 kademeden 12. düşer); 18: ofsayt tuzağı kaldırıldı (19 kademeden 15. düşer)
         public int Get(Instruction i) => Instr[(int)i];
         public void Set(Instruction i, int level) { int r = Range(i); Instr[(int)i] = Math.Max(-r, Math.Min(r, level)); }
-        /// <summary>Kademe yarıçapı: beş kademeli talimatta 2, üç kademeli (kontra, şut, orta sıklığı, orta türü, kaleci dağıtımı, rakip kaleciye baskı, karşı pres) 1.</summary>
-        public static int Range(Instruction i) => i == Instruction.CounterAttack || i == Instruction.Shooting || i == Instruction.Crossing || i == Instruction.CrossType || i == Instruction.GkDistribution || i == Instruction.PreventGk || i == Instruction.CounterPress || i == Instruction.Dribbling ? 1 : 2;
+        /// <summary>Kademe yarıçapı: beş kademeli talimatta 2, üç kademeli (geçiş, zaman geçirme, sabır, rakip kaleciye baskı, karşı pres, çalım) 1.</summary>
+        public static int Range(Instruction i) => i == Instruction.CounterAttack || i == Instruction.TimeWasting || i == Instruction.Patience || i == Instruction.PreventGk || i == Instruction.CounterPress || i == Instruction.Dribbling ? 1 : 2;
         /// <summary>Kademeyi talimatın yarıçapına kırpar (eski kayıt / komut kaydında beş kademeliyken ±2 yazılmış şut ve orta kademeleri ±1 olur).</summary>
         public static int Clamp(Instruction i, int level) { int r = Range(i); return Math.Max(-r, Math.Min(r, level)); }
-        /// <summary>Bütün kademeleri tek sayıya sıkıştırır (5 tabanı, 18 basamak; komut kaydı ve ağ için): 0 … 5¹⁸ (long).</summary>
+        /// <summary>Bütün kademeleri tek sayıya sıkıştırır (5 tabanı, InstructionCount basamak; komut kaydı ve ağ için): 0 … 5¹⁴ (long).</summary>
         public long PackInstructions() { long v = 0; for (int i = InstructionCount - 1; i >= 0; i--) v = v * 5 + (Instr[i] + 2); return v; }
         public static int[] UnpackInstructions(long packed) { var a = new int[InstructionCount]; for (int i = 0; i < InstructionCount; i++) { a[i] = Clamp((Instruction)i, (int)(packed % 5) - 2); packed /= 5; } return a; }
         public int[] InstrCopy() => (int[])Instr.Clone();
-        /// <summary>Ekran sırası: topa sahipken (genişlik … korner), sonra top rakipteyken (müdahale … karşı pres).</summary>
+        /// <summary>Ekran sırası: topa sahipken (genişlik … hücum odağı), sonra top rakipteyken (pres … rakip kaleci).</summary>
         public static readonly Instruction[] Instructions =
         {
-            Instruction.Width, Instruction.Tempo, Instruction.Directness, Instruction.Dribbling, Instruction.TimeWasting, Instruction.CounterAttack, Instruction.Shooting, Instruction.Crossing, Instruction.CrossType, Instruction.Focus, Instruction.GkDistribution, Instruction.Corners,
+            Instruction.Width, Instruction.Tempo, Instruction.Directness, Instruction.Dribbling, Instruction.TimeWasting, Instruction.CounterAttack, Instruction.Patience, Instruction.Focus,
             Instruction.Pressing, Instruction.CounterPress, Instruction.DefensiveLine, Instruction.Tackling, Instruction.Marking, Instruction.PreventGk,
         };
         public static bool InPossession(Instruction i) => !(i == Instruction.Tackling || i == Instruction.DefensiveLine || i == Instruction.Pressing || i == Instruction.Marking || i == Instruction.PreventGk || i == Instruction.CounterPress);
         public static string InstructionLabel(Instruction i) => i switch
         {
             Instruction.Width => "Attacking width", Instruction.Tempo => "Tempo", Instruction.TimeWasting => "Time wasting", Instruction.Dribbling => "Dribbling", Instruction.Directness => "Passing directness",
-            Instruction.CounterAttack => "Transition", Instruction.Shooting => "Shooting", Instruction.Crossing => "Crossing", Instruction.CrossType => "Cross type", Instruction.GkDistribution => "GK distribution",
-            Instruction.Focus => "Attacking focus", Instruction.Corners => "Corners",
+            Instruction.CounterAttack => "Attacking transition", Instruction.Patience => "Patience",
+            Instruction.Focus => "Attacking focus",
             Instruction.Tackling => "Tackling", Instruction.DefensiveLine => "Defensive line", Instruction.Pressing => "Pressing", Instruction.Marking => "Marking",
             Instruction.PreventGk => "Opposition keeper", _ => "After losing the ball"
         };
@@ -83,16 +83,12 @@ namespace SuperLig.Core.Sim
             {
                 Instruction.Width => new[] { "Very narrow", "Narrow", "Normal", "Wide", "Very wide" },
                 Instruction.Tempo => new[] { "Much lower", "Lower", "Standard", "Higher", "Much higher" },
-                Instruction.TimeWasting => new[] { "Never", "Rarely", "Normal", "Often", "Very often" },
+                Instruction.TimeWasting => new[] { "Less often", "Standard", "More often" },
                 Instruction.Dribbling => new[] { "Discourage", "Balanced", "Encourage" },
                 Instruction.Directness => new[] { "Much shorter", "Shorter", "Standard", "More direct", "Much more direct" },
-                Instruction.CounterAttack => new[] { "Hold up play", "Normal", "Counter-attack" },
-                Instruction.Shooting => new[] { "Work into box", "Normal", "Shoot on sight" },
-                Instruction.Crossing => new[] { "Fewer", "Normal", "More" },
-                Instruction.CrossType => new[] { "Low", "Mixed", "Floated" },
-                Instruction.GkDistribution => new[] { "Short", "Mixed", "Long" },
+                Instruction.CounterAttack => new[] { "Hold shape", "Standard", "Counter-attack" },
+                Instruction.Patience => new[] { "Hit early crosses", "Standard", "Work ball into box" },
                 Instruction.Focus => new[] { "Left wing", "Both wings", "Mixed", "Through the middle", "Right wing" },
-                Instruction.Corners => new[] { "Short", "Near post", "Mixed", "Far post", "Edge of box" },
                 Instruction.Tackling => new[] { "Very soft", "Soft", "Normal", "Hard", "Very hard" },
                 Instruction.DefensiveLine => new[] { "Very low", "Low", "Normal", "High", "Very high" },
                 Instruction.Marking => new[] { "Zonal", "Looser", "Normal", "Tighter", "Man-to-man" },
@@ -113,7 +109,7 @@ namespace SuperLig.Core.Sim
         public const double SessionGain = 1.5, DecayPerDay = 0.25, StyleChangeFactor = 0.5, FormationChangePenalty = 15, StartMin = 30, StartMax = 35;
 
         /// <summary>Günlük değişim: çalışılan taktik (antrenmanda seçilen yuva) ve o gün k taktik seansı → +1,5k; yoksa −0,25.</summary>
-        public static double DailyChange(bool trained, int tacticalSessions) => trained && tacticalSessions > 0 ? SessionGain * tacticalSessions : -DecayPerDay;
+        public static double DailyChange(bool trained, double tacticalSessions) => trained && tacticalSessions > 0 ? SessionGain * tacticalSessions : -DecayPerDay;   // birim: Tactical 1, Match Practice 1/3
         /// <summary>Maç gününde oynanan (etkin) taktik: +0,5 (oynamak da öğretir; çalışılmayan etkin taktik maç günü erimez).</summary>
         public const double MatchGain = 0.5;
         /// <summary>Yeni oyun (insan kulübü, her yuva): 5 stilin ve 5 mentalitenin her biri ayrı ayrı 30–35 arası rastgele; bu değerler aynı zamanda tabanlardır. Alışılan diziliş = bugünkü.</summary>
@@ -127,8 +123,8 @@ namespace SuperLig.Core.Sim
         /// <summary>Değeri d kadar değiştirir: 0–100 içinde, düşüşte tabanın altına inmez (zaten altındaysa olduğu yerde kalır).</summary>
         private static double Step(double v, double d, double floor) => d >= 0 ? Math.Min(100, v + d) : v <= floor ? v : Math.Max(floor, v + d);
 
-        public void DayTick(bool trained, int tacticalSessions) => DayTick(trained, tacticalSessions, false);
-        public void DayTick(bool trained, int tacticalSessions, bool playedMatch)
+        public void DayTick(bool trained, double tacticalSessions) => DayTick(trained, tacticalSessions, false);
+        public void DayTick(bool trained, double tacticalSessions, bool playedMatch)
         {
             int s = (int)Style, m = (int)Mentality;
             // Alışma: alışılmamış dizilişle biten günün cezası öğrenilene işlenir (stil ve mentalite değerinden 15, tabana kadar), diziliş artık alışılan

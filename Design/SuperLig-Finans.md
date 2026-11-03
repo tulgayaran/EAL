@@ -4,7 +4,7 @@ Bu belge kulüp finansının bütün kalemlerini tek tek açıklar: kalem ne dem
 
 ## 1. Tek kasa ve defter
 
-Her kulübün bir kasası vardır (`Club.TransferBudget`, ekranda **Transfer budget**): bonservisler, sezon içi maaşlar, scout görevleri, kredi faizi buradan ödenir; bütün gelirler buraya girer. Oyun başında sezon bütçesi (€850M) dört yatırım kalemine (tesis, scouting, coaching, U21) ve kalan transfer kasasına bölünür; yatırım kalemleri sezon başında harcanmış sayılır.
+Her kulübün bir kasası vardır (`Club.TransferBudget`, ekranda **Transfer budget**): bonservisler, sezon içi maaşlar, scout görevleri, kredi faizi buradan ödenir; bütün gelirler buraya girer. Oyun başında sezon bütçesi (€800M) dört yatırım kalemine (tesis, scouting, coaching, U21) ve kalan transfer kasasına bölünür; yatırım kalemleri sezon başında harcanmış sayılır.
 
 Her hareket **finans defterine** satır olarak yazılır (`Club.Ledger`: tarih, kalem, varsa yarışma, tutar, kısa not). Gelirler artı, giderler eksi tutarlıdır; kredi anaparası kasayı oynatır ama gelir ya da gider değildir (ayrı tür). FINANCES › Summary, Income ve Expenditure sekmeleri yalnızca bu satırları toplar: aylık rakam = o ayın satırlarının toplamı; bu ay / bu sezon = ilgili tarih aralığındaki satırlar; kasa grafiği = bugünkü kasadan sonraki ayların hareketleri geriye düşülerek. Yapay zekâ kulüpleri de aynı akışı alır (ileride transfer güçleri için).
 
@@ -58,7 +58,7 @@ Oyuncu alımında ödenen bonservis: kuruluş draft'ında doğrudan imza (oyuncu
 
 ### 3.4 Coaching — teknik ekip
 
-Sezon başı bütçe dağılımındaki coaching payı (€15–40M, varsayılan €27,5M): antrenör kadrosunun kalitesi ve antrenman etkisi buradan belirlenir. Dağılım onaylanınca sezon başı tarihiyle tek satır yazılır; kasa dağılımda zaten düşülmüştür (bu satır kasayı ikinci kez oynatmaz).
+Sezon başı bütçe dağılımındaki coaching payı (€15–40M, varsayılan €30M): antrenör kadrosunun kalitesi ve antrenman etkisi buradan belirlenir. Dağılım onaylanınca sezon başı tarihiyle tek satır yazılır; kasa dağılımda zaten düşülmüştür (bu satır kasayı ikinci kez oynatmaz).
 
 ### 3.5 Facilities — tesisler
 
@@ -70,7 +70,7 @@ Sezon başı dağılımındaki tesis payı (€10–40M, varsayılan €25M): an
 
 ### 3.7 Youth Setup — altyapı (U21)
 
-Sezon başı dağılımındaki U21 payı (€10–35M, varsayılan €22,5M): U21 akademisinin seviyesi (üretilen genç oyuncuların sayısı ve kalitesi) ve U21 maaşları buradan karşılanır. Sezon başında tek satır.
+Sezon başı dağılımındaki U21 payı (€10–35M, varsayılan €25M): U21 akademisinin seviyesi (üretilen genç oyuncuların sayısı ve kalitesi) ve U21 maaşları buradan karşılanır. Sezon başında tek satır.
 
 ### 3.8 Travel Costs — yol giderleri
 
@@ -82,7 +82,7 @@ Ev maçının işletme gideri: güvenlik, temizlik, maç günü personeli, enerj
 
 ### 3.10 Loan Interest — kredi faizi
 
-Kalan kredi anaparası × **aylık %0,5** (`LoanInterestMonthlyPct`), her ayın 1'inde kasadan düşer; gelen kutusuna mesaj gelir. Kredi limiti başlangıç bütçesinin %10'u (€85M), oyunun her anında FINANCES › Debt and Loans'tan alınır ya da ödenir; açık artırma öncesinde de sorulur.
+Kalan kredi anaparası × **aylık %0,5** (`LoanInterestMonthlyPct`), her ayın 1'inde kasadan düşer; gelen kutusuna mesaj gelir. Kredi limiti başlangıç bütçesinin %10'u (€80M), oyunun her anında FINANCES › Debt and Loans'tan alınır ya da ödenir; açık artırma öncesinde de sorulur.
 
 ## 4. Kasa hareketleri (gelir-gider dışı)
 

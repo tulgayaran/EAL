@@ -22,7 +22,7 @@ namespace SuperLig.ConsoleApp
             var hc = w.GetHumanClub(seat); if (hc == null || ses.TrainingWeekFilled(hc)) return;
             int start = w.Calendar.DayIndex, end = start + (6 - (((int)w.Calendar.Today.DayOfWeek + 6) % 7));
             var days = new System.Collections.Generic.List<int>(); var am = new System.Collections.Generic.List<TrainingSession>(); var pm = new System.Collections.Generic.List<TrainingSession>();
-            for (int d = start; d <= end; d++) { if (ses.IsMatchDay(hc.Id, d)) continue; var t = TrainingSchedule.DefaultFor(w.Settings.SeasonStart.AddDays(d).DayOfWeek); days.Add(d); am.Add(t.am); pm.Add(t.pm); }
+            for (int d = start; d <= end; d++) { if (ses.IsMatchDay(hc.Id, d) || hc.Training.IsSet(d)) continue; var t = TrainingSchedule.DefaultFor(w.Settings.SeasonStart.AddDays(d).DayOfWeek); days.Add(d); am.Add(t.am); pm.Add(t.pm); }   // yalnız boş günler (ayarlanmış günler ezilmez)
             if (days.Count > 0) ses.Execute(new TrainingCommand { Seat = seat, Days = days.ToArray(), Am = am.ToArray(), Pm = pm.ToArray() });
         }
 
@@ -1266,6 +1266,31 @@ namespace SuperLig.ConsoleApp
                 f1 = t1.Familiarity; dayT = world.Calendar.Today;
                 Cont(session, world, 0, 1);   // d0+2 biter: Rest×2
                 Console.WriteLine($"  Rest×2 günü ({dayT:ddd dd.MM}{(md2 ? ", MAÇ GÜNÜ" : "")}) bitti: taktik 1 {f1:0.0} → {t1.Familiarity:0.0} ({t1.Familiarity - f1:+0.00;-0.00})");
+                // TAKIM ANTRENMANI (alan seviyeleri): nötr nokta = şablonun dengesi; yapay zekâ kulübü şablonla nötrde kalır (etki 0); insan kulübü 6 gün Attacking/Attacking → Attacking yükselir, Defending erir; etki paketi; Match Practice formu 80'e kadar yükseltir
+                {
+                    var neutral = TeamTraining.Neutral;
+                    Console.WriteLine($"  takım antrenmanı nötr noktası (şablon dengesi): " + string.Join(" · ", TeamTraining.All.Select(a => $"{TeamTraining.Label(a)} {neutral[(int)a]:0.0}")) + $"; yarı ömür {GameConfig.Current.TrainHalfLifeDays:0}/{GameConfig.Current.TrainPhysicalHalfLifeDays:0} gün, seans {GameConfig.Current.TrainSessionGain:0}");
+                    var ai = world.SuperLigClubs.First(x => !x.IsHuman); var aiLv = TeamTraining.LevelsOf(ai); var aiEff = TeamTraining.EffectOf(ai);
+                    double aiDev = TeamTraining.All.Max(a => Math.Abs(aiEff.Get(a)));
+                    int dT = world.Calendar.DayIndex; var days = Enumerable.Range(dT + 1, 6).Where(d => !session.IsMatchDay(hc0.Id, d)).ToArray();
+                    var tAtt = new TrainingCommand { Seat = 0, Days = days, Am = days.Select(_ => TrainingSession.Attacking).ToArray(), Pm = days.Select(_ => TrainingSession.Attacking).ToArray() };
+                    Console.WriteLine("  6 gün Attacking×2: " + (session.Execute(tAtt).Message ?? "ok"));
+                    var lv0 = (double[])TeamTraining.LevelsOf(hc0).Clone(); double coach = TeamTraining.CoachFactor(hc0);
+                    int inj0 = world.PlayersOf(hc0).Count(x => x.Injured); int sharp0 = world.PlayersOf(hc0).Where(x => !x.Injured).Sum(x => x.Sharpness);
+                    for (int i = 0; i < 7; i++) Cont(session, world, 0, 1);
+                    var lv1 = TeamTraining.LevelsOf(hc0); var eff = TeamTraining.EffectOf(hc0);
+                    bool attOk = lv1[(int)TrainingArea.Attacking] > lv0[(int)TrainingArea.Attacking] + 20 && lv1[(int)TrainingArea.Defending] < lv0[(int)TrainingArea.Defending] && eff.Attacking > 0.2 && eff.Defending < 0 && aiDev < 0.15;   // yapay zekâ: hafta içi maçlar seans götürür → nötrün biraz altı (−0,1 ≈ −%0,4) olağan
+                    Console.WriteLine($"  7 gün sonra {hc0.Name} (antrenör ×{coach:0.00}): " + string.Join(" · ", TeamTraining.All.Select(a => $"{TeamTraining.Label(a)} {lv0[(int)a]:0} → {lv1[(int)a]:0} ({eff.Get(a):+0.00;-0.00})")) + $"; yapay zekâ {ai.Name} en büyük sapma {aiDev:0.000} (şablonla nötr; hafta içi maçlar seans götürür) → {(attOk ? "OK" : "HATA")}");
+                    int inj1 = world.PlayersOf(hc0).Count(x => x.Injured);
+                    Console.WriteLine($"  antrenman sakatlığı (yük 4/gün, 7 gün): {inj0} → {inj1} sakat; beklenen oran kulüp başına ~{7 * 25 * 4 * GameConfig.Current.TrainingInjuryPerMille / 1000.0:0.00}");
+                    // Match Practice: 3 gün ×2 → maç formu +4/gün, 80'e kadar; kondisyon −3/seans
+                    int dM = world.Calendar.DayIndex; var daysM = Enumerable.Range(dM + 1, 3).Where(d => !session.IsMatchDay(hc0.Id, d)).ToArray();
+                    session.Execute(new TrainingCommand { Seat = 0, Days = daysM, Am = daysM.Select(_ => TrainingSession.MatchPractice).ToArray(), Pm = daysM.Select(_ => TrainingSession.MatchPractice).ToArray() });
+                    var fitM = world.PlayersOf(hc0).Where(x => !x.Injured && x.Sharpness < 70).ToList(); var sh0 = fitM.ToDictionary(x => x.Id, x => x.Sharpness); double famM = t1.Familiarity;
+                    for (int i = 0; i < 4; i++) Cont(session, world, 0, 1);
+                    int rose = fitM.Count(x => !x.Injured && x.Sharpness > sh0[x.Id]), over = world.PlayersOf(hc0).Count(x => x.Sharpness > GameConfig.Current.TrainMatchPracticeSharpnessCap && sh0.ContainsKey(x.Id) && sh0[x.Id] <= GameConfig.Current.TrainMatchPracticeSharpnessCap);
+                    Console.WriteLine($"  Match Practice 3 gün ×2: maç formu yükselen {rose}/{fitM.Count}, tavanı ({GameConfig.Current.TrainMatchPracticeSharpnessCap}) aşan {over}; aşinalık {famM:0.0} → {t1.Familiarity:0.0} → {(rose == fitM.Count(x => !x.Injured) && over == 0 ? "OK" : "HATA")}");
+                }
                 // A TAKIMI ↔ U21: en iyi genç yükseltilir (kadro +1, U21 −1), A takımından genç biri (yaşı uygun) U21'e iner (taktik kadrosundan çıkar), yaşı büyük olana ret; kodek turu
                 {
                     var hcU = hc0; int a0 = hcU.PlayerIds.Count, y0 = hcU.YouthPlayerIds.Count;
