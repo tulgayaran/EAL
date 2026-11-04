@@ -323,10 +323,12 @@ namespace SuperLig.Game.Pages
             if (L(Instruction.Directness) >= 1 && L(Instruction.Tempo) <= -1) w.Add("Direct passing at a slow tempo: long balls arrive before the support does.");
             if (L(Instruction.Width) <= -1 && L(Instruction.Patience) <= -1) w.Add("A narrow shape with early crosses — few players wide enough to cross.");
             if (L(Instruction.Patience) <= -1 && L(Instruction.Focus) == 1) w.Add("Hitting early crosses while attacking through the middle — the ball rarely reaches the wings.");
+            if (L(Instruction.PassReception) >= 1 && L(Instruction.CounterAttack) <= -1) w.Add("Passing into space while holding shape: few runners for those passes to find.");
+            if (L(Instruction.LongShots) >= 1 && L(Instruction.Patience) >= 1) w.Add("Shooting from distance while working the ball into the box: one waits for the clear chance, the other takes the first.");
+            if (L(Instruction.PassReception) >= 1 && L(Instruction.Directness) <= -1) w.Add("Passing into space with much shorter passing: through balls need length.");
             if (L(Instruction.Width) <= -1 && (L(Instruction.Focus) == -1 || L(Instruction.Focus) == 1)) w.Add("Attacking through the wings with a narrow shape.");
             if (L(Instruction.CounterAttack) >= 1 && L(Instruction.DefensiveLine) >= 1 && L(Instruction.Pressing) >= 1) w.Add("Counter-attacks need space to run into — a high line and heavy pressing leave little.");
             if (L(Instruction.CounterPress) >= 1 && L(Instruction.Pressing) <= -1) w.Add("Counter-press with little pressing: the trigger is weak.");
-            if (L(Instruction.PreventGk) >= 1 && L(Instruction.DefensiveLine) <= -1) w.Add("Pressing the goalkeeper with a deep line stretches the team over 60 metres.");
             if (tac != null)
             {
                 if (L(Instruction.TimeWasting) >= 1 && (tac.Mentality == Mentality.Attacking || tac.Mentality == Mentality.VeryAttacking)) w.Add("Time wasting with an attacking mentality.");
@@ -341,8 +343,8 @@ namespace SuperLig.Game.Pages
 
         /// <summary>Talimat satırları (ekran sırası Tactic.Instructions; inPossession: topa sahipken olanlar, değilse top rakipteyken): üstte ad ve kademe adı, altta beş ya da üç kademeli kaydırıcı. onChange(talimat indeksi, kademe).
         /// Kademe adı kaydırırken anında güncellenir; MatchPage'in taktik penceresi de aynı satırları kullanır.</summary>
-        /// <summary>Pencere grupları: 0 topa sahipken — kurulum (genişlik, tempo, direktlik, çalım, zaman geçirme); 1 topa sahipken — son üçlük (geçiş, sabır, odak); 2 top rakipteyken.</summary>
-        public static int GroupOf(Instruction i) => !Tactic.InPossession(i) ? 2 : i == Instruction.CounterAttack || i == Instruction.Patience || i == Instruction.Focus ? 1 : 0;
+        /// <summary>Pencere grupları: 0 topa sahipken — kurulum (genişlik, tempo, direktlik, çalım, zaman geçirme); 1 topa sahipken — son üçlük (geçiş, sabır, uzaktan şut, pas alımı, odak); 2 top rakipteyken.</summary>
+        public static int GroupOf(Instruction i) => !Tactic.InPossession(i) ? 2 : i == Instruction.CounterAttack || i == Instruction.Patience || i == Instruction.LongShots || i == Instruction.PassReception || i == Instruction.Focus ? 1 : 0;
 
         public static VisualElement InstructionRows(int[] values, int group, Action<int, int> onChange)
         {
@@ -392,6 +394,10 @@ namespace SuperLig.Game.Pages
                     case Instruction.Width: { float sp = h * (0.10f + 0.36f * t); for (int i = -1; i <= 1; i++) Dot(p, w * 0.70f, h / 2 + i * sp, 2.2f); break; }
                     case Instruction.Tempo: { int n = 1 + (int)Math.Round(t * 4); for (int i = 0; i < n; i++) Chevron(p, w * 0.25f + i * w * 0.13f, h / 2, 4f); break; }
                     case Instruction.Directness: { Arrow(p, w * 0.22f, h / 2, w * (0.30f + 0.48f * t), h / 2); break; }
+                    // Pas alımı: alıcı noktası; Pass to feet — pas ayağına (ok noktaya), Balanced — biraz önüne, Pass into space — önündeki boşluğa (ok noktayı geçer, alıcı koşar)
+                    // Uzaktan şut: şutçu noktası ve kaleye çizgi — Discourage ceza sahası içinden (kısa), Balanced ceza yayından, Encourage uzaktan (uzun)
+                    case Instruction.LongShots: { float sx = w * (0.82f - 0.30f * t); Dot(p, sx, h / 2, 2.4f); p.lineWidth = 1.5f * K; p.BeginPath(); p.MoveTo(new Vector2(sx, h / 2)); p.LineTo(new Vector2(w - 1, h * 0.45f)); p.Stroke(); break; }
+                    case Instruction.PassReception: { float rx = w * 0.55f; Dot(p, rx, h / 2, 2.4f); float ax = rx + (level < 0 ? -3f * K : level == 0 ? 5f * K : 13f * K); Arrow(p, w * 0.22f, h * 0.7f, ax, level < 0 ? h / 2 + 1f * K : h / 2 - 2f * K); if (level > 0) { p.lineWidth = 1f * K; p.BeginPath(); p.MoveTo(new Vector2(rx + 3f * K, h / 2)); p.LineTo(new Vector2(ax - 2f * K, h / 2)); p.Stroke(); } break; }
                     case Instruction.Dribbling: { float a = 1.5f + 4f * t; p.BeginPath(); p.MoveTo(new Vector2(w * 0.25f, h / 2)); for (int i = 1; i <= 6; i++) p.LineTo(new Vector2(w * 0.25f + i * w * 0.08f, h / 2 + (i % 2 == 0 ? a : -a))); p.Stroke(); break; }
                     case Instruction.TimeWasting: { float cx = w / 2, cy = h / 2, r = h * 0.32f; p.lineWidth = 1.5f * K; p.BeginPath(); p.Arc(new Vector2(cx, cy), r, 0, 360); p.Stroke(); double ang = -90 + 300 * t; p.BeginPath(); p.MoveTo(new Vector2(cx, cy)); p.LineTo(new Vector2(cx + r * 0.8f * (float)Math.Cos(ang * Math.PI / 180), cy + r * 0.8f * (float)Math.Sin(ang * Math.PI / 180))); p.Stroke(); break; }
                     case Instruction.CounterAttack: { if (level > 0) { Arrow(p, w * 0.2f, h * 0.42f, w * 0.85f, h * 0.42f); Arrow(p, w * 0.2f, h * 0.62f, w * 0.85f, h * 0.62f); } else if (level == 0) Arrow(p, w * 0.2f, h / 2, w * 0.8f, h / 2); else { Dot(p, w * 0.35f, h / 2, 2.5f); Dot(p, w * 0.5f, h * 0.3f, 2f); Dot(p, w * 0.5f, h * 0.7f, 2f); } break; }
@@ -410,7 +416,6 @@ namespace SuperLig.Game.Pages
                     case Instruction.DefensiveLine: { float lx = w * (0.18f + 0.40f * t); p.BeginPath(); p.MoveTo(new Vector2(lx, h * 0.12f)); p.LineTo(new Vector2(lx, h * 0.88f)); p.Stroke(); for (int i = -1; i <= 1; i++) Dot(p, lx, h / 2 + i * h * 0.3f, 2f); break; }
                     case Instruction.Tackling: { p.fillColor = Mark2; Dot(p, w * 0.5f, h / 2, 2.4f); p.fillColor = Mark; p.strokeColor = Mark; float d = (9f - 4f * t) * K; Dot(p, w * 0.5f - d, h / 2, 2.2f + 1.5f * t); p.lineWidth = (1f + 1.5f * t) * K; p.BeginPath(); p.MoveTo(new Vector2(w * 0.5f - d + 2 * K, h / 2)); p.LineTo(new Vector2(w * 0.5f - 2.5f * K, h / 2)); p.Stroke(); break; }
                     case Instruction.Marking: { for (int i = -1; i <= 1; i += 2) { p.fillColor = Mark2; Dot(p, w * 0.42f, h / 2 + i * h * 0.26f, 2.2f); p.fillColor = Mark; Dot(p, w * 0.42f - (9f - 6f * t) * K, h / 2 + i * h * 0.26f, 2.2f); } break; }
-                    case Instruction.PreventGk: { p.fillColor = Mark2; Dot(p, w * 0.93f, h / 2, 2.4f); Dot(p, w * 0.78f, h * 0.3f, 2f); Dot(p, w * 0.78f, h * 0.7f, 2f); p.fillColor = Mark; float fx = w * (0.30f + 0.52f * t); Dot(p, fx, h * 0.3f, 2.2f); Dot(p, fx, h * 0.7f, 2.2f); break; }
                     default: break;
                 }
             }

@@ -10,10 +10,10 @@ namespace SuperLig.Core.Sim
     /// <summary>Mentalite: ne kadar risk, ne kadar ileri.</summary>
     public enum Mentality { VeryDefensive, Defensive, Balanced, Attacking, VeryAttacking }
 
-    /// <summary>Maç talimatları (FM'deki takım talimatları gibi). Topa sahipken: genişlik, tempo, zaman geçirme, çalım, pas uzunluğu, geçiş, sabır (son üçlük), hücum odağı;
-    /// top rakipteyken: müdahale sertliği, savunma hattı, pres, markaj, rakip kaleciye baskı, karşı pres.
+    /// <summary>Maç talimatları (FM'deki takım talimatları gibi). Topa sahipken: genişlik, tempo, zaman geçirme, çalım, pas uzunluğu, geçiş, sabır (son üçlük), hücum odağı, pas alımı (ayağa / boşluğa);
+    /// top rakipteyken: müdahale sertliği, savunma hattı, pres, markaj, karşı pres.
     /// Beş ya da üç kademe (−2 … +2 / −1 … +1; 0 = stilin varsayılanı). Stil ve mentaliteden türeyen düğmeleri kaydırır ya da kendi düğmesini kurar (MatchRatings.DialsOf). Sıra kayıt ve ağ paketinin sırasıdır: yeni talimat sona eklenir.</summary>
-    public enum Instruction { Width, Tempo, TimeWasting, Dribbling, Directness, Tackling, DefensiveLine, Pressing, CounterAttack, Patience, Focus, Marking, PreventGk, CounterPress }   // kaldırılanlar eski kayıt ve komut kaydı yüklenirken düşer (SaveGame): kaleci dağıtımı (eski 12.), orta türü (eski 11.), korner (eski 13.), orta sıklığı (eski 10.); Patience eski Shooting'in yeridir (işareti ters: Work ball into box +1)
+    public enum Instruction { Width, Tempo, TimeWasting, Dribbling, Directness, Tackling, DefensiveLine, Pressing, CounterAttack, Patience, Focus, Marking, CounterPress, PassReception, LongShots }   // rakip kaleciye baskı (eski 13.) kaldırıldı: eski kayıt ve paket açılırken düşer;   // LongShots (16., Shots from distance) sona eklendi: eski 15 kademelik kayıt ve paket açılırken 16. Balanced (0);   // PassReception (15.) sona eklendi: eski kayıt ve komut paketi 14 kademeyle açılır, 15. Balanced (0) olur; kaldırılanlar eski kayıt ve komut kaydı yüklenirken düşer (SaveGame): kaleci dağıtımı (eski 12.), orta türü (eski 11.), korner (eski 13.), orta sıklığı (eski 10.); Patience eski Shooting'in yeridir (işareti ters: Work ball into box +1)
 
     /// <summary>
     /// Bir taktik: stil + mentalite + diziliş/kadro (Lineup) + aşinalık. Kulübün 3 taktik yuvası vardır (FM gibi); biri etkindir, maçta o oynanır.
@@ -49,31 +49,31 @@ namespace SuperLig.Core.Sim
         public Lineup Lineup { get; set; }
         /// <summary>Maç talimatları: Instruction sırasıyla kademeler (−2 … +2 ya da −1 … +1). Aşinalığı etkilemez; maç içinde değişince 3–5 dakikada yerleşir.</summary>
         public int[] Instr { get; set; } = new int[InstructionCount];
-        public const int InstructionCount = 14;   // 14: orta sıklığı kaldırıldı (15 kademeden 10. düşer — SaveGame); 15: orta türü ve korner kaldırıldı (17 kademeden 11. ve 13. düşer); 17: kaleci dağıtımı kaldırıldı (18 kademeden 12. düşer); 18: ofsayt tuzağı kaldırıldı (19 kademeden 15. düşer)
+        public const int InstructionCount = 15;   // 15: rakip kaleciye baskı kaldırıldı (eski 16 kademelik kayıt ve paketten 13. düşer); 16: uzaktan şut (Shots from distance) sona eklendi (eski 15 kademelik kayıt ve paket açılırken 16. = 0); 15: pas alımı (Pass reception) sona eklendi (eski 14 kademelik kayıt ve paket açılırken 15. = 0); 14: orta sıklığı kaldırıldı (15 kademeden 10. düşer — SaveGame); 15: orta türü ve korner kaldırıldı (17 kademeden 11. ve 13. düşer); 17: kaleci dağıtımı kaldırıldı (18 kademeden 12. düşer); 18: ofsayt tuzağı kaldırıldı (19 kademeden 15. düşer)
         public int Get(Instruction i) => Instr[(int)i];
         public void Set(Instruction i, int level) { int r = Range(i); Instr[(int)i] = Math.Max(-r, Math.Min(r, level)); }
-        /// <summary>Kademe yarıçapı: beş kademeli talimatta 2, üç kademeli (geçiş, zaman geçirme, sabır, rakip kaleciye baskı, karşı pres, çalım) 1.</summary>
-        public static int Range(Instruction i) => i == Instruction.CounterAttack || i == Instruction.TimeWasting || i == Instruction.Patience || i == Instruction.PreventGk || i == Instruction.CounterPress || i == Instruction.Dribbling ? 1 : 2;
+        /// <summary>Kademe yarıçapı: beş kademeli talimatta 2, üç kademeli (geçiş, zaman geçirme, sabır, pas alımı, uzaktan şut, karşı pres, çalım, müdahale) 1.</summary>
+        public static int Range(Instruction i) => i == Instruction.CounterAttack || i == Instruction.TimeWasting || i == Instruction.Patience || i == Instruction.PassReception || i == Instruction.LongShots || i == Instruction.CounterPress || i == Instruction.Dribbling || i == Instruction.Tackling ? 1 : 2;
         /// <summary>Kademeyi talimatın yarıçapına kırpar (eski kayıt / komut kaydında beş kademeliyken ±2 yazılmış şut ve orta kademeleri ±1 olur).</summary>
         public static int Clamp(Instruction i, int level) { int r = Range(i); return Math.Max(-r, Math.Min(r, level)); }
-        /// <summary>Bütün kademeleri tek sayıya sıkıştırır (5 tabanı, InstructionCount basamak; komut kaydı ve ağ için): 0 … 5¹⁴ (long).</summary>
+        /// <summary>Bütün kademeleri tek sayıya sıkıştırır (5 tabanı, InstructionCount basamak; komut kaydı ve ağ için): 0 … 5¹⁵ (long).</summary>
         public long PackInstructions() { long v = 0; for (int i = InstructionCount - 1; i >= 0; i--) v = v * 5 + (Instr[i] + 2); return v; }
         public static int[] UnpackInstructions(long packed) { var a = new int[InstructionCount]; for (int i = 0; i < InstructionCount; i++) { a[i] = Clamp((Instruction)i, (int)(packed % 5) - 2); packed /= 5; } return a; }
         public int[] InstrCopy() => (int[])Instr.Clone();
-        /// <summary>Ekran sırası: topa sahipken (genişlik … hücum odağı), sonra top rakipteyken (pres … rakip kaleci).</summary>
+        /// <summary>Ekran sırası: topa sahipken (genişlik … hücum odağı), sonra top rakipteyken (pres … markaj).</summary>
         public static readonly Instruction[] Instructions =
         {
-            Instruction.Width, Instruction.Tempo, Instruction.Directness, Instruction.Dribbling, Instruction.TimeWasting, Instruction.CounterAttack, Instruction.Patience, Instruction.Focus,
-            Instruction.Pressing, Instruction.CounterPress, Instruction.DefensiveLine, Instruction.Tackling, Instruction.Marking, Instruction.PreventGk,
+            Instruction.Width, Instruction.Tempo, Instruction.Directness, Instruction.Dribbling, Instruction.TimeWasting, Instruction.CounterAttack, Instruction.Patience, Instruction.LongShots, Instruction.PassReception, Instruction.Focus,
+            Instruction.Pressing, Instruction.CounterPress, Instruction.DefensiveLine, Instruction.Tackling, Instruction.Marking,
         };
-        public static bool InPossession(Instruction i) => !(i == Instruction.Tackling || i == Instruction.DefensiveLine || i == Instruction.Pressing || i == Instruction.Marking || i == Instruction.PreventGk || i == Instruction.CounterPress);
+        public static bool InPossession(Instruction i) => !(i == Instruction.Tackling || i == Instruction.DefensiveLine || i == Instruction.Pressing || i == Instruction.Marking || i == Instruction.CounterPress);
         public static string InstructionLabel(Instruction i) => i switch
         {
             Instruction.Width => "Attacking width", Instruction.Tempo => "Tempo", Instruction.TimeWasting => "Time wasting", Instruction.Dribbling => "Dribbling", Instruction.Directness => "Passing directness",
-            Instruction.CounterAttack => "Attacking transition", Instruction.Patience => "Patience",
+            Instruction.CounterAttack => "Attacking transition", Instruction.Patience => "Patience", Instruction.PassReception => "Pass reception", Instruction.LongShots => "Shots from distance",
             Instruction.Focus => "Attacking focus",
             Instruction.Tackling => "Tackling", Instruction.DefensiveLine => "Defensive line", Instruction.Pressing => "Pressing", Instruction.Marking => "Marking",
-            Instruction.PreventGk => "Opposition keeper", _ => "After losing the ball"
+            _ => "Defensive transition"
         };
         /// <summary>Kademe adı (−2 … +2 ya da −1 … +1).</summary>
         public static string LevelLabel(Instruction i, int level)
@@ -88,12 +88,13 @@ namespace SuperLig.Core.Sim
                 Instruction.Directness => new[] { "Much shorter", "Shorter", "Standard", "More direct", "Much more direct" },
                 Instruction.CounterAttack => new[] { "Hold shape", "Standard", "Counter-attack" },
                 Instruction.Patience => new[] { "Hit early crosses", "Standard", "Work ball into box" },
+                Instruction.PassReception => new[] { "Pass to feet", "Balanced", "Pass into space" },
+                Instruction.LongShots => new[] { "Discourage", "Balanced", "Encourage" },
                 Instruction.Focus => new[] { "Left wing", "Both wings", "Mixed", "Through the middle", "Right wing" },
-                Instruction.Tackling => new[] { "Very soft", "Soft", "Normal", "Hard", "Very hard" },
-                Instruction.DefensiveLine => new[] { "Very low", "Low", "Normal", "High", "Very high" },
+                Instruction.Tackling => new[] { "Stay on feet", "Standard", "Get stuck in" },
+                Instruction.DefensiveLine => new[] { "Much lower", "Lower", "Standard", "Higher", "Much higher" },
                 Instruction.Marking => new[] { "Zonal", "Looser", "Normal", "Tighter", "Man-to-man" },
-                Instruction.PreventGk => new[] { "Sit off", "Normal", "Prevent short" },
-                Instruction.CounterPress => new[] { "Regroup", "Normal", "Counter-press" },
+                Instruction.CounterPress => new[] { "Regroup", "Standard", "Counter-press" },
                 _ => new[] { "Much less", "Less", "Normal", "More", "Much more" },
             };
             return a[k];

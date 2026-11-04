@@ -527,6 +527,14 @@ namespace SuperLig.Game.Pages
         /// olduğu (kimde olursa olsun) ya da ölü olduğu son an bulunur (28 sn içinde); oradan geriye izlenir (en çok 8 sn): ölü top görülürse oradan (taç, serbest vuruş, kale vuruşu),
         /// top rakipten kazanıldıysa kazanmadan ~1 sn önce (kendi ceza sahamızdaysa kazanma anında — rakibin atağı gösterilmez), kendi sahipliğimizse 8 sn'ye kadar geriden; top orada da uzaktaysa 1,5 sn giriş payı.
         /// 28 sn boyunca top rakip kalenin yakınındaysa ve hiç ölmediyse (sürekli baskı, rakibin uzun kurulumu) topun o aralıkta en uzakta olduğu andan. Haylayt kilit andan en çok 25 sn önce başlar. Devre arası aşılmaz.</summary>
+        /// <summary>Ölü top karesinden geriye: top ölü kaldığı sürece en çok 2 sn geriye gidilir (taç atıcısının çizgi dışında durduğu, vurucunun topun başında beklediği an görünür); ölü olmayan kareye gelince durur.</summary>
+        private double DeadBack(double t)
+        {
+            var e = _my.Engine; double s0 = t;
+            for (double u = t - 0.5; u >= t - 2.0; u -= 0.5) { var f = e.FrameAt(u, out _); if (f == null || !f.Dead) break; s0 = u; }
+            return s0;
+        }
+
         private double HighlightStart(MatchChain c)
         {
             var e = _my.Engine; var r = e.Report;
@@ -550,13 +558,13 @@ namespace SuperLig.Game.Pages
                 for (double t = key - 6; t >= lo; t -= 0.5) { var f = e.FrameAt(t, out _); if (f == null) break; double g = Gx(f); if (g < far) { far = g; tfar = t; } }
                 return Math.Max(floor, tfar - 1.5);
             }
-            if (f0.Dead) return Math.Max(floor, tf - 0.5);
+            if (f0.Dead) return Math.Max(floor, DeadBack(tf));   // ölü top: duruşu da göster (en çok 2 sn geriye — taç atıcısı çizginin dışında, vurucu topun başında)
             bool ownBox = Gx(f0) < 20;
             double start = tf, oppSince = -1;
             for (double t = tf - 0.5; t >= Math.Max(Math.Max(lo, tf - 8), key - 25); t -= 0.5)   // haylayt kilit andan en çok 25 sn önce başlar
             {
                 var f = e.FrameAt(t, out _); if (f == null) break;
-                if (f.Dead) { start = t - 0.5; break; }                       // taç, serbest vuruş, kale vuruşu: oradan
+                if (f.Dead) { start = DeadBack(t); break; }                   // taç, serbest vuruş, kale vuruşu: oradan (duruşuyla, en çok 2 sn)
                 if (Gx(f) > 60) break;                                         // daha önce ileride dolaşan top: o kısmı alma
                 bool opp = f.Holder >= 0 && !ours11.Contains(f.Holder);
                 if (opp) { if (ownBox) break; if (oppSince < 0) oppSince = t; if (oppSince - t >= 1.0) break; } else oppSince = -1;
@@ -881,7 +889,7 @@ namespace SuperLig.Game.Pages
         private void LogWrite(string text) { _log.Write(text); _logMirror?.Write(text); }
         private void LogFlush() { _log.Flush(); _logMirror?.Flush(); }
         private readonly Dictionary<int, int> _logTeam = new Dictionary<int, int>(), _logNum = new Dictionary<int, int>(); private readonly Dictionary<int, string> _logSlot = new Dictionary<int, string>(), _logName = new Dictionary<int, string>();
-        private static readonly string[] LogRoleTxt = { "", "p1", "p2", "int", "mark", "rec", "gkp", "fb", "cov", "rcv" };   // cov: örtücü stoper (topla kale arasına) · rcv: toparlanma koşusu (topun kale tarafına)
+        private static readonly string[] LogRoleTxt = { "", "p1", "p2", "int", "mark", "rec", "gkp", "fb", "cov", "rcv", "fol" };   // cov: örtücü stoper (topla kale arasına) · rcv: toparlanma koşusu (topun kale tarafına) · fol: geçildiği sürücüyü peşinden kovalıyor
         private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
         private static string F1(double v) => v.ToString("0.0", Inv);
         private string LogWho(int id) => id < 0 || !_logName.ContainsKey(id) ? "-" : $"{(_logTeam[id] == 0 ? "E" : "D")}{_logNum[id]} {_logName[id]}";

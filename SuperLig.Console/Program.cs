@@ -1477,6 +1477,19 @@ namespace SuperLig.ConsoleApp
                     var topScorer = aw.Players.Where(p => p.ClubId.HasValue && aw.GetClub(p.ClubId.Value)?.InSuperLig == true).OrderByDescending(p => p.StatsFor((int)CompetitionKind.SuperLig).Goals).FirstOrDefault();
                     bool seasonOk = !ap.SeasonMatchesLeft && leagueLeft == 0 && (aw.FaCup == null || aw.FaCup.Stage == CupStage.Finished) && aw.EuroCompetitions.All(c => c.Stage == EuroStage.Finished);
                     Console.WriteLine($"Otomatik oynatma — RUN SEASON: {dA} gün, {total - before} maç oynandı ({swA.Elapsed.TotalSeconds:0} sn, maç başına {swA.ElapsedMilliseconds / Math.Max(1, total - before)} ms), {aw.Calendar.Today:dd.MM.yyyy}; lig kalan {leagueLeft}, kupa {aw.FaCup?.Stage}, Avrupa {string.Join("/", aw.EuroCompetitions.Select(c => c.Stage))}; şampiyon {tbl.FirstOrDefault().c?.Name} {tbl.FirstOrDefault().pts}p, gol kralı {topScorer?.Name} {topScorer?.StatsFor((int)CompetitionKind.SuperLig).Goals} → {(seasonOk ? "OK" : "HATA")}");
+                    {   // golcü çeşitliliği (lig, oyun akışıyla: sakatlık, ceza, yorgunluk, yapay zekâ rotasyonu): kulüp başına farklı golcü, en golcünün payı, oynayan farklı oyuncu, mevki grubu payı
+                        var sb2 = new System.Text.StringBuilder(); var cntL = new System.Collections.Generic.List<int>(); var shareL = new System.Collections.Generic.List<double>(); var playedL = new System.Collections.Generic.List<int>(); var grp = new int[4]; int allG = 0;
+                        foreach (var cid in aw.SuperLigClubIds)
+                        {
+                            var c = aw.GetClub(cid); if (c == null) continue;
+                            var ps = c.PlayerIds.Select(aw.GetPlayer).Where(p => p != null).Select(p => (p, st: p.StatsFor((int)CompetitionKind.SuperLig))).ToList();
+                            var sc = ps.Where(x => x.st.Goals > 0).ToList(); int tot = sc.Sum(x => x.st.Goals);
+                            cntL.Add(sc.Count); if (tot > 0) shareL.Add((double)sc.Max(x => x.st.Goals) / tot); playedL.Add(ps.Count(x => x.st.Played > 0));
+                            foreach (var x in sc) { grp[(int)x.p.Position.Group()] += x.st.Goals; allG += x.st.Goals; }
+                            if (sb2.Length < 900) sb2.Append($"\n    {c.Name}: {string.Join(", ", sc.OrderByDescending(x => x.st.Goals).Select(x => $"{x.p.Name.Split(' ').Last()} {x.st.Goals}"))} · oynayan {ps.Count(x => x.st.Played > 0)}, sakatlık geçiren {ps.Count(x => x.p.Injured)}");
+                        }
+                        Console.WriteLine($"  farklı golcü / kulüp: ort. {cntL.Average():0.0} (en az {cntL.Min()}, en çok {cntL.Max()}) · en golcünün payı %{100 * shareL.DefaultIfEmpty(0).Average():0} · oynayan farklı oyuncu {playedL.Average():0.0} · mevki grubu payı F %{100.0 * grp[(int)PositionGroup.Forward] / Math.Max(1, allG):0} M %{100.0 * grp[(int)PositionGroup.Midfielder] / Math.Max(1, allG):0} D %{100.0 * grp[(int)PositionGroup.Defender] / Math.Max(1, allG):0}" + sb2);
+                    }
                 }
             }
             GameLog.Close();

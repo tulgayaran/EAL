@@ -168,19 +168,19 @@ namespace SuperLig.Game.Pages
         {
             var root = new VisualElement(); root.AddToClassList("row"); root.style.flexGrow = 1; root.style.alignItems = Align.Stretch;
             // Sol: küçük özet plan (14 rol dairesi — üstte sayı, altında yıldız ortalaması); sağ: büyük planner sahası
-            var left = Widget("POSITION COVERAGE", out var lb, 0f); left.style.width = 340; left.style.flexShrink = 0; left.style.alignSelf = Align.FlexStart;
-            lb.Add(CoverageBox(null, () => players, 400, null, null, TargetClub));   // sağ üstte görünüm: ortalama kapsama / Best XI (etkin taktiğin dizilişi)
+            // 480 × 575 px (eski 340 × 400'ün ~1,44 katı, oran aynı: iç en 458 / 575 ≈ 318 / 400); daire ve yazılar 1,3 kat (scale), yıldızlar daha büyük
+            var left = Widget("POSITION COVERAGE", out var lb, 0f); left.style.width = 480; left.style.flexShrink = 0; left.style.alignSelf = Align.FlexStart;
+            lb.Add(CoverageBox(null, () => players, 575, null, null, TargetClub, 1.3f));   // üstte iki sekme: ortalama kapsama / Best XI (etkin taktiğin dizilişi)
             root.Add(left);
-            var right = new VisualElement(); right.style.flexGrow = 1; right.style.flexBasis = 0; right.style.minWidth = 0; right.style.alignSelf = Align.Stretch;
+            var right = new VisualElement(); right.style.flexGrow = 1; right.style.flexBasis = 0; right.style.minWidth = 0; right.style.alignSelf = Align.Stretch; right.style.marginLeft = 16;   // saha kapsama kutusundan 24 px ayrık
             var entries = SuperLig.Core.Rating.SquadCoverage.Compute(players);
             // "+N more" ile seçilen rol: saha yerine o rolün tam listesi, üstte ‹ BACK TO PLAN
             var sel = _plannerRole == null ? null : entries.FirstOrDefault(x => x.Role.Code == _plannerRole);
             if (sel != null) { right.Add(RoleList(sel)); root.Add(right); return root; }
-            var pitch = new VisualElement(); pitch.AddToClassList("sp-pitch");   // boy: sayfanın kalanı (flex-grow), en az 820 px
-            var xiCol = BestXiWidget(TargetClub, players);   // sağda: seçili dizilişin Best XI'i (yıldız toplamı en büyük atama)
+            var pitch = new VisualElement(); pitch.AddToClassList("sp-pitch");   // 1060 px en; boy: sayfanın kalanı (flex-grow), en az 820 px — Best XI soldaki POSITION COVERAGE'ın BEST XI sekmesinde
             foreach (var cls in new[] { "tac-half", "tac-circle", "tac-box-top", "tac-box-bottom", "tac-six-top", "tac-six-bottom" }) { var l = new VisualElement { pickingMode = PickingMode.Ignore }; l.AddToClassList(cls); pitch.Add(l); }
             float[] rowY = { 8.5f, 25.1f, 41.7f, 58.3f, 74.9f, 91.5f };   // ST · AM · M · WB/DM · D · GK (kale altta — küçük plan ve Tactics ile aynı yön); saha sayfanın kalan boyunu alır
-            float[] colX = { 15f, 50f, 85f };                     // sol · orta · sağ (saha 900 px: kartlar 240 px, aralarında ~60 px)
+            float[] colX = { 16f, 50f, 84f };                     // sol · orta · sağ (saha 1060 px: kartlar 300 px — 26 harflik ad sığar, aralarında ~60 px, kenarda ~20 px)
             foreach (var e in entries)
             {
                 var card = new VisualElement(); card.AddToClassList("sp-card");
@@ -202,7 +202,7 @@ namespace SuperLig.Game.Pages
                     var ord = new Label(Ordinal(shown + 1)); ord.AddToClassList("sp-ord"); row.Add(ord);
                     var name = new Label(x.player.Name); name.AddToClassList("sp-name"); name.AddToClassList("link"); var pp = x.player; name.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); row.Add(name);
                     var fam = new Label(x.rating >= 20 ? "N" : x.rating >= 15 ? "A" : "C"); fam.AddToClassList("sp-fam"); fam.tooltip = x.rating >= 20 ? "natural" : x.rating >= 15 ? "accomplished" : "competent"; row.Add(fam);
-                    var st = MakeStars(x.stars, false, 7, x.starsHigh > x.stars + 1e-9 ? x.starsHigh : -1); st.AddToClassList("sp-stars"); row.Add(st);
+                    var st = MakeStars(x.stars, false, 8, x.starsHigh > x.stars + 1e-9 ? x.starsHigh : -1); st.AddToClassList("sp-stars"); row.Add(st);   // 12 px yıldız (8 × 1,45)
                     card.Add(row); shown++;
                 }
                 if (e.Players.Count > MaxRows)
@@ -218,87 +218,10 @@ namespace SuperLig.Game.Pages
             }
             right.Add(pitch);
             root.Add(right);
-            root.Add(xiCol);
             return root;
         }
 
         private string _plannerRole;   // Squad Planner'da "+N more" ile açılan rol (null = saha)
-        private string _xiFormation;   // Best XI kutusunda seçili diziliş (null = etkin taktiğin dizilişi; sayfa yeniden kurulunca korunur)
-
-        /// <summary>BEST XI kutusu (Squad Planner'ın sağında, POSITION COVERAGE ile aynı ende): üstte diziliş listesi (varsayılan etkin taktiğin dizilişi), altında toplam / ortalama yıldız, küçük saha —
-        /// 11 yerde kart (yer kodu mevki grubunun rengiyle, soyad, yerdeki yıldız, altında "↳ o olmazsa yerine gelen"); sakat / cezalı kırmızı çerçeveli. Dağılım `Rating.BestXi.Solve`: yıldız toplamı en büyük
-        /// atama (Quick Pick'in sıralı doldurmasından iyi ya da eşit). Altta dışarıda kalan en iyi üç ve (kendi kulübümde) USE IN TACTIC n: oynayabilenlerle yeniden çözülüp etkin taktiğe yazılır (LineupOp.Restore, yedekler OVR'a göre).</summary>
-        private VisualElement BestXiWidget(Club club, List<Player> players)
-        {
-            var w = Widget("BEST XI", out var body, 0f); w.style.width = 560; w.style.flexShrink = 0; w.style.alignSelf = Align.FlexStart; w.style.marginLeft = 10; w.style.marginRight = 0;   // geniş ve uzun: 540 px'lik sahada 84 px kartlar, satır aralığı ~125 px (340 px'lik planda kartlar üst üste biniyordu)
-            if (players.Count < 11) { body.Add(Muted("Needs at least 11 players.")); return w; }
-            var names = Lineup.Formations.Select(f => f.name).ToList();
-            string cur = _xiFormation ?? (club.Tactic?.Lineup != null && names.Contains(club.Tactic.Lineup.FormationName) ? club.Tactic.Lineup.FormationName : (club.Lineup != null && names.Contains(club.Lineup.FormationName) ? club.Lineup.FormationName : Lineup.DefaultFormation));
-            if (!names.Contains(cur)) cur = Lineup.DefaultFormation;
-            var dd = new DropdownField(names, names.IndexOf(cur)) { tooltip = "Formation — the eleven below is the strongest line-up the squad can field in this shape" }; dd.AddToClassList("years-dd"); dd.AddToClassList("tac-dd");
-            dd.RegisterValueChangedCallback(e => { _xiFormation = e.newValue; UIShell.Instance.Rebuild(); });
-            body.Add(dd);
-            var r = SuperLig.Core.Rating.BestXi.Solve(players, cur);
-            var sum = new Label($"{r.TotalStars:0.#}★ in total  ·  {r.AverageStars:0.00}★ per player" + (r.Filled < 11 ? $"  ·  {11 - r.Filled} empty" : "")); sum.AddToClassList("sp-xi-sum");
-            sum.tooltip = "Every player is tried in every position of the formation and the eleven with the highest total of stars at their positions is chosen (a full assignment, not position by position — a player who is the best in two places goes where the team gains more). Injured and suspended players are included in the plan.";
-            body.Add(sum);
-            var pitch = new VisualElement { pickingMode = PickingMode.Ignore }; pitch.AddToClassList("cov-pitch"); pitch.style.height = 760;
-            foreach (var cls in new[] { "tac-half", "tac-circle", "tac-box-top", "tac-box-bottom", "tac-six-top", "tac-six-bottom" }) { var l = new VisualElement { pickingMode = PickingMode.Ignore }; l.AddToClassList(cls); pitch.Add(l); }
-            float[] rowY = { 9f, 25.5f, 42f, 58.5f, 75f, 91f }; float[] colX = { 10f, 30f, 50f, 70f, 90f };
-            var xs = TacticsPage.SpreadX(r.Picks.Select(pk => pk.Slot));
-            string Sur(Player p) { if (p == null) return "—"; int i = p.Name.LastIndexOf(' '); return i < 0 ? p.Name : p.Name.Substring(i + 1); }
-            foreach (var pk in r.Picks)
-            {
-                var slot = pk.PitchSlot; var p = pk.Player;
-                var card = new VisualElement(); card.AddToClassList("tac-card"); card.AddToClassList("sp-xi-card"); card.AddToClassList(SlotGroupClass(slot.Code));
-                card.style.position = UnityEngine.UIElements.Position.Absolute;
-                card.style.left = new Length(xs.TryGetValue(slot.Code, out var px) ? px : colX[slot.Col], LengthUnit.Percent); card.style.top = new Length(rowY[slot.Row], LengthUnit.Percent);
-                card.style.translate = new Translate(new Length(-50, LengthUnit.Percent), new Length(-50, LengthUnit.Percent));
-                var head = new VisualElement(); head.AddToClassList("tac-card-head"); head.AddToClassList("sp-xi-head");
-                var code = new Label(slot.Code); code.AddToClassList("tac-card-code"); code.AddToClassList("sp-xi-code"); head.Add(code); card.Add(head);
-                var name = new Label(Sur(p)); name.AddToClassList("sp-xi-name"); card.Add(name);
-                if (p == null) { card.tooltip = $"{slot.Title}: nobody left for this position"; pitch.Add(card); continue; }
-                var st = MakeStars(pk.Stars, false, 9); st.AddToClassList("sp-xi-stars"); card.Add(st);
-                string ifOut;
-                if (pk.IfOut.Count == 0) ifOut = "nobody";
-                else
-                {
-                    var here = pk.IfOut.FirstOrDefault(c => c.slot == pk.Slot);
-                    var xi = new HashSet<int>(r.Picks.Where(q => q.Player != null).Select(q => q.Player.Id));
-                    var newcomers = pk.IfOut.Where(c => c.player != null && !xi.Contains(c.player.Id)).Select(c => $"{c.player.Name} comes in at {c.slot}").ToList();
-                    var moves = pk.IfOut.Where(c => c.player != null && xi.Contains(c.player.Id)).Select(c => $"{Sur(c.player)} moves to {c.slot}").ToList();
-                    ifOut = (here.player != null ? $"{here.player.Name} here" : "the position is left empty") + (moves.Count > 0 ? " · " + string.Join(", ", moves) : "") + (newcomers.Count > 0 ? " · " + string.Join(", ", newcomers) : "");
-                    var cv = new Label("↳ " + (here.player != null ? Sur(here.player) : "—")); cv.AddToClassList("sp-xi-cover"); cv.tooltip = "If he is out: " + ifOut; card.Add(cv);
-                }
-                bool unavailable = !p.Available; if (unavailable) card.AddToClassList("out");
-                card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {p.Age} · {slot.Title}\n{pk.Stars:0.0}★ here ({SuperLig.Core.Rating.PositionFit.Label(pk.Fam).ToLowerInvariant()}{(pk.Fam != SuperLig.Core.Rating.Familiarity.Natural ? $" — {p.CurrentStars:0.0}★ in his own position" : "")})" + (unavailable ? $"\n{(p.Injured ? "INJURED" : "SUSPENDED")} — still counted in the plan" : "") + $"\nIf he is out: {ifOut}\nClick: player page";
-                var pp = p; card.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); card.pickingMode = PickingMode.Position;
-                pitch.Add(card);
-            }
-            body.Add(pitch);
-            if (r.Rest.Count > 0)
-            {
-                var rest = new Label("Next best: " + string.Join(", ", r.Rest.Take(3).Select(x => $"{Sur(x.player)} ({x.slot} {x.stars:0.#}★)"))); rest.AddToClassList("sp-xi-rest");
-                rest.tooltip = "Strongest players left out, with the position where they would be best:\n" + string.Join("\n", r.Rest.Take(9).Select(x => $"{x.player.Name} — {x.slot} {x.stars:0.0}★"));
-                body.Add(rest);
-            }
-            if (IsMine)
-            {
-                bool locked = Session.MatchReady(Boot.LocalSeat);
-                var use = new Button(() =>
-                {
-                    var avail = players.Where(x => x.Available).ToList();
-                    var ra = SuperLig.Core.Rating.BestXi.Solve(avail, cur, false);
-                    var parts = ra.Picks.Where(pk => pk.Player != null).Select(pk => $"{pk.Player.Id}:{pk.Slot}").ToList();
-                    int n = 0; foreach (var b in SuperLig.Core.Rating.BestXi.Bench(ra, avail)) parts.Add($"{b.Id}:S{++n}");
-                    var res = Boot.Send(new LineupCommand { Op = LineupOp.Restore, Slot = string.Join(";", parts) });
-                    UIShell.Instance.Toast(res.Ok ? $"Tactic {club.ActiveTactic + 1}: {cur} Best XI set ({ra.TotalStars:0.#}★){(ra.Filled < 11 ? $" — {11 - ra.Filled} position(s) empty" : "")}" : res.Message);
-                    if (res.Ok) UIShell.Instance.Rebuild();
-                }) { text = $"USE IN TACTIC {club.ActiveTactic + 1}", tooltip = locked ? "Locked — the squad is on its way to the match" : $"Write this eleven into tactic {club.ActiveTactic + 1}'s line-up (fit players only; substitutes by ability). The formation of the tactic becomes {cur}." };
-                use.AddToClassList("tool-btn"); use.AddToClassList("sp-xi-use"); use.SetEnabled(!locked); body.Add(use);
-            }
-            return w;
-        }
 
         /// <summary>Rol listesi (FM Squad Planner satırları), planner sahasının yerinde: üstte ‹ BACK TO PLAN ve başlık; sıra · ad + yaş/mevki alt satırı · mini mevki haritası · mevkiler · burada kademe · maaş · sözleşme · değer · bu roldeki yıldız · potansiyel;
         /// satırlar 64 px (harita sığsın), satıra / ada tıklayınca oyuncu sayfası.</summary>

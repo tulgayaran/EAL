@@ -244,6 +244,53 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 131)] public double MatchEarlyCrossErr = 0.05, MatchEarlyCrossFrom = 74;
         /// <summary>Hücum odağı (Attacking focus): odak alanındaki oyuncu hücumda MatchFocusForward m önde durur, rakip yarı sahasında sürüş faydası × (1 + MatchFocusCarry); rakip savunması odak alanındaki adamı × (1 + MatchFocusMark) erişimle daha erken ve kale tarafı mesafesi × (1 − MatchFocusMark) ile daha sıkı alır (öngörülebilirlik bedeli).</summary>
         [DataMember(Order = 132)] public double MatchFocusForward = 3, MatchFocusCarry = 0.15, MatchFocusMark = 0.25;
+        /// <summary>Pas alımı (Pass reception; R 0 ayağa … 1 boşluğa): ara pas sapması × (1 + MatchReceptionErr × (R − 0,5) × 2), normal pas sapması ve aceleci pas olasılığı × (1 + ½ MatchReceptionErr × (R − 0,5) × 2).
+        /// MatchReceptionSqueeze: rakip savunma hattı ve bloğu bu × (0,5 − R) × 2 m kayar (ayağa oynayana karşı yukarı, boşluğa oynayana karşı geri) — 0 (kapalı): 3 m'de talimatın işaretini ters çeviriyordu (ayağa oynayanın kurulumu baskıya giriyor, boşluğa oynayan derin hatta ara pas bulamıyordu).</summary>
+        [DataMember(Order = 133)] public double MatchReceptionErr = 0.5, MatchReceptionSqueeze = 0;
+        /// <summary>Uzaktan şut (Shots from distance; L 0 Discourage … 1 Encourage): rakip savunma hattı ve bloğu bu × (L − 0,5) × 2 m kayar — Encourage'a karşı yukarı (şutçu kapatılır), Discourage'a karşı derin ("allows other team to sit deeper").</summary>
+        [DataMember(Order = 134)] public double MatchLongShotSit = 1;
+        /// <summary>Karşı pres yeterli adam ister ("requires enough nearby players"): top kaybında topa MatchCpNearbyRange m içinde en az MatchCpNearby saha oyuncusu yoksa karşı pres payı (tetik, ikinci presçi, hemen müdahale) düşer, takım şekle döner. 0 = kapalı.</summary>
+        [DataMember(Order = 135)] public int MatchCpNearby = 2; [DataMember(Order = 136)] public double MatchCpNearbyRange = 20;
+        /// <summary>Regroup (savunma geçişi < 0,5): top kaybından sonraki 4 sn savunma hattı ve blok bu × (0,5 − CounterPress) × 2 m daha derin kurulur (Regroup 0,1'de 2,4 m) — şekle çekilir, kontraya karşı korur.</summary>
+        [DataMember(Order = 137)] public double MatchRegroupDrop = 3;
+        /// <summary>Savunma hattı talimatı: hatlar arası boşluk × (1 − MatchLineCompact × (Line − 0,5) × 2) (Much higher ×0,8 sıkışır, Much lower ×1,2 önde alan); kaleci çıkış menzili 20 + MatchLineSweep × (Line − 0,5) × 2 m (Much higher 28, Much lower 12).</summary>
+        [DataMember(Order = 138)] public double MatchLineCompact = 0.2, MatchLineSweep = 8;
+        /// <summary>Ofsayt tuzağı: rakibin ara pas koşucusunun erken çıkma payı × (1 + MatchLineOffside × (Line − 0,5) × 2) — yüksek hatta koşucu daha çok ofsayta düşer (Much higher ×1,6, Much lower ×0,4).</summary>
+        [DataMember(Order = 139)] public double MatchLineOffside = 0.6;
+        /// <summary>Savunma hattı pres tetiğine: kendi yarıda tetik + MatchLineTrigger × (Line − 0,5) × 2 m (Much higher +4, Much lower −4) — yüksek hat sıkı blokla basar.</summary>
+        [DataMember(Order = 140)] public double MatchLineTrigger = 4;
+        /// <summary>Markaj talimatı: markajlı alıcıya (rakip 1,8 m içinde) giden pasın sapması × (1 + MatchMarkRecvErr × (Mark − 0,5) × 2) — Man-to-man ×1,48, Zonal ×0,52.</summary>
+        [DataMember(Order = 141)] public double MatchMarkRecvErr = 0.6;
+        /// <summary>Zayıf markajcının adamını kaçırması: markaj noktasına kişisel sapma × MatchMarkSlop × (1 − Marking/20) × (0,5 + Mark) m (Marking 8 + Man-to-man ≈ 1,7 m, Marking 18 ≈ 0,3 m; Zonal'da yarısı).</summary>
+        [DataMember(Order = 142)] public double MatchMarkSlop = 2.0;
+        /// <summary>Taç atışı menzili (m) × (0,8 + 0,4 × Strength/20): 16–24 m; adres bu menzildeki en iyi arkadaş (serbest, ileride, içeride).</summary>
+        [DataMember(Order = 143)] public double MatchThrowRange = 20;
+        /// <summary>Bu uzaklıktan (m) kısa taç varışta hava düellosu değil kontroldür (ayağa / göğse); uzun taç ceza sahasına kafa topu gibi çözülür.</summary>
+        [DataMember(Order = 144)] public double MatchThrowAerialFrom = 15;
+        /// <summary>Kanattaki (|y − 34| > 10) savunmacı baskı altında (rakip 3 m'de) ya da kendi 40 m'sinde uzaklaştırırken topu bu olasılıkla taça çıkarır (rakibin tacı).</summary>
+        [DataMember(Order = 145)] public double MatchClearTouch = 0.8;
+        /// <summary>Çizgi dibi: taç çizgisine bu kadar (m) yakın ikili mücadelede top taça çıkabilir.</summary>
+        [DataMember(Order = 146)] public double MatchTouchZone = 5;
+        /// <summary>Çizgi dibindeki mücadelede (kazanan savunmacı; kendi ceza sahası dışında) topun taça çıkma olasılığı; %65 savunmacıdan (hücum edenin tacı), %35 hücumcudan.</summary>
+        [DataMember(Order = 147)] public double MatchDuelTouch = 0.7;
+        /// <summary>Orta bloğu: ortacının 1,8 m içindeki öndeki savunmacı ortayı bu olasılık × (0,6 + 0,8 × Defend/20) ile gövdesine alır; top çizgiye doğru seker (çizgi dibinden taç).</summary>
+        [DataMember(Order = 148)] public double MatchCrossBlock = 0.25;
+        /// <summary>Çizgi dibindeki alıcıya yerden pasın adresi çizgiden en az bu kadar (m) içeride (havadan iki katı); sapan pas taça çıkar.</summary>
+        [DataMember(Order = 149)] public double MatchPassInset = 1.5;
+        /// <summary>Çizgi boyunca ileri pas (alıcı çizgiye MatchTouchZone içinde, 4 m+ ileride) bu olasılıkla fazla sert: top çizgiden çıkar (rakibin tacı).</summary>
+        [DataMember(Order = 150)] public double MatchLinePassOut = 0.3;
+        /// <summary>Serbest koşu: topla süren oyuncu bu çizgiden (takım bakışı, m) ileride ve önü açıkken kovalayan olmasa da hızlanır (sprint, sürüş çarpanı +0,15).</summary>
+        [DataMember(Order = 151)] public double MatchFreeRunFrom = 50;
+        /// <summary>Serbest koşu için önün açık sayıldığı mesafe (koşu yönünde m; ±4 m içinde rakip yok).</summary>
+        [DataMember(Order = 152)] public double MatchFreeRunOpen = 12;
+        /// <summary>Serbest koşuda sürüş çarpanına eklenen pay (topu önüne atar; normal hızlanmada 0,15, en çok 0,95 — serbest koşuda en çok 1,0: tam hız).</summary>
+        [DataMember(Order = 153)] public double MatchFreeRunDribble = 0.22;
+        /// <summary>Kovalama kuralı: 1 = yeni geçilmiş (çalım / müdahale kaybı, 0,5 sn payla) presçi dönüp peşinden gelir (iç omuz; örtmeye ya da öne koşmaz); 0 = geçilen de hemen örtme koşusuna / öne geçer.</summary>
+        [DataMember(Order = 154)] public double MatchChaseBehind = 1;
+        /// <summary>1 = topu tutana 3 m içindeki savunmacının yolu onun gövdesinden (1,3 m) geçiyorsa hedefi kendi yanındaki omuz noktasına çekilir (dolanma yok); 0 = kapalı (gövde engeli teğetten kaydırır).</summary>
+        [DataMember(Order = 155)] public double MatchNoPathThrough = 1;
+        /// <summary>Geçilen savunmacının sürücüyü peşinden kovaladığı süre (sn; geçilmiş sayıldığı sürenin üstüne): bu sürede başka role geçip sürücünün önüne / etrafından koşmaz.</summary>
+        [DataMember(Order = 156)] public double MatchFollowTime = 2.0;
         /// <summary>Yorgunluk: dakika başına enerji kaybı (Stamina 20 → ×0,7, 1 → ×1,27; pres ×1,3'e kadar).</summary>
         [DataMember(Order = 87)] public double MatchFatiguePerMinute = 0.42;
         /// <summary>Adım süreleri (saniye): kurma, ilerleme, yaratma, şut/sonrası, duran top; tempo 1 → ×0,65, tempo 0 → ×1,35.</summary>

@@ -191,13 +191,13 @@ namespace SuperLig.Core.Sim
             switch (t.Style)
             {
                 case TacticStyle.Gegenpress: t.Set(Instruction.Pressing, 1); t.Set(Instruction.CounterPress, 1); t.Set(Instruction.Tempo, 1); break;
-                case TacticStyle.ControlPossession: t.Set(Instruction.Tempo, -1); t.Set(Instruction.Directness, -1); t.Set(Instruction.Patience, 1); break;
+                case TacticStyle.ControlPossession: t.Set(Instruction.Tempo, -1); t.Set(Instruction.Directness, -1); t.Set(Instruction.Patience, 1); t.Set(Instruction.PassReception, -1); t.Set(Instruction.LongShots, -1); break;
                 case TacticStyle.WingPlay: t.Set(Instruction.Width, 1); t.Set(Instruction.Focus, -1); break;
-                case TacticStyle.CounterAttack: t.Set(Instruction.DefensiveLine, -1); t.Set(Instruction.Directness, 1); t.Set(Instruction.CounterAttack, 1); t.Set(Instruction.Pressing, -1); t.Set(Instruction.Tempo, 1); break;
+                case TacticStyle.CounterAttack: t.Set(Instruction.DefensiveLine, -1); t.Set(Instruction.Directness, 1); t.Set(Instruction.CounterAttack, 1); t.Set(Instruction.PassReception, 1); t.Set(Instruction.Pressing, -1); t.Set(Instruction.Tempo, 1); break;
                 default: t.Set(Instruction.DefensiveLine, -2); t.Set(Instruction.Pressing, -2); t.Set(Instruction.TimeWasting, 1); t.Set(Instruction.Directness, 1); t.Set(Instruction.CounterAttack, 1); t.Set(Instruction.Width, -1); t.Set(Instruction.Marking, 1); break;
             }
             if (ctx.OpponentStyle == TacticStyle.Gegenpress) { Bump(t, Instruction.Directness, 1); t.Set(Instruction.CounterAttack, 1); }           // rakip yüksek basar: direkt, kontra, uzun kaleci
-            else if (ctx.OpponentStyle == TacticStyle.ParkTheBus) { Bump(t, Instruction.Width, 1); Bump(t, Instruction.Tempo, -1); t.Set(Instruction.Patience, 1); }   // rakip otobüs: genişlik, sabır (Work ball into box)
+            else if (ctx.OpponentStyle == TacticStyle.ParkTheBus) { Bump(t, Instruction.Width, 1); Bump(t, Instruction.Tempo, -1); t.Set(Instruction.Patience, 1); t.Set(Instruction.LongShots, 1); }   // rakip otobüs: genişlik, sabır (Work ball into box), uzaktan şut (derin bloğu cezalandırır)
             else if (ctx.OpponentStyle == TacticStyle.CounterAttack) { Bump(t, Instruction.DefensiveLine, -1); t.Set(Instruction.CounterPress, 1); }   // rakip kontra: hat geride, top kaybında bastır
             if (profile == AiProfile.Bold) { if (t.Style == TacticStyle.Gegenpress || t.Style == TacticStyle.ControlPossession || t.Style == TacticStyle.WingPlay) Bump(t, Instruction.Pressing, 1); }
             else if (profile == AiProfile.Cautious) { Bump(t, Instruction.DefensiveLine, -1); Bump(t, Instruction.Tackling, -1); }
