@@ -166,7 +166,7 @@ namespace SuperLig.Game.Pages
             right.Add(Cap("1 YEAR COST (€M)")); right.Add(MoneyRange(d.Cost));
             right.Add(Cap("CURRENT ABILITY")); right.Add(StarRange(d.Ca));
             right.Add(Cap("POTENTIAL ABILITY")); right.Add(StarRange(d.Pa));
-            var hint = new Label("Cost = transfer value + one year's wages. Ability as your scouts see it — unknown players are read at the top of their range. Transfer and loan listing arrive with the transfer-listing feature."); hint.AddToClassList("pf-hint"); right.Add(hint);
+            var hint = new Label("Cost = transfer value + one year's wages. Ability as your scouts see it — unknown players are read at the top of their range."); hint.AddToClassList("pf-hint"); right.Add(hint);
 
             // ---- Alt şerit ----
             var foot = new VisualElement(); foot.AddToClassList("row"); foot.AddToClassList("pf-foot"); card.Add(foot);
@@ -197,7 +197,7 @@ namespace SuperLig.Game.Pages
         {
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("pf-age-row");
             var min = new TextField { value = r.Min, tooltip = "Minimum (€M); empty = no limit" }; min.AddToClassList("draft-search"); min.AddToClassList("range"); min.AddToClassList("pf-num"); min.RegisterValueChangedCallback(e => r.Min = e.newValue); row.Add(min);
-            var dash = new Label("–"); dash.AddToClassList("pf-lbl"); row.Add(dash);
+            var dash = new Label("–"); dash.AddToClassList("pf-dash"); row.Add(dash);
             var max = new TextField { value = r.Max, tooltip = "Maximum (€M); empty = no limit" }; max.AddToClassList("draft-search"); max.AddToClassList("range"); max.AddToClassList("pf-num"); max.RegisterValueChangedCallback(e => r.Max = e.newValue); row.Add(max);
             return row;
         }
@@ -214,7 +214,7 @@ namespace SuperLig.Game.Pages
                 return dd;
             }
             row.Add(Dd(true));
-            var dash = new Label("–"); dash.AddToClassList("pf-lbl"); row.Add(dash);
+            var dash = new Label("–"); dash.AddToClassList("pf-dash"); row.Add(dash);
             row.Add(Dd(false));
             return row;
         }

@@ -35,6 +35,22 @@ namespace SuperLig.Core.Rating
 
         public static bool AreNeighbours(Position x, Position y) => x == y || Neighbours.Any(n => (n.a == x && n.b == y) || (n.a == y && n.b == x));
 
+        /// <summary>Mevki haritası komşuluğu (oyuncu sayfasındaki saha krokisi: ST · AM L/C/R · M L/C/R · DM · D L/C/R): yalnız YAN YANA ve ALT ALTA hücreler + aynalar (iki kanat).
+        /// Ek mevkiler bu komşulukla büyür ki oynanan mevkiler krokide BİTİŞİK bir bölge olsun — çapraz atlama yok (RW'den ST'ye CAM üzerinden, RB'den CDM'ye CB üzerinden); bkz. PositionRatingGen.</summary>
+        private static readonly (Position a, Position b)[] MapNeighbours =
+        {
+            (Position.ST, Position.CAM),
+            (Position.CAM, Position.LW), (Position.CAM, Position.RW), (Position.CAM, Position.CM),
+            (Position.LW, Position.LM), (Position.RW, Position.RM),
+            (Position.LM, Position.CM), (Position.CM, Position.RM), (Position.CM, Position.CDM),
+            (Position.LM, Position.LB), (Position.RM, Position.RB),   // kanat bek hücresi (WB) türetilmiştir: M (L) ↔ D (L) bitişik sayılır
+            (Position.CDM, Position.CB), (Position.CB, Position.LB), (Position.CB, Position.RB),
+            (Position.LB, Position.RB), (Position.LM, Position.RM), (Position.LW, Position.RW),   // aynalar: iki kanadı da oynar
+        };
+        private static Position MapPos(Position x) => x == Position.CF ? Position.ST : x;
+        public static bool AreMapNeighbours(Position x, Position y) { x = MapPos(x); y = MapPos(y); return x == y || MapNeighbours.Any(n => (n.a == x && n.b == y) || (n.a == y && n.b == x)); }
+        public static IEnumerable<Position> MapNeighboursOf(Position x) { x = MapPos(x); foreach (var n in MapNeighbours) { if (n.a == x) yield return n.b; else if (n.b == x) yield return n.a; } }
+
         /// <summary>Oyuncunun mevkiye aşinalığı (mevki puanından; kaleci ↔ saha her zaman awkward).</summary>
         public static Familiarity FamiliarityAt(Player p, Position pos)
         {

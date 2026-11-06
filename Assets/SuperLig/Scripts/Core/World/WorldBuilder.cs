@@ -47,7 +47,8 @@ namespace SuperLig.Core.WorldGen
             Rating.GkAttributeGenerator.Assign(world, Rating.PotentialGenerator.CsvSeed);   // CSV'de yoksa; sabit seed → CSV ile aynı değerler
             Rating.PotentialGenerator.Assign(world, settings.Seed);
             Rating.HiddenAttributeGenerator.Assign(world, Rating.PotentialGenerator.CsvSeed);   // CSV'de yoksa; potansiyelden sonra (Ambition)
-            { int gen = Rating.PositionRatingGen.AssignMissing(world, Rating.PotentialGenerator.CsvSeed); if (gen > 0) GameLog.Line($"Mevki puanları üretildi: {gen} oyuncu (CSV'de Positions_FM yoktu; csv-turet yazar)"); }   // Versatility'den sonra
+            { int gen = Rating.PositionRatingGen.AssignMissing(world, Rating.PotentialGenerator.CsvSeed); if (gen > 0) GameLog.Line($"Mevki puanları üretildi: {gen} oyuncu (CSV'de Positions_FM yoktu; csv-turet yazar)");
+              int con = Rating.PositionRatingGen.ApplyConnectivity(world); if (con > 0) GameLog.Line($"Mevki bitişikliği: {con} oyuncuda köprü / silme (CSV sütunu eski kuralla üretilmiş; mevki-yaz yeniden ile yenilenir)"); }   // Versatility'den sonra
             Rating.MarketValue.Assign(world, Rating.PotentialGenerator.CsvSeed);   // piyasa değeri: TM_Value ya da formül
             Rating.WageModel.Assign(world, Rating.PotentialGenerator.CsvSeed);       // yıllık maaş (OVR bazlı formül)
             { var (real, gen) = Data.StadiumData.Assign(world); GameLog.Line($"Stadlar: {real} kulüp gerçek stad (ad + kapasite), {gen} kulüp kadro değerinden üretilen kapasite"); }

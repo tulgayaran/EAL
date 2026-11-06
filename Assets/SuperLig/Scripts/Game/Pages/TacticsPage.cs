@@ -13,7 +13,7 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// TACTICS › Overview (ilk sürüm: yalnızca diziliş ve kadro; stil/mentalite/talimatlar sonra). Solda yeşil saha — 6 satır, 24 olası yer
-    /// (forvet STL·STC·STR · WL·AMCL·AMC·AMCR·WR · ML·MCL·MC·MCR·MR · WBL·DML·DMC·DMR·WBR · DL·DCL·DC·DCR·DR · GK), 11'i dolu; ortada yedekler S1…S9; sağda kadro tablosu.
+    /// (forvet STL·STC·STR · WL·AMCL·AMC·AMCR·WR · ML·MCL·MC·MCR·MR · WBL·DML·DMC·DMR·WBR · DL·DCL·DC·DCR·DR · GK), 11'i dolu; ortada yedekler S1…S12 (S10–S12 yalnız Avrupa maçında); sağda kadro tablosu.
     /// Etkileşim yalnızca SÜRÜKLE-BIRAK: saha kartı, yedek satırı ya da tablodaki bir satır tutulup başka bir kartın / bir yerin / bir yedek slotunun üstüne bırakılır
     /// (doluysa yer değişir, boşsa taşınır; diziliş = dolu yerler). Boş yerler normalde görünmez, sürükleme başlayınca halkalar belirir. Tek tık (sahada, yedekte, tabloda) oyuncu sayfasını açar;
     /// sağ tık oyuncuyu kadro dışına alır. Sahanın SOLUNDA dikey TACTIC kartı: 3 taktik yuvası (Club.Tactics; her birinin stili, mentalitesi, dizilişi/kadrosu ve aşinalığı var),
@@ -112,7 +112,7 @@ namespace SuperLig.Game.Pages
             var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1;
             body.Add(ControlsPanel(club, lu));
             body.Add(PitchPanel(club, lu));
-            body.Add(TablePanel(club, lu, players));   // yedekler ayrı panelde değil: kadro tablosunda (PKD S1…S9, ilk 11'den kalın çizgiyle ayrılır); tabloya bırakmak yedek yapar
+            body.Add(TablePanel(club, lu, players));   // yedekler ayrı panelde değil: kadro tablosunda (PKD S1…S12, ilk 11'den kalın çizgiyle ayrılır); tabloya bırakmak yedek yapar
             page.Add(body);
             return page;
         }
@@ -162,7 +162,7 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
-        /// <summary>Sahanın altındaki YEDEKLER şeridi (karar): S1…S9 yerleri iki sırada kart olarak — dolu yer: kart (sol üstte yer kodu, sağ üstte mevki, altta ad; mevki grubunun rengi), boş yer: kesik çerçeveli "S7".
+        /// <summary>Sahanın altındaki YEDEKLER şeridi (karar): S1…S9 yerleri iki sırada kart olarak, altında üçüncü sırada "UEFA" etiketiyle S10–S12 (yalnız Avrupa maçının kadrosuna girer — UEFA 12 yedek; lig ve FA Cup'ta 9) — dolu yer: kart (sol üstte yer kodu, sağ üstte mevki, altta ad; mevki grubunun rengi), boş yer: kesik çerçeveli "S7".
         /// Kartlar sahadaki kartlar gibi sürüklenir (sahadaki bir karta bırakınca yer değiştirir, boş halkaya bırakınca girer); sahadan bir kart yedek kartına bırakılınca yer değiştirir, boş yedek yerine bırakılınca yedek olur.
         /// Tık → oyuncu sayfası; sağ tık → kadro dışı. Kadro tablosundaki PKD sütunu ve tabloya bırakma aynen çalışır.</summary>
         private VisualElement BenchStrip(Club club, Lineup lu)
@@ -171,17 +171,22 @@ namespace SuperLig.Game.Pages
             var title = Line("SUBSTITUTES", "tiny-title"); title.style.marginTop = 6; title.style.marginBottom = 2; title.style.width = Length.Percent(100); strip.Add(title);
             for (int i = 1; i <= Lineup.BenchSize; i++)
             {
-                string code = "S" + i; var pid = lu.PlayerAt(code);
+                string code = "S" + i; var pid = lu.PlayerAt(code); bool euro = i > Lineup.BenchDomestic;
+                if (i == Lineup.BenchDomestic + 1)
+                {   // üçüncü sıra: Avrupa maçının ek yedekleri
+                    var br = new VisualElement { pickingMode = PickingMode.Ignore }; br.style.width = Length.Percent(100); br.style.height = 0; strip.Add(br);
+                    var eu = new Label("UEFA") { pickingMode = PickingMode.Ignore }; eu.AddToClassList("tac-bench-eu"); eu.tooltip = "European matches: 12 substitutes (S1–S12); league and FA Cup: 9 (S1–S9)"; strip.Add(eu);
+                }
                 if (!pid.HasValue)
                 {
-                    var empty = new VisualElement(); empty.AddToClassList("tac-bench-card"); empty.AddToClassList("empty");
+                    var empty = new VisualElement(); empty.AddToClassList("tac-bench-card"); empty.AddToClassList("empty"); if (euro) empty.AddToClassList("euro");
                     var ec = new Label(code) { pickingMode = PickingMode.Ignore }; ec.AddToClassList("tac-bench-code"); empty.Add(ec);
-                    empty.tooltip = $"Substitute {i} — empty; drag a player here";
+                    empty.tooltip = euro ? $"Substitute {i} — European matches only; drag a player here" : $"Substitute {i} — empty; drag a player here";
                     _targets.Add((empty, code)); strip.Add(empty);
                     continue;
                 }
                 var p = World.GetPlayer(pid.Value); if (p == null) continue;
-                var card = new VisualElement(); card.AddToClassList("tac-bench-card"); card.AddToClassList(PosClass(p.Position));
+                var card = new VisualElement(); card.AddToClassList("tac-bench-card"); card.AddToClassList(PosClass(p.Position)); if (euro) card.AddToClassList("euro");
                 var head = new VisualElement(); head.AddToClassList("tac-bench-head");
                 var sc = new Label(code) { pickingMode = PickingMode.Ignore }; sc.AddToClassList("tac-bench-code"); head.Add(sc);
                 var pos = new Label(PositionFormat.Fm(p.Position, Array.Empty<Position>())) { pickingMode = PickingMode.Ignore }; pos.AddToClassList("tac-bench-pos"); head.Add(pos);
@@ -189,6 +194,7 @@ namespace SuperLig.Game.Pages
                 var name = new Label(ShortName(p.Name)) { pickingMode = PickingMode.Ignore }; name.AddToClassList("tac-bench-name"); card.Add(name);
                 if (!p.Available) card.AddToClassList("out");
                 card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {p.Age} · {p.CurrentStars:0.0}★ · condition {p.Condition}%" + (p.Injured ? " · INJURED" : p.BanMatches > 0 ? " · SUSPENDED" : "") + "\nDrag onto the pitch to bring him in (swaps with the player there) · click: player page · right-click: drop from squad";
+                if (euro) card.tooltip += "\nOn the bench in European matches only (league and FA Cup: S1–S9)";
                 RightClickDrops(card, p);
                 Draggable(card, _ => p, OpenPlayer);
                 _targets.Add((card, code));

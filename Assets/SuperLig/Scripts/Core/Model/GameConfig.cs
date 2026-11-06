@@ -181,7 +181,11 @@ namespace SuperLig.Core.Model
 
         // ---- Gelirler (Sim.Finance; §6.4) — tek kasa: hepsi transfer bütçesine girer ----
         /// <summary>Kombine geliri: sezonun ilk maç ayının 1'inde tek seferde.</summary>
-        [DataMember(Order = 70)] public long IncomeSeasonTickets = 30_000_000;
+        /// <summary>Kombine (sezonluk bilet, Sim.SeasonTickets): sezon başında bölüm bölüm satılır; satılan pay = kapasite × U(alt, üst) × fiyat etkisi, alt ve üst sınır başarı puanına göre doğrusal
+        /// (dizi: S = 0 ve S = 1 değerleri), en çok SeasonTicketMaxShare; ilk sezon herkese SeasonTicketFirstScore; indirim en çok SeasonTicketDiscountMax %, yapay zekâ kulübü SeasonTicketAiDiscountPct.</summary>
+        [DataMember(Order = 70)] public double[] SeasonTicketShareMin = { 0.15, 0.55 }, SeasonTicketShareMax = { 0.30, 0.80 };
+        [DataMember(Order = 77)] public double SeasonTicketMaxShare = 0.85, SeasonTicketFirstScore = 0.5;
+        [DataMember(Order = 78)] public int SeasonTicketDiscountMax = 50, SeasonTicketAiDiscountPct = 15, SeasonTicketDefaultDiscountPct = 15;
         /// <summary>Her ayın 1'i: sponsorluk (reklam) ve forma/ürün satışı.</summary>
         [DataMember(Order = 71)] public long IncomeSponsorshipMonthly = 4_000_000, IncomeMerchandisingMonthly = 2_000_000;
         /// <summary>Maç başına TV geliri (ev ya da deplasman), CompetitionKind sırasıyla: Süper Lig, Champions League, Europa League, FA Cup, hazırlık.</summary>
@@ -190,13 +194,13 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 73)] public int StadiumCapacity = 50_000, TicketMin = 5, TicketMax = 300;
         /// <summary>Seyirci modeli: taban doluluk = AttendanceBaseFill + AttendanceSuccessFill × başarı (0–1); maç günü rastgelesi ± yüzde (standart sapma).</summary>
         [DataMember(Order = 73)] public double AttendanceBaseFill = 0.30, AttendanceSuccessFill = 1.00, AttendanceNoisePct = 8;
-        /// <summary>Maç günü geliri (yiyecek, içecek, otopark): bilet gelirinin yüzdesi.</summary>
-        [DataMember(Order = 74)] public double IncomeMatchDayPct = 20;
+        /// <summary>Maç günü geliri (yiyecek, içecek, otopark): seyirci başına € (kombineli seyirci de harcar — bilet gelirinin yüzdesi değil).</summary>
+        [DataMember(Order = 74)] public double IncomeMatchDayPerHead = 13;
         // ---- Giderler (§6.5): A takımı maaşları ayın 1'i yıllık toplamın 1/12'si (ayar yok) ----
         /// <summary>Deplasman maçı başına yol gideri, CompetitionKind sırasıyla.</summary>
         [DataMember(Order = 75)] public long[] ExpenseTravelPerAwayMatch = { 40_000, 150_000, 150_000, 40_000, 20_000 };
-        /// <summary>Ev maçı gideri (güvenlik, temizlik, personel): bilet gelirinin yüzdesi.</summary>
-        [DataMember(Order = 76)] public double ExpenseMatchDayPct = 10;
+        /// <summary>Ev maçı gideri (güvenlik, temizlik, personel): seyirci başına €.</summary>
+        [DataMember(Order = 76)] public double ExpenseMatchDayPerHead = 6.5;
 
         // ---- Maç motoru (§9, Sim.Match) — kalibrasyon sabitleri ----
         /// <summary>Düello eğimi: P = lojistik(logit(taban) + eğim × (A − D)); A, D 1–20 ölçeğinde.</summary>
@@ -217,14 +221,35 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 85)] public double BonusCapCashPct = 1.0, BonusCapProfitPct = 5.0, BonusCapWageMonths = 1.0;
         /// <summary>Faul yüzdesi (düello başına, savunan kazanınca), sarı kart yüzdesi (faul başına), doğrudan kırmızı yüzdesi.</summary>
         [DataMember(Order = 85)] public double MatchFoulPct = 30, MatchYellowPct = 11, MatchRedPct = 0.5;
-        /// <summary>Sakatlık: top sahipliği başına takım başına yüzde (×1000): ~0,15 sakatlık / takım / maç.</summary>
-        [DataMember(Order = 86)] public double MatchInjuryPerMille = 1.3;
+        /// <summary>Maç sakatlığı: takım başına 45 sn'de bir binde olasılık (adıma ölçekli): 3,0 → ~0,39 sakatlık / takım / maç (gerçek ~0,4). Ağırlık payları MatchInjury*Pct.</summary>
+        [DataMember(Order = 86)] public double MatchInjuryPerMille = 3.0;
+        /// <summary>Maç sakatlığının ağırlık payları (%): çok hafif, hafif, orta; kalanı ağır (55 / 25 / 15 → ağır %5).</summary>
+        [DataMember(Order = 157)] public double MatchInjuryMinorPct = 55, MatchInjuryLightPct = 25, MatchInjuryMediumPct = 15;
+        /// <summary>Değişiklik kuralı (IFAB Kural 3; Premier Lig, FA Cup, UEFA): maçta MatchSubs değişiklik, oyun içinde en çok MatchSubWindows duraklamada (devre arası sayılmaz);
+        /// MatchSubWindowGap saniye içindeki değişiklikler aynı duraklama; ikinci yarının ilk MatchSubHalfGrace saniyesindeki değişiklik devre arası sayılır.</summary>
+        [DataMember(Order = 158)] public int MatchSubs = 5, MatchSubWindows = 3;
+        [DataMember(Order = 159)] public double MatchSubWindowGap = 10, MatchSubHalfGrace = 90;
+        /// <summary>Yapay zekâ yorgunluk değişikliğinde iki duraklama arası en az (sn): 3 duraklama 58'–85' arasına yayılır (10 dk).</summary>
+        [DataMember(Order = 160)] public double MatchSubAiGap = 600;
+        /// <summary>Sponsorluk ve başarı (Sim.Finance.SeasonSuccess): ilk sezon herkese IncomeSponsorshipMonthly; sonraki sezonun aylık sponsorluğu = taban × (SponsorFloorPct + (SponsorCeilPct − SponsorFloorPct) × S) / 100,
+        /// S = sezon başarı puanı 0–1: lig sırası (şampiyon 1 · sonuncu 0) × SponsorLeaguePct + Avrupa (Şampiyonlar Ligi: lig evresinde elenen 0,30 · play-off 0,40 · son 16 0,55 · çeyrek 0,70 · yarı 0,85 · finalist 0,95 · şampiyon 1;
+        /// Avrupa Ligi aynı merdiven × SponsorEuropaPct / 100; Avrupa'da değil 0) × SponsorEuroPct + FA Cup (kazanılan tur / 6: 3. turda elenen 0 … kupa 1) × SponsorCupPct, ağırlıklar yüzde (toplam 100).</summary>
+        [DataMember(Order = 161)] public double SponsorFloorPct = 60, SponsorCeilPct = 150;
+        [DataMember(Order = 162)] public double SponsorLeaguePct = 60, SponsorEuroPct = 25, SponsorCupPct = 15, SponsorEuropaPct = 60;
+        /// <summary>Oyuncu satışı (GameSession.AiSaleOffers): transfer listesindeki oyuncuya her gün SaleOfferDailyPct olasılıkla bir yapay zekâ kulübü teklif getirir — oyuncunun OVR'ı kulübün Best11'ine göre
+        /// SaleFitLow … SaleFitHigh aralığındaysa (düzenli oynar, takımı taşımaz) ve kulübün kadro değeri bonservisin SaleBuyerValueRatio katındaysa; bonservis = piyasa değeri × U(SaleOfferMinPct, SaleOfferMaxPct) %,
+        /// istenen fiyat bundan düşükse istenen fiyat; istenen fiyat değerin SaleAskMaxPct %'sinden yüksekse teklif gelmez. Reddedilen kulüp SaleRebidDays gün yeniden teklif getirmez.</summary>
+        [DataMember(Order = 163)] public double SaleOfferDailyPct = 12, SaleOfferMinPct = 80, SaleOfferMaxPct = 115, SaleAskMaxPct = 130, SaleBuyerValueRatio = 3;
+        [DataMember(Order = 164)] public double SaleFitLow = -6, SaleFitHigh = 8; [DataMember(Order = 165)] public int SaleRebidDays = 21;
+        /// <summary>Kuruluş yatırımlarının aylık işletme payı (yatırımın yüzdesi; Sim.Finance.MonthlyAllocation): Coaching teknik ekip maaşı, Scouting scout ekibi ve seyahat, Facilities bakım ve işletme.
+        /// Varsayılanlar FM mertebesine göre (orta boy kulüp: staff wages ≈ €1,9M/ay, ground maintenance ≈ €0,5M/ay, scouting costs ≈ €0,03–0,3M/ay): €30M × %6 = €1,8M · €25M × %2 = €0,5M · €20M × %1,5 = €0,3M.</summary>
+        [DataMember(Order = 166)] public double CoachMonthlyPct = 6, FacilitiesMonthlyPct = 2, ScoutMonthlyPct = 1.5;
         /// <summary>Takım antrenmanı (Sim.TeamTraining): seans kazanımı (× (1 − seviye/100)), beceri alanlarının yarı ömrü (gün), Physical'ın yarı ömrü; maçtaki en uç yüzdeler (alan 100'de): hücum bileşikleri, savunma bileşikleri, pas bileşiği, pas sapması, aceleci pas,
         /// teknik bileşikler, kontrol hatası, enerji kaybı; Match Practice maç formu (seans başına, tavan); antrenman sakatlığı (binde, oyuncu-gün başına yük birimi başına).</summary>
         [DataMember(Order = 120)] public double TrainSessionGain = 15, TrainHalfLifeDays = 7, TrainPhysicalHalfLifeDays = 21;
         [DataMember(Order = 121)] public double TrainAttackPct = 4, TrainDefendPct = 4, TrainPossessionPct = 4, TrainPassErrPct = 6, TrainRushedPct = 25, TrainTechnicalPct = 4, TrainControlErrPct = 6, TrainPhysicalEnergyPct = 6;
         [DataMember(Order = 122)] public int TrainMatchPracticeSharpness = 2, TrainMatchPracticeSharpnessCap = 80;
-        [DataMember(Order = 123)] public double TrainingInjuryPerMille = 0.145;
+        [DataMember(Order = 123)] public double TrainingInjuryPerMille = 0.45;
         /// <summary>Şut seçimi tabanı (xG): ceza sahasında baskısız oyuncu bunun altındaki pozisyondan vurmaz, topu çevirir (baskıda ×0,7, uzaktan ×0,4, içeri kırmada ×0,35, altıpasta ×0,3; kafa ×0,6).</summary>
         [DataMember(Order = 124)] public double MatchShotXgMin = 0.10;
         /// <summary>Baskı altındaki (rakip 2 m'de) pasın sapma çarpanı ve aceleci pas olasılığı çarpanı (1,15 / 1,4 denendi: pres mirror'ını değiştirmedi — kalabalık, pas hatasından değil).</summary>

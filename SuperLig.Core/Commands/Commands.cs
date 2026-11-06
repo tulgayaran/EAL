@@ -64,6 +64,23 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Bilet fiyatı: {Section} €{Price}";
     }
 
+    /// <summary>Transfer listesi (oyuncu sayfası › Contract, kendi oyuncum): Listed = true listeye koyar (AskingPrice: istenen bonservis, €; 0 = piyasa değeri), false çıkarır. Listedeki oyuncuya yapay zekâ kulüpleri
+    /// teklif getirir (gelen kutusu, Yes/No); gelen teklif yanıtlanmadan listeden çıkarılamaz.</summary>
+    public sealed class TransferListCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public bool Listed { get; set; }
+        public long AskingPrice { get; set; }
+        public override string Describe() => $"Transfer listesi: {PlayerId} {(Listed ? "listeye" : "listeden")} {AskingPrice}";
+    }
+
+    /// <summary>Kombine satışı (FINANCES › Tickets, PUT ON SALE): sezon başındaki RESPONSE REQUIRED sorusunun yanıtı — maç bileti fiyatları teyit edilmiş sayılır, indirim yüzdesiyle kombineler satılır (Sim.SeasonTickets.Sell), sonuç tablosu gelen kutusuna.</summary>
+    public sealed class SeasonTicketCommand : Command
+    {
+        public int DiscountPct { get; set; }
+        public override string Describe() => $"Kombine satışı: %{DiscountPct} indirim";
+    }
+
     public sealed class SetManagerNameCommand : Command
     {
         public string ManagerName { get; set; }
@@ -319,7 +336,7 @@ namespace SuperLig.Core.Commands
 
     // ---- Kadro / diziliş (Tactics sayfası) ----
     public enum LineupOp { AutoPick, SetFormation, Swap, MoveTo, Drop, Restore }
-    /// <summary>Kadro hamlesi: AutoPick (Formation: diziliş adı, boş = mevcut/varsayılan) · SetFormation (Formation) · Swap (PlayerId ↔ OtherId) · MoveTo (PlayerId → Slot: yer kodu ya da S1…S9) · Drop (PlayerId kadro dışı) ·
+    /// <summary>Kadro hamlesi: AutoPick (Formation: diziliş adı, boş = mevcut/varsayılan) · SetFormation (Formation) · Swap (PlayerId ↔ OtherId) · MoveTo (PlayerId → Slot: yer kodu ya da S1…S12) · Drop (PlayerId kadro dışı) ·
     /// Restore (Slot: "id:yer;id:yer;…" — kadronun tamamı verilen hale döner; Tactics sayfasındaki UNDO).</summary>
     public sealed class LineupCommand : Command
     {

@@ -109,13 +109,15 @@ namespace SuperLig.Game
             if (debugPointer) SetupPointerDebug(root);
         }
 
-        /// <summary>Açılır liste penceresinin en az genişliği (mantıksal px): alan dar olsa da liste rahat okunsun.</summary>
-        public const float DropdownMenuMinWidth = 320f;
+        /// <summary>Açılır liste penceresinin en dar genişliği (mantıksal px); pencere alanın genişliğini ve en uzun satırı esas alır, bu yalnızca alt sınırdır.</summary>
+        public const float DropdownMenuMinWidth = 60f;
+        /// <summary>En uzun satırın ölçülen genişliğine eklenen pay (px): yuvarlama ve yazı kenarı için.</summary>
+        public const float DropdownMenuSlack = 6f;
 
         /// <summary>
         /// Açılır listelerin penceresi (GenericDropdownMenu) açılınca düzeltilir: kaydırma çubukları kapatılır (ScrollView bunları satır içi biçemle gösterdiği için
-        /// USS yetmez), içerik yalnızca dikey akar (yatay taşma yok) ve pencere en az DropdownMenuMinWidth genişliğinde olur. Pencere basışta açıldığı için
-        /// bir sonraki karede yakalanır; herhangi bir DropdownField'a basış yeter (tek yerden, bütün sayfalar için).
+        /// USS yetmez), içerik yalnızca dikey akar (yatay taşma yok) ve pencerenin eni = max(alanın eni, en uzun satır, DropdownMenuMinWidth) — dar alanda satırlar
+        /// kesilmez, geniş pencere de açılmaz. Pencere basışta açıldığı için bir sonraki karede yakalanır; herhangi bir DropdownField'a basış yeter (tek yerden, bütün sayfalar için).
         /// </summary>
         private void HookDropdownMenus(VisualElement root)
         {
@@ -143,9 +145,35 @@ namespace SuperLig.Game
             var outer = menu.Q(className: "unity-base-dropdown__container-outer");
             if (outer != null)
             {
-                float want = Mathf.Max(fieldWidth, DropdownMenuMinWidth);
-                if (outer.resolvedStyle.width < want - 0.5f) outer.style.minWidth = want;
+                float field = float.IsNaN(fieldWidth) ? 0 : fieldWidth;
+                float want = Mathf.Max(DropdownMenuMinWidth, Mathf.Max(field, MenuContentWidth(menu, outer)));
+                outer.style.width = want; outer.style.minWidth = want; outer.style.maxWidth = want;
             }
+        }
+
+        /// <summary>En uzun satırın sığdığı pencere eni: yazının ölçüsü + işaret kutusu + satırın ve pencerenin iç/dış boşlukları + DropdownMenuSlack. Ölçülemezse 0.</summary>
+        private static float MenuContentWidth(VisualElement menu, VisualElement outer)
+        {
+            float row = 0;
+            menu.Query(className: "unity-base-dropdown__item").ForEach(item =>
+            {
+                var lbl = item.Q<Label>(className: "unity-base-dropdown__label") ?? item.Q<Label>();
+                if (lbl == null || string.IsNullOrEmpty(lbl.text)) return;
+                var size = lbl.MeasureTextSize(lbl.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+                if (float.IsNaN(size.x) || size.x <= 0) return;
+                var s = item.resolvedStyle; var l = lbl.resolvedStyle;
+                float w = size.x + s.paddingLeft + s.paddingRight + s.marginLeft + s.marginRight + s.borderLeftWidth + s.borderRightWidth
+                        + l.marginLeft + l.marginRight + l.paddingLeft + l.paddingRight;
+                var ck = item.Q(className: "unity-base-dropdown__checkmark");
+                if (ck != null) { var c = ck.resolvedStyle; w += (float.IsNaN(c.width) ? 0 : c.width) + c.marginLeft + c.marginRight; }
+                if (w > row) row = w;
+            });
+            if (row <= 0) return 0;
+            var o = outer.resolvedStyle;
+            float frame = o.borderLeftWidth + o.borderRightWidth + o.paddingLeft + o.paddingRight;
+            var inner = menu.Q(className: "unity-base-dropdown__container-inner");
+            if (inner != null) { var i = inner.resolvedStyle; frame += i.paddingLeft + i.paddingRight + i.borderLeftWidth + i.borderRightWidth; }
+            return row + frame + DropdownMenuSlack;
         }
 
         /// <summary>
@@ -1073,10 +1101,11 @@ namespace SuperLig.Game
             }
             // kadro sorunu (sakat / cezalı oyuncu ilk 11'de, eksik oyuncu): gün ilerlemez — Tactics'e yönlendir (oturum da ContinueCommand'ı reddeder)
             { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Blocked("kadro sorunu: " + lp); Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", "LATER"); return; } }
+            _inboxAtContinue[boot.LocalSeat] = s.Inbox[boot.LocalSeat].Count;   // gün ilerleyince bundan fazla mesaj varsa Inbox açılır (OnDayAdvanced)
             boot.Send(new ContinueCommand());   // herkes hazırsa gün burada ilerler (DayAdvanced)
-            // Sıcak koltuk: sıradaki hazır olmayan menajere geç (gün ilerlediyse hepsi sıfırlandı → ilk koltuk)
+            // Sıcak koltuk: sıradaki hazır olmayan menajere geç (gün ilerlediyse hepsi sıfırlandı → ilk koltuk); onun son CONTINUE'sundan beri yeni mesajı varsa Inbox'la açılır
             int next = s.NextUnreadySeat(boot.LocalSeat);
-            if (next >= 0 && next != boot.LocalSeat && boot.HotSeat) SwitchSeat(next);
+            if (next >= 0 && next != boot.LocalSeat && boot.HotSeat) { SwitchSeat(next); if (NewMailSinceContinue(next)) ShowPage("inbox"); }
             else RefreshTopbar();
         }
 
@@ -1106,7 +1135,7 @@ namespace SuperLig.Game
             return m != null && !_watched.Contains($"{boot.LocalSeat}:{m.Key}");
         }
         public void MatchWatched(string key) => _watched.Add($"{GameBootstrap.Instance.LocalSeat}:{key}");
-        /// <summary>Maç ekranındaki CONTINUE: ana sayfaya dön ve günü ilerlet (sonuç gün sonu simülasyonuyla işlenir, gelen kutusuna düşer).</summary>
+        /// <summary>Maç ekranındaki CONTINUE: ana sayfaya dön ve günü ilerlet (sonuç gün sonu simülasyonuyla işlenir, gelen kutusuna düşer; yeni mesaj gelince Inbox açılır).</summary>
         public void AfterMatch() { _matchPage = null; _history.Clear(); ShowPage("home"); OnContinue(); }
         /// <summary>EXIT: maç ekranından çıkar (maç izlenmiş sayılmaz; PLAY MATCH aynı maça kaldığı yerden döner — sayfa örneği ve motorlar korunur).</summary>
         public void ExitMatch() { _history.Clear(); ShowPage("home"); }
@@ -1132,7 +1161,16 @@ namespace SuperLig.Game
         {
             RefreshTopbar();
             if (_autoRun != 0) { RefreshAutoButtons(); return; }   // otomatik oynatmada her gün sayfa yeniden çizilmez (durunca çizilir); üst şerit tarihi ve gün sayacı ilerler
-            Rebuild();
+            if (NewMailSinceContinue(GameBootstrap.Instance.LocalSeat) && !(_current is InboxPage) && !(_current is MatchPage)) ShowPage("inbox");   // yeni mesaj geldiyse Inbox; yoksa sayfa yerinde kalır
+            else Rebuild();
+        }
+
+        // --- CONTINUE yalnız yeni mesaj gelince Inbox'a götürür: koltuğun CONTINUE anındaki mesaj sayısı saklanır; gün ilerleyince sayı arttıysa Inbox açılır, yoksa hangi sayfadaysa orada kalır ---
+        private readonly Dictionary<int, int> _inboxAtContinue = new Dictionary<int, int>();
+        private bool NewMailSinceContinue(int seat)
+        {
+            var s = GameBootstrap.Instance?.Session; if (s == null || seat < 0 || seat >= s.Inbox.Length) return false;
+            return _inboxAtContinue.TryGetValue(seat, out int n) && s.Inbox[seat].Count > n;
         }
     }
 }

@@ -8,6 +8,9 @@ namespace SuperLig.Core.Model
     /// <summary>
     /// Finans defteri kalemi türleri (Club.Ledger). Gelir kalemleri pozitif, gider kalemleri negatif tutarla yazılır (FinanceEntry.Amount).
     /// TV geliri ve ödül parası yarışmaya göre alt kırılımlıdır (FinanceEntry.Competition). FINANCES › Income ve Expenditure sekmeleri bu kalemleri aylık çizer.
+    /// Kuruluş harcamaları (draft bonservisleri; sezon başı bütçe dağılımının yatırım kalemleri) gider değil KURULUŞ parasıdır: draft bonservisleri StartUp (kasa hareketi) olarak
+    /// yazılır, yatırım kalemlerinin toplamı hiç yazılmaz; gider sekmesine bu kalemlerin AYLIK işletme payı girer (Sim.Finance.Daily: Coaching / Scouting / Facilities yatırımının yüzdesi — CoachMonthlyPct vb.,
+    /// Youth Setup U21 kadrosunun maaşının 1/12'si — kasayı oynatmaz, FinanceEntry.Cash = false).
     /// </summary>
     public enum FinanceKind
     {
@@ -15,11 +18,11 @@ namespace SuperLig.Core.Model
         GateReceipts = 0, MatchDayIncome = 1, SeasonTickets = 2, Sponsorship = 3, Merchandising = 4, TvRevenue = 5, PrizeMoney = 6, PlayersSold = 7,
         // gider (FM'in listesinden bize uyanlar: Loyalty Bonuses, Staff Wages, Other yok — teknik ekip Coaching, saha Facilities kalemidir)
         Wages = 20, TransferFees = 21, LoanInterest = 22, Scouting = 23, Bonuses = 24, Coaching = 25, Facilities = 26, YouthSetup = 27, TravelCosts = 28, MatchDayExpenses = 29,
-        // kasa hareketi (gelir/gider değil): kredi anaparası — Summary'nin kasa grafiği defterden kurulur, bu satırlar onun için (Income / Expenditure sekmelerinde ve kâr/zararda sayılmaz)
-        LoanTaken = 40, LoanRepaid = 41,
+        // kasa hareketi (gelir/gider değil): kredi anaparası ve kuruluş (draft bonservisleri) — Summary'nin kasa grafiği defterden kurulur, bu satırlar onun için (Income / Expenditure sekmelerinde ve kâr/zararda sayılmaz)
+        LoanTaken = 40, LoanRepaid = 41, StartUp = 42,
     }
 
-    /// <summary>Defter satırı: tarih, tür, (yarışma), tutar (€; gider negatif), kısa not ("v Galatasaray", "August").</summary>
+    /// <summary>Defter satırı: tarih, tür, (yarışma), tutar (€; gider negatif), kısa not ("v Galatasaray", "August"). Cash: satır kasayı oynattı mı (aylık işletme payları oynatmaz — para sezon başı dağılımında çıkmıştır).</summary>
     public sealed class FinanceEntry
     {
         public DateTime Date { get; set; }
@@ -27,13 +30,14 @@ namespace SuperLig.Core.Model
         public CompetitionKind? Competition { get; set; }
         public long Amount { get; set; }
         public string Note { get; set; } = "";
+        public bool Cash { get; set; } = true;
     }
 
     public static class FinanceInfo
     {
         public static bool IsIncome(FinanceKind k) => (int)k < 20;
         public static bool IsExpense(FinanceKind k) => (int)k >= 20 && (int)k < 40;
-        /// <summary>Kasa hareketi (kredi anaparası): kasayı oynatır, gelir ya da gider değildir.</summary>
+        /// <summary>Kasa hareketi (kredi anaparası, kuruluş bonservisleri): kasayı oynatır, gelir ya da gider değildir.</summary>
         public static bool IsCashMove(FinanceKind k) => (int)k >= 40;
 
         /// <summary>Income sekmesindeki sıra (FM düzeni).</summary>
@@ -78,6 +82,7 @@ namespace SuperLig.Core.Model
             FinanceKind.MatchDayExpenses => "Match Day Expenses",
             FinanceKind.LoanTaken => "Loan Taken",
             FinanceKind.LoanRepaid => "Loan Repaid",
+            FinanceKind.StartUp => "Start-up Signings",
             _ => k.ToString(),
         };
 

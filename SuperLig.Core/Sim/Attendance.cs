@@ -85,31 +85,39 @@ namespace SuperLig.Core.Sim
         /// <summary>Maçın oynandığı stat: FA Cup yarı final ve finalde Wembley (DomesticCup.NeutralStadium), yoksa ev sahibinin stadı.</summary>
         public static Stadium StadiumOf(World w, Match m) => DomesticCup.IsNeutral(m) ? DomesticCup.NeutralStadium : w.GetClub(m.HomeClubId)?.Stadium ?? Stadium.Default();
 
-        /// <summary>Bölüm bölüm beklenen seyirci (rastgelesiz) — bilet sayfası tahmini. noise 1 = beklenen.</summary>
+        /// <summary>Kombine koltukları bu maçta dolu mu: ev sahibinin lig maçı (tarafsız saha ve kupalar değil) — kombineli seyirci gelir, koltuğu maç bileti olarak satılmaz.</summary>
+        public static bool SeasonTicketsApply(Match m) => m.Competition == CompetitionKind.SuperLig && !DomesticCup.IsNeutral(m);
+
+        /// <summary>Bölüm bölüm beklenen seyirci (rastgelesiz) — bilet sayfası tahmini. noise 1 = beklenen. Lig maçında kombineli koltuklar baştan doludur; kalan koltuklara talep = (kapasite − kombine) × doluluk × fiyat etkisi.</summary>
         public static int[] PerSection(World w, Match m, Stadium stadium, double noise = 1.0)
         {
             var c = GameConfig.Current;
             var home = w.GetClub(m.HomeClubId);
             double success = Success(w, home);
             double fill = (c.AttendanceBaseFill + c.AttendanceSuccessFill * success) * Importance(w, m) * noise;
+            bool st = SeasonTicketsApply(m);
             var r = new int[stadium.Sections.Count];
             for (int i = 0; i < r.Length; i++)
             {
                 var s = stadium.Sections[i];
+                int reserved = st ? Math.Min(s.Capacity, s.SeasonTickets) : 0;
                 double ratio = s.BasePrice > 0 ? (double)s.Price / s.BasePrice : 1.0;
-                double demand = s.Capacity * fill * PriceFactor(ratio, success);
-                r[i] = Math.Max(0, Math.Min(s.Capacity, (int)Math.Round(demand)));
+                double demand = (s.Capacity - reserved) * fill * PriceFactor(ratio, success);
+                r[i] = reserved + Math.Max(0, Math.Min(s.Capacity - reserved, (int)Math.Round(demand)));
             }
             return r;
         }
 
-        /// <summary>Beklenen seyirci ve bilet geliri (rastgelesiz; bilet sayfası ve Home).</summary>
+        /// <summary>Bölümün bu maçta satılan maç bileti: seyirci − kombineli (lig maçında).</summary>
+        public static int Sold(Match m, StadiumSection s, int attendance) => Math.Max(0, attendance - (SeasonTicketsApply(m) ? Math.Min(s.Capacity, s.SeasonTickets) : 0));
+
+        /// <summary>Beklenen seyirci ve bilet geliri (rastgelesiz; bilet sayfası ve Home). Bilet geliri yalnız maç bileti satışıdır (kombine parası sezon başında alınmıştır).</summary>
         public static (int attendance, long gate) Expected(World w, Match m, Stadium stadium = null)
         {
             stadium ??= StadiumOf(w, m);
             var per = PerSection(w, m, stadium);
             long gate = 0; int att = 0;
-            for (int i = 0; i < per.Length; i++) { att += per[i]; gate += (long)per[i] * stadium.Sections[i].Price; }
+            for (int i = 0; i < per.Length; i++) { att += per[i]; gate += (long)Sold(m, stadium.Sections[i], per[i]) * stadium.Sections[i].Price; }
             return (att, gate);
         }
 
@@ -129,7 +137,7 @@ namespace SuperLig.Core.Sim
                 for (int k = 0; k < empty; k++) { int i = rng.Next(per.Length); if (per[i] > 0) per[i]--; else k--; }
             }
             long gate = 0; int att = 0;
-            for (int i = 0; i < per.Length; i++) { att += per[i]; gate += (long)per[i] * stadium.Sections[i].Price; }
+            for (int i = 0; i < per.Length; i++) { att += per[i]; gate += (long)Sold(m, stadium.Sections[i], per[i]) * stadium.Sections[i].Price; }
             m.Attendance = Math.Max(1, att); m.Gate = gate;
         }
 

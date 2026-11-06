@@ -321,6 +321,7 @@ namespace SuperLig.Game
             var buttons = new VisualElement(); buttons.AddToClassList("setup-row"); buttons.style.justifyContent = Justify.FlexEnd; buttons.style.marginTop = 18;
             var next = new Button(() =>
             {
+                if (string.IsNullOrEmpty(d.BadgeId)) { idStatus.text = "Pick a badge for your club."; return; }   // amblemsiz ilerlenmez (her menajerin kulübünün bir amblemi olur)
                 if (string.IsNullOrWhiteSpace(d.ManagerName)) d.ManagerName = $"Manager {_seat + 1}";
                 if (string.IsNullOrWhiteSpace(d.ClubName)) d.ClubName = $"Team {_seat + 1}";
                 if (string.IsNullOrWhiteSpace(d.ShortName)) d.ShortName = Core.Commands.GameSession.MakeShortName(d.ClubName);
@@ -345,11 +346,11 @@ namespace SuperLig.Game
             _card.Add(buttons);
         }
 
-        /// <summary>Amblem ızgarası: Badges klasöründeki bütün PNG'ler (56 px; Crests.All, tasarımın varsayılan renkleriyle), seçili olan turuncu çerçeveli, "None" = renkli harf rozeti. Seçilince kulüp renkleri tasarımın çiftine döner; renk değiştirilince büyük önizlemedeki amblem o renklere boyanır. Başka insan kulübünün (dünyada ya da bu ekranda önceki koltukta) aldığı amblem soluk ve tıklanamaz.</summary>
+        /// <summary>Amblem ızgarası: Badges klasöründeki bütün PNG'ler (56 px; Crests.All, tasarımın varsayılan renkleriyle), seçili olan turuncu çerçeveli; amblem seçimi zorunludur ("None" yok — seçilmeden NEXT ilerlemez). Seçilince kulüp renkleri tasarımın çiftine döner; renk değiştirilince büyük önizlemedeki amblem o renklere boyanır. Başka insan kulübünün (dünyada ya da bu ekranda önceki koltukta) aldığı amblem soluk ve tıklanamaz.</summary>
         private VisualElement CrestPicker(SeatSetup d)
         {
             var box = new VisualElement(); box.style.marginTop = 10;
-            var title = Note("Badge — pick one of the ready-made designs (each manager gets a different one), or none for a plain colour badge."); title.style.marginBottom = 4; box.Add(title);
+            var title = Note("Badge — pick one of the ready-made designs (each manager gets a different one)."); title.style.marginBottom = 4; box.Add(title);
             var grid = new VisualElement(); grid.AddToClassList("crest-grid");
             var world = GameBootstrap.Instance?.World;
             string TakenBy(string id)
@@ -361,11 +362,7 @@ namespace SuperLig.Game
             }
             var tiles = new List<(string id, VisualElement el)>();
             void Refresh() { foreach (var (id, el) in tiles) el.EnableInClassList("selected", (d.BadgeId ?? "") == id); }
-            // None
-            var none = new VisualElement(); none.AddToClassList("crest-tile"); none.tooltip = "No badge — plain colour badge with the short name";
-            var nl = new Label("NONE") { pickingMode = PickingMode.Ignore }; nl.AddToClassList("crest-none"); none.Add(nl);
-            none.RegisterCallback<ClickEvent>(_ => { d.BadgeId = ""; Refresh(); UpdateBadge(d); });
-            grid.Add(none); tiles.Add(("", none));
+            // "None" seçeneği yok: kulübün amblemi seçilmeden NEXT ilerlemez ("Pick a badge for your club.")
             foreach (var cr in Crests.All)
             {
                 var tile = new VisualElement(); tile.AddToClassList("crest-tile");
@@ -441,10 +438,10 @@ namespace SuperLig.Game
         // ---------- 2b) Bütçe ----------
         private static readonly Dictionary<string, string> ItemHints = new Dictionary<string, string>
         {
-            ["Facilities"] = "Training ground level → player development, fewer injuries",
-            ["Scouting"] = "Scout level 1–5 for the whole game → narrower CA/PA and attribute ranges on unknown players, more accurate scout estimates, later: faster scout reports",
-            ["Coaching"] = "Coach quality → training efficiency",
-            ["U21 academy"] = "How much you can spend on young players (U21 list)",
+            ["Facilities"] = "Initial investment: training ground level → player development, fewer injuries. Upkeep is booked monthly as a share of the investment",
+            ["Scouting"] = "Initial investment: scout level 1–5 for the whole game → narrower CA/PA and attribute ranges on unknown players, more accurate scout estimates. The scouting department costs a share of the investment a month",
+            ["Coaching"] = "Initial investment: coach quality → training efficiency. Coaching staff wages are booked monthly as a share of the investment",
+            ["U21 academy"] = "Initial investment: academy level → quality of the 25 youngsters formed when the draft closes. Their wages are booked monthly as Youth Setup",
         };
 
         private void ShowBudgetPage()
@@ -559,7 +556,7 @@ namespace SuperLig.Game
                     Refresh();
                 });
                 // Karar 2026-09-21: kalem açıklaması ekranda değil (ItemHints ipucunda kalır), yalnızca alt–üst sınır
-                var row = MakeRow(rule.Name.ToUpperInvariant(), $"{Money.Format(rule.Min(total))} – {Money.Format(rule.Max(total))}   ({rule.MinPct(total):0.#}% – {rule.MaxPct(total):0.#}%)", slider, out var value);
+                var row = MakeRow(rule.Label.ToUpperInvariant(), $"{Money.Format(rule.Min(total))} – {Money.Format(rule.Max(total))}   ({rule.MinPct(total):0.#}% – {rule.MaxPct(total):0.#}%)", slider, out var value);   // "FACILITIES (INITIAL INVESTMENT)": toplamı kuruluş parası, aylık işletme payı yatırımın yüzdesi
                 if (ItemHints.TryGetValue(rule.Name, out var h)) row.tooltip = h;
                 row.AddToClassList("colored"); row.style.borderLeftColor = ParseColor(segColors[rows.Count], Color.grey);   // çubuktaki rengiyle aynı sol şerit
                 rows.Add((rule, slider, value, () => g(b)));

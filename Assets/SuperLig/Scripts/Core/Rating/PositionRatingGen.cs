@@ -10,8 +10,9 @@ namespace SuperLig.Core.Rating
     /// Mevki puanları (1–20) üretimi — EA'nın dar mevki listesini FM'in kademeli yapısına genişletir. Ana mevki 20; EA'nın ikincil mevkileri 16–19 (accomplished);
     /// TOPLAM mevki sayısı (ana + ikincil + ekler; awkward sayılmaz) oyuncu başına dağılımdan çekilir (TotalDist: 2 → %8, 3 → %36, 4 → %34, 5 → %14, 6 → %6, 7 → %2;
     /// Versatility 15+ → +1, 6 ve altı → −1) — çoğu oyuncu 3–4 mevki, 5 az, 6 daha az, 7 çok az; ekler = toplam − EA'dan gelenler (EA 4 mevki verdiyse ek gelmeyebilir).
-    /// Ekler: oynadığı mevkilere KOMŞU olanlar (PositionFit.Neighbours: CB–RB/LB/CDM, karşı kanat, CM–CAM/RM/LM, CAM–RW/LW/ST/CF…) 10–14 (competent);
-    /// oyuncuların yarısında eklerden biri iki adım uzaktan 5–9 (unconvincing), komşu kalmazsa gerisi de uzaktan.
+    /// Ekler: oynadığı mevkilere mevki HARİTASINDA BİTİŞİK olanlar (PositionFit.MapNeighbours: krokide yan yana / alt alta hücreler + aynalar; çapraz atlama yok — RW'den ST'ye ancak CAM üzerinden,
+    /// RB'den CDM'ye CB üzerinden) 10–14 (competent); oyuncuların yarısında eklerden biri seçilmiş bir ekin bitişiğinden 5–9 (unconvincing). Böylece oynanan mevkiler krokide hep bitişik bir bölgedir;
+    /// EA'nın ikincil mevkisi ana mevkiye bitişik değilse aradaki hücreler köprü olarak eklenir (Connect: uygun hücre competent 10–14, uygun olmayan unconvincing 5–9), bağı kopuk üretilmiş ek silinir.
     /// Uygunluk: mevkinin anahtar niteliklerinden 2'den fazlası kırmızıysa (&lt;10) o mevki verilmez (Eligible) — stoper nitelikli bir oyuncu forvet almaz. Kaleci ek mevki almaz, saha oyuncusu kaleci olmaz.
     /// Kanat tutarlılığı: ek kanat mevkileri oyuncunun KENDİ kanadında kalır (solda oynayan M (L) competent iken AM (R) competent çıkmaz) — kanadı, oynadığı mevkilerin kanatları belirler;
     /// hiç kanadı olmayan orta oyuncuda tercih ayağı seçer (sol ayak → sol). Kanat oyuncusunun karşı kanattaki aynası (RM → LM) komşu olarak gelebilir (iki kanadı da oynar), ama iki adım
@@ -36,22 +37,68 @@ namespace SuperLig.Core.Rating
             // Kanat tutarlılığı: oyuncunun kanatları (oynadığı mevkilerden; yoksa tercih ayağı) — ek kanat mevkileri bu kanatta kalır, aynası (RM ↔ LM) yalnızca komşu adımında
             var sides = new HashSet<int>(owned.Select(Side).Where(sd => sd != 0));
             if (sides.Count == 0) sides.Add(p.PreferredFoot == Foot.Left ? -1 : 1);
-            bool SideOk(Position x, bool mirrorOk) => Side(x) == 0 || sides.Contains(Side(x)) || (mirrorOk && owned.Contains(Mirror(x)));
+            var strong = new HashSet<Position>(owned);   // ayna kuralı yalnız güçlü mevkilere (ana + EA ikincili) bakar: köprü hücresinin aynası verilmez
+            bool SideOk(Position x, bool mirrorOk) => Side(x) == 0 || sides.Contains(Side(x)) || (mirrorOk && strong.Contains(Mirror(x)));
             // Uygunluk kuralı: mevkinin anahtar niteliklerinden (OVR ağırlığı olanlar) 2'den fazlası kırmızıysa (<10) o mevki bu oyuncuya verilmez
-            var first = all.Where(x => !owned.Contains(x) && SideOk(x, true) && Eligible(p, x) && owned.Any(o => PositionFit.AreNeighbours(o, x))).OrderBy(_ => rng.Next()).ToList();
-            var second = all.Where(x => !owned.Contains(x) && !first.Contains(x) && SideOk(x, false) && Eligible(p, x) && first.Any(f => PositionFit.AreNeighbours(f, x))).OrderBy(_ => rng.Next()).ToList();
+            // EA ikincilleri ana mevkiye haritada bağlı değilse köprü hücreler eklenir (ST + CM → CAM); köprüler toplam sayıdan düşer
+            int bridges = Connect(p);
+            owned = new HashSet<Position>(p.PositionRatings.Keys);
+            var first = all.Where(x => !owned.Contains(x) && SideOk(x, true) && Eligible(p, x) && owned.Any(o => PositionFit.AreMapNeighbours(o, x))).OrderBy(_ => rng.Next()).ToList();
 
             int v = p.Hidden[HiddenAttr.Versatility] == 0 ? 10 : p.Hidden.Fm(HiddenAttr.Versatility);
-            int total = DrawTotal(rng);                    // toplam mevki sayısı (ana + EA ikincil + ekler)
+            int total = DrawTotal(rng);                    // toplam mevki sayısı (ana + EA ikincil + köprüler + ekler)
             if (v >= 15) total = Math.Min(MaxTotal, total + 1); else if (v <= 6) total = Math.Max(MinTotal, total - 1);
             int ownedCount = owned.Select(x => x == Position.CF ? Position.ST : x).Distinct().Count();
             int n = Math.Max(0, total - ownedCount);       // ek mevki sayısı
             if (n == 0) return;
             int bonus = v >= 15 ? 1 : 0;
-            int far = second.Count > 0 && n >= 2 ? rng.Next(2) : 0;   // yarı yarıya: ek mevkilerden biri iki adım uzaktan (unconvincing) — renk çeşitliliği
+            int far = first.Count > 0 && n >= 2 ? rng.Next(2) : 0;   // yarı yarıya: ek mevkilerden biri seçilmiş bir ekin bitişiğinden (unconvincing) — renk çeşitliliği
             int near = n - far;
-            foreach (var x in first) { if (near <= 0) break; p.PositionRatings[x] = Math.Min(14, 10 + rng.Next(5) + bonus); near--; }
-            foreach (var x in second) { if (far + near <= 0) break; p.PositionRatings[x] = 5 + rng.Next(5); if (far > 0) far--; else near--; }
+            var picked = new List<Position>();
+            foreach (var x in first) { if (near <= 0) break; p.PositionRatings[x] = Math.Min(14, 10 + rng.Next(5) + bonus); picked.Add(x); near--; }
+            if (far > 0 && picked.Count > 0)
+            {   // iki adım uzaktaki ek: seçilmiş bir ekin haritada bitişiği (bölge kopmaz), kendi kanadında, uygun
+                var second = all.Where(x => !p.PositionRatings.ContainsKey(x) && SideOk(x, false) && Eligible(p, x) && picked.Any(f => PositionFit.AreMapNeighbours(f, x))).OrderBy(_ => rng.Next()).ToList();
+                if (second.Count > 0) p.PositionRatings[second[0]] = 5 + rng.Next(5);
+            }
+        }
+
+        /// <summary>Oynanan mevkiler krokide bitişik bir bölge olsun: ana mevkiden harita komşuluğuyla ulaşılamayan mevkilerden güçlü olanlara (≥ 15: EA ikincili, öğrenilmiş) en kısa yol üzerindeki
+        /// hücreler köprü olarak eklenir (uygun hücre competent 10–14, uygun olmayan unconvincing 5–9; oyuncu + mevkiden deterministik), zayıf olanlar (üretilmiş ekler) silinir. Döndürdüğü sayı eklenen köprü.</summary>
+        public static int Connect(Player p)
+        {
+            if (p.IsGoalkeeper || p.PositionRatings.Count <= 1) return 0;
+            Position Map(Position x) => x == Position.CF ? Position.ST : x;
+            HashSet<Position> Reach()
+            {
+                var present = new HashSet<Position>(p.PositionRatings.Keys.Where(k => k != Position.GK).Select(Map));
+                var seen = new HashSet<Position> { Map(p.Position) }; var q = new Queue<Position>(seen);
+                while (q.Count > 0) { var x = q.Dequeue(); foreach (var y in PositionFit.MapNeighboursOf(x)) if (present.Contains(y) && seen.Add(y)) q.Enqueue(y); }
+                return seen;
+            }
+            int added = 0;
+            var reach = Reach();
+            foreach (var strong in p.PositionRatings.Where(kv => kv.Value >= 15 && kv.Key != Position.GK).OrderByDescending(kv => kv.Value).Select(kv => Map(kv.Key)).Distinct().ToList())
+            {
+                if (reach.Contains(strong)) continue;
+                // bölgeden hedefe en kısa yol (BFS, bütün saha hücreleri); aradaki hücreler eklenir
+                var prev = new Dictionary<Position, Position>(); var q = new Queue<Position>(); foreach (var r in reach) { prev[r] = r; q.Enqueue(r); }
+                while (q.Count > 0 && !prev.ContainsKey(strong)) { var x = q.Dequeue(); foreach (var y in PositionFit.MapNeighboursOf(x)) if (!prev.ContainsKey(y)) { prev[y] = x; q.Enqueue(y); } }
+                if (!prev.ContainsKey(strong)) continue;
+                for (var x = prev[strong]; !reach.Contains(x); x = prev[x])
+                    if (!p.PositionRatings.ContainsKey(x)) { p.PositionRatings[x] = (Eligible(p, x) ? 10 : 5) + (p.Id + (int)x) % 5; added++; }
+                reach = Reach();
+            }
+            foreach (var weak in p.PositionRatings.Where(kv => kv.Value < 15 && kv.Key != Position.GK && !reach.Contains(Map(kv.Key))).Select(kv => kv.Key).ToList()) p.PositionRatings.Remove(weak);
+            return added;
+        }
+
+        /// <summary>Bütün oyunculara Connect (kayıt / CSV yüklenirken; idempotent): dönen değer değişen oyuncu sayısı.</summary>
+        public static int ApplyConnectivity(World world)
+        {
+            int n = 0;
+            foreach (var p in world.Players) { int before = p.PositionRatings.Count; int added = Connect(p); if (added > 0 || p.PositionRatings.Count != before) n++; }
+            return n;
         }
 
         /// <summary>Kanat: −1 sol (LB/LM/LW), +1 sağ (RB/RM/RW), 0 orta.</summary>
@@ -76,6 +123,7 @@ namespace SuperLig.Core.Rating
                 var natural = p.PositionRatings.Where(kv => kv.Key != p.Position && kv.Value >= 20).Select(kv => kv.Key).ToList();
                 Generate(p, seed);
                 foreach (var pos in natural) p.SetPosRating(pos, 20);
+                Connect(p);   // öğrenilmiş mevki bölgeye bağlı değilse köprü
                 n++;
             }
             return n;

@@ -15,6 +15,8 @@ namespace SuperLig.Core.Model
         public int Capacity { get; set; }
         public int Price { get; set; }
         public int BasePrice { get; set; }
+        /// <summary>Bu sezon satılan kombine (sezonluk bilet) sayısı: bu koltuklar her ev lig maçında doludur, maç bileti olarak satılmaz (Sim.SeasonTickets).</summary>
+        public int SeasonTickets { get; set; }
         public override string ToString() => $"{Code} {Name} {Capacity} €{Price}";
     }
 

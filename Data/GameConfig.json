@@ -288,7 +288,14 @@
   "ScoutFullFeeBase": 100000,
   "ScoutFullFeePerStep": 50000,
   "ScoutWeekFee": 10000,
-  "IncomeSeasonTickets": 30000000,
+  "SeasonTicketShareMin": [
+    0.15,
+    0.55
+  ],
+  "SeasonTicketShareMax": [
+    0.3,
+    0.8
+  ],
   "IncomeMerchandisingMonthly": 2000000,
   "IncomeSponsorshipMonthly": 4000000,
   "IncomeTvPerMatch": [
@@ -304,7 +311,7 @@
   "StadiumCapacity": 50000,
   "TicketMax": 300,
   "TicketMin": 5,
-  "IncomeMatchDayPct": 20,
+  "IncomeMatchDayPerHead": 13,
   "ExpenseTravelPerAwayMatch": [
     40000,
     150000,
@@ -312,7 +319,12 @@
     40000,
     20000
   ],
-  "ExpenseMatchDayPct": 10,
+  "ExpenseMatchDayPerHead": 6.5,
+  "SeasonTicketMaxShare": 0.85,
+  "SeasonTicketFirstScore": 0.5,
+  "SeasonTicketDiscountMax": 50,
+  "SeasonTicketAiDiscountPct": 15,
+  "SeasonTicketDefaultDiscountPct": 15,
   "MatchDuelSlope": 0.13,
   "MatchBaseBuildUp": 0.72,
   "MatchBaseCreate": 0.22,
@@ -342,7 +354,7 @@
   "MatchFoulPct": 30,
   "MatchRedPct": 0.5,
   "MatchYellowPct": 11,
-  "MatchInjuryPerMille": 1.3,
+  "MatchInjuryPerMille": 3,
   "MatchFatiguePerMinute": 0.42,
   "MatchStepSeconds": [
     14,
@@ -364,7 +376,7 @@
   "TrainTechnicalPct": 4,
   "TrainMatchPracticeSharpness": 2,
   "TrainMatchPracticeSharpnessCap": 80,
-  "TrainingInjuryPerMille": 0.145,
+  "TrainingInjuryPerMille": 0.45,
   "MatchShotXgMin": 0.1,
   "MatchPressedPassErr": 1.25,
   "MatchPressedRushed": 1.6,
@@ -409,5 +421,30 @@
   "MatchFreeRunDribble": 0.22,
   "MatchChaseBehind": 1,
   "MatchNoPathThrough": 1,
-  "MatchFollowTime": 2
+  "MatchFollowTime": 2,
+  "MatchInjuryMinorPct": 55,
+  "MatchInjuryLightPct": 25,
+  "MatchInjuryMediumPct": 15,
+  "MatchSubs": 5,
+  "MatchSubWindows": 3,
+  "MatchSubWindowGap": 10,
+  "MatchSubHalfGrace": 90,
+  "MatchSubAiGap": 600,
+  "SponsorFloorPct": 60,
+  "SponsorCeilPct": 150,
+  "SponsorLeaguePct": 60,
+  "SponsorEuroPct": 25,
+  "SponsorCupPct": 15,
+  "SponsorEuropaPct": 60,
+  "SaleOfferDailyPct": 12,
+  "SaleOfferMinPct": 80,
+  "SaleOfferMaxPct": 115,
+  "SaleAskMaxPct": 130,
+  "SaleBuyerValueRatio": 3,
+  "SaleFitLow": -6,
+  "SaleFitHigh": 8,
+  "SaleRebidDays": 21,
+  "CoachMonthlyPct": 6,
+  "FacilitiesMonthlyPct": 2,
+  "ScoutMonthlyPct": 1.5
 }

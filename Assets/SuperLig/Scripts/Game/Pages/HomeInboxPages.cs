@@ -275,6 +275,12 @@ namespace SuperLig.Game.Pages
             {
                 answer.Clear();
                 if (!m.RequiresResponse) return;
+                if (m.ActionKey == GameSession.AskSeasonTickets)   // yanıt yok: kombine satılınca kendiliğinden kapanır; düğme Finances › Tickets'a götürür
+                {
+                    if (m.Answer != null) { var a = new Label("On sale."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return; }
+                    var go = new Button(() => UIShell.Instance.ShowPage("finances", "Tickets")) { text = "GO TO TICKETS  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; answer.Add(go);
+                    return;
+                }
                 if (m.ActionKey == GameSession.AskTrainingWeek)   // yanıt yok: takvim dolunca kendiliğinden kapanır; düğme Training sayfasına götürür
                 {
                     if (m.Answer != null) { var a = new Label("Schedule complete."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return; }
@@ -348,6 +354,7 @@ namespace SuperLig.Game.Pages
             var world = GameBootstrap.Instance?.Session?.World;
             foreach (var para in Paragraphs(body))
             {
+                if (para.StartsWith("|")) { host.Add(Table(para)); continue; }   // tablo paragrafı: her satır "| hücre | hücre |" (kombine satışı)
                 var flow = new VisualElement(); flow.AddToClassList(paraClass); flow.AddToClassList("inbox-flow"); host.Add(flow);
                 // ** işaretleri sökülür, vurgu maskesi karakter karakter tutulur
                 var sb = new System.Text.StringBuilder(para.Length); var strong = new List<bool>(para.Length); bool on = false;
@@ -377,6 +384,22 @@ namespace SuperLig.Game.Pages
             }
         }
 
+        /// <summary>Tablo paragrafı: satırlar "|" ile ayrılmış hücreler; ilk satır başlık (küçük, soluk), "Total" ile başlayan son satır kalın. İlk sütun geniş ve sola, diğerleri sağa yaslı.</summary>
+        private static VisualElement Table(string para)
+        {
+            var box = new VisualElement(); box.AddToClassList("inbox-table");
+            var lines = para.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("|")).ToList();
+            for (int li = 0; li < lines.Count; li++)
+            {
+                var cells = lines[li].Trim('|').Split('|').Select(c => c.Trim()).ToList();
+                var row = new VisualElement(); row.AddToClassList("inbox-trow");
+                if (li == 0) row.AddToClassList("head"); else if (li == lines.Count - 1 && cells.Count > 0 && cells[0].StartsWith("Total")) row.AddToClassList("total");
+                for (int ci = 0; ci < cells.Count; ci++) { var l = new Label(cells[ci]); l.AddToClassList("inbox-tcell"); if (ci == 0) l.AddToClassList("first"); row.Add(l); }
+                box.Add(row);
+            }
+            return box;
+        }
+
         private static bool SpaceAfter(string text, int idx) => idx >= text.Length || text[idx] == ' ';
 
         /// <summary>Akıştaki bir kelime: sonrasında boşluk yoksa (noktalama, parantez) sağ aralığı sıfır ("tight").</summary>
@@ -395,6 +418,30 @@ namespace SuperLig.Game.Pages
         public static List<Row> Compute(Core.Model.World world, int myClubId) => Compute(world, myClubId, world.SuperLigClubs, world.Fixture.Matches);
 
         /// <summary>Herhangi bir lig tablosu (Premier League ya da Championship): kulüpler + o ligin maçları.</summary>
+        /// <summary>Dar tablolar ve özet satırları için kısa kulüp adı (FM gibi: "Man Utd", "Nottm Forest", "Wolves"): önce bilinen uzun adlar, sonra baştaki / sondaki kulüp kısaltmaları (FC, AFC, SC, AS, SS, 1. …)
+        /// ve sondaki kuruluş yılı atılır ("FC Barcelona" → Barcelona, "Villarreal CF" → Villarreal, "FC Basel 1893" → Basel). Sığmayan ad yine üç noktayla kısalır.</summary>
+        public static string Short(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return name;
+            if (ShortNames.TryGetValue(name, out var known)) return known;
+            var parts = name.Split(' ').ToList();
+            while (parts.Count > 1 && ShortPrefixes.Contains(parts[0])) parts.RemoveAt(0);
+            while (parts.Count > 1 && (ShortSuffixes.Contains(parts[parts.Count - 1]) || parts[parts.Count - 1].Length == 4 && parts[parts.Count - 1].All(char.IsDigit))) parts.RemoveAt(parts.Count - 1);
+            return string.Join(" ", parts);
+        }
+        private static readonly HashSet<string> ShortPrefixes = new HashSet<string> { "FC", "AFC", "SC", "AS", "AC", "SS", "SSC", "RC", "RCD", "CD", "UD", "SD", "CA", "1.", "FSV", "VfB", "VfL", "TSG", "SV", "FK", "SK", "NK", "GNK", "HNK", "KRC", "KAA", "RSC", "OGC", "SL" };
+        private static readonly HashSet<string> ShortSuffixes = new HashSet<string> { "FC", "CF", "AFC", "SC", "FK", "SK", "Calcio", "BC", "CFC" };
+        private static readonly Dictionary<string, string> ShortNames = new Dictionary<string, string>
+        {
+            ["Manchester United"] = "Man Utd", ["Manchester City"] = "Man City", ["Wolverhampton Wanderers"] = "Wolves", ["Brighton & Hove Albion"] = "Brighton",
+            ["Nottingham Forest"] = "Nottm Forest", ["Tottenham Hotspur"] = "Tottenham", ["West Ham United"] = "West Ham", ["Newcastle United"] = "Newcastle",
+            ["AFC Bournemouth"] = "Bournemouth", ["Leeds United"] = "Leeds", ["Leicester City"] = "Leicester", ["Sheffield United"] = "Sheffield Utd",
+            ["Sheffield Wednesday"] = "Sheffield Wed", ["West Bromwich Albion"] = "West Brom", ["Queens Park Rangers"] = "QPR", ["Paris Saint-Germain"] = "Paris SG",
+            ["Borussia Dortmund"] = "Dortmund", ["Bayer 04 Leverkusen"] = "Leverkusen", ["FC Bayern München"] = "Bayern", ["Borussia Mönchengladbach"] = "M'gladbach",
+            ["Eintracht Frankfurt"] = "Frankfurt", ["Atlético de Madrid"] = "Atlético", ["Olympique de Marseille"] = "Marseille", ["Olympique Lyonnais"] = "Lyon",
+            ["Huddersfield Town"] = "Huddersfield", ["Blackburn Rovers"] = "Blackburn", ["Preston North End"] = "Preston", ["Wycombe Wanderers"] = "Wycombe",
+        };
+
         public static List<Row> Compute(Core.Model.World world, int myClubId, IEnumerable<Core.Model.Club> clubs, IEnumerable<Match> matches)
         {
             var rows = clubs.ToDictionary(c => c.Id, c => new Row { ClubId = c.Id, Name = c.Name, Mine = c.Id == myClubId, Human = c.IsHuman });
@@ -414,15 +461,16 @@ namespace SuperLig.Game.Pages
         /// <param name="compact">Home widget'ı için dar sürüm: POS · TEAM · P · GD · PTS.</param>
         public static VisualElement Build(Core.Model.World world, int myClubId, bool compact = false) => Build(world, myClubId, compact, world.SuperLigClubs, world.Fixture.Matches, 0);
 
-        /// <summary>Lig tablosu (genel): kulüpler + maçlar; maxRows > 0 ise yalnız ilk n satır (özet).</summary>
-        public static VisualElement Build(Core.Model.World world, int myClubId, bool compact, IEnumerable<Core.Model.Club> clubs, IEnumerable<Match> matches, int maxRows)
+        /// <summary>Lig tablosu (genel): kulüpler + maçlar; maxRows > 0 ise yalnız ilk n satır (özet). narrow: Competitions sütunları için dar sürüm (FM düzeni) — POS · TEAM (kısa ad, sütun esner) · P W D L · GD · PTS, ~320 px.</summary>
+        public static VisualElement Build(Core.Model.World world, int myClubId, bool compact, IEnumerable<Core.Model.Club> clubs, IEnumerable<Match> matches, int maxRows, bool narrow = false)
         {
             var rows = Compute(world, myClubId, clubs, matches);
             if (maxRows > 0 && rows.Count > maxRows) rows = rows.Take(maxRows).ToList();
             var cols = new Columns();
+            float k = narrow ? 0.67f : 1f;   // dar sürümde sayı sütunları ~2/3
             void Col(string name, string title, float w, System.Func<Row, string> f, bool center = true)
             {
-                var c = new Column { name = name, title = title, width = w };
+                var c = new Column { name = name, title = title, width = Mathf.Round(w * k) };
                 SquadPage.Header(c, center);
                 c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); return l; };
                 c.bindCell = (e, i) => { var l = (Label)e; l.text = f(rows[i]); l.EnableInClassList("human", rows[i].Human); l.EnableInClassList("mine", rows[i].Mine); };
@@ -430,19 +478,19 @@ namespace SuperLig.Game.Pages
             }
             Col("pos", "POS", 40, r => r.Rank.ToString());
             {
-                var c = new Column { name = "team", title = "TEAM", width = compact ? 200 : 220 };
+                var c = new Column { name = "team", title = "TEAM", width = narrow ? 118 : compact ? 200 : 220, stretchable = narrow };
                 SquadPage.Header(c, false);
                 c.makeCell = ClubLogos.TeamCell;
-                c.bindCell = (e, i) => { ClubLogos.Bind(e, world.GetClub(rows[i].ClubId), rows[i].Name); e.EnableInClassList("human", rows[i].Human); e.EnableInClassList("mine", rows[i].Mine); };
+                c.bindCell = (e, i) => { ClubLogos.Bind(e, world.GetClub(rows[i].ClubId), narrow ? Short(rows[i].Name) : rows[i].Name); e.EnableInClassList("human", rows[i].Human); e.EnableInClassList("mine", rows[i].Mine); };
                 cols.Add(c);
             }
             Col("p", "P", 36, r => r.P.ToString());
             if (!compact)
             {
                 Col("w", "W", 36, r => r.W.ToString()); Col("d", "D", 36, r => r.D.ToString()); Col("l", "L", 36, r => r.L.ToString());
-                Col("gf", "GF", 40, r => r.GF.ToString()); Col("ga", "GA", 40, r => r.GA.ToString());
+                if (!narrow) { Col("gf", "GF", 40, r => r.GF.ToString()); Col("ga", "GA", 40, r => r.GA.ToString()); }
             }
-            Col("gd", "GD", 40, r => r.GD.ToString()); Col("pts", "PTS", 44, r => r.Pts.ToString());
+            Col("gd", "GD", narrow ? 45 : 40, r => r.GD.ToString()); Col("pts", "PTS", narrow ? 48 : 44, r => r.Pts.ToString());   // dar sürümde ×0,67 → 30 / 32
             var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 27, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly, selectionType = SelectionType.Single };
             SquadPage.FixHeader(lv);   // başlık satırı: dikey ortalı, 28 px (Unity varsayılanı yazıyı alta yaslıyordu)
             lv.style.height = 27 * rows.Count + 28 + 6;

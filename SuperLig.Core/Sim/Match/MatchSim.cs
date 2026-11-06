@@ -74,7 +74,7 @@ namespace SuperLig.Core.Sim.Matches
         private sealed class TS
         {
             public MatchTeamInput In; public int Index; public List<PS> All = new List<PS>(); public List<PS> Bench = new List<PS>();
-            public MatchRatings.Dials D, BaseD; public int Missing;   /* BaseD: taktikten gelen düğmeler; D = BaseD + eksik adam düzeltmesi (RefreshMenDials); Missing: 11'den eksik oyuncu */ public double DayForm, Boost, Coord = 1.0; public int SubsLeft = 5; public TeamStats Stats; public double LastSubCheck = -1e9, LostAt = -1e9, LastSwitchAt = -1e9;   // LastSwitchAt: takımın son kanat değişimi (uzun yanal hava topu) — 40 sn içinde yenisi seçilmez
+            public MatchRatings.Dials D, BaseD; public int Missing;   /* BaseD: taktikten gelen düğmeler; D = BaseD + eksik adam düzeltmesi (RefreshMenDials); Missing: 11'den eksik oyuncu */ public double DayForm, Boost, Coord = 1.0; public int SubsLeft = 5, WindowsLeft = 3; public double WindowAt = -1e9;   /* değişiklik hakkı ve oyun içi duraklama hakkı (IFAB Kural 3: 5 değişiklik, 3 duraklama — devre arası sayılmaz); WindowAt: açık duraklamanın anı */ public TeamStats Stats; public double LastSubCheck = -1e9, LostAt = -1e9, LastSwitchAt = -1e9;   // LastSwitchAt: takımın son kanat değişimi (uzun yanal hava topu) — 40 sn içinde yenisi seçilmez
             public long PendingInstr = -1; public double PendingInstrAt;   // maç içi talimat değişikliği: yerleşeceği an (3–5 dk sonra)   // LostAt: topun bu takımdan çıktığı an (geçiş gecikmesi)
             public double AiNext; public Mentality AiBaseMent; public int[] AiBaseInstr; public bool AiTimeWaste, AiAllOut, AiMenDown, DelayBooked; public int AiAttSubs, AiShouts;   // DelayBooked: geciktirmeden sarı kart görüldü (maçta bir kez)   // yapay zekâ menajer (AiManage): sonraki karar anı, maç başı mentalite / talimatlar, uygulanmış paketler, hücum değişikliği sayısı
             public double ShoutAt = -1e9, ShoutCd;   // son bağırışın anı ve bekleme süresi (15–20 dk, motor kurası): ShoutAt + ShoutCd'den önce yeni bağırış dinlenmez; devre arası sıfırlar
@@ -146,6 +146,15 @@ namespace SuperLig.Core.Sim.Matches
         public int CurrentChain => _chainNo;
         public bool HalfTimeReached => _halfTime;
         public int SubsLeft(int team) => _t[team].SubsLeft;
+        /// <summary>Kalan oyun içi değişiklik duraklaması (devre arası ve açık duraklama sayılmaz).</summary>
+        public int SubWindowsLeft(int team) => _t[team].WindowsLeft;
+        /// <summary>Şu an değişiklik yapılabilir mi: hak var ve (devre arası, açık duraklama ya da kalan duraklama).</summary>
+        public bool CanSubNow(int team) => CanSub(_t[team]);
+        /// <summary>Devre arası değişiklikleri duraklama saymaz: ikinci yarının ilk MatchSubHalfGrace saniyesinde yapılan değişiklik devre arası sayılır (menajerin devre arası komutu motorun önde koşması ve sahiplik sınırı yüzünden birkaç saniye sonra uygulanır).</summary>
+        private bool HalfBreak => _halfTime && _tm - _r.FirstHalfSeconds < _c.MatchSubHalfGrace;
+        /// <summary>Açık duraklama: son değişiklikten bu yana MatchSubWindowGap saniyeden az geçti — aynı duraklamada yapılan değişiklikler tek duraklama sayılır.</summary>
+        private bool InWindow(TS t) => _tm - t.WindowAt <= _c.MatchSubWindowGap;
+        private bool CanSub(TS t) => t.SubsLeft > 0 && (HalfBreak || InWindow(t) || t.WindowsLeft > 0);
         public MatchRatings.Dials Dials(int team) => _t[team].D;
         public (int passes, int ok) PassStats(int team) => (_t[team].Passes, _t[team].PassesOk);
         /// <summary>Takımın yürürlükteki taktiği (stil, mentalite, yerleşmiş talimatlar) ve henüz yerleşmemiş talimat paketi (−1: yok).</summary>
@@ -306,6 +315,7 @@ namespace SuperLig.Core.Sim.Matches
             var inP = t.All.FirstOrDefault(p => p.P.Id == inId && !p.OnPitch && p.Rec.OnSecond < 0);
             if (inP == null) { error = "That player is not available on the bench."; return false; }
             if (t.SubsLeft <= 0) { error = "No substitutions left."; return false; }
+            if (!CanSub(t)) { error = "No substitution opportunities left."; return false; }   // 3 duraklama kullanıldı (devre arası hariç)
             if (outP == null)
             {
                 var gap = t.Gaps.FirstOrDefault(g => g.P.Id == outId);   // sakatlanıp çıkanın boş yeri dolduruluyor
@@ -404,7 +414,7 @@ namespace SuperLig.Core.Sim.Matches
 
         private TS Build(MatchTeamInput input, int index)
         {
-            var ts = new TS { In = input.ForEngine(), Index = index, Stats = _r.Stats[index], BaseD = MatchRatings.DialsOf(input.Tactic ?? new Tactic { Familiarity = 100 }) }; ts.D = ts.BaseD.Clone();
+            var ts = new TS { In = input.ForEngine(), Index = index, Stats = _r.Stats[index], SubsLeft = _c.MatchSubs, WindowsLeft = _c.MatchSubWindows, BaseD = MatchRatings.DialsOf(input.Tactic ?? new Tactic { Familiarity = 100 }) }; ts.D = ts.BaseD.Clone();
             ts.DayForm = 1.0 + Gauss() * _c.MatchDayFormSd;
             // Ev sahibi çarpanı: boş statta bile küçük bir pay (MatchHomeBoostMin), dolulukla MatchHomeBoost'a doğru büyür; maç başına ±%25 rastgele (seyircinin o günkü etkisi)
             double fill = Math.Max(0, Math.Min(1, input.Crowd));
@@ -413,10 +423,12 @@ namespace SuperLig.Core.Sim.Matches
             // (takımın primi nasıl karşıladığı), üst sınır: oran 1'de kesilir — daha büyük prim daha çok canlandırmaz. Seyirci çarpanı da aynı biçimde sınırlı (en çok MatchHomeBoost) ve rastgeledir.
             if (input.BonusRatio > 0) ts.Boost *= 1.0 + _c.MatchBonusBoost * Math.Sqrt(Math.Min(1, input.BonusRatio)) * Math.Max(0.5, Math.Min(1.5, 1.0 + 0.25 * Gauss()));
             ts.Coord = 0.96 + 0.04 * Math.Max(0, Math.Min(100, input.Tactic?.Familiarity ?? 100)) / 100.0;
-            var players = input.Players ?? (input.Club != null ? _world.PlayersOf(input.Club).ToList() : new List<Player>());
+            // Kadro havuzu: A takımı + U21 (yapay zekâ kulübü sakatlık krizinde U21'den oyuncu yazar — Lineup.AutoPick; havuzda olmayan oyuncu kağıttan düşer)
+            var players = input.Players ?? (input.Club != null ? _world.PlayersOf(input.Club).Concat(_world.YouthOf(input.Club)).ToList() : new List<Player>());
             var byId = players.ToDictionary(p => p.Id);
             var lineup = input.Lineup;
-            if (lineup == null || lineup.StarterCount < 11) lineup = input.Club != null ? Lineup.AutoPick(_world, input.Club) : lineup;
+            // Kağıtta havuzdan 11 ilk 11 oyuncusu çözülemiyorsa (eski kayıt, kadro dışı kalmış oyuncu) yeniden kurulur — eksik takımla başlanmaz
+            if (lineup == null || lineup.Slots.Count(kv => Lineup.IsPitchCode(kv.Value) && byId.ContainsKey(kv.Key)) < 11) lineup = input.Club != null ? Lineup.AutoPick(_world, input.Club) : lineup;
             var pitchSlots = lineup.Slots.Where(kv => Lineup.IsPitchCode(kv.Value)).Select(kv => kv.Value).ToList();
             var homes = Homes(pitchSlots);
             foreach (var kv in lineup.Slots.OrderBy(k => Lineup.Order(k.Value)))
@@ -2515,6 +2527,7 @@ namespace SuperLig.Core.Sim.Matches
                     options.RemoveRange(wpos, options.Count - wpos);
                 }
             }
+            if (options.Count == 0) options.Add((3, null, false, wait));   // güvence: seçeneksiz kalınmaz (pas verecek arkadaş yoksa bekler)
             double bestU = wait; foreach (var o in options) if (o.u > bestU) bestU = o.u;
             // Taban: 0,02'nin altındaki pas / ara pas / orta seçeneği kuraya girmez — bütün faydalar küçükken (ceza sahası kenarında baskıda: şut 0,05, bekleme 0,10) 0,01'lik saçma pas sıcaklık 0,12'yle %15 pay alıyordu.
             // (En iyinin %20'si gibi göreli taban denendi: hücumu keskinleştirdi — şut 23,5 → 30,5, gol 2,8 → 3,8 / maç — vazgeçildi; mutlak 0,02 tabanı yalnız saçmayı eler.)
@@ -3441,7 +3454,7 @@ namespace SuperLig.Core.Sim.Matches
         private void ReplaceKeeper(TS t)
         {
             var sub = t.In.Human ? null : t.Bench.FirstOrDefault(b => !b.OnPitch && b.Rec.OnSecond < 0 && b.P.IsGoalkeeper);
-            if (sub != null && t.SubsLeft > 0)
+            if (sub != null && CanSub(t))
             {
                 var victim = t.Pitch.Where(x => !x.Gk).OrderBy(x => Eff(x, x.Comp[(int)Comp.Defend] + x.Comp[(int)Comp.Create])).First();
                 Substitute(t, victim, sub, "GK"); return;
@@ -3452,7 +3465,7 @@ namespace SuperLig.Core.Sim.Matches
 
         private void InjuryCheck()
         {
-            // sahiplik başına ‰1,3 ≈ 45 sn'de bir; adıma ölçekli
+            // takım başına 45 sn'de bir ‰MatchInjuryPerMille (3,0 → ~0,39 sakatlık / takım / maç; gerçek ~0,4); adıma ölçekli
             double per = _c.MatchInjuryPerMille / 1000.0 * Dt / 45.0;
             foreach (var t in _t)
             {
@@ -3461,7 +3474,7 @@ namespace SuperLig.Core.Sim.Matches
                 var w = pitch.Select(p => (0.5 + p.P.Hidden.Fm(HiddenAttr.InjuryProneness) / 20.0) * (1.0 + (100 - p.Energy) / 100.0)).ToList();
                 double r = Rnd() * w.Sum(); PS hit = pitch[pitch.Count - 1];
                 for (int i = 0; i < pitch.Count; i++) { r -= w[i]; if (r <= 0) { hit = pitch[i]; break; } }
-                double s = Rnd(); var sev = s < 0.40 ? InjurySeverity.Minor : s < 0.65 ? InjurySeverity.Light : s < 0.92 ? InjurySeverity.Medium : InjurySeverity.Serious;   // %40 çok hafif · %25 hafif · %27 orta · %8 ağır
+                double s = Rnd() * 100; var sev = s < _c.MatchInjuryMinorPct ? InjurySeverity.Minor : s < _c.MatchInjuryMinorPct + _c.MatchInjuryLightPct ? InjurySeverity.Light : s < _c.MatchInjuryMinorPct + _c.MatchInjuryLightPct + _c.MatchInjuryMediumPct ? InjurySeverity.Medium : InjurySeverity.Serious;   // %55 çok hafif · %25 hafif · %15 orta · %5 ağır (GameConfig)
                 hit.Rec.Injury = sev;
                 Emit(MatchEventType.Injury, t.Index, player: hit.P.Id, text: $"{Surname(hit.P.Name)} is injured ({Injuries.SeverityLabel(sev).ToLowerInvariant()})" + (t.In.Human && sev > InjurySeverity.Light ? " — cannot continue" : ""));
                 if (t.In.Human)
@@ -3473,9 +3486,9 @@ namespace SuperLig.Core.Sim.Matches
                     continue;
                 }
                 var sub = BestSub(t, hit);
-                if (sub != null && t.SubsLeft > 0) Substitute(t, hit, sub, hit.Slot);
+                if (sub != null && CanSub(t)) Substitute(t, hit, sub, hit.Slot);
                 else if (hit.Gk) { hit.OnPitch = false; hit.Rec.OffSecond = (int)_tm; ReplaceKeeper(t); RefreshMenDials(); }
-                else if (sev > InjurySeverity.Light || t.SubsLeft == 0 && Rnd() < 0.5) { hit.OnPitch = false; hit.Rec.OffSecond = (int)_tm; RefreshMenDials(); }
+                else if (sev > InjurySeverity.Light || !CanSub(t) && Rnd() < 0.5) { hit.OnPitch = false; hit.Rec.OffSecond = (int)_tm; RefreshMenDials(); }
                 else hit.Energy = Math.Min(hit.Energy, 45);
                 if (_b.Holder == hit && !hit.OnPitch) Loose(_b.X, _b.Y, 0, 0, _b.LastTeam);
             }
@@ -3495,6 +3508,7 @@ namespace SuperLig.Core.Sim.Matches
             inP.HX = outP.HX; inP.HY = outP.HY; inP.KX = outP.KX; inP.KY = outP.KY; inP.X = Gx(t.Index, 52); inP.Y = outP.HY < 34 ? -0.5 : W + 0.5; inP.TX = outP.X; inP.TY = outP.Y;   // orta çizgi hizasından, yerine yakın taçtan girer (karşı taçtan sahayı boydan boya koşmasın)
             inP.Fam = slot == null ? 1.0 : MatchRatings.FamiliarityFactor(PositionFit.FamiliarityAtSlot(inP.P, slot));
             var homes = Homes(t.Pitch.Select(q => q.Slot)); foreach (var q in t.Pitch) if (homes.TryGetValue(q.Slot, out var h)) { q.HX = h.x; q.HY = h.y; }   // şekil yeniden (boş yere giriş / kaleye geçenin dönüşü)
+            if (!HalfBreak) { if (!InWindow(t)) t.WindowsLeft = Math.Max(0, t.WindowsLeft - 1); t.WindowAt = _tm; }   // oyun içi duraklama: aynı duraklamadaki değişiklikler (MatchSubWindowGap içinde) tek sayılır; devre arası sayılmaz
             t.SubsLeft--; RefreshWide(t); Bump(inP, 0.10); inP.LastTouch = _tm;   // oyuna giren taze ve hevesli (dalgınlık sayacı girişten başlar)
             if (_b.Holder == outP) Loose(_b.X, _b.Y, 0, 0, _b.LastTeam);
             // Ölü topta çıkan oyuncu vurucuysa vuruş topa en yakın saha oyuncusuna geçer (eskiden vurucu sahada olmayınca ExecuteRestart listenin ilkini — kaleciyi — topa ışınlıyordu)
@@ -3509,16 +3523,30 @@ namespace SuperLig.Core.Sim.Matches
             foreach (var t in _t)
             {
                 if (t.In.Human) continue;
-                if (t.SubsLeft <= 0 || _tm - t.LastSubCheck < 300) continue;
+                if (!CanSub(t) || _tm - t.LastSubCheck < 300) continue;
+                if (!InWindow(t) && t.WindowAt > -1e8 && _tm - t.WindowAt < _c.MatchSubAiGap) continue;   // yeni duraklama son duraklamadan en az MatchSubAiGap (10 dk) sonra: 3 duraklama 58'–85' arasına yayılır
                 t.LastSubCheck = _tm;
                 if (_tm > _r.TotalSeconds - 6 * 60) continue;
-                var tired = t.Pitch.Where(p => !p.Gk && p.Energy < 62 - 0.1 * (_tm / 60 - 60)).OrderBy(p => p.Energy).FirstOrDefault();
+                double thr = 62 - 0.1 * (_tm / 60 - 60);
+                var tired = t.Pitch.Where(p => !p.Gk && p.Energy < thr).OrderBy(p => p.Energy).FirstOrDefault();
                 if (tired == null) continue;
                 var sub = BestSub(t, tired); if (sub == null) continue;
                 double outV = Eff(tired, tired.Comp[(int)Comp.BuildUp] + tired.Comp[(int)Comp.Defend]), inV = Eff(sub, sub.Comp[(int)Comp.BuildUp] + sub.Comp[(int)Comp.Defend]);
                 if (inV < outV * 0.85) continue;
+                bool lastWindow = !InWindow(t) && t.WindowsLeft <= 1;   // son duraklama açılıyor: yorulmaya yakın olanlar da (eşik + 10) aynı duraklamada çıkar — kalan değişiklik hakkı boşa gitmesin
                 TacLog(t.Index, "SUB", $"fatigue — {Surname(sub.P.Name)} for {Surname(tired.P.Name)} ({tired.Slot}; energy {tired.Energy:0} → {sub.Energy:0}, threshold {62 - 0.1 * (_tm / 60 - 60):0}; quality {inV / Math.Max(1e-9, outV) * 100:0}% of the player leaving)");
                 Substitute(t, tired, sub, tired.Slot);
+                // aynı duraklamada ikinci / üçüncü değişiklik: eşiğin altındaki öbür yorgunlar (son duraklamada eşik + 10) — 5 değişiklik 3 duraklamaya sığar
+                foreach (var more in t.Pitch.Where(p => !p.Gk && p.Energy < thr + (lastWindow ? 10 : 0)).OrderBy(p => p.Energy).ToList())
+                {
+                    int usedW = _c.MatchSubWindows - t.WindowsLeft, usedS = _c.MatchSubs - t.SubsLeft;
+                    if (t.SubsLeft <= 0 || (!lastWindow && (t.SubsLeft <= t.WindowsLeft || usedS >= 2 * usedW - 1))) break;   // son duraklama değilse: sonraki duraklamalar için birer hak bırakılır; birinci duraklamada 1, ikincide toplam 3 değişikliğe kadar (gerçek dağılım: ilk değişiklik ~60', yoğunluk 65–80')
+                    var s2 = BestSub(t, more); if (s2 == null) break;
+                    double ov = Eff(more, more.Comp[(int)Comp.BuildUp] + more.Comp[(int)Comp.Defend]), iv = Eff(s2, s2.Comp[(int)Comp.BuildUp] + s2.Comp[(int)Comp.Defend]);
+                    if (iv < ov * 0.85) continue;
+                    TacLog(t.Index, "SUB", $"fatigue (same stoppage) — {Surname(s2.P.Name)} for {Surname(more.P.Name)} ({more.Slot}; energy {more.Energy:0})");
+                    Substitute(t, more, s2, more.Slot);
+                }
             }
         }
 
@@ -3573,7 +3601,7 @@ namespace SuperLig.Core.Sim.Matches
                 else if (!timeWaste && t.AiTimeWaste) { t.AiTimeWaste = false; var a = Pack(); if (menDown) { Set(a, Instruction.DefensiveLine, -1); Set(a, Instruction.Pressing, -1); Set(a, Instruction.Width, -1); } ApplyInstructions(ti, Packed(a)); }   // skor döndü: zaman geçirme biter
                 else if (menDown && !t.AiMenDown && !t.AiAllOut && !t.AiTimeWaste) { t.AiMenDown = true; var a = Pack(); Set(a, Instruction.DefensiveLine, -1); Set(a, Instruction.Pressing, -1); Set(a, Instruction.Width, -1); ApplyInstructions(ti, Packed(a)); }
                 // değişiklikler (son 6 dakikada yok; AutoSubs yorgunluğu ayrıca yapar)
-                if (t.SubsLeft > 0 && _tm < _r.TotalSeconds - 6 * 60)
+                if (CanSub(t) && _tm < _r.TotalSeconds - 6 * 60)
                 {
                     double prog = _tm / Math.Max(1.0, _r.TotalSeconds);
                     if (diff < 0 && t.AiAttSubs == 0 && min >= 65 + early)

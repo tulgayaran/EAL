@@ -122,6 +122,32 @@ namespace SuperLig.Game.Pages
                 }
                 row.Add(Muted(inYouth ? "In the U21 squad — trained by the club, outside the first-team squad and wage bill." : _p.Age <= maxAge ? "First-team player." : $"First-team player — only players aged {maxAge} or under can be moved to the U21 squad."));
                 box.Add(row);
+                // Transfer listesi (TransferListCommand): istenen fiyat kutusu (€M; boş = piyasa değeri) + TRANSFER LIST / REMOVE FROM LIST; teklif bekliyorsa ya da satış anlaşıldıysa durum satırı
+                var sale = Session.GetSale(Boot.LocalSeat, _p.Id);
+                var lrow = new VisualElement(); lrow.AddToClassList("row"); lrow.style.marginTop = 8; lrow.style.alignItems = Align.Center;
+                if (sale != null && sale.Active)
+                {
+                    var bc = World.GetClub(sale.BuyerClubId);
+                    lrow.Add(Muted(sale.Status == DealStatus.Agreed ? $"Sold to {bc?.Name} for {Money.Format(sale.Fee)} — leaves on {sale.CompletesOn:d MMMM}." : $"{bc?.Name} have offered {Money.Format(sale.Fee)} — answer in your inbox."));
+                }
+                else if (_p.TransferListed)
+                {
+                    var off = new Button(() => { var r = Boot.Send(new TransferListCommand { PlayerId = _p.Id, Listed = false }); UIShell.Instance.Toast(r.Message); if (r.Ok) UIShell.Instance.Rebuild(); }) { text = "REMOVE FROM LIST" };
+                    off.AddToClassList("tool-btn"); off.style.marginLeft = 0; lrow.Add(off);
+                    lrow.Add(Muted($"On the transfer list at {Money.Format(_p.AskingPrice)} — clubs come to you with offers (market value {Money.Format(_p.Value)})."));
+                }
+                else
+                {
+                    var ask = new TextField { value = MoneyText(_p.Value), tooltip = "Asking price — e.g. 12 or 12M (no suffix = millions); blank = market value" }; ask.AddToClassList("draft-search"); ask.AddToClassList("range"); ask.style.width = 90; ask.style.flexGrow = 0; ask.style.marginRight = 8; lrow.Add(ask);
+                    var on = new Button(() =>
+                    {
+                        long v = ParseMoney(ask.value);
+                        var r = Boot.Send(new TransferListCommand { PlayerId = _p.Id, Listed = true, AskingPrice = v }); UIShell.Instance.Toast(r.Message); if (r.Ok) UIShell.Instance.Rebuild();
+                    }) { text = "TRANSFER LIST" };
+                    on.AddToClassList("tool-btn"); lrow.Add(on);
+                    lrow.Add(Muted($"Asking price in €M (market value {Money.Format(_p.Value)})."));
+                }
+                box.Add(lrow);
             }
             if (!own && my != null)
             {

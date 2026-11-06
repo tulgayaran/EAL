@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using SuperLig.Core.Model;
 
@@ -6,12 +7,14 @@ namespace SuperLig.Core.Sim
 {
     /// <summary>
     /// Kulüp gelirleri (§6.4). Tek kasa: her gelir transfer bütçesine (ve bakiyeye) girer, defterde (Club.Ledger) satır olur.
-    /// Günlük akış (GameSession.AdvanceDay → Daily): ayın 1'i sponsorluk ve forma/ürün geliri; sezonun ilk maç ayının 1'i kombine (Season Tickets);
-    /// kulübün o günkü her maçında yarışmaya göre TV geliri (ev/deplasman); ev maçında bilet geliri (Gate Receipts = seyirci × bölüm fiyatları, Sim.Attendance; not satırında seyirci sayısı) ve onun yüzdesi kadar maç günü geliri
-    /// (yiyecek, içecek, otopark). Ödül parası (lig sırası, kupa turları) ve oyuncu satışı maç sonuçları/transferlerle yazılır. Tutarlar GameConfig.Income*.
-    /// Giderler (§6.5): ayın 1'i A takımı maaşları (yıllık toplamın 1/12'si, Player Wages); deplasman maçında yol gideri (Travel Costs, yarışmaya göre);
-    /// ev maçında maç günü gideri (Match Day Expenses, bilet gelirinin yüzdesi). Sezon başı yatırım kalemleri (Coaching, Facilities, Scouting, Youth Setup) bütçe
-    /// dağılımında deftere yazılır (GameSession SetBudget); bonservis, kredi faizi ve scout görevi ücreti yerlerinde yazılır. Yapay zekâ kulüpleri de aynı akışı alır.
+    /// Günlük akış (GameSession.AdvanceDay → Daily): ayın 1'i sponsorluk (başarıya göre, SponsorshipOf) ve forma/ürün geliri; kombine (Season Tickets) sezon başında bölüm bölüm satılır (Sim.SeasonTickets);
+    /// kulübün o günkü her maçında yarışmaya göre TV geliri (ev/deplasman); ev maçında bilet geliri (Gate Receipts = (seyirci − kombineli) × bölüm fiyatları, Sim.Attendance; not satırında seyirci sayısı) ve seyirci başına
+    /// maç günü geliri (yiyecek, içecek, otopark). Ödül parası (lig sırası, kupa turları) ve oyuncu satışı maç sonuçları/transferlerle yazılır. Tutarlar GameConfig.Income*.
+    /// Giderler (§6.5): ayın 1'i A takımı maaşları (yıllık toplamın 1/12'si, Player Wages) ve kuruluş yatırımlarının AYLIK işletme payları (Coaching / Scouting / Facilities
+    /// yatırımının yüzdesi — *MonthlyPct, Youth Setup = U21 kadrosunun yıllık maaşının 1/12'si — kasayı oynatmaz, para dağılımda çıkmıştır; FinanceEntry.Cash = false); deplasman maçında yol gideri
+    /// (Travel Costs, yarışmaya göre); ev maçında maç günü gideri (Match Day Expenses, bilet gelirinin yüzdesi). Dağılımın toplamı ve draft bonservisleri kuruluş parasıdır, gider
+    /// değildir (bonservis StartUp kasa hareketi); sezon içi bonservis, kredi faizi ve scout görevi ücreti yerlerinde yazılır. Yapay zekâ kulüpleri de aynı akışı alır.
+    /// Her ayın 1'i insan kulübüne biten ayın finans raporu gelir (MonthReport).
     /// </summary>
     public static class Finance
     {
@@ -31,15 +34,145 @@ namespace SuperLig.Core.Sim
             return e;
         }
 
-        /// <summary>Sezon başı bütçe dağılımının yatırım kalemleri deftere (kasa zaten dağılımda düşülmüştür).</summary>
-        public static void LogAllocation(Club club, DateTime date)
+        /// <summary>Yalnızca deftere yazar, kasayı OYNATMAZ ve kasa hareketi sayılmaz (Cash = false): sezon başı dağılımının aylık işletme payları.</summary>
+        public static FinanceEntry LogNoCash(Club club, DateTime date, FinanceKind kind, long amount, string note)
+        {
+            var e = Log(club, date, kind, amount, null, note); e.Cash = false;
+            return e;
+        }
+
+        /// <summary>Kuruluş yatırımlarının aylık işletme payları (ayın 1'i; insan kulübü): Coaching / Scouting / Facilities yatırımının CoachMonthlyPct / ScoutMonthlyPct / FacilitiesMonthlyPct yüzdesi
+        /// (teknik ekip maaşı, scout ekibi, tesis bakımı), Youth Setup U21 kadrosunun yıllık maaşının 1/12'si. Yatırımın kendisi kuruluş parasıdır (deftere yazılmaz); bu satırlar gider sekmesi ve kâr/zarar içindir, kasayı oynatmaz.</summary>
+        public static void MonthlyAllocation(World world, Club club, DateTime today, string month)
         {
             var b = club.Budget; if (b == null || !b.Allocated) return;
-            string note = $"{date.Year}/{date.Year + 1 - 2000:00} season allocation";
-            if (b.Facilities > 0) Log(club, date, FinanceKind.Facilities, -b.Facilities, null, note);
-            if (b.Scout > 0) Log(club, date, FinanceKind.Scouting, -b.Scout, null, note);
-            if (b.Coach > 0) Log(club, date, FinanceKind.Coaching, -b.Coach, null, note);
-            if (b.Youth > 0) Log(club, date, FinanceKind.YouthSetup, -b.Youth, null, note);
+            var c = GameConfig.Current;
+            long Pct(long v, double pct) => (long)Math.Round(v * pct / 100.0);
+            if (b.Coach > 0 && c.CoachMonthlyPct > 0) LogNoCash(club, today, FinanceKind.Coaching, -Pct(b.Coach, c.CoachMonthlyPct), month);
+            if (b.Scout > 0 && c.ScoutMonthlyPct > 0) LogNoCash(club, today, FinanceKind.Scouting, -Pct(b.Scout, c.ScoutMonthlyPct), month);
+            if (b.Facilities > 0 && c.FacilitiesMonthlyPct > 0) LogNoCash(club, today, FinanceKind.Facilities, -Pct(b.Facilities, c.FacilitiesMonthlyPct), month);
+            long youthWages = club.YouthPlayerIds.Select(world.GetPlayer).Where(p => p != null).Sum(p => p.Wage) / 12;
+            if (youthWages > 0) LogNoCash(club, today, FinanceKind.YouthSetup, -youthWages, month + " · U21 wages");
+        }
+
+        /// <summary>Bu sezonun aylık sponsorluğu: ilk sezon herkese ayar varsayılanı; sonraki sezonlarda bir önceki sezonun başarı puanından kurulmuş kulüp değeri (Club.SponsorMonthly, geçerli sezondan itibaren).</summary>
+        public static long SponsorshipOf(World world, Club club)
+            => club.SponsorMonthly > 0 && world.Calendar.Season >= club.SponsorSeason ? club.SponsorMonthly : GameConfig.Current.IncomeSponsorshipMonthly;
+
+        /// <summary>Sezon başarı puanı S (0–1) ve parçaları: lig sırası (şampiyon 1 · sonuncu 0), Avrupa merdiveni (Şampiyonlar Ligi: lig evresinde elenen 0,30 · play-off 0,40 · son 16 0,55 · çeyrek 0,70 ·
+        /// yarı 0,85 · finalist 0,95 · şampiyon 1; Avrupa Ligi aynı merdiven × SponsorEuropaPct; Avrupa'da değil 0), FA Cup (kazanılan tur / 6: 3. turda elenen 0 … kupa 1).
+        /// S = Σ parça × ağırlık (SponsorLeaguePct / SponsorEuroPct / SponsorCupPct, yüzde). Metin: gelen kutusu ve günlük için ("5th · Europa League last 16 · FA Cup semi-final").</summary>
+        public static (double score, double league, double euro, double cup, string text) SeasonSuccess(World w, Club club)
+        {
+            var c = GameConfig.Current;
+            int n = w.SuperLigClubIds.Count, rank = MoraleModel.LeagueRank(w, club.Id);
+            double league = rank <= 0 || n < 2 ? 0 : (double)(n - rank) / (n - 1);
+            string text = rank > 0 ? Ordinal(rank) : "no league";
+            double euro = 0;
+            foreach (var ec in w.EuroCompetitions)
+            {
+                if (ec == null || !ec.Has(club.Id)) continue;
+                double v; string stage;
+                if (ec.WinnerId == club.Id) { v = 1.0; stage = "winners"; }
+                else
+                {
+                    var last = ec.Rounds.LastOrDefault(r => r.Ties.Any(t => t.HighId == club.Id || t.LowId == club.Id));
+                    (v, stage) = last == null ? (0.30, "league phase") : last.Stage switch
+                    {
+                        EuroStage.Final => (0.95, "final"), EuroStage.SemiFinals => (0.85, "semi-final"), EuroStage.QuarterFinals => (0.70, "quarter-final"),
+                        EuroStage.RoundOf16 => (0.55, "last 16"), _ => (0.40, "play-off"),
+                    };
+                }
+                if (ec.Kind == CompetitionKind.EuropaLeague) v *= c.SponsorEuropaPct / 100.0;
+                euro = Math.Max(euro, v); text += " · " + ec.Name + " " + stage;
+            }
+            double cup = 0;
+            if (w.FaCup != null && w.FaCup.ClubIds.Contains(club.Id))
+            {
+                int rounds = w.FaCup.Rounds.Count(r => r.Ties.Any(t => t.HighId == club.Id || t.LowId == club.Id));
+                int won = Math.Max(0, rounds - 1) + (w.FaCup.WinnerId == club.Id ? 1 : 0);
+                cup = won / 6.0;
+                text += " · FA Cup " + (w.FaCup.WinnerId == club.Id ? "winners" : won >= 5 ? "final" : won == 4 ? "semi-final" : won == 3 ? "quarter-final" : won == 2 ? "5th round" : won == 1 ? "4th round" : "3rd round");
+            }
+            double score = Math.Max(0, Math.Min(1, (c.SponsorLeaguePct * league + c.SponsorEuroPct * euro + c.SponsorCupPct * cup) / 100.0));
+            return (score, league, euro, cup, text);
+        }
+
+        /// <summary>Başarı puanından sonraki sezonun aylık sponsorluğu: taban × (SponsorFloorPct + (SponsorCeilPct − SponsorFloorPct) × S) / 100, €100K'ya yuvarlı.</summary>
+        public static long SponsorshipFor(double score)
+        {
+            var c = GameConfig.Current;
+            double f = (c.SponsorFloorPct + (c.SponsorCeilPct - c.SponsorFloorPct) * Math.Max(0, Math.Min(1, score))) / 100.0;
+            return Money.RoundFee((long)Math.Round(c.IncomeSponsorshipMonthly * f));
+        }
+
+        /// <summary>Sezon sonu (takvimdeki SeasonEnd günü): lig kulüplerinin başarı puanı ve sonraki sezonun sponsorluğu kulübe yazılır; dönen liste gelen kutusu / günlük için.</summary>
+        public static List<(Club club, double score, long sponsor, string text)> CloseSeason(World w)
+        {
+            var list = new List<(Club, double, long, string)>();
+            foreach (var id in w.SuperLigClubIds)
+            {
+                var club = w.GetClub(id); if (club == null) continue;
+                var (score, _, _, _, text) = SeasonSuccess(w, club);
+                club.SeasonScore = score; club.SponsorMonthly = SponsorshipFor(score); club.SponsorSeason = w.Calendar.Season + 1;
+                list.Add((club, score, club.SponsorMonthly, text));
+            }
+            return list;
+        }
+
+        private static string Ordinal(int n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");
+
+        /// <summary>Verilen günü içeren sezonun başladığı gün: kurulumdaki sezon başı tarihinin o güne kadarki son yıl dönümü (ilk sezondan geriye gitmez).</summary>
+        public static DateTime SeasonStartFor(World world, DateTime day)
+        {
+            var ss = world.Settings.SeasonStart.Date; day = day.Date;
+            if (day <= ss) return ss;
+            DateTime On(int y) => new DateTime(y, ss.Month, Math.Min(ss.Day, DateTime.DaysInMonth(y, ss.Month)));
+            return On(day.Year) <= day ? On(day.Year) : On(day.Year - 1);
+        }
+
+        /// <summary>
+        /// Biten ayın finans raporu (gelen kutusu, ayın 1'i; GameSession.PostMonthlyFinanceReports): özet paragraf (ayın geliri, gideri, kâr / zararı ve sezonun kâr / zararı),
+        /// gelir ve gider tabloları (kalem · ay · sezon başından ayın sonuna; ayda ya da sezonda tutarı olan kalemler, FINANCES sekmelerinin sırasıyla; son satır Total),
+        /// varsa ayın kasa hareketleri (kuruluş bonservisleri, kredi alma / ödeme — gelir-gider dışı) ve genel durum (bakiye, transfer bütçesi, aylık maaş yükü, kredi).
+        /// Aylık işletme payları (Cash = false) giderdir, tabloya girer. Dönen income / expense ayın toplamlarıdır (gider pozitif).
+        /// </summary>
+        public static (string title, string body, long income, long expense) MonthReport(World world, Club club, DateTime anyDayOfMonth)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var m0 = new DateTime(anyDayOfMonth.Year, anyDayOfMonth.Month, 1); var m1 = m0.AddMonths(1);
+            var s0 = SeasonStartFor(world, m1.AddDays(-1));
+            var month = club.Ledger.Where(e => e.Date >= m0 && e.Date < m1).ToList();
+            var season = club.Ledger.Where(e => e.Date >= s0 && e.Date < m1).ToList();
+            long Sum(List<FinanceEntry> es, Func<FinanceEntry, bool> f) => es.Where(f).Sum(e => e.Amount);
+            long mi = Sum(month, e => FinanceInfo.IsIncome(e.Kind)), me = -Sum(month, e => FinanceInfo.IsExpense(e.Kind));
+            long si = Sum(season, e => FinanceInfo.IsIncome(e.Kind)), se = -Sum(season, e => FinanceInfo.IsExpense(e.Kind));
+            string mName = m0.ToString("MMMM", inv);
+            string Cell(long v) => v == 0 ? "—" : Money.Format(Math.Abs(v));
+            string PL(long v) => v >= 0 ? $"profit of {Money.Format(v)}" : $"loss of {Money.Format(-v)}";
+
+            var sb = new System.Text.StringBuilder();
+            sb.Append($"**{mName} {m0.Year}**: income {Money.Format(mi)}, expenditure {Money.Format(me)} — a **{PL(mi - me)}**. Season so far: a {PL(si - se)}.\n\n");
+            void Table(string head, FinanceKind[] kinds, long mTot, long sTot)
+            {
+                sb.Append($"| {head} | {mName} | Season |\n");
+                foreach (var k in kinds)
+                {
+                    long a = Sum(month, e => e.Kind == k), b = Sum(season, e => e.Kind == k);
+                    if (a != 0 || b != 0) sb.Append($"| {FinanceInfo.Label(k)} | {Cell(a)} | {Cell(b)} |\n");
+                }
+                sb.Append($"| Total | {Cell(mTot)} | {Cell(sTot)} |\n\n");
+            }
+            Table("Income", FinanceInfo.IncomeKinds, mi, si);
+            Table("Expenditure", FinanceInfo.ExpenseKinds, me, se);
+            var moves = new[] { FinanceKind.StartUp, FinanceKind.LoanTaken, FinanceKind.LoanRepaid }
+                .Select(k => (k, v: Sum(month, e => e.Kind == k))).Where(x => x.v != 0).Select(x => $"{FinanceInfo.Label(x.k)} {Money.Format(Math.Abs(x.v))}").ToList();
+            long wages = club.PlayerIds.Select(world.GetPlayer).Where(p => p != null).Sum(p => p.Wage) / 12;
+            long youth = club.YouthPlayerIds.Select(world.GetPlayer).Where(p => p != null).Sum(p => p.Wage) / 12;
+            sb.Append($"Balance **{Money.Format(club.Balance)}** · transfer budget {Money.Format(club.TransferBudget)} · wages {Money.Format(wages)} a month" + (youth > 0 ? $" (U21 {Money.Format(youth)})" : "")
+                + (club.Loan > 0 ? $" · loan {Money.Format(club.Loan)}" : "") + "."
+                + (moves.Count > 0 ? " Cash moves this month: " + string.Join(" · ", moves) + "." : ""));
+            return ($"Finance report: {mName} {m0.Year}", sb.ToString(), mi, me);
         }
 
         /// <summary>Yeni güne geçildiğinde kulübün o günkü gelir ve giderleri. Deterministik: tutarlar sabit, sıra kulüp id sırası (çağıran).</summary>
@@ -49,12 +182,12 @@ namespace SuperLig.Core.Sim
             if (today.Day == 1)
             {
                 string month = today.ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture);
-                long wages = club.PlayerIds.Select(world.GetPlayer).Where(p => p != null).Sum(p => p.Wage) / 12;   // A takımı; U21 maaşları U21 bütçesinden
+                long wages = club.PlayerIds.Select(world.GetPlayer).Where(p => p != null).Sum(p => p.Wage) / 12;   // A takımı; U21 maaşları U21 bütçesinden (Youth Setup aylık payı)
                 if (wages > 0) Book(club, today, FinanceKind.Wages, -wages, null, month);
-                if (c.IncomeSponsorshipMonthly > 0) Book(club, today, FinanceKind.Sponsorship, c.IncomeSponsorshipMonthly, null, month);
+                MonthlyAllocation(world, club, today, month);
+                long sponsor = SponsorshipOf(world, club);
+                if (sponsor > 0) Book(club, today, FinanceKind.Sponsorship, sponsor, null, month);
                 if (c.IncomeMerchandisingMonthly > 0) Book(club, today, FinanceKind.Merchandising, c.IncomeMerchandisingMonthly, null, month);
-                var fm = world.Settings.FirstMatchDay;
-                if (today.Year == fm.Year && today.Month == fm.Month && c.IncomeSeasonTickets > 0) Book(club, today, FinanceKind.SeasonTickets, c.IncomeSeasonTickets, null, $"{today.Year}/{today.Year + 1 - 2000:00} season");
             }
             foreach (var m in world.MatchesOf(club.Id).Where(m => m.Date.Date == today.Date))
             {
@@ -71,12 +204,13 @@ namespace SuperLig.Core.Sim
                     if (!neutral) continue;
                 }
                 if (m.Attendance <= 0 && !m.Played) Attendance.Settle(world, m);   // olağan akışta AdvanceDay günün maçlarını önce kesinleştirir
-                long gate = neutral ? m.Gate / 2 : m.Gate;   // seyirci × bölüm fiyatları (Sim.Attendance); tarafsız sahada yarısı
-                if (gate <= 0) continue;
-                Book(club, today, FinanceKind.GateReceipts, gate, m.Competition, note + " · " + m.Attendance.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " attendance");
-                long md = (long)Math.Round(gate * c.IncomeMatchDayPct / 100.0);
+                long gate = neutral ? m.Gate / 2 : m.Gate;   // maç bileti satışı: (seyirci − kombineli) × bölüm fiyatları (Sim.Attendance; kombine parası sezon başında alınmıştır); tarafsız sahada yarısı
+                int heads = neutral ? m.Attendance / 2 : m.Attendance;
+                if (gate > 0) Book(club, today, FinanceKind.GateReceipts, gate, m.Competition, note + " · " + m.Attendance.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " attendance");
+                // maç günü geliri ve gideri seyirci başına (kombineli seyirci de yer, içer, park eder)
+                long md = (long)Math.Round(heads * c.IncomeMatchDayPerHead);
                 if (md > 0) Book(club, today, FinanceKind.MatchDayIncome, md, m.Competition, note);
-                long mde = (long)Math.Round(gate * c.ExpenseMatchDayPct / 100.0);
+                long mde = (long)Math.Round(heads * c.ExpenseMatchDayPerHead);
                 if (mde > 0) Book(club, today, FinanceKind.MatchDayExpenses, -mde, m.Competition, note);
             }
         }

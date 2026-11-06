@@ -9,7 +9,7 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// TRANSFERS › Transfer Centre: üstte transfer penceresi durumu (OPEN / CLOSED, kapanış ya da açılış tarihi) ve transfer bütçesi; solda TRANSFER ACTIVITY —
-    /// benim teklif görüşmelerim (World.Deals, en yeni üstte): oyuncu, mevki, kulüp, bonservis + maaş, durum (TALKS tur/sabır · AGREED katılım tarihi · JOINED · WITHDRAWN · OVER),
+    /// benim teklif görüşmelerim ve satışlarım (World.Deals, en yeni üstte): oyuncu, mevki, kulüp (satışta "→ alıcı"), bonservis + maaş, durum (TALKS tur/sabır · AGREED katılım tarihi · JOINED · WITHDRAWN · OVER; satışta teklif / sold / received / turned down),
     /// satıra tıklayınca oyuncunun Contract sekmesi (teklif kartı). Sağda KISA LİSTE (oyuncu sayfasındaki Add to shortlist ile; ✕ ile çıkarılır, ad tıklanınca oyuncu).
     /// Kuruluş sezonunda yaz penceresi yoktur: oyun açılınca pencere KAPALI görünür ve 1 Ocak'taki açılış yazılır; teklif pencere kapalıyken de yapılır. Clauses sekmesi madde sistemiyle gelecek.
     /// </summary>
@@ -52,7 +52,7 @@ namespace SuperLig.Game.Pages
             // Sol: transfer hareketleri — benim görüşmelerim (en yeni üstte)
             var act = Panel("TRANSFER ACTIVITY", out var ab); act.style.flexGrow = 1; act.style.flexBasis = 0; act.style.marginRight = 10;
             var deals = club == null ? new List<TransferDeal>() : World.Deals.Where(d => d.Seat == Boot.LocalSeat).OrderByDescending(d => d.Active).ThenByDescending(d => d.Id).ToList();
-            if (deals.Count == 0) ab.Add(Muted("No transfer activity — open a player's page and use MAKE AN OFFER on the Contract tab. Offers can be made while the window is closed; the player joins when it opens."));
+            if (deals.Count == 0) ab.Add(Muted("No transfer activity — open a player's page and use MAKE AN OFFER (their players) or TRANSFER LIST (yours) on the Contract tab. Deals are struck while the window is closed; players move when it opens."));
             else
             {
                 var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.minHeight = 0;
@@ -67,9 +67,15 @@ namespace SuperLig.Game.Pages
                     row.RegisterCallback<ClickEvent>(_ => UIShell.Instance.Open(new PlayerPage(p), "Contract"));
                     var nm = Cell(p.Name, "auc-name"); nm.AddToClassList("link"); row.Add(nm);
                     var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
-                    row.Add(Cell(d.SellerClubId.HasValue ? World.GetClub(d.SellerClubId.Value)?.Name ?? "—" : "Free agent", "auc-club"));
+                    row.Add(Cell(d.Sale ? "→ " + (World.GetClub(d.BuyerClubId)?.Name ?? "—") : d.SellerClubId.HasValue ? World.GetClub(d.SellerClubId.Value)?.Name ?? "—" : "Free agent", "auc-club"));   // satışta alıcı kulüp (ok işaretli)
                     var n = d.Talks;
-                    string status = d.Status switch
+                    string status = d.Sale ? d.Status switch
+                    {
+                        DealStatus.Talks => $"offer {Money.Format(d.Fee)} — answer in your inbox",
+                        DealStatus.Agreed => $"✓ sold for {Money.Format(d.Fee)} · leaves {d.CompletesOn?.ToString("d MMMM", Ui)}",
+                        DealStatus.Completed => $"✓ sold {d.CompletesOn?.ToString("d MMMM", Ui)} · {Money.Format(d.Fee)} received",
+                        _ => "✗ offer turned down",
+                    } : d.Status switch
                     {
                         DealStatus.Talks => n == null || n.Round == 0 ? $"talks open · their terms {Money.Format(n?.CounterFee ?? 0)} + {Money.Format(n?.CounterWage ?? 0)} p/a"
                                                                      : $"round {n.Round} · " + (n.CounterFee > 0 ? $"club wants {Money.Format(n.CounterFee)}" : "fee ok") + " · " + (n.CounterWage > 0 ? $"player asks {Money.Format(n.CounterWage)}" : "wage ok") + $" · patience {n.Mood}%",

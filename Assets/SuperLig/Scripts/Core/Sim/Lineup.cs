@@ -18,12 +18,24 @@ namespace SuperLig.Core.Sim
     /// <summary>
     /// Kadro seçimi ve diziliş. Saha 6 satırdır (ileriden geriye): forvet STL·STC·STR · hücum orta saha WL·AMCL·AMC·AMCR·WR (kanatlar WL/WR) · orta saha ML·MCL·MC·MCR·MR ·
     /// defansif orta saha WBL·DML·DMC·DMR·WBR · defans DL·DCL·DC·DCR·DR · kaleci GK — 24 yer, 11'i dolu (GK + 10). Diziliş = dolu yerlerin kümesi; hazır dizilişler (4-2-3-1, 4-4-2…)
-    /// yalnızca başlangıç, menajer oyuncuyu boş bir yere taşıyınca diziliş o olur. Yedekler S1…S9, gerisi kadro dışı ("-").
-    /// Slots: playerId → yer kodu ya da "S1"…"S9". AutoPick: her yere tercih sırasına göre oynayabilen en yüksek OVR'lı oyuncu.
+    /// yalnızca başlangıç, menajer oyuncuyu boş bir yere taşıyınca diziliş o olur. Yedekler S1…S12 (S10–S12 yalnız Avrupa maçında — BenchFor), gerisi kadro dışı ("-").
+    /// Slots: playerId → yer kodu ya da "S1"…"S12". AutoPick: her yere tercih sırasına göre oynayabilen en yüksek OVR'lı oyuncu.
     /// </summary>
     public sealed class Lineup
     {
-        public const int BenchSize = 9;
+        /// <summary>Yedek yuvası sayısı (en çok): S1…S12. Maç kadrosuna yarışmanın sınırı kadarı girer (BenchFor): Premier Lig, FA Cup, Championship, hazırlık 9; Şampiyonlar Ligi ve Avrupa Ligi 12 (UEFA: maç kağıdında 23 oyuncu).</summary>
+        public const int BenchSize = 12;
+        /// <summary>Yurt içi maçlarda yazılan yedek sayısı (Premier Lig ve FA Cup kuralı: 9).</summary>
+        public const int BenchDomestic = 9;
+        /// <summary>Yarışmanın maç kağıdındaki yedek sınırı: UEFA 12, diğerleri 9.</summary>
+        public static int BenchFor(CompetitionKind c) => c == CompetitionKind.ChampionsLeague || c == CompetitionKind.EuropaLeague ? BenchSize : BenchDomestic;
+        /// <summary>Maç kadrosu: ilk 11 aynen, yedeklerden yalnız S1…S(BenchFor) — yurt içi maçta S10–S12 kadroya girmez.</summary>
+        public Lineup ForCompetition(CompetitionKind c)
+        {
+            int lim = BenchFor(c); var lu = new Lineup();
+            foreach (var kv in Slots) { if (IsBenchCode(kv.Value) && int.TryParse(kv.Value.Substring(1), out int n) && n > lim) continue; lu.Slots[kv.Key] = kv.Value; }
+            return lu;
+        }
         public const int Rows = 6, Cols = 5;
 
         public static readonly PitchSlot[] Pitch =
@@ -83,7 +95,7 @@ namespace SuperLig.Core.Sim
         public static string Migrate(string code) => code == "AML" ? "WL" : code == "AMR" ? "WR" : code;
         public static bool IsPitchCode(string code) => Slot(code) != null;
         public static bool IsBenchCode(string code) => code != null && code.Length >= 2 && code[0] == 'S' && char.IsDigit(code[1]);
-        /// <summary>Sıralama: sahadaki yerler ileriden geriye (satır), soldan sağa; sonra S1…S9; sonra kadro dışı.</summary>
+        /// <summary>Sıralama: sahadaki yerler ileriden geriye (satır), soldan sağa; sonra S1…S12; sonra kadro dışı.</summary>
         public static int Order(string code)
         {
             var s = Slot(code);
@@ -92,7 +104,7 @@ namespace SuperLig.Core.Sim
             return 999;
         }
 
-        /// <summary>playerId → yer kodu ("GK", "DCR", "AMC"… / "S1"…"S9"). Listede olmayanlar kadro dışı ("-").</summary>
+        /// <summary>playerId → yer kodu ("GK", "DCR", "AMC"… / "S1"…"S12"). Listede olmayanlar kadro dışı ("-").</summary>
         public Dictionary<int, string> Slots { get; } = new Dictionary<int, string>();
 
         public string SlotOf(int playerId) => Slots.TryGetValue(playerId, out var s) ? s : "-";
@@ -127,6 +139,15 @@ namespace SuperLig.Core.Sim
             var all = world.PlayersOf(club).Where(p => p.Available).ToList();
             var pool = all;
             if (minCondition > 0) { var fresh = all.Where(p => p.Condition >= minCondition).ToList(); if (fresh.Count >= 14 && fresh.Count(p => p.IsGoalkeeper) >= 2) pool = fresh; }
+            // yapay zekâ kulübünde oynayabilen A takımı oyuncusu maç kadrosunu (11 + BenchSize yedek) dolduramıyorsa ya da kaleci 2'den azsa U21'in oynayabilenleri de havuza girer — sakatlık / ceza
+            // krizinde forvete kaleci yazılmaz, altyapıdan çağrılır; yedek yerleri boş kalmaz (çözücü en iyiyi seçer: U21 oyuncusu ancak boşluğu doldurur — yerdeki OVR'ı yorgun A takımı oyuncusundan
+            // yüksekse ilk 11'e de girer). Dinlenme süzgecinden SONRA eklenir: U21 hep dinçtir (oynamaz), süzgeçten önce eklenince dinç havuzu U21'le doluyor ve yorgun A takımı yerine 9 U21 ilk 11'e
+            // yazılıyordu. İnsan kulübünde yok (U21 → A takımı menajerin kararı, FIRST TEAM ▲).
+            if (!club.IsHuman && (pool.Count < 11 + BenchSize || pool.Count(p => p.IsGoalkeeper) < 2))
+            {
+                var youth = world.YouthOf(club).Where(p => p.Available).ToList();
+                if (youth.Count > 0) { bool same = ReferenceEquals(pool, all); all.AddRange(youth); if (!same) pool = pool.Concat(youth).ToList(); }
+            }
             double OvrAt(Player p, PitchSlot s) => Rating.PositionFit.BestAtSlot(p, s).ovr - ConditionPenalty * Math.Max(0, ConditionFull - p.Condition) + (noiseSigma > 0 ? noiseSigma * Noise(noiseSeed, p.Id, s.Code) : 0);
             string fname = DefaultFormation; foreach (var (name, fs) in Formations) if (ReferenceEquals(fs, slots)) fname = name;
             var r = Rating.BestXi.Solve(pool, fname, OvrAt, false);

@@ -80,7 +80,9 @@ namespace SuperLig.Core.Model
         /// <summary>Sözleşme bitiş yılı (sezon sonu, Haziran; 0 = bilinmiyor/yok — AI kulüp oyuncuları şimdilik). Draft'ta doğrudan imzada menajer seçer (1–5 yıl).</summary>
         public int ContractUntil { get; set; }
         /// <summary>Transfer listesinde / kiralık listesinde (liste filtresinin TRANSFER STATUS / LOAN STATUS ölçütleri; listeleme komutu ve kaydı listeleme özelliğiyle gelir — şimdilik hep false).</summary>
+        /// <summary>Transfer listesi (menajer, TransferListCommand): listedeki oyuncuya yapay zekâ kulüpleri teklif getirir (GameSession.AiSaleOffers); AskingPrice istenen bonservis (€; 0 = piyasa değeri).</summary>
         public bool TransferListed { get; set; }
+        public long AskingPrice { get; set; }
         public bool LoanListed { get; set; }
 
         /// <summary>Bireysel antrenman: öğrenilen yeni mevki (null = yok) ve ilerleme 0–100 (Sim.IndividualTraining). Bitince mevki AltPositions'a girer.</summary>

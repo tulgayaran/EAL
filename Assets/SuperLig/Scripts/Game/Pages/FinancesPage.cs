@@ -10,7 +10,8 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// FINANCES. Dolu sekmeler: SUMMARY (FM düzeni: kasa, aylık kâr/zarar, bu ayın gelir ve giderleri grafik + kırılım; sağda bütçeler, kredi, en yüksek maaşlar), TICKETS (stad planı, bilet fiyatları), INCOME ve EXPENDITURE (aynı düzen: solda çoktan seçmeli kalem listesi, üstte THIS MONTH /
-    /// LAST MONTH / THIS SEASON / LAST SEASON şeridi, altında seçilen kalemlerin AYLIK grafiği: toplam alan + kalem çizgileri; Club.Ledger, Sim.Finance) ve DEBT AND LOANS
+    /// LAST MONTH / THIS SEASON / LAST SEASON şeridi, altında seçilen kalemlerin AYLIK grafiği: toplam alan + kalem çizgileri; Club.Ledger, Sim.Finance — kuruluş parası (draft bonservisleri,
+    /// sezon başı dağılımının toplamı) gider sekmesine girmez; dağılımın aylık işletme payları girer) ve DEBT AND LOANS
     /// (kredi al / öde — oyunun her anında, toplam limit LoanMaxPct × başlangıç bütçesi; faiz aylık LoanInterestMonthlyPct, her ay başı kasadan düşer). Wages ve Sponsors and Other sekmeleri yoktur
     /// (maaş ayrıntısı Summary'de yeter, sponsorluk tek kalemdir); FFP ve Projection finans sistemiyle gelecek. Hamleler LoanCommand ile çekirdeğe gider.
     /// </summary>
@@ -24,6 +25,7 @@ namespace SuperLig.Game.Pages
         private string _take = "", _repay = "";
         private string _section = "NL";                                            // TICKETS: stad planında seçili bölüm
         private readonly Dictionary<string, int> _draft = new Dictionary<string, int>();   // bölüm → henüz gönderilmemiş fiyat (kaydırıcı)
+        private int _stDiscount = -1;   // kombine indirimi taslağı (kaydırıcı; −1 = varsayılan)
 
         public override VisualElement Build(string tab)
         {
@@ -49,7 +51,8 @@ namespace SuperLig.Game.Pages
         /// SUMMARY: solda üst üste OVERALL BALANCE (kasa; ay sonu bakiyeleri, pembe alan), PROFIT / (LOSS) THIS MONTH (bu ay, bu sezon, geçen sezon; aylık net, mor alan — eksi aylar
         /// sıfır çizgisinin altında) ve yan yana INCOME / EXPENDITURE THIS MONTH (gri / yeşil alan; altında BREAKDOWN — bu ayın kalemleri); sağda BUDGETS (transfer bütçesi, maaş yükü,
         /// scouting bütçesi, sezon dağılımı), LOAN ve HIGHEST EARNERS. Aylar: defterin ilk ayından bugüne (sezon başı en erken). Kasa geçmişi defterden geriye doğru kurulur
-        /// (bugünkü kasa − sonraki ayların hareketleri; kredi anaparası da deftere yazılır), rakamlar FM gibi eksi parantezli ve kırmızı.
+        /// (bugünkü kasa − sonraki ayların KASAYI OYNATAN hareketleri; kredi anaparası ve kuruluş bonservisleri de deftere yazılır, dağılımın aylık işletme payları kasayı oynatmaz —
+        /// FinanceEntry.Cash), rakamlar FM gibi eksi parantezli ve kırmızı.
         /// </summary>
         private VisualElement SummaryTab(Club club)
         {
@@ -60,7 +63,7 @@ namespace SuperLig.Game.Pages
             int n = Math.Max(1, (m0.Year - start.Year) * 12 + m0.Month - start.Month + 1), cur = n - 1;
             long[] inc = FinanceInfo.Monthly(club.Ledger, e => FinanceInfo.IsIncome(e.Kind), start, n);
             long[] exp = FinanceInfo.Monthly(club.Ledger, e => FinanceInfo.IsExpense(e.Kind), start, n);   // eksi
-            long[] cash = FinanceInfo.Monthly(club.Ledger, e => true, start, n);                         // kasa hareketi (kredi dahil)
+            long[] cash = FinanceInfo.Monthly(club.Ledger, e => e.Cash, start, n);                       // kasa hareketi (kredi ve kuruluş bonservisi dahil; aylık işletme payları hariç)
             long[] net = new long[n], bal = new long[n];
             for (int i = 0; i < n; i++) net[i] = inc[i] + exp[i];
             bal[cur] = club.Balance; for (int i = cur - 1; i >= 0; i--) bal[i] = bal[i + 1] - cash[i + 1];
@@ -206,7 +209,7 @@ namespace SuperLig.Game.Pages
             return box;
         }
 
-        /// <summary>BUDGETS: transfer bütçesi (kasa) ve başlangıcı, maaş yükü (A takım p/a ve aylık, U21), scouting bütçesi ve görev harcaması, sezon dağılımının diğer kalemleri.</summary>
+        /// <summary>BUDGETS: transfer bütçesi (kasa) ve başlangıcı, maaş yükü (A takım p/a ve aylık, U21), scouting bütçesi ve görev harcaması, kuruluş yatırımının diğer kalemleri (INITIAL INVESTMENT).</summary>
         private VisualElement BudgetsPanel(Club club)
         {
             var w = Widget("BUDGETS", out var body, 0f); w.style.marginRight = 0;
@@ -224,7 +227,7 @@ namespace SuperLig.Game.Pages
             body.Add(Line("SCOUTING BUDGET", "tiny-title"));
             body.Add(Line(Money.Format(b.Scout), "budget-big"));
             body.Add(Line($"Scout level {club.ScoutLevel:0.0}  ·  assignments spent {Money.Format(club.ScoutingSpent)} (from the transfer budget)", "muted"));
-            body.Add(Line("SEASON ALLOCATION", "tiny-title"));
+            body.Add(Line("INITIAL INVESTMENT", "tiny-title"));
             body.Add(Line($"Facilities {Money.Format(b.Facilities)}  ·  Coaching {Money.Format(b.Coach)}  ·  U21 {Money.Format(b.Youth)}", "muted"));
             var btns = new VisualElement(); btns.AddToClassList("row"); btns.style.marginTop = 8;
             var go = new Button(() => UIShell.Instance.ShowPage("finances", "Income")) { text = "INCOME  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; btns.Add(go);
@@ -245,13 +248,15 @@ namespace SuperLig.Game.Pages
         private Stadium DraftStadium(Stadium st)
         {
             var d = new Stadium();
-            foreach (var s in st.Sections) d.Sections.Add(new StadiumSection { Code = s.Code, Name = s.Name, Capacity = s.Capacity, BasePrice = s.BasePrice, Price = _draft.TryGetValue(s.Code, out var p) ? p : s.Price });
+            foreach (var s in st.Sections) d.Sections.Add(new StadiumSection { Code = s.Code, Name = s.Name, Capacity = s.Capacity, BasePrice = s.BasePrice, SeasonTickets = s.SeasonTickets, Price = _draft.TryGetValue(s.Code, out var p) ? p : s.Price });
             return d;
         }
 
         /// <summary>
         /// TICKETS: solda stad planı — sekiz bölüm (dört tribün × alt/üst kat), her kutuda kod, fiyat ve koltuk; tıklanan bölüm gölgelenir —, altında dolu stadın geliri ve ortalama bilet;
-        /// sağda seçili bölümün fiyatı (kaydırıcı TicketMin–TicketMax, −/+ €5; SET PRICE → TicketPriceCommand, sonraki ev maçından geçerli) ve bölüm tablosu (satır tıklanır → seçer).
+        /// sağda seçili bölümün fiyatı (kaydırıcı TicketMin–TicketMax, −/+ €5; SET PRICE → TicketPriceCommand, sonraki ev maçından geçerli) ve bölüm tablosu (satır tıklanır → seçer; kombine satılınca SEASON sütunu).
+        /// Planın altında SEASON TICKETS: sezon başında (gelen kutusundaki RESPONSE REQUIRED) indirim kaydırıcısı (0–SeasonTicketDiscountMax, 5'er), seçili bölümün maç başı ve sezonluk kombine fiyatı, PUT ON SALE
+        /// (SeasonTicketCommand; gönderilmemiş fiyat taslağı varsa önce SET PRICE istenir); satılınca adet · indirim · gelir. Beklenen satış yazılmaz (talep gizli, seyirci gibi).
         /// Beklenen seyirci, takım başarısı, maç önemi gibi talep parametreleri gizlidir — hiçbir yerde yazılmaz; seyirci maç günü açıklanır.
         /// </summary>
         private VisualElement TicketsTab(Club club)
@@ -261,6 +266,7 @@ namespace SuperLig.Game.Pages
             var cfg = GameConfig.Current;
 
             var row = new VisualElement(); row.AddToClassList("row"); row.style.flexGrow = 1; row.style.alignItems = Align.FlexStart;
+            var cur = st.Section(_section);
             var planLabels = new Dictionary<string, Label>();
             Label totalLbl = null, priceLbl = null; Button setBtn = null;
 
@@ -295,10 +301,41 @@ namespace SuperLig.Game.Pages
             }
             pb.Add(plan);
             totalLbl = Line("", "muted"); totalLbl.style.marginTop = 8; pb.Add(totalLbl);
+            // Kombine: sezon başında RESPONSE REQUIRED (gelen kutusu) → burada indirim seçilir ve PUT ON SALE (SeasonTicketCommand); satılınca adet · indirim · gelir yazar (bölüm adetleri ALL STANDS tablosunda)
+            bool stPending = Session.Inbox[Boot.LocalSeat].Any(m => m.Pending && m.ActionKey == GameSession.AskSeasonTickets) && club.SeasonTicketSeason != World.Calendar.Season;
+            var stTitle = Line("SEASON TICKETS", "tiny-title"); stTitle.style.marginTop = 10; pb.Add(stTitle);
+            if (stPending)
+            {
+                int dmax = cfg.SeasonTicketDiscountMax; int disc = Math.Max(0, Math.Min(dmax, _stDiscount < 0 ? cfg.SeasonTicketDefaultDiscountPct : _stDiscount));
+                var dr = new VisualElement(); dr.AddToClassList("row"); dr.style.alignItems = Align.Center;
+                var dLbl = new Label($"{disc}% off"); dLbl.AddToClassList("st-big"); dLbl.style.minWidth = 92; dr.Add(dLbl);
+                var dSlider = new SliderInt(0, dmax) { value = disc }; dSlider.AddToClassList("st-slider"); dSlider.style.flexGrow = 1; dSlider.style.marginLeft = 14; dr.Add(dSlider);
+                pb.Add(dr);
+                var dInfo = Line("", "muted"); pb.Add(dInfo);
+                void RefreshDisc()
+                {
+                    var d = DraftStadium(st); var sec = d.Section(_section);
+                    dLbl.text = $"{disc}% off";
+                    dInfo.text = $"{cur.Name}: €{SeasonTickets.PricePerMatch(sec, disc)} a match × {SeasonTickets.HomeMatches(World)} home league matches = €{SeasonTickets.PricePerMatch(sec, disc) * SeasonTickets.HomeMatches(World):N0} a season";
+                }
+                dSlider.RegisterValueChangedCallback(e => { int v = Math.Max(0, Math.Min(dmax, (e.newValue + 2) / 5 * 5)); if (v != e.newValue) dSlider.SetValueWithoutNotify(v); disc = v; _stDiscount = v; RefreshDisc(); });   // 5'er 5'er
+                var sell = new Button(() =>
+                {
+                    bool unsent = _draft.Any(kv => st.Section(kv.Key) != null && st.Section(kv.Key).Price != kv.Value);
+                    if (unsent) { UIShell.Instance.Toast("Send the ticket prices first (SET PRICE) — the season tickets use them."); return; }
+                    var r = Boot.Send(new SeasonTicketCommand { DiscountPct = disc });
+                    UIShell.Instance.Toast(r.Message);
+                    if (r.Ok) _stDiscount = -1;
+                    UIShell.Instance.Rebuild();
+                }) { text = "PUT ON SALE  ▶" }; sell.AddToClassList("setup-btn"); sell.style.marginLeft = 0; sell.style.marginTop = 6; sell.style.alignSelf = Align.FlexStart; pb.Add(sell);
+                RefreshDisc();
+            }
+            else if (club.SeasonTicketSeason == World.Calendar.Season)
+                pb.Add(Line($"{club.SeasonTicketsSold:N0} sold  ·  {club.SeasonTicketDiscountPct}% off  ·  {Money.Format(club.SeasonTicketRevenue)}", "muted"));
+            else pb.Add(Line("Not on sale yet.", "muted"));
             row.Add(pw);
 
             // Sağ: seçili bölüm — fiyat kaydırıcısı ve bölüm tablosu
-            var cur = st.Section(_section);
             var sw = Widget($"TICKET PRICE — {cur.Name.ToUpperInvariant()}", out var sb, 1f);
             sb.Add(Line($"{cur.Capacity:N0} seats  ·  base price €{cur.BasePrice}  ·  current price €{cur.Price}", "muted"));
             int draft = _draft.TryGetValue(cur.Code, out var dv) ? dv : cur.Price;
@@ -327,13 +364,14 @@ namespace SuperLig.Game.Pages
             // Bölüm tablosu
             sb.Add(Line("ALL STANDS", "tiny-title"));
             var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("st-row"); head.AddToClassList("st-head");
-            foreach (var (txt, wd) in new[] { ("STAND", 190f), ("SEATS", 70f), ("PRICE €", 70f), ("BASE €", 70f) }) { var l = new Label(txt); l.style.width = wd; head.Add(l); }
+            bool stSold = club.SeasonTicketSeason == World.Calendar.Season;
+            foreach (var (txt, wd) in new[] { ("STAND", 190f), ("SEATS", 70f), ("SEASON", 70f), ("PRICE €", 70f), ("BASE €", 70f) }) { if (txt == "SEASON" && !stSold) continue; var l = new Label(txt); l.style.width = wd; head.Add(l); }
             sb.Add(head);
             foreach (var s in st.Sections)
             {
                 int dp = _draft.TryGetValue(s.Code, out var p) ? p : s.Price;
                 var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("st-row"); r.EnableInClassList("sel", s.Code == _section);
-                foreach (var (txt, wd) in new[] { (s.Name, 190f), (s.Capacity.ToString("N0"), 70f), (dp.ToString() + (dp != s.Price ? "*" : ""), 70f), (s.BasePrice.ToString(), 70f) }) { var l = new Label(txt); l.style.width = wd; r.Add(l); }
+                foreach (var (txt, wd) in new[] { (s.Name, 190f), (s.Capacity.ToString("N0"), 70f), (stSold ? s.SeasonTickets.ToString("N0") : null, 70f), (dp.ToString() + (dp != s.Price ? "*" : ""), 70f), (s.BasePrice.ToString(), 70f) }) { if (txt == null) continue; var l = new Label(txt); l.style.width = wd; r.Add(l); }
                 var sc = s.Code; r.RegisterCallback<ClickEvent>(_ => { _section = sc; UIShell.Instance.Rebuild(); });
                 sb.Add(r);
             }

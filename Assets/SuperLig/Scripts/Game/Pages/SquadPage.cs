@@ -127,11 +127,11 @@ namespace SuperLig.Game.Pages
             return row;
         }
 
-        /// <summary>Sıralama anahtarı: ilk 11 şablon sırasıyla, sonra S1…S9, sonra kadro dışı.</summary>
+        /// <summary>Sıralama anahtarı: ilk 11 şablon sırasıyla, sonra S1…S12, sonra kadro dışı.</summary>
         private static int SlotOrder(Lineup lu, Player p)
         {
             if (lu == null) return 999;
-            return Lineup.Order(lu.SlotOf(p.Id));   // kaleci, defans, DM, orta, AM, forvet; S1…S9; kadro dışı
+            return Lineup.Order(lu.SlotOf(p.Id));   // kaleci, defans, DM, orta, AM, forvet; S1…S12; kadro dışı
         }
 
         // ---- Overview: FM "Selection Info" görünümü ----
@@ -365,7 +365,7 @@ namespace SuperLig.Game.Pages
             return c;
         }
 
-        /// <summary>PKD: kadro slotu (GK, DR, DCR… / S1…S9 / -). İlk 11 mevki rengiyle, yedek soluk. FM'de dropdown (mevki değiştirme) — bizde yalnızca etiket (karar 2026-09-12); dizilişi Tactics yönetecek.</summary>
+        /// <summary>PKD: kadro slotu (GK, DR, DCR… / S1…S12 / -). İlk 11 mevki rengiyle, yedek soluk. FM'de dropdown (mevki değiştirme) — bizde yalnızca etiket (karar 2026-09-12); dizilişi Tactics yönetecek.</summary>
         internal static Column SlotCol(List<Player> rows, Lineup lu)
         {
             var c = new Column { name = "pkd", title = "PKD", width = 58, resizable = false }; CenterHeader(c);

@@ -102,6 +102,16 @@ namespace SuperLig.Core.Model
         public long TransferBudget { get; set; }
         /// <summary>Alınan kredi anaparası (€; açık artırma öncesi sorulur, en çok LoanMaxPct × başlangıç bütçesi). Kasaya girer; geri ödeme/faiz finans sistemiyle.</summary>
         public long Loan { get; set; }
+        /// <summary>Sonraki sezonun aylık sponsorluğu (€; 0 = ayar varsayılanı, ilk sezon herkese eşit) ve geçerli olduğu sezon numarası; sezon sonunda başarı puanından hesaplanır (Sim.Finance.SeasonSuccess).</summary>
+        public long SponsorMonthly { get; set; }
+        public int SponsorSeason { get; set; }
+        /// <summary>Son biten sezonun başarı puanı (0–1; −1 = henüz yok): lig sırası, Avrupa, FA Cup — sponsorluk buradan.</summary>
+        public double SeasonScore { get; set; } = -1;
+        /// <summary>Kombine (sezonluk bilet) satışı: satıldığı sezon (0 = henüz yok), indirim yüzdesi, satılan adet ve gelir (Sim.SeasonTickets.Sell); bölüm bölüm adetler Stadium.Sections[i].SeasonTickets.</summary>
+        public int SeasonTicketSeason { get; set; }
+        public int SeasonTicketDiscountPct { get; set; }
+        public int SeasonTicketsSold { get; set; }
+        public long SeasonTicketRevenue { get; set; }
 
         public override string ToString() => $"{Name} [{Country}]";
     }

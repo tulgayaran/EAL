@@ -138,7 +138,8 @@ namespace SuperLig.Core.Commands
                 case ContinueCommand _:
                     if (AutoPlay) { for (int s = 0; s < World.HumanSeats; s++) if (SeatOccupied[s]) { _ready[s] = true; ReadyChanged?.Invoke(s, true); } AdvanceDay(); return CommandResult.Success(); }   // deneme kipi: kilitlere bakılmaz, herkes hazır
                     if (PendingResponse(cmd.Seat))
-                        return CommandResult.Fail(Inbox[cmd.Seat].Any(m => m.Pending && m.ActionKey != AskTrainingWeek) ? "Response required — answer the question in your inbox first."
+                        return CommandResult.Fail(Inbox[cmd.Seat].Any(m => m.Pending && m.ActionKey == AskSeasonTickets) ? "Season tickets are waiting to go on sale — confirm your ticket prices on the Finances › Tickets page and put them on sale."
+                            : Inbox[cmd.Seat].Any(m => m.Pending && m.ActionKey != AskTrainingWeek) ? "Response required — answer the question in your inbox first."
                                                                                                                        : "Fill in this week's training schedule first — every day needs a morning and an afternoon session (Training page).");
                     { string lp = LineupProblem(cmd.Seat); if (lp != null) return CommandResult.Fail(lp); }   // maç günü: sakat / cezalı oyuncuyla ya da eksik kadroyla maça çıkılmaz
                     _ready[cmd.Seat] = true; ReadyChanged?.Invoke(cmd.Seat, true);
@@ -192,6 +193,12 @@ namespace SuperLig.Core.Commands
                     return CommandResult.Success($"{sec.Name}: €{tp.Price} a ticket (from your next home match).");
                 }
 
+                case SeasonTicketCommand stc:
+                    return SellSeasonTickets(cmd.Seat, stc.DiscountPct);
+
+                case TransferListCommand tl:
+                    return TransferList(cmd.Seat, tl);
+
                 case SetManagerNameCommand c:
                     var club = World.GetHumanClub(cmd.Seat);
                     if (club == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
@@ -239,9 +246,7 @@ namespace SuperLig.Core.Commands
                     if (!BudgetRules.Validate(b, out var err)) return CommandResult.Fail(err);
                     hc.Budget = b;
                     hc.TransferBudget = b.Transfer;    // tek kasa: bonservis + sezon içi maaşlar
-                    hc.Balance = b.Transfer;           // yatırım kalemleri harcandı
-                    hc.Ledger.RemoveAll(e => e.Kind == FinanceKind.Facilities || e.Kind == FinanceKind.Coaching || e.Kind == FinanceKind.YouthSetup || (e.Kind == FinanceKind.Scouting && e.Note.EndsWith("season allocation")));   // dağılım yeniden yapılırsa
-                    Finance.LogAllocation(hc, World.Calendar.Today);
+                    hc.Balance = b.Transfer;           // yatırım kalemleri harcandı (kuruluş parası: deftere toplam yazılmaz; aylık işletme payları Finance.Daily'de)
                     GameLog.Event(World.Calendar.Today, $"bütçe ({hc.Name}): tesis {Money.Format(b.Facilities)}, scout {Money.Format(b.Scout)}, coach {Money.Format(b.Coach)}, U21 {Money.Format(b.Youth)} → transfer {Money.Format(b.Transfer)}");
                     return CommandResult.Success();
                 }
@@ -492,7 +497,7 @@ namespace SuperLig.Core.Commands
                     var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
                     World.MovePlayer(p, club);
                     p.Wage = wage; p.ContractUntil = World.Calendar.Today.Year + years;
-                    club.TransferBudget -= fee; club.Balance -= fee; club.KnownPlayerIds.Add(p.Id); if (fee > 0) Finance.Log(club, World.Calendar.Today, FinanceKind.TransferFees, -fee, null, p.Name + " (own pick)");
+                    club.TransferBudget -= fee; club.Balance -= fee; club.KnownPlayerIds.Add(p.Id); if (fee > 0) Finance.Log(club, World.Calendar.Today, FinanceKind.StartUp, -fee, null, p.Name + " (own pick)");
                     d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = s, Fee = fee, Auction = false });
                     st.Wish.Remove(id); st.PrePicks.Remove(id);
                     fees += fee; wages += wage; signed.Add($"{p.Name} ({Money.Format(fee)} + {Money.Format(wage)} p/a)");
@@ -838,7 +843,7 @@ namespace SuperLig.Core.Commands
                     lu.Drop(c.PlayerId); lu.RenumberBench();
                     break;
                 case LineupOp.Restore:
-                {   // UNDO: kadro verilen hale döner — yalnız kendi oyuncuları, geçerli yer kodları (saha / S1…S9), her yer ve her oyuncu bir kez, en çok 11 + 9
+                {   // UNDO: kadro verilen hale döner — yalnız kendi oyuncuları, geçerli yer kodları (saha / S1…S12), her yer ve her oyuncu bir kez, en çok 11 + 9
                     var map = new Dictionary<int, string>(); var codes = new HashSet<string>();
                     foreach (var part in (c.Slot ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
                     {
@@ -1125,6 +1130,23 @@ namespace SuperLig.Core.Commands
             }
         }
 
+        /// <summary>Her ay başı (ayın 1'i): biten ayın finans raporu her insan kulübünün gelen kutusuna (Finance.MonthReport — ayın ve sezonun gelir / gider kalemleri, kâr / zarar, kasa durumu).
+        /// Oyunun başlamadığı ay için rapor yoktur.</summary>
+        private void PostMonthlyFinanceReports()
+        {
+            var today = World.Calendar.Today.Date;
+            if (today.Day != 1 || World.Settings.SeasonStart.Date >= today) return;
+            var month = today.AddMonths(-1);
+            for (int s = 0; s < World.HumanSeats; s++)
+            {
+                if (!SeatOccupied[s]) continue;
+                var club = World.GetHumanClub(s); if (club == null) continue;
+                var (title, body, income, expense) = Finance.MonthReport(World, club, month);
+                Post(s, InboxKind.Finance, title, body);
+                GameLog.Event(today, $"aylık finans raporu ({club.Name}, {month.ToString("MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)}): gelir {Money.Format(income)}, gider {Money.Format(expense)}, kâr/zarar {Money.Format(income - expense)}");
+            }
+        }
+
         /// <summary>Kredi soruları bitti: açık artırma açılır.</summary>
         private void OpenAuction()
         {
@@ -1239,7 +1261,7 @@ namespace SuperLig.Core.Commands
                 var club = World.GetHumanClub(a.LeaderSeat);
                 var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
                 World.MovePlayer(p, club);
-                club.TransferBudget -= a.Bid; club.Balance -= a.Bid; Finance.Log(club, World.Calendar.Today, FinanceKind.TransferFees, -a.Bid, null, p.Name + " (auction)");
+                club.TransferBudget -= a.Bid; club.Balance -= a.Bid; Finance.Log(club, World.Calendar.Today, FinanceKind.StartUp, -a.Bid, null, p.Name + " (auction)");
                 club.KnownPlayerIds.Add(p.Id);
                 p.ContractUntil = World.Calendar.Today.Year + GameConfig.Current.DraftContractDefaultYears;   // açık artırmada yıl seçimi yok: varsayılan süre
                 d.SoldPlayerIds.Add(p.Id);   // sonraki liste turunda eklenemez
@@ -1345,7 +1367,7 @@ namespace SuperLig.Core.Commands
                 var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
                 World.MovePlayer(p, club);
                 p.Wage = cmd.Wage;                                   // anlaşılan maaş sözleşmeye yazılır
-                club.TransferBudget -= cmd.Fee; club.Balance -= cmd.Fee; Finance.Log(club, World.Calendar.Today, FinanceKind.TransferFees, -cmd.Fee, null, p.Name);
+                club.TransferBudget -= cmd.Fee; club.Balance -= cmd.Fee; Finance.Log(club, World.Calendar.Today, FinanceKind.StartUp, -cmd.Fee, null, p.Name + " (draft)");
                 club.KnownPlayerIds.Add(p.Id);
                 st.Wish.Remove(p.Id);
                 d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = seat, Fee = cmd.Fee, Auction = false });
@@ -1483,7 +1505,7 @@ namespace SuperLig.Core.Commands
                 var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
                 World.MovePlayer(p, club);
                 p.Wage = wage; p.ContractUntil = World.Calendar.Today.Year + years;
-                club.TransferBudget -= fee; club.Balance -= fee; club.KnownPlayerIds.Add(p.Id); if (fee > 0) Finance.Log(club, World.Calendar.Today, FinanceKind.TransferFees, -fee, null, p.Name);
+                club.TransferBudget -= fee; club.Balance -= fee; club.KnownPlayerIds.Add(p.Id); if (fee > 0) Finance.Log(club, World.Calendar.Today, FinanceKind.StartUp, -fee, null, p.Name + " (draft)");
                 n.Status = NegotiationStatus.Agreed; n.Round = 1; n.LastFee = fee; n.LastWage = wage; n.CounterFee = 0; n.CounterWage = 0; n.ClubAgreed = true; n.PlayerAgreed = true;
                 n.LastResponse = $"Signed at market value: {Money.Format(fee)} + {Money.Format(wage)} p/a, {years}-year contract.";
                 d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = seat, Fee = fee, Auction = false });
@@ -1548,12 +1570,54 @@ namespace SuperLig.Core.Commands
             SeedStartInjuries();
             foreach (var c in World.SuperLigClubs) SquadNumbers.Assign(World, c);   // forma numaraları (kadrolar kesinleşti)
             EnsurePreSeasonQuestion();
+            OpenSeasonTicketSales();
             AskTrainingWeeks();
         }
 
+        // ---------- Kombine (sezonluk bilet) ----------
+        public const string AskSeasonTickets = "season-tickets";
+
+        /// <summary>Sezon başı kombine satışı: yapay zekâ kulüpleri hemen satar (SeasonTicketAiDiscountPct); insan kulübüne RESPONSE REQUIRED — fiyatları FINANCES › Tickets'ta teyit edip indirimi seçer, PUT ON SALE
+        /// (SeasonTicketCommand); yanıtlanana kadar gün ilerlemez. Draft kapanışında (ilk sezon) ve her sezon başında çağrılır; sezonda bir kez.</summary>
+        public void OpenSeasonTicketSales()
+        {
+            foreach (var club in World.SuperLigClubs)
+            {
+                if (club.SeasonTicketSeason == World.Calendar.Season) continue;
+                if (club.IsHuman)
+                {
+                    if (club.Seat < 0 || Inbox[club.Seat].Any(m => m.ActionKey == AskSeasonTickets && m.Answer == null)) continue;
+                    Ask(club.Seat, InboxKind.Board, "Season tickets go on sale",
+                        $"The ticket office is ready to sell season tickets for the **{SeasonTickets.HomeMatches(World)} home league matches**. Check the match ticket prices on the **Finances › Tickets** page, choose the season ticket discount and put them on sale.\n\n" +
+                        "Season ticket holders keep their seats for every home league match; the remaining seats are sold match by match. Demand follows the discounted price and last season's results. The day will not advance until the tickets are on sale.", AskSeasonTickets);
+                }
+                else
+                {
+                    var r = SeasonTickets.Sell(World, club, GameConfig.Current.SeasonTicketAiDiscountPct);
+                    GameLog.Event(World.Calendar.Today, $"kombine ({club.Name}): {r.Sold:N0} adet, %{r.DiscountPct} indirim → {Money.Format(r.Revenue)}");
+                }
+            }
+        }
+
+        private CommandResult SellSeasonTickets(int seat, int discountPct)
+        {
+            var club = World.GetHumanClub(seat); if (club == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
+            if (club.SeasonTicketSeason == World.Calendar.Season) return CommandResult.Fail("Season tickets are already on sale this season.");
+            var c = GameConfig.Current;
+            if (discountPct < 0 || discountPct > c.SeasonTicketDiscountMax) return CommandResult.Fail($"The season ticket discount runs from 0% to {c.SeasonTicketDiscountMax}%.");
+            var r = SeasonTickets.Sell(World, club, discountPct);
+            foreach (var m in Inbox[seat].Where(m => m.ActionKey == AskSeasonTickets && m.Answer == null)) { m.Answer = true; m.Read = true; }
+            Post(seat, InboxKind.Board, $"Season tickets: {r.Sold:N0} sold", SeasonTickets.InboxBody(r));
+            GameLog.Event(World.Calendar.Today, $"kombine ({club.Name}): {r.Sold:N0} adet, %{r.DiscountPct} indirim → {Money.Format(r.Revenue)}; bölümler " + string.Join(", ", r.Lines.Select(l => $"{l.Section.Code} {l.Sold}/{l.Section.Capacity} €{l.PricePerMatch}")));
+            return CommandResult.Success($"{r.Sold:N0} season tickets sold at {r.DiscountPct}% off: {Money.Format(r.Revenue)}.");
+        }
+
         // ---------- Sezon içi transferler (TransferDeal) ----------
-        public TransferDeal GetDeal(int seat, int playerId) => World.Deals.LastOrDefault(d => d.Seat == seat && d.PlayerId == playerId && d.Active)
-                                                              ?? World.Deals.LastOrDefault(d => d.Seat == seat && d.PlayerId == playerId);
+        public TransferDeal GetDeal(int seat, int playerId) => World.Deals.LastOrDefault(d => !d.Sale && d.Seat == seat && d.PlayerId == playerId && d.Active)
+                                                              ?? World.Deals.LastOrDefault(d => !d.Sale && d.Seat == seat && d.PlayerId == playerId);
+        /// <summary>Oyuncunun satış kaydı (yapay zekâ teklifi): bekleyen ya da anlaşılmış; yoksa en son.</summary>
+        public TransferDeal GetSale(int seat, int playerId) => World.Deals.LastOrDefault(d => d.Sale && d.Seat == seat && d.PlayerId == playerId && d.Active)
+                                                              ?? World.Deals.LastOrDefault(d => d.Sale && d.Seat == seat && d.PlayerId == playerId);
 
         /// <summary>Teklif ya da görüşme açma (Fee &lt; 0). Pencere kapalıyken de olur; anlaşma → bonservis kasadan hemen ayrılır, oyuncu pencere açılınca katılır (pencere açıksa hemen); bonservis o gün satan kulübe geçer.</summary>
         private CommandResult TransferOffer(int seat, TransferOfferCommand cmd)
@@ -1613,6 +1677,106 @@ namespace SuperLig.Core.Commands
             return CommandResult.Success($"Talks with {Surname(p?.Name ?? "the player")} ended.");
         }
 
+        // ---------- Oyuncu satışı: transfer listesi ve yapay zekâ kulüplerinin teklifleri ----------
+        public const string AskSaleOffer = "sale-offer:";
+
+        /// <summary>Listeye koyma / çıkarma (TransferListCommand): kendi A takımı ya da U21 oyuncusu; istenen fiyat €0,1M katı (0 = piyasa değeri); gelen teklif yanıtlanmadan ve anlaşılmış satışta değiştirilemez.</summary>
+        private CommandResult TransferList(int seat, TransferListCommand cmd)
+        {
+            var club = World.GetHumanClub(seat); if (club == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
+            var p = World.GetPlayer(cmd.PlayerId); if (p == null || p.ClubId != club.Id) return CommandResult.Fail("Not your player.");
+            if (World.Draft != null && World.Draft.Active && !World.Draft.Resolved) return CommandResult.Fail("The transfer list opens when the draft is over.");
+            var open = World.Deals.FirstOrDefault(d => d.Sale && d.PlayerId == p.Id && d.Active);
+            if (open != null) return CommandResult.Fail(open.Status == DealStatus.Agreed ? $"{Surname(p.Name)} has already been sold to {World.GetClub(open.BuyerClubId)?.Name} — he leaves on {open.CompletesOn:d MMMM}." : "Answer the offer in your inbox first.");
+            if (cmd.Listed)
+            {
+                long ask = cmd.AskingPrice <= 0 ? p.Value : Money.RoundOffer(cmd.AskingPrice);
+                p.TransferListed = true; p.AskingPrice = ask;
+                GameLog.Event(World.Calendar.Today, $"transfer listesi ({club.Name}): {p.Name} listede, istenen {Money.Format(ask)} (değer {Money.Format(p.Value)})");
+                return CommandResult.Success($"{Surname(p.Name)} is on the transfer list at {Money.Format(ask)} — clubs will come to you with offers.");
+            }
+            p.TransferListed = false; p.AskingPrice = 0;
+            GameLog.Event(World.Calendar.Today, $"transfer listesi ({club.Name}): {p.Name} listeden çıktı");
+            return CommandResult.Success($"{Surname(p.Name)} is off the transfer list.");
+        }
+
+        /// <summary>Her gün: insan kulüplerinin listedeki oyuncularına yapay zekâ teklifi (SaleOfferDailyPct). Alıcı: oyuncunun OVR'ı kulübün Best11'ine göre SaleFitLow … SaleFitHigh aralığında, kadro değeri bonservisin
+        /// SaleBuyerValueRatio katı, son SaleRebidDays günde bu oyuncu için reddedilmemiş yapay zekâ kulüpleri arasından kura (gün + oyuncu + seed'den deterministik). Bonservis = değer × U(SaleOfferMinPct, SaleOfferMaxPct) %,
+        /// istenen fiyat düşükse istenen fiyat; istenen fiyat değerin SaleAskMaxPct %'sini aşıyorsa teklif gelmez. Teklif = Sale deal (Talks) + gelen kutusunda Yes/No sorusu (gün yanıtsız ilerlemez).</summary>
+        private void AiSaleOffers()
+        {
+            if (World.Draft != null && World.Draft.Active && !World.Draft.Resolved) return;
+            var c = GameConfig.Current; var today = World.Calendar.Today;
+            for (int s = 0; s < World.HumanSeats; s++)
+            {
+                if (!SeatOccupied[s]) continue;
+                var club = World.GetHumanClub(s); if (club == null) continue;
+                foreach (var pid in club.PlayerIds.Concat(club.YouthPlayerIds).ToList())
+                {
+                    var p = World.GetPlayer(pid); if (p == null || !p.TransferListed) continue;
+                    if (World.Deals.Any(d => d.Sale && d.PlayerId == p.Id && d.Active)) continue;
+                    long ask = p.AskingPrice > 0 ? p.AskingPrice : p.Value;
+                    if (ask > p.Value * c.SaleAskMaxPct / 100.0) continue;   // fahiş fiyat: kimse aramaz
+                    var rng = new Random(unchecked(World.Settings.Seed * 48271 + World.Calendar.DayIndex * 7919 + p.Id * 131 + 0x5A1E));
+                    if (rng.NextDouble() * 100.0 >= c.SaleOfferDailyPct) continue;
+                    var recent = World.Deals.Where(d => d.Sale && d.PlayerId == p.Id && d.Status == DealStatus.Cancelled && (today - d.Opened).TotalDays < c.SaleRebidDays).Select(d => d.BuyerClubId).ToHashSet();
+                    long fee = Math.Min(ask, Money.RoundOffer((long)Math.Round(p.Value * (c.SaleOfferMinPct + (c.SaleOfferMaxPct - c.SaleOfferMinPct) * rng.NextDouble()) / 100.0)));
+                    if (fee <= 0) continue;
+                    var buyers = World.Clubs.Where(b => !b.IsHuman && b.Id != club.Id && !recent.Contains(b.Id) && b.PlayerIds.Count >= 11)
+                        .Select(b => (b, fit: p.Ovr - b.Best11(World)))
+                        .Where(x => x.fit >= c.SaleFitLow && x.fit <= c.SaleFitHigh && World.PlayersOf(x.b).Sum(q => q.Value) >= fee * c.SaleBuyerValueRatio).ToList();
+                    if (buyers.Count == 0) continue;
+                    var buyer = buyers[rng.Next(buyers.Count)].b;
+                    var deal = new TransferDeal { Id = World.Deals.Count + 1, Sale = true, PlayerId = p.Id, Seat = s, BuyerClubId = buyer.Id, SellerClubId = club.Id, Fee = fee, Wage = p.Wage, Opened = today, Status = DealStatus.Talks };
+                    World.Deals.Add(deal);
+                    var tw = World.Calendar.TransferWindow(today);
+                    string when = tw.open ? "He would leave today." : tw.opens.HasValue ? $"He would leave when the window opens on **{tw.opens.Value:d MMMM}**." : "He would leave at once.";
+                    Ask(s, InboxKind.Transfer, $"Offer for {p.Name}: {Money.Format(fee)} from {buyer.Name}",
+                        $"**{buyer.Name}** offer **{Money.Format(fee)}** for **{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age}; market value {Money.Format(p.Value)}, asking price {Money.Format(ask)}). The fee goes straight into your transfer budget and his wage ({Money.Format(p.Wage)} a year) leaves the bill. {when}\n\nAnswer **YES** to accept or **NO** to turn it down. The day will not advance until you answer.",
+                        AskSaleOffer + deal.Id);
+                    GameLog.Event(today, $"satış teklifi ({buyer.Name} → {club.Name}): {p.Name} {Money.Format(fee)} (değer {Money.Format(p.Value)}, istenen {Money.Format(ask)}; uyum {p.Ovr - buyer.Best11(World):+0.0;-0.0})");
+                }
+            }
+        }
+
+        /// <summary>Teklife yanıt: YES → anlaşma (pencere açıksa bugün gider, değilse açılışta); NO → reddedildi (kulüp SaleRebidDays gün sonra yeniden gelebilir).</summary>
+        private CommandResult AnswerSaleOffer(int seat, InboxMessage m, bool yes)
+        {
+            int id = int.TryParse(m.ActionKey.Substring(AskSaleOffer.Length), out var v) ? v : -1;
+            var deal = World.Deals.FirstOrDefault(d => d.Sale && d.Id == id && d.Seat == seat);
+            if (deal == null || deal.Status != DealStatus.Talks) return CommandResult.Success("This offer is no longer open.");
+            var p = World.GetPlayer(deal.PlayerId); var buyer = World.GetClub(deal.BuyerClubId); var club = World.GetHumanClub(seat);
+            if (!yes || p == null || buyer == null || club == null || p.ClubId != club.Id)
+            {
+                deal.Status = DealStatus.Cancelled;
+                GameLog.Event(World.Calendar.Today, $"satış teklifi REDDEDİLDİ ({buyer?.Name} → {club?.Name}): {p?.Name} {Money.Format(deal.Fee)}");
+                return CommandResult.Success($"{buyer?.Name} have been told no.");
+            }
+            deal.Status = DealStatus.Agreed; deal.AgreedOn = World.Calendar.Today;
+            var tw = World.Calendar.TransferWindow(World.Calendar.Today);
+            deal.CompletesOn = tw.open ? World.Calendar.Today : (tw.opens ?? World.Calendar.Today);
+            GameLog.Event(World.Calendar.Today, $"satış ANLAŞMA ({club.Name} → {buyer.Name}): {p.Name} {Money.Format(deal.Fee)}; gidiş {deal.CompletesOn:dd.MM.yyyy}");
+            if (deal.CompletesOn.Value.Date <= World.Calendar.Today.Date) { CompleteSale(deal); return CommandResult.Success($"{Surname(p.Name)} has joined {buyer.Name}: {Money.Format(deal.Fee)} received."); }
+            return CommandResult.Success($"Agreed — {Surname(p.Name)} leaves for {buyer.Name} on {deal.CompletesOn:d MMMM}; {Money.Format(deal.Fee)} arrives then.");
+        }
+
+        /// <summary>Satışı tamamlar: oyuncu bütün taktik kadrolarından çıkar, yapay zekâ kulübüne geçer; bonservis insan kulübünün kasasına (Players Sold), yapay zekânın defterine gider; mesaj.</summary>
+        private void CompleteSale(TransferDeal deal)
+        {
+            var p = World.GetPlayer(deal.PlayerId); var buyer = World.GetClub(deal.BuyerClubId); var club = deal.SellerClubId.HasValue ? World.GetClub(deal.SellerClubId.Value) : null;
+            if (p == null || buyer == null || club == null || p.ClubId != club.Id) { deal.Status = DealStatus.Cancelled; return; }
+            foreach (var t in club.Tactics) if (t.Lineup != null && t.Lineup.SlotOf(p.Id) != "-") { t.Lineup.Drop(p.Id); t.Lineup.RenumberBench(); }
+            World.MovePlayer(p, buyer);
+            p.TransferListed = false; p.AskingPrice = 0; p.Number = 0;
+            club.TransferBudget += deal.Fee; club.Balance += deal.Fee; Finance.Log(club, World.Calendar.Today, FinanceKind.PlayersSold, deal.Fee, null, p.Name + " to " + buyer.Name);
+            buyer.Balance -= deal.Fee; Finance.Log(buyer, World.Calendar.Today, FinanceKind.TransferFees, -deal.Fee, null, p.Name + " from " + club.Name);
+            SquadNumbers.AssignOne(World, buyer, p);
+            deal.Status = DealStatus.Completed;
+            if (deal.Seat >= 0 && deal.Seat < World.HumanSeats && SeatOccupied[deal.Seat])
+                Post(deal.Seat, InboxKind.Transfer, $"{p.Name} sold to {buyer.Name}", $"**{p.Name}** completed his move to **{buyer.Name}** today: **{Money.Format(deal.Fee)}** received into the transfer budget (now {Money.Format(club.TransferBudget)}); his wage of {Money.Format(p.Wage)} a year leaves the bill from next month.");
+            GameLog.Event(World.Calendar.Today, $"satış TAMAMLANDI ({club.Name} → {buyer.Name}): {p.Name} {Money.Format(deal.Fee)}; kasa {Money.Format(club.TransferBudget)}");
+        }
+
         /// <summary>Anlaşılmış transferi tamamlar: oyuncu kadroya girer, maaş ve sözleşme yazılır, bonservis satan kulübe ödenir (kasa), mesaj.</summary>
         private void CompleteDeal(TransferDeal deal)
         {
@@ -1635,7 +1799,7 @@ namespace SuperLig.Core.Commands
         /// <summary>Gün ilerleyince: katılım günü gelen anlaşmalar tamamlanır.</summary>
         private void CompleteDueDeals()
         {
-            foreach (var deal in World.Deals.Where(d => d.Status == DealStatus.Agreed && d.CompletesOn.HasValue && d.CompletesOn.Value.Date <= World.Calendar.Today.Date).ToList()) CompleteDeal(deal);
+            foreach (var deal in World.Deals.Where(d => d.Status == DealStatus.Agreed && d.CompletesOn.HasValue && d.CompletesOn.Value.Date <= World.Calendar.Today.Date).ToList()) { if (deal.Sale) CompleteSale(deal); else CompleteDeal(deal); }
         }
 
         // ---------- Maç günü (§9.2): günün maçları, sonuçların işlenmesi, maç içi komut kayıtları ----------
@@ -1668,7 +1832,7 @@ namespace SuperLig.Core.Commands
                 {
                     tactic = c.Tactic;
                     lineup = tactic.Lineup;
-                    if (lineup == null || lineup.Problems(World).Count > 0) lineup = Lineup.AutoPick(World, c, lineup?.FormationName);
+                    if (lineup == null || lineup.ForCompetition(m.Competition).Problems(World).Count > 0) lineup = Lineup.AutoPick(World, c, lineup?.FormationName);   // yalnız bu maçın kağıdındaki yedekler sayılır (yurt içinde S10–S12 dışarıda)
                 }
                 else
                 {
@@ -1678,6 +1842,7 @@ namespace SuperLig.Core.Commands
                     else { AiTactics.Prepare(World, c, opp, null, ctx); tactic = c.Tactic; }
                     lineup = tactic.Lineup;
                 }
+                lineup = lineup?.ForCompetition(m.Competition);   // maç kağıdı: yurt içinde 9 yedek (S1–S9), Avrupa'da 12 (S1–S12)
                 long bonus = c.Id == m.HomeClubId ? m.HomeBonus : m.AwayBonus; long monthly = Math.Max(1, World.PlayersOf(c).Sum(p => p.Wage) / 12);
                 return new MatchTeamInput { Club = c, Name = c.Name, Home = home, Human = c.IsHuman && !AutoPlay, AiProfile = AiTactics.ProfileOf(World, c), Crowd = crowd, BonusRatio = bonus > 0 ? (double)bonus / monthly : 0, Lineup = lineup, Training = TeamTraining.EffectOf(c), Tactic = new Tactic { Style = tactic.Style, Mentality = tactic.Mentality, Familiarity = tactic.Familiarity, Instr = tactic.InstrCopy() } };
             }
@@ -1818,8 +1983,8 @@ namespace SuperLig.Core.Commands
         public string LineupProblem(int seat)
         {
             var club = World.GetHumanClub(seat); if (club == null || World.Draft == null || (World.Draft.Active && !World.Draft.Resolved)) return null;
-            if (MatchToday(club.Id) == null) return null;
-            var problems = club.Tactic?.Lineup?.Problems(World); if (problems == null || problems.Count == 0) return null;
+            var today = MatchToday(club.Id); if (today == null) return null;
+            var problems = club.Tactic?.Lineup?.ForCompetition(today.Competition).Problems(World); if (problems == null || problems.Count == 0) return null;   // yalnız bu maçın kağıdı: yurt içinde S10–S12'deki sakat sorun değil
             return "Line-up problem — " + string.Join("; ", problems.Take(3)) + ". Fix your line-up on the Tactics page before the match.";
         }
 
@@ -2093,7 +2258,7 @@ namespace SuperLig.Core.Commands
             FinishAdvanceDay(dayDone, dowDone);
         }
 
-        /// <summary>Gün sonu maçlarından sonraki gün ilerletme: kondisyon, takvim, gözlemci, transfer, faiz, seyirci, gelirler, Avrupa, aşinalık, bireysel antrenman, sakatlık, takvim olayları.</summary>
+        /// <summary>Gün sonu maçlarından sonraki gün ilerletme: kondisyon, takvim, gözlemci, transfer, faiz, seyirci, gelirler, ay başı finans raporu, Avrupa, aşinalık, bireysel antrenman, sakatlık, takvim olayları.</summary>
         private void FinishAdvanceDay(int dayDone, DayOfWeek dowDone)
         {
             DailyCondition(dayDone, dowDone);
@@ -2101,10 +2266,22 @@ namespace SuperLig.Core.Commands
             GameLog.Event(World.Calendar.Today, $"gün ilerledi → gün {World.Calendar.DayIndex}");
             CompleteScoutAssignments();
             CompleteDueDeals();
+            AiSaleOffers();
             ChargeLoanInterest();
             foreach (var m in MatchesOn(World.Calendar.Today)) Attendance.Settle(World, m);   // günün maçlarının seyircisi ve bilet geliri kesinleşir (bugünkü fiyat değişikliği sonraki ev maçına kalır)
             foreach (var club in World.Clubs) if (club.InSuperLig) Finance.Daily(World, club, World.Calendar.Today);   // gelirler (kasa + defter), kulüp id sırası
+            PostMonthlyFinanceReports();
             AdvanceEuroCompetitions();
+            // Sezon sonu (takvimdeki SeasonEnd günü): lig kulüplerinin başarı puanı → sonraki sezonun aylık sponsorluğu (Finance.CloseSeason); insan kulübüne yönetim mesajı, hepsi günlüğe
+            if (World.Calendar.Events.Any(e => e.Type == CalendarEventType.SeasonEnd && e.Date.Date == World.Calendar.Today.Date))
+            {
+                foreach (var (club, score, sponsor, text) in Finance.CloseSeason(World))
+                {
+                    GameLog.Event(World.Calendar.Today, $"sezon sonu ({club.Name}): başarı {score:0.00} ({text}) → sonraki sezon sponsorluk {Money.Format(sponsor)}/ay (bu sezon {Money.Format(Finance.SponsorshipOf(World, club))})");
+                    if (club.IsHuman && club.Seat >= 0)
+                        Post(club.Seat, InboxKind.Board, "Sponsorship for next season", $"The season is over: **{text}**.\n\nOur sponsors have renewed at **{Money.Format(sponsor)} a month** for next season (this season {Money.Format(Finance.SponsorshipOf(World, club))} a month). League position, European and FA Cup runs set the figure.");
+                }
+            }
             // Taktik aşinalığı: BİTEN günün Tactical seansları (maç gününde yok) etkin taktiğe +0,75/seans; seans yoksa −0,25; etkin olmayan taktikler −0,25
             foreach (var club in World.Clubs)
             {
@@ -2142,12 +2319,12 @@ namespace SuperLig.Core.Commands
                     }
                 }
             }
-            // Sakatlıklar: süresi dolanlar iyileşir (insan kulüpleri; mesaj)
+            // Sakatlıklar: süresi dolanlar iyileşir — BÜTÜN kulüpler (mesaj yalnız insan kulübüne). Eskiden yalnız insan kulüpleri iyileşiyordu: yapay zekâ kulüplerinde maç ve antrenman sakatlıkları
+            // birikiyor, sezon sonunda kadronun yarısı sakat kalıyordu (Chelsea 30 oyuncudan 20'si; forvete kaleci çıkıyordu). Eski kayıtta süresi çoktan dolmuş sakatlıklar ilk gün ilerleyişinde iyileşir.
             foreach (var club in World.Clubs)
             {
-                if (!club.IsHuman) continue;
                 foreach (var p in Sim.Injuries.DayTick(World, club, World.Calendar.Today))
-                    if (club.Seat >= 0) Post(club.Seat, InboxKind.Player, $"{p.Name} is fit again", $"**{p.Name}** has recovered from his injury and is back in full training. He is available for selection — pick him on the Squad page.");
+                    if (club.IsHuman && club.Seat >= 0) Post(club.Seat, InboxKind.Player, $"{p.Name} is fit again", $"**{p.Name}** has recovered from his injury and is back in full training. He is available for selection — pick him on the Squad page.");
             }
             foreach (var e in World.Calendar.EventsOn(World.Calendar.Today))
             {
@@ -2182,9 +2359,11 @@ namespace SuperLig.Core.Commands
             var m = Inbox[seat][index];
             if (!m.RequiresResponse) return CommandResult.Fail("This message needs no answer.");
             if (m.ActionKey == AskTrainingWeek) return CommandResult.Fail("Fill in the training schedule on the Training page — the message closes by itself.");
+            if (m.ActionKey == AskSeasonTickets) return CommandResult.Fail("Put the season tickets on sale on the Finances › Tickets page — the message closes by itself.");
             if (m.Answer != null) return CommandResult.Fail("Already answered.");
             m.Answer = yes; m.Read = true;
             GameLog.Event(World.Calendar.Today, $"gelen kutusu yanıtı (koltuk {seat}): {m.ActionKey} = {(yes ? "yes" : "no")}");
+            if (m.ActionKey != null && m.ActionKey.StartsWith(AskSaleOffer)) return AnswerSaleOffer(seat, m, yes);
             if (m.ActionKey == AskAssistantFriendlies)
             {
                 if (!yes) return CommandResult.Success("The assistant will leave the pre-season to you.");
@@ -2206,7 +2385,7 @@ namespace SuperLig.Core.Commands
         }
     }
 
-    public enum InboxKind { Calendar, Board, Press, Scout, Player, Transfer, RivalManager, Match, System }
+    public enum InboxKind { Calendar, Board, Press, Scout, Player, Transfer, RivalManager, Match, System, Finance }   // kayıtta sayı olarak; yeni tür sona eklenir
 
     /// <summary>Gelen kutusu mesajı. Body düz metindir, iki küçük işaretle: boş satır ("\n\n") paragraf ayırır (mesajlar 1–2 paragraf), **çift yıldız** kilit bilgiyi
     /// (ad, rakam, tarih, sayfa adı) vurgular — arayüz kalın ve vurgu renginde gösterir; mesaj başına en çok 3–4 vurgu. Konsol ve log düz metni olduğu gibi yazar.</summary>

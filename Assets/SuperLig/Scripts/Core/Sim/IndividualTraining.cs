@@ -62,6 +62,7 @@ namespace SuperLig.Core.Sim
             var pos = p.LearningPosition.Value;
             int target = TargetRating(p, pos);
             p.SetPosRating(pos, target);
+            Rating.PositionRatingGen.Connect(p);   // öğrenilen mevki krokide bölgeye bitişik değilse aradaki hücreler köprü olur (CB → ST: CDM, CM, CAM)
             p.LearningPosition = null; p.LearningProgress = 0;
             return target;
         }

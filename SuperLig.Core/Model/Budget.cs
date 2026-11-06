@@ -38,10 +38,16 @@ namespace SuperLig.Core.Model
     public sealed class BudgetItemRule
     {
         public string Name { get; }
+        /// <summary>Ekranda adın yanına parantezle yazılan not ("initial investment": kuruluş yatırımı — toplamı gider değildir, aylık işletme payı yatırımın yüzdesidir; bkz. MonthlyPct).</summary>
+        public string Note { get; }
+        /// <summary>Aylık işletme gideri = yatırım × MonthlyPct / 100 (Sim.Finance.MonthlyAllocation); 0 = aylık pay yok (U21: U21 maaşları).</summary>
+        public double MonthlyPct { get; }
         public long MinValue { get; }
         public long MaxValue { get; }
         public long DefaultValue { get; }
-        public BudgetItemRule(string name, long min, long max, long def) { Name = name; MinValue = min; MaxValue = max; DefaultValue = def; }
+        public BudgetItemRule(string name, long min, long max, long def, string note = null, double monthlyPct = 0) { Name = name; MinValue = min; MaxValue = max; DefaultValue = def; Note = note; MonthlyPct = monthlyPct; }
+        /// <summary>Ekran etiketi: ad + (not).</summary>
+        public string Label => string.IsNullOrEmpty(Note) ? Name : $"{Name} ({Note})";
         public long Min(long total) => Money.RoundStep(Math.Min(MinValue, total));
         public long Max(long total) => Money.RoundStep(Math.Min(MaxValue, total));
         public long Default(long total) => Money.RoundStep(Math.Min(DefaultValue, total));
@@ -58,10 +64,11 @@ namespace SuperLig.Core.Model
     {
         private static GameConfig C => GameConfig.Current;
         public static long DefaultTotal => C.StartingBudget;
-        public static BudgetItemRule Facilities => new BudgetItemRule("Facilities", C.FacilitiesMin, C.FacilitiesMax, C.FacilitiesDefault);
-        public static BudgetItemRule Scout => new BudgetItemRule("Scouting", C.ScoutMin, C.ScoutMax, C.ScoutDefault);
-        public static BudgetItemRule Coach => new BudgetItemRule("Coaching", C.CoachMin, C.CoachMax, C.CoachDefault);
-        public static BudgetItemRule Youth => new BudgetItemRule("U21 academy", C.YouthMin, C.YouthMax, C.YouthDefault);
+        public const string InitialInvestment = "initial investment";
+        public static BudgetItemRule Facilities => new BudgetItemRule("Facilities", C.FacilitiesMin, C.FacilitiesMax, C.FacilitiesDefault, InitialInvestment, C.FacilitiesMonthlyPct);
+        public static BudgetItemRule Scout => new BudgetItemRule("Scouting", C.ScoutMin, C.ScoutMax, C.ScoutDefault, InitialInvestment, C.ScoutMonthlyPct);
+        public static BudgetItemRule Coach => new BudgetItemRule("Coaching", C.CoachMin, C.CoachMax, C.CoachDefault, InitialInvestment, C.CoachMonthlyPct);
+        public static BudgetItemRule Youth => new BudgetItemRule("U21 academy", C.YouthMin, C.YouthMax, C.YouthDefault, InitialInvestment);   // aylık payı yüzde değil: U21 maaşları / 12 (Sim.Finance.MonthlyAllocation)
         public static double TransferMinPct => C.TransferMinPct;
         public static long TransferMin(long total) => (long)Math.Round(total * TransferMinPct / 100.0);
 

@@ -886,6 +886,9 @@ namespace SuperLig.Game.Pages
         // ekranda oynayan her kare (0,5 sn) eklenir (haylayt arası atlanır); maç bitince haylayt özeti ve SON. Her 2 sn'de diske akıtılır — çökme / çıkışta o ana kadarki kayıt durur.
         // Maliyet: kare başına ~1 KB metin, saniyede ~2 KB; tamponlu yazıcıyla oyunu yavaşlatmaz (dosya sonda tek seferde yazıldığında EXIT bayrağı maç sonu kaydını yutabiliyordu).
         private System.IO.StreamWriter _log, _logMirror; private string _logPath; private double _logFrameT = -1, _logFlushAt = -1; private int _logEvents, _logDecisions, _logTactics;   // _logMirror: editörde Design\MatchLogs kopyası (tasarım incelemesi için)
+        // _logTacTail: dosyanın son satırı TAC (sonraki adımın TAC'ı aynı gruba girer, çizgi tekrarlanmaz)
+        private bool _logTacTail;
+        private static readonly string LogRule = new string('-', 100);
         private void LogWrite(string text) { _log.Write(text); _logMirror?.Write(text); }
         private void LogFlush() { _log.Flush(); _logMirror?.Flush(); }
         private readonly Dictionary<int, int> _logTeam = new Dictionary<int, int>(), _logNum = new Dictionary<int, int>(); private readonly Dictionary<int, string> _logSlot = new Dictionary<int, string>(), _logName = new Dictionary<int, string>();
@@ -924,7 +927,7 @@ namespace SuperLig.Game.Pages
                 sb.AppendLine($"Maç: {hc?.Name} v {ac?.Name} · {GameSession.CompetitionLabel(_my.Match.Competition)} · seed {_my.Seed}");
                 sb.AppendLine("Takımlar: E = ev sahibi (" + hc?.Name + "), D = deplasman (" + ac?.Name + "); oyuncu kodu E7 = ev sahibi 7 numara");
                 sb.AppendLine("Koordinatlar: EKRAN koordinatı — x 0 sol kale çizgisi … 105 sağ kale çizgisi, y 0 üst taç … 68 alt taç (kale y 30,3–37,7). İlk yarı ev sahibi soldan sağa hücum eder; ikinci yarıda takımlar yer değiştirir (kareler aynalanmış yazılır, ekranla aynı).");
-                sb.AppendLine("Satırlar: EV saat olay · TAC saat taktik hamlesi — insan (manager) ya da yapay zekâ (AI) menajerin stil / mentalite, talimat (istek ve yerleşme), bağırış ve değişiklik hamleleri, düğmelerin (0–1) ve ruh halinin sayısal değişimiyle · DEC saat karar (seçilen → en iyi beş seçenek) · HL haylayt başı/sonu · kare: saat | top x,y z yükseklik durum (held/flight/loose/dead; air/shot/cross uçuşta) [tutan] | E:/D: her oyuncu: kod yer x,y >hedef x,y [bayraklar] — S sprint · C topla sürüyor · B hızlanma · X geçilmiş · rol: p1 ilk presçi · p2 ikinci presçi · int pas okuyor · mark adam alıyor · rec alıcı · gkp kaleciye baskı · fb kanattaki topa çıkan bek · * topu tutan");
+                sb.AppendLine("Satırlar: EV saat olay · TAC saat taktik hamlesi (her TAC grubunun üstünde kesik çizgi) — insan (manager) ya da yapay zekâ (AI) menajerin stil / mentalite, talimat (istek ve yerleşme), bağırış ve değişiklik hamleleri, düğmelerin (0–1) ve ruh halinin sayısal değişimiyle · DEC saat karar (seçilen → en iyi beş seçenek) · HL haylayt başı/sonu · kare: saat | top x,y z yükseklik durum (held/flight/loose/dead; air/shot/cross uçuşta) [tutan] | E:/D: her oyuncu: kod yer x,y >hedef x,y [bayraklar] — S sprint · C topla sürüyor · B hızlanma · X geçilmiş · rol: p1 ilk presçi · p2 ikinci presçi · int pas okuyor · mark adam alıyor · rec alıcı · gkp kaleciye baskı · fb kanattaki topa çıkan bek · * topu tutan");
                 sb.AppendLine();
                 // İlk 11 karşılaştırması
                 int OvrAtSlot(int pid, string slotCode) { var pp0 = World.GetPlayer(pid); var sl = Lineup.Slot(slotCode); return pp0 == null || sl == null ? 0 : PositionFit.BestAtSlot(pp0, sl).ovr; }
@@ -962,7 +965,7 @@ namespace SuperLig.Game.Pages
                 sb.AppendLine();
                 sb.AppendLine("AKIŞ");
                 LogWrite(sb.ToString()); LogFlush();
-                _logFrameT = -1; _logEvents = 0; _logDecisions = 0; _logTactics = 0; _logFlushAt = 0;
+                _logFrameT = -1; _logEvents = 0; _logDecisions = 0; _logTactics = 0; _logFlushAt = 0; _logTacTail = false;
                 Debug.Log($"Match log: {_logPath}" + (_logMirror != null ? " (+ Design\\MatchLogs)" : ""));
             }
             catch (Exception ex) { Debug.LogWarning("Match log open failed: " + ex.Message); _log = null; _logMirror = null; }
@@ -982,11 +985,16 @@ namespace SuperLig.Game.Pages
                     if (ev.Type == MatchEventType.Possession || ev.Type == MatchEventType.Step) continue;
                     sb.AppendLine($"EV  {ClockText(r, ev.At, true)} [{(ev.Team == 0 ? "E" : ev.Team == 1 ? "D" : "-")}] {ev.Type}{(ev.PlayerId >= 0 ? " " + LogWho(ev.PlayerId) : "")}{(ev.OtherId >= 0 ? " / " + LogWho(ev.OtherId) : "")}{(ev.Type == MatchEventType.Chance || ev.Type == MatchEventType.Goal ? $" {ev.Chance} xG {ev.Xg:0.00} {ev.Outcome}" : "")}{(ev.Type == MatchEventType.Tackle || ev.Type == MatchEventType.Interception ? (ev.Success ? " (hücumcu kazandı)" : " (savunmacı kazandı)") : "")}{(string.IsNullOrEmpty(ev.Text) ? "" : " — " + ev.Text)}");
                 }
+                // TAC grubunun üstüne kesik çizgi: kare ve olay akışı içinde taktik hamleleri göze çarpsın; arada başka satır yoksa (önceki adımda da TAC ile bittiyse) çizgi tekrarlanmaz
+                bool tacGroup = _logTacTail && sb.Length == 0, wroteTac = false;
                 for (; _logTactics < r.TacticLog.Count; _logTactics++)
                 {
                     var t = r.TacticLog[_logTactics]; if (t.At > _clock) break;
+                    if (!tacGroup) { sb.AppendLine(LogRule); tacGroup = true; }
+                    wroteTac = true;
                     sb.AppendLine($"TAC {ClockText(r, t.At, true)} [{(t.Team == 0 ? "E" : "D")}] {t.Kind} ({t.Who}, {t.Minute}'): {t.Text}");
                 }
+                int afterTac = sb.Length;
                 for (; _logDecisions < e.Decisions.Count; _logDecisions++)
                 {
                     var d = e.Decisions[_logDecisions]; if (d.T > _clock) break;
@@ -1032,6 +1040,9 @@ namespace SuperLig.Game.Pages
                     }
                 }
                 else if (_skipping) { if (_logFrameT >= 0 && _clock - _logFrameT <= 6 && _clock - _logFrameT > 0.4) sb.AppendLine($"HL  {ClockText(r, _logFrameT, false)} biter"); _logFrameT = -1; }
+                // Dosyanın son satırı TAC mı (bu adımda TAC yazılıp ardından bir şey gelmediyse; hiç satır yazılmadıysa önceki hal kalır)
+                if (wroteTac && sb.Length == afterTac) _logTacTail = true;
+                else if (sb.Length > 0) _logTacTail = false;
                 if (sb.Length > 0) LogWrite(sb.ToString());
                 if (_clock - _logFlushAt > 2 || _clock < _logFlushAt) { LogFlush(); _logFlushAt = _clock; }
             }
@@ -1055,7 +1066,7 @@ namespace SuperLig.Game.Pages
                     _log.Dispose(); _log = null; _logMirror?.Dispose(); _logMirror = null;
                     UIShell.Instance.Toast($"Match log saved: {_logPath}");
                 }
-                else { LogWrite($"--- EXIT {ClockText(r, _clock, false)} (kayıt sürebilir)" + Environment.NewLine); LogFlush(); }
+                else { LogWrite($"--- EXIT {ClockText(r, _clock, false)} (kayıt sürebilir)" + Environment.NewLine); LogFlush(); _logTacTail = false; }
             }
             catch (Exception ex) { Debug.LogWarning("Match log close failed: " + ex.Message); }
         }
@@ -2129,7 +2140,10 @@ namespace SuperLig.Game.Pages
             ddM.RegisterValueChangedCallback(_ => { if (ddM.index >= 0) { _draftMent = Tactic.Mentalities[ddM.index]; Refresh(); } });
             var insBtn = new Button(() => { UIShell.Instance.CloseModal(); ShowInstructionsModal(); }) { text = "INSTRUCTIONS" }; insBtn.AddToClassList("tool-btn"); insBtn.style.marginLeft = 12; insBtn.style.flexShrink = 0; top.Add(insBtn);
             int subsLeft = e.SubsLeft(team) - _draftSubs.Count;
-            var subsLbl = new Label($"Subs left: {subsLeft}"); subsLbl.AddToClassList("muted"); subsLbl.style.marginLeft = 16; subsLbl.style.flexShrink = 0; top.Add(subsLbl);
+            int stopsLeft = e.SubWindowsLeft(team) - (_draftSubs.Count > 0 && !AtHalfTime ? 1 : 0);   // taslaktaki değişiklikler tek duraklama (birlikte onaylanır); devre arasında duraklama harcanmaz
+            var subsLbl = new Label($"Subs left: {subsLeft} · Stoppages left: {Math.Max(0, stopsLeft)}"); subsLbl.AddToClassList("muted"); subsLbl.style.marginLeft = 16; subsLbl.style.flexShrink = 0;
+            subsLbl.tooltip = "5 substitutions in at most 3 stoppages during play; changes at half-time do not use a stoppage";
+            top.Add(subsLbl);
             card.Add(top);
 
             // Gövde: saha (420) · yedekler (230) · bekleyen değişiklikler
@@ -2542,6 +2556,7 @@ namespace SuperLig.Game.Pages
                     if (gaps.Count == 0) return "Drop a substitute onto a player on the pitch.";
                     if (slot.IsGk != p.IsGoalkeeper) return slot.IsGk ? "Only a goalkeeper can go in goal." : "The goalkeeper stays in goal.";
                     if (_my.Engine.SubsLeft(MyTeam) - _draftSubs.Count <= 0) return "No substitutions left.";
+                    if (!StopAvailable) return "No substitution opportunities left.";
                     int gi = gaps.FindIndex(g => g.slot == code); var gap = gi >= 0 ? gaps[gi] : gaps[0];
                     _draftSubs.Add((gap.playerId, id)); _draftSlot[id] = code;
                     return null;
@@ -2569,6 +2584,11 @@ namespace SuperLig.Game.Pages
             return map;
         }
 
+        /// <summary>Devre arası (ekran ilk yarının bitiminde duruyor): değişiklik duraklama harcamaz.</summary>
+        private bool AtHalfTime => _halfPause && Math.Abs(_clock - _my.Engine.Report.FirstHalfSeconds) < 0.01;
+        /// <summary>Değişiklik için duraklama var mı: devre arası, motorda kalan oyun içi duraklama ya da motorun açık duraklaması (taslaktaki değişiklikler birlikte tek duraklamada uygulanır).</summary>
+        private bool StopAvailable => AtHalfTime || _my.Engine.SubWindowsLeft(MyTeam) > 0 || _my.Engine.CanSubNow(MyTeam);
+
         private string DraftSub(int outId, int inId, List<LivePlayer> live)
         {
             var po = World.GetPlayer(outId); var pi = World.GetPlayer(inId); if (po == null || pi == null) return "player not found";
@@ -2580,6 +2600,7 @@ namespace SuperLig.Game.Pages
             else
             {
                 if (_my.Engine.SubsLeft(MyTeam) - _draftSubs.Count <= 0) return "No substitutions left.";
+                if (!StopAvailable) return "No substitution opportunities left.";
                 _draftSubs.Add((outId, inId));
             }
             _draftSlot.Remove(outId); _draftSlot[inId] = slot;
