@@ -38,32 +38,28 @@ namespace SuperLig.Game
         [Range(0f, 1f)] public float introMusicVolume = 0.8f;
 
         [Header("Arayüz")]
-        [Tooltip("0 = otomatik (ekran DPI / 96). 4K + Windows %150 ölçek → 1.5 gibi. Elle 1.25, 1.5, 2 verilebilir.")]
+        [Tooltip("0 = otomatik (ekrana sığdır: her ekranda aynı tasarım alanı). Elle verilirse (1.25, 1.5, 2…) hepsini ezer — sığma güvencesi kalkar.")]
         public float uiScale = 0f;
-        [Tooltip("Otomatik ölçeğe çarpan: yazılar dahil her şey bu oranda büyür (1.0 = tasarım boyutu). 1080p'de yazılar küçük kaldığı için 1.15.")]
-        public float uiScaleBoost = 1.15f;
 
-        /// <summary>Arayüzün tasarlandığı mantıksal boyut (px): her sayfa 1600 × 1000'e sığacak şekilde kurulur. Pencere bu ölçekte bundan dar ya da alçak kalıyorsa
-        /// ölçek küçültülür ki sığsın — mantıksal görüş alanı hiçbir ekranda 1600 × 1000'in altına düşmez (1512×982 → ölçek 0,945; 1920×1080 → 1,08; 2560×1440 → DPI ölçeği).</summary>
-        public const float DesignWidth = 1600f, DesignHeight = 1000f;
+        /// <summary>TASARIM ALANI (mantıksal px) — arayüzün kurulduğu ve denendiği görüş alanı: 4K ekran, Windows %150 ölçek, ×1,15 → ölçek 1,725 → 3840 / 1,725 × 2160 / 1,725 = 2226 × 1252.
+        /// Her ekranda arayüz bu alanı gösterecek kadar ölçeklenir (EffectiveUiScale): tasarım ekranında sığan her sayfa her çözünürlükte sığar; küçük ekranda her şey orantılı küçülür.</summary>
+        public const float DesignWidth = 2226f, DesignHeight = 1252f;
+        /// <summary>Ölçeğin alt sınırı (çok küçük pencere: sıfıra yaklaşmasın; bu boyutta yazı zaten okunmaz).</summary>
+        public const float MinUiScale = 0.3f;
 
         /// <summary>
-        /// UI ölçeği, her PC'de otomatik:
-        ///  1) Windows ölçeğinden başla (DPI/96: 1080p %100 → 1.0, 4K %150 → 1.5, dizüstü %125 → 1.25),
-        ///  2) uiScaleBoost ile çarp (yazılar bir tık büyük dursun),
-        ///  3) pencere bu ölçekte DesignWidth'ten dar ya da DesignHeight'tan alçak kalıyorsa (1080p, HD 1366 gibi) sığacak kadar küçült,
-        ///  4) elle uiScale verilmişse hepsini ezer.
+        /// UI ölçeği — SABİT TASARIM ALANI (karar): ekranın çözünürlüğü ve Windows ölçeği ne olursa olsun mantıksal görüş alanı en az DesignWidth × DesignHeight'tır;
+        /// ölçek = min(ekran eni / DesignWidth, ekran boyu / DesignHeight). 16:9 ekranların hepsi tam tasarım alanını görür (4K → 1,725 · 2560×1440 → 1,15 · 1920×1080 → 0,8625 · 1366×768 → 0,61);
+        /// daha dar oranlı ekranda (16:10, 4:3) en sınırlar — altta fazladan yer kalır; daha geniş ekranda (21:9) boy sınırlar — yanda fazladan yer kalır. Hiçbir ekranda sayfanın altı ya da sağı kesilmez.
+        /// Eskiden ölçek Windows DPI'ından geliyor, yalnız 1600 × 1000'in altına düşmüyordu: 4K'da 2226 × 1252 görülürken 1080p'de 1778 × 1000 kalıyor, tasarım ekranında sığan sayfaların altı başka ekranlarda kesiliyordu.
+        /// uiScale elle verilmişse onu kullanır.
         /// </summary>
         public float EffectiveUiScale
         {
             get
             {
                 if (uiScale > 0.05f) return uiScale;
-                float k = Screen.dpi > 1 ? Screen.dpi / 96f : 1f;
-                k = Mathf.Clamp(k, 0.75f, 3f) * Mathf.Max(0.5f, uiScaleBoost);
-                float fit = Mathf.Min(Screen.width / DesignWidth, Screen.height / DesignHeight);   // pencereyi tasarım boyutuna (en VE boy) sığdıran en büyük ölçek
-                if (k > fit) k = Mathf.Max(0.6f, fit);
-                return k;
+                return Mathf.Max(MinUiScale, Mathf.Min(Screen.width / DesignWidth, Screen.height / DesignHeight));
             }
         }
 
@@ -91,6 +87,8 @@ namespace SuperLig.Game
         public event System.Action SessionReplaced;
         /// <summary>İstemci: host bağlantısı koptu.</summary>
         public event System.Action NetDisconnected;
+        /// <summary>İstemci: host'tan kısa bildirim (kayıt sırasında "Saving game…") — kabuk bildirim olarak gösterir.</summary>
+        public event System.Action<string> NetNotice;
         public string NetStatus { get; private set; } = "";
 
         /// <summary>Kalıcı oyuncu kimliği (yeniden bağlanınca aynı koltuk) ve son kullanılan ad/adres (PlayerPrefs).</summary>
@@ -156,6 +154,7 @@ namespace SuperLig.Game
             Client.Log += m => { Debug.Log("[net client] " + m); try { if (World != null) GameLog.Event(World.Calendar.Today, "ağ: " + m); } catch { } };   // yeniden eşitleme nedeni ve kopma oyun günlüğüne de
             Client.Refused += reason => { NetStatus = "Refused: " + reason; };
             Client.Disconnected += () => { NetStatus = "Connection to the host was lost"; NetDisconnected?.Invoke(); };
+            Client.Notice += t => NetNotice?.Invoke(t);
             Client.LobbyChanged += () => LobbyChanged?.Invoke();
             Client.JoinedEvent += OnClientJoined;
             Client.Applied += (seat, cmd) => { if (seat != LocalSeat) RemoteApplied?.Invoke(seat, cmd); };
@@ -219,11 +218,17 @@ namespace SuperLig.Game
         /// <summary>Kurulum da uygulandı; kabuk bunu bekler.</summary>
         public event System.Action GameReady;
 
+        /// <summary>Sahne yüklenmeden önce: oyunun kültürü (ondalık nokta, İngilizce tarih — bölge ayarından bağımsız; GameConfig.ApplyCulture).</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void InitCulture() => GameConfig.ApplyCulture();
+
         private void Awake()
         {
+            GameConfig.ApplyCulture();   // ana iş parçacığı (SubsystemRegistration'dan sonra Unity değiştirirse diye bir kez daha)
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             DontDestroyOnLoad(gameObject);
+            Application.runInBackground = true;   // ağ: pencere arkadayken de Ping / Pong sürsün — yoksa alt-tab yapan menajer NetTimeoutSeconds sonra kopmuş sayılır, maçını yapay zekâ devralırdı
             StartUnityLogMirror();   // Unity'nin Player.log'u (AppData\LocalLow) Belgeler\SuperLig\Player.log'a da yazılır — istisnalar dâhil; arkadaşlardan tek klasör istenir
             Debug.Log("Data folder: " + DataDir);
             MigrateOldSaves();
@@ -278,6 +283,10 @@ namespace SuperLig.Game
             {
                 GameLog.Start(logPath, "SuperLig günlüğü — Unity");
                 var world = WorldBuilder.Build(CsvReader.ReadFile(path), settings, out var report);
+                // Teknik ekip ve scout havuzu: StreamingAssets/Staff.csv (oyuncu CSV'sinin yanında; yoksa personel sistemi devre dışı — draft'ta personel adımı atlanır, etkiler nötr)
+                string staffPath = Path.Combine(Application.streamingAssetsPath, StaffCsvLoader.FileName);
+                int staffN = StaffCsvLoader.LoadInto(world, staffPath);
+                GameLog.Line(staffN > 0 ? $"Personel havuzu: {staffN} kişi ({staffPath})" : $"Personel havuzu yok ({staffPath}) — personel sistemi devre dışı");
                 _buildMs = sw.ElapsedMilliseconds;
                 return (world, report);
             });
@@ -340,7 +349,7 @@ namespace SuperLig.Game
                 }, s);
                 if (!r1.Ok) Debug.LogWarning("Kimlik reddedildi: " + r1.Message);
                 var b = seat.Budget ?? ClubBudget.Default();
-                var r2 = Send(new SetBudgetCommand { Facilities = b.Facilities, Scout = b.Scout, Coach = b.Coach, Youth = b.Youth }, s);
+                var r2 = Send(new SetBudgetCommand { Facilities = b.Facilities, Scout = b.Scout, Coach = b.Coach, Youth = b.Youth, Staff = b.Staff }, s);
                 if (!r2.Ok) Debug.LogWarning("Bütçe reddedildi: " + r2.Message);
                 var r3 = Send(new SetupDoneCommand(), s);
                 if (!r3.Ok) Debug.LogWarning("Kurulum tamam reddedildi: " + r3.Message);
@@ -385,7 +394,8 @@ namespace SuperLig.Game
                 string path = Path.Combine(DataDir, "Player.log"), prev = Path.Combine(DataDir, "Player-prev.log");
                 if (File.Exists(path)) { if (File.Exists(prev)) File.Delete(prev); File.Move(path, prev); }
                 s_unityLog = new StreamWriter(path, false, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
-                s_unityLog.WriteLine($"SuperLig {Application.version} — Unity {Application.unityVersion} — {System.DateTime.Now:dd.MM.yyyy HH:mm:ss} — {SystemInfo.operatingSystem}, {Screen.width}x{Screen.height}");
+                s_unityLog.WriteLine($"SuperLig {NetProtocol.GameVersion} (protocol {NetProtocol.Version}) — Unity {Application.unityVersion} — {System.DateTime.Now:dd.MM.yyyy HH:mm:ss} — {SystemInfo.operatingSystem}, {Screen.width}x{Screen.height}");
+                { float k = EffectiveUiScale; s_unityLog.WriteLine($"Screen {Screen.width}x{Screen.height} ({Screen.fullScreenMode}), display {Screen.currentResolution.width}x{Screen.currentResolution.height}, dpi {Screen.dpi:0} — UI scale {k:0.000}, logical {Screen.width / k:0}x{Screen.height / k:0} (design {DesignWidth:0}x{DesignHeight:0})"); }   // ekran sorunlarında ilk bakılan satır
                 Application.logMessageReceivedThreaded += (msg, stack, type) =>
                 {
                     lock (s_unityLogLock)
@@ -460,8 +470,10 @@ namespace SuperLig.Game
             Directory.CreateDirectory(SavesDir);
             string path = SavePathFor(name);
             var sw = System.Diagnostics.Stopwatch.StartNew();
+            Host?.Notice($"{(string.IsNullOrEmpty(MyClub?.ManagerName) ? "The host" : MyClub.ManagerName)} is saving the game…");   // çevrimiçi: öteki menajerlere bildirim (kayıt sürerken host'un ekranı kısa donar)
             SaveGame.WriteFile(path, Session, LocalSeat);
             CurrentSaveName = Path.GetFileNameWithoutExtension(path);
+            Host?.Notice($"Game saved — \"{CurrentSaveName}\"");
             GameLog.Event(World.Calendar.Today, $"kayıt: {path} ({new FileInfo(path).Length / 1024} KB, {sw.ElapsedMilliseconds} ms)");
             return path;
         }

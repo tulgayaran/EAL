@@ -13,14 +13,17 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// TACTICS › Overview (ilk sürüm: yalnızca diziliş ve kadro; stil/mentalite/talimatlar sonra). Solda yeşil saha — 6 satır, 24 olası yer
-    /// (forvet STL·STC·STR · WL·AMCL·AMC·AMCR·WR · ML·MCL·MC·MCR·MR · WBL·DML·DMC·DMR·WBR · DL·DCL·DC·DCR·DR · GK), 11'i dolu; ortada yedekler S1…S12 (S10–S12 yalnız Avrupa maçında); sağda kadro tablosu.
+    /// (forvet STL·STC·STR · WL·AMCL·AMC·AMCR·WR · ML·MCL·MC·MCR·MR · WBL·DML·DMC·DMR·WBR · DL·DCL·DC·DCR·DR · GK), 11'i dolu; ortada yedekler — sıradaki maçın sınırı kadar yer (Avrupa S1…S12, öbürleri S1…S9); sağda kadro tablosu.
     /// Etkileşim yalnızca SÜRÜKLE-BIRAK: saha kartı, yedek satırı ya da tablodaki bir satır tutulup başka bir kartın / bir yerin / bir yedek slotunun üstüne bırakılır
     /// (doluysa yer değişir, boşsa taşınır; diziliş = dolu yerler). Boş yerler normalde görünmez, sürükleme başlayınca halkalar belirir. Tek tık (sahada, yedekte, tabloda) oyuncu sayfasını açar;
     /// sağ tık oyuncuyu kadro dışına alır. Sahanın SOLUNDA dikey TACTIC kartı: 3 taktik yuvası (Club.Tactics; her birinin stili, mentalitesi, dizilişi/kadrosu ve aşinalığı var),
     /// aşinalık çubuğu, STYLE / MENTALITY / FORMATION açılır listeleri ve AUTO PICK — saha böylece gerçek oranına yakın dar ve uzun kalır. Hamleler LineupCommand / TacticCommand ile çekirdeğe gider.
+    /// Oyun başında üç yuva da KURULMAMIŞTIR ("+", Tactic.Lineup null): saha boş, diziliş "----", tablo sürüklenmez; diziliş seçilince (ya da AUTO PICK) yuva o dizilişin en güçlü kadrosuyla kurulur
+    /// ve numarasını alır. En az bir yuva kurulmadan gün ilerlemez ("Set your tactics"); maç günü etkin yuva kurulmamışsa maça çıkılmaz.
     /// </summary>
     public sealed class TacticsPage : Page
     {
+        private static string _emptyRepaired;   // boş kadro onarımı yapılan gün:koltuk
         public override string Id => "tactics";
         public override string Title => "Tactics";
         public override string Icon => "◈";
@@ -36,7 +39,7 @@ namespace SuperLig.Game.Pages
         private Dictionary<string, Func<Player, IComparable>> SquadKeys(Lineup lu)
         {
             var k = PlayerCols.DefaultKeys();
-            k["pkd"] = p => _sort.Descending ? -Lineup.Order(lu.SlotOf(p.Id)) : Lineup.Order(lu.SlotOf(p.Id));
+            k["pkd"] = p => _sort.Descending ? -Lineup.Order(SquadPage.MatchSlot(lu, p.Id, _benchLim)) : Lineup.Order(SquadPage.MatchSlot(lu, p.Id, _benchLim));   // sıradaki maçın kağıdı (yurt içinde S10–S12 kadro dışıyla)
             k["inf"] = p => (p.Injured ? 2 : 0) + (p.BanMatches > 0 ? 1 : 0);
             k["ca"] = p => { var code = lu.SlotOf(p.Id); return Lineup.IsPitchCode(code) ? PositionFit.StarsAtSlot(p, code) : Knowledge.CaRange(World, MyClub, p).high; };
             k["con"] = p => p.Condition; k["shp"] = p => p.Sharpness; k["mor"] = p => p.MoralePts;
@@ -44,6 +47,8 @@ namespace SuperLig.Game.Pages
             return k;
         }
         private VisualElement _page, _pitch, _ghost;
+        /// <summary>Sıradaki maçın yedek sınırı (GameSession.BenchLimit: lig, FA Cup, hazırlık 9 · Avrupa 12): kadro tablosu bunu aşan yedek yerini (yurt içinde S10–S12) kadro dışı gösterir ("–", SquadPage.MatchSlot).</summary>
+        private int _benchLim = Lineup.BenchSize;
         private int _dragId = -1; private bool _dragging; private UnityEngine.Vector2 _downPos;
 
         private static readonly float[] ColX = { 10f, 30f, 50f, 70f, 90f };
@@ -96,6 +101,7 @@ namespace SuperLig.Game.Pages
         {
             var club = MyClub;
             if (_undoDay != World.Calendar.Today) { _undo.Clear(); _undoDay = World.Calendar.Today; }
+            _benchLim = Session.BenchLimit(club.Id);   // sıradaki maçın yedek sınırı: şerit, tablo (PKD) ve tabloya bırakma
             var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
             _page = page; _targets.Clear(); _ghost = null; _dragId = -1; _dragging = false; _slotPop = null; _table = null; _tableRowAt = null; _tableCodeAt = null; _formPop = null; _formBtn = null;
             page.RegisterCallback<PointerDownEvent>(e =>
@@ -105,20 +111,32 @@ namespace SuperLig.Game.Pages
             }, TrickleDown.TrickleDown);
             var players = World.PlayersOf(club).ToList();
             if (players.Count < 11) { page.Add(Placeholder("Tactics open once you have a squad (at least 11 players).")); return page; }
-            if (club.Lineup == null) Boot.Send(new LineupCommand { Op = LineupOp.AutoPick });
-            var lu = club.Lineup;
+            // Kurulmamış yuva ("+", Tactic.Lineup null): saha boş, diziliş "----" — diziliş seçilince (ya da AUTO PICK) kurulur; kendiliğinden kurulmaz.
+            // Kurulmuş ama sahada kimse yoksa (eski kayıt: kayıt yapılmadı diye boş kurulmuştu) gün ve koltuk başına bir kez AUTO PICK (yine boş çıkarsa döngüye girmesin)
+            string repairKey = World.Calendar.Today.ToString("yyyyMMdd") + ":" + Boot.LocalSeat;
+            if (club.Lineup != null && !club.Lineup.Slots.Values.Any(Lineup.IsPitchCode) && _emptyRepaired != repairKey) { _emptyRepaired = repairKey; Boot.Send(new LineupCommand { Op = LineupOp.AutoPick }); }
+            bool blank = club.Lineup == null;
+            var lu = club.Lineup ?? new Lineup();
 
-            page.Add(HeaderRow(club, lu));
+            page.Add(HeaderRow(club, lu, blank));
             var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1;
-            body.Add(ControlsPanel(club, lu));
-            body.Add(PitchPanel(club, lu));
-            body.Add(TablePanel(club, lu, players));   // yedekler ayrı panelde değil: kadro tablosunda (PKD S1…S12, ilk 11'den kalın çizgiyle ayrılır); tabloya bırakmak yedek yapar
+            var today = Session.MatchToday(club.Id);
+            if (today == null) body.Add(ControlsPanel(club, lu, blank));
+            else
+            {   // maç günü (GO TO MATCH'ten önceki son ekran): TACTIC kartının altında WIN BONUS
+                var left = new VisualElement(); left.style.width = 216; left.style.flexShrink = 0; left.style.marginRight = 8;
+                var cp = ControlsPanel(club, lu, blank); cp.style.marginRight = 0; left.Add(cp);
+                var bw = BonusWidget(club, today); bw.style.marginTop = 8; left.Add(bw);
+                body.Add(left);
+            }
+            body.Add(PitchPanel(club, lu, blank));
+            body.Add(TablePanel(club, lu, players, blank));   // yedekler ayrı panelde değil: kadro tablosunda (PKD S1…S12, ilk 11'den kalın çizgiyle ayrılır); tabloya bırakmak yedek yapar
             page.Add(body);
             return page;
         }
 
         // ---------- Üst şerit: başlık, diziliş seçici, AUTO PICK, durum ----------
-        private VisualElement HeaderRow(Club club, Lineup lu)
+        private VisualElement HeaderRow(Club club, Lineup lu, bool blank)
         {
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("tools"); row.style.alignItems = Align.Center;
             var title = new Label("TACTICS"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; row.Add(title);
@@ -129,15 +147,19 @@ namespace SuperLig.Game.Pages
             }
 
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); row.Add(spacer);
-            var problems = lu.Problems(World);
+            var problems = lu.Problems(World, club, Session.NextMatch(club.Id)?.Competition);   // sıradaki maçın yarışmasına kayıtsız oyuncu da sorun (Registration)
             bool locked = Session.MatchReady(Boot.LocalSeat);   // GO TO MATCH'ten sonra: kadro / taktik kilitli (yalnız maç ekranından)
-            var status = new Label(locked ? "Locked — the squad is on its way to the match; changes only on the match screen" : problems.Count == 0 ? $"{lu.StarterCount} of 11 starters · {lu.BenchCount} of {Lineup.BenchSize} substitutes" : string.Join(" · ", problems));
+            if (blank && !locked) { problems.Clear(); problems.Add($"Tactic {club.ActiveTactic + 1} not set up"); }
+            var status = new Label(locked ? "Locked — the squad is on its way to the match; changes only on the match screen" : problems.Count == 0 ? $"{lu.StarterCount} of 11 starters · {BenchFilled(lu, Session.BenchLimit(club.Id))} of {Session.BenchLimit(club.Id)} substitutes" : string.Join(" · ", problems));
             status.AddToClassList("muted"); if (problems.Count > 0 && !locked) status.style.color = AttrLow; if (locked) status.style.color = new Color(1f, 0.70f, 0.29f); row.Add(status);
             return row;
         }
 
+        /// <summary>S1…S(lim) yerlerinden dolu olanların sayısı (sıradaki maçın kadrosuna giren yedekler).</summary>
+        private static int BenchFilled(Lineup lu, int lim) { int n = 0; for (int i = 1; i <= lim; i++) if (lu.PlayerAt("S" + i).HasValue) n++; return n; }
+
         // ---------- Saha ----------
-        private VisualElement PitchPanel(Club club, Lineup lu)
+        private VisualElement PitchPanel(Club club, Lineup lu, bool blank)
         {
             // 520 px panelde 500 px en, 600 px boy: 5'li satırda 80 px kartlar %10/30/50/70/90'da 100 px aralıkla (20 px boşluk) — 420 px'te 84 px aralık kartları iç içe sokuyordu; sağdaki kadro tablosunun payı daralır
             var w = Widget("LINEUP", out var body, 0f); w.style.width = 520; w.style.flexShrink = 0;
@@ -146,6 +168,7 @@ namespace SuperLig.Game.Pages
             foreach (var cls in new[] { "tac-half", "tac-circle", "tac-box-top", "tac-box-bottom", "tac-six-top", "tac-six-bottom" }) { var l = new VisualElement(); l.AddToClassList(cls); l.pickingMode = PickingMode.Ignore; pitch.Add(l); }
 
             var x = CardPositions(lu); _cardBySlot.Clear();
+            if (blank) { body.Add(pitch); return w; }   // kurulmamış yuva: boş saha (halka da yedek şeridi de yok)
             foreach (var slot in Lineup.Pitch)
             {
                 var pid = lu.PlayerAt(slot.Code);
@@ -162,31 +185,28 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
-        /// <summary>Sahanın altındaki YEDEKLER şeridi (karar): S1…S9 yerleri iki sırada kart olarak, altında üçüncü sırada "UEFA" etiketiyle S10–S12 (yalnız Avrupa maçının kadrosuna girer — UEFA 12 yedek; lig ve FA Cup'ta 9) — dolu yer: kart (sol üstte yer kodu, sağ üstte mevki, altta ad; mevki grubunun rengi), boş yer: kesik çerçeveli "S7".
+        /// <summary>Sahanın altındaki YEDEKLER şeridi: **sıradaki maçın** yedek sınırı kadar yer (Session.BenchLimit — Avrupa maçı 12, lig / FA Cup / hazırlık 9; ayrı "UEFA" sırası yok), beşerli sıralarda kart — dolu yer: kart (sol üstte yer kodu, sağ üstte mevki, altta ad; mevki grubunun rengi), boş yer: kesik çerçeveli "S7".
+        /// Sıradaki maç yurt içindeyse S10–S12 görünmez (o yerlerdeki oyuncular kayıtta kalır; kadro tablosunda kadro dışı "–" görünür ve onlarla sıralanır; Avrupa maçı sıradaki olunca yeniden yedektir).
         /// Kartlar sahadaki kartlar gibi sürüklenir (sahadaki bir karta bırakınca yer değiştirir, boş halkaya bırakınca girer); sahadan bir kart yedek kartına bırakılınca yer değiştirir, boş yedek yerine bırakılınca yedek olur.
         /// Tık → oyuncu sayfası; sağ tık → kadro dışı. Kadro tablosundaki PKD sütunu ve tabloya bırakma aynen çalışır.</summary>
         private VisualElement BenchStrip(Club club, Lineup lu)
         {
             var strip = new VisualElement(); strip.AddToClassList("tac-bench");
             var title = Line("SUBSTITUTES", "tiny-title"); title.style.marginTop = 6; title.style.marginBottom = 2; title.style.width = Length.Percent(100); strip.Add(title);
-            for (int i = 1; i <= Lineup.BenchSize; i++)
+            int lim = Session.BenchLimit(club.Id);   // sıradaki maçın yedek sınırı
+            for (int i = 1; i <= lim; i++)
             {
-                string code = "S" + i; var pid = lu.PlayerAt(code); bool euro = i > Lineup.BenchDomestic;
-                if (i == Lineup.BenchDomestic + 1)
-                {   // üçüncü sıra: Avrupa maçının ek yedekleri
-                    var br = new VisualElement { pickingMode = PickingMode.Ignore }; br.style.width = Length.Percent(100); br.style.height = 0; strip.Add(br);
-                    var eu = new Label("UEFA") { pickingMode = PickingMode.Ignore }; eu.AddToClassList("tac-bench-eu"); eu.tooltip = "European matches: 12 substitutes (S1–S12); league and FA Cup: 9 (S1–S9)"; strip.Add(eu);
-                }
+                string code = "S" + i; var pid = lu.PlayerAt(code);
                 if (!pid.HasValue)
                 {
-                    var empty = new VisualElement(); empty.AddToClassList("tac-bench-card"); empty.AddToClassList("empty"); if (euro) empty.AddToClassList("euro");
+                    var empty = new VisualElement(); empty.AddToClassList("tac-bench-card"); empty.AddToClassList("empty");
                     var ec = new Label(code) { pickingMode = PickingMode.Ignore }; ec.AddToClassList("tac-bench-code"); empty.Add(ec);
-                    empty.tooltip = euro ? $"Substitute {i} — European matches only; drag a player here" : $"Substitute {i} — empty; drag a player here";
+                    empty.tooltip = $"Substitute {i} — empty; drag a player here";
                     _targets.Add((empty, code)); strip.Add(empty);
                     continue;
                 }
                 var p = World.GetPlayer(pid.Value); if (p == null) continue;
-                var card = new VisualElement(); card.AddToClassList("tac-bench-card"); card.AddToClassList(PosClass(p.Position)); if (euro) card.AddToClassList("euro");
+                var card = new VisualElement(); card.AddToClassList("tac-bench-card"); card.AddToClassList(PosClass(p.Position));
                 var head = new VisualElement(); head.AddToClassList("tac-bench-head");
                 var sc = new Label(code) { pickingMode = PickingMode.Ignore }; sc.AddToClassList("tac-bench-code"); head.Add(sc);
                 var pos = new Label(PositionFormat.Fm(p.Position, Array.Empty<Position>())) { pickingMode = PickingMode.Ignore }; pos.AddToClassList("tac-bench-pos"); head.Add(pos);
@@ -194,7 +214,6 @@ namespace SuperLig.Game.Pages
                 var name = new Label(ShortName(p.Name)) { pickingMode = PickingMode.Ignore }; name.AddToClassList("tac-bench-name"); card.Add(name);
                 if (!p.Available) card.AddToClassList("out");
                 card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {p.Age} · {p.CurrentStars:0.0}★ · condition {p.Condition}%" + (p.Injured ? " · INJURED" : p.BanMatches > 0 ? " · SUSPENDED" : "") + "\nDrag onto the pitch to bring him in (swaps with the player there) · click: player page · right-click: drop from squad";
-                if (euro) card.tooltip += "\nOn the bench in European matches only (league and FA Cup: S1–S9)";
                 RightClickDrops(card, p);
                 Draggable(card, _ => p, OpenPlayer);
                 _targets.Add((card, code));
@@ -203,9 +222,9 @@ namespace SuperLig.Game.Pages
             return strip;
         }
 
-        /// <summary>Sahanın solundaki dikey TACTIC kartı: 3 yuva (1·2·3; etkin olan vurgulu), aşinalık çubuğu, STYLE / MENTALITY / FORMATION açılır listeleri, AUTO PICK.
+        /// <summary>Sahanın solundaki dikey TACTIC kartı: 3 yuva (kurulmuş yuva 1·2·3, kurulmamış "+"; etkin olan vurgulu), aşinalık çubuğu, STYLE / MENTALITY / FORMATION açılır listeleri (kurulmamışta "----"), AUTO PICK.
         /// Aşinalık öğrenilenden türer (Tactic): stil başına hafıza, alışılmamış mentalite −10 / diziliş −15 (gün biterken alışılır); kademeler Unfamiliar → Awkward → Competent → Accomplished → Fluid.</summary>
-        private VisualElement ControlsPanel(Club club, Lineup lu)
+        private VisualElement ControlsPanel(Club club, Lineup lu, bool blank)
         {
             var t = club.Tactic;
             var w = Widget("TACTIC", out var body, 0f); w.style.width = 216; w.style.flexShrink = 0;
@@ -216,9 +235,9 @@ namespace SuperLig.Game.Pages
             for (int i = 0; i < club.Tactics.Length; i++)
             {
                 int slot = i; var ti = club.Tactics[i];
-                var b = new Button(() => { var r = Do(new TacticCommand { Op = TacticOp.Select, Slot = slot }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = (i + 1).ToString() };
+                var b = new Button(() => { var r = Do(new TacticCommand { Op = TacticOp.Select, Slot = slot }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = ti.Lineup == null ? "+" : (i + 1).ToString() };   // "+": kurulmamış yuva
                 b.AddToClassList("tac-slot"); if (i == club.ActiveTactic) b.AddToClassList("active");
-                b.tooltip = $"Tactic {i + 1}: {ti.StyleName} · {ti.MentalityName} · {ti.Lineup?.FormationName ?? "no lineup yet"} · familiarity {ti.FamiliarityLabel.ToLowerInvariant()}";
+                b.tooltip = ti.Lineup == null ? $"Tactic {i + 1} — not set up" : $"Tactic {i + 1}: {ti.StyleName} · {ti.MentalityName} · {ti.Lineup.FormationName} · familiarity {ti.FamiliarityLabel.ToLowerInvariant()}";
                 if (i == club.Tactics.Length - 1) b.style.marginRight = 0;
                 slots.Add(b);
             }
@@ -255,9 +274,9 @@ namespace SuperLig.Game.Pages
 
             // Diziliş: kendi açılır menümüz (Unity'nin DropdownField'ı üstüne gelinen satırı bildirmez) — satırın üstüne gelince sağda dizilişin mini şeması
             body.Add(VLbl("FORMATION"));
-            string cur = lu.FormationName; bool custom = !Lineup.Formations.Any(f => f.name == cur);
+            string cur = blank ? "" : lu.FormationName; bool custom = !blank && !Lineup.Formations.Any(f => f.name == cur);
             var formBtn = new VisualElement(); formBtn.AddToClassList("form-btn"); formBtn.tooltip = "Formation — starters are re-fitted to the new shape; drag a player to an empty spot to make your own. A formation the squad is not used to costs 15 familiarity until a day has passed";
-            var formTxt = new Label(custom ? cur + " (custom)" : cur); formTxt.AddToClassList("form-btn-text"); formBtn.Add(formTxt);
+            var formTxt = new Label(blank ? "----" : custom ? cur + " (custom)" : cur); formTxt.AddToClassList("form-btn-text"); formBtn.Add(formTxt);
             var formArrow = new VisualElement { pickingMode = PickingMode.Ignore }; formArrow.AddToClassList("form-btn-arrow"); formArrow.style.backgroundImage = new StyleBackground(ArrowTexture()); formBtn.Add(formArrow);
             formBtn.RegisterCallback<PointerDownEvent>(e => { if (e.button != 0) return; e.StopPropagation(); if (_formPop != null) CloseFormationMenu(); else OpenFormationMenu(formBtn, cur); });
             _formBtn = formBtn; body.Add(formBtn);
@@ -274,6 +293,42 @@ namespace SuperLig.Game.Pages
             int n = _undo.Count; bool locked = Session.MatchReady(Boot.LocalSeat);
             var undo = new Button(Undo) { text = n > 0 ? $"UNDO  ({n})" : "UNDO", tooltip = n > 0 ? $"Undo the last change — {n} change{(n > 1 ? "s" : "")} since you opened Tactics" : "Nothing to undo — moves, substitutes, formation, style and mentality changes made on this page can be undone" };
             undo.AddToClassList("tool-btn"); undo.AddToClassList("tac-auto"); undo.AddToClassList("tac-undo"); undo.SetEnabled(n > 0 && !locked); body.Add(undo);
+            return w;
+        }
+
+        /// <summary>WIN BONUS (maç günü, TACTIC kartının altında — maçtan önceki son ekran): bu maç için takıma vadedilen toplam para (MatchBonusCommand). Kutu VADEDİLEN TUTARI gösterir (yoksa boş);
+        /// kısa yol düğmeleri (€250K · €500K · €1M · €2M; yönetimin üst sınırını aşanlar kapalı, seçili olan vurgulu) tutarı vadeder ve kutuya yazar; kutuya yazılan tutar SET (ya da Enter) ile vadedilir, NONE kaldırır.
+        /// Altında yönetimin üst sınırı (GameSession.BonusCap). GO TO MATCH'ten sonra kilitlenir (kutu ve düğmeler kapalı). Kazanılırsa maç sonunda Bonuses kalemiyle kasadan düşer; motordaki etkisi gösterilmez.</summary>
+        private VisualElement BonusWidget(Club club, Match m)
+        {
+            var w = Widget("WIN BONUS", out var body, 0f); w.style.width = 216; w.style.flexShrink = 0; w.style.marginRight = 0;
+            long cur = m.HomeClubId == club.Id ? m.HomeBonus : m.AwayBonus; long cap = Session.BonusCap(club);
+            bool locked = Session.MatchReady(Boot.LocalSeat);
+            w.tooltip = "Paid to the squad from the transfer budget if they win this match — nothing on a draw or a defeat";
+            var tf = new TextField { value = cur > 0 ? Money.Format(cur) : "" }; tf.AddToClassList("draft-search"); tf.AddToClassList("bonus-box"); tf.tooltip = "Total bonus for this match, e.g. 500K or 1.5M — SET or Enter";
+            void Send(long v)
+            {
+                var r = Boot.Send(new MatchBonusCommand { Amount = v });
+                if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }   // reddedilen tutar kutuda kalır (düzeltilsin)
+                UIShell.Instance.Rebuild();   // kutu vadedilen tutarı gösterir
+            }
+            void Apply() { long v = ParseMoney(tf.value); if (v <= 0 && (tf.value ?? "").Trim().Length > 0) { UIShell.Instance.Toast("Enter an amount, e.g. 500K or 1.5M"); return; } Send(Math.Max(0, v)); }
+            tf.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { Apply(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
+            var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center;
+            row.Add(tf);
+            var set = new Button(Apply) { text = "SET" }; set.AddToClassList("tool-btn"); set.AddToClassList("bonus-set"); row.Add(set);
+            body.Add(row);
+            var grid = new VisualElement(); grid.AddToClassList("bonus-grid");
+            foreach (long v in new[] { 250_000L, 500_000L, 1_000_000L, 2_000_000L })
+            {
+                long amount = v;
+                var b = new Button(() => { tf.SetValueWithoutNotify(Money.Format(amount)); Send(amount); }) { text = Money.Format(v) };   // kısa yol: kutuya yazar ve vadeder
+                b.AddToClassList("tool-btn"); b.AddToClassList("bonus-quick"); b.EnableInClassList("active", cur == v); b.SetEnabled(!locked && v <= cap); grid.Add(b);
+            }
+            var none = new Button(() => { tf.SetValueWithoutNotify(""); Send(0); }) { text = "NONE" }; none.AddToClassList("tool-btn"); none.AddToClassList("bonus-none"); none.SetEnabled(!locked && cur > 0); grid.Add(none);
+            body.Add(grid);
+            var lim = Line($"Board limit {Money.Format(cap)}", "muted"); lim.style.fontSize = 11; lim.style.marginTop = 6; body.Add(lim);
+            tf.SetEnabled(!locked); set.SetEnabled(!locked);
             return w;
         }
 
@@ -526,14 +581,14 @@ namespace SuperLig.Game.Pages
 
         // ---------- Yedekler ----------
         // ---------- Kadro tablosu ----------
-        private VisualElement TablePanel(Club club, Lineup lu, List<Player> players)
+        private VisualElement TablePanel(Club club, Lineup lu, List<Player> players, bool blank)
         {
             var w = Widget("SQUAD", out var body, 1f); w.style.marginRight = 0; body.style.flexGrow = 1;
-            var rows = players.OrderBy(p => Lineup.Order(lu.SlotOf(p.Id))).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name).ToList();
+            var rows = players.OrderBy(p => Lineup.Order(SquadPage.MatchSlot(lu, p.Id, _benchLim))).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name).ToList();   // yalnız sıradaki maçın yedekleri yedek sırasında (lig: 9)
             var keys = SquadKeys(lu); PlayerCols.Apply(rows, keys, _sort);   // başlığa tıklayarak sıralama (yeniden çizimde korunur); PKD her iki yönde de diziliş düzeni
             // Sıkışık sütunlar (sayfada taktik stili / mentalite paneline yer kalsın): PKD · INF · NAME · POS · CA · PA · CON · SHP · MOR · LAST 5 · AV 5 · APPS · GLS · AST · AV RAT
             var cols = new Columns();
-            cols.Add(SquadPage.SlotCol(rows, lu));
+            cols.Add(SquadPage.SlotCol(rows, lu, _benchLim));
             cols.Add(SquadPage.InfCol(rows));
             cols.Add(SquadPage.TextCol(rows, "name", "NAME", 140, p => p.Name));
             cols.Add(DdCol(rows, lu));   // ayrı dar sütun: ▾ (yeri olan satırlarda: o yer için alternatifler)
@@ -549,7 +604,8 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.TextCol(rows, "gls", "GLS", 40, p => p.Goals.ToString(), center: true));
             cols.Add(SquadPage.TextCol(rows, "ast", "AST", 40, p => p.Assists.ToString(), center: true));
             cols.Add(SquadPage.RatingCol(rows, "avr", "AV RAT", 58, p => p.AvgRating));
-            var lv = SquadPage.MakeList(rows, cols, openOnClick: false);   // tık/sürükle aşağıda kendi işleyicimizle (listenin seçimi yalnızca vurgu)
+            var lv = SquadPage.MakeList(rows, cols, openOnClick: blank);   // tık/sürükle aşağıda kendi işleyicimizle (listenin seçimi yalnızca vurgu); kurulmamış yuvada sürükleme yok, tık oyuncu sayfası
+            if (blank) { body.Add(lv); return w; }
             PlayerCols.EnableSorting(lv, rows, keys, _sort);
             // İmlecin altındaki satır: kaydırma içeriğinin yerel koordinatı / sabit satır yüksekliği (içerik kaydırmayı içerir; başlık içeriğin dışında)
             Player RowAt(UnityEngine.Vector2 worldPos)
@@ -572,9 +628,9 @@ namespace SuperLig.Game.Pages
             _tableRowAt = pos => { var sv = lv.Q<ScrollView>(); if (sv == null) return -1; var local = sv.contentContainer.WorldToLocal(pos); if (local.y < 0) return -1; int idx = (int)(local.y / lv.fixedItemHeight); return idx >= 0 && idx < rows.Count ? idx : -1; };
             _tableCodeAt = pos =>
             {
-                int idx = _tableRowAt(pos); string code = idx >= 0 ? lu.SlotOf(rows[idx].Id) : "-";
+                int idx = _tableRowAt(pos); string code = idx >= 0 ? SquadPage.MatchSlot(lu, rows[idx].Id, _benchLim) : "-";   // sınırı aşan yedek yeri kadro dışı satırı gibi
                 if (code != "-") return code;
-                for (int i = 1; i <= Lineup.BenchSize; i++) if (!lu.PlayerAt("S" + i).HasValue) return "S" + i;
+                for (int i = 1, lim = Session.BenchLimit(club.Id); i <= lim; i++) if (!lu.PlayerAt("S" + i).HasValue) return "S" + i;   // sıradaki maçın sınırı içinde
                 return "";   // yedek dolu
             };
             body.Add(lv);
@@ -624,7 +680,7 @@ namespace SuperLig.Game.Pages
                 foreach (var (t, c) in _targets) if (t.worldBound.Contains(e.position)) { code = c; break; }
                 if (code == null && _table != null && _table.worldBound.Contains(e.position)) { code = _tableCodeAt(e.position); if (code == "") { UIShell.Instance.Toast("The bench is full — drop him onto a substitute to swap"); return; } }
                 if (code == null) return;                             // hedef dışına bırakıldı → hiçbir şey
-                if (MyClub.Lineup.SlotOf(id) == code) return;         // kendi yerine
+                if (MyClub.Lineup == null || MyClub.Lineup.SlotOf(id) == code) return;         // kurulmamış yuva / kendi yerine
                 var r = Do(new LineupCommand { Op = LineupOp.MoveTo, PlayerId = id, Slot = code });   // doluysa yer değiştirir, boşsa taşır
                 if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
                 el.schedule.Execute(() => UIShell.Instance.Rebuild());
@@ -693,7 +749,7 @@ namespace SuperLig.Game.Pages
         private void OpenFormationMenu(VisualElement anchor, string cur)
         {
             CloseFormationMenu(); CloseSlotMenu();
-            var lu = MyClub?.Lineup; if (lu == null || _page == null) return;
+            var lu = MyClub?.Lineup; if (_page == null) return;   // lu null: kurulmamış yuva — seçilen diziliş yuvayı kurar
             var pop = new VisualElement(); pop.AddToClassList("form-pop"); _formPop = pop;
             var list = new VisualElement(); list.AddToClassList("form-list"); pop.Add(list);
             var preview = new VisualElement(); preview.AddToClassList("form-preview"); pop.Add(preview);
@@ -717,7 +773,8 @@ namespace SuperLig.Game.Pages
                 list.Add(item);
             }
             var curDef = Lineup.Formations.FirstOrDefault(f => f.name == cur);
-            Show(curDef.name != null ? curDef.name : cur + " (custom)", curDef.slots != null ? curDef.slots : lu.OccupiedCodes.ToArray());
+            if (lu == null) Show("----", Array.Empty<string>());
+            else Show(curDef.name != null ? curDef.name : cur + " (custom)", curDef.slots != null ? curDef.slots : lu.OccupiedCodes.ToArray());
             _page.Add(pop);
             // Konum: düğmenin altında, sığmazsa üstünde / sola kaydırılmış
             const float W = 340f; float H = 8 + Lineup.Formations.Length * 30 + 8;
@@ -810,7 +867,7 @@ namespace SuperLig.Game.Pages
             var close = new Button(CloseSlotMenu) { text = "✕" }; close.AddToClassList("slot-pop-close"); head.Add(close);
             pop.Add(head);
             var cols = new Columns();
-            cols.Add(SquadPage.SlotCol(cands, lu));
+            cols.Add(SquadPage.SlotCol(cands, lu, _benchLim));
             cols.Add(SquadPage.TextCol(cands, "pos", "POS", 92, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(SquadPage.StarCol(cands, "here", bench ? "CA" : $"AT {code}", p => { double st = StarsAt(p); return (st, st); }, false, 80));
             cols.Add(SquadPage.TextCol(cands, "name", "NAME", 150, p => p.Name));
@@ -860,7 +917,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Oyuncuyu kadro dışına alır (sahadaysa yeri boşalır, yedekse yedekler yeniden numaralanır). Zaten kadro dışıysa bir şey yapmaz.</summary>
         private void DropPlayer(Player p)
         {
-            if (MyClub.Lineup == null || MyClub.Lineup.SlotOf(p.Id) == "-") { UIShell.Instance.Toast($"{p.Name} is not in the matchday squad"); return; }
+            if (MyClub.Lineup == null || SquadPage.MatchSlot(MyClub.Lineup, p.Id, _benchLim) == "-") { UIShell.Instance.Toast($"{p.Name} is not in the matchday squad"); return; }
             var r = Do(new LineupCommand { Op = LineupOp.Drop, PlayerId = p.Id });
             if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
             UIShell.Instance.Toast($"{p.Name} dropped from the squad");

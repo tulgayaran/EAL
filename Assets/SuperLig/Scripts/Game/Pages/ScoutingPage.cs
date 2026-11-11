@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SuperLig.Core.Data;
 using SuperLig.Core.Model;
+using SuperLig.Core.Sim;
 using UnityEngine.UIElements;
 
 namespace SuperLig.Game.Pages
@@ -33,12 +34,13 @@ namespace SuperLig.Game.Pages
             // Scout listesi + görevle raporlananlar + tam bilinenler (imza/tam rapor); kendi kadromuz hariç
             var all = club.ScoutedPlayerIds.Concat(club.ScoutReports.Keys).Concat(club.KnownPlayerIds).Distinct().Select(World.GetPlayer).Where(p => p != null && p.ClubId != club.Id).ToList();
             if (all.Count > 0) { var info = new Label($"{all.Count} players reported on"); info.AddToClassList("muted"); head.Add(info); }
-            // Sağda scouting bütçesi: sezon başı kalem (scout kalitesi buradan) + görevlere harcanan (transfer kasasından)
+            // Sağda scout kadrosu: sayı, seviye (StaffEffects), süren görev / sığa, görevlere harcanan; tıklanınca Staff sayfası
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); head.Add(spacer);
-            var bud = new VisualElement(); bud.AddToClassList("row"); bud.style.alignItems = Align.Center;
-            var bl = new Label("SCOUTING BUDGET"); bl.AddToClassList("panel-title"); bl.style.marginBottom = 0; bl.style.marginRight = 8; bud.Add(bl);
-            var bv = new Label(Money.Format(club.Budget.Scout)); bv.AddToClassList("budget-big"); bud.Add(bv);
-            var bp = new Label($"{100.0 * club.Budget.Scout / Math.Max(1, club.Budget.Total):0.#}% of the season budget" + (club.ScoutingSpent > 0 ? $"  ·  assignments {Money.Format(club.ScoutingSpent)}" : "")); bp.AddToClassList("muted"); bp.style.marginLeft = 8; bud.Add(bp);
+            var bud = new VisualElement(); bud.AddToClassList("row"); bud.style.alignItems = Align.Center; bud.AddToClassList("link"); bud.RegisterCallback<ClickEvent>(_ => UIShell.Instance.ShowPage("staff"));
+            var bl = new Label("SCOUTS"); bl.AddToClassList("panel-title"); bl.style.marginBottom = 0; bl.style.marginRight = 8; bud.Add(bl);
+            int nSc = StaffEffects.Count(World, club, StaffRole.Scout); int cap = StaffEffects.ScoutCapacity(World, club);
+            var bv = new Label($"{nSc} scouts"); bv.AddToClassList("budget-big"); bud.Add(bv);
+            var bp = new Label($"scouting level {club.ScoutLevel:0.0} / 5  ·  assignments {club.ScoutAssignments.Count}{(cap < int.MaxValue ? $" / {cap}" : "")}" + (club.ScoutingSpent > 0 ? $"  ·  spent {Money.Format(club.ScoutingSpent)}" : "")); bp.AddToClassList("muted"); bp.style.marginLeft = 8; bud.Add(bp);
             head.Add(bud);
             page.Add(head);
             if (all.Count == 0) { page.Add(Placeholder(World.Draft.Active ? "The draft is still in progress — your scouting list is on the Draft page." : "No scouting reports yet.")); return page; }
@@ -56,7 +58,7 @@ namespace SuperLig.Game.Pages
             void Fill()
             {
                 IEnumerable<Player> q = all.Where(_filter.Match);
-                var list = PlayerSearch.Tokens(_search).Sum(t => t.Length) >= 2 ? PlayerSearch.Find(q, _search, 500) : q.OrderByDescending(p => p.Value).ToList();
+                var list = PlayerSearch.Tokens(_search).Sum(t => t.Length) >= 2 ? PlayerSearch.Find(q, _search, 500) : q.OrderByDescending(p => Knowledge.ValueEstimate(World, MyClub, p)).ToList();
                 PlayerCols.Apply(list, keys, _sort);
                 rows.Clear(); rows.AddRange(list);
                 lv?.RefreshItems();

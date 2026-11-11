@@ -6,7 +6,8 @@ namespace SuperLig.Core.Model
     public enum InjurySeverity { Minor, Light, Medium, Serious }
 
     /// <summary>
-    /// Bir sakatlık. Gerçek süre (TotalDays) saklanır ama menajere hiç gösterilmez; ekranda yalnızca bir ARALIK vardır (Sim.Injuries.Range/Label):
+    /// Bir sakatlık. Gerçek süre (TotalDays) saklanır ama menajere hiç gösterilmez; iyileşme gün gün BİRİKİR (Progress: insan kulübünde fizyoterapistlerin tedavi hızıyla — Sim.StaffEffects.TreatmentRates,
+    /// 0,85–1,15 gün/gün; yapay zekâ ve personelsiz kayıtta 1 gün/gün), Progress ≥ TotalDays olunca oyuncu iyileşir. Ekranda yalnızca bir ARALIK vardır (Sim.Injuries.Range/Label):
     /// başta ağırlık sınıfının içinde sakatlığa özgü bir aralık ("1–2 weeks", "4–6 weeks"), gün geçtikçe daralır — kalan gün etrafında yarı genişliği kalan süreyle orantılı küçülen bir pencere
     /// (sınıf penceresiyle kesişimi), merkezi sakatlığa özgü sabit bir kaymayla gerçek günün üstüne oturmaz. Gerçek gün her zaman aralığın içindedir.
     /// </summary>
@@ -19,9 +20,15 @@ namespace SuperLig.Core.Model
         public int TotalDays { get; set; }
         /// <summary>Aralık merkezinin kayması için sakatlığa özgü tuz (0–100).</summary>
         public int Salt { get; set; }
+        /// <summary>Biriken iyileşme (gün; kayıt v80). Günde tedavi hızı kadar artar; TotalDays'e ulaşınca iyileşir.</summary>
+        public double Progress { get; set; }
 
-        public DateTime End => Start.Date.AddDays(TotalDays);
-        public int DaysLeft(DateTime today) => Math.Max(0, (End - today.Date).Days);
-        public int DaysElapsed(DateTime today) => Math.Max(0, Math.Min(TotalDays, (today.Date - Start.Date).Days));
+        public bool Healed => Progress >= TotalDays - 1e-9;
+        /// <summary>Kalan gün (1 gün/gün hızla): toplam − ilerleme, yukarı yuvarlı.</summary>
+        public int DaysLeft(DateTime today) => Math.Max(0, (int)Math.Ceiling(TotalDays - Progress - 1e-9));
+        /// <summary>Geçen (iyileşen) gün: ilerleme, aşağı yuvarlı.</summary>
+        public int DaysElapsed(DateTime today) => Math.Max(0, Math.Min(TotalDays, (int)Math.Floor(Progress + 1e-9)));
+        /// <summary>Eski kayıt (v80 öncesi): ilerleme takvimden (başlangıçtan bugüne geçen gün).</summary>
+        public void ProgressFromDates(DateTime today) => Progress = Math.Max(0, Math.Min(TotalDays, (today.Date - Start.Date).Days));
     }
 }

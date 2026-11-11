@@ -215,4 +215,102 @@ namespace SuperLig.Game.Pages
             return w;
         }
     }
+
+    /// <summary>
+    /// MY LIST (açık artırma sırasında; AuctionPage sağ paneldeki SEE YOUR LIST ▶ açar, ‹ geri götürür — menüde yok): o andaki listem, pick sayfasının tablosuyla aynı sütunlar (ad + yaş/mevki satırı,
+    /// mevki haritası, POSITION, AGE, CA, PA, VALUE · WAGE P/A · 1Y COST, CLUB, NAT, SOURCE, INFO). En üstte draft'ta imzalananlar (ön seçim, açık artırma), kalın turuncu çizgiyle ayrılmış altta listemdeki
+    /// (pick edilmiş) oyuncular; AUCTION sütunu çekişmeli olanların durumunu yazar (now · to come · leading). Salt okunur (liste gönderildi); başlığa tıklayarak sıralanır (iki grup kendi içinde), ada tıklanınca oyuncu.
+    /// Sağda pick sayfasının özeti: sayılar, mevki kutuları, kapsama planı (imzalananlar + liste).
+    /// </summary>
+    public sealed class MyDraftListPage : Page
+    {
+        public override string Id => "draft-list";
+        public override string Title => "My List";
+        public override string Icon => "★";
+        private readonly PlayerCols.SortState _sort = new PlayerCols.SortState();
+
+        public override VisualElement Build(string tab)
+        {
+            var c = GameConfig.Current; int seat = Boot.LocalSeat; var d = World.Draft;
+            var st = d?.Seats[seat];
+            var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
+            var club = MyClub;
+            var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
+            var back = new Button(() => UIShell.Instance.Back()) { text = "‹", tooltip = "Back to the auction" }; back.AddToClassList("back-btn"); head.Add(back);
+            var title = new Label("MY LIST"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
+            page.Add(head);
+            if (st == null || !d.Active) { page.Add(Placeholder("The draft is not open.")); return page; }
+            var signedAll = World.PlayersOf(club).ToList(); var wishAll = st.Wish.Select(World.GetPlayer).Where(p => p != null).ToList();
+            var info = new Label($"{signedAll.Count} signed  ·  {wishAll.Count} on your list  ·  total {signedAll.Count + wishAll.Count} / {c.DraftSignMin}"); info.AddToClassList("muted"); head.Add(info);
+
+            var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1;
+            // Sol: tablo — üstte imzalananlar, çizgi, altta listedekiler
+            var panel = new VisualElement(); panel.style.flexGrow = 1; panel.style.marginRight = 10;
+            var rows = new List<Player>(); var keys = PlayerCols.DefaultKeys();
+            MultiColumnListView lv = null;
+            bool Signed(Player p) => p.ClubId.HasValue && p.ClubId == club.Id;
+            void Fill()
+            {
+                var signed = World.PlayersOf(club).ToList(); var picked = st.Wish.Select(World.GetPlayer).Where(p => p != null).ToList();
+                PlayerCols.Apply(signed, keys, _sort); PlayerCols.Apply(picked, keys, _sort);
+                rows.Clear(); rows.AddRange(signed); rows.AddRange(picked);
+                lv?.RefreshItems();
+            }
+            var open = d.Auction.Where(x => !x.Closed).ToList(); var cur = d.CurrentAuction;
+            string AuctionState(Player p)
+            {
+                var a = open.FirstOrDefault(x => x.PlayerId == p.Id); if (a == null) return "";
+                return a == cur ? (a.LeaderSeat == seat ? "now · leading" : "now") : a.LeaderSeat == seat ? "leading" : "to come";
+            }
+            var cols = new Columns();
+            cols.Add(StatusCol(rows, Signed));
+            cols.Add(PlayerCols.NameSub(rows, p => $"{p.Age}-year-old {PositionFormat.LongName(p.Position).ToLowerInvariant()}", 200));
+            cols.Add(PlayerCols.PosMapCol(rows));
+            cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 110, p => PositionFormat.Fm(p.Position, p.AltPositions)));
+            cols.Add(SquadPage.TextCol(rows, "age", "AGE", 44, p => p.Age.ToString(), center: true));
+            cols.Add(PlayerCols.Ca(rows));
+            cols.Add(PlayerCols.Pa(rows));
+            PlayerCols.AddMoneyCols(cols, rows);   // VALUE · WAGE P/A · 1Y COST
+            cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 160, p => Signed(p) ? club.Name : p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "Free agent", p => "dim"));
+            cols.Add(PlayerCols.Nat(rows, 120));
+            cols.Add(SquadPage.TextCol(rows, "src", "SOURCE", 84, p => Signed(p) ? "✓ signed" : st.PrePicks.Contains(p.Id) ? "✱ own pick" : "✓ picked", p => Signed(p) ? "attr-high" : "attr-mid", center: true));
+            cols.Add(SquadPage.TextCol(rows, "auc", "AUCTION", 100, AuctionState, p => AuctionState(p).StartsWith("now") ? "attr-mid" : AuctionState(p).Contains("leading") ? "attr-high" : "dim", center: true));
+            cols.Add(PlayerCols.Info(rows));
+            lv = SquadPage.MakeList(rows, cols, openOnClick: true, rowHeight: PlayerCols.MapRowHeight);
+            PlayerCols.EnableSorting(lv, rows, keys, _sort, Fill);
+            panel.Add(lv);
+            Fill();
+            body.Add(panel);
+
+            // Sağ: pick sayfasının özeti (gönderme yok)
+            var w = Widget("MY DRAFT LIST", out var wbody, 0f); w.style.width = 300; w.style.flexShrink = 0; w.style.flexGrow = 1; w.style.minHeight = 0;
+            wbody.style.flexGrow = 1; wbody.style.minHeight = 0;
+            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.minHeight = 0; wbody.Add(scroll); var sb = scroll.contentContainer;
+            sb.Add(Line($"Signed: {signedAll.Count}", "muted"));
+            sb.Add(Line($"On your list: {wishAll.Count}  (in the auction: {wishAll.Count(p => open.Any(x => x.PlayerId == p.Id))})", "muted"));
+            sb.Add(Line($"Total: {signedAll.Count + wishAll.Count} / {c.DraftSignMin}", "hdr-strong"));
+            sb.Add(DraftBudgetBar(seat, wishAll.Sum(p => p.Value), wishAll.Sum(p => p.Wage)));
+            sb.Add(PositionTiles(signedAll.Concat(wishAll)));
+            sb.Add(CoverageBox("POSITION COVERAGE", () => World.PlayersOf(club).Concat(st.Wish.Select(World.GetPlayer).Where(p => p != null)), 320, World, club, club));
+            body.Add(w);
+            page.Add(body);
+            return page;
+        }
+
+        /// <summary>İlk sütun: ✓ SIGNED / ✓ (pick sayfasındaki düğmenin kapalı hali) ve imzalananlar ile listedekilerin sınırı — listedekilerin ilk satırının üstünde kalın turuncu çizgi (pick-sep; satırlar geri dönüşümlü, her bağlamada yeniden).</summary>
+        private static Column StatusCol(List<Player> rows, Func<Player, bool> signed)
+        {
+            var c = new Column { name = "act", title = "", width = 82, resizable = false, sortable = false }; SquadPage.LeftHeader(c);
+            c.makeCell = () => { var b = new Button(); b.AddToClassList("draft-btn"); b.SetEnabled(false); return b; };
+            c.bindCell = (e, i) =>
+            {
+                var p = rows[i]; var b = (Button)e;
+                b.text = signed(p) ? "✓ SIGNED" : "✓";
+                bool sep = !signed(p) && i > 0 && signed(rows[i - 1]);
+                void MarkRow() { var row = b.parent; while (row != null && !row.ClassListContains("unity-multi-column-view__row-container")) row = row.parent; row?.EnableInClassList("pick-sep", sep); }
+                if (b.parent != null) MarkRow(); else b.schedule.Execute(MarkRow);
+            };
+            return c;
+        }
+    }
 }

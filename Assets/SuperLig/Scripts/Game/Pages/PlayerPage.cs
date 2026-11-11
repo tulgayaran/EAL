@@ -88,12 +88,25 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
+        /// <summary>Bu oyuncunun maaşı bana görünüyor mu (Knowledge.WageKnown: draft boyunca herkesinki, sonra yalnız kendi oyuncularımızınki).</summary>
+        private bool WageKnown => Knowledge.WageKnown(World, MyClub, _p);
+
+        /// <summary>"Value" + fiyat etiketi (tek değer ya da aralık; Knowledge.ValueRange); veriden gelmeyen tek değerde "(estimated)".</summary>
+        private VisualElement ValueRow()
+        {
+            var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginTop = 2; row.style.marginBottom = 2;
+            var l = Line("Value", null); l.style.marginRight = 8; row.Add(l);
+            row.Add(PriceTag.For(World, MyClub, _p));
+            if (!_p.ValueFromData && !Knowledge.ValueIsRange(World, MyClub, _p)) { var est = Line("(estimated)", "muted"); est.style.marginLeft = 6; row.Add(est); }
+            return row;
+        }
+
         private VisualElement ContractCard(Club club)
         {
             var w = Widget(null, out var body, 1.2f);
             body.Add(Line(club != null ? $"Contracted to {club.Name}" : "Free agent", "hdr-strong"));
-            body.Add(Line($"Value: {Money.Format(_p.Value)}" + (_p.ValueFromData ? "" : "  (estimated)"), null));
-            body.Add(Line($"Wage: {WageModel.Annual(_p.Wage)}  ({WageModel.Weekly(_p.Wage)}) · contract until: {(_p.ContractUntil > 0 ? "June " + _p.ContractUntil : "—")}", null));
+            body.Add(ValueRow());
+            body.Add(Line($"Wage: {(WageKnown ? $"{WageModel.Annual(_p.Wage)}  ({WageModel.Weekly(_p.Wage)})" : "unknown")} · contract until: {(_p.ContractUntil > 0 ? "June " + _p.ContractUntil : "—")}", null));
             body.Add(Line("Squad status: —", "muted"));
             return w;
         }
@@ -138,16 +151,25 @@ namespace SuperLig.Game.Pages
                 }
                 else
                 {
-                    var ask = new TextField { value = MoneyText(_p.Value), tooltip = "Asking price — e.g. 12 or 12M (no suffix = millions); blank = market value" }; ask.AddToClassList("draft-search"); ask.AddToClassList("range"); ask.style.width = 90; ask.style.flexGrow = 0; ask.style.marginRight = 8; lrow.Add(ask);
+                    // Solda TRANSFER LIST düğmesi (alttaki MAKE AVAILABLE FOR LOAN ile aynı hizada), sağında istenen fiyat kutusu
+                    var ask = new TextField { value = "", tooltip = "Asking price (optional) — e.g. 12 or 12M (no suffix = millions); blank = market value" }; ask.AddToClassList("draft-search"); ask.AddToClassList("range"); ask.style.width = 90; ask.style.flexGrow = 0; ask.style.marginLeft = 8; ask.style.marginRight = 8;   // boş = piyasa değeri (fiyat isteğe bağlı)
                     var on = new Button(() =>
                     {
                         long v = ParseMoney(ask.value);
                         var r = Boot.Send(new TransferListCommand { PlayerId = _p.Id, Listed = true, AskingPrice = v }); UIShell.Instance.Toast(r.Message); if (r.Ok) UIShell.Instance.Rebuild();
                     }) { text = "TRANSFER LIST" };
-                    on.AddToClassList("tool-btn"); lrow.Add(on);
-                    lrow.Add(Muted($"Asking price in €M (market value {Money.Format(_p.Value)})."));
+                    on.AddToClassList("tool-btn"); on.style.marginLeft = 0; lrow.Add(on);
+                    lrow.Add(ask);
+                    lrow.Add(Muted($"Asking price in €M, optional — blank asks the market value ({Money.Format(_p.Value)})."));
                 }
                 box.Add(lrow);
+                // Kiralık listesi (TransferListCommand Loan = true): MAKE AVAILABLE FOR LOAN / WITHDRAW; kadro listesinde INF rozeti "Loa"; kiralık teklifleri sonraki güncellemeyle
+                var loanRow = new VisualElement(); loanRow.AddToClassList("row"); loanRow.style.marginTop = 8; loanRow.style.alignItems = Align.Center;
+                var lb = new Button(() => { var r = Boot.Send(new TransferListCommand { PlayerId = _p.Id, Listed = !_p.LoanListed, Loan = true }); UIShell.Instance.Toast(r.Message); if (r.Ok) UIShell.Instance.Rebuild(); })
+                { text = _p.LoanListed ? "WITHDRAW FROM LOAN LIST" : "MAKE AVAILABLE FOR LOAN" };
+                lb.AddToClassList("tool-btn"); lb.style.marginLeft = 0; loanRow.Add(lb);
+                loanRow.Add(Muted(_p.LoanListed ? "Available for loan — clubs looking for a loan signing will come to you." : "Offer him out on loan for the season."));
+                box.Add(loanRow);
             }
             if (!own && my != null)
             {
@@ -218,9 +240,9 @@ namespace SuperLig.Game.Pages
         private VisualElement ContractWidget(Club club)
         {
             var w = Widget("CONTRACT", out var body, 1f);
-            body.Add(Line($"Wage: {WageModel.Annual(_p.Wage)}  ·  {WageModel.Weekly(_p.Wage)}", null));
+            body.Add(Line(WageKnown ? $"Wage: {WageModel.Annual(_p.Wage)}  ·  {WageModel.Weekly(_p.Wage)}" : "Wage: unknown", null));
             var exp = ContractTerms.Expires(_p);
-            body.Add(Line($"Expires: {(exp.HasValue ? exp.Value.ToString("d MMMM yyyy", Ui) : "—")}", null));
+            body.Add(Line($"Expires: {(exp.HasValue ? exp.Value.ToString("d MMMM yyyy", Ui) + " · " + ContractTerms.MonthsLeftText(_p, World.Calendar.Today) : "—")}", null));
             var my = MyClub;
             body.Add(Line(my != null && my.ShortlistIds.Contains(_p.Id) ? "On your shortlist" : my != null && _p.ClubId == my.Id ? "Your player" : "Not on your shortlist", "muted"));
             var b = new Button(() => UIShell.Instance.Show(this, "Contract")) { text = "CONTRACT DETAILS  ▶" }; b.AddToClassList("tool-btn"); b.style.marginLeft = 0; b.style.marginTop = 6; b.style.alignSelf = Align.FlexStart; body.Add(b);
@@ -251,14 +273,13 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
-        /// <summary>Sözleşme kartı (FM düzeni): CONTRACT · BONUSES · CLAUSES üç sütun — Contract sekmesinin gövdesi.</summary>
+        /// <summary>Sözleşme kartı (FM düzeni): CONTRACT (kulüp, ücret, tarihler ve kalan ay, maaş payı) · BONUSES (yok) · CLAUSES (yok) üç sütun — Contract sekmesinin gövdesi.</summary>
         private VisualElement ContractCardBody(Club club)
         {
             var card = Widget("CONTRACT", out var cbody, 0f); card.style.width = 960; card.AddToClassList("contract-card");
             var cols = new VisualElement(); cols.AddToClassList("row"); cols.style.alignItems = Align.FlexStart; cols.style.marginTop = 4; cbody.Add(cols);
 
             VisualElement Col(string title, float grow) { var c = new VisualElement(); c.AddToClassList("contract-col"); c.style.flexGrow = grow; c.style.flexBasis = 0; var h = new Label(title); h.AddToClassList("widget-title"); h.style.marginBottom = 8; c.Add(h); cols.Add(c); return c; }
-            VisualElement KV(VisualElement host, string k, string v, bool strong = false) { var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("contract-kv"); var kl = new Label(k); kl.AddToClassList("contract-k"); if (strong) kl.AddToClassList("strong"); r.Add(kl); var sp = new VisualElement(); sp.style.flexGrow = 1; r.Add(sp); var vl = new Label(v); vl.AddToClassList("contract-v"); if (strong) vl.AddToClassList("strong"); r.Add(vl); host.Add(r); return r; }
             VisualElement Rule(VisualElement host) { var d = new VisualElement(); d.AddToClassList("contract-rule"); host.Add(d); return d; }
 
             // CONTRACT
@@ -268,28 +289,30 @@ namespace SuperLig.Game.Pages
             var cn = new Label(club?.Name ?? "Free agent"); cn.AddToClassList("hdr-strong"); cn.style.fontSize = 14; clubRow.Add(cn); c1.Add(clubRow);
             Rule(c1);
             c1.Add(Line(club != null ? "Full Time Contract" : "No contract", null));
-            var wage = new Label(WageModel.Annual(_p.Wage)); wage.AddToClassList("contract-wage"); c1.Add(wage);
-            c1.Add(Line(WageModel.Weekly(_p.Wage), "muted"));
+            var wage = new Label(WageKnown ? WageModel.Annual(_p.Wage) : "Wage unknown"); wage.AddToClassList("contract-wage"); c1.Add(wage);   // başkasının maaşı draft sonrası gizli (pazarlıkta öğrenilir)
+            if (WageKnown) c1.Add(Line(WageModel.Weekly(_p.Wage), "muted"));
             Rule(c1);
             var started = ContractTerms.Started(World, _p); var expires = ContractTerms.Expires(_p);
             var dates = new VisualElement(); dates.AddToClassList("row");
             var sl = Line($"Started  {(started.HasValue ? started.Value.ToString("d/M/yyyy", Ui) : "—")}", null); sl.style.flexGrow = 1; sl.style.flexBasis = 0; dates.Add(sl);
             var el = Line($"Expires  {(expires.HasValue ? expires.Value.ToString("d/M/yyyy", Ui) : "—")}", null); el.style.flexGrow = 1; el.style.flexBasis = 0; dates.Add(el);
             c1.Add(dates);
-            Rule(c1);
-            double share = ContractTerms.WageShare(World, _p);
-            var shareRow = new VisualElement(); shareRow.AddToClassList("row"); shareRow.style.alignItems = Align.Center;
-            var pct = new Label($"{100 * share:0.0}%"); pct.AddToClassList("contract-k"); pct.style.width = 48; shareRow.Add(pct);
-            var bar = new VisualElement(); bar.AddToClassList("contract-bar"); var fill = new VisualElement(); fill.AddToClassList("contract-bar-fill"); fill.style.width = Length.Percent((float)Math.Min(100, 100 * share)); bar.Add(fill); shareRow.Add(bar);
-            var st = new Label("of the club's total wage bill"); st.AddToClassList("muted"); st.style.marginLeft = 8; shareRow.Add(st);
-            c1.Add(shareRow);
+            string left = ContractTerms.MonthsLeftText(_p, World.Calendar.Today);   // "36 months left" · "expires this month" · "expired"
+            if (left.Length > 0) { var ll = Line(left, "muted"); ll.style.marginTop = 2; c1.Add(ll); }
+            if (WageKnown)
+            {
+                Rule(c1);
+                double share = ContractTerms.WageShare(World, _p);
+                var shareRow = new VisualElement(); shareRow.AddToClassList("row"); shareRow.style.alignItems = Align.Center;
+                var pct = new Label($"{100 * share:0.0}%"); pct.AddToClassList("contract-k"); pct.style.width = 48; shareRow.Add(pct);
+                var bar = new VisualElement(); bar.AddToClassList("contract-bar"); var fill = new VisualElement(); fill.AddToClassList("contract-bar-fill"); fill.style.width = Length.Percent((float)Math.Min(100, 100 * share)); bar.Add(fill); shareRow.Add(bar);
+                var st = new Label("of the club's total wage bill"); st.AddToClassList("muted"); st.style.marginLeft = 8; shareRow.Add(st);
+                c1.Add(shareRow);
+            }
 
-            // BONUSES
+            // BONUSES: sözleşme primi yoktur — sözleşme yalnız maaş ve süredir (eskiden maaştan türetilen kalemler gösteriliyordu ama hiç ödenmiyordu; pazarlığı da yok)
             var c2 = Col("BONUSES", 1f); c2.style.marginLeft = 24;
-            KV(c2, "Appearance Fee", Money.Format(ContractTerms.AppearanceFee(_p.Wage)));
-            KV(c2, "Goal Bonus", Money.Format(ContractTerms.GoalBonus(_p.Wage)));
-            KV(c2, "Assist Bonus", Money.Format(ContractTerms.AssistBonus(_p.Wage)));
-            KV(c2, "Unused Substitute Fee", Money.Format(ContractTerms.UnusedSubFee(_p.Wage)));
+            c2.Add(Line("None — the contract is wage and length only", "muted"));
 
             // CLAUSES
             var c3 = Col("CLAUSES", 0.8f); c3.style.marginLeft = 24;
@@ -343,7 +366,7 @@ namespace SuperLig.Game.Pages
                             // FM'deki gibi onay penceresi: soru + gerekçe + ücret; Yes → komut
                             UIShell.Instance.Confirm("Scout Player",
                                 $"Ask the scouting pool to scout {_p.Name} {what}?",
-                                $"Costs {Money.Format(fee)} from your cash (you have {Money.Format(my.TransferBudget)}). " + effect,
+                                $"Costs {Money.Format(fee)} from your overall balance (now {Money.Format(my.Balance)}). " + effect,
                                 () =>
                                 {
                                     var r = Boot.Send(new ScoutPlayerCommand { PlayerId = _p.Id, Mode = mode });

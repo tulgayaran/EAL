@@ -57,6 +57,10 @@ namespace SuperLig.Core.Model
         public DomesticCup FaCup { get; set; }
         /// <summary>Hazırlık maçları (menajerin ayarladığı; Sim.Friendlies). Fikstüre, takvime ve maç günü kilidine girer.</summary>
         public List<Match> Friendlies { get; } = new List<Match>();
+        /// <summary>Teknik ekip ve scout havuzu (Data/Staff.csv; Model.Staff): id sırasıyla; kulübü olanlar Club.StaffIds'te. Boşsa (eski kayıt, dosya yok) personel sistemi devre dışıdır — etkiler nötr, draft'ta personel adımı atlanır.</summary>
+        public List<Staff> Staff { get; } = new List<Staff>();
+        public Staff GetStaff(int id) { foreach (var s in Staff) if (s.Id == id) return s; return null; }
+        public IEnumerable<Staff> StaffOf(Club c) => c.StaffIds.Select(GetStaff).Where(s => s != null);
         /// <summary>Bütün yarışmaların çizilmiş maçları (lig, Avrupa, kupa, hazırlık, Championship); kupa turları çekildikçe eklenir.</summary>
         public IEnumerable<Match> AllMatches() => Fixture.Matches.AsEnumerable()
             .Concat(EuroCompetitions.SelectMany(c => c.AllMatches))
@@ -103,6 +107,7 @@ namespace SuperLig.Core.Model
             if (!p.ClubId.HasValue) return;
             var c = GetClub(p.ClubId.Value); if (c == null) return;
             c.PlayerIds.Remove(p.Id); c.YouthPlayerIds.Remove(p.Id);
+            foreach (var set in c.Registered) set.Remove(p.Id);   // kulüpten ayrılan ya da U21'e inen kadro kayıt listelerinden düşer (Sim.Registration)
         }
 
         public int NextClubId() => _clubs.Count == 0 ? 1 : _clubs.Keys.Max() + 1;

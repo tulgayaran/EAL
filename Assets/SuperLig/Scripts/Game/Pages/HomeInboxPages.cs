@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using SuperLig.Core.Commands;
+using SuperLig.Core.Model;
 using SuperLig.Core.Sim;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -8,8 +10,9 @@ using UnityEngine.UIElements;
 namespace SuperLig.Game.Pages
 {
     /// <summary>
-    /// Home: alt sekme yok. Şema 2'deki 10 widget: NEXT MATCH · TEAM NEWS · FIXTURES / LEAGUE TABLE · PLAYER STATS · TEAM STATS ·
-    /// TARGETS · PROMISES · FINANCE · TRAINING. Verisi olanlar dolu; olmayanlar yer tutucu (ilgili sistem gelince dolacak).
+    /// Home (FM düzeni, alt sekme yok). Birinci satır: NEXT MATCH (iki sütun) · TEAM NEWS · FIXTURES. İkinci satır dört eşit sütun: LEAGUE TABLE (sıra grafiği + tam dar tablo) ·
+    /// PLAYER STATS / TEAM STATS · COMPETITIONS / SQUAD STATUS (FM'in Targets / Promises yeri — o sistemler yok) · FINANCE &amp; SALARY / TRAINING. Başlığında "›" olan widget
+    /// tıklanınca ilgili sayfa açılır; oyuncu ve kulüp adları tıklanır. Bütün rakamlar oyunun kendi kayıtlarından (fikstür, yarışma istatistiği, defter, antrenman takvimi) gelir.
     /// </summary>
     public sealed class HomePage : Page
     {
@@ -17,26 +20,76 @@ namespace SuperLig.Game.Pages
         public override string Title => "Home";
         public override string Icon => "⌂";
 
+        private static readonly Color ColWin = new Color(0.30f, 0.85f, 0.39f), ColDraw = new Color(0.88f, 0.75f, 0.38f), ColLoss = new Color(1f, 0.33f, 0.33f);
+        private static readonly Color MatchBlue = new Color(0.23f, 0.36f, 0.86f), BalancePink = new Color(0.93f, 0.36f, 0.62f);
+
         public override VisualElement Build(string tab)
         {
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.AddToClassList("page");
             var root = scroll.contentContainer;
-
-            // Satır 1: NEXT MATCH (2 sütun) · TEAM NEWS · FIXTURES
             root.Add(Row(NextMatchWidget(2f), TeamNewsWidget(), FixturesWidget()));
-
-            // Satır 2: LEAGUE TABLE (uzun) · PLAYER STATS / TEAM STATS · FINANCE & SALARY (geniş, FM gibi) / TRAINING
-            // (Targets ve Promises widget'ları alınmadı — karar 2026-09-12; yerini Finance aldı)
             root.Add(Row(
-                LeagueTableWidget(),
-                Stack(1f, PlayerStatsWidget(), TeamStatsWidget()),
-                Stack(1.35f, FinanceWidget(),
-                    PlaceholderWidget("TRAINING", "Weekly schedule: —", "Tactical style: —", "Worst training performance (last 7 days): —", "", "Arrives with the Training screen"))));
+                Column(LeagueTableWidget()),
+                Column(PlayerStatsWidget(), TeamStatsWidget()),
+                Column(CompetitionsWidget(), SquadStatusWidget()),
+                Column(FinanceWidget(), TrainingWidget())));
             return scroll;
         }
 
-        private Match NextMatch() => World.MatchesOf(MyClub.Id).Where(m => !m.Played).OrderBy(m => m.Date).FirstOrDefault();
+        /// <summary>İkinci satırın sütunu: widget'lar alt alta, her biri içeriği kadar yüksek ve küçülmez (Widget'ın grow / basis 0'ı satır içindir; sütunda dikeyde uygulanınca
+        /// widget'lar sütun boyunu paylaşıyor, içerik eziliyor ve yazılar üst üste biniyordu). Sondaki widget sütunun kalanını doldurur; satırın boyu en uzun sütun (tam lig tablosu) kadardır.</summary>
+        private static VisualElement Column(params VisualElement[] ws)
+        {
+            var col = Stack(1f, ws);
+            for (int i = 0; i < ws.Length; i++) { ws[i].style.flexBasis = new StyleLength(StyleKeyword.Auto); ws[i].style.flexShrink = 0; ws[i].style.flexGrow = i == ws.Length - 1 ? 1 : 0; }
+            return col;
+        }
 
+        // ---------- Ortak ----------
+        private Match NextMatch() => World.MatchesOf(MyClub.Id).Where(m => !m.Played).OrderBy(m => m.Date).FirstOrDefault();
+        private bool InChamp => MyClub.InChampionship && World.ChampionshipFixture != null;
+        private IEnumerable<Club> LeagueClubs => InChamp ? World.ChampionshipClubs : World.SuperLigClubs;
+        private IEnumerable<Match> LeagueMatches => InChamp ? World.ChampionshipFixture.Matches : World.Fixture.Matches;
+        private CompetitionKind LeagueKind => InChamp ? CompetitionKind.Championship : CompetitionKind.SuperLig;
+
+        /// <summary>Başlığı tıklanır widget ("BAŞLIK ›"): tıklanınca sayfa açılır.</summary>
+        private static VisualElement LinkWidget(string title, out VisualElement body, float grow, string pageId, string tabName = null)
+        {
+            var w = Widget(title + "  ›", out body, grow);
+            var t = w.Q<Label>(className: "widget-title");
+            if (t != null) { t.AddToClassList("link"); t.RegisterCallback<ClickEvent>(_ => UIShell.Instance.ShowPage(pageId, tabName)); }
+            return w;
+        }
+
+        /// <summary>Sonuç: bizim golümüz – rakibinki ve G/B/M.</summary>
+        private (int gf, int ga, char res) ResultOf(Match m)
+        {
+            bool home = m.HomeClubId == MyClub.Id;
+            int gf = home ? m.HomeGoals : m.AwayGoals, ga = home ? m.AwayGoals : m.HomeGoals;
+            return (gf, ga, gf > ga ? 'W' : gf == ga ? 'D' : 'L');
+        }
+
+        private static Color ResColor(char r) => r == 'W' ? ColWin : r == 'D' ? ColDraw : ColLoss;
+
+        private static VisualElement Dot(Color c, float size = 10)
+        {
+            var d = new VisualElement(); d.style.width = size; d.style.height = size; d.style.flexShrink = 0;
+            d.style.borderTopLeftRadius = d.style.borderTopRightRadius = d.style.borderBottomLeftRadius = d.style.borderBottomRightRadius = size / 2;
+            d.style.backgroundColor = c; return d;
+        }
+
+        private static string CompCode(CompetitionKind k) => k switch
+        {
+            CompetitionKind.SuperLig => "PRM", CompetitionKind.Championship => "CHA", CompetitionKind.FaCup => "FA",
+            CompetitionKind.ChampionsLeague => "UCL", CompetitionKind.EuropaLeague => "UEL", _ => "FRI"
+        };
+
+        private static Label PlayerLink(Player p, string text, string cls = null)
+        {
+            var l = Line(text, cls); l.AddToClassList("link"); var pp = p; l.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); return l;
+        }
+
+        // ---------- NEXT MATCH ----------
         private VisualElement NextMatchWidget(float grow)
         {
             var w = Widget("NEXT MATCH", out var body, grow);
@@ -45,33 +98,45 @@ namespace SuperLig.Game.Pages
             var h = World.GetClub(next.HomeClubId); var a = World.GetClub(next.AwayClubId);
             var opp = h.Id == MyClub.Id ? a : h;
             int days = (next.Date - World.Calendar.Today).Days;
-            var table = LeagueTable.Compute(World, MyClub.Id);
+            var table = LeagueTable.Compute(World, MyClub.Id, LeagueClubs, LeagueMatches);
             string Pos(int id) { var r = table.FirstOrDefault(x => x.ClubId == id); return r == null ? "—" : Ordinal(r.Rank); }
-            // FM düzeni: solda ev sahibi, sağda deplasman amblemi (büyük); ortada tarih, "Ev v Deplasman", sıralar, turnuva, stad · hava; altta MANAGER ve PREVIOUS MEETINGS
+            // FM düzeni: solda ev sahibi, sağda deplasman amblemi (büyük); ortada tarih, "Ev v Deplasman", sıralar, turnuva, stad ve kapasite; altta MANAGER ve PREVIOUS MEETINGS
             var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginTop = 2;
             var lb = ClubLogos.Badge(h, 104, 30); lb.style.marginRight = 14; lb.style.flexShrink = 0; row.Add(lb);
             var mid = new VisualElement(); mid.style.flexGrow = 1; mid.style.flexBasis = 0; mid.style.alignItems = Align.Center;
-            mid.Add(NmLine($"{next.Date.ToString("dddd d MMMM yyyy", Ui)}  ·  {(next.IsLeague ? "15:00" : "20:00")}  ({(days == 0 ? "today" : days == 1 ? "tomorrow" : $"{days} days")})", "nm-date"));
+            mid.Add(NmLine($"{next.Date.ToString("dddd d MMMM yyyy", Ui)}  ·  {(next.IsLeague ? "15:00" : "20:00")}  ({(days == 0 ? "today" : days == 1 ? "tomorrow" : $"in {days} days")})", "nm-date"));
             mid.Add(NmRule());
             { var tl = new VisualElement(); tl.AddToClassList("row"); tl.style.alignItems = Align.Center; tl.style.justifyContent = Justify.Center;
               var hl = NmLine(h.Name, "nm-title"); hl.AddToClassList("link"); var hc = h; hl.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(hc)); tl.Add(hl);
-              { var vl = NmLine("v", "nm-title"); vl.style.marginLeft = 12; vl.style.marginRight = 12; tl.Add(vl); }   // boşluk metinle değil kenar payıyla: UI Toolkit sondaki boşlukları yutuyordu ("Fener  vGirona")
+              { var vl = NmLine("v", "nm-title"); vl.style.marginLeft = 12; vl.style.marginRight = 12; tl.Add(vl); }   // boşluk metinle değil kenar payıyla: UI Toolkit sondaki boşlukları yutuyordu
               var al = NmLine(a.Name, "nm-title"); al.AddToClassList("link"); var ac = a; al.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(ac)); tl.Add(al);
-              mid.Add(tl); }   // kulüp adları tıklanır → kulüp sayfası
+              mid.Add(tl); }
             bool friendly = next.Competition == CompetitionKind.Friendly;
             mid.Add(NmLine(next.IsLeague ? $"{Pos(h.Id)} vs {Pos(a.Id)}" : friendly ? (h.Id == MyClub.Id ? "Home friendly" : "Away friendly") : EuroCompetition.MatchLabel(next), "nm-sub"));
-            mid.Add(NmLine(next.IsLeague ? $"Premier League · Matchday {next.Round}" : friendly ? "Friendly" : EuroCompetition.KindName(next.Competition), "nm-sub"));
+            mid.Add(NmLine(next.IsLeague ? $"{EuroCompetition.KindName(next.Competition)} · Matchday {next.Round}" : friendly ? "Friendly" : EuroCompetition.KindName(next.Competition), "nm-sub"));
             bool neutral = DomesticCup.IsNeutral(next);   // FA Cup yarı final / final: Wembley (tarafsız)
-            mid.Add(NmLine($"⌂ {(neutral ? DomesticCup.NeutralVenue + " (neutral)" : string.IsNullOrEmpty(h.StadiumName) ? h.Name + " Arena" : h.StadiumName)}     ☁ Weather —", "nm-sub"));
-            // Stadın altında kapasite; maç günü (seyirci kesinleşince) gerçek sayı — tahmin yazılmaz
-            { int cap = neutral ? DomesticCup.NeutralCapacity : h.Stadium?.Capacity ?? 0;
-              mid.Add(NmLine($"Capacity {cap:N0}" + (next.Attendance > 0 ? $"  ·  Attendance {next.Attendance:N0}" : ""), "nm-sub")); }
+            int cap = neutral ? DomesticCup.NeutralCapacity : h.Stadium?.Capacity ?? 0;
+            mid.Add(NmLine($"⌂ {(neutral ? DomesticCup.NeutralVenue + " (neutral)" : string.IsNullOrEmpty(h.StadiumName) ? h.Name + " Arena" : h.StadiumName)}  ·  capacity {cap:N0}" + (next.Attendance > 0 ? $"  ·  attendance {next.Attendance:N0}" : ""), "nm-sub"));
             mid.Add(NmRule());
             var foot = new VisualElement(); foot.AddToClassList("row"); foot.style.alignSelf = Align.Stretch; foot.style.marginTop = 2;
             var mgr = new VisualElement(); mgr.style.flexGrow = 1; mgr.style.flexBasis = 0; mgr.style.alignItems = Align.Center;
-            mgr.Add(NmLine("MANAGER", "nm-head")); mgr.Add(NmLine(string.IsNullOrEmpty(opp.ManagerName) ? "—" : opp.ManagerName + (opp.IsHuman ? "" : "  (AI)"), "nm-sub"));
+            mgr.Add(NmLine("MANAGER", "nm-head")); mgr.Add(NmLine(string.IsNullOrEmpty(opp.ManagerName) ? "—" : opp.ManagerName, "nm-sub"));
             var prev = new VisualElement(); prev.style.flexGrow = 1; prev.style.flexBasis = 0; prev.style.alignItems = Align.Center;
-            prev.Add(NmLine("PREVIOUS MEETINGS", "nm-head")); prev.Add(NmLine("—", "nm-sub"));
+            prev.Add(NmLine("PREVIOUS MEETINGS", "nm-head"));
+            // Önceki karşılaşmalar (bu oyunda, bütün yarışmalar): son beşi eskiden yeniye G/B/M kutucuğu; ipucunda tarih, yarışma ve skor
+            var meet = World.MatchesOf(MyClub.Id).Where(m => m.Played && (m.HomeClubId == opp.Id || m.AwayClubId == opp.Id)).OrderBy(m => m.Date).ToList();
+            if (meet.Count == 0) prev.Add(NmLine("None", "nm-sub"));
+            else
+            {
+                var chips = new VisualElement(); chips.AddToClassList("row"); chips.style.justifyContent = Justify.Center; chips.style.marginTop = 2;
+                foreach (var m in meet.Skip(Math.Max(0, meet.Count - 5)))
+                {
+                    var (gf, ga, r) = ResultOf(m);
+                    var chip = new Label(r.ToString()); chip.AddToClassList("form-chip"); chip.AddToClassList(r == 'W' ? "w" : r == 'D' ? "d" : "l");
+                    chip.tooltip = $"{m.Date.ToString("d MMM yyyy", Ui)} · {EuroCompetition.KindName(m.Competition)} · {(m.HomeClubId == MyClub.Id ? "H" : "A")} {gf}-{ga}"; chips.Add(chip);
+                }
+                prev.Add(chips);
+            }
             foot.Add(mgr); foot.Add(prev);
             mid.Add(foot);
             row.Add(mid);
@@ -80,132 +145,446 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
-        private static Label NmLine(string text, string cls) { var l = new Label(text); l.AddToClassList("nm-line"); l.AddToClassList(cls); return l; }
+        internal static Label NmLine(string text, string cls) { var l = new Label(text); l.AddToClassList("nm-line"); l.AddToClassList(cls); return l; }
         private static VisualElement NmRule() { var r = new VisualElement(); r.AddToClassList("nm-rule"); return r; }
 
+        // ---------- TEAM NEWS ----------
+        /// <summary>İki takımın haberleri (önce kendi kulübüm, sonra rakip — FM gibi): sakat oyuncu "out" (görünen iyileşme aralığı maç gününü geçiyor) ya da "doubtful" (aralık maç gününe
+        /// değiyor), cezalı oyuncu "suspended"; iyileşmesi maçtan önce kesin olan yazılmaz. Satırın sonunda durum işareti (kırmızı / kehribar artı, kırmızı S). Ad tıklanınca oyuncu sayfası.</summary>
         private VisualElement TeamNewsWidget()
         {
             var w = Widget("TEAM NEWS", out var body, 1f);
             var next = NextMatch();
-            if (next == null) { body.Add(Line("—", "muted")); return w; }
-            var opp = World.GetClub(next.HomeClubId == MyClub.Id ? next.AwayClubId : next.HomeClubId);
-            foreach (var c in new[] { opp, MyClub })
+            int toMatch = next == null ? 0 : Math.Max(0, (next.Date.Date - World.Calendar.Today.Date).Days);
+            var clubs = new List<Club> { MyClub };
+            if (next != null) clubs.Add(World.GetClub(next.HomeClubId == MyClub.Id ? next.AwayClubId : next.HomeClubId));
+            foreach (var c in clubs)
             {
-                var inj = World.PlayersOf(c).Where(p => p.Injury != null).OrderBy(p => p.Injury.Severity).Select(p => $"{p.Name} ({SuperLig.Core.Sim.Injuries.Label(p.Injury, World.Calendar.Today)})").ToList();
-                body.Add(Line(c.Name, "tiny-title"));
-                body.Add(Line(inj.Count == 0 ? "No injuries" : "Injured: " + string.Join(", ", inj), inj.Count == 0 ? "muted" : "attr-lo"));
-                body.Add(Line("Suspended: — (cards arrive with the match engine)", "muted"));
+                var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginTop = c == MyClub ? 0 : 10; head.style.marginBottom = 4;
+                var bd = ClubLogos.Badge(c, 18, 7); bd.style.marginRight = 6; head.Add(bd);
+                var ht = Line($"{c.Name.ToUpperInvariant()} TEAM NEWS", "hn-head"); head.Add(ht);
+                body.Add(head);
+                var items = new List<(int order, Player p, string text, Color col, string mark)>();
+                foreach (var p in World.PlayersOf(c))
+                {
+                    if (p.Injury != null)
+                    {
+                        var (low, high) = Injuries.Range(p.Injury, World.Calendar.Today);
+                        if (high <= toMatch) continue;   // maçtan önce iyileşir
+                        bool doubt = low <= toMatch;
+                        string what = string.IsNullOrEmpty(p.Injury.Name) ? Injuries.Label(p.Injury, World.Calendar.Today) : $"{p.Injury.Name}, {Injuries.Label(p.Injury, World.Calendar.Today)}";
+                        items.Add((doubt ? 1 : 0, p, $"{p.Name} {(doubt ? "doubtful" : "out")} ({what})", doubt ? ColDraw : ColLoss, "+"));
+                    }
+                    if (p.BanMatches > 0) items.Add((2, p, $"{p.Name} suspended ({p.BanMatches} match{(p.BanMatches == 1 ? "" : "es")})", ColLoss, "S"));
+                }
+                if (items.Count == 0) { body.Add(Line("No team news", "muted")); continue; }
+                foreach (var it in items.OrderBy(x => x.order).ThenBy(x => x.p.Name).Take(6))
+                {
+                    var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("hn-row");
+                    var l = PlayerLink(it.p, it.text, "hn-text"); r.Add(l);
+                    var mk = new Label(it.mark); mk.AddToClassList("hn-mark"); mk.style.backgroundColor = it.col; r.Add(mk);
+                    body.Add(r);
+                }
+                if (items.Count > 6) body.Add(Line($"+{items.Count - 6} more", "muted"));
             }
             return w;
         }
 
+        // ---------- FIXTURES ----------
+        /// <summary>Son iki sonuç + sıradaki beş maç (bütün yarışmalar): tarih · H/A · amblem ve rakip (tıklanır) · sonuç noktası (yeşil galibiyet, sarı beraberlik, kırmızı mağlubiyet) ·
+        /// skor (bizim golümüz önce) ya da yarışma kodu (PRM, CHA, FA, UCL, UEL, FRI).</summary>
         private VisualElement FixturesWidget()
         {
-            var w = Widget("FIXTURES", out var body, 1f);
+            var w = LinkWidget($"{MyClub.Name.ToUpperInvariant()} FIXTURES", out var body, 1f, "schedule");
             var all = World.MatchesOf(MyClub.Id).ToList();
-            var recent = all.Where(m => m.Played).TakeLast(3).ToList();
-            var upcoming = all.Where(m => !m.Played).Take(6 - recent.Count).ToList();
+            var recent = all.Where(m => m.Played).TakeLast(2).ToList();
+            var upcoming = all.Where(m => !m.Played).Take(7 - recent.Count).ToList();
+            if (recent.Count == 0 && upcoming.Count == 0) { body.Add(Line("No fixtures", "muted")); return w; }
             foreach (var m in recent.Concat(upcoming))
             {
                 bool home = m.HomeClubId == MyClub.Id;
                 var opp = World.GetClub(home ? m.AwayClubId : m.HomeClubId);
-                string res = m.Played ? $"{m.HomeGoals}-{m.AwayGoals}" : m.Competition == CompetitionKind.SuperLig ? "PL" : m.Competition == CompetitionKind.EuropaLeague ? "EL" : "CL";
-                body.Add(Line($"{m.Date.ToString("dd/MM", Ui)}  {(home ? "H" : "A")}  {opp.Name}   {res}", m.Played ? null : "muted"));
+                var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("hf-row");
+                var d = Line(m.Date.ToString("dd/MM", Ui), "hf-date"); r.Add(d);
+                var ha = Line(home ? "H" : "A", "hf-ha"); r.Add(ha);
+                var nl = ClubLogos.NameWithLogo(opp, opp?.Name ?? "?", 20, false, "hf-opp"); var oc = opp; nl.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(oc)); nl.AddToClassList("hf-oppbox"); r.Add(nl);
+                var dotBox = new VisualElement(); dotBox.AddToClassList("hf-dot");
+                string right;
+                if (m.Played) { var (gf, ga, res) = ResultOf(m); dotBox.Add(Dot(ResColor(res))); right = $"{gf} - {ga}"; }
+                else right = CompCode(m.Competition);
+                r.Add(dotBox);
+                var rl = Line(right, m.Played ? "hf-res" : "hf-comp"); r.Add(rl);
+                r.tooltip = $"{m.Date.ToString("dddd d MMMM", Ui)} · {EuroCompetition.KindName(m.Competition)}";
+                body.Add(r);
             }
-            if (recent.Count == 0 && upcoming.Count == 0) body.Add(Line("No fixtures", "muted"));
             return w;
         }
 
+        // ---------- LEAGUE TABLE ----------
+        /// <summary>Lig tablosu: üstte sıra grafiği (League Positions — her oynanmış haftanın sonundaki sıra; 1 üstte, sonuncu altta), altında dar tablo (POS · TEAM · P · GD · PTS),
+        /// bütün takımlar (kaydırmasız; satır yüksekliği sabit, widget içeriği kadar uzar).</summary>
         private VisualElement LeagueTableWidget()
         {
-            var w = Widget("LEAGUE TABLE", out var body, 0f);
-            w.style.width = 470; w.style.flexShrink = 0;
-            body.Add(Line("Position chart: — (after matches)", "muted"));
-            body.Add(LeagueTable.Build(World, MyClub.Id, compact: true));
+            var w = LinkWidget("LEAGUE TABLE", out var body, 1f, "competitions");
+            var clubs = LeagueClubs.ToList(); var matches = LeagueMatches.ToList();
+            var played = matches.Where(m => m.Played).ToList();
+            int maxRound = played.Count == 0 ? 0 : played.Max(m => m.Round);
+            var pos = new List<int>();
+            for (int r = 1; r <= maxRound; r++)
+            {
+                var upTo = played.Where(m => m.Round <= r).ToList();
+                if (!upTo.Any(m => m.HomeClubId == MyClub.Id || m.AwayClubId == MyClub.Id)) continue;
+                pos.Add(LeagueTable.Compute(World, MyClub.Id, clubs, upTo).First(x => x.Mine).Rank);
+            }
+            body.Add(Line("League Positions", "hl-sub"));
+            body.Add(PositionChart(pos, clubs.Count, Math.Max(maxRound, matches.Count == 0 ? 38 : matches.Max(m => m.Round))));
+            body.Add(LeagueTable.Build(World, MyClub.Id, true, clubs, matches, 0));
             return w;
         }
 
-        /// <summary>PLAYER STATS: kulübümün lig (Premier League / Championship) sezon istatistiklerinin ilkleri — oyuncu başına yarışma kaydından (Player.CompStats; her maç sonunda yazılır):
-        /// gol kralı, asist, en yüksek puan ortalaması (en az 3 puanlanmış maç), maçın oyuncusu, gol yemeden biten maç (kaleci), sarı kart. Satır tıklanınca oyuncu sayfası.</summary>
+        /// <summary>Sıra grafiği (Painter2D): yatay eksen haftalar (sezonun tamamı), dikey eksen sıra (1 üstte); çizgi + noktalar, sonuncu nokta büyük; ızgara 1 · orta · son.</summary>
+        private static VisualElement PositionChart(List<int> pos, int clubs, int rounds)
+        {
+            var c = new VisualElement(); c.AddToClassList("hl-chart");
+            var last = new Label(pos.Count == 0 ? "—" : Ordinal(pos[pos.Count - 1])); last.AddToClassList("hl-chart-now"); c.Add(last);
+            c.generateVisualContent += ctx =>
+            {
+                var p = ctx.painter2D; var rect = ctx.visualElement.contentRect;
+                float L = 6, R = rect.width - 44, T = 6, B = rect.height - 6;
+                float X(int i) => L + (R - L) * (rounds <= 1 ? 0 : i / (float)(rounds - 1));
+                float Y(int r) => T + (B - T) * (clubs <= 1 ? 0 : (r - 1) / (float)(clubs - 1));
+                p.lineWidth = 1f; p.strokeColor = new Color(1, 1, 1, 0.08f);
+                foreach (int g in new[] { 1, (clubs + 1) / 2, clubs }) { p.BeginPath(); p.MoveTo(new Vector2(L, Y(g))); p.LineTo(new Vector2(R, Y(g))); p.Stroke(); }
+                if (pos.Count == 0) return;
+                var col = new Color(0.55f, 0.62f, 0.95f);
+                p.strokeColor = col; p.lineWidth = 1.6f; p.lineJoin = LineJoin.Round;
+                p.BeginPath(); for (int i = 0; i < pos.Count; i++) { var pt = new Vector2(X(i), Y(pos[i])); if (i == 0) p.MoveTo(pt); else p.LineTo(pt); } p.Stroke();
+                p.fillColor = col;
+                for (int i = 0; i < pos.Count; i++) { p.BeginPath(); p.Arc(new Vector2(X(i), Y(pos[i])), i == pos.Count - 1 ? 3.5f : 1.6f, 0f, 360f); p.Fill(); }
+            };
+            return c;
+        }
+
+        // ---------- PLAYER STATS ----------
+        /// <summary>Kulübümün lig sezonu ilkleri (yarışma istatistiği, her maç sonunda yazılır): TOP GOALSCORER · HIGHEST AVERAGE RATING (en az 3 puanlanmış maç) · MOST ASSISTS ·
+        /// MOST PLAYER OF THE MATCH AWARDS · MOST CLEAN SHEETS · MOST YELLOW CARDS. Eşitlikte adlar birlikte ("A and B"); ad tıklanınca oyuncu sayfası.</summary>
         private VisualElement PlayerStatsWidget()
         {
-            var w = Widget("PLAYER STATS", out var body, 1f);
-            var squad = World.PlayersOf(MyClub).ToList();
+            var w = LinkWidget("PLAYER STATS", out var body, 1f, "squad");
+            var squad = World.PlayersOf(MyClub).Concat(World.YouthOf(MyClub)).ToList();
             if (squad.Count == 0) { body.Add(Line("Squad is empty (draft pending)", "muted")); return w; }
-            int comp = (int)(MyClub.InChampionship ? CompetitionKind.Championship : CompetitionKind.SuperLig);
-            string Top(System.Func<Core.Model.CompStats, double> f, string fmt, int minRated = 0)
+            int comp = (int)LeagueKind;
+            void Entry(string title, Func<CompStats, double> f, Func<double, string> fmt, int minRated = 0)
             {
-                Core.Model.Player best = null; double bv = 0;
-                foreach (var p in squad) { var cs = p.StatsIn(comp); if (cs == null || cs.Rated < minRated) continue; double v = f(cs); if (v > bv) { bv = v; best = p; } }
-                return best == null ? "—" : $"{best.Name}  {bv.ToString(fmt)}";
+                double best = 0; var top = new List<Player>();
+                foreach (var p in squad)
+                {
+                    var cs = p.StatsIn(comp); if (cs == null || cs.Rated < minRated) continue;
+                    double v = f(cs); if (v <= 0) continue;
+                    if (v > best + 1e-9) { best = v; top.Clear(); top.Add(p); } else if (Math.Abs(v - best) < 1e-9) top.Add(p);
+                }
+                var box = new VisualElement(); box.AddToClassList("hs-item");
+                box.Add(Line(title, "hs-title"));
+                if (top.Count == 0) { box.Add(Line("—", "muted")); body.Add(box); return; }
+                var names = new VisualElement(); names.AddToClassList("row"); names.style.flexWrap = Wrap.Wrap;
+                for (int i = 0; i < Math.Min(2, top.Count); i++)
+                {
+                    if (i > 0) names.Add(Line("and", "hs-and"));
+                    names.Add(PlayerLink(top[i], top[i].Name, "hs-name"));
+                }
+                if (top.Count > 2) names.Add(Line($"+{top.Count - 2} more", "hs-and"));
+                box.Add(names);
+                box.Add(Line(fmt(best), "hs-value"));
+                body.Add(box);
             }
-            body.Add(KeyValue("Top scorer", Top(c => c.Goals, "0")));
-            body.Add(KeyValue("Most assists", Top(c => c.Assists, "0")));
-            body.Add(KeyValue("Highest av. rating", Top(c => c.AvgRating, "0.00", 3)));
-            body.Add(KeyValue("Player of the match", Top(c => c.MotM, "0")));
-            body.Add(KeyValue("Clean sheets", Top(c => c.CleanSheets, "0")));
-            body.Add(KeyValue("Yellow cards", Top(c => c.Yellows, "0")));
+            string N(double v, string one, string many) { int n = (int)Math.Round(v); return $"{n} {(n == 1 ? one : many)}"; }
+            Entry("TOP GOALSCORER", c => c.Goals, v => N(v, "goal", "goals"));
+            Entry("HIGHEST AVERAGE RATING", c => c.AvgRating, v => v.ToString("0.00", Ui), 3);
+            Entry("MOST ASSISTS", c => c.Assists, v => N(v, "assist", "assists"));
+            Entry("MOST PLAYER OF THE MATCH AWARDS", c => c.MotM, v => N(v, "award", "awards"));
+            Entry("MOST CLEAN SHEETS", c => c.CleanSheets, v => N(v, "clean sheet", "clean sheets"));
+            Entry("MOST YELLOW CARDS", c => c.Yellows, v => N(v, "yellow card", "yellow cards"));
             return w;
         }
 
+        // ---------- TEAM STATS ----------
+        /// <summary>Lig sezonu takım istatistikleri ve ligdeki yeri ("53 · 3rd best", "42 · 7th worst"): atılan gol (çok iyi), yenilen gol (az iyi), ev maçı seyirci ortalaması (çok iyi).
+        /// Kartlar yok (gereksiz bulundu). Sıra ligin ilk yarısındaysa "best", değilse sondan sayılarak "worst".</summary>
         private VisualElement TeamStatsWidget()
         {
             var w = Widget("TEAM STATS", out var body, 1f);
-            var row = LeagueTable.Compute(World, MyClub.Id).First(r => r.Mine);
-            body.Add(KeyValue("Goals scored", $"{row.GF}  ({Ordinal(RankBy(r => r.GF, true))} in league)"));
-            body.Add(KeyValue("Goals conceded", $"{row.GA}  ({Ordinal(RankBy(r => r.GA, false))} in league)"));
-            body.Add(KeyValue("Cards", "—"));
-            body.Add(KeyValue("Average attendance", "—"));
+            var clubs = LeagueClubs.ToList(); var matches = LeagueMatches.Where(m => m.Played).ToList();
+            var rows = LeagueTable.Compute(World, MyClub.Id, clubs, matches);
+            var me = rows.First(r => r.Mine);
+            var head = Line(EuroCompetition.KindName(LeagueKind), "hs-name"); head.style.marginBottom = 6; head.tooltip = $"{me.P} {(me.P == 1 ? "match" : "matches")} played";   // oynanan maç sayısı ipucunda: ayrı satır sütunu taşırıp sayfayı kaydırıyordu
+            body.Add(head);
+            Dictionary<int, double> Per(Func<Club, double> f) => clubs.ToDictionary(c => c.Id, f);
+            double Att(Club c) { var hm = matches.Where(m => m.HomeClubId == c.Id && m.Attendance > 0).ToList(); return hm.Count == 0 ? 0 : hm.Average(m => (double)m.Attendance); }
+            void Stat(string title, Dictionary<int, double> vals, bool moreIsBetter, Func<double, string> fmt)
+            {
+                double mine = vals[MyClub.Id];
+                int better = vals.Values.Count(v => moreIsBetter ? v > mine : v < mine);   // benden iyi olanlar
+                int rank = better + 1, n = vals.Count;
+                string where = rank <= (n + 1) / 2 ? $"{Ordinal(rank)} best" : $"{Ordinal(n - vals.Values.Count(v => moreIsBetter ? v >= mine : v <= mine) + 1)} worst";
+                var r = new VisualElement(); r.AddToClassList("hs-item");
+                r.Add(Line(title, "hs-title"));
+                r.Add(Line(me.P == 0 ? "—" : $"{fmt(mine)}  ·  {where}", "hs-name"));
+                body.Add(r);
+            }
+            Stat("GOALS SCORED", Per(c => rows.First(x => x.ClubId == c.Id).GF), true, v => v.ToString("0", Ui));
+            Stat("GOALS CONCEDED", Per(c => rows.First(x => x.ClubId == c.Id).GA), false, v => v.ToString("0", Ui));
+            Stat("AVERAGE ATTENDANCE", Per(Att), true, v => v.ToString("N0", Ui));
             return w;
         }
 
-        private int RankBy(System.Func<LeagueTable.Row, int> f, bool desc)
+        // ---------- COMPETITIONS ----------
+        /// <summary>Kulübün bu sezonki yarışmaları, birer satır: lig (sıra · puan, son beş maç kutucukları), Avrupa kupası (lig evresi sırası ya da eleme turu ve rakip; elendiyse
+        /// tur ve eleyen; şampiyonluk), FA Cup (tur ve sıradaki rakip, elendiyse tur ve eleyen). Başlık tıklanınca Competitions sayfası.</summary>
+        private VisualElement CompetitionsWidget()
         {
-            var rows = LeagueTable.Compute(World, MyClub.Id);
-            var ordered = desc ? rows.OrderByDescending(f).ToList() : rows.OrderBy(f).ToList();
-            return ordered.FindIndex(r => r.Mine) + 1;
+            var w = LinkWidget("COMPETITIONS", out var body, 1f, "competitions");
+            void Item(string title, string status, VisualElement extra = null)
+            {
+                var r = new VisualElement(); r.AddToClassList("hs-item");
+                var top = new VisualElement(); top.AddToClassList("row"); top.style.alignItems = Align.Center;
+                var t = Line(title, "hs-title"); t.style.flexGrow = 1; top.Add(t); if (extra != null) top.Add(extra);
+                r.Add(top); r.Add(Line(status, "hs-name")); body.Add(r);
+            }
+            // Lig
+            {
+                var rows = LeagueTable.Compute(World, MyClub.Id, LeagueClubs, LeagueMatches);
+                var me = rows.First(r => r.Mine);
+                var form = new VisualElement(); form.AddToClassList("row");
+                var lg = LeagueMatches.Where(m => m.Played && (m.HomeClubId == MyClub.Id || m.AwayClubId == MyClub.Id)).OrderBy(m => m.Date).ToList();
+                foreach (var m in lg.Skip(Math.Max(0, lg.Count - 5))) { var (_, _, r) = ResultOf(m); var chip = new Label(r.ToString()); chip.AddToClassList("form-chip"); chip.AddToClassList(r == 'W' ? "w" : r == 'D' ? "d" : "l"); form.Add(chip); }
+                Item(EuroCompetition.KindName(LeagueKind).ToUpperInvariant(), me.P == 0 ? "Season not started" : $"{Ordinal(me.Rank)}  ·  {me.Pts} pts  ·  {me.W}W {me.D}D {me.L}L", form);
+            }
+            // Avrupa
+            var euro = World.EuroCompetitions.FirstOrDefault(c => c.Has(MyClub.Id));
+            if (euro != null)
+            {
+                string st;
+                Tie lost = null; KnockoutRound lostIn = null;
+                foreach (var rd in euro.Rounds) { var t = rd.Ties.FirstOrDefault(x => x.LowId == MyClub.Id || x.HighId == MyClub.Id); if (t != null && t.Decided && t.WinnerId != MyClub.Id) { lost = t; lostIn = rd; } }
+                if (euro.Stage == EuroStage.Finished && euro.WinnerId == MyClub.Id) st = "Winners!";
+                else if (lost != null) st = $"Out in the {lostIn.Name.ToLowerInvariant()} — {World.GetClub(lost.WinnerId.Value)?.Name} ({lost.Aggregate}{(lost.PenaltyWinnerId.HasValue ? ", pens" : "")})";
+                else if (euro.Stage == EuroStage.LeaguePhase) st = euro.LeagueMatchdaysPlayed == 0 ? "League phase · not started" : $"League phase  ·  {Ordinal(euro.RankOf(MyClub.Id))} after {euro.LeagueMatchdaysPlayed} of 8";
+                else
+                {
+                    var t = euro.CurrentRound?.Ties.FirstOrDefault(x => x.LowId == MyClub.Id || x.HighId == MyClub.Id);
+                    if (t == null) st = euro.Rounds.Count == 0 ? "League phase complete" : $"Out after the league phase ({Ordinal(euro.RankOf(MyClub.Id))})";
+                    else { var opp = World.GetClub(t.LowId == MyClub.Id ? t.HighId : t.LowId); st = $"{euro.CurrentRound.Name}  ·  v {opp?.Name}" + (t.First.Played ? $" ({t.Aggregate})" : $" · {t.First.Date.ToString("d MMM", Ui)}"); }
+                }
+                Item(euro.Name.ToUpperInvariant(), st);
+            }
+            // FA Cup
+            var cup = World.FaCup;
+            if (cup != null && cup.Has(MyClub.Id))
+            {
+                string st; var ko = cup.KnockedOut(MyClub.Id);
+                if (cup.Stage == CupStage.Finished && cup.WinnerId == MyClub.Id) st = "Winners!";
+                else if (ko != null) st = $"Out in the {ko.Value.round.Name.ToLowerInvariant()} — {World.GetClub(ko.Value.tie.WinnerId.Value)?.Name} ({ko.Value.tie.Aggregate}{(ko.Value.tie.PenaltyWinnerId.HasValue ? ", pens" : "")})";
+                else
+                {
+                    var t = cup.CurrentRound?.Ties.FirstOrDefault(x => x.LowId == MyClub.Id || x.HighId == MyClub.Id);
+                    if (t == null) st = cup.CurrentRound?.Name ?? "—";
+                    else { var opp = World.GetClub(t.LowId == MyClub.Id ? t.HighId : t.LowId); st = $"{cup.CurrentRound.Name}  ·  {(t.LowId == MyClub.Id ? "v" : "at")} {opp?.Name}" + (t.First.Played ? $" ({t.Aggregate})" : $" · {t.First.Date.ToString("d MMM", Ui)}"); }
+                }
+                Item("FA CUP", st);
+            }
+            return w;
         }
 
-        /// <summary>FM'in Finance &amp; Salary widget'ı: bakiye grafiği alanı, OVERALL BALANCE / PROFIT (LOSS) THIS SEASON, TRANSFER BUDGET (tek kasa), WAGE BILL (kadro yıllık maaş toplamı).</summary>
+        // ---------- SQUAD STATUS ----------
+        /// <summary>Kadronun durumu: takım morali (ortalama moral puanının kademesi), kadro sayısı (A takımı + U21), sakat ve cezalı, ortalama kondisyon ve maç formu (A takımı),
+        /// oynama süresinden mutsuz olanlar ve sözleşmesi bu sezon biten oyuncular (ilk üçü adıyla, tıklanır). Başlık tıklanınca Squad sayfası.</summary>
+        private VisualElement SquadStatusWidget()
+        {
+            var w = LinkWidget("SQUAD STATUS", out var body, 1f, "squad");
+            var squad = World.PlayersOf(MyClub).ToList(); var youth = World.YouthOf(MyClub).ToList();
+            if (squad.Count == 0) { body.Add(Line("Squad is empty (draft pending)", "muted")); return w; }
+            var morale = SuperLig.Core.Sim.MoraleModel.Of((int)Math.Round(squad.Average(p => p.MoralePts)));
+            body.Add(KeyValue("Team morale", MoraleText(morale)));
+            body.Add(KeyValue("Squad", $"{squad.Count} first team · {youth.Count} U21"));
+            body.Add(KeyValue("Injured · suspended", $"{squad.Count(p => p.Injured)} · {squad.Count(p => p.BanMatches > 0)}"));
+            body.Add(KeyValue("Average condition", $"{squad.Average(p => p.Condition):0}%"));
+            body.Add(KeyValue("Average match sharpness", $"{squad.Average(p => p.Sharpness):0}%"));
+            void Names(string title, List<Player> ps)
+            {
+                body.Add(Line($"{title}: {ps.Count}", ps.Count == 0 ? "muted" : "hs-sub"));
+                if (ps.Count == 0) return;
+                var names = new VisualElement(); names.AddToClassList("row"); names.style.flexWrap = Wrap.Wrap;
+                foreach (var p in ps.Take(3)) { var l = PlayerLink(p, p.Name, "hs-chip"); names.Add(l); }
+                if (ps.Count > 3) names.Add(Line($"+{ps.Count - 3}", "hs-and"));
+                body.Add(names);
+            }
+            Names("Unhappy with playing time", squad.Where(p => p.PlayingTimeHappiness <= Happiness.Concerned).OrderBy(p => p.PlayingTimeHappiness).ToList());
+            int seasonEnd = World.Settings.SeasonStart.Year + World.Calendar.Season;   // sezonun bittiği Haziran
+            Names("Contracts expiring in June", squad.Where(p => p.ContractUntil > 0 && p.ContractUntil <= seasonEnd).OrderByDescending(p => p.Wage).ToList());
+            return w;
+        }
+
+        private static string MoraleText(Morale m) => m switch
+        {
+            Morale.Superb => "Superb", Morale.VeryGood => "Very Good", Morale.Good => "Good", Morale.Okay => "Okay", Morale.Poor => "Poor", _ => "Very Poor"
+        };
+
+        // ---------- FINANCE & SALARY ----------
+        /// <summary>FM'in Finance &amp; Salary widget'ı: ay sonu bakiyelerinin alan grafiği (defterden geriye kurulur — FINANCES › Summary ile aynı), OVERALL BALANCE ve
+        /// PROFIT / (LOSS) THIS SEASON (eksi parantezli kırmızı), TRANSFER BUDGET (bonservise harcama sınırı; başlangıcı, kredi), WAGE BILL (A takımı yıllık ve aylık, U21 aylık).</summary>
         private VisualElement FinanceWidget()
         {
-            // Doğal yükseklik (grow 0): sütunda TRAINING ile eşit paylaşınca içerik sığmıyor, satırlar üst üste biniyordu (karar 2026-09-21); kalan boşluğu TRAINING alır
-            var w = Widget("FINANCE & SALARY", out var body, 0f);
-            w.style.flexShrink = 0;
-
-            // Bakiye grafiği (finans sistemi gelince gerçek eğri; şimdilik eksenli boş alan)
-            var chart = new VisualElement(); chart.AddToClassList("fin-chart"); chart.style.flexShrink = 0;
-            var axis = new Label("Balance (Jul → Jun) — chart arrives with the finance system"); axis.AddToClassList("wline"); axis.AddToClassList("muted"); axis.AddToClassList("fin-chart-note");
-            chart.Add(axis);
-            body.Add(chart);
-
-            // İki sütun: bakiye · kâr/zarar
-            var two = new VisualElement(); two.AddToClassList("row"); two.style.flexShrink = 0;
-            two.Add(BigStat("OVERALL BALANCE", Money(MyClub.Balance)));
-            two.Add(BigStat("PROFIT / (LOSS) THIS SEASON", "—"));
+            var w = LinkWidget("FINANCE & SALARY", out var body, 1f, "finances");
+            var club = MyClub; var today = World.Calendar.Today;
+            var ss = World.Settings.SeasonStart; var s0 = new DateTime(ss.Year, ss.Month, 1);
+            var first = club.Ledger.Count > 0 ? club.Ledger.Min(e => e.Date) : ss; var f0 = new DateTime(first.Year, first.Month, 1);
+            var start = f0 < s0 ? f0 : s0; var m0 = new DateTime(today.Year, today.Month, 1);
+            int n = Math.Max(1, (m0.Year - start.Year) * 12 + m0.Month - start.Month + 1), cur = n - 1;
+            long[] cash = FinanceInfo.Monthly(club.Ledger, e => e.Cash, start, n);   // kasanın hareketi (tek kasa: bonservis, satış, kredi ve açılış bakiyesi dâhil; aylık işletme payları ve draft satırları girmez)
+            long[] bal = new long[n]; bal[cur] = club.Balance; for (int i = cur - 1; i >= 0; i--) bal[i] = bal[i + 1] - cash[i + 1];
+            body.Add(BalanceChart(bal, start));
+            var seasonFrom = Finance.SeasonStartFor(World, today);
+            long seasonNet = FinanceInfo.Sum(club.Ledger, e => FinanceInfo.IsIncome(e.Kind) || FinanceInfo.IsExpense(e.Kind), seasonFrom, seasonFrom.AddYears(1));
+            var two = new VisualElement(); two.AddToClassList("row"); two.style.flexShrink = 0; two.style.marginTop = 4;
+            two.Add(BigStat("OVERALL BALANCE", club.Balance));
+            two.Add(BigStat("PROFIT / (LOSS) THIS SEASON", seasonNet));
             body.Add(two);
-
             body.Add(Line("TRANSFER BUDGET", "tiny-title"));
-            body.Add(Line(Money(MyClub.TransferBudget), "hdr-strong"));
-            body.Add(Line($"Loan taken: {(MyClub.Loan > 0 ? SuperLig.Core.Model.Money.Format(MyClub.Loan) + $" (interest {SuperLig.Core.Model.Money.Format(GameSession.LoanMonthlyInterest(MyClub))}/month — monthly expenses, finance system)" : "none")}  ·  transfer revenue made available: —", "muted"));
-
-            long bill = World.PlayersOf(MyClub).Sum(p => p.Wage);
+            body.Add(Line(Signed(club.TransferBudget), club.TransferBudget < 0 ? "hf-neg" : "hdr-strong"));
+            if (club.Budget != null && club.Budget.Allocated) body.Add(Line($"Initial transfer budget {Money.Format(club.Budget.Transfer)}", "muted"));
+            body.Add(Line(club.Loan > 0 ? $"Loans {Money.Format(club.Loan)} outstanding · {Money.Format(club.LoanNextPayment())} a month · {club.LoanMonthsLeft()} months left" : "No loan", "muted"));
+            long bill = World.PlayersOf(club).Sum(p => p.Wage), youthBill = World.YouthOf(club).Sum(p => p.Wage);
             body.Add(Line("WAGE BILL", "tiny-title"));
-            body.Add(Line(Money(bill) + " p/a", "hdr-strong"));
-            body.Add(Line("Paid from the transfer budget during the season  ·  " + Money(bill / 52) + " p/w", "muted"));
-            body.Add(Line("Everyone starts with the same finances; numbers arrive with the finance system", "muted"));
+            body.Add(Line($"{Money.Format(bill)} p/a", "hdr-strong"));
+            body.Add(Line($"{Money.Format(bill / 12)} a month · U21 {Money.Format(youthBill / 12)} a month", "muted"));
             return w;
         }
 
-        private static VisualElement BigStat(string title, string value)
+        private static string Signed(long v) => v < 0 ? $"({Money.Format(-v)})" : Money.Format(v);
+
+        private static VisualElement BigStat(string title, long value)
         {
             var col = new VisualElement(); col.style.flexGrow = 1; col.style.flexBasis = 0;
             col.Add(Line(title, "tiny-title"));
-            var v = Line(value, "hdr-strong"); v.style.fontSize = 15; col.Add(v);
+            var v = Line(Signed(value), value < 0 ? "hf-neg" : "hdr-strong"); v.style.fontSize = 15; col.Add(v);
             return col;
         }
 
-        private static string Money(long v) => v == 0 ? "—" : SuperLig.Core.Model.Money.Format(v);   // € (eskiden £ ve tam rakam)
+        /// <summary>Ay sonu bakiyesi alan grafiği (Painter2D, pembe): sıfır çizgisi, artı alan üstte eksi altta; solda üst ve alt sınır, altta ilk ve son ay.</summary>
+        private static VisualElement BalanceChart(long[] vals, DateTime start)
+        {
+            int n = vals.Length;
+            long hi = Math.Max(0, vals.Max()), lo = Math.Min(0, vals.Min());
+            if (hi == lo) hi = lo + 1_000_000;
+            var box = new VisualElement(); box.AddToClassList("hfin-box");
+            var c = new VisualElement(); c.AddToClassList("hfin-chart");
+            c.generateVisualContent += ctx =>
+            {
+                var p = ctx.painter2D; var rect = ctx.visualElement.contentRect;
+                float L = 70, R = rect.width - 4, T = 6, B = rect.height - 6;
+                float X(int i) => n <= 1 ? (L + R) / 2 : L + (R - L) * i / (n - 1f);
+                float Y(long v) => T + (B - T) * (float)((hi - v) / (double)(hi - lo));
+                p.lineWidth = 1f; p.strokeColor = new Color(1, 1, 1, 0.3f);
+                p.BeginPath(); p.MoveTo(new Vector2(L, Y(0))); p.LineTo(new Vector2(R, Y(0))); p.Stroke();
+                p.BeginPath(); p.MoveTo(new Vector2(X(0), Y(0)));
+                for (int i = 0; i < n; i++) p.LineTo(new Vector2(X(i), Y(vals[i])));
+                p.LineTo(new Vector2(X(n - 1), Y(0))); p.ClosePath();
+                p.fillColor = new Color(BalancePink.r, BalancePink.g, BalancePink.b, 0.6f); p.Fill();
+                p.BeginPath(); for (int i = 0; i < n; i++) { var pt = new Vector2(X(i), Y(vals[i])); if (i == 0) p.MoveTo(pt); else p.LineTo(pt); }
+                p.strokeColor = BalancePink; p.lineWidth = 1.6f; p.Stroke();
+            };
+            void Axis(string t, bool top) { var l = new Label(t); l.AddToClassList("hfin-axis"); l.style.top = top ? new StyleLength(0f) : new StyleLength(StyleKeyword.Auto); l.style.bottom = top ? new StyleLength(StyleKeyword.Auto) : new StyleLength(0f); c.Add(l); }
+            Axis(Signed(hi), true); Axis(Signed(lo), false);
+            box.Add(c);
+            var months = new VisualElement(); months.AddToClassList("row"); months.AddToClassList("hfin-months");
+            months.Add(Line(start.ToString("MMM yy", Ui), "hfin-month")); var sp = new VisualElement(); sp.style.flexGrow = 1; months.Add(sp);
+            months.Add(Line(start.AddMonths(n - 1).ToString("MMM yy", Ui), "hfin-month"));
+            box.Add(months);
+            return box;
+        }
+
+        // ---------- TRAINING ----------
+        /// <summary>Bu hafta (Pazartesi–Pazar): çalışılan taktiğin stili, iki sıra seans hücresi (sabah / öğleden sonra, seans renginde; maç günü iki sırayı kaplayan mavi hücre — rakibin
+        /// kısa adı; bugünün başlığı turuncu, geçmiş günler soluk; ipucunda seans adı) ve TEAM TRAINING LEVELS — yedi satır (beş alan seviyesi, Tactical = çalışılan taktiğin aşinalığı, Match Practice = kadronun maç formu):
+        /// bugünkü değer çubuğu, nötr (beyaz; yalnız beş alan) ve 7 gün sonrası (sarı) çizgileri, yön oku (sayı yok; sayılar ipucunda — Training sayfasının TEAM TRAINING kutusuyla aynı). Başlık tıklanınca Training.</summary>
+        private VisualElement TrainingWidget()
+        {
+            var w = LinkWidget("TRAINING", out var body, 1f, "training");
+            var club = MyClub; var today = World.Calendar.Today.Date;
+            var tac = club.Tactics[club.TrainedTactic];
+            body.Add(Line("THIS WEEK", "hs-title"));
+            body.Add(Line($"TACTICAL STYLE — {tac.StyleName.ToUpperInvariant()}", "hs-name"));
+            var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+            var matches = World.MatchesOf(club.Id).Where(m => m.Date.Date >= monday && m.Date.Date < monday.AddDays(7)).ToList();
+            var grid = new VisualElement(); grid.AddToClassList("row"); grid.AddToClassList("ht-grid");
+            for (int d = 0; d < 7; d++)
+            {
+                var date = monday.AddDays(d); bool past = date < today;
+                var col = new VisualElement(); col.AddToClassList("ht-col"); if (past) col.AddToClassList("past");
+                var hd = new Label(date.ToString("ddd", Ui)); hd.AddToClassList("ht-day"); if (date == today) hd.AddToClassList("today"); col.Add(hd);
+                var m = matches.FirstOrDefault(x => x.Date.Date == date);
+                if (m != null)
+                {
+                    bool home = m.HomeClubId == club.Id; var opp = World.GetClub(home ? m.AwayClubId : m.HomeClubId);
+                    var mc = new VisualElement(); mc.AddToClassList("ht-match"); mc.style.backgroundColor = MatchBlue;
+                    var b = ClubLogos.Badge(opp, 20, 7); b.style.alignSelf = Align.Center; mc.Add(b);
+                    var ml = new Label(home ? "H" : "A"); ml.AddToClassList("ht-match-txt"); mc.Add(ml);
+                    mc.tooltip = $"{(home ? "v" : "at")} {opp?.Name} · {EuroCompetition.KindName(m.Competition)}";
+                    col.Add(mc);
+                }
+                else
+                {
+                    int idx = (date - World.Settings.SeasonStart.Date).Days;
+                    var (am, pm) = club.Training.Get(idx, date.DayOfWeek, template: !club.IsHuman);
+                    foreach (var s in new[] { am, pm })
+                    {
+                        var cell = new VisualElement(); cell.AddToClassList("ht-cell"); cell.style.backgroundColor = TrainingPage.SessionColor(s);
+                        cell.tooltip = s == TrainingSession.None ? "Not set" : TrainingSchedule.Label(s); col.Add(cell);
+                    }
+                }
+                grid.Add(col);
+            }
+            grid.RegisterCallback<ClickEvent>(_ => UIShell.Instance.ShowPage("training"));
+            body.Add(grid);
+            body.Add(Line("TEAM TRAINING LEVELS", "tiny-title"));
+            // Training sayfasındaki TEAM TRAINING kutusuyla aynı yedi satır: çubukta bugünkü seviye, beyaz çizgi nötr (yalnız beş alan), sarı çizgi 7 gün sonrası (kulübün takvimi; maç günü seans yok);
+            // Tactical = çalışılan taktiğin aşinalığı, Match Practice = kadronun ortalama maç formu; sağda yalnız ok (▲ yükseliyor · → sabit · ▼ düşüyor, 7 günde ±1'den az sabit), sayılar ipucunda
+            var levels = TeamTraining.LevelsOf(club); var lv7 = (double[])levels.Clone(); var coach = StaffEffects.CoachFactors(World, club);   // alan başına antrenör çarpanı (teknik ekip)
+            double coachT = StaffEffects.TacticalFactor(World, club); var mdays = new HashSet<DateTime>(World.MatchesOf(club.Id).Select(m => m.Date.Date));
+            var shDays = new List<(int dayIndex, bool matchDay, int practice)>(); double famGain = 0; int matchDays = 0;
+            for (int d = 0; d < 7; d++)
+            {
+                var date = today.AddDays(d); bool mdx = mdays.Contains(date); int idx = (date - World.Settings.SeasonStart.Date).Days;
+                var (am, pm) = mdx ? (TrainingSession.None, TrainingSession.None) : club.Training.Get(idx, date.DayOfWeek, template: !club.IsHuman);
+                TeamTraining.DayTick(lv7, am, pm, mdx, coach);
+                shDays.Add((idx, mdx, (am == TrainingSession.MatchPractice ? 1 : 0) + (pm == TrainingSession.MatchPractice ? 1 : 0)));
+                if (mdx) { matchDays++; famGain += club.TrainedTactic == club.ActiveTactic ? Tactic.MatchGain : Tactic.DailyChange(true, 0); }   // çalışılan = oynanan: maç günü +0,5; değilse −0,25
+                else famGain += Tactic.DailyChange(true, TrainingSchedule.TacticalUnits(am) + TrainingSchedule.TacticalUnits(pm), coachT);   // Tactical 1, Match Practice 1/3; × antrenör
+            }
+            double shNow = TeamTraining.SquadSharpness(World, club), sh7 = TeamTraining.ProjectSharpness(World, club, shDays);
+            double famNow = tac.Familiarity, fam7 = tac.ProjectFamiliarity(famGain);
+            foreach (var ses in TeamTraining.DisplayRows)
+            {
+                double now, later; string tip;
+                if (TeamTraining.AreaOf(ses) is TrainingArea area) { int i = (int)area; now = levels[i]; later = lv7[i]; tip = $"{TeamTraining.Label(area)}: {now:0} today → {later:0} in 7 days with this calendar (neutral {TeamTraining.Neutral[i]:0})"; }
+                else if (ses == TrainingSession.Tactical) { now = famNow; later = fam7; tip = $"Tactical: trained tactic {club.TrainedTactic + 1} ({tac.StyleName} · {tac.Lineup?.FormationName ?? "–"}) familiarity {now:0} today → {later:0} in 7 days"; }
+                else { now = shNow; later = sh7; tip = $"Match Practice: squad match sharpness {now:0} today → {later:0} in 7 days"; }
+                now = Math.Max(0, Math.Min(100, now)); later = Math.Max(0, Math.Min(100, later)); double delta = later - now;
+                var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("ht-lvl");
+                r.Add(Line(TrainingSchedule.Label(ses), "ht-lvl-name"));
+                var bar = new VisualElement(); bar.AddToClassList("ht-bar");
+                var fill = new VisualElement(); fill.AddToClassList("ht-fill"); fill.style.width = Length.Percent((float)now); fill.style.backgroundColor = TrainingPage.SessionColor(ses); bar.Add(fill);
+                if (TeamTraining.AreaOf(ses) is TrainingArea na) { var neutral = new VisualElement(); neutral.AddToClassList("ht-mark"); neutral.AddToClassList("neutral"); neutral.style.left = Length.Percent((float)TeamTraining.Neutral[(int)na]); bar.Add(neutral); }
+                var proj = new VisualElement(); proj.AddToClassList("ht-mark"); proj.AddToClassList("proj"); proj.style.left = Length.Percent((float)later); bar.Add(proj);
+                r.Add(bar);
+                var arrow = Line(delta > 1.0 ? "▲" : delta < -1.0 ? "▼" : "→", "ht-lvl-val");
+                arrow.style.color = delta > 1.0 ? ColWin : delta < -1.0 ? ColLoss : Color.white;
+                r.tooltip = tip;
+                r.Add(arrow);
+                body.Add(r);
+            }
+            return w;
+        }
 
         private static VisualElement KeyValue(string k, string v)
         {
@@ -233,13 +612,22 @@ namespace SuperLig.Game.Pages
         // yalnız YENİ gelen yanıt bekleyen soru öne geçer
         private static readonly Dictionary<int, InboxMessage> _lastSel = new Dictionary<int, InboxMessage>();
         private static readonly Dictionary<int, HashSet<InboxMessage>> _seenPending = new Dictionary<int, HashSet<InboxMessage>>();
+        // CONTINUE sonrası yeni mesaj (UIShell.GoToNewMail): koltuğun CONTINUE anında görünen mesajları — sayfa bir kez bu kümede olmayanlardan birini açar
+        private static readonly Dictionary<int, HashSet<InboxMessage>> _focusSeen = new Dictionary<int, HashSet<InboxMessage>>();
+        /// <summary>Bir sonraki kurulumda yeni mesajlardan (CONTINUE anında görünmeyenler: yeni yazılan ya da tarihi gelen zamanlanmış haber) yanıt bekleyen soru, yoksa en yenisi seçilir, okunmuş sayılır ve
+        /// görünür yere kaydırılır.</summary>
+        public static void FocusNew(int seat, HashSet<InboxMessage> seen) => _focusSeen[seat] = seen;
+        // Draft kapanışı (son personel gönderimi): sayfa bir kez Welcome (kulüp kartlı) mesajını açar — yanıt bekleyen sorular öne geçmez, okunmuş sayılır
+        private static readonly HashSet<int> _focusWelcome = new HashSet<int>();
+        /// <summary>Bir sonraki kurulumda Welcome mesajı seçilir (kulüp kartı; UIShell draft kapanınca çağırır).</summary>
+        public static void FocusWelcome(int seat) => _focusWelcome.Add(seat);
 
         public override VisualElement Build(string tab)
         {
             var root = new VisualElement(); root.AddToClassList("page"); root.AddToClassList("row");
             int seat = Boot.LocalSeat;
             // En yeni en üstte, e-posta gibi: tarih azalan, aynı gün içinde de sonra gelen önce (OrderByDescending kararlıdır — aynı günün mesajları eklenme sırasında kalıyordu)
-            var msgs = Session.Inbox[Boot.LocalSeat].Select((m, i) => (m, i)).OrderByDescending(x => x.m.Date).ThenByDescending(x => x.i).Select(x => x.m).ToList();
+            var msgs = Session.Inbox[Boot.LocalSeat].Select((m, i) => (m, i)).Where(x => x.m.Date.Date <= World.Calendar.Today.Date).OrderByDescending(x => x.m.Date).ThenByDescending(x => x.i).Select(x => x.m).ToList();   // tarihi gelmemiş zamanlanmış haberler görünmez
 
             var list = new ListView
             {
@@ -270,7 +658,24 @@ namespace SuperLig.Game.Pages
             var text = new VisualElement(); text.AddToClassList("inbox-body"); body.Add(text);   // paragraf paragraf Label; **vurgu** kalın + vurgu rengi
             // Yes/No sorusu: yanıt düğmeleri (yanıtlanınca yanıt satırı); yanıt InboxReplyCommand ile gider, gün yanıt gelmeden ilerlemez (uyarı metni yok — üst şeritteki kırmızı düğme yeter)
             var answer = new VisualElement(); answer.AddToClassList("row"); answer.AddToClassList("inbox-answer"); answer.style.alignItems = Align.Center; body.Add(answer);
-            void FillBody(VisualElement host, string b) => InboxFormat.Fill(host, b, "inbox-para");
+            // MatchKey'li mesaj (maç günü önizlemesi, maç sonucu): gövdenin üstünde amblemli maç kartı; önizlemenin ilk paragrafı ("**Ev v Deplasman** — …") kartın söylediğidir, atlanır
+            void FillBody(VisualElement host, InboxMessage m)
+            {
+                var match = m.MatchKey == null ? null : Session.AllMatches().FirstOrDefault(x => x.Key == m.MatchKey);
+                string b = m.Body;
+                if (match != null)
+                {
+                    var h = World.GetClub(match.HomeClubId); var a = World.GetClub(match.AwayClubId);
+                    var paras = InboxFormat.Paragraphs(b);
+                    if (paras.Length > 0 && paras[0].StartsWith($"**{h?.Name} v {a?.Name}**")) b = string.Join("\n\n", paras.Skip(1));
+                }
+                InboxFormat.Fill(host, b, "inbox-para");
+                if (match != null) host.Insert(0, MatchCard(match, m.Kind == InboxKind.Match));
+                else if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.ClubCardPrefix) && int.TryParse(m.MatchKey.Substring(GameSession.ClubCardPrefix.Length), out int cid) && World.GetClub(cid) is Club cc)
+                    host.Insert(0, ClubCard(cc));   // Welcome: kulübün amblemli kartı   // skor yalnız sonuç mesajında: önizleme kartı maç oynandıktan sonra da "v" kalır (okunmuş mesaj değişmez)
+                else if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.CompBannerPrefix) && int.TryParse(m.MatchKey.Substring(GameSession.CompBannerPrefix.Length), out int ck))
+                { var banner = CompetitionBanner((CompetitionKind)ck); banner.style.marginBottom = 14; host.Insert(0, banner); }   // kura / tur mesajı: yarışmanın renkli bandı (ad → turnuva sayfası, RULES)
+            }
             void ShowAnswer(InboxMessage m)
             {
                 answer.Clear();
@@ -279,6 +684,18 @@ namespace SuperLig.Game.Pages
                 {
                     if (m.Answer != null) { var a = new Label("On sale."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return; }
                     var go = new Button(() => UIShell.Instance.ShowPage("finances", "Tickets")) { text = "GO TO TICKETS  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; answer.Add(go);
+                    return;
+                }
+                if (m.ActionKey != null && m.ActionKey.StartsWith(GameSession.AskRegistration))   // yanıt yok: liste geçerli olunca kendiliğinden kapanır; düğme Squad › Registration'a götürür
+                {
+                    if (m.Answer != null) { var a = new Label("Squad registered."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return; }
+                    var go = new Button(() => UIShell.Instance.ShowPage("squad", "Registration")) { text = "GO TO REGISTRATION  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; answer.Add(go);
+                    return;
+                }
+                if (m.ActionKey == GameSession.AskTactics)   // yanıt yok: bir taktik kurulunca kendiliğinden kapanır; düğme Tactics sayfasına götürür
+                {
+                    if (m.Answer != null) { var a = new Label("Tactics set."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return; }
+                    var go = new Button(() => UIShell.Instance.ShowPage("tactics")) { text = "GO TO TACTICS  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; answer.Add(go);
                     return;
                 }
                 if (m.ActionKey == GameSession.AskTrainingWeek)   // yanıt yok: takvim dolunca kendiliğinden kapanır; düğme Training sayfasına götürür
@@ -307,9 +724,9 @@ namespace SuperLig.Game.Pages
             {
                 var m = sel.OfType<InboxMessage>().FirstOrDefault();
                 if (m == null) return;
-                if (!autoSelect) m.Read = true;   // sayfa açılırken kendiliğinden seçilen mesaj okunmuş sayılmaz; tıklanınca sayılır
+                if (!autoSelect) { m.Read = true; UIShell.Instance.RefreshInboxBadge(); }   // sayfa açılırken kendiliğinden seçilen mesaj okunmuş sayılmaz; tıklanınca sayılır (menü rozeti düşer)
                 _lastSel[seat] = m;
-                title.text = m.Title; FillBody(text, m.Body);
+                title.text = m.Title; FillBody(text, m);
                 ShowAnswer(m);
                 list.RefreshItems();
             };
@@ -319,9 +736,69 @@ namespace SuperLig.Game.Pages
             foreach (var m in msgs) if (m.Pending) seen.Add(m);
             int remembered = _lastSel.TryGetValue(seat, out var lm) ? msgs.IndexOf(lm) : -1;   // son okunan mesaj (varsa) yerinde kalır
             int firstPending = msgs.FindIndex(m => m.Pending);
-            int sel = newPending >= 0 ? newPending : remembered >= 0 ? remembered : firstPending >= 0 ? firstPending : 0;
-            if (msgs.Count > 0) { autoSelect = true; list.SetSelection(sel); autoSelect = false; if (newPending >= 0) list.RegisterCallbackOnce<GeometryChangedEvent>(_ => list.ScrollToItem(sel)); }   // yeni soru görünür yere kaydırılır; diğer durumda kaydırma yerinde kalır (UIShell.Rebuild geri yazar)
+            // CONTINUE sonrası yeni mesaj: doğrudan o açılır (yeni soru varsa o, yoksa en yeni) ve okunmuş sayılır
+            int focus = -1;
+            if (_focusWelcome.Remove(seat))
+            {
+                var wel = msgs.FirstOrDefault(m => m.MatchKey != null && m.MatchKey.StartsWith(GameSession.ClubCardPrefix)) ?? msgs.FirstOrDefault(m => m.Title == "Welcome");
+                if (wel != null) { focus = msgs.IndexOf(wel); wel.Read = true; UIShell.Instance.RefreshInboxBadge(); }
+            }
+            else if (_focusSeen.TryGetValue(seat, out var seenAtContinue))
+            {
+                _focusSeen.Remove(seat);
+                var fresh = new HashSet<InboxMessage>(msgs.Where(m => !seenAtContinue.Contains(m)));
+                var pick = msgs.FirstOrDefault(m => fresh.Contains(m) && m.Pending) ?? msgs.FirstOrDefault(fresh.Contains);
+                if (pick != null) { focus = msgs.IndexOf(pick); pick.Read = true; UIShell.Instance.RefreshInboxBadge(); }
+            }
+            int sel = focus >= 0 ? focus : newPending >= 0 ? newPending : remembered >= 0 ? remembered : firstPending >= 0 ? firstPending : 0;
+            if (msgs.Count > 0) { autoSelect = true; list.SetSelection(sel); autoSelect = false; if (focus >= 0 || newPending >= 0) list.RegisterCallbackOnce<GeometryChangedEvent>(_ => list.ScrollToItem(sel)); }   // yeni mesaj / soru görünür yere kaydırılır; diğer durumda kaydırma yerinde kalır (UIShell.Rebuild geri yazar)
             return root;
+        }
+
+        /// <summary>Kulüp kartı (Welcome mesajı; maç kartıyla aynı çerçeve): solda büyük amblem (96 px), yanında kulüp adı, menajer, stad · kapasite, yarışmalar (lig · Avrupa · FA Cup), kuruluş yılı (sezon);
+        /// sağda formanın iki rengi. Ad tıklanınca kulüp sayfası.</summary>
+        private VisualElement ClubCard(Club c)
+        {
+            var card = new VisualElement(); card.AddToClassList("row"); card.AddToClassList("inbox-match");
+            var badge = ClubLogos.Badge(c, 96, 28); badge.style.marginRight = 20; badge.style.flexShrink = 0; card.Add(badge);
+            var mid = new VisualElement(); mid.style.flexGrow = 1; mid.style.flexBasis = 0; mid.style.alignItems = Align.FlexStart;
+            var name = HomePage.NmLine(c.Name, "nm-title"); name.AddToClassList("link"); name.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(c)); mid.Add(name);
+            if (!string.IsNullOrEmpty(c.ManagerName)) mid.Add(HomePage.NmLine($"Manager: {c.ManagerName}", "nm-sub"));
+            string venue = string.IsNullOrEmpty(c.StadiumName) ? c.Name + " Arena" : c.StadiumName;
+            mid.Add(HomePage.NmLine($"⌂ {venue}  ·  capacity {(c.Stadium?.Capacity ?? 0):N0}", "nm-sub"));
+            var comps = new List<string> { EuroCompetition.KindName(c.InSuperLig ? CompetitionKind.SuperLig : CompetitionKind.Championship) };
+            foreach (var e in World.EuroCompetitions) if (e.Has(c.Id)) comps.Add(e.Name);
+            if (World.FaCup != null && World.FaCup.Has(c.Id)) comps.Add(World.FaCup.Name);
+            mid.Add(HomePage.NmLine(string.Join("  ·  ", comps) + $"  ·  season {World.Settings.SeasonStart.Year}/{(World.Settings.SeasonStart.Year + 1) % 100:00}", "nm-sub"));
+            card.Add(mid);
+            return card;
+        }
+
+        /// <summary>Maç kartı (Home'daki NEXT MATCH düzeni, daha küçük): solda ev sahibi, sağda deplasman amblemi (80 px); ortada tarih · saat, "Ev v Deplasman" (sonuç mesajında skor; adlar tıklanır, uzun ad kısalır),
+        /// yarışma · tur, stad · seyirci (önizlemede "expected"; kesinleşmemişse kapasite). Kart mesajın anına bağlıdır: önizleme kartı maç oynandıktan sonra da aynı kalır.</summary>
+        private VisualElement MatchCard(Match m, bool showScore)
+        {
+            var h = World.GetClub(m.HomeClubId); var a = World.GetClub(m.AwayClubId);
+            var card = new VisualElement(); card.AddToClassList("row"); card.AddToClassList("inbox-match");
+            var lb = ClubLogos.Badge(h, 80, 24); lb.style.marginRight = 16; lb.style.flexShrink = 0; card.Add(lb);
+            var mid = new VisualElement(); mid.style.flexGrow = 1; mid.style.flexBasis = 0; mid.style.alignItems = Align.Center;
+            mid.Add(HomePage.NmLine($"{m.Date.ToString("dddd d MMMM yyyy", Ui)}  ·  {(m.IsLeague ? "15:00" : "20:00")}", "nm-date"));
+            // Başlık satırı amblemlerin arasına sığar: satır ve ad etiketleri küçülebilir (min-width 0), uzun ad üç noktayla kısalır (nm-line: nowrap + ellipsis); "v" / skor küçülmez
+            var tl = new VisualElement(); tl.AddToClassList("row"); tl.style.alignItems = Align.Center; tl.style.justifyContent = Justify.Center; tl.style.alignSelf = Align.Stretch; tl.style.minWidth = 0;
+            bool score = showScore && m.Played;
+            var hl = HomePage.NmLine(h?.Name ?? "?", "nm-title"); hl.AddToClassList("link"); hl.AddToClassList("im-name"); var hc = h; hl.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(hc)); tl.Add(hl);
+            var vl = HomePage.NmLine(score ? $"{m.HomeGoals} - {m.AwayGoals}" : "v", "nm-title"); vl.AddToClassList("im-mid"); if (score) vl.style.color = new Color(1f, 0.72f, 0.30f); tl.Add(vl);
+            var al = HomePage.NmLine(a?.Name ?? "?", "nm-title"); al.AddToClassList("link"); al.AddToClassList("im-name"); var ac = a; al.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(ac)); tl.Add(al);
+            mid.Add(tl);
+            bool friendly = m.Competition == CompetitionKind.Friendly;
+            mid.Add(HomePage.NmLine(friendly ? "Friendly" : $"{EuroCompetition.KindName(m.Competition)} · {EuroCompetition.MatchLabel(m)}", "nm-sub"));
+            bool neutral = DomesticCup.IsNeutral(m);
+            string venue = neutral ? DomesticCup.NeutralVenue + " (neutral)" : string.IsNullOrEmpty(h?.StadiumName) ? (h?.Name ?? "?") + " Arena" : h.StadiumName;
+            int cap = neutral ? DomesticCup.NeutralCapacity : h?.Stadium?.Capacity ?? 0;
+            mid.Add(HomePage.NmLine($"⌂ {venue}  ·  {(m.Attendance > 0 ? $"{(showScore ? "attendance" : "expected attendance")} {m.Attendance:N0}" : $"capacity {cap:N0}")}", "nm-sub"));
+            card.Add(mid);
+            var rb = ClubLogos.Badge(a, 80, 24); rb.style.marginLeft = 16; rb.style.flexShrink = 0; card.Add(rb);
+            return card;
         }
     }
 
@@ -355,7 +832,23 @@ namespace SuperLig.Game.Pages
             foreach (var para in Paragraphs(body))
             {
                 if (para.StartsWith("|")) { host.Add(Table(para)); continue; }   // tablo paragrafı: her satır "| hücre | hücre |" (kombine satışı)
-                var flow = new VisualElement(); flow.AddToClassList(paraClass); flow.AddToClassList("inbox-flow"); host.Add(flow);
+                // Tek satır sonu = satır başı (liste: sakatlık raporu, ikame haberi — her kayıt kendi satırında); boş satır paragraf ayırır (Paragraphs)
+                var lines = para.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
+                for (int li = 0; li < lines.Length; li++)
+                {
+                    var flow = new VisualElement(); flow.AddToClassList("inbox-flow");
+                    if (lines.Length == 1) flow.AddToClassList(paraClass);
+                    else { flow.AddToClassList(paraClass); flow.style.marginBottom = li == lines.Length - 1 ? 12 : 2; }   // listenin satırları sık, listeden sonra paragraf boşluğu
+                    host.Add(flow);
+                    FillLine(flow, lines[li], world);
+                }
+            }
+        }
+
+        /// <summary>Bir satırı kelime kelime döker: ** vurgu, oyuncu / kulüp adları tıklanır (NameLinks).</summary>
+        private static void FillLine(VisualElement flow, string para, Core.Model.World world)
+        {
+            {
                 // ** işaretleri sökülür, vurgu maskesi karakter karakter tutulur
                 var sb = new System.Text.StringBuilder(para.Length); var strong = new List<bool>(para.Length); bool on = false;
                 for (int i = 0; i < para.Length; i++)
@@ -442,29 +935,51 @@ namespace SuperLig.Game.Pages
             ["Huddersfield Town"] = "Huddersfield", ["Blackburn Rovers"] = "Blackburn", ["Preston North End"] = "Preston", ["Wycombe Wanderers"] = "Wycombe",
         };
 
-        public static List<Row> Compute(Core.Model.World world, int myClubId, IEnumerable<Core.Model.Club> clubs, IEnumerable<Match> matches)
+        /// <param name="live">Canlı skorlar (LATEST SCORES): dünyada henüz oynanmamış günün maçları o anki skorlarıyla, sanki bitmiş gibi sayılır (maç ekranındaki canlı tabloyla aynı kural). null = yalnız oynanmışlar.</param>
+        public static List<Row> Compute(Core.Model.World world, int myClubId, IEnumerable<Core.Model.Club> clubs, IEnumerable<Match> matches, IEnumerable<(int home, int away, int hg, int ag)> live = null)
         {
             var rows = clubs.ToDictionary(c => c.Id, c => new Row { ClubId = c.Id, Name = c.Name, Mine = c.Id == myClubId, Human = c.IsHuman });
-            foreach (var m in matches.Where(m => m.Played))
+            void Add(int hId, int aId, int hg, int ag)
             {
-                if (!rows.TryGetValue(m.HomeClubId, out var h) || !rows.TryGetValue(m.AwayClubId, out var a)) continue;
-                h.P++; a.P++; h.GF += m.HomeGoals; h.GA += m.AwayGoals; a.GF += m.AwayGoals; a.GA += m.HomeGoals;
-                if (m.HomeGoals > m.AwayGoals) { h.W++; a.L++; h.Pts += 3; }
-                else if (m.HomeGoals < m.AwayGoals) { a.W++; h.L++; a.Pts += 3; }
+                if (!rows.TryGetValue(hId, out var h) || !rows.TryGetValue(aId, out var a)) return;
+                h.P++; a.P++; h.GF += hg; h.GA += ag; a.GF += ag; a.GA += hg;
+                if (hg > ag) { h.W++; a.L++; h.Pts += 3; }
+                else if (hg < ag) { a.W++; h.L++; a.Pts += 3; }
                 else { h.D++; a.D++; h.Pts++; a.Pts++; }
             }
+            foreach (var m in matches.Where(m => m.Played)) Add(m.HomeClubId, m.AwayClubId, m.HomeGoals, m.AwayGoals);
+            if (live != null) foreach (var (hId, aId, hg, ag) in live) Add(hId, aId, hg, ag);
             var list = rows.Values.OrderByDescending(r => r.Pts).ThenByDescending(r => r.GD).ThenByDescending(r => r.GF).ThenBy(r => r.Name).ToList();
             for (int i = 0; i < list.Count; i++) list[i].Rank = i + 1;
             return list;
+        }
+
+        /// <summary>Tam tablonun sütun eni toplamı (POS 40 · TEAM 220 · P W D L 4 × 36 · GF GA GD 3 × 40 · PTS 44 = 568 px) ve sayfanın sağ sütununda onu taşıyan panelin eni (LATEST SCORES, MATCH DAY):
+        /// 568 + widget kenarları (22) + TEAM'in esneme payı (50). 520 px'lik panelde tablo sığmıyordu (yatay kaydırma); fill ile TEAM sütunu kalan yeri alır.</summary>
+        public const float FullWidth = 568f, PanelWidth = 640f;
+
+        /// <summary>Maç günü sayfalarının (MATCH DAY, LATEST SCORES) sağdaki tablosu: kendi maçımın yarışması — Premier League, Championship ya da Avrupa kupasının LİG EVRESİ (maçım o kupanın lig evresindeyse);
+        /// FA Cup, Avrupa eleme turu, hazırlık maçı ya da maçım yoksa Premier League. Döner: başlık, Avrupa kupası (lig evresiyse, yoksa null), lig kulüpleri ve maçları (Avrupa'da null).
+        /// Eskiden yalnız Championship ayrılıyordu: Avrupa günü de Premier League tablosu çıkıyordu.</summary>
+        public static (string title, EuroCompetition euro, IEnumerable<Core.Model.Club> clubs, IEnumerable<Match> matches) ForDay(Core.Model.World world, Match mine)
+        {
+            if (mine != null && mine.Competition == CompetitionKind.Championship && world.ChampionshipFixture != null) return ("CHAMPIONSHIP TABLE", null, world.ChampionshipClubs, world.ChampionshipFixture.Matches);
+            if (mine != null && (mine.Competition == CompetitionKind.ChampionsLeague || mine.Competition == CompetitionKind.EuropaLeague))
+            {
+                var ec = world.EuroCompetitions.FirstOrDefault(c => c.Kind == mine.Competition);
+                if (ec != null && ec.League.Contains(mine)) return ($"{ec.Name.ToUpperInvariant()} — LEAGUE PHASE", ec, null, null);
+            }
+            return ("PREMIER LEAGUE TABLE", null, world.SuperLigClubs, world.Fixture.Matches);
         }
 
         /// <param name="compact">Home widget'ı için dar sürüm: POS · TEAM · P · GD · PTS.</param>
         public static VisualElement Build(Core.Model.World world, int myClubId, bool compact = false) => Build(world, myClubId, compact, world.SuperLigClubs, world.Fixture.Matches, 0);
 
         /// <summary>Lig tablosu (genel): kulüpler + maçlar; maxRows > 0 ise yalnız ilk n satır (özet). narrow: Competitions sütunları için dar sürüm (FM düzeni) — POS · TEAM (kısa ad, sütun esner) · P W D L · GD · PTS, ~320 px.</summary>
-        public static VisualElement Build(Core.Model.World world, int myClubId, bool compact, IEnumerable<Core.Model.Club> clubs, IEnumerable<Match> matches, int maxRows, bool narrow = false)
+        /// <param name="fill">TEAM sütunu esner (paneli doldurur; PanelWidth'li sağ sütunlar).</param>
+        public static VisualElement Build(Core.Model.World world, int myClubId, bool compact, IEnumerable<Core.Model.Club> clubs, IEnumerable<Match> matches, int maxRows, bool narrow = false, IEnumerable<(int home, int away, int hg, int ag)> live = null, bool fill = false)
         {
-            var rows = Compute(world, myClubId, clubs, matches);
+            var rows = Compute(world, myClubId, clubs, matches, live);
             if (maxRows > 0 && rows.Count > maxRows) rows = rows.Take(maxRows).ToList();
             var cols = new Columns();
             float k = narrow ? 0.67f : 1f;   // dar sürümde sayı sütunları ~2/3
@@ -478,7 +993,7 @@ namespace SuperLig.Game.Pages
             }
             Col("pos", "POS", 40, r => r.Rank.ToString());
             {
-                var c = new Column { name = "team", title = "TEAM", width = narrow ? 118 : compact ? 200 : 220, stretchable = narrow };
+                var c = new Column { name = "team", title = "TEAM", width = narrow ? 118 : compact ? 200 : 220, stretchable = narrow || fill };
                 SquadPage.Header(c, false);
                 c.makeCell = ClubLogos.TeamCell;
                 c.bindCell = (e, i) => { ClubLogos.Bind(e, world.GetClub(rows[i].ClubId), narrow ? Short(rows[i].Name) : rows[i].Name); e.EnableInClassList("human", rows[i].Human); e.EnableInClassList("mine", rows[i].Mine); };

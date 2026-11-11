@@ -110,7 +110,9 @@ namespace SuperLig.Core.Sim
         public const double SessionGain = 1.5, DecayPerDay = 0.25, StyleChangeFactor = 0.5, FormationChangePenalty = 15, StartMin = 30, StartMax = 35;
 
         /// <summary>Günlük değişim: çalışılan taktik (antrenmanda seçilen yuva) ve o gün k taktik seansı → +1,5k; yoksa −0,25.</summary>
-        public static double DailyChange(bool trained, double tacticalSessions) => trained && tacticalSessions > 0 ? SessionGain * tacticalSessions : -DecayPerDay;   // birim: Tactical 1, Match Practice 1/3
+        public static double DailyChange(bool trained, double tacticalSessions) => DailyChange(trained, tacticalSessions, 1.0);
+        /// <summary>Günlük değişim: çalışılan yuvada seans kazancı × antrenör çarpanı (TeamTraining.CoachFactor; yalnız kazanç — erime ve maç kazancı çarpılmaz), değilse −DecayPerDay.</summary>
+        public static double DailyChange(bool trained, double tacticalSessions, double coach) => trained && tacticalSessions > 0 ? SessionGain * tacticalSessions * coach : -DecayPerDay;   // birim: Tactical 1, Match Practice 1/3
         /// <summary>Maç gününde oynanan (etkin) taktik: +0,5 (oynamak da öğretir; çalışılmayan etkin taktik maç günü erimez).</summary>
         public const double MatchGain = 0.5;
         /// <summary>Yeni oyun (insan kulübü, her yuva): 5 stilin ve 5 mentalitenin her biri ayrı ayrı 30–35 arası rastgele; bu değerler aynı zamanda tabanlardır. Alışılan diziliş = bugünkü.</summary>
@@ -124,8 +126,20 @@ namespace SuperLig.Core.Sim
         /// <summary>Değeri d kadar değiştirir: 0–100 içinde, düşüşte tabanın altına inmez (zaten altındaysa olduğu yerde kalır).</summary>
         private static double Step(double v, double d, double floor) => d >= 0 ? Math.Min(100, v + d) : v <= floor ? v : Math.Max(floor, v + d);
 
-        public void DayTick(bool trained, double tacticalSessions) => DayTick(trained, tacticalSessions, false);
-        public void DayTick(bool trained, double tacticalSessions, bool playedMatch)
+        /// <summary>Görünen aşinalığın projeksiyonu (ekranlar): toplam değişim d (günlük DailyChange / MatchGain toplamı) bugünkü değere uygulanır — alışılmamış diziliş cezası önce işlenir (DayTick'teki gibi, tabana kadar),
+        /// seçili stil ve mentalite tabanlarının altına inmez, 100'ü aşmaz. Günlük adımların toplamı tek seferde uygulanır (hep aynı yönlü değişimde gün gün hesapla aynı).</summary>
+        public double ProjectFamiliarity(double d)
+        {
+            int s = (int)Style, m = (int)Mentality;
+            double pen = TrainedFormation != null && Lineup != null && Lineup.FormationName != TrainedFormation ? FormationChangePenalty : 0;
+            double st = Step(Step(StyleFam[s], -pen, StyleFloor[s]), d, StyleFloor[s]), mt = Step(Step(MentFam[m], -pen, MentFloor[m]), d, MentFloor[m]);
+            return Math.Max(0, Math.Min(100, StyleWeight * st + MentalityWeight * mt));
+        }
+
+        public void DayTick(bool trained, double tacticalSessions) => DayTick(trained, tacticalSessions, false, 1.0);
+        public void DayTick(bool trained, double tacticalSessions, bool playedMatch) => DayTick(trained, tacticalSessions, playedMatch, 1.0);
+        /// <param name="coach">Antrenör çarpanı (TeamTraining.CoachFactor): seans kazancını çarpar.</param>
+        public void DayTick(bool trained, double tacticalSessions, bool playedMatch, double coach)
         {
             int s = (int)Style, m = (int)Mentality;
             // Alışma: alışılmamış dizilişle biten günün cezası öğrenilene işlenir (stil ve mentalite değerinden 15, tabana kadar), diziliş artık alışılan
@@ -134,7 +148,7 @@ namespace SuperLig.Core.Sim
                 StyleFam[s] = Step(StyleFam[s], -FormationChangePenalty, StyleFloor[s]); MentFam[m] = Step(MentFam[m], -FormationChangePenalty, MentFloor[m]);
             }
             if (Lineup != null) TrainedFormation = Lineup.FormationName;
-            double d = playedMatch && tacticalSessions == 0 ? MatchGain : DailyChange(trained, tacticalSessions);
+            double d = playedMatch && tacticalSessions == 0 ? MatchGain : DailyChange(trained, tacticalSessions, coach);
             StyleFam[s] = Step(StyleFam[s], d, StyleFloor[s]); MentFam[m] = Step(MentFam[m], d, MentFloor[m]);
             for (int i = 0; i < StyleFam.Length; i++) if (i != s) StyleFam[i] = Step(StyleFam[i], -DecayPerDay, StyleFloor[i]);   // seçili olmayan stiller erir (tabana kadar)
             for (int i = 0; i < MentFam.Length; i++) if (i != m) MentFam[i] = Step(MentFam[i], -DecayPerDay, MentFloor[i]);   // seçili olmayan mentaliteler de

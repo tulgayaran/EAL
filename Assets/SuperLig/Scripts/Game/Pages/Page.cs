@@ -66,7 +66,9 @@ namespace SuperLig.Game.Pages
         /// </summary>
         public static readonly UnityEngine.Color AttrHigh = new UnityEngine.Color(0.43f, 0.87f, 0.43f);   // #6EDE6E parlak yeşil
         public static readonly UnityEngine.Color AttrMid  = new UnityEngine.Color(0.992f, 0.839f, 0.451f);   // #FDD673 (karar 2026-09-21, Tulga'nın seçtiği ton; önce #EFF33B → #E7A31E → #E0C060 → #FBBB1A denendi)
-        public static readonly UnityEngine.Color AttrLow  = new UnityEngine.Color(0.86f, 0.27f, 0.20f);   // #DC4533 kırmızıya yakın (sarıyla kontrast)
+        public static readonly UnityEngine.Color AttrLow  = new UnityEngine.Color(0.86f, 0.27f, 0.20f);
+        /// <summary>Vurgu rengi (USS --accent #FFB24A): grup ayırıcı çizgiler, vurgulu başlıklar.</summary>
+        public static readonly UnityEngine.Color Accent = new UnityEngine.Color(1f, 0.698f, 0.29f);   // #DC4533 kırmızıya yakın (sarıyla kontrast)
         protected static UnityEngine.Color AttrColor(int fm) => fm >= 16 ? AttrHigh : fm >= 10 ? AttrMid : AttrLow;
 
         /// <summary>
@@ -76,6 +78,9 @@ namespace SuperLig.Game.Pages
         /// <summary>Yıldız şekli (Resources/Stars/star.png, beyaz; renk USS tint ile). Yoksa kare kutuya düşer.</summary>
         private static UnityEngine.Texture2D _starTex; private static bool _starTried;
         private static UnityEngine.Texture2D StarTex { get { if (!_starTried) { _starTried = true; _starTex = UnityEngine.Resources.Load<UnityEngine.Texture2D>("Stars/star"); } return _starTex; } }
+
+        /// <summary>Düz yıldız kutusu (kesin değer; sayfa dışı yardımcılar için — personel tabloları).</summary>
+        public static VisualElement StarsOf(double stars, int size = 11) => MakeStars(stars, false, size);
 
         protected static VisualElement MakeStars(double value, bool potential, int size = 11, double high = -1, int exactPx = 0)
         {
@@ -157,6 +162,21 @@ namespace SuperLig.Game.Pages
             }
             body = new VisualElement(); body.AddToClassList("widget-body"); w.Add(body);
             return w;
+        }
+
+        /// <summary>Yarışma bandı (Schedule'ın başlık kartı): yarışmanın renginde şerit — Premier League / Championship açık zemin lacivert yazı, Şampiyonlar Ligi mavi, Avrupa Ligi turuncu, FA Cup yeşil —
+        /// ad + "›" (tıklayınca turnuva sayfası), sağda RULES. Schedule sütunlarının başında ve kura / tur mesajlarının üstünde (Inbox, MatchKey "comp:&lt;kind&gt;").</summary>
+        public static VisualElement CompetitionBanner(CompetitionKind kind, string title = null)
+        {
+            var world = GameBootstrap.Instance?.World;
+            string color = kind == CompetitionKind.ChampionsLeague ? "ucl" : kind == CompetitionKind.EuropaLeague ? "uel" : kind == CompetitionKind.FaCup ? "fac" : kind == CompetitionKind.Championship ? "efl" : "pl";
+            title ??= GameSession.CompetitionLabel(kind).ToUpperInvariant();
+            var card = new VisualElement(); card.AddToClassList("comp-card"); card.AddToClassList(color);
+            card.tooltip = "Open the competition page — table, fixtures by matchday, stages, player stats";
+            var t = new Label(title + "  ›") { pickingMode = PickingMode.Ignore }; t.AddToClassList("comp-card-title"); card.Add(t);
+            card.RegisterCallback<ClickEvent>(e => { if (!(e.target is Button)) UIShell.Instance.Open(new CompetitionPage(kind)); });
+            var rules = new Button(() => CompetitionRules.Show(kind, world)) { text = "RULES", tooltip = "Format, qualification and what the winner gets" }; rules.AddToClassList("comp-card-btn"); card.Add(rules);
+            return card;
         }
 
         protected static Label Line(string text, string cls = null)

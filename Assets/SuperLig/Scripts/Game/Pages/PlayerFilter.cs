@@ -29,7 +29,7 @@ namespace SuperLig.Game.Pages
         public bool AgeActive => AgeMin > AgeLo || AgeMax < AgeHi;
         /// <summary>Etkin ölçüt sayısı (düğmede yazılır).</summary>
         public bool PositionsActive => Positions.Count > 0 || WingBackL || WingBackR;
-        public int Count => (PositionsActive ? 1 : 0) + (AgeActive ? 1 : 0) + (Transfer != 0 ? 1 : 0) + (Loan != 0 ? 1 : 0) + (Knowledge != 0 ? 1 : 0) + (Value.Empty ? 0 : 1) + (Cost.Empty ? 0 : 1) + (Ca.Empty ? 0 : 1) + (Pa.Empty ? 0 : 1);
+        public int Count => (PositionsActive ? 1 : 0) + (AgeActive ? 1 : 0) + (Transfer != 0 ? 1 : 0) + (Loan != 0 ? 1 : 0) + (Knowledge != 0 ? 1 : 0) + (Value.Empty ? 0 : 1) + (Cost.Empty || !Core.Model.Knowledge.DraftPhase(World) ? 0 : 1) + (Ca.Empty ? 0 : 1) + (Pa.Empty ? 0 : 1);
         public bool Active => Count > 0;
 
         public void Clear()
@@ -58,7 +58,8 @@ namespace SuperLig.Game.Pages
             if (Transfer == 1 && !p.TransferListed || Transfer == 2 && p.TransferListed) return false;
             if (Loan == 1 && !p.LoanListed || Loan == 2 && p.LoanListed) return false;
             if (Knowledge > 0 && KnowledgeRank(Core.Model.Knowledge.InfoLabel(World, Viewer, p)) < Knowledge) return false;
-            if (!Value.Has(p.Value, 1e6) || !Cost.Has(PlayerCols.Cost1Y(p), 1e6)) return false;
+            if (!Value.Has(Core.Model.Knowledge.ValueEstimate(World, Viewer, p), 1e6)) return false;   // aralıkta ortası (sıralamayla aynı; gerçek değer sızmaz)
+            if (Core.Model.Knowledge.DraftPhase(World) && !Cost.Has(PlayerCols.Cost1Y(p), 1e6)) return false;   // 1 yıllık maliyet yalnız draft'ta (sonra başkasının maaşı gizli)
             if (!Ca.Empty && !Ca.Has(Core.Model.Knowledge.CaRange(World, Viewer, p).high)) return false;
             if (!Pa.Empty && !Pa.Has(Core.Model.Knowledge.PaRange(World, Viewer, p).high)) return false;
             return true;
@@ -163,10 +164,11 @@ namespace SuperLig.Game.Pages
                 row.Add(dd); right.Add(row);
             }
             right.Add(Cap("VALUE (€M)")); right.Add(MoneyRange(d.Value));
-            right.Add(Cap("1 YEAR COST (€M)")); right.Add(MoneyRange(d.Cost));
+            bool draft = Core.Model.Knowledge.DraftPhase(World);
+            if (draft) { right.Add(Cap("1 YEAR COST (€M)")); right.Add(MoneyRange(d.Cost)); }
             right.Add(Cap("CURRENT ABILITY")); right.Add(StarRange(d.Ca));
             right.Add(Cap("POTENTIAL ABILITY")); right.Add(StarRange(d.Pa));
-            var hint = new Label("Cost = transfer value + one year's wages. Ability as your scouts see it — unknown players are read at the top of their range."); hint.AddToClassList("pf-hint"); right.Add(hint);
+            var hint = new Label((draft ? "Cost = transfer value + one year's wages. " : "") + "Ability as your scouts see it — unknown players are read at the top of their range."); hint.AddToClassList("pf-hint"); right.Add(hint);
 
             // ---- Alt şerit ----
             var foot = new VisualElement(); foot.AddToClassList("row"); foot.AddToClassList("pf-foot"); card.Add(foot);

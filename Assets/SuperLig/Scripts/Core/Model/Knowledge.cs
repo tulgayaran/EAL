@@ -325,6 +325,42 @@ namespace SuperLig.Core.Model
             return (low, high);
         }
 
+        // ---- Değer ve maaş görünümü (draft kapandıktan sonra başkasının oyuncusu: değer aralık, maaş gizli) ----
+
+        /// <summary>VALUE aralık mı görünüyor: draft kapandıktan sonra insan menajere başka kulübün ya da serbest oyuncunun değeri. Draft boyunca herkes, kendi oyuncularımız (A takımı + U21) ve izleyicisiz / yapay zekâ → tek değer.</summary>
+        public static bool ValueIsRange(World world, Club viewer, Player p)
+            => viewer != null && viewer.IsHuman && p != null && p.Value > 0 && !DraftPhase(world) && !(p.ClubId.HasValue && p.ClubId.Value == viewer.Id);
+
+        /// <summary>VALUE (low, high): tek değerde low == high == p.Value. Aralıkta genişlik değerin %ValueRangeMinPct–%ValueRangeMaxPct'i, gerçek değerin aralıktaki yeri kenarlardan en az %ValueRangeEdgePct
+        /// (ikisi de oyuncu + seed ile deterministik, herkese aynı; değer değişince aralık onunla ölçeklenir). Uçlar okunaklı adıma yuvarlanır — alt aşağı, üst yukarı (RangeStep): "€4M - €5.8M".</summary>
+        public static (long low, long high) ValueRange(World world, Club viewer, Player p)
+        {
+            if (p == null) return (0, 0);
+            if (!ValueIsRange(world, viewer, p)) return (p.Value, p.Value);
+            var c = GameConfig.Current;
+            double u1 = (Hash(p.Id, Seed(world), 211) % 10000) / 10000.0, u2 = (Hash(p.Id, Seed(world), 937) % 10000) / 10000.0;
+            double wMin = Math.Max(0, c.ValueRangeMinPct), wMax = Math.Max(wMin, c.ValueRangeMaxPct);
+            double width = (wMin + (wMax - wMin) * u1) / 100.0;
+            double edge = Math.Max(0, Math.Min(50, c.ValueRangeEdgePct)) / 100.0;
+            double pos = edge + (1 - 2 * edge) * u2;   // gerçek değerin aralıktaki yeri: 0 alt uç, 1 üst uç
+            double v = p.Value;
+            long lo = (long)Math.Floor(v * (1 - width * pos)), hi = (long)Math.Ceiling(v * (1 + width * (1 - pos)));
+            long sLo = RangeStep(lo), sHi = RangeStep(hi);
+            lo = Math.Max(sLo, lo / sLo * sLo); hi = (hi + sHi - 1) / sHi * sHi;
+            if (hi <= lo) hi = lo + sHi;
+            return (lo, hi);
+        }
+
+        /// <summary>Aralık uçlarının adımı: &lt; €1M → €10K, &lt; €10M → €0,1M, &lt; €50M → €0,5M, üstü €1M (yuvarlama aralığı en çok iki adım, ≈ değerin %20'si kadar genişletir).</summary>
+        public static long RangeStep(long v) => v < 1_000_000 ? 10_000 : v < 10_000_000 ? 100_000 : v < 50_000_000 ? 500_000 : 1_000_000;
+
+        /// <summary>Sıralama ve FILTER için değer: aralığın ortası (gerçek değer sızmasın); tek değerde değerin kendisi.</summary>
+        public static long ValueEstimate(World world, Club viewer, Player p) { var (lo, hi) = ValueRange(world, viewer, p); return (lo + hi) / 2; }
+
+        /// <summary>Maaş görünüyor mu: draft boyunca herkesinki (bütçe kuralı bonservis + ilk yıl maaşı), sonra yalnız kendi oyuncularımızınki — başkasının maaşı gizlidir, pazarlıkta öğrenilir.</summary>
+        public static bool WageKnown(World world, Club viewer, Player p)
+            => viewer == null || !viewer.IsHuman || p == null || DraftPhase(world) || (p.ClubId.HasValue && p.ClubId.Value == viewer.Id);
+
         private static int Seed(World world) => world?.Settings?.Seed ?? 0;
 
         private static int Hash(int a, int b, int c)

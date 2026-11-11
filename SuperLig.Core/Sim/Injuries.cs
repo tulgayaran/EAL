@@ -142,14 +142,17 @@ namespace SuperLig.Core.Sim
 
         public static string OutFor(Injury inj, DateTime today) => "out for " + Label(inj, today);
 
-        /// <summary>Gün ilerleyince: sakatların kondisyonu günde +1 toparlar (en çok 75); süresi dolanlar iyileşir (kondisyon en az 70, maç formu olduğu gibi — maç oynamadan gelmez). Dönüş: iyileşenler.</summary>
+        /// <summary>Gün ilerleyince: her sakatın iyileşmesi tedavi hızı kadar ilerler (StaffEffects.TreatmentRates — insan kulübünde fizyoterapistlerin kalitesi ve sayısı: 0,85–1,15 gün/gün,
+        /// fizyosu olmayan sakat 0,85; yapay zekâ ve personelsiz kayıt 1,0), kondisyonu günde +1 toparlar (en çok 75); ilerlemesi süresine ulaşan iyileşir (kondisyon en az 70, maç formu olduğu gibi — maç oynamadan gelmez). Dönüş: iyileşenler.</summary>
         public static List<Player> DayTick(World world, Club club, DateTime today)
         {
             var healed = new List<Player>();
+            var rates = StaffEffects.TreatmentRates(world, club, today);
             foreach (var p in world.PlayersOf(club).Concat(world.YouthOf(club)))
             {
                 if (p.Injury == null) continue;
-                if (p.Injury.DaysLeft(today) <= 0) { p.Injury = null; p.Condition = Math.Max(p.Condition, 70); healed.Add(p); }
+                p.Injury.Progress += (rates.TryGetValue(p.Id, out var r) ? r : 1.0) * Fitness.AgeHeal(p);   // yaş yükü: 30 üstü yıl başına −%4 (veteranın sakatlığı geç geçer)
+                if (p.Injury.Healed) { p.Injury = null; p.Condition = Math.Max(p.Condition, 70); healed.Add(p); }
                 else if (p.Condition < RecoveryConditionCap) p.Condition++;
             }
             return healed;

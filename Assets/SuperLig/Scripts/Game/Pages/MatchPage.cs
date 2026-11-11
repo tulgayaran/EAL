@@ -193,16 +193,20 @@ namespace SuperLig.Game.Pages
         // sahiplikte uygular: LATEST SCORES'taki insan maçları her bilgisayarda aynı akar (eskiden herkes insan maçlarını kendi hızında hesaplıyor, rakibin değişikliği geç gelince maç dallanıyordu).
         // İnsan–AI maçında bildirilen sahiplik EKRANIN sahipliğidir (izleyen, menajerin gördüğü dakikanın ötesini görmez; motorun önden koştuğu kısım gizli kalır); iki insanın maçında motorun
         // sahipliğidir (ekran sahipliğiyle iki taraf birbirini sonsuza dek beklerdi) ve iki motor karşılıklı bekler; hızlı izleyen 25 sn'lik payı bitince "Waiting for <rakip>" görür. Maç bitince sonsuz bildirilir; iki insanın maçında EXIT'te de (rakip beklemesin,
-        // sonra komut verilemez); insan–AI maçında EXIT'te bildirilmez (izleyenler dönüşe kadar o maçta bekler, komut hakkı sürer). Kopan koltuk beklenmez. Çevrimdışı oyunda devre dışı.
+        // sonra komut verilemez); insan–AI maçında EXIT'te bildirilmez (izleyenler dönüşe kadar o maçta bekler, komut hakkı sürer). KOPAN KOLTUK: izleyenler bildirdiği sahiplikte bekler; host NetTakeoverSeconds sonra
+        // koltuk adına MatchTakeover komutu üretir (GameSession.MatchTakeover: ilerlemesi sonsuz olur → kimse beklemez; maç kaydına Kind 5 girer) — motor o takımı o sahiplikten AI gibi yönetir (ApplyTakeover), herkeste aynı.
+        // Kopan menajerin kendi ekranı: döndüğünde (yeni anlık görüntü) maç sayfası sıfırdan kurulur, maçı baştan hızlı izleyebilir; komutları reddedilir (TakenOverMessage). Çevrimdışı oyunda devre dışı.
         private bool _declare, _lockstep; private int _oppSeat = -1; private int _declared = -1; private bool _waitShown;
-        private readonly HashSet<int> _offline = new HashSet<int>();   // bu karede bağlı olmayan koltuklar
+        private readonly HashSet<int> _offline = new HashSet<int>();   // bu karede bağlı olmayan koltuklar (yalnız durum yazısı için: "X dropped — waiting…"; bekleme devralma komutuna kadar sürer)
         private void SetupLockstep()
         {
             _declare = _lockstep = false; _oppSeat = -1; _declared = -1;
             if (_my == null || !Boot.Networked) return;
             _declare = true;
             var h = HomeClub; var a = AwayClub;
-            if (h != null && a != null && h.IsHuman && a.IsHuman && _my.Follow.Count > 0) { _oppSeat = _my.Follow[0]; _lockstep = true; }
+            var oppClub = h != null && a != null ? (h.Id == MyClub.Id ? a : h) : null;
+            bool oppAi = oppClub != null && Session.CaretakerMatch(_my.Match, oppClub);   // rakip vekilde (maçı baştan yapay zekâ oynar): insan–AI maçı gibi (ekran sahipliği bildirilir, beklenecek kimse yok)
+            if (h != null && a != null && h.IsHuman && a.IsHuman && !oppAi && _my.Follow.Count > 0) { _oppSeat = _my.Follow[0]; _lockstep = true; }
             Declare(_my.Engine.CurrentChain);
         }
         /// <summary>Ekranın gösterdiği anın sahipliği (başlangıç saniyesi ≤ gösterim saati olan son sahiplik; henüz yoksa 0).</summary>
@@ -214,18 +218,33 @@ namespace SuperLig.Game.Pages
         }
         /// <summary>Komutun damgalanacağı sahiplik: motorun sıradaki sahipliği, ama bildirilmiş sahipliğin altına inmez.</summary>
         private int StampChain(MatchSim e) => Math.Max(e.NextChain, _declared + 1);
-        private bool CommandsLocked => _declare && _declared == int.MaxValue;
+        private bool CommandsLocked => _declare && _declared == int.MaxValue || _takenOver;
+        private string LockedMessage => _takenOver ? GameSession.TakenOverMessage : "You left the match — no more changes.";
+        /// <summary>Benim maçım yapay zekâya devredildi (çevrimdışıyken; Kind 5 kaydı): komut yok, bildirim yok.</summary>
+        private bool _takenOver;
         private void Declare(int chain)
         {
             if (!_declare || chain <= _declared) return;
             _declared = chain;
             Boot.Send(new MatchProgressCommand { MatchKey = _my.Match.Key, Chain = chain });
         }
-        /// <summary>Bu maçı oynayan (bağlı) her insan bu sahipliğe geldi mi — motor bu sahiplikte adım atabilir.</summary>
+        /// <summary>Bu maçı oynayan her insan bu sahipliğe geldi mi — motor bu sahiplikte adım atabilir. Kopan koltuk da beklenir: host devralma komutunu üretince ilerlemesi sonsuz olur ve bekleme biter
+        /// (eskiden kopan atlanıyordu: izleyenler devralma komutu gelmeden ileri koşuyor, canlı görüntü resmî sonuçtan sapıyordu).</summary>
         private bool StepAllowed(Runner r)
         {
-            foreach (int sIdx in r.Follow) { if (_offline.Contains(sIdx)) continue; if (Session.MatchProgress(sIdx, r.Match.Key) < r.Engine.CurrentChain) return false; }
+            foreach (int sIdx in r.Follow) if (Session.MatchProgress(sIdx, r.Match.Key) < r.Engine.CurrentChain) return false;
             return true;
+        }
+        /// <summary>Beklenen koltuk kopuksa durum yazısı ("X dropped — waiting for the AI to take over…"), değilse "Waiting for X…".</summary>
+        private string WaitText(Runner r)
+        {
+            foreach (int sIdx in r.Follow)
+                if (Session.MatchProgress(sIdx, r.Match.Key) < r.Engine.CurrentChain)
+                {
+                    var hc = World.GetHumanClub(sIdx); string who = hc == null ? "the other manager" : string.IsNullOrEmpty(hc.ManagerName) ? hc.Name : hc.ManagerName;
+                    return _offline.Contains(sIdx) ? $"{who} dropped — the assistant takes over in a moment…" : $"Waiting for {who}…";
+                }
+            return "";
         }
         private void RefreshOffline()
         {
@@ -401,7 +420,7 @@ namespace SuperLig.Game.Pages
             }
             if (blocked && _clock > e.Clock) _clock = e.Clock;   // ekran motorun önüne geçmez
             if (_declare && !_lockstep) Declare(DisplayChain());   // insan–AI maçı: EKRANIMIN sahipliği — izleyenler maçımı ancak benim gördüğüm dakikaya kadar görür (motorun önden koştuğu kısım kimseye gitmez)
-            if (blocked && _clock >= e.Clock - 0.01 && _status != null) { _status.text = $"Waiting for {OppManagerName}…"; _waitShown = true; }
+            if (blocked && _clock >= e.Clock - 0.01 && _status != null) { _status.text = WaitText(_my); _waitShown = true; }
             else if (_waitShown && _status != null) { _status.text = ""; _waitShown = false; }
             if (_attnAt >= 0 && _clock >= _attnAt) _clock = _attnAt;   // ekran motorun beklediği anı geçmez (ShowEvents o anda durdurur)
             // devre arası: gösterim saati ilk yarının sonuna gelince dur (yarıyı taşan sahiplik varsa motor önce devre arasını işlesin: süre o zaman kesinleşir)
@@ -466,6 +485,11 @@ namespace SuperLig.Game.Pages
                 else if (c.Kind == 3) r.Engine.ApplyMove(team, c.A, c.B >= 0 && c.B < Lineup.Pitch.Length ? Lineup.Pitch[c.B].Code : null);   // mevki taşıma (B: Lineup.Pitch dizini) — eskiden taktik sanılıp stil/mentalite bozuluyordu
                 else if (c.Kind == 1) r.Engine.ApplyTactic(team, (TacticStyle)c.A, (Mentality)c.B);
                 else if (c.Kind == 4) r.Engine.ApplyShout(team, (Shout)c.A);   // bağırış: motor bağlama göre karşılar, 15–20 dk bekleme başlar
+                else if (c.Kind == 5)
+                {   // AI devralma (menajer çevrimdışı): motor o takımı bu sahiplikten AI gibi yönetir; benim takımımsa komutlar kapanır, durum satırı söyler
+                    r.Engine.ApplyTakeover(team);
+                    if (r == _my && c.ClubId == MyClub.Id) { _takenOver = true; _lockstep = false; _waitShown = false; if (_status != null) _status.text = "The assistant took charge while you were offline — no more changes."; }
+                }
             }
             if (any && r == _my && _formLbl != null) { RefreshBarLabels(); RefreshBench(); RefreshLists(); }
         }
@@ -698,7 +722,7 @@ namespace SuperLig.Game.Pages
             var volLbl = new Label("VOL"); volLbl.AddToClassList("mp-vol-lbl"); ctl.Add(volLbl);
             var vol = new Slider(0f, 1f) { value = MatchAudio.Volume, tooltip = "Match sound volume (crowd, whistle, goal, walk-out music)" }; vol.AddToClassList("mp-vol");
             vol.RegisterValueChangedCallback(e => MatchAudio.SetVolume(e.newValue)); ctl.Add(vol);
-            _contBtn = new Button(() => { SuperLig.Core.Data.GameLog.Event(World.Calendar.Today, $"maç ekranı (koltuk {Boot.LocalSeat}): CONTINUE (şerit)"); MatchAudio.Instance?.StopCrowd(); UIShell.Instance.MatchWatched(_my.Match.Key); UIShell.Instance.AfterMatch(); }) { text = "CONTINUE  ▶▶" }; _contBtn.AddToClassList("setup-btn"); _contBtn.AddToClassList("compact"); _contBtn.style.display = DisplayStyle.None; _contBtn.style.marginLeft = 10; ctl.Add(_contBtn);
+            _contBtn = new Button(() => { SuperLig.Core.Data.GameLog.Event(World.Calendar.Today, $"maç ekranı (koltuk {Boot.LocalSeat}): CONTINUE (şerit)"); MatchAudio.Instance?.StopCrowd(); UIShell.Instance.MatchWatched(_my.Match.Key); UIShell.Instance.AfterMatch(); }) { text = AfterMatchLabel }; _contBtn.AddToClassList("setup-btn"); _contBtn.AddToClassList("compact"); _contBtn.style.display = DisplayStyle.None; _contBtn.style.marginLeft = 10; ctl.Add(_contBtn);
             var exit = new Button(() => { if (_intro) EndIntro(false); if (_rewinding) StopRewind(); if (!_paused && !_finished) TogglePause(); if (_lockstep) Declare(int.MaxValue); LogClose(false); MatchAudio.Instance?.StopCrowd(); UIShell.Instance.ExitMatch(); }) { text = "EXIT", tooltip = "Leave the match screen (PLAY MATCH brings you back where you left off)" }; exit.AddToClassList("tool-btn"); exit.AddToClassList("mp-btn"); exit.AddToClassList("danger"); exit.style.marginLeft = 14; ctl.Add(exit);
             var box = new VisualElement(); box.Add(h); box.Add(ctl);
             RefreshSpeedButtons();
@@ -751,6 +775,39 @@ namespace SuperLig.Game.Pages
 
         /// <summary>Motorun ürettiği yeni olaylarda kendi takımımın sakatlık / kırmızı kartı var mı: varsa motor o anda bekler (_attnAt). Rakibin olayları beklemez.</summary>
         /// <summary>Benim maçım bittikten sonra günün öteki maçlarını sonuna kadar oynatır (kayıtlı komutlar sahipliğinde; kilit adımda o maçı oynayan menajer beklenir). true = bu çağrıda en az bir maç ilerledi.</summary>
+        // ---------- LATEST SCORES sayfası için canlı skorlar (maçım bittikten sonra; sayfa örneği gün boyunca yaşar) ----------
+        /// <summary>Maçım bitti mi (maç sonu penceresinden sonra LATEST SCORES sayfası bu sayfanın motorlarını okur).</summary>
+        public bool Finished => _finished;
+        /// <summary>Maç sonu düğmesinin yazısı: her kipte "LATEST SCORES ▶" (CONTINUE kendiliğinden verilmez, skor sayfasında beklenir — UIShell.AfterMatch).</summary>
+        private string AfterMatchLabel => "LATEST SCORES  ▶";
+
+        /// <summary>Günün bir maçının o anki skoru (LatestScoresPage): bitti mi, dakika yazısı ("FT" / "67'" / "45+2'" / "HT"), goller.</summary>
+        public sealed class LiveScore
+        {
+            public Match Match; public bool Mine, Done; public int Home, Away; public string Clock;
+            public List<(int team, int playerId, string minute)> Goals = new List<(int, int, string)>();
+        }
+
+        /// <summary>Maçım bittiyse günün öteki maçlarını izin verilen yere kadar ilerletir (kilit adımda rakip menajerin bildirdiği sahipliğe kadar); bir şey ilerlediyse true. Sayfa ekranda değilken LatestScoresPage çağırır.</summary>
+        public bool AdvanceOthers() => _finished && FinishOthers();
+
+        /// <summary>Günün maçlarının o anki durumu: benim maçım önce (son skor), ötekiler motorun geldiği yere kadar (bitmişse FT). Golcü dakikaları olayın dakikası.</summary>
+        public List<LiveScore> LiveScores()
+        {
+            var list = new List<LiveScore>();
+            foreach (var r in _runners.OrderByDescending(x => x.Mine))
+            {
+                var rep = r.Engine.Report; bool done = r.Engine.Done || (r.Mine && _finished);
+                var ls = new LiveScore { Match = r.Match, Mine = r.Mine, Done = done };
+                foreach (var g in rep.Events.Where(e => e.Type == MatchEventType.Goal)) { ls.Goals.Add((g.Team, g.PlayerId, g.MinuteText)); if (g.Team == 0) ls.Home++; else ls.Away++; }
+                double t = r.Engine.Time; bool second = rep.FirstHalfSeconds > 0 && t >= rep.FirstHalfSeconds;
+                double sec = second ? 45 * 60 + (t - rep.FirstHalfSeconds) : t; int mm = (int)(sec / 60), b = second ? 90 : 45;
+                ls.Clock = done ? "FT" : second && t - rep.FirstHalfSeconds < 0.5 ? "HT" : mm >= b ? $"{b}+{mm - b}'" : $"{mm}'";
+                list.Add(ls);
+            }
+            return list;
+        }
+
         private bool FinishOthers()
         {
             bool any = false;
@@ -1149,7 +1206,7 @@ namespace SuperLig.Game.Pages
         }
 
         private VisualElement _table; private string _tableSig;
-        private bool HasTable() => _my.Match.Competition == CompetitionKind.SuperLig || _my.Match.Competition == CompetitionKind.EuropaLeague || _my.Match.Competition == CompetitionKind.ChampionsLeague;
+        private bool HasTable() => _my.Match.Competition == CompetitionKind.SuperLig || (_my.Match.Competition == CompetitionKind.EuropaLeague || _my.Match.Competition == CompetitionKind.ChampionsLeague) && (World.EuroCompetitions.FirstOrDefault(c => c.Kind == _my.Match.Competition)?.League.Contains(_my.Match) ?? false);   // Avrupa'da yalnız lig evresi maçında (eleme turunda tablo yok)
 
         private sealed class TRow { public int ClubId; public int P, W, D, L, GF, GA, Pts; public int GD => GF - GA; public bool Live; }
 
@@ -1170,9 +1227,10 @@ namespace SuperLig.Game.Pages
                 if (live) { H.Live = true; A.Live = true; }
             }
             foreach (var m in matches.Where(m => m.Played)) Add(m.HomeClubId, m.AwayClubId, m.HomeGoals, m.AwayGoals, false);
-            foreach (var r in _runners.Where(r => r.Match.Competition == comp))
+            var inTable = new HashSet<string>(matches.Where(m => !m.Played).Select(m => m.Key));
+            foreach (var r in _runners.Where(r => r.Match.Competition == comp && inTable.Contains(r.Match.Key)))   // yalnız o tablonun maçları (Avrupa'da eleme turu maçı lig evresine yazılmaz)
             {
-                int hg = 0, ag = 0; foreach (var e in r.Engine.Report.Events) { if (e.Second > _clock) break; if (e.Type == MatchEventType.Goal) { if (e.Team == 0) hg++; else ag++; } }
+                var g = ShownGoals(r); int hg = g.Count(x => x.Team == 0), ag = g.Count - hg;   // skor şeridiyle AYNI kural: tablo, menajerin o an ekranında gördüğü skorlarla
                 Add(r.Match.HomeClubId, r.Match.AwayClubId, hg, ag, true);
             }
             var list = rows.Values.OrderByDescending(r => r.Pts).ThenByDescending(r => r.GD).ThenByDescending(r => r.GF).ThenBy(r => World.GetClub(r.ClubId)?.Name).ToList();
@@ -1302,7 +1360,7 @@ namespace SuperLig.Game.Pages
                 var pend = PendingTactic(); var mt = Tactic.Mentalities[_mentDd.index];
                 var curStyle = pend != null ? (TacticStyle)pend.A : cur.Style; var curMent = pend != null ? (Mentality)pend.B : cur.Mentality;
                 if (mt == curMent) return;
-                if (CommandsLocked) { UIShell.Instance.Toast("You left the match — no more changes."); RefreshBarLabels(); return; }
+                if (CommandsLocked) { UIShell.Instance.Toast(LockedMessage); RefreshBarLabels(); return; }
                 var r = Boot.Send(new MatchTacticCommand { MatchKey = _my.Match.Key, Chain = StampChain(e), Style = (int)curStyle, Mentality = (int)mt });
                 if (!r.Ok) { UIShell.Instance.Toast(r.Message); RefreshBarLabels(); return; }
                 ApplyNewCommands(_my); UIShell.Instance.Toast($"Mentality: {Tactic.MentalityLabel(mt)}"); RefreshBarLabels();
@@ -1403,12 +1461,12 @@ namespace SuperLig.Game.Pages
         private static string GroupClass(Position p) => Lineup.NaturalGroup(p) switch { PositionGroup.Goalkeeper => "gk", PositionGroup.Defender => "def", PositionGroup.Forward => "fwd", _ => "mid" };
 
         private VisualElement _shoutModal;
-        /// <summary>SHOUTS penceresi (alt şerit): altı bağırış, her birinin altında motorun o anki bağlam ipucu (MatchSim.ShoutFit — aynı değerlendirmeyle uygulanır: yerinde / nötr / ters teper / tepkisiz). Biri gönderilince (MatchShoutCommand, sonraki sahiplikte
-        /// uygulanır) hepsi motorun kurasıyla 15–20 maç dakikası kapalıdır; başlıkta kalan süre; devre arası sayacı sıfırlar. Gönderilmiş ama henüz uygulanmamış bağırış varken de kapalı.</summary>
+        /// <summary>SHOUTS penceresi (alt şerit): altı bağırış düğmesi, açıklama ve ipucu YOK (motorun bağlam değerlendirmesi MatchSim.ShoutFit yalnız uygulamada kullanılır; menajer anı kendi okur). Biri gönderilince (MatchShoutCommand,
+        /// sonraki sahiplikte uygulanır) hepsi motorun kurasıyla 15–20 maç dakikası kapalıdır; kilitliyken üstte kalan süre / "on its way" satırı, açıkken satır yok; devre arası sayacı sıfırlar.</summary>
         private void ShowShouts()
         {
             if (_finished) return;
-            var card = new VisualElement(); card.AddToClassList("modal-card"); card.style.width = 420;
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.style.width = 300;
             var t = new Label("SHOUTS"); t.AddToClassList("modal-title"); card.Add(t);
             var sub = new Label(""); sub.AddToClassList("mp-shout-sub"); card.Add(sub);
             var list = new VisualElement(); list.AddToClassList("mp-shout-list"); card.Add(list);
@@ -1417,7 +1475,7 @@ namespace SuperLig.Game.Pages
             UIShell.Instance.ShowModal(card);
         }
 
-        /// <summary>Pencerenin içeriği: kalan bekleme (varsa) ve bağırış düğmeleri + ipuçları (motorun o anki durumundan).</summary>
+        /// <summary>Pencerenin içeriği: kalan bekleme (yalnız kilitliyken) ve bağırış düğmeleri.</summary>
         private void RefreshShoutModal()
         {
             var card = _shoutModal; if (card == null) return;
@@ -1426,15 +1484,14 @@ namespace SuperLig.Game.Pages
             double avail = e.ShoutAvailableAt(team); double left = avail - _clock;   // gösterim saatine göre kalan (motor önde koşar: bağırış uygulandığı anda sayaç başlar)
             bool locked = pending || left > 0 || _finished;
             var sub = card.Q<Label>(className: "mp-shout-sub");
-            sub.text = pending ? "Shout on its way — the players hear it at the next break in play" : left > 0 ? $"The players need a breather — next shout in {Math.Max(1, (int)Math.Ceiling(left / 60.0))}'" : "One shout, then 15–20 minutes before the next. The bench reads the game: a shout that fits the moment lifts them, a wrong one unsettles them.";
-            sub.EnableInClassList("warn", locked);
+            sub.text = pending ? "Shout on its way — the players hear it at the next break in play" : left > 0 ? $"The players need a breather — next shout in {Math.Max(1, (int)Math.Ceiling(left / 60.0))}'" : "";
+            sub.EnableInClassList("warn", locked); sub.style.display = locked ? DisplayStyle.Flex : DisplayStyle.None;   // açıkken açıklama yok
             var list = card.Q<VisualElement>(className: "mp-shout-list"); list.Clear();
             for (int i = 0; i < Shouts.Count; i++)
             {
-                var sh = (Shout)i; var (fit, hint) = e.ShoutFit(team, sh);
+                var sh = (Shout)i;
                 var row = new VisualElement(); row.AddToClassList("mp-shout-row");
-                var b = new Button(() => SendShout(sh)) { text = Shouts.Label(sh).ToUpperInvariant() }; b.AddToClassList("tool-btn"); b.AddToClassList("mp-shout-btn"); b.SetEnabled(!locked); row.Add(b);
-                var h = new Label(hint); h.AddToClassList("mp-shout-hint"); h.AddToClassList(fit == 1 ? "good" : fit == -1 ? "bad" : "flat"); row.Add(h);
+                var b = new Button(() => SendShout(sh)) { text = Shouts.Label(sh).ToUpperInvariant() }; b.AddToClassList("tool-btn"); b.AddToClassList("mp-shout-btn"); b.SetEnabled(!locked); row.Add(b);   // ipucu yok (karar: menajer anı kendi okur)
                 list.Add(row);
             }
         }
@@ -1442,7 +1499,7 @@ namespace SuperLig.Game.Pages
         private void SendShout(Shout sh)
         {
             if (_finished) return;
-            if (CommandsLocked) { UIShell.Instance.Toast("You left the match — no more changes."); return; }
+            if (CommandsLocked) { UIShell.Instance.Toast(LockedMessage); return; }
             var e = _my.Engine;
             var r = Boot.Send(new MatchShoutCommand { MatchKey = _my.Match.Key, Chain = StampChain(e), Shout = (int)sh });
             if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
@@ -1451,6 +1508,15 @@ namespace SuperLig.Game.Pages
 
         private string _scoresSig;
         /// <summary>Günün maçları (kilit adım) — kendi maçım ilk satırda, sonra diğerleri: amblem, ad, skor; altında golcüler (dakika). Kendi maçımın golcüleri ve dakikaları da burada görülür. Değişmediyse yeniden çizilmez.</summary>
+        /// <summary>Bir maçın bu ekranda GÖRÜNEN golleri (skor şeridi ve canlı puan tablosu aynı kuralı kullanır): olayın maç saniyesi ≤ gösterim saati — her menajer kendi ekranının dakikasına göre görür; öteki motorlar
+        /// o saate kadar koşmuştur (yapay zekâ maçları önden, insan maçları kilit adımda o menajerin bildirdiği yere kadar — ötesi henüz hesaplanmamıştır, görünmez). Benim maçım bitince bitmiş öteki maçların son skoru
+        /// (uzatması uzun süren maçın son golü gösterim saatinin ötesinde kalıyordu).</summary>
+        private List<MatchEvent> ShownGoals(Runner r)
+        {
+            double upTo = r != _my && r.Engine.Done && _finished ? double.MaxValue : _clock;
+            return r.Engine.Report.Events.Where(e => e.Second <= upTo && e.Type == MatchEventType.Goal).ToList();
+        }
+
         private void RefreshScores()
         {
             if (_scores == null) return;
@@ -1458,8 +1524,7 @@ namespace SuperLig.Game.Pages
             var rows = new List<(Runner r, int hg, int ag, List<MatchEvent> goals)>();
             foreach (var r in _runners.OrderByDescending(x => x.Mine))
             {
-                double upTo = r != _my && r.Engine.Done && _finished ? double.MaxValue : _clock;   // benim maçım bitince öteki maçların SON skoru (uzatması uzun süren maçın son golü gösterim saatinin ötesinde kalıyordu)
-                var goals = r.Engine.Report.Events.Where(e => e.Second <= upTo && e.Type == MatchEventType.Goal).ToList();
+                var goals = ShownGoals(r);
                 int hg = goals.Count(g => g.Team == 0), ag = goals.Count - hg;
                 rows.Add((r, hg, ag, goals)); sb.Append(r.Match.Key).Append(hg).Append(ag).Append(goals.Count);
             }
@@ -2246,7 +2311,7 @@ namespace SuperLig.Game.Pages
         private void ConfirmDraft()
         {
             var e = _my.Engine; int team = MyTeam;
-            if (CommandsLocked) { UIShell.Instance.Toast("You left the match — no more changes."); UIShell.Instance.CloseModal(); return; }   // kilit adım: EXIT sonrası komut yok
+            if (CommandsLocked) { UIShell.Instance.Toast(LockedMessage); UIShell.Instance.CloseModal(); return; }   // kilit adım: EXIT sonrası komut yok
             foreach (var (outId, inId) in _draftSubs)
             {
                 var r = Boot.Send(new MatchSubCommand { MatchKey = _my.Match.Key, Chain = StampChain(e), OutId = outId, InId = inId });
@@ -2641,7 +2706,7 @@ namespace SuperLig.Game.Pages
             var apply = new Button(() =>
             {
                 if (draft.SequenceEqual(current)) { UIShell.Instance.Toast("No change."); UIShell.Instance.CloseModal(); return; }
-                if (CommandsLocked) { UIShell.Instance.Toast("You left the match — no more changes."); UIShell.Instance.CloseModal(); return; }
+                if (CommandsLocked) { UIShell.Instance.Toast(LockedMessage); UIShell.Instance.CloseModal(); return; }
                 var packed = new Tactic { Instr = (int[])draft.Clone() }.PackInstructions();
                 var r = Boot.Send(new MatchInstructionsCommand { MatchKey = _my.Match.Key, Chain = StampChain(e), Packed = packed });
                 if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
@@ -2732,7 +2797,7 @@ namespace SuperLig.Game.Pages
         private void ShowFullTimeModal()
         {
             if (_my == null) return;
-            ShowFullTimeFor(World, _my.Match, _my.Engine.Report, _my.Engine.Report.TotalSeconds, "FULL-TIME", _my.Engine.PassLog, Num, () => { SuperLig.Core.Data.GameLog.Event(World.Calendar.Today, $"maç ekranı (koltuk {Boot.LocalSeat}): CONTINUE (maç sonu penceresi)"); UIShell.Instance.CloseModal(); MatchAudio.Instance?.StopCrowd(); UIShell.Instance.MatchWatched(_my.Match.Key); UIShell.Instance.AfterMatch(); }, "CONTINUE  ▶▶");
+            ShowFullTimeFor(World, _my.Match, _my.Engine.Report, _my.Engine.Report.TotalSeconds, "FULL-TIME", _my.Engine.PassLog, Num, () => { SuperLig.Core.Data.GameLog.Event(World.Calendar.Today, $"maç ekranı (koltuk {Boot.LocalSeat}): CONTINUE (maç sonu penceresi)"); UIShell.Instance.CloseModal(); MatchAudio.Instance?.StopCrowd(); UIShell.Instance.MatchWatched(_my.Match.Key); UIShell.Instance.AfterMatch(); }, AfterMatchLabel);
         }
 
         /// <summary>Gün sonunda (izlenmeden) oynanmış maçın maç sonu ekranı — INSTANT RESULT bitince: aynı pencere, rapordan (kare kaydı yok: paslar raporun sayıları, numarası olmayana diziliş sırasıyla 1–11, yedekler 12+). OK kapatır.</summary>

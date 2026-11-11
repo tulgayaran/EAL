@@ -124,7 +124,8 @@ namespace SuperLig.Game.Pages
             var stats = new VisualElement(); stats.AddToClassList("row"); stats.style.marginTop = 4; stats.style.alignItems = Align.Center;
             var (caLo, caHi) = Knowledge.CaRange(world, club, p); var (paLo, paHi) = Knowledge.PaRange(world, club, p);
             stats.Add(Muted("CA ")); stats.Add(MakeStars(caLo, false, 12, caHi)); stats.Add(Muted("   PA ")); stats.Add(MakeStars(paLo, true, 12, paHi));
-            stats.Add(Muted($"   ·   market value {Money.Format(p.Value)}   ·   expected wage ≈ {Money.Format(Core.Rating.WageModel.Estimate(p))} p/a"));
+            stats.Add(Muted("   ·   market value ")); var tag = PriceTag.For(world, club, p); tag.style.width = Knowledge.ValueIsRange(world, club, p) ? 140 : 96; stats.Add(tag);   // fiyat etiketi: draft'ta tek değer, sezonda aralık
+            if (Knowledge.WageKnown(world, club, p)) stats.Add(Muted($"   ·   expected wage ≈ {Money.Format(Core.Rating.WageModel.Estimate(p))} p/a"));   // sezonda başkasının maaşı gizli — talepleri pazarlıkta gelir
             body.Add(stats);
 
             if (!string.IsNullOrEmpty(n.LastResponse)) body.Add(ResponseBanner(n, p, from, opt.DealNote, opt.DroppedNote));
@@ -288,7 +289,7 @@ namespace SuperLig.Game.Pages
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
                 row.Add(Cell(p.Age.ToString(), "auc-age"));
                 row.Add(NatCell(p.Nation));
-                row.Add(Cell(Money.Format(p.Value), "auc-num"));
+                row.Add(PriceTag.RowCell(World, MyClub, p));
                 row.Add(Cell(Money.Format(Core.Rating.WageModel.Estimate(p)), "auc-num"));
                 row.Add(Cell(p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "Free agent", "auc-club"));
                 string status = n == null ? "not contacted" : n.Round == 0 ? $"their terms: {Money.Format(n.CounterFee)} + {Money.Format(n.CounterWage)} p/a" : n.Status switch

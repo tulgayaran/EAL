@@ -52,7 +52,7 @@ namespace SuperLig.Core.WorldGen
             "RC Strasbourg", "Jagiellonia", "AEK Athens", "Aberdeen", "Samsunspor", "Raków Częstochowa", "BK Häcken", "Lausanne-Sport", "Universitatea Craiova", "Shelbourne",
         };
 
-        public static void Run(World world, Func<int, bool> seatOccupied, Action<int, string, string> post, int seed)
+        public static void Run(World world, Func<int, bool> seatOccupied, Action<int, string, string, string> post, int seed)
         {
             var rng = new Random(unchecked(seed * 977 + 4242));
             var settings = world.Settings;
@@ -121,10 +121,11 @@ namespace SuperLig.Core.WorldGen
             foreach (var h in humans)
             {
                 var mine = e.League.Where(m => m.HomeClubId == h.Id || m.AwayClubId == h.Id).OrderBy(m => m.Round).ToList();
-                string opps = string.Join("; ", mine.Select(m => { bool home = m.HomeClubId == h.Id; var o = world.GetClub(home ? m.AwayClubId : m.HomeClubId); return $"MD{m.Round} {m.Date:d MMM} {(home ? "v" : "at")} {o.Name} (pot {e.Pot[o.Id]})"; }));
+                string opps = string.Join("\n", mine.Select(m => { bool home = m.HomeClubId == h.Id; var o = world.GetClub(home ? m.AwayClubId : m.HomeClubId); return $"MD{m.Round} · {m.Date:ddd d MMM} · {(home ? "v" : "at")} **{o.Name}** (pot {e.Pot[o.Id]})"; }));   // her maç kendi satırında
                 post(h.Seat, $"{e.Name} draw — pot {e.Pot[h.Id]}",
                     $"**{h.Name}** are in the {e.Name} league phase: 36 clubs, one table, 8 matches against 8 different opponents (two from each pot, one home and one away). " +
-                    $"The top 8 go straight to the round of 16, 9th–24th play a two-legged play-off, 25th–36th are out. Matches are on Thursdays (Champions League Tuesdays, FA Cup Wednesdays, league Sundays).\n\n**Your fixtures:** {opps}. See Competitions.");
+                    $"The top 8 go straight to the round of 16, 9th–24th play a two-legged play-off, 25th–36th are out. Matches are on Thursdays (Champions League Tuesdays, FA Cup Wednesdays, league Sundays).\n\n**Your fixtures:**\n{opps}\n\nSee Competitions.",
+                    Commands.GameSession.CompBannerKey(e.Kind));
             }
             GameLog.Event(world.Calendar.Today, $"Avrupa kupaları kuruldu (gerçek 2025–26 lig evreleri): {world.ChampionsLeague.Name} 36 kulüp, {world.EuropaLeague.Name} 36 kulüp ({humans.Count} insan; çıkan en zayıf gerçek katılımcılar: {string.Join(", ", dropped.Select(c => c.Name))})");
         }
@@ -144,7 +145,7 @@ namespace SuperLig.Core.WorldGen
         /// <summary>FA Cup kurulumu (draft kapanışı): gerçek 2025–26 3. tur alanı (FaCup2025, veri setinde olmayanın yerine en güçlü katılmayan League Two kulübü) + ligimizin alanda olmayan kulüpleri
         /// (insan kulüpleri ve lige alınmış öteki kulüpler); 64'ü aşan kadar en zayıf (Best11) lig dışı gerçek katılımcı düşer — insan kulübü yerine zayıflardan çıkarılır. Seri başı yok: 3. tur kurası
         /// hemen çekilir, sonraki turlar bir önceki tur bitince. Tur günleri takvim olayı (herkes kupada).</summary>
-        public static void RunFaCup(World world, Action<int, string, string> post, int seed)
+        public static void RunFaCup(World world, Action<int, string, string, string> post, int seed)
         {
             var rng = new Random(unchecked(seed * 613 + 777));
             GameLog.Section("FA Cup kurası (draft kapanışı) — gerçek 2025–26 3. tur alanı");
@@ -194,7 +195,8 @@ namespace SuperLig.Core.WorldGen
                 post(h.Seat, $"{world.FaCup.Name} third round draw: {(home ? "v" : "at")} {opp.Name}",
                     $"64 clubs enter at the third round — the real 2025–26 field: all of the Premier League, the Championship and the 20 clubs that came through the second round, the weakest making way for the clubs in our league. " +
                     $"Every round is a single match, no replays — extra time and penalties if level. The semi-finals and the final are played at Wembley (neutral venue), the final on {dates[5]:d MMMM}.\n\n" +
-                    $"Third round on **{t.First.Date:d MMMM}**: **{world.GetClub(t.LowId).Name} v {world.GetClub(t.HighId).Name}**. Each round is drawn after the previous one; the first club drawn plays at home. The winner goes into next season's Europa League.");
+                    $"Third round on **{t.First.Date:d MMMM}**: **{world.GetClub(t.LowId).Name} v {world.GetClub(t.HighId).Name}**. Each round is drawn after the previous one; the first club drawn plays at home. The winner goes into next season's Europa League.",
+                    Commands.GameSession.CompBannerKey(CompetitionKind.FaCup));
             }
             GameLog.Event(world.Calendar.Today, $"FA Cup kuruldu: 64 kulüp (gerçek 2025–26 alanı), 3. tur {dates[0]:dd.MM.yyyy}");
         }

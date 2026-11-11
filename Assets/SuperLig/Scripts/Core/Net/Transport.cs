@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading;
+using SuperLig.Core.Model;
 
 namespace SuperLig.Core.Net
 {
@@ -30,6 +31,11 @@ namespace SuperLig.Core.Net
     /// <summary>
     /// TCP taşıma: çerçeve = 4 bayt uzunluk (little-endian) + veri. Host TcpListener ile dinler, her istemci için okuma iş parçacığı; istemci tek bağlantı.
     /// Bağlantı kopunca PeerDisconnected. Nagle kapalı (küçük komut paketleri gecikmesin).
+    ///
+    /// KALP ATIŞI (her iki uçta, ARKA PLAN iş parçacığında — oyunun ana iş parçacığından bağımsız): her GameConfig.NetPingSeconds saniyede her eşe boş çerçeve (uzunluk 0; Received'a gitmez) yollanır, okuma iş parçacığı
+    /// her çerçevede eşin son görülme anını yazar; NetTimeoutSeconds boyunca hiç çerçeve gelmeyen eş kopmuş sayılır (Disconnect → PeerDisconnected). Ana iş parçacığı uzun süre meşgul olsa da
+    /// (kayıt yükleme, 1,5 MB anlık görüntü çözme, gün sonu maçlarını bekleme) kalp atışı sürer — sahte kopma olmaz; yalnız ağ gidince, makine uyuyunca ya da süreç ölünce kesilir. KeepAlive = false: bu uç ne yollar ne
+    /// zaman aşımı sayar (yalnız konsol denemesinde sessiz eşi taklit etmek için).
     /// </summary>
     public sealed class TcpTransport : INetTransport
     {
@@ -50,7 +56,39 @@ namespace SuperLig.Core.Net
         private sealed class Peer
         {
             public TcpClient Client; public NetworkStream Stream; public readonly object SendLock = new object(); public Thread Reader;
+            public long LastSeen;   // son çerçevenin geldiği an (Stopwatch zaman damgası; okuma iş parçacığı yazar)
         }
+
+        /// <summary>Kalp atışı açık mı (varsayılan açık). Kapalıyken bu uç boş çerçeve yollamaz ve zaman aşımı saymaz — konsol denemesinde sessiz (donmuş / ağı gitmiş) eşi taklit eder.</summary>
+        public bool KeepAlive { get; set; } = true;
+        private Thread _keepAliveThread;
+        private static readonly byte[] Empty = new byte[0];
+
+        private void StartKeepAlive()
+        {
+            _keepAliveThread = new Thread(KeepAliveLoop) { IsBackground = true, Name = "SuperLig.KeepAlive" };
+            _keepAliveThread.Start();
+        }
+
+        /// <summary>Arka plan: her NetPingSeconds'ta boş çerçeve, her turda sessiz eş denetimi (NetTimeoutSeconds).</summary>
+        private void KeepAliveLoop()
+        {
+            long lastPing = 0;
+            while (!_closed)
+            {
+                Thread.Sleep(50);
+                if (!KeepAlive) continue;
+                var c = GameConfig.Current; long now = System.Diagnostics.Stopwatch.GetTimestamp(); double f = System.Diagnostics.Stopwatch.Frequency;
+                bool ping = (now - lastPing) / f >= c.NetPingSeconds; if (ping) lastPing = now;
+                foreach (var kv in _peers.ToArray())
+                {
+                    if (ping) Send(kv.Key, Empty);
+                    if ((now - Interlocked.Read(ref kv.Value.LastSeen)) / f > c.NetTimeoutSeconds) { LastTimeout = $"eş {kv.Key} {c.NetTimeoutSeconds:0.#} sn sessiz — kopmuş sayıldı"; Disconnect(kv.Key); }
+                }
+            }
+        }
+        /// <summary>Son zaman aşımı açıklaması (günlük için; NetHost / NetClient kopma olayında okur).</summary>
+        public string LastTimeout { get; private set; }
 
         private TcpTransport(bool host, int port) { IsHost = host; Port = port; }
 
@@ -62,6 +100,7 @@ namespace SuperLig.Core.Net
             t._listener.Start();
             t._acceptThread = new Thread(t.AcceptLoop) { IsBackground = true, Name = "SuperLig.Accept" };
             t._acceptThread.Start();
+            t.StartKeepAlive();
             return t;
         }
 
@@ -73,6 +112,7 @@ namespace SuperLig.Core.Net
             var task = client.ConnectAsync(host, port);
             if (!task.Wait(timeoutMs)) { client.Close(); throw new TimeoutException($"{host}:{port} yanıt vermedi"); }
             t.AddPeer(0, client);
+            t.StartKeepAlive();
             return t;
         }
 
@@ -90,7 +130,7 @@ namespace SuperLig.Core.Net
 
         private void AddPeer(int id, TcpClient client)
         {
-            var p = new Peer { Client = client, Stream = client.GetStream() };
+            var p = new Peer { Client = client, Stream = client.GetStream(), LastSeen = System.Diagnostics.Stopwatch.GetTimestamp() };
             _peers[id] = p;
             p.Reader = new Thread(() => ReadLoop(id, p)) { IsBackground = true, Name = "SuperLig.Read" + id };
             p.Reader.Start();
@@ -105,10 +145,13 @@ namespace SuperLig.Core.Net
                 while (!_closed)
                 {
                     ReadExact(p.Stream, len, 4);
+                    Interlocked.Exchange(ref p.LastSeen, System.Diagnostics.Stopwatch.GetTimestamp());   // her çerçeve (kalp atışı dâhil) eşi canlı gösterir
                     int n = BitConverter.ToInt32(len, 0);
                     if (n < 0 || n > MaxFrame) throw new InvalidDataException("çerçeve boyu " + n);
+                    if (n == 0) continue;   // kalp atışı: oyuna gitmez
                     var buf = new byte[n];
                     ReadExact(p.Stream, buf, n);
+                    Interlocked.Exchange(ref p.LastSeen, System.Diagnostics.Stopwatch.GetTimestamp());   // büyük çerçeve (anlık görüntü) okunurken geçen süre sessizlik sayılmasın
                     _events.Enqueue(() => Received?.Invoke(id, buf));
                 }
             }
@@ -138,7 +181,7 @@ namespace SuperLig.Core.Net
                 lock (p.SendLock)
                 {
                     p.Stream.Write(BitConverter.GetBytes(data.Length), 0, 4);
-                    p.Stream.Write(data, 0, data.Length);
+                    if (data.Length > 0) p.Stream.Write(data, 0, data.Length);
                     p.Stream.Flush();
                 }
             }

@@ -49,6 +49,26 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Maç ilerlemesi: {MatchKey} sahiplik {Chain}";
     }
 
+    /// <summary>Çevrimdışı kalan menajerin maçını yapay zekâ devralır (yalnız HOST üretir, kopan koltuk adına — NetHost.Poll, GameConfig.NetTakeoverSeconds): maç kaydına Kind 5 komutu girer (Chain = koltuğun bildirdiği
+    /// son sahiplik + 1 — kimse o sahipliği geçmediği için canlı görüntü herkeste aynı kalır), motor o takımı o sahiplikten AI kulübü gibi yönetir (MatchSim.ApplyTakeover), koltuğun ilerlemesi "bitti" sayılır, o maça bir daha komut verilemez.</summary>
+    public sealed class MatchTakeoverCommand : Command
+    {
+        public string MatchKey { get; set; }
+        public int Chain { get; set; }
+        public override string Describe() => $"Maç devralma (AI): {MatchKey} sahiplik {Chain}";
+    }
+
+    /// <summary>VEKİL YÖNETİM (AI koltuğu; karar): çevrimiçi oyunda gelmeyen / dönemeyen menajerin kulübünü HOST yapay zekâya emanet eder (On) — yalnız host (koltuk 0) verir, yalnız draft bittikten sonra, hedef dolu bir
+    /// insan koltuğu (host'un kendisi değil). Vekil yalnız İDARE eder: koltuk hep hazır sayılır (gün ve maç onu beklemez), maç kadrosu menajerin taktiğiyle kurulur ve maçı yapay zekâ yönetir, antrenman boş günlerde
+    /// şablonla yürür, son günü gelen kadro kaydı kendiliğinden dolar; oyuncu alınmaz / satılmaz (satış teklifi gelmez), gelen kutusundaki sorular menajeri bekler. Off: koltuk yine menajerindir — host elle verir ya da
+    /// menajer bağlanınca host kendiliğinden üretir (NetHost.HandleHello). Oturum düzeyindedir: kayda girmez (diskten yüklenen oyunda bütün koltuklar yeniden insandır), anlık görüntüyle (Welcome) gider.</summary>
+    public sealed class SeatAiCommand : Command
+    {
+        public int TargetSeat { get; set; }
+        public bool On { get; set; }
+        public override string Describe() => $"Vekil yönetim (AI): koltuk {TargetSeat} {(On ? "devredildi" : "menajerine döndü")}";
+    }
+
     /// <summary>Galibiyet primi (MATCH DAY sayfası): bugünkü maç için takıma vadedilen toplam para (€; 0 = prim yok). GO TO MATCH'e basılana kadar değiştirilebilir; kazanılırsa maç sonunda kasadan düşer.</summary>
     public sealed class MatchBonusCommand : Command
     {
@@ -66,12 +86,29 @@ namespace SuperLig.Core.Commands
 
     /// <summary>Transfer listesi (oyuncu sayfası › Contract, kendi oyuncum): Listed = true listeye koyar (AskingPrice: istenen bonservis, €; 0 = piyasa değeri), false çıkarır. Listedeki oyuncuya yapay zekâ kulüpleri
     /// teklif getirir (gelen kutusu, Yes/No); gelen teklif yanıtlanmadan listeden çıkarılamaz.</summary>
+    /// <summary>Transfer listesi (Loan = false: Listed → listeye, AskingPrice 0 = piyasa değeri) ya da kiralık listesi (Loan = true: Listed → kiralığa açık). Oyuncu sayfası › Contract.</summary>
+    /// <summary>Kadro kaydı (Squad › Registration; Sim.Registration): List 0 lig / 1 kupa / 2 Avrupa. AutoFill → liste kendiliğinden doldurulur (en iyiler, 25); değilse PlayerId listeye yazılır (Register) ya da
+    /// listeden çıkarılır. Yalnız düzenlenebilirken (son güne kadar, sonra transfer penceresi açıkken ya da bekleyen kayıt sorusu varken); liste Max'ı aşamaz.</summary>
+    /// <summary>Kadro kaydı. Arayüz listeyi TASLAK olarak düzenler ve SUBMIT ile bütün listeyi tek seferde gönderir (Ids; 20–25 A takımı oyuncusu, gelen kutusuna onay düşer). Tek oyuncu ekle / çıkar (PlayerId, Register)
+    /// ve kendiliğinden doldur (AutoFill) biçimleri konsol testleri ve otomatik oynatma içindir.</summary>
+    public sealed class RegistrationCommand : Command
+    {
+        public int List { get; set; }
+        public int PlayerId { get; set; }
+        public bool Register { get; set; }
+        public bool AutoFill { get; set; }
+        /// <summary>Bütün liste (SUBMIT): null değilse PlayerId / Register / AutoFill yok sayılır.</summary>
+        public int[] Ids { get; set; }
+        public override string Describe() => Ids != null ? $"Kadro kaydı {List}: liste gönderildi ({Ids.Length} oyuncu)" : AutoFill ? $"Kadro kaydı {List}: otomatik doldur" : $"Kadro kaydı {List}: {PlayerId} {(Register ? "listeye" : "listeden")}";
+    }
+
     public sealed class TransferListCommand : Command
     {
         public int PlayerId { get; set; }
         public bool Listed { get; set; }
         public long AskingPrice { get; set; }
-        public override string Describe() => $"Transfer listesi: {PlayerId} {(Listed ? "listeye" : "listeden")} {AskingPrice}";
+        public bool Loan { get; set; }
+        public override string Describe() => $"{(Loan ? "Kiralık" : "Transfer")} listesi: {PlayerId} {(Listed ? "listeye" : "listeden")} {AskingPrice}";
     }
 
     /// <summary>Kombine satışı (FINANCES › Tickets, PUT ON SALE): sezon başındaki RESPONSE REQUIRED sorusunun yanıtı — maç bileti fiyatları teyit edilmiş sayılır, indirim yüzdesiyle kombineler satılır (Sim.SeasonTickets.Sell), sonuç tablosu gelen kutusuna.</summary>
@@ -102,14 +139,16 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Kimlik: {ManagerName} / {ClubName} ({ShortName}) {PrimaryColor}/{SecondaryColor}, stad {StadiumName}, amblem {BadgeId}";
     }
 
-    /// <summary>Oyun başı bütçe dağılımı (€): dört kalem; kalan = transfer bütçesi (tek kasa). Sınırlar BudgetRules'ta doğrulanır.</summary>
+    /// <summary>Oyun başı bütçe dağılımı (€): tesis, U21, personel (yıllık maaş tavanı); kalan = transfer bütçesi. Scout / Coach eski kalemler (yok sayılır). Sınırlar BudgetRules'ta doğrulanır.</summary>
     public sealed class SetBudgetCommand : Command
     {
         public long Facilities { get; set; }
         public long Scout { get; set; }
         public long Coach { get; set; }
         public long Youth { get; set; }
-        public override string Describe() => $"Bütçe: tesis {Model.Money.Format(Facilities)}, scout {Model.Money.Format(Scout)}, coach {Model.Money.Format(Coach)}, U21 {Model.Money.Format(Youth)}";
+        /// <summary>Personel bütçesi (teknik ekip ve scout yıllık maaş tavanı; ağ protokolü 48).</summary>
+        public long Staff { get; set; }
+        public override string Describe() => $"Bütçe: tesis {Model.Money.Format(Facilities)}, U21 {Model.Money.Format(Youth)}, personel {Model.Money.Format(Staff)}/yıl";
     }
 
     /// <summary>Oyun başı kurulum tamamlandı (kimlik + bütçe girildi). Herkes gönderince oturum kurulumu kapatır: karşılama mesajları, draft açılır.</summary>
@@ -230,11 +269,12 @@ namespace SuperLig.Core.Commands
         public override string Describe() => "Pazarlık bitti";
     }
 
-    /// <summary>Açık artırma öncesi kredi kararı: Amount = alınan kredi (0 = kredi yok); kalan limit kadar. Herkes yanıtlayınca açık artırma başlar.</summary>
+    /// <summary>Açık artırma öncesi kredi kararı: Amount = alınan kredi (0 = kredi yok); kalan limit kadar; Term = vade (ay; GameConfig.LoanTermMonths'tan, 0 = varsayılan). Herkes yanıtlayınca açık artırma başlar.</summary>
     public sealed class LoanDecideCommand : Command
     {
         public long Amount { get; set; }
-        public override string Describe() => $"Kredi kararı: {(Amount > 0 ? Model.Money.Format(Amount) : "kredi yok")}";
+        public int Term { get; set; }
+        public override string Describe() => $"Kredi kararı: {(Amount > 0 ? Model.Money.Format(Amount) + $" / {Term} ay" : "kredi yok")}";
     }
 
     /// <summary>Antrenman takvimi (TRAINING sayfası, APPLY): bir ya da birçok günün sabah/öğleden sonra seansları (Days[i] = sezon başından gün sayısı).</summary>
@@ -302,14 +342,28 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Gelen kutusu yanıtı: mesaj {MessageIndex} → {(Yes ? "yes" : "no")}";
     }
 
+    public enum StaffOp { Toggle, Submit }
+
+    /// <summary>Teknik ekip ve scout seçimi (draft'ın son adımı, oyuncular imzalandıktan sonra; DraftStage.Staff; Sim.StaffDraft): Toggle = listedeki kişiyi seç / bırak (yıllık maaşı draft'tan kalan transfer bütçesinden düşer / döner;
+    /// koç ve scout üst sınırları), Submit = seçimi gönder (kişiler kulübe bağlanır; herkes gönderince draft kapanır).</summary>
+    public sealed class StaffCommand : Command
+    {
+        public StaffOp Op { get; set; }
+        public int StaffId { get; set; }
+        public override string Describe() => Op == StaffOp.Submit ? "Personel: gönder" : $"Personel: seç/bırak {StaffId}";
+    }
+
     public enum LoanOp { Take, Repay }
 
-    /// <summary>Kredi (FINANCES › Debt and Loans, oyunun her anında): Take = kalan limit kadar kredi al (kasaya girer), Repay = anaparayı kasadan öde. Faiz her ay başı kasadan düşer.</summary>
+    /// <summary>Kredi (FINANCES › Debt and Loans, oyunun her anında): Take = kalan limit kadar yeni kredi al (Term = vade, ay; 0 = varsayılan; kasaya ve sınıra girer), Repay = kalan anaparadan
+    /// Amount kadar kasadan öde — LoanId &gt; 0 ise yalnız o kredinin (PAY OFF), 0 ise en eski krediden başlayarak. Taksit + faiz her ay başı kasadan düşer (gider).</summary>
     public sealed class LoanCommand : Command
     {
         public LoanOp Op { get; set; }
         public long Amount { get; set; }
-        public override string Describe() => $"Kredi: {(Op == LoanOp.Take ? "al" : "öde")} {Model.Money.Format(Amount)}";
+        public int Term { get; set; }
+        public int LoanId { get; set; }
+        public override string Describe() => $"Kredi: {(Op == LoanOp.Take ? $"al {Model.Money.Format(Amount)} / {Term} ay" : $"öde {Model.Money.Format(Amount)}" + (LoanId > 0 ? $" (#{LoanId})" : ""))}";
     }
 
     // ---- Doğrudan imza (DraftDirectSigning; pazarlık yerine) ----

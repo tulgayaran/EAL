@@ -1,3 +1,6 @@
+using System;
+using SuperLig.Core.Model;
+
 namespace SuperLig.Core.Sim
 {
     /// <summary>Kondisyon ve maç formu için ekran sözleri (FM gibi; yüzde oyuncu sayfasında gösterilmez, yalnızca listelerdeki ipucunda).
@@ -10,5 +13,22 @@ namespace SuperLig.Core.Sim
 
         /// <summary>Oyuncu sayfası FITNESS başlığı (sakat değilse): maç formu 60 altı → Lacking match fitness · kondisyon 60 altı → Needs a rest · yoksa Fully fit.</summary>
         public static string Headline(int condition, int sharpness) => sharpness < 60 ? "Lacking match fitness" : condition < 60 ? "Needs a rest" : "Fully fit";
+
+        // ---------- YAŞ YÜKÜ (GameConfig.Age*): veteranın bedeli kondisyon ve sakatlıktır — yıldızı ve piyasa değeri değişmez ----------
+        // Fiziksel nitelikler (Stamina) maç içi yorulmayı zaten belirler; maç SONRASI toparlanma ve sakatlık ise nitelikten bağımsızdı (herkes aynı hızda toparlanıyordu): yaş buraya girer.
+        /// <summary>Yük yılı: yaş − AgeLoadFrom (kalecide AgeLoadFromGk), en az 0. 30 yaş ve altı (kaleci 34) → 0: hiçbir etki yok.</summary>
+        public static int AgeYears(Player p) { var c = GameConfig.Current; return p == null ? 0 : Math.Max(0, p.Age - (p.IsGoalkeeper ? c.AgeLoadFromGk : c.AgeLoadFrom)); }
+        /// <summary>Günlük kondisyon kazanımının yaş çarpanı: 1 − AgeRecoveryPct % × yıl (en az AgeRecoveryMin). 31 → 0,94 · 34 → 0,76 · 37 → 0,58.</summary>
+        public static double AgeRecovery(Player p) { var c = GameConfig.Current; return Math.Max(c.AgeRecoveryMin, 1 - c.AgeRecoveryPct / 100.0 * AgeYears(p)); }
+        /// <summary>Maçta enerji kaybının yaş çarpanı: 1 + AgeFatiguePct % × yıl. 34 → 1,12 · 37 → 1,21 (Stamina çarpanının üstüne).</summary>
+        public static double AgeFatigue(Player p) => 1 + GameConfig.Current.AgeFatiguePct / 100.0 * AgeYears(p);
+        /// <summary>Sakatlık riskinin yaş çarpanı (maç ve antrenman): 1 + AgeInjuryPct % × yıl. 34 → 1,32 · 37 → 1,56.</summary>
+        public static double AgeInjuryRisk(Player p) => 1 + GameConfig.Current.AgeInjuryPct / 100.0 * AgeYears(p);
+        /// <summary>Sakatlığın iyileşme hızının yaş çarpanı: 1 − AgeHealPct % × yıl (en az AgeHealMin). 34 → 0,84 · 37 → 0,72.</summary>
+        public static double AgeHeal(Player p) { var c = GameConfig.Current; return Math.Max(c.AgeHealMin, 1 - c.AgeHealPct / 100.0 * AgeYears(p)); }
+
+        /// <summary>Maç oynamayan sağlıklı oyuncunun günlük kondisyon kazanımı (seansların etkisi hariç): (5 + (100 − kondisyon) / 4) × kondisyon koçları × yaş çarpanı, yuvarlı.
+        /// GameSession.DailyCondition bunu kullanır. 90 dk oynayıp 58'e inen oyuncu 3 gün sonra: 28 yaş 93 · 34 yaş 86 · 37 yaş 81.</summary>
+        public static int DailyRecovery(Player p, double staffRecover) => (int)Math.Round((5 + (100 - p.Condition) / 4) * staffRecover * AgeRecovery(p));
     }
 }

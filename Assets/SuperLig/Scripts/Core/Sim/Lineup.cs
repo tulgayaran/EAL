@@ -132,11 +132,12 @@ namespace SuperLig.Core.Sim
         /// (75'in altında her puan −0,4: yorgun oyuncu geriye düşer); sonra 9 yedek OVR'a göre (en az 1 kaleci). minCondition > 0: kondisyonu bunun altındakiler ilk 11'e girmez (yapay zekâ rotasyonu) —
         /// kalan havuz 14 oyuncu ve 2 kaleciden azsa eşik uygulanmaz; dinlenenler yedeğe yazılır. noiseSigma > 0: yapay zekâ menajerin ALGI SAPMASI — her oyuncunun her yerdeki OVR'ına
         /// noiseSeed'den türeyen deterministik Gauss gürültüsü (σ OVR) eklenir; en iyi kadro yerine "menajerin gördüğü" en iyi kadro seçilir (AiTactics: maç başına %80–95 isabet → σ 1–4 OVR).</summary>
-        public static Lineup AutoPick(World world, Club club, string formation = null, int minCondition = 0, int noiseSeed = 0, double noiseSigma = 0)
+        /// <param name="comp">Maçın yarışması: verilirse insan kulübünde yalnız o yarışmaya UYGUN (kayıtlı ya da yaşı gereği muaf; Registration.Eligible) oyuncular havuza girer; null → kayıt aranmaz.</param>
+        public static Lineup AutoPick(World world, Club club, string formation = null, int minCondition = 0, int noiseSeed = 0, double noiseSigma = 0, CompetitionKind? comp = null)
         {
             var slots = FormationSlots(formation);
             var lineup = new Lineup();
-            var all = world.PlayersOf(club).Where(p => p.Available).ToList();
+            var all = world.PlayersOf(club).Where(p => p.Available && (comp == null || Registration.Eligible(world, club, p, comp.Value))).ToList();
             var pool = all;
             if (minCondition > 0) { var fresh = all.Where(p => p.Condition >= minCondition).ToList(); if (fresh.Count >= 14 && fresh.Count(p => p.IsGoalkeeper) >= 2) pool = fresh; }
             // yapay zekâ kulübünde oynayabilen A takımı oyuncusu maç kadrosunu (11 + BenchSize yedek) dolduramıyorsa ya da kaleci 2'den azsa U21'in oynayabilenleri de havuza girer — sakatlık / ceza
@@ -155,6 +156,46 @@ namespace SuperLig.Core.Sim
             foreach (var pk in r.Picks) if (pk.Player != null) { lineup.Slots[pk.Player.Id] = pk.Slot; used.Add(pk.Player.Id); }
             FillBench(lineup, all, used);
             return lineup;
+        }
+
+        /// <summary>VEKİL KADROSU (GameSession.MatchInputs, vekil maçı): menajerin kayıtlı kadrosu ve ŞEKLİ korunur (hazır diziliş olmasa da — oyuncuyu taşıyarak kurduğu yerler aynen); ilk 11'de yalnız
+        /// oynayamayan (sakat, cezalı, o yarışmaya kayıtsız) ve yorgun (kondisyonu minCondition'ın altında) oyuncunun yerine o YERDE en güçlü dinç oyuncu yazılır (kaleye kaleci, sahaya saha oyuncusu; yerdeki güç
+        /// kondisyon cezasıyla — FitScore). Dinlenme eşiği yapay zekâ rotasyonuyla aynı güvenceyle: dinç havuz 14 oyuncu ve 2 kaleciden azsa eşik uygulanmaz (yalnız oynayamayanlar değişir). Yere dinç aday yoksa
+        /// yorgun sahibi kalır. Yedekler: menajerin sırası (uygun olanlar), boş yerler en güçlülerle (en az bir kaleci). Kayıtlı kadro 11 değilse ya da bir yer doldurulamıyorsa aynı dizilişle AutoPick.
+        /// Yeni bir kadro döner — kulübün kayıtlı kadrosuna yazılmaz. Deterministik (eşitlikte oyuncu kimliği).</summary>
+        public static Lineup Caretaker(World world, Club club, Lineup src, int minCondition, CompetitionKind? comp)
+        {
+            if (src == null) return AutoPick(world, club, null, minCondition, comp: comp);
+            var pool = world.PlayersOf(club).Where(p => p.Available && (comp == null || Registration.Eligible(world, club, p, comp.Value))).ToList();
+            if (minCondition > 0) { var fresh = pool.Where(p => p.Condition >= minCondition).ToList(); if (fresh.Count < 14 || fresh.Count(p => p.IsGoalkeeper) < 2) minCondition = 0; }
+            var byId = new Dictionary<int, Player>(); foreach (var p in pool) byId[p.Id] = p;
+            var lu = new Lineup(); var used = new HashSet<int>();
+            var open = new List<(string code, Player old)>();
+            foreach (var kv in src.Slots.Where(kv => IsPitchCode(kv.Value)).OrderBy(kv => Order(kv.Value)).ThenBy(kv => kv.Key))
+            {
+                byId.TryGetValue(kv.Key, out var p);
+                if (p != null && Slot(kv.Value).IsGk != p.IsGoalkeeper) p = null;   // kalede saha oyuncusu / sahada kaleci: yer boş sayılır
+                if (p != null && p.Condition >= minCondition) { lu.Slots[p.Id] = kv.Value; used.Add(p.Id); }
+                else open.Add((kv.Value, p));
+            }
+            if (lu.StarterCount + open.Count != 11) return AutoPick(world, club, src.FormationName, minCondition, comp: comp);
+            foreach (var (code, old) in open)
+            {
+                var slot = Slot(code);
+                var pick = pool.Where(p => !used.Contains(p.Id) && p.IsGoalkeeper == slot.IsGk && p.Condition >= minCondition).OrderByDescending(p => FitScore(p, slot)).ThenBy(p => p.Id).FirstOrDefault()
+                           ?? (old != null && !used.Contains(old.Id) ? old : null)
+                           ?? pool.Where(p => !used.Contains(p.Id) && p.IsGoalkeeper == slot.IsGk).OrderByDescending(p => FitScore(p, slot)).ThenBy(p => p.Id).FirstOrDefault();
+                if (pick == null) return AutoPick(world, club, src.FormationName, minCondition, comp: comp);
+                lu.Slots[pick.Id] = code; used.Add(pick.Id);
+            }
+            int n = 0;
+            foreach (var kv in src.Slots.Where(kv => IsBenchCode(kv.Value)).OrderBy(kv => Order(kv.Value)).ThenBy(kv => kv.Key))
+            {
+                if (n >= BenchSize || used.Contains(kv.Key) || !byId.ContainsKey(kv.Key)) continue;
+                lu.Slots[kv.Key] = "S" + (++n); used.Add(kv.Key);
+            }
+            FillBench(lu, pool, used);
+            return lu;
         }
 
         /// <summary>Kondisyon cezası: 75'in altında her kondisyon puanı için yerdeki OVR'dan 0,4 (kondisyon 55 → −8 OVR ≈ bir yıldız).</summary>
@@ -265,8 +306,9 @@ namespace SuperLig.Core.Sim
             for (int i = 0; i < bench.Count; i++) Slots[bench[i]] = "S" + (i + 1);
         }
 
-        /// <summary>Kadro uyarıları: 11 eksik/fazla, kalede kaleci yok, sahada birden çok kaleci, yer mevkisine uymayan oyuncu sayısı.</summary>
-        public List<string> Problems(World world)
+        /// <summary>Kadro uyarıları: 11 eksik/fazla, kalede kaleci yok, sahada birden çok kaleci, yer mevkisine uymayan oyuncu sayısı; club ve comp verilirse o yarışmaya kayıtsız oyuncu (Registration).</summary>
+        public List<string> Problems(World world) => Problems(world, null, null);
+        public List<string> Problems(World world, Club club, CompetitionKind? comp)
         {
             var list = new List<string>();
             int n = StarterCount;
@@ -287,6 +329,7 @@ namespace SuperLig.Core.Sim
                 var p = world.GetPlayer(kv.Key); if (p == null) continue;
                 if (p.Injured) list.Add($"{p.Name} is injured{(bench ? " (bench)" : "")}");
                 else if (p.BanMatches > 0) list.Add($"{p.Name} is suspended ({p.BanMatches} match{(p.BanMatches > 1 ? "es" : "")}{(bench ? ", bench" : "")})");
+                else if (club != null && comp != null && !Registration.Eligible(world, club, p, comp.Value)) list.Add($"{p.Name} is not registered for the {EuroCompetition.KindName(comp.Value)}{(bench ? " (bench)" : "")}");
             }
             return list;
         }

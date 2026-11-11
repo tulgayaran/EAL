@@ -11,7 +11,7 @@ namespace SuperLig.Game.Pages
     /// TRANSFERS › Transfer Centre: üstte transfer penceresi durumu (OPEN / CLOSED, kapanış ya da açılış tarihi) ve transfer bütçesi; solda TRANSFER ACTIVITY —
     /// benim teklif görüşmelerim ve satışlarım (World.Deals, en yeni üstte): oyuncu, mevki, kulüp (satışta "→ alıcı"), bonservis + maaş, durum (TALKS tur/sabır · AGREED katılım tarihi · JOINED · WITHDRAWN · OVER; satışta teklif / sold / received / turned down),
     /// satıra tıklayınca oyuncunun Contract sekmesi (teklif kartı). Sağda KISA LİSTE (oyuncu sayfasındaki Add to shortlist ile; ✕ ile çıkarılır, ad tıklanınca oyuncu).
-    /// Kuruluş sezonunda yaz penceresi yoktur: oyun açılınca pencere KAPALI görünür ve 1 Ocak'taki açılış yazılır; teklif pencere kapalıyken de yapılır. Clauses sekmesi madde sistemiyle gelecek.
+    /// Kuruluş sezonunda yaz penceresi yoktur: oyun açılınca pencere KAPALI görünür ve 1 Ocak'taki açılış yazılır; teklif pencere kapalıyken de yapılır. Boş panellerde yalnız kısa durum yazısı vardır ("No transfer activity", "Shortlist is empty"), yönlendirme/açıklama yoktur. Clauses sekmesi madde sistemiyle gelecek.
     /// </summary>
     public sealed class TransfersPage : Page
     {
@@ -36,9 +36,6 @@ namespace SuperLig.Game.Pages
                 ? (tw.closes.HasValue ? $"closes {tw.closes.Value.ToString("d MMMM yyyy", Ui)}  ({Days(tw.closes.Value)})" : "")
                 : (tw.opens.HasValue ? $"opens {tw.opens.Value.ToString("d MMMM yyyy", Ui)}  ({Days(tw.opens.Value)})" : "no window scheduled");
             var wl = new Label(when); wl.AddToClassList("hdr-strong"); head.Add(wl);
-            // Kuruluş sezonu: yaz penceresi yok (kadrolar draft'la kuruldu) — kışa kadar kapalı olduğunu not düş
-            bool firstSeasonNoSummer = !tw.open && World.Calendar.Season == 1 && tw.opens.HasValue && tw.opens.Value.Month == 1;
-            if (firstSeasonNoSummer) { var note = new Label("new game · first season: squads were built in the draft, no summer window"); note.AddToClassList("muted"); note.style.marginLeft = 12; head.Add(note); }
             var sp = new VisualElement(); sp.AddToClassList("grow"); head.Add(sp);
             if (club != null)
             {
@@ -52,7 +49,7 @@ namespace SuperLig.Game.Pages
             // Sol: transfer hareketleri — benim görüşmelerim (en yeni üstte)
             var act = Panel("TRANSFER ACTIVITY", out var ab); act.style.flexGrow = 1; act.style.flexBasis = 0; act.style.marginRight = 10;
             var deals = club == null ? new List<TransferDeal>() : World.Deals.Where(d => d.Seat == Boot.LocalSeat).OrderByDescending(d => d.Active).ThenByDescending(d => d.Id).ToList();
-            if (deals.Count == 0) ab.Add(Muted("No transfer activity — open a player's page and use MAKE AN OFFER (their players) or TRANSFER LIST (yours) on the Contract tab. Deals are struck while the window is closed; players move when it opens."));
+            if (deals.Count == 0) ab.Add(Muted("No transfer activity"));
             else
             {
                 var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.minHeight = 0;
@@ -95,10 +92,10 @@ namespace SuperLig.Game.Pages
 
             // Sağ: kısa liste
             var sl = Panel("SHORTLIST", out var sb); sl.style.flexGrow = 1.4f; sl.style.flexBasis = 0; sl.style.marginRight = 0;
-            var all = club == null ? new List<Player>() : club.ShortlistIds.Select(World.GetPlayer).Where(p => p != null).OrderByDescending(p => p.Value).ThenBy(p => p.Name).ToList();
+            var all = club == null ? new List<Player>() : club.ShortlistIds.Select(World.GetPlayer).Where(p => p != null).OrderByDescending(p => Knowledge.ValueEstimate(World, club, p)).ThenBy(p => p.Name).ToList();
             var rows = _filter.Apply(all);
             if (all.Count > 0) { var ft = new VisualElement(); ft.AddToClassList("row"); ft.AddToClassList("tools"); ft.Add(Muted($"{rows.Count} of {all.Count}")); var fsp = new VisualElement(); fsp.AddToClassList("grow"); ft.Add(fsp); ft.Add(_filter.MakeButton(() => UIShell.Instance.Rebuild())); sb.Add(ft); }
-            if (all.Count == 0) sb.Add(Muted("Your shortlist is empty — use ADD TO SHORTLIST on a player's Contract tab."));
+            if (all.Count == 0) sb.Add(Muted("Shortlist is empty"));
             else if (rows.Count == 0) sb.Add(Muted("No shortlisted player matches the filter."));
             else
             {

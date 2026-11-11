@@ -60,6 +60,17 @@ namespace SuperLig.Core.WorldGen
         /// <summary>İnsan kulübü: seviye U21 bütçesi payından, kadro U21SquadSize.</summary>
         public static Result Build(World world, Club club, HashSet<int> taken, int seed) => Build(world, club, taken, seed, Level(club), GameConfig.Current.U21SquadSize);
 
+        /// <summary>Gençlik sözleşmesi (akademiye alınınca): maaş = model maaşı (WageModel.Estimate — OVR'dan, taban WageMin; dünya kurulurkenkiyle aynı, deterministik),
+        /// bitiş = içinde bulunulan sezonun Haziran'ı + U21ContractYears − 1 (3 yılda ilk sezon 2027 → Haziran 2029). Maaş A takımı faturasına girmez, U21 aylık işletme payıdır (Youth Setup).</summary>
+        public static void YouthContract(World world, Player p)
+        {
+            p.Wage = Rating.WageModel.Estimate(p);
+            p.ContractUntil = SeasonEndYear(world) + Math.Max(1, GameConfig.Current.U21ContractYears) - 1;
+        }
+
+        /// <summary>İçinde bulunulan sezonun bittiği yıl (Haziran): ilk sezon başlangıç yılı + 1.</summary>
+        public static int SeasonEndYear(World world) => world.Settings.SeasonStart.Year + Math.Max(1, world.Calendar?.Season ?? 1);
+
         /// <summary>AI lig kulübü: seviye Best11'den, kadro U21AiSizeMin → U21AiSizeMax.</summary>
         public static Result BuildAi(World world, Club club, HashSet<int> taken, int seed)
         {
@@ -118,6 +129,7 @@ namespace SuperLig.Core.WorldGen
                 var best = Pick(pool) ?? Pick(poolExt);
                 if (best == null) { res.Missing++; continue; }
                 world.MoveToYouth(best, club); taken.Add(best.Id); res.Players.Add(best);
+                YouthContract(world, best);
                 switch (PaBand(best, c)) { case 2: res.PaHigh++; break; case 1: res.PaMid++; break; default: res.PaLow++; break; }
             }
             string src = club.IsHuman ? $"U21 payı %{(club.Budget != null && club.Budget.Total > 0 ? 100.0 * club.Budget.Youth / club.Budget.Total : 0):0.#}" : $"Best11 {club.Best11(world):0.0}";

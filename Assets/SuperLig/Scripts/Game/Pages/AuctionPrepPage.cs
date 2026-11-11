@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using SuperLig.Core.Commands;
 using SuperLig.Core.Data;
@@ -19,7 +20,7 @@ namespace SuperLig.Game.Pages
         public override string Title => "Auction";
         public override string Icon => "⚖";
 
-        private string _amount = "";
+        private string _amount = ""; private int _term;   // kredi vadesi (ay; 0 = varsayılan)
 
         public override VisualElement Build(string tab)
         {
@@ -103,7 +104,7 @@ namespace SuperLig.Game.Pages
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
                 row.Add(Cell(p.Age.ToString(), "auc-age"));
                 var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);
-                row.Add(Cell(Money.Format(p.Value), "auc-num"));
+                row.Add(PriceTag.RowCell(World, MyClub, p));
                 row.Add(Cell(Money.Format(p.Wage), "auc-num"));
                 row.Add(Cell(string.Join(", ", a.Bidders.Select(s => World.GetHumanClub(s)?.ShortName ?? $"S{s + 1}")), "auc-club"));
                 scroll.Add(row);
@@ -115,20 +116,21 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
-        /// <summary>Kredi sorusu: kalan limit, kasa; tutar kutusu (€M) + hızlı düğmeler; TAKE LOAN / NO LOAN.</summary>
+        /// <summary>Kredi sorusu: kalan limit, kasa; tutar kutusu (€M) + hızlı düğmeler + vade düğmeleri (GameConfig.LoanTermMonths; FM gibi vadeli kredi, Finans §3); TAKE LOAN / NO LOAN.</summary>
         private VisualElement LoanPanel(DraftSeatState st, Club club)
         {
             var c = GameConfig.Current;
             var w = Widget("LOAN BEFORE THE AUCTION", out var body, 0f);
             long limit = Session.LoanLimit(), remaining = Session.LoanRemaining(Boot.LocalSeat);
             body.Add(Line($"Transfer budget left: {Money.Format(Session.DraftSpendable(Boot.LocalSeat))}", "hdr-strong"));   // draft boyunca harcanabilir: kasa − imzalananların ilk yıl maaşı (bonservis kasadan düştü) — SIGNED SO FAR'daki rakamla aynı
-            body.Add(Line($"Loan limit {Money.Format(limit)} ({c.LoanMaxPct:0}% of the starting budget)  ·  taken so far {Money.Format(club.Loan)}{(club.Loan > 0 ? $" (interest {Money.Format(GameSession.LoanMonthlyInterest(club))}/month)" : "")}  ·  available {Money.Format(remaining)}", "muted"));
+            body.Add(Line($"Loan limit {Money.Format(limit)} ({c.LoanMaxPct:0}% of the starting budget)  ·  taken so far {Money.Format(club.Loan)}{(club.Loan > 0 ? $" ({Money.Format(club.LoanNextPayment())} a month)" : "")}  ·  available {Money.Format(remaining)}", "muted"));
+            if (_term <= 0 || Array.IndexOf(GameSession.LoanTerms(), _term) < 0) _term = GameSession.DefaultLoanTerm();
             if (st.LoanDecided)
             {
                 var ok = Line("✓ ANSWERED — waiting for the other managers. The auction opens when everyone has answered.", "hdr-strong"); ok.style.color = AttrHigh; ok.style.marginTop = 10; ok.style.whiteSpace = WhiteSpace.Normal; body.Add(ok);
                 return w;
             }
-            var note = Line($"A loan goes straight into your transfer budget and can be used for bids and signings. Interest: {c.LoanInterestMonthlyPct:0.#}% per month on the amount borrowed (e.g. {Money.Format(Money.RoundStep((long)Math.Round(remaining * 0.5)))} → {Money.Format((long)Math.Round(remaining * 0.5 * c.LoanInterestMonthlyPct / 100.0))} a month), taken from your transfer budget on the 1st of every month. You can also borrow or repay at any time on the Finances page, up to the same overall limit.", "muted");
+            var note = Line($"A loan goes straight into your transfer budget and can be used for bids and signings. It is repaid in monthly instalments over the term you choose plus {c.LoanInterestMonthlyPct:0.#}% interest a month on the outstanding amount, from your overall balance on the 1st of every month. You can pay off the rest at any time on the Finances page, and borrow more there up to the same overall limit.", "muted");
             note.style.whiteSpace = WhiteSpace.Normal; note.style.marginTop = 6; body.Add(note);
             if (remaining <= 0)
             {
@@ -151,8 +153,20 @@ namespace SuperLig.Game.Pages
                 b.AddToClassList("tool-btn"); b.style.flexGrow = 1; b.style.flexBasis = 0; b.style.marginLeft = qi++ == 0 ? 0 : 6; quick.Add(b);
             }
             body.Add(quick);
-            var err = Line("", "muted"); err.style.color = AttrLow; err.style.whiteSpace = WhiteSpace.Normal; body.Add(err);
-            amount.RegisterValueChangedCallback(e => { _amount = e.newValue; long v = ParseMoney(_amount); err.text = v > remaining ? $"At most {Money.Format(remaining)}" : v > 0 ? $"Interest {Money.Format((long)Math.Round(v * c.LoanInterestMonthlyPct / 100.0))} per month" : ""; err.style.color = v > remaining ? AttrLow : AttrMid; });
+            var terms = new VisualElement(); terms.AddToClassList("row"); terms.style.marginTop = 6; var termBtns = new List<Button>(); int ti = 0;
+            var err = Line("", "muted"); err.style.color = AttrLow; err.style.whiteSpace = WhiteSpace.Normal;
+            void Refresh() { long v = ParseMoney(_amount); long inst = Math.Max(1, v / _term), intr = (long)Math.Round(v * c.LoanInterestMonthlyPct / 100.0); err.text = v > remaining ? $"At most {Money.Format(remaining)}" : v > 0 ? $"{Money.Format(inst + intr)} a month over {_term} months (instalment {Money.Format(inst)} + interest {Money.Format(intr)} at first)" : ""; err.style.color = v > remaining ? AttrLow : AttrMid; }
+            foreach (var t in GameSession.LoanTerms())
+            {
+                int term = t;
+                var b = new Button() { text = $"{term} MONTHS" }; b.AddToClassList("tool-btn"); b.EnableInClassList("active", term == _term); b.style.flexGrow = 1; b.style.flexBasis = 0; b.style.marginLeft = ti++ == 0 ? 0 : 6;
+                b.clicked += () => { _term = term; foreach (var tb in termBtns) tb.EnableInClassList("active", tb == b); Refresh(); };
+                termBtns.Add(b); terms.Add(b);
+            }
+            body.Add(terms);
+            body.Add(err);
+            amount.RegisterValueChangedCallback(e => { _amount = e.newValue; Refresh(); });
+            foreach (var qb in quick.Children().OfType<Button>()) qb.clicked += Refresh;   // kısayol düğmesi kutuyu doldurunca bilgi satırı da yenilensin
             var take = new Button(() =>
             {
                 long v = Money.RoundStep(ParseMoney(_amount));
@@ -166,7 +180,7 @@ namespace SuperLig.Game.Pages
 
         private void Decide(long amount)
         {
-            var r = Boot.Send(new LoanDecideCommand { Amount = amount });
+            var r = Boot.Send(new LoanDecideCommand { Amount = amount, Term = _term });
             if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
             UIShell.Instance.Toast(r.Message);
             _amount = "";

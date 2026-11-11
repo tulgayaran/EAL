@@ -55,6 +55,8 @@ namespace SuperLig.Core.Model
         public HashSet<int> ScoutedPlayerIds { get; } = new HashSet<int>();
         /// <summary>Kısa liste (oyuncu sayfasındaki ACTIONS › Add to shortlist): menajerin izlediği oyuncular; Transfer Centre'da listelenir. Kayıt ve ağda taşınır.</summary>
         public HashSet<int> ShortlistIds { get; } = new HashSet<int>();
+        /// <summary>Kadro kayıt listeleri (insan kulübü; Sim.Registration): [0] lig, [1] kupa, [2] Avrupa — her biri 20–25 A takımı oyuncusu (id); 21 yaş ve altı listede olmadan oynar. Kayıt ve ağda taşınır.</summary>
+        public HashSet<int>[] Registered { get; } = { new HashSet<int>(), new HashSet<int>(), new HashSet<int>() };
         /// <summary>Scout raporları (oyuncu id → bilgi düzeyi 1 fair / 2 good; 3 = full → KnownPlayerIds'e geçer). Oyuncunun görünen düzeyi = max(liste derecesi, rapor).</summary>
         public Dictionary<int, int> ScoutReports { get; } = new Dictionary<int, int>();
         /// <summary>Süren scout görevleri (oyuncu sayfasından verilen; gün ilerledikçe biter, rapor yazılır).</summary>
@@ -79,29 +81,37 @@ namespace SuperLig.Core.Model
         public Sim.Lineup Lineup { get => Tactic.Lineup; set => Tactic.Lineup = value; }
 
         // Finans
-        /// <summary>Kasa bakiyesi (€): kasa hareketlerinin (bonservis, faiz, gelirler) toplamı; ayrılmış ama ödenmemiş bonservisler düşülmemiştir (TransferBudget'ta düşülür).</summary>
+        /// <summary>Genel bakiye (€, ekranda OVERALL BALANCE) — kulübün TEK kasası (FM gibi): kurulumda 0; draft kapanışında yönetimin koyduğu sabit açılış parası yatırılır (GameConfig.StartCash; StartFunds);
+        /// bütün gelirler (bilet, kombine, maç günü, sponsorluk, ürün, TV, ödül, oyuncu satışı, kredi anaparası) girer; maaşlar, giderler (prim, yol, maç günü, scout görevi), bonservisler (oyuncu katıldığı gün),
+        /// kredi taksiti ve faizi çıkar; eksiye düşebilir. Kalan transfer bütçesi buraya girmez (TransferBudget yönetimin iznidir). Kasa = Cash satırlarının toplamı (FinanceEntry.Cash).</summary>
         public long Balance { get; set; }
         /// <summary>Finans defteri: gelir (+) ve gider (−) satırları tarih sırasıyla (Sim.Finance; FINANCES › Income / Expenditure). Kayıt ve ağda taşınır.</summary>
         public List<FinanceEntry> Ledger { get; } = new List<FinanceEntry>();
-        /// <summary>
-        /// Scout seviyesi 1–5 (sürekli): oyun başı scout bütçesinden (ScoutMin → 1, ScoutMax → 5; €10M → 1, €30M → 5). Tüm oyun boyunca
-        /// tanınmayan oyuncuların belirsizliğini (Knowledge), ileride scout raporu hızını/kalitesini belirler. AI kulüpler 3.
-        /// </summary>
-        public double ScoutLevel
-        {
-            get
-            {
-                if (!IsHuman || Budget == null || Budget.Total <= 0) return 3;
-                var c = GameConfig.Current;
-                double t = c.ScoutMax > c.ScoutMin ? (double)(Budget.Scout - c.ScoutMin) / (c.ScoutMax - c.ScoutMin) : 0.5;
-                return 1 + 4 * System.Math.Max(0, System.Math.Min(1, t));
-            }
-        }
+        /// <summary>Teknik ekip ve scoutlar (World.Staff id'leri; Model.Staff): draft başında seçilir (StaffDraft), etkileri Sim.StaffEffects. Yapay zekâ kulüplerinde boş (etkiler nötr).</summary>
+        public List<int> StaffIds { get; } = new List<int>();
+        /// <summary>Scout seviyesi 1–5 (sürekli): scout kadrosunun kalitesinden (Sim.StaffEffects.ScoutLevel — Judging Ability / Potential ortalaması ve scout sayısı). Tanınmayan oyuncuların
+        /// belirsizliğini belirler (Knowledge). Yapay zekâ kulüpleri ve personel sistemi yokken 3. Dünya gerekir: Sim.StaffEffects.ScoutLevel(world, club) çağrılır (burada son hesaplanan değer).</summary>
+        public double ScoutLevel { get; set; } = 3;
 
-        /// <summary>Transfer bütçesi — tek kasa: bonservisler ve sezon içi maaşlar buradan ödenir (oyun başında = Budget.Transfer).</summary>
+        /// <summary>Transfer bütçesi — kasa değil, yönetimin bonservise harcama İZNİ / SINIRI (FM'in transfer budget'ı): kurulumda = Budget.Transfer; draft bonservisleri ve draft kredisi onu oynatır (kasa draft'ta boştur),
+        /// draft kapanışında sınır = kalan − draft'ta ayrılmış ilk yıl maaşları (kalan para kasaya girmez); sezon içi bonservis anlaşma günü sınırdan ayrılır (kasadan katılım günü çıkar), oyuncu satışının
+        /// SaleToTransferBudgetPct'si ve kredi anaparası sınıra eklenir; kredi geri ödemesi sınırı değiştirmez. Teklif şartı: bonservis ≤ bu sınır.</summary>
         public long TransferBudget { get; set; }
-        /// <summary>Alınan kredi anaparası (€; açık artırma öncesi sorulur, en çok LoanMaxPct × başlangıç bütçesi). Kasaya girer; geri ödeme/faiz finans sistemiyle.</summary>
-        public long Loan { get; set; }
+        /// <summary>Krediler (FM gibi vadeli; Finans §3): her alış ayrı kredidir (açık artırma öncesi ve FINANCES › Debt and Loans'tan; toplam kalan anapara en çok LoanMaxPct × başlangıç bütçesi).
+        /// Anapara kasaya ve transfer bütçesine (sınır) girer (draft'ta yalnız sınıra; kapanışta kalanla kasaya). Her ayın 1'inde her kredinin taksidi + kalan anapara × aylık faiz kasadan çıkar
+        /// (GameSession.PayLoanInstalments; gider: Loan Repayments and Interest); kalan anapara her an ödenebilir (erken kapatma — yalnız kalan anapara, ceza yok).</summary>
+        public List<ClubLoan> Loans { get; } = new List<ClubLoan>();
+        public int NextLoanId { get; set; } = 1;
+        /// <summary>Toplam kalan kredi anaparası (€).</summary>
+        public long Loan => Loans.Sum(l => l.Outstanding);
+        /// <summary>Bir sonraki ay başında ödenecek anapara taksitlerinin toplamı (€).</summary>
+        public long LoanInstalmentDue() => Loans.Sum(l => l.InstalmentDue);
+        /// <summary>Bir sonraki ay başında ödenecek faiz (€): her kredinin kalan anaparası × LoanInterestMonthlyPct.</summary>
+        public long LoanInterestDue() => Loans.Sum(l => l.InterestDue);
+        /// <summary>Bir sonraki ay başı ödemesi (€): taksitler + faiz.</summary>
+        public long LoanNextPayment() => LoanInstalmentDue() + LoanInterestDue();
+        /// <summary>En uzun kredinin kalan ay sayısı (0 = kredi yok).</summary>
+        public int LoanMonthsLeft() => Loans.Count == 0 ? 0 : Loans.Max(l => l.MonthsLeft);
         /// <summary>Sonraki sezonun aylık sponsorluğu (€; 0 = ayar varsayılanı, ilk sezon herkese eşit) ve geçerli olduğu sezon numarası; sezon sonunda başarı puanından hesaplanır (Sim.Finance.SeasonSuccess).</summary>
         public long SponsorMonthly { get; set; }
         public int SponsorSeason { get; set; }
@@ -138,5 +148,24 @@ namespace SuperLig.Core.Model
             if (gk == null || outfield.Count < 10) return 0;
             return (gk.Ovr + outfield.Sum(p => p.Ovr)) / 11.0;
         }
+    }
+
+    /// <summary>Vadeli kredi (Club.Loans; Finans §3): alınan tutar, vade (ay; GameConfig.LoanTermMonths'tan seçilir), kalan anapara. Aylık anapara taksidi = tutar / vade (son taksit kalanı tamamlar);
+    /// faiz her ay kalan anapara × LoanInterestMonthlyPct. Kısmi erken ödeme kalan anaparayı düşürür, taksit değişmez → kredi erken biter; kalanın tamamı ödenince kredi kapanır (listeden çıkar).</summary>
+    public sealed class ClubLoan
+    {
+        public int Id { get; set; }
+        public DateTime Taken { get; set; }
+        public long Amount { get; set; }
+        public int TermMonths { get; set; }
+        public long Outstanding { get; set; }
+        /// <summary>Sabit aylık anapara taksidi (€): tutar / vade yukarı yuvarlı (vade × taksit ≥ tutar; son taksit kalanı tamamlar).</summary>
+        public long Instalment => TermMonths <= 0 ? Amount : Math.Max(1, (Amount + TermMonths - 1) / TermMonths);
+        /// <summary>Bu ay başı ödenecek anapara (€): taksit, kalan daha azsa kalan.</summary>
+        public long InstalmentDue => Math.Min(Instalment, Outstanding);
+        /// <summary>Bu ay başı ödenecek faiz (€): kalan anapara × aylık yüzde.</summary>
+        public long InterestDue => (long)Math.Round(Outstanding * GameConfig.Current.LoanInterestMonthlyPct / 100.0);
+        /// <summary>Kalan taksit sayısı (ay).</summary>
+        public int MonthsLeft => Outstanding <= 0 ? 0 : (int)Math.Ceiling(Outstanding / (double)Instalment);
     }
 }

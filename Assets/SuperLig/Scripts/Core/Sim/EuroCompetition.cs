@@ -25,7 +25,8 @@ namespace SuperLig.Core.Sim
             foreach (var m in new[] { First, Second }) { if (m == null || !m.Played) continue; g += m.HomeClubId == clubId ? m.HomeGoals : m.AwayGoals; }
             return g;
         }
-        public string Aggregate => Second == null ? (First != null && First.Played ? $"{First.HomeGoals}-{First.AwayGoals}" : "") : $"{GoalsOf(LowId)}-{GoalsOf(HighId)}";
+        /// <summary>Skor (toplam), her zaman LowId – HighId sırasıyla (tek maçlı finalde ev sahibi HighId'dir; ev–deplasman sırası arayüzdeki ad sırasıyla çelişiyordu).</summary>
+        public string Aggregate => First != null && First.Played ? $"{GoalsOf(LowId)}-{GoalsOf(HighId)}" : "";
     }
 
     public sealed class KnockoutRound
@@ -176,17 +177,20 @@ namespace SuperLig.Core.Sim
             public int Zone => Rank <= 8 ? 1 : Rank <= 24 ? 2 : 3;
         }
 
-        public List<Standing> Standings(Func<int, string> nameOf = null)
+        /// <param name="live">Canlı skorlar (LATEST SCORES): lig evresinin günün henüz işlenmemiş maçları o anki skorlarıyla, sanki bitmiş gibi sayılır (lig tablosundaki canlı kuralla aynı). null = yalnız oynanmışlar.</param>
+        public List<Standing> Standings(Func<int, string> nameOf = null, IEnumerable<(int home, int away, int hg, int ag)> live = null)
         {
             var rows = ClubIds.ToDictionary(id => id, id => new Standing { ClubId = id });
-            foreach (var m in League.Where(m => m.Played))
+            void Add(int hId, int aId, int hg, int ag)
             {
-                var h = rows[m.HomeClubId]; var a = rows[m.AwayClubId];
-                h.P++; a.P++; h.GF += m.HomeGoals; h.GA += m.AwayGoals; a.GF += m.AwayGoals; a.GA += m.HomeGoals;
-                if (m.HomeGoals > m.AwayGoals) { h.W++; a.L++; h.Pts += 3; }
-                else if (m.HomeGoals < m.AwayGoals) { a.W++; h.L++; a.Pts += 3; }
+                if (!rows.TryGetValue(hId, out var h) || !rows.TryGetValue(aId, out var a)) return;
+                h.P++; a.P++; h.GF += hg; h.GA += ag; a.GF += ag; a.GA += hg;
+                if (hg > ag) { h.W++; a.L++; h.Pts += 3; }
+                else if (hg < ag) { a.W++; h.L++; a.Pts += 3; }
                 else { h.D++; a.D++; h.Pts++; a.Pts++; }
             }
+            foreach (var m in League.Where(m => m.Played)) Add(m.HomeClubId, m.AwayClubId, m.HomeGoals, m.AwayGoals);
+            if (live != null) foreach (var (hId, aId, hg, ag) in live) Add(hId, aId, hg, ag);
             // eşitlik: puan, averaj, atılan gol, güç sırası (kulüp listesindeki yer)
             var list = rows.Values.OrderByDescending(r => r.Pts).ThenByDescending(r => r.GD).ThenByDescending(r => r.GF).ThenBy(r => ClubIds.IndexOf(r.ClubId)).ToList();
             for (int i = 0; i < list.Count; i++) list[i].Rank = i + 1;

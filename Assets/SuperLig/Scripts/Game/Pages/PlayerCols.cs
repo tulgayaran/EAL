@@ -129,9 +129,9 @@ namespace SuperLig.Game.Pages
             ["age"] = p => p.Age,
             ["ca"] = p => Knowledge.CaRange(World, Viewer, p).high,
             ["pa"] = p => Knowledge.PaRange(World, Viewer, p).high,
-            ["val"] = p => p.Value,
-            ["wage"] = p => p.Wage,
-            ["cost"] = p => Cost1Y(p),
+            ["val"] = p => Knowledge.ValueEstimate(World, Viewer, p),   // aralıkta ortası (gerçek değer sızmasın)
+            ["wage"] = p => Knowledge.WageKnown(World, Viewer, p) ? p.Wage : -1,
+            ["cost"] = p => Knowledge.WageKnown(World, Viewer, p) ? Cost1Y(p) : -1,
             ["club"] = p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "",
             ["nat"] = p => p.Nation,
             ["kn"] = p => Knowledge.Degree(World, Viewer, p),
@@ -194,11 +194,25 @@ namespace SuperLig.Game.Pages
         /// <summary>Oyuncunun 1 yıllık toplam maliyeti: bonservis (VALUE) + bir yıllık maaş (WAGE P/A zaten yıllıktır = 12 aylık). Draft bütçesi de aynı toplamla ölçülür.</summary>
         public static long Cost1Y(Player p) => p.Value + p.Wage;
 
-        /// <summary>VALUE · WAGE P/A · 1Y COST sütun üçlüsü (draft, scouting, arama listeleri aynı görünüm): hücreler € işaretsiz, "2.9M" / "300K" (Money.Plain);
-        /// € yalnızca başlıkta. Bonservis ve maaş €0,1M katı olduğundan gösterilen rakamlar tam, toplam = parçaların toplamı.</summary>
+        /// <summary>VALUE sütun genişliği: tek değer (draft, kendi kadromuz) dar; aralık çıkabilecek listelerde ("€38.5M - €52M") geniş.</summary>
+        public const float ValueColW = 96, ValueRangeColW = 140;
+
+        /// <summary>VALUE sütunu: FİYAT ETİKETİ (PriceTag) — tek değer ya da aralık (Knowledge.ValueRange: draft kapandıktan sonra başkasının oyuncusu aralık); € etikettedir, başlık "VALUE".
+        /// Sıralama aralığın ortasıyla (DefaultKeys "val"; gerçek değer sızmaz).</summary>
+        public static Column ValueCol(List<Player> rows, float width = ValueColW)
+        {
+            var c = new Column { name = "val", title = "VALUE", width = width, resizable = false }; SquadPage.CenterHeader(c);
+            c.makeCell = () => { var w = new VisualElement(); w.AddToClassList("price-cell"); w.Add(new PriceTag()); return w; };
+            c.bindCell = (e, i) => ((PriceTag)e[0]).Set(World, Viewer, rows[i]);
+            return c;
+        }
+
+        /// <summary>Para sütunları (draft, scouting, arama, kısa liste aynı görünüm). Draft boyunca VALUE (etiket, tek değer) · WAGE P/A · 1Y COST — bütçe kuralı bonservis + ilk yıl maaşıdır;
+        /// WAGE ve 1Y COST hücreleri € işaretsiz "2.9M" / "300K" (Money.Plain), € başlıkta. Draft kapandıktan sonra yalnız VALUE (başkasının oyuncusunda aralık): başkasının maaşı gizlidir, pazarlıkta öğrenilir.</summary>
         public static void AddMoneyCols(Columns cols, List<Player> rows)
         {
-            cols.Add(SquadPage.TextCol(rows, "val", "VALUE €", 76, p => Money.Plain(p.Value), p => "num", center: true));
+            if (!Knowledge.DraftPhase(World)) { cols.Add(ValueCol(rows, ValueRangeColW)); return; }
+            cols.Add(ValueCol(rows));
             cols.Add(SquadPage.TextCol(rows, "wage", "WAGE P/A €", 92, p => Money.Plain(p.Wage), p => "num", center: true));
             cols.Add(SquadPage.TextCol(rows, "cost", "1Y COST €", 86, p => Money.Plain(Cost1Y(p)), p => "num", center: true));
         }

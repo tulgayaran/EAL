@@ -37,6 +37,8 @@ namespace SuperLig.Core.Net
         public event Action LobbyChanged;
         public event Action<string> Refused;
         public event Action Disconnected;
+        /// <summary>Host'tan bildirim (Msg.Notice; ör. "Saving game…").</summary>
+        public event Action<string> Notice;
         public event Action<string> Log;
 
         /// <summary>Yanıt beklenirken her turda çağrılır (aynı süreçte host da çalışıyorsa — konsol loopback denemesi — host'u da döndürmek için; Unity'de boş).</summary>
@@ -49,11 +51,12 @@ namespace SuperLig.Core.Net
         public NetClient(INetTransport transport, string name, string token = null)
         {
             Transport = transport; Name = name ?? "Manager"; Token = token ?? Guid.NewGuid().ToString("N");
-            transport.PeerDisconnected += _ => { Connected = false; Log?.Invoke("host bağlantısı koptu"); Disconnected?.Invoke(); };
+            transport.PeerDisconnected += _ => { Connected = false; Log?.Invoke("host bağlantısı koptu" + (transport is TcpTransport tt && tt.LastTimeout != null ? " — " + tt.LastTimeout : "")); Disconnected?.Invoke(); };
             transport.Received += OnReceived;
             transport.Send(0, NetProtocol.Pack(NetProtocol.Msg.Hello, w => { w.Write(NetProtocol.Version); w.Write(Name); w.Write(Token); }));
         }
 
+        /// <summary>Taşıma olaylarını dağıtır. Kalp atışı taşıma katmanındadır (TcpTransport, arka plan): host NetTimeoutSeconds sessiz kalırsa bağlantı kapanır → Disconnected.</summary>
         public void Poll() => Transport.Poll();
 
         /// <summary>Welcome (ya da Refuse) gelene kadar bekler. Katıldıysa true.</summary>
@@ -104,6 +107,7 @@ namespace SuperLig.Core.Net
                 var type = (NetProtocol.Msg)r.ReadByte();
                 switch (type)
                 {
+                    case NetProtocol.Msg.Ping: break;   // eski kalp atışı iletisi (artık taşıma katmanında): yok sayılır
                     case NetProtocol.Msg.Welcome: HandleWelcome(r); break;
                     case NetProtocol.Msg.Refuse: RefuseReason = r.ReadString(); Log?.Invoke("host reddetti: " + RefuseReason); Refused?.Invoke(RefuseReason); break;
                     case NetProtocol.Msg.Apply: HandleApply(r); break;
@@ -114,6 +118,7 @@ namespace SuperLig.Core.Net
                         break;
                     }
                     case NetProtocol.Msg.Lobby: Lobby = NetProtocol.ReadLobby(r); LobbyChanged?.Invoke(); break;
+                    case NetProtocol.Msg.Notice: { string t = r.ReadString(); Log?.Invoke("host bildirimi: " + t); Notice?.Invoke(t); break; }
                     case NetProtocol.Msg.Pong: break;
                 }
             }
@@ -125,9 +130,11 @@ namespace SuperLig.Core.Net
             int seat = r.ReadInt32(); long seq = r.ReadInt64(); string config = r.ReadString();
             var snapshot = NetProtocol.ReadBytes(r);
             var lobby = NetProtocol.ReadLobby(r);
+            int aiMask = r.BaseStream.Position < r.BaseStream.Length ? r.ReadInt32() : 0;   // vekildeki koltuklar
             GameConfig.LoadJson(config);
             var session = SaveGame.FromBytes(snapshot, out int savedSeat);
             session.Online = true;
+            for (int s = 0; s < World.HumanSeats; s++) session.SeatAi[s] = (aiMask & (1 << s)) != 0;
             Session = session; Seat = seat; Seq = seq; Lobby = lobby; _resyncPending = false;
             Log?.Invoke($"katıldı: koltuk {seat}, sıra {seq}, anlık görüntü {snapshot.Length / 1024} KB");
             JoinedEvent?.Invoke();

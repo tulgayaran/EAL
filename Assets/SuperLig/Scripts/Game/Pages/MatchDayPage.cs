@@ -10,7 +10,7 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// Maç günü (§11.15): günün bütün maçları FM'in Fixtures & Results düzeninde — saat, lig sıraları, amblemler, "v" kutusu; yarışmaya göre gruplu (önce kendi maçımın yarışması), insan kulüpleri vurgulu, adlar tıklanır, her maçın seyircisi (sabah kesinleşir) — ve sağda ilgili ligin puan tablosu
-    /// (kendi maçım lig / Championship ise o lig; değilse Premier League) ile WIN BONUS kutusu. Maç günü akışı: CONTINUE → bu sayfa → CONTINUE → Tactics (maç kadrosu; başlığındaki ‹ MATCH DAY düğmesi
+    /// (kendi maçım lig / Championship ise o lig; değilse Premier League). Maç günü akışı: CONTINUE → bu sayfa → CONTINUE → Tactics (maç kadrosu ve WIN BONUS — maçtan önceki son ekran; başlığındaki ‹ MATCH DAY düğmesi
     /// buraya döndürür, akış adımı değişmez) → GO TO MATCH (çevrimiçi oyunda herkes basınca maç ekranları birlikte açılır). Menüde yalnızca maç olan günlerde görünür.
     /// </summary>
     public sealed class MatchDayPage : Page
@@ -71,54 +71,20 @@ namespace SuperLig.Game.Pages
             left.Add(scroll);
             body.Add(left);
 
-            // Sağ: ilgili ligin puan tablosu (kendi maçım lig / Championship ise o lig; değilse Premier League) + maç günü adımları
-            var right = new VisualElement(); right.style.width = 520; right.style.flexShrink = 0;
-            bool champ = mine != null && mine.Competition == CompetitionKind.Championship && World.ChampionshipFixture != null;
-            var tw = Widget(champ ? "CHAMPIONSHIP TABLE" : "PREMIER LEAGUE TABLE", out var tb, 0f); tw.style.marginRight = 0;
-            tb.Add(champ ? LeagueTable.Build(World, club?.Id ?? -1, false, World.ChampionshipClubs, World.ChampionshipFixture.Matches, 0) : LeagueTable.Build(World, club?.Id ?? -1, false));
+            // Sağ: kendi maçımın yarışmasının puan tablosu (LeagueTable.ForDay: lig, Championship ya da Avrupa kupasının lig evresi; değilse Premier League). WIN BONUS Tactics sayfasındadır (GO TO MATCH'ten önceki son ekran)
+            var right = new VisualElement(); right.style.width = LeagueTable.PanelWidth; right.style.flexShrink = 0;   // tam tablo sığar (LATEST SCORES ile aynı düzen)
+            right.style.alignSelf = Align.Stretch;
+            var (ttl, euro, tClubs, tMatches) = LeagueTable.ForDay(World, mine);   // kendi maçımın yarışması: lig, Championship ya da Avrupa kupasının lig evresi (eskiden Avrupa günü de Premier League)
+            var tw = Widget(ttl, out var tb, 0f); tw.style.marginRight = 0; tw.style.flexShrink = 1; tw.style.maxHeight = Length.Percent(100); tb.style.flexShrink = 1;
+            var tsv = new ScrollView(ScrollViewMode.Vertical); tsv.style.flexShrink = 1; tb.Add(tsv);   // Avrupa lig evresi 36 satır: kayar
+            tsv.Add(euro != null ? EuroTable.Build(World, euro, club?.Id ?? -1, false, null, fill: true) : LeagueTable.Build(World, club?.Id ?? -1, false, tClubs, tMatches, 0, fill: true));
             right.Add(tw);
-            if (mine != null) { var bw = BonusWidget(club, mine); bw.style.marginTop = 8; right.Add(bw); }
             body.Add(right);
             page.Add(body);
             return page;
         }
 
         private static string Ordinal(int n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");
-
-        private string _bonusText = "";
-
-        /// <summary>WIN BONUS: bu maç için takıma vadedilen toplam para (MatchBonusCommand) — tutar kutusu, kısa yol düğmeleri (€250K · €500K · €1M · €2M; yönetimin üst sınırını aşanlar kapalı), SET ve NONE; GO TO MATCH'ten sonra kilitlenir. Üst sınır GameSession.BonusCap (kasa ve sezon kârına göre, en az €250K).
-        /// Kazanılırsa maç sonunda Bonuses kalemiyle kasadan düşer; motordaki etkisi gösterilmez.</summary>
-        private VisualElement BonusWidget(Club club, Match m)
-        {
-            var w = Widget("WIN BONUS", out var body, 0f); w.style.marginRight = 0;
-            long cur = m.HomeClubId == club.Id ? m.HomeBonus : m.AwayBonus; long cap = Session.BonusCap(club);
-            bool locked = Session.MatchReady(Boot.LocalSeat);
-            body.Add(Line(cur > 0 ? $"Promised to the squad for this match: {Money.Format(cur)}" : "No bonus promised for this match.", "hdr-strong"));
-            body.Add(Line($"Board limit {Money.Format(cap)}  ·  paid from the transfer budget if you win; nothing on a draw or a defeat.", "muted"));
-            if (locked) { body.Add(Line("Locked — the squad is already on its way to the match.", "muted")); return w; }
-            var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginTop = 6;
-            var tf = new TextField { value = _bonusText }; tf.AddToClassList("draft-search"); tf.style.width = 120; tf.tooltip = "Total bonus, e.g. 500K or 1.5M";
-            tf.RegisterValueChangedCallback(e => _bonusText = e.newValue); row.Add(tf);
-            void Send(long v)
-            {
-                var r = Boot.Send(new MatchBonusCommand { Amount = v });
-                UIShell.Instance.Toast(r.Message);
-                if (r.Ok) _bonusText = "";
-                UIShell.Instance.Rebuild();
-            }
-            var set = new Button(() => { long v = ParseMoney(_bonusText); if (v <= 0) { UIShell.Instance.Toast("Enter an amount"); return; } Send(v); }) { text = "SET  ▶" }; set.AddToClassList("tool-btn"); row.Add(set);
-            var none = new Button(() => Send(0)) { text = "NONE" }; none.AddToClassList("tool-btn"); none.SetEnabled(cur > 0); row.Add(none);
-            body.Add(row);
-            var quick = new VisualElement(); quick.AddToClassList("row"); quick.style.marginTop = 6;
-            int qi = 0;
-            foreach (long v in new[] { 250_000L, 500_000L, 1_000_000L, 2_000_000L })
-            {
-                var b = new Button(() => Send(v)) { text = Money.Format(v) }; b.AddToClassList("tool-btn"); b.EnableInClassList("active", cur == v); if (qi++ == 0) b.style.marginLeft = 0; b.SetEnabled(v <= cap); quick.Add(b);
-            }
-            body.Add(quick);
-            return w;
-        }
 
         private void Mark(VisualElement l, Club c)
         {

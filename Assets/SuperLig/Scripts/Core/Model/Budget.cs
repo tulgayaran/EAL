@@ -5,7 +5,10 @@ namespace SuperLig.Core.Model
 {
     /// <summary>
     /// Oyun başı bütçe dağılımı (tasarım: "İnsan takımları — oyun başı bütçe dağılımı"). Para birimi €.
-    /// Herkese eşit toplam; menajer dört kalemi slider'la ayırır, kalan transfer bütçesidir (tek kasa: bonservis + sezon içi maaşlar).
+    /// Herkese eşit toplam; menajer üç kalemi (tesis, U21, personel) slider'la ayırır, kalan transfer bütçesidir (draft bonservisleri + ilk yıl maaşları; sezonun bonservis sınırı).
+    /// Personel (Staff) kuruluş yatırımı değil, teknik ekip ve scoutların YILLIK maaş tavanıdır ve yalnız draft'ta ayrıdır: personel adımında seçilenlerin maaş toplamı bunu aşamaz; draft kapanınca
+    /// kullanılmayan kısmı transfer bütçesine katılır (GameSession.FinishDraft).
+    /// Scout ve Coach alanları eski kayıtlar için durur, her zaman 0'dır (teknik ekip ve scoutlar kişi kişi seçilir: Model.Staff, Sim.StaffDraft).
     /// Kalem sınırları € olarak; toplam ve sınırlar GameConfig.json'dan (BudgetRules).
     /// </summary>
     public sealed class ClubBudget
@@ -15,8 +18,10 @@ namespace SuperLig.Core.Model
         public long Scout { get; set; }
         public long Coach { get; set; }
         public long Youth { get; set; }
-        /// <summary>Kalan = TRANSFER bütçesi (bonservis + maaşlar, tek kasa). Ayrı slider yok: dağıtılmayan her şey buraya.</summary>
-        public long Transfer => Total - Facilities - Scout - Coach - Youth;
+        /// <summary>Personel bütçesi: teknik ekip ve scoutların yıllık maaş tavanı, yalnız draft'ta (StaffBudgetMin–Max; kayıt v79). Kapanışta kullanılmayan kısmı transfer bütçesine katılır.</summary>
+        public long Staff { get; set; }
+        /// <summary>Kalan = TRANSFER bütçesi (draft bonservisleri + ilk yıl maaşları). Ayrı slider yok: dağıtılmayan her şey buraya.</summary>
+        public long Transfer => Total - Facilities - Scout - Coach - Youth - Staff;
         /// <summary>Dağılım yapıldı mı (oyun başı ekranından geçti).</summary>
         public bool Allocated { get; set; }
 
@@ -25,9 +30,8 @@ namespace SuperLig.Core.Model
             if (total <= 0) total = BudgetRules.DefaultTotal;
             var b = new ClubBudget { Total = total };
             b.Facilities = BudgetRules.Facilities.Default(total);
-            b.Scout = BudgetRules.Scout.Default(total);
-            b.Coach = BudgetRules.Coach.Default(total);
             b.Youth = BudgetRules.Youth.Default(total);
+            b.Staff = BudgetRules.Staff.Default(total);
             return b;
         }
 
@@ -57,8 +61,8 @@ namespace SuperLig.Core.Model
     }
 
     /// <summary>
-    /// Kurallar — GameConfig.json'dan okunur. Varsayılan: toplam €800M; tesis €10–40M (vars. 25), scout €10–30M (vars. 20), coach €15–40M (vars. 30), U21 €10–35M (vars. 25);
-    /// kalan = transfer bütçesi ≥ %20 (€160M; vars. €700M) — bonservis ve maaşlar bu tek kasadan. Stad genişleme sonraki sezonlarda.
+    /// Kurallar — GameConfig.json'dan okunur. Varsayılan: toplam €700M; tesis €10–40M (vars. 25), U21 €10–35M (vars. 25), personel €10–30M yıllık maaş tavanı (vars. 20);
+    /// kalan = transfer bütçesi ≥ %20 (€140M; vars. €630M) — draft bonservisleri ve ilk yıl maaşları buradan. Stad genişleme sonraki sezonlarda.
     /// </summary>
     public static class BudgetRules
     {
@@ -66,9 +70,9 @@ namespace SuperLig.Core.Model
         public static long DefaultTotal => C.StartingBudget;
         public const string InitialInvestment = "initial investment";
         public static BudgetItemRule Facilities => new BudgetItemRule("Facilities", C.FacilitiesMin, C.FacilitiesMax, C.FacilitiesDefault, InitialInvestment, C.FacilitiesMonthlyPct);
-        public static BudgetItemRule Scout => new BudgetItemRule("Scouting", C.ScoutMin, C.ScoutMax, C.ScoutDefault, InitialInvestment, C.ScoutMonthlyPct);
-        public static BudgetItemRule Coach => new BudgetItemRule("Coaching", C.CoachMin, C.CoachMax, C.CoachDefault, InitialInvestment, C.CoachMonthlyPct);
         public static BudgetItemRule Youth => new BudgetItemRule("U21 academy", C.YouthMin, C.YouthMax, C.YouthDefault, InitialInvestment);   // aylık payı yüzde değil: U21 maaşları / 12 (Sim.Finance.MonthlyAllocation)
+        public const string YearlyWages = "yearly wages";
+        public static BudgetItemRule Staff => new BudgetItemRule("Staff", C.StaffBudgetMin, C.StaffBudgetMax, C.StaffBudgetDefault, YearlyWages);   // yatırım değil: personel maaş tavanı (aylık gider Staff Wages, gerçek maaşlar)
         public static double TransferMinPct => C.TransferMinPct;
         public static long TransferMin(long total) => (long)Math.Round(total * TransferMinPct / 100.0);
 
@@ -76,9 +80,8 @@ namespace SuperLig.Core.Model
         public static (BudgetItemRule rule, Func<ClubBudget, long> get, Action<ClubBudget, long> set)[] Items => new (BudgetItemRule, Func<ClubBudget, long>, Action<ClubBudget, long>)[]
         {
             (Facilities, b => b.Facilities, (b, v) => b.Facilities = v),
-            (Scout, b => b.Scout, (b, v) => b.Scout = v),
-            (Coach, b => b.Coach, (b, v) => b.Coach = v),
             (Youth, b => b.Youth, (b, v) => b.Youth = v),
+            (Staff, b => b.Staff, (b, v) => b.Staff = v),
         };
 
         /// <summary>Dağılım geçerli mi; değilse İngilizce hata mesajı (UI'da gösterilir).</summary>

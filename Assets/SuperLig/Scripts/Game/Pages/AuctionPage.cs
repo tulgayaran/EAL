@@ -116,10 +116,8 @@ namespace SuperLig.Game.Pages
                 long step = a.MinStep(p.Value);   // asgari artış: güncel teklifin %2'si (en az bonservis adımı 10K/100K/500K)
                 // İlk kısayol asgari artış: "+2%" yazar (AuctionMinRaisePct), ilk teklifte "MIN" (= piyasa değeri)
                 string minLbl = a.LeaderSeat >= 0 ? $"+{GameConfig.Current.AuctionMinRaisePct:0.#}%" : "MIN";
-                // MAX = verilebilecek en yüksek teklif: harcanabilir − ilk yıl maaşı − kadroyu 25'e tamamlayacak en ucuz liste oyuncuları (AuctionMaxBid; bonservis adımına aşağı yuvarlı); asgarinin altındaysa düğme kapalı
-                long cash = Session.DraftSpendable(seat);   // transfer bütçesi − imzalananların ilk yıl maaşı
-                long maxBid = Math.Max(0, Session.AuctionMaxBid(seat, p.Id));
-                var quick = new[] { (minLbl, min), ("+5%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.05)))), ("+10%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.10)))), ("MAX", maxBid) };
+                // MAX kısayolu yok (karar): verilebilecek en yüksek teklif sağ panelde yazar ("Max you can bid for …")
+                var quick = new[] { (minLbl, min), ("+5%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.05)))), ("+10%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.10)))) };
                 var quickBtns = new System.Collections.Generic.List<Button>();
                 Button raise = null;   // aşağıda kurulur; kısayollar ve canlı denetim bunu açıp kapatır
                 for (int qi = 0; qi < quick.Length; qi++)
@@ -131,7 +129,7 @@ namespace SuperLig.Game.Pages
                         for (int k = 0; k < quickBtns.Count; k++) quickBtns[k].EnableInClassList("active", k == idx);
                         amount.EnableInClassList("invalid", false); raise?.SetEnabled(true);
                     }) { text = quick[qi].Item1, tooltip = Money.Format(v) };
-                    q.AddToClassList("tool-btn"); q.EnableInClassList("active", _quick == idx); if (quick[qi].Item1 == "MAX") { q.tooltip = $"Highest bid that still leaves money to complete a squad of {GameConfig.Current.DraftSignMin}: {Money.Format(v)}"; q.SetEnabled(v >= min); } quickBtns.Add(q); act.Add(q);
+                    q.AddToClassList("tool-btn"); q.EnableInClassList("active", _quick == idx); quickBtns.Add(q); act.Add(q);
                 }
                 // Elle yazılan tutar CANLI denetlenir: asgarinin (güncel teklif + %2) altındaysa kutu kırmızı, RAISE kapalı; basınca da bir kez daha denetlenir (çekirdek de reddeder)
                 string minMsg = a.LeaderSeat >= 0 ? $"Minimum bid is {Money.Format(min)} (current bid + {GameConfig.Current.AuctionMinRaisePct:0.#}%)" : $"Minimum bid is the market value {Money.Format(min)}";
@@ -183,7 +181,7 @@ namespace SuperLig.Game.Pages
                 var n = Cell(p.Name + (a.Bidders.Contains(seat) ? "  ★" : ""), "auc-name"); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n);
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
                 var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);
-                row.Add(Cell(Money.Format(p.Value), "auc-num"));
+                row.Add(PriceTag.RowCell(World, MyClub, p));
                 row.Add(Cell(Money.Format(p.Value + p.Wage), "auc-num"));   // 1Y COST: değer + ilk yıl maaşı — açılış teklifindeki maliyet (teklif yükseldikçe artar)
                 row.Add(Cell(string.Join(", ", a.Bidders.Select(s => World.GetHumanClub(s)?.ShortName ?? $"S{s + 1}")), "auc-club"));
                 string res = i == d.AuctionIndex ? "under the hammer" : a.Sold ? $"{World.GetHumanClub(a.LeaderSeat)?.ShortName} {Money.Format(a.Bid)}" : a.Dropped ? "dropped (no bids)" : "waiting";
@@ -211,6 +209,9 @@ namespace SuperLig.Game.Pages
             long cash = Session.DraftSpendable(seat);   // transfer bütçesi − imzalananların ilk yıl maaşı (ayrılmış)
             body.Add(DraftBudgetBar(seat, 0, 0));
             body.Add(PositionTiles(squad));
+            // SEE YOUR LIST: o andaki listem pick sayfasının tablosuyla (imzalananlar üstte, çizgi, altta listedekiler) — MyDraftListPage; ‹ ile açık artırmaya dönülür
+            var see = new Button(() => UIShell.Instance.Open(new MyDraftListPage())) { text = "SEE YOUR LIST  ▶", tooltip = "Your signed players and the players on your list, as on the draft page" };
+            see.AddToClassList("tool-btn"); see.style.marginTop = 8; see.style.marginLeft = 0; see.style.marginRight = 0; body.Add(see);
             var bud = Line($"Left to spend: {Money.Format(cash)}", "hdr-strong"); bud.style.marginTop = 8; bud.style.color = AttrHigh; body.Add(bud);
             // Planlanan harcama: şu an önde olduğum açık artırmalar (teklif + ilk yıl maaşı) + listemde kalan çekişmesiz oyuncular (açık artırma sonrası değer + maaşla imza) → bunlardan sonra kalan para
             {

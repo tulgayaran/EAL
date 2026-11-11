@@ -89,9 +89,9 @@ namespace SuperLig.ConsoleApp
             Pump();
             Check(AllSame() && host.Seq == 3, $"redler yayınlanmadı, sıra {host.Seq}");
 
-            Check(host.Submit(new SetBudgetCommand { Facilities = 20_000_000, Scout = 12_500_000, Coach = 17_500_000, Youth = 17_500_000 }).Ok, "host bütçe");
-            Check(a.Submit(new SetBudgetCommand { Facilities = 30_000_000, Scout = 20_000_000, Coach = 25_000_000, Youth = 30_000_000 }).Ok, "Mehmet bütçe (ağdan)");
-            Check(b.Submit(new SetBudgetCommand { Facilities = 10_000_000, Scout = 10_000_000, Coach = 15_000_000, Youth = 10_000_000 }).Ok, "Ali bütçe (ağdan)");
+            Check(host.Submit(new SetBudgetCommand { Facilities = 20_000_000, Youth = 17_500_000, Staff = 25_000_000 }).Ok, "host bütçe");
+            Check(a.Submit(new SetBudgetCommand { Facilities = 30_000_000, Youth = 30_000_000, Staff = 40_000_000 }).Ok, "Mehmet bütçe (ağdan)");
+            Check(b.Submit(new SetBudgetCommand { Facilities = 10_000_000, Youth = 10_000_000, Staff = 12_000_000 }).Ok, "Ali bütçe (ağdan)");
             int setupEvents = 0; hostSession.SetupCompleted += () => setupEvents++;
             int aSetup = 0; a.Session.SetupCompleted += () => aSetup++;
             Check(host.Submit(new SetupDoneCommand()).Ok && !hostSession.SetupComplete, "host tamam (henüz herkes değil)");
@@ -148,8 +148,33 @@ namespace SuperLig.ConsoleApp
             Check(a.Session.World.GetHumanClub(2).Tactic.Style == TacticStyle.WingPlay, "Mehmet'in kopyasında Ali'nin stili WingPlay");
             Check(AllSame(), "durum özeti eşit: " + Hashes());
 
+            // ---- 5b) kalp atışı: sessiz istemci (poll etmiyor → Ping'e Pong yok) zaman aşımında host'ça düşürülür; lobi herkese; aynı token ile dönünce koltuğu geri alır
+            Console.WriteLine("\n5b) KALP ATIŞI (SESSİZ KOPMA)");
+            {
+                double keepTimeout = GameConfig.Current.NetTimeoutSeconds, keepPing = GameConfig.Current.NetPingSeconds;
+                GameConfig.Current.NetTimeoutSeconds = 0.6; GameConfig.Current.NetPingSeconds = 0.1;   // deneme hızlı bitsin
+                var silent = b2; clients.Remove(silent); ((TcpTransport)silent.Transport).KeepAlive = false;   // Ali'nin ucu sustu (ağ gitti / makine uyudu gibi): kalp atışı yok, TCP açık kalıyor
+                var sw2 = Stopwatch.StartNew(); while (sw2.ElapsedMilliseconds < 1500 && a.Lobby.First(l => l.Seat == 2).Connected) { host.Poll(); a.Poll(); Thread.Sleep(3); }
+                Check(!a.Lobby.First(l => l.Seat == 2).Connected, $"host sessiz Ali'yi {sw2.ElapsedMilliseconds} ms'de düşürdü (zaman aşımı {GameConfig.Current.NetTimeoutSeconds * 1000:0} ms), lobi Mehmet'e gitti");
+                silent.Poll(); Check(!silent.Connected, "Ali'nin kopyası da kopmayı gördü (host soketi kapattı)");
+                silent.Dispose();
+                // kısa zaman aşımı SÜRERKEN yeniden katılım: anlık görüntü (1,5 MB) yazılıp çözülürken ana iş parçacığı meşgul, Mehmet'in kopyası poll edilmiyor — kalp atışı arka planda sürdüğünden kimse düşmemeli
+                var swJ = Stopwatch.StartNew();
+                b2 = Join("Ali", "tok-ali"); Check(b2.WaitJoin(5000) && b2.Seat == 2, $"Ali yeniden bağlandı → koltuk {b2.Seat} ({swJ.ElapsedMilliseconds} ms; zaman aşımı {GameConfig.Current.NetTimeoutSeconds * 1000:0} ms)");
+                Thread.Sleep(900);   // ana iş parçacığı zaman aşımından uzun "donuk" (kimse poll edilmiyor): arka plan kalp atışı bağlantıları canlı tutar
+                Pump(300); Check(a.Connected && b2.Connected && a.Lobby.First(l => l.Seat == 2).Connected && a.Lobby.First(l => l.Seat == 1).Connected && AllSame(), "ana iş parçacığı 900 ms donukken kimse düşmedi (kalp atışı arka planda); durum özeti eşit: " + Hashes());
+                GameConfig.Current.NetTimeoutSeconds = keepTimeout; GameConfig.Current.NetPingSeconds = keepPing;
+            }
+
             // ---- 6) kayıt: host kaydeder, yükler, ReplaceSession → istemciler yeni görüntü alır
             Console.WriteLine("\n6) HOST KAYIT/YÜKLE → YENİDEN EŞİTLEME");
+            {   // kayıt bildirimi (Msg.Notice): host'un metni bağlı herkese gider, dünyayı ve sıra numarasını değiştirmez
+                var got = new List<string>(); void OnN(string t) => got.Add(t);
+                a.Notice += OnN; b2.Notice += OnN; long seq0 = host.Seq; long h0 = host.Session.StateHash();
+                host.Notice("Tulga is saving the game…"); Pump();
+                a.Notice -= OnN; b2.Notice -= OnN;
+                Check(got.Count == 2 && got.All(t => t == "Tulga is saving the game…") && host.Seq == seq0 && host.Session.StateHash() == h0 && AllSame(), $"kayıt bildirimi iki istemciye gitti ({got.Count}), sıra ve durum değişmedi");
+            }
             var bytes = SaveGame.ToBytes(hostSession, 0);
             var loaded = SaveGame.FromBytes(bytes, out _); loaded.Online = true;
             host.ReplaceSession(loaded); Pump(300);

@@ -163,7 +163,7 @@ namespace SuperLig.Core.Sim
             string bestName = Lineup.DefaultFormation; double best = double.MinValue; Lineup bestLineup = null;
             foreach (var (name, _) in Lineup.Formations)
             {
-                var lu = Lineup.AutoPick(world, club, name, rest, noiseSeed, sigma);
+                var lu = Lineup.AutoPick(world, club, name, rest, noiseSeed, sigma, ctx.Competition);   // insan kulübü otomatik oynatmada: yalnız o yarışmaya kayıtlı oyuncular
                 double sum = 0;
                 foreach (var kv in lu.Slots)
                 {

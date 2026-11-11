@@ -47,6 +47,7 @@ namespace SuperLig.Game.Pages
         public override VisualElement Build(string tab)
         {
             var club = TargetClub;
+            _benchLim = Session.BenchLimit(club.Id);   // PKD: sıradaki maçın yedekleri (yurt içi 9)
             var root = new VisualElement(); root.AddToClassList("page");
             root.Add(HeaderRow(club));
 
@@ -72,13 +73,8 @@ namespace SuperLig.Game.Pages
                 return root;
             }
 
-            // İlk açılışta kadro seçimi yoksa otomatik seç (4-2-3-1 şablonu, OVR'a göre). Quick Pick düğmesi yeniler.
-            // İnsan kulübü (kendi kulübüm): KOMUTLA — yerel atama durum özetini host'tan ayırıp yeniden eşitleme fırtınası yaratıyordu; yapay zekâ kulübü: yalnız görüntü (özete girmez)
-            if (club.Lineup == null && players.Count >= 11)
-            {
-                if (!club.IsHuman) club.Lineup = Lineup.AutoPick(World, club);
-                else if (club.Id == MyClub?.Id && !Session.MatchReady(Boot.LocalSeat)) Boot.Send(new LineupCommand { Op = LineupOp.AutoPick });
-            }
+            // Yapay zekâ kulübünün kadro seçimi yoksa yalnız görüntü için otomatik seç (özete girmez). İnsan kulübünün kurulmamış taktiği ("+") burada kurulmaz — Tactics sayfasında diziliş seçilince kurulur.
+            if (club.Lineup == null && players.Count >= 11 && !club.IsHuman) club.Lineup = Lineup.AutoPick(World, club);
 
             var rows = _filter.Apply(players.OrderBy(p => SlotOrder(club.Lineup, p)).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name));   // FILTER penceresi süzer (Squad Planner süzülmez: plan bütün kadroyu okur)
             if (rows.Count == 0 && tab != "Squad Planner") { root.Add(Placeholder("No player matches the filter.")); return root; }
@@ -86,10 +82,123 @@ namespace SuperLig.Game.Pages
             {
                 case "All Players": root.Add(AllPlayersTable(rows, club.Lineup, IsMine ? SquadMoveCol(rows, true) : null)); break;
                 case "Squad Planner": root.Add(PlannerTab(players)); break;
-                case "Registration": root.Add(Placeholder("Registration — league/cup squad registration (once the rules are set).")); break;
+                case "Registration": root.Add(IsMine ? RegistrationTab(club, rows) : Placeholder("No registration for other clubs.")); break;   // FILTER penceresi burada da süzer
                 default: root.Add(SelectionInfoTable(rows, club.Lineup)); break;
             }
             return root;
+        }
+
+        // ---- Registration: kadro kayıt listeleri (Sim.Registration) ----
+        /// <summary>Seçili liste (0 lig / 1 kupa / 2 Avrupa); sekme ve yeniden çizimde korunur.</summary>
+        private int _regList;
+        /// <summary>Liste başına TASLAK (karar: tıklamalar anında işlenmez — DraftPage / StaffDraftPage gibi sayfada birikir, SUBMIT bütün listeyi tek komutla gönderir). Yalnız değişiklik varken tutulur; yoksa kulübün gerçek listesi gösterilir.</summary>
+        private readonly Dictionary<int, HashSet<int>> _regDraft = new Dictionary<int, HashSet<int>>();
+
+        /// <summary>Squad › Registration: üstte liste seçici (kulübün yarışmaları: PREMIER LEAGUE · FA CUP · EUROPA LEAGUE; seçili turuncu), yanında durum ("22 of 25 · deadline 15 August"; taslakta değişiklik varsa
+        /// turuncu "not submitted"), sağda AUTO-FILL (taslağı en iyilerle doldurur), DISCARD (taslağı atar) ve SUBMIT (RegistrationCommand.Ids: 20–25 A takımı oyuncusu; gelen kutusuna onay düşer). Altında A takımı
+        /// tablosu: REGISTER / REMOVE düğmesi taslağı değiştirir (düzenlenemezken düğme yok), INF, NAME, POSITION, AGE, CA, PA, VALUE, STATUS (taslağa göre: kayıtlı · muaf · kayıtsız; gönderilmemiş fark ✱ ile).
+        /// Satırlar sıralanır. Açıklama metni yoktur; kural ipucundadır.</summary>
+        private VisualElement RegistrationTab(Club club, List<Player> players)
+        {
+            var box = new VisualElement(); box.style.flexGrow = 1;
+            var lists = Registration.All.Where(l => Registration.Applies(World, club, l)).ToList();
+            if (lists.Count == 0) { box.Add(Placeholder("No competition needs a registered squad yet.")); return box; }
+            if (!lists.Contains((RegList)_regList)) _regList = (int)lists[0];
+            var l = (RegList)_regList; int seat = Boot.LocalSeat;
+            bool editable = Session.RegistrationEditable(seat, l);
+            var deadline = Registration.Deadline(World, club, l); var tw = World.Calendar.TransferWindow(World.Calendar.Today);
+            var actual = club.Registered[(int)l];
+            if (!editable) _regDraft.Remove((int)l);   // kilitlendiyse taslak düşer
+            bool dirty = _regDraft.TryGetValue((int)l, out var draft) && !draft.SetEquals(actual);
+            if (!dirty) { _regDraft.Remove((int)l); draft = actual; }
+            var set = draft;   // ekran taslağı gösterir
+            int n = set.Count(id => club.PlayerIds.Contains(id));
+
+            var bar = new VisualElement(); bar.AddToClassList("row"); bar.AddToClassList("tools"); bar.style.alignItems = Align.Center;
+            foreach (var x in lists)
+            {
+                var xx = x; var b = new Button(() => { _regList = (int)xx; UIShell.Instance.Rebuild(); }) { text = Registration.Name(World, club, x).ToUpperInvariant() };
+                b.AddToClassList("tool-btn"); b.EnableInClassList("active", x == l); if (x == lists[0]) b.style.marginLeft = 0; bar.Add(b);
+            }
+            string state = deadline.HasValue && World.Calendar.Today.Date == deadline.Value.Date ? "due today"
+                : deadline.HasValue && World.Calendar.Today.Date < deadline.Value.Date ? $"deadline {deadline.Value.ToString("d MMMM", Ui)}"
+                : editable ? (tw.open && tw.closes.HasValue ? $"open until {tw.closes.Value.ToString("d MMMM", Ui)}" : "open")
+                : tw.opens.HasValue ? $"locked — opens with the transfer window on {tw.opens.Value.ToString("d MMMM", Ui)}" : "locked";
+            var st = new Label($"{n} of {Registration.Max}  ·  {state}"); st.AddToClassList("hdr-strong"); st.style.marginLeft = 16;
+            st.style.color = n < Registration.Min ? AttrLow : AttrHigh;
+            st.tooltip = $"{Registration.Min}–{Registration.Max} first-team players; players aged {GameConfig.Current.U21MaxAge} or under play without a place on the list";
+            bar.Add(st);
+            if (dirty)
+            {   // gönderilmemiş taslak: kaç oyuncu eklendi / çıkarıldı
+                int added = set.Count(id => !actual.Contains(id)), removed = actual.Count(id => !set.Contains(id));
+                var pend = new Label($"not submitted  ·  {(added > 0 ? $"+{added}" : "")}{(added > 0 && removed > 0 ? " " : "")}{(removed > 0 ? $"−{removed}" : "")}"); pend.AddToClassList("hdr-strong"); pend.style.marginLeft = 16; pend.style.color = Accent; bar.Add(pend);
+            }
+            var sp = new VisualElement(); sp.AddToClassList("grow"); bar.Add(sp);
+            if (editable)
+            {
+                var auto = new Button(() => { _regDraft[(int)l] = new HashSet<int>(Registration.AutoFillIds(World, club)); UIShell.Instance.Rebuild(); }) { text = "AUTO-FILL", tooltip = "Fill the draft with the best players (older players first, then under-21s) up to the limit — nothing is sent until you SUBMIT" };
+                auto.AddToClassList("tool-btn"); bar.Add(auto);
+                if (dirty)
+                {
+                    var discard = new Button(() => { _regDraft.Remove((int)l); UIShell.Instance.Rebuild(); }) { text = "DISCARD", tooltip = "Drop the changes and show the submitted list" };
+                    discard.AddToClassList("tool-btn"); bar.Add(discard);
+                }
+                var submit = new Button(() =>
+                {
+                    var ids = set.Where(id => club.PlayerIds.Contains(id)).ToArray();
+                    var r = Boot.Send(new RegistrationCommand { List = (int)l, Ids = ids });
+                    UIShell.Instance.Toast(r.Message);
+                    if (r.Ok) { _regDraft.Remove((int)l); UIShell.Instance.Rebuild(); UIShell.Instance.RefreshTopbarPublic(); }
+                }) { text = "SUBMIT  ▶", tooltip = n < Registration.Min ? $"At least {Registration.Min} first-team players" : n > Registration.Max ? $"At most {Registration.Max} players" : $"Send the {Registration.Name(World, club, l)} list ({n} players)" };
+                submit.AddToClassList("tool-btn"); submit.AddToClassList("active"); submit.SetEnabled(dirty && n >= Registration.Min && n <= Registration.Max); bar.Add(submit);
+            }
+            box.Add(bar);
+
+            string Status(Player p) => (set.Contains(p.Id) ? "Registered" : Registration.Exempt(p) ? "Exempt (U21)" : "Not registered") + (set.Contains(p.Id) != actual.Contains(p.Id) ? " ✱" : "");
+            var rows = players.OrderBy(p => set.Contains(p.Id) ? 0 : Registration.Exempt(p) ? 2 : 1).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name).ToList();
+            var keys = SquadKeys(club.Lineup); keys["reg"] = p => set.Contains(p.Id) ? 0 : Registration.Exempt(p) ? 2 : 1; PlayerCols.Apply(rows, keys, _sort);
+            var cols = new Columns();
+            if (editable) cols.Add(RegisterCol(rows, l, set));
+            cols.Add(InfCol(rows));
+            cols.Add(TextCol(rows, "name", "NAME", 210, p => p.Name));
+            cols.Add(TextCol(rows, "pos", "POSITION", 130, p => PositionFormat.Fm(p.Position, p.AltPositions)));
+            cols.Add(TextCol(rows, "age", "AGE", 50, p => p.Age.ToString(), center: true));
+            cols.Add(PlayerCols.Ca(rows));
+            cols.Add(PlayerCols.Pa(rows));
+            cols.Add(PlayerCols.ValueCol(rows));
+            cols.Add(TextCol(rows, "reg", "STATUS", 130, Status, p => set.Contains(p.Id) ? "attr-hi" : Registration.Exempt(p) ? "dim" : "attr-lo"));
+            var lv = MakeList(rows, cols);
+            PlayerCols.EnableSorting(lv, rows, keys, _sort);
+            box.Add(lv);
+            return box;
+        }
+
+        /// <summary>REGISTER / REMOVE sütunu: taslağı değiştirir (komut gitmez; SUBMIT gönderir); muaf oyuncuda düğme listede değilse de görünür (yer tutarak yazılabilir).</summary>
+        private Column RegisterCol(List<Player> rows, RegList l, HashSet<int> set)
+        {
+            var c = new Column { name = "regbtn", title = "", width = 96, resizable = false, sortable = false }; LeftHeader(c);
+            c.makeCell = () =>
+            {
+                var b = new Button(); b.AddToClassList("draft-btn");
+                b.clicked += () =>
+                {
+                    if (b.userData is Player p)
+                    {
+                        if (!_regDraft.TryGetValue((int)l, out var d) || !ReferenceEquals(d, set)) { d = new HashSet<int>(set); _regDraft[(int)l] = d; }   // ilk dokunuşta gerçek listenin kopyası
+                        if (!d.Remove(p.Id)) d.Add(p.Id);
+                        UIShell.Instance.Rebuild();
+                    }
+                };
+                return b;
+            };
+            c.bindCell = (e, i) =>
+            {
+                var p = rows[i]; var b = (Button)e; b.userData = p;
+                bool on = set.Contains(p.Id);
+                b.text = on ? "− REMOVE" : "+ REGISTER"; b.EnableInClassList("remove", on);
+                b.SetEnabled(on || set.Count < Registration.Max);
+            };
+            return c;
         }
 
         // ---- Üst şerit: kendi kulübümüzde PLAYERS + bilgi + Quick Pick/Filter; başka kulüpte geri + kulüp adı ----
@@ -127,11 +236,22 @@ namespace SuperLig.Game.Pages
             return row;
         }
 
-        /// <summary>Sıralama anahtarı: ilk 11 şablon sırasıyla, sonra S1…S12, sonra kadro dışı.</summary>
-        private static int SlotOrder(Lineup lu, Player p)
+        /// <summary>Sıralama anahtarı: ilk 11 şablon sırasıyla, sonra sıradaki maçın yedekleri (yurt içi S1…S9, Avrupa S1…S12), sonra kadro dışı (sınırı aşan yedek yeri de).</summary>
+        private int SlotOrder(Lineup lu, Player p)
         {
             if (lu == null) return 999;
-            return Lineup.Order(lu.SlotOf(p.Id));   // kaleci, defans, DM, orta, AM, forvet; S1…S12; kadro dışı
+            return Lineup.Order(MatchSlot(lu, p.Id, _benchLim));   // kaleci, defans, DM, orta, AM, forvet; yedekler; kadro dışı
+        }
+
+        /// <summary>Gösterilen kulübün sıradaki maçının yedek sınırı (GameSession.BenchLimit: yurt içi 9, Avrupa 12) — Build'de yazılır.</summary>
+        private int _benchLim = Lineup.BenchSize;
+
+        /// <summary>Oyuncunun SIRADAKİ MAÇIN kağıdındaki yeri: sınırı aşan yedek yeri (yurt içi maçta S10–S12) "-" sayılır — o maçın kadrosunda değildir (Lineup.ForCompetition), kadro tablosunda yedek görünmesin.
+        /// Oyuncu kayıtta o yerde kalır; Avrupa maçı sıradaki olunca yeniden yedek görünür.</summary>
+        internal static string MatchSlot(Lineup lu, int playerId, int benchLimit)
+        {
+            var s = lu?.SlotOf(playerId) ?? "-";
+            return Lineup.IsBenchCode(s) && int.TryParse(s.Substring(1), out int n) && n > benchLimit ? "-" : s;
         }
 
         // ---- Overview: FM "Selection Info" görünümü ----
@@ -139,13 +259,13 @@ namespace SuperLig.Game.Pages
         {
             var keys = SquadKeys(lu); PlayerCols.Apply(rows, keys, _sort);   // seçili sıralama yeniden çizimde korunur
             var cols = new Columns();
-            cols.Add(SlotCol(rows, lu));
+            cols.Add(SlotCol(rows, lu, _benchLim));
             cols.Add(InfCol(rows));
             cols.Add(TextCol(rows, "name", "NAME", 190, p => p.Name));
             cols.Add(TextCol(rows, "pos", "POSITION", 120, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
-            cols.Add(TextCol(rows, "val", "VALUE €", 74, p => Money.Plain(p.Value), p => "num", center: true));   // € yalnız başlıkta (listelerde ortak kural)
+            cols.Add(PlayerCols.ValueCol(rows, IsMine ? PlayerCols.ValueColW : PlayerCols.ValueRangeColW));   // fiyat etiketi: kendi kadromuzda tek değer, başka kulüpte (draft sonrası) aralık
             cols.Add(IconCol(rows, "con", "CON", p => p.Condition, "Condition"));
             cols.Add(IconCol(rows, "shp", "SHP", p => p.Sharpness, "Match sharpness"));
             cols.Add(MoraleCol(rows));
@@ -242,7 +362,7 @@ namespace SuperLig.Game.Pages
             cols.Add(TextCol(rows, "fam", "HERE", 100, p => { var r = byId[p.Id].rating; return r >= 20 ? "Natural" : r >= 15 ? "Accomplished" : "Competent"; }, p => "dim"));
             cols.Add(TextCol(rows, "wage", "WAGE P/A €", 92, p => Money.Plain(p.Wage), p => "num", center: true));
             cols.Add(TextCol(rows, "exp", "EXPIRES", 84, p => p.ContractUntil > 0 ? $"30/6/{p.ContractUntil}" : "—", p => "dim", center: true));
-            cols.Add(TextCol(rows, "val", "VALUE €", 80, p => Money.Plain(p.Value), p => "num", center: true));
+            cols.Add(PlayerCols.ValueCol(rows));
             cols.Add(StarCol(rows, "role", "ROLE ABILITY", p => { var x = byId[p.Id]; return (x.stars, x.starsHigh); }, false, 100));
             cols.Add(PlayerCols.Pa(rows, 100));
             var lv = MakeList(rows, cols, openOnClick: true, rowHeight: PlayerCols.MapRowHeight);
@@ -295,7 +415,8 @@ namespace SuperLig.Game.Pages
             cols.Add(TextCol(rows, "w", "WEIGHT", 70, p => p.WeightKg + " kg", center: true));
             cols.Add(TextCol(rows, "age", "AGE", 50, p => p.Age.ToString(), center: true));
             cols.Add(TextCol(rows, "foot", "FOOT", 60, p => p.PreferredFoot == Foot.Left ? "Left" : "Right", center: true));
-            cols.Add(TextCol(rows, "val", "TRANSFER VALUE €", 120, p => Money.Plain(p.Value), p => p.ValueFromData ? "num" : "dim", center: true));
+            cols.Add(PlayerCols.ValueCol(rows, IsMine ? PlayerCols.ValueColW : PlayerCols.ValueRangeColW));   // fiyat etiketi (başka kulüpte draft sonrası aralık)
+            if (IsMine || Knowledge.DraftPhase(World)) cols.Add(TextCol(rows, "wage", "WAGE P/A €", 92, p => Money.Plain(p.Wage), p => "num", center: true));   // U21'de gençlik sözleşmesinin maaşı; başka kulübün maaşı draft sonrası gizli
             var lv = MakeList(rows, cols);
             PlayerCols.EnableSorting(lv, rows, keys, _sort);
             return lv;
@@ -366,7 +487,8 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>PKD: kadro slotu (GK, DR, DCR… / S1…S12 / -). İlk 11 mevki rengiyle, yedek soluk. FM'de dropdown (mevki değiştirme) — bizde yalnızca etiket (karar 2026-09-12); dizilişi Tactics yönetecek.</summary>
-        internal static Column SlotCol(List<Player> rows, Lineup lu)
+        /// <summary>PKD sütunu: sıradaki maçın kağıdındaki yer (MatchSlot — benchLimit'i aşan yedek yeri kadro dışı "–"); ilk 11 ile yedeklerin sınırında kalın turuncu çizgi.</summary>
+        internal static Column SlotCol(List<Player> rows, Lineup lu, int benchLimit = Lineup.BenchSize)
         {
             var c = new Column { name = "pkd", title = "PKD", width = 58, resizable = false }; CenterHeader(c);
             c.makeCell = () =>
@@ -378,7 +500,7 @@ namespace SuperLig.Game.Pages
             c.bindCell = (e, i) =>
             {
                 var p = rows[i];
-                var s = lu?.SlotOf(p.Id) ?? "-";
+                var s = MatchSlot(lu, p.Id, benchLimit);
                 var l = (Label)e[0]; l.text = s == "-" ? "–" : s;
                 l.ClearClassList(); l.AddToClassList("slot-badge");
                 bool bench = Lineup.IsBenchCode(s);
@@ -402,13 +524,16 @@ namespace SuperLig.Game.Pages
             return s.Group switch { PositionGroup.Goalkeeper => "gk", PositionGroup.Defender => "def", PositionGroup.Forward => "fwd", _ => "mid" };
         }
 
-        /// <summary>INF: kısa renkli etiket (Inj sakat; ileride Wnt/Rst/Agn/Spt/Unr…). Etiket yoksa boş.</summary>
-        /// <summary>INF: durum rozetleri — Inj (sakat: hafif turuncu, orta/ağır kırmızı), Sus (kırmızı kart / sarı kart cezası: kırmızı). Birden çok rozet ÜST ÜSTE KONMUŞ KARTLAR gibi durur
-        /// (öndeki tam, arkadaki 6 px sağa 3 px aşağı taşar); tıklayınca yan yana açılır (yine tıklayınca ya da imleç ayrılınca kapanır). Üstüne gelince her rozetin açıklaması (sakatlığın adı ve süresi; cezanın maç sayısı).</summary>
+        /// <summary>INF: durum rozetleri — Inj (sakat: hafif turuncu, orta/ağır kırmızı), Sus (kırmızı kart / sarı kart cezası: kırmızı), Lst (transfer listesinde: mavi), Loa (kiralığa açık: yeşil); 38 × 22 px (FM ölçüsü).
+        /// Birden çok rozet FM'deki gibi **sıralı deste** durur: öndeki tam görünür, her arkadaki 3 px sağa ve 3 px aşağı kayar — yalnız sağ ve alt kenarı görünür, yazısı gizli; çizim sırası
+        /// arkadan öne (en arkadaki en altta). Hücre destenin izi kadardır (38 + 3(n−1) × 22 + 3(n−1)) ve ortalıdır. İmleç destenin üstüne gelince rozetler kayarak yan yana açılır
+        /// (UIShell.ShowBadgeStrip — kökte, komşu sütunların üstünde), açılmış rozetin üstüne gelince açıklaması (sakatlığın adı ve süresi, cezanın maç sayısı, istenen fiyat);
+        /// imleç ayrılınca kayarak desteye döner. Tek rozet açılmaz, üstüne gelince doğrudan açıklaması.</summary>
         internal static Column InfCol(List<Player> rows)
         {
-            const int MaxBadges = 3; const float BadgeW = 34f, StepX = 6f, StepY = 3f, OpenGap = 3f;
-            var c = new Column { name = "inf", title = "INF", width = 44, resizable = false }; CenterHeader(c);
+            const int MaxBadges = 4;   // Inj · Sus · Lst · Loa
+            float W = UIShell.InfBadgeW, H = UIShell.InfBadgeH, SX = UIShell.InfStepX, SY = UIShell.InfStepY;
+            var c = new Column { name = "inf", title = "INF", width = 52, resizable = false }; CenterHeader(c);   // 4 rozetlik destenin izi 47 px
             c.makeCell = () =>
             {
                 var w = new VisualElement(); w.AddToClassList("icon-cell");
@@ -416,20 +541,16 @@ namespace SuperLig.Game.Pages
                 for (int k = 0; k < MaxBadges; k++)
                 {
                     var l = new Label(); l.AddToClassList("inf-badge"); l.AddToClassList("stacked"); stack.Add(l);
-                    // Üstüne gelince rozetin açıklaması (çalışma zamanında ipucu balonu çıkmadığından kendi etiketimiz; metin bağlamada userData'ya yazılır)
-                    l.RegisterCallback<MouseEnterEvent>(_ => UIShell.Instance?.ShowHover(l, l.userData as string));
-                    l.RegisterCallback<MouseLeaveEvent>(_ => UIShell.Instance?.HideHover());
+                    // Tek rozet: üstüne gelince açıklaması (çalışma zamanında ipucu balonu çıkmadığından kendi etiketimiz; metin bağlamada userData'ya yazılır — destede boştur, açıklama şeritte)
+                    l.RegisterCallback<MouseEnterEvent>(_ => { if (l.userData is string tip) UIShell.Instance?.ShowHover(l, tip); });
+                    l.RegisterCallback<MouseLeaveEvent>(_ => { if (l.userData is string) UIShell.Instance?.HideHover(); });
                 }
-                void Layout(bool open)
+                // İki ve daha çok rozet: üstüne gelince kayarak açılan şerit (rozet listesi bağlamada destenin userData'sına yazılır)
+                stack.RegisterCallback<MouseEnterEvent>(_ =>
                 {
-                    // Sıra rozetin adındaki numaradır (bağlamada yazılır; BringToFront çocuk sırasını değiştirir)
-                    var vis = stack.Children().Where(ch => ch.style.display != DisplayStyle.None).OrderBy(ch => ch.name).ToList();
-                    for (int k = 0; k < vis.Count; k++) { vis[k].style.left = open ? k * (BadgeW + OpenGap) : k * StepX; vis[k].style.top = open ? 0 : k * StepY; }
-                    stack.EnableInClassList("open", open && vis.Count > 1);
-                }
-                stack.userData = (Action<bool>)Layout;
-                stack.RegisterCallback<PointerDownEvent>(e => { if (e.button != 0) return; int n = 0; foreach (var ch in stack.Children()) if (ch.style.display != DisplayStyle.None) n++; if (n < 2) return; e.StopPropagation(); Layout(!stack.ClassListContains("open")); });
-                stack.RegisterCallback<MouseLeaveEvent>(_ => { if (stack.ClassListContains("open")) Layout(false); });
+                    if (!(stack.userData is List<(string tag, string cls, string tip)> items) || items.Count < 2) return;
+                    UIShell.Instance?.ShowBadgeStrip(stack, items, new UnityEngine.Vector2(W + (items.Count - 1) * SX, H + (items.Count - 1) * SY));
+                });
                 return w;
             };
             c.bindCell = (e, i) =>
@@ -439,20 +560,28 @@ namespace SuperLig.Game.Pages
                 if (p.Injury != null) items.Add(("Inj", p.Injury.Severity <= InjurySeverity.Light ? "inj light" : "inj", $"{p.Injury.Name} — {Injuries.OutFor(p.Injury, GameBootstrap.Instance.World.Calendar.Today)} ({Injuries.SeverityLabel(p.Injury.Severity).ToLowerInvariant()})"));   // çok hafif / hafif sakatlık turuncu, orta / ağır kırmızı
                 else if (p.Injured) items.Add(("Inj", "inj", "Injured"));
                 if (p.BanMatches > 0) items.Add(("Sus", "sus", $"Suspended — {p.BanMatches} match{(p.BanMatches == 1 ? "" : "es")}"));
-                int k = 0;
-                foreach (var ch in stack.Children())
+                if (p.TransferListed) items.Add(("Lst", "lst", p.AskingPrice > 0 ? $"Transfer listed — asking {Money.Format(p.AskingPrice)}" : "Transfer listed"));
+                if (p.LoanListed) items.Add(("Loa", "loa", "Available for loan"));
+                var kids = stack.Children().ToList();   // çocuklar geri dönüşümlü: sırası önceki bağlamadan kalmış olabilir — k numarası burada yeniden verilir
+                for (int k = 0; k < kids.Count; k++)
                 {
-                    var l = (Label)ch; l.ClearClassList(); l.AddToClassList("inf-badge"); l.AddToClassList("stacked");
-                    l.name = k.ToString();
-                    if (k < items.Count) { l.text = items[k].tag; foreach (var cl in items[k].cls.Split(' ')) l.AddToClassList(cl); l.userData = items[k].tip; l.style.display = DisplayStyle.Flex; }
+                    var l = (Label)kids[k]; l.ClearClassList(); l.AddToClassList("inf-badge"); l.AddToClassList("stacked");
+                    if (k < items.Count)
+                    {
+                        l.text = items[k].tag; foreach (var cl in items[k].cls.Split(' ')) l.AddToClassList(cl);
+                        if (k > 0) l.AddToClassList("back");   // arkadaki kart: yalnız kenarı görünür, yazısı gizli
+                        l.userData = items.Count == 1 ? items[k].tip : null;
+                        l.style.display = DisplayStyle.Flex; l.style.left = k * SX; l.style.top = k * SY;
+                    }
                     else { l.text = ""; l.userData = null; l.style.display = DisplayStyle.None; }
-                    k++;
                 }
+                // Çizim sırası arkadan öne: en arkadaki önce, öndeki (0) en son — son çocuk en üstte çizilir
+                for (int k = kids.Count - 1; k >= 0; k--) kids[k].BringToFront();
+                int n = Math.Max(1, items.Count);
+                stack.style.width = W + (n - 1) * SX; stack.style.height = H + (n - 1) * SY;   // destenin izi: hücrede ortalanır
+                stack.userData = items;
                 stack.style.display = items.Count == 0 ? DisplayStyle.None : DisplayStyle.Flex;
-                ((Action<bool>)stack.userData)(false);
-                // Öndeki kart (0 numaralı rozet) en üstte çizilsin — son çocuk üstte çizilir; arkadakiler sağ altından taşar
-                var front = stack.Children().FirstOrDefault(ch => ch.name == "0"); front?.BringToFront();
-                e.tooltip = items.Count == 0 ? "" : string.Join(" · ", items.Select(x => x.tip));
+                e.tooltip = "";
             };
             return c;
         }

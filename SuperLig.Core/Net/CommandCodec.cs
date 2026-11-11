@@ -14,7 +14,7 @@ namespace SuperLig.Core.Net
         private enum Tag : byte
         {
             Continue = 1, CancelContinue, SetManagerName, SetupClub, SetBudget, SetupDone, DraftToggle, DraftPicksSubmit, DraftSubmit, AuctionBid,
-            NegotiateOffer, NegotiateDrop, NegotiationDone, LoanDecide, SignToggle, SignYears, SignSubmit, Lineup, Tactic, ScoutPlayer, Loan, Training, IndividualTraining, Friendly, InboxReply, Shortlist, TransferOffer, TransferWithdraw, MatchSub, MatchTactic, MatchInstructions, MatchMove, TrainingTactic, MatchReady, TicketPrice, MatchBonus, MatchProgress, SquadMove, MatchShout, AutoPlay, SeasonTicket, TransferList
+            NegotiateOffer, NegotiateDrop, NegotiationDone, LoanDecide, SignToggle, SignYears, SignSubmit, Lineup, Tactic, ScoutPlayer, Loan, Training, IndividualTraining, Friendly, InboxReply, Shortlist, TransferOffer, TransferWithdraw, MatchSub, MatchTactic, MatchInstructions, MatchMove, TrainingTactic, MatchReady, TicketPrice, MatchBonus, MatchProgress, SquadMove, MatchShout, AutoPlay, SeasonTicket, TransferList, Registration, Staff, MatchTakeover, SeatAi
         }
 
         public static byte[] Encode(Command c)
@@ -41,7 +41,7 @@ namespace SuperLig.Core.Net
                 case CancelContinueCommand _: w.Write((byte)Tag.CancelContinue); w.Write(c.Seat); break;
                 case SetManagerNameCommand x: w.Write((byte)Tag.SetManagerName); w.Write(c.Seat); Str(w, x.ManagerName); Str(w, x.ClubName); break;
                 case SetupClubCommand x: w.Write((byte)Tag.SetupClub); w.Write(c.Seat); Str(w, x.ManagerName); Str(w, x.ClubName); Str(w, x.ShortName); Str(w, x.PrimaryColor); Str(w, x.SecondaryColor); Str(w, x.StadiumName); Str(w, x.BadgeId); break;
-                case SetBudgetCommand x: w.Write((byte)Tag.SetBudget); w.Write(c.Seat); w.Write(x.Facilities); w.Write(x.Scout); w.Write(x.Coach); w.Write(x.Youth); break;
+                case SetBudgetCommand x: w.Write((byte)Tag.SetBudget); w.Write(c.Seat); w.Write(x.Facilities); w.Write(x.Scout); w.Write(x.Coach); w.Write(x.Youth); w.Write(x.Staff); break;
                 case SetupDoneCommand _: w.Write((byte)Tag.SetupDone); w.Write(c.Seat); break;
                 case DraftToggleCommand x: w.Write((byte)Tag.DraftToggle); w.Write(c.Seat); w.Write(x.PlayerId); break;
                 case DraftPicksSubmitCommand _: w.Write((byte)Tag.DraftPicksSubmit); w.Write(c.Seat); break;
@@ -50,14 +50,14 @@ namespace SuperLig.Core.Net
                 case NegotiateOfferCommand x: w.Write((byte)Tag.NegotiateOffer); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.Fee); w.Write(x.Wage); break;
                 case NegotiateDropCommand x: w.Write((byte)Tag.NegotiateDrop); w.Write(c.Seat); w.Write(x.PlayerId); break;
                 case NegotiationDoneCommand _: w.Write((byte)Tag.NegotiationDone); w.Write(c.Seat); break;
-                case LoanDecideCommand x: w.Write((byte)Tag.LoanDecide); w.Write(c.Seat); w.Write(x.Amount); break;
+                case LoanDecideCommand x: w.Write((byte)Tag.LoanDecide); w.Write(c.Seat); w.Write(x.Amount); w.Write(x.Term); break;
                 case SignToggleCommand x: w.Write((byte)Tag.SignToggle); w.Write(c.Seat); w.Write(x.PlayerId); break;
                 case SignYearsCommand x: w.Write((byte)Tag.SignYears); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.Years); break;
                 case SignSubmitCommand _: w.Write((byte)Tag.SignSubmit); w.Write(c.Seat); break;
                 case LineupCommand x: w.Write((byte)Tag.Lineup); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.PlayerId); w.Write(x.OtherId); Str(w, x.Slot); Str(w, x.Formation); break;
                 case TacticCommand x: w.Write((byte)Tag.Tactic); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.Slot); Str(w, x.Style); Str(w, x.Mentality); w.Write(x.Instr); w.Write(x.Level); break;
                 case ScoutPlayerCommand x: w.Write((byte)Tag.ScoutPlayer); w.Write(c.Seat); w.Write(x.PlayerId); w.Write((int)x.Mode); break;
-                case LoanCommand x: w.Write((byte)Tag.Loan); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.Amount); break;
+                case LoanCommand x: w.Write((byte)Tag.Loan); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.Amount); w.Write(x.Term); w.Write(x.LoanId); break;
                 case InboxReplyCommand x: w.Write((byte)Tag.InboxReply); w.Write(c.Seat); w.Write(x.MessageIndex); w.Write(x.Yes); break;
                 case FriendlyCommand x: w.Write((byte)Tag.Friendly); w.Write(c.Seat); w.Write(x.OpponentClubId); w.Write(x.Day); w.Write(x.Home); w.Write(x.Cancel); break;
                 case ShortlistCommand x: w.Write((byte)Tag.Shortlist); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.Add); break;
@@ -74,8 +74,12 @@ namespace SuperLig.Core.Net
                 case TicketPriceCommand x: w.Write((byte)Tag.TicketPrice); w.Write(c.Seat); Str(w, x.Section); w.Write(x.Price); break;
                 case MatchBonusCommand x: w.Write((byte)Tag.MatchBonus); w.Write(c.Seat); w.Write(x.Amount); break;
                 case SeasonTicketCommand x: w.Write((byte)Tag.SeasonTicket); w.Write(c.Seat); w.Write(x.DiscountPct); break;
-                case TransferListCommand x: w.Write((byte)Tag.TransferList); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.Listed); w.Write(x.AskingPrice); break;
+                case TransferListCommand x: w.Write((byte)Tag.TransferList); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.Listed); w.Write(x.AskingPrice); w.Write(x.Loan); break;
+                case RegistrationCommand x: w.Write((byte)Tag.Registration); w.Write(c.Seat); w.Write(x.List); w.Write(x.PlayerId); w.Write(x.Register); w.Write(x.AutoFill); w.Write(x.Ids == null ? -1 : x.Ids.Length); if (x.Ids != null) foreach (var id in x.Ids) w.Write(id); break;
+                case StaffCommand x: w.Write((byte)Tag.Staff); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.StaffId); break;
                 case MatchProgressCommand x: w.Write((byte)Tag.MatchProgress); w.Write(c.Seat); Str(w, x.MatchKey); w.Write(x.Chain); break;
+                case MatchTakeoverCommand x: w.Write((byte)Tag.MatchTakeover); w.Write(c.Seat); Str(w, x.MatchKey); w.Write(x.Chain); break;
+                case SeatAiCommand x: w.Write((byte)Tag.SeatAi); w.Write(c.Seat); w.Write(x.TargetSeat); w.Write(x.On); break;
                 case SquadMoveCommand x: w.Write((byte)Tag.SquadMove); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.ToYouth); break;
                 case IndividualTrainingCommand x: w.Write((byte)Tag.IndividualTraining); w.Write(c.Seat); w.Write(x.PlayerId); w.Write((byte)x.Target); w.Write(x.NewPosition.HasValue); if (x.NewPosition.HasValue) w.Write((int)x.NewPosition.Value); w.Write(x.FocusAttr.HasValue); if (x.FocusAttr.HasValue) w.Write((int)x.FocusAttr.Value); break;
                 case TrainingCommand x: w.Write((byte)Tag.Training); w.Write(c.Seat); int nd = x.Days?.Length ?? 0; w.Write(nd); for (int i = 0; i < nd; i++) { w.Write(x.Days[i]); w.Write((byte)x.Am[i]); w.Write((byte)x.Pm[i]); } break;
@@ -94,7 +98,7 @@ namespace SuperLig.Core.Net
                 case Tag.CancelContinue: c = new CancelContinueCommand(); break;
                 case Tag.SetManagerName: c = new SetManagerNameCommand { ManagerName = r.ReadString(), ClubName = r.ReadString() }; break;
                 case Tag.SetupClub: c = new SetupClubCommand { ManagerName = r.ReadString(), ClubName = r.ReadString(), ShortName = r.ReadString(), PrimaryColor = r.ReadString(), SecondaryColor = r.ReadString(), StadiumName = r.ReadString(), BadgeId = r.ReadString() }; break;
-                case Tag.SetBudget: c = new SetBudgetCommand { Facilities = r.ReadInt64(), Scout = r.ReadInt64(), Coach = r.ReadInt64(), Youth = r.ReadInt64() }; break;
+                case Tag.SetBudget: c = new SetBudgetCommand { Facilities = r.ReadInt64(), Scout = r.ReadInt64(), Coach = r.ReadInt64(), Youth = r.ReadInt64(), Staff = r.ReadInt64() }; break;
                 case Tag.SetupDone: c = new SetupDoneCommand(); break;
                 case Tag.DraftToggle: c = new DraftToggleCommand { PlayerId = r.ReadInt32() }; break;
                 case Tag.DraftPicksSubmit: c = new DraftPicksSubmitCommand(); break;
@@ -103,14 +107,14 @@ namespace SuperLig.Core.Net
                 case Tag.NegotiateOffer: c = new NegotiateOfferCommand { PlayerId = r.ReadInt32(), Fee = r.ReadInt64(), Wage = r.ReadInt64() }; break;
                 case Tag.NegotiateDrop: c = new NegotiateDropCommand { PlayerId = r.ReadInt32() }; break;
                 case Tag.NegotiationDone: c = new NegotiationDoneCommand(); break;
-                case Tag.LoanDecide: c = new LoanDecideCommand { Amount = r.ReadInt64() }; break;
+                case Tag.LoanDecide: c = new LoanDecideCommand { Amount = r.ReadInt64(), Term = r.ReadInt32() }; break;
                 case Tag.SignToggle: c = new SignToggleCommand { PlayerId = r.ReadInt32() }; break;
                 case Tag.SignYears: c = new SignYearsCommand { PlayerId = r.ReadInt32(), Years = r.ReadInt32() }; break;
                 case Tag.SignSubmit: c = new SignSubmitCommand(); break;
                 case Tag.Lineup: c = new LineupCommand { Op = (LineupOp)r.ReadInt32(), PlayerId = r.ReadInt32(), OtherId = r.ReadInt32(), Slot = r.ReadString(), Formation = r.ReadString() }; break;
                 case Tag.Tactic: c = new TacticCommand { Op = (TacticOp)r.ReadInt32(), Slot = r.ReadInt32(), Style = r.ReadString(), Mentality = r.ReadString(), Instr = r.ReadInt32(), Level = r.ReadInt32() }; break;
                 case Tag.ScoutPlayer: c = new ScoutPlayerCommand { PlayerId = r.ReadInt32(), Mode = (ScoutMode)r.ReadInt32() }; break;
-                case Tag.Loan: c = new LoanCommand { Op = (LoanOp)r.ReadInt32(), Amount = r.ReadInt64() }; break;
+                case Tag.Loan: c = new LoanCommand { Op = (LoanOp)r.ReadInt32(), Amount = r.ReadInt64(), Term = r.ReadInt32(), LoanId = r.ReadInt32() }; break;
                 case Tag.InboxReply: c = new InboxReplyCommand { MessageIndex = r.ReadInt32(), Yes = r.ReadBoolean() }; break;
                 case Tag.Friendly: c = new FriendlyCommand { OpponentClubId = r.ReadInt32(), Day = r.ReadInt32(), Home = r.ReadBoolean(), Cancel = r.ReadBoolean() }; break;
                 case Tag.Shortlist: c = new ShortlistCommand { PlayerId = r.ReadInt32(), Add = r.ReadBoolean() }; break;
@@ -127,8 +131,12 @@ namespace SuperLig.Core.Net
                 case Tag.TicketPrice: c = new TicketPriceCommand { Section = r.ReadString(), Price = r.ReadInt32() }; break;
                 case Tag.MatchBonus: c = new MatchBonusCommand { Amount = r.ReadInt64() }; break;
                 case Tag.SeasonTicket: c = new SeasonTicketCommand { DiscountPct = r.ReadInt32() }; break;
-                case Tag.TransferList: c = new TransferListCommand { PlayerId = r.ReadInt32(), Listed = r.ReadBoolean(), AskingPrice = r.ReadInt64() }; break;
+                case Tag.TransferList: c = new TransferListCommand { PlayerId = r.ReadInt32(), Listed = r.ReadBoolean(), AskingPrice = r.ReadInt64(), Loan = r.ReadBoolean() }; break;
+                case Tag.Registration: { var rc = new RegistrationCommand { List = r.ReadInt32(), PlayerId = r.ReadInt32(), Register = r.ReadBoolean(), AutoFill = r.ReadBoolean() }; int n = r.ReadInt32(); if (n >= 0) { rc.Ids = new int[n]; for (int i = 0; i < n; i++) rc.Ids[i] = r.ReadInt32(); } c = rc; break; }
+                case Tag.Staff: c = new StaffCommand { Op = (StaffOp)r.ReadInt32(), StaffId = r.ReadInt32() }; break;
                 case Tag.MatchProgress: c = new MatchProgressCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32() }; break;
+                case Tag.MatchTakeover: c = new MatchTakeoverCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32() }; break;
+                case Tag.SeatAi: c = new SeatAiCommand { TargetSeat = r.ReadInt32(), On = r.ReadBoolean() }; break;
                 case Tag.SquadMove: c = new SquadMoveCommand { PlayerId = r.ReadInt32(), ToYouth = r.ReadBoolean() }; break;
                 case Tag.IndividualTraining: { int pid = r.ReadInt32(); var tg = (IndividualTarget)r.ReadByte(); bool has = r.ReadBoolean(); SuperLig.Core.Model.Position? np = has ? (SuperLig.Core.Model.Position?)(SuperLig.Core.Model.Position)r.ReadInt32() : null; bool hasA = r.ReadBoolean(); SuperLig.Core.Model.Attr? fa = hasA ? (SuperLig.Core.Model.Attr?)(SuperLig.Core.Model.Attr)r.ReadInt32() : null; c = new IndividualTrainingCommand { PlayerId = pid, Target = tg, NewPosition = np, FocusAttr = fa }; break; }
                 case Tag.Training: { int n = r.ReadInt32(); var days = new int[n]; var am = new SuperLig.Core.Sim.TrainingSession[n]; var pm = new SuperLig.Core.Sim.TrainingSession[n]; for (int i = 0; i < n; i++) { days[i] = r.ReadInt32(); am[i] = (SuperLig.Core.Sim.TrainingSession)r.ReadByte(); pm[i] = (SuperLig.Core.Sim.TrainingSession)r.ReadByte(); } c = new TrainingCommand { Days = days, Am = am, Pm = pm }; break; }

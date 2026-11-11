@@ -71,8 +71,9 @@ namespace SuperLig.Game.Pages
             var fl = Flags.WithName(p.Nation, "cmp-sub", 1f); col.Add(fl);
             ident.Add(col);
             var money = new VisualElement(); money.style.alignItems = Align.FlexStart;
-            var val = new Label(Money.Format(p.Value) + (p.ValueFromData ? "" : "  (est.)")); val.AddToClassList("cmp-value"); money.Add(val);
-            money.Add(Line($"{WageModel.Weekly(p.Wage)} until {(p.ContractUntil > 0 ? "30/6/" + p.ContractUntil : "—")}", "cmp-sub"));
+            var val = PriceTag.For(World, MyClub, p); val.AddToClassList("cmp-tag"); money.Add(val);   // fiyat etiketi: tek değer ya da aralık (Knowledge.ValueRange)
+            bool wk = Knowledge.WageKnown(World, MyClub, p);   // başkasının maaşı draft sonrası gizli
+            money.Add(Line(wk ? $"{WageModel.Weekly(p.Wage)} until {(p.ContractUntil > 0 ? "30/6/" + p.ContractUntil : "—")}" : $"Contract until {(p.ContractUntil > 0 ? "30/6/" + p.ContractUntil : "—")}", "cmp-sub"));
             var (caLo, caHi) = Knowledge.CaRange(World, MyClub, p); var (paLo, paHi) = Knowledge.PaRange(World, MyClub, p);
             var stars = new VisualElement(); stars.AddToClassList("row"); stars.style.alignItems = Align.Center; stars.style.marginTop = 4;
             stars.Add(MakeStars(caLo, false, 11, caHi)); var s2 = MakeStars(paLo, true, 11, paHi); s2.style.marginLeft = 10; stars.Add(s2);

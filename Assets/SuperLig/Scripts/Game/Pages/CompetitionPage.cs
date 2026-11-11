@@ -136,7 +136,7 @@ namespace SuperLig.Game.Pages
             for (int c = 0; c < (rd.Ties.Count > 8 ? 2 : 1); c++)
             {
                 var col = new VisualElement(); col.style.flexGrow = 1; col.style.flexBasis = 0; if (c == 0 && rd.Ties.Count > 8) col.style.marginRight = 24;
-                foreach (var t in rd.Ties.Skip(c * half).Take(half)) col.Add(TieRow(t));
+                foreach (var t in rd.Ties.Skip(c * half).Take(half)) col.Add(TieRow(t, cup: true));   // turun günü üstteki satırda: oynanmamış maçta ortada "v"
                 cols.Add(col);
             }
             b.Add(cols);
@@ -228,13 +228,14 @@ namespace SuperLig.Game.Pages
             l.AddToClassList("link"); l.pickingMode = PickingMode.Position; var cc = c; l.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(cc));   // ad tıklanır → kulüp sayfası (NameWithLogo etiketi varsayılan olarak tıklanmaz)
         }
 
-        private VisualElement TieRow(Tie t)
+        private VisualElement TieRow(Tie t, bool cup = false)
         {
             var hi = World.GetClub(t.HighId); var lo = World.GetClub(t.LowId);
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fx-row");
             var a = ClubLogos.NameWithLogo(lo, lo?.Name, 26, true, "fx-home"); Mark(a.Q<Label>(), lo); row.Add(a);
-            string mid = t.Second == null ? (t.First.Played ? $"{t.First.HomeGoals} - {t.First.AwayGoals}" : t.First.Date.ToString("d MMM", Ui))
-                : t.Complete ? $"{t.GoalsOf(t.LowId)} - {t.GoalsOf(t.HighId)}" : t.First.Played ? $"{t.First.HomeGoals} - {t.First.AwayGoals}  ·  2nd {t.Second.Date.ToString("d MMM", Ui)}" : $"{t.First.Date.ToString("d MMM", Ui)} · {t.Second.Date.ToString("d MMM", Ui)}";
+            string score = $"{t.GoalsOf(t.LowId)} - {t.GoalsOf(t.HighId)}";   // her zaman soldaki (LowId) – sağdaki (HighId) kulübe göre (tek maçlı finalde ev sahibi HighId)
+            string mid = t.Second == null ? (t.First.Played ? score : cup ? "v" : t.First.Date.ToString("d MMM", Ui))
+                : t.Complete ? score : t.First.Played ? $"{score}  ·  2nd {t.Second.Date.ToString("d MMM", Ui)}" : $"{t.First.Date.ToString("d MMM", Ui)} · {t.Second.Date.ToString("d MMM", Ui)}";
             var m = new Label(mid); m.AddToClassList("fx-score"); row.Add(m);
             var bl = ClubLogos.NameWithLogo(hi, hi?.Name, 26, false, "fx-away"); Mark(bl.Q<Label>(), hi); row.Add(bl);
             if (t.Decided) { var w = new Label($"→ {World.GetClub(t.WinnerId.Value)?.Name}{(t.PenaltyWinnerId.HasValue ? " (pens)" : "")}"); w.AddToClassList("fx-note"); row.Add(w); }

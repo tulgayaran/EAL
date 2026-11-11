@@ -39,6 +39,7 @@ namespace SuperLig.Core.Model
         public List<DraftTransfer> Transfers { get; } = new List<DraftTransfer>();
         public bool AllNegotiationsDone(bool[] occupied) => Seats.Where((s, i) => occupied[i]).All(s => s != null && s.NegotiationDone);
         public bool AllLoansDecided(bool[] occupied) => Seats.Where((s, i) => occupied[i]).All(s => s != null && s.LoanDecided);
+        public bool AllStaffDone(bool[] occupied) => Seats.Where((s, i) => occupied[i]).All(s => s != null && s.StaffDone);
     }
 
     public sealed class DraftTransfer { public int PlayerId { get; set; } public int? FromClubId { get; set; } public int Seat { get; set; } public long Fee { get; set; } public bool Auction { get; set; } public int? ReplacementId { get; set; } }
@@ -88,7 +89,7 @@ namespace SuperLig.Core.Model
     public enum NegotiationStatus { Open, Agreed, WalkedAway, Dropped }
 
     /// <summary>AuctionPrep = açık artırma öncesi ara sayfa: çakışma listesi + kredi sorusu (her menajere tek tek); herkes yanıtlayınca açık artırma açılır.</summary>
-    public enum DraftStage { Lists, Auction, Negotiation, Done, AuctionPrep }
+    public enum DraftStage { Lists, Auction, Negotiation, Done, AuctionPrep, Staff }   // Staff: son adım — oyuncular imzalanınca teknik ekip ve scout seçimi (Sim.StaffDraft); herkes gönderince draft kapanır (Done)
     public enum DraftPhase { PrePicks, Scouting, Submitted }
 
     /// <summary>Açık artırmadaki bir oyuncu: ilgilenen koltuklar, pas geçenler, lider ve güncel teklif.</summary>
@@ -158,6 +159,10 @@ namespace SuperLig.Core.Model
         /// <summary>Doğrudan imza (DraftDirectSigning): listede kalanlardan imzalanacak seçilenler (başta hepsi seçili) ve oyuncu başına sözleşme yılı.</summary>
         public HashSet<int> Picks { get; } = new HashSet<int>();
         public Dictionary<int, int> ContractYears { get; } = new Dictionary<int, int>();
+        /// <summary>Personel adımı (DraftStage.Staff): koltuğa sunulan kişiler (World.Staff id; genel koç, kaleci koçu, kondisyon koçu, scout sırasıyla), seçilenler, gönderildi mi (Sim.StaffDraft).</summary>
+        public List<int> StaffList { get; } = new List<int>();
+        public HashSet<int> StaffPicks { get; } = new HashSet<int>();
+        public bool StaffDone { get; set; }
 
         public bool IsOffered(int id) => Offered.Contains(id);
         public bool InWish(int id) => Wish.Contains(id);

@@ -12,7 +12,8 @@ namespace SuperLig.Game.Pages
     /// FINANCES. Dolu sekmeler: SUMMARY (FM düzeni: kasa, aylık kâr/zarar, bu ayın gelir ve giderleri grafik + kırılım; sağda bütçeler, kredi, en yüksek maaşlar), TICKETS (stad planı, bilet fiyatları), INCOME ve EXPENDITURE (aynı düzen: solda çoktan seçmeli kalem listesi, üstte THIS MONTH /
     /// LAST MONTH / THIS SEASON / LAST SEASON şeridi, altında seçilen kalemlerin AYLIK grafiği: toplam alan + kalem çizgileri; Club.Ledger, Sim.Finance — kuruluş parası (draft bonservisleri,
     /// sezon başı dağılımının toplamı) gider sekmesine girmez; dağılımın aylık işletme payları girer) ve DEBT AND LOANS
-    /// (kredi al / öde — oyunun her anında, toplam limit LoanMaxPct × başlangıç bütçesi; faiz aylık LoanInterestMonthlyPct, her ay başı kasadan düşer). Wages ve Sponsors and Other sekmeleri yoktur
+    /// (FM gibi vadeli kredi: al — tutar + vade (GameConfig.LoanTermMonths), oyunun her anında, toplam limit LoanMaxPct × başlangıç bütçesi; her ay başı taksit + kalan anapara × LoanInterestMonthlyPct faiz
+    /// kasadan düşer (gider "Loan Repayments and Interest"); öde — kalan anaparadan istenen kadar (en eski krediden) ya da krediler tablosunda PAY OFF ile tek krediyi kapat). Wages ve Sponsors and Other sekmeleri yoktur
     /// (maaş ayrıntısı Summary'de yeter, sponsorluk tek kalemdir); FFP ve Projection finans sistemiyle gelecek. Hamleler LoanCommand ile çekirdeğe gider.
     /// </summary>
     public sealed class FinancesPage : Page
@@ -22,7 +23,7 @@ namespace SuperLig.Game.Pages
         public override string Icon => "£";
         public override IReadOnlyList<string> Tabs => new[] { "Summary", "Income", "Expenditure", "Tickets", "FFP", "Debt and Loans", "Projection" };
 
-        private string _take = "", _repay = "";
+        private string _take = "", _repay = ""; private int _term;   // kredi vadesi (ay; 0 = varsayılan)
         private string _section = "NL";                                            // TICKETS: stad planında seçili bölüm
         private readonly Dictionary<string, int> _draft = new Dictionary<string, int>();   // bölüm → henüz gönderilmemiş fiyat (kaydırıcı)
         private int _stDiscount = -1;   // kombine indirimi taslağı (kaydırıcı; −1 = varsayılan)
@@ -35,7 +36,7 @@ namespace SuperLig.Game.Pages
             var title = new Label($"FINANCES — {club.Name.ToUpperInvariant()}"); title.AddToClassList("page-title"); page.Add(title);
             switch (tab)
             {
-                case "Debt and Loans": page.Add(Row(LoanPanel(club), Stack(1f, LoanInfoPanel(club)))); break;
+                case "Debt and Loans": page.Add(Row(LoanPanel(club), Stack(1f, LoansTable(club), LoanInfoPanel(club)))); break;
                 case "Income": page.Add(LedgerTab(club, true)); break;
                 case "Expenditure": page.Add(LedgerTab(club, false)); break;
                 case "Tickets": page.Add(TicketsTab(club)); break;
@@ -51,8 +52,8 @@ namespace SuperLig.Game.Pages
         /// SUMMARY: solda üst üste OVERALL BALANCE (kasa; ay sonu bakiyeleri, pembe alan), PROFIT / (LOSS) THIS MONTH (bu ay, bu sezon, geçen sezon; aylık net, mor alan — eksi aylar
         /// sıfır çizgisinin altında) ve yan yana INCOME / EXPENDITURE THIS MONTH (gri / yeşil alan; altında BREAKDOWN — bu ayın kalemleri); sağda BUDGETS (transfer bütçesi, maaş yükü,
         /// scouting bütçesi, sezon dağılımı), LOAN ve HIGHEST EARNERS. Aylar: defterin ilk ayından bugüne (sezon başı en erken). Kasa geçmişi defterden geriye doğru kurulur
-        /// (bugünkü kasa − sonraki ayların KASAYI OYNATAN hareketleri; kredi anaparası ve kuruluş bonservisleri de deftere yazılır, dağılımın aylık işletme payları kasayı oynatmaz —
-        /// FinanceEntry.Cash), rakamlar FM gibi eksi parantezli ve kırmızı.
+        /// (bugünkü kasa − sonraki ayların kasayı oynatan hareketleri; tek kasa: bonservis, satış, kredi anaparası ve açılış bakiyesi kasayı oynatır,
+        /// dağılımın aylık işletme payları ve draft satırları oynatmaz — FinanceEntry.Cash), rakamlar FM gibi eksi parantezli ve kırmızı.
         /// </summary>
         private VisualElement SummaryTab(Club club)
         {
@@ -63,7 +64,7 @@ namespace SuperLig.Game.Pages
             int n = Math.Max(1, (m0.Year - start.Year) * 12 + m0.Month - start.Month + 1), cur = n - 1;
             long[] inc = FinanceInfo.Monthly(club.Ledger, e => FinanceInfo.IsIncome(e.Kind), start, n);
             long[] exp = FinanceInfo.Monthly(club.Ledger, e => FinanceInfo.IsExpense(e.Kind), start, n);   // eksi
-            long[] cash = FinanceInfo.Monthly(club.Ledger, e => e.Cash, start, n);                       // kasa hareketi (kredi ve kuruluş bonservisi dahil; aylık işletme payları hariç)
+            long[] cash = FinanceInfo.Monthly(club.Ledger, e => e.Cash, start, n);   // kasanın hareketi: kasayı oynatan bütün satırlar (tek kasa; aylık işletme payları ve draft bonservisleri ve aylık işletme payları hariç)
             long[] net = new long[n], bal = new long[n];
             for (int i = 0; i < n; i++) net[i] = inc[i] + exp[i];
             bal[cur] = club.Balance; for (int i = cur - 1; i >= 0; i--) bal[i] = bal[i + 1] - cash[i + 1];
@@ -209,26 +210,29 @@ namespace SuperLig.Game.Pages
             return box;
         }
 
-        /// <summary>BUDGETS: transfer bütçesi (kasa) ve başlangıcı, maaş yükü (A takım p/a ve aylık, U21), scouting bütçesi ve görev harcaması, kuruluş yatırımının diğer kalemleri (INITIAL INVESTMENT).</summary>
+        /// <summary>BUDGETS: transfer bütçesi (yönetimin bonservis harcama izni; kasa ayrı — açılış bakiyesi sabit GameConfig.StartCash) ve başlangıcı, A takımı maaş yükü (yıllık, aylık — genel bakiyeden), U21 maaşları ayrı toplam, personel maaşları (STAFF WAGES: koçlar ve scoutlar, yıllık / aylık; Staff sayfasına), kuruluş yatırımları (INITIAL INVESTMENT: tesis · U21).</summary>
         private VisualElement BudgetsPanel(Club club)
         {
             var w = Widget("BUDGETS", out var body, 0f); w.style.marginRight = 0;
             var b = club.Budget;
             body.Add(Line("TRANSFER BUDGET", "tiny-title"));
             body.Add(Line(Money.Format(club.TransferBudget), "budget-big"));
-            body.Add(Line($"Transfer pot at the start {Money.Format(b.Transfer)}  ·  season budget {Money.Format(b.Total)}", "muted"));
-            body.Add(Line("One pot for transfer fees, player wages through the season and loan interest.", "muted"));
+            body.Add(Line($"Allowance at the start {Money.Format(b.Transfer)}  ·  season budget {Money.Format(b.Total)}", "muted"));
+            body.Add(Line($"The board's limit for transfer fees. A fee is set aside here when a deal is agreed and leaves the overall balance when the player joins; player sales add {GameConfig.Current.SaleToTransferBudgetPct:0}% of the fee, loans the full amount.", "muted"));
             var squad = World.PlayersOf(club).ToList(); var youth = club.YouthPlayerIds.Select(World.GetPlayer).Where(p => p != null).ToList();
             long squadWages = squad.Sum(p => p.Wage), youthWages = youth.Sum(p => p.Wage);
             body.Add(Line("WAGE BILL", "tiny-title"));
             body.Add(Line($"{Money.Format(squadWages)} p/a", "budget-big"));
-            body.Add(Line($"First team {squad.Count} players  ·  {Money.Format(squadWages / 12)} a month from the transfer budget", "muted"));
-            body.Add(Line($"U21 {youth.Count} players  ·  {Money.Format(youthWages)} p/a (from the U21 budget)", "muted"));
-            body.Add(Line("SCOUTING BUDGET", "tiny-title"));
-            body.Add(Line(Money.Format(b.Scout), "budget-big"));
-            body.Add(Line($"Scout level {club.ScoutLevel:0.0}  ·  assignments spent {Money.Format(club.ScoutingSpent)} (from the transfer budget)", "muted"));
+            body.Add(Line($"First team {squad.Count} players  ·  {Money.Format(squadWages / 12)} a month from the overall balance", "muted"));
+            body.Add(Line("U21 WAGES", "tiny-title"));
+            body.Add(Line($"{Money.Format(youthWages)} p/a", "budget-big"));
+            body.Add(Line($"{youth.Count} players  ·  {Money.Format(youthWages / 12)} a month (Youth Setup)", "muted"));
+            long staffWages = StaffEffects.YearlyWages(World, club); int nStaff = club.StaffIds.Count;
+            body.Add(Line("STAFF WAGES", "tiny-title"));
+            body.Add(Line($"{Money.Format(staffWages)} p/a", "budget-big"));
+            var sl = Line($"{nStaff} coaches and scouts  ·  {Money.Format(staffWages / 12)} a month from the overall balance", "muted"); sl.AddToClassList("link"); sl.RegisterCallback<ClickEvent>(_ => UIShell.Instance.ShowPage("staff")); body.Add(sl);
             body.Add(Line("INITIAL INVESTMENT", "tiny-title"));
-            body.Add(Line($"Facilities {Money.Format(b.Facilities)}  ·  Coaching {Money.Format(b.Coach)}  ·  U21 {Money.Format(b.Youth)}", "muted"));
+            body.Add(Line($"Facilities {Money.Format(b.Facilities)}  ·  U21 {Money.Format(b.Youth)}", "muted"));
             var btns = new VisualElement(); btns.AddToClassList("row"); btns.style.marginTop = 8;
             var go = new Button(() => UIShell.Instance.ShowPage("finances", "Income")) { text = "INCOME  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; btns.Add(go);
             var go2 = new Button(() => UIShell.Instance.ShowPage("finances", "Expenditure")) { text = "EXPENDITURE  ▶" }; go2.AddToClassList("tool-btn"); btns.Add(go2);
@@ -399,6 +403,7 @@ namespace SuperLig.Game.Pages
             FinanceKind.SeasonTickets => new UnityEngine.Color(0.99f, 0.84f, 0.45f),
             FinanceKind.Sponsorship => new UnityEngine.Color(0.80f, 0.50f, 0.90f),
             FinanceKind.Wages => new UnityEngine.Color(0.95f, 0.45f, 0.45f),
+            FinanceKind.StaffWages => new UnityEngine.Color(0.95f, 0.65f, 0.40f),
             FinanceKind.Bonuses => new UnityEngine.Color(0.99f, 0.84f, 0.45f),
             FinanceKind.TransferFees => new UnityEngine.Color(0.35f, 0.82f, 0.86f),
             FinanceKind.Coaching => new UnityEngine.Color(0.43f, 0.87f, 0.43f),
@@ -406,7 +411,7 @@ namespace SuperLig.Game.Pages
             FinanceKind.Facilities => new UnityEngine.Color(1.00f, 0.62f, 0.32f),
             FinanceKind.Scouting => new UnityEngine.Color(0.80f, 0.50f, 0.90f),
             FinanceKind.YouthSetup => new UnityEngine.Color(0.60f, 0.90f, 0.70f),
-            FinanceKind.LoanInterest => new UnityEngine.Color(0.78f, 0.78f, 0.84f),
+            FinanceKind.LoanRepayment => new UnityEngine.Color(0.78f, 0.78f, 0.84f),
             FinanceKind.MatchDayExpenses => new UnityEngine.Color(0.90f, 0.70f, 0.50f),
             _ => new UnityEngine.Color(0.6f, 0.6f, 0.66f),
         };
@@ -467,7 +472,7 @@ namespace SuperLig.Game.Pages
                     }));
                 }
             }
-            long season = Abs(FinanceInfo.Sum(club.Ledger, e => FinanceInfo.IsIncome(e.Kind) == income, ss, to));
+            long season = Abs(FinanceInfo.Sum(club.Ledger, e => income ? FinanceInfo.IsIncome(e.Kind) : FinanceInfo.IsExpense(e.Kind), ss, to));   // yalnız listedeki kalemler: kasa hareketleri (draft bonservisleri StartUp, kredi anaparası) gider değildir, "gelir olmayan" sayımı onları da topluyordu
             var foot = new VisualElement(); foot.AddToClassList("row"); foot.AddToClassList("fin-row"); foot.AddToClassList("total");
             var fl = new Label("TOTAL THIS SEASON"); fl.AddToClassList("fin-name"); fl.style.marginLeft = 30; foot.Add(fl);
             var fv = new Label(Money.Format(season)); fv.AddToClassList("fin-amt"); foot.Add(fv);
@@ -616,8 +621,8 @@ namespace SuperLig.Game.Pages
             var c = GameConfig.Current;
             if (club.Loan > 0)
             {
-                body.Add(Line($"Outstanding: {Money.Format(club.Loan)}", "hdr-strong"));
-                body.Add(Line($"Interest {Money.Format(GameSession.LoanMonthlyInterest(club))} a month ({c.LoanInterestMonthlyPct:0.##}%), next charge on {NextCharge().ToString("d MMMM yyyy", Ui)}", "muted"));
+                body.Add(Line($"Outstanding: {Money.Format(club.Loan)}{(club.Loans.Count > 1 ? $" on {club.Loans.Count} loans" : "")}", "hdr-strong"));
+                body.Add(Line($"Next payment {Money.Format(club.LoanNextPayment())} on {NextCharge().ToString("d MMMM yyyy", Ui)} (instalment {Money.Format(club.LoanInstalmentDue())} + interest {Money.Format(club.LoanInterestDue())})  ·  {club.LoanMonthsLeft()} months left", "muted"));
             }
             else body.Add(Line("No loan.", "hdr-strong"));
             body.Add(Line($"Limit {Money.Format(Session.LoanLimit())} ({c.LoanMaxPct:0}% of the starting budget)  ·  available {Money.Format(Session.LoanRemaining(Boot.LocalSeat))}", "muted"));
@@ -635,11 +640,46 @@ namespace SuperLig.Game.Pages
         // ---------- DEBT AND LOANS ----------
         private VisualElement LoanInfoPanel(Club club)
         {
-            var w = Widget("HOW LOANS WORK", out var body, 1f);
+            var w = Widget("HOW LOANS WORK", out var body, 0f);
             var c = GameConfig.Current;
-            body.Add(Line($"You can borrow at any time, up to {Money.Format(Session.LoanLimit())} in total ({c.LoanMaxPct:0}% of the starting budget). The money goes straight into your transfer budget and can be used for fees and wages."));
-            body.Add(Line($"Interest is {c.LoanInterestMonthlyPct:0.##}% per month on the outstanding amount, taken from your transfer budget on the 1st of every month (a message arrives in your inbox). Repay whenever you have the money — repaying lowers next month's interest.", "muted"));
+            body.Add(Line($"You can borrow at any time, up to {Money.Format(Session.LoanLimit())} in total ({c.LoanMaxPct:0}% of the starting budget), over {GameSession.LoanTermsText()}. The money goes into your overall balance and raises your transfer budget by the same amount."));
+            body.Add(Line($"On the 1st of every month each loan takes its instalment (amount ÷ term) plus {c.LoanInterestMonthlyPct:0.##}% interest on what is still outstanding from your overall balance — one Loan Repayments and Interest line in your expenditure. Pay off the rest whenever you like: no penalty, and an early payment shortens the loan rather than the instalment.", "muted"));
             body.Add(Line("Before an auction the same loan question is asked on the auction page; both use this limit.", "muted"));
+            return w;
+        }
+
+        /// <summary>YOUR LOANS: her kredi bir satır — alınış, tutar, vade, aylık taksit, kalan anapara, kalan ay, sonraki ödeme (taksit + faiz) ve PAY OFF (kalan anaparayı kasadan öder; kasa yetmiyorsa kapalı).</summary>
+        private VisualElement LoansTable(Club club)
+        {
+            var w = Widget("YOUR LOANS", out var body, 0f);
+            if (club.Loans.Count == 0) { body.Add(Line("No loans.", "muted")); return w; }
+            var cols = new (string head, int width, bool right)[] { ("TAKEN", 110, false), ("AMOUNT", 90, true), ("TERM", 70, true), ("INSTALMENT", 100, true), ("OUTSTANDING", 110, true), ("LEFT", 70, true), ("NEXT PAYMENT", 110, true) };
+            VisualElement RowOf(Func<int, string> text, bool head)
+            {
+                var r = new VisualElement(); r.AddToClassList("row"); r.style.alignItems = Align.Center; r.style.minHeight = head ? 20 : 26;
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    var l = new Label(text(i)); l.AddToClassList("wline"); l.AddToClassList(head ? "tiny-title" : "hdr-strong"); if (head) { l.style.marginTop = 0; l.style.marginBottom = 0; }
+                    l.style.width = cols[i].width; l.style.flexShrink = 0; l.style.unityTextAlign = cols[i].right ? UnityEngine.TextAnchor.MiddleRight : UnityEngine.TextAnchor.MiddleLeft; l.style.marginRight = 8;
+                    r.Add(l);
+                }
+                return r;
+            }
+            body.Add(RowOf(i => cols[i].head, true));
+            foreach (var l in club.Loans.OrderBy(x => x.Taken).ThenBy(x => x.Id))
+            {
+                var ln = l;
+                var r = RowOf(i => i switch
+                {
+                    0 => ln.Taken.ToString("d MMM yyyy", Ui), 1 => Money.Format(ln.Amount), 2 => $"{ln.TermMonths} mo", 3 => Money.Format(ln.Instalment), 4 => Money.Format(ln.Outstanding),
+                    5 => $"{ln.MonthsLeft} mo", _ => Money.Format(ln.InstalmentDue + ln.InterestDue),
+                }, false);
+                var pay = new Button(() => PayOff(ln)) { text = $"PAY OFF  {Money.Format(ln.Outstanding)}" }; pay.AddToClassList("tool-btn"); pay.style.marginLeft = 6; pay.SetEnabled(club.Balance >= ln.Outstanding);
+                pay.tooltip = club.Balance >= ln.Outstanding ? "Repay the whole outstanding amount of this loan now" : $"Not enough money in the overall balance ({Money.Format(club.Balance)})";
+                r.Add(pay);
+                body.Add(r);
+            }
+            body.Add(Line($"Total outstanding {Money.Format(club.Loan)}  ·  next payment {Money.Format(club.LoanNextPayment())} on {NextCharge().ToString("d MMMM", Ui)} (instalments {Money.Format(club.LoanInstalmentDue())} + interest {Money.Format(club.LoanInterestDue())})", "muted"));
             return w;
         }
 
@@ -648,30 +688,42 @@ namespace SuperLig.Game.Pages
             var c = GameConfig.Current;
             var w = Widget("DEBT AND LOANS", out var body, 0f); w.style.width = 380; w.style.flexShrink = 0;
             long limit = Session.LoanLimit(), remaining = Session.LoanRemaining(Boot.LocalSeat);
-            body.Add(Line($"Transfer budget: {Money.Format(club.TransferBudget)}", "hdr-strong"));
-            body.Add(Line($"Outstanding loan: {Money.Format(club.Loan)}{(club.Loan > 0 ? $"  ·  interest {Money.Format(GameSession.LoanMonthlyInterest(club))} a month, next on {NextCharge().ToString("d MMM", Ui)}" : "")}", "hdr-strong"));
+            if (_term <= 0 || Array.IndexOf(GameSession.LoanTerms(), _term) < 0) _term = GameSession.DefaultLoanTerm();
+            body.Add(Line($"Transfer budget: {Money.Format(club.TransferBudget)}  ·  overall balance: {Signed(club.Balance)}", "hdr-strong"));
+            body.Add(Line($"Outstanding loans: {Money.Format(club.Loan)}{(club.Loan > 0 ? $"  ·  next payment {Money.Format(club.LoanNextPayment())} on {NextCharge().ToString("d MMM", Ui)}" : "")}", "hdr-strong"));
             body.Add(Line($"Limit {Money.Format(limit)}  ·  available {Money.Format(remaining)}", "muted"));
 
-            // --- Al
+            // --- Al: tutar + vade
             body.Add(Line("TAKE A LOAN", "tiny-title"));
             if (remaining <= 0) body.Add(Line("You have used your full loan limit.", "muted"));
             else
             {
-                var (row, setValue, err) = AmountRow(_take, v => _take = v, remaining, v => $"Interest {Money.Format((long)Math.Round(v * c.LoanInterestMonthlyPct / 100.0))} a month", $"At most {Money.Format(remaining)}");
+                Label err = null;
+                string Info(long v) { long inst = Math.Max(1, v / _term), intr = (long)Math.Round(v * c.LoanInterestMonthlyPct / 100.0); return $"{Money.Format(inst + intr)} a month over {_term} months (instalment {Money.Format(inst)} + interest {Money.Format(intr)} at first)"; }
+                var (row, setValue, e0) = AmountRow(_take, v => _take = v, remaining, Info, $"At most {Money.Format(remaining)}"); err = e0;
                 body.Add(row);
                 body.Add(QuickRow(remaining, v => setValue(MoneyText(v))));
+                var terms = new VisualElement(); terms.AddToClassList("row"); terms.style.marginTop = 6; var termBtns = new List<Button>(); int ti = 0;
+                foreach (var t in GameSession.LoanTerms())
+                {
+                    int term = t;
+                    var b = new Button() { text = $"{term} MONTHS" }; b.AddToClassList("tool-btn"); b.EnableInClassList("active", term == _term); b.style.flexGrow = 1; b.style.flexBasis = 0; b.style.marginLeft = ti++ == 0 ? 0 : 6;
+                    b.clicked += () => { _term = term; foreach (var tb in termBtns) tb.EnableInClassList("active", tb == b); setValue(_take); };   // bilgi satırı yeni vadeyle yenilenir
+                    termBtns.Add(b); terms.Add(b);
+                }
+                body.Add(terms);
                 body.Add(err);
                 var take = new Button(() => Do(LoanOp.Take, _take)) { text = "TAKE THE LOAN  ▶" }; take.AddToClassList("setup-btn"); take.style.marginTop = 8; body.Add(take);
             }
 
-            // --- Öde
+            // --- Öde: kalan anaparadan istenen kadar, en eski krediden başlayarak (tek krediyi kapatmak için tablodaki PAY OFF)
             body.Add(Line("REPAY", "tiny-title"));
             if (club.Loan <= 0) body.Add(Line("Nothing to repay.", "muted"));
             else
             {
-                long max = Math.Max(0, Math.Min(club.Loan, club.TransferBudget));
-                var (row, setValue, err) = AmountRow(_repay, v => _repay = v, max, v => $"Interest after repaying: {Money.Format((long)Math.Round((club.Loan - v) * c.LoanInterestMonthlyPct / 100.0))} a month",
-                    max <= 0 ? "Not enough money in the transfer budget" : $"At most {Money.Format(max)} ({(max < club.Loan ? "what the transfer budget allows" : "the whole loan")})");
+                long max = Math.Max(0, Math.Min(club.Loan, club.Balance));   // geri ödeme kasadan (sınır değişmez)
+                var (row, setValue, err) = AmountRow(_repay, v => _repay = v, max, v => $"{Money.Format(club.Loan - v)} outstanding after; oldest loan first",
+                    max <= 0 ? "Not enough money in the overall balance" : $"At most {Money.Format(max)} ({(max < club.Loan ? "what the overall balance allows" : "all loans")})");
                 body.Add(row);
                 if (max > 0) body.Add(QuickRow(max, v => setValue(MoneyText(v)), max >= club.Loan ? "ALL" : "MAX"));
                 body.Add(err);
@@ -719,9 +771,17 @@ namespace SuperLig.Game.Pages
         {
             long v = Money.RoundStep(ParseMoney(text));
             if (v <= 0) { UIShell.Instance.Toast("Enter an amount"); return; }
-            var r = Boot.Send(new LoanCommand { Op = op, Amount = v });
+            var r = Boot.Send(new LoanCommand { Op = op, Amount = v, Term = _term });
             UIShell.Instance.Toast(r.Message);
             if (r.Ok) { if (op == LoanOp.Take) _take = ""; else _repay = ""; }
+            UIShell.Instance.Rebuild();
+        }
+
+        /// <summary>Tablodaki PAY OFF: o kredinin kalan anaparasının tamamı (LoanId ile; yuvarlama yok).</summary>
+        private void PayOff(ClubLoan l)
+        {
+            var r = Boot.Send(new LoanCommand { Op = LoanOp.Repay, Amount = l.Outstanding, LoanId = l.Id });
+            UIShell.Instance.Toast(r.Message);
             UIShell.Instance.Rebuild();
         }
     }

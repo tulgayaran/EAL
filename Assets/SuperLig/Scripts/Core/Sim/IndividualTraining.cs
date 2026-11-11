@@ -16,6 +16,7 @@ namespace SuperLig.Core.Sim
     /// puanda bir basamak atlar. Günlük hız: taban 5 (→ 20 gün/iç puan, ~100 gün/ekran basamağı) × yaş (≤21 ×1,5 · 22–25 ×1,2 · 26–29 ×1,0 · 30–32 ×0,6 ·
     /// 33+ ×0,35) × Professionalism 0,8–1,2 × tavan etkisi (iç değer ≥ 90 ×0,5; kulüp potansiyeli biliniyorsa ve CA ≥ potansiyel ×0,25). Genç ve profesyonel
     /// bir oyuncu bir sezonda bir niteliği 2–3 basamak, 30 üstü bir oyuncu en çok 1 basamak geliştirebilir. Nitelik 99'a varınca odak biter (mesaj).
+    /// Her iki hız da kulübün antrenör çarpanıyla çarpılır (TeamTraining.CoachFactor: Coaching yatırımı ×0,85–×1,15; çağıran verir — yapay zekâ kulübünde bireysel antrenman yok).
     /// Seçilebilen nitelikler: saha oyuncusu → Technical + Mental + Physical; kaleci → Goalkeeping + Mental + Physical. Ekran değeri 20 olan (iç ≥ 96)
     /// ve değeri 0 olan (oyuncuda bulunmayan) nitelikler listelenmez.
     /// </summary>
@@ -41,23 +42,23 @@ namespace SuperLig.Core.Sim
 
         public static bool CanLearn(Player p, Position target) => Options(p).Contains(target);
 
-        /// <summary>Günlük ilerleme (maç olmayan gün). Ek odak da doluysa ×0,75.</summary>
-        public static double DailyRate(Player p)
+        /// <summary>Günlük ilerleme (maç olmayan gün). Ek odak da doluysa ×0,75; antrenör çarpanı (coach: TeamTraining.CoachFactor, ×0,85–×1,15) çarpar.</summary>
+        public static double DailyRate(Player p, double coach = 1.0)
         {
             int v = p.Hidden[HiddenAttr.Versatility] == 0 ? 10 : p.Hidden.Fm(HiddenAttr.Versatility);
             double r = BaseRate * (0.6 + Math.Max(1, Math.Min(20, v)) / 20.0 * 0.8);
             if (p.Age >= 30) r *= 0.7; else if (p.Age <= 21) r *= 1.15;
             if (p.FocusAttr != null) r *= SharedFactor;
-            return r;
+            return r * coach;
         }
 
-        public static int DaysLeft(Player p) => p.LearningPosition == null ? 0 : (int)Math.Ceiling((100 - p.LearningProgress) / DailyRate(p));
+        public static int DaysLeft(Player p, double coach = 1.0) => p.LearningPosition == null ? 0 : (int)Math.Ceiling((100 - p.LearningProgress) / DailyRate(p, coach));
 
         /// <summary>Biten günün ilerlemesi; mevki tamamlandıysa ulaşılan puan (16 ya da 20), yoksa 0. Puan yazılır (≥ 15 → ikincil mevki listesine), hedef temizlenir.</summary>
-        public static int DayTick(Player p, bool matchDay)
+        public static int DayTick(Player p, bool matchDay, double coach = 1.0)
         {
             if (p.LearningPosition == null || matchDay) return 0;
-            p.LearningProgress = Math.Min(100, p.LearningProgress + DailyRate(p));
+            p.LearningProgress = Math.Min(100, p.LearningProgress + DailyRate(p, coach));
             if (p.LearningProgress < 100) return 0;
             var pos = p.LearningPosition.Value;
             int target = TargetRating(p, pos);
@@ -92,8 +93,8 @@ namespace SuperLig.Core.Sim
 
         public static bool CanFocus(Player p, Attr a) => FocusOptions(p).Contains(a);
 
-        /// <summary>Günlük ilerleme puanı (maç olmayan gün); 100 puan = +1 iç değer.</summary>
-        public static double FocusDailyRate(Player p)
+        /// <summary>Günlük ilerleme puanı (maç olmayan gün); 100 puan = +1 iç değer. Antrenör çarpanı (coach) çarpar.</summary>
+        public static double FocusDailyRate(Player p, double coach = 1.0)
         {
             if (p.FocusAttr == null) return 0;
             double r = FocusBaseRate;
@@ -103,7 +104,7 @@ namespace SuperLig.Core.Sim
             if (p.Attributes[p.FocusAttr.Value] >= 90) r *= 0.5;
             if (p.Potential.HasValue && p.Ovr >= p.Potential.Value) r *= 0.25;
             if (p.LearningPosition != null) r *= SharedFactor;
-            return r;
+            return r * coach;
         }
 
         /// <summary>Bir sonraki EKRAN basamağına (1–20) kaç iç puan kaldı (1–5).</summary>
@@ -117,9 +118,9 @@ namespace SuperLig.Core.Sim
         }
 
         /// <summary>Bir sonraki ekran basamağına kalan gün (bugünkü hızla).</summary>
-        public static int FocusDaysToNextStep(Player p)
+        public static int FocusDaysToNextStep(Player p, double coach = 1.0)
         {
-            double r = FocusDailyRate(p); if (r <= 0) return 0;
+            double r = FocusDailyRate(p, coach); if (r <= 0) return 0;
             double pts = (PointsToNextStep(p) - 1) * 100 + (100 - p.FocusProgress);
             return (int)Math.Ceiling(pts / r);
         }
@@ -136,12 +137,12 @@ namespace SuperLig.Core.Sim
         }
 
         /// <summary>Ek odak, biten gün. Dönüş: ekran değeri arttıysa yeni ekran değeri (1–20), nitelik 99'a varıp odak bittiyse −1, yoksa 0.</summary>
-        public static int FocusDayTick(Player p, bool matchDay)
+        public static int FocusDayTick(Player p, bool matchDay, double coach = 1.0)
         {
             if (p.FocusAttr == null || matchDay) return 0;
             var a = p.FocusAttr.Value;
             int before = p.Attributes.Fm(a);
-            p.FocusProgress += FocusDailyRate(p);
+            p.FocusProgress += FocusDailyRate(p, coach);
             bool stepped = false;
             while (p.FocusProgress >= 100 && p.Attributes[a] < FocusMaxInternal)
             {

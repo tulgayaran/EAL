@@ -442,6 +442,7 @@ namespace SuperLig.Game
             ["Scouting"] = "Initial investment: scout level 1–5 for the whole game → narrower CA/PA and attribute ranges on unknown players, more accurate scout estimates. The scouting department costs a share of the investment a month",
             ["Coaching"] = "Initial investment: coach quality → training efficiency. Coaching staff wages are booked monthly as a share of the investment",
             ["U21 academy"] = "Initial investment: academy level → quality of the 25 youngsters formed when the draft closes. Their wages are booked monthly as Youth Setup",
+            ["Staff"] = "Yearly wage limit for the coaches and scouts you hire after the player draft. What you do not use joins your transfer budget when the draft closes",
         };
 
         private void ShowBudgetPage()
@@ -450,8 +451,8 @@ namespace SuperLig.Game
             var b = d.Budget;
             _card.Clear();
             _card.Add(Title($"BUDGET — {d.ClubName.ToUpperInvariant()}"));
-            _card.Add(Note($"Total budget {Money.Format(b.Total)}. Five sliders, each within its own limits; together they cannot exceed the total (a slider stops when the money runs out). " +
-                           "TRANSFER BUDGET is one pot that pays transfer fees AND player wages through the season; anything left unallocated is added to it on confirm. Assistant manager is chosen separately later."));
+            _card.Add(Note($"Total budget {Money.Format(b.Total)}. Two investments and your STAFF BUDGET (the yearly wages of the coaches and scouts you hire after the player draft; what you do not use joins the transfer budget), each within its own limits; everything else is your TRANSFER BUDGET — it pays the draft fees and the first-year wages. " +
+                           "Anything left unallocated is added to it on confirm."));
 
             var remaining = new Label(); remaining.AddToClassList("budget-remaining");
             var error = new Label(); error.AddToClassList("budget-error");
@@ -463,9 +464,9 @@ namespace SuperLig.Game
             long Others() => items.Sum(it => it.get(b));
             long Unallocated() => total - transfer - Others();
 
-            // Yığılmış çubuk: dört kalem kendi renginde, dağıtılmayan gri, transfer yeşil (en sonda)
+            // Yığılmış çubuk: üç kalem (tesis, U21, personel bütçesi) kendi renginde, dağıtılmayan gri, transfer yeşil (en sonda); teknik ekip ve scoutlar draft'ın personel adımında kişi kişi, personel bütçesi içinde
             var bar = new VisualElement(); bar.AddToClassList("budget-bar");
-            var segColors = new[] { "#3B5BDB", "#148F77", "#E67E22", "#5DADE2" };
+            var segColors = new[] { "#3B5BDB", "#5DADE2", "#B07CE0" };   // tesis, U21, personel
             var segs = new List<VisualElement>();
             for (int i = 0; i < segColors.Length; i++) { var sg = new VisualElement(); sg.AddToClassList("budget-seg"); sg.style.backgroundColor = ParseColor(segColors[i], Color.grey); bar.Add(sg); segs.Add(sg); }
             var freeSeg = new VisualElement(); freeSeg.AddToClassList("budget-seg"); freeSeg.AddToClassList("free"); bar.Add(freeSeg);
