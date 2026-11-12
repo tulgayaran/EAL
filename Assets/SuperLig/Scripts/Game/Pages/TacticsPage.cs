@@ -120,13 +120,13 @@ namespace SuperLig.Game.Pages
 
             page.Add(HeaderRow(club, lu, blank));
             var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1;
-            var today = Session.MatchToday(club.Id);
-            if (today == null) body.Add(ControlsPanel(club, lu, blank));
+            var md = Session.MatchToday(club.Id);
+            if (md == null) body.Add(ControlsPanel(club, lu, blank));
             else
             {   // maç günü (GO TO MATCH'ten önceki son ekran): TACTIC kartının altında WIN BONUS
                 var left = new VisualElement(); left.style.width = 216; left.style.flexShrink = 0; left.style.marginRight = 8;
                 var cp = ControlsPanel(club, lu, blank); cp.style.marginRight = 0; left.Add(cp);
-                var bw = BonusWidget(club, today); bw.style.marginTop = 8; left.Add(bw);
+                var bw = BonusWidget(club, md); bw.style.marginTop = 8; left.Add(bw);
                 body.Add(left);
             }
             body.Add(PitchPanel(club, lu, blank));
@@ -140,10 +140,19 @@ namespace SuperLig.Game.Pages
         {
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("tools"); row.style.alignItems = Align.Center;
             var title = new Label("TACTICS"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; row.Add(title);
-            // Maç günü: günün maçları sayfasına dönüş (akış adımı değişmez, üst düğme GO TO MATCH kalır)
-            if (Session.MatchToday(club.Id) != null)
+            // Maç günü: günün maçları sayfasına dönüş (akış adımı değişmez, üst düğme GO TO MATCH kalır) ve yanında rakip — amblem (yoksa renk rozeti), "v" / "at" + ad (tıklanınca kulüp sayfası), yarışma
+            var md = Session.MatchToday(club.Id);
+            if (md != null)
             {
-                var back = new Button(() => UIShell.Instance.ShowPage("matchday")) { text = "‹  MATCH DAY" }; back.AddToClassList("tool-btn"); back.style.marginLeft = 0; back.style.marginRight = 10; row.Add(back);
+                var back = new Button(() => UIShell.Instance.ShowPage("matchday")) { text = "‹  MATCH DAY" }; back.AddToClassList("tool-btn"); back.style.marginLeft = 0; back.style.marginRight = 12; row.Add(back);
+                bool home = md.HomeClubId == club.Id; var opp = World.GetClub(home ? md.AwayClubId : md.HomeClubId);
+                if (opp != null)
+                {
+                    var badge = ClubLogos.Badge(opp, 28); badge.style.flexShrink = 0; badge.style.marginRight = 8; row.Add(badge);
+                    var who = new Label($"{(home ? "v" : "at")} {opp.Name}"); who.AddToClassList("tac-opp"); who.AddToClassList("link");
+                    var oc = opp; who.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(oc)); row.Add(who);
+                    var comp = new Label(GameSession.CompetitionLabel(md.Competition)); comp.AddToClassList("muted"); comp.style.marginRight = 14; row.Add(comp);
+                }
             }
 
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); row.Add(spacer);
@@ -286,7 +295,7 @@ namespace SuperLig.Game.Pages
             auto.AddToClassList("tool-btn"); auto.AddToClassList("tac-auto"); body.Add(auto);
 
             // Maç talimatları: ayrı pencere (19 kaydırıcı karta sığmaz) — AUTO PICK'in altında INSTRUCTIONS düğmesi ve kaç talimatın varsayılandan farklı olduğu
-            int set = t.Instr.Count(v => v != 0);
+            int set = Tactic.Instructions.Count(i => t.Get(i) != (i == Instruction.TimeWasting ? Tactic.AutoTimeWasting(t.Mentality) : 0));   // zaman geçirmenin varsayılanı mentaliteninki (Tactic.AutoTimeWasting)
             var insBtn = new Button(() => ShowInstructionsModal(club)) { text = "INSTRUCTIONS", tooltip = (set == 0 ? "All instructions at the style's default" : $"{set} instruction{(set > 1 ? "s" : "")} set") + " — in and out of possession; saved as you change them, no familiarity cost" };
             insBtn.AddToClassList("tool-btn"); insBtn.AddToClassList("tac-auto"); insBtn.AddToClassList("tac-ins-btn"); body.Add(insBtn);
             // Geri alma (INSTRUCTIONS'ın altında): sayfaya girişten beri yapılan yer / yedek / kadro dışı / diziliş / AUTO PICK / stil / mentalite / yuva hamleleri, sondan başa birer birer
@@ -343,7 +352,7 @@ namespace SuperLig.Game.Pages
             var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 10;
             var reset = new Button(() =>
             {
-                foreach (var ins in Tactic.Instructions) if (t.Get(ins) != 0) { var r = Boot.Send(new TacticCommand { Op = TacticOp.SetInstruction, Slot = club.ActiveTactic, Instr = (int)ins, Level = 0 }); if (!r.Ok) { UIShell.Instance.Toast(r.Message); break; } }
+                foreach (var ins in Tactic.Instructions) { int def = ins == Instruction.TimeWasting ? Tactic.AutoTimeWasting(t.Mentality) : 0; if (t.Get(ins) == def) continue; var r = Boot.Send(new TacticCommand { Op = TacticOp.SetInstruction, Slot = club.ActiveTactic, Instr = (int)ins, Level = def }); if (!r.Ok) { UIShell.Instance.Toast(r.Message); break; } }   // zaman geçirme mentalitenin değerine
                 UIShell.Instance.CloseModal(); UIShell.Instance.Rebuild(); ShowInstructionsModal(club);
             }) { text = "RESET ALL" }; reset.AddToClassList("tool-btn"); reset.style.height = 32; actions.Add(reset);
             var close = new Button(() => { UIShell.Instance.CloseModal(); UIShell.Instance.Rebuild(); }) { text = "CLOSE" }; close.AddToClassList("tool-btn"); close.style.marginLeft = 10; close.style.height = 32; actions.Add(close);

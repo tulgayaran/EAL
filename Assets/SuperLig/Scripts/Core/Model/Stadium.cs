@@ -6,7 +6,8 @@ namespace SuperLig.Core.Model
 {
     /// <summary>
     /// Stad bölümü (tribün + kat): kapasite, bilet fiyatı (€, tam sayı) ve taban fiyat (BasePrice — talep modelinin "olağan" fiyatı; menajer fiyatı değiştirince
-    /// talep bu tabana göre oranla tepki verir, bkz. Sim.Attendance). Kod: N/S/W/E (kuzey = ana tribün, güney karşısı, batı/doğu = kale arkası) + L/U (alt/üst kat).
+    /// talep bu tabana göre oranla tepki verir, bkz. Sim.Attendance). Kod: N/S/W/E (kuzey ve güney = uzun kenarlar, batı/doğu = kale arkası) + L/U (alt/üst kat).
+    /// Karşılıklı tribünler eştir (kuzey ↔ güney, batı ↔ doğu; Stadium.MirrorCode): eş bölümler aynı taban fiyatı ve aynı bilet fiyatını taşır — dört fiyat grubu.
     /// </summary>
     public sealed class StadiumSection
     {
@@ -22,7 +23,9 @@ namespace SuperLig.Core.Model
 
     /// <summary>
     /// Stad: sekiz bölüm (dört tribün × iki kat); kapasite bölümlerin toplamıdır. İnsan kulüplerine oyun başında 50.000 kişilik stad verilir (GameConfig.StadiumCapacity);
-    /// yapay zekâ kulüpleri gerçek stadının kapasitesini alır (Data.StadiumData; tabloda yoksa kadro değerinden üretilir). Bölüm payları sabittir. İnsan menajer FINANCES › Tickets sekmesinde bölüm bölüm bilet fiyatı belirler (TicketPriceCommand); yapay zekâ taban fiyatta kalır.
+    /// yapay zekâ kulüpleri gerçek stadının kapasitesini alır (Data.StadiumData; tabloda yoksa kadro değerinden üretilir). Bölüm payları sabittir. İnsan menajer FINANCES › Tickets sekmesinde
+    /// bilet fiyatını DÖRT GRUPTA belirler (TicketPriceCommand): kuzey + güney alt kat, kuzey + güney üst kat, batı + doğu alt kat, batı + doğu üst kat — karşılıklı tribünler simetriktir,
+    /// bir bölümün fiyatı eşine de yazılır. Yapay zekâ taban fiyatta kalır.
     /// </summary>
     public sealed class Stadium
     {
@@ -34,11 +37,12 @@ namespace SuperLig.Core.Model
         /// <summary>Tam dolu stadın bilet geliri (€).</summary>
         public long FullGate => Sections.Sum(s => (long)s.Capacity * s.Price);
 
-        /// <summary>Bölüm şablonu: pay (toplam kapasitenin yüzdesi) ve taban fiyat. Kuzey (ana tribün) en pahalı, güney bir kademe altı, batı ve doğu (kale arkası) en ucuz ve eşit; alt kat üst kattan pahalı; ortalama ≈ €65 (dolu stad ≈ €3,25M).</summary>
+        /// <summary>Bölüm şablonu: pay (toplam kapasitenin yüzdesi) ve taban fiyat. Karşılıklı tribünler eşit: kuzey ve güney (uzun kenarlar) pahalı, batı ve doğu (kale arkası) ucuz; alt kat üst kattan pahalı;
+        /// ortalama ≈ €65 (dolu stad ≈ €3,25M). Kuzey / güney tabanı eski ayrı fiyatların (110 / 85 ve 80 / 60) ortasıdır: toplam gelir düzeyi aynı kalır.</summary>
         private static readonly (string code, string name, double share, int price)[] Template =
         {
-            ("NL", "North Stand Lower", 15, 110), ("NU", "North Stand Upper", 11, 80),
-            ("SL", "South Stand Lower", 15, 85), ("SU", "South Stand Upper", 11, 60),
+            ("NL", "North Stand Lower", 15, 95), ("NU", "North Stand Upper", 11, 70),
+            ("SL", "South Stand Lower", 15, 95), ("SU", "South Stand Upper", 11, 70),
             ("WL", "West Stand Lower", 14, 50), ("WU", "West Stand Upper", 10, 35),
             ("EL", "East Stand Lower", 14, 50), ("EU", "East Stand Upper", 10, 35),
         };
@@ -57,6 +61,24 @@ namespace SuperLig.Core.Model
             }
             return s;
         }
+
+        /// <summary>Karşı tribündeki eş bölümün kodu — kuzey ↔ güney, batı ↔ doğu, aynı kat ("NL" ↔ "SL", "WU" ↔ "EU"); tanınmayan kodda null.</summary>
+        public static string MirrorCode(string code)
+        {
+            if (string.IsNullOrEmpty(code) || code.Length != 2) return null;
+            char m = code[0] == 'N' ? 'S' : code[0] == 'S' ? 'N' : code[0] == 'W' ? 'E' : code[0] == 'E' ? 'W' : '\0';
+            return m == '\0' ? null : m.ToString() + code[1];
+        }
+        /// <summary>Bölümün eşi (karşı tribün, aynı kat); yoksa null.</summary>
+        public StadiumSection Mirror(StadiumSection s) => s == null ? null : Section(MirrorCode(s.Code));
+        /// <summary>Fiyat grubunun adı (iki eş bölüm): "North &amp; South Lower", "West &amp; East Upper"; tanınmayan kodda kodun kendisi.</summary>
+        public static string PairName(string code)
+        {
+            if (MirrorCode(code) == null) return code ?? "";
+            return (code[0] == 'N' || code[0] == 'S' ? "North & South " : "West & East ") + (code[1] == 'U' ? "Upper" : "Lower");
+        }
+        /// <summary>Grubun ilk bölümü mü (kuzey / batı) — listelerde grup bir kez yazılsın; eşi olmayan bölüm de ilk sayılır.</summary>
+        public static bool IsPairLead(string code) => MirrorCode(code) == null || code[0] == 'N' || code[0] == 'W';
 
         /// <summary>Şablonun taban fiyatı (kayıt okuma ve eski kayıtlar için).</summary>
         public static int TemplateBasePrice(string code) { foreach (var t in Template) if (t.code == code) return t.price; return 45; }

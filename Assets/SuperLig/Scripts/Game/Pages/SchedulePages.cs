@@ -19,15 +19,27 @@ namespace SuperLig.Game.Pages
         public override VisualElement Build(string tab) => tab == "Calendar" ? Calendar() : Fixtures();
 
         /// <summary>Fikstür: lig + Avrupa + FA Cup tarih sırasıyla tek liste, AYA GÖRE bölümlü (ay başlığı satırı). Turnuva rozeti renkli (SL mavi, EL turuncu, CL lacivert,
-        /// FA Cup yeşil) yalnızca alttaki lejantta; satırlar turnuvanın renginde hafifçe tonlu, turnuva sütunu dolgusuz, açık renkli kalın yazı; H yeşil / A kırmızı; sonuç G/B/M yeşil / sarı / kırmızı; geçmiş maçlar soluk, bugün ▶.</summary>
+        /// FA Cup yeşil, Championship gül) yalnızca alttaki lejantta; satırlar turnuvanın renginde hafifçe tonlu, turnuva sütunu dolgusuz, açık renkli kalın yazı; H yeşil / A kırmızı; sonuç G/B/M yeşil / sarı / kırmızı; geçmiş maçlar soluk, bugün ▶.</summary>
         private sealed class FxRow { public Match M; public string Header; }
-        private static readonly string[] Classes = { "fx-sl", "fx-el", "fx-cl", "fx-fa", "fx-fr", "past", "today", "win", "draw", "loss", "home", "away", "comp", "fx-month", "human" };
+        private static readonly string[] Classes = { "fx-sl", "fx-el", "fx-cl", "fx-fa", "fx-fr", "fx-ch", "past", "today", "win", "draw", "loss", "home", "away", "comp", "fx-month", "human" };
 
         private VisualElement Fixtures()
         {
             var root = new VisualElement(); root.AddToClassList("page");
-            var matches = World.MatchesOf(MyClub.Id).ToList();   // lig + Avrupa + FA Cup, tarih sırasıyla
-            var today = World.Calendar.Today.Date;
+            FillFixtures(root, World, MyClub, ShowFriendlyDialog);
+            return root;
+        }
+
+        /// <summary>
+        /// Bir kulübün fikstür listesi — kendi Schedule sayfam ve başka kulübün sayfasındaki FIXTURES sekmesi (ClubSquadPage) aynı listeyi çizer: o kulübün bütün maçları
+        /// (World.MatchesOf: lig / Championship, Avrupa, FA Cup, hazırlık), H / A ve G / B / M o kulübe göre, rakibe tıklayınca rakibin sayfası. <paramref name="arrangeFriendly"/>
+        /// yalnız kendi kulübümde verilir: ARRANGE FRIENDLY düğmesi çıkar ve lejant sabittir; başka kulüpte lejant yalnız o kulübün oynadığı turnuvaları gösterir.
+        /// </summary>
+        internal static void FillFixtures(VisualElement root, World world, Club club, Action arrangeFriendly = null)
+        {
+            var matches = world.MatchesOf(club.Id).ToList();   // lig + Avrupa + FA Cup, tarih sırasıyla
+            var today = world.Calendar.Today.Date;
+            if (matches.Count == 0 && arrangeFriendly == null) { root.Add(Placeholder("No fixtures.")); return; }   // başka kulüp (kendi sayfamda boş liste de ARRANGE FRIENDLY ile çizilir)
             // Ay başlıkları
             var rows = new List<FxRow>();
             string lastMonth = null;
@@ -38,7 +50,7 @@ namespace SuperLig.Game.Pages
                 rows.Add(new FxRow { M = m });
             }
             var cols = new Columns();
-            string CompClass(Match m) => m.Competition == CompetitionKind.SuperLig ? "fx-sl" : m.Competition == CompetitionKind.EuropaLeague ? "fx-el" : m.Competition == CompetitionKind.ChampionsLeague ? "fx-cl" : m.Competition == CompetitionKind.Friendly ? "fx-fr" : "fx-fa";
+            string CompClass(Match m) => m.Competition == CompetitionKind.SuperLig ? "fx-sl" : m.Competition == CompetitionKind.Championship ? "fx-ch" : m.Competition == CompetitionKind.EuropaLeague ? "fx-el" : m.Competition == CompetitionKind.ChampionsLeague ? "fx-cl" : m.Competition == CompetitionKind.Friendly ? "fx-fr" : "fx-fa";
             void Col(string name, string title, float w, Func<Match, string> f, bool center = false, Action<Label, Match> style = null, bool headerText = false)
             {
                 var c = new Column { name = name, title = title, width = w };
@@ -57,7 +69,7 @@ namespace SuperLig.Game.Pages
                 cols.Add(c);
             }
             Col("date", "DATE", 150, m => (m.Date.Date == today ? "▶ " : "") + m.Date.ToString("ddd dd MMM", Ui), false, null, true);
-            Col("time", "TIME", 56, m => m.IsLeague || m.Competition == CompetitionKind.Friendly ? "15:00" : "20:00", true);
+            Col("time", "TIME", 56, m => m.IsLeague || m.Competition == CompetitionKind.Championship || m.Competition == CompetitionKind.Friendly ? "15:00" : "20:00", true);
             {
                 // Rakip: küçük amblem + ad; insan rakip mor; satır zemini turnuva rengi; tıklanınca rakibin kulüp sayfası
                 var c = new Column { name = "opp", title = "OPPOSITION", width = 230 };
@@ -74,7 +86,7 @@ namespace SuperLig.Game.Pages
                     foreach (var k in Classes) e.RemoveFromClassList(k);
                     e.userData = null;
                     if (r.Header != null) { ClubLogos.Bind(e, null, ""); e.AddToClassList("fx-month"); return; }
-                    var m = r.M; var opp = World.GetClub(m.HomeClubId == MyClub.Id ? m.AwayClubId : m.HomeClubId);
+                    var m = r.M; var opp = world.GetClub(m.HomeClubId == club.Id ? m.AwayClubId : m.HomeClubId);
                     ClubLogos.Bind(e, opp); e.userData = opp;
                     e.AddToClassList(CompClass(m));
                     if (m.Date.Date < today) e.AddToClassList("past"); else if (m.Date.Date == today) e.AddToClassList("today");
@@ -82,11 +94,11 @@ namespace SuperLig.Game.Pages
                 };
                 cols.Add(c);
             }
-            Col("venue", "VENUE", 56, m => m.HomeClubId == MyClub.Id ? "H" : "A", true, (l, m) => l.AddToClassList(m.HomeClubId == MyClub.Id ? "home" : "away"));
+            Col("venue", "VENUE", 56, m => m.HomeClubId == club.Id ? "H" : "A", true, (l, m) => l.AddToClassList(m.HomeClubId == club.Id ? "home" : "away"));
             Col("res", "RESULT", 80, m => m.Played ? $"{m.HomeGoals} - {m.AwayGoals}" : "", true, (l, m) =>
             {
                 if (!m.Played) return;
-                int my = m.HomeClubId == MyClub.Id ? m.HomeGoals : m.AwayGoals, opp = m.HomeClubId == MyClub.Id ? m.AwayGoals : m.HomeGoals;
+                int my = m.HomeClubId == club.Id ? m.HomeGoals : m.AwayGoals, opp = m.HomeClubId == club.Id ? m.AwayGoals : m.HomeGoals;
                 l.AddToClassList(my > opp ? "win" : my == opp ? "draw" : "loss");
             });
             Col("comp", "COMPETITION", 150, m => EuroCompetition.KindName(m.Competition).ToUpperInvariant(), true, (l, m) => l.AddToClassList("comp"));
@@ -98,15 +110,20 @@ namespace SuperLig.Game.Pages
             int first = rows.FindIndex(r => r.M != null && r.M.Date.Date >= today);
             if (first > 0) { int hdr = rows.FindLastIndex(first, r => r.Header != null); lv.schedule.Execute(() => lv.ScrollToItem(Math.Max(0, hdr))).ExecuteLater(50); }
             root.Add(lv);
+            // Lejant: kendi sayfamda sabit (Premier League · Europa League · Champions League · FA Cup · Friendly); başka kulüpte yalnız o kulübün oynadığı turnuvalar (Championship kulübünde CHAMPIONSHIP)
+            bool mine = arrangeFriendly != null;
             var legend = new VisualElement(); legend.AddToClassList("row"); legend.style.marginTop = 6; legend.style.alignItems = Align.Center;
-            foreach (var (txt, cls) in new[] { ("PREMIER LEAGUE", "fx-sl"), ("EUROPA LEAGUE", "fx-el"), ("CHAMPIONS LEAGUE", "fx-cl"), ("FA CUP", "fx-fa"), ("FRIENDLY", "fx-fr") })
+            foreach (var (kind, txt, cls) in new[] { (CompetitionKind.SuperLig, "PREMIER LEAGUE", "fx-sl"), (CompetitionKind.Championship, "CHAMPIONSHIP", "fx-ch"), (CompetitionKind.EuropaLeague, "EUROPA LEAGUE", "fx-el"), (CompetitionKind.ChampionsLeague, "CHAMPIONS LEAGUE", "fx-cl"), (CompetitionKind.FaCup, "FA CUP", "fx-fa"), (CompetitionKind.Friendly, "FRIENDLY", "fx-fr") })
             {
+                if (mine ? kind == CompetitionKind.Championship : !matches.Any(m => m.Competition == kind)) continue;
                 var b = new Label(txt); b.AddToClassList("fx-legend"); b.AddToClassList(cls); legend.Add(b);
             }
-            var sp = new VisualElement(); sp.AddToClassList("grow"); legend.Add(sp);
-            var arrange = new Button(ShowFriendlyDialog) { text = "ARRANGE FRIENDLY  ▶", tooltip = "Pick an opponent and a free date" }; arrange.AddToClassList("setup-btn"); arrange.AddToClassList("compact"); legend.Add(arrange);
+            if (mine)
+            {
+                var sp = new VisualElement(); sp.AddToClassList("grow"); legend.Add(sp);
+                var arrange = new Button(arrangeFriendly) { text = "ARRANGE FRIENDLY  ▶", tooltip = "Pick an opponent and a free date" }; arrange.AddToClassList("setup-btn"); arrange.AddToClassList("compact"); legend.Add(arrange);
+            }
             root.Add(legend);
-            return root;
         }
 
         // ---------- Hazırlık maçı penceresi ----------

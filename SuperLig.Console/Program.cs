@@ -154,6 +154,25 @@ namespace SuperLig.ConsoleApp
                 return 0;
             }
 
+            // Araç: ZAMAN GEÇİRME ölçüsü — SuperLig.Console zaman [kaynak.csv] [maç sayısı] [seed] [Anahtar=Değer …] (TimeWastingTool; GameConfig Data klasöründen okunur, Anahtar=Değer o koşu için değiştirir)
+            if (args.Length > 0 && args[0].Equals("zaman", StringComparison.OrdinalIgnoreCase))
+            {
+                string src = args.Length > 1 ? args[1] : FindCsv();
+                if (src == null || !File.Exists(src)) { Console.Error.WriteLine("CSV bulunamadı."); return 1; }
+                int n = args.Length > 2 && int.TryParse(args[2], out var nn) ? nn : 120;
+                int sd = args.Length > 3 && int.TryParse(args[3], out var ss) ? ss : 7;
+                GameConfig.Load(Path.Combine(Path.GetDirectoryName(src), GameConfig.FileName), writeDefaultIfMissing: false);
+                for (int ai = 4; ai < args.Length; ai++)
+                {
+                    int eqi = args[ai].IndexOf('='); if (eqi <= 0) continue;
+                    var fld = typeof(GameConfig).GetField(args[ai].Substring(0, eqi));
+                    if (fld == null) { Console.Error.WriteLine($"GameConfig alanı yok: {args[ai].Substring(0, eqi)}"); return 1; }
+                    string val = args[ai].Substring(eqi + 1);
+                    fld.SetValue(GameConfig.Current, fld.FieldType == typeof(int) ? (object)int.Parse(val, System.Globalization.CultureInfo.InvariantCulture) : double.Parse(val, System.Globalization.CultureInfo.InvariantCulture));
+                }
+                return TimeWastingTool(src, n, sd);
+            }
+
             // Araç: GOL DAĞILIMI ve HAREKET YAYILIMI — SuperLig.Console gol-dagilim [kaynak.csv] [maç sayısı] [seed]
             if (args.Length > 0 && args[0].Equals("sezon", StringComparison.OrdinalIgnoreCase))
             {
@@ -365,6 +384,53 @@ namespace SuperLig.ConsoleApp
                               && !FinanceInfo.ExpenseKinds.Contains(FinanceKind.Coaching) && !cc.Ledger.Skip(n0).Any(e => e.Kind == FinanceKind.Coaching);
                     Console.WriteLine($"Scout gideri ({mEnd:MMMM}): {scouts.Count} scout → {string.Join(" + ", per.Select(Money.Format))} = {Money.Format(per.Sum())} (\"{(sc.Count > 0 ? sc[0].Note : "-")}\"); sonraki ay {string.Join(" + ", nextM.Select(Money.Format))}; Coaching kalemi yok → {(ok ? "OK" : "HATA")}");
                 }
+                {   // ZAMAN GEÇİRME: menajer takımında mentalite değişince kendiliğinden (Balanced+ Never, Defensive Standard, Very Defensive More often; TacticCommand SetMentality) — kilit yok: elle seçilen değer
+                    // maça öyle gider (MatchInputs ezmez); eski kayıtta Standard kalmış talimat yüklenince mentaliteye çekilir (v81). Never hiç oyalanmaz (düğme ≤ 0,5);
+                    // etki: aynı maç, ev sahibi Very Defensive — Never / Standard / More often arasında sahiplik sayısı, topa sahip olma ve geciktirme kartı (12 seed)
+                    var cpW = SaveGame.FromBytes(SaveGame.ToBytes(ses, 0), out _); var wW = cpW.World;
+                    var hcW = wW.GetHumanClub(0); var mW = wW.Fixture.Matches.Where(x => !x.Played && (x.HomeClubId == hcW.Id || x.AwayClubId == hcW.Id)).OrderBy(x => x.Date).First();
+                    var tW = hcW.Tactic; int slotW = hcW.ActiveTactic;
+                    var autoOk = new System.Collections.Generic.List<string>();
+                    foreach (Mentality mm in new[] { Mentality.VeryDefensive, Mentality.Defensive, Mentality.Balanced, Mentality.Attacking, Mentality.VeryAttacking })
+                    {
+                        cpW.Execute(new TacticCommand { Seat = 0, Op = TacticOp.SetMentality, Slot = slotW, Mentality = Tactic.MentalityLabel(mm) });
+                        int lv = tW.Get(Instruction.TimeWasting); autoOk.Add($"{mm} {Tactic.LevelLabel(Instruction.TimeWasting, lv)}");
+                        if (lv != Tactic.AutoTimeWasting(mm)) autoOk.Add("HATA");
+                    }
+                    cpW.Execute(new TacticCommand { Seat = 0, Op = TacticOp.SetInstruction, Slot = slotW, Instr = (int)Instruction.TimeWasting, Level = 1 });   // Very Attacking'te elle More often
+                    var (hiW, aiW, _) = cpW.MatchInputs(mW); var mineW = mW.HomeClubId == hcW.Id ? hiW : aiW;
+                    bool manualKept = mineW.ForEngine().Tactic.Get(Instruction.TimeWasting) == 1;
+                    cpW.Execute(new TacticCommand { Seat = 0, Op = TacticOp.SetMentality, Slot = slotW, Mentality = Tactic.MentalityLabel(Mentality.VeryAttacking) });   // aynı mentalite: elle seçilen korunur
+                    bool sameKept = tW.Get(Instruction.TimeWasting) == 1;
+                    tW.Mentality = Mentality.Balanced; tW.Set(Instruction.TimeWasting, 0);   // eski kayıt (v80 gibi): Standard kalmış → yüklenince Never
+                    bool untouched = true;
+                    { var back = SaveGame.FromBytes(SaveGame.ToBytes(cpW, 0), out _); untouched = back.World.GetHumanClub(0).Tactic.Get(Instruction.TimeWasting) == 0; }   // aynı sürüm: dokunulmaz (göç yalnız v80 ve öncesine)
+                    var nv = new Tactic { Style = TacticStyle.ParkTheBus, Mentality = Mentality.VeryDefensive, Familiarity = 100 }; nv.Set(Instruction.TimeWasting, -1);
+                    var st = new Tactic { Style = TacticStyle.ParkTheBus, Mentality = Mentality.VeryDefensive, Familiarity = 100 };
+                    double dNever = SuperLig.Core.Sim.Matches.MatchRatings.DialsOf(nv).TimeWaste, dStd = SuperLig.Core.Sim.Matches.MatchRatings.DialsOf(st).TimeWaste;
+                    var mAi = w1.Fixture.Matches.First(x => !x.Played && !w1.GetClub(x.HomeClubId).IsHuman && !w1.GetClub(x.AwayClubId).IsHuman);
+                    var (hA, aA, _) = ses.MatchInputs(mAi);
+                    (double chains, double cards, double goals, double poss, double shots) Run(int lvl)
+                    {
+                        double ch = 0, cd = 0, gl = 0, ps = 0, sh = 0; const int N = 12;
+                        for (int k = 0; k < N; k++)
+                        {
+                            var hx = hA.ForEngine(); hx.Human = true; hx.Tactic.Mentality = Mentality.VeryDefensive; hx.Tactic.Set(Instruction.TimeWasting, lvl);   // menajerli sayılır: yapay zekânın maç içi paketi (öndeyken zaman geçirme) seçilen kademeyi ezmesin — yoksa Never'da da geciktirme kartı çıkabilir
+                            var rep = new MatchSim(w1).Play(hx, aA, 1000 + k);
+                            ch += rep.Chains.Count; gl += rep.HomeGoals + rep.AwayGoals;
+                            double p0 = rep.Chains.Where(c => c.Team == 0).Sum(c => (double)(c.EndSecond - c.StartSecond)), p1 = rep.Chains.Where(c => c.Team == 1).Sum(c => (double)(c.EndSecond - c.StartSecond));
+                            ps += p0 / Math.Max(1, p0 + p1); sh += rep.Stats[0].Shots + rep.Stats[1].Shots;
+                            cd += rep.Events.Count(e => e.Type == MatchEventType.YellowCard && e.Team == 0 && (e.Text ?? "").Contains("delaying"));
+                        }
+                        return (ch / N, cd / N, gl / N, 100 * ps / N, sh / N);
+                    }
+                    var rN = Run(-1); var rS = Run(0); var rM = Run(1);
+                    bool effOk = rN.cards == 0 && rM.poss > rN.poss;
+                    Console.WriteLine($"Zaman geçirme (mentaliteyle): {string.Join(" · ", autoOk)}; elle seçilen maça gider={manualKept}, aynı mentalite seçilince korunur={sameKept}, v81 kaydı yüklenince dokunulmaz={untouched}; Very Defensive düğme Never {dNever:0.00} / Standard {dStd:0.00}; "
+                        + $"etki (12 maç, Very Defensive ev sahibi; sahiplik · topa sahip olma · şut · geciktirme kartı · gol): "
+                        + string.Join(" | ", new[] { ("Never", rN), ("Standard", rS), ("More often", rM) }.Select(z => $"{z.Item1} {z.Item2.chains:0} · %{z.Item2.poss:0.0} · {z.Item2.shots:0.0} · {z.Item2.cards:0.00} · {z.Item2.goals:0.00}"))
+                        + $" → {(!autoOk.Contains("HATA") && untouched && manualKept && sameKept && dNever <= 0.5 && dStd > 0.5 && effOk ? "TAMAM" : "HATA")}");
+                }
                 {   // CLEAR NEXT WEEK: gelecek haftanın (bugünden sonraki ilk pazartesi–pazar) maçsız günleri iki seans None ile gönderilir → kayıttan düşer (IsSet yok, şablona döner); maç günü ve bu hafta dokunulmaz; o pazartesi hafta dolu değil → gün kilidi mesajı
                     var cp = SaveGame.FromBytes(SaveGame.ToBytes(ses, 0), out _); var cw = cp.World; var cc = cw.GetHumanClub(0);
                     var today = cw.Calendar.Today; int t0 = cw.Calendar.DayIndex;
@@ -388,6 +454,64 @@ namespace SuperLig.ConsoleApp
                     int aiLines = rT.TacticLog.Count(tl => tl.Team == myT && tl.Who == "AI"), aiSubs = rT.Events.Count(e => e.Type == MatchEventType.Substitution && e.Team == myT && e.PlayerId >= 0 && e.OtherId >= 0);
                     Console.WriteLine($"AI devralma (motor): {rT.HomeName} {rT.Score} {rT.AwayName} (devralmasız {r0.Score}); olay {(ev != null ? ev.MinuteText + "' " + ev.Text : "YOK")}; AI taktik kaydı {aiLines} satır, AI değişikliği {aiSubs} → {(ev != null && aiLines >= 1 ? "OK" : "HATA")}");
                 }
+                {   // EKRAN SANİYESİ (skor tabloları golü menajerin ekranında olduktan sonra gösterir): MatchProgressCommand.Clock paketle gidip gelir; oturum koltuğun o maçtaki saniyesini tutar (geriye gitmez, başka maçta −1),
+                    // sahiplik bildirimi küçülmez; kayda / durum özetine girmez
+                    var pc0 = (MatchProgressCommand)SuperLig.Core.Net.CommandCodec.Decode(SuperLig.Core.Net.CommandCodec.Encode(new MatchProgressCommand { Seat = 0, MatchKey = "k", Chain = 7, Clock = 1234 }));
+                    var cpC = SaveGame.FromBytes(SaveGame.ToBytes(ses, 0), out _); var wC = cpC.World; var hcC = wC.GetHumanClub(0);
+                    var mC = wC.Fixture.Matches.Where(x => !x.Played && (x.HomeClubId == hcC.Id || x.AwayClubId == hcC.Id)).OrderBy(x => x.Date).First();
+                    for (int g = 0; g < 60 && wC.Calendar.Today.Date < mC.Date.Date; g++) Cont(cpC, wC, 0);
+                    bool onDay = wC.Calendar.Today.Date == mC.Date.Date; long h0 = cpC.StateHash();
+                    cpC.Execute(new MatchProgressCommand { Seat = 0, MatchKey = mC.Key, Chain = 5, Clock = 300 });
+                    cpC.Execute(new MatchProgressCommand { Seat = 0, MatchKey = mC.Key, Chain = 5, Clock = 250 });   // geriye gitmez
+                    cpC.Execute(new MatchProgressCommand { Seat = 0, MatchKey = mC.Key, Chain = 3, Clock = 420 });   // yalnız saniye ilerler (golü geçtim), sahiplik küçülmez
+                    int clk = cpC.MatchClock(0, mC.Key), prg = cpC.MatchProgress(0, mC.Key), other = cpC.MatchClock(0, "x");
+                    var snap = SaveGame.FromBytes(SaveGame.ToBytes(cpC, 0), out _);
+                    Console.WriteLine($"Ekran saniyesi: paket {pc0.Chain}/{pc0.Clock}; maç günü={onDay}; oturum saniye {clk} (420), sahiplik {prg} (5), başka maç {other} (−1); anlık görüntüde saniye {snap.MatchClock(0, mC.Key)} (−1: taşınmaz), sahiplik {snap.MatchProgress(0, mC.Key)} "
+                        + $"→ {(pc0.Chain == 7 && pc0.Clock == 1234 && onDay && clk == 420 && prg == 5 && other == -1 && snap.MatchClock(0, mC.Key) == -1 ? "TAMAM" : "HATA")}");
+                    // DURAKLAMA ("Waiting for <menajer>…"; maç seyretme): MatchProgressCommand.Paused paketle gidip gelir; her bildirim o anki durumu taşır (durdur → sürdür), başka maçta ve maç bitince (sonsuz sahiplik) yok;
+                    // yalnız gösterim — durum özeti değişmez, anlık görüntüye taşınmaz
+                    var pp0 = (MatchProgressCommand)SuperLig.Core.Net.CommandCodec.Decode(SuperLig.Core.Net.CommandCodec.Encode(new MatchProgressCommand { Seat = 0, MatchKey = "k", Chain = 2, Clock = 9, Paused = true, ScreenMs = 9750, Rate = 1.2f }));
+                    bool pz0 = cpC.MatchPaused(0, mC.Key);
+                    cpC.Execute(new MatchProgressCommand { Seat = 0, MatchKey = mC.Key, Chain = 5, Clock = 430, Paused = true });
+                    bool pz1 = cpC.MatchPaused(0, mC.Key), pzX = cpC.MatchPaused(0, "x"), pzSnap = SaveGame.FromBytes(SaveGame.ToBytes(cpC, 0), out _).MatchPaused(0, mC.Key);
+                    cpC.Execute(new MatchProgressCommand { Seat = 0, MatchKey = mC.Key, Chain = 5, Clock = 431 });
+                    bool pz2 = cpC.MatchPaused(0, mC.Key);
+                    cpC.Execute(new MatchProgressCommand { Seat = 0, MatchKey = mC.Key, Chain = int.MaxValue, Clock = 432, Paused = true });
+                    // EKRANIN TAM ANI VE HIZI (seyirci menajerin ekranını birebir izler): ScreenMs / Rate paketle gidip gelir; oturum son bildirimi tutar, başka maçta yok, bildirilmemişse (−1) eskisi kalır
+                    bool scr0 = cpC.MatchScreen(0, mC.Key, out _, out _);
+                    cpC.Execute(new MatchProgressCommand { Seat = 0, MatchKey = mC.Key, Chain = 5, Clock = 431, ScreenMs = 432500, Rate = 60f });
+                    cpC.Execute(new MatchProgressCommand { Seat = 0, MatchKey = mC.Key, Chain = 5, Clock = 431 });
+                    bool scr1 = cpC.MatchScreen(0, mC.Key, out double scC, out double scR), scrX = cpC.MatchScreen(0, "x", out _, out _);
+                    bool scrOk = pp0.ScreenMs == 9750 && Math.Abs(pp0.Rate - 1.2f) < 1e-6 && pc0.ScreenMs == -1 && !scr0 && scr1 && Math.Abs(scC - 432.5) < 1e-9 && Math.Abs(scR - 60) < 1e-9 && !scrX;
+                    bool pz3 = cpC.MatchPaused(0, mC.Key), sameHash = cpC.StateHash() == h0;
+                    Console.WriteLine($"Maç duraklaması: paket {pp0.Paused}/{pc0.Paused} (True/False); önce {pz0}, durdur {pz1}, başka maç {pzX}, anlık görüntü {pzSnap}, sürdür {pz2}, maç bitti {pz3}; ekran anı {scC:0.0} sn hız {scR:0} (432,5 / 60; paket {pp0.ScreenMs} ms) → {(scrOk ? "ok" : "HATA")}; durum özeti aynı={sameHash} "
+                        + $"→ {(pp0.Paused && !pc0.Paused && pp0.Clock == 9 && !pz0 && pz1 && !pzX && !pzSnap && !pz2 && !pz3 && scrOk && sameHash ? "TAMAM" : "HATA")}");
+                }
+                {   // DEVRE ARASI DEĞİŞİKLİĞİ: canlı yol — motor devre adımında bekletilir, komut o adımın sahipliğiyle (CurrentChain) damgalanıp hemen uygulanır; ikinci yarıya giren oyuncu sahada, çıkan dışarıda başlar
+                    // (başlama vuruşu dizilişinde, taç çizgisinde değil); gün sonu yolu (aynı komut kayıttan) aynı maçı verir; eski damga (NextChain) değişikliği ikinci yarının ilk sahipliğine bırakırdı
+                    var mH = w1.Fixture.Matches.Where(x => !x.Played && (x.HomeClubId == hc1.Id || x.AwayClubId == hc1.Id)).OrderBy(x => x.Date).First();
+                    var (hH, aH, sdH) = ses.MatchInputs(mH); int myH = mH.HomeClubId == hc1.Id ? 0 : 1;
+                    var live = new MatchSim(w1) { KeepFrames = true }; live.Begin(hH, aH, sdH);
+                    while (!live.HalfTimeReached && live.Step()) { }
+                    bool pending = live.HalfBreakPending; int chainH = live.CurrentChain, lastRec = live.Report.Chains.Count > 0 ? live.Report.Chains[live.Report.Chains.Count - 1].Index : 0;
+                    int halfBase = live.Report.Chains.Where(c => c.Index < live.HalfChain).Select(c => c.Index).DefaultIfEmpty(0).Max();   // devre arasından önce başlamış son sahiplik (başlama vuruşu başka takımdaysa onun sahipliği devre adımında başlar: CurrentChain = HalfChain + 1)
+                    var lv = live.Live(myH).ToList();
+                    var outP = lv.Where(x => x.OnPitch && !x.Gk).OrderBy(x => x.Energy).First(); var inP = lv.First(x => !x.OnPitch && !x.Used && !w1.GetPlayer(x.PlayerId).IsGoalkeeper);
+                    bool ok1 = live.ApplySub(myH, outP.PlayerId, inP.PlayerId, out string errH);
+                    int idxIn = live.FrameIds.ToList().IndexOf(inP.PlayerId), idxOut = live.FrameIds.ToList().IndexOf(outP.PlayerId); var fH = live.Frames[live.Frames.Count - 1];
+                    bool frameOk = idxIn >= 0 && fH.X[idxIn] >= 0 && fH.Y[idxIn] > 1 && fH.Y[idxIn] < 67 && fH.X[idxOut] < 0;   // devre arası karesi: giren sahada (çizgide değil), çıkan yok
+                    int windows = live.SubWindowsLeft(myH);
+                    while (live.Step()) { }
+                    var repL = live.Report;
+                    var cmdH = new[] { new MatchCommandRecord { MatchKey = mH.Key, Chain = chainH, ClubId = hc1.Id, Kind = GameSession.MatchCmdSub, A = outP.PlayerId, B = inP.PlayerId } };
+                    var repR = new MatchSim(w1).Play(hH, aH, sdH, cmdH);
+                    var evS = repL.Events.FirstOrDefault(e => e.Type == MatchEventType.Substitution && e.Team == myH && e.PlayerId == inP.PlayerId);
+                    bool same = repL.Score == repR.Score && repL.Events.Count == repR.Events.Count && repL.TotalSeconds == repR.TotalSeconds;
+                    bool before = evS != null && evS.Second <= repL.FirstHalfSeconds + 1;   // devre arasında (ikinci yarının ilk saniyesinden önce)
+                    Console.WriteLine($"Devre arası değişikliği: aralık açık={pending}, devre arası sahipliği {live.HalfChain} (önceki {halfBase}), komut sahipliği {chainH} (son kayıtlı {lastRec}); {(ok1 ? "uygulandı" : "RED: " + errH)} — olay {(evS != null ? evS.MinuteText + "' " + evS.Text : "YOK")} ({evS?.Second} sn; devre {repL.FirstHalfSeconds} sn → devre arasında={before}); "
+                        + $"devre karesinde giren sahada / çıkan yok={frameOk}; duraklama hakkı {windows} (harcanmadı={windows == GameConfig.Current.MatchSubWindows}); canlı {repL.Score} = gün sonu {repR.Score}, olay {repL.Events.Count}/{repR.Events.Count}={same} "
+                        + $"→ {(pending && ok1 && live.HalfChain == halfBase + 1 && chainH >= live.HalfChain && chainH <= live.HalfChain + 1 && before && frameOk && windows == GameConfig.Current.MatchSubWindows && same ? "TAMAM" : "HATA")}");
+                }
                 {   // YAŞ YÜKÜ: çarpanlar, maç sonrası toparlanma (90 dk oynayıp 58'e inen oyuncu, gün gün) ve maç içi yorulma (aynı maç, aynı seed: kulübün ilk 11'i 8 yaş yaşlandırılınca maç sonu enerjisi)
                     string Fac(int age) { var q = new Player { Age = age, Position = Position.CM }; return $"{age}: toparlanma ×{Fitness.AgeRecovery(q):0.00} · yorulma ×{Fitness.AgeFatigue(q):0.00} · sakatlık ×{Fitness.AgeInjuryRisk(q):0.00} · iyileşme ×{Fitness.AgeHeal(q):0.00}"; }
                     Console.WriteLine("Yaş yükü çarpanları — " + string.Join(" | ", new[] { 28, 31, 34, 37, 40 }.Select(Fac)) + $" | kaleci 36: toparlanma ×{Fitness.AgeRecovery(new Player { Age = 36, Position = Position.GK }):0.00}");
@@ -400,6 +524,151 @@ namespace SuperLig.ConsoleApp
                     double e0 = EndEnergy(); double avgAge = xi.Average(q => q.Age);
                     foreach (var q in xi) q.Age += 8; double e8 = EndEnergy(); foreach (var q in xi) q.Age -= 8;
                     Console.WriteLine($"Maç içi yorulma (aynı maç, 8 seed ortalaması; ilk 11 saha oyuncuları, 85+ dk oynayanlar): yaş ort {avgAge:0.0} → maç sonu enerji {e0:0.0}; 8 yaş yaşlı ({avgAge + 8:0.0}) → {e8:0.0} → {(e8 < e0 ? "OK" : "HATA")}");
+                }
+                {   // OFSAYT: pas oynanır, ofsayttaki alıcı topla buluşunca düdük (Offside olayı) ve rakibe alıcının pas anındaki yerinden serbest vuruş; top ona ulaşmazsa oyun sürer. Kılpayı: hattın ötesindeki pay küçük.
+                    // Geç bayrak: bir kısmında oyun sürer — gol olursa top ağlara gider, sonra düdük (gol iptal: skor değişmez). İnsan kulübünün sıradaki maçı, 80 seed
+                    var mO = w1.Fixture.Matches.Where(x => !x.Played && (x.HomeClubId == hc1.Id || x.AwayClubId == hc1.Id)).OrderBy(x => x.Date).First();
+                    var (hO, aO, sdO) = ses.MatchInputs(mO); const int nO = 80;
+                    int called = 0, flagged = 0, badO = 0, noGoal = 0; var margins = new System.Collections.Generic.List<double>(); var delays = new System.Collections.Generic.List<double>(); var netToWhistle = new System.Collections.Generic.List<double>(); var perMatch = new System.Collections.Generic.List<int>(); string sampleO = null, sampleG = null;
+                    for (int k = 0; k < nO; k++)
+                    {
+                        var sim = new MatchSim(w1) { KeepFrames = k < 6 }; var rp = sim.Play(hO, aO, sdO + k * 7919, Array.Empty<MatchCommandRecord>());
+                        var offs = rp.Events.Where(e => e.Type == MatchEventType.Offside).ToList(); called += offs.Count; flagged += sim.OffsideFlagged[0] + sim.OffsideFlagged[1]; perMatch.Add(offs.Count);
+                        if (rp.Stats[0].Offsides + rp.Stats[1].Offsides != offs.Count) badO++;
+                        if (rp.Events.Count(e => e.Type == MatchEventType.Goal) != rp.HomeGoals + rp.AwayGoals) badO++;   // skor = sayılan goller (iptal edilen sayılmaz)
+                        foreach (var e in offs)
+                        {
+                            margins.Add(e.Margin);
+                            // düdükten sonra: o sahiplik biter (golsüz), sıradaki sahiplik rakibindir (serbest vuruş)
+                            var ch = rp.Chains.FirstOrDefault(c => c.Index == e.Chain); var nx = rp.Chains.Where(c => c.StartSecond >= e.Second && c.Index > e.Chain).OrderBy(c => c.Index).FirstOrDefault();
+                            // düdük ofsayta düşen takımın sahipliğindeyse o sahiplik orada biter (golsüz) ve sıradaki rakibindir; geç bayrakta düdük rakibin sahipliğine de düşebilir (rakip topu uzaklaştırdı, top öldü — serbest vuruş onun sahipliğini sürdürür)
+                            bool own = ch != null && ch.Team == e.Team;
+                            if (ch == null || (own && (ch.Goal || ch.EndSecond > e.Second + 1 || (nx != null && nx.Team != 1 - e.Team))) || e.PlayerId < 0 || e.Margin < 0.29 || e.Margin > GameConfig.Current.MatchOffsideMaxMargin + 0.01) badO++;
+                            if (e.Success)
+                            {   // gol iptal: hemen öncesinde ağlara giden şut (Chance, sonuç Goal) var; top ağa girdikten sonra düdük
+                                noGoal++; var shot = rp.Events.LastOrDefault(x => x.Type == MatchEventType.Chance && x.Outcome == ShotOutcome.Goal && x.Team == e.Team && x.At <= e.At && e.At - x.At < 8);
+                                if (shot == null) badO++; else netToWhistle.Add(e.At - shot.At);
+                                if (sampleG == null) sampleG = $"{e.MinuteText}' {shot?.Text} → {e.Text} (skor {rp.Score})";
+                            }
+                            if (sim.KeepFrames && !e.Success && e.OtherId >= 0)
+                            {   // kare kaydı: pasın çıkışından (pası verenin topu tuttuğu son kare) düdüğe geçen süre
+                                var fr = sim.Frames; int i0 = sim.FrameIndexAfter(e.At) - 1; while (i0 > 0 && fr[i0].Holder != e.OtherId && e.At - fr[i0].T < 12) i0--;
+                                if (i0 > 0 && fr[i0].Holder == e.OtherId) delays.Add(e.At - fr[i0].T);
+                                if (sampleO == null) sampleO = $"{e.MinuteText}' {e.Text} (hattın {e.Margin:0.0} m ötesinde; pası veren {w1.GetPlayer(e.OtherId)?.Name.Split(' ').Last() ?? "-"})";
+                            }
+                        }
+                    }
+                    margins.Sort(); double med = margins.Count > 0 ? margins[margins.Count / 2] : 0, mx = margins.Count > 0 ? margins[margins.Count - 1] : 0;
+                    Console.WriteLine($"Ofsayt ({nO} maç): pas anında yakalanan {(double)flagged / nO:0.00} / maç → düdük {(double)called / nO:0.00} / maç (%{(flagged > 0 ? 100.0 * called / flagged : 0):0}; kalanında top alıcıya ulaşmadı ya da geç bayrakta rakip kaptı — oyun sürdü); ofsaytsız maç {perMatch.Count(x => x == 0)}, en çok {perMatch.Max()}; "
+                        + $"hattın ötesindeki pay {(margins.Count > 0 ? margins[0] : 0):0.00}–{mx:0.00} m (ortanca {med:0.00}); pastan düdüğe {(delays.Count > 0 ? delays.Average() : 0):0.0} sn; iptal edilen gol {noGoal} ({nO} maçta; top ağda → düdük {(netToWhistle.Count > 0 ? netToWhistle.Average() : 0):0.0} sn); kural tutmayan {badO} → {(badO == 0 && called > 0 ? "TAMAM" : "HATA")}");
+                    if (sampleO != null) Console.WriteLine("  örnek — " + sampleO);
+                    if (sampleG != null) Console.WriteLine("  gol iptal örneği — " + sampleG);
+                }
+                {   // MAÇIN İLK DAKİKALARI: sakatlık ve kart o maçın eşiğinden önce çıkmaz (eşik maç başına rastgele, GameConfig.MatchInjuryFrom* / MatchCardFrom* dakika — 10 … 15); eşik kapalıyken (0 / 0) ilk dakikalarda da çıkar. İnsan kulübünün sıradaki maçı, 40 seed
+                    var mE = w1.Fixture.Matches.Where(x => !x.Played && (x.HomeClubId == hc1.Id || x.AwayClubId == hc1.Id)).OrderBy(x => x.Date).First();
+                    var (hE, aE, sdE) = ses.MatchInputs(mE); var cfgE = GameConfig.Current; const int nE = 40;
+                    bool IsCard(MatchEvent e) => e.Type == MatchEventType.YellowCard || e.Type == MatchEventType.RedCard;
+                    (int injEarly, int cardEarly, int injBefore, int cardBefore, double inj, double yel, double red, double fromLo, double fromHi, int firstInj, int firstCard, int distinct) RunE()
+                    {
+                        int injEarly = 0, cardEarly = 0, injBefore = 0, cardBefore = 0, firstInj = int.MaxValue, firstCard = int.MaxValue; double inj = 0, yel = 0, red = 0, lo = double.MaxValue, hi = 0; var seen = new System.Collections.Generic.HashSet<int>();
+                        for (int k = 0; k < nE; k++)
+                        {
+                            var sim = new MatchSim(w1); var rp = sim.Play(hE, aE, sdE + k * 7919, Array.Empty<MatchCommandRecord>());
+                            lo = Math.Min(lo, Math.Min(sim.InjuryFromSecond, sim.CardFromSecond)); hi = Math.Max(hi, Math.Max(sim.InjuryFromSecond, sim.CardFromSecond)); seen.Add((int)sim.InjuryFromSecond); seen.Add((int)sim.CardFromSecond);
+                            foreach (var e in rp.Events)
+                            {
+                                if (e.Type == MatchEventType.Injury) { inj++; if (e.Second < 600) injEarly++; if (e.Second < sim.InjuryFromSecond) injBefore++; firstInj = Math.Min(firstInj, e.Second); }
+                                else if (IsCard(e)) { if (e.Type == MatchEventType.YellowCard) yel++; else red++; if (e.Second < 600) cardEarly++; if (e.Second < sim.CardFromSecond) cardBefore++; firstCard = Math.Min(firstCard, e.Second); }
+                            }
+                        }
+                        return (injEarly, cardEarly, injBefore, cardBefore, inj / nE, yel / nE, red / nE, lo, hi, firstInj, firstCard, seen.Count);
+                    }
+                    var on = RunE();
+                    double i0 = cfgE.MatchInjuryFromMin, i1 = cfgE.MatchInjuryFromMax, c0 = cfgE.MatchCardFromMin, c1 = cfgE.MatchCardFromMax;
+                    cfgE.MatchInjuryFromMin = cfgE.MatchInjuryFromMax = cfgE.MatchCardFromMin = cfgE.MatchCardFromMax = 0; var off = RunE();
+                    cfgE.MatchInjuryFromMin = i0; cfgE.MatchInjuryFromMax = i1; cfgE.MatchCardFromMin = c0; cfgE.MatchCardFromMax = c1;
+                    var simA = new MatchSim(w1); simA.Play(hE, aE, sdE, Array.Empty<MatchCommandRecord>()); var simB = new MatchSim(w1); simB.Play(hE, aE, sdE, Array.Empty<MatchCommandRecord>());   // aynı seed aynı eşik (canlı ekran = gün sonu tekrarı)
+                    bool detE = simA.InjuryFromSecond == simB.InjuryFromSecond && simA.CardFromSecond == simB.CardFromSecond && simA.Report.Events.Count == simB.Report.Events.Count;
+                    bool okE = on.injBefore == 0 && on.cardBefore == 0 && on.injEarly == 0 && on.cardEarly == 0 && on.fromLo >= i0 * 60 - 0.01 && on.fromHi <= Math.Max(i1, c1) * 60 + 0.01 && on.distinct > nE && off.injEarly + off.cardEarly > 0 && off.fromHi == 0 && detE;
+                    Console.WriteLine($"Maçın ilk dakikaları ({nE} maç): eşikler {on.fromLo / 60:0.0}–{on.fromHi / 60:0.0} dk ({on.distinct} ayrı değer); eşikten önce sakatlık {on.injBefore}, kart {on.cardBefore}; ilk sakatlık {on.firstInj / 60 + 1}', ilk kart {on.firstCard / 60 + 1}'; "
+                        + $"maç başı sakatlık {on.inj:0.00} · sarı {on.yel:0.00} · kırmızı {on.red:0.00} | eşik kapalı (0 / 0): ilk 10 dakikada sakatlık {off.injEarly}, kart {off.cardEarly}; maç başı sakatlık {off.inj:0.00} · sarı {off.yel:0.00} · kırmızı {off.red:0.00}; aynı seed aynı eşik={detE} → {(okE ? "TAMAM" : "HATA")}");
+                }
+                {   // BİLET: KARŞILIKLI TRİBÜNLER SİMETRİK (kuzey ↔ güney, batı ↔ doğu) — şablonda eş bölümlerin taban fiyatı eşit (bütün kulüpler); bilet fiyatı komutu bölümün eşine de yazılır, öteki gruplara dokunmaz; dört fiyat grubu
+                    bool Sym(Stadium st) => st.Sections.All(x => { var t = st.Mirror(x); return t != null && t.BasePrice == x.BasePrice && t.Price == x.Price; });
+                    int symClubs = w1.Clubs.Count(c => c.Stadium != null && Sym(c.Stadium)), allClubs = w1.Clubs.Count(c => c.Stadium != null);
+                    var stT = hc1.Stadium; string Prices() => string.Join(" ", stT.Sections.Select(x => $"{x.Code} {x.Price}"));
+                    string before = Prices(); int nl0 = stT.Section("NL").Price, wu0 = stT.Section("WU").Price;
+                    var t1 = ses.Execute(new TicketPriceCommand { Seat = 0, Section = "SL", Price = nl0 + 25 });   // güney alt → kuzey alt da
+                    bool pairNS = stT.Section("SL").Price == nl0 + 25 && stT.Section("NL").Price == nl0 + 25 && stT.Section("NU").Price == stT.Section("NU").BasePrice && stT.Section("SU").Price == stT.Section("SU").BasePrice && stT.Section("WL").Price == stT.Section("WL").BasePrice;
+                    var t2 = ses.Execute(new TicketPriceCommand { Seat = 0, Section = "EU", Price = wu0 + 10 });   // doğu üst → batı üst de
+                    bool pairWE = stT.Section("EU").Price == wu0 + 10 && stT.Section("WU").Price == wu0 + 10 && stT.Section("EL").Price == stT.Section("EL").BasePrice && stT.Section("NL").Price == nl0 + 25;
+                    string after = Prices(); int groups = stT.Sections.Count(x => Stadium.IsPairLead(x.Code));
+                    ses.Execute(new TicketPriceCommand { Seat = 0, Section = "NL", Price = nl0 }); ses.Execute(new TicketPriceCommand { Seat = 0, Section = "WU", Price = wu0 });   // geri
+                    bool names = Stadium.PairName("SL") == "North & South Lower" && Stadium.PairName("EU") == "West & East Upper" && Stadium.MirrorCode("NU") == "SU" && Stadium.MirrorCode("WL") == "EL" && Stadium.MirrorCode("XX") == null;
+                    Console.WriteLine($"Bilet — simetrik tribünler: eşleri eşit kulüp {symClubs}/{allClubs}; {hc1.Name} taban: {string.Join(" · ", stT.Sections.Where(x => Stadium.IsPairLead(x.Code)).Select(x => $"{Stadium.PairName(x.Code)} €{x.BasePrice}"))} (ortalama €{stT.Sections.Sum(x => (double)x.Capacity * x.BasePrice) / stT.Capacity:0.0}, dolu stad {Money.Format(stT.Sections.Sum(x => (long)x.Capacity * x.BasePrice))}); "
+                        + $"SL €{nl0 + 25} + EU €{wu0 + 10}: {before} → {after} ({t1.Message}); grup {groups}; geri alındı={Prices() == before} → {(symClubs == allClubs && t1.Ok && t2.Ok && pairNS && pairWE && groups == 4 && names && Prices() == before ? "TAMAM" : "HATA")}");
+                }
+                {   // BAŞKA KULÜBÜN FİKSTÜRÜ (kulüp sayfasındaki Fixtures sekmesi — World.MatchesOf): sekme oyunda maçı olan her kulüpte çıkar; Championship maçının tur etiketi "Matchday N"
+                    int plN = w1.SuperLigClubs.Count(c => w1.MatchesOf(c.Id).Any()), chN = w1.ChampionshipClubs.Count(c => w1.MatchesOf(c.Id).Any());
+                    var domestic = new System.Collections.Generic.HashSet<int>(w1.SuperLigClubIds.Concat(w1.ChampionshipClubIds));
+                    var foreign = w1.EuroCompetitions.SelectMany(e => e.League).SelectMany(m => new[] { m.HomeClubId, m.AwayClubId }).Distinct().Where(id => !domestic.Contains(id)).ToList();
+                    string Kinds(Club c) => string.Join(" · ", w1.MatchesOf(c.Id).GroupBy(m => m.Competition).Select(g => $"{EuroCompetition.KindName(g.Key)} {g.Count()}"));
+                    var plC = w1.SuperLigClubs.First(c => !c.IsHuman); var chC = w1.ChampionshipClubs.FirstOrDefault(); var chM = chC == null ? null : w1.MatchesOf(chC.Id).FirstOrDefault(m => m.Competition == CompetitionKind.Championship);
+                    var frC = foreign.Count > 0 ? w1.GetClub(foreign[0]) : null;
+                    bool fxOk = plN == w1.SuperLigClubIds.Count && chN == w1.ChampionshipClubIds.Count && chM != null && EuroCompetition.MatchLabel(chM) == $"Matchday {chM.Round}"
+                        && w1.MatchesOf(plC.Id).Zip(w1.MatchesOf(plC.Id).Skip(1), (x, y) => x.Date <= y.Date).All(x => x);
+                    Console.WriteLine($"Başka kulübün fikstürü: maçı olan Premier League kulübü {plN}/{w1.SuperLigClubIds.Count}, Championship {chN}/{w1.ChampionshipClubIds.Count}, Avrupa kupasındaki yabancı kulüp {foreign.Count}; "
+                        + $"{plC.Name}: {Kinds(plC)} | {chC?.Name}: {(chC != null ? Kinds(chC) : "-")} (tur etiketi \"{(chM != null ? EuroCompetition.MatchLabel(chM) : "-")}\") | {frC?.Name ?? "yabancı kulüp yok"}{(frC != null ? ": " + Kinds(frC) : "")} → {(fxOk ? "TAMAM" : "HATA")}");
+                }
+                {   // LATEST SCORES OLAYLARI (MatchSim.ScoreItems): penaltı golü, kırmızı kart, sakatlanıp çıkan — insan kulübünün sıradaki maçı, 80 seed (insan takımında orta / ağır sakat boşluk bırakıp çıkar, hafif sakat oynamayı sürdürür;
+                    // yapay zekâ her sakatı — yedeği ve hakkı varsa — o anda değiştirir). Kural: hafif sakatlıkta oyuncu değişikliğiyle çıkan YAZILMAZ (yapay zekânın o andaki değişikliği de, menajerin sonradan oyundan alması da).
+                    var mS = w1.Fixture.Matches.Where(x => !x.Played && (x.HomeClubId == hc1.Id || x.AwayClubId == hc1.Id)).OrderBy(x => x.Date).First();
+                    var (hS, aS, sdS) = ses.MatchInputs(mS); int myS = mS.HomeClubId == hc1.Id ? 0 : 1;
+                    int nS = 80, lsGoals = 0, lsPens = 0, lsReds = 0, injEv = 0, injHeavy = 0, injLightOff = 0, injLightSub = 0, injOn = 0, lsBad = 0; string lsSample = null; int candSeed = 0, candPid = -1; string candMin = "";
+                    bool LsLight(PlayerMatch pm) => pm.Injury == null || pm.Injury.Value <= InjurySeverity.Light;
+                    for (int k = 0; k < nS; k++)
+                    {
+                        var lsSim = new MatchSim(w1); var lsRep = lsSim.Play(hS, aS, sdS + k * 7919, Array.Empty<MatchCommandRecord>()); var lsIt = lsSim.ScoreItems();
+                        lsGoals += lsIt.Count(x => x.IsGoal); lsPens += lsIt.Count(x => x.Kind == ScoreItemKind.PenaltyGoal); lsReds += lsIt.Count(x => x.Kind == ScoreItemKind.RedCard);
+                        var lsOff = lsIt.Where(x => x.Kind == ScoreItemKind.InjuredOff).ToList(); bool lsInj = true;
+                        foreach (var e in lsRep.Events.Where(e => e.Type == MatchEventType.Injury && e.PlayerId >= 0))
+                        {
+                            injEv++; var pm = lsRep.Players.First(q => q.PlayerId == e.PlayerId);
+                            bool left = pm.OffSecond == e.Second, subbed = lsRep.Events.Any(x => x.Type == MatchEventType.Substitution && x.Second == e.Second && x.OtherId == e.PlayerId), listed = lsOff.Any(x => x.PlayerId == e.PlayerId && x.Second == e.Second);
+                            if (!left) { injOn++; if (candPid < 0 && e.Team == myS && pm.OffSecond < 0 && e.Second < lsRep.FirstHalfSeconds && !w1.GetPlayer(e.PlayerId).IsGoalkeeper) { candSeed = sdS + k * 7919; candPid = e.PlayerId; candMin = e.MinuteText; } }
+                            else if (!LsLight(pm)) injHeavy++; else if (subbed) injLightSub++; else injLightOff++;
+                            if (listed != (left && !pm.Red && (!LsLight(pm) || !subbed))) lsInj = false;   // yazılan = o anda çıkan orta / ağır sakat + hafif sakatlıkta yerine kimse giremeden çıkan
+                        }
+                        // kurallar: goller skorla, penaltılar ve kırmızılar olaylarla aynı; sakatlık satırları yukarıdaki kuralla (fazlası yok); zaman sırası; yarıya kadarki liste = tam listenin o saniyeye kadarki kısmı
+                        var lsHalf = lsSim.ScoreItems(lsRep.FirstHalfSeconds);
+                        bool lsOk = lsIt.Count(x => x.IsGoal && x.Team == 0) == lsRep.HomeGoals && lsIt.Count(x => x.IsGoal && x.Team == 1) == lsRep.AwayGoals
+                            && lsIt.Count(x => x.Kind == ScoreItemKind.PenaltyGoal) == lsRep.Events.Count(e => e.Type == MatchEventType.Goal && e.Chance == ChanceType.Penalty)
+                            && lsIt.Count(x => x.Kind == ScoreItemKind.RedCard) == lsRep.Events.Count(e => e.Type == MatchEventType.RedCard && e.PlayerId >= 0)
+                            && lsInj && lsOff.All(x => lsRep.Events.Any(e => e.Type == MatchEventType.Injury && e.PlayerId == x.PlayerId && e.Second == x.Second)) && lsOff.Select(x => x.PlayerId).Distinct().Count() == lsOff.Count
+                            && lsIt.Zip(lsIt.Skip(1), (x, y) => x.Second <= y.Second).All(x => x)
+                            && lsHalf.Select(x => (x.Second, x.PlayerId, x.Kind)).SequenceEqual(lsIt.Where(x => x.Second <= lsRep.FirstHalfSeconds).Select(x => (x.Second, x.PlayerId, x.Kind)));
+                        if (!lsOk) lsBad++;
+                        if (lsSample == null && lsOff.Count > 0 && lsIt.Any(x => x.Kind == ScoreItemKind.RedCard || x.Kind == ScoreItemKind.PenaltyGoal))
+                            lsSample = lsRep.Score + ": " + string.Join(", ", lsIt.Select(x => $"{(x.Team == 0 ? "E" : "D")} {w1.GetPlayer(x.PlayerId)?.Name.Split(' ').Last()} {x.Minute}'{(x.Kind == ScoreItemKind.PenaltyGoal ? " (P)" : x.Kind == ScoreItemKind.InjuredOff ? " (inj)" : x.Kind == ScoreItemKind.RedCard ? " [kırmızı]" : "")}"));
+                    }
+                    // Menajer hafif sakatı SONRADAN oyundan alır (canlı motor, aynı seed: sakatlıktan sonraki sahiplikte değişiklik): oyuncu listeye yazılmaz
+                    string lsLate = "hafif sakatı sonradan oyundan alma: aday maç YOK"; bool lsLateOk = false;
+                    if (candPid >= 0)
+                    {
+                        var lsLive = new MatchSim(w1); lsLive.Begin(hS, aS, candSeed);
+                        while (!lsLive.Report.Events.Any(e => e.Type == MatchEventType.Injury && e.PlayerId == candPid) && lsLive.Step()) { }
+                        int ch0 = lsLive.CurrentChain; while (lsLive.CurrentChain == ch0 && lsLive.Step()) { }
+                        var lsIn = lsLive.Live(myS).First(x => !x.OnPitch && !x.Used && !w1.GetPlayer(x.PlayerId).IsGoalkeeper);
+                        bool okS = lsLive.ApplySub(myS, candPid, lsIn.PlayerId, out string errS);
+                        while (lsLive.Step()) { }
+                        var evS2 = lsLive.Report.Events.FirstOrDefault(e => e.Type == MatchEventType.Substitution && e.OtherId == candPid);
+                        bool lsListed = lsLive.ScoreItems().Any(x => x.Kind == ScoreItemKind.InjuredOff && x.PlayerId == candPid);
+                        lsLateOk = okS && evS2 != null && !lsListed;
+                        lsLate = $"hafif sakatı sonradan oyundan alma: {w1.GetPlayer(candPid)?.Name.Split(' ').Last()} {candMin}' sakatlandı, {(okS ? (evS2 != null ? evS2.MinuteText + "' oyundan alındı" : "değişiklik olayı YOK") : "RED: " + errS)} → listede {(lsListed ? "VAR" : "yok")}";
+                    }
+                    Console.WriteLine($"LATEST SCORES olayları ({nS} maç): gol {lsGoals} (penaltıdan {lsPens}), kırmızı kart {lsReds}, sakatlık {injEv} → (inj) yazılan {injHeavy + injLightOff} (orta / ağır {injHeavy}, hafif ama yerine kimse giremeden çıkan {injLightOff}); "
+                        + $"yazılmayan: hafif sakatlıkta oyuncu değişikliğiyle çıkan {injLightSub}, oynamayı sürdüren {injOn}; kural tutmayan maç {lsBad}; {lsLate} → {(lsBad == 0 && lsPens > 0 && lsReds > 0 && injHeavy > 0 && injLightSub > 0 && lsLateOk ? "TAMAM" : "HATA")}");
+                    if (lsSample != null) Console.WriteLine("  örnek — " + lsSample);
                 }
                 return 0;
             }
@@ -1411,14 +1680,16 @@ namespace SuperLig.ConsoleApp
                 bool gateRows = myHome.All(m => hc0.Ledger.Any(e => e.Kind == FinanceKind.GateReceipts && e.Date.Date == m.Date.Date && e.Amount == m.Gate));
                 var next = world.MatchesOf(hc0.Id).Where(m => !m.Played && m.HomeClubId == hc0.Id).OrderBy(m => m.Date).FirstOrDefault();
                 var exp0 = next != null ? Attendance.Expected(world, next) : (0, 0L);
-                var r1 = session.Execute(new TicketPriceCommand { Seat = 0, Section = "NL", Price = 220 });   // taban 110 → 2 katı: talep düşmeli
+                int nlBase = hc0.Stadium.Section("NL").BasePrice;
+                var r1 = session.Execute(new TicketPriceCommand { Seat = 0, Section = "NL", Price = nlBase * 2 });   // tabanın 2 katı: talep düşmeli; fiyat eşine (SL) de yazılır — karşılıklı tribünler simetrik
+                bool twinOk = hc0.Stadium.Section("SL").Price == nlBase * 2 && hc0.Stadium.Section("NU").Price == hc0.Stadium.Section("NU").BasePrice && hc0.Stadium.Section("WL").Price == hc0.Stadium.Section("WL").BasePrice;
                 var r2 = session.Execute(new TicketPriceCommand { Seat = 0, Section = "NL", Price = 1000 });
                 var r3 = session.Execute(new TicketPriceCommand { Seat = 0, Section = "XX", Price = 50 });
                 var exp1 = next != null ? Attendance.Expected(world, next) : (0, 0L);
-                session.Execute(new TicketPriceCommand { Seat = 0, Section = "NL", Price = 110 });   // tabana geri
-                bool priceOk = r1.Ok && !r2.Ok && !r3.Ok && hc0.Stadium.Section("NL").Price == 110 && (next == null || exp1.Item1 < exp0.Item1);
+                session.Execute(new TicketPriceCommand { Seat = 0, Section = "SL", Price = nlBase });   // tabana geri (eşinden: SL → NL de)
+                bool priceOk = r1.Ok && !r2.Ok && !r3.Ok && twinOk && hc0.Stadium.Section("NL").Price == nlBase && hc0.Stadium.Section("SL").Price == nlBase && (next == null || exp1.Item1 < exp0.Item1);
                 Console.WriteLine($"Seyirci ({pl.Count} lig maçı): ortalama doluluk %{avgFill * 100:0}; lider {world.GetClub(ranked2[0]).Name} {FillOf(ranked2[0])} · orta {world.GetClub(ranked2[ranked2.Count / 2]).Name} {FillOf(ranked2[ranked2.Count / 2])} · sonuncu {world.GetClub(ranked2[ranked2.Count - 1]).Name} {FillOf(ranked2[ranked2.Count - 1])} (parantez: başarı)");
-                Console.WriteLine($"  {hc0.Name} ev maçları: " + string.Join(" · ", myHome.Select(m => $"{m.Attendance:N0} {Money.Format(m.Gate)}")) + $"; defter satırları eşleşti={gateRows}" + (next != null ? $"; sonraki ev maçı tahmini {exp0.Item1:N0} / {Money.Format(exp0.Item2)} → NL €220 ile {exp1.Item1:N0} / {Money.Format(exp1.Item2)}" : ""));
+                Console.WriteLine($"  {hc0.Name} ev maçları: " + string.Join(" · ", myHome.Select(m => $"{m.Attendance:N0} {Money.Format(m.Gate)}")) + $"; defter satırları eşleşti={gateRows}" + (next != null ? $"; sonraki ev maçı tahmini {exp0.Item1:N0} / {Money.Format(exp0.Item2)} → NL + SL €{nlBase * 2} ile {exp1.Item1:N0} / {Money.Format(exp1.Item2)}" : ""));
                 Console.WriteLine(quick && pl.Count == 0 ? "  seyirci: atlandı (hızlı mod, lig maçı oynanmadı)" : (allAtt && gateRows && priceOk) ? "  seyirci: OK" : "  seyirci: HATA");
             }
             // STADLAR: yapay zekâ kulüpleri gerçek stad (ad + kapasite) ya da kadro değerinden üretilen; insan kulüpleri ayardaki kapasite; hiçbir maç tam dolu değil (doluysa 5–50 boş)

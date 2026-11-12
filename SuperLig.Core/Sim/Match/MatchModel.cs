@@ -11,7 +11,7 @@ namespace SuperLig.Core.Sim.Matches
     /// <summary>Pozisyon türleri; temel xG değerleri GameConfig.MatchXg (aynı sırayla).</summary>
     public enum ChanceType { Header, OneOnOne, CutBack, BoxShot, LongShot, Penalty, FreeKick, Corner }
     public enum ShotOutcome { Goal, Saved, Missed, Blocked, Post }   // Post: direkten döner (isabetsiz sayılır)
-    public enum MatchEventType { KickOff, HalfTime, FullTime, Possession, Step, LongBall, Turnover, Counter, Chance, Goal, Foul, YellowCard, RedCard, Injury, Substitution, Corner, Penalty, Tackle, Interception, Shout }   // Tackle: ikili mücadele (Success = hücumcu kazandı); Interception: pas kesme (Team = pası veren takım); Shout: menajer bağırışı (Success = takım olumlu karşıladı)
+    public enum MatchEventType { KickOff, HalfTime, FullTime, Possession, Step, LongBall, Turnover, Counter, Chance, Goal, Foul, YellowCard, RedCard, Injury, Substitution, Corner, Penalty, Tackle, Interception, Shout, Offside }   // Tackle: ikili mücadele (Success = hücumcu kazandı); Interception: pas kesme (Team = pası veren takım); Shout: menajer bağırışı (Success = takım olumlu karşıladı)
 
     /// <summary>Kenar bağırışları (SHOUTS): motor bağlama göre (skor, dakika, takımın oyunu, kartlar) olumlu / nötr / olumsuz karşılar — MatchSim.ApplyShout. Biri yapılınca hepsi 15–20 maç dakikası (motorun kurası) kapalı; devre arası sayacı sıfırlar.</summary>
     public enum Shout { Encourage, DemandMore, Concentrate, CalmDown, Praise, Berate }
@@ -55,6 +55,8 @@ namespace SuperLig.Core.Sim.Matches
         public bool Success { get; set; }
         public ChanceType Chance { get; set; }
         public double Xg { get; set; }
+        /// <summary>Ofsayt olayında: oyuncunun pas anında ofsayt çizgisinin (sondan ikinci rakip) kaç metre ötesinde olduğu — kılpayı ofsayt (0,3 m+).</summary>
+        public double Margin { get; set; }
         public ShotOutcome Outcome { get; set; }
         public int Chain { get; set; }              // top sahipliği sırası
         public string Text { get; set; } = "";      // yorum satırı (İngilizce; yalnızca gösterilecek olaylarda)
@@ -117,6 +119,16 @@ namespace SuperLig.Core.Sim.Matches
     }
 
     /// <summary>Maç raporu: skor, olaylar, zincirler, takım istatistikleri, oyuncu kayıtları. Aynı girdi + seed → aynı rapor (ağ).</summary>
+    /// <summary>Skor satırının altına yazılan olayın türü (LATEST SCORES): gol · penaltıdan gol ("(P)") · kırmızı kart (ad kırmızı) · sakatlanıp çıkan ("(inj)", turuncu — hafif sakatlıkta oyuncu değişikliğiyle çıkan sayılmaz).</summary>
+    public enum ScoreItemKind { Goal, PenaltyGoal, RedCard, InjuredOff }
+
+    /// <summary>Skor satırının altındaki bir olay (MatchSim.ScoreItems): saniyesi (sıra ve gösterim sınırı için), takımı (0 ev · 1 deplasman), oyuncusu, gösterim dakikası ("34", "45+2"), türü.</summary>
+    public sealed class ScoreItem
+    {
+        public int Second, Team, PlayerId; public string Minute = ""; public ScoreItemKind Kind;
+        public bool IsGoal => Kind == ScoreItemKind.Goal || Kind == ScoreItemKind.PenaltyGoal;
+    }
+
     public sealed class MatchReport
     {
         public int Seed { get; set; }

@@ -4,6 +4,7 @@ using System.Linq;
 using SuperLig.Core.Commands;
 using SuperLig.Core.Model;
 using SuperLig.Core.Sim;
+using SuperLig.Core.Sim.Matches;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Match = SuperLig.Core.Sim.Match;
@@ -16,7 +17,8 @@ namespace SuperLig.Game.Pages
     /// okunur (UIShell.LiveScores): öteki maçlar — kilit adımda rakip menajerin bildirdiği yere kadar — bu sayfa açıkken de ilerler (yarım saniyede bir; satırlar yalnız skor değişince
     /// yeniden çizilir). Gün ilerleyince (sonuçlar işlenince) aynı sayfa dünyadaki sonuçları gösterir. Sağda kendi maçımın yarışmasının CANLI puan tablosu (LeagueTable.ForDay: lig, Championship ya da Avrupa kupasının lig evresi): oynanmış maçlar + soldaki listede görünen günün skorları (sanki bitmiş gibi;
     /// maç ekranındaki canlı tabloyla aynı kural) — insan maçları ilerledikçe tablo da değişir (yalnız sıralama / puan değişince yeniden çizilir). Menüde yoktur: maç sonrasında kendiliğinden açılır,
-    /// başka sayfaya gidilince üst şeritteki LATEST SCORES ▶ düğmesi geri getirir (gün ilerleyene kadar "WAITING…" yerine o yazar).
+    /// başka sayfaya gidilince üst şeritteki LATEST SCORES ▶ düğmesi geri getirir (gün ilerleyene kadar "WAITING…" yerine o yazar). Bugün maçı olmayan menajer (çevrimiçi) CONTINUE deyince, öteki menajerler
+    /// maçtaysa aynı sayfaya gelir (motorlar o an kurulur; yapay zekâ maçları kısa dilimlerle hesaplanır). Süren insan maçının satırında WATCH ▶: maçın içine girilir (UIShell.WatchMatch — seyirci kipi).
     /// </summary>
     public sealed class LatestScoresPage : Page
     {
@@ -56,11 +58,12 @@ namespace SuperLig.Game.Pages
 
             _sig = null; Refresh(); RefreshTable();
             page.schedule.Execute(() => { UIShell.Instance?.AdvanceLiveScores(); Refresh(); RefreshTable(); }).Every(500);   // öteki maçlar ilerler, skor değişince satırlar ve tablo yenilenir
+            page.schedule.Execute(() => UIShell.Instance?.PumpLiveScores()).Every(40);   // bugün maçım yoksa: yapay zekâ maçları kısa dilimlerle hesaplanır (dakikaları birlikte akar), sayfa takılmaz
             return page;
         }
 
         /// <summary>Bir maçın gösterilecek durumu: canlı motor varsa ondan, yoksa dünyadan (oynanmışsa son skor, değilse "v").</summary>
-        private sealed class Row { public Match M; public bool Mine, Played; public string Status; public int H, A; public List<(int team, int playerId, string minute)> Goals = new List<(int, int, string)>(); }
+        private sealed class Row { public Match M; public bool Mine, Played, Watch; public string Status; public int H, A; public List<ScoreItem> Items = new List<ScoreItem>(); }   // takım adlarının altındakiler: gol · penaltı golü · kırmızı kart · sakatlanıp çıkan
 
         private List<Row> Rows()
         {
@@ -70,14 +73,14 @@ namespace SuperLig.Game.Pages
             if (live != null)
                 foreach (var ls in live)
                 {
-                    rows.Add(new Row { M = ls.Match, Mine = ls.Mine, Played = ls.Done, Status = ls.Clock, H = ls.Home, A = ls.Away, Goals = ls.Goals });
+                    rows.Add(new Row { M = ls.Match, Mine = ls.Mine, Played = ls.Done, Watch = ls.Watch, Status = ls.Clock, H = ls.Home, A = ls.Away, Items = ls.Items });
                     seen.Add(ls.Match.Key);
                 }
             foreach (var m in Session.MatchesOn(World.Calendar.Today))
             {
                 if (seen.Contains(m.Key)) continue;
                 var r = new Row { M = m, Mine = club != null && (m.HomeClubId == club.Id || m.AwayClubId == club.Id), Played = m.Played, Status = m.Played ? "FT" : "v", H = m.HomeGoals, A = m.AwayGoals };
-                if (m.Played) foreach (var g in m.Goals) r.Goals.Add((g.ClubId == m.HomeClubId ? 0 : 1, g.PlayerId, g.Added > 0 ? $"{g.Minute}+{g.Added}" : g.Minute.ToString()));
+                if (m.Played) foreach (var g in m.Goals) r.Items.Add(new ScoreItem { Team = g.ClubId == m.HomeClubId ? 0 : 1, PlayerId = g.PlayerId, Minute = g.MinuteText, Kind = g.Penalty ? ScoreItemKind.PenaltyGoal : ScoreItemKind.Goal });   // dünyadaki sonuç: goller (kart ve sakatlık maç kaydında tutulmaz)
                 rows.Add(r);
             }
             return rows;
@@ -101,7 +104,7 @@ namespace SuperLig.Game.Pages
             if (_list == null) return;
             var rows = Rows();
             var sb = new System.Text.StringBuilder();
-            foreach (var r in rows) sb.Append(r.M.Key).Append(r.Status).Append(r.H).Append(r.A).Append(r.Goals.Count);
+            foreach (var r in rows) sb.Append(r.M.Key).Append(r.Status).Append(r.H).Append(r.A).Append(r.Items.Count).Append(r.Watch ? 'w' : '-');
             string sig = sb.ToString(); if (sig == _sig) return; _sig = sig;
             _list.Clear();
             if (rows.Count == 0) { _list.Add(Placeholder("No matches today.")); return; }
@@ -121,16 +124,27 @@ namespace SuperLig.Game.Pages
                     var hl = ClubLogos.NameWithLogo(h, h?.Name, 26, true, "fx-home"); Mark(hl.Q<Label>(), h); row.Add(hl);
                     var sc = new Label(r.Status == "v" ? "v" : $"{r.H} - {r.A}"); sc.AddToClassList(r.Status == "v" ? "md-v" : "fx-score"); if (r.Status != "v") sc.AddToClassList("ls-score"); row.Add(sc);
                     var al = ClubLogos.NameWithLogo(a, a?.Name, 26, false, "fx-away"); Mark(al.Q<Label>(), a); row.Add(al);
-                    var note = new Label(h != null && a != null && (h.IsHuman || a.IsHuman) ? (h.IsHuman && a.IsHuman ? "manager v manager" : "manager") : ""); note.AddToClassList("fx-note"); row.Add(note);
+                    if (r.Watch)
+                    {   // süren insan maçı: not sütununda WATCH ▶ — maçın içine girilir (seyirci: aynı maç ekranı, komut yok)
+                        var cell = new VisualElement(); cell.AddToClassList("fx-note"); cell.AddToClassList("ls-watch-cell");
+                        var wm = r.M; var wb = new Button(() => UIShell.Instance.WatchMatch(wm)) { text = "WATCH  ▶", tooltip = "Watch this match live" }; wb.AddToClassList("tool-btn"); wb.AddToClassList("ls-watch"); cell.Add(wb);
+                        row.Add(cell);
+                    }
+                    else { var note = new Label(h != null && a != null && (h.IsHuman || a.IsHuman) ? (h.IsHuman && a.IsHuman ? "manager v manager" : "manager") : ""); note.AddToClassList("fx-note"); row.Add(note); }
                     wb.Add(row);
-                    if (r.Goals.Count > 0)
+                    if (r.Items.Count > 0)
                     {
-                        // golcüler takım adlarının altında: ev sağa dayalı, deplasman sola dayalı; ortada skor sütunu kadar boşluk
+                        // golcüler takım adlarının altında: ev sağa dayalı, deplasman sola dayalı; ortada skor sütunu kadar boşluk. Penaltı golü "(P)"; kırmızı kart gören kırmızı, sakatlanıp çıkan turuncu "(inj)" — hepsi zaman sırasıyla
                         var gl = new VisualElement(); gl.AddToClassList("row"); gl.AddToClassList("ls-goals");
                         VisualElement Col(int team, TextAnchor align)
                         {
                             var c = new VisualElement(); c.AddToClassList("ls-goal-col");
-                            foreach (var g in r.Goals.Where(g => g.team == team)) { var l = new Label($"{Sur(g.playerId)} {g.minute}'"); l.AddToClassList("ls-scorer"); l.style.unityTextAlign = align; c.Add(l); }
+                            foreach (var g in r.Items.Where(g => g.Team == team))
+                            {
+                                var l = new Label($"{Sur(g.PlayerId)} {g.Minute}'" + (g.Kind == ScoreItemKind.PenaltyGoal ? " (P)" : g.Kind == ScoreItemKind.InjuredOff ? " (inj)" : "")); l.AddToClassList("ls-scorer");
+                                if (g.Kind == ScoreItemKind.RedCard) l.AddToClassList("red"); else if (g.Kind == ScoreItemKind.InjuredOff) l.AddToClassList("inj");
+                                l.style.unityTextAlign = align; c.Add(l);
+                            }
                             return c;
                         }
                         gl.Add(Col(0, TextAnchor.MiddleRight));

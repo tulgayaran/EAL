@@ -76,7 +76,7 @@ namespace SuperLig.Core.Sim
         /// <summary>Maçın etiketi (fikstür listesi): "Matchday 3", "Play-off · 1st leg", "Final".</summary>
         public static string MatchLabel(Match m)
         {
-            if (m.Competition == CompetitionKind.SuperLig) return $"Matchday {m.Round}";
+            if (m.Competition == CompetitionKind.SuperLig || m.Competition == CompetitionKind.Championship) return $"Matchday {m.Round}";   // lig maçı (Championship de: eskiden "League phase · Matchday" çıkıyordu)
             if (m.Competition == CompetitionKind.FaCup) return DomesticCup.MatchLabel(m);
             if (m.Competition == CompetitionKind.Friendly) return "Friendly";
             if (m.Leg == 0) return $"League phase · Matchday {m.Round}";

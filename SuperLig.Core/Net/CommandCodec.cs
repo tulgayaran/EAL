@@ -77,7 +77,7 @@ namespace SuperLig.Core.Net
                 case TransferListCommand x: w.Write((byte)Tag.TransferList); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.Listed); w.Write(x.AskingPrice); w.Write(x.Loan); break;
                 case RegistrationCommand x: w.Write((byte)Tag.Registration); w.Write(c.Seat); w.Write(x.List); w.Write(x.PlayerId); w.Write(x.Register); w.Write(x.AutoFill); w.Write(x.Ids == null ? -1 : x.Ids.Length); if (x.Ids != null) foreach (var id in x.Ids) w.Write(id); break;
                 case StaffCommand x: w.Write((byte)Tag.Staff); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.StaffId); break;
-                case MatchProgressCommand x: w.Write((byte)Tag.MatchProgress); w.Write(c.Seat); Str(w, x.MatchKey); w.Write(x.Chain); break;
+                case MatchProgressCommand x: w.Write((byte)Tag.MatchProgress); w.Write(c.Seat); Str(w, x.MatchKey); w.Write(x.Chain); w.Write(x.Clock); w.Write(x.Paused); w.Write(x.ScreenMs); w.Write(x.Rate); break;
                 case MatchTakeoverCommand x: w.Write((byte)Tag.MatchTakeover); w.Write(c.Seat); Str(w, x.MatchKey); w.Write(x.Chain); break;
                 case SeatAiCommand x: w.Write((byte)Tag.SeatAi); w.Write(c.Seat); w.Write(x.TargetSeat); w.Write(x.On); break;
                 case SquadMoveCommand x: w.Write((byte)Tag.SquadMove); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.ToYouth); break;
@@ -134,7 +134,7 @@ namespace SuperLig.Core.Net
                 case Tag.TransferList: c = new TransferListCommand { PlayerId = r.ReadInt32(), Listed = r.ReadBoolean(), AskingPrice = r.ReadInt64(), Loan = r.ReadBoolean() }; break;
                 case Tag.Registration: { var rc = new RegistrationCommand { List = r.ReadInt32(), PlayerId = r.ReadInt32(), Register = r.ReadBoolean(), AutoFill = r.ReadBoolean() }; int n = r.ReadInt32(); if (n >= 0) { rc.Ids = new int[n]; for (int i = 0; i < n; i++) rc.Ids[i] = r.ReadInt32(); } c = rc; break; }
                 case Tag.Staff: c = new StaffCommand { Op = (StaffOp)r.ReadInt32(), StaffId = r.ReadInt32() }; break;
-                case Tag.MatchProgress: c = new MatchProgressCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32() }; break;
+                case Tag.MatchProgress: c = new MatchProgressCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), Clock = r.ReadInt32(), Paused = r.ReadBoolean(), ScreenMs = r.ReadInt32(), Rate = r.ReadSingle() }; break;
                 case Tag.MatchTakeover: c = new MatchTakeoverCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32() }; break;
                 case Tag.SeatAi: c = new SeatAiCommand { TargetSeat = r.ReadInt32(), On = r.ReadBoolean() }; break;
                 case Tag.SquadMove: c = new SquadMoveCommand { PlayerId = r.ReadInt32(), ToYouth = r.ReadBoolean() }; break;

@@ -232,6 +232,7 @@ namespace SuperLig.Game
             StartUnityLogMirror();   // Unity'nin Player.log'u (AppData\LocalLow) Belgeler\SuperLig\Player.log'a da yazılır — istisnalar dâhil; arkadaşlardan tek klasör istenir
             Debug.Log("Data folder: " + DataDir);
             MigrateOldSaves();
+            BackupMissing();   // yedeği olmayan (ya da yedeğinden yeni) kayıtların yedeği alınır
         }
 
         private void Start()
@@ -454,6 +455,30 @@ namespace SuperLig.Game
         // ---------- Kaydet / yükle: adlı dosyalar (ağ gelince yalnızca host) ----------
         /// <summary>Kayıt klasörü: DataDir\Saves\&lt;ad&gt;.slsave (Windows: C:\Users\&lt;kullanıcı&gt;\Documents\SuperLig\Saves).</summary>
         public string SavesDir => Path.Combine(DataDir, "Saves");
+        /// <summary>Yedekler (karar — yanlışlıkla silinen kayıt geri gelmiyordu): DataDir\Backups\&lt;ad&gt;.slsave (Windows: Belgeler\SuperLig\Backups). Her kayıtta kaydın kopyası buraya yazılır (aynı adın
+        /// yedeği güncellenir); oyun içi DELETE yedeğe dokunmaz; kaydı silinmiş yedek LOAD listesinde "BACKUP" olarak görünür ve yüklenebilir. Açılışta yedeği olmayan ya da yedeğinden yeni kayıtların yedeği alınır.</summary>
+        public string BackupsDir => Path.Combine(DataDir, "Backups");
+        private void BackupSave(string path)
+        {
+            try { Directory.CreateDirectory(BackupsDir); File.Copy(path, Path.Combine(BackupsDir, Path.GetFileName(path)), true); }
+            catch (System.Exception ex) { Debug.LogWarning("Backup failed: " + ex.Message); }
+        }
+        private void BackupMissing()
+        {
+            try
+            {
+                if (!Directory.Exists(SavesDir)) return;
+                int n = 0;
+                foreach (var f in Directory.GetFiles(SavesDir, "*" + SaveGame.Extension))
+                {
+                    string dst = Path.Combine(BackupsDir, Path.GetFileName(f));
+                    if (File.Exists(dst) && File.GetLastWriteTimeUtc(dst) >= File.GetLastWriteTimeUtc(f)) continue;
+                    Directory.CreateDirectory(BackupsDir); File.Copy(f, dst, true); n++;
+                }
+                if (n > 0) Debug.Log($"Backups: {n} save(s) copied to {BackupsDir}");
+            }
+            catch (System.Exception ex) { Debug.LogWarning("Backup sync failed: " + ex.Message); }
+        }
         public string SavePathFor(string name) => Path.Combine(SavesDir, SaveBrowser.Sanitize(name) + SaveGame.Extension);
         public List<SaveBrowser.Entry> ListSaves() => SaveBrowser.List();
         public bool HasSave => ListSaves().Count > 0;
@@ -472,6 +497,7 @@ namespace SuperLig.Game
             var sw = System.Diagnostics.Stopwatch.StartNew();
             Host?.Notice($"{(string.IsNullOrEmpty(MyClub?.ManagerName) ? "The host" : MyClub.ManagerName)} is saving the game…");   // çevrimiçi: öteki menajerlere bildirim (kayıt sürerken host'un ekranı kısa donar)
             SaveGame.WriteFile(path, Session, LocalSeat);
+            BackupSave(path);   // her kayıtta yedek: Belgeler\SuperLig\Backups
             CurrentSaveName = Path.GetFileNameWithoutExtension(path);
             Host?.Notice($"Game saved — \"{CurrentSaveName}\"");
             GameLog.Event(World.Calendar.Today, $"kayıt: {path} ({new FileInfo(path).Length / 1024} KB, {sw.ElapsedMilliseconds} ms)");

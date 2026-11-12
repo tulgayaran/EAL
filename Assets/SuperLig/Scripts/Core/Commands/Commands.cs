@@ -45,6 +45,16 @@ namespace SuperLig.Core.Commands
     {
         public string MatchKey { get; set; }
         public int Chain { get; set; }
+        /// <summary>Menajerin EKRANININ o maçtaki saniyesi (−1: bildirilmedi). Öteki bilgisayarlar o maçın skorunu ve dakikasını bu ana kadar gösterir (GameSession.MatchClock): gol, menajerin kendi ekranında
+        /// olduktan SONRA skor tablolarına düşer — motorlar önden hesapladığından (bildirilen sahipliğin sonuna kadar) gol tablolara 3–5 sn erken yansıyordu. Yalnız gösterim içindir: oyunun durumuna ve kayda girmez.</summary>
+        public int Clock { get; set; } = -1;
+        /// <summary>Menajer maçını DURDURDU mu (❚❚, devre arası, başlama vuruşundan önce, sakatlık / kırmızı kart duraklaması; EXIT). Her bildirim o anki durumu taşır. Öteki bilgisayarlar bununla
+        /// "Waiting for <menajer>…" yazar: iki insanın maçında rakibin ekranı da bekler (ikisi aynı anı izlesin), o maçı seyreden menajerin ekranı da. Yalnız gösterim: oyunun durumuna ve kayda girmez.</summary>
+        public bool Paused { get; set; }
+        /// <summary>Ekranın o maçtaki anı, milisaniye (−1: bildirilmedi) ve o anki akış hızı (maç sn / gerçek sn: 0 duruyor, ×1 ≈ 1,2, haylayt arası ileri sarma 60). O maçı SEYREDEN ekranlar (LATEST SCORES › WATCH ▶)
+        /// menajerin ekranını bununla birebir izler — aynı an, aynı hız, ileri sarma dâhil (kısa bir gecikmeyle). Hız değişince hemen, yoksa yarım saniyede bir gider. Yalnız gösterim: oyunun durumuna ve kayda girmez.</summary>
+        public int ScreenMs { get; set; } = -1;
+        public float Rate { get; set; }
         public override bool LogCommand => false;
         public override string Describe() => $"Maç ilerlemesi: {MatchKey} sahiplik {Chain}";
     }
@@ -76,7 +86,7 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Galibiyet primi: {Money.Format(Amount)}";
     }
 
-    /// <summary>Bilet fiyatı (FINANCES › Tickets): stadın bir bölümüne (Stadium.Section kodu) € fiyat; sonraki ev maçından geçerli (günün maçı sabah kesinleşmiştir).</summary>
+    /// <summary>Bilet fiyatı (FINANCES › Tickets): stadın bir bölümüne (Stadium.Section kodu) € fiyat — karşı tribündeki eşine de yazılır (Stadium.MirrorCode: dört fiyat grubu); sonraki ev maçından geçerli (günün maçı sabah kesinleşmiştir).</summary>
     public sealed class TicketPriceCommand : Command
     {
         public string Section { get; set; }

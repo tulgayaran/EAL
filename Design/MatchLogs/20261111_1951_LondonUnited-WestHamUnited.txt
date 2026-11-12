@@ -1,0 +1,73 @@
+SUPERLIG MAÇ KAYDI (akış: olaylar, haylayt içindeki kararlar ve ekranda oynayan kareler maç sırasında yazılır)
+Maç: London United v West Ham United · Premier League · seed -1400465418
+Takımlar: E = ev sahibi (London United), D = deplasman (West Ham United); oyuncu kodu E7 = ev sahibi 7 numara
+Koordinatlar: EKRAN koordinatı — x 0 sol kale çizgisi … 105 sağ kale çizgisi, y 0 üst taç … 68 alt taç (kale y 30,3–37,7). İlk yarı ev sahibi soldan sağa hücum eder; ikinci yarıda takımlar yer değiştirir (kareler aynalanmış yazılır, ekranla aynı).
+Satırlar: EV saat olay · TAC saat taktik hamlesi (her TAC grubunun üstünde kesik çizgi) — insan (manager) ya da yapay zekâ (AI) menajerin stil / mentalite, talimat (istek ve yerleşme), bağırış ve değişiklik hamleleri, düğmelerin (0–1) ve ruh halinin sayısal değişimiyle · DEC saat karar (seçilen → en iyi beş seçenek) · HL haylayt başı/sonu · kare: saat | top x,y z yükseklik durum (held/flight/loose/dead; air/shot/cross uçuşta) [tutan] | E:/D: her oyuncu: kod yer x,y >hedef x,y [bayraklar] — S sprint · C topla sürüyor · B hızlanma · X geçilmiş · rol: p1 ilk presçi · p2 ikinci presçi · int pas okuyor · mark adam alıyor · rec alıcı · gkp kaleciye baskı · fb kanattaki topa çıkan bek · * topu tutan
+
+İLK 11 KARŞILAŞTIRMASI — yerindeki OVR ortalaması (yıldız · oyuncu sayısı) · K kaleci · D defans (savunma hattı + kanat bekleri) · O orta saha (ön libero dâhil) · H hücum (kanatlar, hücum ortası, forvet) · 11 = ilk 11 ortalaması
+                           K                D                O                H                11    
+  E London United          89.0 (4.5★ ×1)   84.3 (4.0★ ×4)   78.5 (3.5★ ×2)   80.5 (3.5★ ×4)   82.3  
+  D West Ham United        78.0 (3.5★ ×1)   76.6 (3.0★ ×5)   79.3 (3.5★ ×3)   78.0 (3.5★ ×2)   77.7  
+  fark (E − D)             +11.0            +7.7             -0.8             +2.5            
+
+KADRO E — London United
+  E1   GK   Thibaut Courtois             sahada  ovr  89 (4.5★)  (id 192119)
+  E3   DL   Busanello                    sahada  ovr  75 (3.0★)  (id 273694)
+  E6   DCL  Nico Schlotterbeck           sahada  ovr  86 (4.5★)  (id 247819)
+  E5   DCR  Virgil van Dijk              sahada  ovr  89 (4.5★)  (id 203376)
+  E2   DR   Achraf Hakimi                sahada  ovr  87 (4.5★)  (id 235212)
+  E4   MCL  Fran Beltrán                 sahada  ovr  79 (3.5★)  (id 235997)
+  E8   MCR  Maxime Lopez                 sahada  ovr  78 (3.5★)  (id 224030)
+  E21  WL   Bruma                        sahada  ovr  76 (3.0★)  (id 211368)
+  E13  AMC  Sancet                       sahada  ovr  86 (4.5★)  (id 244675)
+  E7   WR   Alessio Castro-Montes        sahada  ovr  71 (2.5★)  (id 233965)
+  E10  STC  Alexander Isak               sahada  ovr  89 (4.5★)  (id 233731)
+  E24  S1   Alisson                      yedek   ovr  88 (4.5★)  (id 212831)
+  E15  S2   Niklas Süle                  yedek   ovr  82 (4.0★)  (id 212190)
+  E25  S3   Gerónimo Rulli               yedek   ovr  80 (3.5★)  (id 215316)
+  E16  S4   Daniel Muñoz                 yedek   ovr  79 (3.5★)  (id 237646)
+  E17  S5   Matty Cash                   yedek   ovr  78 (3.5★)  (id 227174)
+  E18  S6   Morato                       yedek   ovr  77 (3.0★)  (id 256008)
+  E19  S7   CJ Egan-Riley                yedek   ovr  77 (3.0★)  (id 268131)
+  E20  S8   Lewis Cook                   yedek   ovr  77 (3.0★)  (id 224294)
+  E22  S9   Nicola Zalewski              yedek   ovr  74 (3.0★)  (id 262113)
+KADRO D — West Ham United
+  D1   GK   Alphonse Areola              sahada  ovr  78 (3.5★)  (id 193105)
+  D16  DCL  Jean-Clair Todibo            sahada  ovr  76 (3.0★)  (id 245388)
+  D15  DC   Konstantinos Mavropanos      sahada  ovr  77 (3.0★)  (id 242000)
+  D6   DCR  Maximilian Kilman            sahada  ovr  78 (3.5★)  (id 245336)
+  D5   WBL  Igor                         sahada  ovr  74 (3.0★)  (id 241585)
+  D12  DMC  Tomáš Souček                 sahada  ovr  80 (3.5★)  (id 236792)
+  D2   WBR  Aaron Wan-Bissaka            sahada  ovr  78 (3.5★)  (id 229880)
+  D8   MCL  Lucas Paquetá                sahada  ovr  79 (3.5★)  (id 233927)
+  D4   MCR  James Ward-Prowse            sahada  ovr  79 (3.5★)  (id 205569)
+  D14  STL  Niclas Füllkrug              sahada  ovr  77 (3.0★)  (id 205431)
+  D9   STR  Callum Wilson                sahada  ovr  79 (3.5★)  (id 196978)
+  D25  S1   Mads Hermansen               yedek   ovr  74 (3.0★)  (id 246158)
+  D13  S2   Guido Rodríguez              yedek   ovr  79 (3.5★)  (id 225659)
+  D11  S3   Crysencio Summerville        yedek   ovr  75 (3.0★)  (id 251954)
+  D10  S4   Mateus Fernandes             yedek   ovr  74 (3.0★)  (id 270857)
+  D17  S5   El Hadji Malick Diouf        yedek   ovr  73 (2.5★)  (id 274915)
+  D18  S6   Soungoutou Magassa           yedek   ovr  73 (2.5★)  (id 275102)
+  D19  S7   Freddie Potts                yedek   ovr  70 (2.5★)  (id 264579)
+  D20  S8   Luis Guilherme               yedek   ovr  69 (2.0★)  (id 72754)
+  D21  S9   George Earthy                yedek   ovr  69 (2.0★)  (id 278097)
+
+AKIŞ
+EV  00:00.0 [E] KickOff — Kick-off: London United v West Ham United
+HL  00:00 başlar
+00:00.0 | top 52.5,34.0 z0.0 dead
+   E: 1 GK 12.0,34.0 >12.0,34.0 · 3 DL 38.7,12.0 >38.7,12.0 · 6 DCL 34.6,26.6 >34.6,26.6 · 5 DCR 31.7,39.9 >31.7,39.9 · 2 DR 38.5,55.1 >38.5,55.1 · 4 MCL 43.3,24.0 >43.3,24.0 · 8 MCR 46.8,41.4 >46.8,41.4 · 21 WL 51.7,13.4 >51.7,13.4 · 13 AMC 51.3,36.2 >51.3,36.2 · 7 WR 51.7,54.2 >51.7,54.2 · 10 STC 51.7,34.0 >51.7,34.0
+   D: 1 GK 96.0,34.0 >96.0,34.0 · 16 DCL 71.3,44.8 >71.3,44.8 · 15 DC 71.2,32.6 >71.2,32.6 · 6 DCR 71.6,21.5 >71.6,21.5 · 5 WBL 64.8,53.9 >64.8,53.9 · 12 DMC 65.2,33.5 >65.2,33.5 · 2 WBR 66.1,11.2 >66.1,11.2 · 8 MCL 65.1,43.3 >65.1,43.3 · 4 MCR 63.9,22.9 >63.9,22.9 · 14 STL 56.2,42.8 >56.2,42.8 · 9 STR 59.7,27.1 >59.7,27.1
+00:00.5 | top 52.5,34.0 z0.0 dead
+   E: 1 GK 12.0,34.0 >12.0,34.0 · 3 DL 38.7,12.0 >38.7,12.0 · 6 DCL 34.6,26.6 >34.6,26.6 · 5 DCR 31.7,39.9 >31.7,39.9 · 2 DR 38.5,55.1 >38.5,55.1 · 4 MCL 43.3,24.0 >43.3,24.0 · 8 MCR 46.8,41.4 >46.8,41.4 · 21 WL 51.7,13.4 >51.7,13.4 · 13 AMC 51.3,36.2 >51.3,36.2 · 7 WR 51.7,54.2 >51.7,54.2 · 10 STC 51.7,34.0 >51.7,34.0
+   D: 1 GK 96.0,34.0 >96.0,34.0 · 16 DCL 71.3,44.8 >71.3,44.8 · 15 DC 71.2,32.6 >71.2,32.6 · 6 DCR 71.6,21.5 >71.6,21.5 · 5 WBL 64.8,53.9 >64.8,53.9 · 12 DMC 65.2,33.5 >65.2,33.5 · 2 WBR 66.1,11.2 >66.1,11.2 · 8 MCL 65.1,43.3 >65.1,43.3 · 4 MCR 63.9,22.9 >63.9,22.9 · 14 STL 56.2,42.8 >56.2,42.8 · 9 STR 59.7,27.1 >59.7,27.1
+00:01.0 | top 52.5,34.0 z0.0 dead
+   E: 1 GK 12.0,34.0 >12.0,34.0 · 3 DL 38.7,12.0 >38.7,12.0 · 6 DCL 34.6,26.6 >34.6,26.6 · 5 DCR 31.7,39.9 >31.7,39.9 · 2 DR 38.5,55.1 >38.5,55.1 · 4 MCL 43.3,24.0 >43.3,24.0 · 8 MCR 46.8,41.4 >46.8,41.4 · 21 WL 51.7,13.4 >51.7,13.4 · 13 AMC 51.3,36.2 >51.3,36.2 · 7 WR 51.7,54.2 >51.7,54.2 · 10 STC 51.7,34.0 >51.7,34.0
+   D: 1 GK 96.0,34.0 >96.0,34.0 · 16 DCL 71.3,44.8 >71.3,44.8 · 15 DC 71.2,32.6 >71.2,32.6 · 6 DCR 71.6,21.5 >71.6,21.5 · 5 WBL 64.8,53.9 >64.8,53.9 · 12 DMC 65.2,33.5 >65.2,33.5 · 2 WBR 66.1,11.2 >66.1,11.2 · 8 MCL 65.1,43.3 >65.1,43.3 · 4 MCR 63.9,22.9 >63.9,22.9 · 14 STL 56.2,42.8 >56.2,42.8 · 9 STR 59.7,27.1 >59.7,27.1
+00:01.5 | top 52.5,34.0 z0.0 dead
+   E: 1 GK 12.0,34.0 >12.0,34.0 · 3 DL 38.7,12.0 >38.7,12.0 · 6 DCL 34.6,26.6 >34.6,26.6 · 5 DCR 31.7,39.9 >31.7,39.9 · 2 DR 38.5,55.1 >38.5,55.1 · 4 MCL 43.3,24.0 >43.3,24.0 · 8 MCR 46.8,41.4 >46.8,41.4 · 21 WL 51.7,13.4 >51.7,13.4 · 13 AMC 51.3,36.2 >51.3,36.2 · 7 WR 51.7,54.2 >51.7,54.2 · 10 STC 51.7,34.0 >51.7,34.0
+   D: 1 GK 96.0,34.0 >96.0,34.0 · 16 DCL 71.3,44.8 >71.3,44.8 · 15 DC 71.2,32.6 >71.2,32.6 · 6 DCR 71.6,21.5 >71.6,21.5 · 5 WBL 64.8,53.9 >64.8,53.9 · 12 DMC 65.2,33.5 >65.2,33.5 · 2 WBR 66.1,11.2 >66.1,11.2 · 8 MCL 65.1,43.3 >65.1,43.3 · 4 MCR 63.9,22.9 >63.9,22.9 · 14 STL 56.2,42.8 >56.2,42.8 · 9 STR 59.7,27.1 >59.7,27.1
+00:02.0 | top 52.5,34.0 z0.0 dead
+   E: 1 GK 12.0,34.0 >12.0,34.0 · 3 DL 38.7,12.0 >38.7,12.0 · 6 DCL 34.6,26.6 >34.6,26.6 · 5 DCR 31.7,39.9 >31.7,39.9 · 2 DR 38.5,55.1 >38.5,55.1 · 4 MCL 43.3,24.0 >43.3,24.0 · 8 MCR 46.8,41.4 >46.8,41.4 · 21 WL 51.7,13.4 >51.7,13.4 · 13 AMC 51.3,36.2 >51.3,36.2 · 7 WR 51.7,54.2 >51.7,54.2 · 10 STC 51.7,34.0 >51.7,34.0
+   D: 1 GK 96.0,34.0 >96.0,34.0 · 16 DCL 71.3,44.8 >71.3,44.8 · 15 DC 71.2,32.6 >71.2,32.6 · 6 DCR 71.6,21.5 >71.6,21.5 · 5 WBL 64.8,53.9 >64.8,53.9 · 12 DMC 65.2,33.5 >65.2,33.5 · 2 WBR 66.1,11.2 >66.1,11.2 · 8 MCL 65.1,43.3 >65.1,43.3 · 4 MCR 63.9,22.9 >63.9,22.9 · 14 STL 56.2,42.8 >56.2,42.8 · 9 STR 59.7,27.1 >59.7,27.1

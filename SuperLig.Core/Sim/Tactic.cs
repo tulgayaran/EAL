@@ -60,6 +60,9 @@ namespace SuperLig.Core.Sim
         public long PackInstructions() { long v = 0; for (int i = InstructionCount - 1; i >= 0; i--) v = v * 5 + (Instr[i] + 2); return v; }
         public static int[] UnpackInstructions(long packed) { var a = new int[InstructionCount]; for (int i = 0; i < InstructionCount; i++) { a[i] = Clamp((Instruction)i, (int)(packed % 5) - 2); packed /= 5; } return a; }
         public int[] InstrCopy() => (int[])Instr.Clone();
+        /// <summary>Mentalitenin zaman geçirme talimatı (karar): Balanced ve üstü Never (−1), Defensive Standard (0), Very Defensive More often (+1). Menajer takımında mentalite değişince talimat buna kendiliğinden
+        /// ayarlanır (GameSession.TacticMove; yuva kurulunca da) — kilit yok: menajer sonra elle değiştirebilir, seçtiği değer maça öyle gider. Eski kayıtta Standard kalmış talimat yüklenince buna çekilir (kayıt v81).</summary>
+        public static int AutoTimeWasting(Mentality m) => m >= Mentality.Balanced ? -1 : m == Mentality.Defensive ? 0 : 1;
         /// <summary>Ekran sırası: topa sahipken (genişlik … hücum odağı), sonra top rakipteyken (pres … markaj).</summary>
         public static readonly Instruction[] Instructions =
         {
@@ -83,7 +86,7 @@ namespace SuperLig.Core.Sim
             {
                 Instruction.Width => new[] { "Very narrow", "Narrow", "Normal", "Wide", "Very wide" },
                 Instruction.Tempo => new[] { "Much lower", "Lower", "Standard", "Higher", "Much higher" },
-                Instruction.TimeWasting => new[] { "Less often", "Standard", "More often" },
+                Instruction.TimeWasting => new[] { "Never", "Standard", "More often" },   // Never: hiç zaman geçirmez (eski "Less often")
                 Instruction.Dribbling => new[] { "Discourage", "Balanced", "Encourage" },
                 Instruction.Directness => new[] { "Much shorter", "Shorter", "Standard", "More direct", "Much more direct" },
                 Instruction.CounterAttack => new[] { "Hold shape", "Standard", "Counter-attack" },

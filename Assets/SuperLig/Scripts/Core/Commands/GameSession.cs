@@ -185,6 +185,23 @@ namespace SuperLig.Core.Commands
         private readonly (string key, int chain)[] _matchProgress = new (string, int)[World.HumanSeats];
         /// <summary>Koltuğun bu maç için bildirdiği sahiplik; bildirmediyse −1.</summary>
         public int MatchProgress(int seat, string key) => seat >= 0 && seat < World.HumanSeats && _matchProgress[seat].key == key ? _matchProgress[seat].chain : -1;
+        /// <summary>Koltuğun o maçta ekranında geldiği saniye (MatchProgressCommand.Clock; −1: bildirilmedi — yeni bağlanan). Yalnız gösterim: öteki bilgisayarların skor tabloları o maçı bu ana kadar gösterir.
+        /// Oturumda tutulur (kayda / anlık görüntüye / durum özetine girmez).</summary>
+        public int MatchClock(int seat, string key) => seat >= 0 && seat < World.HumanSeats && _matchClock[seat].key == key ? _matchClock[seat].clock : -1;
+        private readonly (string key, int clock)[] _matchClock = new (string, int)[World.HumanSeats];
+        /// <summary>Koltuk o maçı şu an DURDURMUŞ mu (MatchProgressCommand.Paused): öteki ekranlar "Waiting for <menajer>…" yazar ve bekler — iki insanın maçında rakip, o maçı seyreden menajer.
+        /// Maçını bitiren / çıkan / devredilen (ilerlemesi sonsuz) durdurmuş sayılmaz. Oturumda tutulur (kayda / anlık görüntüye / durum özetine girmez).</summary>
+        public bool MatchPaused(int seat, string key) => seat >= 0 && seat < World.HumanSeats && _matchPaused[seat].key == key && _matchPaused[seat].paused && MatchProgress(seat, key) != int.MaxValue;
+        private readonly (string key, bool paused)[] _matchPaused = new (string, bool)[World.HumanSeats];
+        /// <summary>Koltuğun o maçta EKRANININ tam anı (sn) ve akış hızı (maç sn / gerçek sn; 0 duruyor, ileri sarma 60) — MatchProgressCommand.ScreenMs / Rate. O maçı seyreden ekran menajerin ekranını bununla izler
+        /// (MatchPage — seyirci kipi). false: bildirilmedi (başka maç, yeni bağlanan). Yalnız gösterim.</summary>
+        public bool MatchScreen(int seat, string key, out double clock, out double rate)
+        {
+            clock = 0; rate = 0;
+            if (seat < 0 || seat >= World.HumanSeats || _matchScreen[seat].key != key) return false;
+            clock = _matchScreen[seat].ms / 1000.0; rate = _matchScreen[seat].rate; return true;
+        }
+        private readonly (string key, int ms, float rate)[] _matchScreen = new (string, int, float)[World.HumanSeats];
         public event Action<int> MatchReadyChanged;   // seat
         /// <summary>Dolu koltuk sayısı (1–4).</summary>
         public int OccupiedCount => SeatOccupied.Count(o => o);
@@ -242,6 +259,9 @@ namespace SuperLig.Core.Commands
                     var pm = MatchesOn(World.Calendar.Today).FirstOrDefault(x => x.Key == mp.MatchKey);
                     if (pm == null || (pm.HomeClubId != pc.Id && pm.AwayClubId != pc.Id)) return CommandResult.Fail("Not your match.");
                     if (mp.Chain > _matchProgress[cmd.Seat].chain || _matchProgress[cmd.Seat].key != mp.MatchKey) _matchProgress[cmd.Seat] = (mp.MatchKey, mp.Chain);   // geriye gitmez
+                    if (mp.Clock >= 0 && (_matchClock[cmd.Seat].key != mp.MatchKey || mp.Clock > _matchClock[cmd.Seat].clock)) _matchClock[cmd.Seat] = (mp.MatchKey, mp.Clock);   // ekranının saniyesi (yalnız gösterim; geriye gitmez)
+                    _matchPaused[cmd.Seat] = (mp.MatchKey, mp.Paused);   // maçını durdurdu mu (her bildirim o anki durumu taşır; yalnız gösterim)
+                    if (mp.ScreenMs >= 0) _matchScreen[cmd.Seat] = (mp.MatchKey, mp.ScreenMs, mp.Rate);   // ekranının tam anı ve hızı (seyirciler için; yalnız gösterim)
                     return CommandResult.Success();
                 }
 
@@ -277,9 +297,11 @@ namespace SuperLig.Core.Commands
                     var cfg = GameConfig.Current;
                     if (tp.Price < cfg.TicketMin || tp.Price > cfg.TicketMax) return CommandResult.Fail($"Ticket prices run from €{cfg.TicketMin} to €{cfg.TicketMax}.");
                     if (tp.Price % 5 != 0) return CommandResult.Fail("Ticket prices move in steps of €5.");
-                    sec.Price = tp.Price;
-                    GameLog.Event(World.Calendar.Today, $"bilet fiyatı ({hc.Name}): {sec.Name} €{tp.Price}");
-                    return CommandResult.Success($"{sec.Name}: €{tp.Price} a ticket (from your next home match).");
+                    // Karşılıklı tribünler simetrik: fiyat bölümün eşine de yazılır (kuzey ↔ güney, batı ↔ doğu — dört fiyat grubu)
+                    sec.Price = tp.Price; var twin = hc.Stadium.Mirror(sec); if (twin != null) twin.Price = tp.Price;
+                    string grp = Stadium.PairName(sec.Code);
+                    GameLog.Event(World.Calendar.Today, $"bilet fiyatı ({hc.Name}): {grp} €{tp.Price}");
+                    return CommandResult.Success($"{grp}: €{tp.Price} a ticket (from your next home match).");
                 }
 
                 case SeasonTicketCommand stc:
@@ -932,6 +954,7 @@ namespace SuperLig.Core.Commands
                     break;
                 case TacticOp.SetMentality:
                     if (!Sim.Tactic.TryParseMentality(c.Mentality, out var m)) return CommandResult.Fail("unknown mentality");
+                    if (t.Mentality != m) t.Set(Sim.Instruction.TimeWasting, Sim.Tactic.AutoTimeWasting(m));   // zaman geçirme mentaliteyle kendiliğinden (Balanced+ Never · Defensive Standard · Very Defensive More often); kilit yok, sonra elle değişir
                     t.Mentality = m;
                     break;
                 case TacticOp.SetInstruction:
@@ -954,6 +977,7 @@ namespace SuperLig.Core.Commands
                 if (c.Op == LineupOp.Restore && string.IsNullOrEmpty(c.Slot)) return CommandResult.Success();
                 if (c.Op == LineupOp.SetFormation && !Sim.Lineup.Formations.Any(f => f.name == c.Formation)) return CommandResult.Fail("unknown formation");
                 club.Lineup = Sim.Lineup.AutoPick(World, club, c.Op == LineupOp.SetFormation ? c.Formation : null, comp: NextMatch(club.Id)?.Competition);
+                club.Tactic.Set(Sim.Instruction.TimeWasting, Sim.Tactic.AutoTimeWasting(club.Tactic.Mentality));   // yeni kurulan yuva: zaman geçirme mentaliteden
             }
             var lu = club.Lineup;
             bool Mine(int id) => club.PlayerIds.Contains(id);

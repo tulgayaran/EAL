@@ -49,7 +49,9 @@ namespace SuperLig.Game.Pages
             var club = TargetClub;
             _benchLim = Session.BenchLimit(club.Id);   // PKD: sıradaki maçın yedekleri (yurt içi 9)
             var root = new VisualElement(); root.AddToClassList("page");
-            root.Add(HeaderRow(club));
+            bool fixtures = tab == "Fixtures";   // başka kulübün fikstürü (ClubSquadPage): başlık aynı, FILTER yok
+            root.Add(HeaderRow(club, !fixtures));
+            if (fixtures) { SchedulePage.FillFixtures(root, World, club); return root; }
 
             // U21 sekmesi: altyapı kadrosu (A takımından ayrı liste; draft kapanışında kurulur)
             if (tab == "U21")
@@ -202,7 +204,7 @@ namespace SuperLig.Game.Pages
         }
 
         // ---- Üst şerit: kendi kulübümüzde PLAYERS + bilgi + Quick Pick/Filter; başka kulüpte geri + kulüp adı ----
-        private VisualElement HeaderRow(Club club)
+        private VisualElement HeaderRow(Club club, bool tools = true)
         {
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("tools");
             string info = $"{club.PlayerIds.Count} players" + (club.YouthPlayerIds.Count > 0 ? $" + {club.YouthPlayerIds.Count} U21" : "") + $" · {club.Country} · {club.LeagueName}" +
@@ -232,7 +234,7 @@ namespace SuperLig.Game.Pages
                 quick.SetEnabled(club.PlayerIds.Count >= 11);
                 row.Add(quick);
             }
-            row.Add(_filter.MakeButton(() => UIShell.Instance.Rebuild()));   // FILTER penceresi
+            if (tools) row.Add(_filter.MakeButton(() => UIShell.Instance.Rebuild()));   // FILTER penceresi (Fixtures sekmesinde yok: oyuncu listesi değil)
             return row;
         }
 
@@ -811,8 +813,10 @@ namespace SuperLig.Game.Pages
     }
 
     /// <summary>
-    /// Başka bir kulübün kadrosu (menüde yok): puan tablosunda takıma tıklayınca açılır, ‹ ile geri.
-    /// Sekmeler: Overview · All Players (Registration yok). Quick Pick yok (AI kulüp kendi seçer; görüntü için otomatik dizilir).
+    /// Başka bir kulübün sayfası (menüde yok): puan tablosunda / fikstürde takıma tıklayınca açılır, ‹ ile geri.
+    /// Sekmeler: Overview · All Players · U21 (altyapısı varsa) · Fixtures (Registration yok). Quick Pick yok (AI kulüp kendi seçer; görüntü için otomatik dizilir).
+    /// Fixtures: o kulübün fikstürü (SchedulePage.FillFixtures — kendi Schedule sayfamla aynı liste, o kulübe göre) — oyunda maçı olan her kulüpte:
+    /// Premier League ve Championship kulüpleri (lig + kupalar), Avrupa kupasındaki yabancı kulüpler (yalnız kupa maçları; ligleri oynanmaz).
     /// </summary>
     public sealed class ClubSquadPage : SquadPage
     {
@@ -820,7 +824,16 @@ namespace SuperLig.Game.Pages
         public ClubSquadPage(Club club) { _club = club; }
         public override string Id => "club";
         public override string Title => _club.Name;
-        public override IReadOnlyList<string> Tabs => _club.YouthPlayerIds.Count > 0 ? new[] { "Overview", "All Players", "U21" } : new[] { "Overview", "All Players" };
+        public override IReadOnlyList<string> Tabs
+        {
+            get
+            {
+                var t = new List<string> { "Overview", "All Players" };
+                if (_club.YouthPlayerIds.Count > 0) t.Add("U21");
+                if (World.MatchesOf(_club.Id).Any()) t.Add("Fixtures");   // oyunda maçı olan kulüp (ligi oynanan: Premier League, Championship; Avrupa kupasındaki yabancı kulüp: kupa maçları)
+                return t;
+            }
+        }
         protected override Club TargetClub => _club;
         protected override bool IsMine => false;
     }

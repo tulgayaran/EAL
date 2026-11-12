@@ -257,8 +257,10 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>
-        /// TICKETS: solda stad planı — sekiz bölüm (dört tribün × alt/üst kat), her kutuda kod, fiyat ve koltuk; tıklanan bölüm gölgelenir —, altında dolu stadın geliri ve ortalama bilet;
-        /// sağda seçili bölümün fiyatı (kaydırıcı TicketMin–TicketMax, −/+ €5; SET PRICE → TicketPriceCommand, sonraki ev maçından geçerli) ve bölüm tablosu (satır tıklanır → seçer; kombine satılınca SEASON sütunu).
+        /// TICKETS: solda stad planı — sekiz bölüm (dört tribün × alt/üst kat), her kutuda kod, fiyat ve koltuk —, altında dolu stadın geliri ve ortalama bilet. Karşılıklı tribünler simetriktir
+        /// (kuzey ↔ güney, batı ↔ doğu — Stadium.MirrorCode): bir bölüme tıklanınca eşi de seçilir ve gölgelenir, fiyat ikisine birlikte verilir — DÖRT fiyat grubu (North &amp; South Lower / Upper, West &amp; East Lower / Upper).
+        /// Sağda seçili grubun fiyatı (kaydırıcı TicketMin–TicketMax, −/+ €5; SET PRICE → TicketPriceCommand, sonraki ev maçından geçerli) ve grup tablosu (dört satır; satır tıklanır → seçer; kombine satılınca SEASON sütunu).
+        /// Eski kayıtta eşlerin fiyatı ayrıysa ikisi de yazılır ("€110 / €85") ve SET PRICE açıktır: basınca ikisi seçili bölümün fiyatına eşitlenir.
         /// Planın altında SEASON TICKETS: sezon başında (gelen kutusundaki RESPONSE REQUIRED) indirim kaydırıcısı (0–SeasonTicketDiscountMax, 5'er), seçili bölümün maç başı ve sezonluk kombine fiyatı, PUT ON SALE
         /// (SeasonTicketCommand; gönderilmemiş fiyat taslağı varsa önce SET PRICE istenir); satılınca adet · indirim · gelir. Beklenen satış yazılmaz (talep gizli, seyirci gibi).
         /// Beklenen seyirci, takım başarısı, maç önemi gibi talep parametreleri gizlidir — hiçbir yerde yazılmaz; seyirci maç günü açıklanır.
@@ -270,7 +272,10 @@ namespace SuperLig.Game.Pages
             var cfg = GameConfig.Current;
 
             var row = new VisualElement(); row.AddToClassList("row"); row.style.flexGrow = 1; row.style.alignItems = Align.FlexStart;
-            var cur = st.Section(_section);
+            var cur = st.Section(_section); var twin = st.Mirror(cur);   // seçili bölüm ve karşı tribündeki eşi: birlikte seçilir, aynı fiyatı alır
+            bool InGroup(string code) => code == cur.Code || (twin != null && code == twin.Code);
+            string grpName = Stadium.PairName(cur.Code);
+            string Both(int a, int? b) => b.HasValue && b.Value != a ? $"€{a} / €{b.Value}" : $"€{a}";   // eşlerin değeri ayrıysa (eski kayıt) ikisi de
             var planLabels = new Dictionary<string, Label>();
             Label totalLbl = null, priceLbl = null; Button setBtn = null;
 
@@ -281,7 +286,7 @@ namespace SuperLig.Game.Pages
                 var sec = st.Section(_section); int dp = d.Section(_section).Price;
                 if (priceLbl != null) priceLbl.text = $"€{dp}";
                 if (totalLbl != null) totalLbl.text = $"Full house {Money.Format(d.FullGate)}  ·  average ticket €{d.AveragePrice:0}";
-                setBtn?.SetEnabled(dp != sec.Price);
+                setBtn?.SetEnabled(dp != sec.Price || (twin != null && dp != twin.Price));   // eşin fiyatı ayrıysa da açık: basınca ikisi eşitlenir
             }
 
             // Sol: stad planı
@@ -292,7 +297,7 @@ namespace SuperLig.Game.Pages
             foreach (var s in st.Sections)
             {
                 if (!PlanBox.TryGetValue(s.Code, out var b)) continue;
-                var box = new VisualElement(); box.AddToClassList("st-sec"); box.EnableInClassList("sel", s.Code == _section); box.tooltip = s.Name;
+                var box = new VisualElement(); box.AddToClassList("st-sec"); box.EnableInClassList("sel", InGroup(s.Code)); box.tooltip = s.Name;
                 box.style.left = b.l; box.style.top = b.t; box.style.width = b.w; box.style.height = b.h;
                 bool wide = b.w > b.h; box.style.flexDirection = wide ? FlexDirection.Row : FlexDirection.Column;
                 var code = new Label(s.Code); code.AddToClassList("st-code"); box.Add(code);
@@ -320,7 +325,7 @@ namespace SuperLig.Game.Pages
                 {
                     var d = DraftStadium(st); var sec = d.Section(_section);
                     dLbl.text = $"{disc}% off";
-                    dInfo.text = $"{cur.Name}: €{SeasonTickets.PricePerMatch(sec, disc)} a match × {SeasonTickets.HomeMatches(World)} home league matches = €{SeasonTickets.PricePerMatch(sec, disc) * SeasonTickets.HomeMatches(World):N0} a season";
+                    dInfo.text = $"{grpName}: €{SeasonTickets.PricePerMatch(sec, disc)} a match × {SeasonTickets.HomeMatches(World)} home league matches = €{SeasonTickets.PricePerMatch(sec, disc) * SeasonTickets.HomeMatches(World):N0} a season";
                 }
                 dSlider.RegisterValueChangedCallback(e => { int v = Math.Max(0, Math.Min(dmax, (e.newValue + 2) / 5 * 5)); if (v != e.newValue) dSlider.SetValueWithoutNotify(v); disc = v; _stDiscount = v; RefreshDisc(); });   // 5'er 5'er
                 var sell = new Button(() =>
@@ -340,8 +345,8 @@ namespace SuperLig.Game.Pages
             row.Add(pw);
 
             // Sağ: seçili bölüm — fiyat kaydırıcısı ve bölüm tablosu
-            var sw = Widget($"TICKET PRICE — {cur.Name.ToUpperInvariant()}", out var sb, 1f);
-            sb.Add(Line($"{cur.Capacity:N0} seats  ·  base price €{cur.BasePrice}  ·  current price €{cur.Price}", "muted"));
+            var sw = Widget($"TICKET PRICE — {grpName.ToUpperInvariant()}", out var sb, 1f);
+            sb.Add(Line($"{cur.Capacity + (twin?.Capacity ?? 0):N0} seats  ·  base price {Both(cur.BasePrice, twin?.BasePrice)}  ·  current price {Both(cur.Price, twin?.Price)}", "muted"));
             int draft = _draft.TryGetValue(cur.Code, out var dv) ? dv : cur.Price;
             var pr = new VisualElement(); pr.AddToClassList("row"); pr.style.alignItems = Align.Center; pr.style.marginTop = 8;
             priceLbl = new Label($"€{draft}"); priceLbl.AddToClassList("st-big"); pr.Add(priceLbl);
@@ -349,33 +354,39 @@ namespace SuperLig.Game.Pages
             var slider = new SliderInt(cfg.TicketMin, cfg.TicketMax) { value = draft }; slider.AddToClassList("st-slider"); slider.style.flexGrow = 1; pr.Add(slider);
             var plus = new Button { text = "+" }; plus.AddToClassList("tool-btn"); pr.Add(plus);
             sb.Add(pr);
-            slider.RegisterValueChangedCallback(e => { int v = Math.Max(cfg.TicketMin, Math.Min(cfg.TicketMax, Stadium.RoundTo5(e.newValue))); if (v != e.newValue) slider.SetValueWithoutNotify(v); _draft[cur.Code] = v; Refresh(); });   // kaydırıcı 5'er 5'er: 45 · 50 · 55 (fiyatlar 5'in katı)
+            slider.RegisterValueChangedCallback(e => { int v = Math.Max(cfg.TicketMin, Math.Min(cfg.TicketMax, Stadium.RoundTo5(e.newValue))); if (v != e.newValue) slider.SetValueWithoutNotify(v); _draft[cur.Code] = v; if (twin != null) _draft[twin.Code] = v; Refresh(); });   // kaydırıcı 5'er 5'er: 45 · 50 · 55 (fiyatlar 5'in katı); taslak eşe de yazılır
             minus.clicked += () => slider.value = Math.Max(cfg.TicketMin, slider.value - 5);
             plus.clicked += () => slider.value = Math.Min(cfg.TicketMax, slider.value + 5);
             var btns = new VisualElement(); btns.AddToClassList("row"); btns.style.marginTop = 10;
             setBtn = new Button(() =>
             {
                 int v = _draft.TryGetValue(cur.Code, out var x) ? x : cur.Price;
-                var r = Boot.Send(new TicketPriceCommand { Section = cur.Code, Price = v });
+                var r = Boot.Send(new TicketPriceCommand { Section = cur.Code, Price = v });   // çekirdek fiyatı eşine de yazar
                 UIShell.Instance.Toast(r.Message);
-                if (r.Ok) _draft.Remove(cur.Code);
+                if (r.Ok) { _draft.Remove(cur.Code); if (twin != null) _draft.Remove(twin.Code); }
                 UIShell.Instance.Rebuild();
             }) { text = "SET PRICE  ▶" }; setBtn.AddToClassList("setup-btn"); setBtn.style.marginLeft = 0; btns.Add(setBtn);
-            var reset = new Button(() => { _draft.Remove(cur.Code); UIShell.Instance.Rebuild(); }) { text = "RESET" }; reset.AddToClassList("tool-btn"); btns.Add(reset);
+            var reset = new Button(() => { _draft.Remove(cur.Code); if (twin != null) _draft.Remove(twin.Code); UIShell.Instance.Rebuild(); }) { text = "RESET" }; reset.AddToClassList("tool-btn"); btns.Add(reset);
             var basePrice = new Button(() => { slider.value = cur.BasePrice; }) { text = $"BASE  €{cur.BasePrice}" }; basePrice.AddToClassList("tool-btn"); btns.Add(basePrice);
             sb.Add(btns);
 
-            // Bölüm tablosu
+            // Grup tablosu: dört satır (karşılıklı tribünler bir arada) — koltuk ve kombine toplam; eşlerin fiyatı ayrıysa ikisi de
             sb.Add(Line("ALL STANDS", "tiny-title"));
             var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("st-row"); head.AddToClassList("st-head");
             bool stSold = club.SeasonTicketSeason == World.Calendar.Season;
-            foreach (var (txt, wd) in new[] { ("STAND", 190f), ("SEATS", 70f), ("SEASON", 70f), ("PRICE €", 70f), ("BASE €", 70f) }) { if (txt == "SEASON" && !stSold) continue; var l = new Label(txt); l.style.width = wd; head.Add(l); }
+            foreach (var (txt, wd) in new[] { ("STAND", 190f), ("SEATS", 70f), ("SEASON", 70f), ("PRICE €", 90f), ("BASE €", 90f) }) { if (txt == "SEASON" && !stSold) continue; var l = new Label(txt); l.style.width = wd; head.Add(l); }
             sb.Add(head);
             foreach (var s in st.Sections)
             {
-                int dp = _draft.TryGetValue(s.Code, out var p) ? p : s.Price;
-                var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("st-row"); r.EnableInClassList("sel", s.Code == _section);
-                foreach (var (txt, wd) in new[] { (s.Name, 190f), (s.Capacity.ToString("N0"), 70f), (stSold ? s.SeasonTickets.ToString("N0") : null, 70f), (dp.ToString() + (dp != s.Price ? "*" : ""), 70f), (s.BasePrice.ToString(), 70f) }) { if (txt == null) continue; var l = new Label(txt); l.style.width = wd; r.Add(l); }
+                if (!Stadium.IsPairLead(s.Code) && st.Mirror(s) != null) continue;   // grubun ikinci bölümü: satırı eşiyle yazıldı
+                var m = st.Mirror(s);
+                int Draft(StadiumSection x) => _draft.TryGetValue(x.Code, out var p) ? p : x.Price;
+                int dp = Draft(s); int? dm = m != null ? Draft(m) : (int?)null;
+                bool unsent = dp != s.Price || (m != null && dm.Value != m.Price);
+                string priceTxt = (dm.HasValue && dm.Value != dp ? $"{dp} / {dm.Value}" : dp.ToString()) + (unsent ? "*" : "");
+                string baseTxt = m != null && m.BasePrice != s.BasePrice ? $"{s.BasePrice} / {m.BasePrice}" : s.BasePrice.ToString();
+                var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("st-row"); r.EnableInClassList("sel", InGroup(s.Code));
+                foreach (var (txt, wd) in new[] { (Stadium.PairName(s.Code), 190f), ((s.Capacity + (m?.Capacity ?? 0)).ToString("N0"), 70f), (stSold ? (s.SeasonTickets + (m?.SeasonTickets ?? 0)).ToString("N0") : null, 70f), (priceTxt, 90f), (baseTxt, 90f) }) { if (txt == null) continue; var l = new Label(txt); l.style.width = wd; r.Add(l); }
                 var sc = s.Code; r.RegisterCallback<ClickEvent>(_ => { _section = sc; UIShell.Instance.Rebuild(); });
                 sb.Add(r);
             }

@@ -429,6 +429,7 @@ namespace SuperLig.Game
 
         private void OnRemoteApplied(int seat, Command cmd)
         {
+            if (cmd is MatchProgressCommand mpc && mpc.Chain != int.MaxValue) return;   // maç ilerlemesi (saniyede bir gelir; yalnız gösterim): menü / üst şerit / sayfa yenilenmez — maç ve skor sayfaları kendi okur. "Maçım bitti" (sonsuz) bildirimi geçer: hazır noktası değişir
             if (_remoteDirty) return;
             _remoteDirty = true;
             _doc.rootVisualElement.schedule.Execute(() =>
@@ -826,7 +827,7 @@ namespace SuperLig.Game
         public void Show(Page page, string tab = null)
         {
             _current = page;
-            HideBadgeStrip();
+            HideBadgeStrip(); HideDotPop();   // üstüne gelince etiketi de eski sayfaya aittir
             SetChrome(!(page is MatchPage));
             // Menü vurgusu: menü sayfasıysa kendisi; menü dışı sayfaysa (oyuncu detayı) açıldığı menü sayfası
             var menuPage = _pages.Contains(page) ? page : _history.Select(h => h.page).LastOrDefault(_pages.Contains);
@@ -858,6 +859,7 @@ namespace SuperLig.Game
             if (_current == null || GameBootstrap.Instance?.World == null) return;
             RefreshInboxBadge();   // komut sonrası gelen mesajlar (scout raporu, teklif…) rozete yansısın
             HideBadgeStrip();      // açık INF şeridi eski satıra aittir
+            HideDotPop();          // üstüne gelince etiketi de (rozet açıklaması — ör. sağ tıkla kadrodan çıkarılan sakatın "Knock to the knee…" yazısı yeni satırın üstünde kalıyordu)
             // Kaydırma yerinde kalır: sayfadaki bütün kaydırma görünümlerinin (listelerin içindekiler dâhil) konumu belge sırasıyla saklanır, yeni sayfa yerleşince aynı sırayla geri yazılır —
             // ağdan gelen komut, gün ilerlemesi ya da yanıt sonrası yeniden kurulan sayfa başa kaymaz
             var offsets = _pageHost.Query<ScrollView>().ToList().Select(sv => sv.scrollOffset).ToList();
@@ -1314,6 +1316,8 @@ namespace SuperLig.Game
             { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Blocked("kadro sorunu: " + lp); Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", "LATER"); return; } }
             _inboxAtContinue[boot.LocalSeat] = new HashSet<Core.Commands.InboxMessage>(s.VisibleInbox(boot.LocalSeat));   // gün ilerleyince görünür olan yeni mesaj varsa Inbox açılır (OnDayAdvanced; zamanlanmış haberler dâhil)
             boot.Send(new ContinueCommand());   // herkes hazırsa gün burada ilerler (DayAdvanced)
+            // Bugün maçım yok, öteki menajerler maçta: gün onları bekler — LATEST SCORES açılır (canlı skorlar; WATCH ▶ ile maçlarını seyredebilirim)
+            if (boot.Networked && s.IsReady(boot.LocalSeat) && !(_current is LatestScoresPage) && boot.MyClub != null && s.MatchToday(boot.MyClub.Id) == null && ScoresLive) { ShowPage("scores"); RefreshTopbar(); return; }
             // Sıcak koltuk: sıradaki hazır olmayan menajere geç (gün ilerlediyse hepsi sıfırlandı → ilk koltuk); onun son CONTINUE'sundan beri yeni mesajı varsa Inbox'la açılır
             int next = s.NextUnreadySeat(boot.LocalSeat);
             if (next >= 0 && next != boot.LocalSeat && boot.HotSeat) { SwitchSeat(next); if (NewMailSinceContinue(next)) GoToNewMail(next); }
@@ -1447,20 +1451,52 @@ namespace SuperLig.Game
             ShowPage("home"); OnContinue();
         }
 
-        /// <summary>Bugünün maç sayfası yaşıyor ve maçım bitti mi: LATEST SCORES sayfası canlı skorları ondan okur; üst şerit WAITING… yerine LATEST SCORES ▶ yazar.</summary>
+        /// <summary>Bugünün maç sayfası yaşıyor ve maçım bitti mi: LATEST SCORES sayfası canlı skorları ondan okur; üst şerit WAITING… yerine LATEST SCORES ▶ yazar. Bugün maçım yoksa ve öteki menajerler
+        /// maçtaysa sayfa örneği burada kurulur (EnsureWatchHost) — skorları ben de canlı görür, maçlarını seyredebilirim.</summary>
         public bool ScoresLive
         {
             get
             {
-                var boot = GameBootstrap.Instance; if (boot?.World == null || _matchPage == null) return false;
+                var boot = GameBootstrap.Instance; if (boot?.World == null) return false;
                 string day = boot.World.Calendar.Today.ToString("yyyyMMdd") + ":" + boot.LocalSeat;
-                return _matchDay == day && _matchPage.Finished;
+                if (_matchPage == null || _matchDay != day) EnsureWatchHost(day);
+                return _matchPage != null && _matchDay == day && _matchPage.Finished;
             }
+        }
+        /// <summary>Bugün maçı OLMAYAN menajerin skor / seyir örneği (çevrimiçi): bugün maçı olan menajerlerin hepsi GO TO MATCH dedikten sonra (kadrolar ve seed kilitli) günün motorları kurulur — sayfa açılmaz.
+        /// İnsan maçları kilit adımda o menajerlerin bildirdiği yere kadar, yapay zekâ maçları baştan, bütçeli ilerler (MatchPage.AdvanceOthers; PumpLiveScores).</summary>
+        private void EnsureWatchHost(string day)
+        {
+            var boot = GameBootstrap.Instance; var s = boot.Session; var w = boot.World;
+            if (s == null || !boot.Networked || !boot.IsGameReady || s.DayEndPending || w.Draft == null || (w.Draft.Active && !w.Draft.Resolved)) return;
+            var club = boot.MyClub; if (club == null || s.MatchToday(club.Id) != null || !s.AllMatchReady) return;
+            bool any = false;
+            for (int seat = 0; seat < Core.Model.World.HumanSeats && !any; seat++)
+            {
+                if (seat == boot.LocalSeat || !s.SeatOccupied[seat]) continue;
+                var hc = w.GetHumanClub(seat); var m = hc == null ? null : s.MatchToday(hc.Id);
+                any = m != null && !m.Played;
+            }
+            if (!any) return;
+            var mp = new MatchPage(); if (!mp.EnsureSetup()) return;
+            _matchPage = mp; _matchDay = day;
         }
         /// <summary>Günün maçlarının canlı skorları (maç sayfasının motorlarından); maç sayfası yoksa null — sayfa dünyadaki sonuçları gösterir.</summary>
         public List<MatchPage.LiveScore> LiveScores() => ScoresLive ? _matchPage.LiveScores() : null;
         /// <summary>LATEST SCORES sayfası açıkken öteki maçları ilerletir (kilit adımda izin verilen yere kadar).</summary>
         public bool AdvanceLiveScores() => ScoresLive && _matchPage.AdvanceOthers();
+        /// <summary>LATEST SCORES sayfası sık çağırır: bugün maçım yoksa yapay zekâ maçları baştan hesaplanır — kısa dilimlerle (kare başına birkaç ms), sayfa takılmadan.</summary>
+        public bool PumpLiveScores() => ScoresLive && _matchPage.Catching && _matchPage.AdvanceOthers(8);
+        /// <summary>LATEST SCORES › WATCH ▶: günün süren bir maçını seyret (maçı biten ya da bugün maçı olmayan menajer). Seyir sayfası ayrı bir örnektir (MatchPage — seyirci kipi); CONTINUE verilmişse geri alınır:
+        /// seyrederken gün ilerlemez (dönünce CONTINUE yeniden verilir).</summary>
+        public void WatchMatch(Core.Sim.Match m)
+        {
+            var boot = GameBootstrap.Instance; if (m == null || boot?.Session == null || !ScoresLive || !_matchPage.CanWatch(m)) return;
+            if (boot.Session.IsReady(boot.LocalSeat)) boot.Send(new CancelContinueCommand());
+            Open(new MatchPage(_matchPage, m));
+        }
+        /// <summary>Seyirden çıkış (EXIT / maç sonu): LATEST SCORES'a döner (gün ilerlediyse Home).</summary>
+        public void ExitWatch() { _history.Clear(); ShowPage(ScoresLive ? "scores" : "home"); RefreshTopbar(); }
         /// <summary>EXIT: maç ekranından çıkar (maç izlenmiş sayılmaz; PLAY MATCH aynı maça kaldığı yerden döner — sayfa örneği ve motorlar korunur).</summary>
         public void ExitMatch() { _history.Clear(); ShowPage("home"); }
 
@@ -1485,7 +1521,7 @@ namespace SuperLig.Game
         {
             RefreshTopbar();
             if (_autoRun != 0) { RefreshAutoButtons(); return; }   // otomatik oynatmada her gün sayfa yeniden çizilmez (durunca çizilir); üst şerit tarihi ve gün sayacı ilerler
-            if (_current is MatchPage) { Rebuild(); return; }   // maç ekranı kendi akışında kalır
+            if (_current is MatchPage cmp && !cmp.IsSpectator) { Rebuild(); return; }   // maç ekranı kendi akışında kalır (seyir sayfası değil: günün motorları artık geçersiz — Home / Inbox)
             if (NewMailSinceContinue(GameBootstrap.Instance.LocalSeat)) GoToNewMail(GameBootstrap.Instance.LocalSeat);   // yeni mesaj geldiyse Inbox, o mesaj açık
             else { _history.Clear(); ShowPage("home"); }   // yeni mesaj yoksa Home (karar: her gün ilerleyişinde ya Inbox ya Home — eskiden sayfa yerinde kalıyordu)
         }

@@ -338,8 +338,26 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 127)] public double MatchCpTrigger = 8, MatchCpPress2 = 5, MatchCpMarkRange = 0, MatchCpTackle = 1.5, MatchCpHoldRange = 25, MatchRecoverySprint = 1;
         /// <summary>Yapay zekâ stil seçimi: kadro uyumu puanları (z-puanı toplamı) softmax ile olasılığa çevrilirken bölen sıcaklık — 0,6: 1 puan önde olan stil ~%75, 0,5 puan ~%60; küçüldükçe en uygun stil kesinleşir, büyüdükçe seçim rastgeleleşir.</summary>
         [DataMember(Order = 128)] public double AiStyleTemperature = 0.6;
-        /// <summary>Zaman geçirmenin bedeli: etkin zaman geçirme 0,5'in üstündeyken her duran topta vurucunun geciktirmeden sarı kart görme olasılığı (%, × (tw − 0,5) × 2; takım başına maçta en çok bir) — More often'da maç başına ≈ %25.</summary>
-        [DataMember(Order = 129)] public double MatchDelayYellowPct = 1.0;
+        /// <summary>Zaman geçirmenin bedeli: etkin zaman geçirme 0,5'in üstündeyken her duran topta vurucunun geciktirmeden sarı kart görme olasılığı (%, × (tw − 0,5) × 2; takım başına maçta en çok bir) — More often'da maç başına ≈ %40.</summary>
+        [DataMember(Order = 129)] public double MatchDelayYellowPct = 1.5;
+        /// <summary>Zaman geçirmenin gücü — etkin zaman geçirme tw 0,5'in üstündeyken, x = (tw − 0,5) × 2 (0 … 1; More often 1, öndeyken 75'ten sonra Standard 0,5):
+        /// duran top beklemesi × (1 + MatchTimeWasteRestart × x) (taç, kale vuruşu, serbest vuruş, korner — vurucu oyalanır); kalecinin elindeki topu tutması + MatchTimeWasteKeeperSec × x sn;
+        /// topu ayakta tutma (bekleme) seçeneğinin ağırlığı × (1 + MatchTimeWasteHold × x). Hakem bilerek geçirilen sürenin (duran top ve kaleci payı) %MatchTimeWasteAddedPct'ini o devrenin sonuna ekler
+        /// (uzatma büyür: zaman geçirmenin kazancı bu kadar azalır). Ölçü: SuperLig.Console zaman.</summary>
+        [DataMember(Order = 188)] public double MatchTimeWasteRestart = 3.0, MatchTimeWasteKeeperSec = 6.0, MatchTimeWasteHold = 1.0, MatchTimeWasteAddedPct = 35;
+        /// <summary>Maçın ilk dakikaları: sakatlık ve kart (sarı, kırmızı, geciktirme kartı) o maçın eşiğinden önce çıkmaz — 2. dakikada sakatlanıp çıkan ya da kart gören olmasın. Eşik maç başına rastgeledir (maçın seed'inden; sakatlık ve kart için ayrı kura):
+        /// sakatlık MatchInjuryFromMin … MatchInjuryFromMax, kart MatchCardFromMin … MatchCardFromMax dakika arası. 0 / 0: eşik yok.
+        /// MatchEarlyBoost: eşikten sonraki sakatlık ve kart (sarı, kırmızı) olasılığının çarpanı — ilk dakikalarda çıkmayanların bir kısmını geri koyar: 1,12 ile maç başı toplam az düşer (≈ −%2,5; tam telafi ≈ 1,16,
+        /// 1 = telafi yok ≈ −%13). Geciktirme kartı çarpılmaz; eşik yoksa çarpan uygulanmaz.</summary>
+        [DataMember(Order = 189)] public double MatchInjuryFromMin = 10, MatchInjuryFromMax = 15, MatchCardFromMin = 10, MatchCardFromMax = 15, MatchEarlyBoost = 1.12;
+        /// <summary>Ofsayt — pas oynanır, bayrak sonra kalkar: pas anında hattın ötesindeki alıcı işaretlenir, topla buluşunca (ya da topa oynayacakken) düdük çalar ve rakip, alıcının pas anındaki yerinden serbest vuruş kullanır;
+        /// top ona ulaşmazsa (rakip keser, kaleci toplar, aut) oyun sürer. Ofsayt kılpayıdır: MatchOffsideMaxMargin = alıcının hattın ötesinde olabileceği en büyük pay (m) — daha ötedeki arkadaşa pas verilmez (bariz ofsayt olmaz).
+        /// Ara pasta koşucu erken çıkar (erken çıkış payı × MatchOffsideEarly — ofsayt sıklığının ayarı): pay onu hattın ötesine taşıyorsa ofsayttır ve ekranda öyle görünsün diye pas anında koşucu ileri alınır
+        /// (en çok MatchOffsideNudge m), kalan pay kadar da savunma hattı bir adım öne çıkar (ofsayt tuzağı; en çok MatchOffsideStepUp m); hattın bu ikisinin toplamından daha gerisindeki koşucu ofsayta düşmez.
+        /// Geç bayrak: ofsayttaki oyuncu topla gol bölgesinde (rakip kaleye MatchOffsideLateZone m içinde) buluşursa %MatchOffsideLatePct ile bayrak hemen kalkmaz — oyuncu topu alır, atak MatchOffsideLateSeconds sn'ye kadar sürer:
+        /// gol olursa top ağlara gider, sonra düdük (gol iptal); top başka türlü ölürse ya da süre dolarsa ofsayt o zaman çalınır; rakip topu kaparsa oyun sürer.
+        /// Ölçü (480 maç; 7,0 / 2,5 + 1,75 / %50): maç başına ≈ 3,1 ofsayt düdüğü, ≈ 0,15 iptal edilen gol (7 maçta bir); gol ortalaması ≈ %4 düşer (2,98 → 2,85).</summary>
+        [DataMember(Order = 190)] public double MatchOffsideNudge = 2.5, MatchOffsideMaxMargin = 1.5, MatchOffsideEarly = 7.0, MatchOffsideStepUp = 1.75, MatchOffsideLatePct = 50, MatchOffsideLateSeconds = 10, MatchOffsideLateZone = 35;
         /// <summary>Geçiş (kontra) talimatı: geçişte 25 m+ ileri pasın faydası × (1 + MatchCounterOutlet × (C − 0,5) × 2); geçişte ileri pasın sapması × (1 + MatchCounterPassErr × (C − 0,5)⁺ × 2).</summary>
         [DataMember(Order = 130)] public double MatchCounterOutlet = 0.6, MatchCounterPassErr = 0.25;
         /// <summary>Erken orta sapması: MatchEarlyCrossFrom (74 m) gerisinden açılan ortanın sapma σ'sı × (1 + MatchEarlyCrossErr × (74 − x)) — 0,05: 68 m'den ×1,3, 63 m'den ×1,55 (uzun uçuş isabetsiz; Hit early crosses hacim getirir, kalite değil).</summary>

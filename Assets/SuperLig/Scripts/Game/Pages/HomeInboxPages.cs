@@ -221,7 +221,8 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- LEAGUE TABLE ----------
-        /// <summary>Lig tablosu: üstte sıra grafiği (League Positions — her oynanmış haftanın sonundaki sıra; 1 üstte, sonuncu altta), altında dar tablo (POS · TEAM · P · GD · PTS),
+        /// <summary>Lig tablosu: üstte sıra grafiği (League Positions — her oynanmış haftanın sonundaki sıra; 1 üstte, sonuncu altta; yanındaki küçük ▶ ya da grafiğin kendisi büyük grafiği açar:
+        /// LeaguePositionsWindow — kulüpleri seçip karşılaştırma), altında dar tablo (POS · TEAM · P · GD · PTS),
         /// bütün takımlar (kaydırmasız; satır yüksekliği sabit, widget içeriği kadar uzar).</summary>
         private VisualElement LeagueTableWidget()
         {
@@ -236,8 +237,13 @@ namespace SuperLig.Game.Pages
                 if (!upTo.Any(m => m.HomeClubId == MyClub.Id || m.AwayClubId == MyClub.Id)) continue;
                 pos.Add(LeagueTable.Compute(World, MyClub.Id, clubs, upTo).First(x => x.Mine).Rank);
             }
-            body.Add(Line("League Positions", "hl-sub"));
-            body.Add(PositionChart(pos, clubs.Count, Math.Max(maxRound, matches.Count == 0 ? 38 : matches.Max(m => m.Round))));
+            void OpenBig() => LeaguePositionsWindow.Show(World, MyClub.Id, EuroCompetition.KindName(LeagueKind), clubs, matches);   // büyük grafik: kulüpleri seçip karşılaştırma
+            var sub = new VisualElement(); sub.AddToClassList("row"); sub.style.alignItems = Align.Center;
+            sub.Add(Line("League Positions", "hl-sub"));
+            var big = new Button(OpenBig) { text = "▶", tooltip = "Compare league positions" }; big.AddToClassList("hl-expand"); sub.Add(big);
+            body.Add(sub);
+            var chart = PositionChart(pos, clubs.Count, Math.Max(maxRound, matches.Count == 0 ? 38 : matches.Max(m => m.Round)));
+            chart.AddToClassList("link"); chart.RegisterCallback<ClickEvent>(_ => OpenBig()); body.Add(chart);
             body.Add(LeagueTable.Build(World, MyClub.Id, true, clubs, matches, 0));
             return w;
         }

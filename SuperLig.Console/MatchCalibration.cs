@@ -19,7 +19,7 @@ namespace SuperLig.ConsoleApp
     {
         private sealed class Agg
         {
-            public int N, W, D, L; public double GA, GB, SA, SB, TA, TB, XA, XB, PA, CA, CB, FA, YA, RA, BA, BB, InjA, LongA, CntA;
+            public int N, W, D, L; public double GA, GB, SA, SB, TA, TB, XA, XB, PA, CA, CB, FA, YA, RA, BA, BB, InjA, LongA, CntA, OffA, NoGoalA;   // OffA: ofsayt düdüğü (iki takım toplamı); NoGoalA: ofsayttan iptal edilen gol
             public Dictionary<string, int> Scores = new Dictionary<string, int>(); public double PassA, PassOk;
             public double Icpt, Tck, TckWon;   // pas kesme, ikili mücadele (iki takım toplamı)
             public double[] ChN = new double[8], ChX = new double[8]; public long[] Ic0;   // pozisyon türüne göre şut ve xG; kesme kaynağı sayaçlarının küme başındaki değeri
@@ -30,7 +30,7 @@ namespace SuperLig.ConsoleApp
                 GA += r.HomeGoals; GB += r.AwayGoals; SA += r.Stats[0].Shots; SB += r.Stats[1].Shots; TA += r.Stats[0].OnTarget; TB += r.Stats[1].OnTarget;
                 XA += r.Stats[0].Xg; XB += r.Stats[1].Xg; PA += r.Stats[0].PossessionPct(r.Stats[1]); CA += r.Stats[0].Corners; CB += r.Stats[1].Corners;
                 FA += r.Stats[0].Fouls + r.Stats[1].Fouls; YA += r.Stats[0].Yellows + r.Stats[1].Yellows; RA += r.Stats[0].Reds + r.Stats[1].Reds;
-                BA += r.Stats[0].BigChances; BB += r.Stats[1].BigChances; InjA += r.Players.Count(p => p.Injury != null); LongA += r.Stats[0].LongBalls; CntA += r.Stats[0].Counters;
+                BA += r.Stats[0].BigChances; BB += r.Stats[1].BigChances; OffA += r.Stats[0].Offsides + r.Stats[1].Offsides; NoGoalA += r.Events.Count(e => e.Type == MatchEventType.Offside && e.Success); InjA += r.Players.Count(p => p.Injury != null); LongA += r.Stats[0].LongBalls; CntA += r.Stats[0].Counters;
                 string k = $"{r.HomeGoals}-{r.AwayGoals}"; Scores[k] = Scores.TryGetValue(k, out var c) ? c + 1 : 1;
                 foreach (var e in r.Events) if (e.Type == MatchEventType.Chance || e.Type == MatchEventType.Goal) { ChN[(int)e.Chance]++; ChX[(int)e.Chance] += e.Xg; }
                 Icpt += r.Stats[0].Interceptions + r.Stats[1].Interceptions; Tck += r.Stats[0].Tackles + r.Stats[1].Tackles; TckWon += r.Stats[0].TacklesWon + r.Stats[1].TacklesWon;
@@ -49,7 +49,7 @@ namespace SuperLig.ConsoleApp
                 double fl = Math.Max(1, Fl.Sum()), sh = Math.Max(1, SA + SB), ot = Math.Max(1, TA + TB), xg = Math.Max(0.01, XA + XB);
                 return $"pas kesme {Icpt / N:0.0} · yerden pas {fl / N:0}: kontrol %{100 * Fl[0] / fl:0.0} kesildi %{100 * Fl[3] / fl:0.0} boşa %{100 * Fl[4] / fl:0.0} · kontrolde rakip {OppAtCtrl / Math.Max(1, OppAtCtrlN):0.00} m · müdahale {Tck / N:0.0} (kazanılan %{100 * TckWon / Math.Max(1, Tck):0}) · gol/şut %{100 * (GA + GB) / sh:0.0} gol/isabet %{100 * (GA + GB) / ot:0.0} gol/xG {(GA + GB) / xg:0.00}";
             }
-            public string Line() => $"G {GA / N:0.00}–{GB / N:0.00} · pas {PassA / N / 2:0} (%{(PassA > 0 ? 100 * PassOk / PassA : 0):0}) · W/D/L %{100.0 * W / N:0}/{100.0 * D / N:0}/{100.0 * L / N:0} · şut {SA / N:0.0}–{SB / N:0.0} (isabet {TA / N:0.0}–{TB / N:0.0}) · xG {XA / N:0.00}–{XB / N:0.00} · top %{PA / N:0} · büyük poz. {BA / N:0.0}–{BB / N:0.0} · korner {CA / N:0.0}–{CB / N:0.0} · faul {FA / N:0.0} sarı {YA / N:0.00} kırmızı {RA / N:0.000} · sakatlık {InjA / N:0.00} · uzun top {LongA / N:0.0} kontra {CntA / N:0.0}";
+            public string Line() => $"G {GA / N:0.00}–{GB / N:0.00} · pas {PassA / N / 2:0} (%{(PassA > 0 ? 100 * PassOk / PassA : 0):0}) · W/D/L %{100.0 * W / N:0}/{100.0 * D / N:0}/{100.0 * L / N:0} · şut {SA / N:0.0}–{SB / N:0.0} (isabet {TA / N:0.0}–{TB / N:0.0}) · xG {XA / N:0.00}–{XB / N:0.00} · top %{PA / N:0} · büyük poz. {BA / N:0.0}–{BB / N:0.0} · korner {CA / N:0.0}–{CB / N:0.0} · faul {FA / N:0.0} sarı {YA / N:0.00} kırmızı {RA / N:0.000} · sakatlık {InjA / N:0.00} · ofsayt {OffA / N:0.00} (gol iptal {NoGoalA / N:0.000}) · uzun top {LongA / N:0.0} kontra {CntA / N:0.0}";
         }
 
         public static void Run(string csv, int n, int seed, bool quick = false)
