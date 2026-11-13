@@ -214,11 +214,12 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Maç değişikliği {MatchKey} @{Chain}: {OutId} → {InId}";
         public override string Describe(World world) => $"Maç değişikliği @{Chain}: {PlayerName(world, InId)} ↔ {PlayerName(world, OutId)}";
     }
-    /// <summary>Maç içi taktik değişikliği (stil, mentalite).</summary>
+    /// <summary>Maç içi taktik değişikliği (stil, mentalite). Preset ≥ 0: HAZIR TAKTİĞE geçiş — kulübün o taktik yuvası (0–2): stil ve mentalite yuvanınki olur, aşinalık yuvanın kendi (çalışılmış)
+    /// aşinalığıdır (elle stil değişiminde de yarılanma yoktur: oynanan taktiğin o stildeki değeri geçerli olur), talimatları olağan kuralla 3–5 dakikada yerleşir; Style / Mentality okunmaz. Diziliş ayrıca mevki komutlarıyla gider.</summary>
     public sealed class MatchTacticCommand : Command
     {
-        public string MatchKey { get; set; } = ""; public int Chain { get; set; } public int Style { get; set; } public int Mentality { get; set; }
-        public override string Describe() => $"Maç taktiği {MatchKey} @{Chain}: stil {Style}, mentalite {Mentality}";
+        public string MatchKey { get; set; } = ""; public int Chain { get; set; } public int Style { get; set; } public int Mentality { get; set; } public int Preset { get; set; } = -1;
+        public override string Describe() => Preset >= 0 ? $"Maç taktiği {MatchKey} @{Chain}: hazır taktik {Preset + 1}" : $"Maç taktiği {MatchKey} @{Chain}: stil {Style}, mentalite {Mentality}";
     }
     /// <summary>Maç içi mevki değişikliği: sahadaki oyuncu başka bir yere (boş yere taşıma ya da iki oyuncunun yer değiştirmesi — ikincisi iki komutla). Kaleci yeri yalnız kaleciye.</summary>
     public sealed class MatchMoveCommand : Command

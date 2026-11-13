@@ -12,9 +12,9 @@ namespace SuperLig.Game.Pages
     /// <summary>
     /// LEAGUE POSITIONS penceresi (Home › LEAGUE TABLE: "League Positions" yanındaki küçük ▶ ya da küçük grafiğin kendisi açar). Solda ligin bütün kulüpleri bugünkü sırayla (sıra, amblem, ad;
     /// insan kulüpleri mor, kendi kulübüm turuncu kalın) — tıklanan kulüp grafiğe eklenir / çıkar, seçilenin kutusu çizgisinin renginde. Sağda büyük sıra grafiği: her seçili kulübün her oynanmış
-    /// haftanın sonundaki sırası (1 üstte, sonuncu altta; yatay eksen sezonun bütün haftaları, o haftaya kadar maçı olmayan kulübün noktası yok). Açılışta yalnız kendi kulübüm seçili.
-    /// Grafiğin üstüne gelince o haftanın dikey çizgisi ve üst satırda seçili kulüplerin o haftaki sıraları. Renkler seçim sırasıyla paletten (çıkan kulübün rengi boşa düşer).
-    /// CLEAR seçimi boşaltır; Esc / dışarı tık / CLOSE kapatır.
+    /// haftanın sonundaki sırası (1 üstte, sonuncu altta; yatay eksen sezonun bütün haftaları, o haftaya kadar maçı olmayan kulübün noktası yok). Açılışta ligdeki insan menajerlerin kulüpleri
+    /// seçili (kendi kulübüm başta). Grafiğin üstüne gelince o haftanın dikey çizgisi ve üst satırda seçili kulüplerin o haftaki sıraları. Renkler seçim sırasıyla paletten (çıkan kulübün rengi boşa düşer).
+    /// CLEAR seçimi boşaltır; Esc / dışarı tık / CLOSE kapatır. Grafik (Chart) Competitions › Premier League sayfasında da kullanılır (yalnız insan kulüpleri, seçim yok).
     /// </summary>
     public static class LeaguePositionsWindow
     {
@@ -26,23 +26,45 @@ namespace SuperLig.Game.Pages
             new Color(0.65f, 0.82f, 0.40f), new Color(0.90f, 0.70f, 0.55f), new Color(0.60f, 0.80f, 1.00f), new Color(0.78f, 0.78f, 0.84f),
         };
 
-        public static void Show(World world, int myClubId, string league, IList<Club> clubs, IList<Match> matches)
+        /// <summary>Paletin i'nci rengi (yinelenerek).</summary>
+        public static Color PaletteColor(int i) => Palette[((i % Palette.Length) + Palette.Length) % Palette.Length];
+
+        /// <summary>Haftalık sıralar: ByClub[kulüp][hafta − 1] = o haftanın sonundaki sıra (o haftaya kadar maçı yoksa 0 — nokta çizilmez); MaxRound oynanan son hafta, Rounds sezonun hafta sayısı.</summary>
+        public sealed class Ranks
+        {
+            public Dictionary<int, int[]> ByClub; public int MaxRound, Rounds, Clubs;
+            public int At(int id, int round) => round >= 1 && round <= MaxRound && ByClub.TryGetValue(id, out var a) ? a[round - 1] : 0;
+        }
+
+        public static Ranks Compute(World world, int myClubId, IList<Club> clubs, IList<Match> matches)
         {
             var played = matches.Where(m => m.Played).ToList();
             int maxRound = played.Count == 0 ? 0 : played.Max(m => m.Round);
-            int rounds = Math.Max(Math.Max(maxRound, 2), matches.Count == 0 ? 38 : matches.Max(m => m.Round));
-            int n = clubs.Count;
-
-            // sıra[kulüp][hafta − 1]: o haftanın sonundaki sıra; o haftaya kadar maçı yoksa 0 (nokta çizilmez)
-            var rank = clubs.ToDictionary(c => c.Id, _ => new int[maxRound]);
+            var rk = new Ranks
+            {
+                MaxRound = maxRound, Clubs = clubs.Count,
+                Rounds = Math.Max(Math.Max(maxRound, 2), matches.Count == 0 ? 38 : matches.Max(m => m.Round)),
+                ByClub = clubs.ToDictionary(c => c.Id, _ => new int[maxRound]),
+            };
             for (int r = 1; r <= maxRound; r++)
             {
                 var upTo = played.Where(m => m.Round <= r).ToList();
                 var seen = new HashSet<int>(upTo.SelectMany(m => new[] { m.HomeClubId, m.AwayClubId }));
                 foreach (var row in LeagueTable.Compute(world, myClubId, clubs, upTo))
-                    if (seen.Contains(row.ClubId) && rank.TryGetValue(row.ClubId, out var arr)) arr[r - 1] = row.Rank;
+                    if (seen.Contains(row.ClubId) && rk.ByClub.TryGetValue(row.ClubId, out var arr)) arr[r - 1] = row.Rank;
             }
-            var now = LeagueTable.Compute(world, myClubId, clubs, played);   // liste bugünkü sırayla
+            return rk;
+        }
+
+        /// <summary>Ligdeki insan menajerlerin kulüpleri, kendi kulübüm başta, sonra kulüp numarasıyla — pencerenin açılış seçimi ve Premier League sayfasının grafiği;
+        /// renkler bu sırayla paletten (kendi kulübüme küçük grafiğin mavisi), iki yerde aynı.</summary>
+        public static List<int> HumanIds(int myClubId, IEnumerable<Club> clubs) =>
+            clubs.Where(c => c.IsHuman || c.Id == myClubId).OrderBy(c => c.Id == myClubId ? 0 : 1).ThenBy(c => c.Id).Select(c => c.Id).ToList();
+
+        public static void Show(World world, int myClubId, string league, IList<Club> clubs, IList<Match> matches)
+        {
+            var rk = Compute(world, myClubId, clubs, matches);
+            var now = LeagueTable.Compute(world, myClubId, clubs, matches.Where(m => m.Played).ToList());   // liste bugünkü sırayla
 
             var sel = new List<int>();                          // seçim sırası (çizim sırası; kendi kulübüm hep en üstte çizilir)
             var color = new Dictionary<int, Color>();
@@ -53,7 +75,7 @@ namespace SuperLig.Game.Pages
                 sel.Add(id);
             }
             void Remove(int id) { sel.Remove(id); color.Remove(id); }
-            if (rank.ContainsKey(myClubId)) Add(myClubId);
+            foreach (int id in HumanIds(myClubId, clubs)) if (rk.ByClub.ContainsKey(id)) Add(id);   // açılışta insan menajerlerin kulüpleri
 
             var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("lpw-card");
             var title = new Label($"LEAGUE POSITIONS — {league.ToUpperInvariant()}"); title.AddToClassList("modal-title"); title.style.alignSelf = Align.Center; card.Add(title);
@@ -63,11 +85,59 @@ namespace SuperLig.Game.Pages
             // ---- Sol: kulüp listesi ----
             var listScroll = new ScrollView(ScrollViewMode.Vertical); listScroll.AddToClassList("lpw-list"); body.Add(listScroll);
             var rows = new Dictionary<int, (VisualElement row, VisualElement swatch)>();
-            // ---- Sağ: üstte seçilenlerin o haftaki sıraları (üstüne gelince), grafik, eksenler ----
-            var right = new VisualElement(); right.style.flexGrow = 1; right.style.flexBasis = 0; body.Add(right);
-            var readout = new VisualElement(); readout.AddToClassList("row"); readout.AddToClassList("lpw-readout"); right.Add(readout);
+            // ---- Sağ: grafik ----
+            var chart = Chart(world, myClubId, rk, () => sel, id => color[id], false, out var repaint);
+            chart.style.flexGrow = 1; chart.style.flexBasis = 0; body.Add(chart);
 
-            var chartRow = new VisualElement(); chartRow.AddToClassList("row"); chartRow.AddToClassList("lpw-chart-row"); right.Add(chartRow);
+            void Refresh()
+            {
+                foreach (var kv in rows)
+                {
+                    bool on = color.TryGetValue(kv.Key, out var col);
+                    kv.Value.row.EnableInClassList("on", on);
+                    kv.Value.swatch.style.backgroundColor = on ? col : new StyleColor(StyleKeyword.Null);
+                    var bc = on ? col : new Color(0.59f, 0.6f, 0.66f);
+                    kv.Value.swatch.style.borderTopColor = kv.Value.swatch.style.borderBottomColor = kv.Value.swatch.style.borderLeftColor = kv.Value.swatch.style.borderRightColor = bc;
+                }
+                repaint();
+            }
+
+            var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 12; actions.style.justifyContent = Justify.FlexEnd;
+            var clear = new Button(() => { sel.Clear(); color.Clear(); Refresh(); }) { text = "CLEAR" }; clear.AddToClassList("tool-btn"); clear.style.height = 32; clear.style.paddingLeft = 18; clear.style.paddingRight = 18; actions.Add(clear);
+            var close = new Button(() => UIShell.Instance.CloseModal()) { text = "CLOSE" }; close.AddToClassList("tool-btn"); close.style.marginLeft = 10; close.style.height = 32; close.style.paddingLeft = 18; close.style.paddingRight = 18; actions.Add(close);
+            card.Add(actions);
+
+            // liste en sonda doldurulur: satır tıklaması Refresh'i çağırır (yukarıdaki her şey kurulmuş olmalı)
+            foreach (var r in now)
+            {
+                var c = world.GetClub(r.ClubId); if (c == null) continue;
+                var row = new VisualElement(); row.AddToClassList("lpw-club");
+                var sw = new VisualElement { pickingMode = PickingMode.Ignore }; sw.AddToClassList("lpw-swatch"); row.Add(sw);
+                var rkl = new Label(r.Rank.ToString()) { pickingMode = PickingMode.Ignore }; rkl.AddToClassList("lpw-rank"); row.Add(rkl);
+                var bd = ClubLogos.Badge(c, 18, 7); bd.pickingMode = PickingMode.Ignore; bd.style.flexShrink = 0; row.Add(bd);
+                var nm = new Label(c.Name) { pickingMode = PickingMode.Ignore }; nm.AddToClassList("lpw-name"); nm.EnableInClassList("human", c.IsHuman); nm.EnableInClassList("mine", c.Id == myClubId); row.Add(nm);
+                int id = c.Id;
+                row.RegisterCallback<ClickEvent>(_ => { if (color.ContainsKey(id)) Remove(id); else Add(id); Refresh(); });
+                listScroll.Add(row); rows[id] = (row, sw);
+            }
+
+            Refresh();
+            UIShell.Instance.ShowModal(card);
+        }
+
+        /// <summary>
+        /// Sıra grafiği (pencere ve Competitions › Premier League ortak; Painter2D): üstte okuma satırı (sabit iki satır — grafik kaymaz), solda sıra ekseni (1…kulüp sayısı), ortada çizim
+        /// (her sıra için silik yatay, beş haftada bir dikey çizgi; çizgide her haftanın küçük noktası, son oynanan haftada büyük nokta; kendi kulübümün çizgisi kalın ve en üstte),
+        /// altta hafta ekseni (1, 5, 10 … ve son hafta). Üstüne gelince o haftanın dikey çizgisi, noktaların büyümesi ve okuma satırında "WEEK n" + seçili kulüplerin o haftaki sıraları;
+        /// legend açıksa üstüne gelinmezken okuma satırı oynanan son haftayı gösterir (lejant). Seçim ve renkler çağırandan; repaint seçim değişince çağrılır.
+        /// </summary>
+        public static VisualElement Chart(World world, int myClubId, Ranks rk, Func<IList<int>> selected, Func<int, Color> colorOf, bool legend, out Action repaint)
+        {
+            int n = rk.Clubs, rounds = rk.Rounds, maxRound = rk.MaxRound;
+            var root = new VisualElement(); root.AddToClassList("lpw-chart");
+            var readout = new VisualElement(); readout.AddToClassList("row"); readout.AddToClassList("lpw-readout"); root.Add(readout);
+
+            var chartRow = new VisualElement(); chartRow.AddToClassList("row"); chartRow.AddToClassList("lpw-chart-row"); root.Add(chartRow);
             var yAxis = new VisualElement(); yAxis.AddToClassList("lpw-yaxis"); chartRow.Add(yAxis);
             for (int k = 1; k <= n; k++)
             {
@@ -76,7 +146,7 @@ namespace SuperLig.Game.Pages
             }
             var plot = new VisualElement(); plot.AddToClassList("lpw-plot"); chartRow.Add(plot);
 
-            var xRow = new VisualElement(); xRow.AddToClassList("row"); xRow.AddToClassList("lpw-xrow"); right.Add(xRow);
+            var xRow = new VisualElement(); xRow.AddToClassList("row"); xRow.AddToClassList("lpw-xrow"); root.Add(xRow);
             var xPad = new VisualElement(); xPad.AddToClassList("lpw-yaxis"); xRow.Add(xPad);
             var xAxis = new VisualElement(); xAxis.style.flexGrow = 1; xRow.Add(xAxis);
             for (int r = 1; r <= rounds; r++)
@@ -96,9 +166,11 @@ namespace SuperLig.Game.Pages
                 for (int k = 1; k <= n; k++) { p.strokeColor = new Color(1, 1, 1, k == 1 || k == n ? 0.12f : 0.045f); p.BeginPath(); p.MoveTo(new Vector2(0, Y(h, k))); p.LineTo(new Vector2(w, Y(h, k))); p.Stroke(); }
                 for (int r = 5; r < rounds; r += 5) { p.strokeColor = new Color(1, 1, 1, 0.045f); p.BeginPath(); p.MoveTo(new Vector2(X(w, r), 0)); p.LineTo(new Vector2(X(w, r), h)); p.Stroke(); }
                 if (hover > 0) { p.strokeColor = new Color(1, 1, 1, 0.30f); p.BeginPath(); p.MoveTo(new Vector2(X(w, hover), 0)); p.LineTo(new Vector2(X(w, hover), h)); p.Stroke(); }
+                var sel = selected();
                 foreach (int id in sel.Where(x => x != myClubId).Concat(sel.Where(x => x == myClubId)))   // kendi kulübüm en üstte
                 {
-                    var arr = rank[id]; var col = color[id]; bool me = id == myClubId;
+                    if (!rk.ByClub.TryGetValue(id, out var arr)) continue;
+                    var col = colorOf(id); bool me = id == myClubId;
                     p.strokeColor = col; p.lineWidth = me ? 2.8f : 2f; p.lineJoin = LineJoin.Round; p.lineCap = LineCap.Round;
                     bool open = false; p.BeginPath();
                     for (int r = 1; r <= maxRound; r++)
@@ -121,13 +193,16 @@ namespace SuperLig.Game.Pages
             void Readout()
             {
                 readout.Clear();
-                if (hover <= 0) return;
-                var wk = new Label($"WEEK {hover}"); wk.AddToClassList("lpw-week"); readout.Add(wk);
-                foreach (var id in sel.Where(x => hover <= maxRound && rank[x][hover - 1] > 0).OrderBy(x => rank[x][hover - 1]))
+                int wk = hover > 0 ? hover : legend ? maxRound : 0;
+                if (wk <= 0 && !legend) return;
+                if (wk > 0) { var wl = new Label($"WEEK {wk}"); wl.AddToClassList("lpw-week"); readout.Add(wl); }
+                foreach (var id in selected().OrderBy(x => rk.At(x, wk) == 0 ? int.MaxValue : rk.At(x, wk)))
                 {
-                    var dot = new VisualElement(); dot.AddToClassList("lpw-dot"); dot.style.backgroundColor = color[id]; readout.Add(dot);
+                    int at = rk.At(id, wk);
+                    if (at == 0 && !legend) continue;   // pencere: o haftaya kadar maçı olmayan yazılmaz; lejantta adı yine görünür
+                    var dot = new VisualElement(); dot.AddToClassList("lpw-dot"); dot.style.backgroundColor = colorOf(id); readout.Add(dot);
                     var c = world.GetClub(id);
-                    var l = new Label($"{Ordinal(rank[id][hover - 1])} {c?.Name}"); l.AddToClassList("lpw-read"); readout.Add(l);
+                    var l = new Label(at > 0 ? $"{Ordinal(at)} {c?.Name}" : c?.Name); l.AddToClassList("lpw-read"); readout.Add(l);
                 }
             }
 
@@ -140,40 +215,9 @@ namespace SuperLig.Game.Pages
             });
             plot.RegisterCallback<PointerLeaveEvent>(_ => { hover = 0; plot.MarkDirtyRepaint(); Readout(); });
 
-            void Refresh()
-            {
-                foreach (var kv in rows)
-                {
-                    bool on = color.TryGetValue(kv.Key, out var col);
-                    kv.Value.row.EnableInClassList("on", on);
-                    kv.Value.swatch.style.backgroundColor = on ? col : new StyleColor(StyleKeyword.Null);
-                    var bc = on ? col : new Color(0.59f, 0.6f, 0.66f);
-                    kv.Value.swatch.style.borderTopColor = kv.Value.swatch.style.borderBottomColor = kv.Value.swatch.style.borderLeftColor = kv.Value.swatch.style.borderRightColor = bc;
-                }
-                plot.MarkDirtyRepaint(); Readout();
-            }
-
-            var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 12; actions.style.justifyContent = Justify.FlexEnd;
-            var clear = new Button(() => { sel.Clear(); color.Clear(); Refresh(); }) { text = "CLEAR" }; clear.AddToClassList("tool-btn"); clear.style.height = 32; clear.style.paddingLeft = 18; clear.style.paddingRight = 18; actions.Add(clear);
-            var close = new Button(() => UIShell.Instance.CloseModal()) { text = "CLOSE" }; close.AddToClassList("tool-btn"); close.style.marginLeft = 10; close.style.height = 32; close.style.paddingLeft = 18; close.style.paddingRight = 18; actions.Add(close);
-            card.Add(actions);
-
-            // liste en sonda doldurulur: satır tıklaması Refresh'i çağırır (yukarıdaki her şey kurulmuş olmalı)
-            foreach (var r in now)
-            {
-                var c = world.GetClub(r.ClubId); if (c == null) continue;
-                var row = new VisualElement(); row.AddToClassList("lpw-club");
-                var sw = new VisualElement { pickingMode = PickingMode.Ignore }; sw.AddToClassList("lpw-swatch"); row.Add(sw);
-                var rk = new Label(r.Rank.ToString()) { pickingMode = PickingMode.Ignore }; rk.AddToClassList("lpw-rank"); row.Add(rk);
-                var bd = ClubLogos.Badge(c, 18, 7); bd.pickingMode = PickingMode.Ignore; bd.style.flexShrink = 0; row.Add(bd);
-                var nm = new Label(c.Name) { pickingMode = PickingMode.Ignore }; nm.AddToClassList("lpw-name"); nm.EnableInClassList("human", c.IsHuman); nm.EnableInClassList("mine", c.Id == myClubId); row.Add(nm);
-                int id = c.Id;
-                row.RegisterCallback<ClickEvent>(_ => { if (color.ContainsKey(id)) Remove(id); else Add(id); Refresh(); });
-                listScroll.Add(row); rows[id] = (row, sw);
-            }
-
-            Refresh();
-            UIShell.Instance.ShowModal(card);
+            repaint = () => { plot.MarkDirtyRepaint(); Readout(); };
+            Readout();
+            return root;
         }
 
         private static string Ordinal(int n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");

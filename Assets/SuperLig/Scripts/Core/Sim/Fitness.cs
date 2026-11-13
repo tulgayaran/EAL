@@ -27,8 +27,13 @@ namespace SuperLig.Core.Sim
         /// <summary>Sakatlığın iyileşme hızının yaş çarpanı: 1 − AgeHealPct % × yıl (en az AgeHealMin). 34 → 0,84 · 37 → 0,72.</summary>
         public static double AgeHeal(Player p) { var c = GameConfig.Current; return Math.Max(c.AgeHealMin, 1 - c.AgeHealPct / 100.0 * AgeYears(p)); }
 
-        /// <summary>Maç oynamayan sağlıklı oyuncunun günlük kondisyon kazanımı (seansların etkisi hariç): (5 + (100 − kondisyon) / 4) × kondisyon koçları × yaş çarpanı, yuvarlı.
-        /// GameSession.DailyCondition bunu kullanır. 90 dk oynayıp 58'e inen oyuncu 3 gün sonra: 28 yaş 93 · 34 yaş 86 · 37 yaş 81.</summary>
-        public static int DailyRecovery(Player p, double staffRecover) => (int)Math.Round((5 + (100 - p.Condition) / 4) * staffRecover * AgeRecovery(p));
+        /// <summary>Maç oynamayan sağlıklı oyuncunun günlük kondisyon kazanımı (seansların etkisi hariç): (ConditionRecoverBase + (100 − kondisyon) × ConditionRecoverPct %) × kondisyon koçları × yaş çarpanı,
+        /// yuvarlı (GameConfig: 4 + açığın %20'si). GameSession.DailyCondition bunu kullanır. 90 dk oynayıp 58'e inen oyuncu gün gün: 28 yaş 70 → 80 → 88 → 94 → 99 → 100 · 34 yaş 67 → 75 → 82 → 88 → 93 → 97 → 100 ·
+        /// 37 yaş 65 → 71 → 77 → 82 → 86 → 90 → 93: tam dolması 5–6 gün (karar: 2–3 günde doluyordu, çok hızlıydı).</summary>
+        public static int DailyRecovery(Player p, double staffRecover)
+        {
+            var c = GameConfig.Current;
+            return (int)Math.Round((c.ConditionRecoverBase + (100 - p.Condition) * c.ConditionRecoverPct / 100.0) * staffRecover * AgeRecovery(p));
+        }
     }
 }

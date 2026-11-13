@@ -10,8 +10,9 @@ using UnityEngine.UIElements;
 namespace SuperLig.Game.Pages
 {
     /// <summary>
-    /// Home (FM düzeni, alt sekme yok). Birinci satır: NEXT MATCH (iki sütun) · TEAM NEWS · FIXTURES. İkinci satır dört eşit sütun: LEAGUE TABLE (sıra grafiği + tam dar tablo) ·
-    /// PLAYER STATS / TEAM STATS · COMPETITIONS / SQUAD STATUS (FM'in Targets / Promises yeri — o sistemler yok) · FINANCE &amp; SALARY / TRAINING. Başlığında "›" olan widget
+    /// Home (FM düzeni, alt sekme yok). Yan yana üç blok: SOL BLOK (iki sütun eninde) — üstte NEXT MATCH, altında LEAGUE TABLE (sıra grafiği + tam dar tablo) | PLAYER STATS / TEAM STATS;
+    /// ÜÇÜNCÜ SÜTUN — MANAGER RANKING · TEAM NEWS · COMPETITIONS · SQUAD STATUS (FM'in Targets / Promises yeri — o sistemler yok); DÖRDÜNCÜ SÜTUN — FIXTURES · FINANCE &amp; SALARY · TRAINING.
+    /// Sütunun bütün widget'ları aynı endedir (eskiden üst satır ayrıydı: TEAM NEWS altındaki sütunla hizalanmıyordu). Başlığında "›" olan widget
     /// tıklanınca ilgili sayfa açılır; oyuncu ve kulüp adları tıklanır. Bütün rakamlar oyunun kendi kayıtlarından (fikstür, yarışma istatistiği, defter, antrenman takvimi) gelir.
     /// </summary>
     public sealed class HomePage : Page
@@ -27,23 +28,27 @@ namespace SuperLig.Game.Pages
         {
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.AddToClassList("page");
             var root = scroll.contentContainer;
-            root.Add(Row(NextMatchWidget(2f), TeamNewsWidget(), FixturesWidget()));
-            root.Add(Row(
-                Column(LeagueTableWidget()),
-                Column(PlayerStatsWidget(), TeamStatsWidget()),
-                Column(CompetitionsWidget(), SquadStatusWidget()),
-                Column(FinanceWidget(), TrainingWidget())));
+            // Sol blok (iki sütun eninde): NEXT MATCH içeriği kadar yüksek, altındaki iki sütun bloğun kalanını doldurur
+            var next = NextMatchWidget(1f);
+            var under = Row(Column(LeagueTableWidget()), Column(PlayerStatsWidget(), TeamStatsWidget()));
+            var left = Stack(2f, next, under); Sized(next, false); Sized(under, true);
+            root.Add(Row(left,
+                Column(ManagerRankingWidget(), TeamNewsWidget(), CompetitionsWidget(), SquadStatusWidget()),
+                Column(FixturesWidget(), FinanceWidget(), TrainingWidget())));
             return scroll;
         }
 
-        /// <summary>İkinci satırın sütunu: widget'lar alt alta, her biri içeriği kadar yüksek ve küçülmez (Widget'ın grow / basis 0'ı satır içindir; sütunda dikeyde uygulanınca
-        /// widget'lar sütun boyunu paylaşıyor, içerik eziliyor ve yazılar üst üste biniyordu). Sondaki widget sütunun kalanını doldurur; satırın boyu en uzun sütun (tam lig tablosu) kadardır.</summary>
+        /// <summary>Sütun: widget'lar alt alta, her biri içeriği kadar yüksek ve küçülmez (Widget'ın grow / basis 0'ı satır içindir; sütunda dikeyde uygulanınca
+        /// widget'lar sütun boyunu paylaşıyor, içerik eziliyor ve yazılar üst üste biniyordu). Sondaki widget sütunun kalanını doldurur; sayfanın boyu en uzun blok kadardır.</summary>
         private static VisualElement Column(params VisualElement[] ws)
         {
             var col = Stack(1f, ws);
-            for (int i = 0; i < ws.Length; i++) { ws[i].style.flexBasis = new StyleLength(StyleKeyword.Auto); ws[i].style.flexShrink = 0; ws[i].style.flexGrow = i == ws.Length - 1 ? 1 : 0; }
+            for (int i = 0; i < ws.Length; i++) Sized(ws[i], i == ws.Length - 1);
             return col;
         }
+
+        /// <summary>Dikey yığındaki öğe (widget ya da satır): içeriği kadar yüksek, küçülmez; fill = yığının kalan boyunu doldurur.</summary>
+        private static void Sized(VisualElement e, bool fill) { e.style.flexBasis = new StyleLength(StyleKeyword.Auto); e.style.flexShrink = 0; e.style.flexGrow = fill ? 1 : 0; }
 
         // ---------- Ortak ----------
         private Match NextMatch() => World.MatchesOf(MyClub.Id).Where(m => !m.Played).OrderBy(m => m.Date).FirstOrDefault();
@@ -434,6 +439,76 @@ namespace SuperLig.Game.Pages
         {
             Morale.Superb => "Superb", Morale.VeryGood => "Very Good", Morale.Good => "Good", Morale.Okay => "Okay", Morale.Poor => "Poor", _ => "Very Poor"
         };
+
+        // ---------- MANAGER RANKING ----------
+        /// <summary>İnsan menajerlerin başarı sıralaması (Sim.ManagerRanking — kayıtta tutulmaz; sayfa her çizildiğinde dünyanın o anki durumundan hesaplanır, bu yüzden her maçtan sonra günceldir):
+        /// POS · MANAGER (kulüp amblemi + menajer adı, yanında soluk kısa kulüp adı) · PL (Premier League sırasının puanı; küme düşme hattında eksi, kırmızı) · TP (team points: menajerler arası lig puanı farkı) ·
+        /// EUR (Avrupa kupası) · CUP (FA Cup) · PTS (toplam, kalın). Üçüncü sütunun en üstünde durur (TEAM NEWS'ün üstünde). Sıfırlar soluk, kendi satırım mor. Satır tıklanınca o menajerin kulübü açılır; hücre ipucu puanın nereden geldiğini söyler.
+        /// Başlıktaki "›" grafiği açar (ManagerRankingWindow): beş menajerin sezon sezon birikimli toplam puanı.</summary>
+        private VisualElement ManagerRankingWidget()
+        {
+            var w = Widget("MANAGER RANKING  ›", out var body, 1f);
+            { var t = w.Q<Label>(className: "widget-title"); if (t != null) { t.AddToClassList("link"); t.RegisterCallback<ClickEvent>(_ => ManagerRankingWindow.Show(World, MyClub.Id)); } }   // › : sezon sezon birikimli toplam grafiği
+            var rows = ManagerRanking.Compute(World);
+            if (rows.Count == 0) { body.Add(Line("—", "muted")); return w; }
+            string FinishText(ManagerRanking.Finish f) => f == ManagerRanking.Finish.Winner ? "winners" : f == ManagerRanking.Finish.Final ? "final" : f == ManagerRanking.Finish.SemiFinal ? "semi-finals" : f == ManagerRanking.Finish.QuarterFinal ? "quarter-finals" : null;
+            string With(string name, ManagerRanking.Finish f) => FinishText(f) == null ? name : $"{name} · {FinishText(f)}";
+            var cols = new Columns();
+            void Head(Column c, bool center, string tip)
+            {
+                c.makeHeader = () => { var l = new Label(); l.AddToClassList("hdr-cell"); if (center) l.AddToClassList("num"); l.tooltip = tip; return l; };
+                c.bindHeader = e => ((Label)e).text = c.title;
+            }
+            void Num(string name, string title, float width, string headTip, Func<ManagerRanking.Row, int> f, Func<ManagerRanking.Row, string> tip, bool total = false)
+            {
+                var c = new Column { name = name, title = title, width = width };
+                Head(c, true, headTip);
+                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); l.AddToClassList("num"); if (total) l.AddToClassList("mr-total"); return l; };
+                c.bindCell = (e, i) =>
+                {
+                    var l = (Label)e; var r = rows[i]; int v = f(r);
+                    l.text = v.ToString(Ui); l.tooltip = tip(r);
+                    l.EnableInClassList("mine", r.ClubId == MyClub.Id); l.EnableInClassList("mr-zero", v == 0 && !total); l.EnableInClassList("mr-neg", v < 0);
+                };
+                cols.Add(c);
+            }
+            {
+                var c = new Column { name = "pos", title = "POS", width = 34 };
+                Head(c, true, null);
+                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); l.AddToClassList("num"); return l; };
+                c.bindCell = (e, i) => { var l = (Label)e; l.text = rows[i].Rank.ToString(Ui); l.EnableInClassList("mine", rows[i].ClubId == MyClub.Id); };
+                cols.Add(c);
+            }
+            {
+                var c = new Column { name = "manager", title = "MANAGER", width = 126, minWidth = 90, stretchable = true };
+                Head(c, false, null);
+                c.makeCell = () => { var cell = ClubLogos.TeamCell(); var club = new Label { pickingMode = PickingMode.Ignore }; club.AddToClassList("mr-club"); cell.Add(club); return cell; };
+                c.bindCell = (e, i) =>
+                {
+                    var r = rows[i]; var club = World.GetClub(r.ClubId);
+                    ClubLogos.Bind(e, club, string.IsNullOrEmpty(r.Manager) ? r.Club : r.Manager);
+                    e.Q<Label>(className: "mr-club").text = string.IsNullOrEmpty(r.Manager) ? "" : LeagueTable.Short(r.Club);
+                    e.EnableInClassList("mine", r.ClubId == MyClub.Id); e.tooltip = r.Club;
+                };
+                cols.Add(c);
+            }
+            Num("pl", "PL", 38, "Premier League position", r => r.League, r => r.LeaguePos <= 0 ? "Not in the Premier League" : r.LeaguePlayed == 0 ? "Season not started" : $"{Ordinal(r.LeaguePos)} in the Premier League{(r.Relegation ? " · relegation zone" : "")}");
+            Num("tp", "TP", 38, "Team points — league points ahead of the managers below", r => r.Gap, r => r.LeaguePos <= 0 ? "Not in the Premier League" : $"{r.LeaguePts} league points");
+            Num("eur", "EUR", 38, "European competitions", r => r.Europe, r => r.Euro == null ? "Not in Europe" : With(r.Euro.Name, r.EuroFinish));
+            Num("cup", "CUP", 38, "Domestic cups", r => r.Cup, r => With("FA Cup", r.CupFinish));
+            Num("pts", "PTS", 44, "Total", r => r.Total, r => null, true);
+            var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 27, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly, selectionType = SelectionType.Single };
+            SquadPage.FixHeader(lv);   // başlık satırı: dikey ortalı, 28 px
+            lv.style.height = 27 * rows.Count + 28 + 6; lv.style.flexShrink = 0;
+            // Satıra tıklama → o menajerin kulübü (kendi kulübümse Squad). Liste yeniden çizileceği için bir sonraki karede.
+            lv.selectionChanged += objs =>
+            {
+                var r = objs.OfType<ManagerRanking.Row>().FirstOrDefault();
+                if (r != null) lv.schedule.Execute(() => UIShell.Instance.OpenClub(World.GetClub(r.ClubId)));
+            };
+            body.Add(lv);
+            return w;
+        }
 
         // ---------- FINANCE & SALARY ----------
         /// <summary>FM'in Finance &amp; Salary widget'ı: ay sonu bakiyelerinin alan grafiği (defterden geriye kurulur — FINANCES › Summary ile aynı), OVERALL BALANCE ve

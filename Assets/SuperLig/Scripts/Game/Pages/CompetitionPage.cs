@@ -11,7 +11,7 @@ namespace SuperLig.Game.Pages
     /// Turnuva sayfası (FM "Competition › Overview" düzeni): Competitions'ta bir kupaya tıklayınca açılır, ‹ ile geri. Başlıkta ad, kupa sahibi ve final tarihi.
     /// Solda EVRE seçici (lig evresi / play-off / son 16 …) ve tablo — POS · INF (Q1–Q8 son 16, PI play-off) · TEAM · P W D L GD PTS, bölgeler yazı rengiyle (1–8 yeşil, 9–24 sarı, 25–36 soluk; Competitions sütunuyla aynı)
     /// (1–8 yeşil, 9–24 mavi); eleme evresi seçilince eşleşmeler. Sağda FIXTURES / RESULTS: maç günü gezgini (‹ ›) ile o günün bütün maçları; altında PLAYER STATS
-    /// (gol, ortalama not, asist, maçın adamı, gol yemeden, sarı kart; ilk üç, kulübüyle — kutu başlığı tıklanınca o türün tam listesi) — maç motoruyla dolar. Süper Lig için de aynı sayfa (38 hafta); FA Cup için tek geniş panel: tur seçici + seçili turun
+    /// (gol, ortalama not, asist, maçın adamı, gol yemeden, sarı kart; ilk üç, kulübüyle — kutu başlığı tıklanınca o türün tam listesi) — maç motoruyla dolar. Süper Lig için de aynı sayfa (38 hafta; tablonun altında LEAGUE POSITIONS — yalnız insan kulüplerinin sıra grafiği); FA Cup için tek geniş panel: tur seçici + seçili turun
     /// eşleşmeleri iki sütunda (kura sırası), sağda MY CUP RUN (tur tur rakip, tarih, sonuç), altta istatistikler
     /// (tek maç; yarı final rövanşlı) ve kulübün durumu (kupada / elendi).
     /// </summary>
@@ -67,7 +67,7 @@ namespace SuperLig.Game.Pages
                 root.Add(StatsPanel());
                 return scroll;
             }
-            body.Add(IsLeagueKind ? LeaguePanel() : EuroLeftPanel(comp));
+            body.Add(IsLeagueKind ? LeagueColumn() : EuroLeftPanel(comp));
             var right = new VisualElement(); right.style.flexGrow = 1; right.style.flexBasis = 0;
             right.Add(FixturesPanel(comp));
             right.Add(StatsPanel());
@@ -76,12 +76,33 @@ namespace SuperLig.Game.Pages
             return scroll;
         }
 
-        // ---------- Sol: Süper Lig tablosu ----------
+        // ---------- Sol: lig tablosu; Premier League'de altında insan menajerlerin sıra grafiği ----------
+        private VisualElement LeagueColumn()
+        {
+            var col = new VisualElement(); col.style.width = 640; col.style.flexShrink = 0; col.style.marginRight = 10;
+            col.Add(LeaguePanel());
+            if (_kind == CompetitionKind.SuperLig) col.Add(HumanPositionsPanel());
+            return col;
+        }
+
         private VisualElement LeaguePanel()
         {
-            var p = Panel("TABLE", out var b); p.style.width = 640; p.style.flexShrink = 0; p.style.marginRight = 10;
+            var p = Panel("TABLE", out var b);
             b.Add(LeagueTable.Build(World, MyClub.Id, false, LeagueClubs, LeagueFixture.Matches, 0));
             if (_kind == CompetitionKind.Championship) b.Add(Muted("Top two go up automatically; 3rd–6th play off for the third place — the rules of promotion and relegation against the Premier League are settled at the end of the season."));
+            return p;
+        }
+
+        /// <summary>LEAGUE POSITIONS: yalnız insan menajerlerin kulüplerinin hafta hafta lig sırası (LeaguePositionsWindow.Chart; kendi kulübüm başta, renkler büyük pencerenin açılışıyla aynı;
+        /// seçim yok). Üstüne gelince o haftanın sıraları, gelinmezken oynanan son haftanınkiler (lejant).</summary>
+        private VisualElement HumanPositionsPanel()
+        {
+            var p = Panel("LEAGUE POSITIONS", out var b);
+            var clubs = LeagueClubs.ToList(); var matches = LeagueFixture.Matches.ToList();
+            var rk = LeaguePositionsWindow.Compute(World, MyClub.Id, clubs, matches);
+            var ids = LeaguePositionsWindow.HumanIds(MyClub.Id, clubs).Where(rk.ByClub.ContainsKey).ToList();
+            var chart = LeaguePositionsWindow.Chart(World, MyClub.Id, rk, () => ids, id => LeaguePositionsWindow.PaletteColor(ids.IndexOf(id)), true, out _);
+            chart.AddToClassList("lpw-embed"); b.Add(chart);
             return p;
         }
 

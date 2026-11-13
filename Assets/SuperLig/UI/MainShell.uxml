@@ -19,9 +19,10 @@
                 </ui:VisualElement>
                 <ui:VisualElement class="topbar-spacer" />
                 <ui:TextField name="search" class="draft-search topbar-search" tooltip="Search all players (type a name, press Enter)" />
-                <ui:Button name="save-btn" text="SAVE" class="tool-btn topbar-btn" tooltip="Save the game (named file)" />
+                <ui:Button name="save-btn" text="SAVE" class="tool-btn topbar-btn" tooltip="Save the game — over its current save file, without asking" />
                 <ui:Button name="load-btn" text="LOAD" class="tool-btn topbar-btn" tooltip="Load a saved game" />
                 <ui:Button name="quit-btn" text="QUIT" class="tool-btn topbar-btn quit" tooltip="Quit the game (save first)" />
+                <ui:Toggle name="autosave-toggle" text="AUTOSAVE" class="topbar-autosave" tooltip="Every Monday the game is saved over the current save file, without asking" />
                 <ui:Label name="net-label" text="" class="net-label" />
                 <ui:VisualElement name="ready-dots" class="ready-dots" />
                 <ui:Button name="instant-btn" text="INSTANT RESULT" class="tool-btn topbar-btn temp-btn" tooltip="Test tool: on your match day, play today's matches instantly (AI picks every squad, yours too) and stop the day after" />

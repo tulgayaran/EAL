@@ -386,10 +386,10 @@
   "TrainMatchPracticeSharpness": 2,
   "TrainMatchPracticeSharpnessCap": 80,
   "TrainingInjuryPerMille": 0.45,
-  "MatchShotXgMin": 0.1,
+  "MatchShotXgMin": 0.19,
   "MatchPressedPassErr": 1.25,
   "MatchPressedRushed": 1.6,
-  "MatchFinishBias": 0.15,
+  "MatchFinishBias": 0.22,
   "MatchCpHoldRange": 25,
   "MatchCpMarkRange": 0,
   "MatchCpPress2": 5,
@@ -525,5 +525,275 @@
   "MatchOffsideStepUp": 1.75,
   "MatchOffsideLatePct": 50,
   "MatchOffsideLateSeconds": 10,
-  "MatchOffsideLateZone": 35
+  "MatchOffsideLateZone": 35,
+  "MatchInjuryWorsenMinorPerMille": 2,
+  "MatchInjuryWorsenLightPerMille": 6,
+  "MatchInjuryWorsenSeriousPct": 25,
+  "MatchShotMissNear": 0.05,
+  "MatchShotMissClose": 0.15,
+  "MatchShotMissBox": 0.3,
+  "MatchShotMissEdge": 0.66,
+  "MatchShotMissLong": 0.78,
+  "MatchShotMissSkill": 0.012,
+  "MatchShotMissHeader": 0.12,
+  "MatchShotBlockFree": 0.2,
+  "MatchShotBlockBase": 0.55,
+  "MatchShotBlockPer": 0.15,
+  "MatchShotBlockNear": 0.2,
+  "MatchShotBlockMax": 0.85,
+  "MatchFreeKickWall": 0.28,
+  "MatchLongShotXg": 1,
+  "MatchLongShotXgMin": 0.038,
+  "MatchLongShotUrge": 0.92,
+  "MatchBoxFoulK": 0.11,
+  "SuccessLeague": [
+    100,
+    60,
+    45,
+    30,
+    20,
+    10
+  ],
+  "SuccessRelegation": -100,
+  "SuccessRelegationSpots": 3,
+  "SuccessGapPerPoint": 1,
+  "SuccessChampionsLeague": [
+    125,
+    90,
+    50,
+    25
+  ],
+  "SuccessEuropaLeague": [
+    80,
+    60,
+    30,
+    10
+  ],
+  "SuccessConferenceLeague": [
+    35,
+    20,
+    10,
+    0
+  ],
+  "SuccessFaCup": [
+    60,
+    30,
+    20,
+    10
+  ],
+  "SuccessLeagueCup": [
+    35,
+    20,
+    10,
+    0
+  ],
+  "SuccessSuperCup": 30,
+  "SuccessClubWorldCup": 20,
+  "SuccessCommunityShield": 30,
+  "SuccessChartSeasons": 6,
+  "AiJitterMinutes": 4,
+  "AiRedDefender": [
+    60,
+    30,
+    10
+  ],
+  "AiRedMidfield": [
+    35,
+    40,
+    25
+  ],
+  "AiSacrificePick": [
+    60,
+    28,
+    12
+  ],
+  "AiRedPushUpPct": 80,
+  "AiRedChaseMinute": 70,
+  "AiRedChaseKeep": 3,
+  "AiProfileActK": 0.5,
+  "AiProfileHoldK": 1.6,
+  "AiChaseShapeMinute": 72,
+  "AiProtectShapeMinute": 76,
+  "AiChaseShape": [
+    40,
+    30,
+    10,
+    20
+  ],
+  "AiProtectShape": [
+    30,
+    22,
+    22,
+    26
+  ],
+  "AiStyleChasePct": 30,
+  "AiStyleProtectPct": 25,
+  "AiManUpPushPct": 65,
+  "AiManDownStyle": [
+    2,
+    10,
+    3,
+    45,
+    40
+  ],
+  "AiManDownBehindPtbK": 0.5,
+  "AiManDownAheadPtbK": 1.5,
+  "AiStyleFamMain": [
+    80,
+    100
+  ],
+  "AiStyleFamOther": [
+    50,
+    80
+  ],
+  "AiStyleFamWeeklyGain": 4,
+  "AiStyleFamWeeklyDecay": 1,
+  "AiStyleFamTrainOwnPct": 50,
+  "ConditionRecoverBase": 4,
+  "ConditionRecoverPct": 20,
+  "MoraleStart": [
+    58,
+    83
+  ],
+  "MoraleWin": [
+    3,
+    5
+  ],
+  "MoraleDraw": [
+    -1,
+    1
+  ],
+  "MoraleLoss": [
+    -5,
+    -3
+  ],
+  "MoraleBigWin": [
+    0,
+    2
+  ],
+  "MoraleBigLoss": [
+    -2,
+    -1
+  ],
+  "MoraleTableBottom": [
+    -2,
+    0
+  ],
+  "MoraleTableLow": [
+    -1,
+    0
+  ],
+  "MoraleTableTop": [
+    0,
+    2
+  ],
+  "MoraleLossStreak": [
+    -1,
+    0
+  ],
+  "MoraleRatingHigh": [
+    1,
+    3
+  ],
+  "MoraleRatingGood": [
+    0,
+    2
+  ],
+  "MoraleRatingLow": [
+    -2,
+    0
+  ],
+  "MoraleGoalAssist": [
+    0,
+    2
+  ],
+  "MoraleShout": [
+    0,
+    2
+  ],
+  "MoraleBench": [
+    -2,
+    0
+  ],
+  "MoraleFriendly": [
+    0,
+    2
+  ],
+  "MoraleRelax": [
+    0,
+    2
+  ],
+  "MoraleBigMargin": 3,
+  "MoraleTableBottomSpots": 4,
+  "MoraleTableLowSpots": 2,
+  "MoraleTableTopSpots": 4,
+  "MoraleLossStreakFrom": 3,
+  "MoraleMinMinutes": 20,
+  "MoraleBenchRunFrom": 3,
+  "MoraleBenchAgeFrom": 22,
+  "MoraleRelaxDays": 3,
+  "MoraleRatingHighFrom": 7.5,
+  "MoraleRatingGoodFrom": 7.0,
+  "MoraleRatingLowTo": 6.2,
+  "MoraleFactorMin": [
+    0.96,
+    0.975,
+    0.985,
+    0.99,
+    1.0,
+    1.01
+  ],
+  "MoraleFactorMax": [
+    0.98,
+    0.995,
+    1.005,
+    1.01,
+    1.02,
+    1.03
+  ],
+  "MoraleMoodMin": [
+    -0.36,
+    -0.2,
+    -0.05,
+    0.0,
+    0.1,
+    0.24
+  ],
+  "MoraleMoodMax": [
+    -0.24,
+    -0.1,
+    0.05,
+    0.1,
+    0.2,
+    0.36
+  ],
+  "MatchAddedBoardLead": 2,
+  "MatchGoalCelebration": [
+    9,
+    12
+  ],
+  "MatchGoalHighlightTail": 9,
+  "MatchGoalFlashSeconds": 5.5,
+  "MatchGoalFlashStep": 0.17,
+  "BonusStep": 10000,
+  "MatchInfoBannerSeconds": 2.5,
+  "MatchPenaltyHold": [
+    1,
+    2
+  ],
+  "MatchPenaltyRunUp": [
+    3.5,
+    5
+  ],
+  "MatchPenaltyPause": [
+    1,
+    2
+  ],
+  "MatchPenaltyBallTime": 3,
+  "MatchPenaltyWalkPace": 0.26,
+  "MatchPenaltyJogPace": 0.5,
+  "MatchPenaltySetupMax": 14,
+  "MatchPenaltyRunPace": 0.7,
+  "MatchPenaltyHighlightLead": 3,
+  "MatchPlayRate": 1.44
 }

@@ -283,7 +283,8 @@ namespace SuperLig.Core.Commands
                     var hc = World.GetHumanClub(cmd.Seat); if (hc == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
                     var m = MatchToday(hc.Id); if (m == null) return CommandResult.Fail("You have no match today.");
                     if (_matchReady[cmd.Seat]) return CommandResult.Fail("The match squad is already on its way — the bonus is locked.");
-                    long amount = Money.RoundFee(Math.Max(0, mb.Amount)); long cap = BonusCap(hc);
+                    long step = Math.Max(1, GameConfig.Current.BonusStep);   // €10K adım, yarım adım yukarı (bonservis adımı €100K'ya bankacı yuvarlamasıyla €250K → €200K oluyordu)
+                    long amount = (long)Math.Round(Math.Max(0, mb.Amount) / (double)step, MidpointRounding.AwayFromZero) * step; long cap = BonusCap(hc);
                     if (amount > cap) return CommandResult.Fail($"The board allows a win bonus of at most {Money.Format(cap)} for this match.");
                     if (m.HomeClubId == hc.Id) m.HomeBonus = amount; else m.AwayBonus = amount;
                     GameLog.Event(World.Calendar.Today, $"galibiyet primi ({hc.Name}): {Money.Format(amount)} ({m.Key})");
@@ -411,6 +412,7 @@ namespace SuperLig.Core.Commands
                 case MatchSubCommand ms:
                     return RecordMatchCommand(cmd.Seat, ms.MatchKey, ms.Chain, 0, ms.OutId, ms.InId);
                 case MatchTacticCommand mt:
+                    if (mt.Preset >= 0) return RecordMatchCommand(cmd.Seat, mt.MatchKey, mt.Chain, MatchCmdPreset, mt.Preset, 0);   // hazır taktiğe geçiş (yuva): stil / mentalite / talimat / aşinalık yuvadan
                     return RecordMatchCommand(cmd.Seat, mt.MatchKey, mt.Chain, 1, mt.Style, mt.Mentality);
                 case MatchInstructionsCommand mi:
                     return RecordMatchCommand(cmd.Seat, mi.MatchKey, mi.Chain, 2, (int)(mi.Packed & 0x3FFFFFFF), (int)(mi.Packed >> 30));
@@ -902,6 +904,7 @@ namespace SuperLig.Core.Commands
                     if (c.Stadium != null) foreach (var sec in c.Stadium.Sections) Mix(1, sec.Price);
                     foreach (var (day, am, pm) in c.Training.Entries) { Mix(2, day); Mix(2, (int)am * 7 + (int)pm); }
                     Mix(3, c.PlayerIds.Count); Mix(3, c.YouthPlayerIds.Count);
+                    if (!c.IsHuman) foreach (var sfv in c.AiStyleFam) Mix(4, (long)Math.Round(sfv * 10));   // yapay zekâ kulübünün stil aşinalıkları (haftalık çalışmayla değişir; maç hazırlığı yalnız okur)
                     long ids = 0; foreach (var id in c.PlayerIds) ids += id * 31L; Mix(3, ids);
                     if (c.IsHuman)
                     {
@@ -917,6 +920,7 @@ namespace SuperLig.Core.Commands
                 if (World.FaCup != null) { Mix(6, (int)World.FaCup.Stage); Mix(6, World.FaCup.Rounds.Count); Mix(6, World.FaCup.AllMatches.Count(m => m.Played)); }
                 Mix(6, World.Fixture.Matches.Count(m => m.Played)); Mix(6, World.Fixture.Matches.Sum(m => m.HomeGoals * 3 + m.AwayGoals)); Mix(6, World.MatchCommands.Count); Mix(6, World.Fixture.Matches.Sum(m => (long)m.Attendance)); Mix(6, World.Fixture.Matches.Sum(m => m.HomeBonus + m.AwayBonus));
                 foreach (var mc in World.MatchCommands) { Mix(6, mc.Chain); Mix(6, mc.ClubId); Mix(6, mc.Kind); Mix(6, mc.A); Mix(6, mc.B); }
+                foreach (var hc in World.Clubs.Where(x => x.IsHuman)) { Mix(6, hc.SuccessSeasons.Count); foreach (var sp in hc.SuccessSeasons) Mix(6, sp); }   // menajer başarı sıralaması: biten sezonların puanı
                 Mix(6, World.Friendlies.Count); foreach (var f in World.Friendlies) { Mix(6, f.Date.Ticks); Mix(6, f.HomeClubId * 131 + f.AwayClubId); }
                 var d = World.Draft;
                 if (d != null)
@@ -2150,7 +2154,13 @@ namespace SuperLig.Core.Commands
                 }
                 lineup = lineup?.ForCompetition(m.Competition);   // maç kağıdı: yurt içinde 9 yedek (S1–S9), Avrupa'da 12 (S1–S12)
                 long bonus = c.Id == m.HomeClubId ? m.HomeBonus : m.AwayBonus; long monthly = Math.Max(1, World.PlayersOf(c).Sum(p => p.Wage) / 12);
-                return new MatchTeamInput { Club = c, Name = c.Name, Home = home, Human = c.IsHuman && !AutoPlay && !caretaker, AiProfile = AiTactics.ProfileOf(World, c), Crowd = crowd, BonusRatio = bonus > 0 ? (double)bonus / monthly : 0, Lineup = lineup, Training = TeamTraining.EffectOf(c), Tactic = new Tactic { Style = tactic.Style, Mentality = tactic.Mentality, Familiarity = tactic.Familiarity, Instr = tactic.InstrCopy() } };
+                return new MatchTeamInput { Club = c, Name = c.Name, Home = home, Human = c.IsHuman && !AutoPlay && !caretaker, AiProfile = AiTactics.ProfileOf(World, c), Crowd = crowd, BonusRatio = bonus > 0 ? (double)bonus / monthly : 0, Lineup = lineup, Training = TeamTraining.EffectOf(c), Tactic = new Tactic { Style = tactic.Style, Mentality = tactic.Mentality, Familiarity = tactic.Familiarity, Instr = tactic.InstrCopy() },
+                    // stil başına aşinalık (maç içinde stil değişince geçilen stilin değeri — yarılanma yok): yapay zekâ kulübünde kulübün stil aşinalığı, menajer taktiğinde o taktiğin her stildeki görünen aşinalığı
+                    StyleFamiliarity = c.IsHuman ? Tactic.Styles.Select(st => tactic.FamiliarityIn(st)).ToArray() : AiTactics.StyleFamiliarityOf(c),
+                    // insan menajerin hazır taktikleri (üç yuva; maç içinde 1 · 2 · 3 ile geçilir): her yuva kendi aşinalığıyla — kurulmamış yuva null
+                    Presets = c.IsHuman && !AutoPlay && !caretaker ? c.Tactics.Select(x => x?.Lineup == null ? null : new Tactic { Style = x.Style, Mentality = x.Mentality, Familiarity = x.Familiarity, Instr = x.InstrCopy() }).ToArray() : null,
+                    PresetStyleFamiliarity = c.IsHuman && !AutoPlay && !caretaker ? c.Tactics.Select(x => x?.Lineup == null ? null : Tactic.Styles.Select(st => x.FamiliarityIn(st)).ToArray()).ToArray() : null,
+                    ActivePreset = c.IsHuman && !AutoPlay && !caretaker ? c.ActiveTactic : -1 };
             }
             return (Input(hc, ac, !neutral), Input(ac, hc, false), m.Seed != 0 ? m.Seed : MatchSim.SeedFor(World, m));   // GO TO MATCH ile kilitlenen seed varsa o (kayıt / yükleme maç tuzunu yeniler, izlenen maç değişmez)
         }
@@ -2161,7 +2171,7 @@ namespace SuperLig.Core.Commands
         public IEnumerable<(int seq, MatchCommandRecord c)> MatchCommandsIndexed(Match m) => World.MatchCommands.Where(c => c.MatchKey == m.Key).Select((c, i) => (i, c)).OrderBy(z => z.c.Chain);
 
         /// <summary>Maç komutu türleri (MatchCommandRecord.Kind): 0 değişiklik · 1 stil / mentalite · 2 talimat paketi · 3 mevki taşıma · 4 bağırış · 5 AI devralma (menajer çevrimdışı).</summary>
-        public const int MatchCmdSub = 0, MatchCmdTactic = 1, MatchCmdInstructions = 2, MatchCmdMove = 3, MatchCmdShout = 4, MatchCmdTakeover = 5;
+        public const int MatchCmdSub = 0, MatchCmdTactic = 1, MatchCmdInstructions = 2, MatchCmdMove = 3, MatchCmdShout = 4, MatchCmdTakeover = 5, MatchCmdPreset = 6;   // 6: hazır taktiğe geçiş (A = yuva)
         public const string TakenOverMessage = "The AI is in charge of your match — it took over while you were offline. No more changes can be made.";
 
         /// <summary>Bu kulübün bu maçı yapay zekâya devredilmiş mi (Kind 5 kaydı var).</summary>
@@ -2200,6 +2210,7 @@ namespace SuperLig.Core.Commands
             if (TakenOver(key, club.Id)) return CommandResult.Fail(TakenOverMessage);
             if (kind == 3) { var pm = World.GetPlayer(a); if (pm == null || pm.ClubId != club.Id) return CommandResult.Fail("player not found"); }
             if (kind == 4 && (a < 0 || a >= Sim.Matches.Shouts.Count)) return CommandResult.Fail("unknown shout");
+            if (kind == MatchCmdPreset && (a < 0 || a >= club.Tactics.Length || club.Tactics[a]?.Lineup == null)) return CommandResult.Fail("That tactic is not set up.");
             if (kind == 0)
             {
                 var po = World.GetPlayer(a); var pi = World.GetPlayer(b);
@@ -2405,7 +2416,7 @@ namespace SuperLig.Core.Commands
                 foreach (var pid in club.PlayerIds)
                 {
                     var p = World.GetPlayer(pid); if (p == null) continue;
-                    MoraleModel.Daily(p, dayDone);   // moral 3 günde 1 puan merkeze gevşer (sakat da)
+                    MoraleModel.Daily(p, dayDone, World.Settings.Seed);   // moral 3 günde 0–2 puan (kura) merkeze gevşer (sakat da)
                     if (p.Injured) continue;
                     // antrenman sakatlığı (önce: o günkü antrenmanda olur): olasılık yük × yatkınlık (0,5–1,5) × (1 + kondisyon eksikliği); deterministik (seed, gün, kulüp, oyuncu)
                     if (load > 0)
@@ -2422,7 +2433,7 @@ namespace SuperLig.Core.Commands
                         }
                     }
                     // toparlanma eksikle orantılı: günde 5 + (100 − kondisyon) / 4 — maç sonu 60'tan 3 günde 88'e, 5 günde 96'ya; seansların etkisi (mod)
-                    int gain = Fitness.DailyRecovery(p, recover) + mod;   // (5 + (100 − kondisyon)/4) × kondisyon koçları × yaş çarpanı (30 üstü yıl başına −%6: veteran maçtan sonra geç toparlanır)
+                    int gain = Fitness.DailyRecovery(p, recover) + mod;   // (ConditionRecoverBase + açığın %ConditionRecoverPct'i) × kondisyon koçları × yaş çarpanı (30 üstü yıl başına −%6: veteran maçtan sonra geç toparlanır)
                     if (!md) p.Condition = Math.Max(1, Math.Min(100, p.Condition + gain));
                     if (!md) p.Sharpness = TeamTraining.SharpnessAfterRestDay(p.Sharpness, dayDone, practice);   // iki günde −1, idman maçı seans başına +2 (tavan 80) — kurallar TeamTraining'de (ekranların projeksiyonu aynı adımlar)
                 }
@@ -2714,6 +2725,9 @@ namespace SuperLig.Core.Commands
             // Sezon sonu (takvimdeki SeasonEnd günü): lig kulüplerinin başarı puanı → sonraki sezonun aylık sponsorluğu (Finance.CloseSeason); insan kulübüne yönetim mesajı, hepsi günlüğe
             if (World.Calendar.Events.Any(e => e.Type == CalendarEventType.SeasonEnd && e.Date.Date == World.Calendar.Today.Date))
             {
+                // Menajer başarı sıralaması: sezonun kesinleşen puanı kulübe işlenir (Club.SuccessSeasons — Home › MANAGER RANKING › grafiği birikimli toplamı çizer)
+                foreach (var mr in ManagerRanking.CloseSeason(World))
+                    GameLog.Event(World.Calendar.Today, $"sezon sonu — menajer başarı puanı ({mr.Manager}, {mr.Club}): {mr.Total} (lig sırası {mr.League} · fark {mr.Gap} · Avrupa {mr.Europe} · kupa {mr.Cup}); birikimli {World.GetClub(mr.ClubId)?.SuccessSeasons.Sum()}");
                 foreach (var (club, score, sponsor, text) in Finance.CloseSeason(World))
                 {
                     GameLog.Event(World.Calendar.Today, $"sezon sonu ({club.Name}): başarı {score:0.00} ({text}) → sonraki sezon sponsorluk {Money.Format(sponsor)}/ay (bu sezon {Money.Format(Finance.SponsorshipOf(World, club))})");
@@ -2721,6 +2735,8 @@ namespace SuperLig.Core.Commands
                         Post(club.Seat, InboxKind.Board, "Sponsorship for next season", $"The season is over: **{text}**.\n\nOur sponsors have renewed at **{Money.Format(sponsor)} a month** for next season (this season {Money.Format(Finance.SponsorshipOf(World, club))} a month). League position, European and FA Cup runs set the figure.");
                 }
             }
+            // Yapay zekâ kulüplerinin haftalık taktik çalışması (pazartesi): her kulüp bir stilin aşinalığını geliştirir, çalışılmayan öteki stiller biraz erir (AiTactics.WeeklyStyleTraining)
+            if (World.Calendar.Today.DayOfWeek == DayOfWeek.Monday) AiTactics.WeeklyStyleTraining(World);
             // Taktik aşinalığı: BİTEN günün Tactical seansları (maç gününde yok) etkin taktiğe +0,75/seans; seans yoksa −0,25; etkin olmayan taktikler −0,25
             foreach (var club in World.Clubs)
             {

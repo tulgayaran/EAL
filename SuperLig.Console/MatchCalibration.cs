@@ -23,6 +23,7 @@ namespace SuperLig.ConsoleApp
             public Dictionary<string, int> Scores = new Dictionary<string, int>(); public double PassA, PassOk;
             public double Icpt, Tck, TckWon;   // pas kesme, ikili mücadele (iki takım toplamı)
             public double[] ChN = new double[8], ChX = new double[8]; public long[] Ic0;   // pozisyon türüne göre şut ve xG; kesme kaynağı sayaçlarının küme başındaki değeri
+            public double[,] Zone = new double[6, 5]; public double Pens;   // şut bölgesi (0 altıpas < 6 m · 1 yakın 6–11 · 2 ceza sahası 11–16,5 · 3 yay 16,5–20 · 4 uzak 20–25 · 5 çok uzak 25+) × sonuç (ShotOutcome); penaltı ayrı
             public long[] Fl = new long[6]; public double OppAtCtrl; public long OppAtCtrlN;   // yerden pasın sonu: 0 kontrol · 3 kesildi · 4 boşa · diğer; kontrol anında en yakın rakibin uzaklığı
             public void Add(MatchReport r)
             {
@@ -32,7 +33,13 @@ namespace SuperLig.ConsoleApp
                 FA += r.Stats[0].Fouls + r.Stats[1].Fouls; YA += r.Stats[0].Yellows + r.Stats[1].Yellows; RA += r.Stats[0].Reds + r.Stats[1].Reds;
                 BA += r.Stats[0].BigChances; BB += r.Stats[1].BigChances; OffA += r.Stats[0].Offsides + r.Stats[1].Offsides; NoGoalA += r.Events.Count(e => e.Type == MatchEventType.Offside && e.Success); InjA += r.Players.Count(p => p.Injury != null); LongA += r.Stats[0].LongBalls; CntA += r.Stats[0].Counters;
                 string k = $"{r.HomeGoals}-{r.AwayGoals}"; Scores[k] = Scores.TryGetValue(k, out var c) ? c + 1 : 1;
-                foreach (var e in r.Events) if (e.Type == MatchEventType.Chance || e.Type == MatchEventType.Goal) { ChN[(int)e.Chance]++; ChX[(int)e.Chance] += e.Xg; }
+                foreach (var e in r.Events) if (e.Type == MatchEventType.Chance || e.Type == MatchEventType.Goal)
+                {
+                    ChN[(int)e.Chance]++; ChX[(int)e.Chance] += e.Xg;
+                    if (e.Chance == ChanceType.Penalty) { Pens++; continue; }
+                    if (e.Type == MatchEventType.Chance && e.Outcome == ShotOutcome.Goal) continue;   // ofsayttan iptal edilen gol: şut sayılmadı
+                    Zone[e.Dist < 6 ? 0 : e.Dist < 11 ? 1 : e.Dist < 16.5 ? 2 : e.Dist < 20 ? 3 : e.Dist < 25 ? 4 : 5, (int)e.Outcome]++;
+                }
                 Icpt += r.Stats[0].Interceptions + r.Stats[1].Interceptions; Tck += r.Stats[0].Tackles + r.Stats[1].Tackles; TckWon += r.Stats[0].TacklesWon + r.Stats[1].TacklesWon;
             }
             /// <summary>Pozisyon türleri (maç başına şut / xG) ve kesmenin kaynağı (maç başına).</summary>
@@ -42,6 +49,21 @@ namespace SuperLig.ConsoleApp
                 var ic = MatchSim.DbgIcpt; long I(int k) => ic[k] - (Ic0 == null ? 0 : Ic0[k]);
                 return "pozisyon (şut / xG): " + string.Join(" · ", Enumerable.Range(0, 8).Select(k => $"{nm[k]} {ChN[k] / N:0.0}/{ChX[k] / N:0.00}"))
                     + $"\n             kesme kaynağı: gövde {I(0) / (double)N:0.0} · uzanarak {I(1) / (double)N:0.0} · son uzanış {I(2) / (double)N:0.0} · varışta ayağına {I(3) / (double)N:0.0} · varışta en yakın {I(4) / (double)N:0.0} · uzanma denemesi {I(5) / (double)N:0.0} (pası okuyan {I(6) / (double)N:0.0}, kestiği {I(7) / (double)N:0.0})";
+            }
+            /// <summary>Şutların bölgelere ve sonuçlara dağılımı (penaltı hariç): bölge başına maç başı şut ve gol / kurtarış / blok / dışarı (direk dâhil) yüzdeleri; altta toplam isabet, blok, dışarı payları ve
+            /// dışarı giden şutların ne kadarının ceza sahası dışından (16,5 m+) atıldığı.</summary>
+            public string Zones()
+            {
+                string[] zn = { "altıpas <6", "yakın 6–11", "c.sahası 11–16,5", "yay 16,5–20", "uzak 20–25", "çok uzak 25+" };
+                var parts = new List<string>(); double tot = 0, on = 0, bl = 0, off = 0, offOut = 0, offFar = 0, outN = 0, farN = 0;
+                for (int z = 0; z < 6; z++)
+                {
+                    double g = Zone[z, (int)ShotOutcome.Goal], sv = Zone[z, (int)ShotOutcome.Saved], b = Zone[z, (int)ShotOutcome.Blocked], m = Zone[z, (int)ShotOutcome.Missed] + Zone[z, (int)ShotOutcome.Post], n = g + sv + b + m;
+                    tot += n; on += g + sv; bl += b; off += m; if (z >= 3) { offOut += m; outN += n; } if (z >= 4) { offFar += m; farN += n; }
+                    parts.Add($"{zn[z]} {n / N:0.0} (%{(n > 0 ? 100 * g / n : 0):0}/{(n > 0 ? 100 * sv / n : 0):0}/{(n > 0 ? 100 * b / n : 0):0}/{(n > 0 ? 100 * m / n : 0):0})");
+                }
+                return "şut bölgesi (maç başı; gol/kurtarış/blok/dışarı %): " + string.Join(" · ", parts)
+                    + $"\n             toplam {tot / N:0.0} + penaltı {Pens / N:0.00}: isabet %{100 * on / Math.Max(1, tot):0} ({on / N:0.0}) · blok %{100 * bl / Math.Max(1, tot):0} · dışarı %{100 * off / Math.Max(1, tot):0} ({off / N:0.0}) — dışarı gidenlerin %{100 * offOut / Math.Max(1, off):0}'i 16,5 m+, %{100 * offFar / Math.Max(1, off):0}'i 20 m+ · şut payı 16,5 m+ %{100 * outN / Math.Max(1, tot):0}, 20 m+ %{100 * farN / Math.Max(1, tot):0} · altıpastan dışarı {(Zone[0, (int)ShotOutcome.Missed] + Zone[0, (int)ShotOutcome.Post]) / N:0.00}/maç, 11 m içinden dışarı {(Zone[0, (int)ShotOutcome.Missed] + Zone[0, (int)ShotOutcome.Post] + Zone[1, (int)ShotOutcome.Missed] + Zone[1, (int)ShotOutcome.Post]) / N:0.00}/maç";
             }
             /// <summary>Savunma satırı: pas kesme, yerden pasın sonu, kontrol anında rakip uzaklığı, şutun gole dönüşü.</summary>
             public string Defence()
@@ -89,7 +111,7 @@ namespace SuperLig.ConsoleApp
                     agg.Add(engine.Play(Team(a, true), Team(b, false), rng.Next())); { var ps0 = engine.PassStats(0); var ps1 = engine.PassStats(1); agg.PassA += ps0.passes + ps1.passes; agg.PassOk += ps0.ok + ps1.ok; played++; }
                 }
                 Console.WriteLine($"  {ta,-3} v {tb,-3}: {agg.Line()}");
-                Console.WriteLine($"             {agg.Defence()}"); Console.WriteLine($"             {agg.Chances()}");
+                Console.WriteLine($"             {agg.Defence()}"); Console.WriteLine($"             {agg.Chances()}"); Console.WriteLine($"             {agg.Zones()}");
             }
 
             // 2) Ev sahibi avantajı ve rastgelelik: aynı kulüp kendine karşı
@@ -98,7 +120,7 @@ namespace SuperLig.ConsoleApp
             var eq = new Agg { Ic0 = (long[])MatchSim.DbgIcpt.Clone() }; cur = eq;
             for (int i = 0; i < n; i++) { eq.Add(engine.Play(Team(same, true), Team(same, false), rng.Next())); var ps0 = engine.PassStats(0); var ps1 = engine.PassStats(1); eq.PassA += ps0.passes + ps1.passes; eq.PassOk += ps0.ok + ps1.ok; played++; }
             Console.WriteLine($"EŞİT TAKIMLAR ({same.Name} v kendisi, {n} maç): {eq.Line()}");
-            Console.WriteLine($"             {eq.Defence()}"); Console.WriteLine($"             {eq.Chances()}");
+            Console.WriteLine($"             {eq.Defence()}"); Console.WriteLine($"             {eq.Chances()}"); Console.WriteLine($"             {eq.Zones()}");
             Console.WriteLine("  skor dağılımı: " + string.Join(" · ", eq.Scores.OrderByDescending(k => k.Value).Take(10).Select(k => $"{k.Key} %{100.0 * k.Value / eq.N:0}")));
             var neutral = new Agg(); cur = neutral;
             for (int i = 0; i < n; i++) { var h = Team(same, true); h.Crowd = 0; h.Home = false; neutral.Add(engine.Play(h, Team(same, false), rng.Next())); { var ps0 = engine.PassStats(0); var ps1 = engine.PassStats(1); neutral.PassA += ps0.passes + ps1.passes; neutral.PassOk += ps0.ok + ps1.ok; played++; } }
@@ -185,9 +207,9 @@ namespace SuperLig.ConsoleApp
                 foreach (var (h, a) in fixtures)
                 {
                     var ctxH = new AiTactics.Context { Home = true, Date = world.Calendar.Today, OpponentStyle = AiTactics.BaseStyle(world, a) }; var ctxA = new AiTactics.Context { Home = false, Date = world.Calendar.Today, OpponentStyle = AiTactics.BaseStyle(world, h) };
-                    AiTactics.Prepare(world, h, a, null, ctxH); var th = h.Tactics[0]; var luH = th.Lineup; var tacH = new Tactic { Style = th.Style, Mentality = th.Mentality, Familiarity = 100, Instr = th.InstrCopy() }; Use(h, th);
-                    AiTactics.Prepare(world, a, h, null, ctxA); var ta = a.Tactics[0]; var luA = ta.Lineup; var tacA = new Tactic { Style = ta.Style, Mentality = ta.Mentality, Familiarity = 100, Instr = ta.InstrCopy() }; Use(a, ta);
-                    inputs.Add((new MatchTeamInput { Club = h, Name = h.Name, Home = true, Crowd = 1.0, Lineup = luH, Tactic = tacH, AiProfile = AiTactics.ProfileOf(world, h) }, new MatchTeamInput { Club = a, Name = a.Name, Home = false, Crowd = 1.0, Lineup = luA, Tactic = tacA, AiProfile = AiTactics.ProfileOf(world, a) }, unchecked(seed * 7919 + sn * 100003 + inputs.Count * 131)));
+                    AiTactics.Prepare(world, h, a, null, ctxH); var th = h.Tactics[0]; var luH = th.Lineup; var tacH = new Tactic { Style = th.Style, Mentality = th.Mentality, Familiarity = th.Familiarity, Instr = th.InstrCopy() }; Use(h, th);
+                    AiTactics.Prepare(world, a, h, null, ctxA); var ta = a.Tactics[0]; var luA = ta.Lineup; var tacA = new Tactic { Style = ta.Style, Mentality = ta.Mentality, Familiarity = ta.Familiarity, Instr = ta.InstrCopy() }; Use(a, ta);
+                    inputs.Add((new MatchTeamInput { Club = h, Name = h.Name, Home = true, Crowd = 1.0, Lineup = luH, Tactic = tacH, StyleFamiliarity = AiTactics.StyleFamiliarityOf(h), AiProfile = AiTactics.ProfileOf(world, h) }, new MatchTeamInput { Club = a, Name = a.Name, Home = false, Crowd = 1.0, Lineup = luA, Tactic = tacA, StyleFamiliarity = AiTactics.StyleFamiliarityOf(a), AiProfile = AiTactics.ProfileOf(world, a) }, unchecked(seed * 7919 + sn * 100003 + inputs.Count * 131)));
                 }
                 var reps = new MatchReport[inputs.Count];
                 System.Threading.Tasks.Parallel.For(0, inputs.Count, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount) }, i => reps[i] = new MatchSim(world).Play(inputs[i].h, inputs[i].a, inputs[i].seed));

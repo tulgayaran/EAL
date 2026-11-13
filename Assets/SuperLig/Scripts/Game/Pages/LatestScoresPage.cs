@@ -63,7 +63,7 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>Bir maçın gösterilecek durumu: canlı motor varsa ondan, yoksa dünyadan (oynanmışsa son skor, değilse "v").</summary>
-        private sealed class Row { public Match M; public bool Mine, Played, Watch; public string Status; public int H, A; public List<ScoreItem> Items = new List<ScoreItem>(); }   // takım adlarının altındakiler: gol · penaltı golü · kırmızı kart · sakatlanıp çıkan
+        private new sealed class Row { public Match M; public bool Mine, Played, Watch; public string Status; public int H, A; public List<ScoreItem> Items = new List<ScoreItem>(); }   // takım adlarının altındakiler: gol · penaltı golü · kaçan penaltı · kırmızı kart · sakatlanıp çıkan
 
         private List<Row> Rows()
         {
@@ -127,22 +127,23 @@ namespace SuperLig.Game.Pages
                     if (r.Watch)
                     {   // süren insan maçı: not sütununda WATCH ▶ — maçın içine girilir (seyirci: aynı maç ekranı, komut yok)
                         var cell = new VisualElement(); cell.AddToClassList("fx-note"); cell.AddToClassList("ls-watch-cell");
-                        var wm = r.M; var wb = new Button(() => UIShell.Instance.WatchMatch(wm)) { text = "WATCH  ▶", tooltip = "Watch this match live" }; wb.AddToClassList("tool-btn"); wb.AddToClassList("ls-watch"); cell.Add(wb);
+                        var wm = r.M; var watchBtn = new Button(() => UIShell.Instance.WatchMatch(wm)) { text = "WATCH  ▶", tooltip = "Watch this match live" }; watchBtn.AddToClassList("tool-btn"); watchBtn.AddToClassList("ls-watch"); cell.Add(watchBtn);
                         row.Add(cell);
                     }
                     else { var note = new Label(h != null && a != null && (h.IsHuman || a.IsHuman) ? (h.IsHuman && a.IsHuman ? "manager v manager" : "manager") : ""); note.AddToClassList("fx-note"); row.Add(note); }
                     wb.Add(row);
                     if (r.Items.Count > 0)
                     {
-                        // golcüler takım adlarının altında: ev sağa dayalı, deplasman sola dayalı; ortada skor sütunu kadar boşluk. Penaltı golü "(P)"; kırmızı kart gören kırmızı, sakatlanıp çıkan turuncu "(inj)" — hepsi zaman sırasıyla
+                        // golcüler takım adlarının altında: ev sağa dayalı, deplasman sola dayalı; ortada skor sütunu kadar boşluk. Penaltı golü "(P)", kaçan penaltı "(missed P)" (soluk); kırmızı kart gören kırmızı,
+                        // sakatlanıp çıkan turuncu "(inj)" — hepsi zaman sırasıyla. Ekler ScoreItem.Suffix'ten (maç ekranındaki LATEST SCORES kutusuyla aynı)
                         var gl = new VisualElement(); gl.AddToClassList("row"); gl.AddToClassList("ls-goals");
                         VisualElement Col(int team, TextAnchor align)
                         {
                             var c = new VisualElement(); c.AddToClassList("ls-goal-col");
                             foreach (var g in r.Items.Where(g => g.Team == team))
                             {
-                                var l = new Label($"{Sur(g.PlayerId)} {g.Minute}'" + (g.Kind == ScoreItemKind.PenaltyGoal ? " (P)" : g.Kind == ScoreItemKind.InjuredOff ? " (inj)" : "")); l.AddToClassList("ls-scorer");
-                                if (g.Kind == ScoreItemKind.RedCard) l.AddToClassList("red"); else if (g.Kind == ScoreItemKind.InjuredOff) l.AddToClassList("inj");
+                                var l = new Label($"{Sur(g.PlayerId)} {g.Minute}'{g.Suffix}"); l.AddToClassList("ls-scorer");
+                                if (g.Kind == ScoreItemKind.RedCard) l.AddToClassList("red"); else if (g.Kind == ScoreItemKind.InjuredOff) l.AddToClassList("inj"); else if (g.Kind == ScoreItemKind.PenaltyMissed) l.AddToClassList("miss");
                                 l.style.unityTextAlign = align; c.Add(l);
                             }
                             return c;

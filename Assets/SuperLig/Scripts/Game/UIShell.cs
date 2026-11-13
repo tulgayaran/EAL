@@ -90,6 +90,8 @@ namespace SuperLig.Game
             if (loadBtn != null) { loadBtn.clicked -= OnLoad; loadBtn.clicked += OnLoad; loadBtn.SetEnabled(GameBootstrap.Instance != null && GameBootstrap.Instance.HasSave); }
             var quitBtn = root.Q<Button>("quit-btn");
             if (quitBtn != null) { quitBtn.clicked -= OnQuit; quitBtn.clicked += OnQuit; }
+            _autosaveToggle = root.Q<Toggle>("autosave-toggle");   // AUTOSAVE: her pazartesi mevcut kaydın üstüne (OnDayAdvanced → Autosave); seçim bu bilgisayarda kalır
+            if (_autosaveToggle != null) { _autosaveToggle.SetValueWithoutNotify(GameBootstrap.AutosaveOn); _autosaveToggle.UnregisterValueChangedCallback(OnAutosaveToggle); _autosaveToggle.RegisterValueChangedCallback(OnAutosaveToggle); }
             _search = root.Q<TextField>("search");
             if (_search != null)
             {
@@ -403,8 +405,9 @@ namespace SuperLig.Game
             boot.NetDisconnected -= OnNetDisconnected; boot.NetDisconnected += OnNetDisconnected;
             boot.NetNotice -= Toast; boot.NetNotice += Toast;   // host bildirimi (kayıt: "Saving game…" / "Game saved")
             var saveBtn = _doc.rootVisualElement.Q<Button>("save-btn"); var loadBtn = _doc.rootVisualElement.Q<Button>("load-btn");
-            if (saveBtn != null) { saveBtn.SetEnabled(boot.CanSave); saveBtn.tooltip = boot.CanSave ? "Save the game (named file)" : "Only the host can save"; }
+            if (saveBtn != null) { saveBtn.SetEnabled(boot.CanSave); saveBtn.tooltip = boot.CanSave ? "Save the game — over its current save file, without asking" : "Only the host can save"; }
             if (loadBtn != null) { loadBtn.SetEnabled(boot.CanSave && boot.HasSave); loadBtn.tooltip = boot.Net == GameBootstrap.NetMode.Client ? "Only the host can load" : "Load a saved game"; }
+            if (_autosaveToggle != null) { _autosaveToggle.SetEnabled(boot.CanSave); _autosaveToggle.tooltip = boot.CanSave ? "Every Monday the game is saved over the current save file, without asking" : "Only the host can save"; }
             _lastStage = s.World.Draft.Stage; _lastTurn = s.World.Draft.AuctionTurnSeat;
             BuildMenu();
             RefreshTopbar();
@@ -850,7 +853,7 @@ namespace SuperLig.Game
             else _currentTab = null;
             page.OnShow();
             Rebuild();
-            if (ScoresLive) RefreshTopbar();   // maç sonrası bekleme: düğme yazısı bulunduğum sayfaya göre (LATEST SCORES'ta WAITING…, başka sayfada LATEST SCORES ▶)
+            if (ScoresLive || MatchPending()) RefreshTopbar();   // düğme yazısı bulunduğum sayfaya göre: maç sonrası bekleme (LATEST SCORES'ta WAITING…, başka sayfada LATEST SCORES ▶); maç günü (Tactics'te GO TO MATCH ▶, başka sayfada GO TO TACTICS ▶)
         }
 
         /// <summary>Geçerli sayfayı yeniden çizer (veri değişince).</summary>
@@ -982,7 +985,7 @@ namespace SuperLig.Game
                     bool othersWaiting = boot.Session.MatchWaitingSeats().Any();
                     text = othersWaiting ? "WAITING…" : "GO TO MATCH  ▶"; dim = othersWaiting;   // kimin beklendiği noktalardan okunur (ad yazılmaz; düğme sabit ende)
                 }
-                else { text = MdStage >= 2 ? "GO TO MATCH  ▶" : "CONTINUE  ▶▶"; dim = false; }
+                else { text = MdStage >= 2 ? (_current is TacticsPage ? "GO TO MATCH  ▶" : "GO TO TACTICS  ▶") : "CONTINUE  ▶▶"; dim = false; }   // maça yalnız Tactics sayfasından çıkılır: başka sayfadaysam (geri gidip günün maçlarına baktım) düğme önce oraya döndürür
             }
             else if (waiting && ScoresLive) { bool here = _current is LatestScoresPage; text = here ? "WAITING…" : "LATEST SCORES  ▶"; dim = here; }   // maçım bitti, CONTINUE dedim, gün öteki menajerleri bekliyor: skor sayfasındaysam WAITING…, başka sayfadaysam düğme skorlara götürür
             else { text = waiting ? "WAITING…" : "CONTINUE  ▶▶"; dim = waiting; }
@@ -1111,29 +1114,49 @@ namespace SuperLig.Game
         }
 
         // ---------- Kaydet / yükle: adlı dosyalar ----------
-        /// <summary>SAVE: ad sorulur (varsayılan: yüklenen dosyanın adı ya da "Kulüp – tarih"); aynı adda dosya varsa — yüklenen kaydın kendisi de olsa — "Are you sure?" onayı istenir, onaylanınca üstüne yazılır.</summary>
+        /// <summary>SAVE: oyunun mevcut kaydı varsa (yüklenmiş ya da daha önce kaydedilmiş oyun — GameBootstrap.CurrentSaveName) HİÇBİR ŞEY SORMADAN o dosyanın üstüne yazar (karar: her kayıtta ad ve
+        /// "Are you sure?" soruluyordu — kaldırıldı): önce "Saving…", kayıt bir sonraki karede (ekran donmadan yazı görünsün), sonra "Saved as …". Hiç kaydedilmemiş oyunda bir kez ad sorulur
+        /// (varsayılan "Kulüp – tarih"; o adda dosya varsa yine sormadan üstüne yazılır). Üstüne yazılan kaydın önceki hali Backups\<ad>.prev.slsave olarak kalır (GameBootstrap.KeepPrevious).</summary>
         private void OnSave()
         {
             var boot = GameBootstrap.Instance;
             if (boot.Session == null) { Toast("Nothing to save"); return; }
             if (!boot.CanSave) { Toast("Only the host can save"); return; }
-            Prompt("Save game", "Name this save:", boot.DefaultSaveName(), name =>
+            void Save(string name)
             {
-                string path = boot.SavePathFor(name);
-                void DoSave()
-                {
-                    var p = boot.SaveGameToFile(name);
-                    Toast(p != null ? $"Saved as \"{System.IO.Path.GetFileNameWithoutExtension(p)}\"" : "Save failed");
-                    var loadBtn = _doc.rootVisualElement.Q<Button>("load-btn"); if (loadBtn != null) loadBtn.SetEnabled(boot.HasSave);
-                }
-                if (System.IO.File.Exists(path))
-                {
-                    bool same = System.IO.Path.GetFileNameWithoutExtension(path) == boot.CurrentSaveName;
-                    string when = ""; try { when = System.IO.File.GetLastWriteTime(path).ToString("d MMM yyyy HH:mm", UiCulture); } catch { }
-                    Confirm("Are you sure?", $"A save named \"{SaveBrowser.Sanitize(name)}\" already exists{(when.Length > 0 ? $" (saved {when})" : "")}{(same ? " — it is the game you loaded" : "")}.", "Overwrite it with the current game? The old save cannot be recovered.", DoSave, "Overwrite", "Cancel");
-                }
-                else DoSave();
-            });
+                if (!boot.CanSave) return;
+                var p = boot.SaveGameToFile(name);   // aynı adda kayıt varsa sormadan üstüne yazar
+                Toast(p != null ? $"Saved as \"{System.IO.Path.GetFileNameWithoutExtension(p)}\"" : "Save failed");
+                var loadBtn = _doc.rootVisualElement.Q<Button>("load-btn"); if (loadBtn != null) loadBtn.SetEnabled(boot.HasSave);
+            }
+            if (!string.IsNullOrEmpty(boot.CurrentSaveName))
+            {   // mevcut kayıt: ad sorulmaz
+                string cur = boot.CurrentSaveName; Toast("Saving…");
+                _doc.rootVisualElement.schedule.Execute(() => Save(cur)).ExecuteLater(60);
+                return;
+            }
+            Prompt("Save game", "Name this save:", boot.DefaultSaveName(), Save);
+        }
+
+        // ---------- AUTOSAVE ----------
+        private Toggle _autosaveToggle;
+        private void OnAutosaveToggle(ChangeEvent<bool> e) { GameBootstrap.AutosaveOn = e.newValue; Toast(e.newValue ? "Autosave on — the game is saved every Monday" : "Autosave off"); }
+        /// <summary>Otomatik kayıt (AUTOSAVE açıkken gün pazartesiye geçince): sormadan mevcut kayıt dosyasının üstüne yazar (GameBootstrap.AutosaveName — hiç kaydedilmemiş oyunda "Kulüp – tarih").
+        /// Önce "Saving…" yazısı çıkar; kayıt bir sonraki karede yapılır (ekran donmadan önce yazı görünsün), sonra "Autosaved — <ad>". Yalnız host ya da ağsız oyun (istemci kaydetmez);
+        /// çevrimiçinde öteki menajerler host'un bildirimini görür. Yedek (Backups) her kayıttaki gibi alınır.</summary>
+        private void Autosave()
+        {
+            var boot = GameBootstrap.Instance;
+            if (boot == null || !boot.CanSave) return;
+            string name = boot.AutosaveName();
+            Toast("Saving…");
+            _doc.rootVisualElement.schedule.Execute(() =>
+            {
+                if (!boot.CanSave) return;
+                var p = boot.SaveGameToFile(name);
+                Toast(p != null ? $"Autosaved — \"{System.IO.Path.GetFileNameWithoutExtension(p)}\"" : "Autosave failed");
+                var loadBtn = _doc.rootVisualElement.Q<Button>("load-btn"); if (loadBtn != null) loadBtn.SetEnabled(boot.HasSave);
+            }).ExecuteLater(60);
         }
 
         /// <summary>QUIT: onay penceresi (kaydetmediyse uyarı; host ise diğerlerinin kopacağı notu) → uygulamadan çıkış (editörde Play durur).</summary>
@@ -1248,6 +1271,7 @@ namespace SuperLig.Game
             return -1;
         }
 
+        private bool _noBonusOk;   // primsiz maça çıkış onaylandı (onay penceresinin GO TO MATCH'i OnContinue'yu yeniden çağırır; bir kez kullanılır)
         private void OnContinue()
         {
             var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
@@ -1303,7 +1327,17 @@ namespace SuperLig.Game
                 int st = MdStage;
                 if (st == 0) { MdStage = 1; ShowPage("matchday"); RefreshTopbar(); return; }
                 if (st == 1) { MdStage = 2; ShowPage("tactics"); RefreshTopbar(); Toast("Set your match squad, then press GO TO MATCH"); return; }
+                if (!(_current is TacticsPage)) { ShowPage("tactics"); RefreshTopbar(); return; }   // GO TO TACTICS: maç öncesi taktik ekranına dönülür — maç yalnız oradan başlar (eskiden başka sayfadan da doğrudan maça giriliyordu)
                 { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Blocked("kadro sorunu: " + lp); Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", "LATER"); return; } }
+                // galibiyet primi vadedilmediyse sor (karar: prim vermeden maça çıkıldığı fark edilmiyordu) — "GO TO MATCH" ile sorulmadan sürer, "SET A BONUS" Tactics'te kalır
+                var myMd = boot.MyClub == null ? null : s.MatchToday(boot.MyClub.Id);
+                if (myMd != null && !_noBonusOk && (myMd.HomeClubId == boot.MyClub.Id ? myMd.HomeBonus : myMd.AwayBonus) <= 0)
+                {
+                    Confirm("No win bonus", "Go to the match without a win bonus?", null,   /* açıklama yazısı yok (karar: gereksiz bulundu) */
+                        () => { _noBonusOk = true; OnContinue(); }, "GO TO MATCH", "SET A BONUS");
+                    return;
+                }
+                _noBonusOk = false;
                 if (boot.Networked)
                 {
                     var r = boot.Send(new MatchReadyCommand()); if (!r.Ok) { Toast(r.Message); return; }
@@ -1418,7 +1452,7 @@ namespace SuperLig.Game
             card.RegisterCallback<DetachFromPanelEvent>(_ => { poll.Pause(); if (_managersRefresh == refresh) _managersRefresh = null; });
         }
 
-        // --- Maç günü akışının adımı (koltuk + gün): 0 günün maçları görülmedi · 1 görüldü (sıradaki CONTINUE → Tactics) · 2 Tactics açıldı (düğme GO TO MATCH) ---
+        // --- Maç günü akışının adımı (koltuk + gün): 0 günün maçları görülmedi · 1 görüldü (sıradaki CONTINUE → Tactics) · 2 Tactics açıldı (düğme Tactics sayfasında GO TO MATCH, başka sayfada GO TO TACTICS) ---
         private readonly Dictionary<string, int> _mdStage = new Dictionary<string, int>();
         private string MdKey => GameBootstrap.Instance.World.Calendar.Today.ToString("yyyyMMdd") + ":" + GameBootstrap.Instance.LocalSeat;
         private int MdStage { get => _mdStage.TryGetValue(MdKey, out var v) ? v : 0; set => _mdStage[MdKey] = value; }
@@ -1520,6 +1554,7 @@ namespace SuperLig.Game
         private void OnDayAdvanced(Core.Model.World w)
         {
             RefreshTopbar();
+            if (_autoRun == 0 && w.Calendar.Today.DayOfWeek == DayOfWeek.Monday && GameBootstrap.AutosaveOn) Autosave();   // AUTOSAVE: her pazartesi (deneme düğmeleriyle — INSTANT RESULT / RUN SEASON — ilerleyen günlerde değil)
             if (_autoRun != 0) { RefreshAutoButtons(); return; }   // otomatik oynatmada her gün sayfa yeniden çizilmez (durunca çizilir); üst şerit tarihi ve gün sayacı ilerler
             if (_current is MatchPage cmp && !cmp.IsSpectator) { Rebuild(); return; }   // maç ekranı kendi akışında kalır (seyir sayfası değil: günün motorları artık geçersiz — Home / Inbox)
             if (NewMailSinceContinue(GameBootstrap.Instance.LocalSeat)) GoToNewMail(GameBootstrap.Instance.LocalSeat);   // yeni mesaj geldiyse Inbox, o mesaj açık

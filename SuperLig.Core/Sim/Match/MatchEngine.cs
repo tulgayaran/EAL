@@ -132,12 +132,11 @@ namespace SuperLig.Core.Sim.Matches
             return true;
         }
 
-        /// <summary>Menajer taktik değişikliği: stil/mentalite düğmeleri yeniden (stil değişirse aşinalık yarıya iner — uyum düşer).</summary>
+        /// <summary>Menajer taktik değişikliği: stil/mentalite düğmeleri yeniden (eski motor; aşinalık değişmez — yarılanma kuralı kaldırıldı).</summary>
         public void ApplyTactic(int team, TacticStyle style, Mentality mentality)
         {
             var t = _t[team]; var tac = t.In.Tactic ?? new Tactic { Familiarity = 100 };
             double fam = tac.Familiarity;
-            if (style != tac.Style) fam *= 0.5;
             var nt = new Tactic { Style = style, Mentality = mentality, Familiarity = fam };
             t.In.Tactic = nt;
             t.D = MatchRatings.DialsOf(nt);

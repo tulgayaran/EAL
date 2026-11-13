@@ -46,6 +46,10 @@ namespace SuperLig.Core.Sim
             get => Math.Max(0, Math.Min(100, Learned - (TrainedFormation != null && Lineup != null && Lineup.FormationName != TrainedFormation ? FormationChangePenalty : 0)));
             set { double v = Math.Max(0, Math.Min(100, value)); StyleFam[(int)Style] = v; MentFam[(int)Mentality] = v; TrainedFormation = Lineup?.FormationName; }
         }
+        /// <summary>Stil s olsaydı görünen aşinalık (mentalite ve diziliş bugünkü): maç içinde stil değişince takım GEÇTİĞİ STİLİN öğrenilmiş değeriyle oynar — stil değişiminde yarılanma yoktur
+        /// (MatchTeamInput.StyleFamiliarity; MatchSim.ApplyTactic).</summary>
+        public double FamiliarityIn(TacticStyle s)
+            => Math.Max(0, Math.Min(100, StyleWeight * StyleFam[(int)s] + MentalityWeight * MentFam[(int)Mentality] - (TrainedFormation != null && Lineup != null && Lineup.FormationName != TrainedFormation ? FormationChangePenalty : 0)));
         public Lineup Lineup { get; set; }
         /// <summary>Maç talimatları: Instruction sırasıyla kademeler (−2 … +2 ya da −1 … +1). Aşinalığı etkilemez; maç içinde değişince 3–5 dakikada yerleşir.</summary>
         public int[] Instr { get; set; } = new int[InstructionCount];
@@ -109,8 +113,8 @@ namespace SuperLig.Core.Sim
 
         // Aşinalık dinamiği: çalışılan taktiğin seçili stili ve mentalitesi her Tactical antrenman seansında +1,5 (iki seans → +3/gün; hafta içi şablonu 3 seans → haftada +3,5 ≈ bir sezonda tam,
         // her gün iki taktik seansı → haftada +14,5 ≈ 7 haftada tam); taktik seansı olmayan gün etkin taktik −0,25 (maç günü oynanan +0,5), etkin olmayan taktikler, seçili olmayan stiller ve
-        // mentaliteler her gün −0,25 — hepsi tabanlarına kadar; diziliş farklı −15 (görünen aşinalıktan; gün biterken öğrenilene işlenir). StyleChangeFactor yalnız maç içi stil değişiminde (MatchSim.ApplyTactic).
-        public const double SessionGain = 1.5, DecayPerDay = 0.25, StyleChangeFactor = 0.5, FormationChangePenalty = 15, StartMin = 30, StartMax = 35;
+        // mentaliteler her gün −0,25 — hepsi tabanlarına kadar; diziliş farklı −15 (görünen aşinalıktan; gün biterken öğrenilene işlenir). Maç içi stil değişiminde ceza yoktur: takım geçtiği stilin kendi değeriyle oynar (FamiliarityIn).
+        public const double SessionGain = 1.5, DecayPerDay = 0.25, FormationChangePenalty = 15, StartMin = 30, StartMax = 35;
 
         /// <summary>Günlük değişim: çalışılan taktik (antrenmanda seçilen yuva) ve o gün k taktik seansı → +1,5k; yoksa −0,25.</summary>
         public static double DailyChange(bool trained, double tacticalSessions) => DailyChange(trained, tacticalSessions, 1.0);

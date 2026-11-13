@@ -305,8 +305,11 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
-        /// <summary>WIN BONUS (maç günü, TACTIC kartının altında — maçtan önceki son ekran): bu maç için takıma vadedilen toplam para (MatchBonusCommand). Kutu VADEDİLEN TUTARI gösterir (yoksa boş);
-        /// kısa yol düğmeleri (€250K · €500K · €1M · €2M; yönetimin üst sınırını aşanlar kapalı, seçili olan vurgulu) tutarı vadeder ve kutuya yazar; kutuya yazılan tutar SET (ya da Enter) ile vadedilir, NONE kaldırır.
+        /// <summary>WIN BONUS (maç günü, TACTIC kartının altında — maçtan önceki son ekran): bu maç için takıma vadedilen toplam para (MatchBonusCommand). Kutu VADEDİLEN TUTARI gösterir (yoksa boş).
+        /// Karar (vadedilip vadedilmediği anlaşılmıyordu): kutuya yazılan ya da kısa yol düğmesiyle (€250K · €500K · €1M · €2M; yönetimin üst sınırını aşanlar kapalı) kutuya konan tutar henüz VADEDİLMEMİŞTİR —
+        /// SET düğmesi SARI yanar; SET (ya da Enter) vadeder, vadedilen tutar kutuda KALIN KIRMIZI yazar. Kilitli değildir: başka bir tutar yazılınca (kutudaki tutar vadedilenden farklıysa) SET yine sarı yanar,
+        /// yazı kırmızılığını kaybeder. Kutudaki tutara eşit kısa yol vurgulu. NONE vadedilen primi hemen kaldırır.
+        /// Primsiz maça çıkılırken GO TO MATCH onay sorar (UIShell.OnContinue).
         /// Altında yönetimin üst sınırı (GameSession.BonusCap). GO TO MATCH'ten sonra kilitlenir (kutu ve düğmeler kapalı). Kazanılırsa maç sonunda Bonuses kalemiyle kasadan düşer; motordaki etkisi gösterilmez.</summary>
         private VisualElement BonusWidget(Club club, Match m)
         {
@@ -325,19 +328,30 @@ namespace SuperLig.Game.Pages
             tf.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { Apply(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
             var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center;
             row.Add(tf);
-            var set = new Button(Apply) { text = "SET" }; set.AddToClassList("tool-btn"); set.AddToClassList("bonus-set"); row.Add(set);
+            var set = new Button(Apply) { text = "SET", tooltip = "Promise the amount in the box to the players" }; set.AddToClassList("tool-btn"); set.AddToClassList("bonus-set"); row.Add(set);
             body.Add(row);
             var grid = new VisualElement(); grid.AddToClassList("bonus-grid");
+            var quick = new List<(Button b, long v)>();
             foreach (long v in new[] { 250_000L, 500_000L, 1_000_000L, 2_000_000L })
             {
                 long amount = v;
-                var b = new Button(() => { tf.SetValueWithoutNotify(Money.Format(amount)); Send(amount); }) { text = Money.Format(v) };   // kısa yol: kutuya yazar ve vadeder
-                b.AddToClassList("tool-btn"); b.AddToClassList("bonus-quick"); b.EnableInClassList("active", cur == v); b.SetEnabled(!locked && v <= cap); grid.Add(b);
+                var b = new Button(() => tf.value = Money.Format(amount)) { text = Money.Format(v), tooltip = "Put this amount in the box — press SET to promise it" };   // kısa yol: yalnız kutuya yazar (SET sarı yanar), vadetmez
+                b.AddToClassList("tool-btn"); b.AddToClassList("bonus-quick"); b.SetEnabled(!locked && v <= cap); grid.Add(b); quick.Add((b, v));
             }
-            var none = new Button(() => { tf.SetValueWithoutNotify(""); Send(0); }) { text = "NONE" }; none.AddToClassList("tool-btn"); none.AddToClassList("bonus-none"); none.SetEnabled(!locked && cur > 0); grid.Add(none);
+            var none = new Button(() => { tf.SetValueWithoutNotify(""); Send(0); }) { text = "NONE", tooltip = "Remove the promised bonus" }; none.AddToClassList("tool-btn"); none.AddToClassList("bonus-none"); none.SetEnabled(!locked && cur > 0); grid.Add(none);
             body.Add(grid);
             var lim = Line($"Board limit {Money.Format(cap)}", "muted"); lim.style.fontSize = 11; lim.style.marginTop = 6; body.Add(lim);
             tf.SetEnabled(!locked); set.SetEnabled(!locked);
+            // Durum: kutudaki tutar vadedilenden farklıysa SET sarı (bekleyen); vadedilen tutar kutudaysa yazı kalın kırmızı; kutudaki tutara eşit kısa yol vurgulu
+            void Mark()
+            {
+                bool empty = (tf.value ?? "").Trim().Length == 0; long v = empty ? 0 : ParseMoney(tf.value);
+                set.EnableInClassList("pending", !locked && v != cur && (v > 0 || empty));
+                tf.EnableInClassList("committed", cur > 0 && v == cur);
+                foreach (var (b, qv) in quick) b.EnableInClassList("active", v == qv);
+            }
+            tf.RegisterValueChangedCallback(_ => Mark());
+            Mark();
             return w;
         }
 

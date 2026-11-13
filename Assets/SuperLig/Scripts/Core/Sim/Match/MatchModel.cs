@@ -11,7 +11,7 @@ namespace SuperLig.Core.Sim.Matches
     /// <summary>Pozisyon türleri; temel xG değerleri GameConfig.MatchXg (aynı sırayla).</summary>
     public enum ChanceType { Header, OneOnOne, CutBack, BoxShot, LongShot, Penalty, FreeKick, Corner }
     public enum ShotOutcome { Goal, Saved, Missed, Blocked, Post }   // Post: direkten döner (isabetsiz sayılır)
-    public enum MatchEventType { KickOff, HalfTime, FullTime, Possession, Step, LongBall, Turnover, Counter, Chance, Goal, Foul, YellowCard, RedCard, Injury, Substitution, Corner, Penalty, Tackle, Interception, Shout, Offside }   // Tackle: ikili mücadele (Success = hücumcu kazandı); Interception: pas kesme (Team = pası veren takım); Shout: menajer bağırışı (Success = takım olumlu karşıladı)
+    public enum MatchEventType { KickOff, HalfTime, FullTime, Possession, Step, LongBall, Turnover, Counter, Chance, Goal, Foul, YellowCard, RedCard, Injury, Substitution, Corner, Penalty, Tackle, Interception, Shout, Offside }   // Tackle: ikili mücadele (Success = hücumcu kazandı); Interception: pas kesme (Team = pası veren takım); Shout: menajer bağırışı (Success = takım olumlu karşıladı); Penalty: penaltı verildi (Team = kazanan takım, PlayerId = vurucu, OtherId = faulü yapan)
 
     /// <summary>Kenar bağırışları (SHOUTS): motor bağlama göre (skor, dakika, takımın oyunu, kartlar) olumlu / nötr / olumsuz karşılar — MatchSim.ApplyShout. Biri yapılınca hepsi 15–20 maç dakikası (motorun kurası) kapalı; devre arası sayacı sıfırlar.</summary>
     public enum Shout { Encourage, DemandMore, Concentrate, CalmDown, Praise, Berate }
@@ -57,6 +57,8 @@ namespace SuperLig.Core.Sim.Matches
         public double Xg { get; set; }
         /// <summary>Ofsayt olayında: oyuncunun pas anında ofsayt çizgisinin (sondan ikinci rakip) kaç metre ötesinde olduğu — kılpayı ofsayt (0,3 m+).</summary>
         public double Margin { get; set; }
+        /// <summary>Şut olayında (Chance / Goal): vuruşun kale ortasına uzaklığı, m (altıpas &lt; 6, ceza sahası çizgisi 16,5) — istatistik ve kalibrasyon (şutların bölgelere dağılımı).</summary>
+        public double Dist { get; set; }
         public ShotOutcome Outcome { get; set; }
         public int Chain { get; set; }              // top sahipliği sırası
         public string Text { get; set; } = "";      // yorum satırı (İngilizce; yalnızca gösterilecek olaylarda)
@@ -120,13 +122,16 @@ namespace SuperLig.Core.Sim.Matches
 
     /// <summary>Maç raporu: skor, olaylar, zincirler, takım istatistikleri, oyuncu kayıtları. Aynı girdi + seed → aynı rapor (ağ).</summary>
     /// <summary>Skor satırının altına yazılan olayın türü (LATEST SCORES): gol · penaltıdan gol ("(P)") · kırmızı kart (ad kırmızı) · sakatlanıp çıkan ("(inj)", turuncu — hafif sakatlıkta oyuncu değişikliğiyle çıkan sayılmaz).</summary>
-    public enum ScoreItemKind { Goal, PenaltyGoal, RedCard, InjuredOff }
+    public enum ScoreItemKind { Goal, PenaltyGoal, RedCard, InjuredOff, PenaltyMissed }   // PenaltyMissed: kaçan penaltı (kurtarılan, direkten dönen, dışarı giden) — gol değildir, skora girmez
 
     /// <summary>Skor satırının altındaki bir olay (MatchSim.ScoreItems): saniyesi (sıra ve gösterim sınırı için), takımı (0 ev · 1 deplasman), oyuncusu, gösterim dakikası ("34", "45+2"), türü.</summary>
     public sealed class ScoreItem
     {
         public int Second, Team, PlayerId; public string Minute = ""; public ScoreItemKind Kind;
         public bool IsGoal => Kind == ScoreItemKind.Goal || Kind == ScoreItemKind.PenaltyGoal;
+        /// <summary>Ekrandaki ek (ad ve dakikadan sonra; LATEST SCORES sayfası ve maç ekranındaki LATEST SCORES kutusu aynı yazıyı kullanır): penaltı golü " (P)", kaçan penaltı " (missed P)",
+        /// sakatlanıp çıkan " (inj)"; gol ve kırmızı kartta ek yok (kırmızı kart satırın rengiyle gösterilir).</summary>
+        public string Suffix => Kind == ScoreItemKind.PenaltyGoal ? " (P)" : Kind == ScoreItemKind.PenaltyMissed ? " (missed P)" : Kind == ScoreItemKind.InjuredOff ? " (inj)" : "";
     }
 
     public sealed class MatchReport
@@ -138,6 +143,10 @@ namespace SuperLig.Core.Sim.Matches
         public int AwayGoals { get; set; }
         public int TotalSeconds { get; set; }
         public int FirstHalfSeconds { get; set; }
+        /// <summary>Uzatma tabelası (dördüncü hakemin gösterdiği uzatma, dakika; 0 = henüz gösterilmedi): devrenin 45. / 90. dakikasından GameConfig.MatchAddedBoardLead dakika önce motor o anki
+        /// uzatmayı yazar — EN AZ uzatmadır (tam dakikaya aşağı yuvarlı; sonradan oyalanmayla uzayabilir, kısalmaz). Maç ekranı skorun yanında kırmızı "+3" gösterir.</summary>
+        public int AddedFirst { get; set; }
+        public int AddedSecond { get; set; }
         public List<MatchEvent> Events { get; } = new List<MatchEvent>();
         public List<MatchChain> Chains { get; } = new List<MatchChain>();
         public TeamStats[] Stats { get; } = { new TeamStats(), new TeamStats() };
@@ -187,6 +196,16 @@ namespace SuperLig.Core.Sim.Matches
         public TrainingEffect Training { get; set; }
         /// <summary>Kadro kaynağı (World.PlayersOf yerine; testte klonlar için).</summary>
         public List<Player> Players { get; set; }
+        /// <summary>Kulübün taktik yuvaları (yalnız insan takımı; kurulmamış yuva null): maç içinde hazır taktiğe geçiş (MatchSim.ApplyPreset) — her yuvanın stili, mentalitesi, talimatları ve KENDİ aşinalığı
+        /// (girdinin hazırlandığı andaki değer; maç günü taktikler kilitli olduğundan canlı ekran ile gün sonu tekrarı aynı değeri görür). ActivePreset: maça çıkılan yuva.</summary>
+        public Tactic[] Presets { get; set; }
+        /// <summary>Stil başına aşinalık (dizin = TacticStyle; null = bilinmiyor): maç içinde stil değişince takım GEÇTİĞİ STİLİN aşinalığıyla oynar (yarılanma yok). İnsan takımında oynanan taktiğin
+        /// o stildeki görünen aşinalığı (Tactic.FamiliarityIn), yapay zekâ kulübünde kulübün stil aşinalığı (Club.AiStyleFam). null ise stil değişimi aşinalığı değiştirmez.</summary>
+        public double[] StyleFamiliarity { get; set; }
+        /// <summary>Hazır taktik yuvalarının stil başına aşinalığı (yuva → stil; Presets ile aynı boyda, kurulmamış yuva null): maç içinde hazır taktiğe geçilince (MatchSim.ApplyPreset) StyleFamiliarity o yuvanınki olur —
+        /// sonra elle stil değişirse takım O YUVANIN o stildeki değeriyle oynar.</summary>
+        public double[][] PresetStyleFamiliarity { get; set; }
+        public int ActivePreset { get; set; } = -1;
         /// <summary>Motorun kendi kopyası (taktik ayrı nesne): maç içi stil / mentalite / talimat değişiklikleri girdiye yazılmaz — aynı girdiyle kurulan ikinci motor (canlı ekran ile gün sonu tekrarı,
         /// deneme) aynı başlangıçtan oynar. Eskiden motor girdinin taktiğini değiştiriyordu (talimatlar yerinde, stil değişiminde yeni nesne girdiye yazılıyordu).</summary>
         public MatchTeamInput ForEngine()

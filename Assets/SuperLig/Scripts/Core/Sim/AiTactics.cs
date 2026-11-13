@@ -12,7 +12,7 @@ namespace SuperLig.Core.Sim
 
     /// <summary>
     /// Yapay zekâ kulüplerinin maç günü hazırlığı (tasarım §9.3): menajer karakteri, diziliş (hazır dizilişlerden kadroya en çok puan vereni), kadro (Quick Pick; yoğun fikstürde ve önemsiz maçta
-    /// yorgunlar dinlenir), stil (kadro profilinden), mentalite (rakiple Best11 farkı + ev / deplasman + karakter), stile ve rakibin stiline göre maç talimatları. Yapay zekâ taktiği hep tam aşinadır (100).
+    /// yorgunlar dinlenir), stil (kadro profilinden), mentalite (rakiple Best11 farkı + ev / deplasman + karakter), stile ve rakibin stiline göre maç talimatları. Yapay zekâ taktiği her stile tam aşina DEĞİLDİR: aşinalık kulübün o stildeki değeridir (Club.AiStyleFam — kendi stili 80–100, öteki stiller 50–80 kurayla; her hafta bir stil gelişir).
     /// Deterministiktir (aynı kadro, aynı rakip, aynı gün → aynı taktik) ve tekrar çağrılınca aynı sonucu verir: aşinalık (100) stil, mentalite ve diziliş YAZILDIKTAN SONRA yazılır — aşinalık stile bağlı
     /// öğrenilmiş değerden türer (Tactic.Familiarity); önce yazılınca canlı ekran (ilk çağrı) ile gün sonu tekrarı (ikinci çağrı) farklı girdiyle oynuyordu. Maç içi yönetim motordadır (MatchSim.AiManage).
     /// Yönetim modülü (transfer, kadro yenileme) ayrıdır ve sonra gelir.
@@ -41,6 +41,73 @@ namespace SuperLig.Core.Sim
             double u = StyleRoll(world, club), acc = 0;
             for (int i = 0; i < StyleOrder.Length; i++) { acc += w[i]; if (u < acc) return StyleOrder[i]; }
             return StyleOrder[StyleOrder.Length - 1];
+        }
+
+        /// <summary>Stilin maç talimatı paketi (yapay zekâ): taktiğin talimatları sıfırlanır ve stile göre 2–7 talimat yazılır. Maç hazırlığında (Prepare) ve maç içinde yapay zekâ menajer stil
+        /// değiştirince (MatchSim.AiManage — eski stilin talimatları yeni stilin üstünde kalmasın) kullanılır.</summary>
+        public static void StyleInstructions(Tactic t)
+        {
+            Array.Clear(t.Instr, 0, t.Instr.Length);
+            switch (t.Style)
+            {
+                case TacticStyle.Gegenpress: t.Set(Instruction.Pressing, 1); t.Set(Instruction.CounterPress, 1); t.Set(Instruction.Tempo, 1); break;
+                case TacticStyle.ControlPossession: t.Set(Instruction.Tempo, -1); t.Set(Instruction.Directness, -1); t.Set(Instruction.Patience, 1); t.Set(Instruction.PassReception, -1); t.Set(Instruction.LongShots, -1); break;
+                case TacticStyle.WingPlay: t.Set(Instruction.Width, 1); t.Set(Instruction.Focus, -1); break;
+                case TacticStyle.CounterAttack: t.Set(Instruction.DefensiveLine, -1); t.Set(Instruction.Directness, 1); t.Set(Instruction.CounterAttack, 1); t.Set(Instruction.PassReception, 1); t.Set(Instruction.Pressing, -1); t.Set(Instruction.Tempo, 1); break;
+                default: t.Set(Instruction.DefensiveLine, -2); t.Set(Instruction.Pressing, -2); t.Set(Instruction.TimeWasting, 1); t.Set(Instruction.Directness, 1); t.Set(Instruction.CounterAttack, 1); t.Set(Instruction.Width, -1); t.Set(Instruction.Marking, 1); break;
+            }
+        }
+
+        // ---------- Stil başına aşinalık (Club.AiStyleFam) ----------
+        /// <summary>Kulübün verilen stildeki taktik aşinalığı: kuruluysa stil değeri, değilse (önceki sürümün kaydı, kadrosu eksik kulüp) 100.</summary>
+        public static double FamiliarityOf(Club club, TacticStyle style) => club != null && club.AiStyleFamSet ? Math.Max(0, Math.Min(100, club.AiStyleFam[(int)style])) : 100;
+        /// <summary>Motor girdisi için stil başına aşinalık dizisi (kopya); kurulmamışsa null.</summary>
+        public static double[] StyleFamiliarityOf(Club club) => club != null && club.AiStyleFamSet ? (double[])club.AiStyleFam.Clone() : null;
+
+        /// <summary>KURULUM (dünya kurulurken; önceki sürümün kaydına konsol yamasıyla): yapay zekâ kulübünün stil aşinalıkları kurayla — kendi stili (BaseStyle) AiStyleFamMain bandından (80–100),
+        /// öteki stiller AiStyleFamOther bandından (50–80). Kura dünya seed'i ve kulüp kimliğinden: aynı dünyada hep aynı değerler. Kadrosu 11'den az kulüp atlanır (kurulmamış kalır: 100).</summary>
+        public static void InitStyleFamiliarity(World world, Club club)
+        {
+            if (club == null || club.IsHuman || club.PlayerIds.Count < 11) return;
+            var c = GameConfig.Current; var rng = new Random(unchecked(world.Settings.Seed * 31 + club.Id * 7919 + 0x51F));
+            int own = (int)BaseStyle(world, club);
+            for (int i = 0; i < club.AiStyleFam.Length; i++)
+            {
+                var band = i == own ? c.AiStyleFamMain : c.AiStyleFamOther; double lo = band != null && band.Length > 0 ? band[0] : 50, hi = band != null && band.Length > 1 ? band[1] : lo;
+                club.AiStyleFam[i] = Math.Round(lo + rng.NextDouble() * Math.Max(0, hi - lo), 1);
+            }
+            if (club.AiStyleFam[own] <= 0) club.AiStyleFam[own] = 1;   // bant 0'dan başlasa da "kurulmuş" sayılsın
+        }
+        /// <summary>Kurulmamış bütün yapay zekâ kulüplerini kurar; kurulan kulüp sayısını döner.</summary>
+        public static int InitStyleFamiliarity(World world)
+        {
+            int n = 0;
+            foreach (var club in world.Clubs) { if (club.IsHuman || club.AiStyleFamSet) continue; InitStyleFamiliarity(world, club); if (club.AiStyleFamSet) n++; }
+            return n;
+        }
+
+        /// <summary>HAFTALIK ÇALIŞMA (pazartesi, gün ilerleyişinde): her yapay zekâ kulübü bir stil geliştirir — kendi stili (o günkü sezon stili: BaseStyle) 100'ün altındaysa %AiStyleFamTrainOwnPct ile onu,
+        /// değilse öteki stillerden rastgele birini; seçilen stil + AiStyleFamWeeklyGain (kendi stili en çok 100, ötekiler en çok bandın üstü). Çalışılmayan öteki stiller − AiStyleFamWeeklyDecay (bandın altına inmez);
+        /// kendi stili erimez (her hafta oynanıyor). Sezon stili değişen kulüp (yeni sezon, kadro değişimi) yeni stilini bulunduğu değerden yukarı çalışır, eski stili haftada bir erir.
+        /// Çalışma LİG KULÜPLERİNDE işler (Premier League ve Championship); öteki kulüpler (kupa ve Avrupa rakipleri) kurulum değerlerinde kalır — yüzlerce kulübün sezon stilini her hafta
+        /// yeniden hesaplamak pazartesi günü ilerleyişini yavaşlatır. Kura dünya seed'i, kulüp ve günden: her makinede aynı. Kurulmamış kulüp atlanır.</summary>
+        public static void WeeklyStyleTraining(World world)
+        {
+            var c = GameConfig.Current; double lo = c.AiStyleFamOther != null && c.AiStyleFamOther.Length > 0 ? c.AiStyleFamOther[0] : 50, hi = c.AiStyleFamOther != null && c.AiStyleFamOther.Length > 1 ? c.AiStyleFamOther[1] : 80;
+            var league = new HashSet<int>(world.SuperLigClubIds); foreach (int id in world.ChampionshipClubIds) league.Add(id);
+            foreach (var club in world.Clubs)
+            {
+                if (!league.Contains(club.Id) || club.IsHuman || !club.AiStyleFamSet || club.PlayerIds.Count < 11) continue;
+                var rng = new Random(unchecked(world.Settings.Seed * 131 + club.Id * 7919 + world.Calendar.DayIndex * 104729));
+                var f = club.AiStyleFam; int own = (int)BaseStyle(world, club), pick;
+                if (f[own] < 100 && rng.NextDouble() * 100 < c.AiStyleFamTrainOwnPct) pick = own;
+                else { pick = rng.Next(f.Length - 1); if (pick >= own) pick++; }
+                for (int i = 0; i < f.Length; i++)
+                {
+                    if (i == pick) f[i] = Math.Min(i == own ? 100 : Math.Max(hi, f[i]), f[i] + c.AiStyleFamWeeklyGain);   // öteki stil bandın üstünü aşmaz (zaten üstündeyse — eski kendi stili — olduğu yerde kalır)
+                    else if (i != own) f[i] = f[i] <= lo ? f[i] : Math.Max(lo, f[i] - c.AiStyleFamWeeklyDecay);
+                }
+            }
         }
 
         /// <summary>Stil seçiminin sırası (StyleWeights ile aynı): Gegenpress, Control Possession, Wing Play, Counter Attack.</summary>
@@ -187,21 +254,13 @@ namespace SuperLig.Core.Sim
             else if (g <= -7 && t.Style != TacticStyle.CounterAttack && t.Style != TacticStyle.ParkTheBus) t.Style = TacticStyle.CounterAttack;
 
             // Maç talimatları: stile göre 3–5 talimat, rakibin stiline göre düzeltme, karakter payı (Tactic.Set kademeyi kırpar)
-            Array.Clear(t.Instr, 0, t.Instr.Length);
-            switch (t.Style)
-            {
-                case TacticStyle.Gegenpress: t.Set(Instruction.Pressing, 1); t.Set(Instruction.CounterPress, 1); t.Set(Instruction.Tempo, 1); break;
-                case TacticStyle.ControlPossession: t.Set(Instruction.Tempo, -1); t.Set(Instruction.Directness, -1); t.Set(Instruction.Patience, 1); t.Set(Instruction.PassReception, -1); t.Set(Instruction.LongShots, -1); break;
-                case TacticStyle.WingPlay: t.Set(Instruction.Width, 1); t.Set(Instruction.Focus, -1); break;
-                case TacticStyle.CounterAttack: t.Set(Instruction.DefensiveLine, -1); t.Set(Instruction.Directness, 1); t.Set(Instruction.CounterAttack, 1); t.Set(Instruction.PassReception, 1); t.Set(Instruction.Pressing, -1); t.Set(Instruction.Tempo, 1); break;
-                default: t.Set(Instruction.DefensiveLine, -2); t.Set(Instruction.Pressing, -2); t.Set(Instruction.TimeWasting, 1); t.Set(Instruction.Directness, 1); t.Set(Instruction.CounterAttack, 1); t.Set(Instruction.Width, -1); t.Set(Instruction.Marking, 1); break;
-            }
+            StyleInstructions(t);
             if (ctx.OpponentStyle == TacticStyle.Gegenpress) { Bump(t, Instruction.Directness, 1); t.Set(Instruction.CounterAttack, 1); }           // rakip yüksek basar: direkt, kontra, uzun kaleci
             else if (ctx.OpponentStyle == TacticStyle.ParkTheBus) { Bump(t, Instruction.Width, 1); Bump(t, Instruction.Tempo, -1); t.Set(Instruction.Patience, 1); t.Set(Instruction.LongShots, 1); }   // rakip otobüs: genişlik, sabır (Work ball into box), uzaktan şut (derin bloğu cezalandırır)
             else if (ctx.OpponentStyle == TacticStyle.CounterAttack) { Bump(t, Instruction.DefensiveLine, -1); t.Set(Instruction.CounterPress, 1); }   // rakip kontra: hat geride, top kaybında bastır
             if (profile == AiProfile.Bold) { if (t.Style == TacticStyle.Gegenpress || t.Style == TacticStyle.ControlPossession || t.Style == TacticStyle.WingPlay) Bump(t, Instruction.Pressing, 1); }
             else if (profile == AiProfile.Cautious) { Bump(t, Instruction.DefensiveLine, -1); Bump(t, Instruction.Tackling, -1); }
-            t.Familiarity = 100;   // en sonda: seçilen stil, mentalite ve diziliş tam aşina (alışılan = bugünkü) — çağrı sayısından bağımsız
+            t.Familiarity = FamiliarityOf(club, t.Style);   // en sonda: kulübün o stildeki aşinalığı (Club.AiStyleFam; kurulmamışsa 100) — alışılan = bugünkü, çağrı sayısından bağımsız
             // Günlük (yalnız lig maçı; ana günlük açıksa): aynı maç için ikinci hazırlık (canlı ekran + gün sonu tekrarı) yazılmaz
             if (ctx.Competition == CompetitionKind.SuperLig && Data.GameLog.IsOpen)
             {

@@ -117,6 +117,14 @@ namespace SuperLig.Core.Model
         public int SponsorSeason { get; set; }
         /// <summary>Son biten sezonun başarı puanı (0–1; −1 = henüz yok): lig sırası, Avrupa, FA Cup — sponsorluk buradan.</summary>
         public double SeasonScore { get; set; } = -1;
+        /// <summary>Menajer başarı sıralaması — BİTEN sezonların başarı puanı, sezon sırasıyla (1. sezon başta; Sim.ManagerRanking.CloseSeason, takvimdeki SeasonEnd günü yazar).
+        /// Yalnız insan kulüplerinde dolar. Home › MANAGER RANKING › grafiği bunların birikimli toplamını çizer; süren sezonun puanı kayıtta tutulmaz (canlı hesaplanır).</summary>
+        public List<int> SuccessSeasons { get; } = new List<int>();
+        /// <summary>YAPAY ZEKÂ KULÜBÜNÜN TAKTİK AŞİNALIĞI, stil başına (0–100; dizin = TacticStyle). Yapay zekâ her stile tam aşina değildir: kendi stili yüksek, öteki stiller orta bir bantta kurayla başlar
+        /// (AiTactics.InitStyleFamiliarity — dünya kurulurken) ve her hafta bir stil geliştirilir (AiTactics.WeeklyStyleTraining). Maçta oynanan stilin değeri taktiğin aşinalığıdır; maç içinde stil değişince
+        /// geçilen stilin değeri geçerli olur. Hepsi 0 = kurulmamış (önceki sürümün kaydı): aşinalık 100 sayılır, haftalık gelişim işlemez.</summary>
+        public double[] AiStyleFam { get; } = new double[5];
+        public bool AiStyleFamSet { get { foreach (var v in AiStyleFam) if (v > 0) return true; return false; } }
         /// <summary>Kombine (sezonluk bilet) satışı: satıldığı sezon (0 = henüz yok), indirim yüzdesi, satılan adet ve gelir (Sim.SeasonTickets.Sell); bölüm bölüm adetler Stadium.Sections[i].SeasonTickets.</summary>
         public int SeasonTicketSeason { get; set; }
         public int SeasonTicketDiscountPct { get; set; }

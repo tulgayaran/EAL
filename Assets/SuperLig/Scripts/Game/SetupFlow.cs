@@ -53,6 +53,9 @@ namespace SuperLig.Game
             // QUIT: açılış ekranlarının hepsinde (ana menü, kayıt listesi, lobi, kimlik, bütçe) sağ üstte — onay sorar, ağı kapatır, çıkar
             var quit = new Button(AskQuit) { text = "QUIT", tooltip = "Quit the game" }; quit.AddToClassList("tool-btn"); quit.AddToClassList("topbar-btn"); quit.AddToClassList("quit"); quit.AddToClassList("setup-quit");
             _overlay.Add(quit);
+            // Sürüm etiketi: açılış ekranlarının hepsinde sol altta (tek kaynak NetProtocol.GameVersion)
+            var ver = new Label("version " + SuperLig.Core.Net.NetProtocol.GameVersion); ver.AddToClassList("setup-version"); ver.pickingMode = PickingMode.Ignore;
+            _overlay.Add(ver);
             _root.Add(_overlay);
             ShowMainMenu();
         }

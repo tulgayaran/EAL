@@ -97,6 +97,8 @@ namespace SuperLig.Game
             get { var t = PlayerPrefs.GetString("SuperLig.NetToken", ""); if (string.IsNullOrEmpty(t)) { t = System.Guid.NewGuid().ToString("N"); PlayerPrefs.SetString("SuperLig.NetToken", t); PlayerPrefs.Save(); } return t; }
         }
         public static string LastManagerName { get => PlayerPrefs.GetString("SuperLig.ManagerName", ""); set { PlayerPrefs.SetString("SuperLig.ManagerName", value ?? ""); PlayerPrefs.Save(); } }
+        /// <summary>AUTOSAVE anahtarı (üst şerit; bu bilgisayarda kalır — PlayerPrefs): açıksa her pazartesi mevcut kayıt dosyasının üstüne sormadan kaydedilir (UIShell.Autosave).</summary>
+        public static bool AutosaveOn { get => PlayerPrefs.GetInt("SuperLig.Autosave", 0) == 1; set { PlayerPrefs.SetInt("SuperLig.Autosave", value ? 1 : 0); PlayerPrefs.Save(); } }
         public static string LastHostAddress { get => PlayerPrefs.GetString("SuperLig.HostAddress", ""); set { PlayerPrefs.SetString("SuperLig.HostAddress", value ?? ""); PlayerPrefs.Save(); } }
 
         /// <summary>Host olur: verilen portta dinler, mevcut oturum (kurulum sürüyor ya da yüklenmiş oyun) dağıtılır. Koltuk 0 yerel.</summary>
@@ -456,8 +458,21 @@ namespace SuperLig.Game
         /// <summary>Kayıt klasörü: DataDir\Saves\&lt;ad&gt;.slsave (Windows: C:\Users\&lt;kullanıcı&gt;\Documents\SuperLig\Saves).</summary>
         public string SavesDir => Path.Combine(DataDir, "Saves");
         /// <summary>Yedekler (karar — yanlışlıkla silinen kayıt geri gelmiyordu): DataDir\Backups\&lt;ad&gt;.slsave (Windows: Belgeler\SuperLig\Backups). Her kayıtta kaydın kopyası buraya yazılır (aynı adın
-        /// yedeği güncellenir); oyun içi DELETE yedeğe dokunmaz; kaydı silinmiş yedek LOAD listesinde "BACKUP" olarak görünür ve yüklenebilir. Açılışta yedeği olmayan ya da yedeğinden yeni kayıtların yedeği alınır.</summary>
+        /// yedeği güncellenir); oyun içi DELETE yedeğe dokunmaz; yedekler LOAD listesinde görünmez (klasörün yolu listenin altında yazar — yedek gerekirse dosya Saves'e elle kopyalanır). Açılışta yedeği olmayan ya da yedeğinden yeni kayıtların yedeği alınır.
+        /// ÖNCEKİ SÜRÜM (karar — SAVE artık sormadan üstüne yazar, yedek de aynı anda yeni kayıtla güncellenir: üstüne yazılan kayıt geri gelmiyordu): var olan bir kaydın üstüne yazılmadan önce o dosya
+        /// Backups\&lt;ad&gt;.prev.slsave olarak kopyalanır (kayıt adı başına bir önceki sürüm; her üstüne yazmada yenilenir; elle kayıtta da otomatik kayıtta da).</summary>
         public string BackupsDir => Path.Combine(DataDir, "Backups");
+        public const string PrevSuffix = ".prev";
+        private void KeepPrevious(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return;   // yeni ad: üstüne yazılan bir şey yok
+                Directory.CreateDirectory(BackupsDir);
+                File.Copy(path, Path.Combine(BackupsDir, Path.GetFileNameWithoutExtension(path) + PrevSuffix + SaveGame.Extension), true);
+            }
+            catch (System.Exception ex) { Debug.LogWarning("Previous-version backup failed: " + ex.Message); }
+        }
         private void BackupSave(string path)
         {
             try { Directory.CreateDirectory(BackupsDir); File.Copy(path, Path.Combine(BackupsDir, Path.GetFileName(path)), true); }
@@ -482,6 +497,15 @@ namespace SuperLig.Game
         public string SavePathFor(string name) => Path.Combine(SavesDir, SaveBrowser.Sanitize(name) + SaveGame.Extension);
         public List<SaveBrowser.Entry> ListSaves() => SaveBrowser.List();
         public bool HasSave => ListSaves().Count > 0;
+        /// <summary>Otomatik kaydın dosya adı: mevcut kayıt (yüklenen ya da son kaydedilen) — hiç kaydedilmemiş oyunda "Kulüp – tarih", o adda başka bir kayıt varsa "(2)", "(3)" … eklenir
+        /// (sormadan yazıldığından başka bir oyunun kaydının üstüne gelmez); ilk otomatik kayıttan sonra mevcut kayıt odur.</summary>
+        public string AutosaveName()
+        {
+            if (!string.IsNullOrEmpty(CurrentSaveName)) return CurrentSaveName;
+            string baseName = DefaultSaveName(), name = baseName;
+            for (int i = 2; File.Exists(SavePathFor(name)) && i < 100; i++) name = $"{baseName} ({i})";
+            return name;
+        }
         /// <summary>SAVE penceresinin varsayılan adı: yüklenen dosyanın adı, yoksa "Kulüp – tarih".</summary>
         public string DefaultSaveName() => !string.IsNullOrEmpty(CurrentSaveName) ? CurrentSaveName : $"{MyClub?.Name ?? "SuperLig"} – {World?.Calendar.Today.ToString("d MMM yyyy", UIShell.UiCulture)}";
 
@@ -496,6 +520,7 @@ namespace SuperLig.Game
             string path = SavePathFor(name);
             var sw = System.Diagnostics.Stopwatch.StartNew();
             Host?.Notice($"{(string.IsNullOrEmpty(MyClub?.ManagerName) ? "The host" : MyClub.ManagerName)} is saving the game…");   // çevrimiçi: öteki menajerlere bildirim (kayıt sürerken host'un ekranı kısa donar)
+            KeepPrevious(path);   // üstüne yazılacak kaydın önceki hali: Backups\<ad>.prev.slsave
             SaveGame.WriteFile(path, Session, LocalSeat);
             BackupSave(path);   // her kayıtta yedek: Belgeler\SuperLig\Backups
             CurrentSaveName = Path.GetFileNameWithoutExtension(path);

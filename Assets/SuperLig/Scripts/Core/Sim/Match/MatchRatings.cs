@@ -57,10 +57,11 @@ namespace SuperLig.Core.Sim.Matches
         /// Maç pratiği eksik oyuncu daha çabuk yorulur (FM: "lacking match fitness"); enerji düştükçe sakatlık riski de artar (MatchSim.InjuryCheck).</summary>
         public static double SharpnessTire(int sharpness) => 1.0 + 0.35 * Math.Max(0, 85 - Math.Max(0, Math.Min(100, sharpness))) / 85.0;
 
-        public static double MoraleFactor(Morale m) => m switch
-        {
-            Morale.VeryPoor => 0.95, Morale.Poor => 0.97, Morale.Okay => 0.99, Morale.Good => 1.00, Morale.VeryGood => 1.01, _ => 1.02,
-        };
+        /// <summary>Moralin nitelik çarpanı: kademenin aralığından (GameConfig.MoraleFactorMin … MoraleFactorMax) u ∈ [0, 1] ile — maç motoru oyuncu başına, maç başına bir kez çeker (MatchSim.Build).
+        /// Ortalamalar: Very Poor 0,97 · Poor 0,985 · Okay 0,995 · Good 1,00 · Very Good 1,01 · Superb 1,02; aralıklar komşu kademeyle örtüşür (morali bozuk oyuncu bazı günler olağan oynar).</summary>
+        public static double MoraleFactor(Morale m, double u) { var c = GameConfig.Current; return MoraleModel.Band(c.MoraleFactorMin, c.MoraleFactorMax, m, u, 1.0); }
+        /// <summary>Kademenin ortalama çarpanı (aralığın ortası; eski motor ve ölçüm araçları).</summary>
+        public static double MoraleFactor(Morale m) => MoraleFactor(m, 0.5);
 
         /// <summary>Form: son 5 maçın ortalama puanı 6,8'in üstündeyse bütün niteliklere küçük artı, altındaysa eksi — ±0,8 puan sapma ±%1,6 (en çok); 2 maçtan az kayıt yoksa etkisiz, 5 maça kadar kayıt sayısıyla orantılı.
         /// Etki bilerek küçüktür: maç günü rastgelesi (tutarlılığa göre ±%2–10) ve takım günü (±%4) baskın kalır, formsuz oyuncu iyi bir maçla çıkabilir.</summary>

@@ -64,7 +64,7 @@ namespace SuperLig.Core.Net
                 case TransferOfferCommand x: w.Write((byte)Tag.TransferOffer); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.Fee); w.Write(x.Wage); w.Write(x.Years); break;
                 case TransferWithdrawCommand x: w.Write((byte)Tag.TransferWithdraw); w.Write(c.Seat); w.Write(x.PlayerId); break;
                 case MatchSubCommand x: w.Write((byte)Tag.MatchSub); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.OutId); w.Write(x.InId); break;
-                case MatchTacticCommand x: w.Write((byte)Tag.MatchTactic); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.Style); w.Write(x.Mentality); break;
+                case MatchTacticCommand x: w.Write((byte)Tag.MatchTactic); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.Style); w.Write(x.Mentality); w.Write(x.Preset); break;
                 case MatchInstructionsCommand x: w.Write((byte)Tag.MatchInstructions); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.Packed); break;   // Packed: long
                 case MatchMoveCommand x: w.Write((byte)Tag.MatchMove); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.PlayerId); w.Write(x.Slot ?? ""); break;
                 case MatchShoutCommand x: w.Write((byte)Tag.MatchShout); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.Shout); break;
@@ -121,7 +121,7 @@ namespace SuperLig.Core.Net
                 case Tag.TransferOffer: c = new TransferOfferCommand { PlayerId = r.ReadInt32(), Fee = r.ReadInt64(), Wage = r.ReadInt64(), Years = r.ReadInt32() }; break;
                 case Tag.TransferWithdraw: c = new TransferWithdrawCommand { PlayerId = r.ReadInt32() }; break;
                 case Tag.MatchSub: c = new MatchSubCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), OutId = r.ReadInt32(), InId = r.ReadInt32() }; break;
-                case Tag.MatchTactic: c = new MatchTacticCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), Style = r.ReadInt32(), Mentality = r.ReadInt32() }; break;
+                case Tag.MatchTactic: c = new MatchTacticCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), Style = r.ReadInt32(), Mentality = r.ReadInt32(), Preset = r.ReadInt32() }; break;
                 case Tag.MatchInstructions: c = new MatchInstructionsCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), Packed = r.ReadInt64() }; break;
                 case Tag.MatchMove: c = new MatchMoveCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), PlayerId = r.ReadInt32(), Slot = r.ReadString() }; break;
                 case Tag.MatchShout: c = new MatchShoutCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), Shout = r.ReadInt32() }; break;

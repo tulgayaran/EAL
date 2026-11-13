@@ -55,7 +55,7 @@ namespace SuperLig.Core.WorldGen
             { var (real, gen) = Data.ClubColors.Assign(world); GameLog.Line($"Kulüp renkleri: {real} kulüp gerçek renk (ana + ikinci), {gen} kulüp forma paletinden"); }   // yapay zekâ kulüpleri; insan kulüpleri kuruluştaki renklerle   // piyasa değerinden sonra (üretilen kapasite kadro değerine bağlı)
             Model.ContractTerms.AssignContractEnds(world, settings.SeasonStart.Year, Rating.PotentialGenerator.CsvSeed);   // yapay zekâ kulüplerinin oyuncularına sözleşme bitiş yılı (1–4 yıl; 33+ yaş 1–2)
             // Başlangıç morali: oyuncuların yarısı Very Good, yarısı Good (seed'e göre deterministik); moral sistemi maç/oynama süresiyle gelecek
-            { var mr = new Random(unchecked(settings.Seed * 7 + 101)); foreach (var p in world.Players) Sim.MoraleModel.Set(p, 58 + mr.Next(26)); }   // sezon başı moral Good–Very Good arası (58–83 puan)
+            { var mr = new Random(unchecked(settings.Seed * 7 + 101)); int m0 = GameConfig.Current.MoraleStart[0], m1 = GameConfig.Current.MoraleStart[1]; foreach (var p in world.Players) Sim.MoraleModel.Set(p, m0 + mr.Next(Math.Max(1, m1 - m0 + 1))); }   // sezon başı moral Good–Very Good arası (GameConfig.MoraleStart: 58–83 puan)
             // Başlangıç kondisyonu ve maç formu: tatil dönüşü — kondisyon 72–96 (çoğu açık yeşil, dörtte biri yeşil, azı sarı), maç formu 45–80 (sarı / açık yeşil); maç motoru ve antrenman değiştirecek
             { var fr = new Random(unchecked(settings.Seed * 11 + 202)); foreach (var p in world.Players) { p.Condition = 72 + fr.Next(25); p.Sharpness = 45 + fr.Next(36); } }
 
@@ -196,6 +196,9 @@ namespace SuperLig.Core.WorldGen
             GameLog.Section("Takvim olayları");
             foreach (var e in world.Calendar.Events.Where(e => e.Type != CalendarEventType.MatchDay)) GameLog.Line(e.ToString());
             GameLog.Line($"+ {world.Fixture.RoundCount} maç günü (yukarıdaki fikstür)");
+            // Yapay zekâ kulüplerinin stil başına taktik aşinalığı (kendi stili yüksek, ötekiler orta bantta; kura seed + kulüp): maçta oynanan / geçilen stilin değeri taktiğin aşinalığıdır
+            int famN = AiTactics.InitStyleFamiliarity(world);
+            GameLog.Line($"Yapay zekâ taktik aşinalığı: {famN} kulüp kuruldu");
             GameLog.Section("Oyun akışı");
             return world;
         }
