@@ -180,12 +180,15 @@
 .slot-badge.bench.mid { background-color: rgb(124, 84, 184); }
 .slot-badge.bench.fwd { background-color: rgb(44, 140, 84); }
 .slot-badge.out { background-color: rgb(70, 72, 90); color: rgb(190, 192, 205); }
-/* INF etiketi: küçük renkli rozet (Inj kırmızı; Wnt/Agn/Spt/Wtg yeşil, Rst amber, Unr kırmızı — geldikçe) */
+/* INF etiketi: küçük renkli rozet (Inj · Sus · Yel · Trn · Wnt · Lst · Loa) */
 .inf-badge { width: 38px; height: 22px; border-radius: 3px; font-size: 12px; -unity-font-style: normal; color: white; flex-shrink: 0; -unity-text-align: middle-center; padding: 0; margin: 0; background-color: rgb(47, 111, 79); }
 .inf-badge.inj, .inf-badge.unr { background-color: rgb(192, 57, 43); }   /* orta / ağır sakatlık kırmızı */
 .inf-badge.inj.light { background-color: rgb(224, 128, 24); }               /* hafif sakatlık (4–6 hafta) turuncu */
 .inf-badge.rst { background-color: rgb(185, 119, 14); }
 .inf-badge.sus { background-color: rgb(192, 57, 43); }                       /* kart cezası (Sus) kırmızı */
+.inf-badge.yel { background-color: rgb(241, 196, 15); color: rgb(30, 30, 30); }   /* bir sarı daha görse ceza (Yel) sarı */
+.inf-badge.trn { background-color: rgb(84, 110, 122); }                      /* satışı anlaşıldı, pencere açılışını bekliyor (Trn) gri-mavi */
+.inf-badge.wnt { background-color: rgb(0, 105, 92); }                        /* ilgilenen kulüp var (Wnt) koyu teal */
 .inf-badge.lst { background-color: rgb(59, 91, 219); }                       /* transfer listesinde (Lst) mavi */
 .inf-badge.loa { background-color: rgb(20, 143, 119); }                      /* kiralığa açık (Loa) yeşil */
 /* INF yığını: rozetler üst üste konmuş kartlar gibi (öndeki tam, arkadaki 6 px sağa 3 px aşağı); tıklayınca yan yana açılır (open) */
@@ -194,6 +197,7 @@
 .inf-badge.back { color: rgba(0, 0, 0, 0); }   /* destede arkadaki kart: yalnız sağ ve alt kenarı görünür */
 .inf-strip { position: absolute; }   /* INF destesi üstüne gelince: saydam dokunma alanı; rozetler içinde kayarak yan yana açılır (UIShell.ShowBadgeStrip) */
 .inf-strip .inf-badge { position: absolute; border-width: 1px; border-color: rgba(0, 0, 0, 0.45); }
+.inf-badge.inj.shot { border-width: 2px; border-color: var(--yellow); }   /* enjeksiyonla sıradaki resmî maçta oynayabilir: sarı çerçeve (ipucunda açıklama) */
 /* FİYAT ETİKETİ (PriceTag): sol ucu sivri, delikli gri etiket — tek değer ya da aralık; renkler Painter2D'ye özel özelliklerle */
 .price-tag { height: 20px; min-width: 64px; flex-direction: row; align-items: center; justify-content: center; flex-shrink: 0; --tag-fill: rgb(64, 69, 79); --tag-line: rgb(112, 116, 126); --tag-hole: rgb(24, 26, 34); }   /* dolgu: puan rozetindeki gri (6,5–6,9) */
 .price-tag-text { font-size: 12px; color: rgb(242, 243, 247); -unity-text-align: middle-center; white-space: nowrap; margin: 0; padding: 0 6px 0 12px; }
@@ -219,7 +223,7 @@
 .morale-dot { width: 16px; height: 16px; border-radius: 8px; align-items: center; justify-content: center; }   /* MOR: renkli daire + dönen koyu ok */
 .morale-arrow { width: 16px; height: 16px; }
 .last5 { flex-direction: row; align-items: flex-end; justify-content: center; height: 26px; padding-bottom: 5px; }
-.bar { width: 7px; margin: 0 2px; border-radius: 1px; background-color: var(--yellow); }
+.bar { width: 7px; margin: 0 1px; border-radius: 1px; background-color: var(--yellow); }   /* form çubukları FM gibi neredeyse bitişik: aralık 2 px (LAST 5, oyuncu sayfası FORM) */
 .bar.good { background-color: var(--green); }
 .bar.bad { background-color: var(--red); }
 .bar.empty { background-color: rgb(50, 52, 66); }
@@ -338,9 +342,12 @@
 .inbox-trow.head .inbox-tcell { font-size: 12px; color: var(--dim); -unity-font-style: bold; }
 .inbox-trow.total .inbox-tcell { -unity-font-style: bold; color: var(--accent); }
 .inbox-head { font-size: 18px; margin-bottom: 6px; }
+.pl-strip { height: 64px; flex-shrink: 0; align-items: center; background-color: rgb(26, 27, 35); border-radius: 4px; padding: 0 6px; margin: 10px 0 8px 0; overflow: hidden; }   /* transfer mesajında oyuncu şeridi: scouting listesinin satırı (PlayerStrip) — metnin altında */
+.pl-strip-cell { flex-shrink: 0; height: 100%; justify-content: center; }
 .inbox-answer { margin-top: 4px; padding-left: 10px; }
 .inbox-answer-text { font-size: 15px; -unity-font-style: bold; color: var(--text); }
 .setup-btn.inbox-answer-btn { height: 34px; padding: 0 18px; font-size: 15px; }
+.inbox-answer-note { margin-left: 16px; font-size: 14px; color: var(--red); }   /* yanıt düğmesi neden kapalı (transfer onayı: bütçe aşıldı) */
 
 /* ---- Açılış ekranı (IntroScreen): tam ekran katman, süzülen toplar, büyüyen başlık, yanıp sönen "press any key" ---- */
 .intro { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(11, 12, 17); overflow: hidden; }
@@ -757,7 +764,6 @@
 .tac-fam-bar { flex-grow: 1; height: 10px; border-radius: 5px; background-color: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .tac-fam-fill { height: 100%; border-radius: 5px; }
 .tac-fam-txt { font-size: 12px; color: var(--text); margin-left: 8px; -unity-text-align: middle-right; }
-.trn-tac-btn { height: 22px; padding: 0 8px; margin: 0 8px 0 0; font-size: 10px; letter-spacing: 1px; -unity-font-style: bold; }   /* TRAINING › TACTIC FAMILIARITY: bu hafta çalışılan yuva (etkin olan turuncu) */
 .tac-fam-name { font-size: 11px; color: var(--dim); margin-top: 3px; }
 /* Taktik açılır listeleri: kartın tam eni, büyük yazı, 34 px yükseklik (years-dd'nin küçük ölçüsünü ezer) */
 .tac-dd { width: 100%; min-width: 0; margin: 0; height: 32px; font-size: 13px; }
@@ -785,6 +791,11 @@
 .tac-auto { width: 100%; height: 32px; margin: 16px 0 0 0; font-size: 13px; }
 .tool-btn.tac-auto { color: var(--accent); border-color: var(--accent); }   /* TACTIC kartı: AUTO PICK · INSTRUCTIONS · UNDO turuncu çerçeve ve yazı (maç ekranındaki INSTRUCTIONS / SHOUTS gibi) */
 .tool-btn.tac-auto:disabled { color: var(--dim); border-color: var(--line); opacity: 0.3; }   /* geri alınacak hamle yok / maç kilidi: belirgin soluk */
+/* Kayıtsız özel şekil: FORMATION düğmesinin yazısı ve çerçevesi kırmızı (uyarı); altında sarı REGISTER düğmesi (şekle ad verip kulübün dizilişlerine ekler) */
+.form-btn.unreg { border-color: var(--red); }
+.form-btn.unreg .form-btn-text { color: var(--red); -unity-font-style: bold; }
+.tool-btn.tac-auto.tac-reg { margin-top: 8px; color: var(--yellow); border-color: var(--yellow); }
+.tool-btn.tac-auto.tac-reg:hover { background-color: rgba(224, 192, 96, 0.18); }
 .tac-ins-btn { margin-top: 10px; }   /* INSTRUCTIONS: talimat penceresini açar — AUTO PICK ile aynı boy ve yazı */
 .tac-undo { margin-top: 10px; }   /* TACTIC kartında INSTRUCTIONS'ın altında (AUTO PICK ile aynı boy): sayfaya girişten beri yapılan hamleleri birer birer geri alır */
 /* WIN BONUS (maç günü Tactics sayfasında, TACTIC kartının altında): kutu vadedilen tutarı gösterir; kısa yollar 2 × 2, NONE tam en */
@@ -876,6 +887,24 @@
 .trn-cell-txt { font-size: 12px; -unity-font-style: bold; color: white; margin: 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .trn-cell.none { border-color: rgba(255, 255, 255, 0.12); }                       /* seçilmemiş hücre: koyu zemin, ince çerçeve, soluk italik yazı */
 .trn-cell.none .trn-cell-txt { color: var(--dim); -unity-font-style: italic; }
+/* Tactical seansı: ayarı (iki çalışmanın dizilişi / stili / mentalitesi) seçilmemiş hücre gri (rengi koddan) ve altında "select sessions"; seçili seans beyaz çerçeveli (ayarı TACTIC FAMILIARITY kutusunda) */
+.trn-cell-sub { display: none; font-size: 9px; color: rgba(255, 255, 255, 0.8); margin: -2px 0 0 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; }
+.trn-cell.unset .trn-cell-sub { display: flex; }
+.trn-cell.unset .trn-cell-txt { font-size: 11px; }
+.trn-cell.sel { border-color: rgb(255, 255, 255); }
+.trn-cell.past.sel { border-color: rgba(255, 255, 255, 0.6); }
+.trn-cell.past.sel:hover { border-color: rgba(255, 255, 255, 0.6); }
+/* TRAINING › TACTIC FAMILIARITY: seçili seansın başlığı, ‹ › düğmeleri, çalışma satırları (alan adı · seçenek listesi · aşinalık çubuğu) */
+.trn-plan-head { font-size: 13px; -unity-font-style: bold; color: var(--text); margin: 0; padding: 0; }
+.trn-plan-nav { width: 24px; height: 20px; padding: 0; margin: 0 0 0 4px; font-size: 14px; }
+.trn-plan-row { align-items: center; margin-bottom: 3px; }
+/* kısa yol düğmeleri: tarihin altında COPY FROM PREV. TRAINING, SESSION 2 başlığının sağında COPY FROM SESSION 1 (küçük, 10 px) */
+.trn-plan-title { align-items: center; margin-top: 8px; margin-bottom: 2px; }
+.tool-btn.trn-plan-copy { height: 22px; padding: 0 9px; margin: 0; font-size: 12px; letter-spacing: 0.5px; -unity-font-style: bold; }   /* COPY FROM PREV. TRAINING / COPY FROM SESSION 1 */
+.tool-btn.trn-plan-copy.prev { align-self: flex-start; margin-top: 4px; }
+.trn-plan-dd { width: 136px; min-width: 0; flex-grow: 0; flex-shrink: 0; margin: 0 8px 0 0; }
+.trn-plan-dd .unity-base-popup-field__text { min-width: 0; flex-shrink: 1; }
+.trn-plan-val { width: 136px; flex-shrink: 0; font-size: 13px; color: var(--text); margin: 0 8px 0 0; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .trn-mcomp { align-self: stretch; font-size: 10px; letter-spacing: 1px; color: rgba(255, 255, 255, 0.8); margin: 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .trn-mopp { align-self: stretch; font-size: 13px; -unity-font-style: bold; color: white; margin: 1px 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .trn-mnote { align-self: stretch; font-size: 11px; color: rgba(255, 255, 255, 0.85); margin: 0; padding: 0; -unity-text-align: middle-center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -1090,6 +1119,8 @@
 
 /* Maç günü ekranı (MatchPage) */
 .mp-head { align-items: center; justify-content: center; margin-bottom: 4px; }
+/* Maçı seyreden menajerler ("Watchers: Memo, Erenov"): ekranın sol üst köşesinde, düzeni itmeyen mutlak konumda */
+.mp-watchers { position: absolute; left: 10px; top: 2px; margin: 0; padding: 0; font-size: 14px; -unity-font-style: bold; color: var(--yellow); white-space: nowrap; }
 .mp-team { font-size: 20px; -unity-font-style: bold; color: var(--text); margin: 0 12px; }
 .mp-score-block { align-items: center; margin: 0 18px; min-width: 210px; }   /* skor + altında maç saati, ortalı; 210 px: saatin sağındaki uzatma tabelasına ("+3") yer — amblemin üstüne binmez */
 .mp-clock-row { align-items: center; }   /* saat satırı: uzatma tabelası bunun sağına mutlak konumda (satırın yüksekliği ve ortalaması değişmez) */
@@ -1115,6 +1146,9 @@
 .mp-btn.rew { min-width: 52px; margin-right: 2px; }   /* ◀◀ geri oynatma: ▶'nin solunda; açıkken turuncu (on) */
 .mp-btn:disabled { opacity: 0.25; }   /* insan–insan maçında kapalı hız düğmeleri (yalnız ×1): belirgin gri */
 .mp-skip-clock { position: absolute; left: 50%; top: 50%; translate: -50% -50%; font-size: 72px; -unity-font-style: bold; color: white; margin: 0; padding: 6px 28px; border-radius: 14px; background-color: rgba(0, 0, 0, 0.45); -unity-text-align: middle-center; }
+.mp-replay { position: absolute; right: 10px; top: 1px; flex-direction: row; align-items: center; padding: 0 2px 0 10px; border-radius: 4px; background-color: rgba(0, 0, 0, 0.55); }   /* ağır çekim tekrar: sahanın sağ üstünde, üst taç çizgisinin üstündeki şeritte (boyu MatchPage.FitReplayBox) */
+.mp-replay-lbl { font-size: 18px; -unity-font-style: bold; letter-spacing: 3px; color: var(--yellow); margin: 0 10px 0 0; padding: 0; }
+.tool-btn.mp-replay-skip { margin: 0; }
 .mp-row { align-items: center; height: 26px; padding: 0 4px; border-bottom-width: 1px; border-bottom-color: var(--line); }
 .mp-row.pick { height: 30px; }
 .mp-row.pick:hover { background-color: rgba(255, 255, 255, 0.06); }
@@ -1129,7 +1163,7 @@
 .mp-comm { border-radius: 6px; background-color: var(--panel-2); padding: 4px 10px; }   /* yorum: başlıksız; EN YENİ satır EN ÜSTTE (yukarıdan aşağı akar — karar) */
 .mp-ticker { padding: 2px 4px; overflow: hidden; justify-content: flex-start; }
 .mp-line-row { align-items: center; height: 24px; flex-shrink: 0; }
-.mp-line-chip { width: 10px; height: 10px; border-radius: 3px; border-width: 1px; margin: 0 8px 0 0; flex-shrink: 0; }
+.mp-line-chip { width: 16px; height: 16px; border-radius: 8px; border-width: 2px; margin: 0 8px 0 0; flex-shrink: 0; }   /* olayın takımının saha dairesi: sahadaki oyuncu dairesiyle (.mp-dot) aynı renk ve 2 px bant, küçüğü */
 .mp-line { font-size: 16px; -unity-font-style: bold; color: white; margin: 0; padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* karar: büyük, kalın, beyaz (14 px soluk griydi) */
 .mp-line.goal { color: var(--green); font-size: 17px; }
 .mp-line.big { color: white; }
@@ -1248,6 +1282,7 @@
 .mp-dot-name { position: absolute; top: 100%; left: 50%; translate: -50% 0; margin: 2px 0 0 0; padding: 0 6px; font-size: 11px; height: 20px; -unity-text-align: middle-center; -unity-font-style: bold; color: white; white-space: nowrap; border-radius: 6px; background-color: rgba(0, 0, 0, 0.6); display: none; }
 .mp-dot.active .mp-dot-name { display: flex; color: rgb(255, 70, 70); background-color: rgba(0, 0, 0, 0.78); }   /* topu tutanın (uçuşta alacak olanın) adı kırmızı: top kimde bir bakışta */
 .mp-pitch.names .mp-dot-name { display: flex; }
+.mp-dot-name.up { top: auto; bottom: 100%; margin: 0 0 2px 0; }   /* alt taç çizgisinin dibinde ad dairenin üstüne geçer (MatchPage.EdgeName: saha kutusunun dışına taşmasın) */
 .mp-toggle { margin: 0 8px; flex-direction: row-reverse; align-items: center; }
 .mp-toggle .unity-toggle__label, .mp-toggle Label { font-size: 12px; -unity-font-style: bold; color: var(--text); margin: 0 0 0 4px; min-width: 0; }
 .mp-toggle .unity-toggle__input { margin: 0; }
@@ -1313,7 +1348,7 @@
 .mp-xg-btn { height: 28px; margin: 0 6px 0 0; padding: 0 8px; font-size: 11px; letter-spacing: 1px; -unity-font-style: bold; flex-grow: 1; flex-basis: 0; }
 .mp-xg-chart { background-color: rgba(255, 255, 255, 0.04); border-radius: 8px; }
 /* ısı haritası penceresi: 105 × 68 m → 630 × 408 px saha dokusu, üstünde yarı saydam ısı katmanı (Texture2D, doğrusal süzme), sağ üstte hücum yönü */
-.mp-heat-pitch { width: 630px; height: 408px; border-radius: 6px; overflow: hidden; background-color: rgb(38, 96, 58); -unity-background-scale-mode: stretch-to-fill; flex-shrink: 0; }
+.mp-heat-pitch { width: 630px; height: 391px; border-radius: 6px; overflow: hidden; background-color: rgb(38, 96, 58); -unity-background-scale-mode: stretch-to-fill; flex-shrink: 0; }
 .mp-heat-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; -unity-background-scale-mode: stretch-to-fill; }
 .mp-heat-arrow { position: absolute; right: 8px; top: 6px; font-size: 11px; letter-spacing: 1px; color: rgba(255, 255, 255, 0.75); margin: 0; padding: 0; }
 
@@ -1387,8 +1422,10 @@
 .wline.hl-sub { font-size: 11px; color: var(--dim); margin: 0; }
 .hl-chart { height: 46px; margin: 2px 0 6px 0; border-bottom-width: 1px; border-bottom-color: var(--line); }
 .hl-chart-now { position: absolute; right: 0; top: 12px; font-size: 13px; -unity-font-style: bold; color: var(--accent); margin: 0; padding: 0; }
-.hl-expand { font-size: 8px; height: 16px; min-width: 18px; padding: 0 4px; margin: 0 0 0 6px; background-color: rgba(0, 0, 0, 0); border-width: 0; color: var(--dim); }   /* "League Positions" yanındaki küçük ok: büyük grafik (LeaguePositionsWindow) */
-.hl-expand:hover { color: var(--accent); background-color: rgba(255, 255, 255, 0.06); }
+.hl-expand { width: 26px; height: 22px; padding: 0; margin: 0 0 0 6px; background-color: rgba(0, 0, 0, 0); border-width: 0; border-radius: 4px; align-items: center; justify-content: center; }   /* "League Positions" yanındaki ok: büyük grafik (LeaguePositionsWindow) */
+.hl-expand:hover { background-color: rgba(255, 255, 255, 0.06); }
+.hl-expand-tri { width: 18px; height: 12px; rotate: -90deg; flex-shrink: 0; -unity-background-scale-mode: scale-to-fit; -unity-background-image-tint-color: var(--dim); }   /* sağa bakan üçgen ≈ 8 × 15 px (TacticsPage.ArrowTexture döndürülür) */
+.hl-expand:hover .hl-expand-tri { -unity-background-image-tint-color: var(--accent); }
 .hl-chart.link:hover { background-color: rgba(255, 255, 255, 0.03); }   /* küçük grafiğin kendisi de büyük grafiği açar */
 
 /* ---- LEAGUE POSITIONS penceresi (LeaguePositionsWindow): solda kulüp listesi (tıkla: grafiğe ekle / çıkar), sağda büyük sıra grafiği ---- */
@@ -1483,3 +1520,91 @@
 .ht-mark.neutral { background-color: rgba(255, 255, 255, 0.9); }
 .ht-mark.proj { background-color: var(--yellow); }
 .wline.ht-lvl-val { width: 30px; margin: 0; flex-shrink: 0; -unity-text-align: middle-right; font-size: 14px; }   /* yalnız ok (▲ → ▼), sayı yok */
+
+/* --- Transfer teklifi sayfası (TransferOfferPage): yanıt şeridi, bölüm başlıkları, kalem satırları, özet, sol sütun --- */
+.bid-banner { align-items: center; margin-bottom: 4px; padding: 8px 10px; border-radius: 6px; border-left-width: 4px; background-color: rgba(255, 255, 255, 0.04); border-left-color: var(--yellow); flex-shrink: 0; }
+.bid-banner.deal { border-left-color: var(--green); background-color: rgba(76, 217, 100, 0.08); }
+.bid-banner.over { border-left-color: var(--red); background-color: rgba(255, 85, 85, 0.08); }
+.bid-banner.dropped { border-left-color: var(--dim); }
+.bid-banner-text { font-size: 14px; color: var(--text); white-space: normal; flex-shrink: 1; flex-grow: 1; flex-basis: 0; margin: 0; padding: 0; }
+.bid-section { align-items: center; min-height: 30px; margin-top: 10px; padding: 0 8px; border-radius: 4px; background-color: var(--panel-2); }
+.bid-section-title { font-size: 11px; -unity-font-style: bold; letter-spacing: 1px; color: var(--accent); margin: 0; padding: 0; }
+.bid-row { align-items: center; min-height: 36px; padding: 3px 8px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.bid-row-title { width: 280px; flex-shrink: 0; font-size: 13px; color: var(--text); margin: 0; padding: 0; }
+.bid-row.changed .bid-row-title, .bid-row.changed .bid-val { color: var(--yellow); }   /* karşı teklifte değişen / eklenen kalem */
+.bid-val { font-size: 13px; -unity-font-style: bold; color: var(--text); margin: 0 6px 0 0; padding: 0; white-space: normal; flex-shrink: 1; }
+.bid-txt { font-size: 13px; color: var(--dim); margin: 0 8px 0 2px; padding: 0; }
+.bid-none { font-size: 12px; padding: 6px 8px; }
+.draft-search.range.bid-box { margin-left: 0; margin-right: 6px; flex-shrink: 0; }
+.tool-btn.bid-step { width: 26px; padding: 0; margin: 0 6px 0 0; font-size: 15px; -unity-font-style: bold; flex-shrink: 0; }
+.years-dd.bid-add { width: 300px; height: 24px; margin: 0; }
+.bid-sum { margin-top: 12px; align-items: center; }
+.bid-sum .neg-total { height: 30px; width: auto; min-width: 190px; overflow: visible; }   /* kutu içeriğine göre genişler: "over by €137.1M" kesilmez */
+.bid-sum .neg-total-value { width: auto; min-width: 0; flex-shrink: 0; }
+.bid-sum .neg-total-note { flex-shrink: 0; overflow: visible; text-overflow: clip; }
+.neg-actions.bid-actions { margin-top: 10px; }
+.tool-btn.bid-neg.ready { color: var(--accent); border-color: var(--accent); }   /* NEGOTIATE: şartlar değiştiyse turuncu çerçeve ve yazı (TACTIC kartındaki AUTO PICK, maç ekranındaki SHOUTS gibi); değişmediyse kapalı ve gri */
+.bid-name { font-size: 17px; -unity-font-style: bold; color: var(--text); white-space: normal; margin: 0; padding: 0; }
+.bid-name.link:hover { color: var(--accent); }
+.bid-kv { align-items: center; min-height: 26px; border-bottom-width: 1px; border-bottom-color: var(--line); }
+.bid-k { font-size: 10px; -unity-font-style: bold; letter-spacing: 1px; color: var(--dim); margin: 0; padding: 0; }
+.bid-v { font-size: 13px; color: var(--text); margin: 0; padding: 0; }
+
+/* ---- TRANSFERS › Transfer Centre (FM düzeni): üst şerit, TRANSFER ACTIVITY tablosu, alt toplam şeridi ---- */
+.tc-strip { background-color: var(--panel); border-width: 1px; border-color: var(--line); border-radius: 4px; margin-bottom: 14px; flex-shrink: 0; }
+.tc-box { flex-grow: 1; flex-basis: 0; padding: 10px 16px; border-left-width: 1px; border-left-color: var(--line); }
+.tc-box-title { font-size: 11px; -unity-font-style: bold; letter-spacing: 1px; color: var(--text); margin: 0; padding: 0; }
+.tc-box.link:hover .tc-box-title { color: var(--accent); }
+.tc-box-value { font-size: 16px; -unity-font-style: bold; color: var(--text); margin: 4px 0 0 0; padding: 0; }
+.tc-box-value.open { color: var(--green); }
+.tc-box-value.closed { color: var(--red); }
+.tc-box-sub { font-size: 11px; color: var(--dim); margin: 2px 0 0 0; padding: 0; min-height: 14px; }
+.tc-section { font-size: 13px; -unity-font-style: bold; color: var(--accent); margin: 0 0 4px 0; padding: 0; }
+.tc-tools { align-items: center; margin-bottom: 6px; flex-shrink: 0; }
+.tab.tc-dir { height: 30px; padding: 0 14px; }
+.setup-toggle.tc-hide { margin-right: 12px; }
+.tc-hdr { align-items: center; height: 26px; padding: 0 10px; flex-shrink: 0; }
+.tc-h { font-size: 10px; -unity-font-style: bold; letter-spacing: 1px; color: var(--dim); margin: 0; padding: 0; }
+.tc-name { flex-grow: 1.3; flex-basis: 0; min-width: 0; }
+.tc-club { flex-grow: 1; flex-basis: 0; min-width: 0; align-items: center; }
+.tc-pos { flex-grow: 1; flex-basis: 0; min-width: 0; align-items: center; }
+.tc-status { width: 400px; flex-shrink: 0; align-items: center; }
+.tc-x { width: 34px; flex-shrink: 0; align-items: center; justify-content: center; }
+.tc-hdr .tc-st-label { padding-left: 12px; }
+.tc-list { margin-bottom: 8px; }
+.tc-none { padding: 10px; }
+.tc-group { font-size: 11px; -unity-font-style: bold; letter-spacing: 1px; color: var(--text); margin: 10px 0 4px 0; padding: 0 10px; }
+.tc-row { align-items: center; min-height: 56px; padding: 4px 10px; margin-bottom: 2px; border-radius: 3px; background-color: var(--panel-2); }
+.tc-row:hover { background-color: rgb(46, 49, 64); }
+.tc-row.closed { opacity: 0.55; }
+.tc-pname { font-size: 14px; -unity-font-style: bold; color: var(--text); margin: 0; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tc-sub { font-size: 12px; color: var(--dim); margin: 1px 0 0 0; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tc-cname { font-size: 13px; color: var(--text); margin: 0; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex-shrink: 1; }
+.tc-cname:hover { color: var(--accent); }
+.tc-ptext { font-size: 13px; color: var(--text); margin: 0; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tc-st { height: 38px; padding: 0 8px 0 12px; border-radius: 3px; background-color: rgb(52, 55, 72); border-left-width: 3px; border-left-color: var(--line); }
+.tc-row:hover .tc-st { background-color: rgb(60, 64, 84); }
+.tc-st-label { flex-grow: 1; font-size: 13px; -unity-font-style: bold; color: var(--text); margin: 0; padding: 0; }
+.tc-st-label.live { color: rgb(120, 170, 255); }
+.tc-st-label.act { color: var(--accent); }
+.tc-st-label.ok { color: var(--green); }
+.tc-st-label.off { color: var(--red); }
+.tc-st-cost { width: 110px; flex-shrink: 0; }
+.tc-fee { font-size: 13px; -unity-font-style: bold; color: var(--text); margin: 0; padding: 0; }
+.tc-arrow { font-size: 18px; color: var(--dim); margin: 0 0 0 6px; padding: 0; }
+.tc-x-btn { width: 24px; height: 24px; padding: 0; margin: 0; border-radius: 4px; border-width: 0; background-color: rgba(255, 85, 85, 0.18); color: var(--red); font-size: 13px; -unity-font-style: bold; }
+.tc-x-btn:hover { background-color: var(--red); color: white; }
+.tc-foot { align-items: center; height: 34px; padding: 0 12px; flex-shrink: 0; background-color: var(--panel); border-width: 1px; border-color: var(--line); border-radius: 4px; }
+.tc-foot-part { align-items: center; margin-left: 18px; }
+.tc-foot-label { font-size: 12px; color: var(--text); margin: 0 6px 0 0; padding: 0; }
+.tc-foot-value { font-size: 13px; -unity-font-style: bold; color: var(--text); margin: 0; padding: 0; }
+
+/* ---- Oyuncu adının sağ tık menüsü (PlayerMenu) ve adların üzerine gelme rengi ---- */
+.popup-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.ctx-menu { min-width: 180px; padding: 4px 0; background-color: rgb(44, 46, 60); border-width: 1px; border-color: var(--line); border-radius: 4px; }
+.ctx-item { font-size: 13px; color: var(--text); margin: 0; padding: 6px 14px; }
+.ctx-item:hover { background-color: var(--accent); color: rgb(24, 24, 30); }
+.ctx-item.disabled { color: rgb(105, 107, 122); }   /* o an yapılamayan seçenek: soluk, tıklanmaz */
+.ctx-item.disabled:hover { background-color: rgba(0, 0, 0, 0); color: rgb(105, 107, 122); }
+/* dosyanın sonunda: .cell.mine / .human gibi renkleri üzerine gelince ezer */
+.player-link:hover { color: var(--accent); }

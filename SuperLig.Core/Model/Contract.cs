@@ -4,9 +4,9 @@ using System.Linq;
 namespace SuperLig.Core.Model
 {
     /// <summary>
-    /// Sözleşme şartları (oyuncu sayfası › Contract). Sözleşme yalnızca yıllık maaş (Wage) ve bitiş yılıdır (ContractUntil: 30 Haziran); görünme ücreti, gol / asist primi gibi
-    /// sözleşme primleri YOKTUR (eskiden maaştan türetilip gösteriliyordu ama hiç ödenmiyordu; draft ve transferde pazarlığı da yok). Madde (clause) sistemi ayrı karar (§11.13); ligde küme düşme yoktur, o madde de yoktur.
-    /// Başlangıç: insan kulübünün draft'ta imzaladığı oyuncuda sezon başı; yapay zekâ oyuncusunda bilinmez ("—"). Bitiş yılı olmayan (eski kayıt) oyuncuda "—".
+    /// Sözleşme bilgileri (oyuncu sayfası › Contract): yıllık maaş (Wage), bitiş yılı (ContractUntil: 30 Haziran) ve yürürlükteki ek kalemler (Player.Clauses — primler ve maddeler,
+    /// Model.ContractItem; sezon içi sözleşme görüşmesinde imzalanır: Model.ContractOffer, Sim.ContractAi). Draft'ta imzalanan sözleşme yalnız maaş ve süredir. Ligde küme düşme yoktur, o madde de yoktur.
+    /// Başlangıç: insan kulübünün draft'ta imzaladığı oyuncuda sezon başı; yapay zekâ oyuncusunda bilinmez ("—"). Bitiş yılı olmayan oyuncuda "—".
     /// </summary>
     public static class ContractTerms
     {

@@ -25,6 +25,11 @@ namespace SuperLig.Core.Sim
     /// Kondisyon ve maç formu: sakatlanınca ikisi de düşer — kondisyon çok hafif 45–55, hafif 35–45, orta 25–35, ağır 15–25; maç formu 40–50 / 30–40 / 20–30 / 10–20.
     /// Tedavi süresince kondisyon günde +1 toparlar (en çok 75); maç formu maç oynamadan yerinde sayar, iyileşince "missing match fitness" ile döner.
     /// Listelerde sakat oyuncunun CON dairesi yerine artı (+) işareti çıkar (çok hafif / hafif turuncu, orta / ağır kırmızı).
+    ///
+    /// ENJEKSİYON (InjectionMatch, Aggravate): insan kulübünün çok hafif ya da hafif sakatı, kulübün sıradaki resmî maçında GameConfig.InjuryInjectionPct olasılıkla (%15; orta ve ağır
+    /// sakatlıkta hak yok; oyuncu + maç + sakatlık başına sabit kura) enjeksiyonla oynayabilir: o maçın kadrosunda sakatlığı sorun sayılmaz (Lineup.Problems). Hak tek maçlıktır; maç oynanınca bir sonraki resmî
+    /// maç için yeniden çekilir. Oyuncu o maçta oynarsa (sahaya çıkarsa) sakatlığı InjuryInjectionExtraDays (7–21) gün uzar; toplam süre sınıfının penceresini aşarsa sınıf büyür
+    /// (çok hafif → hafif → orta → ağır). Yapay zekâ kulüpleri ve vekil enjeksiyon kullanmaz (kadroya yalnız uygun oyuncu alırlar). Kayıt alanı yoktur: hak her zaman kuradan yeniden hesaplanır.
     /// </summary>
     public static class Injuries
     {
@@ -141,6 +146,61 @@ namespace SuperLig.Core.Sim
         }
 
         public static string OutFor(Injury inj, DateTime today) => "out for " + Label(inj, today);
+
+        // ---------- Enjeksiyonla oynatma ----------
+
+        /// <summary>Ağırlığa göre enjeksiyon olasılığı (%): GameConfig.InjuryInjectionPct [çok hafif, hafif, orta, ağır].</summary>
+        public static double InjectionPct(InjurySeverity s)
+        {
+            var a = GameConfig.Current.InjuryInjectionPct; int i = (int)s;
+            return a != null && i < a.Length ? a[i] : a != null && a.Length > 0 ? a[a.Length - 1] : 0;
+        }
+
+        /// <summary>Kulübün sıradaki resmî maçı (bugün ya da sonra, oynanmamış; hazırlık maçı sayılmaz); yoksa null.</summary>
+        public static Match NextOfficialMatch(World w, int clubId)
+        {
+            Match best = null; var today = w.Calendar.Today.Date;
+            foreach (var m in w.AllMatches())
+                if (!m.Played && m.Competition != CompetitionKind.Friendly && m.Date.Date >= today && (m.HomeClubId == clubId || m.AwayClubId == clubId)
+                    && (best == null || m.Date < best.Date || m.Date == best.Date && (int)m.Competition < (int)best.Competition)) best = m;
+            return best;
+        }
+
+        /// <summary>Sakat oyuncu bu maçta enjeksiyonla oynayabilir mi: insan kulübünün oyuncusu, ağırlığının olasılığı sıfır değil, maç kulübün sıradaki resmî maçı ve kura tuttu (oyuncu + maç + sakatlık başına sabit).</summary>
+        public static bool InjectionFor(World w, Player p, Match m)
+        {
+            if (p?.Injury == null || m == null || m.Played || m.Competition == CompetitionKind.Friendly || !p.ClubId.HasValue || InjectionPct(p.Injury.Severity) <= 0) return false;
+            var club = w.GetClub(p.ClubId.Value); if (club == null || !club.IsHuman) return false;
+            if (m.HomeClubId != club.Id && m.AwayClubId != club.Id) return false;
+            var next = NextOfficialMatch(w, club.Id); if (next == null || next.Key != m.Key) return false;
+            long salt = MoraleModel.Salt(MoraleModel.MatchSalt(w, m), 0x1A3C, p.Id, p.Injury.Start.Ticks / TimeSpan.TicksPerDay);
+            return MoraleModel.Unit(salt) * 100.0 < InjectionPct(p.Injury.Severity);
+        }
+
+        /// <summary>Oyuncunun enjeksiyonla oynayabileceği maç (kulübün sıradaki resmî maçı, hak varsa); yoksa null. Arayüz: ipucu ve işaret.</summary>
+        public static Match InjectionMatch(World w, Player p)
+        {
+            if (p?.Injury == null || !p.ClubId.HasValue) return null;
+            var m = NextOfficialMatch(w, p.ClubId.Value);
+            return m != null && InjectionFor(w, p, m) ? m : null;
+        }
+
+        /// <summary>İpucu satırı (arayüz): "Can play the next match with a painkilling injection — playing adds 1–3 weeks to his injury." (hafta aralığı GameConfig.InjuryInjectionExtraDays'ten).</summary>
+        public static string InjectionHint()
+        {
+            var d = GameConfig.Current.InjuryInjectionExtraDays; int lo = d != null && d.Length > 0 ? d[0] : 7, hi = d != null && d.Length > 1 ? d[1] : lo;
+            int w1 = Math.Max(1, (int)Math.Round(lo / 7.0)), w2 = Math.Max(w1, (int)Math.Round(hi / 7.0));
+            return $"Can play the next match with a painkilling injection — playing adds {(w1 == w2 ? $"{w1}" : $"{w1}–{w2}")} week{(w2 == 1 ? "" : "s")} to his injury.";
+        }
+
+        /// <summary>Enjeksiyonla oynadıktan sonra: sakatlık InjuryInjectionExtraDays gün uzar (salt: maç + oyuncu başına kura); toplam süre sınıf penceresini aşarsa sınıf büyür. Dönüş: eklenen gün.</summary>
+        public static int Aggravate(Injury inj, long salt)
+        {
+            int extra = Math.Max(0, MoraleModel.Pick(GameConfig.Current.InjuryInjectionExtraDays, salt));
+            inj.TotalDays += extra;
+            while (inj.Severity < InjurySeverity.Serious && inj.TotalDays > Window(inj.Severity).max) inj.Severity++;
+            return extra;
+        }
 
         /// <summary>Gün ilerleyince: her sakatın iyileşmesi tedavi hızı kadar ilerler (StaffEffects.TreatmentRates — insan kulübünde fizyoterapistlerin kalitesi ve sayısı: 0,85–1,15 gün/gün,
         /// fizyosu olmayan sakat 0,85; yapay zekâ ve personelsiz kayıt 1,0), kondisyonu günde +1 toparlar (en çok 75); ilerlemesi süresine ulaşan iyileşir (kondisyon en az 70, maç formu olduğu gibi — maç oynamadan gelmez). Dönüş: iyileşenler.</summary>

@@ -371,7 +371,7 @@ namespace SuperLig.Game.Pages
             bool human = club?.IsHuman == true, mine = club != null && club.Id == MyClub.Id;
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("cs-row");
             var rk = new Label(rank); rk.AddToClassList("cs-rank"); row.Add(rk);
-            var nm = new Label(pl.Name) { tooltip = pl.Name }; nm.AddToClassList("cs-name"); nm.EnableInClassList("human", human); nm.EnableInClassList("mine", mine); row.Add(nm);
+            var nm = new Label(pl.Name) { tooltip = pl.Name }; nm.AddToClassList("cs-name"); nm.EnableInClassList("human", human); nm.EnableInClassList("mine", mine); PlayerMenu.Attach(nm, pl); row.Add(nm);
             var cl = new VisualElement(); cl.AddToClassList("row"); cl.AddToClassList("cs-club");
             if (club != null) { var bd = ClubLogos.Badge(club, 16); bd.style.flexShrink = 0; bd.style.marginRight = 5; cl.Add(bd); }
             var cn = new Label(club?.Name ?? "No club") { tooltip = club?.Name }; cn.AddToClassList("cs-club-name"); cn.EnableInClassList("human", human); cl.Add(cn);
@@ -406,10 +406,10 @@ namespace SuperLig.Game.Pages
                 {
                     var c = new Column { name = cname, title = title, width = w, sortable = true };
                     SquadPage.Header(c, center);
-                    c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); if (bold) l.style.unityFontStyleAndWeight = UnityEngine.FontStyle.Bold; return l; };
+                    c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); if (bold) l.style.unityFontStyleAndWeight = UnityEngine.FontStyle.Bold; if (cname == "player") PlayerMenu.AttachCell(l); return l; };
                     c.bindCell = (e, i) =>
                     {
-                        var l = (Label)e; var r = rows[i]; l.text = f(r);
+                        var l = (Label)e; var r = rows[i]; l.text = f(r); l.userData = r.P;
                         var club = ClubOf(r);
                         l.EnableInClassList("human", club?.IsHuman == true && cname == "player"); l.EnableInClassList("mine", club != null && club.Id == MyClub.Id && cname == "player");
                     };
@@ -458,7 +458,7 @@ namespace SuperLig.Game.Pages
                 {
                     if (lv.selectedIndex < 0 || lv.selectedIndex >= rows.Count) return;
                     var pl = rows[lv.selectedIndex].P;
-                    lv.schedule.Execute(() => { UIShell.Instance.CloseModal(); OpenPlayer(pl); });
+                    lv.schedule.Execute(() => { if (UIShell.Instance.PopupOpen) { lv.ClearSelection(); return; } UIShell.Instance.CloseModal(); OpenPlayer(pl); });   // ada sağ tıkta menü açık kalır
                 };
                 card.Add(lv);
             }

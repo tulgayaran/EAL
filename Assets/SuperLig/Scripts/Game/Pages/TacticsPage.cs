@@ -40,7 +40,7 @@ namespace SuperLig.Game.Pages
         {
             var k = PlayerCols.DefaultKeys();
             k["pkd"] = p => _sort.Descending ? -Lineup.Order(SquadPage.MatchSlot(lu, p.Id, _benchLim)) : Lineup.Order(SquadPage.MatchSlot(lu, p.Id, _benchLim));   // sıradaki maçın kağıdı (yurt içinde S10–S12 kadro dışıyla)
-            k["inf"] = p => (p.Injured ? 2 : 0) + (p.BanMatches > 0 ? 1 : 0);
+            k["inf"] = p => (p.Injured ? 4 : 0) + (p.Suspended ? 2 : 0) + (Suspension.OneYellowFromBan(p).Count > 0 ? 1 : 0);
             k["ca"] = p => { var code = lu.SlotOf(p.Id); return Lineup.IsPitchCode(code) ? PositionFit.StarsAtSlot(p, code) : Knowledge.CaRange(World, MyClub, p).high; };
             k["con"] = p => p.Condition; k["shp"] = p => p.Sharpness; k["mor"] = p => p.MoralePts;
             k["l5"] = p => p.AvgRatingLast(5); k["l5av"] = p => p.AvgRatingLast(5); k["apps"] = p => p.Apps; k["gls"] = p => p.Goals; k["ast"] = p => p.Assists; k["avr"] = p => p.AvgRating;
@@ -156,7 +156,7 @@ namespace SuperLig.Game.Pages
             }
 
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); row.Add(spacer);
-            var problems = lu.Problems(World, club, Session.NextMatch(club.Id)?.Competition);   // sıradaki maçın yarışmasına kayıtsız oyuncu da sorun (Registration)
+            var nm = Session.NextMatch(club.Id); var problems = lu.Problems(World, club, nm?.Competition, nm);   // enjeksiyon hakkı olan sakat sorun değil   // sıradaki maçın yarışmasına kayıtsız oyuncu da sorun (Registration)
             bool locked = Session.MatchReady(Boot.LocalSeat);   // GO TO MATCH'ten sonra: kadro / taktik kilitli (yalnız maç ekranından)
             if (blank && !locked) { problems.Clear(); problems.Add($"Tactic {club.ActiveTactic + 1} not set up"); }
             var status = new Label(locked ? "Locked — the squad is on its way to the match; changes only on the match screen" : problems.Count == 0 ? $"{lu.StarterCount} of 11 starters · {BenchFilled(lu, Session.BenchLimit(club.Id))} of {Session.BenchLimit(club.Id)} substitutes" : string.Join(" · ", problems));
@@ -221,8 +221,10 @@ namespace SuperLig.Game.Pages
                 var pos = new Label(PositionFormat.Fm(p.Position, Array.Empty<Position>())) { pickingMode = PickingMode.Ignore }; pos.AddToClassList("tac-bench-pos"); head.Add(pos);
                 card.Add(head);
                 var name = new Label(ShortName(p.Name)) { pickingMode = PickingMode.Ignore }; name.AddToClassList("tac-bench-name"); card.Add(name);
-                if (!p.Available) card.AddToClassList("out");
-                card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {p.Age} · {p.CurrentStars:0.0}★ · condition {p.Condition}%" + (p.Injured ? " · INJURED" : p.BanMatches > 0 ? " · SUSPENDED" : "") + "\nDrag onto the pitch to bring him in (swaps with the player there) · click: player page · right-click: drop from squad";
+                var nextComp = Session.NextMatch(club.Id)?.Competition;   // ceza sıradaki maçın yarışma grubunda (Suspension)
+                var shotFor = p.Injured ? Injuries.InjectionMatch(World, p) : null; bool shot = shotFor != null && shotFor.Key == Session.NextMatch(club.Id)?.Key;   // enjeksiyonla sıradaki maçta oynayabilir
+                if (!p.AvailableFor(nextComp) && !shot) card.AddToClassList("out");
+                card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {p.Age} · {p.CurrentStars:0.0}★ · condition {p.Condition}%" + (p.Injured ? " · INJURED" + (shotFor != null ? "\n" + Injuries.InjectionHint() : "") : !p.AvailableFor(nextComp) ? " · SUSPENDED" : "") + "\nDrag onto the pitch to bring him in (swaps with the player there) · click: player page · right-click: drop from squad";
                 RightClickDrops(card, p);
                 Draggable(card, _ => p, OpenPlayer);
                 _targets.Add((card, code));
@@ -246,29 +248,29 @@ namespace SuperLig.Game.Pages
                 int slot = i; var ti = club.Tactics[i];
                 var b = new Button(() => { var r = Do(new TacticCommand { Op = TacticOp.Select, Slot = slot }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = ti.Lineup == null ? "+" : (i + 1).ToString() };   // "+": kurulmamış yuva
                 b.AddToClassList("tac-slot"); if (i == club.ActiveTactic) b.AddToClassList("active");
-                b.tooltip = ti.Lineup == null ? $"Tactic {i + 1} — not set up" : $"Tactic {i + 1}: {ti.StyleName} · {ti.MentalityName} · {ti.Lineup.FormationName} · familiarity {ti.FamiliarityLabel.ToLowerInvariant()}";
+                b.tooltip = ti.Lineup == null ? $"Tactic {i + 1} — not set up" : $"Tactic {i + 1}: {ti.StyleName} · {ti.MentalityName} · {club.Familiarity.FormationLabel(ti.Lineup)} · familiarity {TacticFamiliarity.Label(club.Familiarity.Of(ti)).ToLowerInvariant()}";
                 if (i == club.Tactics.Length - 1) b.style.marginRight = 0;
                 slots.Add(b);
             }
             body.Add(slots);
 
-            // Aşinalık
-            var famLbl = VLbl("FAMILIARITY"); famLbl.tooltip = "Made of the style (70%) and the mentality (30%): each style and each mentality keeps its own familiarity, starting the season at 30–35. Tactical training sessions on the tactic chosen under TRAINING › TACTIC FAMILIARITY raise the chosen style and mentality (+1.5 per session), each match played with them +0.5; unused ones fade −0.25 a day but never below where they started. A formation the squad is not used to costs −15 until a day has passed with it.";
+            // Aşinalık: kulübün diziliş / stil / mentalite değerlerinin birleşik puanı (%40 / %40 / %20 — GameConfig.FamWeights); yuvanın (1-2-3) kendi değeri yoktur
+            var cfgF = GameConfig.Current; var famC = club.Familiarity; double famV = famC.Of(t); int formIdx = famC.IndexOf(t.Lineup);   // hazır diziliş, kulübün kayıtlı özel dizilişi ya da −1 (kayıtsız özel şekil)
+            var famLbl = VLbl("FAMILIARITY"); famLbl.tooltip = $"Made of the formation ({cfgF.FamWeights[0]:0}%), the style ({cfgF.FamWeights[1]:0}%) and the mentality ({cfgF.FamWeights[2]:0}%). The club keeps one familiarity value for every formation, style and mentality — the three tactics share them. Tactical training sessions raise what you choose for them on the Training page; every match raises what was played, by the minutes played; whatever is neither trained nor played that day fades a little, never below where it started.";
             body.Add(famLbl);
             var famRow = new VisualElement(); famRow.AddToClassList("row"); famRow.style.alignItems = Align.Center;
             var bar = new VisualElement(); bar.AddToClassList("tac-fam-bar");
-            var fill = new VisualElement(); fill.AddToClassList("tac-fam-fill"); fill.style.width = new Length((float)t.Familiarity, LengthUnit.Percent);
-            fill.style.backgroundColor = t.Familiarity >= 70 ? AttrHigh : t.Familiarity >= 45 ? AttrMid : AttrLow;
+            var fill = new VisualElement(); fill.AddToClassList("tac-fam-fill"); fill.style.width = new Length((float)famV, LengthUnit.Percent);
+            fill.style.backgroundColor = famV >= 70 ? AttrHigh : famV >= 45 ? AttrMid : AttrLow;
             bar.Add(fill); famRow.Add(bar);
-            bool formPen = t.TrainedFormation != null && t.Lineup != null && t.Lineup.FormationName != t.TrainedFormation;
-            bar.tooltip = $"{t.Familiarity:0}% — style {t.StyleName} {t.StyleFam[(int)t.Style]:0} · mentality {t.MentalityName} {t.MentFam[(int)t.Mentality]:0}{(formPen ? $" · new formation −{Tactic.FormationChangePenalty:0} until a day has passed" : "")}";
+            bar.tooltip = $"{famV:0}% — formation {(formIdx >= 0 ? $"{famC.OptionName(FamArea.Formation, formIdx)} {famC.Form[formIdx]:0}" : $"not registered {cfgF.FamUnknownFormation:0}")} · style {t.StyleName} {famC.Style[(int)t.Style]:0} · mentality {t.MentalityName} {famC.Ment[(int)t.Mentality]:0}";
             body.Add(famRow);   // çubuğun yanında yüzde yazılmaz (kademe adı altta yeter)
-            var famName = new Label(t.FamiliarityLabel); famName.AddToClassList("tac-fam-name"); body.Add(famName);
+            var famName = new Label(TacticFamiliarity.Label(famV)); famName.AddToClassList("tac-fam-name"); body.Add(famName);
 
             // Stil
             body.Add(VLbl("STYLE"));
             var styles = Tactic.Styles.Select(Tactic.StyleLabel).ToList();
-            var ddStyle = new DropdownField(styles, styles.IndexOf(t.StyleName)) { tooltip = "Tactical style — the team's game plan. Each style keeps its own familiarity; switching shows that style's level, switching back restores the old one" };
+            var ddStyle = new DropdownField(styles, styles.IndexOf(t.StyleName)) { tooltip = "Tactical style — the team's game plan. Each style has its own familiarity:\n" + string.Join("\n", Tactic.Styles.Select(x => $"{Tactic.StyleLabel(x)} {famC.Style[(int)x]:0}")) };
             ddStyle.AddToClassList("years-dd"); ddStyle.AddToClassList("tac-dd");
             ddStyle.RegisterValueChangedCallback(e => { var r = Do(new TacticCommand { Op = TacticOp.SetStyle, Slot = club.ActiveTactic, Style = e.newValue }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); });
             body.Add(ddStyle);
@@ -276,19 +278,38 @@ namespace SuperLig.Game.Pages
             // Mentalite
             body.Add(VLbl("MENTALITY"));
             var ments = Tactic.Mentalities.Select(Tactic.MentalityLabel).ToList();
-            var ddMent = new DropdownField(ments, ments.IndexOf(t.MentalityName)) { tooltip = "Mentality — how much risk the team takes. Each mentality keeps its own familiarity (30% of the total): switching shows that mentality's level, switching back restores the old one" };
+            var ddMent = new DropdownField(ments, ments.IndexOf(t.MentalityName)) { tooltip = "Mentality — how much risk the team takes. Each mentality has its own familiarity:\n" + string.Join("\n", Tactic.Mentalities.Select(x => $"{Tactic.MentalityLabel(x)} {famC.Ment[(int)x]:0}")) };
             ddMent.AddToClassList("years-dd"); ddMent.AddToClassList("tac-dd");
             ddMent.RegisterValueChangedCallback(e => { var r = Do(new TacticCommand { Op = TacticOp.SetMentality, Slot = club.ActiveTactic, Mentality = e.newValue }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); });
             body.Add(ddMent);
 
             // Diziliş: kendi açılır menümüz (Unity'nin DropdownField'ı üstüne gelinen satırı bildirmez) — satırın üstüne gelince sağda dizilişin mini şeması
             body.Add(VLbl("FORMATION"));
-            string cur = blank ? "" : lu.FormationName; bool custom = !blank && !Lineup.Formations.Any(f => f.name == cur);
-            var formBtn = new VisualElement(); formBtn.AddToClassList("form-btn"); formBtn.tooltip = "Formation — starters are re-fitted to the new shape; drag a player to an empty spot to make your own. A formation the squad is not used to costs 15 familiarity until a day has passed";
+            // Kayıtsız özel şekil (hazır dizilişlerden ve kulübün kayıtlı dizilişlerinden biri değil): yazı KIRMIZI ("4-3-2-1 (custom)") ve altında sarı REGISTER düğmesi — ad verilip kaydedilince şekil kulübün
+            // dizilişlerine girer (kendi aşinalığı, Tactical çalışmasında seçilir, FORMATION menüsünde durur — RegisterFormationCommand); kayıtlı şekil adıyla, beyaz yazılır
+            string cur = blank ? "" : famC.FormationLabel(lu); bool custom = !blank && formIdx < 0;
+            var formBtn = new VisualElement(); formBtn.AddToClassList("form-btn"); if (custom) formBtn.AddToClassList("unreg");
+            formBtn.tooltip = custom
+                ? $"Not one of your formations: its familiarity counts as {cfgF.FamUnknownFormation:0} and neither training nor matches raise it. REGISTER names it and adds it to your formations."
+                : "Formation — starters are re-fitted to the new shape; drag a player to an empty spot to make your own, then REGISTER it. Each formation has its own familiarity:\n" + string.Join("\n", Enumerable.Range(0, famC.FormCount).Select(i => $"{famC.OptionName(FamArea.Formation, i)} {famC.Form[i]:0}"));
             var formTxt = new Label(blank ? "----" : custom ? cur + " (custom)" : cur); formTxt.AddToClassList("form-btn-text"); formBtn.Add(formTxt);
             var formArrow = new VisualElement { pickingMode = PickingMode.Ignore }; formArrow.AddToClassList("form-btn-arrow"); formArrow.style.backgroundImage = new StyleBackground(ArrowTexture()); formBtn.Add(formArrow);
             formBtn.RegisterCallback<PointerDownEvent>(e => { if (e.button != 0) return; e.StopPropagation(); if (_formPop != null) CloseFormationMenu(); else OpenFormationMenu(formBtn, cur); });
             _formBtn = formBtn; body.Add(formBtn);
+            if (custom && famC.IsSet && lu.StarterCount == 11)
+            {
+                var reg = new Button(() =>
+                {
+                    string def = lu.FormationName; if (Lineup.Formations.Any(f => f.name == def) || famC.CustomSlots(def) != null) def += " B";   // önerilen ad: satır sayıları (alınmışsa " B")
+                    UIShell.Instance.Prompt("Register formation", "Name this formation", def, name =>
+                    {
+                        var r = Do(new RegisterFormationCommand { Name = name });
+                        if (!string.IsNullOrEmpty(r.Message)) UIShell.Instance.Toast(r.Message);
+                        UIShell.Instance.Rebuild();
+                    }, "REGISTER");
+                }) { text = "REGISTER", tooltip = "Name this shape and add it to your formations: it gets its own familiarity, can be chosen in Tactical sessions and counts in matches" };
+                reg.AddToClassList("tool-btn"); reg.AddToClassList("tac-auto"); reg.AddToClassList("tac-reg"); body.Add(reg);
+            }
 
             // Otomatik seçim
             var auto = new Button(() => { var r = Do(new LineupCommand { Op = LineupOp.AutoPick }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = "AUTO PICK", tooltip = "Strongest eleven for the current formation — the Squad Planner's Best XI solver (every fit player tried in every position, highest total of stars; condition below 75 marks a player down) — plus 9 substitutes by ability" };
@@ -779,28 +800,30 @@ namespace SuperLig.Game.Pages
             var title = new Label(""); title.AddToClassList("form-preview-title"); preview.Add(title);
             VisualElement mini = null;
             void Show(string name, IEnumerable<string> codes) { title.text = name; if (mini != null) preview.Remove(mini); mini = MiniFormation(codes); preview.Add(mini); }
-            foreach (var (name, slots) in Lineup.Formations)
+            var famM = MyClub.Familiarity; var all = famM.AllFormations().ToList(); int curIdx = famM.IndexOf(lu);   // hazır dizilişler + kulübün kayıtlı özel dizilişleri; curIdx −1: kayıtsız özel şekil / kurulmamış yuva
+            for (int fi = 0; fi < all.Count; fi++)
             {
-                var item = new Label(name); item.AddToClassList("form-item"); if (name == cur) item.AddToClassList("active");
+                var (name, slots) = all[fi]; bool isCur = fi == curIdx;
+                var item = new Label(name); item.AddToClassList("form-item"); if (isCur) item.AddToClassList("active");
                 string nm = name; string[] sl = slots;
                 item.RegisterCallback<MouseEnterEvent>(_ => Show(nm, sl));
                 item.RegisterCallback<PointerDownEvent>(e =>
                 {
                     if (e.button != 0) return; e.StopPropagation();
                     var page = _page; CloseFormationMenu();
-                    if (nm == cur) return;
+                    if (isCur) return;
                     var r = Do(new LineupCommand { Op = LineupOp.SetFormation, Formation = nm });
                     if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
                     page.schedule.Execute(() => UIShell.Instance.Rebuild());   // sayfanın zamanlayıcısıyla (menü kapandı, kendi elemanları panelden ayrıldı)
                 });
                 list.Add(item);
             }
-            var curDef = Lineup.Formations.FirstOrDefault(f => f.name == cur);
             if (lu == null) Show("----", Array.Empty<string>());
-            else Show(curDef.name != null ? curDef.name : cur + " (custom)", curDef.slots != null ? curDef.slots : lu.OccupiedCodes.ToArray());
+            else if (curIdx >= 0) Show(all[curIdx].name, all[curIdx].slots);
+            else Show(cur + " (custom)", lu.OccupiedCodes.ToArray());
             _page.Add(pop);
             // Konum: düğmenin altında, sığmazsa üstünde / sola kaydırılmış
-            const float W = 340f; float H = 8 + Lineup.Formations.Length * 30 + 8;
+            const float W = 340f; float H = 8 + all.Count * 30 + 8;
             var a = _page.WorldToLocal(new UnityEngine.Vector2(anchor.worldBound.xMin, anchor.worldBound.yMax));
             float pw = _page.resolvedStyle.width, ph = _page.resolvedStyle.height;
             float left = a.x, top = a.y + 4;
@@ -937,13 +960,12 @@ namespace SuperLig.Game.Pages
             el.RegisterCallback<PointerDownEvent>(e => { if (e.button == 1) { e.StopImmediatePropagation(); el.schedule.Execute(() => DropPlayer(p)); } }, TrickleDown.TrickleDown);
         }
 
-        /// <summary>Oyuncuyu kadro dışına alır (sahadaysa yeri boşalır, yedekse yedekler yeniden numaralanır). Zaten kadro dışıysa bir şey yapmaz.</summary>
+        /// <summary>Oyuncuyu kadro dışına alır (sahadaysa yeri boşalır, yedekse yedekler yeniden numaralanır); bildirim çıkmaz — değişiklik ekranda görünür. Zaten kadro dışıysa bir şey yapmaz (bildirimle).</summary>
         private void DropPlayer(Player p)
         {
             if (MyClub.Lineup == null || SquadPage.MatchSlot(MyClub.Lineup, p.Id, _benchLim) == "-") { UIShell.Instance.Toast($"{p.Name} is not in the matchday squad"); return; }
             var r = Do(new LineupCommand { Op = LineupOp.Drop, PlayerId = p.Id });
             if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
-            UIShell.Instance.Toast($"{p.Name} dropped from the squad");
             UIShell.Instance.Rebuild();
         }
 

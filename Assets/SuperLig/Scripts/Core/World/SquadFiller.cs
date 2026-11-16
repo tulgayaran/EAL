@@ -54,7 +54,7 @@ namespace SuperLig.Core.WorldGen
                 var rep = FindSimilar(world, gone, taken, rng, out double dist);
                 if (rep == null) { sum.ReplacementsMissing++; GameLog.Line($"{from.Name}: {gone.Name} ({gone.Position} {gone.Ovr}, {gone.Age}) için ikame bulunamadı"); continue; }
                 var repFrom = world.GetClub(rep.ClubId.Value);
-                world.MovePlayer(rep, from); taken.Add(rep.Id); t.ReplacementId = rep.Id; sum.Replacements++;
+                world.MovePlayer(rep, from); rep.JoinedOn = world.Calendar.Today; taken.Add(rep.Id); t.ReplacementId = rep.Id; sum.Replacements++;
                 if (!sum.BySeat.TryGetValue(t.Seat, out var list)) sum.BySeat[t.Seat] = list = new List<(Player, Player, Club)>();
                 list.Add((gone, rep, from));
                 GameLog.Line($"{from.Name}: {gone.Name} ({gone.Position} {gone.Ovr}, {gone.Age}) → yerine {rep.Name} ({rep.Position} {rep.Ovr}, {rep.Age}, {repFrom.Name}); benzerlik uzaklığı {dist:0.00}");
@@ -75,7 +75,7 @@ namespace SuperLig.Core.WorldGen
                     var slot = MostNeededSlot(squad);
                     var pick = FindReinforcement(world, ByNeed(squad, slot.positions), level, taken, rng);
                     if (pick == null) { sum.ReinforcementsMissing++; GameLog.Line($"{club.Name}: {slot.slot} için takviye bulunamadı (seviye {level:0})"); break; }
-                    world.MovePlayer(pick, club); taken.Add(pick.Id); added.Add(pick); sum.Reinforcements++;
+                    world.MovePlayer(pick, club); pick.JoinedOn = world.Calendar.Today; taken.Add(pick.Id); added.Add(pick); sum.Reinforcements++;
                 }
                 GameLog.Line($"{club.Name}: {before} → {club.PlayerIds.Count}; " + string.Join(", ", added.Select(p => $"{p.Name} ({p.Position} {p.Ovr}, {p.Age})")));
             }

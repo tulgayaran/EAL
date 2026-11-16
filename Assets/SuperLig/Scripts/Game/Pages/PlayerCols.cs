@@ -79,6 +79,7 @@ namespace SuperLig.Game.Pages
             {
                 var l = new Label(); l.AddToClassList("cell"); l.AddToClassList("link");
                 l.RegisterCallback<ClickEvent>(_ => { if (l.userData is Player p) UIShell.Instance.Open(new PlayerPage(p)); });
+                PlayerMenu.AttachCell(l);   // sağ tık: teklif / kısa liste / scout
                 return l;
             };
             c.bindCell = (e, i) => { var l = (Label)e; l.text = rows[i].Name; l.userData = rows[i]; };
@@ -184,6 +185,7 @@ namespace SuperLig.Game.Pages
             {
                 var w = new VisualElement(); w.AddToClassList("cell"); w.AddToClassList("name-sub-cell");
                 var l = new Label(); l.AddToClassList("link"); l.AddToClassList("name-sub-main"); l.RegisterCallback<ClickEvent>(_ => { if (l.userData is Player p) { UIShell.Instance.CloseModal(); UIShell.Instance.Open(new PlayerPage(p)); } }); w.Add(l);   // pencere içindeyse önce kapanır
+                PlayerMenu.AttachCell(l);   // sağ tık: teklif / kısa liste / scout
                 var s = new Label(); s.AddToClassList("name-sub-line"); w.Add(s);
                 return w;
             };

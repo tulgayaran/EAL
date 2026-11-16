@@ -55,8 +55,21 @@ namespace SuperLig.Core.Commands
         /// menajerin ekranını bununla birebir izler — aynı an, aynı hız, ileri sarma dâhil (kısa bir gecikmeyle). Hız değişince hemen, yoksa yarım saniyede bir gider. Yalnız gösterim: oyunun durumuna ve kayda girmez.</summary>
         public int ScreenMs { get; set; } = -1;
         public float Rate { get; set; }
+        /// <summary>İLERİ SARMAYA HAZIR (HIGHLIGHTS görünümü): ekranımda gösterilecek haylayt kalmadı — ileri sarmak istiyorum ya da sarıyorum. İki insanın maçında ekranlar birlikte ileri sarar
+        /// (MatchPage — ekran eşitlemesi): biri hazır olunca öteki de hazır olana kadar sahayı izlemeyi sürdürür; ikisi de hazırken sarılır. Yalnız gösterim: oyunun durumuna ve kayda girmez.</summary>
+        public bool Want { get; set; }
         public override bool LogCommand => false;
         public override string Describe() => $"Maç ilerlemesi: {MatchKey} sahiplik {Chain}";
+    }
+
+    /// <summary>Maç SEYRİ bildirimi (LATEST SCORES › WATCH ▶): "şu maçı seyrediyorum" (MatchKey) ya da "seyirden çıktım" (MatchKey boş). Öteki bilgisayarlar o maçın ekranının üstüne seyredenleri yazar
+    /// ("Watchers: Memo, Erenov" — maçı oynayan menajerin ve öteki seyircilerin ekranında; GameSession.WatcherMask). Kopan koltuk için host üretir (seyirden düşer).
+    /// Dünyayı değiştirmez, günlüğe yazılmaz, kayda / anlık görüntüye / durum özetine girmez; gün geçince silinir.</summary>
+    public sealed class MatchWatchCommand : Command
+    {
+        public string MatchKey { get; set; }
+        public override bool LogCommand => false;
+        public override string Describe() => string.IsNullOrEmpty(MatchKey) ? "Maç seyri: çıktı" : $"Maç seyri: {MatchKey}";
     }
 
     /// <summary>Çevrimdışı kalan menajerin maçını yapay zekâ devralır (yalnız HOST üretir, kopan koltuk adına — NetHost.Poll, GameConfig.NetTakeoverSeconds): maç kaydına Kind 5 komutu girer (Chain = koltuğun bildirdiği
@@ -94,9 +107,8 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Bilet fiyatı: {Section} €{Price}";
     }
 
-    /// <summary>Transfer listesi (oyuncu sayfası › Contract, kendi oyuncum): Listed = true listeye koyar (AskingPrice: istenen bonservis, €; 0 = piyasa değeri), false çıkarır. Listedeki oyuncuya yapay zekâ kulüpleri
-    /// teklif getirir (gelen kutusu, Yes/No); gelen teklif yanıtlanmadan listeden çıkarılamaz.</summary>
-    /// <summary>Transfer listesi (Loan = false: Listed → listeye, AskingPrice 0 = piyasa değeri) ya da kiralık listesi (Loan = true: Listed → kiralığa açık). Oyuncu sayfası › Contract.</summary>
+    /// <summary>Transfer listesi (Loan = false; oyuncu sayfası › Contract ya da sağ tık menüsü, kendi oyuncum): Listed = true listeye koyar (AskingPrice: istenen bonservis, €; 0 = fiyat yok),
+    /// false çıkarır; listedeki oyuncuya yapay zekâ kulüpleri teklif getirir (Sim.SaleAi). Kiralık listesi: Loan = true, Listed → kiralığa açık.</summary>
     /// <summary>Kadro kaydı (Squad › Registration; Sim.Registration): List 0 lig / 1 kupa / 2 Avrupa. AutoFill → liste kendiliğinden doldurulur (en iyiler, 25); değilse PlayerId listeye yazılır (Register) ya da
     /// listeden çıkarılır. Yalnız düzenlenebilirken (son güne kadar, sonra transfer penceresi açıkken ya da bekleyen kayıt sorusu varken); liste Max'ı aşamaz.</summary>
     /// <summary>Kadro kaydı. Arayüz listeyi TASLAK olarak düzenler ve SUBMIT ile bütün listeyi tek seferde gönderir (Ids; 20–25 A takımı oyuncusu, gelen kutusuna onay düşer). Tek oyuncu ekle / çıkar (PlayerId, Register)
@@ -119,6 +131,16 @@ namespace SuperLig.Core.Commands
         public long AskingPrice { get; set; }
         public bool Loan { get; set; }
         public override string Describe() => $"{(Loan ? "Kiralık" : "Transfer")} listesi: {PlayerId} {(Listed ? "listeye" : "listeden")} {AskingPrice}";
+    }
+
+    /// <summary>Kendi oyuncusunu kulüplere önerir (Offer to Clubs): Price istenen bonservis (€; 0 = piyasa değeri). İlgilenen yapay zekâ kulüpleri birkaç gün içinde teklif getirir ya da ilgilenmez
+    /// (GameSession.OfferToClubs, Sim.SaleAi).</summary>
+    public sealed class OfferToClubsCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public long Price { get; set; }
+        public override string Describe() => $"Kulüplere önerme: {PlayerId} {Price}";
+        public override string Describe(World world) => $"Kulüplere önerme: {PlayerName(world, PlayerId)} {Money.Format(Price)}";
     }
 
     /// <summary>Kombine satışı (FINANCES › Tickets, PUT ON SALE): sezon başındaki RESPONSE REQUIRED sorusunun yanıtı — maç bileti fiyatları teyit edilmiş sayılır, indirim yüzdesiyle kombineler satılır (Sim.SeasonTickets.Sell), sonuç tablosu gelen kutusuna.</summary>
@@ -248,17 +270,55 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Maç bağırışı {MatchKey} @{Chain}: {Shout}";
     }
 
-    public sealed class TransferOfferCommand : Command
+    /// <summary>Oyuncuyla sözleşme görüşmesi (sözleşme sayfası; GameSession.ContractOffer, Sim.ContractAi): Terms = teklif turu; AcceptCounter = oyuncunun menajerinin masadaki şartlarını aynen kabul;
+    /// ikisi de yoksa serbest oyuncuyla görüşmeyi açar (kulübü olan oyuncunun görüşmesi kulüple anlaşınca kendiliğinden açılır).</summary>
+    public sealed class ContractOfferCommand : Command
     {
         public int PlayerId { get; set; }
-        public long Fee { get; set; } = -1;
-        public long Wage { get; set; }
-        public int Years { get; set; } = 3;
-        public override string Describe() => Fee < 0 ? $"Transfer görüşmesi açıldı {PlayerId}" : $"Transfer teklifi {PlayerId}: bonservis {Model.Money.Format(Fee)}, maaş {Model.Money.Format(Wage)}, {Years} yıl";
-        public override string Describe(World world) => Fee < 0 ? $"Transfer görüşmesi açıldı {PlayerName(world, PlayerId)}" : $"Transfer teklifi {PlayerName(world, PlayerId)}: bonservis {Model.Money.Format(Fee)}, maaş {Model.Money.Format(Wage)}, {Years} yıl";
+        public ContractOffer Terms { get; set; }
+        public bool AcceptCounter { get; set; }
+        private string What => AcceptCounter ? "menajerin şartları kabul edildi" : Terms == null ? "görüşme açıldı" : Sim.ContractAi.Describe(Terms, true);
+        public override string Describe() => $"Sözleşme teklifi {PlayerId}: {What}";
+        public override string Describe(World world) => $"Sözleşme teklifi {PlayerName(world, PlayerId)}: {What}";
     }
 
-    /// <summary>Sezon içi görüşmeden vazgeç (yalnızca pazarlık sürerken; anlaşılmış transfer geri alınmaz).</summary>
+    /// <summary>Kulübe transfer teklifi (FM düzeni; GameSession.TransferBid): Terms = yeni teklif ya da karşı teklife yeniden teklif; AcceptCounter = satan kulübün karşı teklifini aynen kabul.</summary>
+    public sealed class TransferBidCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public BidTerms Terms { get; set; }
+        public bool AcceptCounter { get; set; }
+        public override string Describe() => AcceptCounter ? $"Karşı teklif kabul edildi {PlayerId}" : $"Kulübe teklif {PlayerId}: {(Terms == null ? "-" : Sim.TransferAi.Describe(Terms))}";
+        public override string Describe(World world) => AcceptCounter ? $"Karşı teklif kabul edildi {PlayerName(world, PlayerId)}" : $"Kulübe teklif {PlayerName(world, PlayerId)}: {(Terms == null ? "-" : Sim.TransferAi.Describe(Terms))}";
+    }
+
+    /// <summary>İnsan satıcının gelen teklife yanıtı: Action 1 kabul · 2 ret · 3 karşı teklif (Terms). Alıcı insan kulübü de yapay zekâ kulübü de olabilir (yapay zekâ alıcının son teklifine karşı teklif verilmez).</summary>
+    public sealed class TransferBidRespondCommand : Command
+    {
+        public int BidId { get; set; }
+        public int Action { get; set; }
+        public BidTerms Terms { get; set; }
+        public override string Describe() => $"Teklife yanıt {BidId}: {(Action == 1 ? "kabul" : Action == 2 ? "ret" : "karşı teklif " + (Terms == null ? "-" : Sim.TransferAi.Describe(Terms)))}";
+    }
+
+    /// <summary>Alıcı açık teklifini geri çeker (yanıt beklerken ya da karşı teklif masadayken).</summary>
+    public sealed class TransferBidWithdrawCommand : Command
+    {
+        public int BidId { get; set; }
+        public override string Describe() => $"Teklif geri çekildi {BidId}";
+    }
+
+    /// <summary>Sözleşmesi imzalanmış alımın onay sorusuna yanıt (gelen kutusu, ActionKey "confirm:&lt;anlaşma id&gt;"): Action 1 onay (tutar transfer bütçesinden ayrılır; bütçe yetmiyorsa reddedilir) ·
+    /// 2 ertele (kalan hak varsa) · 3 iptal (anlaşma düşer, oyuncu o sezon bu kulüple görüşmez). Yalnız soru geldikten sonra geçerlidir (GameSession.ConfirmTransfer).</summary>
+    public sealed class TransferConfirmCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public int Action { get; set; }
+        public override string Describe() => $"Transfer onayı {PlayerId}: {(Action == 1 ? "onay" : Action == 2 ? "ertele" : "iptal")}";
+        public override string Describe(World world) => $"Transfer onayı {PlayerName(world, PlayerId)}: {(Action == 1 ? "onay" : Action == 2 ? "ertele" : "iptal")}";
+    }
+
+    /// <summary>Sözleşme görüşmesinden vazgeç (yalnızca görüşme sürerken; imzalanmış sözleşmeden onay adımında TransferConfirmCommand ile vazgeçilir).</summary>
     public sealed class TransferWithdrawCommand : Command
     {
         public int PlayerId { get; set; }
@@ -297,11 +357,34 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Antrenman takvimi: {Days?.Length ?? 0} gün" + (Days != null && Days.Length > 0 ? $" (gün {System.Linq.Enumerable.Min(Days)}–{System.Linq.Enumerable.Max(Days)})" : "");
     }
 
-    /// <summary>Antrenmanda çalışılan taktik yuvası (TRAINING › TACTIC FAMILIARITY): Tactical seansların kazancı bu yuvaya; −1 = etkin taktik.</summary>
-    public sealed class TrainingTacticCommand : Command
+    /// <summary>Tactical seansının bir çalışmasının ayarı (TRAINING › TACTIC FAMILIARITY): Day günü (sezon başından gün sayısı), Half yarısı (0 sabah, 1 öğleden sonra), Work çalışması (0 / 1) —
+    /// diziliş (Lineup.Formations sırası), stil, mentalite; −1 = seçilmedi. Günü gelene kadar değiştirilebilir; kazanç günü gelince o andaki ayarla işlenir.</summary>
+    public sealed class TrainingPlanCommand : Command
     {
-        public int Slot { get; set; } = -1;
-        public override string Describe() => $"Antrenman taktiği: {(Slot < 0 ? "etkin" : (Slot + 1).ToString())}";
+        public int Day { get; set; }
+        public int Half { get; set; }
+        public int Work { get; set; }
+        public int Form { get; set; } = -1;
+        public int Style { get; set; } = -1;
+        public int Ment { get; set; } = -1;
+        public override string Describe() => $"Tactical çalışması: gün {Day} {(Half == 0 ? "sabah" : "öğleden sonra")} #{Work + 1} → {(Form >= Sim.Lineup.Formations.Length ? $"özel diziliş #{Form - Sim.Lineup.Formations.Length + 1}" : Sim.TacticFamiliarity.OptionLabel(Sim.FamArea.Formation, Form))} / {Sim.TacticFamiliarity.OptionLabel(Sim.FamArea.Style, Style)} / {Sim.TacticFamiliarity.OptionLabel(Sim.FamArea.Mentality, Ment)}";
+    }
+
+    /// <summary>Özel dizilişin kaydı (Tactics › REGISTER): etkin taktiğin sahadaki şekli — hazır dizilişlerden ve kulübün kayıtlı dizilişlerinden biri olmayan 11 yer — Name adıyla kulübün dizilişlerine eklenir
+    /// (TacticFamiliarity.Customs; yalnız o kulübün). O andan sonra şeklin kendi aşinalığı vardır: Tactical çalışmasında seçilir, maçta oynandığı süreyle kazanır.</summary>
+    public sealed class RegisterFormationCommand : Command
+    {
+        public string Name { get; set; }
+        public override string Describe() => $"Özel diziliş kaydı: {Name}";
+    }
+
+    /// <summary>"»" (haftayı sonraki haftaya kopyala) düğmesinin ikinci adımı: WeekStart haftasının (pazartesinin gün sayısı) Tactical seanslarındaki çalışma ayarları, YALNIZ bir sonraki haftada aynı gün ve aynı yarıdaki
+    /// Tactical seanslarına kopyalanır (bugünden önceki günlere ve maç günlerine dokunulmaz). Kaynak seansın ayarı yoksa ondan önce en son ayarlanmış Tactical seansının ayarı alınır (önce aynı gün ve yarı)
+    /// ve kaynak haftanın ayarsız seanslarına da yazılır. Takvim önce TrainingCommand ile kopyalanır.</summary>
+    public sealed class TrainingPlanRepeatCommand : Command
+    {
+        public int WeekStart { get; set; }
+        public override string Describe() => $"Tactical çalışmaları: {WeekStart}. günün haftası sonraki haftaya kopyalanır";
     }
 
     /// <summary>Bireysel antrenman sütunu: yeni mevki ya da ek odak (nitelik).</summary>

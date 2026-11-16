@@ -91,7 +91,7 @@ namespace SuperLig.Game.Pages
 
         private static Label PlayerLink(Player p, string text, string cls = null)
         {
-            var l = Line(text, cls); l.AddToClassList("link"); var pp = p; l.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); return l;
+            var l = Line(text, cls); l.AddToClassList("link"); var pp = p; l.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); PlayerMenu.Attach(l, pp); return l;
         }
 
         // ---------- NEXT MATCH ----------
@@ -180,7 +180,10 @@ namespace SuperLig.Game.Pages
                         string what = string.IsNullOrEmpty(p.Injury.Name) ? Injuries.Label(p.Injury, World.Calendar.Today) : $"{p.Injury.Name}, {Injuries.Label(p.Injury, World.Calendar.Today)}";
                         items.Add((doubt ? 1 : 0, p, $"{p.Name} {(doubt ? "doubtful" : "out")} ({what})", doubt ? ColDraw : ColLoss, "+"));
                     }
-                    if (p.BanMatches > 0) items.Add((2, p, $"{p.Name} suspended ({p.BanMatches} match{(p.BanMatches == 1 ? "" : "es")})", ColLoss, "S"));
+                    // ceza sıradaki maçın yarışma grubunda sayılır (Suspension: yurt içi / Avrupa); maç yoksa bütün cezalar
+                    int ban = next != null ? p.BanFor(next.Competition) : 0;
+                    if (ban > 0) items.Add((2, p, $"{p.Name} suspended ({ban} match{(ban == 1 ? "" : "es")})", ColLoss, "S"));
+                    else if (next == null && p.Suspended) items.Add((2, p, $"{p.Name} suspended ({Suspension.Text(p)})", ColLoss, "S"));
                 }
                 if (items.Count == 0) { body.Add(Line("No team news", "muted")); continue; }
                 foreach (var it in items.OrderBy(x => x.order).ThenBy(x => x.p.Name).Take(6))
@@ -245,7 +248,8 @@ namespace SuperLig.Game.Pages
             void OpenBig() => LeaguePositionsWindow.Show(World, MyClub.Id, EuroCompetition.KindName(LeagueKind), clubs, matches);   // büyük grafik: kulüpleri seçip karşılaştırma
             var sub = new VisualElement(); sub.AddToClassList("row"); sub.style.alignItems = Align.Center;
             sub.Add(Line("League Positions", "hl-sub"));
-            var big = new Button(OpenBig) { text = "▶", tooltip = "Compare league positions" }; big.AddToClassList("hl-expand"); sub.Add(big);
+            var big = new Button(OpenBig) { text = "", tooltip = "Compare league positions" }; big.AddToClassList("hl-expand"); sub.Add(big);
+            var tri = new VisualElement { pickingMode = PickingMode.Ignore }; tri.AddToClassList("hl-expand-tri"); tri.style.backgroundImage = new StyleBackground(TacticsPage.ArrowTexture()); big.Add(tri);   // çizilmiş üçgen (yazı tipindeki ▶ glifi büyütülse de küçük kalıyordu): aşağı üçgen dokusu sağa döndürülür
             body.Add(sub);
             var chart = PositionChart(pos, clubs.Count, Math.Max(maxRound, matches.Count == 0 ? 38 : matches.Max(m => m.Round)));
             chart.AddToClassList("link"); chart.RegisterCallback<ClickEvent>(_ => OpenBig()); body.Add(chart);
@@ -417,7 +421,7 @@ namespace SuperLig.Game.Pages
             var morale = SuperLig.Core.Sim.MoraleModel.Of((int)Math.Round(squad.Average(p => p.MoralePts)));
             body.Add(KeyValue("Team morale", MoraleText(morale)));
             body.Add(KeyValue("Squad", $"{squad.Count} first team · {youth.Count} U21"));
-            body.Add(KeyValue("Injured · suspended", $"{squad.Count(p => p.Injured)} · {squad.Count(p => p.BanMatches > 0)}"));
+            body.Add(KeyValue("Injured · suspended", $"{squad.Count(p => p.Injured)} · {squad.Count(p => p.Suspended)}"));
             body.Add(KeyValue("Average condition", $"{squad.Average(p => p.Condition):0}%"));
             body.Add(KeyValue("Average match sharpness", $"{squad.Average(p => p.Sharpness):0}%"));
             void Names(string title, List<Player> ps)
@@ -585,14 +589,14 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- TRAINING ----------
-        /// <summary>Bu hafta (Pazartesi–Pazar): çalışılan taktiğin stili, iki sıra seans hücresi (sabah / öğleden sonra, seans renginde; maç günü iki sırayı kaplayan mavi hücre — rakibin
-        /// kısa adı; bugünün başlığı turuncu, geçmiş günler soluk; ipucunda seans adı) ve TEAM TRAINING LEVELS — yedi satır (beş alan seviyesi, Tactical = çalışılan taktiğin aşinalığı, Match Practice = kadronun maç formu):
+        /// <summary>Bu hafta (Pazartesi–Pazar): etkin taktiğin stili, iki sıra seans hücresi (sabah / öğleden sonra, seans renginde — ayarı seçilmemiş Tactical seansı gri; maç günü iki sırayı kaplayan mavi hücre — rakibin
+        /// kısa adı; bugünün başlığı turuncu, geçmiş günler soluk; ipucunda seans adı) ve TEAM TRAINING LEVELS — yedi satır (beş alan seviyesi, Tactical = etkin taktiğin birleşik aşinalığı, Match Practice = kadronun maç formu):
         /// bugünkü değer çubuğu, nötr (beyaz; yalnız beş alan) ve 7 gün sonrası (sarı) çizgileri, yön oku (sayı yok; sayılar ipucunda — Training sayfasının TEAM TRAINING kutusuyla aynı). Başlık tıklanınca Training.</summary>
         private VisualElement TrainingWidget()
         {
             var w = LinkWidget("TRAINING", out var body, 1f, "training");
             var club = MyClub; var today = World.Calendar.Today.Date;
-            var tac = club.Tactics[club.TrainedTactic];
+            var tac = club.Tactic;
             body.Add(Line("THIS WEEK", "hs-title"));
             body.Add(Line($"TACTICAL STYLE — {tac.StyleName.ToUpperInvariant()}", "hs-name"));
             var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
@@ -617,10 +621,11 @@ namespace SuperLig.Game.Pages
                 {
                     int idx = (date - World.Settings.SeasonStart.Date).Days;
                     var (am, pm) = club.Training.Get(idx, date.DayOfWeek, template: !club.IsHuman);
-                    foreach (var s in new[] { am, pm })
+                    for (int half = 0; half < 2; half++)
                     {
-                        var cell = new VisualElement(); cell.AddToClassList("ht-cell"); cell.style.backgroundColor = TrainingPage.SessionColor(s);
-                        cell.tooltip = s == TrainingSession.None ? "Not set" : TrainingSchedule.Label(s); col.Add(cell);
+                        var s = half == 0 ? am : pm; bool unset = s == TrainingSession.Tactical && !past && club.IsHuman && !club.Training.PlanComplete(idx, half);   // ayarı seçilmemiş Tactical seansı gri (Training sayfasındaki gibi)
+                        var cell = new VisualElement(); cell.AddToClassList("ht-cell"); cell.style.backgroundColor = unset ? TrainingPage.UnsetGrey : TrainingPage.SessionColor(s);
+                        cell.tooltip = s == TrainingSession.None ? "Not set" : unset ? "Tactical — select sessions" : TrainingSchedule.Label(s); col.Add(cell);
                     }
                 }
                 grid.Add(col);
@@ -629,26 +634,24 @@ namespace SuperLig.Game.Pages
             body.Add(grid);
             body.Add(Line("TEAM TRAINING LEVELS", "tiny-title"));
             // Training sayfasındaki TEAM TRAINING kutusuyla aynı yedi satır: çubukta bugünkü seviye, beyaz çizgi nötr (yalnız beş alan), sarı çizgi 7 gün sonrası (kulübün takvimi; maç günü seans yok);
-            // Tactical = çalışılan taktiğin aşinalığı, Match Practice = kadronun ortalama maç formu; sağda yalnız ok (▲ yükseliyor · → sabit · ▼ düşüyor, 7 günde ±1'den az sabit), sayılar ipucunda
+            // Tactical = etkin taktiğin birleşik aşinalığı (GameSession.ProjectFamiliarity), Match Practice = kadronun ortalama maç formu; sağda yalnız ok (▲ yükseliyor · → sabit · ▼ düşüyor, 7 günde ±1'den az sabit), sayılar ipucunda
             var levels = TeamTraining.LevelsOf(club); var lv7 = (double[])levels.Clone(); var coach = StaffEffects.CoachFactors(World, club);   // alan başına antrenör çarpanı (teknik ekip)
-            double coachT = StaffEffects.TacticalFactor(World, club); var mdays = new HashSet<DateTime>(World.MatchesOf(club.Id).Select(m => m.Date.Date));
-            var shDays = new List<(int dayIndex, bool matchDay, int practice)>(); double famGain = 0; int matchDays = 0;
+            var mdays = new HashSet<DateTime>(World.MatchesOf(club.Id).Select(m => m.Date.Date));
+            var shDays = new List<(int dayIndex, bool matchDay, int practice)>();
             for (int d = 0; d < 7; d++)
             {
                 var date = today.AddDays(d); bool mdx = mdays.Contains(date); int idx = (date - World.Settings.SeasonStart.Date).Days;
                 var (am, pm) = mdx ? (TrainingSession.None, TrainingSession.None) : club.Training.Get(idx, date.DayOfWeek, template: !club.IsHuman);
                 TeamTraining.DayTick(lv7, am, pm, mdx, coach);
                 shDays.Add((idx, mdx, (am == TrainingSession.MatchPractice ? 1 : 0) + (pm == TrainingSession.MatchPractice ? 1 : 0)));
-                if (mdx) { matchDays++; famGain += club.TrainedTactic == club.ActiveTactic ? Tactic.MatchGain : Tactic.DailyChange(true, 0); }   // çalışılan = oynanan: maç günü +0,5; değilse −0,25
-                else famGain += Tactic.DailyChange(true, TrainingSchedule.TacticalUnits(am) + TrainingSchedule.TacticalUnits(pm), coachT);   // Tactical 1, Match Practice 1/3; × antrenör
             }
             double shNow = TeamTraining.SquadSharpness(World, club), sh7 = TeamTraining.ProjectSharpness(World, club, shDays);
-            double famNow = tac.Familiarity, fam7 = tac.ProjectFamiliarity(famGain);
+            double famNow = club.Familiarity.Of(tac), fam7 = Session.ProjectFamiliarity(club, 7).Of(tac);
             foreach (var ses in TeamTraining.DisplayRows)
             {
                 double now, later; string tip;
                 if (TeamTraining.AreaOf(ses) is TrainingArea area) { int i = (int)area; now = levels[i]; later = lv7[i]; tip = $"{TeamTraining.Label(area)}: {now:0} today → {later:0} in 7 days with this calendar (neutral {TeamTraining.Neutral[i]:0})"; }
-                else if (ses == TrainingSession.Tactical) { now = famNow; later = fam7; tip = $"Tactical: trained tactic {club.TrainedTactic + 1} ({tac.StyleName} · {tac.Lineup?.FormationName ?? "–"}) familiarity {now:0} today → {later:0} in 7 days"; }
+                else if (ses == TrainingSession.Tactical) { now = famNow; later = fam7; tip = $"Tactical: active tactic ({club.Familiarity.FormationLabel(tac?.Lineup)} · {tac?.StyleName} · {tac?.MentalityName}) familiarity {now:0} today → {later:0} in 7 days"; }
                 else { now = shNow; later = sh7; tip = $"Match Practice: squad match sharpness {now:0} today → {later:0} in 7 days"; }
                 now = Math.Max(0, Math.Min(100, now)); later = Math.Max(0, Math.Min(100, later)); double delta = later - now;
                 var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("ht-lvl");
@@ -751,6 +754,7 @@ namespace SuperLig.Game.Pages
                     if (paras.Length > 0 && paras[0].StartsWith($"**{h?.Name} v {a?.Name}**")) b = string.Join("\n\n", paras.Skip(1));
                 }
                 InboxFormat.Fill(host, b, "inbox-para");
+                var mp = MessagePlayer(m); if (mp != null) host.Add(PlayerStrip(mp));   // transfer mesajı: gelen / giden oyuncunun bilgi şeridi (scouting listesindeki satır) — metnin altında, yanıt düğmelerinin üstünde
                 if (match != null) host.Insert(0, MatchCard(match, m.Kind == InboxKind.Match));
                 else if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.ClubCardPrefix) && int.TryParse(m.MatchKey.Substring(GameSession.ClubCardPrefix.Length), out int cid) && World.GetClub(cid) is Club cc)
                     host.Insert(0, ClubCard(cc));   // Welcome: kulübün amblemli kartı   // skor yalnız sonuç mesajında: önizleme kartı maç oynandıktan sonra da "v" kalır (okunmuş mesaj değişmez)
@@ -760,7 +764,63 @@ namespace SuperLig.Game.Pages
             void ShowAnswer(InboxMessage m)
             {
                 answer.Clear();
+                // Teklif mesajı (karşı teklif, kabul, ret — MatchKey "bidlink:<id>"): teklif sayfasını açan düğme (alıcıda oyuncu için güncel teklif açılır)
+                if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.BidLinkPrefix))
+                {
+                    var linkBid = int.TryParse(m.MatchKey.Substring(GameSession.BidLinkPrefix.Length), out int linkId) ? Session.GetBid(linkId) : null;
+                    var linkPlayer = linkBid == null ? null : World.GetPlayer(linkBid.PlayerId);
+                    if (linkPlayer != null)
+                    {
+                        var go = new Button(() => UIShell.Instance.Open(new TransferOfferPage(linkPlayer, MyClub != null && linkBid.BuyerClubId == MyClub.Id ? 0 : linkBid.Id))) { text = "OPEN OFFER  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; answer.Add(go);
+                    }
+                    return;
+                }
                 if (!m.RequiresResponse) return;
+                if (m.ActionKey != null && m.ActionKey.StartsWith(GameSession.AskContract))   // oyuncunun menajeri geldi: sözleşme sayfasında (ContractOfferPage) görüşülür; görüşme bitince mesaj kendiliğinden kapanır
+                {
+                    var cBid = int.TryParse(m.ActionKey.Substring(GameSession.AskContract.Length), out int cId) ? Session.GetBid(cId) : null;
+                    var cPlayer = cBid == null ? null : World.GetPlayer(cBid.PlayerId);
+                    if (m.Answer != null)
+                    {
+                        var cDeal = World.Deals.LastOrDefault(d => d.BidId == cId);
+                        var a = new Label(cDeal == null ? "Talks over." : cDeal.Status == DealStatus.Agreed || cDeal.Status == DealStatus.Completed ? "Contract agreed." : cDeal.Status == DealStatus.Failed ? "Talks over — his agent walked away." : "Talks withdrawn.");
+                        a.AddToClassList("inbox-answer-text"); answer.Add(a); return;
+                    }
+                    if (cPlayer != null) { var go = new Button(() => UIShell.Instance.Open(new ContractOfferPage(cPlayer))) { text = "GO TO CONTRACT  ▶" }; go.AddToClassList("setup-btn"); go.AddToClassList("inbox-answer-btn"); answer.Add(go); }
+                    return;
+                }
+                if (m.ActionKey != null && m.ActionKey.StartsWith(GameSession.AskConfirm))   // alımın onayı: ACCEPT (bütçe yetmiyorsa kapalı; nedeni düğmelerin sağında yazar — "Over transfer budget by …") / DELAY (kalan hak gösterilmez) / CANCEL (onaylı) — TransferConfirmCommand
+                {
+                    var cd = int.TryParse(m.ActionKey.Substring(GameSession.AskConfirm.Length), out int cdId) ? World.Deals.FirstOrDefault(d => d.Id == cdId) : null;
+                    if (m.Answer != null || cd == null || !cd.AwaitingConfirm)
+                    {
+                        var a = new Label(cd == null ? "Answered." : cd.CalledOff ? "Transfer cancelled." : cd.Confirmed ? "Transfer confirmed." : "Decision delayed."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return;
+                    }
+                    var cp = World.GetPlayer(cd.PlayerId); long cost = Session.ConfirmCost(cd), shortBy = MyClub == null ? 0 : cost - MyClub.TransferBudget;
+                    void Answer(int action)
+                    {
+                        var r = Boot.Send(new TransferConfirmCommand { PlayerId = cd.PlayerId, Action = action });
+                        UIShell.Instance.Toast(r.Message);
+                        UIShell.Instance.Rebuild(); UIShell.Instance.RefreshTopbarPublic();
+                    }
+                    var acc = new Button(() => Answer(1)) { text = "ACCEPT" }; acc.AddToClassList("setup-btn"); acc.AddToClassList("inbox-answer-btn"); acc.style.marginRight = 12;
+                    if (shortBy > 0) acc.SetEnabled(false);
+                    answer.Add(acc);
+                    var del = new Button(() => Answer(2)) { text = DelayLabel() }; del.AddToClassList("setup-btn"); del.AddToClassList("inbox-answer-btn"); del.AddToClassList("secondary"); del.style.marginRight = 12;   // kalan erteleme hakkı gizli: hak bitince basılınca reddedilir (kulüp beklemez)
+                    answer.Add(del);
+                    var can = new Button(() => UIShell.Instance.Confirm("Cancel Transfer", $"Cancel the transfer of {cp?.Name}?", "He will not talk to you again this season.", () => Answer(3))) { text = "CANCEL" };
+                    can.AddToClassList("setup-btn"); can.AddToClassList("inbox-answer-btn"); can.AddToClassList("secondary"); answer.Add(can);
+                    if (shortBy > 0) { var why = new Label($"Over transfer budget by {Money.Format(shortBy)}"); why.AddToClassList("inbox-answer-note"); answer.Add(why); }   // ACCEPT neden kapalı
+                    return;
+                }
+                if (m.ActionKey != null && m.ActionKey.StartsWith(GameSession.AskBid))   // oyuncuma gelen teklif: yanıt (kabul / ret / pazarlık) teklif sayfasında verilir, mesaj kendiliğinden kapanır
+                {
+                    if (m.Answer != null) { var a = new Label("Answered."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return; }
+                    var askedBid = int.TryParse(m.ActionKey.Substring(GameSession.AskBid.Length), out int askedId) ? Session.GetBid(askedId) : null;
+                    var askedPlayer = askedBid == null ? null : World.GetPlayer(askedBid.PlayerId);
+                    if (askedPlayer != null) { var go = new Button(() => UIShell.Instance.Open(new TransferOfferPage(askedPlayer, askedBid.Id))) { text = "OPEN OFFER  ▶" }; go.AddToClassList("setup-btn"); go.AddToClassList("inbox-answer-btn"); answer.Add(go); }
+                    return;
+                }
                 if (m.ActionKey == GameSession.AskSeasonTickets)   // yanıt yok: kombine satılınca kendiliğinden kapanır; düğme Finances › Tickets'a götürür
                 {
                     if (m.Answer != null) { var a = new Label("On sale."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return; }
@@ -834,6 +894,59 @@ namespace SuperLig.Game.Pages
             int sel = focus >= 0 ? focus : newPending >= 0 ? newPending : remembered >= 0 ? remembered : firstPending >= 0 ? firstPending : 0;
             if (msgs.Count > 0) { autoSelect = true; list.SetSelection(sel); autoSelect = false; if (focus >= 0 || newPending >= 0) list.RegisterCallbackOnce<GeometryChangedEvent>(_ => list.ScrollToItem(sel)); }   // yeni mesaj / soru görünür yere kaydırılır; diğer durumda kaydırma yerinde kalır (UIShell.Rebuild geri yazar)
             return root;
+        }
+
+        /// <summary>Onay sorusunun DELAY düğmesi: erteleme süresi sabitse (TransferConfirmDelayDays iki ucu eşit) yazar — 7 gün "DELAY FOR 1 WEEK", 7'nin katı "… WEEKS", değilse "… DAYS"; aralıksa yalnız "DELAY".
+        /// Kalan erteleme hakkı yazmaz (gizli).</summary>
+        private static string DelayLabel()
+        {
+            var r = GameConfig.Current.TransferConfirmDelayDays;
+            if (r == null || r.Length == 0 || (r.Length > 1 && r[1] != r[0]) || r[0] <= 0) return "DELAY";
+            int d = r[0];
+            return d % 7 == 0 ? (d == 7 ? "DELAY FOR 1 WEEK" : $"DELAY FOR {d / 7} WEEKS") : d == 1 ? "DELAY FOR 1 DAY" : $"DELAY FOR {d} DAYS";
+        }
+
+        /// <summary>Mesajın oyuncusu: InboxMessage.PlayerId (transfer mesajları); eski kayıtta yalnız transfer mesajında soru ya da teklif bağlantısı anahtarından (bid: / contract: teklif,
+        /// confirm: / sale-offer: anlaşma, bidlink: teklif). Bulunamazsa null — şerit çizilmez.</summary>
+        private Player MessagePlayer(InboxMessage m)
+        {
+            if (m.PlayerId > 0) return World.GetPlayer(m.PlayerId);
+            if (m.Kind != InboxKind.Transfer) return null;
+            int Id(string key, string prefix) => key != null && key.StartsWith(prefix) && int.TryParse(key.Substring(prefix.Length), out int v) ? v : -1;
+            int bidId = Math.Max(Math.Max(Id(m.ActionKey, GameSession.AskBid), Id(m.ActionKey, GameSession.AskContract)), Id(m.MatchKey, GameSession.BidLinkPrefix));
+            if (bidId > 0 && Session.GetBid(bidId) is TransferBid bid) return World.GetPlayer(bid.PlayerId);
+            int dealId = Math.Max(Id(m.ActionKey, GameSession.AskConfirm), Id(m.ActionKey, GameSession.AskSaleOffer));
+            var deal = dealId > 0 ? World.Deals.FirstOrDefault(d => d.Id == dealId) : null;
+            return deal != null ? World.GetPlayer(deal.PlayerId) : null;
+        }
+
+        /// <summary>Oyuncu bilgi şeridi (transfer mesajlarında metnin altında, yanıt düğmelerinin üstünde): scouting listesindeki satırın aynısı — ad (tıklanır → oyuncu sayfası; sağ tık menüsü) ve "yaş-year-old mevki",
+        /// mevki haritası, mevkiler, yaş, CA, PA, değer etiketi (başkasının oyuncusunda bilgiye göre aralık), kulüp, uyruk, bilgi düzeyi rozeti. Hücreler listelerin sütun kurucularıyla (PlayerCols) çizilir:
+        /// tek satırlık listede ne görünüyorsa şeritte o görünür.</summary>
+        private VisualElement PlayerStrip(Player p)
+        {
+            var rows = new List<Player> { p };
+            var cols = new List<Column>
+            {
+                PlayerCols.NameSub(rows, x => $"{x.Age}-year-old {PositionFormat.LongName(x.Position).ToLowerInvariant()}", 210),
+                PlayerCols.PosMapCol(rows),
+                SquadPage.TextCol(rows, "pos", "POSITION", 120, x => PositionFormat.Fm(x.Position, x.AltPositions)),
+                SquadPage.TextCol(rows, "age", "AGE", 44, x => x.Age.ToString(), center: true),
+                PlayerCols.Ca(rows),
+                PlayerCols.Pa(rows),
+                PlayerCols.ValueCol(rows, PlayerCols.ValueRangeColW),
+                SquadPage.TextCol(rows, "club", "CLUB", 180, x => x.ClubId.HasValue ? World.GetClub(x.ClubId.Value)?.Name ?? "" : "Free agent", x => "dim"),
+                PlayerCols.Nat(rows, 130),
+                PlayerCols.Info(rows),
+            };
+            var strip = new VisualElement(); strip.AddToClassList("row"); strip.AddToClassList("pl-strip");
+            foreach (var c in cols)
+            {
+                var cell = c.makeCell(); c.bindCell(cell, 0);
+                var box = new VisualElement(); box.AddToClassList("pl-strip-cell"); box.style.width = c.width.value; box.Add(cell);
+                strip.Add(box);
+            }
+            return strip;
         }
 
         /// <summary>Kulüp kartı (Welcome mesajı; maç kartıyla aynı çerçeve): solda büyük amblem (96 px), yanında kulüp adı, menajer, stad · kapasite, yarışmalar (lig · Avrupa · FA Cup), kuruluş yılı (sezon);

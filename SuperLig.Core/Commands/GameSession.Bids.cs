@@ -1,0 +1,489 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SuperLig.Core.Data;
+using SuperLig.Core.Model;
+using SuperLig.Core.Sim;
+using SuperLig.Core.Sim.Matches;
+using SuperLig.Core.WorldGen;
+
+namespace SuperLig.Core.Commands
+{
+    /// <summary>
+    /// Kulübe transfer teklifi (FM düzeni; tasarım §9 "Transfer teklifi — kulüple görüşme"): teklif, yapay zekâ / insan satıcının yanıtı, karşı teklif, kulüple anlaşma → oyuncuyla sözleşme görüşmesi
+    /// (TransferDeal.BidId; ContractOffer — GameSession.Contracts.cs), tamamlanan transferin yükümlülükleri (taksit, koşullu ödeme, satış payı, geri alma hakkı, maaş katkısı).
+    /// </summary>
+    public sealed partial class GameSession
+    {
+        public const string AskBid = "bid:";
+        /// <summary>Sözleşme sorusu (ActionKey "contract:&lt;teklif id&gt;"): kulüple anlaşıldıktan 1–2 gün sonra oyuncunun menajeri gelir — yanıt zorunlu; sözleşme sayfasında
+        /// (ContractOfferPage) görüşülür, görüşme bitince (anlaşma, kopma, çekilme) mesaj kendiliğinden kapanır.</summary>
+        public const string AskContract = "contract:";
+        /// <summary>Teklif bağlantısı anahtarı (InboxMessage.MatchKey "bidlink:&lt;id&gt;"): arayüz mesajın altına teklif sayfasını açan düğmeyi koyar (karşı teklif, kabul, ret).</summary>
+        public const string BidLinkPrefix = "bidlink:";
+        public static string BidLinkKey(TransferBid bid) => bid == null ? null : BidLinkPrefix + bid.Id;
+
+        public TransferBid GetBid(int id) => World.Bids.FirstOrDefault(b => b.Id == id);
+        /// <summary>Kulübün bu oyuncu için son teklifi (açık olan öncelikli).</summary>
+        public TransferBid BidFor(int buyerClubId, int playerId) => World.Bids.LastOrDefault(b => b.BuyerClubId == buyerClubId && b.PlayerId == playerId && b.Open)
+                                                                    ?? World.Bids.LastOrDefault(b => b.BuyerClubId == buyerClubId && b.PlayerId == playerId);
+        /// <summary>İnsan satıcının yanıtını bekleyen teklifler.</summary>
+        public IEnumerable<TransferBid> IncomingBids(int seat) => World.Bids.Where(b => b.SellerSeat == seat && b.Status == BidStatus.Sent);
+        /// <summary>Oyuncu için yapılmış teklif sayısı ve açık teklifi olan kulüp sayısı (teklif sayfasındaki Bids Made / Clubs Interested).</summary>
+        public int BidsMade(int playerId) => World.Bids.Count(b => b.PlayerId == playerId);
+        public int ClubsInterested(int playerId) => World.Bids.Where(b => b.PlayerId == playerId && b.Open).Select(b => b.BuyerClubId).Distinct().Count();
+
+        /// <summary>Teklif (yeni ya da karşı teklife yeniden) ve karşı teklifi kabul. Teklif transfer bütçesiyle sınırlı değildir (menajer satış bekliyor olabilir):
+        /// garanti bonservis (peşin + taksitler) oyuncu sözleşmeyi imzalarken bütçeye sığmalıdır ve o an ayrılır (ContractOffer).</summary>
+        private CommandResult MakeBid(int seat, TransferBidCommand cmd)
+        {
+            var club = World.GetHumanClub(seat); if (club == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
+            if (World.Draft != null && World.Draft.Active && !World.Draft.Resolved) return CommandResult.Fail("Offers open when the draft is over.");
+            var p = World.GetPlayer(cmd.PlayerId); if (p == null) return CommandResult.Fail("player not found");
+            string sur = Surname(p.Name);
+            if (p.ClubId == club.Id) return CommandResult.Fail($"{sur} is already your player.");
+            if (!p.ClubId.HasValue) return CommandResult.Fail($"{sur} is a free agent — talk to the player directly.");
+            var seller = World.GetClub(p.ClubId.Value);
+            if (DraftGenerator.StarLocked(World, p)) return CommandResult.Fail($"{sur} is a superstar — out of reach in your first season.");
+            if (club.RefusedPlayerIds.Contains(p.Id)) return CommandResult.Fail($"{sur} will not talk to you again this season.");   // menajeri masadan kalktı ya da transferi onay adımında iptal edildi
+            var other = World.Deals.FirstOrDefault(d => d.PlayerId == p.Id && d.Seat != seat && d.Status == DealStatus.Agreed);
+            if (other != null) return CommandResult.Fail($"{sur} has already agreed to join {World.GetClub(other.BuyerClubId)?.Name}.");
+            var mine = World.Deals.LastOrDefault(d => !d.Sale && d.Seat == seat && d.PlayerId == p.Id && d.Active && (d.BidId != 0 || d.Status == DealStatus.Agreed));   // kulüple anlaşılmış (ya da imzalanmış) görüşme sürerken yeni teklif yok
+            if (mine != null) return CommandResult.Fail(mine.Status == DealStatus.Agreed ? (mine.Confirmed ? "Already agreed — he joins when the window opens." : "Contract agreed — the transfer awaits your confirmation.") : $"You have agreed a fee with {seller.Name} — finish the contract talks with {sur}.");
+            if (World.Bids.Any(b => b.BuyerClubId == club.Id && b.PlayerId == p.Id && b.Status == BidStatus.Accepted && b.TalksOn.HasValue))   // kulüple anlaşıldı, menajeri henüz gelmedi
+                return CommandResult.Fail($"You have agreed a fee with {seller.Name} — {sur}'s agent will be in touch to discuss terms.");
+            var today = World.Calendar.Today;
+            var bid = World.Bids.LastOrDefault(b => b.BuyerClubId == club.Id && b.PlayerId == p.Id && b.Open);
+            if (bid != null && bid.SellerClubId != seller.Id) { bid.Status = BidStatus.Lapsed; bid.ClosedOn = today; bid = null; }
+
+            if (cmd.AcceptCounter)
+            {
+                if (bid == null || bid.Status != BidStatus.Countered || bid.Counter == null) return CommandResult.Fail("There is no counter-offer to accept.");
+                BidAgreed(bid, bid.Counter);   // kurul bakar; sonuç (kulüple anlaşma ya da kurul engeli) gelen kutusuna mesaj olarak gelir
+                return CommandResult.Success($"You accepted {seller.Name}'s terms for {sur}.");
+            }
+
+            string err = TransferAi.Normalize(cmd.Terms); if (err != null) return CommandResult.Fail(err);
+            var terms = cmd.Terms.Clone();
+            if (bid == null)
+            {
+                var prev = World.Bids.LastOrDefault(b => b.BuyerClubId == club.Id && b.PlayerId == p.Id && b.SellerClubId == seller.Id);   // bu kulübe bu oyuncu için önceki teklifim
+                bid = new TransferBid { Id = World.Bids.Count + 1, PlayerId = p.Id, BuyerClubId = club.Id, SellerClubId = seller.Id, BuyerSeat = seat, SellerSeat = seller.IsHuman ? seller.Seat : -1, Opened = today, Round = 1, Offer = terms, Status = BidStatus.Sent };
+                // Kulüp görüşmeye girmeden reddettiyse, son kuranın çekildiği teklifimi en az TransferRedrawRaise (değerin yüzdesi) kadar aşan teklif yeni kuralarla baştan değerlendirilir;
+                // aşmıyorsa aynı kuralar — aynı yanıt. Kulüp bir kez görüşmeye girdiyse (fiyat söyledi) kuralar değişmez: fiyatı sabittir, yeniden "satılık değil" demez.
+                long worth = TransferAi.Worth(World, bid, p, terms);
+                if (prev != null)
+                {
+                    bool redraw = !prev.Talked && prev.Status == BidStatus.Rejected && worth >= prev.DrawBase + TransferAi.RedrawRaise(World, prev, p);
+                    bid.Talked = prev.Talked; bid.Draw = redraw ? prev.Draw + 1 : prev.Draw; bid.DrawBase = redraw ? worth : prev.DrawBase;
+                }
+                else bid.DrawBase = worth;
+                World.Bids.Add(bid);
+            }
+            else
+            {
+                if (bid.Status == BidStatus.Sent) return CommandResult.Fail($"{seller.Name} have not answered yet — wait for their reply or withdraw the offer.");
+                if (bid.Final && bid.Counter != null) return CommandResult.Fail($"{seller.Name}'s offer is final — accept it or withdraw.");
+                bid.Previous = bid.Counter ?? bid.Offer; bid.Offer = terms; bid.Round++; bid.Status = BidStatus.Sent;
+            }
+            GameLog.Event(today, $"transfer teklifi ({club.Name} → {seller.Name}, {p.Name}; tur {bid.Round}): {TransferAi.Describe(terms)}; değer {Money.Format(p.Value)}; kura sırası {bid.Draw} (tabanı {Money.Format(bid.DrawBase)})");
+            return SendBid(bid, club, seller, p);
+        }
+
+        /// <summary>Teklifi satıcıya ulaştırır: oyuncunun serbest kalma bedelini (sözleşme maddesi) ya da alıcının geri alma hakkını karşılayan teklif hemen kabul — satan kulüp reddedemez —;
+        /// insan satıcıya yanıt zorunlu soru; yapay zekâ TransferReplyDays gün sonra yanıtlar (0 = aynı gün).
+        /// Komutun sonucu yalnız "Offer sent" der: yanıt — aynı gün gelse de — alıcının gelen kutusuna mesaj olarak düşer.</summary>
+        private CommandResult SendBid(TransferBid bid, Club buyer, Club seller, Player p)
+        {
+            var today = World.Calendar.Today; string sur = Surname(p.Name);
+            var bb = World.Obligations.FirstOrDefault(o => !o.Done && o.Kind == BidItemKind.BuyBack && o.PlayerId == p.Id && o.PayeeClubId == buyer.Id && o.PayerClubId == seller.Id);
+            if (bb != null && bid.Offer.Fee >= bb.Amount)
+            {
+                if (BidAgreed(bid, bid.Offer)) bid.Response = $"Buy-back clause triggered: {seller.Name} must accept {Money.Format(bid.Offer.Fee)} for {sur}.";
+                return CommandResult.Success($"Offer sent to {seller.Name}.");
+            }
+            var rc = p.Clause(ContractItemKind.ReleaseClause);   // serbest kalma bedeli: peşin bonservisi bedeli karşılayan teklif reddedilemez
+            if (rc != null && bid.Offer.Fee >= rc.Amount)
+            {
+                GameLog.Event(today, $"serbest kalma bedeli ({p.Name}, {seller.Name}): {Money.Format(rc.Amount)} — {buyer.Name} {Money.Format(bid.Offer.Fee)} ile karşıladı");
+                if (BidAgreed(bid, bid.Offer, releaseClause: true)) bid.Response = $"Release clause met: {seller.Name} cannot refuse {Money.Format(bid.Offer.Fee)} for {sur}.";
+                return CommandResult.Success($"Offer sent to {seller.Name}.");
+            }
+            if (seller.IsHuman)
+            {
+                bid.ReplyOn = null;
+                if (seller.Seat < 0 || !SeatOccupied[seller.Seat] || SeatAi[seller.Seat])   // menajer yok / vekilde: oyuncu satılmaz
+                {
+                    bid.Response = $"{seller.Name} are not selling anyone while their manager is away.";
+                    RejectBid(bid, buyer, seller, p);
+                    return CommandResult.Success($"Offer sent to {seller.Name}.");
+                }
+                Ask(seller.Seat, InboxKind.Transfer, $"Offer for {p.Name} from {buyer.Name}",
+                    $"**{buyer.Name}** have made an offer for **{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age}; market value {Money.Format(p.Value)}): **{TransferAi.Describe(bid.Offer)}**.\n\nOpen the offer to **accept**, **reject** or **negotiate**. The day will not advance until you answer.",
+                    AskBid + bid.Id, playerId: p.Id);
+                return CommandResult.Success($"Offer sent to {seller.Name} — {(string.IsNullOrEmpty(seller.ManagerName) ? "their manager" : seller.ManagerName)} has to answer it.");
+            }
+            int delay = TransferAi.ReplyDelay(World, bid);
+            bid.ReplyOn = today.AddDays(delay);
+            if (delay == 0) AiBidReply(bid);   // aynı gün yanıt: o da gelen kutusuna mesaj olarak gelir (komutun sonucu yanıtı söylemez)
+            return CommandResult.Success($"Offer sent to {seller.Name}.");
+        }
+
+        /// <summary>Yapay zekâ satıcının yanıtı (Sim.TransferAi.Decide): kabul → kurul denetimi ve kulüple anlaşma; ret → teklif kapanır (bekleme yok); karşı teklif → alıcının yanıtı beklenir.
+        /// Yanıt her zaman alıcının gelen kutusuna mesaj olarak gelir (teklif sayfasını açan düğmeyle), aynı gün verilse de.</summary>
+        private void AiBidReply(TransferBid bid)
+        {
+            var today = World.Calendar.Today;
+            var p = World.GetPlayer(bid.PlayerId); var buyer = World.GetClub(bid.BuyerClubId); var seller = World.GetClub(bid.SellerClubId);
+            if (p == null || buyer == null || seller == null || p.ClubId != seller.Id) { bid.Status = BidStatus.Lapsed; bid.ClosedOn = today; return; }
+            var reply = TransferAi.Decide(World, bid);
+            bool seat = bid.BuyerSeat >= 0 && bid.BuyerSeat < World.HumanSeats && SeatOccupied[bid.BuyerSeat];
+            GameLog.Event(today, $"transfer teklifine yanıt ({seller.Name} → {buyer.Name}, {p.Name}; tur {bid.Round}): {reply} — yer {TransferAi.StandingLabel((SquadStanding)bid.Standing)}, istenen {Money.Format(bid.Ask)} (açılış {Money.Format(bid.OpenAsk)}, taban {Money.Format(bid.AskFloor)}), teklifin değeri {Money.Format(TransferAi.ValueOf(World, bid, p, bid.Offer))}{(reply == BidReply.Counter ? "; karşı teklif " + TransferAi.Describe(bid.Counter) + (bid.Final ? " [son]" : "") : "")}");
+            switch (reply)
+            {
+                case BidReply.Accept: BidAgreed(bid, bid.Offer); break;
+                case BidReply.Reject: RejectBid(bid, buyer, seller, p); break;
+                default:
+                    bid.Previous = bid.Offer; bid.Status = BidStatus.Countered;
+                    if (seat) Post(bid.BuyerSeat, InboxKind.Transfer, $"{seller.Name} negotiate over {p.Name}", $"{bid.Response}\n\nOpen the offer to accept their terms{(bid.Final ? "" : ", send a new offer")} or withdraw.", BidLinkKey(bid), playerId: p.Id);
+                    break;
+            }
+        }
+
+        /// <summary>Ret: teklif kapanır. Bekleme süresi yoktur — alıcı hemen yeni teklif yapabilir (yeterince yüksek değilse aynı yanıtı alır; kulüp görüşmeye girmeden reddettiyse en az TransferRedrawRaise kadar yüksek teklif
+        /// yeni kuralarla değerlendirilir; MakeBid, Sim.TransferAi).</summary>
+        private void RejectBid(TransferBid bid, Club buyer, Club seller, Player p)
+        {
+            var today = World.Calendar.Today;
+            bid.Status = BidStatus.Rejected; bid.ClosedOn = today;
+            CloseBidQuestion(bid);
+            if (bid.BuyerSeat >= 0 && bid.BuyerSeat < World.HumanSeats && SeatOccupied[bid.BuyerSeat])
+                Post(bid.BuyerSeat, InboxKind.Transfer, $"{seller.Name} reject your offer for {p.Name}", bid.Response, BidLinkKey(bid), playerId: p.Id);
+        }
+
+        /// <summary>
+        /// KURUL DENETİMİ — satan kulüp kabul edince alıcı kulübün kurulu transferi onaylar ya da engeller (teklif transfer bütçesiyle sınırlı olmadığı için uçuk anlaşmayı kurul durdurur).
+        /// Teklifin tutarı = peşin + taksitler + koşullu ödemelerin en çoğu (maddeler sayılmaz). İki sınırdan biri aşılırsa engel:
+        ///   1) DEĞER: tutar, oyuncunun alıcının gördüğü değerinin (değer aralığının ortası) TransferBoardValueLimit katını aşıyor — tutar TransferBoardValueFloor'un altındaysa bakılmaz (ucuz oyuncuda kat anlamsız);
+        ///   2) PARA: tutar, (transfer bütçesi + anlaşılmış ama parası gelmemiş satışların bonservisi + kasanın TransferBoardCashPct yüzdesi) × TransferBoardFundsMultiple'ı aşıyor.
+        /// Katsayılar aralıktan, alıcı kulüp + oyuncu başına deterministik kurayla çekilir: aynı anlaşma yine engellenir, daha düşüğü geçebilir; para sınırı bütçe ve kasa değiştikçe değişir.
+        /// Dönüş: engel sebebi (1 değer · 2 para) ya da 0.
+        /// </summary>
+        private int BoardVerdict(Club buyer, Player p, BidTerms terms, out long total)
+        {
+            var c = GameConfig.Current;
+            total = terms.Guaranteed + terms.ConditionalMax;
+            long seed = MoraleModel.Salt(World.Settings.Seed, 0xB0A2D, buyer.Id, p.Id);
+            long value = Knowledge.ValueEstimate(World, buyer, p);
+            double floor = MoraleModel.PickD(c.TransferBoardValueFloor, MoraleModel.Salt(seed, 1), 0);
+            double valueLimit = value * MoraleModel.PickD(c.TransferBoardValueLimit, MoraleModel.Salt(seed, 2), 3.0);
+            // anlaşılmış, parası henüz gelmemiş satışlar: yapay zekâ kulübüne satış (peşin bonservis) + insan alıcısının onayladığı transferler (peşin kısım)
+            long pending = World.Deals.Where(d => d.Sale && d.Seat == buyer.Seat && d.Status == DealStatus.Agreed).Sum(d => d.Fee)
+                         + World.Bids.Where(b => b.SellerClubId == buyer.Id && b.Status == BidStatus.Accepted && b.Agreed != null && World.Deals.Any(d => !d.Sale && d.BidId == b.Id && d.Status == DealStatus.Agreed && d.Confirmed)).Sum(b => b.Agreed.Fee);
+            double cash = Math.Max(0, buyer.Balance) * MoraleModel.PickD(c.TransferBoardCashPct, MoraleModel.Salt(seed, 3), 10) / 100.0;
+            double fundsLimit = (buyer.TransferBudget + pending + cash) * MoraleModel.PickD(c.TransferBoardFundsMultiple, MoraleModel.Salt(seed, 4), 4.0);
+            int verdict = total > floor && total > valueLimit ? 1 : total > fundsLimit ? 2 : 0;
+            GameLog.Event(World.Calendar.Today, $"kurul denetimi ({buyer.Name}, {p.Name}): tutar {Money.Format(total)} · değer sınırı {Money.Format((long)valueLimit)} (değer {Money.Format(value)}; {Money.Format((long)floor)} altına bakılmaz) · para sınırı {Money.Format((long)fundsLimit)} (bütçe {Money.Format(buyer.TransferBudget)} + bekleyen satış {Money.Format(pending)} + kasadan {Money.Format((long)cash)}) → {(verdict == 0 ? "onay" : verdict == 1 ? "ENGEL (değer)" : "ENGEL (para)")}");
+            return verdict;
+        }
+
+        /// <summary>Kulüple anlaşma: önce alıcının kurulu bakar (BoardVerdict) — engellerse teklif Blocked olur (false döner). Onaylarsa şartlar kesinleşir; oyuncuyla sözleşme görüşmesi
+        /// TransferContractDelayDays gün sonra açılır (TalksOn → OpenContractTalks: yanıt zorunlu mesaj, bonservis sabit). Transfer bütçesi oyuncu imzalayınca ayrılır.</summary>
+        private bool BidAgreed(TransferBid bid, BidTerms terms, bool releaseClause = false)
+        {
+            var today = World.Calendar.Today;
+            var p = World.GetPlayer(bid.PlayerId); var buyer = World.GetClub(bid.BuyerClubId); var seller = World.GetClub(bid.SellerClubId);
+            int verdict = BoardVerdict(buyer, p, terms, out long total);
+            if (verdict != 0)
+            {
+                bid.Status = BidStatus.Blocked; bid.ClosedOn = today;
+                CloseBidQuestion(bid);
+                bid.Response = verdict == 1 ? $"Your board has blocked the transfer of {p.Name}: {Money.Format(total)} is far beyond his value."
+                                            : $"Your board has blocked the transfer of {p.Name}: the club cannot afford a {Money.Format(total)} deal.";
+                if (bid.BuyerSeat >= 0 && bid.BuyerSeat < World.HumanSeats && SeatOccupied[bid.BuyerSeat])
+                    Post(bid.BuyerSeat, InboxKind.Transfer, $"Board blocks the {p.Name} transfer", $"**{seller.Name}** accepted your offer for **{p.Name}**, but {(verdict == 1 ? $"your board has blocked the transfer: **{Money.Format(total)}** is far beyond his value." : $"your board has blocked the transfer: the club cannot afford a **{Money.Format(total)}** deal.")}", BidLinkKey(bid), playerId: p.Id);
+                if (bid.SellerSeat >= 0 && bid.SellerSeat < World.HumanSeats && SeatOccupied[bid.SellerSeat])
+                    Post(bid.SellerSeat, InboxKind.Transfer, $"{p.Name} stays: {buyer.Name}'s board blocks the deal", $"**{buyer.Name}**'s board has blocked their transfer of **{p.Name}** — he stays.", playerId: p.Id);
+                return false;
+            }
+            bid.Status = BidStatus.Accepted; bid.Agreed = terms.Clone(); bid.ClosedOn = today;
+            CloseBidQuestion(bid);
+            string sur = Surname(p.Name), what = TransferAi.Describe(bid.Agreed);
+            bid.Response = $"{seller.Name} accept your offer for {sur}.";
+            // oyuncunun menajeri TransferContractDelayDays gün sonra gelir: o gün sözleşme görüşmesi açılır ve yanıt zorunlu mesaj düşer (OpenContractTalks)
+            int delay = Math.Max(1, MoraleModel.Pick(GameConfig.Current.TransferContractDelayDays, MoraleModel.Salt(World.Settings.Seed, 0xC0DE, bid.Id)));
+            bid.TalksOn = today.AddDays(delay);
+            GameLog.Event(today, $"transfer — kulüple ANLAŞMA ({buyer.Name} ← {seller.Name}, {p.Name}): {what}; sözleşme görüşmesi {bid.TalksOn:dd.MM.yyyy}");
+            if (bid.BuyerSeat >= 0 && bid.BuyerSeat < World.HumanSeats && SeatOccupied[bid.BuyerSeat])
+                Post(bid.BuyerSeat, InboxKind.Transfer, $"{seller.Name} accept your offer for {p.Name}",
+                    $"**{seller.Name}** have accepted your offer for **{p.Name}**: **{what}**.", BidLinkKey(bid), playerId: p.Id);
+            if (bid.SellerSeat >= 0 && bid.SellerSeat < World.HumanSeats && SeatOccupied[bid.SellerSeat])
+                Post(bid.SellerSeat, InboxKind.Transfer, releaseClause ? $"{p.Name}: release clause met by {buyer.Name}" : $"{p.Name}: fee agreed with {buyer.Name}",
+                    releaseClause ? $"**{buyer.Name}** have met **{p.Name}**'s release clause with **{what}** — you cannot refuse the offer. The move goes through if he agrees a contract with them."
+                                  : $"You have agreed **{what}** with **{buyer.Name}** for **{p.Name}**. The move goes through if he agrees a contract with them.", playerId: p.Id);
+            return true;
+        }
+
+        /// <summary>İnsan satıcının yanıtı: 1 kabul · 2 ret · 3 karşı teklif. Alıcı yapay zekâ kulübüyse RespondAiBid (GameSession.Sales.cs).</summary>
+        private CommandResult RespondBid(int seat, TransferBidRespondCommand cmd)
+        {
+            var bid = GetBid(cmd.BidId);
+            if (bid == null || bid.SellerSeat != seat || bid.Status != BidStatus.Sent) return CommandResult.Fail("This offer is no longer open.");
+            var p = World.GetPlayer(bid.PlayerId); var buyer = World.GetClub(bid.BuyerClubId); var seller = World.GetClub(bid.SellerClubId);
+            if (p == null || buyer == null || seller == null || p.ClubId != seller.Id) { bid.Status = BidStatus.Lapsed; bid.ClosedOn = World.Calendar.Today; CloseBidQuestion(bid); return CommandResult.Fail("This offer is no longer open."); }
+            if (bid.AiBuyer) return RespondAiBid(bid, cmd, p, buyer, seller);   // yapay zekâ alıcı: yönetim ve sözleşme görüşmesi yok (GameSession.Sales.cs)
+            string sur = Surname(p.Name);
+            switch (cmd.Action)
+            {
+                case 1:
+                    GameLog.Event(World.Calendar.Today, $"transfer teklifine yanıt ({seller.Name} → {buyer.Name}, {p.Name}): KABUL (menajer)");
+                    if (!BidAgreed(bid, bid.Offer)) return CommandResult.Success($"Accepted — but {buyer.Name}'s board has blocked the transfer. {sur} stays.");
+                    return CommandResult.Success($"Accepted — {buyer.Name} will now talk to {sur} about a contract.");
+                case 2:
+                    GameLog.Event(World.Calendar.Today, $"transfer teklifine yanıt ({seller.Name} → {buyer.Name}, {p.Name}): RET (menajer)");
+                    bid.Response = $"{seller.Name} reject your offer for {sur}.";
+                    RejectBid(bid, buyer, seller, p);
+                    return CommandResult.Success($"Offer from {buyer.Name} rejected.");
+                case 3:
+                {
+                    string err = TransferAi.Normalize(cmd.Terms); if (err != null) return CommandResult.Fail(err);
+                    var ct = cmd.Terms.Clone();
+                    bid.Previous = bid.Offer; bid.Counter = ct; bid.Status = BidStatus.Countered;
+                    bid.Response = $"{seller.Name} want different terms for {sur}: {TransferAi.Describe(ct)}.";
+                    CloseBidQuestion(bid);
+                    GameLog.Event(World.Calendar.Today, $"transfer teklifine yanıt ({seller.Name} → {buyer.Name}, {p.Name}): KARŞI TEKLİF (menajer) {TransferAi.Describe(ct)}");
+                    if (bid.BuyerSeat >= 0 && bid.BuyerSeat < World.HumanSeats && SeatOccupied[bid.BuyerSeat])
+                        Post(bid.BuyerSeat, InboxKind.Transfer, $"{seller.Name} negotiate over {p.Name}", $"{bid.Response}\n\nOpen the offer to accept their terms, send a new offer or withdraw.", BidLinkKey(bid), playerId: p.Id);
+                    return CommandResult.Success($"Counter-offer sent to {buyer.Name}.");
+                }
+                default: return CommandResult.Fail("invalid answer");
+            }
+        }
+
+        private CommandResult WithdrawBid(int seat, TransferBidWithdrawCommand cmd)
+        {
+            var bid = GetBid(cmd.BidId);
+            if (bid == null || bid.BuyerSeat != seat || !bid.Open) return CommandResult.Fail("This offer is no longer open.");
+            var p = World.GetPlayer(bid.PlayerId); var buyer = World.GetClub(bid.BuyerClubId); var seller = World.GetClub(bid.SellerClubId);
+            bool waiting = bid.Status == BidStatus.Sent;
+            bid.Status = BidStatus.Withdrawn; bid.ClosedOn = World.Calendar.Today; bid.Response = "You withdrew the offer.";
+            CloseBidQuestion(bid);
+            if (waiting && bid.SellerSeat >= 0 && bid.SellerSeat < World.HumanSeats && SeatOccupied[bid.SellerSeat])
+                Post(bid.SellerSeat, InboxKind.Transfer, $"{buyer?.Name} withdraw their offer for {p?.Name}", $"**{buyer?.Name}** have withdrawn their offer for **{p?.Name}**.", playerId: p?.Id ?? 0);
+            GameLog.Event(World.Calendar.Today, $"transfer teklifi geri çekildi ({buyer?.Name} → {seller?.Name}, {p?.Name})");
+            return CommandResult.Success($"Offer for {Surname(p?.Name ?? "the player")} withdrawn.");
+        }
+
+        /// <summary>Kulüple anlaşmadan 1–2 gün sonra: oyuncunun menajeri gelir — sözleşme görüşmesi açılır (bonservis kulüple anlaşıldığı için sabit; menajer açılış şartlarını masaya koyar — SetOpeningTerms)
+        /// ve alıcının gelen kutusuna yanıt zorunlu mesaj düşer (AskContract; GO TO CONTRACT sözleşme sayfasını açar). Oyuncu bu arada kulüp değiştirdiyse ya da teklif düştüyse açılmaz.
+        /// Önce oyuncunun isteği sorulur (ClubAppeal.Willing: bulunduğu kulüple alıcıyı karşılaştırır): gelmek istemiyorsa görüşme açılmaz, teklif Refused olur ve iki tarafa mesaj düşer.</summary>
+        private void OpenContractTalks(TransferBid bid)
+        {
+            var today = World.Calendar.Today; bid.TalksOn = null;
+            var p = World.GetPlayer(bid.PlayerId); var buyer = World.GetClub(bid.BuyerClubId); var seller = World.GetClub(bid.SellerClubId);
+            if (p == null || buyer == null || seller == null || p.ClubId != seller.Id || bid.Agreed == null) { bid.Status = BidStatus.Lapsed; bid.ClosedOn = today; return; }
+            if (!ClubAppeal.Willing(World, p, buyer))
+            {
+                bid.Status = BidStatus.Refused; bid.ClosedOn = today;
+                bid.Response = $"{p.Name} does not want to join {buyer.Name}.";
+                GameLog.Event(today, $"transfer — oyuncu gelmek istemedi ({buyer.Name} ← {seller.Name}, {p.Name}): {ClubAppeal.Describe(World, p, buyer)}");
+                if (bid.BuyerSeat >= 0 && bid.BuyerSeat < World.HumanSeats && SeatOccupied[bid.BuyerSeat])
+                    Post(bid.BuyerSeat, InboxKind.Transfer, $"{p.Name} turns down {buyer.Name}", $"**{seller.Name}** accepted your offer, but **{p.Name}** does not want to join **{buyer.Name}**. The transfer is off.", BidLinkKey(bid), playerId: p.Id);
+                if (bid.SellerSeat >= 0 && bid.SellerSeat < World.HumanSeats && SeatOccupied[bid.SellerSeat])
+                    Post(bid.SellerSeat, InboxKind.Transfer, $"{p.Name} stays: he turns down {buyer.Name}", $"**{p.Name}** does not want to join **{buyer.Name}** — he stays.", playerId: p.Id);
+                return;
+            }
+            var deal = new TransferDeal { Id = World.Deals.Count + 1, PlayerId = p.Id, Seat = bid.BuyerSeat, BuyerClubId = buyer.Id, SellerClubId = seller.Id, Opened = today, Talks = Negotiator.Open(World, bid.BuyerSeat, p), BidId = bid.Id, Fee = bid.Agreed.Fee };
+            SetOpeningTerms(deal, buyer, p);
+            string ask = ContractAi.Describe(deal.Counter, false);
+            World.Deals.Add(deal);
+            GameLog.Event(today, $"transfer — sözleşme görüşmesi açıldı ({buyer.Name} ← {p.Name}): oyuncunun menajeri {ask} istiyor");
+            if (bid.BuyerSeat >= 0 && bid.BuyerSeat < World.HumanSeats)
+                Ask(bid.BuyerSeat, InboxKind.Transfer, $"Contract talks: {p.Name}",
+                    $"**{p.Name}**'s agent is ready to discuss personal terms with **{buyer.Name}**. He wants **{ask}**.",
+                    AskContract + bid.Id, playerId: p.Id);
+        }
+
+        /// <summary>Sözleşme sorularını kapatır: teklifin oyuncuyla görüşmesi bittiyse (anlaşma, kopma, çekilme, başka kulüple anlaşma) ya da teklif düştüyse mesaj yanıtlanmış sayılır.</summary>
+        private void CloseContractQuestions()
+        {
+            for (int s = 0; s < World.HumanSeats && s < Inbox.Length; s++)
+                foreach (var m in Inbox[s].Where(m => m.Answer == null && m.ActionKey != null && m.ActionKey.StartsWith(AskContract)))
+                {
+                    int id = int.TryParse(m.ActionKey.Substring(AskContract.Length), out var v) ? v : -1;
+                    var deal = World.Deals.LastOrDefault(d => d.BidId == id);
+                    if (deal == null || deal.Status != DealStatus.Talks) { m.Answer = true; m.Read = true; }
+                }
+        }
+
+        /// <summary>Satıcının gelen kutusundaki yanıt sorusunu kapatır (yanıt verildi, teklif çekildi ya da düştü).</summary>
+        private void CloseBidQuestion(TransferBid bid)
+        {
+            if (bid.SellerSeat < 0 || bid.SellerSeat >= World.HumanSeats) return;
+            string key = AskBid + bid.Id;
+            foreach (var m in Inbox[bid.SellerSeat].Where(m => m.ActionKey == key && m.Answer == null)) { m.Answer = true; m.Read = true; }
+        }
+
+        /// <summary>Oyuncu bir kulüple anlaşınca (ya da kulüp değiştirince) öteki teklifler düşer; kulüple anlaşmış ama oyuncuyla görüşmesi süren teklifin görüşmesi çağıranca kapatılır.</summary>
+        private void LapseBids(int playerId, int exceptBidId, string title, string body)
+        {
+            foreach (var b in World.Bids.Where(b => b.PlayerId == playerId && b.Id != exceptBidId && (b.Open || b.Status == BidStatus.Accepted)).ToList())
+            {
+                bool wasOpen = b.Open;
+                b.Status = BidStatus.Lapsed; b.ClosedOn = World.Calendar.Today; CloseBidQuestion(b);
+                if (wasOpen && b.BuyerSeat >= 0 && b.BuyerSeat < World.HumanSeats && SeatOccupied[b.BuyerSeat]) Post(b.BuyerSeat, InboxKind.Transfer, title, body, playerId: playerId);
+            }
+        }
+
+        /// <summary>Her gün: yanıt günü gelen yapay zekâ yanıtları (satıcı kulübün teklife, alıcı kulübün karşı teklife yanıtı; reddedilen alıcı kulübün geri dönüşü); oyuncusu kulüpten ayrılmış açık teklifler düşer;
+        /// menajeri ayrılmış / vekile bırakmış insan satıcıda bekleyen teklif reddedilir.</summary>
+        private void ProcessBids()
+        {
+            var today = World.Calendar.Today;
+            foreach (var bid in World.Bids.Where(b => b.Status == BidStatus.Accepted && b.TalksOn.HasValue && b.TalksOn.Value.Date <= today.Date).ToList()) OpenContractTalks(bid);
+            CloseContractQuestions();
+            foreach (var bid in World.Bids.Where(b => b.Returning && b.ReplyOn.Value.Date <= today.Date).ToList()) AiBuyerReturn(bid);   // reddedilen yapay zekâ alıcı yükseltilmiş teklifle geri döner
+            foreach (var bid in World.Bids.Where(b => b.Open).ToList())
+            {
+                var p = World.GetPlayer(bid.PlayerId);
+                if (p == null || p.ClubId != bid.SellerClubId) { bid.Status = BidStatus.Lapsed; bid.ClosedOn = today; CloseBidQuestion(bid); continue; }
+                if (bid.Status == BidStatus.Sent && bid.SellerSeat >= 0 && bid.SellerSeat < World.HumanSeats && (!SeatOccupied[bid.SellerSeat] || SeatAi[bid.SellerSeat]))
+                {
+                    // satıcının menajeri yanıt vermeden ayrıldı / kulübü vekile bıraktı: bekleyen teklif reddedilir (vekil oyuncu satmaz)
+                    var buyer = World.GetClub(bid.BuyerClubId); var seller = World.GetClub(bid.SellerClubId);
+                    bid.Response = $"{seller?.Name} are not selling anyone while their manager is away.";
+                    RejectBid(bid, buyer, seller, p);
+                    continue;
+                }
+                if (bid.Status == BidStatus.Sent && bid.SellerSeat < 0 && bid.ReplyOn.HasValue && bid.ReplyOn.Value.Date <= today.Date) AiBidReply(bid);
+                if (bid.Status == BidStatus.Countered && bid.AiBuyer)
+                {
+                    // yapay zekâ alıcı karşı teklifi yanıtlar; satıcının menajeri bu arada ayrıldıysa / kulübü vekile bıraktıysa teklif düşer (vekil oyuncu satmaz)
+                    if (!SeatOccupied[bid.SellerSeat] || SeatAi[bid.SellerSeat]) { bid.Status = BidStatus.Lapsed; bid.ClosedOn = today; }
+                    else if (bid.ReplyOn.HasValue && bid.ReplyOn.Value.Date <= today.Date) AiBuyerReply(bid);
+                }
+            }
+        }
+
+        // ---------- Yükümlülükler (tamamlanan transferin ek kalemleri) ----------
+
+        private void PayTransfer(Club payer, Club payee, long amount, string note)
+        {
+            if (amount <= 0) return; var today = World.Calendar.Today;
+            if (payer != null) Finance.BookTransfer(payer, today, FinanceKind.TransferFees, -amount, note, limit: false);   // kasadan; transfer bütçesi (sınır) oynamaz
+            if (payee != null) Finance.BookTransfer(payee, today, FinanceKind.PlayersSold, amount, note);
+        }
+
+        private void TellClubs(TransferObligation o, string title, string body)
+        {
+            foreach (int id in new[] { o.PayerClubId, o.PayeeClubId })
+            {
+                var c = World.GetClub(id);
+                if (c != null && c.IsHuman && c.Seat >= 0 && c.Seat < World.HumanSeats && SeatOccupied[c.Seat]) Post(c.Seat, InboxKind.Transfer, title, body, playerId: o.PlayerId);
+            }
+        }
+
+        /// <summary>Katılım günü: anlaşılan şartların ek kalemleri yükümlülüğe çevrilir (alan kulüp öder; maaş katkısında satan kulüp öder; geri alma hakkı satan kulübündür).</summary>
+        private void CreateObligations(TransferBid bid, Player p, Club buyer, Club seller)
+        {
+            var today = World.Calendar.Today;
+            foreach (var it in bid.Agreed.Items)
+            {
+                var o = new TransferObligation { Id = World.Obligations.Count + 1, Kind = it.Kind, PlayerId = p.Id, PayerClubId = buyer.Id, PayeeClubId = seller.Id, Amount = it.Amount, N = it.N, Pct = it.Pct, Achievement = it.Achievement, BaseFee = bid.Agreed.Guaranteed, Start = today };
+                if (it.Kind == BidItemKind.Instalments) { o.MonthsLeft = Math.Max(1, it.Months); o.NextDue = today.AddMonths(1); }
+                if (it.Kind == BidItemKind.WageContribution) { o.PayerClubId = seller.Id; o.PayeeClubId = buyer.Id; o.MonthsLeft = Math.Max(1, it.Months); o.NextDue = today.AddMonths(1); }
+                World.Obligations.Add(o);
+            }
+        }
+
+        /// <summary>Her gün: vadesi gelen taksit ve maaş katkısı (aylık).</summary>
+        private void ObligationsDaily()
+        {
+            var today = World.Calendar.Today;
+            foreach (var o in World.Obligations.Where(o => !o.Done && o.NextDue.HasValue && o.NextDue.Value.Date <= today.Date).ToList())
+            {
+                var p = World.GetPlayer(o.PlayerId); var payer = World.GetClub(o.PayerClubId); var payee = World.GetClub(o.PayeeClubId);
+                if (o.Kind == BidItemKind.Instalments)
+                {
+                    long pay = o.MonthsLeft <= 1 ? o.Amount : Money.RoundFee(o.Amount / o.MonthsLeft); pay = Math.Min(pay, o.Amount);
+                    PayTransfer(payer, payee, pay, (p?.Name ?? "player") + " (instalment)");
+                    o.Amount -= pay; o.MonthsLeft--; o.NextDue = o.NextDue.Value.AddMonths(1);
+                    if (o.MonthsLeft <= 0 || o.Amount <= 0) o.Done = true;
+                }
+                else if (o.Kind == BidItemKind.WageContribution)
+                {
+                    if (p == null || p.ClubId != o.PayeeClubId) { o.Done = true; continue; }   // oyuncu alan kulüpten ayrıldı: katkı biter
+                    long pay = (long)Math.Round(p.Wage * o.Pct / 100.0 / 12.0 / 1000.0) * 1000;
+                    if (pay > 0) { if (payer != null) Finance.Book(payer, today, FinanceKind.Wages, -pay, null, p.Name + " (wage contribution)"); if (payee != null) Finance.Book(payee, today, FinanceKind.Wages, pay, null, p.Name + " (wage contribution)"); }
+                    o.MonthsLeft--; o.NextDue = o.NextDue.Value.AddMonths(1);
+                    if (o.MonthsLeft <= 0) o.Done = true;
+                }
+            }
+        }
+
+        /// <summary>Lig maçından sonra: maç sayısı ve gol kalemleri (oyuncu alan kulüpte ve o maçta oynadıysa).</summary>
+        private void ObligationsAfterMatch(Match m, MatchReport r)
+        {
+            if (!m.IsLeague || World.Obligations.Count == 0) return;
+            foreach (var o in World.Obligations.Where(o => !o.Done && (o.Kind == BidItemKind.AfterApps || o.Kind == BidItemKind.PerApp || o.Kind == BidItemKind.AfterGoals) && (o.PayerClubId == m.HomeClubId || o.PayerClubId == m.AwayClubId)).ToList())
+            {
+                var p = World.GetPlayer(o.PlayerId);
+                if (p == null || p.ClubId != o.PayerClubId) { o.Done = true; continue; }
+                var pm = r.Players.FirstOrDefault(x => x.PlayerId == p.Id && x.Played); if (pm == null) continue;
+                var payer = World.GetClub(o.PayerClubId); var payee = World.GetClub(o.PayeeClubId);
+                switch (o.Kind)
+                {
+                    case BidItemKind.AfterApps:
+                        o.Count++;
+                        if (o.Count >= o.N) { PayTransfer(payer, payee, o.Amount, p.Name + $" ({o.N} league appearances)"); o.Done = true; TellClubs(o, $"{p.Name}: appearance fee due", $"**{p.Name}** has made **{o.N}** league appearances for {payer?.Name}: **{Money.Format(o.Amount)}** is paid to {payee?.Name}."); }
+                        break;
+                    case BidItemKind.PerApp:
+                        o.Count++; PayTransfer(payer, payee, o.Amount, p.Name + " (league appearance)");
+                        if (o.Count >= o.N) o.Done = true;
+                        break;
+                    case BidItemKind.AfterGoals:
+                        o.Count += pm.Goals;
+                        if (o.Count >= o.N) { PayTransfer(payer, payee, o.Amount, p.Name + $" ({o.N} league goals)"); o.Done = true; TellClubs(o, $"{p.Name}: goal bonus due", $"**{p.Name}** has scored **{o.N}** league goals for {payer?.Name}: **{Money.Format(o.Amount)}** is paid to {payee?.Name}."); }
+                        break;
+                }
+            }
+        }
+
+        /// <summary>Sezon sonu günü: yarışma başarısı kalemi (alan kulüp başardıysa ve oyuncu hâlâ ondaysa ödenir); kalem o sezonla kapanır.</summary>
+        private void ObligationsSeasonEnd()
+        {
+            foreach (var o in World.Obligations.Where(o => !o.Done && o.Kind == BidItemKind.CompetitionBonus).ToList())
+            {
+                o.Done = true;
+                var p = World.GetPlayer(o.PlayerId); if (p == null || p.ClubId != o.PayerClubId) continue;
+                int rank = MoraleModel.LeagueRank(World, o.PayerClubId);
+                bool won = (BidAchievement)o.Achievement == BidAchievement.LeagueTitle ? rank == 1
+                    : (BidAchievement)o.Achievement == BidAchievement.TopFour ? rank >= 1 && rank <= 4
+                    : (BidAchievement)o.Achievement == BidAchievement.FaCup ? World.FaCup != null && World.FaCup.WinnerId == o.PayerClubId
+                    : World.EuroCompetitions.Any(e => e.WinnerId == o.PayerClubId);
+                if (!won) continue;
+                var payer = World.GetClub(o.PayerClubId); var payee = World.GetClub(o.PayeeClubId);
+                PayTransfer(payer, payee, o.Amount, p.Name + " (competition bonus)");
+                TellClubs(o, $"{p.Name}: competition bonus due", $"{payer?.Name} achieved **{TransferAi.AchievementLabel(o.Achievement)}**: **{Money.Format(o.Amount)}** is paid to {payee?.Name} under the terms of **{p.Name}**'s transfer.");
+            }
+        }
+
+        /// <summary>Oyuncu from kulübünden bonservisle ayrılırken: önceki transferinin satış payı / kâr payı ödenir; o transferin oyuncuya bağlı öteki kalemleri (maç, gol, başarı, geri alma hakkı) kapanır.</summary>
+        private void ObligationsOnSale(Player p, Club from, long fee)
+        {
+            if (p == null || from == null) return;
+            foreach (var o in World.Obligations.Where(o => !o.Done && o.PlayerId == p.Id && o.PayerClubId == from.Id && o.Kind != BidItemKind.Instalments).ToList())
+            {
+                var payee = World.GetClub(o.PayeeClubId);
+                long due = o.Kind == BidItemKind.NextSalePct ? (long)Math.Round(fee * o.Pct / 100.0) : o.Kind == BidItemKind.NextProfitPct ? (long)Math.Round(Math.Max(0, fee - o.BaseFee) * o.Pct / 100.0) : 0;
+                due = due / 10_000 * 10_000;
+                if (due > 0)
+                {
+                    PayTransfer(from, payee, due, p.Name + " (sell-on)");
+                    TellClubs(o, $"{p.Name}: sell-on fee", $"**{p.Name}** has been sold by {from.Name} for {Money.Format(fee)}: **{Money.Format(due)}** ({o.Pct}%{(o.Kind == BidItemKind.NextProfitPct ? " of the profit" : "")}) goes to {payee?.Name}.");
+                }
+                o.Done = true;
+            }
+        }
+    }
+}

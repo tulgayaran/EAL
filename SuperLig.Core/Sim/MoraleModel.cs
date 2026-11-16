@@ -18,6 +18,9 @@ namespace SuperLig.Core.Sim
     /// dipteki takım kazanınca toparlanabilir (sabitken kazanınca +2, kaybedince −8 alıyordu: zayıf takım sezonun üçte birini Very Poor'da geçiriyordu).
     /// Maça etkisi (MatchSim.Build): oyuncu başına, maç başına kurayla nitelik çarpanı ve maç başı ruh hali (GameConfig.MoraleFactorMin/Max, MoraleMoodMin/Max).
     /// Oynama süresi mutluluğu (Player.PlayingTimeHappiness) kadro dışı kalma serisinden türer: 0 → Happy (ilk 11'de başladıysa Very Happy), 1–2 → Satisfied, 3–5 → Concerned, 6+ → Unhappy (21 yaş ve altı bir kademe yumuşak).
+    /// OYNAMAYAN MUTSUZ OYUNCU (BenchUnhappy: Unhappy ve MoraleBenchAgeFrom yaş ve üstü) — morali takımın gidişinden bağımsız, yaklaşık bir kademe aşağı oturur: oynamadığı her maç MoraleBenchUnhappy (−3…−1);
+    /// takımın olumlu payından (galibiyet, farklı galibiyet, üst sıra) yalnız MoraleUnhappyTeamShare (%30–70, maç başına kura) kadarını alır; gevşeme merkezi 62 değil, oyuncuya özgü MoraleUnhappyCenter (50–58).
+    /// Kadro dışı cezası (Concerned'ınki de) oyuncuya özgü tabanın (MoraleBenchFloor, 26–34) altına indirmez — oradan aşağısı yalnız takımın sonuçlarından gelir. Oynayınca (20 dk+) hepsi kalkar.
     /// </summary>
     public static class MoraleModel
     {
@@ -66,7 +69,22 @@ namespace SuperLig.Core.Sim
             return min[i] + (max[i] - min[i]) * Math.Max(0, Math.Min(1, u));
         }
         // kalem numaraları (tuzun son ayırıcısı)
-        private const int ItResult = 1, ItMargin = 2, ItTable = 3, ItStreak = 4, ItRating = 5, ItGoal = 6, ItShout = 7, ItBench = 8, ItRelax = 9;
+        private const int ItResult = 1, ItMargin = 2, ItTable = 3, ItStreak = 4, ItRating = 5, ItGoal = 6, ItShout = 7, ItBench = 8, ItRelax = 9, ItShare = 10, ItCenter = 11, ItFloor = 12;
+        /// <summary>Aralıktan ondalık değer [en az, en çok] (tek değerli dizi o değeri, boş dizi fallback verir).</summary>
+        public static double PickD(double[] range, long salt, double fallback)
+        {
+            if (range == null || range.Length == 0) return fallback;
+            double lo = range[0], hi = range.Length > 1 ? range[1] : range[0];
+            return lo + (hi - lo) * Unit(salt);
+        }
+
+        /// <summary>Oynama süresinden mutsuz ve kadro dışı cezasının yaşında (MoraleBenchAgeFrom ve üstü): morali takımdan ayrışan oyuncu.</summary>
+        public static bool BenchUnhappy(Player p) => p != null && p.PlayingTimeHappiness == Happiness.Unhappy && p.Age >= GameConfig.Current.MoraleBenchAgeFrom;
+        /// <summary>Gevşemenin merkezi: olağan 62; oynamayan mutsuz oyuncuda oyuncuya özgü (dünya seed'i + oyuncu) MoraleUnhappyCenter aralığından.</summary>
+        public static int CenterOf(Player p, int seed) => BenchUnhappy(p) ? Pick(GameConfig.Current.MoraleUnhappyCenter, Salt(seed, p.Id, ItCenter)) : Center;
+        /// <summary>Kadro dışı cezasının tabanı: oyuncuya özgü (dünya seed'i + oyuncu) MoraleBenchFloor aralığından — ceza morali bunun altına indirmez.</summary>
+        public static int BenchFloorOf(Player p, int seed) => Pick(GameConfig.Current.MoraleBenchFloor, Salt(seed, p.Id, ItFloor));
+
         /// <summary>Maçın tuzu: dünya seed'i + ev sahibi / deplasman + gün + yarışma.</summary>
         public static long MatchSalt(World w, Match m) => Salt(w.Settings.Seed, m.HomeClubId * 100003L + m.AwayClubId, m.Date.Ticks / TimeSpan.TicksPerDay, (int)m.Competition);
 
@@ -91,14 +109,14 @@ namespace SuperLig.Core.Sim
                 var played = r.Players.Where(pm => pm.Team == team).ToDictionary(pm => pm.PlayerId);
                 foreach (var p in w.PlayersOf(club))
                 {
-                    long ps = Salt(ms, p.Id); int d;
-                    if (friendly) d = Math.Sign(diff) * Pick(c.MoraleFriendly, Salt(ps, ItResult));
+                    long ps = Salt(ms, p.Id); int tp, d = 0, bench = 0;   // tp: takımın payı (sonuç, fark, tablo, seri) · d: kişisel · bench: kadro dışı cezası
+                    if (friendly) tp = Math.Sign(diff) * Pick(c.MoraleFriendly, Salt(ps, ItResult));
                     else
                     {
-                        d = Pick(diff > 0 ? c.MoraleWin : diff == 0 ? c.MoraleDraw : c.MoraleLoss, Salt(ps, ItResult));
-                        if (Math.Abs(diff) >= c.MoraleBigMargin) d += Pick(diff > 0 ? c.MoraleBigWin : c.MoraleBigLoss, Salt(ps, ItMargin));
-                        if (tableKind != 0) d += Pick(tableKind == -2 ? c.MoraleTableBottom : tableKind == -1 ? c.MoraleTableLow : c.MoraleTableTop, Salt(ps, ItTable));
-                        if (streak) d += Pick(c.MoraleLossStreak, Salt(ps, ItStreak));
+                        tp = Pick(diff > 0 ? c.MoraleWin : diff == 0 ? c.MoraleDraw : c.MoraleLoss, Salt(ps, ItResult));
+                        if (Math.Abs(diff) >= c.MoraleBigMargin) tp += Pick(diff > 0 ? c.MoraleBigWin : c.MoraleBigLoss, Salt(ps, ItMargin));
+                        if (tableKind != 0) tp += Pick(tableKind == -2 ? c.MoraleTableBottom : tableKind == -1 ? c.MoraleTableLow : c.MoraleTableTop, Salt(ps, ItTable));
+                        if (streak) tp += Pick(c.MoraleLossStreak, Salt(ps, ItStreak));
                     }
                     bool has = played.TryGetValue(p.Id, out var pm) && pm.Played;
                     int mins = has ? pm.MinutesPlayed(r.TotalSeconds) : 0;
@@ -118,22 +136,30 @@ namespace SuperLig.Core.Sim
                     else if (!friendly)
                     {
                         p.BenchRun++;
-                        if (p.BenchRun >= c.MoraleBenchRunFrom && p.Age >= c.MoraleBenchAgeFrom) d += Pick(c.MoraleBench, Salt(ps, ItBench));
                         int run = p.Age <= 21 ? Math.Max(0, p.BenchRun - 2) : p.BenchRun;
                         p.PlayingTimeHappiness = run >= 6 ? Happiness.Unhappy : run >= 3 ? Happiness.Concerned : Happiness.Satisfied;
+                        if (p.BenchRun >= c.MoraleBenchRunFrom && p.Age >= c.MoraleBenchAgeFrom)
+                        {
+                            bench = Pick(BenchUnhappy(p) ? c.MoraleBenchUnhappy : c.MoraleBench, Salt(ps, ItBench));
+                            if (bench < 0) bench = Math.Max(bench, Math.Min(0, BenchFloorOf(p, w.Settings.Seed) - p.MoralePts));   // ceza tabanın altına indirmez
+                        }
                     }
-                    Set(p, p.MoralePts + d);
+                    // oynamayan mutsuz oyuncu takımın olumlu payından azını alır (olumsuz pay tamdır)
+                    if (tp > 0 && BenchUnhappy(p)) tp = (int)Math.Round(tp * PickD(c.MoraleUnhappyTeamShare, Salt(ps, ItShare), 1.0));
+                    Set(p, p.MoralePts + tp + d + bench);
                 }
             }
         }
 
-        /// <summary>Günlük gevşeme: GameConfig.MoraleRelaxDays günde bir, MoraleRelax aralığından çekilen puan kadar merkeze (62) doğru — merkezi aşmaz. Kura dünya seed'i + oyuncu + günden.</summary>
+        /// <summary>Günlük gevşeme: GameConfig.MoraleRelaxDays günde bir, MoraleRelax aralığından çekilen puan kadar merkeze doğru (olağan 62; oynamayan mutsuz oyuncuda CenterOf) — merkezi aşmaz.
+        /// Kura dünya seed'i + oyuncu + günden.</summary>
         public static void Daily(Player p, int dayIndex, int seed)
         {
             var c = GameConfig.Current; int every = Math.Max(1, c.MoraleRelaxDays);
-            if (dayIndex % every != 0 || p.MoralePts == Center) return;
+            if (dayIndex % every != 0) return;
+            int center = CenterOf(p, seed); if (p.MoralePts == center) return;
             int step = Math.Max(0, Pick(c.MoraleRelax, Salt(seed, p.Id, dayIndex, ItRelax))); if (step == 0) return;
-            Set(p, p.MoralePts < Center ? Math.Min(Center, p.MoralePts + step) : Math.Max(Center, p.MoralePts - step));
+            Set(p, p.MoralePts < center ? Math.Min(center, p.MoralePts + step) : Math.Max(center, p.MoralePts - step));
         }
     }
 }

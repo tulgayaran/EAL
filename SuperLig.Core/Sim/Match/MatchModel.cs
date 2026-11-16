@@ -134,8 +134,22 @@ namespace SuperLig.Core.Sim.Matches
         public string Suffix => Kind == ScoreItemKind.PenaltyGoal ? " (P)" : Kind == ScoreItemKind.PenaltyMissed ? " (missed P)" : Kind == ScoreItemKind.InjuredOff ? " (inj)" : "";
     }
 
+    /// <summary>Maçta OYNANAN taktik seçeneklerinin süreleri (saniye; motor her adımda yazar — MatchSim.TrackTactics): diziliş (Lineup.Formations sırası; hazır dizilişlerin dışındaki şekil OtherFormSec),
+    /// stil ve mentalite. Maç kazancı bu sürelerle paylaşılır (TacticFamiliarity.AddMatch).</summary>
+    public sealed class TacticUsage
+    {
+        /// <summary>Diziliş başına saniye: hazır dizilişler (Lineup.Formations sırası), ardından takımın kulübünün kayıtlı özel dizilişleri (TacticFamiliarity.Customs sırası — EnsureForms büyütür).</summary>
+        public double[] FormSec { get; private set; } = new double[Lineup.Formations.Length];
+        public void EnsureForms(int n) { if (n > FormSec.Length) { var a = FormSec; Array.Resize(ref a, n); FormSec = a; } }
+        public double[] StyleSec { get; } = new double[5];
+        public double[] MentSec { get; } = new double[5];
+        public double OtherFormSec, TotalSec;
+    }
+
     public sealed class MatchReport
     {
+        /// <summary>İki takımın oynadığı taktik seçeneklerinin süreleri (0 ev sahibi, 1 deplasman).</summary>
+        public TacticUsage[] Usage { get; } = { new TacticUsage(), new TacticUsage() };
         public int Seed { get; set; }
         public string HomeName { get; set; } = "";
         public string AwayName { get; set; } = "";
@@ -153,6 +167,8 @@ namespace SuperLig.Core.Sim.Matches
         public List<PlayerMatch> Players { get; } = new List<PlayerMatch>();
         /// <summary>Takımın bağırış dengesi: olumlu karşılanan − olumsuz karşılanan (maç sonu morale ±1, MoraleModel.AfterMatch).</summary>
         public int[] ShoutScore { get; } = new int[2];
+        /// <summary>Kalecinin uzun topa süpürücü çıkışları (takım başına): çıkma kararı, ceza sahası dışında topa ilk varıp uzaklaştırdığı sayı ve rakip gerçekte önce varacakken verilen (yanlış tahmin) karar sayısı (ölçüm ve maç kaydı için).</summary>
+        public int[] KeeperSweeps { get; } = new int[2]; public int[] KeeperSweepClears { get; } = new int[2]; public int[] KeeperSweepWrong { get; } = new int[2];
         /// <summary>Taktik kaydı: insan ya da yapay zekâ menajerin maçı etkileyen her hamlesi (stil / mentalite, talimat isteği ve yerleşmesi, bağırış, yapay zekâ değişikliği) dakikası ve sayısal etkisiyle — maç kaydı dosyasına TAC satırları (MatchPage).</summary>
         public List<TacticLogEntry> TacticLog { get; } = new List<TacticLogEntry>();
         public IEnumerable<MatchEvent> Goals => Events.Where(e => e.Type == MatchEventType.Goal);
@@ -196,15 +212,15 @@ namespace SuperLig.Core.Sim.Matches
         public TrainingEffect Training { get; set; }
         /// <summary>Kadro kaynağı (World.PlayersOf yerine; testte klonlar için).</summary>
         public List<Player> Players { get; set; }
-        /// <summary>Kulübün taktik yuvaları (yalnız insan takımı; kurulmamış yuva null): maç içinde hazır taktiğe geçiş (MatchSim.ApplyPreset) — her yuvanın stili, mentalitesi, talimatları ve KENDİ aşinalığı
-        /// (girdinin hazırlandığı andaki değer; maç günü taktikler kilitli olduğundan canlı ekran ile gün sonu tekrarı aynı değeri görür). ActivePreset: maça çıkılan yuva.</summary>
+        /// <summary>Kulübün taktik yuvaları (yalnız insan takımı; kurulmamış yuva null): maç içinde hazır taktiğe geçiş (MatchSim.ApplyPreset) — her yuvanın stili, mentalitesi ve talimatları
+        /// (aşinalık yuvada değil kulüptedir: Fam). ActivePreset: maça çıkılan yuva.</summary>
         public Tactic[] Presets { get; set; }
-        /// <summary>Stil başına aşinalık (dizin = TacticStyle; null = bilinmiyor): maç içinde stil değişince takım GEÇTİĞİ STİLİN aşinalığıyla oynar (yarılanma yok). İnsan takımında oynanan taktiğin
-        /// o stildeki görünen aşinalığı (Tactic.FamiliarityIn), yapay zekâ kulübünde kulübün stil aşinalığı (Club.AiStyleFam). null ise stil değişimi aşinalığı değiştirmez.</summary>
+        /// <summary>İNSAN KULÜBÜNÜN TAKTİK AŞİNALIĞI (girdinin hazırlandığı andaki değerlerin kopyası; motor yalnız okur — maç günü değişmediğinden canlı ekran ile gün sonu tekrarı aynı değeri görür):
+        /// motor oynanan dizilişe, stile ve mentaliteye göre birleşik aşinalığı kendisi hesaplar (TacticFamiliarity.Combined) — maç içinde üçünden biri değişince yeniden. null: yapay zekâ kulübü / ölçüm aracı.</summary>
+        public TacticFamiliarity Fam { get; set; }
+        /// <summary>YAPAY ZEKÂ KULÜBÜ — stil başına aşinalık (dizin = TacticStyle; null = bilinmiyor): maç içinde stil değişince takım GEÇTİĞİ STİLİN aşinalığıyla oynar (Club.AiStyleFam).
+        /// null ise stil değişimi aşinalığı değiştirmez. İnsan kulübünde kullanılmaz (Fam).</summary>
         public double[] StyleFamiliarity { get; set; }
-        /// <summary>Hazır taktik yuvalarının stil başına aşinalığı (yuva → stil; Presets ile aynı boyda, kurulmamış yuva null): maç içinde hazır taktiğe geçilince (MatchSim.ApplyPreset) StyleFamiliarity o yuvanınki olur —
-        /// sonra elle stil değişirse takım O YUVANIN o stildeki değeriyle oynar.</summary>
-        public double[][] PresetStyleFamiliarity { get; set; }
         public int ActivePreset { get; set; } = -1;
         /// <summary>Motorun kendi kopyası (taktik ayrı nesne): maç içi stil / mentalite / talimat değişiklikleri girdiye yazılmaz — aynı girdiyle kurulan ikinci motor (canlı ekran ile gün sonu tekrarı,
         /// deneme) aynı başlangıçtan oynar. Eskiden motor girdinin taktiğini değiştiriyordu (talimatlar yerinde, stil değişiminde yeni nesne girdiye yazılıyordu).</summary>

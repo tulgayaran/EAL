@@ -254,7 +254,7 @@
   "DraftDirectSigning": true,
   "DraftListRoundsMax": 10,
   "DraftSignMin": 25,
-  "AuctionMinRaisePct": 2,
+  "AuctionMinRaisePct": 5,
   "NegFeeAskMaxPct": 115,
   "NegFeeAskMinPct": 90,
   "NegWageAskMaxPct": 120,
@@ -360,9 +360,9 @@
   "BonusCapFloor": 250000,
   "BonusCapProfitPct": 5,
   "BonusCapWageMonths": 1,
-  "MatchFoulPct": 30,
-  "MatchRedPct": 0.5,
-  "MatchYellowPct": 11,
+  "MatchFoulPct": 31.5,
+  "MatchRedPct": 0.32,
+  "MatchYellowPct": 19.5,
   "MatchInjuryPerMille": 3,
   "MatchFatiguePerMinute": 0.42,
   "MatchStepSeconds": [
@@ -386,10 +386,10 @@
   "TrainMatchPracticeSharpness": 2,
   "TrainMatchPracticeSharpnessCap": 80,
   "TrainingInjuryPerMille": 0.45,
-  "MatchShotXgMin": 0.19,
+  "MatchShotXgMin": 0.22,
   "MatchPressedPassErr": 1.25,
   "MatchPressedRushed": 1.6,
-  "MatchFinishBias": 0.22,
+  "MatchFinishBias": -0.38,
   "MatchCpHoldRange": 25,
   "MatchCpMarkRange": 0,
   "MatchCpPress2": 5,
@@ -448,8 +448,6 @@
   "SaleAskMaxPct": 130,
   "SaleBuyerValueRatio": 3,
   "SaleOfferDailyPct": 12,
-  "SaleOfferMaxPct": 115,
-  "SaleOfferMinPct": 80,
   "SaleFitHigh": 8,
   "SaleFitLow": -6,
   "SaleRebidDays": 21,
@@ -529,8 +527,8 @@
   "MatchInjuryWorsenMinorPerMille": 2,
   "MatchInjuryWorsenLightPerMille": 6,
   "MatchInjuryWorsenSeriousPct": 25,
-  "MatchShotMissNear": 0.05,
-  "MatchShotMissClose": 0.15,
+  "MatchShotMissNear": 0.03,
+  "MatchShotMissClose": 0.1,
   "MatchShotMissBox": 0.3,
   "MatchShotMissEdge": 0.66,
   "MatchShotMissLong": 0.78,
@@ -544,8 +542,8 @@
   "MatchFreeKickWall": 0.28,
   "MatchLongShotXg": 1,
   "MatchLongShotXgMin": 0.038,
-  "MatchLongShotUrge": 0.92,
-  "MatchBoxFoulK": 0.11,
+  "MatchLongShotUrge": 1,
+  "MatchBoxFoulK": 0.097,
   "SuccessLeague": [
     100,
     60,
@@ -649,8 +647,14 @@
   "AiStyleFamWeeklyGain": 4,
   "AiStyleFamWeeklyDecay": 1,
   "AiStyleFamTrainOwnPct": 50,
-  "ConditionRecoverBase": 4,
-  "ConditionRecoverPct": 20,
+  "ConditionRecoverBase": [
+    2,
+    4
+  ],
+  "ConditionRecoverPct": [
+    14,
+    18
+  ],
   "MoraleStart": [
     58,
     83
@@ -736,20 +740,20 @@
   "MoraleRatingGoodFrom": 7.0,
   "MoraleRatingLowTo": 6.2,
   "MoraleFactorMin": [
-    0.96,
-    0.975,
-    0.985,
-    0.99,
+    0.948,
+    0.9675,
+    0.9805,
+    0.987,
     1.0,
-    1.01
+    1.013
   ],
   "MoraleFactorMax": [
-    0.98,
-    0.995,
-    1.005,
-    1.01,
-    1.02,
-    1.03
+    0.974,
+    0.9935,
+    1.0065,
+    1.013,
+    1.026,
+    1.039
   ],
   "MoraleMoodMin": [
     -0.36,
@@ -795,5 +799,804 @@
   "MatchPenaltySetupMax": 14,
   "MatchPenaltyRunPace": 0.7,
   "MatchPenaltyHighlightLead": 3,
-  "MatchPlayRate": 1.44
+  "MatchPlayRate": 1.224,
+  "FamStart": [
+    40,
+    45
+  ],
+  "FamWeights": [
+    40,
+    40,
+    20
+  ],
+  "FamSessionGain": 1.5,
+  "FamMatchGain": 0.5,
+  "FamDecayPerDay": 0.03,
+  "FamUnknownFormation": 40,
+  "FamLog": true,
+  "FamCustomMax": 10,
+  "FamCustomNameMax": 16,
+  "AuctionQuickRaisePct": [
+    5,
+    10,
+    15
+  ],
+  "TrainCondAttDef": [
+    -2,
+    -1
+  ],
+  "TrainCondCalm": [
+    0,
+    1
+  ],
+  "TrainCondMatchPractice": [
+    -4,
+    -3
+  ],
+  "TrainCondPhysical": [
+    -3,
+    -2
+  ],
+  "TrainCondRest": [
+    2,
+    4
+  ],
+  "SuspensionSecondYellow": 1,
+  "SuspensionStraightRed": 2,
+  "SuspensionYellowLimit": 4,
+  "MatchReplayGoalDelay": 5,
+  "MatchReplayLead": 6,
+  "MatchReplayNoGoalDelay": 3,
+  "MatchReplaySpeed": 0.5,
+  "MatchReplayTail": 1.5,
+  "MatchSyncCatchUp": 1.25,
+  "MatchSyncJump": 4,
+  "MatchSyncLead": 1,
+  "MatchSyncSoft": 0.3,
+  "MatchFreeKickSlope": 0.11,
+  "MatchFreeKickXg": [
+    0.28,
+    0.115
+  ],
+  "MatchFreeKickXgDist": [
+    20,
+    30
+  ],
+  "MatchGoalMouthDepth": 9,
+  "MatchGoalMouthHalfWidth": 12,
+  "MatchGoalMouthPassDist": 16,
+  "MatchInterceptKeep": [
+    0.75,
+    0.85
+  ],
+  "MatchLooseKeep": [
+    0.45,
+    0.6
+  ],
+  "MatchLooseSquirt": [
+    3,
+    6
+  ],
+  "MatchMissWideDist": 20,
+  "MatchOneOnOneMiss": 1,
+  "MatchOneOnOneRunFrom": 12,
+  "MatchOneOnOneRunUrge": 0.8,
+  "MatchOneOnOneShootDist": [
+    7,
+    9
+  ],
+  "MatchOneOnOneXg": 1.62,
+  "MatchRoundBase": 0.55,
+  "MatchRoundFinish": [
+    0.8,
+    0.92
+  ],
+  "MatchRoundTry": [
+    0.14,
+    0.4
+  ],
+  "MatchSaveCatch": [
+    0.12,
+    0.55
+  ],
+  "MatchSaveCatchDist": [
+    4,
+    14
+  ],
+  "MatchSaveTipShare": [
+    0.4,
+    0.65
+  ],
+  "MatchTackleKeep": [
+    0.75,
+    0.85
+  ],
+  "MatchLongShotBias": 1.4,
+  "MatchBoxFrontDepth": 11,
+  "MatchKeeperSideMax": 3,
+  "MatchKeeperCaughtFinish": [
+    0.8,
+    0.92
+  ],
+  "MatchKeeperCaughtReact": 0.15,
+  "MatchKeeperCaughtSpan": 1,
+  "MatchKeeperCaughtSpeed": 6,
+  "MatchKeeperCaughtTol": 1,
+  "MatchSetPieceCoverDist": 3,
+  "MatchSetPieceMarkDepth": 45,
+  "MatchSetPieceMarkGap": 1.2,
+  "MatchSetPieceStayUp": 1,
+  "MatchWallCentral": 4,
+  "MatchWallFar": 1,
+  "MatchWallShot": 3,
+  "MatchWallWide": 2,
+  "MatchKeeperReadDelay": [
+    0.5,
+    1.6
+  ],
+  "MatchCornerAerialBias": -0.2,
+  "MatchCornerHeaderXg": 1.1,
+  "MatchSetPieceSetupSec": 7.5,
+  "ValueDataFloor": [
+    0.55,
+    0.7
+  ],
+  "MoraleBenchUnhappy": [
+    -3,
+    -1
+  ],
+  "MoraleUnhappyCenter": [
+    50,
+    58
+  ],
+  "MoraleBenchFloor": [
+    26,
+    34
+  ],
+  "MoraleUnhappyTeamShare": [
+    0.3,
+    0.7
+  ],
+  "MatchFoulStayFeet": 1.0,
+  "MatchFoulStuckIn": 1.2,
+  "MatchFoulMarkK": 0.1,
+  "MatchFoulPressK": 0.6,
+  "MatchFoulBookedK": 0.75,
+  "MatchYellowBookedK": 0.15,
+  "TransferNewDays": 180,
+  "TransferKeyRank": 3,
+  "TransferRotationRank": 18,
+  "TransferCoverGap": 3,
+  "TransferRefuseNew": [
+    97,
+    100
+  ],
+  "TransferRefuseKey": [
+    60,
+    80
+  ],
+  "TransferRefuseStarter": [
+    15,
+    35
+  ],
+  "TransferRefuseRotation": [
+    0,
+    5
+  ],
+  "TransferAskKey": [
+    1.7,
+    2.55
+  ],
+  "TransferAskStarter": [
+    1.1,
+    1.55
+  ],
+  "TransferAskRotation": [
+    0.85,
+    1.1
+  ],
+  "TransferAskSurplus": [
+    0.68,
+    0.9
+  ],
+  "TransferOverpayStep": 0.5,
+  "TransferOverpayDrop": [
+    10,
+    15
+  ],
+  "TransferNearAccept": [
+    0.9,
+    0.97
+  ],
+  "TransferNearAcceptPct": [
+    40,
+    60
+  ],
+  "TransferInsult": [
+    0.4,
+    0.55
+  ],
+  "TransferAskDrop": [
+    3,
+    8
+  ],
+  "TransferAskDropCovered": [
+    6,
+    12
+  ],
+  "TransferAskFloor": [
+    0.85,
+    0.92
+  ],
+  "TransferMaxRounds": [
+    3,
+    5
+  ],
+  "TransferReplyDays": [
+    0,
+    7
+  ],
+  "TransferCounterSellOn": [
+    10,
+    20
+  ],
+  "TransferInstalmentDiscount": [
+    5,
+    10
+  ],
+  "TransferCondProb": [
+    0.4,
+    0.8
+  ],
+  "TransferSellOnWorth": [
+    0.3,
+    0.5
+  ],
+  "TransferProfitWorth": [
+    0.1,
+    0.25
+  ],
+  "TransferBuyBackWorth": [
+    0.2,
+    0.4
+  ],
+  "TransferCounterSellOnChance": [
+    30,
+    50
+  ],
+  "TransferInstalmentFloor": 0.5,
+  "TransferPerAppShare": 0.8,
+  "TransferBuyBackGrowth": 1.3,
+  "TransferCondShareMax": 0.4,
+  "TransferCondCut": 0.5,
+  "TransferAppsScale": [
+    1.15,
+    60,
+    0.35
+  ],
+  "TransferGoalsScale": [
+    1.2,
+    25,
+    0.2
+  ],
+  "TransferGoalShare": [
+    1.0,
+    0.7,
+    0.5,
+    0.4,
+    0.15,
+    0.0
+  ],
+  "TransferTitleChance": [
+    0.5,
+    0.08,
+    0.02,
+    0.05
+  ],
+  "TransferTopFourChance": [
+    0.9,
+    0.1,
+    0.05,
+    0.15
+  ],
+  "TransferCupChance": [
+    0.08,
+    0.05
+  ],
+  "TransferSellOnStep": 5,
+  "TransferOfferDefaults": [
+    10,
+    20,
+    10,
+    12,
+    10,
+    5
+  ],
+  "TransferRedrawRaise": [
+    5,
+    10
+  ],
+  "TransferBoardValueLimit": [
+    2.5,
+    3.5
+  ],
+  "TransferBoardFundsMultiple": [
+    3.5,
+    4.5
+  ],
+  "TransferBoardCashPct": [
+    8,
+    12
+  ],
+  "TransferBoardValueFloor": [
+    3000000,
+    5000000
+  ],
+  "ValueDataFloorOld": [
+    0.85,
+    1.0
+  ],
+  "ValueDataFloorOldAge": 30,
+  "TransferContractDelayDays": [
+    1,
+    2
+  ],
+  "ContractSigningCount": [
+    80,
+    100
+  ],
+  "ContractFreeSigningAsk": [
+    20,
+    50
+  ],
+  "ContractAgentFeeAsk": [
+    10,
+    20
+  ],
+  "ContractBonusCount": [
+    70,
+    90
+  ],
+  "ContractSquadRanks": [
+    11,
+    18
+  ],
+  "ContractAppsFirst": [
+    28,
+    34
+  ],
+  "ContractAppsRotation": [
+    15,
+    22
+  ],
+  "ContractAppsBackup": [
+    5,
+    10
+  ],
+  "ContractGoalRate": [
+    0.40,
+    0.16,
+    0.11,
+    0.09,
+    0.03,
+    0.0
+  ],
+  "ContractAssistRate": [
+    0.05,
+    0.075,
+    0.08,
+    0.05,
+    0.04,
+    0.0
+  ],
+  "ContractRateSpread": [
+    0.8,
+    1.2
+  ],
+  "ContractReleaseBands": [
+    1.5,
+    2.5
+  ],
+  "ContractReleaseNear": [
+    8,
+    12
+  ],
+  "ContractReleaseFar": [
+    3,
+    6
+  ],
+  "ContractSellOnWorth": [
+    30,
+    50
+  ],
+  "ContractYearsMax": 5,
+  "ContractGamesMax": 200,
+  "ContractRiseMaxPct": 25,
+  "ContractSellOnMaxPct": 50,
+  "ContractBonusStep": 1000,
+  "ContractFeeStep": 10000,
+  "ContractOfferDefaults": [
+    0.5,
+    0.5,
+    0.5,
+    10,
+    20,
+    115,
+    5,
+    10,
+    150
+  ],
+  "ContractCondShareMax": [
+    30,
+    50
+  ],
+  "ContractAgentShortDrain": [
+    10,
+    20
+  ],
+  "ContractAgentFeeDrop": [
+    15,
+    25
+  ],
+  "ContractAgentFeeFloor": [
+    50,
+    65
+  ],
+  "ContractAgentFeeDrops": [
+    2,
+    3
+  ],
+  "ContractCounterItemChance": [
+    40,
+    60
+  ],
+  "ContractCounterItemShare": [
+    30,
+    60
+  ],
+  "ContractCounterBonusRaise": [
+    20,
+    50
+  ],
+  "ContractCounterReleaseCut": [
+    10,
+    25
+  ],
+  "ContractCounterRelease": [
+    1.5,
+    2.5
+  ],
+  "ContractCounterRiseAdd": [
+    1,
+    3
+  ],
+  "ContractCounterRise": [
+    3,
+    8
+  ],
+  "ContractCounterYoungAge": 24,
+  "ContractPatience": [
+    5,
+    8
+  ],
+  "ContractOfferSteps": [
+    5,
+    0.1,
+    2,
+    5,
+    5,
+    1,
+    5
+  ],
+  "TransferOfferSteps": [
+    5,
+    1,
+    5,
+    6,
+    3
+  ],
+  "AppealWeights": [
+    40,
+    30,
+    20,
+    10
+  ],
+  "AppealStrength": [
+    68,
+    88
+  ],
+  "AppealEurope": [
+    70,
+    100,
+    35,
+    60
+  ],
+  "AppealEuroProgress": [
+    15,
+    30,
+    50,
+    70,
+    90
+  ],
+  "AppealNewClub": 35,
+  "AppealLowerLeaguePct": 25,
+  "AppealLeagueMatches": 38,
+  "JoinVeteranAge": 32,
+  "JoinCurve": [
+    15,
+    4.5
+  ],
+  "JoinAmbition": [
+    0.9,
+    1.1
+  ],
+  "JoinFloor": [
+    2,
+    4
+  ],
+  "JoinFreeAgentCut": [
+    10,
+    20
+  ],
+  "JoinPlayingTime": [
+    8,
+    15
+  ],
+  "JoinUnhappy": [
+    10,
+    20
+  ],
+  "JoinVeteran": [
+    0.6,
+    0.8
+  ],
+  "JoinWagePremium": [
+    1,
+    2
+  ],
+  "JoinInterestBands": [
+    75,
+    40,
+    10
+  ],
+  "JoinStarPick": [
+    0.4,
+    0.6
+  ],
+  "JoinStarLevels": [
+    75,
+    100
+  ],
+  "JoinEuroLevels": [
+    60,
+    100
+  ],
+  "JoinEuroShortfall": [
+    0.6,
+    1.0
+  ],
+  "TransferInstalmentMonths": [
+    2,
+    12
+  ],
+  "SaleInterestClubs": [
+    2,
+    5
+  ],
+  "SaleRounds": [
+    2,
+    4
+  ],
+  "SaleReplyDays": [
+    1,
+    3
+  ],
+  "SaleInstalmentMonths": [
+    6,
+    12
+  ],
+  "SaleBonusApps": [
+    10,
+    30
+  ],
+  "SaleApproachLeadDays": [
+    40,
+    60
+  ],
+  "SaleOfferToClubsDays": [
+    1,
+    5
+  ],
+  "SaleCeilingListed": [
+    85,
+    115
+  ],
+  "SaleCeilingUnlisted": [
+    110,
+    150
+  ],
+  "SaleNeedBonus": [
+    5,
+    10
+  ],
+  "SaleRivalBonus": [
+    5,
+    10
+  ],
+  "SaleOpenListed": [
+    60,
+    80
+  ],
+  "SaleOpenUnlisted": [
+    80,
+    100
+  ],
+  "SaleRaise": [
+    40,
+    70
+  ],
+  "SaleMixPct": [
+    55,
+    30,
+    15
+  ],
+  "SaleUpFrontPct": [
+    50,
+    70
+  ],
+  "SaleBonusPct": [
+    5,
+    15
+  ],
+  "SaleSellOnPct": [
+    10,
+    20
+  ],
+  "SaleApproachDailyPct": [
+    0.1,
+    0.4
+  ],
+  "SaleOfferToClubsTake": [
+    85,
+    95
+  ],
+  "SaleNeedFit": 2,
+  "SaleSellOnChance": 15,
+  "SaleApproachYearRoundPct": 20,
+  "SaleApproachMinFit": 0,
+  "SaleSellOnMaxAge": 23,
+  "SaleOfferToClubsCooldown": 30,
+  "TransferConfirmDays": [
+    7,
+    10
+  ],
+  "TransferConfirmDelays": [
+    2,
+    3
+  ],
+  "TransferConfirmDelayDays": [
+    7,
+    7
+  ],
+  "InjuryInjectionPct": [
+    15,
+    15,
+    0,
+    0
+  ],
+  "InjuryInjectionExtraDays": [
+    7,
+    21
+  ],
+  "MatchShoutSurprisePct": 10,
+  "AiShoutPick": [
+    60,
+    25,
+    15,
+    10
+  ],
+  "InboxKeepMonths": 3,
+  "MatchCornerMarkDepth": 22,
+  "MatchCornerPostDepth": [
+    0.5,
+    1.2
+  ],
+  "MatchCornerPostInside": [
+    0.2,
+    0.6
+  ],
+  "MatchCornerBackDepth": [
+    28,
+    34
+  ],
+  "MatchCornerBackWide": [
+    15,
+    20
+  ],
+  "MatchCornerKeeperSide": 0.5,
+  "MatchBallRollDecel": [
+    1.6,
+    2.2
+  ],
+  "MatchLoftedLandKeep": [
+    0.50,
+    0.65
+  ],
+  "MatchKeeperSweepWill": [
+    0.5,
+    0.8
+  ],
+  "MatchKeeperSweepError": [
+    0.0,
+    1.0
+  ],
+  "MatchKeeperSweepRange": 38,
+  "MatchKeeperSweepWide": 24,
+  "MatchKeeperSweepMateLead": 0.5,
+  "MatchKeeperUpfield": 12,
+  "MatchLooseLeadMax": 2.0,
+  "MatchKeeperUpfieldFrom": 35,
+  "MatchKeeperUpfieldSpan": 40,
+  "MatchKeeperRecoverSprint": 6,
+  "MatchCalmNear": 8,
+  "MatchCalmFar": 20,
+  "MatchCalmPace": 0.18,
+  "MatchCalmFloor": 0.10,
+  "MatchCalmIdleOut": 6.0,
+  "MatchCalmIdleIn": 2.0,
+  "MatchCalmCarry": 0.55,
+  "MatchBuildUpFree": 10,
+  "MatchEnergyCostK": 1.56,
+  "MatchBuildUpHold": [
+    1.5,
+    2.5
+  ],
+  "MatchCalmRun": 0.35,
+  "MatchCalmAtt": [
+    55,
+    80
+  ],
+  "MatchCalmDef": [
+    30,
+    55
+  ],
+  "MatchCalmBackK": [
+    0.4,
+    0.2
+  ],
+  "MatchCalmLineDist": 15,
+  "SaleInterestLeadDays": [
+    7,
+    14
+  ],
+  "SaleRejectReturnDays": [
+    3,
+    7
+  ],
+  "SaleRejectRaise": [
+    15,
+    30
+  ],
+  "ContractYearsAsk": [
+    3,
+    5
+  ],
+  "ContractYearsAskOld": [
+    2,
+    3
+  ],
+  "ContractYearsHold": [
+    2,
+    3
+  ],
+  "ContractYearsDrops": [
+    1,
+    1
+  ],
+  "ContractYearsOldAge": 33,
+  "MatchWasteScreenSpeed": 8,
+  "MatchGoalKickHold": [
+    3.7,
+    4.9
+  ]
 }

@@ -37,7 +37,7 @@ namespace SuperLig.Game.Pages
         {
             var k = PlayerCols.DefaultKeys();
             k["pkd"] = p => _sort.Descending ? -SlotOrder(lu, p) : SlotOrder(lu, p);   // iki yönde de diziliş düzeni
-            k["inf"] = p => (p.Injured ? 2 : 0) + (p.BanMatches > 0 ? 1 : 0);
+            k["inf"] = p => (p.Injured ? 4 : 0) + (p.Suspended ? 2 : 0) + (Suspension.OneYellowFromBan(p).Count > 0 ? 1 : 0);
             k["con"] = p => p.Condition; k["shp"] = p => p.Sharpness; k["mor"] = p => p.MoralePts; k["hap"] = p => (int)p.PlayingTimeHappiness;
             k["l5"] = p => p.AvgRatingLast(5); k["l5av"] = p => p.AvgRatingLast(5); k["apps"] = p => p.Apps; k["gls"] = p => p.Goals; k["ast"] = p => p.Assists; k["avr"] = p => p.AvgRating;
             k["h"] = p => p.HeightCm; k["w"] = p => p.WeightKg; k["foot"] = p => (int)p.PreferredFoot;
@@ -322,7 +322,7 @@ namespace SuperLig.Game.Pages
                     if (shown >= MaxRows) break;
                     var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("sp-row");
                     var ord = new Label(Ordinal(shown + 1)); ord.AddToClassList("sp-ord"); row.Add(ord);
-                    var name = new Label(x.player.Name); name.AddToClassList("sp-name"); name.AddToClassList("link"); var pp = x.player; name.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); row.Add(name);
+                    var name = new Label(x.player.Name); name.AddToClassList("sp-name"); name.AddToClassList("link"); var pp = x.player; name.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); PlayerMenu.Attach(name, pp); row.Add(name);
                     var fam = new Label(x.rating >= 20 ? "N" : x.rating >= 15 ? "A" : "C"); fam.AddToClassList("sp-fam"); fam.tooltip = x.rating >= 20 ? "natural" : x.rating >= 15 ? "accomplished" : "competent"; row.Add(fam);
                     var st = MakeStars(x.stars, false, 8, x.starsHigh > x.stars + 1e-9 ? x.starsHigh : -1); st.AddToClassList("sp-stars"); row.Add(st);   // 12 px yıldız (8 × 1,45)
                     card.Add(row); shown++;
@@ -526,16 +526,18 @@ namespace SuperLig.Game.Pages
             return s.Group switch { PositionGroup.Goalkeeper => "gk", PositionGroup.Defender => "def", PositionGroup.Forward => "fwd", _ => "mid" };
         }
 
-        /// <summary>INF: durum rozetleri — Inj (sakat: hafif turuncu, orta/ağır kırmızı), Sus (kırmızı kart / sarı kart cezası: kırmızı), Lst (transfer listesinde: mavi), Loa (kiralığa açık: yeşil); 38 × 22 px (FM ölçüsü).
+        /// <summary>INF: durum rozetleri — Inj (sakat: hafif turuncu, orta/ağır kırmızı), Sus (kırmızı kart / sarı kart cezası: kırmızı), Yel (bir sarı daha görse ceza: sarı), Trn (satışı anlaşıldı, transfer penceresinin
+        /// açılışını bekliyor: gri-mavi; açıklaması gideceği kulüp ve gün), Wnt (ilgilenen kulüp var: koyu teal; açıklaması kulüpler alt alta, "(Transfer)" ya da "(Loan)" — World.WantedBy: teklif öncesi ilgi ve açık teklifler),
+        /// Lst (transfer listesinde: mavi), Loa (kiralığa açık: yeşil); 38 × 22 px (FM ölçüsü). Trn ve Wnt yalnız kendi oyuncumda görünür.
         /// Birden çok rozet FM'deki gibi **sıralı deste** durur: öndeki tam görünür, her arkadaki 3 px sağa ve 3 px aşağı kayar — yalnız sağ ve alt kenarı görünür, yazısı gizli; çizim sırası
         /// arkadan öne (en arkadaki en altta). Hücre destenin izi kadardır (38 + 3(n−1) × 22 + 3(n−1)) ve ortalıdır. İmleç destenin üstüne gelince rozetler kayarak yan yana açılır
         /// (UIShell.ShowBadgeStrip — kökte, komşu sütunların üstünde), açılmış rozetin üstüne gelince açıklaması (sakatlığın adı ve süresi, cezanın maç sayısı, istenen fiyat);
         /// imleç ayrılınca kayarak desteye döner. Tek rozet açılmaz, üstüne gelince doğrudan açıklaması.</summary>
         internal static Column InfCol(List<Player> rows)
         {
-            const int MaxBadges = 4;   // Inj · Sus · Lst · Loa
+            const int MaxBadges = 7;   // Inj · Sus · Yel · Trn · Wnt · Lst · Loa
             float W = UIShell.InfBadgeW, H = UIShell.InfBadgeH, SX = UIShell.InfStepX, SY = UIShell.InfStepY;
-            var c = new Column { name = "inf", title = "INF", width = 52, resizable = false }; CenterHeader(c);   // 4 rozetlik destenin izi 47 px
+            var c = new Column { name = "inf", title = "INF", width = 58, resizable = false }; CenterHeader(c);   // 7 rozetlik destenin izi 56 px
             c.makeCell = () =>
             {
                 var w = new VisualElement(); w.AddToClassList("icon-cell");
@@ -559,9 +561,22 @@ namespace SuperLig.Game.Pages
             {
                 var p = rows[i]; var stack = e[0];
                 var items = new List<(string tag, string cls, string tip)>();
-                if (p.Injury != null) items.Add(("Inj", p.Injury.Severity <= InjurySeverity.Light ? "inj light" : "inj", $"{p.Injury.Name} — {Injuries.OutFor(p.Injury, GameBootstrap.Instance.World.Calendar.Today)} ({Injuries.SeverityLabel(p.Injury.Severity).ToLowerInvariant()})"));   // çok hafif / hafif sakatlık turuncu, orta / ağır kırmızı
+                if (p.Injury != null)
+                {   // enjeksiyon hakkı (sıradaki resmî maç): rozet sarı çerçeve alır, ipucuna satır eklenir
+                    bool shot = Injuries.InjectionMatch(GameBootstrap.Instance.World, p) != null;
+                    items.Add(("Inj", (p.Injury.Severity <= InjurySeverity.Light ? "inj light" : "inj") + (shot ? " shot" : ""), $"{p.Injury.Name} — {Injuries.OutFor(p.Injury, GameBootstrap.Instance.World.Calendar.Today)} ({Injuries.SeverityLabel(p.Injury.Severity).ToLowerInvariant()})" + (shot ? "\n" + Injuries.InjectionHint() : "")));
+                }   // çok hafif / hafif sakatlık turuncu, orta / ağır kırmızı
                 else if (p.Injured) items.Add(("Inj", "inj", "Injured"));
-                if (p.BanMatches > 0) items.Add(("Sus", "sus", $"Suspended — {p.BanMatches} match{(p.BanMatches == 1 ? "" : "es")}"));
+                if (p.Suspended) items.Add(("Sus", "sus", $"Suspended — {Suspension.Text(p)}"));   // ceza yarışma grubuna göre (yurt içi / Avrupa)
+                if (Suspension.OneYellowFromBan(p).Count > 0) items.Add(("Yel", "yel", Suspension.YellowText(p)));   // bir sarı daha görse ceza alır (grubun sayacı sınır − 1)
+                var wd = GameBootstrap.Instance.World; var mine = GameBootstrap.Instance.MyClub;
+                if (wd != null && mine != null && p.ClubId == mine.Id)
+                {   // kendi oyuncum: satışı anlaşıldı, pencere açılışını bekliyor → Trn; ilgilenen kulüpler (teklif öncesi ilgi + açık teklifler) → Wnt, kulüp başına bir satır
+                    var lv = wd.Leaving(p);
+                    if (lv != null) items.Add(("Trn", "trn", $"Joins {wd.GetClub(lv.BuyerClubId)?.Name} on {lv.CompletesOn?.ToString("d MMMM", UIShell.UiCulture)}"));
+                    var wb = wd.WantedBy(p);
+                    if (wb.Count > 0) items.Add(("Wnt", "wnt", string.Join("\n", wb.Select(x => $"{x.club.Name} ({(x.loan ? "Loan" : "Transfer")})"))));
+                }
                 if (p.TransferListed) items.Add(("Lst", "lst", p.AskingPrice > 0 ? $"Transfer listed — asking {Money.Format(p.AskingPrice)}" : "Transfer listed"));
                 if (p.LoanListed) items.Add(("Loa", "loa", "Available for loan"));
                 var kids = stack.Children().ToList();   // çocuklar geri dönüşümlü: sırası önceki bağlamadan kalmış olabilir — k numarası burada yeniden verilir
@@ -611,16 +626,17 @@ namespace SuperLig.Game.Pages
             c.bindCell = (e, i) =>
             {
                 var p = rows[i]; int v = value(p);
-                bool cross = name == "con" && p.Injury != null;   // sakat: CON dairesi yerine artı işareti (hafif turuncu, orta/ağır kırmızı)
-                e[0].userData = cross ? (p.Injury.Severity <= InjurySeverity.Light ? InjuredLight : InjuredHeavy) : v; e[0].MarkDirtyRepaint();
-                e.tooltip = cross ? $"Injured — {p.Injury.Name}, {Injuries.OutFor(p.Injury, GameBootstrap.Instance.World.Calendar.Today)} · condition {Fitness.ConditionText(v).ToLowerInvariant()} ({v}%)"
+                bool cross = name == "con" && p.Injury != null;   // sakat: CON dairesi yerine artı işareti (hafif turuncu, orta/ağır kırmızı); enjeksiyon hakkı varsa sarı halka
+                bool shot = cross && Injuries.InjectionMatch(GameBootstrap.Instance.World, p) != null;
+                e[0].userData = cross ? (p.Injury.Severity <= InjurySeverity.Light ? (shot ? InjuredLightShot : InjuredLight) : (shot ? InjuredHeavyShot : InjuredHeavy)) : v; e[0].MarkDirtyRepaint();
+                e.tooltip = cross ? $"Injured — {p.Injury.Name}, {Injuries.OutFor(p.Injury, GameBootstrap.Instance.World.Calendar.Today)} · condition {Fitness.ConditionText(v).ToLowerInvariant()} ({v}%)" + (shot ? "\n" + Injuries.InjectionHint() : "")
                                   : $"{label}: {(name == "con" ? Fitness.ConditionText(v) : Fitness.SharpnessText(v))} ({v}%)";
             };
             return c;
         }
 
         public const int PieSegments = 6;
-        private const int InjuredHeavy = -1, InjuredLight = -2;
+        private const int InjuredHeavy = -1, InjuredLight = -2, InjuredHeavyShot = -3, InjuredLightShot = -4;   // Shot: enjeksiyonla oynayabilir (sarı halka)
 
         /// <summary>Pasta daire çizimi (Painter2D): koyu tam daire, üstüne değer kadar dilim (renk FitnessColor), çevrede 1 px aynı renkte halka.</summary>
         private static void DrawPie(MeshGenerationContext ctx)
@@ -632,11 +648,14 @@ namespace SuperLig.Game.Pages
             var center = new UnityEngine.Vector2(w / 2f, h / 2f); float r = Math.Min(w, h) / 2f;
             if (raw < 0)
             {
-                // Sakat: dolu daire + beyaz artı (FM'in sağlık işareti)
-                p.fillColor = raw == InjuredLight ? new UnityEngine.Color(1.00f, 0.62f, 0.25f) : new UnityEngine.Color(1.00f, 0.36f, 0.36f);   // FM'in mercan kırmızısı; hafif sakatlık turuncu
-                p.BeginPath(); p.Arc(center, r, 0f, 360f); p.ClosePath(); p.Fill();
-                p.strokeColor = UnityEngine.Color.white; p.lineWidth = Math.Max(2f, r * 0.34f); p.lineCap = LineCap.Butt;
-                float a = r * 0.55f;
+                // Sakat: dolu daire + beyaz artı (FM'in sağlık işareti); enjeksiyon hakkı varsa çevrede sarı halka
+                bool light = raw == InjuredLight || raw == InjuredLightShot, shot = raw == InjuredHeavyShot || raw == InjuredLightShot;
+                p.fillColor = light ? new UnityEngine.Color(1.00f, 0.62f, 0.25f) : new UnityEngine.Color(1.00f, 0.36f, 0.36f);   // FM'in mercan kırmızısı; hafif sakatlık turuncu
+                float rr = shot ? r - 2.2f : r;
+                p.BeginPath(); p.Arc(center, rr, 0f, 360f); p.ClosePath(); p.Fill();
+                if (shot) { p.strokeColor = new UnityEngine.Color(0.95f, 0.77f, 0.06f); p.lineWidth = 1.6f; p.BeginPath(); p.Arc(center, r - 0.8f, 0f, 360f); p.ClosePath(); p.Stroke(); }
+                p.strokeColor = UnityEngine.Color.white; p.lineWidth = Math.Max(2f, rr * 0.34f); p.lineCap = LineCap.Butt;
+                float a = rr * 0.55f;
                 p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(center.x - a, center.y)); p.LineTo(new UnityEngine.Vector2(center.x + a, center.y)); p.Stroke();
                 p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(center.x, center.y - a)); p.LineTo(new UnityEngine.Vector2(center.x, center.y + a)); p.Stroke();
                 return;
@@ -755,7 +774,7 @@ namespace SuperLig.Game.Pages
                 lv.selectionChanged += objs =>
                 {
                     var p = objs.OfType<Player>().FirstOrDefault();
-                    if (p != null) lv.schedule.Execute(() => OpenPlayer(p));
+                    if (p != null) lv.schedule.Execute(() => { if (UIShell.Instance.PopupOpen) { lv.ClearSelection(); return; } OpenPlayer(p); });   // ada sağ tık seçimi değiştirdiyse menü açık kalır, sayfa açılmaz
                 };
             return lv;
         }

@@ -57,6 +57,8 @@ namespace SuperLig.Core.Model
 
         /// <summary>Bağlı olduğu kulüp (null = serbest).</summary>
         public int? ClubId { get; set; }
+        /// <summary>Kulübüne katıldığı gün (draft imzası, ikame, takviye, sezon içi transfer); null = veri setindeki kadrosunda (eski oyuncu). Yapay zekâ kulübü yeni aldığı oyuncuyu satmaz (Sim.TransferAi).</summary>
+        public DateTime? JoinedOn { get; set; }
 
         /// <summary>EA verisindeki OVR (kontrol için). Oyun içi OVR niteliklerden hesaplanır.</summary>
         public int SourceOvr { get; set; }
@@ -79,10 +81,18 @@ namespace SuperLig.Core.Model
         public long Wage { get; set; }
         /// <summary>Sözleşme bitiş yılı (sezon sonu, Haziran; 0 = bilinmiyor/yok — AI kulüp oyuncuları şimdilik). Draft'ta doğrudan imzada menajer seçer (1–5 yıl).</summary>
         public int ContractUntil { get; set; }
-        /// <summary>Transfer listesi (menajer, TransferListCommand): listedeki oyuncuya yapay zekâ kulüpleri teklif getirir (GameSession.AiSaleOffers); AskingPrice istenen bonservis (€; 0 = piyasa değeri).
+        /// <summary>Sözleşmenin yürürlükteki ek kalemleri (primler ve maddeler — Model.ContractItem; sözleşme ekranında imzalanan şartlardan). Oyuncu kulüp değiştirince kapanır
+        /// (GameSession.CompleteDeal / CompleteSale); yeni kulübüyle imzaladığı sözleşmenin kalemleri yazılır. Boş liste = ek kalem yok.</summary>
+        public List<ContractItem> Clauses { get; set; } = new List<ContractItem>();
+        public ContractItem Clause(ContractItemKind kind) { foreach (var c in Clauses) if (c.Kind == kind) return c; return null; }
+        /// <summary>Transfer listesi (menajer, TransferListCommand): listedeki oyuncuya yapay zekâ kulüpleri teklif getirir (GameSession.AiSaleOffers; Sim.SaleAi); AskingPrice istenen bonservis (€; 0 = fiyat yok — açılışı kulüp belirler): yazıldıysa kulübün açılış teklifi bunu aşmaz.
         /// Kadro listesinde INF rozeti "Lst"; liste filtresinin TRANSFER STATUS ölçütü.</summary>
         public bool TransferListed { get; set; }
         public long AskingPrice { get; set; }
+        /// <summary>Kulüplere önerme (menajer, OfferToClubsCommand): son önerme günü ve istenen fiyat (€). İlgilenen kulüpler birkaç gün içinde yanıtlar (GameSession.AiSaleOffers);
+        /// oyuncu kulüp değiştirince sıfırlanır.</summary>
+        public DateTime? OfferedOn { get; set; }
+        public long OfferPrice { get; set; }
         /// <summary>Kiralık listesinde (menajer, TransferListCommand Loan = true; oyuncu sayfası › Contract › MAKE AVAILABLE FOR LOAN): kadro listesinde INF rozeti "Loa"; liste filtresinin LOAN STATUS ölçütü.
         /// Kiralık teklifleri sonraki transfer güncellemesiyle (şimdilik yalnız işaret; kayıtta v70).</summary>
         public bool LoanListed { get; set; }
@@ -103,10 +113,18 @@ namespace SuperLig.Core.Model
         public Happiness PlayingTimeHappiness { get; set; } = Happiness.Satisfied;
         /// <summary>Forma numarası (0 = verilmedi; Sim.SquadNumbers). Klasik dağılım: 1 kaleci, 2 sağ bek, 3 sol bek, 4–6 stoper/DM, 7/11 kanat, 8 orta, 9 forvet, 10 hücum ortası; kalanlar 12'den.</summary>
         public int Number { get; set; }
-        /// <summary>Sezon içi sarı kart sayacı (5'te 1 maç ceza, sayaç sıfırlanır) ve kalan ceza maçı (kırmızı: ikinci sarı 1, doğrudan 2).</summary>
-        public int Yellows { get; set; }
-        public int BanMatches { get; set; }
-        public bool Available => !Injured && BanMatches <= 0;
+        /// <summary>KART CEZALARI YARIŞMA GRUBUNA GÖRE (Sim.Suspension: 0 yurt içi — lig + FA Cup, 1 Avrupa — Champions League + Europa League; hazırlık maçı gruba girmez).
+        /// Bans: grubun kalan ceza maçı (kırmızı: ikinci sarı SuspensionSecondYellow, doğrudan SuspensionStraightRed); yalnız o grubun maçlarında, kadroda olmadığı her maçla bir düşer.
+        /// GroupYellows: grubun sarı kart sayacı (SuspensionYellowLimit'e ulaşınca o grupta 1 maç ceza, sayaçtan düşülür).</summary>
+        public int[] Bans { get; } = new int[Sim.Suspension.Groups];
+        public int[] GroupYellows { get; } = new int[Sim.Suspension.Groups];
+        /// <summary>Bu yarışmanın grubundaki kalan ceza maçı (hazırlık maçında 0).</summary>
+        public int BanFor(Sim.CompetitionKind comp) { int g = Sim.Suspension.Group(comp); return g < 0 ? 0 : Bans[g]; }
+        /// <summary>Herhangi bir grupta cezası var mı.</summary>
+        public bool Suspended => Bans.Any(b => b > 0);
+        /// <summary>Oynayabilir mi: sakat değil ve cezasız — yarışma verilirse yalnız o yarışmanın grubundaki ceza sayılır, verilmezse (maç bağlamı yok) herhangi bir ceza.</summary>
+        public bool AvailableFor(Sim.CompetitionKind? comp) => !Injured && (comp.HasValue ? BanFor(comp.Value) <= 0 : !Suspended);
+        public bool Available => AvailableFor(null);
         public int Apps { get; set; }
         public int SubApps { get; set; }
         public int Goals { get; set; }

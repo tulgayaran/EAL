@@ -50,7 +50,7 @@ namespace SuperLig.Core.Sim
             if (para.Count > 0) sb.Append("\n\n").Append(string.Join(" ", para));
 
             // Eksikler: önce kendi kulübüm, sonra rakip
-            string mine = News(world, hc), theirs = News(world, opp);
+            string mine = News(world, hc, m.Competition), theirs = News(world, opp, m.Competition);
             sb.Append("\n\n**Team news** — ");
             if (mine == null && theirs == null) sb.Append("no injuries or suspensions on either side.");
             else sb.Append($"{hc.Name}: {mine ?? "no absentees"}. {opp.Name}: {theirs ?? "no absentees"}.");
@@ -83,15 +83,15 @@ namespace SuperLig.Core.Sim
             return sb.ToString();
         }
 
-        /// <summary>Kulübün eksikleri: sakatlar (sakatlık adı, görünen kalan süre) ve cezalılar (kaç maç); yoksa null.</summary>
-        private static string News(World world, Club c)
+        /// <summary>Kulübün eksikleri: sakatlar (sakatlık adı, görünen kalan süre) ve bu maçın yarışma grubunda cezalılar (kaç maç — Suspension); yoksa null.</summary>
+        private static string News(World world, Club c, CompetitionKind comp)
         {
             var today = world.Calendar.Today;
             var items = new List<string>();
             foreach (var p in world.PlayersOf(c).OrderBy(p => p.Name))
             {
                 if (p.Injury != null) items.Add($"{p.Name} out ({(string.IsNullOrEmpty(p.Injury.Name) ? "" : p.Injury.Name + ", ")}{Injuries.Label(p.Injury, today)})");
-                else if (p.BanMatches > 0) items.Add($"{p.Name} suspended ({p.BanMatches} {(p.BanMatches == 1 ? "match" : "matches")})");
+                else if (p.BanFor(comp) > 0) items.Add($"{p.Name} suspended ({p.BanFor(comp)} {(p.BanFor(comp) == 1 ? "match" : "matches")})");
             }
             if (items.Count == 0) return null;
             return string.Join(", ", items.Take(MaxNews)) + (items.Count > MaxNews ? $" +{items.Count - MaxNews} more" : "");

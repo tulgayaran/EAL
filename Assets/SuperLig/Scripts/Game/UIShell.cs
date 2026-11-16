@@ -432,6 +432,7 @@ namespace SuperLig.Game
 
         private void OnRemoteApplied(int seat, Command cmd)
         {
+            if (cmd is MatchWatchCommand) return;   // maç seyri bildirimi (yalnız gösterim): maç ekranı seyredenleri kendi okur — menü / sayfa yenilenmez
             if (cmd is MatchProgressCommand mpc && mpc.Chain != int.MaxValue) return;   // maç ilerlemesi (saniyede bir gelir; yalnız gösterim): menü / üst şerit / sayfa yenilenmez — maç ve skor sayfaları kendi okur. "Maçım bitti" (sonsuz) bildirimi geçer: hazır noktası değişir
             if (_remoteDirty) return;
             _remoteDirty = true;
@@ -457,10 +458,11 @@ namespace SuperLig.Game
         }
 
         /// <summary>Başka koltuğun komutu benim ekranımda görünen bir şeyi değiştirir mi? Yalnızca kulüpler arası / paylaşılan durum: draft (liste teslimi, açık artırma teklifi, pazarlık, imza, kiralık kararı),
-        /// transfer teklifi / geri çekme, hazırlık maçı teklifi. Gün ilerlemesi DayAdvanced ile, hazır noktaları üst şeritle, maç ekranı kendi döngüsüyle yenilenir.</summary>
+        /// transfer teklifi / geri çekme, kulübe teklif / yanıt / geri çekme (karşı insan menajerin yanıtı açık teklif sayfamı yeniler), hazırlık maçı teklifi. Gün ilerlemesi DayAdvanced ile, hazır noktaları üst şeritle, maç ekranı kendi döngüsüyle yenilenir.</summary>
         private static bool AffectsOthers(Command cmd) =>
             cmd is DraftSubmitCommand || cmd is DraftPicksSubmitCommand || cmd is StaffCommand || cmd is AuctionBidCommand || cmd is NegotiateOfferCommand || cmd is NegotiateDropCommand || cmd is NegotiationDoneCommand
-            || cmd is SignSubmitCommand || cmd is LoanDecideCommand || cmd is TransferOfferCommand || cmd is TransferWithdrawCommand || cmd is FriendlyCommand || cmd is SetupClubCommand || cmd is SetManagerNameCommand || cmd is SetupDoneCommand;
+            || cmd is SignSubmitCommand || cmd is LoanDecideCommand || cmd is ContractOfferCommand || cmd is TransferWithdrawCommand
+            || cmd is TransferBidCommand || cmd is TransferBidRespondCommand || cmd is TransferBidWithdrawCommand || cmd is FriendlyCommand || cmd is SetupClubCommand || cmd is SetManagerNameCommand || cmd is SetupDoneCommand;
 
         private static string StageToast(DraftState d)
         {
@@ -748,6 +750,31 @@ namespace SuperLig.Game
         }
         public void CloseModal() => HideModal();
 
+        // --- Açılır menü (oyuncu adına sağ tık — PlayerMenu): imlecin yanında, ekrana sığacak biçimde; dışarı tık, Esc ya da sayfa değişimi kapatır ---
+        private VisualElement _popup;
+        /// <summary>Açılır menü açık mı (liste satırına sağ tıkta seçim değişse de oyuncu sayfası açılmasın).</summary>
+        public bool PopupOpen => _popup != null;
+        public void ShowPopup(VisualElement menu, Vector2 worldPos)
+        {
+            HidePopup();
+            var root = _doc.rootVisualElement;
+            var ov = new VisualElement { name = "popup-layer", focusable = true }; ov.AddToClassList("popup-layer");
+            ov.RegisterCallback<PointerDownEvent>(e => { if (e.target == ov) { HidePopup(); e.StopPropagation(); } });   // menünün dışına tık (sol ya da sağ) kapatır
+            ov.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) { HidePopup(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
+            var at = root.WorldToLocal(worldPos);
+            menu.style.position = UnityEngine.UIElements.Position.Absolute; menu.style.left = at.x + 2; menu.style.top = at.y + 2;
+            menu.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                float rw = root.resolvedStyle.width, rh = root.resolvedStyle.height, mw = menu.resolvedStyle.width, mh = menu.resolvedStyle.height;
+                if (at.x + 2 + mw > rw - 4) menu.style.left = Math.Max(4, at.x - mw - 2);   // sağa sığmazsa imlecin soluna, alta sığmazsa üstüne
+                if (at.y + 2 + mh > rh - 4) menu.style.top = Math.Max(4, at.y - mh - 2);
+            });
+            ov.Add(menu); root.Add(ov);
+            _popup = ov;
+            ov.schedule.Execute(() => ov.Focus()).ExecuteLater(10);
+        }
+        public void HidePopup() { _popup?.RemoveFromHierarchy(); _popup = null; }
+
         private void HideModal() { _modal?.RemoveFromHierarchy(); _modal = null; }
 
         // --- Sayfa geçmişi: menü dışı sayfalar (oyuncu, kulüp…) Open ile açılır, Back ile geri dönülür ---
@@ -830,7 +857,7 @@ namespace SuperLig.Game
         public void Show(Page page, string tab = null)
         {
             _current = page;
-            HideBadgeStrip(); HideDotPop();   // üstüne gelince etiketi de eski sayfaya aittir
+            HideBadgeStrip(); HideDotPop(); HidePopup();   // üstüne gelince etiketi ve açılır menü de eski sayfaya aittir
             SetChrome(!(page is MatchPage));
             // Menü vurgusu: menü sayfasıysa kendisi; menü dışı sayfaysa (oyuncu detayı) açıldığı menü sayfası
             var menuPage = _pages.Contains(page) ? page : _history.Select(h => h.page).LastOrDefault(_pages.Contains);
@@ -1348,6 +1375,8 @@ namespace SuperLig.Game
             }
             // kadro sorunu (sakat / cezalı oyuncu ilk 11'de, eksik oyuncu): gün ilerlemez — Tactics'e yönlendir (oturum da ContinueCommand'ı reddeder)
             { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Blocked("kadro sorunu: " + lp); Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", "LATER"); return; } }
+            // bugünün Tactical seansında ne çalışılacağı seçilmemiş: gün ilerlemez (seans boşa gitmesin) — Training'e yönlendir (oturum da ContinueCommand'ı reddeder)
+            { string tp = s.TacticalPlanProblem(boot.LocalSeat); if (tp != null) { Blocked("Tactical seansı ayarsız"); Confirm("Tactical session", tp, null, () => ShowPage("training"), "TRAINING", "LATER"); return; } }
             _inboxAtContinue[boot.LocalSeat] = new HashSet<Core.Commands.InboxMessage>(s.VisibleInbox(boot.LocalSeat));   // gün ilerleyince görünür olan yeni mesaj varsa Inbox açılır (OnDayAdvanced; zamanlanmış haberler dâhil)
             boot.Send(new ContinueCommand());   // herkes hazırsa gün burada ilerler (DayAdvanced)
             // Bugün maçım yok, öteki menajerler maçta: gün onları bekler — LATEST SCORES açılır (canlı skorlar; WATCH ▶ ile maçlarını seyredebilirim)
@@ -1528,9 +1557,14 @@ namespace SuperLig.Game
             var boot = GameBootstrap.Instance; if (m == null || boot?.Session == null || !ScoresLive || !_matchPage.CanWatch(m)) return;
             if (boot.Session.IsReady(boot.LocalSeat)) boot.Send(new CancelContinueCommand());
             Open(new MatchPage(_matchPage, m));
+            boot.Send(new MatchWatchCommand { MatchKey = m.Key });   // o maçın ekranlarında "Watchers: …" listesine girerim
         }
         /// <summary>Seyirden çıkış (EXIT / maç sonu): LATEST SCORES'a döner (gün ilerlediyse Home).</summary>
-        public void ExitWatch() { _history.Clear(); ShowPage(ScoresLive ? "scores" : "home"); RefreshTopbar(); }
+        public void ExitWatch()
+        {
+            var boot = GameBootstrap.Instance; if (boot?.Session != null && boot.Session.Watching(boot.LocalSeat) != null) boot.Send(new MatchWatchCommand());   // seyredenler listesinden çıkarım
+            _history.Clear(); ShowPage(ScoresLive ? "scores" : "home"); RefreshTopbar();
+        }
         /// <summary>EXIT: maç ekranından çıkar (maç izlenmiş sayılmaz; PLAY MATCH aynı maça kaldığı yerden döner — sayfa örneği ve motorlar korunur).</summary>
         public void ExitMatch() { _history.Clear(); ShowPage("home"); }
 

@@ -163,6 +163,7 @@ namespace SuperLig.Core.Net
             {
                 _peerSeat.Remove(peer);
                 if (_seats[seat] != null) { _seats[seat].Peer = -1; _seats[seat].OfflineSince = Now; }
+                if (Session.Watching(seat) != null) SubmitFor(seat, new MatchWatchCommand());   // maç seyrederken koptu: seyredenler listesinden düşer (herkeste)
                 Log?.Invoke($"koltuk {seat} ({_seats[seat]?.Name}) koptu{(Transport is TcpTransport tt && tt.LastTimeout != null && tt.LastTimeout.StartsWith($"eş {peer} ") ? " — " + tt.LastTimeout : "")}");
                 BroadcastLobby();
             }

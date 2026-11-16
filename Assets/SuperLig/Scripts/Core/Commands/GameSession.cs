@@ -13,7 +13,7 @@ namespace SuperLig.Core.Commands
     /// Oyun oturumu: World + komut işleyici + günlük senkron bariyeri + gelen kutusu.
     /// Host'ta yaşar. Tek oyunculuda diğer 3 koltuk "otomatik hazır" sayılır.
     /// </summary>
-    public sealed class GameSession
+    public sealed partial class GameSession
     {
         public World World { get; }
         public List<IDayProcessor> DayProcessors { get; } = new List<IDayProcessor>();
@@ -45,7 +45,7 @@ namespace SuperLig.Core.Commands
         /// Ağ anlık görüntüsü (NetClient) sıfırlamaz: bağlanan koltuk host'un o anki bayraklarını alır (durum özeti eşit olsun).</summary>
         public void ResetTurnFlags()
         {
-            for (int s = 0; s < World.HumanSeats; s++) { _ready[s] = false; _matchReady[s] = false; _matchProgress[s] = (null, -1); SeatAi[s] = false; }
+            for (int s = 0; s < World.HumanSeats; s++) { _ready[s] = false; _matchReady[s] = false; _matchProgress[s] = (null, -1); SeatAi[s] = false; _watching[s] = null; }
             World.MatchCommands.RemoveAll(c => c.Kind == MatchCmdTakeover && c.A == CaretakerMark);   // vekil maç kilitleri: yeni oturumda bütün koltuklar insandır (vekil kayda girmez), maç baştan izlenir
         }
 
@@ -202,6 +202,22 @@ namespace SuperLig.Core.Commands
             clock = _matchScreen[seat].ms / 1000.0; rate = _matchScreen[seat].rate; return true;
         }
         private readonly (string key, int ms, float rate)[] _matchScreen = new (string, int, float)[World.HumanSeats];
+        /// <summary>Koltuk o maçta İLERİ SARMAYA HAZIR mı (MatchProgressCommand.Want — HIGHLIGHTS: gösterilecek haylaytı kalmadı / ileri sarıyor). İki insanın maçında rakibin ekranı bununla birlikte ileri sarar
+        /// (MatchPage — ekran eşitlemesi). Maçını bitiren / çıkan / devredilen koltuk hazır sayılmaz. Yalnız gösterim.</summary>
+        public bool MatchWant(int seat, string key) => seat >= 0 && seat < World.HumanSeats && _matchWant[seat].key == key && _matchWant[seat].want && MatchProgress(seat, key) != int.MaxValue;
+        private readonly (string key, bool want)[] _matchWant = new (string, bool)[World.HumanSeats];
+        // MAÇ SEYRİ (LATEST SCORES › WATCH ▶ — MatchWatchCommand): koltuğun şu an seyrettiği maç (null: seyretmiyor). Yalnız gösterim: o maçın ekranının üstünde "Watchers: Memo, Erenov".
+        // Oturumda tutulur (kayda / anlık görüntüye / durum özetine girmez); gün geçince silinir.
+        private readonly string[] _watching = new string[World.HumanSeats];
+        /// <summary>Koltuğun seyrettiği maçın anahtarı (seyretmiyorsa null).</summary>
+        public string Watching(int seat) => seat >= 0 && seat < World.HumanSeats ? _watching[seat] : null;
+        /// <summary>O maçı seyreden koltukların maskesi (bit = koltuk; 0: seyreden yok).</summary>
+        public int WatcherMask(string matchKey)
+        {
+            int m = 0; if (string.IsNullOrEmpty(matchKey)) return 0;
+            for (int s = 0; s < World.HumanSeats; s++) if (SeatOccupied[s] && _watching[s] == matchKey) m |= 1 << s;
+            return m;
+        }
         public event Action<int> MatchReadyChanged;   // seat
         /// <summary>Dolu koltuk sayısı (1–4).</summary>
         public int OccupiedCount => SeatOccupied.Count(o => o);
@@ -245,6 +261,7 @@ namespace SuperLig.Core.Commands
                             : Inbox[cmd.Seat].Any(m => m.Pending && m.ActionKey != AskTrainingWeek) ? "Response required — answer the question in your inbox first."
                                                                                                                        : "Fill in this week's training schedule first — every day needs a morning and an afternoon session (Training page).");
                     { string lp = LineupProblem(cmd.Seat); if (lp != null) return CommandResult.Fail(lp); }   // maç günü: sakat / cezalı oyuncuyla ya da eksik kadroyla maça çıkılmaz
+                    { string tpp = TacticalPlanProblem(cmd.Seat); if (tpp != null) return CommandResult.Fail(tpp); }   // bugünün Tactical seansında ne çalışılacağı seçilmeden gün ilerlemez (seans boşa gitmesin)
                     _ready[cmd.Seat] = true; ReadyChanged?.Invoke(cmd.Seat, true);
                     if (AllReady) AdvanceDay();
                     return CommandResult.Success();
@@ -261,9 +278,14 @@ namespace SuperLig.Core.Commands
                     if (mp.Chain > _matchProgress[cmd.Seat].chain || _matchProgress[cmd.Seat].key != mp.MatchKey) _matchProgress[cmd.Seat] = (mp.MatchKey, mp.Chain);   // geriye gitmez
                     if (mp.Clock >= 0 && (_matchClock[cmd.Seat].key != mp.MatchKey || mp.Clock > _matchClock[cmd.Seat].clock)) _matchClock[cmd.Seat] = (mp.MatchKey, mp.Clock);   // ekranının saniyesi (yalnız gösterim; geriye gitmez)
                     _matchPaused[cmd.Seat] = (mp.MatchKey, mp.Paused);   // maçını durdurdu mu (her bildirim o anki durumu taşır; yalnız gösterim)
-                    if (mp.ScreenMs >= 0) _matchScreen[cmd.Seat] = (mp.MatchKey, mp.ScreenMs, mp.Rate);   // ekranının tam anı ve hızı (seyirciler için; yalnız gösterim)
+                    if (mp.ScreenMs >= 0) _matchScreen[cmd.Seat] = (mp.MatchKey, mp.ScreenMs, mp.Rate);   // ekranının tam anı ve hızı (seyirciler ve iki insanın maçında rakibin ekranı için; yalnız gösterim)
+                    _matchWant[cmd.Seat] = (mp.MatchKey, mp.Want);   // ileri sarmaya hazır mı (iki insanın maçı: ekranlar birlikte sarar; yalnız gösterim)
                     return CommandResult.Success();
                 }
+
+                case MatchWatchCommand mw:
+                    _watching[cmd.Seat] = string.IsNullOrEmpty(mw.MatchKey) ? null : mw.MatchKey;   // seyrediyor / çıktı (yalnız gösterim)
+                    return CommandResult.Success();
 
                 case MatchTakeoverCommand tk: return MatchTakeover(cmd.Seat, tk);
                 case SeatAiCommand sa: return SetSeatAi(cmd.Seat, sa);
@@ -311,6 +333,10 @@ namespace SuperLig.Core.Commands
                 case RegistrationCommand rg: return RegistrationMove(cmd.Seat, rg);
                 case TransferListCommand tl:
                     return TransferList(cmd.Seat, tl);
+                case OfferToClubsCommand oc:
+                    return OfferToClubs(cmd.Seat, oc);
+                case TransferConfirmCommand tc:
+                    return ConfirmTransfer(cmd.Seat, tc);
 
                 case SetManagerNameCommand c:
                     var club = World.GetHumanClub(cmd.Seat);
@@ -404,11 +430,17 @@ namespace SuperLig.Core.Commands
                 case InboxReplyCommand rp:
                     return Reply(cmd.Seat, rp.MessageIndex, rp.Yes);
 
-                case TransferOfferCommand to:
-                    return TransferOffer(cmd.Seat, to);
+                case ContractOfferCommand to:
+                    { var r = ContractOffer(cmd.Seat, to); CloseContractQuestions(); return r; }   // görüşme bitti (anlaşma / kopma): sözleşme sorusu kapanır
 
                 case TransferWithdrawCommand tw:
-                    return TransferWithdraw(cmd.Seat, tw.PlayerId);
+                    { var r = TransferWithdraw(cmd.Seat, tw.PlayerId); CloseContractQuestions(); return r; }
+                case TransferBidCommand tb:
+                    return MakeBid(cmd.Seat, tb);
+                case TransferBidRespondCommand tr:
+                    return RespondBid(cmd.Seat, tr);
+                case TransferBidWithdrawCommand tx:
+                    return WithdrawBid(cmd.Seat, tx);
                 case MatchSubCommand ms:
                     return RecordMatchCommand(cmd.Seat, ms.MatchKey, ms.Chain, 0, ms.OutId, ms.InId);
                 case MatchTacticCommand mt:
@@ -513,14 +545,72 @@ namespace SuperLig.Core.Commands
                     return CommandResult.Success($"{p.Name} starts working on {Sim.IndividualTraining.Label(target)} ({Rating.PositionRatingGen.Level(p.PosRating(target)).ToLowerInvariant()} → {Rating.PositionRatingGen.Level(Sim.IndividualTraining.TargetRating(p, target)).ToLowerInvariant()}) — about {Sim.IndividualTraining.DaysLeft(p, Sim.TeamTraining.CoachFactor(hc))} days.");
                 }
 
-                case TrainingTacticCommand tt:
+                case TrainingPlanCommand tp2:
                 {
+                    // Tactical seansının bir çalışması: günü gelene kadar değiştirilebilir (kazanç günü gelince o andaki ayarla işlenir — FinishAdvanceDay)
                     var hc = World.GetHumanClub(cmd.Seat);
                     if (hc == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
-                    if (tt.Slot < -1 || tt.Slot >= hc.Tactics.Length) return CommandResult.Fail("invalid tactic slot");
-                    hc.TrainingTactic = tt.Slot;
-                    GameLog.Event(World.Calendar.Today, $"antrenman taktiği ({hc.Name}): yuva {(tt.Slot < 0 ? "etkin" : (tt.Slot + 1).ToString())}");
-                    return CommandResult.Success(tt.Slot < 0 ? "Training follows the active tactic." : $"Tactic {tt.Slot + 1} is trained this week.");
+                    if (tp2.Day < World.Calendar.DayIndex) return CommandResult.Fail("That session has already taken place.");
+                    if (tp2.Half < 0 || tp2.Half > 1 || tp2.Work < 0 || tp2.Work >= TrainingSchedule.WorksPerSession) return CommandResult.Fail("invalid session");
+                    var (pam, ppm) = hc.Training.Get(tp2.Day, World.Settings.SeasonStart.AddDays(tp2.Day).DayOfWeek, template: false);
+                    if ((tp2.Half == 0 ? pam : ppm) != TrainingSession.Tactical || IsMatchDay(hc.Id, tp2.Day)) return CommandResult.Fail("There is no Tactical session there.");
+                    if (tp2.Form < -1 || tp2.Form >= hc.Familiarity.FormCount || tp2.Style < -1 || tp2.Style >= 5 || tp2.Ment < -1 || tp2.Ment >= 5) return CommandResult.Fail("invalid choice");
+                    hc.Training.SetWork(tp2.Day, tp2.Half, tp2.Work, new TacticalWork { Form = tp2.Form, Style = tp2.Style, Ment = tp2.Ment });
+                    GameLog.Event(World.Calendar.Today, $"Tactical çalışması ({hc.Name}): {tp2.Describe()}");
+                    return CommandResult.Success();
+                }
+
+                case RegisterFormationCommand rf:
+                    if (_matchReady[cmd.Seat]) return CommandResult.Fail(MatchLockedMessage);   // maç yolundayken diziliş listesi değişmez (gün sonu tekrarı canlı maçla aynı aşinalık tablosunu görmeli)
+                    return RegisterFormation(cmd.Seat, rf.Name);
+
+                case TrainingPlanRepeatCommand tpr:
+                {
+                    // "»" (haftayı sonraki haftaya kopyala): kaynak haftanın Tactical ayarları YALNIZ bir sonraki haftanın aynı gün / aynı yarıdaki Tactical seanslarına (takvim önce TrainingCommand ile kopyalandı).
+                    // Kaynak seansın ayarı yoksa (ayarlanmamış ya da kaynak günü maç günü) ondan önce en son ayarlanmış Tactical seansının ayarı alınır — önce haftanın aynı günü ve aynı yarısı,
+                    // yoksa herhangi biri; bu ayar kaynak haftanın ayarsız (gelecek) Tactical seanslarına da yazılır: hangi haftada basılırsa basılsın kopyalanan haftada Tactical seansı boş kalmaz.
+                    var hc = World.GetHumanClub(cmd.Seat);
+                    if (hc == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
+                    int todayR = World.Calendar.DayIndex, copied = 0, filled = 0;
+                    var known = hc.Training.PlanEntries.ToList();   // kopyalamadan önceki ayarlar (gün × yarı sırasıyla)
+                    DayOfWeek Dow(int d) => World.Settings.SeasonStart.AddDays(d).DayOfWeek;
+                    TacticalWork[] Source(int src, int half)
+                    {
+                        var own = hc.Training.Plan(src, half); if (own != null) return own;
+                        int key = TrainingSchedule.PlanKey(src, half); TacticalWork[] same = null, any = null;
+                        foreach (var (pd, ph, pw) in known)
+                        {
+                            if (TrainingSchedule.PlanKey(pd, ph) >= key) break;
+                            any = pw; if (ph == half && Dow(pd) == Dow(src)) same = pw;
+                        }
+                        return same ?? any;
+                    }
+                    void Copy(int day, int half, TacticalWork[] plan) { for (int k = 0; k < plan.Length; k++) hc.Training.SetWork(day, half, k, plan[k]); }
+                    // kaynak haftanın ayarsız gelecek Tactical seansları
+                    for (int s = tpr.WeekStart; s < tpr.WeekStart + 7; s++)
+                    {
+                        if (s < todayR || IsMatchDay(hc.Id, s)) continue;
+                        var (sam, spm) = hc.Training.Get(s, Dow(s), template: false);
+                        for (int half = 0; half < 2; half++)
+                        {
+                            if ((half == 0 ? sam : spm) != TrainingSession.Tactical || hc.Training.Plan(s, half) != null) continue;
+                            var plan = Source(s, half); if (plan == null) continue;
+                            Copy(s, half, plan); filled++;
+                        }
+                    }
+                    foreach (var (day, am, pm) in hc.Training.Entries.ToList())
+                    {
+                        if (day < todayR || day < tpr.WeekStart + 7 || day >= tpr.WeekStart + 14 || IsMatchDay(hc.Id, day)) continue;   // yalnız bir sonraki hafta
+                        int src = day - 7;
+                        for (int half = 0; half < 2; half++)
+                        {
+                            if ((half == 0 ? am : pm) != TrainingSession.Tactical) continue;
+                            var plan = Source(src, half); if (plan == null) continue;
+                            Copy(day, half, plan); copied++;
+                        }
+                    }
+                    GameLog.Event(World.Calendar.Today, $"Tactical çalışmaları ({hc.Name}): {tpr.WeekStart}. günün haftasından sonraki haftanın {copied} seansına kopyalandı{(filled > 0 ? $"; haftanın ayarsız {filled} seansı son ayardan dolduruldu" : "")}");
+                    return CommandResult.Success();
                 }
 
                 case TrainingCommand tr:
@@ -613,7 +703,7 @@ namespace SuperLig.Core.Commands
                     if (!DraftAvailable(id) || p.Value + p.Wage > DraftSpendable(s)) { contested.Add(p.Name); continue; }   // ön seçimler bütçeye sığdığından hep yeter; imzalananın maaşı ayrılmış kalır
                     long fee = p.Value, wage = p.Wage; int years = c.DraftContractDefaultYears;
                     var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
-                    World.MovePlayer(p, club);
+                    World.MovePlayer(p, club); p.JoinedOn = World.Calendar.Today;
                     p.Wage = wage; p.ContractUntil = World.Calendar.Today.Year + years;
                     club.TransferBudget -= fee; club.KnownPlayerIds.Add(p.Id); if (fee > 0) Finance.LogNoCash(club, World.Calendar.Today, FinanceKind.StartUp, -fee, p.Name + " (own pick)");   // bütçeden; kasa draft'ta boş
                     d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = s, Fee = fee, Auction = false });
@@ -660,12 +750,13 @@ namespace SuperLig.Core.Commands
 
         private static long MarketCost(Player p) => p.Value + p.Wage;
 
-        /// <summary>Adaylardan en çok kaç oyuncu cash'e sığar (cap'e kadar): önce eksik kaleciler (en ucuzdan), sonra kalan en ucuzlar. Döner: sayı, içlerinde kaleci, toplam maliyet.</summary>
-        private static (int count, int gk, long cost) CheapestFit(List<Player> cands, long cash, int gkNeed, int cap)
+        /// <summary>Adaylardan en çok kaç oyuncu cash'e sığar (cap'e kadar): önce eksik kaleciler (en ucuzdan), sonra kalan en ucuzlar. Döner: sayı, içlerinde kaleci, toplam maliyet.
+        /// tier verilirse önce küçük kademe, kademe içinde en ucuz (AuctionMaxBid: çekişmesizler önce).</summary>
+        private static (int count, int gk, long cost) CheapestFit(List<Player> cands, long cash, int gkNeed, int cap, Func<Player, int> tier = null)
         {
-            int n = 0, gk = 0; long cost = 0; var used = new HashSet<int>();
-            foreach (var p in cands.Where(x => x.IsGoalkeeper).OrderBy(MarketCost).ThenBy(x => x.Id)) { if (gk >= gkNeed || n >= cap) break; long c = MarketCost(p); if (cost + c > cash) break; cost += c; n++; gk++; used.Add(p.Id); }
-            foreach (var p in cands.Where(x => !used.Contains(x.Id)).OrderBy(MarketCost).ThenBy(x => x.Id)) { if (n >= cap) break; long c = MarketCost(p); if (cost + c > cash) break; cost += c; n++; if (p.IsGoalkeeper) gk++; used.Add(p.Id); }
+            int n = 0, gk = 0; long cost = 0; var used = new HashSet<int>(); var t = tier ?? (_ => 0);
+            foreach (var p in cands.Where(x => x.IsGoalkeeper).OrderBy(t).ThenBy(MarketCost).ThenBy(x => x.Id)) { if (gk >= gkNeed || n >= cap) break; long c = MarketCost(p); if (cost + c > cash) break; cost += c; n++; gk++; used.Add(p.Id); }
+            foreach (var p in cands.Where(x => !used.Contains(x.Id)).OrderBy(t).ThenBy(MarketCost).ThenBy(x => x.Id)) { if (n >= cap) break; long c = MarketCost(p); if (cost + c > cash) break; cost += c; n++; if (p.IsGoalkeeper) gk++; used.Add(p.Id); }
             return (n, gk, cost);
         }
 
@@ -731,15 +822,17 @@ namespace SuperLig.Core.Commands
             return best.Reachable > o.Reachable || best.GkHave + best.GkGot > o.GkHave + o.GkGot;
         }
 
-        /// <summary>Açık artırmada bu oyuncu için verilebilecek en yüksek teklif: harcanabilir − ilk yıl maaşı − kadroyu 25'e tamamlayacak en ucuz liste oyuncularının maliyeti (bu oyuncu hariç; teklif kadronun
-        /// ulaşılabilir büyüklüğünü — en çok 25 — düşürmesin). Tek istekli kalan oyuncunun piyasa değerinden verilmesi de buna bakar.</summary>
+        /// <summary>Açık artırmada bu oyuncu için verilebilecek en yüksek teklif: harcanabilir − ilk yıl maaşı − kadroyu 25'e (ve 2 kaleciye) tamamlayacak liste oyuncularının maliyeti (bu oyuncu hariç;
+        /// teklif kadronun ulaşılabilir büyüklüğünü — en çok 25 — düşürmesin). Ayrılan para önce YALNIZ BU MENAJERİN LİSTESİNDE olanlardan hesaplanır (karar: çekişmesizler açık artırmaya çıkmaz,
+        /// piyasa değerinden imzalanır — fiyatları kesin); yetmezse başka menajerin listesinde de olanlar (ClaimedByOther) eklenir; her grupta en ucuzdan, eksik kaleciler önce. Böylece ucuz ama
+        /// çekişmeli bir oyuncu açık artırmada pahalanır ya da kaybedilirse kadro yine tamamlanır. Tek istekli kalan oyuncunun piyasa değerinden verilmesi de buna bakar.</summary>
         public long AuctionMaxBid(int seat, int playerId)
         {
             var p = World.GetPlayer(playerId); if (p == null) return 0;
             var c = GameConfig.Current; var now = DraftOutlook(seat);
             int floor = Math.Min(now.Target, now.Reachable), gkFloor = Math.Min(c.DraftMinGoalkeepers, now.GkHave + now.GkGot);
             int needAfter = Math.Max(0, floor - (now.Squad + 1)), gkNeedAfter = Math.Max(0, gkFloor - (now.GkHave + (p.IsGoalkeeper ? 1 : 0)));
-            var (_, _, reserve) = CheapestFit(DraftListCandidates(seat, playerId), long.MaxValue, gkNeedAfter, needAfter);
+            var (_, _, reserve) = CheapestFit(DraftListCandidates(seat, playerId), long.MaxValue, gkNeedAfter, needAfter, x => ClaimedByOther(seat, x.Id) ? 1 : 0);
             long v = DraftSpendable(seat) - p.Wage - reserve;
             return v <= 0 ? v : v / Money.FeeStep(v) * Money.FeeStep(v);   // bonservis adımına aşağı yuvarlı (teklifler adım katı)
         }
@@ -909,10 +1002,16 @@ namespace SuperLig.Core.Commands
                     if (c.IsHuman)
                     {
                         foreach (var id in c.PlayerIds.Concat(c.YouthPlayerIds)) { var pl = World.GetPlayer(id); if (pl?.LearningPosition != null) { Mix(3, id); Mix(3, (int)pl.LearningPosition.Value); Mix(3, (long)(pl.LearningProgress * 100)); } if (pl?.FocusAttr != null) { Mix(3, id); Mix(3, (int)pl.FocusAttr.Value); Mix(3, (long)(pl.FocusProgress * 100)); Mix(3, pl.Attributes[pl.FocusAttr.Value]); } if (pl != null) { long pr = 0; foreach (var kv in pl.PositionRatings) pr += ((int)kv.Key + 1) * 23L * kv.Value; Mix(3, pr); } if (pl?.Injury != null) { Mix(3, id); Mix(3, (int)pl.Injury.Severity); Mix(3, pl.Injury.TotalDays); Mix(3, pl.Injury.Start.Ticks); Mix(3, pl.Injury.Salt); } }
-                        Mix(4, c.ActiveTactic); foreach (var t in c.Tactics) { Mix(4, (int)t.Style); Mix(4, (int)t.Mentality); Mix(4, (long)(t.Familiarity * 100)); foreach (var sf in t.StyleFam) Mix(4, (long)(sf * 100)); foreach (var mf in t.MentFam) Mix(4, (long)(mf * 100)); Mix(4, StrHash(t.TrainedFormation)); Mix(4, t.Lineup?.Slots.Count ?? -1); if (t.Lineup != null) { long ls = 0; foreach (var kv in t.Lineup.Slots) ls += kv.Key * 131L + Lineup.Order(kv.Value); Mix(4, ls); } }
+                        foreach (var fa in TacticFamiliarity.Areas) foreach (var fv in c.Familiarity.Values(fa)) Mix(4, (long)Math.Round(fv * 100));
+                        foreach (var cf in c.Familiarity.Customs) { long nh = cf.Mask; foreach (var ch in cf.Name) nh = nh * 31 + ch; Mix(4, nh); }   // kayıtlı özel dizilişler (yerler + ad)   // kulübün taktik aşinalığı (diziliş / stil / mentalite değerleri)
+                        foreach (var (pd, ph, pw) in c.Training.PlanEntries) { Mix(4, pd * 2 + ph); foreach (var wk in pw) Mix(4, (wk.Form + 1) * 10000L + (wk.Style + 1) * 100 + (wk.Ment + 1)); }   // Tactical seanslarının çalışmaları
+                        Mix(4, c.ActiveTactic); foreach (var t in c.Tactics) { Mix(4, (int)t.Style); Mix(4, (int)t.Mentality); Mix(4, t.Lineup?.Slots.Count ?? -1); if (t.Lineup != null) { long ls = 0; foreach (var kv in t.Lineup.Slots) ls += kv.Key * 131L + Lineup.Order(kv.Value); Mix(4, ls); } }
                     }
                 }
-                foreach (var dl in World.Deals) { Mix(5, dl.PlayerId); Mix(5, dl.Seat); Mix(5, (int)dl.Status); Mix(5, dl.Fee); Mix(5, dl.Wage); Mix(5, dl.Talks?.Round ?? -1); Mix(5, dl.Talks?.Mood ?? -1); }
+                foreach (var dl in World.Deals) { Mix(5, dl.PlayerId); Mix(5, dl.Seat); Mix(5, (int)dl.Status); Mix(5, dl.Fee); Mix(5, dl.Wage); Mix(5, dl.Talks?.Round ?? -1); Mix(5, dl.Talks?.Mood ?? -1); Mix(5, dl.Talks?.WageAsk ?? -1); Mix(5, dl.AgentAsk); Mix(5, dl.AgentDrops); Mix(5, dl.YearsAsk); Mix(5, dl.YearsPush); Mix(5, dl.YearsDrops); foreach (var co in new[] { dl.Offer, dl.Counter, dl.Agreed }) { Mix(5, co?.Wage ?? -1); Mix(5, co?.Years ?? -1); Mix(5, co?.SigningFee ?? -1); Mix(5, co?.AgentFee ?? -1); if (co != null) foreach (var ci in co.Items) { Mix(5, (int)ci.Kind); Mix(5, ci.Amount); Mix(5, ci.N); } } }
+                foreach (var pl in World.Players) if (pl.Clauses.Count > 0) { Mix(5, pl.Id); foreach (var ci in pl.Clauses) { Mix(5, (int)ci.Kind); Mix(5, ci.Amount); Mix(5, ci.N); Mix(5, ci.Count); } }   // imzalanmış sözleşmelerin primleri ve maddeleri
+                foreach (var b in World.Bids) { Mix(5, b.Id); Mix(5, b.PlayerId); Mix(5, (int)b.Status); Mix(5, b.Round); Mix(5, b.Offer?.Fee ?? -1); Mix(5, b.Offer?.Items.Count ?? -1); Mix(5, b.Counter?.Fee ?? -1); Mix(5, b.Ask); Mix(5, b.Draw); Mix(5, b.DrawBase); Mix(5, b.Talked ? 1 : 0); Mix(5, b.TalksOn?.Ticks ?? -1); }
+                foreach (var o in World.Obligations) { Mix(5, o.Id); Mix(5, (int)o.Kind); Mix(5, o.Amount); Mix(5, o.Count); Mix(5, o.MonthsLeft); Mix(5, o.Done ? 1 : 0); }
                 foreach (var comp in World.EuroCompetitions)
                 {
                     Mix(6, (int)comp.Stage); Mix(6, comp.League.Count(m => m.Played)); Mix(6, comp.Rounds.Count); foreach (var id in comp.ClubIds) Mix(6, id);
@@ -939,8 +1038,8 @@ namespace SuperLig.Core.Commands
             unchecked { long h = 1469598103934665603L; foreach (var p in StateHashParts()) h = (h ^ p) * 1099511628211L; return h; }
         }
 
-        /// <summary>Taktik yuvası hamlesi: yuva seçimi (kurulmamış yuva boş kalır; ilk kadro hamlesi kurar), stil, mentalite. Aşinalık cezası burada yazılmaz — görünen aşinalık öğrenilenden türer
-        /// (Tactic.Familiarity: stil başına hafıza, mentalite / diziliş alışılandan farklıysa −10 / −15); değişiklikleri gezmek öğrenileni silmez, gün biterken alışılan güncellenir.</summary>
+        /// <summary>Taktik yuvası hamlesi: yuva seçimi (kurulmamış yuva boş kalır; ilk kadro hamlesi kurar), stil, mentalite. Aşinalığı DEĞİŞTİRMEZ: yuvanın aşinalığı
+        /// kulübün o diziliş / stil / mentalitedeki değerlerinden okunur (Club.Familiarity.Of) — seçenekleri gezmek hiçbir değeri silmez.</summary>
         private CommandResult TacticMove(int seat, TacticCommand c)
         {
             var club = World.GetHumanClub(seat);
@@ -966,11 +1065,11 @@ namespace SuperLig.Core.Commands
                     t.Set((Sim.Instruction)c.Instr, c.Level);   // talimat aşinalığı etkilemez
                     break;
             }
-            GameLog.Event(World.Calendar.Today, $"taktik ({club.Name}): yuva {c.Slot + 1} {t.StyleName} / {t.MentalityName} / {t.Lineup?.FormationName ?? "-"}, aşinalık {t.Familiarity:0}{(club.ActiveTactic == c.Slot ? " (etkin)" : "")}");
+            GameLog.Event(World.Calendar.Today, $"taktik ({club.Name}): yuva {c.Slot + 1} {t.StyleName} / {t.MentalityName} / {t.Lineup?.FormationName ?? "-"}, aşinalık {club.Familiarity.Of(t):0}{(club.ActiveTactic == c.Slot ? " (etkin)" : "")}");
             return CommandResult.Success();
         }
 
-        /// <summary>Kadro/diziliş hamlesi (Tactics): kulübün Lineup'ı yoksa kurulur; Swap/MoveTo/Drop yalnızca kendi oyuncularıyla; yedekler yeniden numaralanır. Diziliş alışılandan farklıysa görünen aşinalık −15 (Tactic.Familiarity; geri dönülürse ceza kalkar).</summary>
+        /// <summary>Kadro/diziliş hamlesi (Tactics): kulübün Lineup'ı yoksa kurulur; Swap/MoveTo/Drop yalnızca kendi oyuncularıyla; yedekler yeniden numaralanır. Diziliş değişince yuvanın aşinalığı yeni dizilişin değeriyle okunur (Club.Familiarity.Of); hiçbir değer değişmez.</summary>
         private CommandResult LineupMove(int seat, LineupCommand c)
         {
             var club = World.GetHumanClub(seat);
@@ -979,8 +1078,9 @@ namespace SuperLig.Core.Commands
             if (club.Lineup == null)
             {   // kurulmamış yuva ("+"): ilk hamle kurar — diziliş seçilince o dizilişle, öteki hamlelerde en güçlü dizilişle AUTO PICK; boş geri alma ("+"a dönüş) bir şey yapmaz
                 if (c.Op == LineupOp.Restore && string.IsNullOrEmpty(c.Slot)) return CommandResult.Success();
-                if (c.Op == LineupOp.SetFormation && !Sim.Lineup.Formations.Any(f => f.name == c.Formation)) return CommandResult.Fail("unknown formation");
-                club.Lineup = Sim.Lineup.AutoPick(World, club, c.Op == LineupOp.SetFormation ? c.Formation : null, comp: NextMatch(club.Id)?.Competition);
+                var newSlots = c.Op == LineupOp.SetFormation ? club.Familiarity.CustomSlots(c.Formation) : null;   // kulübün kayıtlı özel dizilişi (adıyla)
+                if (c.Op == LineupOp.SetFormation && newSlots == null && !Sim.Lineup.Formations.Any(f => f.name == c.Formation)) return CommandResult.Fail("unknown formation");
+                club.Lineup = Sim.Lineup.AutoPick(World, club, c.Op == LineupOp.SetFormation && newSlots == null ? c.Formation : null, comp: NextMatch(club.Id)?.Competition, customSlots: newSlots);
                 club.Tactic.Set(Sim.Instruction.TimeWasting, Sim.Tactic.AutoTimeWasting(club.Tactic.Mentality));   // yeni kurulan yuva: zaman geçirme mentaliteden
             }
             var lu = club.Lineup;
@@ -988,12 +1088,23 @@ namespace SuperLig.Core.Commands
             switch (c.Op)
             {
                 case LineupOp.AutoPick:
-                    club.Lineup = Sim.Lineup.AutoPick(World, club, string.IsNullOrEmpty(c.Formation) ? (Sim.Lineup.Formations.Any(f => f.name == lu.FormationName) ? lu.FormationName : null) : c.Formation, comp: NextMatch(club.Id)?.Competition);   // sıradaki maçın yarışmasına uygun (kayıtlı ya da muaf) oyuncular
+                {
+                    // dizilişi korur: hazır diziliş adıyla, kulübün kayıtlı özel dizilişi yerleriyle (kayıtsız özel şekil varsayılan dizilişe döner)
+                    string af = c.Formation; string[] aSlots = null;
+                    if (string.IsNullOrEmpty(af)) { int ci = club.Familiarity.IndexOf(lu); if (ci >= Sim.Lineup.Formations.Length) aSlots = club.Familiarity.Customs[ci - Sim.Lineup.Formations.Length].Slots; else af = Sim.Lineup.Formations.Any(f => f.name == lu.FormationName) ? lu.FormationName : null; }
+                    else aSlots = club.Familiarity.CustomSlots(af);
+                    club.Lineup = Sim.Lineup.AutoPick(World, club, aSlots != null ? null : af, comp: NextMatch(club.Id)?.Competition, customSlots: aSlots);   // sıradaki maçın yarışmasına uygun (kayıtlı ya da muaf) oyuncular
                     break;
+                }
                 case LineupOp.SetFormation:
+                {
+                    var cs = club.Familiarity.CustomSlots(c.Formation);
+                    var nextComp = NextMatch(club.Id)?.Competition;   // sıradaki maçın yarışması: o grupta cezalı olan şekle girmez
+                    if (cs != null) { lu.SetFormation(World, club, cs, nextComp); break; }
                     if (!Sim.Lineup.Formations.Any(f => f.name == c.Formation)) return CommandResult.Fail("unknown formation");
-                    lu.SetFormation(World, club, c.Formation);
+                    lu.SetFormation(World, club, c.Formation, nextComp);
                     break;
+                }
                 case LineupOp.Swap:
                     if (!Mine(c.PlayerId) || !Mine(c.OtherId)) return CommandResult.Fail("not your player");
                     lu.Swap(c.PlayerId, c.OtherId); lu.RenumberBench();
@@ -1504,7 +1615,7 @@ namespace SuperLig.Core.Commands
             {
                 var club = World.GetHumanClub(a.LeaderSeat);
                 var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
-                World.MovePlayer(p, club);
+                World.MovePlayer(p, club); p.JoinedOn = World.Calendar.Today;
                 club.TransferBudget -= a.Bid; Finance.LogNoCash(club, World.Calendar.Today, FinanceKind.StartUp, -a.Bid, p.Name + " (auction)");
                 club.KnownPlayerIds.Add(p.Id);
                 p.ContractUntil = World.Calendar.Today.Year + GameConfig.Current.DraftContractDefaultYears;   // açık artırmada yıl seçimi yok: varsayılan süre
@@ -1609,7 +1720,7 @@ namespace SuperLig.Core.Commands
             {
                 // Draft: anlaşma anında kadroya girer (sezon başı, pencere kavramı yok)
                 var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
-                World.MovePlayer(p, club);
+                World.MovePlayer(p, club); p.JoinedOn = World.Calendar.Today;
                 p.Wage = cmd.Wage;                                   // anlaşılan maaş sözleşmeye yazılır
                 club.TransferBudget -= cmd.Fee; Finance.LogNoCash(club, World.Calendar.Today, FinanceKind.StartUp, -cmd.Fee, p.Name + " (draft)");
                 club.KnownPlayerIds.Add(p.Id);
@@ -1747,7 +1858,7 @@ namespace SuperLig.Core.Commands
                 }
                 var (fee, wage) = SigningTerms(seat, id); int years = SigningYears(seat, id);
                 var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
-                World.MovePlayer(p, club);
+                World.MovePlayer(p, club); p.JoinedOn = World.Calendar.Today;
                 p.Wage = wage; p.ContractUntil = World.Calendar.Today.Year + years;
                 club.TransferBudget -= fee; club.KnownPlayerIds.Add(p.Id); if (fee > 0) Finance.LogNoCash(club, World.Calendar.Today, FinanceKind.StartUp, -fee, p.Name + " (draft)");
                 n.Status = NegotiationStatus.Agreed; n.Round = 1; n.LastFee = fee; n.LastWage = wage; n.CounterFee = 0; n.CounterWage = 0; n.ClubAgreed = true; n.PlayerAgreed = true;
@@ -1911,53 +2022,7 @@ namespace SuperLig.Core.Commands
         public TransferDeal GetSale(int seat, int playerId) => World.Deals.LastOrDefault(d => d.Sale && d.Seat == seat && d.PlayerId == playerId && d.Active)
                                                               ?? World.Deals.LastOrDefault(d => d.Sale && d.Seat == seat && d.PlayerId == playerId);
 
-        /// <summary>Teklif ya da görüşme açma (Fee &lt; 0). Pencere kapalıyken de olur; anlaşma → bonservis transfer bütçesinden (sınır) hemen ayrılır, oyuncu pencere açılınca katılır (pencere açıksa hemen); bonservis o gün kasadan çıkar ve satan kulübe geçer.</summary>
-        private CommandResult TransferOffer(int seat, TransferOfferCommand cmd)
-        {
-            var club = World.GetHumanClub(seat); if (club == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
-            if (World.Draft != null && World.Draft.Active && !World.Draft.Resolved) return CommandResult.Fail("Offers open when the draft is over.");
-            var p = World.GetPlayer(cmd.PlayerId); if (p == null) return CommandResult.Fail("player not found");
-            if (p.ClubId == club.Id) return CommandResult.Fail($"{Surname(p.Name)} is already your player.");
-            if (p.ClubId.HasValue && World.GetClub(p.ClubId.Value).IsHuman) return CommandResult.Fail("Offers to other managers' players come with the next transfer update.");
-            if (DraftGenerator.StarLocked(World, p)) return CommandResult.Fail($"{Surname(p.Name)} is a superstar — out of reach in your first season.");
-            if (club.RefusedPlayerIds.Contains(p.Id)) return CommandResult.Fail($"{Surname(p.Name)}'s agent will not talk to you again this season.");
-            var other = World.Deals.FirstOrDefault(d => d.PlayerId == p.Id && d.Seat != seat && d.Status == DealStatus.Agreed);
-            if (other != null) return CommandResult.Fail($"{Surname(p.Name)} has already agreed to join {World.GetClub(other.BuyerClubId)?.Name}.");
-            var deal = World.Deals.LastOrDefault(d => d.Seat == seat && d.PlayerId == p.Id && d.Active);
-            if (deal != null && deal.Status == DealStatus.Agreed) return CommandResult.Fail("Already agreed — he joins when the window opens.");
-            if (deal == null)
-            {
-                deal = new TransferDeal { Id = World.Deals.Count + 1, PlayerId = p.Id, Seat = seat, BuyerClubId = club.Id, SellerClubId = p.ClubId, Opened = World.Calendar.Today, Talks = Negotiator.Open(World, seat, p), Years = Math.Max(1, Math.Min(5, cmd.Years)) };
-                World.Deals.Add(deal);
-                GameLog.Event(World.Calendar.Today, $"transfer görüşmesi açıldı ({club.Name} → {p.Name}): kulüp {Money.Format(deal.Talks.FeeAsk)}, menajer {Money.Format(deal.Talks.WageAsk)}/yıl");
-            }
-            if (cmd.Fee < 0) return CommandResult.Success(deal.Talks.LastResponse);   // yalnızca aç
-            if (cmd.Wage < 0) return CommandResult.Fail("invalid offer");
-            cmd.Fee = Money.RoundOffer(cmd.Fee); cmd.Wage = Rating.WageModel.Round(cmd.Wage);   // €0,1M katı
-            if (cmd.Fee > club.TransferBudget) return CommandResult.Fail($"The fee ({Money.Format(cmd.Fee)}) exceeds your transfer budget {Money.Format(club.TransferBudget)}");   // maaş genel bakiyeden (aylık), bonservis transfer bütçesinden
-            deal.Years = Math.Max(1, Math.Min(5, cmd.Years));
-            var n = deal.Talks;
-            var outcome = Negotiator.Offer(World, seat, club, p, n, cmd.Fee, cmd.Wage, out _);
-            if (outcome == NegOutcome.WalkedAway) { deal.Status = DealStatus.Failed; club.RefusedPlayerIds.Add(p.Id); return CommandResult.Success(n.LastResponse); }
-            if (outcome != NegOutcome.Agreed) return CommandResult.Success(n.LastResponse);
-            // ANLAŞMA: bonservis transfer bütçesinden (sınır) hemen ayrılır (maaş kasadan aylık ödenir, Finans §2); katılım günü kasadan çıkar ve deftere yazılır; oyuncu pencere açılınca gelir
-            deal.Fee = cmd.Fee; deal.Wage = cmd.Wage; deal.Status = DealStatus.Agreed; deal.AgreedOn = World.Calendar.Today;
-            club.TransferBudget -= cmd.Fee;
-            var tw = World.Calendar.TransferWindow(World.Calendar.Today);
-            deal.CompletesOn = tw.open ? World.Calendar.Today : (tw.opens ?? World.Calendar.Today);
-            // Aynı oyuncuyla görüşen diğer insan kulüplerinin görüşmeleri düşer
-            foreach (var o in World.Deals.Where(d => d.PlayerId == p.Id && d.Seat != seat && d.Status == DealStatus.Talks))
-            {
-                o.Status = DealStatus.Cancelled;
-                if (SeatOccupied[o.Seat]) Post(o.Seat, InboxKind.Transfer, $"{p.Name} has agreed terms elsewhere", $"**{p.Name}** has agreed to join **{club.Name}**; your talks with him are over.");
-            }
-            string joins = deal.CompletesOn.Value.Date == World.Calendar.Today.Date ? "" : $" He joins when the transfer window opens on **{deal.CompletesOn.Value:d MMMM}**.";
-            n.LastResponse += tw.open ? "" : $" He joins when the window opens on {deal.CompletesOn.Value:d MMMM}.";
-            Post(seat, InboxKind.Transfer, $"Transfer agreed: {p.Name}", $"**{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age}) has agreed a **{deal.Years}-year** contract: **{Money.Format(cmd.Fee)}** to {(deal.SellerClubId.HasValue ? World.GetClub(deal.SellerClubId.Value)?.Name : "his agent")} and **{Money.Format(cmd.Wage)}** a year to the player. The fee is set aside from your transfer budget now ({Money.Format(club.TransferBudget)} left) and leaves the overall balance when he joins.{joins}");
-            GameLog.Event(World.Calendar.Today, $"transfer ANLAŞMA ({club.Name} ← {p.Name}): {Money.Format(cmd.Fee)} + {Money.Format(cmd.Wage)}/yıl, {deal.Years} yıl; katılım {deal.CompletesOn:dd.MM.yyyy}");
-            if (tw.open) CompleteDeal(deal);
-            return CommandResult.Success(n.LastResponse);
-        }
+        // Sözleşme teklifi (ContractOfferCommand) ve imzalanan sözleşmenin primleri / maddeleri: GameSession.Contracts.cs
 
         private CommandResult TransferWithdraw(int seat, int playerId)
         {
@@ -1965,14 +2030,20 @@ namespace SuperLig.Core.Commands
             if (deal == null) return CommandResult.Fail("No open talks with this player.");
             deal.Status = DealStatus.Cancelled; deal.Talks.Status = NegotiationStatus.Dropped; deal.Talks.LastResponse = "You walked away from the talks.";
             var p = World.GetPlayer(playerId);
+            var wb = deal.BidId != 0 ? GetBid(deal.BidId) : null;
+            if (wb != null)
+            {
+                wb.Status = BidStatus.Withdrawn; wb.ClosedOn = World.Calendar.Today;
+                if (wb.SellerSeat >= 0 && wb.SellerSeat < World.HumanSeats && SeatOccupied[wb.SellerSeat]) Post(wb.SellerSeat, InboxKind.Transfer, $"{p?.Name} stays: {World.GetHumanClub(seat)?.Name} pull out", $"**{World.GetHumanClub(seat)?.Name}** have pulled out of the deal for **{p?.Name}**.", playerId: p?.Id ?? 0);
+            }
             GameLog.Event(World.Calendar.Today, $"transfer görüşmesi bırakıldı ({World.GetHumanClub(seat)?.Name} → {p?.Name})");
             return CommandResult.Success($"Talks with {Surname(p?.Name ?? "the player")} ended.");
         }
 
-        // ---------- Oyuncu satışı: transfer listesi ve yapay zekâ kulüplerinin teklifleri ----------
+        // ---------- Oyuncu satışı: transfer listesi; yapay zekâ kulüplerinin teklifleri ve pazarlığı GameSession.Sales.cs'te ----------
         public const string AskSaleOffer = "sale-offer:";
 
-        /// <summary>Listeye koyma / çıkarma (TransferListCommand): kendi A takımı ya da U21 oyuncusu; istenen fiyat €0,1M katı (0 = piyasa değeri — fiyat isteğe bağlı); gelen teklif yanıtlanmadan ve anlaşılmış satışta değiştirilemez.
+        /// <summary>Listeye koyma / çıkarma (TransferListCommand): kendi A takımı ya da U21 oyuncusu; istenen fiyat €0,1M katı (isteğe bağlı; 0 = fiyat yok); anlaşılmış satışta değiştirilemez.
         /// Loan = true: kiralık listesi (yalnız işaret; kiralık teklifleri sonraki güncellemeyle).</summary>
         private CommandResult TransferList(int seat, TransferListCommand cmd)
         {
@@ -1989,56 +2060,18 @@ namespace SuperLig.Core.Commands
             if (open != null) return CommandResult.Fail(open.Status == DealStatus.Agreed ? $"{Surname(p.Name)} has already been sold to {World.GetClub(open.BuyerClubId)?.Name} — he leaves on {open.CompletesOn:d MMMM}." : "Answer the offer in your inbox first.");
             if (cmd.Listed)
             {
-                long ask = cmd.AskingPrice <= 0 ? p.Value : Money.RoundOffer(cmd.AskingPrice);
+                long ask = cmd.AskingPrice <= 0 ? 0 : Money.RoundOffer(cmd.AskingPrice);   // 0 = fiyat yok
                 p.TransferListed = true; p.AskingPrice = ask;
-                GameLog.Event(World.Calendar.Today, $"transfer listesi ({club.Name}): {p.Name} listede, istenen {Money.Format(ask)} (değer {Money.Format(p.Value)})");
-                return CommandResult.Success($"{Surname(p.Name)} is on the transfer list at {Money.Format(ask)} — clubs will come to you with offers.");
+                GameLog.Event(World.Calendar.Today, $"transfer listesi ({club.Name}): {p.Name} listede, istenen {(ask > 0 ? Money.Format(ask) : "fiyat yok")} (değer {Money.Format(p.Value)})");
+                return CommandResult.Success(ask > 0 ? $"{Surname(p.Name)} is on the transfer list at {Money.Format(ask)} — clubs will come to you with offers." : $"{Surname(p.Name)} is on the transfer list — clubs will come to you with offers.");
             }
             p.TransferListed = false; p.AskingPrice = 0;
             GameLog.Event(World.Calendar.Today, $"transfer listesi ({club.Name}): {p.Name} listeden çıktı");
             return CommandResult.Success($"{Surname(p.Name)} is off the transfer list.");
         }
 
-        /// <summary>Her gün: insan kulüplerinin listedeki oyuncularına yapay zekâ teklifi (SaleOfferDailyPct). Alıcı: oyuncunun OVR'ı kulübün Best11'ine göre SaleFitLow … SaleFitHigh aralığında, kadro değeri bonservisin
-        /// SaleBuyerValueRatio katı, son SaleRebidDays günde bu oyuncu için reddedilmemiş yapay zekâ kulüpleri arasından kura (gün + oyuncu + seed'den deterministik). Bonservis = değer × U(SaleOfferMinPct, SaleOfferMaxPct) %,
-        /// istenen fiyat düşükse istenen fiyat; istenen fiyat değerin SaleAskMaxPct %'sini aşıyorsa teklif gelmez. Teklif = Sale deal (Talks) + gelen kutusunda Yes/No sorusu (gün yanıtsız ilerlemez).</summary>
-        private void AiSaleOffers()
-        {
-            if (World.Draft != null && World.Draft.Active && !World.Draft.Resolved) return;
-            var c = GameConfig.Current; var today = World.Calendar.Today;
-            for (int s = 0; s < World.HumanSeats; s++)
-            {
-                if (!SeatOccupied[s] || SeatAi[s]) continue;   // vekil oyuncu satmaz: menajer yokken teklif gelmez
-                var club = World.GetHumanClub(s); if (club == null) continue;
-                foreach (var pid in club.PlayerIds.Concat(club.YouthPlayerIds).ToList())
-                {
-                    var p = World.GetPlayer(pid); if (p == null || !p.TransferListed) continue;
-                    if (World.Deals.Any(d => d.Sale && d.PlayerId == p.Id && d.Active)) continue;
-                    long ask = p.AskingPrice > 0 ? p.AskingPrice : p.Value;
-                    if (ask > p.Value * c.SaleAskMaxPct / 100.0) continue;   // fahiş fiyat: kimse aramaz
-                    var rng = new Random(unchecked(World.Settings.Seed * 48271 + World.Calendar.DayIndex * 7919 + p.Id * 131 + 0x5A1E));
-                    if (rng.NextDouble() * 100.0 >= c.SaleOfferDailyPct) continue;
-                    var recent = World.Deals.Where(d => d.Sale && d.PlayerId == p.Id && d.Status == DealStatus.Cancelled && (today - d.Opened).TotalDays < c.SaleRebidDays).Select(d => d.BuyerClubId).ToHashSet();
-                    long fee = Math.Min(ask, Money.RoundOffer((long)Math.Round(p.Value * (c.SaleOfferMinPct + (c.SaleOfferMaxPct - c.SaleOfferMinPct) * rng.NextDouble()) / 100.0)));
-                    if (fee <= 0) continue;
-                    var buyers = World.Clubs.Where(b => !b.IsHuman && b.Id != club.Id && !recent.Contains(b.Id) && b.PlayerIds.Count >= 11)
-                        .Select(b => (b, fit: p.Ovr - b.Best11(World)))
-                        .Where(x => x.fit >= c.SaleFitLow && x.fit <= c.SaleFitHigh && World.PlayersOf(x.b).Sum(q => q.Value) >= fee * c.SaleBuyerValueRatio).ToList();
-                    if (buyers.Count == 0) continue;
-                    var buyer = buyers[rng.Next(buyers.Count)].b;
-                    var deal = new TransferDeal { Id = World.Deals.Count + 1, Sale = true, PlayerId = p.Id, Seat = s, BuyerClubId = buyer.Id, SellerClubId = club.Id, Fee = fee, Wage = p.Wage, Opened = today, Status = DealStatus.Talks };
-                    World.Deals.Add(deal);
-                    var tw = World.Calendar.TransferWindow(today);
-                    string when = tw.open ? "He would leave today." : tw.opens.HasValue ? $"He would leave when the window opens on **{tw.opens.Value:d MMMM}**." : "He would leave at once.";
-                    Ask(s, InboxKind.Transfer, $"Offer for {p.Name}: {Money.Format(fee)} from {buyer.Name}",
-                        $"**{buyer.Name}** offer **{Money.Format(fee)}** for **{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age}; market value {Money.Format(p.Value)}, asking price {Money.Format(ask)}). The fee goes straight into your transfer budget and his wage ({Money.Format(p.Wage)} a year) leaves the bill. {when}\n\nAnswer **YES** to accept or **NO** to turn it down. The day will not advance until you answer.",
-                        AskSaleOffer + deal.Id);
-                    GameLog.Event(today, $"satış teklifi ({buyer.Name} → {club.Name}): {p.Name} {Money.Format(fee)} (değer {Money.Format(p.Value)}, istenen {Money.Format(ask)}; uyum {p.Ovr - buyer.Best11(World):+0.0;-0.0})");
-                }
-            }
-        }
-
-        /// <summary>Teklife yanıt: YES → anlaşma (pencere açıksa bugün gider, değilse açılışta); NO → reddedildi (kulüp SaleRebidDays gün sonra yeniden gelebilir).</summary>
+        /// <summary>Yanıt bekleyen tek bedelli satış teklifinin (Yes / No sorusu, ActionKey "sale-offer:") yanıtı: YES → anlaşma (pencere açıksa bugün gider, değilse açılışta); NO → reddedildi
+        /// (kulüp SaleRebidDays gün sonra yeniden gelebilir). Yapay zekâ kulüplerinin teklifleri teklif sayfasında yanıtlanır (GameSession.Sales.cs).</summary>
         private CommandResult AnswerSaleOffer(int seat, InboxMessage m, bool yes)
         {
             int id = int.TryParse(m.ActionKey.Substring(AskSaleOffer.Length), out var v) ? v : -1;
@@ -2059,20 +2092,27 @@ namespace SuperLig.Core.Commands
             return CommandResult.Success($"Agreed — {Surname(p.Name)} leaves for {buyer.Name} on {deal.CompletesOn:d MMMM}; {Money.Format(deal.Fee)} arrives then.");
         }
 
-        /// <summary>Satışı tamamlar: oyuncu bütün taktik kadrolarından çıkar, yapay zekâ kulübüne geçer; bonservis insan kulübünün kasasına girer ve transfer bütçesine (sınır) eklenir (Players Sold), yapay zekânın kasasından çıkar; mesaj.</summary>
+        /// <summary>Satışı tamamlar: oyuncu bütün taktik kadrolarından çıkar, yapay zekâ kulübüne geçer; peşin bonservis insan kulübünün kasasına girer ve transfer bütçesine (sınır) eklenir (Players Sold),
+        /// yapay zekânın kasasından çıkar; teklifle anlaşılan satışta (BidId) ek kalemler yükümlülüğe çevrilir (taksit, koşullu ödeme, satış payı — CreateObligations) ve teklif Completed olur; mesaj.</summary>
         private void CompleteSale(TransferDeal deal)
         {
             var p = World.GetPlayer(deal.PlayerId); var buyer = World.GetClub(deal.BuyerClubId); var club = deal.SellerClubId.HasValue ? World.GetClub(deal.SellerClubId.Value) : null;
             if (p == null || buyer == null || club == null || p.ClubId != club.Id) { deal.Status = DealStatus.Cancelled; return; }
             foreach (var t in club.Tactics) if (t.Lineup != null && t.Lineup.SlotOf(p.Id) != "-") { t.Lineup.Drop(p.Id); t.Lineup.RenumberBench(); }
-            World.MovePlayer(p, buyer);
-            p.TransferListed = false; p.AskingPrice = 0; p.Number = 0;
+            var oldClauses = p.Clauses;   // eski sözleşmenin kalemleri kulüple birlikte biter (oyuncunun satış payı aşağıda ödenir)
+            var bid = deal.BidId != 0 ? GetBid(deal.BidId) : null;
+            long saleFee = bid?.Agreed != null ? bid.Agreed.Guaranteed : deal.Fee;   // garanti bonservis (peşin + taksitler): önceki transferin ve sözleşmenin satış payları bunun üzerinden
+            World.MovePlayer(p, buyer); p.JoinedOn = World.Calendar.Today; p.Clauses = new List<ContractItem>();
+            p.TransferListed = false; p.AskingPrice = 0; p.LoanListed = false; p.OfferedOn = null; p.OfferPrice = 0; p.Number = 0;
             Finance.BookTransfer(club, World.Calendar.Today, FinanceKind.PlayersSold, deal.Fee, p.Name + " to " + buyer.Name);   // satış kasaya tam, transfer bütçesine (sınır) SaleToTransferBudgetPct kadar
             Finance.Book(buyer, World.Calendar.Today, FinanceKind.TransferFees, -deal.Fee, null, p.Name + " from " + club.Name);   // alan yapay zekâ kulübünün kasasından
+            ObligationsOnSale(p, club, saleFee);   // önceki transferinin satış payı / kâr payı (TransferObligation)
+            ContractSellOn(p, club, saleFee, oldClauses);   // sözleşmesindeki satış payı oyuncuya
+            if (bid?.Agreed != null) { CreateObligations(bid, p, buyer, club); bid.Status = BidStatus.Completed; }   // teklifin ek kalemleri: alan kulüp öder
             SquadNumbers.AssignOne(World, buyer, p);
             deal.Status = DealStatus.Completed;
             if (deal.Seat >= 0 && deal.Seat < World.HumanSeats && SeatOccupied[deal.Seat])
-                Post(deal.Seat, InboxKind.Transfer, $"{p.Name} sold to {buyer.Name}", $"**{p.Name}** completed his move to **{buyer.Name}** today: **{Money.Format(deal.Fee)}** received — overall balance now {Money.Format(club.Balance)}, transfer budget {Money.Format(club.TransferBudget)}; his wage of {Money.Format(p.Wage)} a year leaves the bill from next month.");
+                Post(deal.Seat, InboxKind.Transfer, $"{p.Name} sold to {buyer.Name}", $"**{p.Name}** completed his move to **{buyer.Name}** today: **{Money.Format(deal.Fee)}** received{(bid?.Agreed != null && bid.Agreed.Items.Count > 0 ? " up front (" + TransferAi.Describe(bid.Agreed) + ")" : "")} — overall balance now {Money.Format(club.Balance)}, transfer budget {Money.Format(club.TransferBudget)}; his wage of {Money.Format(p.Wage)} a year leaves the bill from next month.", playerId: p.Id);
             GameLog.Event(World.Calendar.Today, $"satış TAMAMLANDI ({club.Name} → {buyer.Name}): {p.Name} {Money.Format(deal.Fee)}; kasa {Money.Format(club.Balance)}, transfer bütçesi {Money.Format(club.TransferBudget)}");
         }
 
@@ -2082,16 +2122,35 @@ namespace SuperLig.Core.Commands
             var p = World.GetPlayer(deal.PlayerId); var club = World.GetClub(deal.BuyerClubId);
             if (p == null || club == null) { deal.Status = DealStatus.Cancelled; return; }
             var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
-            World.MovePlayer(p, club);
+            var bid = deal.BidId != 0 ? GetBid(deal.BidId) : null;
+            if (bid != null && (from == null || from.Id != bid.SellerClubId))   // oyuncu bu arada kulüp değiştirmiş: anlaşma düşer, ayrılan bütçe geri döner
+            {
+                deal.Status = DealStatus.Cancelled; bid.Status = BidStatus.Lapsed; club.TransferBudget += (bid.Agreed?.Guaranteed ?? deal.Fee) + (deal.Agreed?.OnSigning ?? 0);
+                if (deal.Seat >= 0 && deal.Seat < World.HumanSeats && SeatOccupied[deal.Seat]) Post(deal.Seat, InboxKind.Transfer, $"{p.Name}: transfer off", $"**{p.Name}** is no longer a {World.GetClub(bid.SellerClubId)?.Name} player — the agreed transfer is off and the money set aside returns to your transfer budget.", playerId: p.Id);
+                return;
+            }
+            if (from != null && from.IsHuman) foreach (var t in from.Tactics) if (t.Lineup != null && t.Lineup.SlotOf(p.Id) != "-") { t.Lineup.Drop(p.Id); t.Lineup.RenumberBench(); }   // insan satıcı: oyuncu bütün taktik kadrolarından çıkar
+            long saleFee = bid?.Agreed != null ? bid.Agreed.Guaranteed : deal.Fee;
+            var oldClauses = p.Clauses;   // eski sözleşmenin kalemleri kulüple birlikte biter (oyuncunun satış payı aşağıda ödenir)
+            World.MovePlayer(p, club); p.JoinedOn = World.Calendar.Today;
+            p.TransferListed = false; p.AskingPrice = 0; p.LoanListed = false; p.OfferedOn = null; p.OfferPrice = 0; p.Number = 0;
             p.Wage = deal.Wage;
             p.ContractUntil = World.Settings.SeasonStart.Year + deal.Years;   // sezon sonu Haziran: başlangıç yılı + yıl
-            Finance.BookTransfer(club, World.Calendar.Today, FinanceKind.TransferFees, -deal.Fee, p.Name + (from != null ? " from " + from.Name : ""), limit: false);   // kasadan katılım günü (sınırdan anlaşma günü ayrılmıştı)
-            if (from != null) Finance.BookTransfer(from, World.Calendar.Today, FinanceKind.PlayersSold, deal.Fee, p.Name + " to " + club.Name);   // satan kulübün kasasına (insansa sınırına da)
+            p.Clauses = deal.Agreed != null ? deal.Agreed.Items.Select(i => i.Clone()).ToList() : new List<ContractItem>();   // yeni sözleşmenin primleri ve maddeleri
+            if (deal.Fee > 0) Finance.BookTransfer(club, World.Calendar.Today, FinanceKind.TransferFees, -deal.Fee, p.Name + (from != null ? " from " + from.Name : ""), limit: false);   // kasadan katılım günü (sınırdan anlaşma günü ayrılmıştı)
+            if (deal.Agreed != null && deal.Agreed.SigningFee > 0) Finance.BookTransfer(club, World.Calendar.Today, FinanceKind.TransferFees, -deal.Agreed.SigningFee, p.Name + " (signing-on fee)", limit: false);   // imza parası oyuncuya
+            if (deal.Agreed != null && deal.Agreed.AgentFee > 0) Finance.BookTransfer(club, World.Calendar.Today, FinanceKind.TransferFees, -deal.Agreed.AgentFee, p.Name + " (agent fee)", limit: false);   // menajer ücreti
+            if (from != null && deal.Fee > 0) Finance.BookTransfer(from, World.Calendar.Today, FinanceKind.PlayersSold, deal.Fee, p.Name + " to " + club.Name);   // satan kulübün kasasına (insansa sınırına da)
             club.KnownPlayerIds.Add(p.Id); club.ShortlistIds.Remove(p.Id);
+            ObligationsOnSale(p, from, saleFee);   // satan kulübün bu oyuncudaki satış payı / kâr payı borcu (önceki transferinden)
+            ContractSellOn(p, from, saleFee, oldClauses);   // eski sözleşmesindeki satış payı oyuncuya
+            if (bid != null && from != null) { CreateObligations(bid, p, club, from); bid.Status = BidStatus.Completed; }
             SquadNumbers.AssignOne(World, club, p);
             deal.Status = DealStatus.Completed;
+            if (from != null && from.IsHuman && from.Seat >= 0 && from.Seat < World.HumanSeats && SeatOccupied[from.Seat])
+                Post(from.Seat, InboxKind.Transfer, $"{p.Name} sold to {club.Name}", $"**{p.Name}** completed his move to **{club.Name}** today: **{Money.Format(deal.Fee)}** received{(bid?.Agreed != null && bid.Agreed.Items.Count > 0 ? " up front (" + TransferAi.Describe(bid.Agreed) + ")" : "")} — overall balance now {Money.Format(from.Balance)}, transfer budget {Money.Format(from.TransferBudget)}.", playerId: p.Id);
             if (deal.Seat >= 0 && deal.Seat < World.HumanSeats && SeatOccupied[deal.Seat])
-                Post(deal.Seat, InboxKind.Transfer, $"{p.Name} has joined {club.Name}", $"**{p.Name}** completed his move from {from?.Name ?? "free agency"} today: **{Money.Format(deal.Fee)}** paid, contract to **June {p.ContractUntil}** at **{Money.Format(deal.Wage)}** a year. He is available for selection — pick him on the Squad page.");
+                Post(deal.Seat, InboxKind.Transfer, $"{p.Name} has joined {club.Name}", $"**{p.Name}** completed his move from {from?.Name ?? "free agency"} today: **{Money.Format(deal.Fee + (deal.Agreed?.OnSigning ?? 0))}** paid{(deal.Agreed != null && deal.Agreed.OnSigning > 0 ? $" ({Money.Format(deal.Fee)} fee, {Money.Format(deal.Agreed.SigningFee)} signing-on fee, {Money.Format(deal.Agreed.AgentFee)} agent fee)" : "")}, contract to **June {p.ContractUntil}** at **{Money.Format(deal.Wage)}** a year. He is available for selection — pick him on the Squad page.", playerId: p.Id);
             GameLog.Event(World.Calendar.Today, $"transfer TAMAMLANDI ({club.Name} ← {p.Name}, {from?.Name ?? "serbest"}): {Money.Format(deal.Fee)}");
         }
 
@@ -2142,7 +2201,7 @@ namespace SuperLig.Core.Commands
                 {
                     tactic = c.Tactic;
                     lineup = tactic.Lineup;
-                    if (lineup == null || lineup.ForCompetition(m.Competition).Problems(World, c, m.Competition).Count > 0) lineup = Lineup.AutoPick(World, c, lineup?.FormationName, comp: m.Competition);   // kayıtsız oyuncu da sorun: yalnız uygun oyuncular   // yalnız bu maçın kağıdındaki yedekler sayılır (yurt içinde S10–S12 dışarıda)
+                    if (lineup == null || lineup.ForCompetition(m.Competition).Problems(World, c, m.Competition, m).Count > 0) lineup = Lineup.AutoPick(World, c, lineup?.FormationName, comp: m.Competition);   // kayıtsız oyuncu da sorun: yalnız uygun oyuncular   // yalnız bu maçın kağıdındaki yedekler sayılır (yurt içinde S10–S12 dışarıda)
                 }
                 else
                 {
@@ -2154,12 +2213,14 @@ namespace SuperLig.Core.Commands
                 }
                 lineup = lineup?.ForCompetition(m.Competition);   // maç kağıdı: yurt içinde 9 yedek (S1–S9), Avrupa'da 12 (S1–S12)
                 long bonus = c.Id == m.HomeClubId ? m.HomeBonus : m.AwayBonus; long monthly = Math.Max(1, World.PlayersOf(c).Sum(p => p.Wage) / 12);
-                return new MatchTeamInput { Club = c, Name = c.Name, Home = home, Human = c.IsHuman && !AutoPlay && !caretaker, AiProfile = AiTactics.ProfileOf(World, c), Crowd = crowd, BonusRatio = bonus > 0 ? (double)bonus / monthly : 0, Lineup = lineup, Training = TeamTraining.EffectOf(c), Tactic = new Tactic { Style = tactic.Style, Mentality = tactic.Mentality, Familiarity = tactic.Familiarity, Instr = tactic.InstrCopy() },
-                    // stil başına aşinalık (maç içinde stil değişince geçilen stilin değeri — yarılanma yok): yapay zekâ kulübünde kulübün stil aşinalığı, menajer taktiğinde o taktiğin her stildeki görünen aşinalığı
-                    StyleFamiliarity = c.IsHuman ? Tactic.Styles.Select(st => tactic.FamiliarityIn(st)).ToArray() : AiTactics.StyleFamiliarityOf(c),
-                    // insan menajerin hazır taktikleri (üç yuva; maç içinde 1 · 2 · 3 ile geçilir): her yuva kendi aşinalığıyla — kurulmamış yuva null
-                    Presets = c.IsHuman && !AutoPlay && !caretaker ? c.Tactics.Select(x => x?.Lineup == null ? null : new Tactic { Style = x.Style, Mentality = x.Mentality, Familiarity = x.Familiarity, Instr = x.InstrCopy() }).ToArray() : null,
-                    PresetStyleFamiliarity = c.IsHuman && !AutoPlay && !caretaker ? c.Tactics.Select(x => x?.Lineup == null ? null : Tactic.Styles.Select(st => x.FamiliarityIn(st)).ToArray()).ToArray() : null,
+                bool humanFam = c.IsHuman && c.Familiarity.IsSet;
+                return new MatchTeamInput { Club = c, Name = c.Name, Home = home, Human = c.IsHuman && !AutoPlay && !caretaker, AiProfile = AiTactics.ProfileOf(World, c), Crowd = crowd, BonusRatio = bonus > 0 ? (double)bonus / monthly : 0, Lineup = lineup, Training = TeamTraining.EffectOf(c), Tactic = new Tactic { Style = tactic.Style, Mentality = tactic.Mentality, Familiarity = humanFam ? c.Familiarity.Combined(c.Familiarity.IndexOf(lineup), tactic.Style, tactic.Mentality) : tactic.Familiarity, Instr = tactic.InstrCopy() },
+                    // İNSAN KULÜBÜ: kulübün taktik aşinalığının kopyası — motor oynanan diziliş / stil / mentaliteye göre birleşik puanı kendisi hesaplar (maç içinde biri değişince yeniden); vekil / otomatik oynatmada da kulübün değerleri
+                    Fam = humanFam ? c.Familiarity.Clone() : null,
+                    // YAPAY ZEKÂ KULÜBÜ: stil başına aşinalık (maç içinde stil değişince geçilen stilin değeri)
+                    StyleFamiliarity = c.IsHuman ? null : AiTactics.StyleFamiliarityOf(c),
+                    // insan menajerin hazır taktikleri (üç yuva; maç içinde 1 · 2 · 3 ile geçilir): stil, mentalite, talimatlar — kurulmamış yuva null (aşinalık yuvada değil: Fam)
+                    Presets = c.IsHuman && !AutoPlay && !caretaker ? c.Tactics.Select(x => x?.Lineup == null ? null : new Tactic { Style = x.Style, Mentality = x.Mentality, Instr = x.InstrCopy() }).ToArray() : null,
                     ActivePreset = c.IsHuman && !AutoPlay && !caretaker ? c.ActiveTactic : -1 };
             }
             return (Input(hc, ac, !neutral), Input(ac, hc, false), m.Seed != 0 ? m.Seed : MatchSim.SeedFor(World, m));   // GO TO MATCH ile kilitlenen seed varsa o (kayıt / yükleme maç tuzunu yeniler, izlenen maç değişmez)
@@ -2334,7 +2395,7 @@ namespace SuperLig.Core.Commands
             var today = MatchToday(club.Id); if (today == null) return null;
             if (CaretakerMatch(today, club)) return null;   // bugünkü maçı vekil oynuyor (kendi kadrosunu kurdu; kayıtlı kadro gün sonuna kadar kilitli): dönen menajerin günü bununla kilitlenmez
             if (club.Tactic != null && club.Tactic.Lineup == null && !AutoPlay) return $"Tactic {club.ActiveTactic + 1} is not set up — choose a formation on the Tactics page (or switch to a tactic you have created) before the match.";
-            var problems = club.Tactic?.Lineup?.ForCompetition(today.Competition).Problems(World, club, today.Competition); if (problems == null || problems.Count == 0) return null;   // yalnız bu maçın kağıdı: yurt içinde S10–S12'deki sakat sorun değil; kayıtsız oyuncu da sorun
+            var problems = club.Tactic?.Lineup?.ForCompetition(today.Competition).Problems(World, club, today.Competition, today); if (problems == null || problems.Count == 0) return null;   // enjeksiyon hakkı olan sakat sorun değil   // yalnız bu maçın kağıdı: yurt içinde S10–S12'deki sakat sorun değil; kayıtsız oyuncu da sorun
             return "Line-up problem — " + string.Join("; ", problems.Take(3)) + ". Fix your line-up on the Tactics page before the match.";
         }
 
@@ -2345,6 +2406,7 @@ namespace SuperLig.Core.Commands
             foreach (var e in r.Goals) m.Goals.Add(new MatchGoal { Minute = e.Minute, Added = e.Added, PlayerId = e.PlayerId, ClubId = e.Team == 0 ? m.HomeClubId : m.AwayClubId, Penalty = e.Chance == ChanceType.Penalty, AssistId = e.OtherId });
             var rng = new Random(unchecked(r.Seed * 3 + 11));
             var inSquad = new HashSet<int>();
+            int sg = Suspension.Group(m.Competition); var cfgS = GameConfig.Current;   // kart cezası grubu (yurt içi / Avrupa; hazırlık −1: ceza yok)
             foreach (var pm in r.Players)
             {
                 var p = World.GetPlayer(pm.PlayerId); if (p == null) continue;
@@ -2359,21 +2421,138 @@ namespace SuperLig.Core.Commands
                 }
                 p.Condition = Math.Max(15, Math.Min(100, (int)Math.Round(pm.EnergyEnd)));
                 p.Sharpness = TeamTraining.SharpnessAfterMatch(p.Sharpness, mins);   // ≥60 dk +6, ≥20 dk +3, daha az +1 (TeamTraining.Sharpness*)
-                if (pm.Injury.HasValue && !p.Injured) { var inj = Injuries.Make(pm.Injury.Value, World.Calendar.Today, rng); Injuries.Apply(p, inj, rng); }   // iyileşme hızı fizyo kadrosuna göre (Injuries.DayTick)
-                if (pm.Red) p.BanMatches += pm.Yellow >= 1 ? 1 : 2;   // ikinci sarı 1, doğrudan kırmızı 2 maç
-                else if (pm.Yellow > 0 && m.Competition != CompetitionKind.Friendly) { p.Yellows += pm.Yellow; if (p.Yellows >= 5) { p.Yellows -= 5; p.BanMatches += 1; } }
+                if (p.Injured)
+                {   // ENJEKSİYONLA OYNADI (Injuries.InjectionFor; yalnız insan kulübü sakatı kadroya alabilir): sakatlık uzar, sınıfı büyüyebilir; maçta yeniden sakatlandıysa uzun olanı geçerli
+                    var was = p.Injury.Severity; int left0 = p.Injury.DaysLeft(World.Calendar.Today);
+                    int extra = Injuries.Aggravate(p.Injury, MoraleModel.Salt(MoraleModel.MatchSalt(World, m), 0x1A3D, p.Id));
+                    if (pm.Injury.HasValue) { var inj = Injuries.Make(pm.Injury.Value, World.Calendar.Today, rng); if (inj.TotalDays > p.Injury.DaysLeft(World.Calendar.Today)) Injuries.Apply(p, inj, rng); }
+                    var owner = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
+                    GameLog.Event(World.Calendar.Today, $"enjeksiyonla oynadı ({owner?.Name}, {p.Name}): kalan {left0} gün → {p.Injury.DaysLeft(World.Calendar.Today)} gün (+{extra}), {Injuries.SeverityLabel(was)} → {Injuries.SeverityLabel(p.Injury.Severity)}{(pm.Injury.HasValue ? "; maçta yeniden sakatlandı" : "")}");
+                    if (owner != null && owner.IsHuman && owner.Seat >= 0 && owner.Seat < World.HumanSeats && SeatOccupied[owner.Seat])
+                        Post(owner.Seat, InboxKind.Player, $"{p.Name}: injury aggravated", $"**{p.Name}** played through his injury with a painkilling injection and it has got worse: **{p.Injury.Name}**, {Injuries.OutFor(p.Injury, World.Calendar.Today)} ({Injuries.SeverityLabel(p.Injury.Severity).ToLowerInvariant()}).");
+                }
+                else if (pm.Injury.HasValue) { var inj = Injuries.Make(pm.Injury.Value, World.Calendar.Today, rng); Injuries.Apply(p, inj, rng); }   // iyileşme hızı fizyo kadrosuna göre (Injuries.DayTick)
+                if (sg >= 0)
+                {   // ceza ve sarı sayacı maçın grubunda (Sim.Suspension): ikinci sarı SuspensionSecondYellow, doğrudan kırmızı SuspensionStraightRed maç; grubun sarıları SuspensionYellowLimit'te 1 maç
+                    int lim = Math.Max(1, cfgS.SuspensionYellowLimit);
+                    if (pm.Red) p.Bans[sg] += pm.Yellow >= 1 ? cfgS.SuspensionSecondYellow : cfgS.SuspensionStraightRed;
+                    else if (pm.Yellow > 0) { p.GroupYellows[sg] += pm.Yellow; if (p.GroupYellows[sg] >= lim) { p.GroupYellows[sg] -= lim; p.Bans[sg] += 1; } }
+                }
             }
             RecordCompStats(m, r);   // yarışma başına sezon istatistikleri (gol, asist, puan, maçın oyuncusu, kart, gol yemeden biten maç)
+            ObligationsAfterMatch(m, r);   // transferlerin maç sayısı / gol kalemleri (lig maçı)
+            ContractsAfterMatch(m, r);   // sözleşmelerin maç başı, gol ve asist primleri; N maçtan sonra maaş maddesi (lig maçı)
             MoraleModel.AfterMatch(World, m, r);   // moral: sonuç, tablo, seri, kişisel maç, kadro dışı kalma (Sim.MoraleModel)
             // Galibiyet primi: kazanan tarafın vadettiği toplam para maç sonunda kasadan düşer (Bonuses); beraberlik ve mağlubiyette ödenmez
             if (m.HomeBonus > 0 && m.HomeGoals > m.AwayGoals) { var hcb = World.GetClub(m.HomeClubId); if (hcb != null) Finance.Book(hcb, World.Calendar.Today, FinanceKind.Bonuses, -m.HomeBonus, m.Competition, $"win bonus v {World.GetClub(m.AwayClubId)?.Name}"); }
             if (m.AwayBonus > 0 && m.AwayGoals > m.HomeGoals) { var acb = World.GetClub(m.AwayClubId); if (acb != null) Finance.Book(acb, World.Calendar.Today, FinanceKind.Bonuses, -m.AwayBonus, m.Competition, $"win bonus at {World.GetClub(m.HomeClubId)?.Name}"); }
-            // Cezalı oyuncular maçı dışarıda geçirdi: bir maç düşer (sakat ve kadro dışı olsa da)
-            foreach (int cid in new[] { m.HomeClubId, m.AwayClubId })
+            // Cezalı oyuncular maçı dışarıda geçirdi: yalnız BU MAÇIN GRUBUNDAKİ ceza bir düşer (sakat ve kadro dışı olsa da; öteki grubun cezası ve hazırlık maçı düşürmez — Sim.Suspension)
+            if (sg >= 0)
+                foreach (int cid in new[] { m.HomeClubId, m.AwayClubId })
+                {
+                    var c = World.GetClub(cid); if (c == null) continue;
+                    foreach (var p in World.PlayersOf(c)) if (p.Bans[sg] > 0 && !inSquad.Contains(p.Id)) p.Bans[sg]--;
+                }
+            // TAKTİK AŞİNALIĞI — maç kazancı (insan kulüpleri): oynanan diziliş / stil / mentalite, oynandıkları süreyle orantılı (alan başına FamMatchGain; hazır diziliş dışındaki süre dizilişte boş).
+            // O gün oynanan seçenekler gün sonunda düşmez (TacticFamiliarity.EndDay — FinishAdvanceDay).
+            for (int side = 0; side < 2; side++)
             {
-                var c = World.GetClub(cid); if (c == null) continue;
-                foreach (var p in World.PlayersOf(c)) if (p.BanMatches > 0 && !inSquad.Contains(p.Id) && m.Competition != CompetitionKind.Friendly) p.BanMatches--;
+                var fc = World.GetClub(side == 0 ? m.HomeClubId : m.AwayClubId); if (fc == null || !fc.IsHuman || !fc.Familiarity.IsSet) continue;
+                var u = r.Usage[side]; if (u == null || u.TotalSec <= 0) continue;
+                fc.Familiarity.AddMatch(u, GameConfig.Current.FamMatchGain);
+                FamLog(fc, $"match {r.HomeName} {r.HomeGoals}-{r.AwayGoals} {r.AwayName} (+{GameConfig.Current.FamMatchGain:0.##} per area, by minutes: {UsageText(u, fc.Familiarity)})");
             }
+        }
+
+        /// <summary>Maçta oynanan seçeneklerin süreleri (dakika) — günlük satırı.</summary>
+        private static string UsageText(TacticUsage u, TacticFamiliarity fam)
+        {
+            var parts = new List<string>();
+            string M(double sec) => (sec / 60.0).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "'";
+            for (int i = 0; i < u.FormSec.Length; i++) if (u.FormSec[i] > 0) parts.Add($"{fam.OptionName(FamArea.Formation, i)} {M(u.FormSec[i])}");
+            if (u.OtherFormSec > 0) parts.Add($"other shape {M(u.OtherFormSec)}");
+            for (int i = 0; i < 5; i++) if (u.StyleSec[i] > 0) parts.Add($"{TacticFamiliarity.OptionLabel(FamArea.Style, i)} {M(u.StyleSec[i])}");
+            for (int i = 0; i < 5; i++) if (u.MentSec[i] > 0) parts.Add($"{TacticFamiliarity.OptionLabel(FamArea.Mentality, i)} {M(u.MentSec[i])}");
+            return string.Join(" · ", parts) + $" of {M(u.TotalSec)}";
+        }
+
+        /// <summary>Familiarity günlüğü (GameLog.Familiarity — geçici ölçüm günlüğü): tarih · kulüp · olay · üç alanın bütün değerleri.</summary>
+        private void FamLog(Club club, string what) => GameLog.Familiarity($"{World.Calendar.Today:yyyy-MM-dd} · {club.Name} · {what}\n      {club.Familiarity.Dump()}");
+
+        /// <summary>Bugünün Tactical seansında ne çalışılacağı seçilmemişse (çalışmalardan biri eksik) Continue'nun ret gerekçesi; yoksa null. Maç günü, vekil ve otomatik oynatmada sorulmaz
+        /// (vekilde ayarsız seans etkin taktiğin dizilişini, stilini ve mentalitesini çalışır — AutoWorks).</summary>
+        public string TacticalPlanProblem(int seat)
+        {
+            var club = World.GetHumanClub(seat); if (club == null || AutoPlay || AiSeatClub(club) || !club.Familiarity.IsSet || World.Draft == null || (World.Draft.Active && !World.Draft.Resolved)) return null;
+            int d = World.Calendar.DayIndex; if (IsMatchDay(club.Id, d)) return null;
+            var (am, pm) = club.Training.Get(d, World.Calendar.Today.DayOfWeek, template: false);
+            for (int half = 0; half < 2; half++)
+                if ((half == 0 ? am : pm) == TrainingSession.Tactical && !club.Training.PlanComplete(d, half))
+                    return $"Today's {(half == 0 ? "morning" : "afternoon")} Tactical session is not set — choose what to work on in both sessions on the Training page.";
+            return null;
+        }
+
+        /// <summary>ÖZEL DİZİLİŞİN KAYDI (Tactics › REGISTER): etkin taktiğin sahadaki şekli — on bir yer; hazır dizilişlerden ve kulübün kayıtlı dizilişlerinden biri değil — verilen adla kulübün
+        /// dizilişlerine eklenir (TacticFamiliarity.Customs; en çok GameConfig.FamCustomMax; ad boş olamaz, en çok FamCustomNameMax karakter, hazır diziliş ve öteki kayıtlı adlarla çakışamaz).
+        /// Değeri ve tabanı öteki seçenekler gibi GameConfig.FamStart aralığından çekilir (dünya seed'i + kulüp + şekil: aynı kayıt hep aynı değer). Kayıttan sonra şekil Tactical çalışmasında seçilir,
+        /// maçta oynandığı süreyle kazanır, FORMATION menüsünde durur.</summary>
+        private CommandResult RegisterFormation(int seat, string rawName)
+        {
+            var club = World.GetHumanClub(seat); if (club == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
+            var fam = club.Familiarity; var lu = club.Lineup; var cfg = GameConfig.Current;
+            if (!fam.IsSet) return CommandResult.Fail("Tactic familiarity is not set up in this saved game.");
+            if (lu == null || lu.StarterCount != 11) return CommandResult.Fail("Put eleven players on the pitch first.");
+            if (fam.IndexOf(lu) >= 0) return CommandResult.Fail("This formation is already in your list.");
+            string name = (rawName ?? "").Trim();
+            if (name.Length == 0) return CommandResult.Fail("Give the formation a name.");
+            if (name.Length > cfg.FamCustomNameMax) return CommandResult.Fail($"The name can be at most {cfg.FamCustomNameMax} characters.");
+            if (name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0) return CommandResult.Fail("The name cannot contain a slash.");   // açılır listeler "/" işaretini alt menü sayar
+            if (Sim.Lineup.Formations.Any(f => string.Equals(f.name, name, StringComparison.OrdinalIgnoreCase)) || fam.CustomSlots(name) != null) return CommandResult.Fail("That name is already used by another formation.");
+            if (fam.Customs.Count >= cfg.FamCustomMax) return CommandResult.Fail($"You can register at most {cfg.FamCustomMax} formations.");
+            int mask = lu.PitchMask;
+            var rnd = new Random(unchecked(World.Settings.Seed * 31 + club.Id * 131 + fam.Customs.Count * 7919 + mask));
+            double lo = cfg.FamStart != null && cfg.FamStart.Length > 0 ? cfg.FamStart[0] : 40, hi = cfg.FamStart != null && cfg.FamStart.Length > 1 ? cfg.FamStart[1] : lo;
+            double v = lo + rnd.NextDouble() * Math.Max(0, hi - lo);
+            fam.AddCustom(name, lu.OccupiedCodes, v, v);
+            GameLog.Event(World.Calendar.Today, $"özel diziliş kaydı ({club.Name}): {name} [{string.Join(" ", fam.Customs[fam.Customs.Count - 1].Slots)}] aşinalık {v:0.0}");
+            FamLog(club, $"formation registered: {name} [{string.Join(" ", fam.Customs[fam.Customs.Count - 1].Slots)}] (starts at {v:0.00})");
+            return CommandResult.Success($"{name} registered.");
+        }
+
+        /// <summary>Önümüzdeki `days` günün sonunda kulübün aşinalık tablosu (ekran projeksiyonu — Training / Home; durumu değiştirmez): takvimdeki Tactical seansları O ANDAKİ ayarlarıyla (× antrenör),
+        /// maç günlerinde etkin taktiğin dizilişi / stili / mentalitesi tam maç oynanmış sayılır, her gün sonunda düşme.</summary>
+        public TacticFamiliarity ProjectFamiliarity(Club club, int days)
+        {
+            var f = club.Familiarity.Clone(); if (!f.IsSet) return f;
+            var cfg = GameConfig.Current; double coachT = StaffEffects.TacticalFactor(World, club); var t = club.Tactic;
+            for (int i = 0; i < days; i++)
+            {
+                int d = World.Calendar.DayIndex + i;
+                if (IsMatchDay(club.Id, d))
+                {
+                    if (t != null) { f.Gain(FamArea.Formation, f.IndexOf(t.Lineup), cfg.FamMatchGain); f.Gain(FamArea.Style, (int)t.Style, cfg.FamMatchGain); f.Gain(FamArea.Mentality, (int)t.Mentality, cfg.FamMatchGain); }
+                }
+                else
+                {
+                    var (am, pm) = club.Training.Get(d, World.Settings.SeasonStart.AddDays(d).DayOfWeek, template: false);
+                    for (int half = 0; half < 2; half++)
+                    {
+                        if ((half == 0 ? am : pm) != TrainingSession.Tactical) continue;
+                        var works = club.Training.Plan(d, half); if (works == null) continue;
+                        double g = cfg.FamSessionGain / TrainingSchedule.WorksPerSession * coachT;
+                        foreach (var wk in works) { f.Gain(FamArea.Formation, wk.Form, g); f.Gain(FamArea.Style, wk.Style, g); f.Gain(FamArea.Mentality, wk.Ment, g); }
+                    }
+                }
+                f.EndDay(cfg.FamDecayPerDay);
+            }
+            return f;
+        }
+
+        /// <summary>Ayarı olmayan Tactical seansı için vekilin / otomatik oynatmanın çalışması: iki çalışma da etkin taktiğin dizilişi, stili ve mentalitesi (kadrosu kurulmamışsa diziliş boş).</summary>
+        private static TacticalWork[] AutoWorks(Club club)
+        {
+            var t = club.Tactic; var w = new TacticalWork { Form = club.Familiarity.IndexOf(t?.Lineup), Style = t == null ? -1 : (int)t.Style, Ment = t == null ? -1 : (int)t.Mentality };
+            var a = new TacticalWork[TrainingSchedule.WorksPerSession]; for (int i = 0; i < a.Length; i++) a[i] = w; return a;
         }
 
         /// <summary>Maçın oyuncu istatistiklerini oyuncuların yarışma kaydına (Player.CompStats, anahtar maçın yarışması) işler: maç (ilk 11 / yedek), gol, asist, şut, dakika, sarı / kırmızı,
@@ -2397,8 +2576,8 @@ namespace SuperLig.Core.Commands
             }
         }
 
-        /// <summary>Günlük kondisyon, form, takım antrenmanı (§9.2, §11.8): maç oynamayan sağlıklı oyuncu günde 5 + (100 − kondisyon)/4 kondisyon + seansların etkisi (TeamTraining.ConditionMod: Rest +3, Attacking / Defending −1,
-        /// Physical −2, Match Practice −3; maç günü değişmez), tavan 100; form iki günde 1 düşer, Match Practice seans başına +2 (80'e kadar). Kulübün beş alan seviyesi güncellenir (TeamTraining.DayTick; antrenör çarpanı).
+        /// <summary>Günlük kondisyon, form, takım antrenmanı (§9.2, §11.8): maç oynamayan sağlıklı oyuncu günde (taban + kondisyon açığının yüzdesi — ikisi de oyuncu başına her gün aralıktan kurayla, Fitness.DailyRecovery) kondisyon + seansların etkisi (TeamTraining.ConditionMod — aralıktan oyuncu ve gün başına
+        /// kurayla, GameConfig.TrainCond*: Rest [+2, +4], sakin seanslar [0, +1], Attacking / Defending [−2, −1], Physical [−3, −2], Match Practice [−4, −3]; Fitness.DailyGain; maç günü değişmez), tavan 100; form iki günde 1 düşer, Match Practice seans başına +2 (80'e kadar). Kulübün beş alan seviyesi güncellenir (TeamTraining.DayTick; antrenör çarpanı).
         /// Antrenman sakatlığı: maç olmayan günde yük × yatkınlık × kondisyon eksikliğiyle (TeamTraining); insan kulübüne mesaj. Bütün kulüpler (Avrupa rakipleri dâhil).</summary>
         private void DailyCondition(int dayDone, DayOfWeek dowDone)
         {
@@ -2407,7 +2586,6 @@ namespace SuperLig.Core.Commands
             {
                 bool md = IsMatchDay(club.Id, dayDone);
                 var (am, pm) = club.Training.Get(dayDone, dowDone, template: !club.IsHuman || AutoPlay || AiSeatClub(club));   // vekil: menajerin seçmediği gün şablonla çalışılır
-                int mod = md ? 0 : TeamTraining.ConditionMod(am) + TeamTraining.ConditionMod(pm);
                 int load = md ? 0 : TeamTraining.Load(am) + TeamTraining.Load(pm);
                 int practice = md ? 0 : (am == TrainingSession.MatchPractice ? 1 : 0) + (pm == TrainingSession.MatchPractice ? 1 : 0);
                 TeamTraining.DayTick(TeamTraining.LevelsOf(club), am, pm, md, StaffEffects.CoachFactors(World, club));   // alan başına antrenör çarpanı (teknik ekip)
@@ -2432,8 +2610,8 @@ namespace SuperLig.Core.Commands
                             continue;
                         }
                     }
-                    // toparlanma eksikle orantılı: günde 5 + (100 − kondisyon) / 4 — maç sonu 60'tan 3 günde 88'e, 5 günde 96'ya; seansların etkisi (mod)
-                    int gain = Fitness.DailyRecovery(p, recover) + mod;   // (ConditionRecoverBase + açığın %ConditionRecoverPct'i) × kondisyon koçları × yaş çarpanı (30 üstü yıl başına −%6: veteran maçtan sonra geç toparlanır)
+                    // toparlanma eksikle orantılı, taban ve yüzde oyuncu başına her gün aralıktan kurayla (GameConfig.ConditionRecoverBase / ConditionRecoverPct); seansların etkisi de aralıktan kurayla (GameConfig.TrainCond*)
+                    int gain = md ? 0 : Fitness.DailyGain(p, recover, dayDone, World.Settings.Seed, am, pm);   // (taban + açığın yüzdesi) × kondisyon koçları × yaş çarpanı (30 üstü yıl başına −%6: veteran maçtan sonra geç toparlanır)
                     if (!md) p.Condition = Math.Max(1, Math.Min(100, p.Condition + gain));
                     if (!md) p.Sharpness = TeamTraining.SharpnessAfterRestDay(p.Sharpness, dayDone, practice);   // iki günde −1, idman maçı seans başına +2 (tavan 80) — kurallar TeamTraining'de (ekranların projeksiyonu aynı adımlar)
                 }
@@ -2700,7 +2878,7 @@ namespace SuperLig.Core.Commands
 
         private void AdvanceDay()
         {
-            for (int s = 0; s < World.HumanSeats; s++) { _ready[s] = false; _matchReady[s] = false; _matchProgress[s] = (null, -1); }
+            for (int s = 0; s < World.HumanSeats; s++) { _ready[s] = false; _matchReady[s] = false; _matchProgress[s] = (null, -1); _watching[s] = null; }
             int dayDone = World.Calendar.DayIndex; var dowDone = World.Calendar.Today.DayOfWeek;   // biten günün antrenmanı işlenir (bugünün hücreleri Continue'ya kadar değiştirilebilir)
             var job = PrepareDayEnd(dayDone, dowDone);                                           // biten günün maçları (gün sonu simülasyonu; canlı ekran aynı motoru aynı seed ve komutlarla koşar)
             if (job != null && DeferDayEnd) { job.Task = System.Threading.Tasks.Task.Run(() => SimulateDayEnd(job)); _dayEnd = job; return; }   // arka planda: gün PumpDayEnd ile ilerler
@@ -2714,8 +2892,12 @@ namespace SuperLig.Core.Commands
             DailyCondition(dayDone, dowDone);
             World.Calendar.AdvanceDay();
             GameLog.Event(World.Calendar.Today, $"gün ilerledi → gün {World.Calendar.DayIndex}");
+            PruneInbox();
             CompleteScoutAssignments();
             CompleteDueDeals();
+            ProcessBids();
+            AskTransferConfirms();
+            ObligationsDaily();
             AiSaleOffers();
             PayLoanInstalments();
             foreach (var m in MatchesOn(World.Calendar.Today)) Attendance.Settle(World, m);   // günün maçlarının seyircisi ve bilet geliri kesinleşir (bugünkü fiyat değişikliği sonraki ev maçına kalır)
@@ -2726,6 +2908,8 @@ namespace SuperLig.Core.Commands
             if (World.Calendar.Events.Any(e => e.Type == CalendarEventType.SeasonEnd && e.Date.Date == World.Calendar.Today.Date))
             {
                 // Menajer başarı sıralaması: sezonun kesinleşen puanı kulübe işlenir (Club.SuccessSeasons — Home › MANAGER RANKING › grafiği birikimli toplamı çizer)
+                ObligationsSeasonEnd();   // transferlerin yarışma başarısı kalemleri
+                ContractsSeasonEnd();   // sözleşmelerin yarışma primleri ve yıllık maaş artışı
                 foreach (var mr in ManagerRanking.CloseSeason(World))
                     GameLog.Event(World.Calendar.Today, $"sezon sonu — menajer başarı puanı ({mr.Manager}, {mr.Club}): {mr.Total} (lig sırası {mr.League} · fark {mr.Gap} · Avrupa {mr.Europe} · kupa {mr.Cup}); birikimli {World.GetClub(mr.ClubId)?.SuccessSeasons.Sum()}");
                 foreach (var (club, score, sponsor, text) in Finance.CloseSeason(World))
@@ -2737,15 +2921,30 @@ namespace SuperLig.Core.Commands
             }
             // Yapay zekâ kulüplerinin haftalık taktik çalışması (pazartesi): her kulüp bir stilin aşinalığını geliştirir, çalışılmayan öteki stiller biraz erir (AiTactics.WeeklyStyleTraining)
             if (World.Calendar.Today.DayOfWeek == DayOfWeek.Monday) AiTactics.WeeklyStyleTraining(World);
-            // Taktik aşinalığı: BİTEN günün Tactical seansları (maç gününde yok) etkin taktiğe +0,75/seans; seans yoksa −0,25; etkin olmayan taktikler −0,25
+            // TAKTİK AŞİNALIĞI (insan kulüpleri): BİTEN günün Tactical seansları — her seansın iki çalışmasında O ANDA seçili diziliş / stil / mentalite kazanır (seans başına FamSessionGain, çalışmalara eşit
+            // bölünür, × antrenör; maç gününde antrenman yok). Sonra gün sonu: o gün çalışılmayan ve maçta oynanmayan her seçenek FamDecayPerDay kadar düşer (tabanına kadar). Maç kazancı ApplyResult'ta işlendi.
             foreach (var club in World.Clubs)
             {
-                if (!club.InSuperLig) continue;
-                bool md0 = IsMatchDay(club.Id, dayDone);
-                double k = club.Training.TacticalSessions(dayDone, dowDone, md0, template: !club.IsHuman || AutoPlay || AiSeatClub(club));   // insan kulübünde seçilmemiş gün = seans yok (otomatik oynatmada şablon); Match Practice 1/3 birim
-                int trained = club.IsHuman ? club.TrainedTactic : club.ActiveTactic;   // çalışılan yuva (TRAINING sayfasında seçilir; yapay zekâ hep etkin taktik)
-                double coachT = StaffEffects.TacticalFactor(World, club);   // antrenör çarpanı (genel koçların Tactical'ı) seans kazancını çarpar (erime ve maç kazancı değil)
-                for (int i = 0; i < club.Tactics.Length; i++) club.Tactics[i].DayTick(i == trained, k, md0 && i == club.ActiveTactic, coachT);   // etkin taktik maç günü +0,5 (oynanır), çalışılan seanslarla, diğerleri −0,25
+                if (!club.IsHuman || !club.Familiarity.IsSet) continue;
+                var fcfg = GameConfig.Current; var fam = club.Familiarity;
+                bool auto = AutoPlay || AiSeatClub(club);
+                if (!IsMatchDay(club.Id, dayDone))
+                {
+                    var (fam0, fpm) = club.Training.Get(dayDone, dowDone, template: auto);   // insan kulübünde seçilmemiş gün = seans yok (vekil / otomatik oynatmada şablon)
+                    double coachT = StaffEffects.TacticalFactor(World, club);   // antrenör çarpanı (genel koçların Tactical'ı) seans kazancını çarpar (düşme ve maç kazancı değil)
+                    for (int half = 0; half < 2; half++)
+                    {
+                        if ((half == 0 ? fam0 : fpm) != TrainingSession.Tactical) continue;
+                        var works = club.Training.Plan(dayDone, half) ?? (auto ? AutoWorks(club) : null);
+                        string hn = half == 0 ? "morning" : "afternoon";
+                        if (works == null) { FamLog(club, $"Tactical session ({hn}) — nothing chosen, nothing trained"); continue; }
+                        double g = fcfg.FamSessionGain / TrainingSchedule.WorksPerSession * coachT;
+                        foreach (var wk in works) { fam.Gain(FamArea.Formation, wk.Form, g); fam.Gain(FamArea.Style, wk.Style, g); fam.Gain(FamArea.Mentality, wk.Ment, g); }
+                        FamLog(club, $"Tactical session ({hn}): " + string.Join(" + ", works.Select(wk => $"[{fam.OptionName(FamArea.Formation, wk.Form)} / {TacticFamiliarity.OptionLabel(FamArea.Style, wk.Style)} / {TacticFamiliarity.OptionLabel(FamArea.Mentality, wk.Ment)}]")) + $" (+{g:0.###} each, coaching ×{coachT:0.00})");
+                    }
+                }
+                fam.EndDay(fcfg.FamDecayPerDay);
+                FamLog(club, $"day end (−{fcfg.FamDecayPerDay:0.###} for everything not trained or played today)");
             }
             // Bireysel antrenman (yeni mevki + ek odak niteliği): insan kulüplerinin oyuncuları biten günde ilerler; mevki tamamlanınca / nitelik basamak atlayınca gelen kutusuna mesaj
             foreach (var club in World.Clubs)
@@ -2817,12 +3016,21 @@ namespace SuperLig.Core.Commands
             return chars.Length == 0 ? "CLB" : new string(chars).ToUpperInvariant();
         }
 
+        /// <summary>Gelen kutusu temizliği (gün ilerleyince): GameConfig.InboxKeepMonths aydan eski mesajlar silinir — kutuda yalnız son ayların mesajları kalır.
+        /// Yanıt bekleyen soru (Pending) yaşı ne olursa olsun kalır. InboxKeepMonths 0 ya da altı: temizlik yok.</summary>
+        private void PruneInbox()
+        {
+            int months = GameConfig.Current.InboxKeepMonths; if (months <= 0) return;
+            var cutoff = World.Calendar.Today.Date.AddMonths(-months);
+            for (int s = 0; s < Inbox.Length; s++) Inbox[s].RemoveAll(m => !m.Pending && m.Date.Date < cutoff);
+        }
+
         /// <summary>Koltuğun gelen kutusunda yanıtlanmamış soru var mı (Continue kilidi).</summary>
         public bool PendingResponse(int seat) => seat >= 0 && seat < World.HumanSeats && Inbox[seat].Any(m => m.Pending);
 
         /// <summary>Yes/No sorusu: yanıt gelene kadar gün ilerlemez.</summary>
-        public void Ask(int seat, InboxKind kind, string title, string body, string actionKey)
-            => Inbox[seat].Add(new InboxMessage { Date = World.Calendar.Today, Kind = kind, Title = title, Body = body, ActionKey = actionKey });
+        public void Ask(int seat, InboxKind kind, string title, string body, string actionKey, int playerId = 0)
+            => Inbox[seat].Add(new InboxMessage { Date = World.Calendar.Today, Kind = kind, Title = title, Body = body, ActionKey = actionKey, PlayerId = playerId });
 
         public const string AskAssistantFriendlies = "assistant-friendlies";
 
@@ -2836,6 +3044,8 @@ namespace SuperLig.Core.Commands
             if (m.ActionKey == AskTactics) return CommandResult.Fail("Set up a tactic on the Tactics page — the message closes by itself.");
             if (m.ActionKey == AskSeasonTickets) return CommandResult.Fail("Put the season tickets on sale on the Finances › Tickets page — the message closes by itself.");
             if (m.ActionKey != null && m.ActionKey.StartsWith(AskRegistration)) return CommandResult.Fail("Register the squad on the Squad › Registration page — the message closes by itself.");
+            if (m.ActionKey != null && m.ActionKey.StartsWith(AskBid)) return CommandResult.Fail("Open the offer to accept, reject or negotiate — the message closes by itself.");
+            if (m.ActionKey != null && m.ActionKey.StartsWith(AskContract)) return CommandResult.Fail("Open the contract talks to agree terms with the player, or withdraw — the message closes by itself.");
             if (m.Answer != null) return CommandResult.Fail("Already answered.");
             m.Answer = yes; m.Read = true;
             GameLog.Event(World.Calendar.Today, $"gelen kutusu yanıtı (koltuk {seat}): {m.ActionKey} = {(yes ? "yes" : "no")}");
@@ -2861,8 +3071,8 @@ namespace SuperLig.Core.Commands
         public static bool IsDraftMessage(InboxMessage m) => m?.Title != null && (m.Title.StartsWith("Draft:") || m.Title.StartsWith("Auction:") || m.Title.StartsWith("Auction won:") || m.Title.StartsWith("Auction lost:")
             || m.Title.StartsWith("Own picks:") || m.Title.StartsWith("Signings complete —") || m.Title == "Backroom team complete");
 
-        public void Post(int seat, InboxKind kind, string title, string body = null, string matchKey = null)
-            => Inbox[seat].Add(new InboxMessage { Date = World.Calendar.Today, Kind = kind, Title = title, Body = body, MatchKey = matchKey });
+        public void Post(int seat, InboxKind kind, string title, string body = null, string matchKey = null, int playerId = 0)
+            => Inbox[seat].Add(new InboxMessage { Date = World.Calendar.Today, Kind = kind, Title = title, Body = body, MatchKey = matchKey, PlayerId = playerId });
 
         /// <summary>İleri tarihli mesaj (zamanlanmış haber): gelen kutusuna şimdi eklenir ama tarihi gelene kadar görünmez (VisibleInbox; arayüz ve okunmamış sayısı yalnız görünenleri sayar) —
         /// gün o tarihe ilerleyince "yeni mesaj" olarak gelir. Ayrı kuyruk yoktur: kayıt ve ağ anlık görüntüsü gelen kutusunu zaten taşır.</summary>
@@ -2940,6 +3150,8 @@ namespace SuperLig.Core.Commands
         /// <summary>Mesajın ilgili olduğu maç (Match.Key; maç günü önizlemesi ve maç sonucu): arayüz gövdenin üstüne amblemli maç kartını çizer (takımlar, skor, yarışma, tarih, stad);
         /// önizlemede gövdenin ilk paragrafı ("**Ev v Deplasman** — …") kartın söylediğidir, arayüz onu atlar (konsol ve log için durur). null: kart yok.</summary>
         public string MatchKey { get; set; }
+        /// <summary>Mesajın ilgili olduğu oyuncu (transfer mesajları: gelen ya da giden oyuncu; 0 = yok): arayüz gövdenin üstüne oyuncunun bilgi şeridini çizer (scouting listesindeki satır).</summary>
+        public int PlayerId { get; set; }
         public bool RequiresResponse => !string.IsNullOrEmpty(ActionKey);
         public bool Pending => RequiresResponse && Answer == null;
     }

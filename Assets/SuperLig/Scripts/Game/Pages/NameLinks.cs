@@ -83,6 +83,8 @@ namespace SuperLig.Game.Pages
         {
             el.AddToClassList("link");
             el.RegisterCallback<ClickEvent>(_ => Open(linkId));
+            if (linkId != null && linkId.StartsWith("p:") && int.TryParse(linkId.Substring(2), out int pid))   // oyuncu adı: sağ tık menüsü (teklif / kısa liste / scout)
+                PlayerMenu.Attach(el, () => GameBootstrap.Instance?.Session?.World?.GetPlayer(pid));
         }
 
         public static void Open(string id)

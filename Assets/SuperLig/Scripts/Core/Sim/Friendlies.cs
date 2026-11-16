@@ -6,10 +6,11 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.Sim
 {
     /// <summary>
-    /// Hazırlık maçları (SCHEDULE › Fixtures › ARRANGE FRIENDLY). Menajer, karışık güçte 30 aday kulüp arasından birini ve serbest bir tarih seçer; maç fikstüre girer
-    /// (Match.Competition = Friendly, Round 0), takvimde maç günü sayılır (o gün antrenman yok). Kurallar: tarih yarından itibaren ve sezon sonundan önce; iki kulübün de
-    /// o gün maçı olmamalı; aynı sezonda aynı rakiple bir kez; kulüp başına en çok MaxPerSeason hazırlık maçı. Aday listesi güne göre sabit (seed = gün + kulüp) ve
-    /// yalnızca ekranda üretilir — çekirdeğe yalnızca seçilen rakip gider. Ev/deplasman menajerin seçimi. Sonuç ve gelir maç motoruyla.
+    /// Hazırlık maçları (SCHEDULE › Fixtures › ARRANGE FRIENDLY). Menajer, karışık güçte 30 aday kulüp arasından ya da aramayla bütün kulüpler arasından (Eligible) birini ve
+    /// serbest bir tarih seçer; maç fikstüre girer (Match.Competition = Friendly, Round 0), takvimde maç günü sayılır (o gün antrenman yok). Kurallar: rakip çağrılabilir olmalı
+    /// (insan menajerin kulübü değil, 11'ini çıkarabiliyor); tarih yarından itibaren ve sezon sonundan önce; iki kulübün de o gün maçı olmamalı; aynı sezonda aynı rakiple bir kez;
+    /// kulüp başına en çok MaxPerSeason hazırlık maçı. Aday listesi güne göre sabit (seed = gün + kulüp) ve yalnızca ekranda üretilir — çekirdeğe yalnızca seçilen rakip gider.
+    /// Ev/deplasman menajerin seçimi. Sonuç ve gelir maç motoruyla.
     /// </summary>
     public static class Friendlies
     {
@@ -60,6 +61,10 @@ namespace SuperLig.Core.Sim
             return picks.OrderBy(_ => rng.Next()).ToList();
         }
 
+        /// <summary>Hazırlık maçına çağrılabilir kulüp (ARRANGE FRIENDLY araması bunlarda arar): kendi kulübüm değil, insan menajerin kulübü değil (karar: öteki menajere sormadan
+        /// maç yazılmaz), 11'ini çıkarabiliyor (Best11 &gt; 0). Lig, ülke ve güç sınırı yok — Premier League kulüpleri de çağrılabilir.</summary>
+        public static bool Eligible(World world, Club mine, Club c) => c != null && mine != null && c.Id != mine.Id && !c.IsHuman && c.Best11(world) > 0;
+
         /// <summary>Rakibin bize göre gücü: Best11 farkı ≥ +5 "Much stronger", +2…+5 "Stronger", ±2 "Similar", −5…−2 "Weaker", &lt; −5 "Much weaker" (seviye −2…+2).
         /// Kendi kadromuz henüz ölçülemiyorsa (Best11 = 0) mutlak: ≥ 76 güçlü, ≥ 70 orta, altı zayıf.</summary>
         public static (string label, int level) Strength(World world, Club mine, Club opp)
@@ -70,10 +75,12 @@ namespace SuperLig.Core.Sim
             return d >= 5 ? ("Much stronger", 2) : d >= 2 ? ("Stronger", 1) : d > -2 ? ("Similar", 0) : d > -5 ? ("Weaker", -1) : ("Much weaker", -2);
         }
 
-        /// <summary>Tarih uygun mu: yarın ve sonrası, sezon sonundan önce, iki kulübün de o gün maçı yok.</summary>
+        /// <summary>Rakip ve tarih uygun mu: rakip çağrılabilir (Eligible), tarih yarın ve sonrası, sezon sonundan önce, iki kulübün de o gün maçı yok.</summary>
         public static string Validate(World world, Club mine, Club opp, DateTime date)
         {
             if (opp == null || opp.Id == mine.Id) return "Pick an opponent.";
+            if (opp.IsHuman) return $"{opp.Name} are managed by another manager.";
+            if (opp.Best11(world) <= 0) return $"{opp.Name} cannot field a team.";
             var d = date.Date;
             if (d <= world.Calendar.Today.Date) return "The date must be after today.";
             var end = world.Calendar.Events.Where(e => e.Type == CalendarEventType.SeasonEnd).Select(e => e.Date).DefaultIfEmpty(DateTime.MaxValue).Min();

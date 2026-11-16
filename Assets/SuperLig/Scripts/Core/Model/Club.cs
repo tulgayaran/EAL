@@ -64,18 +64,18 @@ namespace SuperLig.Core.Model
         /// <summary>Scout görevlerine ödenen toplam ücret (€) — finans defteri gelince gider kalemi.</summary>
         public long ScoutingSpent { get; set; }
 
-        /// <summary>Üç taktik yuvası (FM gibi): stil + mentalite + diziliş/kadro + aşinalık. Biri etkindir (ActiveTactic); maçta o oynanır.</summary>
+        /// <summary>Üç taktik yuvası (FM gibi): stil + mentalite + diziliş/kadro + talimatlar — hazır kombinasyonlar. Biri etkindir (ActiveTactic); maçta o oynanır. Aşinalık yuvada değil kulüptedir (Familiarity).</summary>
         public Sim.Tactic[] Tactics { get; } = { new Sim.Tactic(), new Sim.Tactic(), new Sim.Tactic() };
+        /// <summary>KULÜBÜN TAKTİK AŞİNALIĞI (insan kulübü): diziliş / stil / mentalite seçenekleri başına değer (Sim.TacticFamiliarity). Yuvanın aşinalığı = Familiarity.Of(yuva).
+        /// Yapay zekâ kulüplerinde kurulmaz (onlar AiStyleFam ile oynar).</summary>
+        public Sim.TacticFamiliarity Familiarity { get; } = new Sim.TacticFamiliarity();
         /// <summary>Antrenman takvimi (gün gün, sabah/öğleden sonra; TRAINING sayfası). Ayarlanmamış günler haftanın gününe göre şablon; yapay zekâ hep şablon.</summary>
         public Sim.TrainingSchedule Training { get; } = new Sim.TrainingSchedule();
         /// <summary>Takım antrenmanı alan seviyeleri (0–100; Attacking · Defending · Possession · Technical · Physical — Sim.TeamTraining). null = henüz kurulmadı (nötrle kurulur: TeamTraining.LevelsOf).</summary>
         public double[] TrainingLevels { get; set; }
         public int ActiveTactic { get; set; }
-        /// <summary>Bu hafta antrenmanda çalışılan taktik yuvası (TRAINING sayfası): Tactical seansların aşinalık kazancı bu yuvaya yazılır; −1 = etkin taktik (varsayılan).</summary>
-        public int TrainingTactic { get; set; } = -1;
         /// <summary>Üst üste resmî mağlubiyet sayısı (moral: 3+ olunca her mağlubiyet daha ağır çöker).</summary>
         public int LossRun { get; set; }
-        public int TrainedTactic => TrainingTactic >= 0 && TrainingTactic < Tactics.Length ? TrainingTactic : Math.Max(0, Math.Min(Tactics.Length - 1, ActiveTactic));
         public Sim.Tactic Tactic => Tactics[Math.Max(0, Math.Min(Tactics.Length - 1, ActiveTactic))];
         /// <summary>Etkin taktiğin kadro seçimi (11 + 9 yedek). null = henüz seçilmedi (Quick Pick ya da Tactics ile).</summary>
         public Sim.Lineup Lineup { get => Tactic.Lineup; set => Tactic.Lineup = value; }

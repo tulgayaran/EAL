@@ -153,7 +153,7 @@ namespace SuperLig.ConsoleApp
             Check(liveSame == 4 && liveDiff == 0, $"canlı hesap = gün sonu tekrarı: {liveSame} / {liveSame + liveDiff}");
             Check(string.Join(",", c2.Tactic.Lineup.Slots.OrderBy(kv => kv.Key).Select(kv => kv.Key + ":" + kv.Value)) == savedLineup && c2.Tactic.Style == savedStyle, "menajerin kayıtlı kadrosu ve taktiği değişmedi");
             Check(ses.Inbox[2].Count(m => m.ActionKey == GameSession.AskTrainingWeek) == trainingAsks2 && !ses.TrainingWeekFilled(c2), "vekildeyken haftalık antrenman sorusu sorulmadı (boş günler şablonla)");
-            Check(!w.Deals.Any(dl => dl.Sale && dl.Seat == 2) && w.GetPlayer(listed.Id).ClubId == c2.Id && !ses.Inbox[2].Any(m => m.ActionKey != null && m.ActionKey.StartsWith(GameSession.AskSaleOffer)), $"satışa konan {listed.Name} için teklif gelmedi, oyuncu kulüpte");
+            Check(!w.Deals.Any(dl => dl.Sale && dl.Seat == 2) && !w.Bids.Any(b => b.AiBuyer && b.PlayerId == listed.Id) && w.GetPlayer(listed.Id).ClubId == c2.Id && !ses.Inbox[2].Any(m => m.ActionKey != null && m.ActionKey.StartsWith(GameSession.AskSaleOffer)), $"satışa konan {listed.Name} için teklif gelmedi, oyuncu kulüpte");
             Check(ses.Inbox[2].Any(m => m.Kind == InboxKind.Match), "maç sonuçları Ali'nin gelen kutusuna düştü");
             {
                 var dl = Registration.Deadline(w, c2, RegList.League);

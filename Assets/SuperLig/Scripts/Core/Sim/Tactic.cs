@@ -16,40 +16,17 @@ namespace SuperLig.Core.Sim
     public enum Instruction { Width, Tempo, TimeWasting, Dribbling, Directness, Tackling, DefensiveLine, Pressing, CounterAttack, Patience, Focus, Marking, CounterPress, PassReception, LongShots }   // rakip kaleciye baskı (eski 13.) kaldırıldı: eski kayıt ve paket açılırken düşer;   // LongShots (16., Shots from distance) sona eklendi: eski 15 kademelik kayıt ve paket açılırken 16. Balanced (0);   // PassReception (15.) sona eklendi: eski kayıt ve komut paketi 14 kademeyle açılır, 15. Balanced (0) olur; kaldırılanlar eski kayıt ve komut kaydı yüklenirken düşer (SaveGame): kaleci dağıtımı (eski 12.), orta türü (eski 11.), korner (eski 13.), orta sıklığı (eski 10.); Patience eski Shooting'in yeridir (işareti ters: Work ball into box +1)
 
     /// <summary>
-    /// Bir taktik: stil + mentalite + diziliş/kadro (Lineup) + aşinalık. Kulübün 3 taktik yuvası vardır (FM gibi); biri etkindir, maçta o oynanır.
-    /// Aşinalık 0–100, ÖĞRENİLENDEN türetilir: yuva her stil için (StyleFam) ve her mentalite için (MentFam) ayrı bir öğrenilmiş değer ve takımın alıştığı dizilişi (TrainedFormation) tutar;
-    /// görünen aşinalık = 0,7 × seçili stilin değeri + 0,3 × seçili mentalitenin değeri − (diziliş alışılandan farklıysa 15). Stil, mentalite ya da diziliş DEĞİŞTİRMEK öğrenileni silmez:
-    /// aynı gün geri dönülürse eski değer olduğu gibi döner. Yeni oyunda bütün değerler (3 yuva × 5 stil + 5 mentalite) ayrı ayrı 30–35 arası rastgele başlar ve bu başlangıç değeri o değerin
-    /// TABANIDIR: erime ve diziliş cezası hiçbir değeri tabanının altına indiremez (hiçbir stil ya da mentalite sıfıra inmez). Gün biterken (DayTick) alışılmamış dizilişin cezası öğrenilene işlenir
-    /// (stil ve mentalite değerinden 15, tabana kadar), diziliş alışılan olur, sonra günlük değişim: çalışılan / oynanan stil ve mentalite artar, diğerleri −0,25 erir.
+    /// Bir taktik: stil + mentalite + diziliş/kadro (Lineup) + talimatlar. Kulübün 3 taktik yuvası vardır (FM gibi); biri etkindir, maçta o oynanır — yuvalar yalnız HAZIR KOMBİNASYONDUR.
+    /// Aşinalık yuvaya değil KULÜBE aittir (TacticFamiliarity — Club.Familiarity): diziliş, stil ve mentalite seçeneklerinin her biri için ayrı bir değer; yuvanın aşinalığı o üç seçeneğin
+    /// değerlerinden okunur (TacticFamiliarity.Of). Buradaki Familiarity yalnız MAÇ MOTORUNUN taşıdığı değerdir (MatchTeamInput.Tactic — motor oynanan seçime göre kendisi günceller);
+    /// kulübün yuvalarında anlamı yoktur.
     /// </summary>
     public sealed class Tactic
     {
         public TacticStyle Style { get; set; } = TacticStyle.ControlPossession;
         public Mentality Mentality { get; set; } = Mentality.Balanced;
-        /// <summary>Stil başına öğrenilmiş aşinalık (0–100; dizin = TacticStyle sayısı).</summary>
-        public double[] StyleFam { get; } = new double[5];
-        /// <summary>Mentalite başına öğrenilmiş aşinalık (0–100; dizin = Mentality sayısı).</summary>
-        public double[] MentFam { get; } = new double[5];
-        /// <summary>Tabanlar: yeni oyunda çekilen başlangıç değerleri (30–35) — erime ve diziliş cezası değeri bunun altına indiremez.</summary>
-        public double[] StyleFloor { get; } = new double[5];
-        public double[] MentFloor { get; } = new double[5];
-        /// <summary>Takımın alıştığı diziliş (null = henüz alışılan diziliş yok, ceza yok). Gün biterken o günkü değer olur.</summary>
-        public string TrainedFormation { get; set; }
-        /// <summary>Görünen aşinalıkta stilin ve mentalitenin payı.</summary>
-        public const double StyleWeight = 0.7, MentalityWeight = 0.3;
-        /// <summary>Öğrenilen: 0,7 × seçili stil + 0,3 × seçili mentalite.</summary>
-        public double Learned => StyleWeight * StyleFam[(int)Style] + MentalityWeight * MentFam[(int)Mentality];
-        /// <summary>Görünen aşinalık 0–100: öğrenilen − diziliş cezası. Yazmak = takım bugünkü stil, mentalite ve dizilişi bu düzeyde biliyor (stil ve mentalite değeri bu olur, alışılan diziliş = bugünkü).</summary>
-        public double Familiarity
-        {
-            get => Math.Max(0, Math.Min(100, Learned - (TrainedFormation != null && Lineup != null && Lineup.FormationName != TrainedFormation ? FormationChangePenalty : 0)));
-            set { double v = Math.Max(0, Math.Min(100, value)); StyleFam[(int)Style] = v; MentFam[(int)Mentality] = v; TrainedFormation = Lineup?.FormationName; }
-        }
-        /// <summary>Stil s olsaydı görünen aşinalık (mentalite ve diziliş bugünkü): maç içinde stil değişince takım GEÇTİĞİ STİLİN öğrenilmiş değeriyle oynar — stil değişiminde yarılanma yoktur
-        /// (MatchTeamInput.StyleFamiliarity; MatchSim.ApplyTactic).</summary>
-        public double FamiliarityIn(TacticStyle s)
-            => Math.Max(0, Math.Min(100, StyleWeight * StyleFam[(int)s] + MentalityWeight * MentFam[(int)Mentality] - (TrainedFormation != null && Lineup != null && Lineup.FormationName != TrainedFormation ? FormationChangePenalty : 0)));
+        /// <summary>Maç motorunun taşıdığı birleşik aşinalık (0–100). Kulüp yuvasında kullanılmaz: ekranlar TacticFamiliarity.Of(taktik) okur.</summary>
+        public double Familiarity { get; set; } = 100;
         public Lineup Lineup { get; set; }
         /// <summary>Maç talimatları: Instruction sırasıyla kademeler (−2 … +2 ya da −1 … +1). Aşinalığı etkilemez; maç içinde değişince 3–5 dakikada yerleşir.</summary>
         public int[] Instr { get; set; } = new int[InstructionCount];
@@ -109,67 +86,6 @@ namespace SuperLig.Core.Sim
 
         public string StyleName => StyleLabel(Style);
         public string MentalityName => MentalityLabel(Mentality);
-        public string FamiliarityLabel => Familiarity >= 90 ? "Fluid" : Familiarity >= 70 ? "Accomplished" : Familiarity >= 45 ? "Competent" : Familiarity >= 20 ? "Awkward" : "Unfamiliar";
-
-        // Aşinalık dinamiği: çalışılan taktiğin seçili stili ve mentalitesi her Tactical antrenman seansında +1,5 (iki seans → +3/gün; hafta içi şablonu 3 seans → haftada +3,5 ≈ bir sezonda tam,
-        // her gün iki taktik seansı → haftada +14,5 ≈ 7 haftada tam); taktik seansı olmayan gün etkin taktik −0,25 (maç günü oynanan +0,5), etkin olmayan taktikler, seçili olmayan stiller ve
-        // mentaliteler her gün −0,25 — hepsi tabanlarına kadar; diziliş farklı −15 (görünen aşinalıktan; gün biterken öğrenilene işlenir). Maç içi stil değişiminde ceza yoktur: takım geçtiği stilin kendi değeriyle oynar (FamiliarityIn).
-        public const double SessionGain = 1.5, DecayPerDay = 0.25, FormationChangePenalty = 15, StartMin = 30, StartMax = 35;
-
-        /// <summary>Günlük değişim: çalışılan taktik (antrenmanda seçilen yuva) ve o gün k taktik seansı → +1,5k; yoksa −0,25.</summary>
-        public static double DailyChange(bool trained, double tacticalSessions) => DailyChange(trained, tacticalSessions, 1.0);
-        /// <summary>Günlük değişim: çalışılan yuvada seans kazancı × antrenör çarpanı (TeamTraining.CoachFactor; yalnız kazanç — erime ve maç kazancı çarpılmaz), değilse −DecayPerDay.</summary>
-        public static double DailyChange(bool trained, double tacticalSessions, double coach) => trained && tacticalSessions > 0 ? SessionGain * tacticalSessions * coach : -DecayPerDay;   // birim: Tactical 1, Match Practice 1/3
-        /// <summary>Maç gününde oynanan (etkin) taktik: +0,5 (oynamak da öğretir; çalışılmayan etkin taktik maç günü erimez).</summary>
-        public const double MatchGain = 0.5;
-        /// <summary>Yeni oyun (insan kulübü, her yuva): 5 stilin ve 5 mentalitenin her biri ayrı ayrı 30–35 arası rastgele; bu değerler aynı zamanda tabanlardır. Alışılan diziliş = bugünkü.</summary>
-        public void InitFamiliarity(Random rnd)
-        {
-            for (int i = 0; i < StyleFam.Length; i++) StyleFam[i] = StyleFloor[i] = StartMin + rnd.NextDouble() * (StartMax - StartMin);
-            for (int i = 0; i < MentFam.Length; i++) MentFam[i] = MentFloor[i] = StartMin + rnd.NextDouble() * (StartMax - StartMin);
-            TrainedFormation = Lineup?.FormationName;
-        }
-
-        /// <summary>Değeri d kadar değiştirir: 0–100 içinde, düşüşte tabanın altına inmez (zaten altındaysa olduğu yerde kalır).</summary>
-        private static double Step(double v, double d, double floor) => d >= 0 ? Math.Min(100, v + d) : v <= floor ? v : Math.Max(floor, v + d);
-
-        /// <summary>Görünen aşinalığın projeksiyonu (ekranlar): toplam değişim d (günlük DailyChange / MatchGain toplamı) bugünkü değere uygulanır — alışılmamış diziliş cezası önce işlenir (DayTick'teki gibi, tabana kadar),
-        /// seçili stil ve mentalite tabanlarının altına inmez, 100'ü aşmaz. Günlük adımların toplamı tek seferde uygulanır (hep aynı yönlü değişimde gün gün hesapla aynı).</summary>
-        public double ProjectFamiliarity(double d)
-        {
-            int s = (int)Style, m = (int)Mentality;
-            double pen = TrainedFormation != null && Lineup != null && Lineup.FormationName != TrainedFormation ? FormationChangePenalty : 0;
-            double st = Step(Step(StyleFam[s], -pen, StyleFloor[s]), d, StyleFloor[s]), mt = Step(Step(MentFam[m], -pen, MentFloor[m]), d, MentFloor[m]);
-            return Math.Max(0, Math.Min(100, StyleWeight * st + MentalityWeight * mt));
-        }
-
-        public void DayTick(bool trained, double tacticalSessions) => DayTick(trained, tacticalSessions, false, 1.0);
-        public void DayTick(bool trained, double tacticalSessions, bool playedMatch) => DayTick(trained, tacticalSessions, playedMatch, 1.0);
-        /// <param name="coach">Antrenör çarpanı (TeamTraining.CoachFactor): seans kazancını çarpar.</param>
-        public void DayTick(bool trained, double tacticalSessions, bool playedMatch, double coach)
-        {
-            int s = (int)Style, m = (int)Mentality;
-            // Alışma: alışılmamış dizilişle biten günün cezası öğrenilene işlenir (stil ve mentalite değerinden 15, tabana kadar), diziliş artık alışılan
-            if (TrainedFormation != null && Lineup != null && Lineup.FormationName != TrainedFormation)
-            {
-                StyleFam[s] = Step(StyleFam[s], -FormationChangePenalty, StyleFloor[s]); MentFam[m] = Step(MentFam[m], -FormationChangePenalty, MentFloor[m]);
-            }
-            if (Lineup != null) TrainedFormation = Lineup.FormationName;
-            double d = playedMatch && tacticalSessions == 0 ? MatchGain : DailyChange(trained, tacticalSessions, coach);
-            StyleFam[s] = Step(StyleFam[s], d, StyleFloor[s]); MentFam[m] = Step(MentFam[m], d, MentFloor[m]);
-            for (int i = 0; i < StyleFam.Length; i++) if (i != s) StyleFam[i] = Step(StyleFam[i], -DecayPerDay, StyleFloor[i]);   // seçili olmayan stiller erir (tabana kadar)
-            for (int i = 0; i < MentFam.Length; i++) if (i != m) MentFam[i] = Step(MentFam[i], -DecayPerDay, MentFloor[i]);   // seçili olmayan mentaliteler de
-        }
-
-        /// <summary>Eski kayıt (mentalite aşinalığı yoktu): tabanlar 30–35 rastgele, stiller en az tabanları; mentaliteler tabanları, alışılan mentalite = seçili stilin değeri (görünen aşinalık değişmez).</summary>
-        public void MigrateFamiliarity(Random rnd, Mentality trainedMentality)
-        {
-            double cur = StyleFam[(int)Style];
-            for (int i = 0; i < StyleFam.Length; i++) { StyleFloor[i] = StartMin + rnd.NextDouble() * (StartMax - StartMin); StyleFam[i] = Math.Max(StyleFam[i], StyleFloor[i]); }
-            for (int i = 0; i < MentFam.Length; i++) MentFam[i] = MentFloor[i] = StartMin + rnd.NextDouble() * (StartMax - StartMin);
-            MentFam[(int)trainedMentality] = Math.Max(MentFloor[(int)trainedMentality], Math.Max(cur, StyleFam[(int)Style]));
-        }
-
         public static readonly TacticStyle[] Styles = { TacticStyle.Gegenpress, TacticStyle.ControlPossession, TacticStyle.WingPlay, TacticStyle.CounterAttack, TacticStyle.ParkTheBus };
         public static readonly Mentality[] Mentalities = { Mentality.VeryDefensive, Mentality.Defensive, Mentality.Balanced, Mentality.Attacking, Mentality.VeryAttacking };
 
@@ -191,6 +107,169 @@ namespace SuperLig.Core.Sim
         {
             foreach (var x in Mentalities) if (string.Equals(MentalityLabel(x), label, StringComparison.OrdinalIgnoreCase) || string.Equals(x.ToString(), label, StringComparison.OrdinalIgnoreCase)) { m = x; return true; }
             m = default; return false;
+        }
+    }
+
+    /// <summary>Aşinalığın üç alanı.</summary>
+    public enum FamArea { Formation, Style, Mentality }
+
+    /// <summary>Kulübün KAYDETTİĞİ özel diziliş (karar): menajerin sahada kurduğu, hazır dizilişlerden olmayan şekil — adı (menajer verir), 11 yeri (Lineup.Pitch sırasıyla) ve yerlerin maskesi
+    /// (Lineup.MaskOf). Diziliş alanındaki dizini hazır dizilişlerden sonra gelir: Lineup.Formations.Length + kayıt sırası. Yalnız o kulübündür.</summary>
+    public sealed class CustomFormation
+    {
+        public string Name = ""; public string[] Slots = Array.Empty<string>(); public int Mask;
+    }
+
+    /// <summary>
+    /// KULÜBÜN TAKTİK AŞİNALIĞI (karar — eskiden yuva başınaydı: aynı stil üç yuvada üç ayrı değerdi, hangi yuvanın "çalışılan" / "etkin" olduğu kazancı belirliyordu). Üç alan, her alanda seçenek başına
+    /// bir değer (0–100): DİZİLİŞ (hazır dizilişler — Lineup.Formations sırası), STİL (TacticStyle), MENTALİTE (Mentality). Yuvaların (1-2-3) aşinalıkla ilgisi yoktur: bir taktiğin aşinalığı
+    /// seçili üç seçeneğin BİRLEŞİK puanıdır — diziliş %40 + stil %40 + mentalite %20 (GameConfig.FamWeights).
+    /// KAZANÇ: (1) MAÇ — oynanan seçenekler, oynandıkları süreyle orantılı (AddMatch: alan başına GameConfig.FamMatchGain, maçın süresine bölünür; hazır dizilişlerin dışında oynanan süre diziliş
+    /// alanında boş kalır). (2) ANTRENMAN — günü gelen Tactical seansının iki çalışmasında seçili seçenekler (GameSession: seans başına GameConfig.FamSessionGain, çalışmalara eşit bölünür, × antrenör).
+    /// DÜŞME: o gün çalışılmayan ve maçta oynanmayan her seçenek GameConfig.FamDecayPerDay kadar (EndDay) — tabanının altına inmez. TABAN: yeni oyunda her değer GameConfig.FamStart aralığından
+    /// (40–45) ayrı ayrı çekilir (Init) ve o değerin tabanıdır. Kurulmamış tablo (eski kayıt; konsol yaması `kayit-yama` kurar): her şey 100 sayılır, kazanç / düşme işlemez.
+    /// ÖZEL DİZİLİŞ: hazır dizilişlerin dışındaki şekil kayıtsızken diziliş payı sabit 40'tır ve kazanmaz; menajer kaydedince (Customs) kendi değeriyle hazır diziliş gibi işler.
+    /// </summary>
+    public sealed class TacticFamiliarity
+    {
+        /// <summary>Diziliş değerleri: önce hazır dizilişler (Lineup.Formations sırası), sonra kulübün kayıtlı özel dizilişleri (Customs sırası).</summary>
+        public double[] Form { get; private set; } = new double[Lineup.Formations.Length];
+        public double[] Style { get; } = new double[5];
+        public double[] Ment { get; } = new double[5];
+        public double[] FormFloor { get; private set; } = new double[Lineup.Formations.Length];
+        public double[] StyleFloor { get; } = new double[5];
+        public double[] MentFloor { get; } = new double[5];
+        // o gün çalışılan / oynanan seçenekler (gün sonunda düşmez; EndDay temizler — gün içinde kalıcı değildir: kayda ve özete girmez)
+        private bool[] _formUsed = new bool[Lineup.Formations.Length]; private readonly bool[] _styleUsed = new bool[5], _mentUsed = new bool[5];
+
+        /// <summary>KAYITLI ÖZEL DİZİLİŞLER (karar): hazır dizilişlerin dışındaki şekil aşinalık kazanmaz (diziliş payı sabit 40); menajer Tactics sayfasında REGISTER ile şekle ad verip kulübünün
+        /// dizilişlerine ekler — o andan sonra şekil hazır diziliş gibidir: kendi değeri ve tabanı vardır (kayıt anında GameConfig.FamStart aralığından), Tactical çalışmasında seçilir, maçta oynandığı
+        /// süreyle kazanır, FORMATION menüsünde durur. En çok GameConfig.FamCustomMax. GameSession.RegisterFormation.</summary>
+        public List<CustomFormation> Customs { get; } = new List<CustomFormation>();
+        /// <summary>Diziliş seçeneği sayısı: hazır dizilişler + kayıtlı özel dizilişler.</summary>
+        public int FormCount => Form.Length;
+        public int CountOf(FamArea a) => a == FamArea.Formation ? Form.Length : 5;
+        /// <summary>Seçeneğin adı — kulübün kayıtlı özel dizilişleri dâhil (OptionLabel yalnız hazır dizilişleri bilir).</summary>
+        public string OptionName(FamArea a, int i) => a == FamArea.Formation && i >= Lineup.Formations.Length && i < Lineup.Formations.Length + Customs.Count ? Customs[i - Lineup.Formations.Length].Name : OptionLabel(a, i);
+        /// <summary>Kadronun dizilişi: hazır diziliş (yerler birebir), kulübün kayıtlı özel dizilişi (11 yer birebir) ya da −1 (kayıtsız özel şekil, eksik ya da kurulmamış kadro).</summary>
+        public int IndexOf(Lineup lu)
+        {
+            if (lu == null) return -1;
+            int p = lu.PresetIndex; if (p >= 0) return p;
+            return Customs.Count == 0 || lu.StarterCount != 11 ? -1 : IndexOfMask(lu.PitchMask);
+        }
+        /// <summary>Maskesi verilen kayıtlı özel dizilişin dizini (yoksa −1).</summary>
+        public int IndexOfMask(int mask) { for (int i = 0; i < Customs.Count; i++) if (Customs[i].Mask == mask) return Lineup.Formations.Length + i; return -1; }
+        /// <summary>Kadronun diziliş adı: hazır dizilişin ya da kayıtlı özel dizilişin adı; kayıtsız şekilde satır sayıları ("4-3-2-1" — Lineup.FormationName).</summary>
+        public string FormationLabel(Lineup lu) { if (lu == null) return "–"; int i = IndexOf(lu); return i >= 0 ? OptionName(FamArea.Formation, i) : lu.FormationName; }
+        /// <summary>Adı verilen kayıtlı özel dizilişin yerleri (yoksa null; hazır diziliş adları burada aranmaz).</summary>
+        public string[] CustomSlots(string name) { if (name != null) foreach (var c in Customs) if (string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)) return c.Slots; return null; }
+        /// <summary>Menüler için bütün dizilişler: hazır dizilişler, ardından kulübün kayıtlı özel dizilişleri (ad, yerler).</summary>
+        public IEnumerable<(string name, string[] slots)> AllFormations() { foreach (var f in Lineup.Formations) yield return f; foreach (var c in Customs) yield return (c.Name, c.Slots); }
+        /// <summary>Özel dizilişi kaydeder: yerler Lineup.Pitch sırasına dizilir, değeri ve tabanı `value` olur; diziliş alanındaki dizinini döndürür.</summary>
+        public int AddCustom(string name, IEnumerable<string> slots, double value, double floor)
+        {
+            var set = new HashSet<string>(slots ?? Array.Empty<string>()); var codes = new List<string>();
+            foreach (var ps in Lineup.Pitch) if (set.Contains(ps.Code)) codes.Add(ps.Code);
+            Customs.Add(new CustomFormation { Name = name ?? "", Slots = codes.ToArray(), Mask = Lineup.MaskOf(codes) });
+            int n = Form.Length;
+            var f = Form; var ff = FormFloor; var u = _formUsed;
+            Array.Resize(ref f, n + 1); Array.Resize(ref ff, n + 1); Array.Resize(ref u, n + 1);
+            Form = f; FormFloor = ff; _formUsed = u; Form[n] = value; FormFloor[n] = floor;
+            return n;
+        }
+
+        public double[] Values(FamArea a) => a == FamArea.Formation ? Form : a == FamArea.Style ? Style : Ment;
+        public double[] Floors(FamArea a) => a == FamArea.Formation ? FormFloor : a == FamArea.Style ? StyleFloor : MentFloor;
+        private bool[] Used(FamArea a) => a == FamArea.Formation ? _formUsed : a == FamArea.Style ? _styleUsed : _mentUsed;
+        /// <summary>Hazır seçenek sayısı (kulübün kayıtlı özel dizilişleri hariç — onlarla birlikte: CountOf).</summary>
+        public static int Count(FamArea a) => a == FamArea.Formation ? Lineup.Formations.Length : 5;
+        public static string AreaLabel(FamArea a) => a == FamArea.Formation ? "Formation" : a == FamArea.Style ? "Style" : "Mentality";
+        public static string OptionLabel(FamArea a, int i) => i < 0 || i >= Count(a) ? "—" : a == FamArea.Formation ? Lineup.Formations[i].name : a == FamArea.Style ? Tactic.StyleLabel((TacticStyle)i) : Tactic.MentalityLabel((Mentality)i);
+        public static readonly FamArea[] Areas = { FamArea.Formation, FamArea.Style, FamArea.Mentality };
+
+        /// <summary>Hazır dizilişin sırası (Lineup.Formations); hazır dizilişlerden biri değilse −1.</summary>
+        public static int FormationIndex(string name)
+        {
+            if (name != null) for (int i = 0; i < Lineup.Formations.Length; i++) if (Lineup.Formations[i].name == name) return i;
+            return -1;
+        }
+
+        /// <summary>Tablo kurulu mu (en az bir değer var). Kurulmamışsa her şey 100 sayılır.</summary>
+        public bool IsSet { get { foreach (var v in Style) if (v > 0) return true; foreach (var v in Form) if (v > 0) return true; foreach (var v in Ment) if (v > 0) return true; return false; } }
+
+        /// <summary>Yeni oyun: bütün seçenekler ayrı ayrı GameConfig.FamStart aralığından (40–45) — bu değerler aynı zamanda tabanlardır.</summary>
+        public void Init(Random rnd)
+        {
+            var r = GameConfig.Current.FamStart; double lo = r != null && r.Length > 0 ? r[0] : 40, hi = r != null && r.Length > 1 ? r[1] : lo;
+            foreach (var a in Areas) { var v = Values(a); var f = Floors(a); for (int i = 0; i < v.Length; i++) v[i] = f[i] = lo + rnd.NextDouble() * Math.Max(0, hi - lo); }
+        }
+
+        private static double W(int i) { var w = GameConfig.Current.FamWeights; return w != null && i < w.Length ? Math.Max(0, w[i]) : 0; }
+        /// <summary>Birleşik aşinalık (0–100): diziliş × w0 + stil × w1 + mentalite × w2, ağırlıklar toplamına bölünür (GameConfig.FamWeights 40 / 40 / 20). form &lt; 0 (hazır dizilişlerin dışında bir şekil —
+        /// eksik adam, elle kaydırma): diziliş payı GameConfig.FamUnknownFormation (40). Kurulmamış tablo: 100.</summary>
+        public double Combined(int form, TacticStyle s, Mentality m)
+        {
+            if (!IsSet) return 100;
+            double wf = W(0), ws = W(1), wm = W(2), sum = wf + ws + wm; if (sum <= 0) return 100;
+            double f = form >= 0 && form < Form.Length ? Form[form] : GameConfig.Current.FamUnknownFormation;
+            return Math.Max(0, Math.Min(100, (wf * f + ws * Style[(int)s] + wm * Ment[(int)m]) / sum));
+        }
+        /// <summary>Taktiğin (yuvanın) aşinalığı: dizilişi, stili ve mentalitesinin birleşik puanı. Kadrosu kurulmamış yuvada diziliş payı bilinmeyen diziliş sayılır.</summary>
+        public double Of(Tactic t) => t == null ? 0 : Combined(IndexOf(t.Lineup), t.Style, t.Mentality);
+
+        /// <summary>Kademe adı: 90+ Fluid · 70+ Accomplished · 45+ Competent · 20+ Awkward · altı Unfamiliar.</summary>
+        public static string Label(double v) => v >= 90 ? "Fluid" : v >= 70 ? "Accomplished" : v >= 45 ? "Competent" : v >= 20 ? "Awkward" : "Unfamiliar";
+
+        /// <summary>Seçeneğe kazanç (antrenman / maç): 100'ü aşmaz; o gün "kullanıldı" sayılır (gün sonunda düşmez). Kurulmamış tabloda ve geçersiz dizinde işlemez.</summary>
+        public void Gain(FamArea a, int i, double amount)
+        {
+            var v = Values(a); if (i < 0 || i >= v.Length || !IsSet) return;
+            Used(a)[i] = true;
+            if (amount > 0) v[i] = Math.Min(100, v[i] + amount);
+        }
+
+        /// <summary>Maç kazancı (karar): alan başına `gain`, oynanan seçeneklere OYNANDIKLARI SÜREYLE orantılı paylaşılır (seçeneğin saniyesi / maçın saniyesi). Hazır dizilişlerin dışında oynanan süre
+        /// diziliş alanında boş kalır (20 dk hazır diziliş + 70 dk başka şekil → diziliş kazancı gain × 20 / 90).</summary>
+        public void AddMatch(Matches.TacticUsage u, double gain)
+        {
+            if (u == null || u.TotalSec <= 0) return;
+            for (int i = 0; i < Form.Length && i < u.FormSec.Length; i++) if (u.FormSec[i] > 0) Gain(FamArea.Formation, i, gain * u.FormSec[i] / u.TotalSec);
+            for (int i = 0; i < 5; i++) if (u.StyleSec[i] > 0) Gain(FamArea.Style, i, gain * u.StyleSec[i] / u.TotalSec);
+            for (int i = 0; i < 5; i++) if (u.MentSec[i] > 0) Gain(FamArea.Mentality, i, gain * u.MentSec[i] / u.TotalSec);
+        }
+
+        /// <summary>Gün sonu: o gün çalışılmayan ve oynanmayan her seçenek `decay` kadar düşer (tabanının altına inmez; zaten altındaysa olduğu yerde kalır); "kullanıldı" işaretleri temizlenir.</summary>
+        public void EndDay(double decay)
+        {
+            bool set = IsSet;
+            foreach (var a in Areas)
+            {
+                var v = Values(a); var f = Floors(a); var u = Used(a);
+                for (int i = 0; i < v.Length; i++) { if (set && !u[i] && decay > 0 && v[i] > f[i]) v[i] = Math.Max(f[i], v[i] - decay); u[i] = false; }
+            }
+        }
+
+        /// <summary>Değerlerin kopyası (maç girdisi: motor yalnız okur; gün içi işaretler kopyalanmaz).</summary>
+        public TacticFamiliarity Clone()
+        {
+            var c = new TacticFamiliarity();
+            for (int i = 0; i < Customs.Count; i++) c.AddCustom(Customs[i].Name, Customs[i].Slots, 0, 0);   // özel dizilişler (diziler büyür; değerler aşağıda kopyalanır)
+            foreach (var a in Areas) { Array.Copy(Values(a), c.Values(a), Values(a).Length); Array.Copy(Floors(a), c.Floors(a), Floors(a).Length); }
+            return c;
+        }
+
+        /// <summary>Günlük (familiarity log): üç alanın bütün değerleri tek satırda.</summary>
+        public string Dump()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var a in Areas)
+            {
+                sb.Append(AreaLabel(a)).Append(':');
+                var v = Values(a); for (int i = 0; i < v.Length; i++) sb.Append(' ').Append(OptionName(a, i)).Append(' ').Append(v[i].ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+                sb.Append("  |  ");
+            }
+            return sb.ToString().TrimEnd(' ', '|');
         }
     }
 }

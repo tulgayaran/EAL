@@ -10,7 +10,7 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// Kuruluş draft'ı — açık artırma. Çakışan oyuncular TEK TEK, değere göre sırayla satılır. Açık usul, sıralı: sırası gelen menajer
-    /// ya ARTIRIR (en az güncel teklif + değerin %AuctionMinRaisePct'si; ilk teklif = piyasa değeri) ya PAS geçer (kesin).
+    /// ya ARTIRIR (en az güncel teklif + max(değer, güncel teklif)'in %AuctionMinRaisePct'si — %5; ilk teklif = piyasa değeri) ya PAS geçer (kesin).
     /// Lider dışında kimse kalmayınca satılır; kimse teklif vermezse oyuncu vazgeçilmiş sayılır ve tüm listelerden çıkar.
     /// Sol: kürsüdeki oyuncu kartı + teklif geçmişi + hamle; alt: sıradaki oyuncular ve kapananlar. Sağ: bütçe ve durum.
     /// </summary>
@@ -21,7 +21,7 @@ namespace SuperLig.Game.Pages
         public override string Icon => "⚖";
 
         private string _amount = "";      // €M kutusu (tur değişince sıfırlanır)
-        private int _quick = 0;           // seçili kısayol: 0 asgari (+2% / ilk teklifte MIN), 1 +5%, 2 +10%, −1 elle yazıldı
+        private int _quick = 0;           // seçili kısayol (düğme sırası): 0 ilk düğme (asgari: +5%; ilk teklifte MIN), −1 elle yazıldı
         private int _key = -1;
 
         public override VisualElement Build(string tab)
@@ -111,16 +111,20 @@ namespace SuperLig.Game.Pages
                 var amount = new TextField { value = string.IsNullOrEmpty(_amount) ? MoneyText(min) : _amount, tooltip = "e.g. 15.5M or 800K (no suffix = millions)" };
                 amount.AddToClassList("draft-search"); amount.AddToClassList("range"); amount.style.width = 90;
                 act.Add(amount);
-                // Kısayollar teklifi AYARLAR (seçili olan sarı çerçeveli): MIN = asgari teklif; +5% / +10% = güncel teklif (yoksa değer) + değerin yüzdesi. Elle yazınca seçim kalkar.
-                long baseBid = a.LeaderSeat >= 0 ? a.Bid : p.Value;
-                long step = a.MinStep(p.Value);   // asgari artış: güncel teklifin %2'si (en az bonservis adımı 10K/100K/500K)
-                // İlk kısayol asgari artış: "+2%" yazar (AuctionMinRaisePct), ilk teklifte "MIN" (= piyasa değeri)
-                string minLbl = a.LeaderSeat >= 0 ? $"+{GameConfig.Current.AuctionMinRaisePct:0.#}%" : "MIN";
-                // MAX kısayolu yok (karar): verilebilecek en yüksek teklif sağ panelde yazar ("Max you can bid for …")
-                var quick = new[] { (minLbl, min), ("+5%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.05)))), ("+10%", Math.Max(min, Money.RoundFee(baseBid + (long)Math.Round(p.Value * 0.10)))) };
+                // Kısayollar teklifi AYARLAR (seçili olan sarı çerçeveli): +5% / +10% / +15% (AuctionQuickRaisePct) = güncel teklif + max(değer, güncel teklif)'in yüzdesi, asgari artışla
+                // aynı taban ve yuvarlama (AuctionItem.RaiseTo; +5% = asgari teklif); ilk teklifte önlerinde MIN (= piyasa değeri). Asgarinin altına düşen tutar asgari olur, aynı tutar
+                // iki kez yazılmaz. Elle yazınca seçim kalkar. MAX kısayolu yok (karar): verilebilecek en yüksek teklif sağ panelde yazar ("Max you can bid for …")
+                var quick = new System.Collections.Generic.List<(string, long)>();
+                if (a.LeaderSeat < 0) quick.Add(("MIN", min));
+                foreach (double pct in GameConfig.Current.AuctionQuickRaisePct ?? Array.Empty<double>())
+                {
+                    long qv = Math.Max(min, a.RaiseTo(p.Value, pct));
+                    if (quick.Count == 0 || qv > quick[quick.Count - 1].Item2) quick.Add(($"+{pct:0.#}%", qv));
+                }
+                if (quick.Count == 0) quick.Add(("MIN", min));
                 var quickBtns = new System.Collections.Generic.List<Button>();
                 Button raise = null;   // aşağıda kurulur; kısayollar ve canlı denetim bunu açıp kapatır
-                for (int qi = 0; qi < quick.Length; qi++)
+                for (int qi = 0; qi < quick.Count; qi++)
                 {
                     int idx = qi; long v = quick[qi].Item2;
                     var q = new Button(() =>
@@ -131,7 +135,7 @@ namespace SuperLig.Game.Pages
                     }) { text = quick[qi].Item1, tooltip = Money.Format(v) };
                     q.AddToClassList("tool-btn"); q.EnableInClassList("active", _quick == idx); quickBtns.Add(q); act.Add(q);
                 }
-                // Elle yazılan tutar CANLI denetlenir: asgarinin (güncel teklif + %2) altındaysa kutu kırmızı, RAISE kapalı; basınca da bir kez daha denetlenir (çekirdek de reddeder)
+                // Elle yazılan tutar CANLI denetlenir: asgarinin (güncel teklif + %AuctionMinRaisePct) altındaysa kutu kırmızı, RAISE kapalı; basınca da bir kez daha denetlenir (çekirdek de reddeder)
                 string minMsg = a.LeaderSeat >= 0 ? $"Minimum bid is {Money.Format(min)} (current bid + {GameConfig.Current.AuctionMinRaisePct:0.#}%)" : $"Minimum bid is the market value {Money.Format(min)}";
                 void Validate()
                 {
@@ -232,10 +236,10 @@ namespace SuperLig.Game.Pages
             }
             if (a.Bidders.Contains(seat) && !a.Closed)
             {
-                long maxBid = Session.AuctionMaxBid(seat, p.Id);   // harcanabilir − ilk yıl maaşı − kadroyu 25'e tamamlayacak en ucuz liste oyuncuları
+                long maxBid = Session.AuctionMaxBid(seat, p.Id);   // harcanabilir − ilk yıl maaşı − kadroyu 25'e tamamlayacak liste oyuncuları (önce yalnız benim listemdekiler, en ucuzdan)
                 long reserve = Math.Max(0, cash - p.Wage - maxBid);
                 var mx = Line($"Max you can bid for {p.Name}: {Money.Format(Math.Max(0, maxBid))}", "muted"); mx.style.whiteSpace = WhiteSpace.Normal; body.Add(mx);
-                var mxn = Line($"Left to spend {Money.Format(cash)} − first-year wage {Money.Format(p.Wage)}" + (reserve > 0 ? $" − {Money.Format(reserve)} kept for the cheapest players on your list to complete a squad of {GameConfig.Current.DraftSignMin}" : ""), "muted"); mxn.style.whiteSpace = WhiteSpace.Normal; body.Add(mxn);
+                var mxn = Line($"Left to spend {Money.Format(cash)} − first-year wage {Money.Format(p.Wage)}" + (reserve > 0 ? $" − {Money.Format(reserve)} kept to complete a squad of {GameConfig.Current.DraftSignMin} from your list" : ""), "muted"); mxn.style.whiteSpace = WhiteSpace.Normal; body.Add(mxn);
                 if (myTurn && min > maxBid) { var o = Line(min + p.Wage > cash ? "You cannot afford the minimum raise — pass." : $"The minimum raise would leave too little to complete a squad of {GameConfig.Current.DraftSignMin} — pass.", "hdr-strong"); o.style.color = AttrLow; o.style.whiteSpace = WhiteSpace.Normal; body.Add(o); }
             }
             body.Add(Line($"Remaining on your list after the auction: {d.Seats[seat]?.Wish.Count ?? 0} players → negotiations", "muted"));

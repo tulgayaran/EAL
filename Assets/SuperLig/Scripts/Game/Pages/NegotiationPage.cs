@@ -13,7 +13,7 @@ namespace SuperLig.Game.Pages
     /// yanıt paneli (etiket + renkli cümle + kulüp/oyuncu çipleri); sağ üstte oyuncu MENAJERİNİN SABIR çubuğu (yeşil → turuncu → kırmızı, 0 = gitti; kulübün sabrı yok, hep karşı teklif verir).
     /// Sağ: bütçe, kadro, FINISH NEGOTIATIONS (kalanlar düşer; herkes bitirince draft kapanır, ikameler yapılır).
     /// Beklentiler gizli, oyuncu başına rastgele; düşük ama makul teklif küçük şansla kabul; absürt teklif → dönmemek üzere gider (GameConfig.Neg*).
-    /// Teklif kartı ORTAK (SharedOfferCard): sezon içi transfer teklifi de (PlayerPage › Contract) aynı kartla yapılır.
+    /// Sezon içi sözleşme görüşmesi ayrı sayfadadır (ContractOfferPage); sabır çubuğu (PatienceBar) ortaktır.
     /// </summary>
     public sealed class NegotiationPage : Page
     {
@@ -52,7 +52,7 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- Teklif kartı ----------
-        /// <summary>Draft teklif kartı: ortak kartın (SharedOfferCard) draft sarmalayıcısı — DROP, sözleşme yılı yok, kapanınca NEXT TARGET.</summary>
+        /// <summary>Draft teklif kartı: teklif kartının (SharedOfferCard) sarmalayıcısı — DROP, kapanınca NEXT TARGET.</summary>
         private VisualElement OfferCard(DraftSeatState st, int seat)
         {
             var p = World.GetPlayer(_selected); var club = MyClub;
@@ -78,34 +78,31 @@ namespace SuperLig.Game.Pages
                 Budget = Session.DraftSpendable(seat),   // draft: transfer bütçesi − imzalananların ilk yıl maaşı (ayrılmış)
             };
             return SharedOfferCard(World, club, p, n, _offer, open,
-                (fee, wage, years) => Boot.Send(new NegotiateOfferCommand { PlayerId = p.Id, Fee = fee, Wage = wage }),
+                (fee, wage) => Boot.Send(new NegotiateOfferCommand { PlayerId = p.Id, Fee = fee, Wage = wage }),
                 () => { var r = Boot.Send(new NegotiateDropCommand { PlayerId = p.Id }); if (!r.Ok) UIShell.Instance.Toast(r.Message); _selected = -1; UIShell.Instance.Rebuild(); },
                 opt, closed);
         }
 
-        /// <summary>Teklif kartının sayfa alanında tutulan durumu: yazılan bonservis/maaş (tur değişince sıfırlanır), sözleşme yılı.</summary>
-        public sealed class OfferState { public string Fee = "", Wage = ""; public int Key = -1; public int Years = 3; }
+        /// <summary>Teklif kartının sayfa alanında tutulan durumu: yazılan bonservis/maaş (tur değişince sıfırlanır).</summary>
+        public sealed class OfferState { public string Fee = "", Wage = ""; public int Key = -1; }
 
-        /// <summary>Ortak teklif kartının seçenekleri: kapatma düğmesi metni, anlaşma/bırakma bilgi cümleleri, sözleşme yılı listesi, ad bağlantısı.</summary>
+        /// <summary>Teklif kartının seçenekleri: başlık, kapatma düğmesi metni, anlaşma/bırakma bilgi cümleleri, TOTAL'ın karşılaştırıldığı para.</summary>
         public sealed class OfferCardOptions
         {
             public string Title = "OFFER";
             public string DropText = "DROP", DropTip = "";
             public string DealNote = "", DroppedNote = "";
-            public bool Years;          // sezon içi transfer: 1–5 yıl açılır listesi
-            public bool TwoRows;        // SEND OFFER / WITHDRAW ikinci şeritte (dar kart)
-            public bool NameLink = true; // oyuncu sayfasındayken kapalı
-            public long? Budget;        // TOTAL'ın karşılaştırıldığı para: draft'ta harcanabilir (DraftSpendable), boşsa transfer bütçesi (sezon içi)
+            public long? Budget;        // TOTAL'ın karşılaştırıldığı para: draft'ta harcanabilir (DraftSpendable), boşsa transfer bütçesi
         }
 
         /// <summary>
-        /// ORTAK TEKLİF KARTI — draft pazarlığı (NegotiationPage) ve sezon içi transfer teklifi (PlayerPage › Contract) aynı kartı kullanır.
+        /// TEKLİF KARTI — draft pazarlığı (bonservis kulübe + yıllık maaş oyuncuya).
         /// Üst: ad, mevki, yaş, ülke, kulüp; sağda menajerin sabır çubuğu. Altında CA/PA yıldızı, değer, beklenen maaş.
-        /// Yanıt paneli iki sabit satır (etiket + cümle/çipler · çipler + tur bilgisi); altında 32 px'lik tek şerit: açıkken Fee · Wage · [Years] · TOTAL · USE TERMS/COUNTER · SEND OFFER · DROP/WITHDRAW
-        /// (dar kartta — Contract sekmesi — SEND OFFER ve WITHDRAW ikinci şeritte sağda), kapalıyken çağıranın verdiği şerit (NEXT TARGET, katılım tarihi…). Draft kartının yüksekliği her durumda aynı.
+        /// Yanıt paneli iki sabit satır (etiket + cümle/çipler · çipler + tur bilgisi); altında 32 px'lik tek şerit: açıkken Fee · Wage · TOTAL · USE TERMS/COUNTER · SEND OFFER · DROP,
+        /// kapalıyken çağıranın verdiği şerit (NEXT TARGET…). Kartın yüksekliği her durumda aynı.
         /// </summary>
         internal static VisualElement SharedOfferCard(World world, Club club, Player p, Negotiation n, OfferState s, bool open,
-            Func<long, long, int, CommandResult> send, Action drop, OfferCardOptions opt, VisualElement closedRow)
+            Func<long, long, CommandResult> send, Action drop, OfferCardOptions opt, VisualElement closedRow)
         {
             var w = Widget(opt.Title, out var body, 0f); w.style.flexShrink = 0;
             int key = p.Id * 100 + n.Round;
@@ -114,7 +111,7 @@ namespace SuperLig.Game.Pages
 
             var top = new VisualElement(); top.AddToClassList("row"); top.style.alignItems = Align.Center;
             var name = new Label(p.Name); name.AddToClassList("auc-big-name");
-            if (opt.NameLink) { name.AddToClassList("link"); name.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); }
+            name.AddToClassList("link"); name.RegisterCallback<ClickEvent>(_ => OpenPlayer(p));
             top.Add(name);
             var pos = new Label(p.Position.ToString()); pos.AddToClassList("auc-pos"); pos.AddToClassList(PosClass(p.Position)); pos.style.marginLeft = 12; top.Add(pos);
             top.Add(Muted($"  {p.Age} yrs · ")); top.Add(Flags.Icon(p.Nation)); top.Add(Muted($" {p.Nation} · {from?.Name ?? "Free agent"}"));
@@ -134,7 +131,7 @@ namespace SuperLig.Game.Pages
             {
                 long defFee = n.CounterFee > 0 ? n.CounterFee : n.Round > 0 ? n.LastFee : p.Value;
                 long defWage = n.CounterWage > 0 ? n.CounterWage : n.Round > 0 ? n.LastWage : Core.Rating.WageModel.Estimate(p);
-                // Tek satır, sarmasız: Fee · Wage · [Years] · TOTAL (anlık; aşımda kırmızı, gönderme kapalı) · USE TERMS/COUNTER · SEND OFFER · DROP
+                // Tek satır, sarmasız: Fee · Wage · TOTAL (anlık; aşımda kırmızı, gönderme kapalı) · USE TERMS/COUNTER · SEND OFFER · DROP
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("neg-actions");
                 row.Add(new Label("Fee €") { pickingMode = PickingMode.Ignore });
                 var fee = new TextField { value = string.IsNullOrEmpty(s.Fee) ? MoneyText(defFee) : s.Fee }; fee.AddToClassList("draft-search"); fee.AddToClassList("range"); fee.style.width = 84;
@@ -142,14 +139,6 @@ namespace SuperLig.Game.Pages
                 row.Add(new Label("  Wage € p/a") { pickingMode = PickingMode.Ignore });
                 var wage = new TextField { value = string.IsNullOrEmpty(s.Wage) ? MoneyText(defWage) : s.Wage }; wage.AddToClassList("draft-search"); wage.AddToClassList("range"); wage.style.width = 84;
                 row.Add(wage);
-                if (opt.Years)
-                {
-                    row.Add(new Label("  Years") { pickingMode = PickingMode.Ignore });
-                    var choices = Enumerable.Range(1, 5).Select(y => y.ToString()).ToList();
-                    var dd = new DropdownField(choices, Math.Max(0, Math.Min(4, s.Years - 1))) { tooltip = "Contract length — the player accepts any length" }; dd.AddToClassList("years-dd"); dd.style.width = 58; dd.style.marginLeft = 4;
-                    dd.RegisterValueChangedCallback(e => { s.Years = Math.Max(1, Math.Min(5, dd.index + 1)); });
-                    row.Add(dd);
-                }
                 var tot = new VisualElement(); tot.AddToClassList("neg-total");
                 var totTitle = new Label("TOTAL"); totTitle.AddToClassList("neg-total-title"); tot.Add(totTitle);
                 var totVal = new Label(); totVal.AddToClassList("neg-total-value"); tot.Add(totVal);
@@ -175,7 +164,7 @@ namespace SuperLig.Game.Pages
                 sendBtn = new Button(() =>
                 {
                     long f = ParseMoney(fee.value), wg = ParseWage(wage.value);
-                    var r = send(f, wg, s.Years);
+                    var r = send(f, wg);
                     if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
                     s.Fee = ""; s.Wage = "";
                     UIShell.Instance.Rebuild(); UIShell.Instance.RefreshTopbarPublic();
@@ -183,15 +172,8 @@ namespace SuperLig.Game.Pages
                 sendBtn.AddToClassList("setup-btn"); sendBtn.AddToClassList("compact"); sendBtn.style.marginLeft = 10;
                 var dropBtn = new Button(() => drop()) { text = opt.DropText, tooltip = opt.DropTip };
                 dropBtn.AddToClassList("tool-btn"); dropBtn.AddToClassList("danger"); dropBtn.style.marginLeft = 6;
+                row.Add(sendBtn); row.Add(dropBtn);
                 body.Add(row);
-                if (opt.TwoRows)
-                {
-                    // Sezon içi kart (Contract sekmesi, dar): düğmeler ikinci şeritte sağa yaslı — tek satır sayfadan taşıyordu
-                    var row2 = new VisualElement(); row2.AddToClassList("row"); row2.AddToClassList("neg-actions"); row2.style.justifyContent = Justify.FlexEnd;
-                    row2.Add(sendBtn); row2.Add(dropBtn);
-                    body.Add(row2);
-                }
-                else { row.Add(sendBtn); row.Add(dropBtn); }
                 UpdateTotal();
                 // Açıklama satırı yok (yer kazancı); kurallar kutu ipuçlarında ve gelen kutusundaki mesajda
                 fee.tooltip = "Fee to the club. No suffix = millions (3.1 = €3.1M), or 540K. The club never walks away: it rejects what it doesn't like and repeats its price — usually a little lower, sometimes not at all, never far below its opening price; meeting it always closes the club's side.";
@@ -206,12 +188,12 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
-        /// <summary>Sabır çubuğu: puan 0–100, yeşil (>50) → turuncu (>25) → kırmızı; altında durum sözcüğü.</summary>
-        private static VisualElement PatienceBar(Negotiation n)
+        /// <summary>Sabır çubuğu: puan 0–100, yeşil (>50) → turuncu (>25) → kırmızı; başlığın sağında durum sözcüğü. label: çubuğun başlığı (sözleşme sayfasında "AGENT'S PATIENCE").</summary>
+        internal static VisualElement PatienceBar(Negotiation n, string label = "MANAGER'S PATIENCE")
         {
             var box = new VisualElement(); box.AddToClassList("mood");
             var head = new VisualElement(); head.AddToClassList("mood-head");
-            var title = new Label("MANAGER'S PATIENCE"); title.AddToClassList("mood-label"); head.Add(title);
+            var title = new Label(label); title.AddToClassList("mood-label"); head.Add(title);
             string word = n.Status == NegotiationStatus.WalkedAway ? "GONE" : n.Status == NegotiationStatus.Agreed ? "SIGNED" : n.Round == 0 ? "FRESH" : n.MoodLevel == 2 ? "CALM" : n.MoodLevel == 1 ? "UNEASY" : "FUMING";
             string lvl = n.Status == NegotiationStatus.WalkedAway ? "bad" : n.MoodLevel == 2 ? "good" : n.MoodLevel == 1 ? "warn" : "bad";
             var state = new Label(word); state.AddToClassList("mood-label"); state.AddToClassList("mood-state"); state.AddToClassList(lvl); head.Add(state);

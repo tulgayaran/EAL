@@ -11,7 +11,7 @@ using Position = SuperLig.Core.Model.Position;   // UIElements.Position ile çak
 namespace SuperLig.Game.Pages
 {
     /// <summary>
-    /// Sol menüdeki bir sayfa. Alt sekmeleri varsa Tabs döner (yoksa şerit gizlenir — Home/Inbox/Competitions/Scouting).
+    /// Sol menüdeki bir sayfa. Alt sekmeleri varsa Tabs döner (yoksa şerit gizlenir — Home/Inbox/Competitions).
     /// Sayfalar dünyayı okur; değiştirmek için GameBootstrap.Send(komut) kullanır.
     /// </summary>
     public abstract class Page
@@ -127,6 +127,19 @@ namespace SuperLig.Game.Pages
 
         /// <summary>Oyuncu sayfasını açar (herhangi bir listeden tıklamayla).</summary>
         protected static void OpenPlayer(Player p) { if (p != null) UIShell.Instance.Open(new PlayerPage(p)); }
+
+        /// <summary>İlgi satırının değeri: oyuncunun kulübüme gelmeye isteği (Sim.ClubAppeal.Interest — Keen to join yeşil · Open to a move sarı · Reluctant turuncu · Not interested kırmızı;
+        /// ilk sezonun süperstarı Not interested). Olasılığın bandıdır, kesin yanıt değil: yanıtı kulüple anlaşınca (serbest oyuncuda teklifte) oyuncu verir.
+        /// Kulübüm yoksa, oyuncu benimse ya da draft sürüyorsa null.</summary>
+        protected static Label InterestLabel(World world, Club my, Player p, string prefix = null)
+        {
+            if (world == null || my == null || p == null || p.ClubId == my.Id || world.Draft != null && world.Draft.Active && !world.Draft.Resolved) return null;
+            int band = SuperLig.Core.WorldGen.DraftGenerator.StarLocked(world, p) ? 3 : ClubAppeal.Interest(world, p, my);
+            var l = new Label((prefix ?? "") + ClubAppeal.InterestText(band)); l.AddToClassList("wline");
+            l.style.color = band == 0 ? AttrHigh : band == 1 ? AttrMid : band == 2 ? InterestLow : AttrLow;
+            return l;
+        }
+        private static readonly UnityEngine.Color InterestLow = new UnityEngine.Color(0.94f, 0.56f, 0.2f);   // Reluctant: turuncu
 
         // --- Widget yerleşimi (Home, Player…): FM tarzı başlıklı kutular, satırlar halinde ---
         /// <summary>Widget satırı; sondakinin sağ boşluğu sıfırlanır (USS'de :last-child yok).</summary>

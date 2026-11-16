@@ -118,12 +118,16 @@ namespace SuperLig.Core.Model
             if (LeaderSeat < 0) return value;
             return Bid + MinStep(value);
         }
-        /// <summary>Asgari artış tutarı (güncel teklif ya da değer üzerinden); tabanın bonservis adımına yuvarlanır ki asgari teklif de adım katı kalsın (212.5, 212.7 değil).</summary>
-        public long MinStep(long value)
+        /// <summary>Asgari artış tutarı (güncel teklif ya da değer üzerinden, %AuctionMinRaisePct); tabanın bonservis adımına yuvarlanır ki asgari teklif de adım katı kalsın (212.5, 212.7 değil).</summary>
+        public long MinStep(long value) => RaiseStep(value, GameConfig.Current.AuctionMinRaisePct);
+        /// <summary>Yüzdeyle artış tutarı: max(değer, güncel teklif) × pct / 100, tabanın bonservis adımına yuvarlı, en az bir adım (asgari artış ve kısayollar aynı kuralla).</summary>
+        public long RaiseStep(long value, double pct)
         {
             long basis = Math.Max(value, Bid), s = Money.FeeStep(basis);
-            return Math.Max(s, (long)Math.Round(basis * GameConfig.Current.AuctionMinRaisePct / 100.0 / s) * s);
+            return Math.Max(s, (long)Math.Round(basis * pct / 100.0 / s) * s);
         }
+        /// <summary>Kısayol teklifi: güncel teklif (yoksa piyasa değeri) + RaiseStep(pct) — AuctionQuickRaisePct düğmeleri.</summary>
+        public long RaiseTo(long value, double pct) => (LeaderSeat < 0 ? value : Bid) + RaiseStep(value, pct);
     }
 
     public sealed class AuctionBid { public int Seat { get; set; } public long Amount { get; set; } public int Round { get; set; } }

@@ -27,13 +27,41 @@ namespace SuperLig.Core.Sim
         /// <summary>Sakatlığın iyileşme hızının yaş çarpanı: 1 − AgeHealPct % × yıl (en az AgeHealMin). 34 → 0,84 · 37 → 0,72.</summary>
         public static double AgeHeal(Player p) { var c = GameConfig.Current; return Math.Max(c.AgeHealMin, 1 - c.AgeHealPct / 100.0 * AgeYears(p)); }
 
-        /// <summary>Maç oynamayan sağlıklı oyuncunun günlük kondisyon kazanımı (seansların etkisi hariç): (ConditionRecoverBase + (100 − kondisyon) × ConditionRecoverPct %) × kondisyon koçları × yaş çarpanı,
-        /// yuvarlı (GameConfig: 4 + açığın %20'si). GameSession.DailyCondition bunu kullanır. 90 dk oynayıp 58'e inen oyuncu gün gün: 28 yaş 70 → 80 → 88 → 94 → 99 → 100 · 34 yaş 67 → 75 → 82 → 88 → 93 → 97 → 100 ·
-        /// 37 yaş 65 → 71 → 77 → 82 → 86 → 90 → 93: tam dolması 5–6 gün (karar: 2–3 günde doluyordu, çok hızlıydı).</summary>
-        public static int DailyRecovery(Player p, double staffRecover)
+        /// <summary>Maç oynamayan sağlıklı oyuncunun günlük kondisyon kazanımı (seansların etkisi hariç): (taban + (100 − kondisyon) × yüzde %) × kondisyon koçları × yaş çarpanı, yuvarlı.
+        /// TABAN VE YÜZDE SABİT DEĞİLDİR (karar: toparlanma her gün aynı adımla olmasın): her oyuncu her gün ikisini de aralığından kurayla çeker — GameConfig.ConditionRecoverBase [2, 4] ve
+        /// ConditionRecoverPct [14, 18]; kura dünya seed'i + oyuncu + gün + kalemden türer (MoraleModel.Salt / Unit — her makinede aynı). GameSession.DailyCondition bunu kullanır.
+        /// Ortalamayla (3 + açığın %16'sı) 90 dk oynayıp 58'e inen oyuncu gün gün: 28 yaş 68 → 76 → 83 → 89 → 94 → 98 → 100 · 34 yaş 65 → 72 → 78 → 83 → 87 → 91 → 94 → 97 → 100 ·
+        /// 37 yaş 64 → 69 → 74 → 78 → 82 → 85 → 88 → 91 → 94 → 96: 90'ı beşinci gün geçer, yedi günde dolar (karar: 4 + %20 ile dördüncü gün / beş-altı gün — hâlâ hızlıydı); 58'deyken günlük kazanım 8–12 arası oynar.</summary>
+        public static int DailyRecovery(Player p, double staffRecover, int dayIndex, int seed) => (int)Math.Round(Recovery(p, staffRecover, dayIndex, seed));
+        private static double Recovery(Player p, double staffRecover, int dayIndex, int seed)
         {
             var c = GameConfig.Current;
-            return (int)Math.Round((c.ConditionRecoverBase + (100 - p.Condition) * c.ConditionRecoverPct / 100.0) * staffRecover * AgeRecovery(p));
+            double b = Between(c.ConditionRecoverBase, MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, dayIndex, ItRecoverBase)));
+            double pct = Between(c.ConditionRecoverPct, MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, dayIndex, ItRecoverPct)));
+            return (b + (100 - p.Condition) * pct / 100.0) * staffRecover * AgeRecovery(p);
+        }
+        /// <summary>Maçsız günün kondisyon kazanımı (GameSession.DailyCondition): toparlanma + sabah ve öğleden sonra seansının etkisi (TeamTraining.ConditionMod — GameConfig.TrainCond* aralığından
+        /// oyuncu başına her gün kurayla; kalemler 103 / 104); toplam tek kez yuvarlanır. Seans etkisini kondisyon koçu ve yaş çarpmaz.</summary>
+        public static int DailyGain(Player p, double staffRecover, int dayIndex, int seed, TrainingSession am, TrainingSession pm)
+        {
+            double modAm = TeamTraining.ConditionMod(am, MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, dayIndex, ItSessionAm)));
+            double modPm = TeamTraining.ConditionMod(pm, MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, dayIndex, ItSessionPm)));
+            return (int)Math.Round(Recovery(p, staffRecover, dayIndex, seed) + modAm + modPm);
+        }
+        /// <summary>Aynı formül, aralıkların ORTASIYLA (kurasız) — ekran / konsol özetleri için beklenen kazanım.</summary>
+        public static int ExpectedRecovery(Player p, double staffRecover)
+        {
+            var c = GameConfig.Current;
+            return (int)Math.Round((Between(c.ConditionRecoverBase, 0.5) + (100 - p.Condition) * Between(c.ConditionRecoverPct, 0.5) / 100.0) * staffRecover * AgeRecovery(p));
+        }
+        // kuranın kalem numaraları (MoraleModel'in kalemleriyle çakışmaz)
+        private const int ItRecoverBase = 101, ItRecoverPct = 102, ItSessionAm = 103, ItSessionPm = 104;
+        /// <summary>[en az, en çok] aralığından u ∈ [0, 1) ile değer (tek değerli dizi o değer; boş dizi 0).</summary>
+        internal static double Between(double[] r, double u)
+        {
+            if (r == null || r.Length == 0) return 0;
+            double lo = r[0], hi = r.Length > 1 ? r[1] : r[0]; if (hi < lo) { double t = lo; lo = hi; hi = t; }
+            return lo + (hi - lo) * Math.Max(0, Math.Min(1, u));
         }
     }
 }

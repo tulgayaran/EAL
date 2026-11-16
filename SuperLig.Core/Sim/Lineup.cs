@@ -114,6 +114,27 @@ namespace SuperLig.Core.Sim
         public int StarterCount => Slots.Values.Count(IsPitchCode);
         public int BenchCount => Slots.Values.Count(IsBenchCode);
         /// <summary>Dolu yerlerin dizilişi "4-2-3-1" biçiminde (defans-DM-orta-AM-forvet; boş satırlar atlanır) — hazır dizilişlerden biriyse adı.</summary>
+        /// <summary>Hazır dizilişin sırası (Formations): sahadaki yerler birebir o dizilişin yerleriyse; değilse −1 (özel şekil — satır sayıları bir hazır dizilişin adını verse bile). Taktik aşinalığı bununla okunur.</summary>
+        public int PresetIndex
+        {
+            get
+            {
+                var occ = new HashSet<string>(OccupiedCodes);
+                for (int i = 0; i < Formations.Length; i++) { var sl = Formations[i].slots; if (occ.Count == sl.Length && sl.All(x => occ.Contains(x))) return i; }
+                return -1;
+            }
+        }
+
+        /// <summary>Yer kodlarının bit maskesi (bit = Lineup.Pitch sırası; 24 yer) — bir şeklin kimliği: kulübün kayıtlı özel dizilişleri ve motorun diziliş takibi bununla karşılaştırır.</summary>
+        public static int MaskOf(IEnumerable<string> codes)
+        {
+            int m = 0; if (codes == null) return 0;
+            foreach (var c in codes) for (int i = 0; i < Pitch.Length; i++) if (Pitch[i].Code == c) { m |= 1 << i; break; }
+            return m;
+        }
+        /// <summary>Sahadaki yerlerin maskesi (MaskOf).</summary>
+        public int PitchMask => MaskOf(OccupiedCodes);
+
         public string FormationName
         {
             get
@@ -133,11 +154,12 @@ namespace SuperLig.Core.Sim
         /// kalan havuz 14 oyuncu ve 2 kaleciden azsa eşik uygulanmaz; dinlenenler yedeğe yazılır. noiseSigma > 0: yapay zekâ menajerin ALGI SAPMASI — her oyuncunun her yerdeki OVR'ına
         /// noiseSeed'den türeyen deterministik Gauss gürültüsü (σ OVR) eklenir; en iyi kadro yerine "menajerin gördüğü" en iyi kadro seçilir (AiTactics: maç başına %80–95 isabet → σ 1–4 OVR).</summary>
         /// <param name="comp">Maçın yarışması: verilirse insan kulübünde yalnız o yarışmaya UYGUN (kayıtlı ya da yaşı gereği muaf; Registration.Eligible) oyuncular havuza girer; null → kayıt aranmaz.</param>
-        public static Lineup AutoPick(World world, Club club, string formation = null, int minCondition = 0, int noiseSeed = 0, double noiseSigma = 0, CompetitionKind? comp = null)
+        /// <param name="customSlots">Verilirse hazır diziliş yerine bu 11 yer doldurulur (kulübün kayıtlı özel dizilişi — TacticFamiliarity.Customs).</param>
+        public static Lineup AutoPick(World world, Club club, string formation = null, int minCondition = 0, int noiseSeed = 0, double noiseSigma = 0, CompetitionKind? comp = null, string[] customSlots = null)
         {
-            var slots = FormationSlots(formation);
+            var slots = customSlots ?? FormationSlots(formation);
             var lineup = new Lineup();
-            var all = world.PlayersOf(club).Where(p => p.Available && (comp == null || Registration.Eligible(world, club, p, comp.Value))).ToList();
+            var all = world.PlayersOf(club).Where(p => p.AvailableFor(comp) && (comp == null || Registration.Eligible(world, club, p, comp.Value))).ToList();   // ceza yalnız o yarışmanın grubunda (Suspension)
             var pool = all;
             if (minCondition > 0) { var fresh = all.Where(p => p.Condition >= minCondition).ToList(); if (fresh.Count >= 14 && fresh.Count(p => p.IsGoalkeeper) >= 2) pool = fresh; }
             // yapay zekâ kulübünde oynayabilen A takımı oyuncusu maç kadrosunu (11 + BenchSize yedek) dolduramıyorsa ya da kaleci 2'den azsa U21'in oynayabilenleri de havuza girer — sakatlık / ceza
@@ -146,12 +168,12 @@ namespace SuperLig.Core.Sim
             // yazılıyordu. İnsan kulübünde yok (U21 → A takımı menajerin kararı, FIRST TEAM ▲).
             if (!club.IsHuman && (pool.Count < 11 + BenchSize || pool.Count(p => p.IsGoalkeeper) < 2))
             {
-                var youth = world.YouthOf(club).Where(p => p.Available).ToList();
+                var youth = world.YouthOf(club).Where(p => p.AvailableFor(comp)).ToList();
                 if (youth.Count > 0) { bool same = ReferenceEquals(pool, all); all.AddRange(youth); if (!same) pool = pool.Concat(youth).ToList(); }
             }
             double OvrAt(Player p, PitchSlot s) => Rating.PositionFit.BestAtSlot(p, s).ovr - ConditionPenalty * Math.Max(0, ConditionFull - p.Condition) + (noiseSigma > 0 ? noiseSigma * Noise(noiseSeed, p.Id, s.Code) : 0);
             string fname = DefaultFormation; foreach (var (name, fs) in Formations) if (ReferenceEquals(fs, slots)) fname = name;
-            var r = Rating.BestXi.Solve(pool, fname, OvrAt, false);
+            var r = Rating.BestXi.Solve(pool, fname, OvrAt, false, customSlots);
             var used = new HashSet<int>();
             foreach (var pk in r.Picks) if (pk.Player != null) { lineup.Slots[pk.Player.Id] = pk.Slot; used.Add(pk.Player.Id); }
             FillBench(lineup, all, used);
@@ -166,7 +188,7 @@ namespace SuperLig.Core.Sim
         public static Lineup Caretaker(World world, Club club, Lineup src, int minCondition, CompetitionKind? comp)
         {
             if (src == null) return AutoPick(world, club, null, minCondition, comp: comp);
-            var pool = world.PlayersOf(club).Where(p => p.Available && (comp == null || Registration.Eligible(world, club, p, comp.Value))).ToList();
+            var pool = world.PlayersOf(club).Where(p => p.AvailableFor(comp) && (comp == null || Registration.Eligible(world, club, p, comp.Value))).ToList();
             if (minCondition > 0) { var fresh = pool.Where(p => p.Condition >= minCondition).ToList(); if (fresh.Count < 14 || fresh.Count(p => p.IsGoalkeeper) < 2) minCondition = 0; }
             var byId = new Dictionary<int, Player>(); foreach (var p in pool) byId[p.Id] = p;
             var lu = new Lineup(); var used = new HashSet<int>();
@@ -213,10 +235,11 @@ namespace SuperLig.Core.Sim
         }
 
         /// <summary>Dizilişi değiştirir: önce mevcut ilk 11 yeni yerlere en uygun biçimde dağıtılır (kalanlar yedeğe), boş kalan yerler kadrodan doldurulur.</summary>
-        public void SetFormation(World world, Club club, string formation)
+        public void SetFormation(World world, Club club, string formation, CompetitionKind? comp = null) => SetFormation(world, club, FormationSlots(formation), comp);
+        /// <summary>Verilen 11 yere (hazır diziliş ya da kulübün kayıtlı özel dizilişi) geçiş. comp: sıradaki maçın yarışması — yalnız o grupta cezalı olan oynayamaz (yoksa herhangi bir ceza).</summary>
+        public void SetFormation(World world, Club club, string[] slots, CompetitionKind? comp = null)
         {
-            var slots = FormationSlots(formation);
-            var pool = world.PlayersOf(club).Where(p => p.Available).ToList();
+            var pool = world.PlayersOf(club).Where(p => p.AvailableFor(comp)).ToList();
             var starters = pool.Where(p => IsStarter(p.Id)).ToList();
             var bench = Slots.Where(kv => IsBenchCode(kv.Value)).OrderBy(kv => Order(kv.Value)).Select(kv => kv.Key).ToList();
             Slots.Clear();
@@ -308,7 +331,8 @@ namespace SuperLig.Core.Sim
 
         /// <summary>Kadro uyarıları: 11 eksik/fazla, kalede kaleci yok, sahada birden çok kaleci, yer mevkisine uymayan oyuncu sayısı; club ve comp verilirse o yarışmaya kayıtsız oyuncu (Registration).</summary>
         public List<string> Problems(World world) => Problems(world, null, null);
-        public List<string> Problems(World world, Club club, CompetitionKind? comp)
+        /// <summary>match verilirse: o maçta enjeksiyonla oynayabilen sakat oyuncu sorun sayılmaz (Injuries.InjectionFor).</summary>
+        public List<string> Problems(World world, Club club, CompetitionKind? comp, Match match = null)
         {
             var list = new List<string>();
             int n = StarterCount;
@@ -327,8 +351,8 @@ namespace SuperLig.Core.Sim
             {
                 bool bench = IsBenchCode(kv.Value); if (!IsPitchCode(kv.Value) && !bench) continue;   // yedeklerdeki sakat / cezalı da sorundur: maç kadrosuna giremez
                 var p = world.GetPlayer(kv.Key); if (p == null) continue;
-                if (p.Injured) list.Add($"{p.Name} is injured{(bench ? " (bench)" : "")}");
-                else if (p.BanMatches > 0) list.Add($"{p.Name} is suspended ({p.BanMatches} match{(p.BanMatches > 1 ? "es" : "")}{(bench ? ", bench" : "")})");
+                if (p.Injured) { if (match == null || !Injuries.InjectionFor(world, p, match)) list.Add($"{p.Name} is injured{(bench ? " (bench)" : "")}"); }   // enjeksiyon hakkı olan sakat o maçta oynayabilir
+                else if (!p.AvailableFor(comp)) { int b = comp.HasValue ? p.BanFor(comp.Value) : p.Bans.Max(); list.Add($"{p.Name} is suspended ({b} match{(b > 1 ? "es" : "")}{(bench ? ", bench" : "")})"); }   // ceza o yarışmanın grubunda (Suspension)
                 else if (club != null && comp != null && !Registration.Eligible(world, club, p, comp.Value)) list.Add($"{p.Name} is not registered for the {EuroCompetition.KindName(comp.Value)}{(bench ? " (bench)" : "")}");
             }
             return list;

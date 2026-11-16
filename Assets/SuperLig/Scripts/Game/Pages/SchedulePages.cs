@@ -127,45 +127,99 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- Hazırlık maçı penceresi ----------
-        private int _frSelected = -1; private int _frDay = -1; private bool _frHome = true;
+        private int _frOppId = -1; private int _frDay = -1; private bool _frHome = true; private string _frSearch = "";
 
-        /// <summary>ARRANGE A FRIENDLY: solda karışık güçte 30 aday (güne göre sabit liste), sağda tarih (yarından itibaren 90 gün, maç günleri hariç), HOME/AWAY, ARRANGE;
-        /// altta ayarlanmış hazırlık maçları (iptal ✕). Yardımcı antrenörün sezon öncesi maçları gelen kutusundaki Yes/No sorusuyla ayarlanır (GameSession.Ask).</summary>
+        /// <summary>ARRANGE A FRIENDLY: solda rakip listesi — arama kutusu boşken karışık güçte 30 aday (güne göre sabit liste), yazınca bütün çağrılabilir kulüpler
+        /// (Friendlies.Eligible: insan menajerin kulübü değil, 11'ini çıkarabiliyor; Premier League dahil). Arama kulüp adında, liginde ve ülkesinde yapılır (aksan / büyük-küçük harf
+        /// duyarsız, PlayerSearch.Normalize; boşlukla ayrılan her parça geçmeli); sıra: parça adın kelimesine eşit / kelime başında / adın içinde / yalnız lig-ülkede, sonra güçlüden
+        /// zayıfa. Seçim kulüp kimliğiyle tutulur (arama değişse de kalır). Sağda tarih (yarından itibaren 90 gün, maç günleri hariç), HOME/AWAY, ARRANGE; altta ayarlanmış hazırlık
+        /// maçları (iptal ✕). Yardımcı antrenörün sezon öncesi maçları gelen kutusundaki Yes/No sorusuyla ayarlanır (GameSession.Ask).</summary>
         private void ShowFriendlyDialog()
         {
             var club = MyClub; var today = World.Calendar.Today.Date;
             var cands = Friendlies.CandidatesFor(World, club, World.Calendar.DayIndex * 31 + club.Id);
+            // Arama havuzu pencere açılınca bir kez kurulur: normalize ad ve kelimeleri, lig + ülke, Best XI
+            var pool = World.Clubs.Where(c => Friendlies.Eligible(World, club, c)).Select(c =>
+            {
+                string n = SuperLig.Core.Data.PlayerSearch.Normalize(c.Name);
+                return (club: c, name: n, words: n.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries), where: SuperLig.Core.Data.PlayerSearch.Normalize($"{c.LeagueName} {c.Country}"), best: c.Best11(World));
+            }).ToList();
+            List<Club> Search(string q)
+            {
+                var tokens = SuperLig.Core.Data.PlayerSearch.Tokens(q);
+                if (tokens.Length == 0) return cands;
+                var hits = new List<(Club c, int score, double best)>();
+                foreach (var e in pool)
+                {
+                    int score = 0; bool ok = true;
+                    foreach (var tk in tokens)
+                    {
+                        int sc = -1;   // 3 kelimeye eşit · 2 kelime başında · 1 adın içinde · 0 yalnız lig / ülkede
+                        foreach (var w in e.words) { if (w == tk) { sc = 3; break; } if (w.StartsWith(tk, StringComparison.Ordinal)) sc = Math.Max(sc, 2); }
+                        if (sc < 0 && e.name.IndexOf(tk, StringComparison.Ordinal) >= 0) sc = 1;
+                        if (sc < 0 && e.where.IndexOf(tk, StringComparison.Ordinal) >= 0) sc = 0;
+                        if (sc < 0) { ok = false; break; }
+                        score += sc;
+                    }
+                    if (ok) hits.Add((e.club, score, e.best));
+                }
+                return hits.OrderByDescending(h => h.score).ThenByDescending(h => h.best).ThenBy(h => h.c.Name, StringComparer.Ordinal).Select(h => h.c).ToList();
+            }
             var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("wide"); card.style.width = 860;
             var t = new Label("ARRANGE A FRIENDLY"); t.AddToClassList("modal-title"); t.style.alignSelf = Align.Center; card.Add(t);
             var body = new VisualElement(); body.AddToClassList("row"); body.style.alignItems = Align.FlexStart;
 
-            // Sol: adaylar
+            // Sol: rakipler — başlık, arama kutusu (boşken günün 30 adayı) ve liste (ListView: arama yüzlerce kulüp döndürebilir, yalnız görünen satırlar kurulur)
             var left = new VisualElement(); left.style.flexGrow = 1; left.style.flexBasis = 0; left.style.marginRight = 16;
-            left.Add(Line("OPPONENTS — 30 clubs of mixed strength, compared with your squad (a new list every day)", "tiny-title"));
-            var list = new ScrollView(ScrollViewMode.Vertical); list.style.height = 360; list.AddToClassList("fr-list");
-            var rowsEl = new List<VisualElement>();
+            var head = Line("", "tiny-title"); left.Add(head);
+            var srow = new VisualElement(); srow.AddToClassList("row"); srow.style.alignItems = Align.Center; srow.style.marginBottom = 6;
+            srow.Add(new Label("Search all clubs") { pickingMode = PickingMode.Ignore });
+            var search = new TextField { value = _frSearch, tooltip = "Club name, league or country" }; search.AddToClassList("draft-search");
+            search.style.width = StyleKeyword.Auto; search.style.flexGrow = 1; search.style.marginRight = 0; srow.Add(search);
+            left.Add(srow);
+            var shown = new List<Club>();
             Label status = null; Button arrangeBtn = null; Label pick = null;
+            var list = new ListView { itemsSource = shown, fixedItemHeight = 34, selectionType = SelectionType.None };
+            list.style.height = 328; list.AddToClassList("fr-list");
+            list.makeItem = () =>
+            {
+                var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fr-row"); row.style.alignItems = Align.Center;
+                var badge = new VisualElement { pickingMode = PickingMode.Ignore }; badge.style.width = 26; badge.style.height = 26; badge.style.marginRight = 8; badge.style.flexShrink = 0; row.Add(badge);
+                var name = new Label(); name.AddToClassList("fr-name"); row.Add(name);
+                var where = new Label(); where.AddToClassList("fr-where"); row.Add(where);
+                var str = new Label(); str.AddToClassList("fr-str"); row.Add(str);
+                row.RegisterCallback<ClickEvent>(_ => { if (row.userData is Club c) { _frOppId = c.Id; list.RefreshItems(); RefreshSel(); } });
+                return row;
+            };
+            list.bindItem = (v, i) =>
+            {
+                var c = shown[i]; v.userData = c;
+                v[0].Clear(); v[0].Add(ClubLogos.Badge(c, 26, 8));
+                ((Label)v[1]).text = c.Name;
+                ((Label)v[2]).text = $"{c.Country} · {c.LeagueName}";
+                var (lbl, lvl) = Friendlies.Strength(World, club, c);   // bize göre: Much stronger … Much weaker
+                var str = (Label)v[3]; str.text = lbl; str.style.color = lvl > 0 ? AttrHigh : lvl == 0 ? AttrMid : AttrLow;
+                str.tooltip = $"Best XI {c.Best11(World):0} v yours {club.Best11(World):0}";
+                v.EnableInClassList("selected", c.Id == _frOppId);
+            };
+            void Fill()
+            {
+                shown.Clear(); shown.AddRange(Search(_frSearch));
+                bool q = SuperLig.Core.Data.PlayerSearch.Tokens(_frSearch).Length > 0;
+                head.text = !q ? "OPPONENTS — 30 clubs of mixed strength, compared with your squad (a new list every day)"
+                          : shown.Count == 0 ? "SEARCH — no club found" : $"SEARCH — {shown.Count} club{(shown.Count == 1 ? "" : "s")}";
+                list.Rebuild();
+                list.schedule.Execute(() => { if (shown.Count > 0) list.ScrollToItem(0); });
+            }
             void RefreshSel()
             {
-                for (int i = 0; i < rowsEl.Count; i++) rowsEl[i].EnableInClassList("selected", i == _frSelected);
-                var opp = _frSelected >= 0 && _frSelected < cands.Count ? cands[_frSelected] : null;
+                var opp = _frOppId >= 0 ? World.GetClub(_frOppId) : null;
                 pick.text = opp == null ? "Pick an opponent from the list" : $"{(_frHome ? "v" : "at")} {opp.Name}";
                 string err = opp == null ? "" : _frDay < 0 ? "Pick a date" : Friendlies.Validate(World, club, opp, World.Settings.SeasonStart.Date.AddDays(_frDay));
                 status.text = err ?? ""; arrangeBtn.SetEnabled(opp != null && _frDay >= 0 && err == null);
             }
-            for (int i = 0; i < cands.Count; i++)
-            {
-                var c = cands[i]; int idx = i;
-                var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fr-row"); row.style.alignItems = Align.Center;
-                var badge = ClubLogos.Badge(c, 26, 8); badge.style.marginRight = 8; row.Add(badge);
-                var name = new Label(c.Name); name.AddToClassList("fr-name"); row.Add(name);
-                var where = new Label($"{c.Country} · {c.LeagueName}"); where.AddToClassList("fr-where"); row.Add(where);
-                var (lbl, lvl) = Friendlies.Strength(World, club, c);   // bize göre: Much stronger … Much weaker
-                var str = new Label(lbl); str.AddToClassList("fr-str"); str.style.color = lvl > 0 ? AttrHigh : lvl == 0 ? AttrMid : AttrLow;
-                str.tooltip = $"Best XI {c.Best11(World):0} v yours {club.Best11(World):0}"; row.Add(str);
-                row.RegisterCallback<ClickEvent>(_ => { _frSelected = idx; RefreshSel(); });
-                list.Add(row); rowsEl.Add(row);
-            }
+            search.RegisterValueChangedCallback(e => { _frSearch = e.newValue ?? ""; Fill(); });
+            Fill();
             left.Add(list);
             body.Add(left);
 
@@ -196,10 +250,10 @@ namespace SuperLig.Game.Pages
             status = Line("", "muted"); status.style.color = AttrLow; right.Add(status);
             arrangeBtn = new Button(() =>
             {
-                var opp = cands[_frSelected];
+                var opp = _frOppId >= 0 ? World.GetClub(_frOppId) : null; if (opp == null) return;
                 var r = Boot.Send(new FriendlyCommand { OpponentClubId = opp.Id, Day = _frDay, Home = _frHome });
                 UIShell.Instance.Toast(r.Message);
-                if (r.Ok) { _frSelected = -1; UIShell.Instance.CloseModal(); UIShell.Instance.Rebuild(); } else { status.text = r.Message; }
+                if (r.Ok) { _frOppId = -1; _frSearch = ""; UIShell.Instance.CloseModal(); UIShell.Instance.Rebuild(); } else { status.text = r.Message; }
             }) { text = "ARRANGE  ▶" };
             arrangeBtn.AddToClassList("setup-btn"); arrangeBtn.AddToClassList("compact"); arrangeBtn.style.marginTop = 8; right.Add(arrangeBtn);
 

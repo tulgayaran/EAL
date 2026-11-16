@@ -620,7 +620,7 @@ namespace SuperLig.Game.Pages
                 foreach (var p in top)
                 {
                     var l = Line($"{p.Name} — {Money.Format(p.Wage)} p/a"); l.AddToClassList("link"); var pp = p;
-                    l.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); body.Add(l);
+                    l.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); PlayerMenu.Attach(l, pp); body.Add(l);
                 }
             }
             return w;

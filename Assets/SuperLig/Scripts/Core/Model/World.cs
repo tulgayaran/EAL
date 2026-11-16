@@ -49,6 +49,25 @@ namespace SuperLig.Core.Model
         public void Reseed() { unchecked { MatchSalt = (int)(DateTime.UtcNow.Ticks * 2654435761L) ^ Guid.NewGuid().GetHashCode(); } }
         /// <summary>Sezon içi transfer görüşmeleri ve anlaşmaları (insan kulüpleri; Model.TransferDeal).</summary>
         public List<TransferDeal> Deals { get; } = new List<TransferDeal>();
+        /// <summary>Kulüplere yapılan transfer teklifleri (FM düzeni; Model.TransferBid) ve tamamlanan transferlerin süren yükümlülükleri (taksit, koşullu ödeme, satış payı…).</summary>
+        public List<TransferBid> Bids { get; } = new List<TransferBid>();
+        public List<TransferObligation> Obligations { get; } = new List<TransferObligation>();
+        /// <summary>İnsan kulüplerinin oyuncularına teklif öncesi ilgi (Model.SaleInterest): ilgi günü doğar, teklif günü teklife döner ya da söner.</summary>
+        public List<SaleInterest> Interests { get; } = new List<SaleInterest>();
+        /// <summary>Oyuncunun kesinleşmiş gidişi (kadro listesinde Trn rozeti): satışı anlaşılmış (yapay zekâ alıcı) ya da başka insan kulübünün onayladığı transferi — oyuncu pencere açılışını bekliyor; yoksa null.</summary>
+        public TransferDeal Leaving(Player p) => p == null || !p.ClubId.HasValue ? null
+            : Deals.FirstOrDefault(d => d.PlayerId == p.Id && d.Status == DealStatus.Agreed && d.SellerClubId == p.ClubId && (d.Sale || d.Confirmed));
+        /// <summary>Oyuncuyla ilgilenen kulüpler (kadro listesinde Wnt rozeti): teklif öncesi ilgi (Interests, ilgi sırasıyla), teklifi açık kulüpler ve reddedilip yükseltilmiş teklifle geri dönecek kulüpler
+        /// (TransferBid.Returning); kulüp başına bir satır. loan: kiralık ilgisi.</summary>
+        public List<(Club club, bool loan)> WantedBy(Player p)
+        {
+            var list = new List<(Club club, bool loan)>(); if (p == null || !p.ClubId.HasValue) return list;
+            foreach (var it in Interests.Where(i => i.PlayerId == p.Id && i.SellerClubId == p.ClubId).OrderBy(i => i.Since))
+            { var c = GetClub(it.BuyerClubId); if (c != null && !list.Any(x => x.club.Id == c.Id)) list.Add((c, it.Loan)); }
+            foreach (var b in Bids.Where(b => b.PlayerId == p.Id && b.SellerClubId == p.ClubId && (b.Open || b.Returning)).OrderBy(b => b.Opened))
+            { var c = GetClub(b.BuyerClubId); if (c != null && !list.Any(x => x.club.Id == c.Id)) list.Add((c, false)); }
+            return list;
+        }
         /// <summary>Avrupa kupaları (draft kapanışında kurulur; bkz. EuroDraw). İlk sezon insanlar Avrupa Ligi'nde.</summary>
         public EuroCompetition ChampionsLeague { get; set; }
         public EuroCompetition EuropaLeague { get; set; }

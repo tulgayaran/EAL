@@ -45,6 +45,29 @@ namespace SuperLig.Core.Data
             _w.WriteLine($"— günlük kapandı {DateTime.Now:HH:mm:ss} —");
             _w.Dispose(); _w = null;
             if (_ai != null) { _ai.Dispose(); _ai = null; }
+            if (_fam != null) { _fam.Dispose(); _fam = null; }
+        }
+
+        private static StreamWriter _fam;
+        /// <summary>Taktik aşinalığı günlüğü (GEÇİCİ ölçüm günlüğü — karar: kazanç ve düşme değerleri ayarlanırken gelişim dosyadan izlenir): ana günlüğün yanındaki "<ad>-Familiarity.log".
+        /// Aşinalık her değiştiğinde (antrenman seansı, maç, gün sonu düşmesi) bir satır: tarih · kulüp · olay · üç alanın bütün değerleri. Dosya çalıştırmalar arasında SİLİNMEZ (sona eklenir — haftalar
+        /// boyunca gelişim görülsün); GameConfig.FamLog kapalıysa yazılmaz. Ana günlük açık değilse yok sayılır.</summary>
+        public static void Familiarity(string text)
+        {
+            if (_w == null || !SuperLig.Core.Model.GameConfig.Current.FamLog) return;
+            try
+            {
+                if (_fam == null)
+                {
+                    string dir = System.IO.Path.GetDirectoryName(Path) ?? "";
+                    string fp = System.IO.Path.Combine(dir, System.IO.Path.GetFileNameWithoutExtension(Path) + "-Familiarity" + System.IO.Path.GetExtension(Path));
+                    _fam = new StreamWriter(fp, true, new UTF8Encoding(false)) { AutoFlush = true };
+                    _fam.WriteLine();
+                    _fam.WriteLine($"— taktik aşinalığı günlüğü · oturum {DateTime.Now:dd.MM.yyyy HH:mm:ss} — tarih · kulüp · olay · Formation / Style / Mentality değerleri");
+                }
+                _fam.WriteLine(text);
+            }
+            catch { }
         }
 
         private static StreamWriter _ai;

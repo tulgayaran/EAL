@@ -141,7 +141,7 @@ namespace SuperLig.Core.WorldGen
                     ShortName = $"TM{s + 1}", StadiumName = $"{settings.HumanClubNames[s]} Arena"
                 };
                 var famRnd = new Random(settings.Seed * 31 + s * 7 + 11);
-                foreach (var t in h.Tactics) t.InitFamiliarity(famRnd);   // üç yuvanın 5 stili ve 5 mentalitesi ayrı ayrı 30–35 arası rastgele (tabanları da bu: hiçbiri sıfıra inmez)
+                h.Familiarity.Init(famRnd);   // kulübün taktik aşinalığı: bütün dizilişler, stiller ve mentaliteler ayrı ayrı 40–45 arası rastgele (GameConfig.FamStart; tabanları da bu)
                 world.AddClub(h);
                 world.SuperLigClubIds.Add(h.Id);
             }

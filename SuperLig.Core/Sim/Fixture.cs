@@ -74,6 +74,44 @@ namespace SuperLig.Core.Sim
     /// <summary>Turnuva: lig (Premier League; ad tarihsel), iki Avrupa kupası, yerli kupa, hazırlık, Championship (bir alt lig; yalnız yapay zekâ, arka planda oynanır).</summary>
     public enum CompetitionKind { SuperLig, ChampionsLeague, EuropaLeague, FaCup, Friendly, Championship }
 
+    /// <summary>KART CEZASI GRUPLARI (Player.Bans / GroupYellows). Karar: ceza ve sarı kart sayacı her grupta ayrı tutulur; bir grupta alınan ceza yalnız o grubun maçlarında düşer — Premier League'de
+    /// cezalı oyuncu Avrupa maçında oynayabilir ve ceza o maçla azalmaz. Grup 0 yurt içi: lig (Premier League ya da Championship) + FA Cup; grup 1 Avrupa: Champions League + Europa League (UEFA gibi tek
+    /// grup — kulüp aynı sezonda ikisinde birden oynamaz). Hazırlık maçı hiçbir gruba girmez (−1): kart cezası vermez, cezayı düşürmez.</summary>
+    public static class Suspension
+    {
+        public const int Groups = 2;
+        public static int Group(CompetitionKind k) => k switch
+        {
+            CompetitionKind.SuperLig => 0, CompetitionKind.Championship => 0, CompetitionKind.FaCup => 0,
+            CompetitionKind.ChampionsLeague => 1, CompetitionKind.EuropaLeague => 1,
+            _ => -1
+        };
+        /// <summary>Grubun ekran adı ("2 league &amp; FA Cup matches", "1 European match").</summary>
+        public static string Label(int g) => g == 0 ? "league & FA Cup" : "European";
+        /// <summary>Bir sarı daha görse ceza alacağı gruplar (grubun sarı sayacı SuspensionYellowLimit − 1 ya da üstü): INF sütunundaki "Yel" rozeti. Sınır 1 ise (her sarı ceza) yoktur.</summary>
+        public static List<int> OneYellowFromBan(Model.Player p)
+        {
+            var r = new List<int>(); int lim = Model.GameConfig.Current.SuspensionYellowLimit;
+            if (lim < 2) return r;
+            for (int g = 0; g < Groups; g++) if (p.GroupYellows[g] >= lim - 1) r.Add(g);
+            return r;
+        }
+        /// <summary>"Yel" rozetinin açıklaması: "3 yellow cards in league &amp; FA Cup matches — one more means a one-match ban" (gruplar " · " ile).</summary>
+        public static string YellowText(Model.Player p)
+        {
+            var parts = new List<string>();
+            foreach (int g in OneYellowFromBan(p)) parts.Add($"{p.GroupYellows[g]} yellow cards in {Label(g)} matches");
+            return parts.Count == 0 ? "" : string.Join(" · ", parts) + " — one more means a one-match ban";
+        }
+        /// <summary>Oyuncunun bütün cezaları tek satırda: "2 league &amp; FA Cup matches · 1 European match" (cezası yoksa boş).</summary>
+        public static string Text(Model.Player p)
+        {
+            var parts = new List<string>();
+            for (int g = 0; g < Groups; g++) { int b = p.Bans[g]; if (b > 0) parts.Add($"{b} {Label(g)} match{(b == 1 ? "" : "es")}"); }
+            return string.Join(" · ", parts);
+        }
+    }
+
     /// <summary>Gol: gösterim dakikası (süren dakika; uzatma Added ile "45+2") — MatchEvent.Minute/Added ile aynı.</summary>
     public sealed class MatchGoal { public int Minute; public int Added; public int PlayerId; public int ClubId; public bool Penalty; public int AssistId = -1; public string MinuteText => Added > 0 ? $"{Minute}+{Added}" : Minute.ToString(); }
 

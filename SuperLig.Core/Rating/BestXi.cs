@@ -44,10 +44,11 @@ namespace SuperLig.Core.Rating
 
         public static Result Solve(IEnumerable<Player> players, string formation, bool withCover = true) => Solve(players, formation, null, withCover);
         /// <summary>ovrAt: yerdeki algılanan OVR (null = gerçek, PositionFit.BestAtSlot). Sonuçtaki yıldız ve OVR hep gerçek değerlerdir.</summary>
-        public static Result Solve(IEnumerable<Player> players, string formation, Func<Player, PitchSlot, double> ovrAt, bool withCover)
+        /// <param name="customCodes">Verilirse hazır diziliş yerine bu yerler çözülür (kulübün kayıtlı özel dizilişi).</param>
+        public static Result Solve(IEnumerable<Player> players, string formation, Func<Player, PitchSlot, double> ovrAt, bool withCover, string[] customCodes = null)
         {
             var pool = players.Where(p => p != null).OrderBy(p => p.Id).ToList();
-            var codes = Lineup.FormationSlots(formation);
+            var codes = customCodes ?? Lineup.FormationSlots(formation);
             var slots = codes.Select(Lineup.Slot).Where(s => s != null).ToList();
             var res = new Result { Formation = Lineup.Formations.Any(f => string.Equals(f.name, formation, StringComparison.OrdinalIgnoreCase)) ? Lineup.Formations.First(f => string.Equals(f.name, formation, StringComparison.OrdinalIgnoreCase)).name : Lineup.DefaultFormation };
             var assign = Assign(pool, slots, ovrAt);
