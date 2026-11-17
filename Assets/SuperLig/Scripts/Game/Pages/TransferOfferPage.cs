@@ -24,9 +24,10 @@ namespace SuperLig.Game.Pages
     /// (şerit AWAITING REPLY), yükselttiği teklif yeniden yanıt bekler, son teklifinde (FINAL OFFER) yalnız ACCEPT / REJECT vardır ve şartlar düzenlenmez; anlaşınca şerit SOLD ve gidiş günü.
     /// Ligimizde oynamayan alıcıyla maç sayısı, gol ve yarışma başarısı ödemesi eklenemez ("+ ADD FEE" listesinde yalnız Instalments).
     /// Komutlar: TransferBidCommand (teklif, karşı teklifi kabul), TransferBidWithdrawCommand, TransferBidRespondCommand (1 kabul · 2 ret · 3 karşı teklif).
+    /// KİRALIK: sağ panelin üstündeki Transfer Offer | Loan Offer düğmeleri kiralık kipine geçer (TransferOfferPage.Loan.cs — FM'in Loan Offer sekmesi).
     /// Teklif gönderilince ya da yanıt verilince sayfa kapanır; karşı tarafın yanıtı ve kurulun kararı gelen kutusuna mesaj olarak gelir (OPEN OFFER düğmesi bu sayfayı açar).
     /// </summary>
-    public sealed class TransferOfferPage : Page
+    public sealed partial class TransferOfferPage : Page
     {
         private readonly Player _p;
         private readonly int _bidId;      // 0 = bu oyuncu için benim teklifim (alıcı); değilse belirli bir teklif (bana gelen teklif)
@@ -34,7 +35,9 @@ namespace SuperLig.Game.Pages
         private BidTerms _draft;          // düzenlenen şartlar
         private string _draftKey;         // taslağın ait olduğu teklif durumu (durum değişince taslak yenilenir)
 
-        public TransferOfferPage(Player p, int bidId = 0) { _p = p; _bidId = bidId; }
+        /// <param name="loan">Kiralık kipiyle (Loan Offer) açılır.</param>
+        /// <param name="loanBidId">Belirli bir kiralık teklifi (bana gelen); 0 = bu oyuncu için benim kiralık teklifim.</param>
+        public TransferOfferPage(Player p, int bidId = 0, bool loan = false, int loanBidId = 0) { _p = p; _bidId = bidId; _loanBidId = loanBidId; if (loan || loanBidId != 0) { _loan = true; _kindChosen = true; } }
 
         public override string Id => "transfer-offer";
         public override string Title => "Transfer Offer";
@@ -63,6 +66,8 @@ namespace SuperLig.Game.Pages
         public override VisualElement Build(string tab)
         {
             var my = MyClub;
+            ChooseKind(my);
+            if (_loan) return BuildLoan(tab);   // kiralık kipi (TransferOfferPage.Loan.cs)
             var bid = _bidId != 0 ? Session.GetBid(_bidId) : my == null ? null : Session.BidFor(my.Id, _p.Id);
             if (bid != null && _bidId == 0 && bid.Status != BidStatus.Accepted && bid.Status != BidStatus.Completed && _p.ClubId != bid.SellerClubId) bid = null;   // oyuncu kulüp değiştirdi: eski teklif bu kulüple değil
             bool selling = bid != null && my != null && bid.SellerClubId == my.Id;
@@ -113,6 +118,7 @@ namespace SuperLig.Game.Pages
 
             // --- Sağ: teklif ---
             var offer = Widget(selling ? $"OFFER FROM {(buyer?.Name ?? "—").ToUpperInvariant()}" : $"TRANSFER OFFER · {(seller?.Name ?? "—").ToUpperInvariant()}", out var ob, 1f);
+            var kinds = KindToggle(my); if (kinds != null) ob.Add(kinds);   // Transfer Offer | Loan Offer
             var banner = tab == "Previous Offer" ? null : Banner(bid, mode, selling, buyer, seller);
             if (banner != null) ob.Add(banner);
 
@@ -244,18 +250,22 @@ namespace SuperLig.Game.Pages
             {
                 switch (bid.Status)
                 {
-                    case BidStatus.Sent: kind = "counter"; tag = mode == Mode.RespondFinal ? "FINAL OFFER" : "RESPONSE REQUIRED"; text = bid.AiBuyer && bid.Round > 1 ? bid.Response : $"{buyer?.Name} offer {TransferAi.Describe(bid.Offer)}."; break;
+                    case BidStatus.Sent: kind = "counter"; tag = mode == Mode.RespondFinal ? "FINAL OFFER" : "MUST RESPOND"; text = bid.AiBuyer && bid.Round > 1 ? bid.Response : $"{buyer?.Name} offer {TransferAi.Describe(bid.Offer)}."; break;
                     case BidStatus.Countered: kind = "counter"; tag = "AWAITING REPLY"; text = $"Your terms are with {buyer?.Name}."; break;
-                    case BidStatus.Accepted when bid.AiBuyer:   // yapay zekâ alıcı: sözleşme görüşmesi yok — satış anlaşıldı, gidiş günü
+                    case BidStatus.Accepted when bid.AiBuyer:   // yapay zekâ alıcı: bonservis anlaşıldı — oyuncu sözleşme görüşmesinde → onayım bekleniyor (gelen kutusu) → onayladım: gidiş günü
                     {
                         var sale = World.Deals.LastOrDefault(d => d.Sale && d.BidId == bid.Id);
-                        kind = "deal"; tag = "SOLD"; text = sale?.CompletesOn != null ? $"He leaves for {buyer?.Name} on {sale.CompletesOn.Value.ToString("d MMMM", Ui)}." : $"He leaves for {buyer?.Name}.";
+                        if (sale != null && sale.SaleInTalks) { kind = "deal"; tag = "FEE AGREED"; text = $"He is in contract talks with {buyer?.Name}."; }
+                        else if (sale != null && sale.SaleAwaitingConfirm) { kind = "counter"; tag = "AWAITING CONFIRMATION"; text = Session.SaleConfirmDue(sale) ? "Accept, delay or cancel the sale in your inbox." : $"He has agreed a contract with {buyer?.Name}."; }
+                        else { kind = "deal"; tag = "SOLD"; text = sale?.CompletesOn != null ? $"He leaves for {buyer?.Name} on {sale.CompletesOn.Value.ToString("d MMMM", Ui)}." : $"He leaves for {buyer?.Name}."; }
                         break;
                     }
                     case BidStatus.Accepted: kind = "deal"; tag = "FEE AGREED"; text = $"{buyer?.Name} are now talking to the player about a contract."; break;
                     case BidStatus.Completed: kind = "deal"; tag = "COMPLETED"; text = $"Sold to {buyer?.Name}."; break;
+                    case BidStatus.Rejected when bid.AiBuyer && World.Deals.Any(d => d.Sale && d.BidId == bid.Id && d.CalledOff): kind = "over"; tag = "CANCELLED"; text = "You called the sale off."; break;   // onay adımında iptal ettim
                     case BidStatus.Rejected: kind = "over"; tag = "REJECTED"; text = "You turned the offer down."; break;
                     case BidStatus.Blocked: kind = "over"; tag = "BOARD BLOCKED"; text = $"{buyer?.Name}'s board blocked the transfer."; break;
+                    case BidStatus.Refused when bid.AiBuyer && World.Deals.Any(d => d.Sale && d.BidId == bid.Id): kind = "over"; tag = "NO CONTRACT"; text = $"He could not agree a contract with {buyer?.Name}."; break;   // sözleşme görüşmesinde anlaşamadı
                     case BidStatus.Refused: kind = "over"; tag = "PLAYER REFUSED"; text = $"He does not want to join {buyer?.Name}."; break;
                     case BidStatus.Withdrawn: kind = "dropped"; tag = "WITHDRAWN"; text = bid.AiBuyer ? $"{buyer?.Name} pulled out of the talks." : $"{buyer?.Name} withdrew the offer."; break;
                     default: kind = "dropped"; tag = "OFF"; text = "The offer is off the table."; break;
@@ -507,7 +517,8 @@ namespace SuperLig.Game.Pages
             var exp = ContractTerms.Expires(_p);
             body.Add(Kv("CONTRACT", exp.HasValue ? "until " + exp.Value.ToString("MMMM yyyy", Ui) : "—"));
             body.Add(Kv("TRANSFER STATUS", _p.TransferListed ? (_p.AskingPrice > 0 ? "Listed · " + Money.Format(_p.AskingPrice) : "Listed") : Session.OfferPending(_p) ? "Offered · " + Money.Format(_p.OfferPrice) : "Not listed"));
-            body.Add(Kv("LOAN STATUS", _p.LoanListed ? "Available for loan" : "Not listed"));
+            var ln = World.LoanLive(_p.Id);
+            body.Add(Kv("LOAN STATUS", ln != null ? (ln.Status == LoanStatus.Active ? $"On loan from {World.GetClub(ln.FromClubId)?.Name}" : $"Joins {World.GetClub(ln.ToClubId)?.Name} on loan") : _p.LoanListed ? "Available for loan" : "Not listed"));
             body.Add(Kv("BIDS MADE", Session.BidsMade(_p.Id).ToString()));
             body.Add(Kv("CLUBS INTERESTED", Session.ClubsInterested(_p.Id).ToString()));
             var interest = InterestLabel(World, my, _p);   // oyuncunun kulübüme gelmeye isteği (kendi oyuncuma gelen teklifte yok)

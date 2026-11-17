@@ -190,7 +190,7 @@ namespace SuperLig.Core.Sim
             Table("Expenditure", FinanceInfo.ExpenseKinds, me, se);
             var moves = new[] { FinanceKind.StartFunds, FinanceKind.StartUp, FinanceKind.LoanTaken }
                 .Select(k => (k, v: Sum(month, e => e.Kind == k && e.Cash))).Where(x => x.v != 0).Select(x => $"{FinanceInfo.Label(x.k)} {Money.Format(Math.Abs(x.v))}").ToList();   // yalnız kasayı oynatanlar (draft bonservisleri bütçeden düşer, kasadan değil)
-            long wages = club.PlayerIds.Select(world.GetPlayer).Where(p => p != null).Sum(p => p.Wage) / 12;
+            long wages = club.PlayerIds.Select(world.GetPlayer).Where(p => p != null && world.LoanOf(p) == null).Sum(p => p.Wage) / 12;   // kiralık gelenlerin maaş payı ayrı yazılır (GameSession.Loans.cs)
             long youth = club.YouthPlayerIds.Select(world.GetPlayer).Where(p => p != null).Sum(p => p.Wage) / 12;
             sb.Append($"Overall balance **{Money.Format(club.Balance)}** · transfer budget {Money.Format(club.TransferBudget)} · wages {Money.Format(wages)} a month" + (youth > 0 ? $" (U21 {Money.Format(youth)})" : "")
                 + (club.Loan > 0 ? $" · loans {Money.Format(club.Loan)} outstanding ({club.LoanMonthsLeft()} months left, next payment {Money.Format(club.LoanNextPayment())})" : "") + "."
@@ -208,7 +208,7 @@ namespace SuperLig.Core.Sim
             {
                 var end = today.AddDays(-1).Date;
                 string month = end.ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture);
-                long wages = club.PlayerIds.Select(world.GetPlayer).Where(p => p != null).Sum(p => p.Wage) / 12;   // A takımı; U21 maaşları U21 bütçesinden (Youth Setup aylık payı)
+                long wages = club.PlayerIds.Select(world.GetPlayer).Where(p => p != null && world.LoanOf(p) == null).Sum(p => p.Wage) / 12;   // A takımı; U21 maaşları U21 bütçesinden (Youth Setup aylık payı). Kiralık GELEN oyuncu sayılmaz: maaşı kiralık şartlarındaki payla, ayrı satırda ödenir (GameSession.LoanSettle)
                 if (wages > 0) Book(club, end, FinanceKind.Wages, -wages, null, month);
                 long staff = StaffEffects.YearlyWages(world, club) / 12;   // teknik ekip ve scoutlar (Staff Wages; yıllık maaşların 1/12'si)
                 if (staff > 0) Book(club, end, FinanceKind.StaffWages, -staff, null, month);

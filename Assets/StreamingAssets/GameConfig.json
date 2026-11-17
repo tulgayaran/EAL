@@ -1,5 +1,5 @@
 {
-  "StartingBudget": 700000000,
+  "StartingBudget": 600000000,
   "BudgetStep": 500000,
   "FacilitiesDefault": 25000000,
   "FacilitiesMax": 40000000,
@@ -372,17 +372,17 @@
     12,
     16
   ],
-  "TrainHalfLifeDays": 7,
-  "TrainPhysicalHalfLifeDays": 21,
-  "TrainSessionGain": 15,
-  "TrainAttackPct": 4,
-  "TrainControlErrPct": 6,
-  "TrainDefendPct": 4,
-  "TrainPassErrPct": 6,
-  "TrainPhysicalEnergyPct": 6,
-  "TrainPossessionPct": 4,
-  "TrainRushedPct": 25,
-  "TrainTechnicalPct": 4,
+  "TrainHalfLifeDays": 10,
+  "TrainPhysicalHalfLifeDays": 42,
+  "TrainSessionGain": 11.1,
+  "TrainAttackPct": 40,
+  "TrainControlErrPct": 22.5,
+  "TrainDefendPct": 35,
+  "TrainPassErrPct": 60,
+  "TrainPhysicalEnergyPct": 30,
+  "TrainPossessionPct": 40,
+  "TrainRushedPct": 75,
+  "TrainTechnicalPct": 15,
   "TrainMatchPracticeSharpness": 2,
   "TrainMatchPracticeSharpnessCap": 80,
   "TrainingInjuryPerMille": 0.45,
@@ -1598,5 +1598,152 @@
   "MatchGoalKickHold": [
     3.7,
     4.9
-  ]
+  ],
+  "LoanRefuseStarter": [
+    95,
+    100
+  ],
+  "LoanRefuseRotation": [
+    60,
+    75
+  ],
+  "LoanRefuseReserve": [
+    10,
+    25
+  ],
+  "LoanRefuseYouth": [
+    10,
+    25
+  ],
+  "LoanAskFeePct": [
+    0.20,
+    0.45
+  ],
+  "LoanAskFeeKeyPct": [
+    0.60,
+    1.00
+  ],
+  "LoanAskWagePct": [
+    80,
+    100
+  ],
+  "LoanWageFloorPct": [
+    50,
+    70
+  ],
+  "LoanUnusedMarkup": [
+    1.2,
+    1.6
+  ],
+  "LoanAskFloor": [
+    0.65,
+    0.85
+  ],
+  "LoanAskDrop": [
+    6,
+    12
+  ],
+  "LoanNearAccept": [
+    0.93,
+    0.98
+  ],
+  "LoanInsult": [
+    0.25,
+    0.40
+  ],
+  "LoanOverpayDrop": [
+    10,
+    20
+  ],
+  "LoanMaxRounds": [
+    2,
+    4
+  ],
+  "LoanReplyDays": [
+    0,
+    2
+  ],
+  "LoanOverpayStep": 0.25,
+  "LoanApproachDailyPct": [
+    2.0,
+    0.18
+  ],
+  "LoanOfferFeePct": [
+    0.10,
+    0.30
+  ],
+  "LoanOfferWagePct": [
+    50,
+    100
+  ],
+  "LoanCeilingMult": [
+    1.3,
+    1.9
+  ],
+  "LoanRaise": [
+    40,
+    70
+  ],
+  "LoanRounds": [
+    1,
+    3
+  ],
+  "LoanApproachYearRoundK": 0.25,
+  "LoanFitLow": -3,
+  "LoanFitHigh": 8,
+  "LoanLowerGap": 2,
+  "LoanStarterFit": 2,
+  "LoanListedBoost": 4,
+  "LoanPlayingShare": [
+    0.75,
+    0.60,
+    0.45,
+    0.25
+  ],
+  "LoanRecallPct": [
+    50,
+    80
+  ],
+  "LoanSimPlayLow": [
+    40,
+    65
+  ],
+  "LoanSimPlayMid": [
+    65,
+    85
+  ],
+  "LoanSimPlayHigh": [
+    82,
+    96
+  ],
+  "LoanSimApps": [
+    2,
+    5
+  ],
+  "LoanMissedMonths": 2,
+  "LoanMaxIn": 4,
+  "LoanTalentDecay": [
+    0.70,
+    0.80
+  ],
+  "SaleTalksDays": [
+    3,
+    4
+  ],
+  "SaleTalksFailPct": [
+    7,
+    13
+  ],
+  "LoanRecallPremium": [
+    20,
+    35
+  ],
+  "TrainPhysicalSessionGain": 8.1,
+  "TeamLog": true,
+  "StaffTrainingMax": 1.3,
+  "StaffYouthMax": 1.15,
+  "StaffRecoveryMax": 1.15,
+  "StaffInjuryRiskMin": 0.8,
+  "StaffTreatmentMax": 1.15,
+  "StaffAiQuality": 0.5
 }

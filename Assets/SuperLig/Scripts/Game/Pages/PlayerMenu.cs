@@ -64,6 +64,12 @@ namespace SuperLig.Game.Pages
             if (p.ClubId == my.Id) return OwnItems(p);
             var offer = OfferAction(p, out string label, out string offerWhy);
             list.Add((label, offer, offerWhy));
+            if (p.ClubId.HasValue)
+            {   // kiralık teklifi (teklif sayfasının Loan Offer kipi)
+                var live = world.LoanLive(p.Id);
+                string loanWhy = world.Draft.Active ? "Opens when the draft is over" : !Boot.Session.LoanWindowAhead() ? "The transfer window has closed for the season" : live != null ? (live.Status == LoanStatus.Active ? $"On loan at {world.GetClub(live.ToClubId)?.Name}" : "Has agreed to go on loan") : null;
+                list.Add(("Loan Offer", loanWhy != null ? (Action)null : () => { UIShell.Instance.CloseModal(); UIShell.Instance.Open(new TransferOfferPage(p, 0, true)); }, loanWhy));
+            }
             bool listed = my.ShortlistIds.Contains(p.Id);
             list.Add((listed ? "Remove from Shortlist" : "Add to Shortlist", () =>
             {
@@ -86,7 +92,9 @@ namespace SuperLig.Game.Pages
             var list = new List<(string, Action, string)>();
             var world = Boot.World; var s = Boot.Session; int seat = Boot.LocalSeat;
             var sale = s.GetSale(seat, p.Id);
-            string why = world.Draft.Active ? "Opens when the draft is over" : sale != null && sale.Status == DealStatus.Agreed ? "Already sold" : null;
+            var onLoan = world.LoanLive(p.Id);
+            string why = world.Draft.Active ? "Opens when the draft is over" : sale != null && sale.SalePending ? "Sale being finalised" : sale != null && sale.Status == DealStatus.Agreed ? "Already sold"
+                : onLoan != null ? (onLoan.ToClubId == p.ClubId ? $"On loan from {world.GetClub(onLoan.FromClubId)?.Name}" : "Has agreed to go on loan") : null;
             bool listed = p.TransferListed;
             list.Add((listed ? "Remove from Transfer List" : "Add to Transfer List", why != null ? (Action)null : () =>
             {

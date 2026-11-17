@@ -11,7 +11,7 @@ namespace SuperLig.Core.Sim
     /// fiyat etkisi Attendance.PriceFactor(indirimli fiyat / taban fiyat, S) (indirim talebi büyütür, zam küçültür), en çok SeasonTicketMaxShare (maç bileti için koltuk kalır).
     /// Başarı puanı S: bir önceki sezonun puanı (Club.SeasonScore, Finance.SeasonSuccess); ilk sezon herkese SeasonTicketFirstScore. Kura kulüp + sezon + dünya seed'inden deterministik.
     /// Kombine fiyatı = bölümün maç bileti fiyatı × (1 − indirim) × ev lig maçı sayısı; gelir = Σ satılan × kombine fiyatı, satış günü kasaya girer (Season Tickets).
-    /// İnsan kulübü: sezon başında gelen kutusunda RESPONSE REQUIRED — fiyatlar FINANCES › Tickets'ta teyit edilir, indirim seçilir, PUT ON SALE (SeasonTicketCommand); yapay zekâ kulübü SeasonTicketAiDiscountPct ile hemen satar.
+    /// İnsan kulübü: sezon başında gelen kutusunda MUST RESPOND — fiyatlar FINANCES › Tickets'ta teyit edilir, indirim seçilir, PUT ON SALE (SeasonTicketCommand); yapay zekâ kulübü SeasonTicketAiDiscountPct ile hemen satar.
     /// </summary>
     public static class SeasonTickets
     {

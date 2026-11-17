@@ -114,7 +114,7 @@ namespace SuperLig.Game.Pages
 
         /// <summary>
         /// CONTRACT sekmesi: sözleşme kartı (FM düzeni, üç sütun; BONUSES sütununda sözleşmenin primleri, CLAUSES sütununda sözleşme maddeleri ve oyuncunun transferinden süren maddeler).
-        /// Kendi oyuncumda kadro / liste düğmeleri ve oyuncuya gelen teklifler (ANSWER OFFER → teklif sayfası). Başka kulübün oyuncusunda MAKE AN OFFER teklif sayfasını (TransferOfferPage) açar:
+        /// Kendi oyuncumda kadro / liste düğmeleri ve oyuncuya gelen teklifler (ANSWER OFFER → teklif sayfası). Başka kulübün oyuncusunda MAKE A TRANSFER OFFER teklif sayfasını (TransferOfferPage) açar:
         /// önce kulüple anlaşılır; kulüp kabul edince oyuncunun menajeri gelir ve CONTRACT TALKS düğmesi sözleşme sayfasını (ContractOfferPage) açar.
         /// Serbest oyuncuda MAKE AN OFFER görüşmeyi açar (ContractOfferCommand) ve doğrudan sözleşme sayfasına götürür. Pencere kapalıyken de görüşülür: oyuncu imzalayınca garanti bonservis,
         /// imza parası ve menajer ücreti bütçeden ayrılır, oyuncu pencere açılınca katılır. Masadan kalkan menajer o sezon bir daha görüşmez.
@@ -124,7 +124,11 @@ namespace SuperLig.Game.Pages
             var box = new VisualElement();
             box.Add(ContractCardBody(club));
             var my = MyClub; bool own = my != null && _p.ClubId == my.Id;
-            if (own)
+            var liveLoan = World.LoanLive(_p.Id);
+            bool borrowed = own && liveLoan != null && liveLoan.ToClubId == my.Id;   // bana kiralık gelmiş: benim değil — liste / satış / U21 düğmeleri yok
+            bool lentOut = my != null && liveLoan != null && liveLoan.Status == LoanStatus.Active && liveLoan.FromClubId == my.Id;   // benim oyuncum, kiralıkta
+            if (my != null) LoanRows(box, my, own, liveLoan);
+            if (own && !borrowed)
             {
                 // Kendi oyuncum: A takımı ↔ U21 (SquadMoveCommand; U21'e inmek için yaş ≤ U21MaxAge)
                 bool inYouth = my.YouthPlayerIds.Contains(_p.Id); int maxAge = SuperLig.Core.Model.GameConfig.Current.U21MaxAge;
@@ -137,14 +141,18 @@ namespace SuperLig.Game.Pages
                 }
                 row.Add(Muted(inYouth ? "In the U21 squad — trained by the club, outside the first-team squad and wage bill." : _p.Age <= maxAge ? "First-team player." : $"First-team player — only players aged {maxAge} or under can be moved to the U21 squad."));
                 box.Add(row);
-                // Transfer listesi (TransferListCommand): istenen fiyat kutusu (€M; isteğe bağlı, boş = fiyat yok) + TRANSFER LIST / REMOVE FROM LIST; teklif bekliyorsa ya da satış anlaşıldıysa durum satırı
+                // Transfer listesi (TransferListCommand): istenen fiyat kutusu (€M; isteğe bağlı, boş = fiyat yok) + TRANSFER LIST / REMOVE FROM LIST; bonservisi anlaşılmış satışta durum satırı
+                // (sözleşme görüşmesinde → onayım bekleniyor → satıldı, gidiş günü)
                 var sale = Session.GetSale(Boot.LocalSeat, _p.Id);
                 var lrow = new VisualElement(); lrow.AddToClassList("row"); lrow.style.marginTop = 8; lrow.style.alignItems = Align.Center;
                 bool sold = sale != null && sale.Status == DealStatus.Agreed;
                 if (sale != null && sale.Active)
                 {
                     var bc = World.GetClub(sale.BuyerClubId); var saleBid = sale.BidId != 0 ? Session.GetBid(sale.BidId) : null;   // teklifle anlaşılan satışta şartların tamamı yazılır
-                    lrow.Add(Muted(sold ? $"Sold to {bc?.Name} for {(saleBid?.Agreed != null ? TransferAi.Describe(saleBid.Agreed) : Money.Format(sale.Fee))} — leaves on {sale.CompletesOn?.ToString("d MMMM", Ui)}." : $"{bc?.Name} have offered {Money.Format(sale.Fee)} — answer in your inbox."));
+                    string saleTerms = saleBid?.Agreed != null ? TransferAi.Describe(saleBid.Agreed) : Money.Format(sale.Fee);
+                    lrow.Add(Muted(sale.SaleInTalks ? $"Fee agreed with {bc?.Name}: {saleTerms} — he is in contract talks with them."
+                                 : sale.SaleAwaitingConfirm ? $"He has agreed a contract with {bc?.Name} ({saleTerms}) — {(Session.SaleConfirmDue(sale) ? "confirm the sale in your inbox" : "awaiting your confirmation")}."
+                                 : sold ? $"Sold to {bc?.Name} for {saleTerms} — leaves on {sale.CompletesOn?.ToString("d MMMM", Ui)}." : $"{bc?.Name} have offered {Money.Format(sale.Fee)} — answer in your inbox."));
                 }
                 else if (_p.TransferListed)
                 {
@@ -185,7 +193,7 @@ namespace SuperLig.Game.Pages
                     else { orow.Add(price); orow.Add(Muted($"Price in €M, optional — blank asks the market value ({Money.Format(_p.Value)}).")); }
                     box.Add(orow);
                 }
-                // Kiralık listesi (TransferListCommand Loan = true): MAKE AVAILABLE FOR LOAN / WITHDRAW; kadro listesinde INF rozeti "Loa"; kiralık teklifleri sonraki güncellemeyle
+                // Kiralık listesi (TransferListCommand Loan = true): MAKE AVAILABLE FOR LOAN / WITHDRAW; kadro listesinde INF rozeti "Loa"; listedeki oyuncuya kiralık isteği daha sık gelir
                 var loanRow = new VisualElement(); loanRow.AddToClassList("row"); loanRow.style.marginTop = 8; loanRow.style.alignItems = Align.Center;
                 var lb = new Button(() => { var r = Boot.Send(new TransferListCommand { PlayerId = _p.Id, Listed = !_p.LoanListed, Loan = true }); UIShell.Instance.Toast(r.Message); if (r.Ok) UIShell.Instance.Rebuild(); })
                 { text = _p.LoanListed ? "WITHDRAW FROM LOAN LIST" : "MAKE AVAILABLE FOR LOAN" };
@@ -205,7 +213,7 @@ namespace SuperLig.Game.Pages
                     box.Add(brow);
                 }
             }
-            if (!own && my != null)
+            if (!own && my != null && !lentOut)
             {
                 var deal = Session.GetDeal(Boot.LocalSeat, _p.Id);
                 bool free = !_p.ClubId.HasValue;
@@ -237,8 +245,8 @@ namespace SuperLig.Game.Pages
                 {
                     // Kulübü olan oyuncu: teklif kulübe gider (teklif sayfası); düğme teklifin durumunu söyler
                     bool counter = bid != null && bid.Status == BidStatus.Countered;
-                    string text = bid == null ? "MAKE AN OFFER" : bid.Status == BidStatus.Sent ? "VIEW OFFER" : counter ? "ANSWER COUNTER-OFFER"
-                                : bid.Status == BidStatus.Accepted || bid.Status == BidStatus.Completed ? "VIEW AGREED TERMS" : "MAKE A NEW OFFER";
+                    string text = bid == null ? "MAKE A TRANSFER OFFER" : bid.Status == BidStatus.Sent ? "VIEW OFFER" : counter ? "ANSWER COUNTER-OFFER"
+                                : bid.Status == BidStatus.Accepted || bid.Status == BidStatus.Completed ? "VIEW AGREED TERMS" : "MAKE A NEW TRANSFER OFFER";
                     var offer = new Button(() => UIShell.Instance.Open(new TransferOfferPage(_p))) { text = text + "  ▶" };
                     offer.AddToClassList("tool-btn"); offer.EnableInClassList("active", counter); if (first) offer.style.marginLeft = 0; row.Add(offer); first = false;
                 }
@@ -253,6 +261,54 @@ namespace SuperLig.Game.Pages
                 if (interest != null) { interest.style.marginTop = 6; box.Add(interest); }
             }
             return box;
+        }
+
+        /// <summary>Contract sekmesinin KİRALIK satırları (tasarım §9 "Kiralık"): süren / gidişi bekleyen kiralık (bana gelmişse TERMINATE LOAN, benim oyuncumsa RECALL — hak varsa),
+        /// oyuncuma gelen kiralık teklifleri (ANSWER LOAN OFFER), başka kulübün oyuncusunda kendi kiralık teklifim (MAKE A LOAN OFFER / VIEW / ANSWER).</summary>
+        private void LoanRows(VisualElement box, Club my, bool own, PlayerLoan live)
+        {
+            if (live != null && (live.FromClubId == my.Id || live.ToClubId == my.Id))
+            {
+                var from = World.GetClub(live.FromClubId); var to = World.GetClub(live.ToClubId); bool mine = live.FromClubId == my.Id; int loanId = live.Id;
+                var r = new VisualElement(); r.AddToClassList("row"); r.style.marginTop = 10; r.style.alignItems = Align.Center;
+                if (live.Status == LoanStatus.Active)
+                {
+                    bool can = mine ? Session.CanRecall(live) : Session.CanTerminate(live);
+                    var b = new Button(() => UIShell.Instance.Confirm(mine ? "Recall Player" : "Terminate Loan", mine ? $"Recall {_p.Name} from {to?.Name}?" : $"End {_p.Name}'s loan and send him back to {from?.Name}?", null, () =>
+                    {
+                        var res = Boot.Send(new LoanEndCommand { LoanId = loanId }); UIShell.Instance.Toast(res.Message); if (res.Ok) UIShell.Instance.Rebuild();
+                    })) { text = mine ? "RECALL FROM LOAN" : "TERMINATE LOAN", tooltip = can ? null : mine ? "No recall clause — he can be recalled if the agreed playing time is missed" : "The agreement says the loan cannot be terminated" };
+                    b.AddToClassList("tool-btn"); b.style.marginLeft = 0; b.SetEnabled(can); r.Add(b);
+                    string use = live.Matches > 0 ? $" This month: started {live.Starts11}, played {live.Apps} of {live.Matches}." : "";
+                    r.Add(Muted(mine ? $"On loan at {to?.Name} until {live.Ends.ToString("d MMMM yyyy", Ui)} — {LoanAi.Describe(live.Terms)}.{use}" : $"On loan from {from?.Name} until {live.Ends.ToString("d MMMM yyyy", Ui)} — {LoanAi.Describe(live.Terms)}.{use}"));
+                }
+                else r.Add(Muted(mine ? $"Joins {to?.Name} on loan on {live.Starts.ToString("d MMMM", Ui)}, until {live.Ends.ToString("d MMMM yyyy", Ui)} — {LoanAi.Describe(live.Terms)}." : $"Arrives on loan from {from?.Name} on {live.Starts.ToString("d MMMM", Ui)}, until {live.Ends.ToString("d MMMM yyyy", Ui)} — {LoanAi.Describe(live.Terms)}."));
+                box.Add(r);
+            }
+            // oyuncuma gelen kiralık teklifleri
+            foreach (var b in World.LoanBids.Where(b => b.PlayerId == _p.Id && b.SellerClubId == my.Id && b.Open).OrderByDescending(b => b.Id))
+            {
+                var bc = World.GetClub(b.BuyerClubId); int bidId = b.Id; bool answer = b.Status == BidStatus.Sent && b.SellerSeat == Boot.LocalSeat;
+                var brow = new VisualElement(); brow.AddToClassList("row"); brow.style.marginTop = 8; brow.style.alignItems = Align.Center;
+                var ob = new Button(() => UIShell.Instance.Open(new TransferOfferPage(_p, 0, true, bidId))) { text = answer ? "ANSWER LOAN OFFER  ▶" : "VIEW LOAN OFFER  ▶" };
+                ob.AddToClassList("tool-btn"); ob.EnableInClassList("active", answer); ob.style.marginLeft = 0; brow.Add(ob);
+                brow.Add(Muted(b.Status == BidStatus.Sent ? $"{bc?.Name} {(b.AiBuyer && b.Final ? "make their final loan offer:" : "want him on loan:")} {LoanAi.Describe(b.Offer)}." : $"Your loan terms are with {bc?.Name}: {LoanAi.Describe(b.Counter)}."));
+                box.Add(brow);
+            }
+            // başka kulübün oyuncusu: kendi kiralık teklifim
+            if (!own && _p.ClubId.HasValue && live == null && !World.Draft.Active && Session.LoanWindowAhead())
+            {
+                var lb = Session.LoanBidFor(my.Id, _p.Id);
+                if (lb != null && lb.Status != BidStatus.Accepted && lb.Status != BidStatus.Completed && _p.ClubId != lb.SellerClubId) lb = null;
+                bool counter = lb != null && lb.Status == BidStatus.Countered;
+                string text = lb == null ? "MAKE A LOAN OFFER" : lb.Status == BidStatus.Sent ? "VIEW LOAN OFFER" : counter ? "ANSWER LOAN COUNTER-OFFER" : "MAKE A NEW LOAN OFFER";
+                var r = new VisualElement(); r.AddToClassList("row"); r.style.marginTop = 10; r.style.alignItems = Align.Center;
+                var go = new Button(() => UIShell.Instance.Open(new TransferOfferPage(_p, 0, true))) { text = text + "  ▶" };
+                go.AddToClassList("tool-btn"); go.EnableInClassList("active", counter); go.style.marginLeft = 0; r.Add(go);
+                if (lb != null && !string.IsNullOrEmpty(lb.Response) && !lb.Open) { var bl = Muted(lb.Response); bl.style.marginLeft = 12; r.Add(bl); }
+                else if (lb != null && lb.Open) { var bl = Muted(lb.Status == BidStatus.Sent ? "Loan offer sent — awaiting their reply." : lb.Response); bl.style.marginLeft = 12; r.Add(bl); }
+                box.Add(r);
+            }
         }
 
         /// <summary>Bu oyuncu için kulübe yaptığım son teklif (oyuncu o kulüpten ayrıldıysa, anlaşılmış / tamamlanmış teklif dışında, yok sayılır).</summary>
@@ -332,7 +388,7 @@ namespace SuperLig.Game.Pages
                 var inc = my == null ? null : Session.IncomingBids(Boot.LocalSeat).FirstOrDefault(b => b.PlayerId == _p.Id);
                 if (inc != null)
                 {
-                    var il = Line($"Offer from {World.GetClub(inc.BuyerClubId)?.Name} — response required", null); il.style.color = AttrMid; body.Add(il);
+                    var il = Line($"Offer from {World.GetClub(inc.BuyerClubId)?.Name} — must respond", null); il.style.color = AttrMid; body.Add(il);
                     int incId = inc.Id;
                     var ib = new Button(() => UIShell.Instance.Open(new TransferOfferPage(_p, incId))) { text = "ANSWER OFFER  ▶" }; ib.AddToClassList("tool-btn"); ib.style.marginLeft = 0; ib.style.marginTop = 6; ib.style.alignSelf = Align.FlexStart; body.Add(ib);
                 }
@@ -347,7 +403,7 @@ namespace SuperLig.Game.Pages
                 var bl = Line(BidStatusText(bid), null); bl.style.color = agreed ? AttrHigh : bid.Open ? AttrMid : AttrLow; body.Add(bl);
                 var il = InterestLabel(World, my, _p, "Interest: "); if (il != null) body.Add(il);
                 body.Add(Line(my.ShortlistIds.Contains(_p.Id) ? "On your shortlist" : "Not on your shortlist", "muted"));
-                var ob = new Button(() => UIShell.Instance.Open(new TransferOfferPage(_p))) { text = (bid.Status == BidStatus.Countered ? "ANSWER COUNTER-OFFER" : bid.Open ? "VIEW OFFER" : agreed ? "VIEW AGREED TERMS" : "MAKE A NEW OFFER") + "  ▶" }; ob.AddToClassList("tool-btn"); ob.style.marginLeft = 0; ob.style.marginTop = 6; ob.style.alignSelf = Align.FlexStart; body.Add(ob);
+                var ob = new Button(() => UIShell.Instance.Open(new TransferOfferPage(_p))) { text = (bid.Status == BidStatus.Countered ? "ANSWER COUNTER-OFFER" : bid.Open ? "VIEW OFFER" : agreed ? "VIEW AGREED TERMS" : "MAKE A NEW TRANSFER OFFER") + "  ▶" }; ob.AddToClassList("tool-btn"); ob.style.marginLeft = 0; ob.style.marginTop = 6; ob.style.alignSelf = Align.FlexStart; body.Add(ob);
                 return w;
             }
             string st = deal == null ? "No offer made"
@@ -362,7 +418,7 @@ namespace SuperLig.Game.Pages
             var il2 = deal != null && deal.Active ? null : InterestLabel(World, my, _p, "Interest: "); if (il2 != null) body.Add(il2);
             body.Add(Line(my.ShortlistIds.Contains(_p.Id) ? "On your shortlist" : "Not on your shortlist", "muted"));
             bool toPage = _p.ClubId.HasValue && (deal == null || !deal.Active);   // kulübü olan oyuncu: teklif sayfası; görüşme sürüyorsa ya da serbest oyuncuysa Contract sekmesi
-            var b = new Button(() => { if (toPage) UIShell.Instance.Open(new TransferOfferPage(_p)); else UIShell.Instance.Show(this, "Contract"); }) { text = (deal != null && deal.Active ? "GO TO TALKS" : "MAKE AN OFFER") + "  ▶" }; b.AddToClassList("tool-btn"); b.style.marginLeft = 0; b.style.marginTop = 6; b.style.alignSelf = Align.FlexStart; body.Add(b);
+            var b = new Button(() => { if (toPage) UIShell.Instance.Open(new TransferOfferPage(_p)); else UIShell.Instance.Show(this, "Contract"); }) { text = (deal != null && deal.Active ? "GO TO TALKS" : toPage ? "MAKE A TRANSFER OFFER" : "MAKE AN OFFER") + "  ▶" }; b.AddToClassList("tool-btn"); b.style.marginLeft = 0; b.style.marginTop = 6; b.style.alignSelf = Align.FlexStart; body.Add(b);
             return w;
         }
 

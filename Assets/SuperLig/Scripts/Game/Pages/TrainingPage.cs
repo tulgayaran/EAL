@@ -556,8 +556,8 @@ namespace SuperLig.Game.Pages
                     }
                     if (effMatch != null)
                     {
-                        // Maça etki: alan adı + ok (nötrün üstü ▲ yeşil yardım, altı ▼ kırmızı zarar, nötr → beyaz); sayılar ipucunda
-                        var parts = TeamTraining.All.Select(a => { double pe = Pct(a, effMatch); bool phys = a == TrainingArea.Physical; double good = phys ? -pe : pe; return $"{What(a)} <color=#{Hex(ArrowColor(good, 0.05))}>{Arrow(good, 0.05)}</color>"; });
+                        // Maça etki: alan adı + ok (nötrün üstü ▲ yeşil yardım, altı ▼ kırmızı zarar, nötr → beyaz: normalize etki ±0,0125'ten küçük — alanın tavanından bağımsız); sayılar ipucunda
+                        var parts = TeamTraining.All.Select(a => { double nv = effMatch.Get(a); bool phys = a == TrainingArea.Physical; double good = phys ? -nv : nv; return $"{What(a)} <color=#{Hex(ArrowColor(good, 0.0125))}>{Arrow(good, 0.0125)}</color>"; });
                         ttMatch.text = $"Next match {(matchIn == 0 ? "today" : matchIn == 1 ? "tomorrow" : $"in {matchIn} days")}: " + string.Join(" · ", parts);
                         ttMatch.tooltip = string.Join("\n", TeamTraining.All.Select(a => { double pe = Pct(a, effMatch); bool phys = a == TrainingArea.Physical; return $"{What(a)} {(phys ? (pe >= 0 ? "−" : "+") : (pe >= 0 ? "+" : "−"))}{Math.Abs(pe):0.0}%"; }));
                     }

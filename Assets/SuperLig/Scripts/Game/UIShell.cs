@@ -1003,7 +1003,7 @@ namespace SuperLig.Game
                 text = !done ? (DealPageId == "signing" ? "SIGNING: SUBMIT FIRST" : "NEGOTIATIONS: FINISH FIRST") : HandOver(nx); dim = !done || nx < 0 || !boot.HotSeat;
             }
             else if (boot.Session.DayEndPending) { text = "CONTINUE  ▶▶"; dim = true; }   // gün sonu maçları arka planda oynanıyor (kısa sürer): düğme sönük — tıklama işe yaramaz, ileti yok; bitince gün ilerler, düğme yanar
-            else if (boot.Session.PendingResponse(boot.LocalSeat)) { text = "RESPONSE REQUIRED"; dim = false; }   // gelen kutusunda yanıtsız soru: gün ilerlemez
+            else if (boot.Session.PendingResponse(boot.LocalSeat)) { text = "MUST RESPOND"; dim = false; }   // gelen kutusunda yanıtsız soru: gün ilerlemez
             else if (!waiting && MatchPending())
             {
                 // Maç günü akışı: CONTINUE → günün maçları · CONTINUE → Tactics (maç kadrosu) · GO TO MATCH → (çevrimiçi: herkes basınca) maç ekranı
@@ -1305,7 +1305,7 @@ namespace SuperLig.Game
             // Günlüğe: düğmenin neden günü ilerletmediği (ağ sorunlarını log'dan bulmak için — "herkes takıldı" derken sebep görünsün)
             void Blocked(string why) => Core.Data.GameLog.Event(boot.World.Calendar.Today, $"continue engellendi (koltuk {boot.LocalSeat}): {why}");
             if (s.DayEndPending) { Blocked("gün sonu maçları arka planda sürüyor"); return; }   // gün sonu arka planda oynanırken ikinci tıklama bir sonraki günü de ilerletmesin
-            if (!(d.Active && !d.Resolved) && s.PendingResponse(boot.LocalSeat)) { Blocked("gelen kutusunda yanıt bekleyen mesaj"); ShowPage("inbox"); Toast("Answer the question in your inbox first"); return; }
+            if (!(d.Active && !d.Resolved) && s.PendingResponse(boot.LocalSeat)) { Blocked("gelen kutusunda yanıt bekleyen mesaj"); InboxPage.FocusOldestPending(boot.LocalSeat); ShowPage("inbox"); Toast("Answer the question in your inbox first"); return; }   // MUST RESPOND: Inbox en eski tarihli yanıt bekleyen mesajla açılır
             if (d.Active && !d.Resolved)
             {
                 // Draft sürerken gün ilerlemez; düğme sıcak koltukta devir işi görür

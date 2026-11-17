@@ -122,7 +122,8 @@ namespace SuperLig.Core.Commands
         }
 
         // ---------- Alımın onay adımı ----------
-        /// <summary>Onay sorusu (ActionKey "confirm:&lt;anlaşma id&gt;"): sözleşmesi imzalanmış alımda menajere yanıt zorunlu soru — gelen kutusunda ACCEPT / DELAY / CANCEL (TransferConfirmCommand).</summary>
+        /// <summary>Onay sorusu (ActionKey "confirm:&lt;anlaşma id&gt;"): sözleşmesi imzalanmış alımda — ve oyuncusu alıcı kulüple anlaşmış satışta (GameSession.Sales.cs SaleConfirmsDaily) — menajere yanıt zorunlu soru;
+        /// gelen kutusunda ACCEPT / DELAY / CANCEL (TransferConfirmCommand).</summary>
         public const string AskConfirm = "confirm:";
         private long ConfirmSeed(TransferDeal deal) => MoraleModel.Salt(World.Settings.Seed, 0xC0F1, deal.Id, deal.PlayerId);
 
@@ -171,6 +172,7 @@ namespace SuperLig.Core.Commands
         {
             var club = World.GetHumanClub(seat); if (club == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
             var deal = PendingConfirm(seat, cmd.PlayerId);
+            if (deal == null) { var sale = PendingSaleConfirm(seat, cmd.PlayerId); if (sale != null) return ConfirmSale(seat, sale, cmd); }   // kendi oyuncumun satışı: aynı komut, satışın onay adımı (GameSession.Sales.cs)
             if (deal == null) return CommandResult.Fail("There is no transfer to confirm.");
             if (!ConfirmDue(deal)) return CommandResult.Fail("The transfer is not ready to be confirmed yet.");
             var today = World.Calendar.Today; var p = World.GetPlayer(deal.PlayerId); if (p == null) return CommandResult.Fail("player not found");

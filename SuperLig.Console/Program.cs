@@ -103,12 +103,14 @@ namespace SuperLig.ConsoleApp
             foreach (var b in ses.IncomingBids(seat).Where(b => b.AiBuyer).ToList()) { var bp = ses.World.GetPlayer(b.PlayerId); ses.Execute(new TransferBidRespondCommand { Seat = seat, BidId = b.Id, Action = yes && bp != null && bp.TransferListed ? 1 : 2 }); }
         }
 
-        /// <summary>Bekleyen alım onayı sorusu varsa yanıtlanır (denemede menajer yerine): bütçe yetiyorsa onay, yetmiyorsa erteleme, hak kalmadıysa iptal.</summary>
+        /// <summary>Bekleyen alım onayı sorusu varsa yanıtlanır (denemede menajer yerine): bütçe yetiyorsa onay, yetmiyorsa erteleme, hak kalmadıysa iptal. Kendi oyuncusunun satışının onay sorusu onaylanır.</summary>
         static void ConfirmTransfersIfAsked(GameSession ses, int seat)
         {
             var club = ses.World.GetHumanClub(seat); if (club == null) return;
             foreach (var d in ses.World.Deals.Where(d => d.Seat == seat && ses.ConfirmDue(d)).ToList())
                 ses.Execute(new TransferConfirmCommand { Seat = seat, PlayerId = d.PlayerId, Action = ses.ConfirmCost(d) <= club.TransferBudget ? 1 : d.DelaysLeft > 0 ? 2 : 3 });
+            foreach (var d in ses.World.Deals.Where(d => d.Seat == seat && ses.SaleConfirmDue(d)).ToList())
+                ses.Execute(new TransferConfirmCommand { Seat = seat, PlayerId = d.PlayerId, Action = 1 });
         }
 
         /// <summary>Bekleyen kadro kaydı sorusu varsa liste kendiliğinden doldurulur (denemede menajer yerine).</summary>
@@ -1715,7 +1717,7 @@ namespace SuperLig.ConsoleApp
                 var hcB = world.GetHumanClub(1);
                 var f0 = StaffEffects.CoachFactors(world, hcA);
                 bool staffOk = atStaff && world.Draft.Resolved && world.Draft.Stage == DraftStage.Done && stillStaff && disjoint && fair && budget && scoutDuring == 3 && !over.Ok && !extra.Ok && s0.StaffList.Count == expect && s1.StaffList.Count == expect && expect == 126
-                               && hcA.StaffIds.All(id => world.GetStaff(id)?.ClubId == hcA.Id) && (r0.scouts == 0 || hcA.ScoutLevel > 1) && hcA.ScoutLevel <= 5 && f0.All(f => f >= 0.7 && f <= 1.3) && StaffEffects.ScoutCapacity(world, hcA) == r0.scouts
+                               && hcA.StaffIds.All(id => world.GetStaff(id)?.ClubId == hcA.Id) && (r0.scouts == 0 || hcA.ScoutLevel > 1) && hcA.ScoutLevel <= 5 && f0.All(f => f >= 1.0 && f <= GameConfig.Current.StaffTrainingMax) && StaffEffects.ScoutCapacity(world, hcA) == r0.scouts
                                && !world.Draft.Seats[0].StaffList.Select(world.GetStaff).Any(x => x == null);
                 Console.WriteLine($"PERSONEL ADIMI (imzalardan sonra; açıldı={atStaff}): liste {s0.StaffList.Count}/{expect} kişi (ayrık={disjoint}, elit koç {Elite(s0, StaffRole.Coach)}/{Elite(s1, StaffRole.Coach)}, elit scout {Elite(s0, StaffRole.Scout)}/{Elite(s1, StaffRole.Scout)}); koltuk 0: personel bütçesi {Money.Format(hcA.Budget.Staff)} → {r0.coaches} koç + {r0.scouts} scout, yıllık {Money.Format(r0.wages)} (bütçe yetmeyen {r0.rejected}); " +
                                   $"draft'ta scout seviyesi {scoutDuring:0.0}; listede olmayan: {over.Message}; gönderim sonrası: {extra.Message}; koltuk 1: {r1.coaches}+{r1.scouts} {Money.Format(r1.wages)}; scout seviyesi {hcA.ScoutLevel:0.0} / {hcB.ScoutLevel:0.0}, antrenman çarpanları {string.Join("/", f0.Select(f => f.ToString("0.00")))}, toparlanma ×{StaffEffects.RecoveryFactor(world, hcA):0.00}, sakatlık riski ×{StaffEffects.InjuryRiskFactor(world, hcA):0.00}, tedavi ×{StaffEffects.Treatment(world, hcA).rate:0.00} ({StaffEffects.Treatment(world, hcA).patients} sakat) → evre {world.Draft.Stage} → {(staffOk ? "OK" : "HATA")}");
@@ -1749,7 +1751,7 @@ namespace SuperLig.ConsoleApp
                 bool vOk = ownVal && bad == 0 && wMin >= vc.ValueRangeMinPct / 100.0 - 1e-9 && wMax <= vc.ValueRangeMaxPct / 100.0 + 0.2 + 1e-9;
                 Console.WriteLine($"Değer aralığı (draft sonrası): kendi oyuncum {own.Name} {Money.Format(own.Value)} tek değer, maaşı açık; başkalarının {others.Count} oyuncusu aralıkta, genişlik %{100 * wMin:0}–%{100 * wMax:0} (ayar %{vc.ValueRangeMinPct:0}–%{vc.ValueRangeMaxPct:0}), örnek {ex.Name} {Money.Format(ex.Value)} → {Money.Format(exr.low)} - {Money.Format(exr.high)}; maaşları gizli; hatalı {bad} → {(vOk ? "OK" : "HATA")}");
             }
-            // TAKTİK KURULUMU: oyun başında üç yuva kurulmamış ("+"); RESPONSE REQUIRED "Set your tactics" yanıt bekleyenlerin ilki; kurulmadan Continue kilitli, yes/no ile kapanmaz;
+            // TAKTİK KURULUMU: oyun başında üç yuva kurulmamış ("+"); MUST RESPOND "Set your tactics" yanıt bekleyenlerin ilki; kurulmadan Continue kilitli, yes/no ile kapanmaz;
             // kurulmamış yuvayı seçmek kurmaz; diziliş seçmek o dizilişle kurar ve mesajı kapatır; boş UNDO yuvayı yeniden "+" yapar
             {
                 int tq0 = session.Inbox[0].FindIndex(m => m.ActionKey == GameSession.AskTactics), firstResp = session.Inbox[0].FindIndex(m => m.RequiresResponse);
@@ -1771,7 +1773,7 @@ namespace SuperLig.ConsoleApp
                            && after.Message?.Contains("tactics") != true && GameSession.TacticCreated(world.GetHumanClub(1));
                 Console.WriteLine($"Taktik kurulumu: mesaj {tq0 + 1}. (ilk yanıt bekleyen {firstResp + 1}.) · yuvalar boş={allBlank} · Continue ok={tcBlocked.Ok} ({tcBlocked.Message}) · yes: {tcReply.Message} · boş yuva seçimi kurmadı={selBlank} · boş UNDO={undoBlank} · 4-4-2 → yuva 2 {t1?.FormationName} {t1?.StarterCount} kişi, öbürleri boş={made} · mesaj kapandı={closed} · sonra Continue: {after.Message} → {(tOk ? "OK" : "HATA")}");
             }
-            // KOMBİNE: draft kapanınca insan kulübüne RESPONSE REQUIRED (fiyat teyidi + indirim); yanıtsız Continue kilitli; indirim sınırı; satış → bölüm bölüm adet, gelir = Σ adet × indirimli fiyat × ev lig maçı,
+            // KOMBİNE: draft kapanınca insan kulübüne MUST RESPOND (fiyat teyidi + indirim); yanıtsız Continue kilitli; indirim sınırı; satış → bölüm bölüm adet, gelir = Σ adet × indirimli fiyat × ev lig maçı,
             // defterde Season Tickets satırı, soru kapanır, tablo mesajı; yapay zekâ kulüpleri hemen satmış; ilk lig ev maçında kombineli koltuk baştan dolu, bilet geliri yalnız kalan koltuklardan
             {
                 var hc1 = world.GetHumanClub(1); var cfg0 = GameConfig.Current;
@@ -1807,7 +1809,7 @@ namespace SuperLig.ConsoleApp
                 var again = session.Execute(new InboxReplyCommand { Seat = 0, MessageIndex = q0, Yes = false });
                 var pre = world.Friendlies.Where(m => m.HomeClubId == hc0.Id || m.AwayClubId == hc0.Id).ToList();
                 Console.WriteLine($"Sezon öncesi sorusu: soru var={q0 >= 0}/{qq1 >= 0} · yanıtsız Continue ok={blocked.Ok} ({blocked.Message}) · YES: {yes.Message} · NO: {no.Message} · ikinci yanıt ok={again.Ok}");
-                // HAFTALIK ANTRENMAN: ilk gün takvim boş → mesaj (RESPONSE REQUIRED) + Continue kilidi; hafta doldurulunca mesaj kapanır, gün ilerler
+                // HAFTALIK ANTRENMAN: ilk gün takvim boş → mesaj (MUST RESPOND) + Continue kilidi; hafta doldurulunca mesaj kapanır, gün ilerler
                 int tq = session.Inbox[0].FindIndex(m => m.ActionKey == GameSession.AskTrainingWeek);
                 bool tPending = tq >= 0 && session.Inbox[0][tq].Pending;
                 var tBlocked = session.Execute(new ContinueCommand { Seat = 0 });
@@ -1818,10 +1820,11 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine($"  yardımcı antrenör: {pre.Count} hazırlık maçı → " + string.Join(" · ", pre.Select(m => $"{m.Date:dd.MM} {(m.HomeClubId == hc0.Id ? "v" : "at")} {world.GetClub(m.HomeClubId == hc0.Id ? m.AwayClubId : m.HomeClubId).Name} ({world.GetClub(m.HomeClubId == hc0.Id ? m.AwayClubId : m.HomeClubId).Best11(world):0})")) + $"; bekleyen yanıt={session.PendingResponse(0)}/{session.PendingResponse(1)}");
             }
             // OYUNCU SATIŞI: transfer listesi (fiyatsız), yapay zekâ kulübünün teklifi (TransferBid; satıcıya yanıt zorunlu soru — yanıtsız Continue kilitli), RET → o kulüp 21 gün gelmez;
-            // ikinci kulübe tavanın çok üstünde KARŞI TEKLİF → kulüp yükseltir (maliyeti açılışın üstünde, tavanın altında), tavanı aşmayan karşı teklif → KABUL → satış anlaşması (pencere kapalı: 1 Ocak'ta gider);
+            // ikinci kulübe tavanın çok üstünde KARŞI TEKLİF → kulüp yükseltir (maliyeti açılışın üstünde, tavanın altında), tavanı aşmayan karşı teklif → KABUL → bonservis anlaşması: oyuncu sözleşme görüşmesine gider, görüşme bitince satan menajere onay sorusu (ACCEPT / DELAY / CANCEL) — ACCEPT → pencere kapalı: 1 Ocak'ta gider;
             // açılış istenen fiyatı ve tavanı aşmaz, alıcı uyumu (OVR − Best11) aralıkta; başkasının oyuncusu listelenemez / önerilemez; kulüplere önerme 30 günde bir. Satışın tamamlanması tam testte (pencere açılışı).
             {
                 var cfgS = GameConfig.Current; double keepPct = cfgS.SaleOfferDailyPct; var keepClubs = cfgS.SaleInterestClubs; var keepLead = cfgS.SaleInterestLeadDays; cfgS.SaleOfferDailyPct = 100; cfgS.SaleInterestClubs = new[] { 8, 8 }; cfgS.SaleInterestLeadDays = new[] { 0, 0 };   // denemede her gün teklif, geniş ilgi listesi, ilgi süresi 0 (ilgi doğduğu gün teklife döner)
+                var keepTalks = cfgS.SaleTalksDays; var keepFail = cfgS.SaleTalksFailPct; cfgS.SaleTalksDays = new[] { 1, 1 }; cfgS.SaleTalksFailPct = new[] { 0.0, 0.0 };   // denemede sözleşme görüşmesi 1 gün, hep anlaşır
                 var sellP = world.PlayersOf(hc0).Where(p => !p.IsGoalkeeper).OrderBy(p => p.Value).First(p => p.Value >= 1_000_000);
                 var foreign = world.Players.First(p => p.ClubId.HasValue && !world.GetClub(p.ClubId.Value).IsHuman);
                 var lBad = session.Execute(new TransferListCommand { Seat = 0, PlayerId = foreign.Id, Listed = true });
@@ -1852,9 +1855,19 @@ namespace SuperLig.ConsoleApp
                                                                               : session.Execute(new TransferBidRespondCommand { Seat = 0, BidId = sb2.Id, Action = 3, Terms = new BidTerms { Fee = fair } });
                 for (int g = 0; sb2 != null && sb2.Status == BidStatus.Countered && g < 5; g++) Day0(sb2.Id);
                 var dS2 = sb2 != null ? world.Deals.LastOrDefault(d => d.Sale && d.BidId == sb2.Id) : null;
-                bool agreed = sb2 != null && sb2.Status == BidStatus.Accepted && dS2 != null && dS2.Status == DealStatus.Agreed && dS2.CompletesOn.HasValue && dS2.CompletesOn.Value.Month == 1 && dS2.CompletesOn.Value.Day == 1 && sellP.ClubId == hc0.Id
-                              && (final2 || sb2.Agreed.Fee == fair) && dS2.Fee == sb2.Agreed.Fee;
-                var relist = session.Execute(new TransferListCommand { Seat = 0, PlayerId = sellP.Id, Listed = false });   // anlaşılmış satışta değişmez
+                // bonservis anlaşması: oyuncu gitmez — alıcı kulüple sözleşme görüşmesinde (gidiş günü yazılmadı, erteleme hakkı 2–3); soru gelmeden onay reddedilir
+                bool inTalks = sb2 != null && sb2.Status == BidStatus.Accepted && dS2 != null && dS2.SaleInTalks && !dS2.CompletesOn.HasValue && dS2.ConfirmOn.HasValue && dS2.DelaysLeft >= 2 && dS2.DelaysLeft <= 3 && sellP.ClubId == hc0.Id
+                               && (final2 || sb2.Agreed.Fee == fair) && dS2.Fee == sb2.Agreed.Fee && world.Leaving(sellP) == null;
+                var earlyConfirm = session.Execute(new TransferConfirmCommand { Seat = 0, PlayerId = sellP.Id, Action = 1 });
+                var relist = session.Execute(new TransferListCommand { Seat = 0, PlayerId = sellP.Id, Listed = false });   // bonservisi anlaşılmış satışta değişmez
+                // SATIŞIN ONAYI: görüşme günü dolunca oyuncu anlaşır, satan menajere yanıt zorunlu soru (gün ilerlemez); ACCEPT → gidiş pencere açılışında (1 Ocak), Trn
+                for (int g = 0; dS2 != null && !session.SaleConfirmDue(dS2) && dS2.Status == DealStatus.Agreed && g < 3; g++) Day0(0);
+                bool asked2 = dS2 != null && dS2.SaleAwaitingConfirm && session.Inbox[0].Any(m => m.Pending && m.ActionKey == GameSession.AskConfirm + dS2.Id);
+                var cBlocked = session.Execute(new ContinueCommand { Seat = 0 });
+                var confirmS = session.Execute(new TransferConfirmCommand { Seat = 0, PlayerId = sellP.Id, Action = 1 });
+                bool confirmed = dS2 != null && dS2.Status == DealStatus.Agreed && dS2.Confirmed && dS2.CompletesOn.HasValue && dS2.CompletesOn.Value.Month == 1 && dS2.CompletesOn.Value.Day == 1 && sellP.ClubId == hc0.Id
+                                 && world.Leaving(sellP) == dS2 && !session.Inbox[0].Any(m => m.Pending && m.ActionKey == GameSession.AskConfirm + dS2.Id);
+                bool agreed = inTalks && !earlyConfirm.Ok && asked2 && !cBlocked.Ok && confirmS.Ok && confirmed;
                 // KULÜPLERE ÖNERME: kendi oyuncusu (fiyat boş = piyasa değeri), başkasının oyuncusu red, 30 gün dolmadan yeniden red, satışı anlaşılmış oyuncu red
                 var otcP = world.PlayersOf(hc0).First(x => x.Id != sellP.Id && !x.IsGoalkeeper);
                 var o1 = session.Execute(new OfferToClubsCommand { Seat = 0, PlayerId = otcP.Id }); bool otcSet = otcP.OfferedOn.HasValue && otcP.OfferPrice == otcP.Value && session.OfferPending(otcP);
@@ -1863,7 +1876,7 @@ namespace SuperLig.ConsoleApp
                 var o4 = session.Execute(new OfferToClubsCommand { Seat = 0, PlayerId = sellP.Id });
                 bool otcOk = o1.Ok && otcSet && !o2.Ok && !o3.Ok && !o4.Ok;
                 foreach (var ob in session.IncomingBids(0).Where(x => x.AiBuyer).ToList()) session.Execute(new TransferBidRespondCommand { Seat = 0, BidId = ob.Id, Action = 2 });
-                cfgS.SaleOfferDailyPct = keepPct; cfgS.SaleInterestClubs = keepClubs; cfgS.SaleInterestLeadDays = keepLead;
+                cfgS.SaleOfferDailyPct = keepPct; cfgS.SaleInterestClubs = keepClubs; cfgS.SaleInterestLeadDays = keepLead; cfgS.SaleTalksDays = keepTalks; cfgS.SaleTalksFailPct = keepFail;
                 foreach (var rb in world.Bids.Where(x => x.Returning)) rb.ReplyOn = null;   // denemede reddedilen kulüpler geri dönmesin (sonraki bölümlerde yanıt zorunlu soru açmasın)
                 bool saleOk = !lBad.Ok && lOk.Ok && ask0 == 0 && sb1 != null && asked1 && !oBlocked.Ok && no.Ok && rejected && fit1 >= cfgS.SaleFitLow && fit1 <= cfgS.SaleFitHigh && openOk && sb2 != null && differentBuyer
                               && high.Ok && countered && raiseOk && low.Ok && agreed && !relist.Ok && otcOk;
@@ -1875,7 +1888,7 @@ namespace SuperLig.ConsoleApp
                     var l4 = session.Execute(new TransferListCommand { Seat = 0, PlayerId = loanP.Id, Listed = true, Loan = true });   // kayıt testi için açık kalır
                     Console.WriteLine($"  kiralık listesi: {loanP.Name} aç ({l1.Message}) açık={on} · başkasının oyuncusu ok={l2.Ok} · kapat ({l3.Message}) kapalı={off} · yeniden açık={loanP.LoanListed} → {(l1.Ok && on && !l2.Ok && l3.Ok && off && l4.Ok && loanP.LoanListed ? "OK" : "HATA")}");
                 }
-                Console.WriteLine($"Oyuncu satışı: {sellP.Name} (değer {Money.Format(sellP.Value)}, OVR {sellP.Ovr}) listede ({lOk.Message}); başkasının oyuncusu ok={lBad.Ok} · teklif 1: {buyer1?.Name} {(sb1 != null ? TransferAi.Describe(sb1.Offer) : "-")} (maliyet {Money.Format(open1)}, tavan {Money.Format(sb1?.Ceiling ?? 0)}, uyum {fit1:+0.0;-0.0}), soru={asked1}, yanıtsız Continue ok={oBlocked.Ok}, RET → kapandı={rejected} · teklif 2: {(sb2 != null ? world.GetClub(sb2.BuyerClubId)?.Name : "-")} açılış {Money.Format(open2)} tavan {Money.Format(sb2?.Ceiling ?? 0)} ({guardS} gün), yüksek karşı teklif ({high.Message}) → yükseltme {Money.Format(raised)}{(final2 ? " [son]" : "")} ok={raiseOk}, {(final2 ? "kabul" : "karşı teklif " + Money.Format(fair))} ({low.Message}) → anlaşma={agreed}, farklı kulüp={differentBuyer}; anlaşmadan sonra liste değişmez={!relist.Ok} · kulüplere önerme: {o1.Message} / yeniden ok={o2.Ok} ({o2.Message}) / başkasının ok={o3.Ok} / satılmış ok={o4.Ok} → {(saleOk ? "OK" : "HATA")}");
+                Console.WriteLine($"Oyuncu satışı: {sellP.Name} (değer {Money.Format(sellP.Value)}, OVR {sellP.Ovr}) listede ({lOk.Message}); başkasının oyuncusu ok={lBad.Ok} · teklif 1: {buyer1?.Name} {(sb1 != null ? TransferAi.Describe(sb1.Offer) : "-")} (maliyet {Money.Format(open1)}, tavan {Money.Format(sb1?.Ceiling ?? 0)}, uyum {fit1:+0.0;-0.0}), soru={asked1}, yanıtsız Continue ok={oBlocked.Ok}, RET → kapandı={rejected} · teklif 2: {(sb2 != null ? world.GetClub(sb2.BuyerClubId)?.Name : "-")} açılış {Money.Format(open2)} tavan {Money.Format(sb2?.Ceiling ?? 0)} ({guardS} gün), yüksek karşı teklif ({high.Message}) → yükseltme {Money.Format(raised)}{(final2 ? " [son]" : "")} ok={raiseOk}, {(final2 ? "kabul" : "karşı teklif " + Money.Format(fair))} ({low.Message}) → sözleşme görüşmesinde={inTalks}, soru gelmeden onay ok={earlyConfirm.Ok}, onay sorusu={asked2}, yanıtsız Continue ok={cBlocked.Ok}, ACCEPT ({confirmS.Message}) → gidiş {dS2?.CompletesOn:dd.MM.yyyy} onaylandı={confirmed}, farklı kulüp={differentBuyer}; anlaşmadan sonra liste değişmez={!relist.Ok} · kulüplere önerme: {o1.Message} / yeniden ok={o2.Ok} ({o2.Message}) / başkasının ok={o3.Ok} / satılmış ok={o4.Ok} → {(saleOk ? "OK" : "HATA")}");
             }
             // TRANSFER PENCERESİ + KISA LİSTE + SÖZLEŞME: kuruluş sezonunda pencere kapalı (1 Ocak'ta açılır); kısa listeye ekle/çıkar; sözleşme kalemleri
             {
@@ -2279,7 +2292,7 @@ namespace SuperLig.ConsoleApp
                     bool blOk = (nx == null ? earliest == DateTime.MaxValue && bl == 9 : nx.Date == earliest && bl == (euroNext ? 12 : 9));
                     Console.WriteLine($"  yedek sınırı (sıradaki maç): {(nx == null ? "maç yok" : $"{EuroCompetition.KindName(nx.Competition)} {nx.Date:dd.MM}")} → {bl} yedek → {(blOk ? "OK" : "HATA")}");
                 }
-                {   // KADRO KAYDI (Registration): lig (FA Cup da) / Avrupa listeleri, 20–25, 21 yaş ve altı muaf; son gün ilk maçtan bir gün önce; son günde geçersiz liste → RESPONSE REQUIRED + gün kilidi;
+                {   // KADRO KAYDI (Registration): lig (FA Cup da) / Avrupa listeleri, 20–25, 21 yaş ve altı muaf; son gün ilk maçtan bir gün önce; son günde geçersiz liste → MUST RESPOND + gün kilidi;
                     // sonra yalnız pencere açıkken ya da soru beklerken düzenlenir; kayıtsız oyuncu kadro sorunu, AUTO PICK yalnız uygunları seçer; satılan / U21'e inen listeden düşer
                     var lists = Registration.All.Where(l => Registration.Applies(world, hc0, l)).ToList();
                     var rdl = lists.ToDictionary(l => l, l => Registration.Deadline(world, hc0, l).Value);
@@ -2685,7 +2698,7 @@ namespace SuperLig.ConsoleApp
                 // TAKIM ANTRENMANI (alan seviyeleri): nötr nokta = şablonun dengesi; yapay zekâ kulübü şablonla nötrde kalır (etki 0); insan kulübü 6 gün Attacking/Attacking → Attacking yükselir, Defending erir; etki paketi; Match Practice formu 80'e kadar yükseltir
                 {
                     var neutral = TeamTraining.Neutral;
-                    Console.WriteLine($"  takım antrenmanı nötr noktası (şablon dengesi): " + string.Join(" · ", TeamTraining.All.Select(a => $"{TeamTraining.Label(a)} {neutral[(int)a]:0.0}")) + $"; yarı ömür {GameConfig.Current.TrainHalfLifeDays:0}/{GameConfig.Current.TrainPhysicalHalfLifeDays:0} gün, seans {GameConfig.Current.TrainSessionGain:0}");
+                    Console.WriteLine($"  takım antrenmanı nötr noktası (şablon dengesi): " + string.Join(" · ", TeamTraining.All.Select(a => $"{TeamTraining.Label(a)} {neutral[(int)a]:0.0}")) + $"; yarı ömür {GameConfig.Current.TrainHalfLifeDays:0}/{GameConfig.Current.TrainPhysicalHalfLifeDays:0} gün, seans {GameConfig.Current.TrainSessionGain:0.#}");
                     var ai = world.SuperLigClubs.First(x => !x.IsHuman); var aiLv = TeamTraining.LevelsOf(ai); var aiEff = TeamTraining.EffectOf(ai);
                     double aiDev = TeamTraining.All.Max(a => Math.Abs(aiEff.Get(a)));
                     int dT = world.Calendar.DayIndex; var days = Enumerable.Range(dT + 1, 6).Where(d => !session.IsMatchDay(hc0.Id, d)).ToArray();
@@ -2695,7 +2708,7 @@ namespace SuperLig.ConsoleApp
                     int inj0 = world.PlayersOf(hc0).Count(x => x.Injured); int sharp0 = world.PlayersOf(hc0).Where(x => !x.Injured).Sum(x => x.Sharpness);
                     for (int i = 0; i < 7; i++) Cont(session, world, 0, 1);
                     var lv1 = TeamTraining.LevelsOf(hc0); var eff = TeamTraining.EffectOf(hc0);
-                    bool attOk = lv1[(int)TrainingArea.Attacking] > lv0[(int)TrainingArea.Attacking] + 20 && lv1[(int)TrainingArea.Defending] < lv0[(int)TrainingArea.Defending] && eff.Attacking > 0.2 && eff.Defending < 0 && aiDev < 0.15;   // yapay zekâ: hafta içi maçlar seans götürür → nötrün biraz altı (−0,1 ≈ −%0,4) olağan
+                    bool attOk = lv1[(int)TrainingArea.Attacking] > lv0[(int)TrainingArea.Attacking] + 10 && lv1[(int)TrainingArea.Defending] < lv0[(int)TrainingArea.Defending] && eff.Attacking > 0.1 && eff.Defending < 0 && aiDev < 0.15;   // yapay zekâ: hafta içi maçlar seans götürür → nötrün biraz altı (−0,1 ≈ −%0,4) olağan
                     Console.WriteLine($"  7 gün sonra {hc0.Name} (antrenör ×{coach:0.00}): " + string.Join(" · ", TeamTraining.All.Select(a => $"{TeamTraining.Label(a)} {lv0[(int)a]:0} → {lv1[(int)a]:0} ({eff.Get(a):+0.00;-0.00})")) + $"; yapay zekâ {ai.Name} en büyük sapma {aiDev:0.000} (şablonla nötr; hafta içi maçlar seans götürür) → {(attOk ? "OK" : "HATA")}");
                     int inj1 = world.PlayersOf(hc0).Count(x => x.Injured);
                     Console.WriteLine($"  antrenman sakatlığı (yük 4/gün, 7 gün): {inj0} → {inj1} sakat; beklenen oran kulüp başına ~{7 * 25 * 4 * GameConfig.Current.TrainingInjuryPerMille / 1000.0:0.00}");

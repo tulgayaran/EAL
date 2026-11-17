@@ -2,8 +2,10 @@ using System;
 
 namespace SuperLig.Core.Model
 {
-    /// <summary>Talks = pazarlık sürüyor · Agreed = sözleşme imzalandı (alımda önce menajerin onayı beklenir — TransferDeal.Confirmed —, onaylanınca ilk açık transfer gününde tamamlanır) ·
-    /// Completed = oyuncu geldi · Cancelled = menajer vazgeçti, onay adımında iptal etti (TransferDeal.CalledOff) ya da başkası kaptı · Failed = menajer masadan kalktı.</summary>
+    /// <summary>Talks = pazarlık sürüyor · Agreed = sözleşme imzalandı (alımda önce menajerin onayı beklenir — TransferDeal.Confirmed —, onaylanınca ilk açık transfer gününde tamamlanır);
+    /// satışta bonservis anlaşıldı (oyuncu alıcı kulüple sözleşme görüşür, sonra satan menajerin onayı beklenir — TransferDeal.SaleInTalks / SaleAwaitingConfirm) ·
+    /// Completed = oyuncu geldi / gitti · Cancelled = menajer vazgeçti, onay adımında iptal etti (TransferDeal.CalledOff), satışta oyuncu alıcı kulüple sözleşmede anlaşamadı ya da başkası kaptı ·
+    /// Failed = menajer masadan kalktı.</summary>
     public enum DealStatus { Talks, Agreed, Completed, Cancelled, Failed }
 
     /// <summary>
@@ -11,6 +13,10 @@ namespace SuperLig.Core.Model
     /// ALIM: sözleşme imzalanınca (Agreed) para ayrılmaz ve oyuncu gelmez — transfer menajerin onayını bekler: ConfirmOn günü yanıt zorunlu soru gelir (ACCEPT / DELAY / CANCEL; GameSession.ConfirmTransfer).
     /// ACCEPT: garanti bonservis + imza parası + menajer ücreti transfer bütçesinden ayrılır (Confirmed), oyuncu ilk açık transfer gününde (pencere açıksa o gün) kadroya katılır; para o gün kasadan çıkar
     /// ve satan kulübe geçer. DELAY: soru ertelenir (DelaysLeft). CANCEL: anlaşma düşer (Cancelled + CalledOff), oyuncu o sezon bu kulüple görüşmez.
+    /// SATIŞ (Sale; yapay zekâ alıcının teklifi kabul edildi — BidId): oyuncu hemen gitmez. Önce alıcı kulüple sözleşme görüşür (SaleInTalks; ConfirmOn = görüşmenin biteceği gün, GameConfig.SaleTalksDays):
+    /// o gün küçük olasılıkla anlaşamaz (SaleTalksFailPct) — satış düşer, oyuncu kalır; anlaşırsa (AgreedOn yazılır) satan menajere aynı yanıt zorunlu soru gelir (SaleAwaitingConfirm; ACCEPT / DELAY / CANCEL;
+    /// GameSession.ConfirmSale). ACCEPT: Confirmed, CompletesOn yazılır — oyuncu ilk açık transfer gününde (pencere açıksa o gün) gider, bonservis o gün kasaya girer. DELAY: soru ertelenir (DelaysLeft; alımla aynı
+    /// haklar ve süre). CANCEL: satış düşer (Cancelled + CalledOff), oyuncu kalır.
     /// Pazarlık kuralları draft'takiyle aynı (Sim.Negotiator, Talks). Aynı oyuncu için başka bir insan kulübü önce anlaşırsa
     /// öteki görüşmeler iptal olur; menajer masadan kalkarsa oyuncu o sezon bu kulüple bir daha görüşmez (Club.RefusedPlayerIds).
     /// </summary>
@@ -27,22 +33,30 @@ namespace SuperLig.Core.Model
         public int Years { get; set; } = 3;
         public DealStatus Status { get; set; } = DealStatus.Talks;
         public DateTime Opened { get; set; }
+        /// <summary>Alımda sözleşmenin imzalandığı gün; satışta oyuncunun alıcı kulüple sözleşmede anlaştığı gün (görüşme sürerken boş — SaleInTalks).</summary>
         public DateTime? AgreedOn { get; set; }
-        /// <summary>Oyuncunun katılacağı gün (pencere açılışı; pencere açıksa onay günü — satışta anlaşma günü). Alımda menajer onaylayana kadar boştur.</summary>
+        /// <summary>Oyuncunun katılacağı / gideceği gün (pencere açılışı; pencere açıksa onay günü). Menajer onaylayana kadar boştur (alımda ve satışta).</summary>
         public DateTime? CompletesOn { get; set; }
-        // --- alımın onay adımı (GameSession.ConfirmTransfer) ---
-        /// <summary>Menajer transferi onayladı: tutar transfer bütçesinden ayrıldı, CompletesOn yazıldı.</summary>
+        // --- onay adımı: alımda GameSession.ConfirmTransfer, satışta GameSession.ConfirmSale ---
+        /// <summary>Menajer transferi onayladı: CompletesOn yazıldı (alımda tutar transfer bütçesinden ayrıldı).</summary>
         public bool Confirmed { get; set; }
-        /// <summary>Onay sorusunun geleceği gün (imzada ve her ertelemede yazılır; onay ya da iptalden sonra boş).</summary>
+        /// <summary>Onay sorusunun geleceği gün (alımda imzada, satışta bonservis anlaşmasında — o gün oyuncunun sözleşme görüşmesi biter — ve her ertelemede yazılır; onay ya da iptalden sonra boş).</summary>
         public DateTime? ConfirmOn { get; set; }
-        /// <summary>Kalan erteleme hakkı (imzada GameConfig.TransferConfirmDelays aralığından).</summary>
+        /// <summary>Kalan erteleme hakkı (GameConfig.TransferConfirmDelays aralığından; alımda imzada, satışta bonservis anlaşmasında).</summary>
         public int DelaysLeft { get; set; }
         /// <summary>Menajer transferi onay adımında iptal etti (Status = Cancelled).</summary>
         public bool CalledOff { get; set; }
-        /// <summary>Sözleşme imzalandı, menajerin onayı bekleniyor.</summary>
+        /// <summary>Alım: sözleşme imzalandı, menajerin onayı bekleniyor.</summary>
         public bool AwaitingConfirm => !Sale && Status == DealStatus.Agreed && !Confirmed;
-        /// <summary>Satış: yapay zekâ kulübünün (BuyerClubId) insan kulübünün (SellerClubId, Seat) oyuncusuna teklifi — Talks = gelen kutusunda yanıt bekliyor, Agreed = kabul edildi (pencere açılınca gider), Completed = gitti, Cancelled = reddedildi.</summary>
+        /// <summary>Satış: yapay zekâ kulübünün (BuyerClubId) insan kulübünün (SellerClubId, Seat) oyuncusunu alması — Agreed = bonservis anlaşıldı (SalePending: onaylanmadı; onaylanınca CompletesOn günü gider),
+        /// Completed = gitti, Cancelled = düştü (oyuncu sözleşmede anlaşamadı ya da menajer iptal etti — CalledOff).</summary>
         public bool Sale { get; set; }
+        /// <summary>Satış: bonservis anlaşıldı, satış henüz onaylanmadı (gidiş günü yazılmadı).</summary>
+        public bool SalePending => Sale && Status == DealStatus.Agreed && !Confirmed && !CompletesOn.HasValue;
+        /// <summary>Satış: oyuncu alıcı kulüple sözleşme görüşüyor (ConfirmOn günü biter).</summary>
+        public bool SaleInTalks => SalePending && !AgreedOn.HasValue;
+        /// <summary>Satış: oyuncu alıcı kulüple anlaştı, satan menajerin onayı bekleniyor.</summary>
+        public bool SaleAwaitingConfirm => SalePending && AgreedOn.HasValue;
         /// <summary>Kulüple anlaşılan teklif (TransferBid.Id; 0 = yok — serbest oyuncu ya da satış): bonservis ve ek kalemler oradan; bu kayıt oyuncuyla sözleşme görüşmesidir.</summary>
         public int BidId { get; set; }
         /// <summary>Sözleşme görüşmesi (Sim.ContractAi; tasarım §9 "Sözleşme ekranı"): Offer menajerin son teklifi, Counter oyuncunun menajerinin masadaki şartları (açılışta istedikleri,

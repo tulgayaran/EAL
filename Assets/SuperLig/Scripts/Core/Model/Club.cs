@@ -4,6 +4,11 @@ using System.Linq;
 
 namespace SuperLig.Core.Model
 {
+    /// <summary>Forma seçeneği (iç saha ve deplasman için aynı dört seçenek; renkler seçenekle gelir — kulübün ana ve ikinci rengi): Plain — düz, ana renk (yaka ve kol ağızları ikinci renk);
+    /// PlainAlt — düz, ikinci renk (yaka ana renk); Stripes — ikinci renk zemin + ana renk dikey çubuklar (kollar ikinci renk); Halves — ikinci renk zemin + ana renk sol yarı ve sol kol.
+    /// Sayı değerleri kayıtta (v100) ve ağda taşınır — sıra değişmez.</summary>
+    public enum KitStyle : byte { Plain, Stripes, Halves, PlainAlt }
+
     /// <summary>Kulüp: gerçek (EA verisi) ya da insan takımı (draft ile kurulur).</summary>
     public sealed class Club
     {
@@ -23,6 +28,10 @@ namespace SuperLig.Core.Model
         /// <summary>Forma/rozet renkleri, "#RRGGBB" (insan kulüpleri oyun başında seçer).</summary>
         public string PrimaryColor { get; set; } = "#3B5BDB";
         public string SecondaryColor { get; set; } = "#FFFFFF";
+        /// <summary>Forma (Squad › Kits; KitCommand): iç saha ve deplasman ayrı seçilir, ikisinde de aynı dört seçenek (KitStyle — renkler seçenekle gelir). Varsayılan: iç saha Plain (ana renk),
+        /// deplasman PlainAlt (ikinci renk). Görseller StreamingAssets/Kits (Game.Pages.Kits). v100.</summary>
+        public KitStyle HomeKit { get; set; } = KitStyle.Plain;
+        public KitStyle AwayKit { get; set; } = KitStyle.PlainAlt;
         /// <summary>İnsan kulübünün seçtiği hazır amblem (StreamingAssets/Badges/&lt;id&gt;.png; "" = yok → renkli harf rozeti). Aynı sezonda iki insan kulübü aynı amblemi alamaz.</summary>
         public string BadgeId { get; set; } = "";
         public string StadiumName { get; set; }

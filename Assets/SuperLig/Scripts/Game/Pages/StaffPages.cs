@@ -305,7 +305,7 @@ namespace SuperLig.Game.Pages
             var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
             var club = MyClub; if (club == null) { page.Add(Placeholder("No club.")); return page; }
             var title = new Label($"STAFF — {club.Name.ToUpperInvariant()}"); title.AddToClassList("page-title"); page.Add(title);
-            if (World.Staff.Count == 0) { page.Add(Placeholder("This save has no staff pool — coaching and scouting run at neutral strength.")); return page; }
+            if (World.Staff.Count == 0) { page.Add(Placeholder("This save has no staff pool — coaching and scouting run at average strength.")); return page; }
             var people = World.StaffOf(club).ToList();
             if (people.Count == 0 && World.Draft.Active && World.Draft.Stage == DraftStage.Staff) { page.Add(Placeholder("Hire your coaches and scouts on the Staff page of the draft.")); return page; }
 

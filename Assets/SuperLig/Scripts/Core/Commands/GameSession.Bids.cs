@@ -43,6 +43,8 @@ namespace SuperLig.Core.Commands
             string sur = Surname(p.Name);
             if (p.ClubId == club.Id) return CommandResult.Fail($"{sur} is already your player.");
             if (!p.ClubId.HasValue) return CommandResult.Fail($"{sur} is a free agent — talk to the player directly.");
+            { var ln = World.LoanLive(p.Id); if (ln != null) return CommandResult.Fail(ln.Status == LoanStatus.Active ? $"{sur} is on loan at {World.GetClub(ln.ToClubId)?.Name} until {ln.Ends:d MMMM} — no offers can be made for him." : $"{sur} has agreed to join {World.GetClub(ln.ToClubId)?.Name} on loan — no offers can be made for him."); }
+            if (World.LoanBids.Any(b => b.BuyerClubId == club.Id && b.PlayerId == p.Id && b.Open)) return CommandResult.Fail($"You have a loan offer in for {sur} — withdraw it first.");
             var seller = World.GetClub(p.ClubId.Value);
             if (DraftGenerator.StarLocked(World, p)) return CommandResult.Fail($"{sur} is a superstar — out of reach in your first season.");
             if (club.RefusedPlayerIds.Contains(p.Id)) return CommandResult.Fail($"{sur} will not talk to you again this season.");   // menajeri masadan kalktı ya da transferi onay adımında iptal edildi
@@ -177,8 +179,8 @@ namespace SuperLig.Core.Commands
             long value = Knowledge.ValueEstimate(World, buyer, p);
             double floor = MoraleModel.PickD(c.TransferBoardValueFloor, MoraleModel.Salt(seed, 1), 0);
             double valueLimit = value * MoraleModel.PickD(c.TransferBoardValueLimit, MoraleModel.Salt(seed, 2), 3.0);
-            // anlaşılmış, parası henüz gelmemiş satışlar: yapay zekâ kulübüne satış (peşin bonservis) + insan alıcısının onayladığı transferler (peşin kısım)
-            long pending = World.Deals.Where(d => d.Sale && d.Seat == buyer.Seat && d.Status == DealStatus.Agreed).Sum(d => d.Fee)
+            // kesinleşmiş, parası henüz gelmemiş satışlar: yapay zekâ kulübüne onayladığım satış (peşin bonservis) + insan alıcısının onayladığı transferler (peşin kısım)
+            long pending = World.Deals.Where(d => d.Sale && d.Seat == buyer.Seat && d.Status == DealStatus.Agreed && d.CompletesOn.HasValue).Sum(d => d.Fee)
                          + World.Bids.Where(b => b.SellerClubId == buyer.Id && b.Status == BidStatus.Accepted && b.Agreed != null && World.Deals.Any(d => !d.Sale && d.BidId == b.Id && d.Status == DealStatus.Agreed && d.Confirmed)).Sum(b => b.Agreed.Fee);
             double cash = Math.Max(0, buyer.Balance) * MoraleModel.PickD(c.TransferBoardCashPct, MoraleModel.Salt(seed, 3), 10) / 100.0;
             double fundsLimit = (buyer.TransferBudget + pending + cash) * MoraleModel.PickD(c.TransferBoardFundsMultiple, MoraleModel.Salt(seed, 4), 4.0);

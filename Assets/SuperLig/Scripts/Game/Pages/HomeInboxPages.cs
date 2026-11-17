@@ -705,6 +705,11 @@ namespace SuperLig.Game.Pages
         private static readonly HashSet<int> _focusWelcome = new HashSet<int>();
         /// <summary>Bir sonraki kurulumda Welcome mesajı seçilir (kulüp kartı; UIShell draft kapanınca çağırır).</summary>
         public static void FocusWelcome(int seat) => _focusWelcome.Add(seat);
+        // Üst şeritteki MUST RESPOND düğmesi (UIShell.OnContinue): sayfa bir kez EN ESKİ TARİHLİ yanıt bekleyen mesajı açar
+        private static readonly HashSet<int> _focusOldestPending = new HashSet<int>();
+        /// <summary>Bir sonraki kurulumda en eski tarihli yanıt bekleyen mesaj seçilir (aynı günün mesajlarından önce geleni), okunmuş sayılır ve görünür yere kaydırılır; CONTINUE sonrası
+        /// yeni mesaj odağının (FocusNew) yerine geçer.</summary>
+        public static void FocusOldestPending(int seat) => _focusOldestPending.Add(seat);
 
         public override VisualElement Build(string tab)
         {
@@ -731,7 +736,7 @@ namespace SuperLig.Game.Pages
                     bool unread = !m.Read || m.Pending;   // yanıt bekleyen soru yanıtlanana kadar okunmamış görünür
                     var t = (Label)v[0]; t.text = m.Title; t.EnableInClassList("unread", unread);
                     v.EnableInClassList("unread", unread);   // okunmamış: mavi zemin, beyaz kalın başlık; okunmuş: gri başlık
-                    var meta = (Label)v[1]; meta.text = $"{m.Date.ToString("dd MMM yyyy", Ui)} · {m.Kind}" + (m.Pending ? "  ·  RESPONSE REQUIRED" : m.RequiresResponse ? $"  ·  answered {(m.Answer == true ? "YES" : "NO")}" : "");
+                    var meta = (Label)v[1]; meta.text = $"{m.Date.ToString("dd MMM yyyy", Ui)} · {m.Kind}" + (m.Pending ? "  ·  MUST RESPOND" : m.RequiresResponse ? $"  ·  answered {(m.Answer == true ? "YES" : "NO")}" : "");
                     meta.EnableInClassList("ask", m.Pending);
                 }
             };
@@ -775,7 +780,26 @@ namespace SuperLig.Game.Pages
                     }
                     return;
                 }
+                // Kiralık teklifi mesajı (MatchKey "loanlink:<id>"): teklif sayfasını kiralık kipiyle açan düğme
+                if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.LoanLinkPrefix))
+                {
+                    var linkLoan = int.TryParse(m.MatchKey.Substring(GameSession.LoanLinkPrefix.Length), out int loanLinkId) ? Session.GetLoanBid(loanLinkId) : null;
+                    var loanPlayer = linkLoan == null ? null : World.GetPlayer(linkLoan.PlayerId);
+                    if (loanPlayer != null)
+                    {
+                        var go = new Button(() => UIShell.Instance.Open(new TransferOfferPage(loanPlayer, 0, true, MyClub != null && linkLoan.BuyerClubId == MyClub.Id ? 0 : linkLoan.Id))) { text = "OPEN LOAN OFFER  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; answer.Add(go);
+                    }
+                    return;
+                }
                 if (!m.RequiresResponse) return;
+                if (m.ActionKey != null && m.ActionKey.StartsWith(GameSession.AskLoan))   // oyuncuma gelen kiralık teklifi: yanıt teklif sayfasının kiralık kipinde verilir, mesaj kendiliğinden kapanır
+                {
+                    if (m.Answer != null) { var a = new Label("Answered."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return; }
+                    var askedLoan = int.TryParse(m.ActionKey.Substring(GameSession.AskLoan.Length), out int askedLoanId) ? Session.GetLoanBid(askedLoanId) : null;
+                    var askedLoanPlayer = askedLoan == null ? null : World.GetPlayer(askedLoan.PlayerId);
+                    if (askedLoanPlayer != null) { var go = new Button(() => UIShell.Instance.Open(new TransferOfferPage(askedLoanPlayer, 0, true, askedLoan.Id))) { text = "OPEN LOAN OFFER  ▶" }; go.AddToClassList("setup-btn"); go.AddToClassList("inbox-answer-btn"); answer.Add(go); }
+                    return;
+                }
                 if (m.ActionKey != null && m.ActionKey.StartsWith(GameSession.AskContract))   // oyuncunun menajeri geldi: sözleşme sayfasında (ContractOfferPage) görüşülür; görüşme bitince mesaj kendiliğinden kapanır
                 {
                     var cBid = int.TryParse(m.ActionKey.Substring(GameSession.AskContract.Length), out int cId) ? Session.GetBid(cId) : null;
@@ -790,13 +814,15 @@ namespace SuperLig.Game.Pages
                     return;
                 }
                 if (m.ActionKey != null && m.ActionKey.StartsWith(GameSession.AskConfirm))   // alımın onayı: ACCEPT (bütçe yetmiyorsa kapalı; nedeni düğmelerin sağında yazar — "Over transfer budget by …") / DELAY (kalan hak gösterilmez) / CANCEL (onaylı) — TransferConfirmCommand
-                {
+                {                                                                             // satışın onayı (kendi oyuncum, yapay zekâ alıcı): aynı üç düğme, bütçe denetimi yok
                     var cd = int.TryParse(m.ActionKey.Substring(GameSession.AskConfirm.Length), out int cdId) ? World.Deals.FirstOrDefault(d => d.Id == cdId) : null;
-                    if (m.Answer != null || cd == null || !cd.AwaitingConfirm)
+                    bool selling = cd != null && cd.Sale;
+                    if (m.Answer != null || cd == null || !(selling ? cd.SaleAwaitingConfirm : cd.AwaitingConfirm))
                     {
-                        var a = new Label(cd == null ? "Answered." : cd.CalledOff ? "Transfer cancelled." : cd.Confirmed ? "Transfer confirmed." : "Decision delayed."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return;
+                        var a = new Label(cd == null ? "Answered." : cd.CalledOff ? (selling ? "Sale cancelled." : "Transfer cancelled.") : cd.Confirmed ? (selling ? "Sale confirmed." : "Transfer confirmed.")
+                                          : selling && cd.Status == DealStatus.Cancelled ? "The sale is off." : "Decision delayed."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return;
                     }
-                    var cp = World.GetPlayer(cd.PlayerId); long cost = Session.ConfirmCost(cd), shortBy = MyClub == null ? 0 : cost - MyClub.TransferBudget;
+                    var cp = World.GetPlayer(cd.PlayerId); long cost = selling ? 0 : Session.ConfirmCost(cd), shortBy = selling || MyClub == null ? 0 : cost - MyClub.TransferBudget;
                     void Answer(int action)
                     {
                         var r = Boot.Send(new TransferConfirmCommand { PlayerId = cd.PlayerId, Action = action });
@@ -808,7 +834,8 @@ namespace SuperLig.Game.Pages
                     answer.Add(acc);
                     var del = new Button(() => Answer(2)) { text = DelayLabel() }; del.AddToClassList("setup-btn"); del.AddToClassList("inbox-answer-btn"); del.AddToClassList("secondary"); del.style.marginRight = 12;   // kalan erteleme hakkı gizli: hak bitince basılınca reddedilir (kulüp beklemez)
                     answer.Add(del);
-                    var can = new Button(() => UIShell.Instance.Confirm("Cancel Transfer", $"Cancel the transfer of {cp?.Name}?", "He will not talk to you again this season.", () => Answer(3))) { text = "CANCEL" };
+                    var can = new Button(() => { if (selling) UIShell.Instance.Confirm("Cancel Sale", $"Cancel the sale of {cp?.Name} to {World.GetClub(cd.BuyerClubId)?.Name}?", "He stays at the club.", () => Answer(3));
+                                                 else UIShell.Instance.Confirm("Cancel Transfer", $"Cancel the transfer of {cp?.Name}?", "He will not talk to you again this season.", () => Answer(3)); }) { text = "CANCEL" };
                     can.AddToClassList("setup-btn"); can.AddToClassList("inbox-answer-btn"); can.AddToClassList("secondary"); answer.Add(can);
                     if (shortBy > 0) { var why = new Label($"Over transfer budget by {Money.Format(shortBy)}"); why.AddToClassList("inbox-answer-note"); answer.Add(why); }   // ACCEPT neden kapalı
                     return;
@@ -879,7 +906,14 @@ namespace SuperLig.Game.Pages
             int firstPending = msgs.FindIndex(m => m.Pending);
             // CONTINUE sonrası yeni mesaj: doğrudan o açılır (yeni soru varsa o, yoksa en yeni) ve okunmuş sayılır
             int focus = -1;
-            if (_focusWelcome.Remove(seat))
+            if (_focusOldestPending.Remove(seat))
+            {
+                _focusSeen.Remove(seat);   // MUST RESPOND tıklandı: yeni mesaj odağı kullanılmış sayılır (soru yanıtlanıp sayfa yeniden kurulunca başka mesaja atlamasın)
+                int op = msgs.FindLastIndex(m => m.Pending);   // liste en yeniden en eskiye: sondaki yanıt bekleyen = en eski tarihli (aynı günde önce gelen)
+                if (op >= 0) { focus = op; msgs[op].Read = true; UIShell.Instance.RefreshInboxBadge(); }
+            }
+            if (focus >= 0) { }
+            else if (_focusWelcome.Remove(seat))
             {
                 var wel = msgs.FirstOrDefault(m => m.MatchKey != null && m.MatchKey.StartsWith(GameSession.ClubCardPrefix)) ?? msgs.FirstOrDefault(m => m.Title == "Welcome");
                 if (wel != null) { focus = msgs.IndexOf(wel); wel.Read = true; UIShell.Instance.RefreshInboxBadge(); }

@@ -16,7 +16,7 @@ namespace SuperLig.Core.Sim
     /// puanda bir basamak atlar. Günlük hız: taban 5 (→ 20 gün/iç puan, ~100 gün/ekran basamağı) × yaş (≤21 ×1,5 · 22–25 ×1,2 · 26–29 ×1,0 · 30–32 ×0,6 ·
     /// 33+ ×0,35) × Professionalism 0,8–1,2 × tavan etkisi (iç değer ≥ 90 ×0,5; kulüp potansiyeli biliniyorsa ve CA ≥ potansiyel ×0,25). Genç ve profesyonel
     /// bir oyuncu bir sezonda bir niteliği 2–3 basamak, 30 üstü bir oyuncu en çok 1 basamak geliştirebilir. Nitelik 99'a varınca odak biter (mesaj).
-    /// Her iki hız da kulübün antrenör çarpanıyla çarpılır (TeamTraining.CoachFactor: Coaching yatırımı ×0,85–×1,15; çağıran verir — yapay zekâ kulübünde bireysel antrenman yok).
+    /// Her iki hız da kulübün antrenör çarpanıyla çarpılır (StaffEffects.IndividualFactor: ×1,00–×1,30, gençte × Working with Youngsters ×1,00–×1,15; çağıran verir — yapay zekâ kulübünde bireysel antrenman yok).
     /// Seçilebilen nitelikler: saha oyuncusu → Technical + Mental + Physical; kaleci → Goalkeeping + Mental + Physical. Ekran değeri 20 olan (iç ≥ 96)
     /// ve değeri 0 olan (oyuncuda bulunmayan) nitelikler listelenmez.
     /// </summary>
@@ -42,7 +42,7 @@ namespace SuperLig.Core.Sim
 
         public static bool CanLearn(Player p, Position target) => Options(p).Contains(target);
 
-        /// <summary>Günlük ilerleme (maç olmayan gün). Ek odak da doluysa ×0,75; antrenör çarpanı (coach: TeamTraining.CoachFactor, ×0,85–×1,15) çarpar.</summary>
+        /// <summary>Günlük ilerleme (maç olmayan gün). Ek odak da doluysa ×0,75; antrenör çarpanı (coach: StaffEffects.IndividualFactor, ×1,00–×1,30) çarpar.</summary>
         public static double DailyRate(Player p, double coach = 1.0)
         {
             int v = p.Hidden[HiddenAttr.Versatility] == 0 ? 10 : p.Hidden.Fm(HiddenAttr.Versatility);

@@ -155,11 +155,12 @@ namespace SuperLig.Core.Sim
         /// noiseSeed'den türeyen deterministik Gauss gürültüsü (σ OVR) eklenir; en iyi kadro yerine "menajerin gördüğü" en iyi kadro seçilir (AiTactics: maç başına %80–95 isabet → σ 1–4 OVR).</summary>
         /// <param name="comp">Maçın yarışması: verilirse insan kulübünde yalnız o yarışmaya UYGUN (kayıtlı ya da yaşı gereği muaf; Registration.Eligible) oyuncular havuza girer; null → kayıt aranmaz.</param>
         /// <param name="customSlots">Verilirse hazır diziliş yerine bu 11 yer doldurulur (kulübün kayıtlı özel dizilişi — TacticFamiliarity.Customs).</param>
-        public static Lineup AutoPick(World world, Club club, string formation = null, int minCondition = 0, int noiseSeed = 0, double noiseSigma = 0, CompetitionKind? comp = null, string[] customSlots = null)
+        /// <param name="oppClubId">Rakip kulüp (0 = bilinmiyor): kiralık oyuncu şartları gereği oynayamıyorsa (kupa maçı, kendi kulübüne karşı — World.LoanBar) havuza girmez.</param>
+        public static Lineup AutoPick(World world, Club club, string formation = null, int minCondition = 0, int noiseSeed = 0, double noiseSigma = 0, CompetitionKind? comp = null, string[] customSlots = null, int oppClubId = 0)
         {
             var slots = customSlots ?? FormationSlots(formation);
             var lineup = new Lineup();
-            var all = world.PlayersOf(club).Where(p => p.AvailableFor(comp) && (comp == null || Registration.Eligible(world, club, p, comp.Value))).ToList();   // ceza yalnız o yarışmanın grubunda (Suspension)
+            var all = world.PlayersOf(club).Where(p => p.AvailableFor(comp) && (comp == null || Registration.Eligible(world, club, p, comp.Value)) && world.LoanBar(p, comp, oppClubId) == null).ToList();   // ceza yalnız o yarışmanın grubunda (Suspension)
             var pool = all;
             if (minCondition > 0) { var fresh = all.Where(p => p.Condition >= minCondition).ToList(); if (fresh.Count >= 14 && fresh.Count(p => p.IsGoalkeeper) >= 2) pool = fresh; }
             // yapay zekâ kulübünde oynayabilen A takımı oyuncusu maç kadrosunu (11 + BenchSize yedek) dolduramıyorsa ya da kaleci 2'den azsa U21'in oynayabilenleri de havuza girer — sakatlık / ceza
@@ -185,10 +186,10 @@ namespace SuperLig.Core.Sim
         /// kondisyon cezasıyla — FitScore). Dinlenme eşiği yapay zekâ rotasyonuyla aynı güvenceyle: dinç havuz 14 oyuncu ve 2 kaleciden azsa eşik uygulanmaz (yalnız oynayamayanlar değişir). Yere dinç aday yoksa
         /// yorgun sahibi kalır. Yedekler: menajerin sırası (uygun olanlar), boş yerler en güçlülerle (en az bir kaleci). Kayıtlı kadro 11 değilse ya da bir yer doldurulamıyorsa aynı dizilişle AutoPick.
         /// Yeni bir kadro döner — kulübün kayıtlı kadrosuna yazılmaz. Deterministik (eşitlikte oyuncu kimliği).</summary>
-        public static Lineup Caretaker(World world, Club club, Lineup src, int minCondition, CompetitionKind? comp)
+        public static Lineup Caretaker(World world, Club club, Lineup src, int minCondition, CompetitionKind? comp, int oppClubId = 0)
         {
-            if (src == null) return AutoPick(world, club, null, minCondition, comp: comp);
-            var pool = world.PlayersOf(club).Where(p => p.AvailableFor(comp) && (comp == null || Registration.Eligible(world, club, p, comp.Value))).ToList();
+            if (src == null) return AutoPick(world, club, null, minCondition, comp: comp, oppClubId: oppClubId);
+            var pool = world.PlayersOf(club).Where(p => p.AvailableFor(comp) && (comp == null || Registration.Eligible(world, club, p, comp.Value)) && world.LoanBar(p, comp, oppClubId) == null).ToList();
             if (minCondition > 0) { var fresh = pool.Where(p => p.Condition >= minCondition).ToList(); if (fresh.Count < 14 || fresh.Count(p => p.IsGoalkeeper) < 2) minCondition = 0; }
             var byId = new Dictionary<int, Player>(); foreach (var p in pool) byId[p.Id] = p;
             var lu = new Lineup(); var used = new HashSet<int>();
@@ -200,14 +201,14 @@ namespace SuperLig.Core.Sim
                 if (p != null && p.Condition >= minCondition) { lu.Slots[p.Id] = kv.Value; used.Add(p.Id); }
                 else open.Add((kv.Value, p));
             }
-            if (lu.StarterCount + open.Count != 11) return AutoPick(world, club, src.FormationName, minCondition, comp: comp);
+            if (lu.StarterCount + open.Count != 11) return AutoPick(world, club, src.FormationName, minCondition, comp: comp, oppClubId: oppClubId);
             foreach (var (code, old) in open)
             {
                 var slot = Slot(code);
                 var pick = pool.Where(p => !used.Contains(p.Id) && p.IsGoalkeeper == slot.IsGk && p.Condition >= minCondition).OrderByDescending(p => FitScore(p, slot)).ThenBy(p => p.Id).FirstOrDefault()
                            ?? (old != null && !used.Contains(old.Id) ? old : null)
                            ?? pool.Where(p => !used.Contains(p.Id) && p.IsGoalkeeper == slot.IsGk).OrderByDescending(p => FitScore(p, slot)).ThenBy(p => p.Id).FirstOrDefault();
-                if (pick == null) return AutoPick(world, club, src.FormationName, minCondition, comp: comp);
+                if (pick == null) return AutoPick(world, club, src.FormationName, minCondition, comp: comp, oppClubId: oppClubId);
                 lu.Slots[pick.Id] = code; used.Add(pick.Id);
             }
             int n = 0;
@@ -354,6 +355,11 @@ namespace SuperLig.Core.Sim
                 if (p.Injured) { if (match == null || !Injuries.InjectionFor(world, p, match)) list.Add($"{p.Name} is injured{(bench ? " (bench)" : "")}"); }   // enjeksiyon hakkı olan sakat o maçta oynayabilir
                 else if (!p.AvailableFor(comp)) { int b = comp.HasValue ? p.BanFor(comp.Value) : p.Bans.Max(); list.Add($"{p.Name} is suspended ({b} match{(b > 1 ? "es" : "")}{(bench ? ", bench" : "")})"); }   // ceza o yarışmanın grubunda (Suspension)
                 else if (club != null && comp != null && !Registration.Eligible(world, club, p, comp.Value)) list.Add($"{p.Name} is not registered for the {EuroCompetition.KindName(comp.Value)}{(bench ? " (bench)" : "")}");
+                else
+                {   // kiralık şartları: kupa maçında / kendi kulübüne karşı oynayamaz
+                    string bar = world.LoanBar(p, comp, match == null || club == null ? 0 : match.HomeClubId == club.Id ? match.AwayClubId : match.HomeClubId);
+                    if (bar != null) list.Add(bar == "cup" ? $"{p.Name} cannot play in cup matches — loan agreement{(bench ? " (bench)" : "")}" : $"{p.Name} cannot play against his own club — loan agreement{(bench ? " (bench)" : "")}");
+                }
             }
             return list;
         }

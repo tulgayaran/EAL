@@ -51,7 +51,7 @@ namespace SuperLig.Core.Model
     /// <summary>Sent = satan kulübün yanıtı bekleniyor · Countered = karşı teklif geldi, alıcının yanıtı bekleniyor · Accepted = kulüple anlaşıldı (oyuncuyla görüşme) ·
     /// Rejected = reddedildi · Withdrawn = alıcı çekildi · Lapsed = oyuncu başka kulüple anlaştı ya da görüşme düştü · Completed = oyuncu katıldı ·
     /// Blocked = satan kulüp kabul etti ama alıcının kurulu transferi engelledi (teklif oyuncunun değerinin ya da kulübün parasının çok üstünde) ·
-    /// Refused = satan kulüp kabul etti ama oyuncu alıcı kulübe gelmek istemedi (Sim.ClubAppeal).</summary>
+    /// Refused = satan kulüp kabul etti ama oyuncu alıcı kulübe gelmek istemedi (Sim.ClubAppeal) ya da yapay zekâ alıcıyla sözleşme görüşmesinde anlaşamadı (satış kaydı — TransferDeal.Sale — vardır).</summary>
     public enum BidStatus { Sent = 0, Countered = 1, Accepted = 2, Rejected = 3, Withdrawn = 4, Lapsed = 5, Completed = 6, Blocked = 7, Refused = 8 }
 
     /// <summary>
@@ -59,8 +59,9 @@ namespace SuperLig.Core.Model
     /// düzenleyip yeniden gönderir ya da çekilir. Yapay zekâ satıcı ReplyOn günü yanıtlar (Sim.TransferAi); insan satıcıya gelen kutusunda yanıt zorunlu soru düşer.
     /// Kulüple anlaşılınca (Accepted) oyuncuyla sözleşme görüşmesi açılır (TransferDeal.BidId); oyuncu ilk açık transfer gününde katılır.
     /// YAPAY ZEKÂ ALICI (BuyerSeat −1, SellerSeat = insan satıcının koltuğu; Sim.SaleAi, GameSession.Sales.cs): kulüp teklifini getirir (Sent — satıcıya yanıt zorunlu soru), satıcı kabul eder,
-    /// reddeder ya da karşı teklif verir (Countered; kulüp ReplyOn günü yanıtlar: kabul, yükseltilmiş yeni teklif ya da çekilme). Anlaşınca yönetim ve sözleşme görüşmesi yoktur:
-    /// satış anlaşması (TransferDeal.Sale, BidId) kurulur, oyuncu ilk açık transfer gününde gider.
+    /// reddeder ya da karşı teklif verir (Countered; kulüp ReplyOn günü yanıtlar: kabul, yükseltilmiş yeni teklif ya da çekilme). Anlaşınca yönetim denetimi yoktur:
+    /// satış anlaşması (TransferDeal.Sale, BidId) kurulur ve oyuncu alıcı kulüple sözleşme görüşmesine gider — anlaşamazsa teklif Refused olur (oyuncu kalır); anlaşırsa satan menajer satışı onaylar
+    /// (ACCEPT / DELAY / CANCEL — iptalde teklif Rejected olur), oyuncu onaydan sonraki ilk açık transfer gününde gider (Completed).
     /// </summary>
     public sealed class TransferBid
     {

@@ -54,11 +54,35 @@ namespace SuperLig.Core.Model
         public List<TransferObligation> Obligations { get; } = new List<TransferObligation>();
         /// <summary>İnsan kulüplerinin oyuncularına teklif öncesi ilgi (Model.SaleInterest): ilgi günü doğar, teklif günü teklife döner ya da söner.</summary>
         public List<SaleInterest> Interests { get; } = new List<SaleInterest>();
-        /// <summary>Oyuncunun kesinleşmiş gidişi (kadro listesinde Trn rozeti): satışı anlaşılmış (yapay zekâ alıcı) ya da başka insan kulübünün onayladığı transferi — oyuncu pencere açılışını bekliyor; yoksa null.</summary>
+        /// <summary>Kiralık teklifleri (Model.LoanBid) ve kiralık sözleşmeleri (Model.PlayerLoan; anlaşılmış, süren ve bitmiş) — tasarım §9 "Kiralık".</summary>
+        public List<LoanBid> LoanBids { get; } = new List<LoanBid>();
+        public List<PlayerLoan> Loans { get; } = new List<PlayerLoan>();
+        /// <summary>Oyuncunun SÜREN kiralığı (oyuncu alan kulüpte); yoksa null.</summary>
+        public PlayerLoan LoanOf(Player p)
+        {
+            if (p == null || Loans.Count == 0) return null;
+            for (int i = Loans.Count - 1; i >= 0; i--) { var l = Loans[i]; if (l.PlayerId == p.Id && l.Status == LoanStatus.Active) return l; }
+            return null;
+        }
+        /// <summary>Oyuncunun anlaşılmış (gidişi bekleyen) ya da süren kiralığı; yoksa null.</summary>
+        public PlayerLoan LoanLive(int playerId)
+        {
+            for (int i = Loans.Count - 1; i >= 0; i--) { var l = Loans[i]; if (l.PlayerId == playerId && l.Live) return l; }
+            return null;
+        }
+        /// <summary>Kiralık oyuncu bu maçta oynayamaz mı (kiralık şartları): "cup" — kupa maçında oynayamaz (FA Cup), "own" — kendi kulübüne karşı oynayamaz; engel yoksa null. oppClubId 0 = rakip bilinmiyor.</summary>
+        public string LoanBar(Player p, Sim.CompetitionKind? comp, int oppClubId)
+        {
+            var l = LoanOf(p); if (l == null) return null;
+            if (comp == Sim.CompetitionKind.FaCup && !l.Terms.CupMatches) return "cup";
+            if (oppClubId != 0 && oppClubId == l.FromClubId && !l.Terms.AgainstOwnTeam && comp != Sim.CompetitionKind.Friendly) return "own";
+            return null;
+        }
+        /// <summary>Oyuncunun kesinleşmiş gidişi (kadro listesinde Trn rozeti): onayladığım satışı (yapay zekâ alıcı) ya da başka insan kulübünün onayladığı transferi — oyuncu pencere açılışını bekliyor; yoksa null.</summary>
         public TransferDeal Leaving(Player p) => p == null || !p.ClubId.HasValue ? null
-            : Deals.FirstOrDefault(d => d.PlayerId == p.Id && d.Status == DealStatus.Agreed && d.SellerClubId == p.ClubId && (d.Sale || d.Confirmed));
-        /// <summary>Oyuncuyla ilgilenen kulüpler (kadro listesinde Wnt rozeti): teklif öncesi ilgi (Interests, ilgi sırasıyla), teklifi açık kulüpler ve reddedilip yükseltilmiş teklifle geri dönecek kulüpler
-        /// (TransferBid.Returning); kulüp başına bir satır. loan: kiralık ilgisi.</summary>
+            : Deals.FirstOrDefault(d => d.PlayerId == p.Id && d.Status == DealStatus.Agreed && d.SellerClubId == p.ClubId && (d.Sale ? d.CompletesOn.HasValue : d.Confirmed));
+        /// <summary>Oyuncuyla ilgilenen kulüpler (kadro listesinde Wnt rozeti): teklif öncesi ilgi (Interests, ilgi sırasıyla), teklifi açık kulüpler, reddedilip yükseltilmiş teklifle geri dönecek kulüpler
+        /// (TransferBid.Returning) ve bonservisi anlaşılmış, henüz onaylamadığım satışın alıcısı (TransferDeal.SalePending); kulüp başına bir satır. loan: kiralık ilgisi.</summary>
         public List<(Club club, bool loan)> WantedBy(Player p)
         {
             var list = new List<(Club club, bool loan)>(); if (p == null || !p.ClubId.HasValue) return list;
@@ -66,6 +90,10 @@ namespace SuperLig.Core.Model
             { var c = GetClub(it.BuyerClubId); if (c != null && !list.Any(x => x.club.Id == c.Id)) list.Add((c, it.Loan)); }
             foreach (var b in Bids.Where(b => b.PlayerId == p.Id && b.SellerClubId == p.ClubId && (b.Open || b.Returning)).OrderBy(b => b.Opened))
             { var c = GetClub(b.BuyerClubId); if (c != null && !list.Any(x => x.club.Id == c.Id)) list.Add((c, false)); }
+            foreach (var d in Deals.Where(d => d.PlayerId == p.Id && d.SellerClubId == p.ClubId && d.SalePending))
+            { var c = GetClub(d.BuyerClubId); if (c != null && !list.Any(x => x.club.Id == c.Id)) list.Add((c, false)); }
+            foreach (var b in LoanBids.Where(b => b.PlayerId == p.Id && b.SellerClubId == p.ClubId && b.Open).OrderBy(b => b.Opened))
+            { var c = GetClub(b.BuyerClubId); if (c != null && !list.Any(x => x.club.Id == c.Id)) list.Add((c, true)); }
             return list;
         }
         /// <summary>Avrupa kupaları (draft kapanışında kurulur; bkz. EuroDraw). İlk sezon insanlar Avrupa Ligi'nde.</summary>

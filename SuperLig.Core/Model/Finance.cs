@@ -18,9 +18,11 @@ namespace SuperLig.Core.Model
     {
         // gelir
         GateReceipts = 0, MatchDayIncome = 1, SeasonTickets = 2, Sponsorship = 3, Merchandising = 4, TvRevenue = 5, PrizeMoney = 6, PlayersSold = 7,
+        LoanFeesReceived = 8,   // kiralığa verilen oyuncunun aylık ücreti (alan kulüp öder; GameSession.Loans.cs)
         // gider (FM'in listesinden bize uyanlar: Loyalty Bonuses, Other yok; Staff Wages teknik ekip ve scout maaşları; Scouting scout görevleri ve scoutların aylık yol / otel / yemek gideri;
         // Coaching KULLANILMAZ — teknik ekibin parası Staff Wages'tır; eski kayıtlardaki Coaching satırları yüklenirken Staff Wages olur, değer kayıt biçimi için durur; saha Facilities kalemidir)
         Wages = 20, TransferFees = 21, LoanRepayment = 22, Scouting = 23, Bonuses = 24, Coaching = 25, Facilities = 26, YouthSetup = 27, TravelCosts = 28, MatchDayExpenses = 29, StaffWages = 30,
+        LoanFees = 31,   // kiralanan oyuncunun aylık ücreti (veren kulübe); maaş payları Player Wages kalemine yazılır
         // kasa hareketi (gelir/gider değil): alınan kredi anaparası (Loan Taken; geri ödemeler — taksit, faiz, erken kapatma — FM gibi GİDERDİR: LoanRepayment), kuruluş bonservisleri (transfer bütçesini
         // düşürür, kasayı oynatmaz: Cash = false) ve draft kapanışında yönetimin koyduğu açılış parası (StartFunds, Cash = true; GameConfig.StartCash).
         // Summary'nin kasa grafiği defterden kurulur; Income / Expenditure sekmelerinde ve kâr/zararda sayılmaz. (41 = eski Loan Repaid; v75'te LoanRepayment'a çevrildi)
@@ -54,13 +56,13 @@ namespace SuperLig.Core.Model
         /// <summary>Income sekmesindeki sıra (FM düzeni).</summary>
         public static readonly FinanceKind[] IncomeKinds =
         {
-            FinanceKind.PlayersSold, FinanceKind.TvRevenue, FinanceKind.PrizeMoney, FinanceKind.GateReceipts, FinanceKind.MatchDayIncome,
+            FinanceKind.PlayersSold, FinanceKind.LoanFeesReceived, FinanceKind.TvRevenue, FinanceKind.PrizeMoney, FinanceKind.GateReceipts, FinanceKind.MatchDayIncome,
             FinanceKind.Merchandising, FinanceKind.SeasonTickets, FinanceKind.Sponsorship,
         };
         /// <summary>Expenditure sekmesindeki sıra.</summary>
         public static readonly FinanceKind[] ExpenseKinds =
         {
-            FinanceKind.Wages, FinanceKind.StaffWages, FinanceKind.Bonuses, FinanceKind.TransferFees, FinanceKind.TravelCosts, FinanceKind.Facilities,   // Coaching yok (Staff Wages)
+            FinanceKind.Wages, FinanceKind.StaffWages, FinanceKind.Bonuses, FinanceKind.TransferFees, FinanceKind.LoanFees, FinanceKind.TravelCosts, FinanceKind.Facilities,   // Coaching yok (Staff Wages)
             FinanceKind.Scouting, FinanceKind.YouthSetup, FinanceKind.LoanRepayment, FinanceKind.MatchDayExpenses,
         };
 
@@ -81,6 +83,8 @@ namespace SuperLig.Core.Model
             FinanceKind.TvRevenue => "TV Revenue",
             FinanceKind.PrizeMoney => "Prize Money",
             FinanceKind.PlayersSold => "Players Sold",
+            FinanceKind.LoanFeesReceived => "Loan Fees Received",
+            FinanceKind.LoanFees => "Loan Fees",
             FinanceKind.Wages => "Player Wages",
             FinanceKind.StaffWages => "Staff Wages",
             FinanceKind.TransferFees => "Transfer Fees",

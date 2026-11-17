@@ -51,8 +51,17 @@ namespace SuperLig.Game.Pages
         private int _benchLim = Lineup.BenchSize;
         private int _dragId = -1; private bool _dragging; private UnityEngine.Vector2 _downPos;
 
+        /// <summary>Sütun enleri: soldaki TACTIC kartı (maç günü altında WIN BONUS) ve LINEUP paneli (saha 604 × 720 px — USS .tac-pitch-lg); kadro tablosu kalan yeri alır.</summary>
+        private const float LeftW = 192f, LineupW = 624f;
+        /// <summary>Saha kartının üstündeki forma (FM gibi): kare boy ve kartın üst kenarına binme payı (px; az — üst şeritteki mevki kodu açıkta kalır).</summary>
+        private const float KitSize = 44f, KitOverlap = 3f;
+        /// <summary>Yedek şeridindeki formalar (kartlar küçük: 92 × 42): boy ve binme payı; her yedek kartının üstünde forma kadar boşluk (BenchKit − KitOverlap) bırakılır, şerit sıraları hizalı kalsın diye boş yerde de.</summary>
+        private const float BenchKit = 36f;
+        /// <summary>Saha kartının eni (USS .tac-card-lg ile aynı): beşli hatta kartlar arası 121 px — 13 px boşluk kalır. Sürüklerken çakışma eşiği buradan: (kart yarısı + halka yarıçapı 12,5 px) / saha eni.</summary>
+        private const float CardW = 108f, ClashPct = (CardW / 2f + 12.5f) / (LineupW - 20f) * 100f;
         private static readonly float[] ColX = { 10f, 30f, 50f, 70f, 90f };
-        private static readonly float[] RowY = { 9f, 25.5f, 42f, 58.5f, 75f, 91f };
+        /// <summary>Satırların dikey yeri (%): formalı kart (forma kartın üstünde, KitSize − KitOverlap) en üst satırda sahanın içinde kalsın diye 2 puan aşağıda başlar — 11 … 93; satırlar arası %16,5 (119 px).</summary>
+        private static readonly float[] RowY = { 11f, 27.5f, 44f, 60.5f, 77f, 93f };
 
         // ---------- Geri alma (UNDO) ----------
         /// <summary>Sayfaya girişten beri yapılan hamlelerin öncesi (en yeni sonda): etkin yuva | stil | mentalite | kadro ("id:yer;…"). Sayfaya her girişte ve gün değişince boşalır;
@@ -124,7 +133,7 @@ namespace SuperLig.Game.Pages
             if (md == null) body.Add(ControlsPanel(club, lu, blank));
             else
             {   // maç günü (GO TO MATCH'ten önceki son ekran): TACTIC kartının altında WIN BONUS
-                var left = new VisualElement(); left.style.width = 216; left.style.flexShrink = 0; left.style.marginRight = 8;
+                var left = new VisualElement(); left.style.width = LeftW; left.style.flexShrink = 0; left.style.marginRight = 8;
                 var cp = ControlsPanel(club, lu, blank); cp.style.marginRight = 0; left.Add(cp);
                 var bw = BonusWidget(club, md); bw.style.marginTop = 8; left.Add(bw);
                 body.Add(left);
@@ -170,9 +179,9 @@ namespace SuperLig.Game.Pages
         // ---------- Saha ----------
         private VisualElement PitchPanel(Club club, Lineup lu, bool blank)
         {
-            // 520 px panelde 500 px en, 600 px boy: 5'li satırda 80 px kartlar %10/30/50/70/90'da 100 px aralıkla (20 px boşluk) — 420 px'te 84 px aralık kartları iç içe sokuyordu; sağdaki kadro tablosunun payı daralır
-            var w = Widget("LINEUP", out var body, 0f); w.style.width = 520; w.style.flexShrink = 0;
-            var pitch = new VisualElement(); pitch.AddToClassList("tac-pitch"); _pitch = pitch;
+            // 624 px panelde 604 px en, 720 px boy (.tac-pitch-lg): 5'li satırda 80 px kartlar %10/30/50/70/90'da 121 px aralıkla (41 px boşluk), satırlar arası 119 px — kartın üstündeki formaya yer kalır
+            var w = Widget("LINEUP", out var body, 0f); w.style.width = LineupW; w.style.flexShrink = 0;
+            var pitch = new VisualElement(); pitch.AddToClassList("tac-pitch"); pitch.AddToClassList("tac-pitch-lg"); _pitch = pitch;
             // Çizgiler: orta çizgi, orta yuvarlak, ceza sahaları, kale alanları
             foreach (var cls in new[] { "tac-half", "tac-circle", "tac-box-top", "tac-box-bottom", "tac-six-top", "tac-six-bottom" }) { var l = new VisualElement(); l.AddToClassList(cls); l.pickingMode = PickingMode.Ignore; pitch.Add(l); }
 
@@ -203,12 +212,14 @@ namespace SuperLig.Game.Pages
             var strip = new VisualElement(); strip.AddToClassList("tac-bench");
             var title = Line("SUBSTITUTES", "tiny-title"); title.style.marginTop = 6; title.style.marginBottom = 2; title.style.width = Length.Percent(100); strip.Add(title);
             int lim = Session.BenchLimit(club.Id);   // sıradaki maçın yedek sınırı
+            bool kits = Kits.Available;   // formalar: her yedek kartının üstünde (FM gibi); boş yer de aynı payla iner, sıralar hizalı
             for (int i = 1; i <= lim; i++)
             {
                 string code = "S" + i; var pid = lu.PlayerAt(code);
                 if (!pid.HasValue)
                 {
                     var empty = new VisualElement(); empty.AddToClassList("tac-bench-card"); empty.AddToClassList("empty");
+                    if (kits) empty.style.marginTop = BenchKit - KitOverlap;
                     var ec = new Label(code) { pickingMode = PickingMode.Ignore }; ec.AddToClassList("tac-bench-code"); empty.Add(ec);
                     empty.tooltip = $"Substitute {i} — empty; drag a player here";
                     _targets.Add((empty, code)); strip.Add(empty);
@@ -225,6 +236,7 @@ namespace SuperLig.Game.Pages
                 var shotFor = p.Injured ? Injuries.InjectionMatch(World, p) : null; bool shot = shotFor != null && shotFor.Key == Session.NextMatch(club.Id)?.Key;   // enjeksiyonla sıradaki maçta oynayabilir
                 if (!p.AvailableFor(nextComp) && !shot) card.AddToClassList("out");
                 card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {p.Age} · {p.CurrentStars:0.0}★ · condition {p.Condition}%" + (p.Injured ? " · INJURED" + (shotFor != null ? "\n" + Injuries.InjectionHint() : "") : !p.AvailableFor(nextComp) ? " · SUSPENDED" : "") + "\nDrag onto the pitch to bring him in (swaps with the player there) · click: player page · right-click: drop from squad";
+                if (kits) { card.style.marginTop = BenchKit - KitOverlap; Kits.OnCard(card, Kits.Shirt(World, club, false, BenchKit, p.Number), BenchKit, KitOverlap); }
                 RightClickDrops(card, p);
                 Draggable(card, _ => p, OpenPlayer);
                 _targets.Add((card, code));
@@ -238,7 +250,7 @@ namespace SuperLig.Game.Pages
         private VisualElement ControlsPanel(Club club, Lineup lu, bool blank)
         {
             var t = club.Tactic;
-            var w = Widget("TACTIC", out var body, 0f); w.style.width = 216; w.style.flexShrink = 0;
+            var w = Widget("TACTIC", out var body, 0f); w.style.width = LeftW; w.style.flexShrink = 0;
             Label VLbl(string text, bool first = false) { var l = new Label(text); l.AddToClassList("tac-vlbl"); if (first) l.style.marginTop = 0; return l; }
 
             // Yuvalar
@@ -334,7 +346,7 @@ namespace SuperLig.Game.Pages
         /// Altında yönetimin üst sınırı (GameSession.BonusCap). GO TO MATCH'ten sonra kilitlenir (kutu ve düğmeler kapalı). Kazanılırsa maç sonunda Bonuses kalemiyle kasadan düşer; motordaki etkisi gösterilmez.</summary>
         private VisualElement BonusWidget(Club club, Match m)
         {
-            var w = Widget("WIN BONUS", out var body, 0f); w.style.width = 216; w.style.flexShrink = 0; w.style.marginRight = 0;
+            var w = Widget("WIN BONUS", out var body, 0f); w.style.width = LeftW; w.style.flexShrink = 0; w.style.marginRight = 0;
             long cur = m.HomeClubId == club.Id ? m.HomeBonus : m.AwayBonus; long cap = Session.BonusCap(club);
             bool locked = Session.MatchReady(Boot.LocalSeat);
             w.tooltip = "Paid to the squad from the transfer budget if they win this match — nothing on a draw or a defeat";
@@ -564,7 +576,7 @@ namespace SuperLig.Game.Pages
 
         private readonly Dictionary<string, VisualElement> _cardBySlot = new Dictionary<string, VisualElement>();
 
-        /// <summary>Sürüklerken kartların yeri: kapanmış düzen, ama bir satırda boş bir yerin halkası bir kartın altında kalıyorsa (yatay fark kart yarısı + halka yarıçapı, %10,5'ten az)
+        /// <summary>Sürüklerken kartların yeri: kapanmış düzen, ama bir satırda boş bir yerin halkası bir kartın altında kalıyorsa (yatay fark kart yarısı + halka yarıçapı — ClashPct, %11'den az)
         /// o satırın kartları kendi sütununa açılır — ör. üçlü ortada tek kalan MCR ortaya (%50) kayar, boş MC halkası da %50'dedir: sürüklerken MCR %70'e döner, MC halkası açıkta kalır.
         /// Çakışmayan satırlar (üçlü defans, dörtlü defans, ikili orta) yerinden oynamaz.</summary>
         private static Dictionary<string, float> DragPositions(Lineup lu)
@@ -575,7 +587,7 @@ namespace SuperLig.Game.Pages
             {
                 var cards = Lineup.Pitch.Where(sl => sl.Row == r && occ.Contains(sl.Code)).ToList();
                 var empties = Lineup.Pitch.Where(sl => sl.Row == r && !occ.Contains(sl.Code)).ToList();
-                bool clash = empties.Any(e => cards.Any(c => pos.TryGetValue(c.Code, out var cx) && Math.Abs(ColX[e.Col] - cx) < 10.5f));
+                bool clash = empties.Any(e => cards.Any(c => pos.TryGetValue(c.Code, out var cx) && Math.Abs(ColX[e.Col] - cx) < ClashPct));
                 if (clash) foreach (var c in cards) pos[c.Code] = ColX[c.Col];
             }
             return pos;
@@ -592,7 +604,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Sahadaki oyuncu kartı: üstte yer kodu (mevki grubunun rengi), altta ad; mevkisi tutmuyorsa turuncu "!". Tık → oyuncu sayfası; sürükle → taşı; sağ tık → kadro dışı.</summary>
         private VisualElement PlayerCard(Player p, PitchSlot slot, Lineup lu)
         {
-            var card = new VisualElement(); card.AddToClassList("tac-card"); card.AddToClassList(SquadPage.SlotGroupClass(slot.Code));
+            var card = new VisualElement(); card.AddToClassList("tac-card"); card.AddToClassList("tac-card-lg"); card.AddToClassList(SquadPage.SlotGroupClass(slot.Code));   // geniş kart, ince yazılı ad (FM gibi)
             // Üst şerit: yer kodu ortada, sağ köşede ▾ (FM: bu yerde oynayabilecek alternatifler) — ad satırı kartın tam enini kullanır
             var head = new VisualElement(); head.AddToClassList("tac-card-head");
             var code = new Label(slot.Code); code.AddToClassList("tac-card-code"); head.Add(code);
@@ -604,6 +616,9 @@ namespace SuperLig.Game.Pages
             double starsHere = StarRating.FromOvr(bestOvr);
             var fam = PositionFit.FamiliarityAtSlot(p, slot);   // WBL/WBR: türetilmiş kanat bek kademesi
             var stars = MakeStars(starsHere, false, 9); stars.AddToClassList("tac-card-stars"); stars.pickingMode = PickingMode.Ignore; card.Add(stars);
+            // Forma (FM gibi): kulübün İÇ SAHA forması (Squad › Kits; Kits.Of) kartın üstünde ortalı, alt kenarı üst şeride biner; üstünde forma numarası — düz formada desen renginde,
+            // çubuklu / parçalı formada beyaz ve koyu dış hatlı (desenin üstünde okunsun). Görsel yoksa forma çizilmez, kart eskisi gibi.
+            Kits.OnCard(card, Kits.Shirt(World, MyClub, false, KitSize, p.Number), KitSize, KitOverlap);   // en son: üst şeridin üstünde çizilir
             card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {p.Age} · {slot.Title}\n{starsHere:0.0}★ here ({PositionFit.Label(fam).ToLowerInvariant()}{(fam != Familiarity.Natural ? $" — {p.CurrentStars:0.0}★ in his own position" : "")})\nDrag to move · click: player page · right-click: drop from squad";
             RightClickDrops(card, p);
             Draggable(card, _ => p, OpenPlayer);
@@ -682,7 +697,7 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- Sürükle-bırak ----------
-        /// <summary>Elemanı sürüklenebilir yapar. pick: basılan noktadaki oyuncu (kart/satırda sabit, tabloda satırdan). Basılı tutup 5 px'den çok kayınca hayalet kart belirir ve sahadaki boş
+        /// <summary>Elemanı sürüklenebilir yapar (formalı kartta formadan da tutulur; hedef isabeti Kits.Hit — kart ya da forması). pick: basılan noktadaki oyuncu (kart/satırda sabit, tabloda satırdan). Basılı tutup 5 px'den çok kayınca hayalet kart belirir ve sahadaki boş
         /// yerler görünür; bırakınca altındaki hedefe (kart / boş yer / yedek slotu) taşınır. Kaymadıysa onClick(oyuncu) — oyuncu sayfası (olay dışında).</summary>
         private void Draggable(VisualElement el, Func<UnityEngine.Vector2, Player> pick, Action<Player> onClick)
         {
@@ -701,7 +716,7 @@ namespace SuperLig.Game.Pages
                     _dragging = true;
                     el.CapturePointer(e.pointerId);
                     var p = World.GetPlayer(_dragId);
-                    _ghost = new VisualElement(); _ghost.AddToClassList("tac-ghost"); _ghost.pickingMode = PickingMode.Ignore;
+                    _ghost = new VisualElement(); _ghost.AddToClassList("tac-ghost"); _ghost.AddToClassList("tac-ghost-lg"); _ghost.pickingMode = PickingMode.Ignore;
                     var name = new Label(ShortName(p?.Name ?? "")); name.AddToClassList("tac-ghost-name"); _ghost.Add(name);
                     _page.Add(_ghost);
                     ShowFit(p);   // sahadaki her yer sürüklenen oyuncunun o yerdeki yıldızına göre renklenir (FM): kırmızı < 2½ · turuncu 2½ · sarı 3 · koyu yeşil 3½ · parlak yeşil 4+
@@ -709,8 +724,8 @@ namespace SuperLig.Game.Pages
                     LayoutCards(dragging: true);
                 }
                 var local = _page.WorldToLocal(e.position);
-                _ghost.style.left = local.x - 44; _ghost.style.top = local.y - 20;
-                foreach (var (t, _) in _targets) t.EnableInClassList("drop-hover", t.worldBound.Contains(e.position));
+                _ghost.style.left = local.x - CardW / 2f; _ghost.style.top = local.y - 20;   // hayalet kartın eninde, imleç ortasında
+                foreach (var (t, _) in _targets) t.EnableInClassList("drop-hover", Kits.Hit(t, e.position));
                 if (_table != null) { int idx = _table.worldBound.Contains(e.position) ? _tableRowAt(e.position) : -1; if (idx >= 0) _table.SetSelectionWithoutNotify(new[] { idx }); else _table.ClearSelection(); }   // tabloda altındaki satır vurgulanır (bırakma hedefi)
             }, TrickleDown.TrickleDown);
             el.RegisterCallback<PointerUpEvent>(e =>
@@ -721,7 +736,7 @@ namespace SuperLig.Game.Pages
                 EndDrag();
                 if (!wasDrag) { var cp = World.GetPlayer(id); if (cp != null && onClick != null) el.schedule.Execute(() => onClick(cp)); return; }
                 string code = null;
-                foreach (var (t, c) in _targets) if (t.worldBound.Contains(e.position)) { code = c; break; }
+                foreach (var (t, c) in _targets) if (Kits.Hit(t, e.position)) { code = c; break; }
                 if (code == null && _table != null && _table.worldBound.Contains(e.position)) { code = _tableCodeAt(e.position); if (code == "") { UIShell.Instance.Toast("The bench is full — drop him onto a substitute to swap"); return; } }
                 if (code == null) return;                             // hedef dışına bırakıldı → hiçbir şey
                 if (MyClub.Lineup == null || MyClub.Lineup.SlotOf(id) == code) return;         // kurulmamış yuva / kendi yerine

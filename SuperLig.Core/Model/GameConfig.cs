@@ -17,12 +17,12 @@ namespace SuperLig.Core.Model
         public const string FileName = "GameConfig.json";
 
         /// <summary>Herkese eşit başlangıç bütçesi (€).</summary>
-        [DataMember(Order = 1)] public long StartingBudget = 700_000_000;
+        [DataMember(Order = 1)] public long StartingBudget = 600_000_000;
 
         /// <summary>Bütçe slider adımı (€).</summary>
         [DataMember(Order = 2)] public long BudgetStep = 500_000;
 
-        // Kalem sınırları € olarak (bkz. tasarım "Oyun başı bütçe dağılımı"): tesis 10–40M, U21 10–35M; varsayılanlar 25 / 25 (toplam 50M → transfer 750M). Dağıtılmayan kalan = TRANSFER bütçesi (draft'ta bonservis + ilk yıl maaşları
+        // Kalem sınırları € olarak (bkz. tasarım "Oyun başı bütçe dağılımı"): tesis 10–40M, U21 10–35M; varsayılanlar 25 / 25 (personel 25 ile toplam 75M → transfer 525M). Dağıtılmayan kalan = TRANSFER bütçesi (draft'ta bonservis + ilk yıl maaşları
         // + seçilen teknik ekibin ve scoutların yıllık maaşları; kapanışta kalan − oyuncu maaşları sezonun bonservis sınırı olur). Coaching ve Scouting kalemi yoktur: teknik ekip ve scoutlar kişi kişi seçilir (Staff*).
         [DataMember(Order = 11)] public long FacilitiesMin = 10_000_000, FacilitiesMax = 40_000_000, FacilitiesDefault = 25_000_000;
         [DataMember(Order = 15)] public long YouthMin = 10_000_000, YouthMax = 35_000_000, YouthDefault = 25_000_000;
@@ -47,14 +47,14 @@ namespace SuperLig.Core.Model
         /// Maaşlar her ay sonu kasadan Staff Wages olarak ödenir.
         /// Ölçek (Tasarım §7.0; 20 koç + 10 scout): listenin ortalamasından 30 kişi ≈ €18M/yıl, hepsi 3–3½★ ≈ €21M, listenin en iyileri ≈ €40M.</summary>
         [DataMember(Order = 176)] public long StaffBudgetMin = 12_000_000, StaffBudgetMax = 40_000_000, StaffBudgetDefault = 25_000_000;
-        /// <summary>Kalan (transfer bütçesi) en az toplamın bu yüzdesi (800M → 160M).</summary>
+        /// <summary>Kalan (transfer bütçesi) en az toplamın bu yüzdesi (600M → 120M).</summary>
         [DataMember(Order = 16)] public double TransferMinPct = 20;
         /// <summary>AÇILIŞ BAKİYESİ (Finans §2): draft kapanışında her insan kulübünün kasasına yönetimin koyduğu sabit para (Start-up Funds, €). Kalan transfer bütçesi kasaya GİRMEZ — FM gibi yönetimin bonservis harcama izni
         /// olarak durur. Maaşlar ve işletme giderleri her ay bu kasadan düşer; gelirler buraya girer; kasa eksiye düşebilir.</summary>
         [DataMember(Order = 16)] public long StartCash = 5_000_000;
         /// <summary>Oyuncu satışında bonservisin transfer bütçesine (sınıra) eklenen yüzdesi (FM'in "% of transfer revenue made available" ayarı); para kasaya tam girer.</summary>
         [DataMember(Order = 16)] public double SaleToTransferBudgetPct = 100;
-        /// <summary>KREDİ (FM gibi vadeli; Finans §3): her menajer toplam başlangıç bütçesinin en çok %LoanMaxPct'i (800M → €80M) kadar kredi alabilir — oyunun her anında FINANCES › Debt and Loans'tan
+        /// <summary>KREDİ (FM gibi vadeli; Finans §3): her menajer toplam başlangıç bütçesinin en çok %LoanMaxPct'i (600M → €60M) kadar kredi alabilir — oyunun her anında FINANCES › Debt and Loans'tan
         /// (LoanCommand) ve ayrıca her açık artırmadan önce sorulan soruda (LoanDecideCommand); ikisi aynı limiti kullanır. Her alışta vade LoanTermMonths'tan seçilir (varsayılan ortadaki);
         /// her ayın 1'inde anapara taksidi (tutar / vade) + kalan anapara × %LoanInterestMonthlyPct (0,5) faiz kasadan düşer (GameSession.PayLoanInstalments; gider "Loan Repayments and Interest"),
         /// gelen kutusuna yazılır. Kalan anapara her an ödenebilir (erken kapatma, ceza yok; kısmi ödeme vadeyi kısaltır).</summary>
@@ -298,9 +298,20 @@ namespace SuperLig.Core.Model
         /// <summary>Kuruluş yatırımının aylık işletme payı (yatırımın yüzdesi; Sim.Finance.MonthlyAllocation): Facilities bakım ve işletme — FM mertebesi (ground maintenance ≈ €0,5M/ay): €25M × %2 = €0,5M.
         /// Teknik ekip ve scout maaşları ayrı kalemdir (Staff Wages: seçilen kişilerin yıllık maaşlarının 1/12'si, kasadan).</summary>
         [DataMember(Order = 166)] public double FacilitiesMonthlyPct = 2;
-        /// <summary>Takım antrenmanı (Sim.TeamTraining): seans kazanımı (× (1 − seviye/100)), beceri alanlarının yarı ömrü (gün), Physical'ın yarı ömrü; maçtaki en uç yüzdeler (alan 100'de): hücum bileşikleri, savunma bileşikleri, pas bileşiği, pas sapması, aceleci pas,
-        /// teknik bileşikler, kontrol hatası, enerji kaybı; Match Practice maç formu (seans başına, tavan); antrenman sakatlığı (binde, oyuncu-gün başına yük birimi başına).</summary>
-        [DataMember(Order = 120)] public double TrainSessionGain = 15, TrainHalfLifeDays = 7, TrainPhysicalHalfLifeDays = 21;
+        /// <summary>Takım antrenmanı (Sim.TeamTraining): beceri alanlarının seans kazanımı (× (1 − seviye/100)), beceri alanlarının yarı ömrü (gün), Physical'ın yarı ömrü, Physical'ın seans kazanımı; maçtaki en uç yüzdeler (alan 100'de): hücum bileşikleri, savunma bileşikleri, pas bileşiği, pas sapması, aceleci pas,
+        /// teknik bileşikler, kontrol hatası, enerji kaybı; Match Practice maç formu (seans başına, tavan); antrenman sakatlığı (binde, oyuncu-gün başına yük birimi başına).
+        /// Tavan yüzdeleri alan alan farklıdır (karar): alanların maçtaki gücü eşit değildir (Motor §18.8 ölçüsü — aynı çarpanla Technical en güçlü, Possession en zayıf); bir haftalık tam çalışma her alanda
+        /// benzer gol farkı versin diye Attacking 40, Defending 35, Possession 40 (pas sapması 60), Technical 15 (kontrol hatası 22,5), Physical 30 seçilmiştir.
+        /// Erime (karar): beceri alanlarının yarı ömrü 10 gün — bütün haftası tek alana verilen çalışmanın maçtaki etkisi nötr plana dönüldükten 30 gün sonra ≈ %1'e iner (Attacking: +%23 → +%0,9), daha eski çalışmanın
+        /// izi kalmaz; beceri alanlarının seans kazanımı (TrainSessionGain 11,1) nötr noktayı 36,1'de tutacak biçimde seçilmiştir. Physical'ın kazanımı ayrıdır (TrainPhysicalSessionGain; yarı ömür 42 gün — yavaş kurulur, yavaş erir).</summary>
+        [DataMember(Order = 120)] public double TrainSessionGain = 11.1, TrainHalfLifeDays = 10, TrainPhysicalHalfLifeDays = 42;
+        [DataMember(Order = 248)] public double TrainPhysicalSessionGain = 8.1;
+        /// <summary>Personel etkilerinin tavanları (Sim.StaffEffects; karar: PERSONEL YALNIZ EKLER — personel yoksa her çarpan ×1,00, eksi etki yok, en zayıf koç da bir şey katar). Kalite ölçüsü q (0–1, kapsama) ile
+        /// çarpan = 1 + (tavan − 1) × q: StaffTrainingMax — koç çarpanı (takım antrenmanı alan alan, Tactical seansı, bireysel antrenman; ×1,00 … ×1,30); StaffYouthMax — 21 yaş ve altında Working with Youngsters
+        /// (×1,00 … ×1,15); StaffRecoveryMax — kondisyon koçlarıyla günlük toparlanma (×1,00 … ×1,15); StaffInjuryRiskMin — kondisyon koçlarıyla antrenman sakatlığı riski (1 − (1 − tavan) × q: ×1,00 … ×0,80);
+        /// StaffTreatmentMax — fizyonun tedavi hızı (1 + (tavan − 1) × Physiotherapy / 20 gün/gün; fizyosuz 1,0). StaffAiQuality — yapay zekâ kulüplerinin ve personelsiz oyunun TAKIM ANTRENMANI kalitesi
+        /// (karar: ortalama kadro, 4 koç × 2½★ → q 0,5 → ×1,15; öteki personel etkileri onlarda ×1,00).</summary>
+        [DataMember(Order = 250)] public double StaffTrainingMax = 1.30, StaffYouthMax = 1.15, StaffRecoveryMax = 1.15, StaffInjuryRiskMin = 0.80, StaffTreatmentMax = 1.15, StaffAiQuality = 0.5;
         /// <summary>NÖTR PLAN (Sim.TeamTraining.NeutralPlan): 7 günün TrainNeutralRestDays günü dinlenme, kalan günler × 2 seans = yuva (1 → 12); TrainNeutralMatchPractice yuva Match Practice, TrainNeutralPhysical yuva Physical,
         /// kalan yuvalar beş alana (Attacking, Defending, Possession, Technical, Tactical) eşit paylaşılır (12 − 2 − 1 = 9 → 1,8). Alan seviyelerinin nötr noktası bu planın dengesidir; Training sayfasındaki beyaz çizgiler bu paylar.</summary>
         [DataMember(Order = 179)] public int TrainNeutralRestDays = 1, TrainNeutralMatchPractice = 2, TrainNeutralPhysical = 1;
@@ -331,7 +342,7 @@ namespace SuperLig.Core.Model
         /// riski +AgeInjuryPct %, sakatlığın iyileşme hızı −AgeHealPct % (en az × AgeHealMin). 30 yaş ve altı (kaleci 34) etkilenmez. Bütün kulüplerde (yapay zekâ dâhil).</summary>
         [DataMember(Order = 182)] public int AgeLoadFrom = 30, AgeLoadFromGk = 34;
         [DataMember(Order = 183)] public double AgeRecoveryPct = 6, AgeRecoveryMin = 0.5, AgeFatiguePct = 3, AgeInjuryPct = 8, AgeHealPct = 4, AgeHealMin = 0.6;
-        [DataMember(Order = 121)] public double TrainAttackPct = 4, TrainDefendPct = 4, TrainPossessionPct = 4, TrainPassErrPct = 6, TrainRushedPct = 25, TrainTechnicalPct = 4, TrainControlErrPct = 6, TrainPhysicalEnergyPct = 6;
+        [DataMember(Order = 121)] public double TrainAttackPct = 40, TrainDefendPct = 35, TrainPossessionPct = 40, TrainPassErrPct = 60, TrainRushedPct = 75, TrainTechnicalPct = 15, TrainControlErrPct = 22.5, TrainPhysicalEnergyPct = 30;
         [DataMember(Order = 122)] public int TrainMatchPracticeSharpness = 2, TrainMatchPracticeSharpnessCap = 80;
         [DataMember(Order = 123)] public double TrainingInjuryPerMille = 0.45;
         /// <summary>Şut seçimi tabanı (xG): ceza sahasında baskısız oyuncu bunun altındaki pozisyondan vurmaz, topu çevirir (baskıda ×0,7, içeri kırmada ×0,35, altıpasta ×0,3; kafa ×0,6). Uzaktan şutun (18 m+) eşiği ayrı:
@@ -360,6 +371,35 @@ namespace SuperLig.Core.Model
         /// <summary>Kale vuruşu (MatchSim): top noktaya konup vurucu kaleci başına geldikten sonra vuruştan önceki hazırlık (sn, motor saati; kura) — kaleci hemen vurmaz. Ekranda ÷ MatchPlayRate (3,7–4,9 → ≈ 3–4 sn).
         /// Zaman geçirmenin fazlası bundan sonra gelir (ekranda hızlı sarılır).</summary>
         [DataMember(Order = 244)] public double[] MatchGoalKickHold = { 3.7, 4.9 };
+        /// <summary>KİRALIK (tasarım §9 "Kiralık"; Sim.LoanAi, GameSession.Loans.cs). Bütün yüzdeler kura aralığıdır.
+        /// VEREN YAPAY ZEKÂ KULÜBÜ: "kiralık mı" kurasının ret olasılığı sınıfa göre — LoanRefuseStarter (ilk 11, yedeği var), LoanRefuseRotation, LoanRefuseReserve (kullanılmayan yedek), LoanRefuseYouth (genç);
+        /// vazgeçilmez ve yeni transfer hiç verilmez. Teklif istenen paketi aştıkça ret olasılığı düşer: her LoanOverpayStep (0,25 = %25) fazlası için LoanOverpayDrop puan.
+        /// İstenen aylık paket: ücret = piyasa değerinin LoanAskFeePct yüzdesi (ilk 11 ve rotasyonda LoanAskFeeKeyPct) + maaşın LoanAskWagePct yüzdesi; kabul edilen en düşük maaş payı LoanWageFloorPct.
+        /// Gençte oynamadığı ayın paketi isteğin LoanUnusedMarkup katı. Pazarlık: taban açılışın LoanAskFloor oranı, her yeni teklifte LoanAskDrop % iniş, LoanMaxRounds. turda son teklif; değer isteğin
+        /// LoanNearAccept oranına varınca kabul, LoanInsult oranının altında ret. Yanıt LoanReplyDays gün sonra. Genç oyuncuda en az Squad Player sözü, ilk 11 ve rotasyon oyuncusunda geri çağırma hakkı şarttır.</summary>
+        [DataMember(Order = 245)] public double[] LoanRefuseStarter = { 95, 100 }, LoanRefuseRotation = { 60, 75 }, LoanRefuseReserve = { 10, 25 }, LoanRefuseYouth = { 10, 25 };
+        [DataMember(Order = 245)] public double[] LoanAskFeePct = { 0.20, 0.45 }, LoanAskFeeKeyPct = { 0.60, 1.00 }, LoanAskWagePct = { 80, 100 }, LoanWageFloorPct = { 50, 70 }, LoanUnusedMarkup = { 1.2, 1.6 };
+        [DataMember(Order = 245)] public double[] LoanAskFloor = { 0.65, 0.85 }, LoanAskDrop = { 6, 12 }, LoanNearAccept = { 0.93, 0.98 }, LoanInsult = { 0.25, 0.40 }, LoanOverpayDrop = { 10, 20 };
+        [DataMember(Order = 245)] public int[] LoanMaxRounds = { 2, 4 }, LoanReplyDays = { 0, 2 };
+        [DataMember(Order = 245)] public double LoanOverpayStep = 0.25;
+        /// <summary>Geri çağırma hakkının fiyatı (Sim.LoanAi.RecallPremium): ilk 11 ve rotasyon oyuncusunda teklif hakkı vermiyorsa veren yapay zekâ kulübünün istediği aylık paket bu yüzde kadar büyür
+        /// (alan kulüp + oyuncu başına sezonluk kura). Hak zorunlu değildir; karşı teklif alıcının seçimini korur.</summary>
+        [DataMember(Order = 247)] public double[] LoanRecallPremium = { 20, 35 };
+        /// <summary>ALAN YAPAY ZEKÂ KULÜBÜ (insan kulübünün oyuncusuna kiralık isteği): günlük ilgi olasılığı LoanApproachDailyPct[0] % genç (U21MaxAge yaş ve altı, ilk 11'de olmayan), [1] % normal oyuncu
+        /// (A takımında ilk 11'in dışında) — pencere döneminde; yıl boyu deneyen oyuncularda dönem dışında × LoanApproachYearRoundK. Gençte [0] kulübün potansiyeli en yüksek gencinin olasılığıdır: gençler potansiyele göre sıralanır, her sıra olasılığı LoanTalentDecay ile çarpar (oyuncuya göre sezonluk kura).
+        /// Kiralık listesindeki oyuncunun olasılığı, yaşına ve sırasına bakılmadan, en az [1] × LoanListedBoost. İsteyen kulüp: uyum (OVR − Best11) LoanFitLow … LoanFitHigh ve Best11'i benimkinden en az LoanLowerGap düşük.
+        /// Teklif: aylık ücret değerin LoanOfferFeePct yüzdesi, maaşın LoanOfferWagePct yüzdesi; uyum ≥ LoanStarterFit ise Regular Starter sözü. Gizli tavan açılış paketinin LoanCeilingMult katı;
+        /// karşı teklife açılış–tavan farkının LoanRaise yüzdesi kadar yükseltir, LoanRounds yükseltme hakkı.</summary>
+        [DataMember(Order = 245)] public double[] LoanApproachDailyPct = { 2.0, 0.18 }, LoanOfferFeePct = { 0.10, 0.30 }, LoanOfferWagePct = { 50, 100 }, LoanCeilingMult = { 1.3, 1.9 }, LoanRaise = { 40, 70 }, LoanTalentDecay = { 0.70, 0.80 };
+        [DataMember(Order = 245)] public int[] LoanRounds = { 1, 3 };
+        [DataMember(Order = 245)] public double LoanApproachYearRoundK = 0.25, LoanFitLow = -3, LoanFitHigh = 8, LoanLowerGap = 2, LoanStarterFit = 2, LoanListedBoost = 4;
+        /// <summary>KİRALIĞIN İŞLEYİŞİ: oynatma sözünün payı LoanPlayingShare (Important Player · Regular Starter · Squad Player · Impact Sub — kulübün o ayki resmî maçlarının oranı; ilk ikisinde ilk 11'de
+        /// başladığı, son ikisinde oynadığı maçlar). Söz üst üste LoanMissedMonths ay tutulmazsa veren kulüp geri çağırabilir (yapay zekâ kulübü LoanRecallPct olasılıkla çağırır).
+        /// Maçları oynanmayan kulüpte ayın "oynadı" olma olasılığı uyuma göre: LoanSimPlayHigh (uyum ≥ LoanStarterFit), LoanSimPlayMid (≥ 0), LoanSimPlayLow; o ay çıktığı maç LoanSimApps.
+        /// İnsan kulübü aynı anda en çok LoanMaxIn oyuncu kiralar.</summary>
+        [DataMember(Order = 245)] public double[] LoanPlayingShare = { 0.75, 0.60, 0.45, 0.25 }, LoanRecallPct = { 50, 80 }, LoanSimPlayLow = { 40, 65 }, LoanSimPlayMid = { 65, 85 }, LoanSimPlayHigh = { 82, 96 };
+        [DataMember(Order = 245)] public int[] LoanSimApps = { 2, 5 };
+        [DataMember(Order = 245)] public int LoanMissedMonths = 2, LoanMaxIn = 4;
         /// <summary>Maçın ilk dakikaları: sakatlık ve kart (sarı, kırmızı, geciktirme kartı) o maçın eşiğinden önce çıkmaz — 2. dakikada sakatlanıp çıkan ya da kart gören olmasın. Eşik maç başına rastgeledir (maçın seed'inden; sakatlık ve kart için ayrı kura):
         /// sakatlık MatchInjuryFromMin … MatchInjuryFromMax, kart MatchCardFromMin … MatchCardFromMax dakika arası. 0 / 0: eşik yok.
         /// MatchEarlyBoost: eşikten sonraki sakatlık ve kart (sarı, kırmızı) olasılığının çarpanı — ilk dakikalarda çıkmayanların bir kısmını geri koyar: 1,12 ile maç başı toplam az düşer (≈ −%2,5; tam telafi ≈ 1,16,
@@ -455,6 +495,9 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 207)] public double[] FamStart = { 40, 45 }, FamWeights = { 40, 40, 20 };
         [DataMember(Order = 207)] public double FamSessionGain = 1.5, FamMatchGain = 0.5, FamDecayPerDay = 0.03, FamUnknownFormation = 40;
         [DataMember(Order = 207)] public bool FamLog = true;
+        /// <summary>Takım günlüğü (GameLog.Team — geçici ölçüm günlüğü): insan kulübü başına ayrı dosya ("<ad>-Team-<Kulüp>.log"); her gün sonu takım antrenmanının hesabı adım adım (seviyeler, erime, seans kazanımları,
+        /// antrenör çarpanları) ve maç günü maça giren seviyeler, motor çarpanları ve maçın sayıları. Kapalıysa yazılmaz.</summary>
+        [DataMember(Order = 249)] public bool TeamLog = true;
         /// <summary>Kulübün kaydedebileceği özel diziliş sayısı (Tactics › REGISTER — TacticFamiliarity.Customs) ve diziliş adının en uzun boyu (karakter).</summary>
         [DataMember(Order = 208)] public int FamCustomMax = 10, FamCustomNameMax = 16;
         /// <summary>Açık artırma kısayolları (UNDER THE HAMMER — teklif kutusunu doldurur): güncel teklif + yüzde (taban ve yuvarlama asgari artışla aynı — AuctionItem.RaiseTo);
@@ -669,8 +712,14 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 232)] public double SaleNeedFit = 2, SaleSellOnChance = 15, SaleApproachYearRoundPct = 20, SaleApproachMinFit = 0;
         [DataMember(Order = 232)] public int SaleSellOnMaxAge = 23, SaleOfferToClubsCooldown = 30;
         /// <summary>Alımın onayı (GameSession.ConfirmTransfer; tasarım §9 "Transferin onayı"): sözleşme imzalanınca para ayrılmaz ve oyuncu gelmez; TransferConfirmDays gün sonra menajere yanıt zorunlu soru gelir
-        /// (ACCEPT / DELAY / CANCEL). Transfer başına TransferConfirmDelays erteleme hakkı vardır (kura); her erteleme soruyu TransferConfirmDelayDays gün öteler — iki ucu eşitse tam o kadar (7: "DELAY FOR 1 WEEK").</summary>
+        /// (ACCEPT / DELAY / CANCEL). Transfer başına TransferConfirmDelays erteleme hakkı vardır (kura); her erteleme soruyu TransferConfirmDelayDays gün öteler — iki ucu eşitse tam o kadar (7: "DELAY FOR 1 WEEK").
+        /// Erteleme hakkı ve süresi satışın onayında da geçerlidir.</summary>
         [DataMember(Order = 233)] public int[] TransferConfirmDays = { 7, 10 }, TransferConfirmDelays = { 2, 3 }, TransferConfirmDelayDays = { 7, 7 };
+        /// <summary>Satışın onayı (GameSession.SaleConfirmsDaily / ConfirmSale; tasarım §9 "Satışın onayı"): yapay zekâ alıcıyla bonservis anlaşılınca oyuncu gitmez — alıcı kulüple SaleTalksDays gün sözleşme görüşür;
+        /// görüşme SaleTalksFailPct % olasılıkla (satış başına aralıktan kura) anlaşmasız biter: satış düşer, oyuncu kalır. Anlaşırsa satan menajere yanıt zorunlu soru gelir (ACCEPT / DELAY / CANCEL);
+        /// erteleme hakkı ve süresi alımınkiyle aynıdır (TransferConfirmDelays, TransferConfirmDelayDays).</summary>
+        [DataMember(Order = 246)] public int[] SaleTalksDays = { 3, 4 };
+        [DataMember(Order = 246)] public double[] SaleTalksFailPct = { 7, 13 };
         /// <summary>Enjeksiyonla oynatma (Sim.Injuries.InjectionMatch; tasarım §9 "Sakatlıklar"): insan kulübünün sakat oyuncusu, kulübün sıradaki resmî maçında InjuryInjectionPct olasılıkla
         /// (ağırlık sırasıyla: çok hafif · hafif · orta · ağır — orta ve ağırda 0: hak yok; oyuncu + maç + sakatlık başına kura) enjeksiyonla oynayabilir. O maçta oynarsa sakatlığı InjuryInjectionExtraDays gün uzar
         /// (süre sınıfının penceresini aşarsa sınıf büyür).</summary>

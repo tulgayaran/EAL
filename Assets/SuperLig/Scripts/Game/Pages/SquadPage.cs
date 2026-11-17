@@ -21,7 +21,7 @@ namespace SuperLig.Game.Pages
         public override string Id => "squad";
         public override string Title => "Squad";
         public override string Icon => "👕";
-        public override IReadOnlyList<string> Tabs => new[] { "Overview", "Squad Planner", "Registration", "All Players", "U21" };
+        public override IReadOnlyList<string> Tabs => new[] { "Overview", "Squad Planner", "Registration", "All Players", "U21", "Kits" };
 
         /// <summary>Gösterilen kulüp (menü sayfasında kendi kulübümüz).</summary>
         protected virtual Club TargetClub => MyClub;
@@ -50,8 +50,9 @@ namespace SuperLig.Game.Pages
             _benchLim = Session.BenchLimit(club.Id);   // PKD: sıradaki maçın yedekleri (yurt içi 9)
             var root = new VisualElement(); root.AddToClassList("page");
             bool fixtures = tab == "Fixtures";   // başka kulübün fikstürü (ClubSquadPage): başlık aynı, FILTER yok
-            root.Add(HeaderRow(club, !fixtures));
+            root.Add(HeaderRow(club, !fixtures && tab != "Kits"));
             if (fixtures) { SchedulePage.FillFixtures(root, World, club); return root; }
+            if (tab == "Kits") { root.Add(IsMine ? KitsTab(club) : Placeholder("No kits for other clubs.")); return root; }
 
             // U21 sekmesi: altyapı kadrosu (A takımından ayrı liste; draft kapanışında kurulur)
             if (tab == "U21")
@@ -88,6 +89,38 @@ namespace SuperLig.Game.Pages
                 default: root.Add(SelectionInfoTable(rows, club.Lineup)); break;
             }
             return root;
+        }
+
+        // ---- Kits: forma deseni (iç saha / deplasman) ----
+        /// <summary>Squad › Kits: HOME KIT ve AWAY KIT pencereleri; ikisinde de aynı dört seçenek (PLAIN 1 · PLAIN 2 · STRIPES · HALVES — Kits.Options; renkler seçenekle gelir, Kits.Colours).
+        /// Tıklanan seçilir (KitCommand — ağda taşınır, kayda girer), seçili kart turuncu çerçeveli. Görseller StreamingAssets/Kits; yoksa tek satır uyarı.</summary>
+        private VisualElement KitsTab(Club club)
+        {
+            var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.FlexStart;
+            if (!Kits.Available) { row.Add(Placeholder($"Kit images not found (StreamingAssets/{Kits.Folder}/kit_base.png).")); return row; }
+            foreach (bool away in new[] { false, true })
+            {
+                var w = Widget(away ? "AWAY KIT" : "HOME KIT", out var body, 0f); w.style.flexShrink = 0; w.style.marginRight = away ? 0 : 12;
+                var cards = new VisualElement(); cards.AddToClassList("row");
+                var cur = away ? club.AwayKit : club.HomeKit;
+                foreach (var st in Kits.Options)   // iç saha ve deplasmanda aynı dört seçenek; renkler seçenekle gelir
+                {
+                    var card = new VisualElement(); card.AddToClassList("kit-card"); if (st == cur) card.AddToClassList("selected");
+                    var (main, pattern) = Kits.Colours(club, st);
+                    var img = Kits.Image(Kits.Texture(st, main, pattern), 150); img.AddToClassList("kit-img"); card.Add(img);
+                    var lbl = new Label(Kits.Label(st)) { pickingMode = PickingMode.Ignore }; lbl.AddToClassList("kit-label"); card.Add(lbl);
+                    var style = st; bool aw = away;
+                    card.RegisterCallback<ClickEvent>(_ =>
+                    {
+                        var r = Boot.Send(new KitCommand { Away = aw, Style = style });
+                        if (!r.Ok) UIShell.Instance.Toast(r.Message);
+                        UIShell.Instance.Rebuild();
+                    });
+                    cards.Add(card);
+                }
+                body.Add(cards); row.Add(w);
+            }
+            return row;
         }
 
         // ---- Registration: kadro kayıt listeleri (Sim.Registration) ----
@@ -535,7 +568,7 @@ namespace SuperLig.Game.Pages
         /// imleç ayrılınca kayarak desteye döner. Tek rozet açılmaz, üstüne gelince doğrudan açıklaması.</summary>
         internal static Column InfCol(List<Player> rows)
         {
-            const int MaxBadges = 7;   // Inj · Sus · Yel · Trn · Wnt · Lst · Loa
+            const int MaxBadges = 7;   // Inj · Sus · Yel · Trn · Wnt · Lst · Loa (kiralık gelmiş oyuncuda OnL — Trn / Wnt / Lst / Loa almaz)
             float W = UIShell.InfBadgeW, H = UIShell.InfBadgeH, SX = UIShell.InfStepX, SY = UIShell.InfStepY;
             var c = new Column { name = "inf", title = "INF", width = 58, resizable = false }; CenterHeader(c);   // 7 rozetlik destenin izi 56 px
             c.makeCell = () =>
@@ -571,14 +604,20 @@ namespace SuperLig.Game.Pages
                 if (Suspension.OneYellowFromBan(p).Count > 0) items.Add(("Yel", "yel", Suspension.YellowText(p)));   // bir sarı daha görse ceza alır (grubun sayacı sınır − 1)
                 var wd = GameBootstrap.Instance.World; var mine = GameBootstrap.Instance.MyClub;
                 if (wd != null && mine != null && p.ClubId == mine.Id)
-                {   // kendi oyuncum: satışı anlaşıldı, pencere açılışını bekliyor → Trn; ilgilenen kulüpler (teklif öncesi ilgi + açık teklifler) → Wnt, kulüp başına bir satır
+                {   // kendi oyuncum: onayladığım satış, pencere açılışını bekliyor → Trn; ilgilenen kulüpler (teklif öncesi ilgi + açık teklifler + bonservisi anlaşılmış, onaylamadığım satışın alıcısı) → Wnt, kulüp başına bir satır
                     var lv = wd.Leaving(p);
                     if (lv != null) items.Add(("Trn", "trn", $"Joins {wd.GetClub(lv.BuyerClubId)?.Name} on {lv.CompletesOn?.ToString("d MMMM", UIShell.UiCulture)}"));
+                    var lo = wd.LoanLive(p.Id);   // kiralığı anlaşıldı, pencere açılışını bekliyor → Trn (kiralık)
+                    if (lo != null && lo.Status == LoanStatus.Arranged && lo.FromClubId == mine.Id) items.Add(("Trn", "trn", $"Joins {wd.GetClub(lo.ToClubId)?.Name} on loan on {lo.Starts.ToString("d MMMM", UIShell.UiCulture)}"));
                     var wb = wd.WantedBy(p);
                     if (wb.Count > 0) items.Add(("Wnt", "wnt", string.Join("\n", wb.Select(x => $"{x.club.Name} ({(x.loan ? "Loan" : "Transfer")})"))));
                 }
                 if (p.TransferListed) items.Add(("Lst", "lst", p.AskingPrice > 0 ? $"Transfer listed — asking {Money.Format(p.AskingPrice)}" : "Transfer listed"));
                 if (p.LoanListed) items.Add(("Loa", "loa", "Available for loan"));
+                {   // kiralık gelmiş oyuncu (kimin kadrosuna bakılırsa bakılsın): OnL — sahibi ve dönüş günü
+                    var on = wd?.LoanOf(p);
+                    if (on != null) items.Add(("OnL", "onl", $"On loan from {wd.GetClub(on.FromClubId)?.Name} until {on.Ends.ToString("d MMMM yyyy", UIShell.UiCulture)}"));
+                }
                 var kids = stack.Children().ToList();   // çocuklar geri dönüşümlü: sırası önceki bağlamadan kalmış olabilir — k numarası burada yeniden verilir
                 for (int k = 0; k < kids.Count; k++)
                 {

@@ -61,8 +61,8 @@ namespace SuperLig.Core.Model
     }
 
     /// <summary>
-    /// Kurallar — GameConfig.json'dan okunur. Varsayılan: toplam €700M; tesis €10–40M (vars. 25), U21 €10–35M (vars. 25), personel €10–30M yıllık maaş tavanı (vars. 20);
-    /// kalan = transfer bütçesi ≥ %20 (€140M; vars. €630M) — draft bonservisleri ve ilk yıl maaşları buradan. Stad genişleme sonraki sezonlarda.
+    /// Kurallar — GameConfig.json'dan okunur. Varsayılan: toplam €600M; tesis €10–40M (vars. 25), U21 €10–35M (vars. 25), personel €12–40M yıllık maaş tavanı (vars. 25);
+    /// kalan = transfer bütçesi ≥ %20 (€120M; vars. €525M) — draft bonservisleri ve ilk yıl maaşları buradan. Stad genişleme sonraki sezonlarda.
     /// </summary>
     public static class BudgetRules
     {

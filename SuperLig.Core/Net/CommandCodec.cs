@@ -14,11 +14,26 @@ namespace SuperLig.Core.Net
         private enum Tag : byte
         {
             Continue = 1, CancelContinue, SetManagerName, SetupClub, SetBudget, SetupDone, DraftToggle, DraftPicksSubmit, DraftSubmit, AuctionBid,
-            NegotiateOffer, NegotiateDrop, NegotiationDone, LoanDecide, SignToggle, SignYears, SignSubmit, Lineup, Tactic, ScoutPlayer, Loan, Training, IndividualTraining, Friendly, InboxReply, Shortlist, ContractOffer, TransferWithdraw, MatchSub, MatchTactic, MatchInstructions, MatchMove, TrainingPlan, MatchReady, TicketPrice, MatchBonus, MatchProgress, SquadMove, MatchShout, AutoPlay, SeasonTicket, TransferList, Registration, Staff, MatchTakeover, SeatAi, TrainingPlanRepeat, RegisterFormation, MatchWatch, TransferBid, TransferBidRespond, TransferBidWithdraw, OfferToClubs, TransferConfirm
+            NegotiateOffer, NegotiateDrop, NegotiationDone, LoanDecide, SignToggle, SignYears, SignSubmit, Lineup, Tactic, ScoutPlayer, Loan, Training, IndividualTraining, Friendly, InboxReply, Shortlist, ContractOffer, TransferWithdraw, MatchSub, MatchTactic, MatchInstructions, MatchMove, TrainingPlan, MatchReady, TicketPrice, MatchBonus, MatchProgress, SquadMove, MatchShout, AutoPlay, SeasonTicket, TransferList, Registration, Staff, MatchTakeover, SeatAi, TrainingPlanRepeat, RegisterFormation, MatchWatch, TransferBid, TransferBidRespond, TransferBidWithdraw, OfferToClubs, TransferConfirm,
+            LoanBid, LoanBidRespond, LoanBidWithdraw, LoanEnd, Kit
         }
 
         /// <summary>Teklif şartları (Model.BidTerms; kayıt ve ağ aynı biçimi kullanır): var mı, bonservis, kalemler (tür, tutar, sayı, yüzde, ay, başarı).
         /// legacyLocks: kilit alanlarını taşıyan kayıt sürümü okunuyor (v87–v92: bonservis kilidi, pazarlıksız işareti, kalem kilidi — okunur, kullanılmaz).</summary>
+        public static void WriteLoanTerms(BinaryWriter w, SuperLig.Core.Model.LoanTerms t)
+        {
+            w.Write(t != null); if (t == null) return;
+            w.Write(t.PlayingFee); w.Write(t.UnusedFee); w.Write(t.PlayingWagePct); w.Write(t.UnusedWagePct); w.Write((byte)t.Duration); w.Write((byte)t.PlayingTime); w.Write(t.PreferredPosition);
+            w.Write(t.CupMatches); w.Write(t.AgainstOwnTeam); w.Write(t.Recall); w.Write(t.NoTermination);
+        }
+        /// <summary>Kiralık şartları (Model.LoanTerms; kayıt ve ağ aynı biçimi kullanır).</summary>
+        public static SuperLig.Core.Model.LoanTerms ReadLoanTerms(BinaryReader r)
+        {
+            if (!r.ReadBoolean()) return null;
+            var t = new SuperLig.Core.Model.LoanTerms { PlayingFee = r.ReadInt64(), UnusedFee = r.ReadInt64(), PlayingWagePct = r.ReadInt32(), UnusedWagePct = r.ReadInt32(), Duration = (SuperLig.Core.Model.LoanDuration)r.ReadByte(), PlayingTime = (SuperLig.Core.Model.LoanPlayingTime)r.ReadByte(), PreferredPosition = r.ReadInt32() };
+            t.CupMatches = r.ReadBoolean(); t.AgainstOwnTeam = r.ReadBoolean(); t.Recall = r.ReadBoolean(); t.NoTermination = r.ReadBoolean();
+            return t;
+        }
         public static void WriteTerms(BinaryWriter w, SuperLig.Core.Model.BidTerms t)
         {
             w.Write(t != null); if (t == null) return;
@@ -141,12 +156,17 @@ namespace SuperLig.Core.Net
                 case TransferListCommand x: w.Write((byte)Tag.TransferList); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.Listed); w.Write(x.AskingPrice); w.Write(x.Loan); break;
                 case OfferToClubsCommand x: w.Write((byte)Tag.OfferToClubs); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.Price); break;
                 case TransferConfirmCommand x: w.Write((byte)Tag.TransferConfirm); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.Action); break;
+                case LoanBidCommand x: w.Write((byte)Tag.LoanBid); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.AcceptCounter); WriteLoanTerms(w, x.Terms); break;
+                case LoanBidRespondCommand x: w.Write((byte)Tag.LoanBidRespond); w.Write(c.Seat); w.Write(x.BidId); w.Write(x.Action); WriteLoanTerms(w, x.Terms); break;
+                case LoanBidWithdrawCommand x: w.Write((byte)Tag.LoanBidWithdraw); w.Write(c.Seat); w.Write(x.BidId); break;
+                case LoanEndCommand x: w.Write((byte)Tag.LoanEnd); w.Write(c.Seat); w.Write(x.LoanId); break;
                 case RegistrationCommand x: w.Write((byte)Tag.Registration); w.Write(c.Seat); w.Write(x.List); w.Write(x.PlayerId); w.Write(x.Register); w.Write(x.AutoFill); w.Write(x.Ids == null ? -1 : x.Ids.Length); if (x.Ids != null) foreach (var id in x.Ids) w.Write(id); break;
                 case StaffCommand x: w.Write((byte)Tag.Staff); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.StaffId); break;
                 case MatchProgressCommand x: w.Write((byte)Tag.MatchProgress); w.Write(c.Seat); Str(w, x.MatchKey); w.Write(x.Chain); w.Write(x.Clock); w.Write(x.Paused); w.Write(x.ScreenMs); w.Write(x.Rate); w.Write(x.Want); break;
                 case MatchTakeoverCommand x: w.Write((byte)Tag.MatchTakeover); w.Write(c.Seat); Str(w, x.MatchKey); w.Write(x.Chain); break;
                 case SeatAiCommand x: w.Write((byte)Tag.SeatAi); w.Write(c.Seat); w.Write(x.TargetSeat); w.Write(x.On); break;
                 case SquadMoveCommand x: w.Write((byte)Tag.SquadMove); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.ToYouth); break;
+                case KitCommand x: w.Write((byte)Tag.Kit); w.Write(c.Seat); w.Write(x.Away); w.Write((byte)x.Style); break;
                 case IndividualTrainingCommand x: w.Write((byte)Tag.IndividualTraining); w.Write(c.Seat); w.Write(x.PlayerId); w.Write((byte)x.Target); w.Write(x.NewPosition.HasValue); if (x.NewPosition.HasValue) w.Write((int)x.NewPosition.Value); w.Write(x.FocusAttr.HasValue); if (x.FocusAttr.HasValue) w.Write((int)x.FocusAttr.Value); break;
                 case TrainingCommand x: w.Write((byte)Tag.Training); w.Write(c.Seat); int nd = x.Days?.Length ?? 0; w.Write(nd); for (int i = 0; i < nd; i++) { w.Write(x.Days[i]); w.Write((byte)x.Am[i]); w.Write((byte)x.Pm[i]); } break;
                 default: throw new NotSupportedException("ağ kodlaması yok: " + c.GetType().Name);
@@ -206,12 +226,17 @@ namespace SuperLig.Core.Net
                 case Tag.TransferList: c = new TransferListCommand { PlayerId = r.ReadInt32(), Listed = r.ReadBoolean(), AskingPrice = r.ReadInt64(), Loan = r.ReadBoolean() }; break;
                 case Tag.OfferToClubs: c = new OfferToClubsCommand { PlayerId = r.ReadInt32(), Price = r.ReadInt64() }; break;
                 case Tag.TransferConfirm: c = new TransferConfirmCommand { PlayerId = r.ReadInt32(), Action = r.ReadInt32() }; break;
+                case Tag.LoanBid: c = new LoanBidCommand { PlayerId = r.ReadInt32(), AcceptCounter = r.ReadBoolean(), Terms = ReadLoanTerms(r) }; break;
+                case Tag.LoanBidRespond: c = new LoanBidRespondCommand { BidId = r.ReadInt32(), Action = r.ReadInt32(), Terms = ReadLoanTerms(r) }; break;
+                case Tag.LoanBidWithdraw: c = new LoanBidWithdrawCommand { BidId = r.ReadInt32() }; break;
+                case Tag.LoanEnd: c = new LoanEndCommand { LoanId = r.ReadInt32() }; break;
                 case Tag.Registration: { var rc = new RegistrationCommand { List = r.ReadInt32(), PlayerId = r.ReadInt32(), Register = r.ReadBoolean(), AutoFill = r.ReadBoolean() }; int n = r.ReadInt32(); if (n >= 0) { rc.Ids = new int[n]; for (int i = 0; i < n; i++) rc.Ids[i] = r.ReadInt32(); } c = rc; break; }
                 case Tag.Staff: c = new StaffCommand { Op = (StaffOp)r.ReadInt32(), StaffId = r.ReadInt32() }; break;
                 case Tag.MatchProgress: c = new MatchProgressCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), Clock = r.ReadInt32(), Paused = r.ReadBoolean(), ScreenMs = r.ReadInt32(), Rate = r.ReadSingle(), Want = r.ReadBoolean() }; break;
                 case Tag.MatchTakeover: c = new MatchTakeoverCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32() }; break;
                 case Tag.SeatAi: c = new SeatAiCommand { TargetSeat = r.ReadInt32(), On = r.ReadBoolean() }; break;
                 case Tag.SquadMove: c = new SquadMoveCommand { PlayerId = r.ReadInt32(), ToYouth = r.ReadBoolean() }; break;
+                case Tag.Kit: c = new KitCommand { Away = r.ReadBoolean(), Style = (SuperLig.Core.Model.KitStyle)r.ReadByte() }; break;
                 case Tag.IndividualTraining: { int pid = r.ReadInt32(); var tg = (IndividualTarget)r.ReadByte(); bool has = r.ReadBoolean(); SuperLig.Core.Model.Position? np = has ? (SuperLig.Core.Model.Position?)(SuperLig.Core.Model.Position)r.ReadInt32() : null; bool hasA = r.ReadBoolean(); SuperLig.Core.Model.Attr? fa = hasA ? (SuperLig.Core.Model.Attr?)(SuperLig.Core.Model.Attr)r.ReadInt32() : null; c = new IndividualTrainingCommand { PlayerId = pid, Target = tg, NewPosition = np, FocusAttr = fa }; break; }
                 case Tag.Training: { int n = r.ReadInt32(); var days = new int[n]; var am = new SuperLig.Core.Sim.TrainingSession[n]; var pm = new SuperLig.Core.Sim.TrainingSession[n]; for (int i = 0; i < n; i++) { days[i] = r.ReadInt32(); am[i] = (SuperLig.Core.Sim.TrainingSession)r.ReadByte(); pm[i] = (SuperLig.Core.Sim.TrainingSession)r.ReadByte(); } c = new TrainingCommand { Days = days, Am = am, Pm = pm }; break; }
                 default: throw new InvalidDataException("bilinmeyen komut etiketi " + tag);

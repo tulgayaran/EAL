@@ -261,7 +261,7 @@ namespace SuperLig.Game.Pages
         /// (kuzey ↔ güney, batı ↔ doğu — Stadium.MirrorCode): bir bölüme tıklanınca eşi de seçilir ve gölgelenir, fiyat ikisine birlikte verilir — DÖRT fiyat grubu (North &amp; South Lower / Upper, West &amp; East Lower / Upper).
         /// Sağda seçili grubun fiyatı (kaydırıcı TicketMin–TicketMax, −/+ €5; SET PRICE → TicketPriceCommand, sonraki ev maçından geçerli) ve grup tablosu (dört satır; satır tıklanır → seçer; kombine satılınca SEASON sütunu).
         /// Eski kayıtta eşlerin fiyatı ayrıysa ikisi de yazılır ("€110 / €85") ve SET PRICE açıktır: basınca ikisi seçili bölümün fiyatına eşitlenir.
-        /// Planın altında SEASON TICKETS: sezon başında (gelen kutusundaki RESPONSE REQUIRED) indirim kaydırıcısı (0–SeasonTicketDiscountMax, 5'er), seçili bölümün maç başı ve sezonluk kombine fiyatı, PUT ON SALE
+        /// Planın altında SEASON TICKETS: sezon başında (gelen kutusundaki MUST RESPOND) indirim kaydırıcısı (0–SeasonTicketDiscountMax, 5'er), seçili bölümün maç başı ve sezonluk kombine fiyatı, PUT ON SALE
         /// (SeasonTicketCommand; gönderilmemiş fiyat taslağı varsa önce SET PRICE istenir); satılınca adet · indirim · gelir. Beklenen satış yazılmaz (talep gizli, seyirci gibi).
         /// Beklenen seyirci, takım başarısı, maç önemi gibi talep parametreleri gizlidir — hiçbir yerde yazılmaz; seyirci maç günü açıklanır.
         /// </summary>
@@ -310,7 +310,7 @@ namespace SuperLig.Game.Pages
             }
             pb.Add(plan);
             totalLbl = Line("", "muted"); totalLbl.style.marginTop = 8; pb.Add(totalLbl);
-            // Kombine: sezon başında RESPONSE REQUIRED (gelen kutusu) → burada indirim seçilir ve PUT ON SALE (SeasonTicketCommand); satılınca adet · indirim · gelir yazar (bölüm adetleri ALL STANDS tablosunda)
+            // Kombine: sezon başında MUST RESPOND (gelen kutusu) → burada indirim seçilir ve PUT ON SALE (SeasonTicketCommand); satılınca adet · indirim · gelir yazar (bölüm adetleri ALL STANDS tablosunda)
             bool stPending = Session.Inbox[Boot.LocalSeat].Any(m => m.Pending && m.ActionKey == GameSession.AskSeasonTickets) && club.SeasonTicketSeason != World.Calendar.Season;
             var stTitle = Line("SEASON TICKETS", "tiny-title"); stTitle.style.marginTop = 10; pb.Add(stTitle);
             if (stPending)

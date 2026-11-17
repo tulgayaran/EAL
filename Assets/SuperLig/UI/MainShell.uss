@@ -191,6 +191,7 @@
 .inf-badge.wnt { background-color: rgb(0, 105, 92); }                        /* ilgilenen kulüp var (Wnt) koyu teal */
 .inf-badge.lst { background-color: rgb(59, 91, 219); }                       /* transfer listesinde (Lst) mavi */
 .inf-badge.loa { background-color: rgb(20, 143, 119); }                      /* kiralığa açık (Loa) yeşil */
+.inf-badge.onl { background-color: rgb(175, 96, 26); }                       /* kiralık gelmiş oyuncu (OnL) turuncu-kahve */
 /* INF yığını: rozetler üst üste konmuş kartlar gibi (öndeki tam, arkadaki 6 px sağa 3 px aşağı); tıklayınca yan yana açılır (open) */
 .inf-stack { width: 38px; height: 22px; overflow: visible; flex-shrink: 0; }   /* boyutu bağlamada destenin izine göre (38 + 3(n−1) × 22 + 3(n−1)) */
 .inf-badge.stacked { position: absolute; left: 0; top: 0; border-width: 1px; border-color: rgba(0, 0, 0, 0.45); }
@@ -670,6 +671,14 @@
 .tac-box-bottom { position: absolute; left: 20%; right: 20%; bottom: 0; height: 14%; border-width: 1px; border-color: rgb(140, 190, 155); border-bottom-width: 0; }
 .tac-six-top { position: absolute; left: 35%; right: 35%; top: 0; height: 5%; border-width: 1px; border-color: rgb(140, 190, 155); border-top-width: 0; }
 .tac-six-bottom { position: absolute; left: 35%; right: 35%; bottom: 0; height: 5%; border-width: 1px; border-color: rgb(140, 190, 155); border-bottom-width: 0; }
+.tac-pitch.tac-pitch-lg { height: 720px; }   /* Tactics sayfasının sahası (604 × 720; maç ekranındaki saha 600 px kalır) */
+.tac-pitch-lg > .tac-circle { width: 108px; height: 108px; border-radius: 54px; }
+/* Squad › Kits: forma kartları (saha yeşili zemin; seçili turuncu çerçeve) */
+.kit-card { width: 174px; margin: 0 10px 0 0; padding: 10px 10px 8px 10px; border-radius: 6px; border-width: 2px; border-color: rgba(255, 255, 255, 0.12); background-color: rgb(38, 96, 58); align-items: center; }
+.kit-card:hover { border-color: rgba(255, 255, 255, 0.6); }
+.kit-card.selected { border-color: var(--accent); }
+.kit-img { width: 150px; height: 150px; }
+.kit-label { margin: 6px 0 0 0; padding: 0; font-size: 13px; -unity-font-style: bold; color: var(--text); -unity-text-align: middle-center; }
 /* Oyuncu kartı: üst şerit mevki grubunun rengi (slot-badge ile aynı), altta ad koyu zeminde; seçili → sarı çerçeve */
 .tac-card { width: 80px; border-radius: 5px; border-width: 2px; border-color: rgba(0, 0, 0, 0.45); background-color: rgb(28, 30, 42); overflow: hidden; }
 .tac-card:hover { border-color: rgba(255, 255, 255, 0.7); }
@@ -688,6 +697,20 @@
 .dd-arrow { background-size: 9px 6px; background-repeat: no-repeat; background-position: center; -unity-background-image-tint-color: rgba(255, 255, 255, 0.95); }   /* ok: koddan verilen üçgen dokusu (sınıf "tac-dd" idi — taktik açılır listelerinin sınıfıyla çakışıp 100% en alıyor, kartın dışına taşıyordu) */
 .tac-card-dd { position: absolute; right: 1px; top: 2px; width: 14px; height: 14px; margin: 0; padding: 0; border-radius: 3px; background-color: rgba(0, 0, 0, 0.22); flex-shrink: 0; }   /* üst şeridin sağ köşesi */
 .tac-card-dd:hover { background-color: rgba(0, 0, 0, 0.45); }
+/* Tactics sahası: kartın üstündeki forma (Kits; boy ve binme payı TacticsPage.KitSize / KitOverlap) — kart kırpmasın diye taşmaya açık, üst şeridin köşeleri kartın yuvarlağına uyar */
+/* Tactics sahasının kartı: geniş (TacticsPage.CardW), ad ince yazıyla (FM gibi; maç ekranındaki kartlar .tac-card'ın eski ölçüsünde kalır) */
+.tac-card.tac-card-lg { width: 108px; }
+.tac-card-lg > .tac-card-name { font-size: 13px; -unity-font-style: normal; letter-spacing: 0; padding: 0 4px; }
+.tac-ghost.tac-ghost-lg { width: 108px; }   /* Tactics sahasında sürüklenen kartın hayaleti kartla aynı ende */
+.tac-ghost-lg > .tac-ghost-name { font-size: 13px; -unity-font-style: normal; }
+.tac-card.with-kit { overflow: visible; }
+.tac-card.with-kit > .tac-card-head { border-top-left-radius: 3px; border-top-right-radius: 3px; }
+.tac-bench-card.with-kit { overflow: visible; }
+.tac-bench-card.with-kit > .tac-bench-head { border-top-left-radius: 3px; border-top-right-radius: 3px; }
+/* Kartın üstündeki forma (Kits.OnCard: top kodda) ve forma numarası (Kits.Shirt: boy ve üst pay kodda, forma boyuna göre) */
+.kit-on-card { position: absolute; left: 50%; translate: -50% 0; }
+.kit-num { position: absolute; left: 0; right: 0; margin: 0; padding: 0; -unity-font-style: bold; -unity-text-align: middle-center; color: white; }
+.kit-num.outlined { -unity-text-outline-width: 1px; -unity-text-outline-color: rgba(0, 0, 0, 0.85); }
 .name-dd { width: 22px; height: 22px; margin: 0; padding: 0; border-radius: 3px; background-size: 11px 7px; }
 .name-dd:hover { color: white; background-color: rgba(255, 255, 255, 0.14); }
 .slot-pop { position: absolute; background-color: rgb(24, 26, 34); border-width: 1px; border-color: rgba(255, 255, 255, 0.28); border-radius: 6px; padding: 6px 8px 4px 8px; }
@@ -1234,15 +1257,27 @@
 .mp-xslot { width: 9.0909%; flex-shrink: 1; flex-direction: row; align-items: stretch; }   /* şerit kartının yuvası: şeridin 1/11'i (XI ve SUBS aynı) — içindeki kart W/11 − 6 px; yedekler az olsa da kartlar büyümez, sağda boşluk kalır; 11'den çok kart olursa eşit daralır */
 .mp-xcard-head { height: 22px; }
 .mp-xcard .mp-xcard-code { font-size: 11px; height: 22px; letter-spacing: 1px; }
-.mp-xcard .mp-xcard-name { font-size: 13px; height: 26px; }
+.mp-xcard .mp-xcard-name { font-size: 13px; -unity-font-style: normal; letter-spacing: 0; padding: 0 4px; height: 26px; }   /* Tactics sahasındaki kartın adı gibi (.tac-card-lg): 13 px, ince */
 .mp-xcard .mp-xrating { font-size: 14px; min-width: 44px; height: 21px; margin: 4px 0 6px 0; }
 .mp-frating.green { color: black; }   /* 7,0+ rozet: siyah yazı (RatingStyle satır içi de yazar; sınıf güvence) */
 .mp-ftrating { width: 44px; min-width: 44px; height: 18px; margin: 0; font-size: 12px; align-self: center; }   /* maç sonu tablosunda puan rozeti */
 .mp-xcard .mp-xrating.sub { font-size: 11px; color: var(--dim); background-color: transparent; }
 .mp-xcard .mp-xmarks { top: 24px; right: 4px; height: 26px; }   /* ad satırının sağında: gol (top) ve asist (krampon) simgeleri 13 px (kart ayrı öğe: .mp-cardmark) */
+/* formalı şerit kartı (MatchPage.StripKit 35): şerit boyu aynı, kart 31 px aşağı iner — başlık 18, ad 19, puan rozeti payları dar; işaretler yeni satırlara */
+.mp-xcard.with-kit .mp-xcard-head { height: 18px; }
+.mp-xcard.with-kit .mp-xcard-code { height: 18px; }
+.mp-xcard.with-kit .mp-xcard-name { height: 19px; }
+.mp-xcard.with-kit .mp-xrating { margin: 2px 0 3px 0; }
+.mp-xcard.with-kit .mp-xmarks { top: 18px; height: 19px; }
+.mp-xcard.with-kit .mp-cardmark { top: 18px; }
+.mp-xcard.with-kit .mp-fface, .mp-xcard.with-kit .mp-injmark { top: 42px; }
 .mp-xtrack { width: 56px; height: 7px; border-radius: 3px; background-color: rgba(255, 255, 255, 0.10); overflow: hidden; align-self: center; margin: 0 0 5px 0; flex-shrink: 0; }
 .mp-xenergy { height: 100%; border-radius: 3px; }
 .mp-draft-in { border-color: rgb(90, 150, 240); }   /* taktik penceresi: bu taslakta oyuna giren */
+.mp-dcard-row { flex-direction: row; align-items: center; justify-content: center; margin: 0 0 4px 0; }   /* taktik penceresinin kartı: yıldız ve canlı puan tek satırda */
+.mp-dcard-row > .tac-card-stars { margin: 0; }
+.mp-dcard-row > .mp-frating { margin: 0 0 0 6px; }
+.tac-card.with-kit > .mp-fenergy { border-bottom-left-radius: 3px; border-bottom-right-radius: 3px; }   /* formalı kart kırpmaz: enerji çizgisinin köşeleri kartın yuvarlağına uysun */
 .mp-draft-off { opacity: 0.45; }                      /* çıkan / oynamış: sürüklenmez */
 .mp-bench-head { flex-direction: row; height: 26px; flex-shrink: 0; background-color: rgb(14, 15, 20); border-bottom-width: 1px; border-bottom-color: var(--line); }   /* taktik penceresi, yedekler tablosu: Tactics kadro tablosunun başlığı gibi */
 .mp-bench-head > .mp-bench-cell { border-right-width: 1px; border-right-color: var(--line); }
@@ -1543,6 +1578,13 @@
 .bid-sum .neg-total-value { width: auto; min-width: 0; flex-shrink: 0; }
 .bid-sum .neg-total-note { flex-shrink: 0; overflow: visible; text-overflow: clip; }
 .neg-actions.bid-actions { margin-top: 10px; }
+.offer-kind { margin-bottom: 8px; flex-shrink: 0; }   /* teklif sayfası: Transfer Offer | Loan Offer */
+.offer-kind-btn { height: 30px; padding: 0 16px; margin: 0; border-width: 1px; border-color: var(--line); border-radius: 0; background-color: var(--panel-2); color: var(--dim); font-size: 13px; }
+.offer-kind-btn:hover { color: var(--text); }
+.offer-kind-btn.active { background-color: var(--accent); border-color: var(--accent); color: rgb(20, 20, 26); -unity-font-style: bold; }
+.years-dd.loan-dd { width: 110px; height: 24px; margin: 0 6px 0 0; }   /* kiralık şartları: yüzde, süre, söz, mevki */
+.years-dd.loan-dd.wide { width: 240px; }
+.setup-toggle.loan-toggle { margin: 0 6px 0 0; }
 .tool-btn.bid-neg.ready { color: var(--accent); border-color: var(--accent); }   /* NEGOTIATE: şartlar değiştiyse turuncu çerçeve ve yazı (TACTIC kartındaki AUTO PICK, maç ekranındaki SHOUTS gibi); değişmediyse kapalı ve gri */
 .bid-name { font-size: 17px; -unity-font-style: bold; color: var(--text); white-space: normal; margin: 0; padding: 0; }
 .bid-name.link:hover { color: var(--accent); }

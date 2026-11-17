@@ -31,7 +31,7 @@ namespace SuperLig.Core.Data
             // Bir önceki günlük silinmez: <ad>-prev.log olarak saklanır (ağ oturumundan sonra tek oyunculu açılış eski günlüğü eziyordu, inceleme yapılamıyordu)
             try { if (File.Exists(path)) { string prev = System.IO.Path.Combine(dir ?? "", System.IO.Path.GetFileNameWithoutExtension(path) + "-prev" + System.IO.Path.GetExtension(path)); if (File.Exists(prev)) File.Delete(prev); File.Move(path, prev); } } catch { }
             _w = new StreamWriter(path, false, new UTF8Encoding(false)) { AutoFlush = true };
-            Path = path; _section = 0; _sub = 0;
+            Path = path; _section = 0; _sub = 0; TeamSeat = -1;
             _w.WriteLine(new string('═', 78));
             _w.WriteLine($" {title}");
             _w.WriteLine($" Başlangıç: {DateTime.Now:dd.MM.yyyy HH:mm:ss}");
@@ -46,6 +46,8 @@ namespace SuperLig.Core.Data
             _w.Dispose(); _w = null;
             if (_ai != null) { _ai.Dispose(); _ai = null; }
             if (_fam != null) { _fam.Dispose(); _fam = null; }
+            foreach (var tw in _team.Values) { try { tw.Dispose(); } catch { } }
+            _team.Clear();
         }
 
         private static StreamWriter _fam;
@@ -66,6 +68,37 @@ namespace SuperLig.Core.Data
                     _fam.WriteLine($"— taktik aşinalığı günlüğü · oturum {DateTime.Now:dd.MM.yyyy HH:mm:ss} — tarih · kulüp · olay · Formation / Style / Mentality değerleri");
                 }
                 _fam.WriteLine(text);
+            }
+            catch { }
+        }
+
+        private static readonly Dictionary<string, StreamWriter> _team = new Dictionary<string, StreamWriter>();
+        /// <summary>Takım günlüğünün yazılacağı koltuk: −1 bütün insan kulüpleri (tek bilgisayar, sıcak koltuk, host), ≥ 0 yalnız o koltuğun kulübü (ağ istemcisi: kendi kulübü — GameBootstrap katılınca yazar,
+        /// ağ kapanınca ve Start'ta −1). Ağ oyununda her bilgisayar günü kendisi işler (kilit-adım), dosya her bilgisayarda kendi ana günlüğünün yanında oluşur.</summary>
+        public static int TeamSeat { get; set; } = -1;
+        /// <summary>Bu koltuğun kulübü için takım günlüğü yazılır mı (ana günlük açık, GameConfig.TeamLog açık, TeamSeat −1 ya da bu koltuk).</summary>
+        public static bool TeamWanted(int seat) => _w != null && SuperLig.Core.Model.GameConfig.Current.TeamLog && (TeamSeat < 0 || seat == TeamSeat);
+        /// <summary>Takım günlüğü (GEÇİCİ ölçüm günlüğü — karar: antrenmanın etkisi dosyadan izlenir): insan kulübü başına AYRI dosya, ana günlüğün yanında "<ad>-Team-<Kulüp>.log" (SuperLig-Team-London United.log).
+        /// Her gün sonu takım antrenmanının hesabı adım adım (GameSession.DailyCondition: dünkü seviye, erime, seans kazanımları, antrenör çarpanlarının hesabı, yeni seviye, nötr, normalize değer, motordaki karşılığı)
+        /// ve maç günü çift çizgili blok (GameSession.ApplyResult: maça giren seviyeler, motor çarpanları, rakip, maçın sayıları). Dosya çalıştırmalar arasında SİLİNMEZ (sona eklenir — haftalar boyunca izlenir);
+        /// GameConfig.TeamLog kapalıysa yazılmaz. Ana günlük açık değilse yok sayılır. Dosya adına girmeyen karakterler "_" olur.</summary>
+        public static void Team(string club, string text)
+        {
+            if (_w == null || string.IsNullOrEmpty(club) || !SuperLig.Core.Model.GameConfig.Current.TeamLog) return;
+            try
+            {
+                if (!_team.TryGetValue(club, out var tw))
+                {
+                    string dir = System.IO.Path.GetDirectoryName(Path) ?? "";
+                    var bad = System.IO.Path.GetInvalidFileNameChars();
+                    string safe = new string(club.Select(ch => Array.IndexOf(bad, ch) >= 0 ? '_' : ch).ToArray()).Trim();
+                    string tp = System.IO.Path.Combine(dir, System.IO.Path.GetFileNameWithoutExtension(Path) + "-Team-" + safe + System.IO.Path.GetExtension(Path));
+                    tw = new StreamWriter(tp, true, new UTF8Encoding(false)) { AutoFlush = true };
+                    _team[club] = tw;
+                    tw.WriteLine();
+                    tw.WriteLine($"═══ {club} — takım günlüğü · oturum {DateTime.Now:dd.MM.yyyy HH:mm:ss} ═══");
+                }
+                tw.WriteLine(text);
             }
             catch { }
         }

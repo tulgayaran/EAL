@@ -15,7 +15,7 @@ namespace SuperLig.Core.Sim
     /// alınınca yaşları gereği kayıtsız oynar. Yapay zekâ kulüplerinde kayıt yoktur (hep uygun).
     ///
     /// SON GÜN: listenin yarışmasının ilk maçından bir gün önce (lig: ligin ilk haftası; Avrupa: lig evresinin ilk günü — kulüp o yarışmada değilse liste yok). O gün kulübün
-    /// listesi geçerli değilse (20–25 arası değil) gelen kutusuna RESPONSE REQUIRED mesajı düşer ve gün ilerlemez (GameSession.AskRegistrations); liste geçerli olunca mesaj kendiliğinden kapanır.
+    /// listesi geçerli değilse (20–25 arası değil) gelen kutusuna MUST RESPOND mesajı düşer ve gün ilerlemez (GameSession.AskRegistrations); liste geçerli olunca mesaj kendiliğinden kapanır.
     /// Otomatik oynatmada (deneme kipi) liste kendiliğinden doldurulur (AutoFill). Son günden sonra liste yalnız TRANSFER PENCERESİ AÇIKKEN değişir (CanEdit); satılan oyuncu her zaman
     /// kendiliğinden düşer, U21'e indirilen de. Listesi 20'nin altına düşen kulübe (satış) pencere kapanınca aynı mesaj gelir — U21'den oyuncu alıp listeye yazar.
     ///

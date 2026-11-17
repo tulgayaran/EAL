@@ -94,7 +94,7 @@ namespace SuperLig.Core.Model
         public DateTime? OfferedOn { get; set; }
         public long OfferPrice { get; set; }
         /// <summary>Kiralık listesinde (menajer, TransferListCommand Loan = true; oyuncu sayfası › Contract › MAKE AVAILABLE FOR LOAN): kadro listesinde INF rozeti "Loa"; liste filtresinin LOAN STATUS ölçütü.
-        /// Kiralık teklifleri sonraki transfer güncellemesiyle (şimdilik yalnız işaret; kayıtta v70).</summary>
+        /// Listedeki oyuncuya yapay zekâ kulüplerinin kiralık isteği sırasına bakılmadan ve daha sık gelir (Sim.LoanAi.Wanted / ApproachRoll; GameSession.AiLoanOffers). Oyuncu kiralığa gidince işaret kalkar.</summary>
         public bool LoanListed { get; set; }
 
         /// <summary>Bireysel antrenman: öğrenilen yeni mevki (null = yok) ve ilerleme 0–100 (Sim.IndividualTraining). Bitince mevki AltPositions'a girer.</summary>

@@ -11,7 +11,7 @@ namespace SuperLig.Core.Sim
     /// <summary>
     /// Antrenman takvimi — FM'deki gibi gün gün, her günde iki seans (sabah / öğleden sonra). Menajer takvim ızgarasında hücreleri boyar (TrainingCommand).
     /// İnsan kulübünde ayarlanmamış gün BOŞTUR ("Choose a training…"); her hafta pazartesi (ve oyunun ilk günü) o haftanın maçsız günleri dolmadan gün ilerlemez
-    /// (GameSession.TrainingWeekFilled; gelen kutusuna RESPONSE REQUIRED mesajı). Yapay zekâ kulüpleri hep hafta içi şablonuyla çalışır (Get(…, template: true)). Maç günü antrenman yoktur.
+    /// (GameSession.TrainingWeekFilled; gelen kutusuna MUST RESPOND mesajı). Yapay zekâ kulüpleri hep hafta içi şablonuyla çalışır (Get(…, template: true)). Maç günü antrenman yoktur.
     /// Etkiler: Tactical → taktik aşinalığı (seansın iki çalışmasında seçilen diziliş / stil / mentalite — TacticalWork; TacticFamiliarity); Attacking / Defending / Possession / Technical / Physical → takımın BEŞ ALAN SEVİYESİ (TeamTraining:
     /// maça seans değil seviye yansır); Match Practice → maç formu, dört beceri alanına küçük pay; Rest → kondisyon. Her seansın kondisyon yükü ve antrenman sakatlığı riski var (TeamTraining).
     /// </summary>
@@ -130,7 +130,7 @@ namespace SuperLig.Core.Sim
 
     /// <summary>
     /// Takım antrenmanının maça etkisi. Kulüp başına beş ALAN SEVİYESİ (0–100): Attacking · Defending · Possession · Technical · Physical. Her seans kendi alanına azalan getiriyle puan ekler
-    /// (SessionGain × (1 − seviye/100) × antrenör çarpanı), her alan her gün biraz erir (yarı ömür: dört beceri alanı TrainHalfLifeDays = 7 gün, Physical TrainPhysicalHalfLifeDays = 21 gün).
+    /// (kazanım × (1 − seviye/100) × antrenör çarpanı; kazanım beceri alanlarında TrainSessionGain, Physical'da TrainPhysicalSessionGain — Gain), her alan her gün biraz erir (yarı ömür: dört beceri alanı TrainHalfLifeDays = 10 gün, Physical TrainPhysicalHalfLifeDays = 42 gün — beceri alanlarında seviye son bir ayın çalışmasını gösterir: bütün haftası tek alana verilen çalışmanın etkisi 30 gün sonra ≈ %1'e iner; hafta başındaki seans hafta sonu maçında hâlâ sayılır).
     /// Match Practice dört beceri alanına çeyrek seans ekler. Maç günü seans yok (yalnız erime).
     ///
     /// NÖTR NOKTA = NÖTR PLANIN DENGESİ (Neutral, NeutralPlan): 7 günün 1'i dinlenme, kalan 6 gün × 2 = 12 yuva; 2 yuva Match Practice, 1 yuva Physical, kalan 9 yuva beş alana (Attacking, Defending,
@@ -198,6 +198,8 @@ namespace SuperLig.Core.Sim
         }
 
         public static double HalfLife(TrainingArea a) => a == TrainingArea.Physical ? GameConfig.Current.TrainPhysicalHalfLifeDays : GameConfig.Current.TrainHalfLifeDays;
+        /// <summary>Seans kazanımı (× (1 − seviye/100)): beceri alanları TrainSessionGain, Physical TrainPhysicalSessionGain.</summary>
+        public static double Gain(TrainingArea a) => a == TrainingArea.Physical ? GameConfig.Current.TrainPhysicalSessionGain : GameConfig.Current.TrainSessionGain;
         /// <summary>Günlük erime payı: 1 − 0,5^(1/yarı ömür).</summary>
         public static double Decay(TrainingArea a) => 1.0 - Math.Pow(0.5, 1.0 / Math.Max(1.0, HalfLife(a)));
 
@@ -221,21 +223,50 @@ namespace SuperLig.Core.Sim
         public static void DayTick(double[] levels, TrainingSession am, TrainingSession pm, bool matchDay, double coach)
             => DayTick(levels, am, pm, matchDay, Enumerable.Repeat(coach, Areas).ToArray());
 
-        /// <summary>Alan başına antrenör çarpanıyla (StaffEffects.CoachFactors: alanın koçlarının niteliği).</summary>
-        public static void DayTick(double[] levels, TrainingSession am, TrainingSession pm, bool matchDay, double[] coachByArea)
+        /// <summary>Alan başına antrenör çarpanıyla (StaffEffects.CoachFactors: alanın koçlarının niteliği).
+        /// trace (takım günlüğü — GameLog.Team): verilirse (Areas boyunda) her alanın hesabı adım adım yazılır — dünkü seviye − erime = …, her seans için + kazanım [kazanç × antrenör × pay × (1 − seviye/100)] = …;
+        /// hesabı değiştirmez.</summary>
+        public static void DayTick(double[] levels, TrainingSession am, TrainingSession pm, bool matchDay, double[] coachByArea, string[] trace = null)
         {
-            double g0 = GameConfig.Current.TrainSessionGain;
-            for (int i = 0; i < Areas; i++) levels[i] = Math.Max(0, levels[i] * (1.0 - Decay((TrainingArea)i)));
+            for (int i = 0; i < Areas; i++)
+            {
+                double before = levels[i];
+                levels[i] = Math.Max(0, levels[i] * (1.0 - Decay((TrainingArea)i)));
+                if (trace != null && i < trace.Length)
+                    trace[i] = $"{before:0.00} − {before - levels[i]:0.00} erime (günde %{100 * Decay((TrainingArea)i):0.00}, yarı ömür {HalfLife((TrainingArea)i):0.#} gün) = {levels[i]:0.00}";
+            }
             if (matchDay) return;
+            int half = 0;
             foreach (var s in new[] { am, pm })
+            {
                 foreach (var (area, share) in Shares(s))
                 {
-                    int i = (int)area; double g = g0 * (coachByArea != null && i < coachByArea.Length ? coachByArea[i] : 1.0);
+                    int i = (int)area; double cf = coachByArea != null && i < coachByArea.Length ? coachByArea[i] : 1.0, g = Gain(area) * cf, l0 = levels[i];
                     levels[i] = Math.Min(100, levels[i] + g * share * (1.0 - levels[i] / 100.0));
+                    if (trace != null && i < trace.Length)
+                        trace[i] += $" · {(half == 0 ? "sabah" : "öğleden sonra")} {TrainingSchedule.Label(s)} +{levels[i] - l0:0.00} [{Gain(area):0.##} × antrenör {cf:0.000} × pay {share:0.##} × (1 − {l0:0.00}/100)] = {levels[i]:0.00}";
                 }
+                half++;
+            }
         }
 
-        private static double[] _neutral; private static (double, double, double, int, int, int) _neutralKey;
+        /// <summary>Takım günlüğü: alanın normalize değerinin (−0,5 … +1) motordaki karşılığı — MatchSim.ApplyTraining ile aynı çarpanlar (GameConfig Train…Pct), tek satır. Create hem Attacking'in hem
+        /// Possession'ın çarpanını alır (ikisi çarpılır).</summary>
+        public static string MatchEffectText(TrainingArea a, double v)
+        {
+            var c = GameConfig.Current;
+            string X(double pct, double k = 1.0) => "×" + (1.0 + pct / 100.0 * k * v).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+            switch (a)
+            {
+                case TrainingArea.Attacking: return $"Finish / LongShot / Heading / Penalty {X(c.TrainAttackPct)} · Create {X(c.TrainAttackPct, 0.5)}";
+                case TrainingArea.Defending: return $"Defend {X(c.TrainDefendPct)} · Aerial {X(c.TrainDefendPct, 0.75)} · Press {X(c.TrainDefendPct, 0.5)}";
+                case TrainingArea.Possession: return $"BuildUp {X(c.TrainPossessionPct)} · Create {X(c.TrainPossessionPct, 0.5)} · pas sapması {X(-c.TrainPassErrPct)} · aceleci pas {X(-c.TrainRushedPct)}";
+                case TrainingArea.Technical: return $"Carry / Cross {X(c.TrainTechnicalPct)} · FreeKick {X(c.TrainTechnicalPct, 1.25)} · kontrol hatası {X(-c.TrainControlErrPct)}";
+                default: return $"enerji kaybı {X(-c.TrainPhysicalEnergyPct)}";
+            }
+        }
+
+        private static double[] _neutral; private static (double, double, double, double, int, int, int) _neutralKey;
 
         /// <summary>Nötr planın haftalık seans payı: Rest / None 0 (dinlenme günleri yuva dışı), Match Practice TrainNeutralMatchPractice, Physical TrainNeutralPhysical, beş alan (Attacking, Defending, Possession,
         /// Technical, Tactical) kalan yuvaları eşit paylaşır: ((7 − TrainNeutralRestDays) × 2 − MP − Physical) / 5 → 1,8.</summary>
@@ -253,14 +284,14 @@ namespace SuperLig.Core.Sim
         {
             get
             {
-                var c = GameConfig.Current; var key = (c.TrainSessionGain, c.TrainHalfLifeDays, c.TrainPhysicalHalfLifeDays, c.TrainNeutralRestDays, c.TrainNeutralMatchPractice, c.TrainNeutralPhysical);
+                var c = GameConfig.Current; var key = (c.TrainSessionGain, c.TrainPhysicalSessionGain, c.TrainHalfLifeDays, c.TrainPhysicalHalfLifeDays, c.TrainNeutralRestDays, c.TrainNeutralMatchPractice, c.TrainNeutralPhysical);
                 if (_neutral != null && _neutralKey.Equals(key)) return _neutral;
                 var perDay = new double[Areas];   // alan başına günlük seans eşdeğeri
                 foreach (TrainingSession s in Enum.GetValues(typeof(TrainingSession)))
                     foreach (var (area, share) in Shares(s)) perDay[(int)area] += NeutralPlan(s) * share / 7.0;
-                var lv = new double[Areas]; double g0 = c.TrainSessionGain;
+                var lv = new double[Areas];
                 for (int d = 0; d < 420; d++)
-                    for (int i = 0; i < Areas; i++) { lv[i] = Math.Max(0, lv[i] * (1.0 - Decay((TrainingArea)i))); lv[i] = Math.Min(100, lv[i] + g0 * perDay[i] * (1.0 - lv[i] / 100.0)); }
+                    for (int i = 0; i < Areas; i++) { lv[i] = Math.Max(0, lv[i] * (1.0 - Decay((TrainingArea)i))); lv[i] = Math.Min(100, lv[i] + Gain((TrainingArea)i) * perDay[i] * (1.0 - lv[i] / 100.0)); }
                 _neutral = lv; _neutralKey = key;
                 return _neutral;
             }

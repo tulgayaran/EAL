@@ -124,17 +124,22 @@ namespace SuperLig.Game.Pages
                                    Fee = terms?.Guaranteed ?? 0, Cond = terms?.ConditionalMax ?? 0 };
                 if (outgoing)
                 {
-                    var sale = b.AiBuyer ? World.Deals.LastOrDefault(d => d.Sale && d.BidId == b.Id) : null;   // yapay zekâ alıcı: anlaşınca satış kurulur (sözleşme görüşmesi yok)
+                    var sale = b.AiBuyer ? World.Deals.LastOrDefault(d => d.Sale && d.BidId == b.Id) : null;   // yapay zekâ alıcı: bonservis anlaşınca satış kurulur — oyuncu sözleşme görüşmesinde → onayım bekleniyor → onayladım (gidiş günü)
                     if (sale != null && sale.CompletesOn.HasValue) x.Date = sale.CompletesOn.Value;
                     (x.Status, x.Tone, x.Long) = b.Status switch
                     {
                         BidStatus.Sent => (b.AiBuyer && b.Final ? "Final Offer" : "Offer Received", "act", $"offer {Short(b.Offer)} — answer required"),
                         BidStatus.Countered => ("Counter Sent", "live", $"you asked {Short(b.Counter)} — awaiting their answer"),
+                        BidStatus.Accepted when b.AiBuyer && sale != null && sale.SaleInTalks => ("Fee Agreed", "ok", $"fee agreed {Short(b.Agreed)} — player in contract talks"),
+                        BidStatus.Accepted when b.AiBuyer && sale != null && sale.SaleAwaitingConfirm => Session.SaleConfirmDue(sale) ? ("Confirm", "act", "contract agreed — accept, delay or cancel the sale in your inbox")
+                                                                                                                                 : ("Contract Agreed", "live", "contract agreed — awaiting your confirmation"),
                         BidStatus.Accepted when b.AiBuyer => ("Sold", "ok", $"sold · {Short(b.Agreed)} · leaves {sale?.CompletesOn?.ToString("d MMMM", Ui)}"),
                         BidStatus.Accepted => ("Fee Agreed", "ok", $"fee agreed {Short(b.Agreed)} — player in contract talks"),
                         BidStatus.Completed => ("Sold", "ok", $"sold · {Short(b.Agreed)}"),
+                        BidStatus.Rejected when sale != null && sale.CalledOff => ("Cancelled", "off", "you called the sale off"),
                         BidStatus.Rejected => ("Rejected", "off", "you rejected the offer"),
                         BidStatus.Blocked => ("Board Blocked", "off", "blocked by their board"),
+                        BidStatus.Refused when sale != null => ("No Contract", "off", "he could not agree a contract with them"),
                         BidStatus.Refused => ("Player Refused", "off", "he does not want to join them"),
                         BidStatus.Withdrawn => ("Withdrawn", "off", "offer withdrawn"),
                         _ => ("Expired", "off", "offer off the table"),
@@ -157,6 +162,46 @@ namespace SuperLig.Game.Pages
                     x.Open = () => UIShell.Instance.Open(new TransferOfferPage(p, 0));
                     if (b.Open) x.Withdraw = () => Confirm($"Withdraw your offer for {p.Name}?", new TransferBidWithdrawCommand { BidId = bidId });
                 }
+                list.Add(x);
+            }
+            // Kiralık teklifleri ve kiralıklar (tasarım §9 "Kiralık"): tür "Loan"; COST sütununda oynadığı ayın ücreti (aylık)
+            foreach (var b in World.LoanBids.Where(b => b.BuyerClubId == club.Id || b.SellerClubId == club.Id))
+            {
+                var p = World.GetPlayer(b.PlayerId); if (p == null) continue;
+                bool outgoing = b.SellerClubId == club.Id; int bidId = b.Id;
+                var terms = b.Status == BidStatus.Countered ? b.Counter : b.Status == BidStatus.Accepted || b.Status == BidStatus.Completed ? b.Agreed : b.Offer;
+                var loan = World.Loans.LastOrDefault(l => l.BidId == b.Id);
+                var other = World.GetClub(outgoing ? b.BuyerClubId : b.SellerClubId);
+                var x = new Item { P = p, Out = outgoing, Other = other, Kind = "Loan", Id = b.Id, Active = b.Open || loan != null && loan.Live, Date = loan != null ? loan.Starts : b.ClosedOn ?? b.Opened, Fee = terms?.PlayingFee ?? 0 };
+                string what = terms == null ? "" : LoanAi.Describe(terms);
+                if (loan != null && (b.Status == BidStatus.Accepted || b.Status == BidStatus.Completed))
+                    (x.Status, x.Tone, x.Long) = loan.Status switch
+                    {
+                        LoanStatus.Arranged => ("Loan Agreed", "ok", $"{(outgoing ? "joins " + other?.Name : "arrives")} on {loan.Starts.ToString("d MMMM", Ui)} · until {loan.Ends.ToString("d MMMM yyyy", Ui)}"),
+                        LoanStatus.Active => ("On Loan", "ok", $"{(outgoing ? "at " : "from ") + other?.Name} until {loan.Ends.ToString("d MMMM yyyy", Ui)} · {what}"),
+                        LoanStatus.Ended => ("Loan Ended", "off", $"ended {loan.Ends.ToString("d MMMM yyyy", Ui)} · {loan.TotalApps} appearance{(loan.TotalApps == 1 ? "" : "s")}"),
+                        _ => ("Loan Off", "off", "the loan fell through"),
+                    };
+                else if (outgoing)
+                    (x.Status, x.Tone, x.Long) = b.Status switch
+                    {
+                        BidStatus.Sent => (b.AiBuyer && b.Final ? "Final Loan Offer" : "Loan Offer Received", "act", $"{what} — answer required"),
+                        BidStatus.Countered => ("Counter Sent", "live", $"you asked {what} — awaiting their answer"),
+                        BidStatus.Rejected => ("Rejected", "off", "you rejected the loan offer"),
+                        BidStatus.Withdrawn => ("Withdrawn", "off", "loan offer withdrawn"),
+                        _ => ("Expired", "off", "loan offer off the table"),
+                    };
+                else
+                    (x.Status, x.Tone, x.Long) = b.Status switch
+                    {
+                        BidStatus.Sent => ("Loan Offer Sent", "live", $"{what} — awaiting reply"),
+                        BidStatus.Countered => (b.Final ? "Final Offer" : "Counter-Offer", "act", $"they ask {what} — your answer"),
+                        BidStatus.Rejected => ("Rejected", "off", "loan offer rejected"),
+                        BidStatus.Withdrawn => ("Withdrawn", "off", "loan offer withdrawn"),
+                        _ => ("Expired", "off", "loan offer off the table"),
+                    };
+                x.Open = () => UIShell.Instance.Open(new TransferOfferPage(p, 0, true, bidId));
+                if (!outgoing && b.Open) x.Withdraw = () => Confirm($"Withdraw your loan offer for {p.Name}?", new LoanBidWithdrawCommand { BidId = bidId });
                 list.Add(x);
             }
             foreach (var d in World.Deals.Where(d => d.Seat == Boot.LocalSeat))

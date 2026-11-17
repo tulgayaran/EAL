@@ -143,7 +143,15 @@ namespace SuperLig.Core.Commands
         public override string Describe(World world) => $"Kulüplere önerme: {PlayerName(world, PlayerId)} {Money.Format(Price)}";
     }
 
-    /// <summary>Kombine satışı (FINANCES › Tickets, PUT ON SALE): sezon başındaki RESPONSE REQUIRED sorusunun yanıtı — maç bileti fiyatları teyit edilmiş sayılır, indirim yüzdesiyle kombineler satılır (Sim.SeasonTickets.Sell), sonuç tablosu gelen kutusuna.</summary>
+    /// <summary>Kombine satışı (FINANCES › Tickets, PUT ON SALE): sezon başındaki MUST RESPOND sorusunun yanıtı — maç bileti fiyatları teyit edilmiş sayılır, indirim yüzdesiyle kombineler satılır (Sim.SeasonTickets.Sell), sonuç tablosu gelen kutusuna.</summary>
+    /// <summary>Forma seçimi (Squad › Kits): iç saha (Away = false) ya da deplasman forması için dört seçenekten biri (KitStyle: Plain · PlainAlt · Stripes · Halves). Her zaman verilebilir; ağda taşınır (CommandCodec), kayda girer.</summary>
+    public sealed class KitCommand : Command
+    {
+        public bool Away { get; set; }
+        public KitStyle Style { get; set; }
+        public override string Describe() => $"Forma: {(Away ? "deplasman" : "iç saha")} → {Style}";
+    }
+
     public sealed class SeasonTicketCommand : Command
     {
         public int DiscountPct { get; set; }
@@ -308,8 +316,43 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Teklif geri çekildi {BidId}";
     }
 
+    /// <summary>Kiralık teklifi (GameSession.MakeLoanBid; teklif sayfasının Loan Offer sekmesi): Terms = yeni teklif ya da karşı teklife yeniden teklif; AcceptCounter = veren kulübün karşı teklifini aynen kabul.</summary>
+    public sealed class LoanBidCommand : Command
+    {
+        public int PlayerId { get; set; }
+        public LoanTerms Terms { get; set; }
+        public bool AcceptCounter { get; set; }
+        public override string Describe() => AcceptCounter ? $"Kiralık karşı teklifi kabul edildi {PlayerId}" : $"Kiralık teklifi {PlayerId}: {Sim.LoanAi.Describe(Terms)}";
+        public override string Describe(World world) => AcceptCounter ? $"Kiralık karşı teklifi kabul edildi {PlayerName(world, PlayerId)}" : $"Kiralık teklifi {PlayerName(world, PlayerId)}: {Sim.LoanAi.Describe(Terms)}";
+    }
+
+    /// <summary>Veren insan kulübünün gelen kiralık teklifine yanıtı: Action 1 kabul · 2 ret · 3 karşı teklif (Terms). Alan insan kulübü de yapay zekâ kulübü de olabilir (yapay zekânın son teklifine karşı teklif verilmez).</summary>
+    public sealed class LoanBidRespondCommand : Command
+    {
+        public int BidId { get; set; }
+        public int Action { get; set; }
+        public LoanTerms Terms { get; set; }
+        public override string Describe() => $"Kiralık teklifine yanıt {BidId}: {(Action == 1 ? "kabul" : Action == 2 ? "ret" : "karşı teklif " + Sim.LoanAi.Describe(Terms))}";
+    }
+
+    /// <summary>Alan kulüp açık kiralık teklifini geri çeker.</summary>
+    public sealed class LoanBidWithdrawCommand : Command
+    {
+        public int BidId { get; set; }
+        public override string Describe() => $"Kiralık teklifi geri çekildi {BidId}";
+    }
+
+    /// <summary>Süren kiralığı bitirir: veren kulüp geri çağırır (geri çağırma hakkı varsa ya da oynatma sözü üst üste tutulmadıysa), alan kulüp erken bitirir ("Loan cannot be terminated" yoksa).</summary>
+    public sealed class LoanEndCommand : Command
+    {
+        public int LoanId { get; set; }
+        public override string Describe() => $"Kiralık bitirildi {LoanId}";
+    }
+
     /// <summary>Sözleşmesi imzalanmış alımın onay sorusuna yanıt (gelen kutusu, ActionKey "confirm:&lt;anlaşma id&gt;"): Action 1 onay (tutar transfer bütçesinden ayrılır; bütçe yetmiyorsa reddedilir) ·
-    /// 2 ertele (kalan hak varsa) · 3 iptal (anlaşma düşer, oyuncu o sezon bu kulüple görüşmez). Yalnız soru geldikten sonra geçerlidir (GameSession.ConfirmTransfer).</summary>
+    /// 2 ertele (kalan hak varsa) · 3 iptal (anlaşma düşer, oyuncu o sezon bu kulüple görüşmez). Yalnız soru geldikten sonra geçerlidir (GameSession.ConfirmTransfer).
+    /// Kendi oyuncumun satışında (oyuncu yapay zekâ alıcıyla sözleşmede anlaştı) aynı komut satışın onayıdır: 1 onay (oyuncu ilk açık transfer gününde gider) · 2 ertele · 3 iptal (satış düşer, oyuncu kalır)
+    /// — GameSession.ConfirmSale.</summary>
     public sealed class TransferConfirmCommand : Command
     {
         public int PlayerId { get; set; }

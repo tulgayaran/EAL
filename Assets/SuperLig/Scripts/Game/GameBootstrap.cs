@@ -113,6 +113,7 @@ namespace SuperLig.Game
                 Host.Applied += (seat, cmd) => RemoteApplied?.Invoke(seat, cmd);
                 Host.LobbyChanged += () => LobbyChanged?.Invoke();
                 Net = NetMode.Host; NetPort = port; LocalSeat = 0; Online = true; Session.Online = true;
+                GameLog.TeamSeat = -1;   // takım günlüğü: host bütün insan kulüplerini yazar
                 NetStatus = $"Hosting on port {port}";
                 Debug.Log($"[net] host: port {port}, adresler {string.Join(", ", TcpTransport.LocalAddresses())}");
                 return true;
@@ -171,6 +172,7 @@ namespace SuperLig.Game
             var first = Session == null;
             Session = Client.Session; Report = null;
             LocalSeat = Client.Seat;
+            GameLog.TeamSeat = LocalSeat;   // takım günlüğü: istemci yalnız kendi kulübünü yazar (gün bu bilgisayarda da işlenir — kilit-adım)
             Session.SetupCompleted -= OnSetupCompleted; Session.SetupCompleted += OnSetupCompleted;
             NetStatus = $"Connected to the host — seat {LocalSeat + 1}";
             GameLog.Event(World.Calendar.Today, $"ağ: katıldı, koltuk {LocalSeat}, sıra {Client.Seq}");
@@ -195,6 +197,7 @@ namespace SuperLig.Game
             try { Host?.Dispose(); } catch { }
             try { Client?.Dispose(); } catch { }
             Host = null; Client = null; Net = NetMode.Local; NetStatus = "";
+            GameLog.TeamSeat = -1;   // takım günlüğü: tek bilgisayarda bütün insan kulüpleri
         }
 
         /// <summary>Lobi satırları (host: kendi listesi; istemci: host'un gönderdiği).</summary>
