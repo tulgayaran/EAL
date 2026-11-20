@@ -116,11 +116,12 @@ namespace SuperLig.Core.Commands
                             AddInterest(x.club, club, p, "liste dışı");
                         }
 
-                    // 4) teklif günü gelen ilgiler: koşullar bugünkü durumla yeniden bakılır — tutuyorsa teklif, tutmuyorsa ilgi söner
+                    // 4) teklif günü gelen ilgiler: kulüp vazgeçmiş olabilir (SaleAi.InterestFades — kura); vazgeçmediyse koşullar bugünkü durumla yeniden bakılır — tutuyorsa teklif, tutmuyorsa ilgi söner
                     foreach (var it in World.Interests.Where(i => !i.Loan && i.PlayerId == p.Id && i.BidOn.Date <= today.Date).ToList())   // kiralık ilgileri AiLoanOffers'ta
                     {
                         World.Interests.Remove(it);
                         var buyer = World.GetClub(it.BuyerClubId); if (buyer == null) continue;
+                        if (SaleAi.InterestFades(World, it)) { GameLog.Event(today, $"ilgi söndü ({buyer.Name} → {club.Name}, {p.Name}): kulüp teklif getirmekten vazgeçti (kura)"); continue; }
                         string why = null; double fit = 0; (double best, long value) st = default;
                         if (!(stats ?? (stats = SaleAi.ClubStats(World))).TryGetValue(buyer.Id, out st)) why = "kulüp alıcı değil";
                         else if ((fit = p.Ovr - st.best) < c.SaleFitLow || fit > c.SaleFitHigh || st.value < p.Value * c.SaleBuyerValueRatio) why = "uyum / kadro değeri tutmuyor";
@@ -151,14 +152,17 @@ namespace SuperLig.Core.Commands
             var today = World.Calendar.Today;
             var bid = new TransferBid { Id = World.Bids.Count + 1, PlayerId = p.Id, BuyerClubId = buyer.Id, SellerClubId = seller.Id, BuyerSeat = -1, SellerSeat = seller.Seat, Opened = today, Round = 1, Status = BidStatus.Sent, Ceiling = ceiling };
             bid.MaxRounds = SaleAi.Rounds(World, bid, p);
+            bool firstBid = !World.Bids.Any(b => b.PlayerId == p.Id && b.BuyerClubId == buyer.Id && b.SellerClubId == seller.Id);   // bu kulübün bu oyuncuya ilk teklifi: sızabilir (Rumour)
             World.Bids.Add(bid);
             SaleAi.Rival(World, bid);
             long target = SaleAi.OpenValue(World, bid, p, listed);
             if (cap > 0) target = Math.Min(target, cap);
             bid.Offer = SaleAi.BuildOffer(World, bid, p, target);
+            bid.AddStep(today, buyer.Id, bid.Offer, bid.Final);   // teklif geçmişi
             bid.Response = $"{buyer.Name} offer {TransferAi.Describe(bid.Offer)} for {Surname(p.Name)}.";
+            if (firstBid) Rumour(p, buyer, seller, loan: false, talks: false, bid.Offer);
             Ask(seller.Seat, InboxKind.Transfer, $"Offer for {p.Name} from {buyer.Name}",
-                $"**{buyer.Name}** have made an offer for **{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age}; market value {Money.Format(p.Value)}): **{TransferAi.Describe(bid.Offer)}**.\n\nOpen the offer to **accept**, **reject** or **negotiate**. The day will not advance until you answer.",
+                $"**{buyer.Name}** have made an offer for **{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age}; market value {Money.Format(p.Value)}): **{TransferAi.Describe(bid.Offer)}**.",
                 AskBid + bid.Id, playerId: p.Id);
             GameLog.Event(today, $"satış teklifi — {source} ({buyer.Name} → {seller.Name}, {p.Name}): {TransferAi.Describe(bid.Offer)}; değer {Money.Format(p.Value)}, tavan {Money.Format(bid.Ceiling)}{(bid.Bumped ? " (rakip primli)" : "")}, yükseltme hakkı {bid.MaxRounds}; uyum {p.Ovr - buyer.Best11(World):+0.0;-0.0}");
             return bid;
@@ -173,6 +177,7 @@ namespace SuperLig.Core.Commands
             {
                 case 1:
                     GameLog.Event(today, $"satış teklifine yanıt ({seller.Name} → {buyer.Name}, {p.Name}): KABUL (menajer) {TransferAi.Describe(bid.Offer)}");
+                    if (bid.Counter == null) RumourTalks(bid, p, buyer, seller);   // karşı teklifsiz kabul: kulüp oyuncuyla görüşmeye geçiyor
                     if (!SaleAgreed(bid, bid.Offer)) return CommandResult.Success($"Accepted — but {sur} does not want to join {buyer.Name}. He stays.");
                     return CommandResult.Success($"Accepted — {sur} is in contract talks with {buyer.Name}.");
                 case 2:
@@ -190,6 +195,8 @@ namespace SuperLig.Core.Commands
                         return CommandResult.Fail($"{buyer.Name} do not play in your league — appearance, goal and competition payments cannot be agreed with them.");
                     var ct = cmd.Terms.Clone();
                     bid.Previous = bid.Offer; bid.Counter = ct; bid.Status = BidStatus.Countered;
+                    bid.AddStep(today, seller.Id, ct);   // teklif geçmişi: satıcının karşı teklifi
+                    RumourTalks(bid, p, buyer, seller);
                     bid.ReplyOn = today.AddDays(SaleAi.ReplyDelay(World, bid, p));
                     bid.Response = $"Your terms are with {buyer.Name}: {TransferAi.Describe(ct)}.";
                     CloseBidQuestion(bid);
@@ -224,7 +231,7 @@ namespace SuperLig.Core.Commands
                 default:
                     bid.Status = BidStatus.Sent; bid.ReplyOn = null;
                     if (seat) Ask(bid.SellerSeat, InboxKind.Transfer, bid.Final ? $"{buyer.Name}: final offer for {p.Name}" : $"{buyer.Name} improve their offer for {p.Name}",
-                        $"{bid.Response}\n\nOpen the offer to **accept**{(bid.Final ? " or **reject**" : ", **reject** or **negotiate**")}. The day will not advance until you answer.", AskBid + bid.Id, playerId: p.Id);
+                        bid.Response, AskBid + bid.Id, playerId: p.Id);
                     break;
             }
         }
@@ -246,7 +253,7 @@ namespace SuperLig.Core.Commands
             if (why != null) { GameLog.Event(today, $"geri dönüş yok ({buyer.Name} → {seller.Name}, {p.Name}): {why}"); return; }
             bid.Status = BidStatus.Sent; bid.ClosedOn = null;
             Ask(bid.SellerSeat, InboxKind.Transfer, bid.Final ? $"{buyer.Name}: final offer for {p.Name}" : $"{buyer.Name} come back for {p.Name}",
-                $"{bid.Response}\n\nOpen the offer to **accept**{(bid.Final ? " or **reject**" : ", **reject** or **negotiate**")}. The day will not advance until you answer.", AskBid + bid.Id, playerId: p.Id);
+                bid.Response, AskBid + bid.Id, playerId: p.Id);
             GameLog.Event(today, $"geri dönüş ({buyer.Name} → {seller.Name}, {p.Name}; tur {bid.Round}{(bid.Final ? ", son" : "")}): {TransferAi.Describe(bid.Offer)} — maliyet {Money.Format(before)} → {Money.Format(TransferAi.CostOf(World, bid, p, bid.Offer))}, tavan {Money.Format(bid.Ceiling)}{(bid.Bumped ? " (rakip primli)" : "")}");
         }
 
@@ -364,7 +371,8 @@ namespace SuperLig.Core.Commands
                     deal.Confirmed = true; deal.ConfirmOn = null; deal.CompletesOn = tw.open ? today : (tw.opens ?? today);
                     CloseConfirmQuestion(deal);
                     GameLog.Event(today, $"satış ONAY ({club.Name} → {buyer.Name}, {p.Name}): gidiş {deal.CompletesOn:dd.MM.yyyy}");
-                    if (deal.CompletesOn.Value.Date <= today.Date) { CompleteSale(deal); return CommandResult.Success($"Confirmed — {sur} has joined {buyer.Name}."); }
+                    if (deal.CompletesOn.Value.Date <= today.Date) { CompleteSale(deal); SigningNews(deal); return CommandResult.Success($"Confirmed — {sur} has joined {buyer.Name}."); }
+                    SigningNews(deal);   // imza haberi: ertesi gün herkese
                     Post(seat, InboxKind.Transfer, $"Sale confirmed: {p.Name}", $"**{p.Name}** leaves for **{buyer.Name}** when the transfer window opens on **{deal.CompletesOn.Value:d MMMM}**.", bid != null ? BidLinkKey(bid) : null, playerId: p.Id);
                     return CommandResult.Success($"Confirmed — {sur} leaves on {deal.CompletesOn.Value.ToString("d MMMM", GameConfig.Culture)}.");
                 }

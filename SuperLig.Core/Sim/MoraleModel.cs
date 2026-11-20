@@ -30,7 +30,32 @@ namespace SuperLig.Core.Sim
         /// <summary>Eski kayıt / kademeden puana: kademenin ortası.</summary>
         public static int PtsOf(Morale m) => m switch { Morale.Superb => 94, Morale.VeryGood => 80, Morale.Good => 65, Morale.Okay => 50, Morale.Poor => 33, _ => 15 };
 
-        public static void Set(Player p, int pts) { p.MoralePts = Math.Max(0, Math.Min(100, pts)); p.Morale = Of(p.MoralePts); }
+        public static void Set(Player p, int pts)
+        {
+            if (p.ListUpset) pts = Math.Min(pts, ListUpsetCap(p));   // listeye konduğu için küskün: moral tavanı
+            p.MoralePts = Math.Max(0, Math.Min(100, pts)); p.Morale = Of(p.MoralePts);
+        }
+
+        // ---------- Liste küskünlüğü (GameSession.ListTalks): moral tavanı ----------
+        /// <summary>Küskün oyuncunun moral tavanı: Center − Player.ListUpsetDrop (küskün değilse 100). Moral bu tavanın üstüne çıkamaz (Set); galibiyetler ve gevşeme onu ancak tavana kadar yükseltir.</summary>
+        public static int ListUpsetCap(Player p) => p.ListUpset ? Center - (int)Math.Round(p.ListUpsetDrop) : 100;
+
+        /// <summary>Oyuncu küser: tavan drop puan düşer ve days günde doğrusal olarak normale döner; moral hemen tavana iner.</summary>
+        public static void ListUpsetStart(Player p, int drop, int days)
+        {
+            p.ListUpsetDrop = Math.Max(0, drop); p.ListUpsetDays = Math.Max(0, days);
+            Set(p, p.MoralePts);
+        }
+
+        /// <summary>Günlük sönme: tavanın düşüklüğü ve kalan süre birlikte, doğrusal — oyuncu bir listedeyken (transfer ya da kiralık) günde 1 gün, listede değilken GameConfig.ListUpsetOffListSpeed gün
+        /// (listeden çıkarılan oyuncu daha çabuk toparlanır; yeniden listeye konursa olağan hıza döner). Süre bitince tavan kalkar. Zar çekmez.</summary>
+        public static void ListUpsetTick(Player p)
+        {
+            if (!p.ListUpset) return;
+            double r = Math.Min(p.ListUpsetDays, p.TransferListed || p.LoanListed ? 1.0 : Math.Max(1.0, GameConfig.Current.ListUpsetOffListSpeed));
+            p.ListUpsetDrop -= p.ListUpsetDrop * r / p.ListUpsetDays; p.ListUpsetDays -= r;
+            if (p.ListUpsetDays < 1e-6) { p.ListUpsetDays = 0; p.ListUpsetDrop = 0; }
+        }
 
         /// <summary>Süper Lig'de oynanmış maçlara göre sıra (1 = lider): puan, averaj, atılan gol, ad. Ligde değilse 0.</summary>
         public static int LeagueRank(World w, int clubId)
@@ -70,6 +95,8 @@ namespace SuperLig.Core.Sim
         }
         // kalem numaraları (tuzun son ayırıcısı)
         private const int ItResult = 1, ItMargin = 2, ItTable = 3, ItStreak = 4, ItRating = 5, ItGoal = 6, ItShout = 7, ItBench = 8, ItRelax = 9, ItShare = 10, ItCenter = 11, ItFloor = 12;
+        /// <summary>Liste konuşmasının kura kalemleri (GameSession.ListTalks): konuşmaya gelme · geliş günü · küsme · tavanın düşüşü · süre.</summary>
+        public const int ItListTalk = 20, ItListDelay = 21, ItListUpset = 22, ItListDrop = 23, ItListDays = 24;
         /// <summary>Aralıktan ondalık değer [en az, en çok] (tek değerli dizi o değeri, boş dizi fallback verir).</summary>
         public static double PickD(double[] range, long salt, double fallback)
         {

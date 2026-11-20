@@ -54,7 +54,7 @@ namespace SuperLig.Game.Pages
             if (my != null) { var badge = ClubLogos.Badge(my, 72, 21); badge.style.marginRight = 14; badge.style.alignSelf = Align.Center; head.Add(badge); }
             var titles = new VisualElement();
             var name = new Label(_p.Name); name.AddToClassList("player-name"); titles.Add(name);
-            var sub = new Label(deal == null ? "Contract offer" : seller != null ? $"Contract offer · fee agreed with {seller.Name}" : "Contract offer · free agent"); sub.AddToClassList("player-sub"); titles.Add(sub);
+            var sub = new Label(deal == null ? "Contract offer" : seller != null ? $"Contract offer · fee agreed with {seller.DisplayName}" : "Contract offer · free agent"); sub.AddToClassList("player-sub"); titles.Add(sub);
             head.Add(titles);
             root.Add(head);
 
@@ -157,8 +157,8 @@ namespace SuperLig.Game.Pages
                 case DealStatus.Agreed when !deal.Confirmed:   // sözleşme imzalandı, transfer onayımı bekliyor (soru gelen kutusunda)
                     kind = "counter"; tag = "AWAITING CONFIRMATION"; text = Session.ConfirmDue(deal) ? "Accept, delay or cancel the transfer in your inbox." : "Contract agreed — you will be asked to confirm the transfer.";
                     break;
-                case DealStatus.Agreed: kind = "deal"; tag = "DEAL AGREED"; text = $"Joins {my?.Name} on {deal.CompletesOn?.ToString("d MMMM yyyy", Ui)}."; break;
-                case DealStatus.Completed: kind = "deal"; tag = "SIGNED"; text = $"Joined {my?.Name} on {deal.CompletesOn?.ToString("d MMMM yyyy", Ui)}."; break;
+                case DealStatus.Agreed: kind = "deal"; tag = "DEAL AGREED"; text = $"Joins {my?.DisplayName} on {deal.CompletesOn?.ToString("d MMMM yyyy", Ui)}."; break;
+                case DealStatus.Completed: kind = "deal"; tag = "SIGNED"; text = $"Joined {my?.DisplayName} on {deal.CompletesOn?.ToString("d MMMM yyyy", Ui)}."; break;
                 case DealStatus.Failed: kind = "over"; tag = "TALKS OVER"; break;
                 default:
                     if (deal.CalledOff) { kind = "over"; tag = "CANCELLED"; text = "You called the transfer off."; break; }
@@ -168,7 +168,7 @@ namespace SuperLig.Game.Pages
             }
             var box = new VisualElement(); box.AddToClassList("row"); box.AddToClassList("bid-banner"); box.AddToClassList(kind);
             var t = new Label(tag); t.AddToClassList("neg-tag"); t.AddToClassList(kind); box.Add(t);
-            if (!string.IsNullOrEmpty(text)) { var l = new Label(text); l.AddToClassList("bid-banner-text"); box.Add(l); } else box.Add(Grow());
+            if (!string.IsNullOrEmpty(text)) { var l = new Label(ClubNames.Shorten(World, text)); l.AddToClassList("bid-banner-text"); box.Add(l); } else box.Add(Grow());
             box.Add(NegotiationPage.PatienceBar(n, "AGENT'S PATIENCE"));
             return box;
         }
@@ -452,7 +452,7 @@ namespace SuperLig.Game.Pages
             body.Add(stars);
 
             var club = _p.ClubId.HasValue ? World.GetClub(_p.ClubId.Value) : null;
-            body.Add(Kv("CLUB", club?.Name ?? "Free agent"));
+            body.Add(Kv("CLUB", club?.DisplayName ?? "Free agent"));
             var tag = PriceTag.For(World, my, _p); tag.style.width = Knowledge.ValueIsRange(World, my, _p) ? 140 : 96;
             body.Add(Kv("TRANSFER VALUE", tag));
             body.Add(Kv("WAGE", Knowledge.WageKnown(World, my, _p) ? WageModel.Annual(_p.Wage) : "unknown"));

@@ -45,6 +45,15 @@ namespace SuperLig.Core.Model
     /// düzenleyip yeniden gönderir ya da çekilir. Yönetim denetimi ve oyuncuyla sözleşme görüşmesi yoktur: kulüpler anlaşınca (Accepted) kiralık kurulur (PlayerLoan), oyuncu ilk açık transfer gününde gider
     /// (Completed). Üç yön: insan → yapay zekâ kulübü (Sim.LoanAi.Decide), yapay zekâ kulübü → insan (AiBuyer; Sim.LoanAi.Reply), insan → insan.
     /// </summary>
+    /// <summary>Kiralık teklif geçmişinin bir adımı (LoanBid.Steps): alan kulübün teklifi ya da veren kulübün karşı teklifi (BidStep'in kiralık karşılığı).</summary>
+    public sealed class LoanStep
+    {
+        public DateTime Date { get; set; }
+        public int ClubId { get; set; }
+        public bool Final { get; set; }
+        public LoanTerms Terms { get; set; }
+    }
+
     public sealed class LoanBid
     {
         public int Id { get; set; }
@@ -83,6 +92,9 @@ namespace SuperLig.Core.Model
         public bool Open => Status == BidStatus.Sent || Status == BidStatus.Countered;
         public bool AiBuyer => BuyerSeat < 0 && SellerSeat >= 0;
         public LoanTerms Table => Status == BidStatus.Countered && Counter != null ? Counter : Offer;
+        /// <summary>Şart geçmişi: masaya konan her teklif ve karşı teklif, sırasıyla (LoanStep; kayıtta v106'dan).</summary>
+        public List<LoanStep> Steps { get; } = new List<LoanStep>();
+        public void AddStep(DateTime date, int clubId, LoanTerms terms, bool final = false) { if (terms != null) Steps.Add(new LoanStep { Date = date, ClubId = clubId, Final = final, Terms = terms.Clone() }); }
     }
 
     /// <summary>Arranged = anlaşıldı, oyuncu pencere açılışını bekliyor · Active = oyuncu alan kulüpte · Ended = bitti (süre doldu, geri çağrıldı ya da erken bitirildi) · Cancelled = başlamadan düştü.</summary>

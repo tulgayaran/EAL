@@ -36,7 +36,7 @@ namespace SuperLig.Game.Pages
             if (_query.Length < 2) { page.Add(Placeholder("Type at least 2 letters in the search box and press Enter.")); return page; }
             // Takımlar: parçaların hepsi kulübün (kısa) adında geçen kulüpler — isabet (kelime başı), sonra Best XI sırası; en çok 12
             var tokens = PlayerSearch.Tokens(_query);
-            var clubs = World.Clubs.Where(c => tokens.Length > 0 && (ClubMatch(c.Name, tokens) || ClubMatch(c.ShortName, tokens)))
+            var clubs = World.Clubs.Where(c => tokens.Length > 0 && (ClubMatch(c.Name, tokens) || ClubMatch(c.DisplayName, tokens) || ClubMatch(c.ShortName, tokens)))   // ekrandaki kısa adla da bulunur ("Wolves")
                 .Select(c => (c, score: ClubScore(c, tokens), best: c.Best11(World)))
                 .OrderByDescending(x => x.score).ThenByDescending(x => x.best).Take(12).ToList();
             if (clubs.Count > 0)
@@ -48,7 +48,7 @@ namespace SuperLig.Game.Pages
                     var club = c;
                     var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fr-row"); row.style.alignItems = Align.Center;
                     var badge = ClubLogos.Badge(club, 26, 8); badge.style.marginRight = 8; row.Add(badge);
-                    var name = new Label(club.Name); name.AddToClassList("fr-name"); row.Add(name);
+                    var name = new Label(club.DisplayName); name.AddToClassList("fr-name"); row.Add(name);
                     var where = new Label($"{club.Country} · {club.LeagueName}"); where.AddToClassList("fr-where"); row.Add(where);
                     var str = new Label($"Best XI {best:0}"); str.AddToClassList("fr-str"); str.tooltip = club.IsHuman ? $"Managed by {club.ManagerName}" : ""; row.Add(str);
                     row.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(club));
@@ -71,7 +71,7 @@ namespace SuperLig.Game.Pages
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
             PlayerCols.AddMoneyCols(cols, rows);   // VALUE · WAGE P/A · 1Y COST
-            cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 180, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "Free agent", p => "dim"));
+            cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 180, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).DisplayName : "Free agent", p => "dim"));
             cols.Add(PlayerCols.Nat(rows, 130));
             cols.Add(PlayerCols.Info(rows));
             var lv = SquadPage.MakeList(rows, cols, openOnClick: false, rowHeight: PlayerCols.MapRowHeight);
@@ -97,7 +97,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Kulüp isabeti: parça adın bir kelimesine eşitse 3, kelime başındaysa 2, içinde geçiyorsa 1 (kısa ad da sayılır); ligdeki kulüp +1.</summary>
         private static int ClubScore(Club c, string[] tokens)
         {
-            var words = (PlayerSearch.Normalize(c.Name) + " " + PlayerSearch.Normalize(c.ShortName ?? "")).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var words = (PlayerSearch.Normalize(c.Name) + " " + PlayerSearch.Normalize(c.DisplayName) + " " + PlayerSearch.Normalize(c.ShortName ?? "")).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             int score = c.InSuperLig ? 1 : 0;
             foreach (var t in tokens)
             {

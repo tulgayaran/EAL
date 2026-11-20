@@ -48,6 +48,16 @@ namespace SuperLig.Core.Model
         public long ConditionalMax => Items.Sum(i => i.Kind == BidItemKind.AfterApps || i.Kind == BidItemKind.AfterGoals || i.Kind == BidItemKind.CompetitionBonus ? i.Amount : i.Kind == BidItemKind.PerApp ? i.Amount * Math.Max(0, i.N) : 0);
     }
 
+    /// <summary>Teklif geçmişinin bir adımı (TransferBid.Steps): bir kulübün masaya koyduğu şartlar — alıcının teklifi ya da satıcının karşı teklifi. ClubId öneren kulüp; Final: o kulübün son sözü
+    /// (karşı teklifte satıcının son teklifi, yapay zekâ alıcıda son yükseltme). Teklif sayfasındaki ileri / geri okları bu adımları gezer (aynı oyuncu + alıcı + satıcının bütün teklifleri, sırayla).</summary>
+    public sealed class BidStep
+    {
+        public DateTime Date { get; set; }
+        public int ClubId { get; set; }
+        public bool Final { get; set; }
+        public BidTerms Terms { get; set; }
+    }
+
     /// <summary>Sent = satan kulübün yanıtı bekleniyor · Countered = karşı teklif geldi, alıcının yanıtı bekleniyor · Accepted = kulüple anlaşıldı (oyuncuyla görüşme) ·
     /// Rejected = reddedildi · Withdrawn = alıcı çekildi · Lapsed = oyuncu başka kulüple anlaştı ya da görüşme düştü · Completed = oyuncu katıldı ·
     /// Blocked = satan kulüp kabul etti ama alıcının kurulu transferi engelledi (teklif oyuncunun değerinin ya da kulübün parasının çok üstünde) ·
@@ -123,6 +133,10 @@ namespace SuperLig.Core.Model
         public bool Returning => AiBuyer && Status == BidStatus.Rejected && ReplyOn.HasValue;
         /// <summary>Masadaki son şartlar: karşı teklif varsa o, yoksa alıcının teklifi.</summary>
         public BidTerms Table => Status == BidStatus.Countered && Counter != null ? Counter : Offer;
+        /// <summary>Şart geçmişi: masaya konan her teklif ve karşı teklif, sırasıyla (BidStep; kayıtta v106'dan).</summary>
+        public List<BidStep> Steps { get; } = new List<BidStep>();
+        /// <summary>Geçmişe adım ekler (şartların kopyası).</summary>
+        public void AddStep(DateTime date, int clubId, BidTerms terms, bool final = false) { if (terms != null) Steps.Add(new BidStep { Date = date, ClubId = clubId, Final = final, Terms = terms.Clone() }); }
     }
 
     /// <summary>

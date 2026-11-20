@@ -60,6 +60,8 @@ namespace SuperLig.Core.Sim.Matches
         /// <summary>Şut olayında (Chance / Goal): vuruşun kale ortasına uzaklığı, m (altıpas &lt; 6, ceza sahası çizgisi 16,5) — istatistik ve kalibrasyon (şutların bölgelere dağılımı).</summary>
         public double Dist { get; set; }
         public ShotOutcome Outcome { get; set; }
+        /// <summary>Sakatlık olayında: sakatlığın ağırlığı (çıkış ve ağırlaşma dâhil) — maç ekranının afişi bunu yazar ("MODERATE INJURY"); öbür olaylarda null.</summary>
+        public InjurySeverity? Severity { get; set; }
         public int Chain { get; set; }              // top sahipliği sırası
         public string Text { get; set; } = "";      // yorum satırı (İngilizce; yalnızca gösterilecek olaylarda)
         public int HomeGoals { get; set; }
@@ -169,6 +171,10 @@ namespace SuperLig.Core.Sim.Matches
         public int[] ShoutScore { get; } = new int[2];
         /// <summary>Kalecinin uzun topa süpürücü çıkışları (takım başına): çıkma kararı, ceza sahası dışında topa ilk varıp uzaklaştırdığı sayı ve rakip gerçekte önce varacakken verilen (yanlış tahmin) karar sayısı (ölçüm ve maç kaydı için).</summary>
         public int[] KeeperSweeps { get; } = new int[2]; public int[] KeeperSweepClears { get; } = new int[2]; public int[] KeeperSweepWrong { get; } = new int[2];
+        /// <summary>Kalecinin yakın çıkışları (takım başına; ölçüm için): çıkış sayısı (KeeperRushes — kalesine 20 m içine inen / orada duran topa koşmaya başladığı an), bunlardan ortaya olanlar (KeeperRushCross).</summary>
+        public int[] KeeperRushes { get; } = new int[2]; public int[] KeeperRushCross { get; } = new int[2];
+        /// <summary>Kalecinin havadan topa eliyle çıkışı (takım başına; MatchSim.KeeperClaim): ortaya çıkma kararı (KeeperClaims), tuttuğu (KeeperCatches), yumrukladığı (KeeperPunches) ve ıskaladığı (KeeperFlaps) top sayısı.</summary>
+        public int[] KeeperClaims { get; } = new int[2]; public int[] KeeperCatches { get; } = new int[2]; public int[] KeeperPunches { get; } = new int[2]; public int[] KeeperFlaps { get; } = new int[2];
         /// <summary>Taktik kaydı: insan ya da yapay zekâ menajerin maçı etkileyen her hamlesi (stil / mentalite, talimat isteği ve yerleşmesi, bağırış, yapay zekâ değişikliği) dakikası ve sayısal etkisiyle — maç kaydı dosyasına TAC satırları (MatchPage).</summary>
         public List<TacticLogEntry> TacticLog { get; } = new List<TacticLogEntry>();
         public IEnumerable<MatchEvent> Goals => Events.Where(e => e.Type == MatchEventType.Goal);
@@ -221,6 +227,9 @@ namespace SuperLig.Core.Sim.Matches
         /// <summary>YAPAY ZEKÂ KULÜBÜ — stil başına aşinalık (dizin = TacticStyle; null = bilinmiyor): maç içinde stil değişince takım GEÇTİĞİ STİLİN aşinalığıyla oynar (Club.AiStyleFam).
         /// null ise stil değişimi aşinalığı değiştirmez. İnsan kulübünde kullanılmaz (Fam).</summary>
         public double[] StyleFamiliarity { get; set; }
+        /// <summary>İNSAN KULÜBÜNÜN DURAN TOP LİSTELERİ (Club.SetPieceTakers kopyası; dizin = SetPieceKind: penaltı, serbest vuruş, korner — sıralı oyuncu kimlikleri): listedeki sırayla sahadaki ilk oyuncu vurur
+        /// (MatchSim.ListedTaker). null ya da boş liste: motor vurucuyu kendi seçer (yapay zekâ kulübü, ölçüm aracı).</summary>
+        public int[][] SetPieces { get; set; }
         public int ActivePreset { get; set; } = -1;
         /// <summary>Motorun kendi kopyası (taktik ayrı nesne): maç içi stil / mentalite / talimat değişiklikleri girdiye yazılmaz — aynı girdiyle kurulan ikinci motor (canlı ekran ile gün sonu tekrarı,
         /// deneme) aynı başlangıçtan oynar. Eskiden motor girdinin taktiğini değiştiriyordu (talimatlar yerinde, stil değişiminde yeni nesne girdiye yazılıyordu).</summary>

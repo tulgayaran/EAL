@@ -29,7 +29,7 @@ namespace SuperLig.Core.Sim
     {
         // kura kalemleri (tuzun ayırıcısı)
         private const int ItOrder = 1, ItCount = 2, ItCeil = 3, ItNeed = 4, ItOpen = 5, ItRival = 6, ItRaise = 7, ItRounds = 8, ItDelay = 9, ItMix = 10, ItUpFront = 11, ItMonths = 12, ItBonus = 13, ItApps = 14,
-            ItSellOn = 15, ItSellOnPct = 16, ItType = 17, ItLead = 18, ItRoll = 19, ItOtcDay = 20, ItOtcTake = 21, ItListRoll = 22, ItInterest = 23, ItReturn = 24, ItRejRaise = 25;
+            ItSellOn = 15, ItSellOnPct = 16, ItType = 17, ItLead = 18, ItRoll = 19, ItOtcDay = 20, ItOtcTake = 21, ItListRoll = 22, ItInterest = 23, ItReturn = 24, ItRejRaise = 25, ItFade = 26;
 
         /// <summary>Tohum: oyuncu + sezon (ilgi listesi, liste dışı yuvaları); kulüp eklenince o kulübün bu oyuncuya bakışı (tavan, yanıt günü).</summary>
         private static long Seed(World w, Player p) => MoraleModel.Salt(w.Settings.Seed, 0x5A1E, p.Id, w.Calendar.Season);
@@ -180,6 +180,7 @@ namespace SuperLig.Core.Sim
             }
             bid.Previous = bid.Counter; bid.Offer = next; bid.Round++;
             if (bid.Round - 1 >= bid.MaxRounds) bid.Final = true;
+            bid.AddStep(w.Calendar.Today, bid.BuyerClubId, next, bid.Final);   // teklif geçmişi: yükseltilmiş teklif
             bid.Response = bid.Final ? $"{who} make their final offer for {sur}: {TransferAi.Describe(next)}." : $"{who} improve their offer for {sur}: {TransferAi.Describe(next)}.";
             return SaleReply.Raise;
         }
@@ -223,6 +224,7 @@ namespace SuperLig.Core.Sim
             if (TransferAi.CostOf(w, bid, p, next) <= cur) return false;
             bid.Previous = bid.Offer; bid.Offer = next; bid.Round++;
             if (bid.Round - 1 >= bid.MaxRounds) bid.Final = true;
+            bid.AddStep(w.Calendar.Today, bid.BuyerClubId, next, bid.Final);   // teklif geçmişi: geri dönüş teklifi
             string sur = Negotiator.Surname(p.Name), who = buyer.Name;
             bid.Response = bid.Final ? $"{who} come back with their final offer for {sur}: {TransferAi.Describe(next)}." : $"{who} come back with an improved offer for {sur}: {TransferAi.Describe(next)}.";
             return true;
@@ -232,6 +234,14 @@ namespace SuperLig.Core.Sim
 
         /// <summary>İlgiden teklife geçen süre (gün; SaleInterestLeadDays): ilginin doğduğu gün başına kura. Kulüp önce ilgilenir (kadro listesinde Wnt), teklifini bu kadar gün sonra getirir.</summary>
         public static int InterestLead(World w, Player p, Club buyer) => Math.Max(0, MoraleModel.Pick(GameConfig.Current.SaleInterestLeadDays, MoraleModel.Salt(Seed(w, p, buyer.Id), ItInterest, w.Calendar.DayIndex)));
+
+        /// <summary>İlgi teklif getirmeden söner mi (SaleInterestFadePct %; olasılık ilgi başına aralıktan çekilir): kulüp ilgilenmiş ama teklif getirmekten vazgeçmiştir — teklif günü bakılır,
+        /// tutarsa teklif açılmaz ve oyuncunun Wnt rozetinden o kulüp düşer. Transfer ve kiralık ilgisinde aynı kural (ayrı kura). Kura ilginin oyuncusuna, kulübüne ve doğduğu güne bağlıdır.</summary>
+        public static bool InterestFades(World w, SaleInterest it)
+        {
+            long s = MoraleModel.Salt(MoraleModel.Salt(w.Settings.Seed, 0x5A1E, it.PlayerId, it.BuyerClubId), ItFade, it.Since.Date.Ticks / TimeSpan.TicksPerDay, it.Loan ? 1 : 0);
+            return MoraleModel.Unit(MoraleModel.Salt(s, 99)) * 100.0 < MoraleModel.PickD(GameConfig.Current.SaleInterestFadePct, s, 0);
+        }
 
         /// <summary>Listedeki oyuncuya bugün teklif gelir mi (SaleOfferDailyPct).</summary>
         public static bool ListedRoll(World w, Player p) => MoraleModel.Unit(MoraleModel.Salt(Seed(w, p), ItListRoll, w.Calendar.DayIndex)) * 100.0 < GameConfig.Current.SaleOfferDailyPct;

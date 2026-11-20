@@ -89,6 +89,9 @@ namespace SuperLig.Core.Net
         }
         /// <summary>Son zaman aşımı açıklaması (günlük için; NetHost / NetClient kopma olayında okur).</summary>
         public string LastTimeout { get; private set; }
+        /// <summary>Eşten son çerçevenin (kalp atışı dâhil) üstünden geçen süre (sn); eş yoksa 0. Kalp atışı her NetPingSeconds'ta geldiğinden bundan belirgin uzun sessizlik bağlantının takıldığını gösterir
+        /// (henüz kopmuş sayılmadan — NetStallSeconds; NetClient.Stalled).</summary>
+        public double SilenceSeconds(int peer) => _peers.TryGetValue(peer, out var p) ? (System.Diagnostics.Stopwatch.GetTimestamp() - Interlocked.Read(ref p.LastSeen)) / (double)System.Diagnostics.Stopwatch.Frequency : 0;
 
         private TcpTransport(bool host, int port) { IsHost = host; Port = port; }
 

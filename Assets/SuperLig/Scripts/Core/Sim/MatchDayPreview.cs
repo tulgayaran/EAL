@@ -9,8 +9,9 @@ namespace SuperLig.Core.Sim
 {
     /// <summary>
     /// Maç günü gelen kutusu mesajı (takvim olayları MatchDay / EuroMatchDay / CupMatchDay; günün başında, maç oynanmadan): kulübün o günkü maçı — iki takım, yarışma ve tur,
-    /// saat, stad ve kesinleşen seyirci; aynı ligdeyseler iki tarafın sırası ve puanı; iki tarafın son beş resmî maçının formu; bu sezonki önceki karşılaşmalar;
-    /// iki tarafın eksikleri (sakat: sakatlık ve kalan süre, cezalı: kaç maç). Günün öbür maçları yazılmaz (maç günü akışının bir sonraki sayfası zaten onlar); kulüp o gün oynamıyorsa yalnız günün maçları tablosu.
+    /// saat, stad ve kesinleşen seyirci; aynı ligdeyseler iki tarafın sırası ve puanı; iki tarafın son beş resmî maçının formu (her takım kendi satırında: "<Kulüp> form: W D L W W" — arayüz
+    /// harfleri renkli kutu çizer); bu sezonki önceki karşılaşmalar; iki tarafın eksikleri (sakat: sakatlık ve kalan süre, cezalı: kaç maç) — "Team news" başlığı kendi satırında, altında kendi kulübüm,
+    /// bir satır boşluktan sonra rakip kendi paragrafında. Günün öbür maçları yazılmaz (maç günü akışının bir sonraki sayfası zaten onlar); kulüp o gün oynamıyorsa yalnız günün maçları tablosu.
     /// </summary>
     public static class MatchDayPreview
     {
@@ -37,23 +38,21 @@ namespace SuperLig.Core.Sim
             string crowd = m.Attendance > 0 ? $"{m.Attendance.ToString("N0", Inv)} expected" : $"capacity {cap.ToString("N0", Inv)}";
             sb.Append($"**{home.Name} v {away.Name}** — {EuroCompetition.KindName(m.Competition)}, {EuroCompetition.MatchLabel(m)}. {m.Date.ToString("dddd d MMMM yyyy", Inv)}, {(m.IsLeague ? "15:00" : "20:00")} at {venue} ({crowd}).");
 
-            // Aynı ligde: sıra ve puan; sonra iki tarafın formu ve bu sezonki önceki karşılaşmalar
-            var para = new List<string>();
+            // İki takımın bilgisi yan yana yazılmaz (karar): form her takım kendi satırında, eksikler her takım kendi paragrafında. Sıra: lig sırası ve puan (aynı ligde) · form · bu sezonki önceki karşılaşmalar · eksikler
             var sh = Standing(world, home.Id); var sa = Standing(world, away.Id);
             if (sh.rank > 0 && sa.rank > 0 && sh.league == sa.league && sh.played + sa.played > 0)   // ilk haftada (kimse oynamamış) sıra anlamsız
-                para.Add($"{home.Name} are {Ordinal(sh.rank)} with {sh.pts} {(sh.pts == 1 ? "point" : "points")}, {away.Name} {Ordinal(sa.rank)} with {sa.pts}.");
+                sb.Append($"\n\n{home.Name} are {Ordinal(sh.rank)} with {sh.pts} {(sh.pts == 1 ? "point" : "points")}, {away.Name} {Ordinal(sa.rank)} with {sa.pts}.");
             string fh = Form(world, home.Id), fa = Form(world, away.Id);
-            if (fh.Length > 0 || fa.Length > 0) para.Add($"Form: {home.Name} {(fh.Length > 0 ? fh : "—")} · {away.Name} {(fa.Length > 0 ? fa : "—")}.");
+            if (fh.Length > 0 || fa.Length > 0) sb.Append($"\n\n{home.Name} form: {(fh.Length > 0 ? fh : "—")}\n{away.Name} form: {(fa.Length > 0 ? fa : "—")}");   // tek satır sonu: iki satır, aynı paragraf
             var met = world.MatchesOf(hc.Id).Where(x => x.Played && (x.HomeClubId == opp.Id || x.AwayClubId == opp.Id)).OrderBy(x => x.Date).ToList();
             if (met.Count > 0)
-                para.Add("Earlier this season: " + string.Join(", ", met.Select(x => $"{world.GetClub(x.HomeClubId)?.Name} {x.HomeGoals}-{x.AwayGoals} {world.GetClub(x.AwayClubId)?.Name} ({EuroCompetition.KindName(x.Competition)}, {x.Date.ToString("d MMM", Inv)})")) + ".");
-            if (para.Count > 0) sb.Append("\n\n").Append(string.Join(" ", para));
+                sb.Append("\n\nEarlier this season: " + string.Join(", ", met.Select(x => $"{world.GetClub(x.HomeClubId)?.Name} {x.HomeGoals}-{x.AwayGoals} {world.GetClub(x.AwayClubId)?.Name} ({EuroCompetition.KindName(x.Competition)}, {x.Date.ToString("d MMM", Inv)})")) + ".");
 
-            // Eksikler: önce kendi kulübüm, sonra rakip
+            // Eksikler: "Team news" başlığı kendi satırında (tek satır sonu: aynı paragrafın alt satırı), altında kendi kulübüm; rakibinki bir satır boşluktan sonra kendi paragrafında
             string mine = News(world, hc, m.Competition), theirs = News(world, opp, m.Competition);
-            sb.Append("\n\n**Team news** — ");
-            if (mine == null && theirs == null) sb.Append("no injuries or suspensions on either side.");
-            else sb.Append($"{hc.Name}: {mine ?? "no absentees"}. {opp.Name}: {theirs ?? "no absentees"}.");
+            sb.Append("\n\n**Team news**\n");
+            if (mine == null && theirs == null) sb.Append("No injuries or suspensions on either side.");
+            else sb.Append($"{hc.Name}: {mine ?? "no absentees"}.\n\n{opp.Name}: {theirs ?? "no absentees"}.");
 
             return ($"{e.Text}: {home.Name} v {away.Name}", sb.ToString());
         }

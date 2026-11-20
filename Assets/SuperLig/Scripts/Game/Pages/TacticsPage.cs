@@ -40,7 +40,7 @@ namespace SuperLig.Game.Pages
         {
             var k = PlayerCols.DefaultKeys();
             k["pkd"] = p => _sort.Descending ? -Lineup.Order(SquadPage.MatchSlot(lu, p.Id, _benchLim)) : Lineup.Order(SquadPage.MatchSlot(lu, p.Id, _benchLim));   // sıradaki maçın kağıdı (yurt içinde S10–S12 kadro dışıyla)
-            k["inf"] = p => (p.Injured ? 4 : 0) + (p.Suspended ? 2 : 0) + (Suspension.OneYellowFromBan(p).Count > 0 ? 1 : 0);
+            k["inf"] = p => SquadPage.InfKey(p);   // kartlar sıradaki resmî maçın grubunda, kayıt sıradaki maçın yarışmasında
             k["ca"] = p => { var code = lu.SlotOf(p.Id); return Lineup.IsPitchCode(code) ? PositionFit.StarsAtSlot(p, code) : Knowledge.CaRange(World, MyClub, p).high; };
             k["con"] = p => p.Condition; k["shp"] = p => p.Sharpness; k["mor"] = p => p.MoralePts;
             k["l5"] = p => p.AvgRatingLast(5); k["l5av"] = p => p.AvgRatingLast(5); k["apps"] = p => p.Apps; k["gls"] = p => p.Goals; k["ast"] = p => p.Assists; k["avr"] = p => p.AvgRating;
@@ -158,7 +158,7 @@ namespace SuperLig.Game.Pages
                 if (opp != null)
                 {
                     var badge = ClubLogos.Badge(opp, 28); badge.style.flexShrink = 0; badge.style.marginRight = 8; row.Add(badge);
-                    var who = new Label($"{(home ? "v" : "at")} {opp.Name}"); who.AddToClassList("tac-opp"); who.AddToClassList("link");
+                    var who = new Label($"{(home ? "v" : "at")} {opp.DisplayName}"); who.AddToClassList("tac-opp"); who.AddToClassList("link");
                     var oc = opp; who.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(oc)); row.Add(who);
                     var comp = new Label(GameSession.CompetitionLabel(md.Competition)); comp.AddToClassList("muted"); comp.style.marginRight = 14; row.Add(comp);
                 }
@@ -298,7 +298,8 @@ namespace SuperLig.Game.Pages
             // Diziliş: kendi açılır menümüz (Unity'nin DropdownField'ı üstüne gelinen satırı bildirmez) — satırın üstüne gelince sağda dizilişin mini şeması
             body.Add(VLbl("FORMATION"));
             // Kayıtsız özel şekil (hazır dizilişlerden ve kulübün kayıtlı dizilişlerinden biri değil): yazı KIRMIZI ("4-3-2-1 (custom)") ve altında sarı REGISTER düğmesi — ad verilip kaydedilince şekil kulübün
-            // dizilişlerine girer (kendi aşinalığı, Tactical çalışmasında seçilir, FORMATION menüsünde durur — RegisterFormationCommand); kayıtlı şekil adıyla, beyaz yazılır
+            // dizilişlerine girer (kendi aşinalığı, Tactical çalışmasında seçilir, FORMATION menüsünde durur — RegisterFormationCommand); kayıtlı şekil adıyla, beyaz yazılır.
+            // Kayıtsızken UNDO'nun altında kırmızı, büyük harfli uyarı durur (aşağıda): diziliş kayıtlı değil, aşinalığı gelişmez
             string cur = blank ? "" : famC.FormationLabel(lu); bool custom = !blank && formIdx < 0;
             var formBtn = new VisualElement(); formBtn.AddToClassList("form-btn"); if (custom) formBtn.AddToClassList("unreg");
             formBtn.tooltip = custom
@@ -308,7 +309,8 @@ namespace SuperLig.Game.Pages
             var formArrow = new VisualElement { pickingMode = PickingMode.Ignore }; formArrow.AddToClassList("form-btn-arrow"); formArrow.style.backgroundImage = new StyleBackground(ArrowTexture()); formBtn.Add(formArrow);
             formBtn.RegisterCallback<PointerDownEvent>(e => { if (e.button != 0) return; e.StopPropagation(); if (_formPop != null) CloseFormationMenu(); else OpenFormationMenu(formBtn, cur); });
             _formBtn = formBtn; body.Add(formBtn);
-            if (custom && famC.IsSet && lu.StarterCount == 11)
+            bool unreg = custom && famC.IsSet && lu.StarterCount == 11;
+            if (unreg)
             {
                 var reg = new Button(() =>
                 {
@@ -335,6 +337,8 @@ namespace SuperLig.Game.Pages
             int n = _undo.Count; bool locked = Session.MatchReady(Boot.LocalSeat);
             var undo = new Button(Undo) { text = n > 0 ? $"UNDO  ({n})" : "UNDO", tooltip = n > 0 ? $"Undo the last change — {n} change{(n > 1 ? "s" : "")} since you opened Tactics" : "Nothing to undo — moves, substitutes, formation, style and mentality changes made on this page can be undone" };
             undo.AddToClassList("tool-btn"); undo.AddToClassList("tac-auto"); undo.AddToClassList("tac-undo"); undo.SetEnabled(n > 0 && !locked); body.Add(undo);
+            // Kayıtsız özel şekil uyarısı (UNDO'nun altında; kırmızı, kalın, büyük harf): bu diziliş kayıtlı değil — aşinalığı antrenmanla da maçla da gelişmez; REGISTER ile kaydedilince kalkar
+            if (unreg) { var warn = new Label("FORMATION NOT REGISTERED\nFAMILIARITY WILL NOT IMPROVE"); warn.AddToClassList("tac-unreg-warn"); body.Add(warn); }
             return w;
         }
 
@@ -663,7 +667,7 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.TextCol(rows, "gls", "GLS", 40, p => p.Goals.ToString(), center: true));
             cols.Add(SquadPage.TextCol(rows, "ast", "AST", 40, p => p.Assists.ToString(), center: true));
             cols.Add(SquadPage.RatingCol(rows, "avr", "AV RAT", 58, p => p.AvgRating));
-            var lv = SquadPage.MakeList(rows, cols, openOnClick: blank);   // tık/sürükle aşağıda kendi işleyicimizle (listenin seçimi yalnızca vurgu); kurulmamış yuvada sürükleme yok, tık oyuncu sayfası
+            var lv = SquadPage.MakeList(rows, cols, openOnClick: blank, menu: false);   // tık/sürükle aşağıda kendi işleyicimizle (listenin seçimi yalnızca vurgu); kurulmamış yuvada sürükleme yok, tık oyuncu sayfası
             if (blank) { body.Add(lv); return w; }
             PlayerCols.EnableSorting(lv, rows, keys, _sort);
             // İmlecin altındaki satır: kaydırma içeriğinin yerel koordinatı / sabit satır yüksekliği (içerik kaydırmayı içerir; başlık içeriğin dışında)
@@ -929,15 +933,15 @@ namespace SuperLig.Game.Pages
             pop.Add(head);
             var cols = new Columns();
             cols.Add(SquadPage.SlotCol(cands, lu, _benchLim));
+            cols.Add(SquadPage.InfCol(cands));   // Squad'daki gibi yer rozetinin hemen yanında
             cols.Add(SquadPage.TextCol(cands, "pos", "POS", 92, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(SquadPage.StarCol(cands, "here", bench ? "CA" : $"AT {code}", p => { double st = StarsAt(p); return (st, st); }, false, 80));
             cols.Add(SquadPage.TextCol(cands, "name", "NAME", 150, p => p.Name));
-            cols.Add(SquadPage.InfCol(cands));
             cols.Add(SquadPage.IconCol(cands, "con", "CON", p => p.Condition, "Condition"));
             cols.Add(SquadPage.IconCol(cands, "shp", "SHP", p => p.Sharpness, "Match sharpness"));
             cols.Add(SquadPage.MoraleCol(cands));
             cols.Add(SquadPage.RatingCol(cands, "avr", "AV RAT", 58, p => p.AvgRating));
-            var lv = SquadPage.MakeList(cands, cols, openOnClick: false);
+            var lv = SquadPage.MakeList(cands, cols, openOnClick: false, menu: false);
             int shown = Math.Min(8, cands.Count); lv.style.height = 28 + shown * 26 + 4; lv.style.flexGrow = 0;
             lv.RegisterCallback<PointerDownEvent>(e =>
             {

@@ -38,7 +38,7 @@ namespace SuperLig.Core.Sim
     public static class LoanAi
     {
         private const int ItRefuse = 1, ItOver = 2, ItFee = 3, ItWage = 4, ItFloor = 5, ItWageFloor = 6, ItRounds = 7, ItNear = 8, ItInsult = 9, ItDrop = 10, ItDelay = 11, ItMarkup = 13,
-            ItOrder = 20, ItType = 21, ItLead = 22, ItRoll = 23, ItOfferFee = 24, ItOfferWage = 25, ItCeil = 26, ItBuyRounds = 27, ItRaise = 28, ItSim = 29, ItSimRoll = 30, ItSimApps = 31, ItRecall = 32, ItInterest = 33, ItTalent = 34, ItRecallPrem = 35;
+            ItOrder = 20, ItType = 21, ItLead = 22, ItRoll = 23, ItOfferFee = 24, ItOfferWage = 25, ItCeil = 26, ItBuyRounds = 27, ItRaise = 28, ItSim = 29, ItSimRoll = 30, ItSimApps = 31, ItRecall = 32, ItInterest = 33, ItTalent = 34, ItRecallPrem = 35, ItNoFee = 36;
 
         private static long Seed(World w, Player p) => MoraleModel.Salt(w.Settings.Seed, 0x10A7, p.Id, w.Calendar.Season);
         private static long Seed(World w, Player p, int clubId) => MoraleModel.Salt(Seed(w, p), 0xC1B, clubId);
@@ -201,6 +201,7 @@ namespace SuperLig.Core.Sim
             var ct = BuildCounter(w, bid, p, t, cls, fit, sameComp, ask);
             bid.Final = bid.Round >= bid.MaxRounds;
             bid.Counter = ct;
+            bid.AddStep(w.Calendar.Today, bid.SellerClubId, ct, bid.Final);   // teklif geçmişi: verenin karşı teklifi
             bid.Response = bid.Final ? $"{who} make their final offer for {sur}: {Describe(ct)}. Take it or leave it." : $"{who} want different terms for {sur}: {Describe(ct)}.";
             return BidReply.Counter;
         }
@@ -284,7 +285,8 @@ namespace SuperLig.Core.Sim
         /// <summary>Alan kulübün verebileceği en yüksek oynatma sözü (uyuma göre): uyum ≥ 2 × LoanStarterFit → Important Player, ≥ 0 → Regular Starter, altı → Squad Player.</summary>
         public static LoanPlayingTime MaxPromise(double fit) => fit >= 2 * GameConfig.Current.LoanStarterFit ? LoanPlayingTime.ImportantPlayer : fit >= 0 ? LoanPlayingTime.RegularStarter : LoanPlayingTime.SquadPlayer;
 
-        /// <summary>Alan yapay zekâ kulübünün açılış teklifi; teklifin gizli tavanı ve yükseltme hakkı da yazılır.</summary>
+        /// <summary>Alan yapay zekâ kulübünün açılış teklifi; teklifin gizli tavanı ve yükseltme hakkı da yazılır. Aylık ücret LoanOfferNoFeePct olasılıkla açılışta önerilmez (0 — pazarlık payı;
+        /// tavan ücretli paketten hesaplanır).</summary>
         public static LoanTerms BuildOffer(World w, LoanBid bid, Player p, Club buyer, Club seller, double fit)
         {
             var c = GameConfig.Current; long seed = MoraleModel.Salt(Seed(w, p, buyer.Id), bid.Id);
@@ -299,6 +301,9 @@ namespace SuperLig.Core.Sim
             t.CupMatches = true; t.AgainstOwnTeam = false; t.Recall = false; t.NoTermination = false; t.PreferredPosition = -1;
             bid.Ceiling = RoundUp((long)Math.Round(Math.Max(Cost(t, p), FeeStep(0)) * U(c.LoanCeilingMult, MoraleModel.Salt(seed, ItCeil), 1.6)));
             bid.MaxRounds = Math.Max(0, MoraleModel.Pick(c.LoanRounds, MoraleModel.Salt(seed, ItBuyRounds)));
+            // Aylık ücret her teklifte önerilmez (kura: LoanOfferNoFeePct): açılışta ücret 0 yazılır — pazarlık payı. Gizli tavan yukarıda ÜCRETLİ paketten hesaplandı, yani veren menajer
+            // karşı teklifte ücret isterse kulüp tavanına kadar yükseltir; istemezse ücretsiz gider.
+            if (MoraleModel.Unit(MoraleModel.Salt(seed, ItNoFee)) * 100.0 < c.LoanOfferNoFeePct) t.PlayingFee = t.UnusedFee = 0;
             return t;
         }
 
@@ -331,6 +336,7 @@ namespace SuperLig.Core.Sim
             if (next.Same(bid.Offer) && !promiseOk) return SaleReply.Withdraw;   // yükseltecek yeri yok ve söz verilemez
             bid.Previous = bid.Offer; bid.Offer = next; bid.Round++;
             bid.Final = bid.Round > bid.MaxRounds;
+            bid.AddStep(w.Calendar.Today, bid.BuyerClubId, next, bid.Final);   // teklif geçmişi: yükseltilmiş teklif
             return SaleReply.Raise;
         }
 

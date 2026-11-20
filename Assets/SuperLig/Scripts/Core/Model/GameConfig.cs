@@ -239,8 +239,8 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 70)] public double[] SeasonTicketShareMin = { 0.15, 0.55 }, SeasonTicketShareMax = { 0.30, 0.80 };
         [DataMember(Order = 77)] public double SeasonTicketMaxShare = 0.85, SeasonTicketFirstScore = 0.5;
         [DataMember(Order = 78)] public int SeasonTicketDiscountMax = 50, SeasonTicketAiDiscountPct = 15, SeasonTicketDefaultDiscountPct = 15;
-        /// <summary>Her ay sonu (biten ayın son günü tarihiyle): sponsorluk (reklam) ve forma/ürün satışı.</summary>
-        [DataMember(Order = 71)] public long IncomeSponsorshipMonthly = 4_000_000, IncomeMerchandisingMonthly = 2_000_000;
+        /// <summary>Her ay sonu (biten ayın son günü tarihiyle): sponsorluk (reklam). Forma / ürün satışı Merch* ayarlarındadır (Sim.Finance.Merchandising).</summary>
+        [DataMember(Order = 71)] public long IncomeSponsorshipMonthly = 4_000_000;
         /// <summary>Maç başına TV geliri (ev ya da deplasman), CompetitionKind sırasıyla: Süper Lig, Champions League, Europa League, FA Cup, hazırlık.</summary>
         [DataMember(Order = 72)] public long[] IncomeTvPerMatch = { 1_200_000, 3_500_000, 1_800_000, 400_000, 50_000 };
         /// <summary>Stad kapasitesi (oyun başında her kulübe; sekiz bölüme sabit paylarla bölünür) ve bilet fiyatı sınırları (€, bölüm başına). Bilet geliri (Gate Receipts) = seyirci × fiyat (Sim.Attendance).</summary>
@@ -277,8 +277,9 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 85)] public double MatchFoulPct = 31.5, MatchYellowPct = 19.5, MatchRedPct = 0.32;
         /// <summary>Maç sakatlığı: takım başına 45 sn'de bir binde olasılık (adıma ölçekli): 3,0 → ~0,39 sakatlık / takım / maç (gerçek ~0,4). Ağırlık payları MatchInjury*Pct.</summary>
         [DataMember(Order = 86)] public double MatchInjuryPerMille = 3.0;
-        /// <summary>Maç sakatlığının ağırlık payları (%): çok hafif, hafif, orta; kalanı ağır (55 / 25 / 15 → ağır %5).</summary>
-        [DataMember(Order = 157)] public double MatchInjuryMinorPct = 55, MatchInjuryLightPct = 25, MatchInjuryMediumPct = 15;
+        /// <summary>Maç sakatlığının ağırlık payları (%): çok hafif (Minor), hafif (Moderate), orta (Serious); kalanı ağır (Major) — 38 / 38 / 19 → ağır %5. Sınıf süreleriyle (InjuryDays*)
+        /// sakatlık başına ortalama süre ~28,4 gün.</summary>
+        [DataMember(Order = 157)] public double MatchInjuryMinorPct = 38, MatchInjuryLightPct = 38, MatchInjuryMediumPct = 19;
         /// <summary>Değişiklik kuralı (IFAB Kural 3; Premier Lig, FA Cup, UEFA): maçta MatchSubs değişiklik, oyun içinde en çok MatchSubWindows duraklamada (devre arası sayılmaz);
         /// MatchSubWindowGap saniye içindeki değişiklikler aynı duraklama; ikinci yarının ilk MatchSubHalfGrace saniyesindeki değişiklik devre arası sayılır.</summary>
         [DataMember(Order = 158)] public int MatchSubs = 5, MatchSubWindows = 3;
@@ -312,13 +313,122 @@ namespace SuperLig.Core.Model
         /// StaffTreatmentMax — fizyonun tedavi hızı (1 + (tavan − 1) × Physiotherapy / 20 gün/gün; fizyosuz 1,0). StaffAiQuality — yapay zekâ kulüplerinin ve personelsiz oyunun TAKIM ANTRENMANI kalitesi
         /// (karar: ortalama kadro, 4 koç × 2½★ → q 0,5 → ×1,15; öteki personel etkileri onlarda ×1,00).</summary>
         [DataMember(Order = 250)] public double StaffTrainingMax = 1.30, StaffYouthMax = 1.15, StaffRecoveryMax = 1.15, StaffInjuryRiskMin = 0.80, StaffTreatmentMax = 1.15, StaffAiQuality = 0.5;
+        /// <summary>DURAN TOP LİSTELERİ (Squad › Set Pieces; Club.SetPieceTakers, MatchSim.ListedTaker): liste başına en çok SetPieceListMax oyuncu. MatchFreeKickFarDist: kaleye bu kadar m ve daha uzaktaki
+        /// serbest vuruş kısa pasla başlar (doğrudan şut 30 m'ye kadar, orta bu mesafeye kadar) — vurucusu topa en yakın oyuncudur, serbest vuruş listesi yalnız bunun içinde geçerlidir.</summary>
+        [DataMember(Order = 251)] public int SetPieceListMax = 5;
+        [DataMember(Order = 251)] public double MatchFreeKickFarDist = 42;
+        /// <summary>KOLTUK ADI HOŞGÖRÜSÜ (Net.SeatNames.Find — yüklenen çevrimiçi oyunda katılanın yazdığı ad kulübün menajer adıyla eşlenir): kısa olan adın her NetSeatNameTolerance harfi için bir yazım farkı
+        /// hoş görülür (4 → 4–7 harfli adda 1, 8–11 harflide 2; daha kısa ad birebir olmalı). Büyük / küçük harf, Türkçe ve aksanlı harfler, boşluk ve noktalama zaten sayılmaz.</summary>
+        [DataMember(Order = 252)] public int NetSeatNameTolerance = 4;
+        /// <summary>BAĞLANTI BEKLEMESİ (çevrimiçi; karar: kopan beklenir). NetStallSeconds: istemci host'tan bu kadar saniye hiç veri almazsa bağlantı TAKILMIŞ sayılır — maç ekranı bekler, komut gönderilmez; veri
+        /// yeniden akınca kendiliğinden sürer (NetTimeoutSeconds'a ulaşırsa bağlantı kopmuş sayılır). NetReconnectSeconds: bağlantısı kopan istemci bu aralıkla kendiliğinden yeniden bağlanmayı dener
+        /// (aynı koltuk; dönünce maçı kaldığı saniyeden sürer).</summary>
+        [DataMember(Order = 253)] public double NetStallSeconds = 5, NetReconnectSeconds = 3;
+        /// <summary>FORMA / ÜRÜN SATIŞI (Sim.Finance.Merchandising; tasarım Finans §4.5) — her ay sonu, biten ayın son günü tarihiyle. AYLIK SATIŞ: ayın başarısı S (resmî maçlarda maç başı puan / 3;
+        /// o ay resmî maç yoksa MerchNoMatchScore) ile aralık kurulur — S = 0'da MerchLow, S = 1'de MerchHigh [alt, üst], arası doğrusal; tutar aralıktan kulüp + ay başına kura.
+        /// YILDIZ FORMASI: ay içinde transferle ya da kiralıkla gelen (oyunun kuruluş günü hariç), ay sonunda kulüpte olan oyuncu başına ek satış — yıldızı MerchStarLevels[1] ve üstü MerchStarBonusTop,
+        /// MerchStarLevels[0] ve üstü MerchStarBonus aralığından kura.</summary>
+        [DataMember(Order = 254)] public long[] MerchLow = { 1_000_000, 1_500_000 }, MerchHigh = { 3_000_000, 4_000_000 }, MerchStarBonus = { 500_000, 1_000_000 }, MerchStarBonusTop = { 1_500_000, 2_500_000 };
+        [DataMember(Order = 254)] public double[] MerchStarLevels = { 3.5, 4.5 };
+        [DataMember(Order = 254)] public double MerchNoMatchScore = 0.5;
+        /// <summary>İğne ücreti (€; GameSession.ApplyResult — tasarım §9 "Sakatlıklar"): insan kulübünün maç kadrosundaki (ilk 11 ya da yedek; oyuna girse de girmese de) her iğneli sakat için,
+        /// maç günü Match Day Expenses kalemine (notta oyuncunun adı). GO TO MATCH'te uyarı penceresi bu tutarı yazar.</summary>
+        [DataMember(Order = 255)] public long InjuryInjectionCost = 30_000;
+        /// <summary>AGRESİF SAVUNMANIN BEDELİ (maç motoru, MatchSim; Maç Motoru §22.11 — karar: yüksek pres, karşı pres, yüksek hat ve yüksek tempo bedelsiz olmaz).
+        /// PRES KIRILINCA KONTRA (PressBeaten): pres ya da karşı pres yapan takımın gerisinde, en az MatchPressBreakPass m'lik ileri pastan sonra en az MatchPressBreakMen saha oyuncusu kalırsa rakipte geçiş
+        /// MatchPressBreakTime sn yeniden başlar ve geride kalanlar MatchPressBreakTurn sn (× pres payı) dönüş süresi alır. MatchPressBreakMen 0: kapalı.
+        /// YÜKSEK HATTIN ARKASI (HighLine): rakibin ofsayt hattı hücum edenin kalesinden MatchHighLineAt m'den yakınsa pay doğar (MatchHighLineSpan m'de tam): ara pas / aşırtma koşucusu hattın MatchHighLineDepth m daha
+        /// gerisinden, MatchHighLineReach m daha uzaktan, MatchHighLineRun m daha uzun koşu payıyla ve × (1 + MatchHighLineUrge) faydayla seçilir; hat orta çizginin gerisindeyse çizgi orta çizgidir. MatchHighLineSpan 0: kapalı.
+        /// YORGUNLUK: pres koşusunun enerji bedeli × MatchPressRunCost; karşı pres penceresinde topsuz koşu × (1 + MatchCpRunCost × karşı pres payı); top bizdeyken koşu × (1 + MatchTempoRunCost × (Tempo − 0,5) × 2) (0,5'in üstü); presçinin tetiği × (1 − MatchTirePress × yorgunluk);
+        /// karşı pres payı × (1 − MatchTireCp × takımın ortalama yorgunluğu) — yorgunluk = (72 − enerji) / 52, 0–1.</summary>
+        [DataMember(Order = 256)] public int MatchPressBreakMen = 5;
+        [DataMember(Order = 256)] public double MatchPressBreakPass = 8, MatchPressBreakTime = 5, MatchPressBreakTurn = 1.0;
+        [DataMember(Order = 256)] public double MatchHighLineAt = 56, MatchHighLineSpan = 10, MatchHighLineDepth = 6, MatchHighLineRun = 10, MatchHighLineReach = 12, MatchHighLineUrge = 1.0;
+        /// <summary>KAPANMIŞ SAVUNMAYA KARŞI ŞUT TAVANI (MatchSim.Decide, Packed; Maç Motoru §22.12 — karar: tek taraflı maçta şut sayısı sınırsız büyümesin). Takımın şutu maçın o anına göre olağan hızı
+        /// (MatchShotCapPace / 90 dk + MatchShotCapSlack) aştıysa ve rakibin kendi ceza sahası bölgesinde (kale çizgisine MatchPackedDepth m, orta eksene MatchPackedHalfWidth m) MatchPackedFrom'dan çok saha oyuncusu
+        /// varsa (MatchPackedSpan oyuncuda tam pay): şut eşiği × (1 + MatchShotCapK × fazla şut (en çok MatchShotCapMax) × pay); uzaktan şut eşiğine payın MatchShotCapLong'u, şut seçeneğinin faydasına
+        /// MatchShotCapUrge'u uygulanır (fayda ÷). Bire bir, penaltı ve duran toplar dışındadır. MatchShotCapK 0: kapalı.</summary>
+        [DataMember(Order = 257)] public double MatchPackedDepth = 22, MatchPackedHalfWidth = 24, MatchPackedFrom = 5, MatchPackedSpan = 2;
+        [DataMember(Order = 257)] public double MatchShotCapPace = 12, MatchShotCapSlack = 2, MatchShotCapK = 0.3, MatchShotCapMax = 10, MatchShotCapLong = 1.0, MatchShotCapUrge = 1.0;
+        /// <summary>Duran topun gerçek süresi (MatchSim.DeadTime): her duran topta kurulum beklemesinden sonra maç saatinden yenen ek süre (sn, motor saati) — taç, kale vuruşu, serbest vuruş, korner; MatchDeadGoal: golden sonra herkes
+        /// santra yerine dönünce, vuruştan önce. Ek süre ekranda zaman geçirme gibi hızlı sarılır (SimFrame.Waste, MatchWasteScreenSpeed), uzatmaya eklenmez. Top oyunda kalma süresini ve sahiplik sayısını gerçeğe yaklaştırır. 0: kapalı.</summary>
+        [DataMember(Order = 258)] public double MatchDeadThrowIn = 10, MatchDeadGoalKick = 16, MatchDeadFreeKick = 18, MatchDeadCorner = 22, MatchDeadGoal = 50;
+        /// <summary>KART ŞARTLARI (MatchSim.Tackles / Foul). Öfke: faul yiyen MatchAngerFouled × (0,6 + 0,8 × Aggression/20) kadar öfkelenir (arkadan ×1,5); sarı kart gören MatchAngerOnYellow × aynı çarpan
+        /// (0: sarı kart öfkelendirmez); öfkeli oyuncunun müdahalesinin faul olasılığı × (1 + MatchAngerFoulK × öfke), faulünün sarıya dönme olasılığı × (1 + MatchAngerCardK × öfke); SARI KARTLI oyuncuda öfkenin
+        /// bu iki çarpana giren payı MatchAngerBookedK (0: sarı kartlı oyuncu sakinleşir — öfke faulünü ve ikinci sarıyı artırmaz). Pres faulü: faul yiyen kendi yarı sahasındaysa (ileride basan oyuncunun faulü)
+        /// sarı olasılığı × MatchPressFoulYellowK, doğrudan kırmızı olasılığı × MatchPressFoulRedK.</summary>
+        [DataMember(Order = 259)] public double MatchAngerFouled = 0.15, MatchAngerOnYellow = 0, MatchAngerFoulK = 0.25, MatchAngerCardK = 0.30, MatchAngerBookedK = 0, MatchPressFoulYellowK = 0.5, MatchPressFoulRedK = 0.33;
+        /// <summary>YÖNETİMİN TRANSFER BÜTÇESİ (Sim.Finance.BoardBudget, GameSession.BoardBudgets — Finans §2.1): insan kulüplerine yılda iki duyuru — kış (BoardWinterDate: ay, gün — 1 Ocak, ara transfer)
+        /// ve sezon sonu (BoardSummerDate — 1 Haziran, yeni sezonun bütçesi); tutar o günkü kasaya (OVERALL BALANCE; o gün işlenen transfer paraları hariç — Finance.BoardBalance) göre hesaplanır ve mevcut
+        /// transfer bütçesine eklenir (kasaya para girmez).
+        /// Kasa ≥ 0: Board*Base aralığından kura + kasa × Board*Pct aralığından kura (%). Kasa &lt; 0 ve lig sırası BoardSuccessTop içinde: Board*Base aralığından — ilk BoardSuccessUpper sıra aralığın üst
+        /// yarısından, sonrakiler alt yarısından. Kasa &lt; 0 ve başarısız: Board*Loss[0] + (Board*Loss[1] − Board*Loss[0]) × kura × (1 − borç / sınır); sınır her duyuruda BoardLossLimit aralığından kurayla
+        /// çekilir (borç sınıra varınca yalnız alt uç). Kuralar dünya seed'i + kulüp + günden deterministik; tutar €10K'ya yuvarlı.</summary>
+        [DataMember(Order = 260)] public int[] BoardWinterDate = { 1, 1 }, BoardSummerDate = { 6, 1 };
+        [DataMember(Order = 260)] public long[] BoardWinterBase = { 3_000_000, 6_000_000 }, BoardWinterLoss = { 0, 5_000_000 }, BoardSummerBase = { 10_000_000, 15_000_000 }, BoardSummerLoss = { 5_000_000, 10_000_000 }, BoardLossLimit = { 40_000_000, 60_000_000 };
+        [DataMember(Order = 260)] public double[] BoardWinterPct = { 15, 25 }, BoardSummerPct = { 20, 30 };
+        [DataMember(Order = 260)] public int BoardSuccessTop = 6, BoardSuccessUpper = 3;
+        /// <summary>Yapay zekâ kulübünün kiralık teklifinde aylık ücretin açılışta ÖNERİLMEME olasılığı (%; LoanAi.BuildOffer): kura tutarsa teklifte aylık ücret 0 yazılır — pazarlık payıdır;
+        /// kulübün gizli tavanı ücretli paketten (LoanOfferFeePct ile) hesaplandığından veren menajer karşı teklifte ücret isteyebilir. 0: her teklifte ücret önerilir; 100: hiç önerilmez.</summary>
+        [DataMember(Order = 261)] public double LoanOfferNoFeePct = 50;
+        /// <summary>SATIŞ DİRENCİNİN YUMUŞAMASI (Sim.TransferAi). TransferKeyRelaxPct: sınır zarının tutma olasılığı (%; kura sırası başına) — tutarsa vazgeçilmezlik sınırı TransferKeyRank yerine
+        /// TransferKeyRankRelaxed'dir (sırada yalnız ilk o kadar oyuncu vazgeçilmez; yedeksizlik vazgeçilmez yapmaz). TransferRefuseGapCut: alıcı kulübün en iyi 11 ortalaması satanınkinden
+        /// yüksekken farkın her puanının "satılık değil" olasılığından götürdüğü pay (%; 6 → 10 puan fark olasılığı %60 küçültür, 16,7 puan ve üstü sıfırlar). 0: zar / indirim yok.</summary>
+        [DataMember(Order = 262)] public double TransferKeyRelaxPct = 40, TransferRefuseGapCut = 6;
+        [DataMember(Order = 262)] public int TransferKeyRankRelaxed = 1;
+        /// <summary>İLGİNİN SÖNMESİ (Sim.SaleAi.InterestFades; GameSession.AiSaleOffers / AiLoanOffers): yapay zekâ kulübünün insan kulübünün oyuncusuna ilgisi (kadro listesinde Wnt rozeti) her seferinde
+        /// teklife dönmez — teklif günü bu olasılıkla (%; ilgi başına aralıktan çekilir) kulüp vazgeçer: teklif gelmez, rozet kalkar. Transfer ve kiralık ilgisinde aynı. 0, 0: her ilgi teklif gününe kadar yaşar.</summary>
+        [DataMember(Order = 263)] public double[] SaleInterestFadePct = { 10, 15 };
+        /// <summary>KALECİ HAVADAN TOPTA (MatchSim.KeeperClaim; MaçMotoru §17). Ortaya çıkış: rakibin havadan ortası kale çizgisine MatchKeeperClaimDepth m ve orta eksene MatchKeeperClaimWide m içine inecekse ve kaleci
+        /// toptan önce varabiliyorsa MatchKeeperClaimWill olasılıkla (orta başına kura) çıkar. Kendi ceza sahasına havadan inen topun MatchKeeperClaimReach m içindeki kaleci topa eliyle oynar: başarı =
+        /// lojistik(MatchKeeperClaimBias + MatchKeeperClaimSlope × (hava bileşiği − 12) − MatchKeeperClaimCrowd × topun 3 m içindeki rakip sayısı); başarırsa MatchKeeperClaimCatch + MatchKeeperCatchSlope × (hava − 12) −
+        /// MatchKeeperCatchCrowd × rakip olasılıkla tutar, yoksa yumruklar (top MatchKeeperPunch m öteye, ikinci top); başaramazsa ıskalar — kale MatchKeeperFlapTime sn boş sayılır. MatchKeeperClaimDepth ya da
+        /// MatchKeeperClaimReach 0: kural kapalı.
+        /// KAFA VURUŞU (MatchSim.Shoot; §14.3): MatchHeaderSlope = kafa ve korner kafasında kafa bileşiğinin gol olasılığına eğimi (logit / puan; ayakla vuruşta MatchFinishSlope), MatchHeaderBias = orta ve
+        /// serbest vuruş kafasının gol payı (logit; korner kafasına uygulanmaz — onun payı MatchCornerHeaderXg).</summary>
+        [DataMember(Order = 264)] public double MatchKeeperClaimDepth = 7.5, MatchKeeperClaimWide = 9.0, MatchKeeperClaimReach = 2.5, MatchKeeperClaimBias = 2.2, MatchKeeperClaimSlope = 0.20, MatchKeeperClaimCrowd = 0.35;
+        [DataMember(Order = 264)] public double MatchKeeperClaimCatch = 0.50, MatchKeeperCatchSlope = 0.04, MatchKeeperCatchCrowd = 0.12, MatchKeeperFlapTime = 2.0, MatchHeaderSlope = 0.16, MatchHeaderBias = 0.65;
+        [DataMember(Order = 264)] public double[] MatchKeeperClaimWill = { 0.55, 0.85 }, MatchKeeperPunch = { 8, 18 };
+        /// <summary>TRANSFER SÖYLENTİSİ (GameSession.Rumour; Tasarım §9): insan kulübünün alıcı ya da satıcı olduğu transfer / kiralık girişimi TransferRumourPct olasılıkla (%; girişim başına aralıktan çekilir) sızar —
+        /// oturan bütün menajerlere "Transfer rumours" mesajı. TransferRumourOfferPct: sızan girişimin doğrudan teklif olarak ("have offered €X for …", ilk teklif günü) sızan yüzdesi; kalanı görüşme olarak
+        /// ("are in talks to sign …", kulüpler pazarlığa girince) sızar. TransferRumourPct 0, 0: söylenti çıkmaz.</summary>
+        [DataMember(Order = 265)] public double[] TransferRumourPct = { 30, 50 };
+        [DataMember(Order = 265)] public double TransferRumourOfferPct = 35;
+        /// <summary>İMZA HABERİ (GameSession.SigningNews; Tasarım §9): imzalanan (onaylanan) her transfer — insan kulübünün aldığı ya da yapay zekâ kulübünün insan kulübünden aldığı oyuncu — imza gününün
+        /// ertesi günü oturan bütün menajerlerin gelen kutusuna haber olarak düşer ("&lt;kulüp&gt; sign &lt;oyuncu&gt;"). Kiralıklar haber olmaz. false: haber çıkmaz.</summary>
+        [DataMember(Order = 266)] public bool TransferSigningNews = true;
+        /// <summary>HAYLAYTIN KESİLDİĞİ AN (MatchPage.HighlightEnd; Maç Motoru §21): haylayt yalnız SAKİN bir anda biter — top ölü (taç, korner, aut, faul, gol sonrası) ya da topun sahibi (tutan / son tutan) hücum ettiği kaleye
+        /// MatchHighlightCalmDist m'den uzakta (orta alan ya da kendi yarısı); ayrıca MatchHighlightShotLook sn içinde şut olmamalı ve MatchHighlightDangerLook sn içinde top sahibinin hücum ettiği kaleye
+        /// MatchHighlightDangerDist m'den yaklaşmamalı (hızlı atak). Olağan bitiş anı sakin değilse haylayt sakin ilk ana kadar uzar (en çok MatchHighlightMaxExtend sn); o sürede sakin an yoksa kilit andan
+        /// sonraki son sakin anda kesilir (atağın ortasına girilmez).</summary>
+        /// <summary>SAKATLIK SINIFLARININ SÜRESİ (gün, en az–en çok; Sim.Injuries.Window — maç, antrenman ve sezon başı sakatlığı, enjeksiyonla uzayan sakatlığın sınıf büyümesi, ekrandaki aralık):
+        /// çok hafif (Minor) 7–14 (1–2 hafta) · hafif (Moderate) 14–42 (2–6 hafta) · orta (Serious) 42–63 (6–9 hafta) · ağır (Major) 60–90 (2–3 ay).
+        /// TrainingInjurySharePct: antrenman sakatlığının ağırlık payları (%) — çok hafif, hafif, orta; kalanı ağır (41 / 41 / 15 → ağır %3; sakatlık başına ortalama ~25,9 gün).</summary>
+        [DataMember(Order = 268)] public int[] InjuryDaysMinor = { 7, 14 }, InjuryDaysLight = { 14, 42 }, InjuryDaysMedium = { 42, 63 }, InjuryDaysSerious = { 60, 90 };
+        [DataMember(Order = 268)] public double[] TrainingInjurySharePct = { 41, 41, 15 };
+        [DataMember(Order = 267)] public double MatchHighlightCalmDist = 35, MatchHighlightDangerDist = 25, MatchHighlightShotLook = 6, MatchHighlightDangerLook = 4, MatchHighlightMaxExtend = 20;
+        [DataMember(Order = 256)] public double MatchPressRunCost = 1.8, MatchCpRunCost = 0.8, MatchTirePress = 0.6, MatchTireCp = 0.8, MatchTempoRunCost = 0.5;
         /// <summary>NÖTR PLAN (Sim.TeamTraining.NeutralPlan): 7 günün TrainNeutralRestDays günü dinlenme, kalan günler × 2 seans = yuva (1 → 12); TrainNeutralMatchPractice yuva Match Practice, TrainNeutralPhysical yuva Physical,
         /// kalan yuvalar beş alana (Attacking, Defending, Possession, Technical, Tactical) eşit paylaşılır (12 − 2 − 1 = 9 → 1,8). Alan seviyelerinin nötr noktası bu planın dengesidir; Training sayfasındaki beyaz çizgiler bu paylar.</summary>
         [DataMember(Order = 179)] public int TrainNeutralRestDays = 1, TrainNeutralMatchPractice = 2, TrainNeutralPhysical = 1;
         /// <summary>AĞ KALP ATIŞI (Net.NetHost / NetClient): host her NetPingSeconds saniyede Ping yollar; NetTimeoutSeconds boyunca hiç paket gelmeyen koltuk kopmuş sayılır (lobi herkese gider, nokta kırmızı) — istemci de host'tan
         /// bu süre paket görmezse kopmuş sayar (Reconnect penceresi). Yalnız TCP kapanışına güvenilmez: WiFi kopması / uyku / çökme "sessiz" kopmadır, dakikalarca bağlı görünürdü.
-        /// NetTakeoverSeconds: maça gitmiş (GO TO MATCH) koltuk bu kadar saniye kopuk kalınca host o koltuk adına MatchTakeover komutu üretir — maçını yapay zekâ devralır (GameSession.MatchTakeover). Başka hiçbir adımda koltuk adına komut üretilmez: beklenir.</summary>
-        [DataMember(Order = 180)] public double NetPingSeconds = 2, NetTimeoutSeconds = 8, NetTakeoverSeconds = 10;
+        /// NetTimeoutSeconds 20: kısa kesintide (birkaç saniyelik internet takılması) kimse düşürülmez — TCP eksik paketi kendisi yeniden yollar.
+        /// NetTakeoverSeconds: 0 = kendiliğinden devralma yok (karar): maçtayken kopan menajer beklenir, yarıdaki maçını yapay zekâya yalnız host devreder (NetHost.TakeoverMissing). Sıfırdan büyükse maça gitmiş koltuk
+        /// o kadar saniye kopuk kalınca host kendiliğinden devreder (GameSession.MatchTakeover). Başka hiçbir adımda koltuk adına komut üretilmez: beklenir.</summary>
+        [DataMember(Order = 180)] public double NetPingSeconds = 2, NetTimeoutSeconds = 20, NetTakeoverSeconds = 0;
+        /// <summary>HOST'A DEVİR SORUSU (UIShell.AskAiForMissing; Tasarım §10.5): sezon içinde (draft ve kurulum lobisi dışında) bir menajer NetAiAskSeconds sn kopuk kalınca host'ta pencere açılır —
+        /// "X is not connected — let the AI run their club until they return?" (AI TAKES OVER · KEEP WAITING). KEEP WAITING denirse o kopuşta bir daha sorulmaz; menajer dönüp yeniden koparsa yine sorulur.
+        /// Host maç ekranındayken sorulmaz (orada LET THE AI TAKE OVER düğmesi var), ekrandan çıkınca sorulur. 0: hiç sorulmaz.</summary>
+        [DataMember(Order = 269)] public double NetAiAskSeconds = 180;
+        /// <summary>LİSTE KONUŞMASI (GameSession.ListTalks; tasarım "Listeye konan mutlu oyuncu"): kulüpte mutlu A takımı oyuncusu (moral puanı ≥ ListTalkMinMorale — Good — ve oynama süresi mutluluğu en az
+        /// Satisfied) hiçbir listede değilken transfer ya da kiralık listesine konunca ListTalkChancePct olasılıkla ([transfer listesi, kiralık listesi] %) ListTalkDelayDays gün sonra ([en az, en çok]) menajere
+        /// gelir (yanıt zorunlu soru). Kiralık listesine yalnız ListTalkLoanMinAge yaş ve üstü itiraz eder (genç oyuncuda kiralık gelişim fırsatıdır). Menajer listede bırakırsa oyuncu ListUpsetChancePct
+        /// olasılıkla küser: moral tavanı ListUpsetDrop puan ([en az, en çok]) düşer (moral en çok MoraleModel.Center − düşüş) ve ListUpsetWeeks haftada ([en az, en çok]; gün olarak çekilir) doğrusal
+        /// olarak normale döner; oyuncu listede değilken sönme ListUpsetOffListSpeed kat hızlıdır (2 = kalan süre yarıya iner). Kuralar dünya seed'i + oyuncu + günden.</summary>
+        [DataMember(Order = 270)] public int[] ListTalkChancePct = { 70, 50 }, ListTalkDelayDays = { 1, 2 }, ListUpsetDrop = { 16, 24 }, ListUpsetWeeks = { 8, 10 };
+        [DataMember(Order = 270)] public int ListTalkMinMorale = 58, ListTalkLoanMinAge = 22, ListUpsetChancePct = 70;
+        [DataMember(Order = 270)] public double ListUpsetOffListSpeed = 2.0;
         /// <summary>TOP HIZI ÇARPANI (Sim.Matches.MatchSim.BallK; karar: oyuncu hızları yerinde, top yavaş görünüyordu → 1,25): topun her hareketi bu kat hızlı — pas, ara pas, orta, uzaklaştırma, taç, şut uçuşları
         /// (uçuş süresi / k; alıcının önüne verilen pay da) ve serbest top (sekme, sapma, kaleci çeldi: hız × k, yerde / havada yavaşlama ve yer çekimi × k² — yol aynı, süre / k). Motorun "top oraya ne zaman varır"
         /// tahminleri (kesme adayları, pas yolu açıklığı, havadan pas riski) da aynı katla; yerden pasın hat tahminleri pas okuma payıyla (MatchBallRead) eski süresine döner. 1 = eski hız.</summary>
@@ -342,7 +452,9 @@ namespace SuperLig.Core.Model
         /// riski +AgeInjuryPct %, sakatlığın iyileşme hızı −AgeHealPct % (en az × AgeHealMin). 30 yaş ve altı (kaleci 34) etkilenmez. Bütün kulüplerde (yapay zekâ dâhil).</summary>
         [DataMember(Order = 182)] public int AgeLoadFrom = 30, AgeLoadFromGk = 34;
         [DataMember(Order = 183)] public double AgeRecoveryPct = 6, AgeRecoveryMin = 0.5, AgeFatiguePct = 3, AgeInjuryPct = 8, AgeHealPct = 4, AgeHealMin = 0.6;
-        [DataMember(Order = 121)] public double TrainAttackPct = 40, TrainDefendPct = 35, TrainPossessionPct = 40, TrainPassErrPct = 60, TrainRushedPct = 75, TrainTechnicalPct = 15, TrainControlErrPct = 22.5, TrainPhysicalEnergyPct = 30;
+        /// <summary>ANTRENMANIN MAÇA ETKİSİ — alan seviyesi tavanda (normalize +1) çarpanın yüzdesi (Sim.TeamTraining, MatchSim.ApplyTraining; Tasarım §11.8). Bütün hafta tek alana verilince ilk maçta ≈ +0,57 —
+        /// Attacking'de bitiricilik ≈ +%14 (karar: ≈ %15).</summary>
+        [DataMember(Order = 121)] public double TrainAttackPct = 25, TrainDefendPct = 22, TrainPossessionPct = 25, TrainPassErrPct = 37.5, TrainRushedPct = 47, TrainTechnicalPct = 9.4, TrainControlErrPct = 14, TrainPhysicalEnergyPct = 19;
         [DataMember(Order = 122)] public int TrainMatchPracticeSharpness = 2, TrainMatchPracticeSharpnessCap = 80;
         [DataMember(Order = 123)] public double TrainingInjuryPerMille = 0.45;
         /// <summary>Şut seçimi tabanı (xG): ceza sahasında baskısız oyuncu bunun altındaki pozisyondan vurmaz, topu çevirir (baskıda ×0,7, içeri kırmada ×0,35, altıpasta ×0,3; kafa ×0,6). Uzaktan şutun (18 m+) eşiği ayrı:
@@ -350,12 +462,12 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 124)] public double MatchShotXgMin = 0.22;
         /// <summary>Baskı altındaki (rakip 2 m'de) pasın sapma çarpanı ve aceleci pas olasılığı çarpanı (1,15 / 1,4 denendi: pres mirror'ını değiştirmedi — kalabalık, pas hatasından değil).</summary>
         [DataMember(Order = 125)] public double MatchPressedPassErr = 1.25, MatchPressedRushed = 1.6;
-        /// <summary>Bitiricilik logit kayması (penaltı dışındaki her şutta; penaltının dönüşü kendi xG'sinden): maç başı gol ortalamasının genel ayarı. −0,38: ceza sahası dışından şut (MatchLongShotBias), serbest vuruş (MatchFreeKickXg), bire bir
+        /// <summary>Bitiricilik logit kayması (penaltı dışındaki her şutta; penaltının dönüşü kendi xG'sinden): maç başı gol ortalamasının genel ayarı (duran top süreleriyle — MatchDead* — birlikte ayarlı: lig ölçüsünde maç başı 2,7 gol). −0,12: ceza sahası dışından şut (MatchLongShotBias), serbest vuruş (MatchFreeKickXg), bire bir
         /// (MatchOneOnOneXg) ve kalecinin yanda kaldığı (MatchKeeperCaught*) goller toplamı büyütmesin diye bütün şutlardan alınan pay.</summary>
-        [DataMember(Order = 126)] public double MatchFinishBias = -0.38;
+        [DataMember(Order = 126)] public double MatchFinishBias = -0.16;
         /// <summary>Geçiş savunması. Karşı pres penceresinde (top kaybından sonra 2 + 4 CounterPress sn) rakip yarı sahasındaki pres tetiğine ek: MatchCpTrigger × (CounterPress − 0,5) × 2 m; ikinci presçinin menziline ek (15 m'ye): MatchCpPress2 × (CounterPress − 0,5) × 2 m (CounterPress ≥ 0,6 ise ikinci presçi her preste gelir); karşı pres markajı: pencerede topun MatchCpMarkRange m içindeki rakip çıkış adresleri alınır (0: kapalı); karşı pres müdahalesi: pencerede topu yeni alana hemen dalınır, fırsat × (1 + MatchCpTackle × karşı pres payı).
         /// Geçiş gecikmesi (ileri oyuncuların yerini koruması) karşı presli takımda yalnız topa MatchCpHoldRange m içindekiler için (0: herkes); toparlanma sprinti (1: rakip kontradayken topun gerisinde kalan ileri oyuncular koşarak döner).</summary>
-        [DataMember(Order = 127)] public double MatchCpTrigger = 8, MatchCpPress2 = 5, MatchCpMarkRange = 0, MatchCpTackle = 1.5, MatchCpHoldRange = 25, MatchRecoverySprint = 1;
+        [DataMember(Order = 127)] public double MatchCpTrigger = 6, MatchCpPress2 = 3, MatchCpMarkRange = 0, MatchCpTackle = 0.7, MatchCpHoldRange = 25, MatchRecoverySprint = 1;
         /// <summary>Yapay zekâ stil seçimi: kadro uyumu puanları (z-puanı toplamı) softmax ile olasılığa çevrilirken bölen sıcaklık — 0,6: 1 puan önde olan stil ~%75, 0,5 puan ~%60; küçüldükçe en uygun stil kesinleşir, büyüdükçe seçim rastgeleleşir.</summary>
         [DataMember(Order = 128)] public double AiStyleTemperature = 0.6;
         /// <summary>Zaman geçirmenin bedeli: etkin zaman geçirme 0,5'in üstündeyken her duran topta vurucunun geciktirmeden sarı kart görme olasılığı (%, × (tw − 0,5) × 2; takım başına maçta en çok bir) — More often'da maç başına ≈ %40.</summary>
@@ -388,7 +500,7 @@ namespace SuperLig.Core.Model
         /// <summary>ALAN YAPAY ZEKÂ KULÜBÜ (insan kulübünün oyuncusuna kiralık isteği): günlük ilgi olasılığı LoanApproachDailyPct[0] % genç (U21MaxAge yaş ve altı, ilk 11'de olmayan), [1] % normal oyuncu
         /// (A takımında ilk 11'in dışında) — pencere döneminde; yıl boyu deneyen oyuncularda dönem dışında × LoanApproachYearRoundK. Gençte [0] kulübün potansiyeli en yüksek gencinin olasılığıdır: gençler potansiyele göre sıralanır, her sıra olasılığı LoanTalentDecay ile çarpar (oyuncuya göre sezonluk kura).
         /// Kiralık listesindeki oyuncunun olasılığı, yaşına ve sırasına bakılmadan, en az [1] × LoanListedBoost. İsteyen kulüp: uyum (OVR − Best11) LoanFitLow … LoanFitHigh ve Best11'i benimkinden en az LoanLowerGap düşük.
-        /// Teklif: aylık ücret değerin LoanOfferFeePct yüzdesi, maaşın LoanOfferWagePct yüzdesi; uyum ≥ LoanStarterFit ise Regular Starter sözü. Gizli tavan açılış paketinin LoanCeilingMult katı;
+        /// Teklif: aylık ücret değerin LoanOfferFeePct yüzdesi (LoanOfferNoFeePct olasılıkla açılışta önerilmez — pazarlık payı), maaşın LoanOfferWagePct yüzdesi; uyum ≥ LoanStarterFit ise Regular Starter sözü. Gizli tavan açılış paketinin LoanCeilingMult katı;
         /// karşı teklife açılış–tavan farkının LoanRaise yüzdesi kadar yükseltir, LoanRounds yükseltme hakkı.</summary>
         [DataMember(Order = 245)] public double[] LoanApproachDailyPct = { 2.0, 0.18 }, LoanOfferFeePct = { 0.10, 0.30 }, LoanOfferWagePct = { 50, 100 }, LoanCeilingMult = { 1.3, 1.9 }, LoanRaise = { 40, 70 }, LoanTalentDecay = { 0.70, 0.80 };
         [DataMember(Order = 245)] public int[] LoanRounds = { 1, 3 };
@@ -489,7 +601,7 @@ namespace SuperLig.Core.Model
         /// <summary>Maç ekranının ×1 hızı: gerçek saniye başına maç saniyesi (oyuncular, top, saat ve tekrar birlikte; ×2 ve ×5 bunun katları). Yalnız gösterim: motoru ve sonucu değiştirmez.</summary>
         [DataMember(Order = 206)] public double MatchPlayRate = 1.224;
         /// <summary>TAKTİK AŞİNALIĞI (Sim.TacticFamiliarity — kulüp başına; diziliş / stil / mentalite seçenekleri): FamStart — yeni oyunda her seçeneğin başlangıç değeri ve tabanı (aralıktan kura);
-        /// FamWeights — birleşik puanın ağırlıkları (diziliş, stil, mentalite); FamSessionGain — bir Tactical seansının kazancı (iki çalışmasına eşit bölünür; × antrenör); FamMatchGain — bir maçın alan başına
+        /// FamWeights — birleşik puanın ağırlıkları (diziliş, stil, mentalite); FamSessionGain — bir Tactical seansının kazancı (seansın dizilişine, stiline ve mentalitesine ayrı ayrı; × antrenör); FamMatchGain — bir maçın alan başına
         /// kazancı (oynanan seçeneklere süreyle paylaşılır); FamDecayPerDay — o gün çalışılmayan ve oynanmayan seçeneğin günlük düşmesi; FamUnknownFormation — hazır dizilişlerin dışındaki şeklin
         /// birleşik puandaki diziliş değeri; FamLog — familiarity log dosyası (geçici ölçüm günlüğü: her değişimde üç alanın bütün değerleri).</summary>
         [DataMember(Order = 207)] public double[] FamStart = { 40, 45 }, FamWeights = { 40, 40, 20 };
@@ -584,7 +696,8 @@ namespace SuperLig.Core.Model
         /// <summary>TRANSFER TEKLİFİ — yapay zekâ kulübünün satış kararı (Sim.TransferAi; bütün aralıklar teklif başına deterministik kurayla). Oyuncunun kulüpteki yeri:
         /// yeni transfer (kulübe son TransferNewDays günde katılmış), vazgeçilmez (sırada ilk TransferKeyRank ya da ilk 11'de olup mevkisinde yedeği yok — sıra, A takımındaki OVR sırası ile piyasa değeri sırasının iyisidir; yedek: aynı mevkide OVR'ı en çok
         /// TransferCoverGap düşük başka oyuncu), ilk 11 (yedeği var), rotasyon (TransferRotationRank. sıraya kadar), fazla (sonrası ya da transfer listesinde).
-        /// TransferRefuse*: ilk teklifte ret olasılığı % (fazlada 0); teklifin değeri piyasa değerini her TransferOverpayStep (0,5 = %50) aştığında TransferOverpayDrop puan düşer (yeni transferde düşmez).
+        /// Sınır zarı: kura sırası başına TransferKeyRelaxPct % olasılıkla kulüp vazgeçilmezlik sınırını düşürür — o değerlendirmede yalnız sırada ilk TransferKeyRankRelaxed oyuncu vazgeçilmezdir, ilk 11'in kalanı (yedeği olmasa da) ilk 11 sayılır.
+        /// TransferRefuse*: ilk teklifte ret olasılığı % (fazlada 0); alıcı kulübün en iyi 11 ortalaması satanınkinden yüksekse farkın her puanı olasılığı TransferRefuseGapCut % küçültür; teklifin değeri piyasa değerini her TransferOverpayStep (0,5 = %50) aştığında TransferOverpayDrop puan düşer (ikisi de yeni transferde işlemez).
         /// TransferAsk*: istenen fiyat, piyasa değerinin katı. Teklifin değeri ≥ istenen → kabul; ≥ istenen × TransferNearAccept → TransferNearAcceptPct % kabul, yoksa karşı teklif;
         /// &lt; istenen × TransferInsult → ret. Pazarlık: her turda istenen TransferAskDrop % iner (yedeği olan oyuncuda TransferAskDropCovered), açılışın TransferAskFloor katının altına inmez;
         /// TransferMaxRounds. turda son teklif. Yanıt TransferReplyDays gün sonra; ret sonrası bekleme yoktur (yeni teklif öncekilerden yüksek değilse yanıt aynıdır; kulüp görüşmeye girmeden reddettiyse daha yüksek teklif yeni kuralarla baştan değerlendirilir; fiyat söylediyse fiyatı sabittir).
@@ -601,7 +714,7 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 220)] public double[] TransferRefuseNew = { 97, 100 }, TransferRefuseKey = { 60, 80 }, TransferRefuseStarter = { 15, 35 }, TransferRefuseRotation = { 0, 5 };
         [DataMember(Order = 220)] public double[] TransferAskKey = { 1.70, 2.55 }, TransferAskStarter = { 1.10, 1.55 }, TransferAskRotation = { 0.85, 1.10 }, TransferAskSurplus = { 0.68, 0.90 };
         [DataMember(Order = 220)] public double TransferOverpayStep = 0.5;
-        [DataMember(Order = 220)] public double[] TransferOverpayDrop = { 10, 15 }, TransferNearAccept = { 0.90, 0.97 }, TransferNearAcceptPct = { 40, 60 }, TransferInsult = { 0.40, 0.55 };
+        [DataMember(Order = 220)] public double[] TransferOverpayDrop = { 10, 15 }, TransferNearAccept = { 0.90, 0.97 }, TransferNearAcceptPct = { 40, 60 }, TransferInsult = { 0.30, 0.40 };
         [DataMember(Order = 220)] public double[] TransferAskDrop = { 3, 8 }, TransferAskDropCovered = { 6, 12 }, TransferAskFloor = { 0.85, 0.92 };
         [DataMember(Order = 220)] public int[] TransferMaxRounds = { 3, 5 }, TransferReplyDays = { 0, 7 }, TransferCounterSellOn = { 10, 20 };
         [DataMember(Order = 220)] public double[] TransferInstalmentDiscount = { 5, 10 }, TransferCondProb = { 0.40, 0.80 }, TransferSellOnWorth = { 0.30, 0.50 }, TransferProfitWorth = { 0.10, 0.25 }, TransferBuyBackWorth = { 0.20, 0.40 }, TransferCounterSellOnChance = { 30, 50 };
@@ -695,14 +808,14 @@ namespace SuperLig.Core.Model
         /// KULÜPLERE ÖNERME (OfferToClubsCommand): ilgilenen kulüpler SaleOfferToClubsDays gün içinde yanıtlar — tavanı fiyatın SaleOfferToClubsTake yüzdesini
         /// karşılıyorsa kendi açılışını (fiyatı aşmaz) teklif eder, değilse ilgilenmez; aynı oyuncu SaleOfferToClubsCooldown günde bir önerilir.
         /// ÖNCE İLGİ: listedeki ve liste dışı oyuncuda kurayı tutturan kulüp teklifini hemen getirmez — SaleInterestLeadDays gün (ilgi başına kura) önce ilgilenir (kadro listesinde Wnt rozeti), sonra teklif eder.</summary>
-        [DataMember(Order = 232)] public int[] SaleInterestClubs = { 2, 5 }, SaleRounds = { 2, 4 }, SaleReplyDays = { 1, 3 }, SaleInstalmentMonths = { 6, 12 }, SaleBonusApps = { 10, 30 }, SaleApproachLeadDays = { 40, 60 }, SaleOfferToClubsDays = { 1, 5 };
+        [DataMember(Order = 232)] public int[] SaleInterestClubs = { 2, 5 }, SaleRounds = { 2, 4 }, SaleReplyDays = { 4, 10 }, SaleInstalmentMonths = { 6, 12 }, SaleBonusApps = { 10, 30 }, SaleApproachLeadDays = { 40, 60 }, SaleOfferToClubsDays = { 1, 5 };
         [DataMember(Order = 232)] public double[] SaleCeilingListed = { 85, 115 }, SaleCeilingUnlisted = { 110, 150 }, SaleNeedBonus = { 5, 10 }, SaleRivalBonus = { 5, 10 }, SaleOpenListed = { 60, 80 }, SaleOpenUnlisted = { 80, 100 }, SaleRaise = { 40, 70 };
         [DataMember(Order = 232)] public double[] SaleMixPct = { 55, 30, 15 }, SaleUpFrontPct = { 50, 70 }, SaleBonusPct = { 5, 15 }, SaleSellOnPct = { 10, 20 }, SaleApproachDailyPct = { 0.1, 0.4 }, SaleOfferToClubsTake = { 85, 95 };
         [DataMember(Order = 240)] public int[] SaleInterestLeadDays = { 7, 14 };
         /// <summary>DÜZ RET (Sim.SaleAi.Return; tasarım §9 "Oyuncu satışı"): teklifi reddedilen yapay zekâ kulübü SaleRejectReturnDays gün sonra (teklif ve tur başına kura) geri döner — kendi teklifi ile üst sınırı
         /// (gizli tavan; yazılmış fiyat) arasındaki farkın SaleRejectRaise yüzdesi kadar yükseltilmiş teklifle. Karşı teklife verdiği yükseltmeden (SaleRaise) küçüktür: pazarlık etmek düz retten kazançlıdır.
         /// Her geri dönüş bir yükseltme hakkı (SaleRounds) harcar; hakkı biten ya da üst sınırına gelen kulüp dönmez (SaleRebidDays beklemesi işler).</summary>
-        [DataMember(Order = 241)] public int[] SaleRejectReturnDays = { 3, 7 };
+        [DataMember(Order = 241)] public int[] SaleRejectReturnDays = { 4, 10 };
         [DataMember(Order = 241)] public double[] SaleRejectRaise = { 15, 30 };
         /// <summary>SÖZLEŞME SÜRESİ (Sim.ContractAi; tasarım §9 "Sözleşme ekranı"): oyuncu kurayla ContractYearsAsk yıl ister (oyuncu + alan kulüp başına); yaşı ContractYearsOldAge ve üstü olan oyuncu
         /// ContractYearsAskOld yıl. İstediğinden kısa süreli teklifi — paketi ne olursa olsun — imzalamaz; menajer karşı teklifinde süreyi isteğine çeker. Menajer direnir: teklif art arda ContractYearsHold tur
@@ -742,17 +855,17 @@ namespace SuperLig.Core.Model
         /// MatchKeeperUpfield / From / Span: kaleci top kalesine From m içindeyken çizgisindedir (1,5 m), top uzaklaştıkça öne çıkar — Span m sonra en çok 1,5 + Upfield m (arkaya atılan topa yetişebilsin).
         /// MatchKeeperSweepRange / Wide: kaleci, kale çizgisine bu kadar m (+ savunma hattı payı) ve orta eksene bu kadar m içine inecek / orada yuvarlanan uzun topa çıkabilir (0: çıkmaz). MatchKeeperSweepWill: yetişeceğini
         /// düşündüğünde çıkma olasılığı (top başına kura). MatchKeeperSweepError: rakibin varış süresini tahmin ederken yaptığı hata (sn, ± kurayla; sezgisi iyi kalecide küçülür) — hata yüzünden bazen boşa çıkar, bazen yerinde kalır.
-        /// MatchKeeperSweepMateLead: arkadaşı kaleciden önce ve rakipten en az bu kadar sn önce varacaksa kaleci çıkmaz (top arkadaşının). MatchKeeperRecoverSprint: yerinden bu kadar m uzakta kalan kaleci kalesine koşarak döner.</summary>
+        /// Topa kendisinden önce varacak saha oyuncusu arkadaşı varsa kaleci çıkmaz (top arkadaşının; yakın çıkışta da uzun topta da). MatchKeeperRecoverSprint: yerinden bu kadar m uzakta kalan kaleci kalesine koşarak döner.</summary>
         [DataMember(Order = 238)] public double[] MatchBallRollDecel = { 1.6, 2.2 }, MatchLoftedLandKeep = { 0.50, 0.65 }, MatchKeeperSweepWill = { 0.5, 0.8 }, MatchKeeperSweepError = { 0.0, 1.0 };
-        [DataMember(Order = 238)] public double MatchKeeperSweepRange = 38, MatchKeeperSweepWide = 24, MatchKeeperSweepMateLead = 0.5, MatchKeeperUpfield = 12, MatchKeeperUpfieldFrom = 35, MatchKeeperUpfieldSpan = 40, MatchKeeperRecoverSprint = 6, MatchLooseLeadMax = 2.0;
+        [DataMember(Order = 238)] public double MatchKeeperSweepRange = 38, MatchKeeperSweepWide = 24, MatchKeeperUpfield = 12, MatchKeeperUpfieldFrom = 35, MatchKeeperUpfieldSpan = 40, MatchKeeperRecoverSprint = 6, MatchLooseLeadMax = 2.0;
         /// <summary>SAKİN TEMPO ve SAKİN KURULUM (MatchSim.Move / Gain; Motor "Hareket"): herkes her an koşmaz. Oyuncunun CANLILIĞI (0–1) = en büyüğü: topa yakınlık (MatchCalmNear m içinde 1, MatchCalmFar m'den uzakta 0) ·
         /// oyunun evresi (hücumda top MatchCalmAtt[0] m'de 0, [1] m'den ileride 1 — DM / kanat bek × MatchCalmBackK[0], defans × [1]; savunmada top MatchCalmDef[1] m'den uzakta 0, [0] m'den yakında 1) ·
         /// kontra (topa sahip takım geçişteyken: hücumun ileri oyuncuları ve savunmanın gerisi 1, savunmanın ilerideki oyuncuları en az 0,5). Şekil oyuncusunun tempo tavanı MatchCalmPace, tabanı MatchCalmFloor (azami hızın payı; canlılıkla 0,80 / 0,30'a çıkar);
         /// hedefi MatchCalmIdleOut m uzaklaşana kadar yürür, MatchCalmIdleIn m yaklaşınca durur; savunan hat (satır ≥ 3) top MatchCalmLineDist m içindeyken hep canlıdır. Koşu istenmiş oyuncunun (destek, bindirme, markaj) temposu MatchCalmRun … 1. MatchCalmCarry: kendi yarı sahasında
         /// MatchBuildUpFree m içinde rakip yokken topu tutanın sürüş temposu tavanı; MatchBuildUpHold: aynı durumda topu alanın karar süresi çarpanı (kura). MatchEnergyCostK: koşulan metrenin enerji maliyeti çarpanı —
-        /// az koşan oyuncu maçı aynı yorgunlukla bitirsin diye.</summary>
+        /// az koşan oyuncu maçı aynı yorgunlukla bitirsin diye (duran top süreleriyle — MatchDead* — birlikte ayarlı: lig ölçüsünde maç sonu enerjisi 40).</summary>
         [DataMember(Order = 239)] public double MatchCalmNear = 8, MatchCalmFar = 20, MatchCalmPace = 0.18, MatchCalmFloor = 0.10, MatchCalmRun = 0.35;
-        [DataMember(Order = 239)] public double MatchCalmIdleOut = 6.0, MatchCalmIdleIn = 2.0, MatchCalmLineDist = 15, MatchCalmCarry = 0.55, MatchBuildUpFree = 10, MatchEnergyCostK = 1.56;
+        [DataMember(Order = 239)] public double MatchCalmIdleOut = 6.0, MatchCalmIdleIn = 2.0, MatchCalmLineDist = 15, MatchCalmCarry = 0.55, MatchBuildUpFree = 10, MatchEnergyCostK = 1.88;
         [DataMember(Order = 239)] public double[] MatchCalmAtt = { 55, 80 }, MatchCalmDef = { 30, 55 }, MatchCalmBackK = { 0.4, 0.2 }, MatchBuildUpHold = { 1.5, 2.5 };
         [DataMember(Order = 228)] public double[] JoinPlayingTime = { 8, 15 }, JoinUnhappy = { 10, 20 }, JoinVeteran = { 0.6, 0.8 }, JoinWagePremium = { 1, 2 }, JoinInterestBands = { 75, 40, 10 };
         [DataMember(Order = 200)] public int MoraleBigMargin = 3, MoraleTableBottomSpots = 4, MoraleTableLowSpots = 2, MoraleTableTopSpots = 4, MoraleLossStreakFrom = 3;

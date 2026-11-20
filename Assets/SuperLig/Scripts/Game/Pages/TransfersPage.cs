@@ -10,15 +10,20 @@ using UnityEngine.UIElements;
 namespace SuperLig.Game.Pages
 {
     /// <summary>
-    /// TRANSFERS › Transfer Centre (FM düzeni, tek sütun). Üst şerit üç kutu: TRANSFER WINDOW (OPEN / CLOSED, kapanış ya da açılış tarihi ve kaç gün kaldı), SCOUTING CENTRE (Scouting
-    /// sayfasına gider; öneriler sonraki etapla gelir — şimdilik boş), TRANSFER BUDGET REMAINING. Altında TRANSFER ACTIVITY: All / In / Out (gelen oyuncular — kulübe tekliflerim ve
+    /// TRANSFERS › Transfer Centre (FM düzeni, tek sütun). Üst şerit tek satır: TRANSFER WINDOW (OPEN / CLOSED, kapanış ya da açılış tarihi ve kaç gün kaldı), SCOUTING CENTRE (dar — yalnız
+    /// bağlantı: Scouting sayfasına gider), TRANSFER BUDGET REMAINING ve sağında aynı genişlikte üç kutu (FinanceBoxes): SIGNED IN (onaylanmış, pencereyi bekleyen
+    /// gelişlerin toplam maliyeti), SIGNED OUT (onaylanmış, pencereyi bekleyen gidişlerin bonservis geliri), POTENTIAL COST (süren gelişlerin — teklif, pazarlık, onay bekleyen sözleşme — maliyeti). Altında TRANSFER ACTIVITY: All / In / Out (gelen oyuncular — kulübe tekliflerim ve
     /// oyuncuyla görüşmelerim; giden oyuncular — oyuncularıma gelen teklifler ve satışlarım), Hide Inactive Deals ve FILTER (PlayerFilter); tablo mevki gruplarına bölünür (GOALKEEPERS ·
-    /// DEFENDERS · MIDFIELDERS · FORWARDS), her grupta süren işler üstte, sonra en yeni. Satır: NAME (ad — tıklanınca oyuncu, sağ tık menüsü; yaş ve transfer türü), CLUB (karşı kulüp;
+    /// DEFENDERS · MIDFIELDERS · FORWARDS), her grupta süren işler üstte, sonra en yeni. Satırda oyuncu kartının bilgisi (CardCols: mevki haritası, mevkiler, yaş, CA, PA, uyruk, bilgi düzeyi). Bir oyuncu tek satırdır: seçili sekmede (All / In / Out) oyuncunun yalnız son durumu — süren iş varsa
+    /// onun en yenisi, yoksa en yeni kapanmış iş; aynı iki kulüp arasında yalnız en yeni teklif ve onun sözleşme görüşmesi sayılır — önceki teklifler, öteki kulüplerin teklifleri, karşı teklifler ve düşen
+    /// görüşmeler satır olmaz (teklif panelinin ◀ ▶ geçmişinde, gelen teklifler gelen kutusunda). Üst şeridin parası ve alt şerit bütün işlerden sayılır. Satır: NAME (ad — tıklanınca oyuncu, sağ tık menüsü; yaş ve transfer türü), CLUB (karşı kulüp;
     /// amblem, tıklanınca kulüp), POSITION (mini mevki haritası, FM mevki yazımı, mevkinin adı), STATUS kutusu (kısa durum + COST: bonservis ve yıllık maaş + ›; ipucunda uzun durum
     /// cümlesi) ve süren işimde ✕ (geri çekil: kulübe teklif ya da sözleşme görüşmesi; onaylı). Satıra tıklayınca teklif sayfası (TransferOfferPage) ya da sözleşme sayfası
     /// (ContractOfferPage); katılan oyuncuda ve satışta oyuncunun Contract sekmesi. Altta: Potential Cost of Wages Offered (süren gelişlerin yıllık maaşları) · Potential Total Transfer
     /// Cost (garanti bonservis + imza parası + menajer ücreti; parantezde koşullu ödemelerin hepsiyle).
     /// Clauses sekmesi: kulübün taraf olduğu, süren transfer maddeleri (World.Obligations) — oyuncu, karşı kulüp, madde; yükümlü olduğum sarı, lehime olan yeşil.
+    /// Transfer News sekmesi: sezonun imzalanmış transferleri, bütün kulüpler (Sim.TransferNews.Season) — DATE · PLAYER · POS · AGE · FROM · TO · FEE; kiralıkta FEE "Loan", serbest oyuncuda "Free";
+    /// imzalanmış ama pencere açılışını bekleyen transferde DATE "Joins <gün>" (turuncu). Yeniden eskiye sıralı; satıra tıklayınca oyuncu, kulüp adına tıklayınca kulüp.
     /// Kısa liste Scouting sayfasının Shortlist sekmesindedir.
     /// </summary>
     public sealed class TransfersPage : Page
@@ -26,7 +31,7 @@ namespace SuperLig.Game.Pages
         public override string Id => "transfers";
         public override string Title => "Transfers";
         public override string Icon => "⇄";
-        public override IReadOnlyList<string> Tabs => new[] { "Transfer Centre", "Clauses" };
+        public override IReadOnlyList<string> Tabs => new[] { "Transfer Centre", "Clauses", "Transfer News" };
         private readonly PlayerFilter _filter = new PlayerFilter();   // hareket listesinin FILTER penceresi
         private int _dir;                // 0 All · 1 In · 2 Out
         private bool _hideInactive;      // Hide Inactive Deals
@@ -37,7 +42,7 @@ namespace SuperLig.Game.Pages
             public Player P; public bool Out; public Club Other; public string Kind;
             public string Status, Long, Tone;   // kısa durum · ipucundaki uzun durum · renk: live (süren) · act (yanıt bende) · ok (anlaşıldı) · off (kapandı)
             public long Fee, Wage, OnSigning, Cond;
-            public bool Active; public DateTime Date; public int Id;
+            public bool Active, Done; public DateTime Date; public int Id;   // Done: onaylanmış alım (imzalandı, pencereyi bekliyor) — POTENTIAL COST'a girmez, SIGNED IN kutusundadır
             public Action Open, Withdraw;
         }
 
@@ -45,19 +50,24 @@ namespace SuperLig.Game.Pages
         {
             var club = MyClub;
             if (tab == "Clauses") return ClausesTab(club);
+            if (tab == "Transfer News") return NewsTab();
             var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
             var tw = World.Calendar.TransferWindow(World.Calendar.Today);
 
-            // --- Üst şerit: pencere · scouting centre · transfer bütçesi ---
+            // --- Üst şerit, tek satır: pencere · scouting centre (dar: yalnız bağlantı) · transfer bütçesi · imzalanmış / süren işlerin parası (FinanceBoxes) ---
             var strip = new VisualElement(); strip.AddToClassList("row"); strip.AddToClassList("tc-strip");
             var wBox = StripBox("TRANSFER WINDOW", tw.open ? "OPEN" : "CLOSED",
                 tw.open ? (tw.closes.HasValue ? $"closes {tw.closes.Value.ToString("d MMMM yyyy", Ui)} · {Days(tw.closes.Value)}" : "")
                         : (tw.opens.HasValue ? $"opens {tw.opens.Value.ToString("d MMMM yyyy", Ui)} · {Days(tw.opens.Value)}" : "no window scheduled"));
             wBox.Q<Label>(className: "tc-box-value").AddToClassList(tw.open ? "open" : "closed");
+            wBox.AddToClassList("tc-window"); wBox.tooltip = wBox.Q<Label>(className: "tc-box-sub").text;   // alt satır sığmazsa "…" ile kesilir, tamamı ipucunda
             wBox.style.borderLeftWidth = 0;   // ilk kutunun sol çizgisi yok (USS'de :first-child yok)
             strip.Add(wBox);
-            var sBox = StripBox("SCOUTING CENTRE  ›", "—", ""); sBox.AddToClassList("link"); sBox.RegisterCallback<ClickEvent>(_ => UIShell.Instance.ShowPage("scouting")); strip.Add(sBox);
-            strip.Add(StripBox("TRANSFER BUDGET REMAINING", club != null ? Money.Format(club.TransferBudget) : "—", ""));
+            var sBox = StripBox("SCOUTING CENTRE  ›", "—", ""); sBox.AddToClassList("link"); sBox.AddToClassList("tc-scout"); sBox.tooltip = "Open the Scouting page";
+            sBox.RegisterCallback<ClickEvent>(_ => UIShell.Instance.ShowPage("scouting")); strip.Add(sBox);
+            var bBox = StripBox("TRANSFER BUDGET REMAINING", club != null ? Money.Format(club.TransferBudget) : "—", ""); bBox.AddToClassList("tc-money"); strip.Add(bBox);
+            var all = club == null ? new List<Item>() : Items(club);
+            if (club != null) FinanceBoxes(strip, club, all);
             page.Add(strip);
 
             // --- TRANSFER ACTIVITY: All / In / Out · Hide Inactive Deals · FILTER ---
@@ -77,11 +87,14 @@ namespace SuperLig.Game.Pages
             tools.Add(_filter.MakeButton(() => UIShell.Instance.Rebuild(), "Filter the deals by player — positions, age, status, knowledge, value, cost, ability"));
             page.Add(tools);
 
-            var all = club == null ? new List<Item>() : Items(club);
-            var shown = all.Where(x => (_dir == 0 || (_dir == 2) == x.Out) && (!_hideInactive || x.Active) && _filter.Match(x.P)).ToList();
+            // Bir oyuncu tek satırdır (karar): sekmede oyuncunun yalnız son durumu — süren iş varsa onun en yenisi, yoksa en yeni kapanmış iş (öteki kulüplerin eski teklifleri satır olmaz)
+            var shown = all.Where(x => (_dir == 0 || (_dir == 2) == x.Out) && (!_hideInactive || x.Active) && _filter.Match(x.P))
+                           .GroupBy(x => x.P.Id).Select(g => g.OrderByDescending(x => x.Active).ThenByDescending(x => x.Date).ThenByDescending(x => x.Id).First()).ToList();
 
             var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("tc-hdr");
-            hdr.Add(Hdr("NAME", "tc-name")); hdr.Add(Hdr("CLUB", "tc-club")); hdr.Add(Hdr("POSITION", "tc-pos"));
+            hdr.Add(Hdr("NAME", "tc-name")); hdr.Add(Hdr("CLUB", "tc-club"));
+            foreach (var c in CardCols(new List<Player>()))   // oyuncu kartının sütunları: başlık ve genişlik sütundan
+            { var h = Hdr(c.title, "tc-card-h"); h.style.width = c.width.value; if (c.name == "age" || c.name == "ca" || c.name == "pa" || c.name == "kn") h.AddToClassList("center"); hdr.Add(h); }
             var stH = new VisualElement(); stH.AddToClassList("row"); stH.AddToClassList("tc-status"); stH.Add(Hdr("STATUS", "tc-st-label")); stH.Add(Hdr("COST", "tc-st-cost")); hdr.Add(stH);
             hdr.Add(Hdr("", "tc-x"));
             page.Add(hdr);
@@ -98,7 +111,7 @@ namespace SuperLig.Game.Pages
             // --- Alt şerit: süren gelişlerin maaşları ve toplam maliyeti ---
             if (club != null)
             {
-                var live = all.Where(x => !x.Out && x.Active).ToList();
+                var live = all.Where(x => !x.Out && x.Active && !x.Done).ToList();   // onaylanmış alım (pencereyi bekliyor) süren iş değildir: üstteki SIGNED IN kutusunda
                 long wages = live.Sum(x => x.Wage), cost = live.Sum(x => x.Fee + x.OnSigning), max = cost + live.Sum(x => x.Cond);
                 var foot = new VisualElement(); foot.AddToClassList("row"); foot.AddToClassList("tc-foot");
                 foot.tooltip = "Players you are signing: wages on the table, and fee + signing-on fee + agent fee (in brackets: with every conditional fee paid)";
@@ -110,11 +123,17 @@ namespace SuperLig.Game.Pages
             return page;
         }
 
-        /// <summary>Hareketler: kulübe tekliflerim (anlaşılmış teklif, oyuncunun menajeri gelince görüşme satırına döner), oyuncularıma gelen teklifler, görüşmelerim ve satışlarım.</summary>
+        /// <summary>Hareketler: kulübe tekliflerim (anlaşılmış teklif, oyuncunun menajeri gelince görüşme satırına döner), oyuncularıma gelen teklifler, görüşmelerim ve satışlarım.
+        /// Bir transferin yalnız son durumu: aynı oyuncu + alıcı + satıcı için en yeni transfer teklifi (kiralıkta en yeni kiralık teklifi); sözleşme görüşmesi teklifi en yeniyse ve aynı oyuncu + kulüpler için
+        /// en yeni görüşmeyse görünür — önceki hâller teklif panelinin geçmişinde (TransferOfferPage ◀ ▶).</summary>
         private List<Item> Items(Club club)
         {
             var list = new List<Item>();
-            foreach (var b in World.Bids.Where(b => b.BuyerClubId == club.Id && (b.Status != BidStatus.Accepted && b.Status != BidStatus.Completed || b.Status == BidStatus.Accepted && b.TalksOn.HasValue) || b.SellerClubId == club.Id))
+            var lastBid = new Dictionary<(int, int, int), int>(); foreach (var b in World.Bids) { var k = (b.PlayerId, b.BuyerClubId, b.SellerClubId); if (!lastBid.TryGetValue(k, out int id) || b.Id > id) lastBid[k] = b.Id; }
+            bool LatestBid(TransferBid b) => lastBid.TryGetValue((b.PlayerId, b.BuyerClubId, b.SellerClubId), out int id) && id == b.Id;
+            var lastLoan = new Dictionary<(int, int, int), int>(); foreach (var b in World.LoanBids) { var k = (b.PlayerId, b.BuyerClubId, b.SellerClubId); if (!lastLoan.TryGetValue(k, out int id) || b.Id > id) lastLoan[k] = b.Id; }
+            var lastDeal = new Dictionary<(int, int, int, bool), int>(); foreach (var d in World.Deals) { var k = (d.PlayerId, d.BuyerClubId, d.SellerClubId ?? -1, d.Sale); if (!lastDeal.TryGetValue(k, out int id) || d.Id > id) lastDeal[k] = d.Id; }
+            foreach (var b in World.Bids.Where(b => LatestBid(b) && (b.BuyerClubId == club.Id && (b.Status != BidStatus.Accepted && b.Status != BidStatus.Completed || b.Status == BidStatus.Accepted && b.TalksOn.HasValue) || b.SellerClubId == club.Id)))
             {
                 var p = World.GetPlayer(b.PlayerId); if (p == null) continue;
                 bool outgoing = b.SellerClubId == club.Id; int bidId = b.Id;
@@ -165,7 +184,7 @@ namespace SuperLig.Game.Pages
                 list.Add(x);
             }
             // Kiralık teklifleri ve kiralıklar (tasarım §9 "Kiralık"): tür "Loan"; COST sütununda oynadığı ayın ücreti (aylık)
-            foreach (var b in World.LoanBids.Where(b => b.BuyerClubId == club.Id || b.SellerClubId == club.Id))
+            foreach (var b in World.LoanBids.Where(b => (b.BuyerClubId == club.Id || b.SellerClubId == club.Id) && lastLoan.TryGetValue((b.PlayerId, b.BuyerClubId, b.SellerClubId), out int lid) && lid == b.Id))
             {
                 var p = World.GetPlayer(b.PlayerId); if (p == null) continue;
                 bool outgoing = b.SellerClubId == club.Id; int bidId = b.Id;
@@ -177,8 +196,8 @@ namespace SuperLig.Game.Pages
                 if (loan != null && (b.Status == BidStatus.Accepted || b.Status == BidStatus.Completed))
                     (x.Status, x.Tone, x.Long) = loan.Status switch
                     {
-                        LoanStatus.Arranged => ("Loan Agreed", "ok", $"{(outgoing ? "joins " + other?.Name : "arrives")} on {loan.Starts.ToString("d MMMM", Ui)} · until {loan.Ends.ToString("d MMMM yyyy", Ui)}"),
-                        LoanStatus.Active => ("On Loan", "ok", $"{(outgoing ? "at " : "from ") + other?.Name} until {loan.Ends.ToString("d MMMM yyyy", Ui)} · {what}"),
+                        LoanStatus.Arranged => ("Loan Agreed", "ok", $"{(outgoing ? "joins " + other?.DisplayName : "arrives")} on {loan.Starts.ToString("d MMMM", Ui)} · until {loan.Ends.ToString("d MMMM yyyy", Ui)}"),
+                        LoanStatus.Active => ("On Loan", "ok", $"{(outgoing ? "at " : "from ") + other?.DisplayName} until {loan.Ends.ToString("d MMMM yyyy", Ui)} · {what}"),
                         LoanStatus.Ended => ("Loan Ended", "off", $"ended {loan.Ends.ToString("d MMMM yyyy", Ui)} · {loan.TotalApps} appearance{(loan.TotalApps == 1 ? "" : "s")}"),
                         _ => ("Loan Off", "off", "the loan fell through"),
                     };
@@ -208,8 +227,10 @@ namespace SuperLig.Game.Pages
             {
                 var p = World.GetPlayer(d.PlayerId); if (p == null) continue;
                 var n = d.Talks;
-                var x = new Item { P = p, Out = d.Sale, Id = d.Id, Active = d.Active, Date = d.CompletesOn ?? d.AgreedOn ?? d.Opened };
+                var x = new Item { P = p, Out = d.Sale, Id = d.Id, Active = d.Active, Done = !d.Sale && d.Status == DealStatus.Agreed && d.Confirmed, Date = d.CompletesOn ?? d.AgreedOn ?? d.Opened };
                 if (d.Sale && d.BidId != 0) continue;   // teklifle anlaşılan satış: teklifin satırı gösterir
+                if (lastDeal.TryGetValue((d.PlayerId, d.BuyerClubId, d.SellerClubId ?? -1, d.Sale), out int did) && did != d.Id) continue;   // aynı transferin daha yeni görüşmesi var
+                if (d.BidId != 0 && Session.GetBid(d.BidId) is TransferBid db && !LatestBid(db)) continue;   // görüşme düştü, kulübe yeniden teklif yapıldı: son durum yeni teklifin satırı
                 if (d.Sale)
                 {
                     x.Other = World.GetClub(d.BuyerClubId); x.Kind = "Transfer"; x.Fee = d.Fee;
@@ -257,29 +278,30 @@ namespace SuperLig.Game.Pages
             var p = x.P;
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("tc-row");
             if (!x.Active) row.AddToClassList("closed");
-            row.RegisterCallback<ClickEvent>(_ => x.Open?.Invoke());
+            row.RegisterCallback<ClickEvent>(_ => x.Open?.Invoke()); PlayerMenu.AttachArea(row, p);   // satırın her yerinde sağ tık
 
             var nc = new VisualElement(); nc.AddToClassList("tc-name");
             var nm = new Label(p.Name); nm.AddToClassList("tc-pname"); nm.RegisterCallback<ClickEvent>(e => { e.StopPropagation(); OpenPlayer(p); }); PlayerMenu.Attach(nm, p); nc.Add(nm);
-            var sub = new Label($"{p.Age} years old · {x.Kind}"); sub.AddToClassList("tc-sub"); nc.Add(sub);
+            var sub = new Label($"{x.Kind} · {PositionFormat.LongName(p.Position)}"); sub.AddToClassList("tc-sub"); nc.Add(sub);   // yaş AGE sütununda
             row.Add(nc);
 
             var cc = new VisualElement(); cc.AddToClassList("row"); cc.AddToClassList("tc-club");
             if (x.Other != null)
             {
                 var bd = ClubLogos.Badge(x.Other, 22); bd.style.flexShrink = 0; bd.style.marginRight = 8; cc.Add(bd);
-                var cn = new Label(x.Other.Name); cn.AddToClassList("tc-cname"); var oc = x.Other; cn.RegisterCallback<ClickEvent>(e => { e.StopPropagation(); UIShell.Instance.OpenClub(oc); }); cc.Add(cn);
+                var cn = new Label(x.Other.DisplayName); cn.AddToClassList("tc-cname"); var oc = x.Other; cn.RegisterCallback<ClickEvent>(e => { e.StopPropagation(); UIShell.Instance.OpenClub(oc); }); cc.Add(cn);
             }
             else { var fa = new Label("Free agent"); fa.AddToClassList("tc-sub"); cc.Add(fa); }
             row.Add(cc);
 
-            var pc = new VisualElement(); pc.AddToClassList("row"); pc.AddToClassList("tc-pos");
-            var map = PlayerCols.PosMap(p, 5, 1, 4); map.style.flexShrink = 0; map.style.marginRight = 8; pc.Add(map);
-            var pt = new VisualElement(); pt.style.flexShrink = 1; pt.style.minWidth = 0;
-            var pf = new Label(PositionFormat.Fm(p.Position, p.AltPositions)); pf.AddToClassList("tc-ptext"); pt.Add(pf);
-            var pl = new Label(PositionFormat.LongName(p.Position)); pl.AddToClassList("tc-sub"); pt.Add(pl);
-            pc.Add(pt);
-            row.Add(pc);
+            // oyuncu kartının bilgisi (gelen kutusundaki oyuncu şeridiyle aynı hücreler): mevki haritası · mevkiler · yaş · CA · PA · uyruk · bilgi düzeyi
+            var one = new List<Player> { p };
+            foreach (var c in CardCols(one))
+            {
+                var cell = c.makeCell(); c.bindCell(cell, 0);
+                var box = new VisualElement(); box.AddToClassList("tc-card-cell"); box.style.width = c.width.value; box.Add(cell);
+                row.Add(box);
+            }
 
             var st = new VisualElement(); st.AddToClassList("row"); st.AddToClassList("tc-status"); st.AddToClassList("tc-st"); st.tooltip = x.Long;
             var sl = new Label(x.Status); sl.AddToClassList("tc-st-label"); sl.AddToClassList(x.Tone); st.Add(sl);
@@ -317,6 +339,40 @@ namespace SuperLig.Game.Pages
             PositionGroup.Goalkeeper => "GOALKEEPERS", PositionGroup.Defender => "DEFENDERS", PositionGroup.Midfielder => "MIDFIELDERS", _ => "FORWARDS"
         };
 
+        /// <summary>Üst şeritte bütçenin sağında, onunla aynı genişlikte üç kutu: SIGNED IN — onaylanmış, pencere açılışında katılacak gelişler (garanti bonservis + imza parası + menajer ücreti — tutar
+        /// bütçeden ayrılmıştır —; altında oyuncu sayısı ve yıllık maaşları, koşullu ödemeler varsa hepsiyle toplam) · SIGNED OUT — onaylanmış, pencere açılışında gidecek oyuncularım (yapay zekâ
+        /// ya da insan alıcıyla; garanti bonservis geliri, altında oyuncu sayısı ve düşecek yıllık maaş) · POTENTIAL COST — süren gelişler (teklif, kulüple anlaşma, sözleşme görüşmesi, onay
+        /// bekleyen sözleşme; alttaki şeridin toplamı: bonservis + imza parası + menajer ücreti, altında koşullu ödemelerle toplam ve yıllık maaşlar). Pencere açıkken onaylanan iş o gün tamamlanır.</summary>
+        private void FinanceBoxes(VisualElement row, Club club, List<Item> all)
+        {
+            string N(int n) => n == 1 ? "1 player" : $"{n} players";
+            // gelişler: kulübümün onaylanmış, tamamlanmamış alımları (serbest oyuncu dâhil)
+            var ins = World.Deals.Where(d => !d.Sale && d.BuyerClubId == club.Id && d.Status == DealStatus.Agreed && d.Confirmed).ToList();
+            long inCost = ins.Sum(d => Session.ConfirmCost(d)), inWage = ins.Sum(d => d.Wage), inCond = ins.Sum(d => d.BidId != 0 ? Session.GetBid(d.BidId)?.Agreed?.ConditionalMax ?? 0 : 0);
+            // gidişler: oyuncumun onaylanmış, tamamlanmamış satışı — yapay zekâ alıcı (Sale) ya da insan alıcının onaylanmış alımı
+            var outs = World.Deals.Where(d => d.SellerClubId == club.Id && d.Status == DealStatus.Agreed && d.Confirmed).ToList();
+            long outFee = outs.Sum(d => d.BidId != 0 && Session.GetBid(d.BidId)?.Agreed is BidTerms t ? t.Guaranteed : d.Fee), outWage = outs.Sum(d => World.GetPlayer(d.PlayerId)?.Wage ?? 0);
+            // süren gelişler (alttaki şerit)
+            var live = all.Where(x => !x.Out && x.Active && !x.Done).ToList();
+            long pCost = live.Sum(x => x.Fee + x.OnSigning), pMax = pCost + live.Sum(x => x.Cond), pWage = live.Sum(x => x.Wage);
+
+            var bIn = StripBox("SIGNED IN", ins.Count == 0 ? "—" : Money.Format(inCost), ins.Count == 0 ? "" : $"{N(ins.Count)} · {WageModel.Annual(inWage)}");
+            bIn.AddToClassList("tc-money"); if (ins.Count > 0) bIn.Q<Label>(className: "tc-box-value").AddToClassList("spend");
+            bIn.tooltip = "Confirmed signings waiting for the transfer window: fee, signing-on and agent fees (already taken from the budget), their wages"
+                        + (inCond > 0 ? $" — up to {Money.Format(inCost + inCond)} with every conditional fee paid" : "")
+                        + (ins.Count > 0 ? "\n" + string.Join("\n", ins.Select(d => $"{World.GetPlayer(d.PlayerId)?.Name} — {Money.Format(Session.ConfirmCost(d))}")) : "");
+            row.Add(bIn);
+            var bOut = StripBox("SIGNED OUT", outs.Count == 0 ? "—" : Money.Format(outFee), outs.Count == 0 ? "" : $"{N(outs.Count)} · −{WageModel.Annual(outWage)}");
+            bOut.AddToClassList("tc-money"); if (outs.Count > 0) bOut.Q<Label>(className: "tc-box-value").AddToClassList("earn");
+            bOut.tooltip = "Confirmed sales waiting for the transfer window: the fee you receive and the wages you save"
+                         + (outs.Count > 0 ? "\n" + string.Join("\n", outs.Select(d => $"{World.GetPlayer(d.PlayerId)?.Name} → {World.GetClub(d.BuyerClubId)?.DisplayName}")) : "");
+            row.Add(bOut);
+            var bPot = StripBox("POTENTIAL COST", live.Count == 0 ? "—" : Money.Format(pCost), live.Count == 0 ? "" : $"{(pMax > pCost ? $"up to {Money.Format(pMax)} · " : "")}{WageModel.Annual(pWage)}");
+            bPot.AddToClassList("tc-money");
+            bPot.tooltip = "Signings in progress (offers, talks, contracts awaiting your confirmation): fee, signing-on and agent fees; with every conditional fee paid; their wages";
+            row.Add(bPot);
+        }
+
         private static VisualElement StripBox(string title, string value, string sub)
         {
             var b = new VisualElement(); b.AddToClassList("tc-box");
@@ -327,6 +383,19 @@ namespace SuperLig.Game.Pages
         }
 
         private static Label Hdr(string text, string cls) { var l = new Label(text); l.AddToClassList("tc-h"); l.AddToClassList(cls); return l; }
+
+        /// <summary>Hareket satırında oyuncu kartının sütunları — gelen kutusundaki oyuncu şeridinin (InboxPage.PlayerStrip) kurucuları (PlayerCols), değer ve kulüp sütunu olmadan:
+        /// mevki haritası · POSITION (FM yazımı) · AGE · CA · PA (başkasının oyuncusunda bilgiye göre aralık) · NAT (bayrak + ülke) · INFO (bilgi düzeyi rozeti — FULL, SCOUTED…).</summary>
+        private static List<Column> CardCols(List<Player> rows) => new List<Column>
+        {
+            PlayerCols.PosMapCol(rows),
+            SquadPage.TextCol(rows, "pos", "POSITION", 120, x => PositionFormat.Fm(x.Position, x.AltPositions)),
+            SquadPage.TextCol(rows, "age", "AGE", 44, x => x.Age.ToString(), center: true),
+            PlayerCols.Ca(rows),
+            PlayerCols.Pa(rows),
+            PlayerCols.Nat(rows, 130),
+            PlayerCols.Info(rows),
+        };
         private static VisualElement Grow() { var s = new VisualElement(); s.AddToClassList("grow"); return s; }
 
         private static VisualElement FootPart(string label, string value)
@@ -360,11 +429,11 @@ namespace SuperLig.Game.Pages
                     var p = World.GetPlayer(o.PlayerId); if (p == null) continue;
                     bool pay = o.PayerClubId == club.Id;
                     var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
-                    row.RegisterCallback<ClickEvent>(_ => UIShell.Instance.Open(new PlayerPage(p), "Contract"));
+                    row.RegisterCallback<ClickEvent>(_ => UIShell.Instance.Open(new PlayerPage(p), "Contract")); PlayerMenu.AttachArea(row, p);
                     var nm = Cell(p.Name, "auc-name"); nm.AddToClassList("link"); PlayerMenu.Attach(nm, p); row.Add(nm);
                     var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
-                    row.Add(Cell(World.GetClub(pay ? o.PayeeClubId : o.PayerClubId)?.Name ?? "—", "auc-club"));
-                    var cl = Cell(TransferAi.Describe(World, o, club), "auc-act");
+                    row.Add(Cell(World.GetClub(pay ? o.PayeeClubId : o.PayerClubId)?.DisplayName ?? "—", "auc-club"));
+                    var cl = Cell(ClubNames.Shorten(World, TransferAi.Describe(World, o, club)), "auc-act");
                     cl.style.color = pay ? AttrMid : AttrHigh;   // yükümlü olduğum madde sarı, lehime olan yeşil
                     row.Add(cl);
                     scroll.Add(row);
@@ -373,6 +442,51 @@ namespace SuperLig.Game.Pages
             }
             page.Add(panel);
             return page;
+        }
+
+        /// <summary>Transfer News: sezonun imzalanmış transferleri (Sim.TransferNews.Season — bütün kulüpler; tamamlananlar ve onaylanıp pencere açılışını bekleyenler, kiralıklar dahil), yeniden eskiye.
+        /// Satır: DATE (katılım günü; bekleyende "Joins <gün>", turuncu) · PLAYER · POS · AGE · FROM · TO (amblem ve ad; serbest oyuncuda "Free agent") · FEE (garanti bonservis; "Loan" / "Free").</summary>
+        private VisualElement NewsTab()
+        {
+            var page = new VisualElement(); page.AddToClassList("page");
+            var panel = Panel("TRANSFER NEWS", out var body); panel.style.flexGrow = 1; panel.style.marginRight = 0;
+            var news = TransferNews.Season(World);
+            if (news.Count == 0) body.Add(Muted("No transfers this season"));
+            else
+            {
+                var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.minHeight = 0;
+                var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("auc-row"); hdr.AddToClassList("auc-hdr");
+                hdr.Add(Cell("DATE", "tn-date")); hdr.Add(Cell("PLAYER", "tn-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("AGE", "tn-age"));
+                hdr.Add(Cell("FROM", "tn-club")); hdr.Add(Cell("TO", "tn-club")); hdr.Add(Cell("FEE", "tn-fee"));
+                scroll.Add(hdr);
+                foreach (var x in news)
+                {
+                    var p = x.Player;
+                    var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
+                    row.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); PlayerMenu.AttachArea(row, p);
+                    string day = x.Date.ToString("d MMMM", Ui);
+                    var dt = Cell(x.Pending ? "Joins " + day : day, "tn-date"); if (x.Pending) dt.AddToClassList("pending"); row.Add(dt);
+                    var nm = Cell(p.Name, "tn-name"); nm.AddToClassList("link"); PlayerMenu.Attach(nm, p); row.Add(nm);
+                    var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
+                    row.Add(Cell(p.Age.ToString(), "tn-age"));
+                    row.Add(NewsClub(x.From)); row.Add(NewsClub(x.To));
+                    row.Add(Cell(x.Loan ? "Loan" : x.Fee > 0 ? Money.Format(x.Fee) : "Free", "tn-fee"));
+                    scroll.Add(row);
+                }
+                body.Add(scroll);
+            }
+            page.Add(panel);
+            return page;
+        }
+
+        /// <summary>Transfer News'in kulüp hücresi: amblem ve ad (tıklanınca kulüp sayfası); kulüp yoksa (serbest oyuncu) "Free agent".</summary>
+        private static VisualElement NewsClub(Club c)
+        {
+            var box = new VisualElement(); box.AddToClassList("row"); box.AddToClassList("tn-club");
+            if (c == null) { box.Add(Cell("Free agent", "tn-free")); return box; }
+            var bd = ClubLogos.Badge(c, 18); bd.style.flexShrink = 0; bd.style.marginRight = 6; box.Add(bd);
+            var cn = Cell(c.DisplayName, "tn-cname"); cn.RegisterCallback<ClickEvent>(e => { e.StopPropagation(); UIShell.Instance.OpenClub(c); }); box.Add(cn);
+            return box;
         }
 
         private string Days(DateTime d)

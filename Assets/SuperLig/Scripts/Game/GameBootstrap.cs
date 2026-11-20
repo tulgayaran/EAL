@@ -156,7 +156,7 @@ namespace SuperLig.Game
             Client = new NetClient(t, _connectName, NetToken);
             Client.Log += m => { Debug.Log("[net client] " + m); try { if (World != null) GameLog.Event(World.Calendar.Today, "ağ: " + m); } catch { } };   // yeniden eşitleme nedeni ve kopma oyun günlüğüne de
             Client.Refused += reason => { NetStatus = "Refused: " + reason; };
-            Client.Disconnected += () => { NetStatus = "Connection to the host was lost"; NetDisconnected?.Invoke(); };
+            Client.Disconnected += () => { NetStatus = "Connection to the host was lost"; HostLost = true; NetDisconnected?.Invoke(); };
             Client.Notice += t => NetNotice?.Invoke(t);
             Client.LobbyChanged += () => LobbyChanged?.Invoke();
             Client.JoinedEvent += OnClientJoined;
@@ -170,6 +170,7 @@ namespace SuperLig.Game
         private void OnClientJoined()
         {
             var first = Session == null;
+            HostLost = false;   // bağlantı geri geldi, oturum host'un anlık görüntüsü
             Session = Client.Session; Report = null;
             LocalSeat = Client.Seat;
             GameLog.TeamSeat = LocalSeat;   // takım günlüğü: istemci yalnız kendi kulübünü yazar (gün bu bilgisayarda da işlenir — kilit-adım)
@@ -180,10 +181,33 @@ namespace SuperLig.Game
             if (!first) SessionReplaced?.Invoke();
         }
 
+        /// <summary>İSTEMCİ: host'a bağlantı KOPTU ve henüz geri gelmedi (Client.Disconnected → yeniden bağlanıp anlık görüntü gelene kadar). Bu sürede hiçbir komut işlenmez (Send reddeder — eski oturumda
+        /// "paralel oyun" olmaz), maç ekranı bekler, kabuk kendiliğinden yeniden bağlanmayı dener (UIShell.OnNetDisconnected).</summary>
+        public bool HostLost { get; private set; }
+        /// <summary>İstemci: bağlantı koptu ya da TAKILDI (host NetStallSeconds'tan uzun süredir sessiz — NetClient.Stalled): maç ekranı bekler, bildirim gönderilmez.</summary>
+        public bool HostStalled => HostLost || (Net == NetMode.Client && Client != null && Client.Stalled);
+        /// <summary>Bağlanma denemesi sürüyor mu (TCP bağlanıyor ya da bağlandı, host'un anlık görüntüsü bekleniyor) — bu sırada yeni deneme başlatılmaz.</summary>
+        public bool JoinPending => _connectTask != null || (Net == NetMode.Client && Client != null && Client.Connected && !Client.Joined && Client.RefuseReason == null);
+        /// <summary>Host'un son ret nedeni (yeniden bağlanma denemesi reddedildiyse; yoksa null).</summary>
+        public string JoinRefused => Client?.RefuseReason;
+        /// <summary>MAÇTAYKEN KOPMUŞ, BEKLENEN KOLTUKLAR (her bilgisayarda aynı kural: lobideki bağlantı durumu + oturum): bağlı değil, GO TO MATCH demiş, bugünkü maçı bitmemiş ve yapay zekâya devredilmemiş.
+        /// Herkesin maç ekranı bunları bekler (MatchPage.NetHold); devralmaya yalnız host karar verir (NetHost.TakeoverMissing).</summary>
+        public List<int> MissingAtMatch()
+        {
+            var list = new List<int>(); if (!Networked || Session == null || World == null) return list;
+            foreach (var l in Lobby())
+            {
+                if (l.Connected || l.Seat == LocalSeat || l.Seat < 0 || l.Seat >= Core.Model.World.HumanSeats || !Session.SeatOccupied[l.Seat] || !Session.MatchReady(l.Seat)) continue;
+                var hc = World.GetHumanClub(l.Seat); var m = hc != null ? Session.MatchToday(hc.Id) : null;
+                if (m != null && !m.Played && Session.MatchProgress(l.Seat, m.Key) != int.MaxValue && !Session.TakenOver(m.Key, hc.Id)) list.Add(l.Seat);
+            }
+            return list;
+        }
+
         /// <summary>İstemci: kopan bağlantıyı aynı kimlikle (token) yeniler → host eski koltuğu verir, yeni anlık görüntü gelir.</summary>
         public void Reconnect(System.Action<string> onResult)
         {
-            if (Net != NetMode.Client) { onResult?.Invoke("Not a client"); return; }
+            if (Net != NetMode.Client && !HostLost) { onResult?.Invoke("Not a client"); return; }   // başarısız denemeden sonra Net geçici olarak Local kalır: kopukken (HostLost) yeniden denenebilir
             try { Client?.Dispose(); } catch { }
             Client = null;
             string addr = LastHostAddress; string name = LastManagerName;
@@ -196,7 +220,7 @@ namespace SuperLig.Game
         {
             try { Host?.Dispose(); } catch { }
             try { Client?.Dispose(); } catch { }
-            Host = null; Client = null; Net = NetMode.Local; NetStatus = "";
+            Host = null; Client = null; Net = NetMode.Local; NetStatus = ""; HostLost = false;
             GameLog.TeamSeat = -1;   // takım günlüğü: tek bilgisayarda bütün insan kulüpleri
         }
 
@@ -562,9 +586,19 @@ namespace SuperLig.Game
         /// <summary>UI'dan gelen tüm komutlar buradan geçer: yerel → oturum; host → uygula + yayınla; istemci → host'a gönder, yanıtı bekle.</summary>
         public CommandResult Send(Command cmd) => Send(cmd, LocalSeat);
 
+        /// <summary>Sonucu beklenmeyen komut (maç ilerleme bildirimi): istemcide host'un yankısı beklenmez (NetClient.Post — ekran durmaz); host'ta ve tek oyunculuda Send ile aynı (yerel, anında).</summary>
+        public void Post(Command cmd)
+        {
+            cmd.Seat = LocalSeat;
+            if (HostLost) return;
+            if (Net == NetMode.Client) { Client?.Post(cmd); return; }
+            Send(cmd, LocalSeat);
+        }
+
         private CommandResult Send(Command cmd, int seat)
         {
             cmd.Seat = seat;
+            if (HostLost) return CommandResult.Fail("Connection to the host was lost — reconnecting…");   // kopukken hiçbir komut eski oturuma işlenmez (yeniden bağlanırken Net geçici olarak Local'dir)
             CommandResult r;
             switch (Net)
             {

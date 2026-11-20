@@ -96,6 +96,19 @@ namespace SuperLig.Core.Model
         /// <summary>Kiralık listesinde (menajer, TransferListCommand Loan = true; oyuncu sayfası › Contract › MAKE AVAILABLE FOR LOAN): kadro listesinde INF rozeti "Loa"; liste filtresinin LOAN STATUS ölçütü.
         /// Listedeki oyuncuya yapay zekâ kulüplerinin kiralık isteği sırasına bakılmadan ve daha sık gelir (Sim.LoanAi.Wanted / ApproachRoll; GameSession.AiLoanOffers). Oyuncu kiralığa gidince işaret kalkar.</summary>
         public bool LoanListed { get; set; }
+        /// <summary>LİSTE KONUŞMASI (GameSession.ListTalks; tasarım "Listeye konan mutlu oyuncu"): kulüpte mutluyken transfer ya da kiralık listesine konan A takımı oyuncusu kurayla menajere gelir.
+        /// ListTalkKind: bekleyen konuşma (0 yok · 1 transfer listesi · 2 kiralık listesi), ListTalkDay: geleceği gün (gün indeksi). Soru sorulunca ya da oyuncu listeden çıkınca / kulüpten ayrılınca sıfırlanır.</summary>
+        public int ListTalkKind { get; set; }
+        public int ListTalkDay { get; set; }
+        /// <summary>LİSTE KÜSKÜNLÜĞÜ (menajer oyuncuyu listede bıraktı, oyuncu kurayla küstü): moral tavanı. ListUpsetDrop: tavanın bugünkü düşüklüğü (puan — moral en çok MoraleModel.Center − bu kadar olabilir),
+        /// ListUpsetDays: kalan süre (gün; 0 = küskün değil). İkisi birlikte doğrusal söner (MoraleModel.ListUpsetTick): listedeyken günde 1 gün, listede değilken GameConfig.ListUpsetOffListSpeed gün.
+        /// Oyuncu kulüp değiştirince sıfırlanır (World.MovePlayer / MoveToYouth).</summary>
+        public double ListUpsetDrop { get; set; }
+        public double ListUpsetDays { get; set; }
+        /// <summary>Listeye konduğu için küskün mü (moral tavanı sürüyor).</summary>
+        public bool ListUpset => ListUpsetDays > 0;
+        /// <summary>Liste konuşması ve küskünlüğünü sıfırlar (kulüp değişimi).</summary>
+        public void ClearListTalk() { ListTalkKind = 0; ListTalkDay = 0; ListUpsetDrop = 0; ListUpsetDays = 0; }
 
         /// <summary>Bireysel antrenman: öğrenilen yeni mevki (null = yok) ve ilerleme 0–100 (Sim.IndividualTraining). Bitince mevki AltPositions'a girer.</summary>
         public Position? LearningPosition { get; set; }

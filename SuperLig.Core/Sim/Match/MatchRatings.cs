@@ -43,6 +43,15 @@ namespace SuperLig.Core.Sim.Matches
             return c;
         }
 
+        /// <summary>Duran top vurucusunun bileşiğine giren nitelikler, ağırlık sırasıyla (Compute'taki Penalty / FreeKick / Cross ile aynı liste — bileşik değişirse burası da): Squad › Set Pieces'ın
+        /// listeleri her oyuncunun satırında bunları gösterir (sütun olarak, renkli; bileşik puanın kendisi gösterilmez).</summary>
+        public static Attr[] SetPieceAttrs(SetPieceKind kind) => kind switch
+        {
+            SetPieceKind.Penalty => new[] { Attr.Penalties, Attr.Composure, Attr.Finishing },
+            SetPieceKind.FreeKick => new[] { Attr.FreeKickAccuracy, Attr.LongShots, Attr.Composure },
+            _ => new[] { Attr.Crossing, Attr.Vision, Attr.BallControl, Attr.Decisions },
+        };
+
         /// <summary>Mevki aşinalığı çarpanı (yerinde oynamayan oyuncu bileşiklerinden kaybeder).</summary>
         public static double FamiliarityFactor(Familiarity f) => f switch
         {

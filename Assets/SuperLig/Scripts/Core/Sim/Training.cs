@@ -12,15 +12,17 @@ namespace SuperLig.Core.Sim
     /// Antrenman takvimi — FM'deki gibi gün gün, her günde iki seans (sabah / öğleden sonra). Menajer takvim ızgarasında hücreleri boyar (TrainingCommand).
     /// İnsan kulübünde ayarlanmamış gün BOŞTUR ("Choose a training…"); her hafta pazartesi (ve oyunun ilk günü) o haftanın maçsız günleri dolmadan gün ilerlemez
     /// (GameSession.TrainingWeekFilled; gelen kutusuna MUST RESPOND mesajı). Yapay zekâ kulüpleri hep hafta içi şablonuyla çalışır (Get(…, template: true)). Maç günü antrenman yoktur.
-    /// Etkiler: Tactical → taktik aşinalığı (seansın iki çalışmasında seçilen diziliş / stil / mentalite — TacticalWork; TacticFamiliarity); Attacking / Defending / Possession / Technical / Physical → takımın BEŞ ALAN SEVİYESİ (TeamTraining:
+    /// Etkiler: Tactical → taktik aşinalığı (seansın çalışmasında seçilen diziliş / stil / mentalite — TacticalWork; TacticFamiliarity); Attacking / Defending / Possession / Technical / Physical → takımın BEŞ ALAN SEVİYESİ (TeamTraining:
     /// maça seans değil seviye yansır); Match Practice → maç formu, dört beceri alanına küçük pay; Rest → kondisyon. Her seansın kondisyon yükü ve antrenman sakatlığı riski var (TeamTraining).
     /// </summary>
-    /// <summary>Bir Tactical seansının ÇALIŞMASI: o çalışmada ne çalışılacağı — diziliş (Lineup.Formations sırası), stil (TacticStyle), mentalite (Mentality); −1 = seçilmedi.
-    /// Her Tactical seansında TrainingSchedule.WorksPerSession (2) çalışma vardır; menajer ikisini ayrı ayrı ayarlar (TrainingPlanCommand).</summary>
+    /// <summary>Bir Tactical seansının ÇALIŞMASI: o seansta ne çalışılacağı — diziliş (Lineup.Formations sırası), stil (TacticStyle), mentalite (Mentality); −1 = seçilmedi.
+    /// Her Tactical seansında TrainingSchedule.WorksPerSession (1) çalışma vardır (TrainingPlanCommand). Src ayarın KAYNAĞIDIR (yalnız ekran: TACTIC FAMILIARITY kutusunda hangi düğmenin sarı
+    /// olduğu; kazanca etkisi yok): SrcCustom (0) elle seçildi (CUSTOM), 1–3 taktik yuvasından kopya (1 = Tactic 1 — Club.Tactics sırası + 1), SrcPrev (−1) bir önceki ayarlı Tactical seansından kopya.</summary>
     public struct TacticalWork
     {
-        public int Form, Style, Ment;
-        public static TacticalWork Empty => new TacticalWork { Form = -1, Style = -1, Ment = -1 };
+        public int Form, Style, Ment, Src;
+        public const int SrcCustom = 0, SrcPrev = -1;
+        public static TacticalWork Empty => new TacticalWork { Form = -1, Style = -1, Ment = -1, Src = SrcCustom };
         public bool Complete => Form >= 0 && Style >= 0 && Ment >= 0;
         public bool Blank => Form < 0 && Style < 0 && Ment < 0;
         public int Get(FamArea a) => a == FamArea.Formation ? Form : a == FamArea.Style ? Style : Ment;
@@ -29,9 +31,9 @@ namespace SuperLig.Core.Sim
 
     public sealed class TrainingSchedule
     {
-        /// <summary>Bir Tactical seansındaki çalışma sayısı (karar: şimdilik iki — tek kutuda iki ayrı çalışma).</summary>
-        public const int WorksPerSession = 2;
-        /// <summary>Tactical seanslarının ayarı: anahtar gün × 2 + yarı (0 sabah, 1 öğleden sonra) → WorksPerSession çalışma. Ayarı olmayan Tactical seansı BOŞTUR (ekranda gri, "select sessions"):
+        /// <summary>Bir Tactical seansındaki çalışma sayısı: tek — seansın bütün kazancı (GameConfig.FamSessionGain × antrenör) o çalışmanın dizilişine, stiline ve mentalitesine.</summary>
+        public const int WorksPerSession = 1;
+        /// <summary>Tactical seanslarının ayarı: anahtar gün × 2 + yarı (0 sabah, 1 öğleden sonra) → WorksPerSession çalışma. Ayarı olmayan Tactical seansı BOŞTUR (ekranda gri, "select tactic"):
         /// günü gelince hiçbir şey kazandırmaz; menajer günü ilerletmeden önce doldurur (GameSession.TacticalPlanProblem). Kazanç günü gelince, O ANDAKİ ayarla işlenir — o güne kadar değiştirilebilir.</summary>
         private readonly Dictionary<int, TacticalWork[]> _plans = new Dictionary<int, TacticalWork[]>();
         public static int PlanKey(int day, int half) => day * 2 + (half != 0 ? 1 : 0);
@@ -47,7 +49,7 @@ namespace SuperLig.Core.Sim
             bool blank = true; foreach (var x in p) if (!x.Blank) { blank = false; break; }
             if (blank) _plans.Remove(k);
         }
-        /// <summary>Seansın bütün çalışmaları tam mı (üçü de seçili).</summary>
+        /// <summary>Seansın çalışması tam mı (üçü de seçili).</summary>
         public bool PlanComplete(int day, int half) { var p = Plan(day, half); if (p == null) return false; foreach (var x in p) if (!x.Complete) return false; return true; }
         public IEnumerable<(int day, int half, TacticalWork[] works)> PlanEntries => _plans.OrderBy(kv => kv.Key).Select(kv => (kv.Key / 2, kv.Key % 2, kv.Value));
         public int PlanCount => _plans.Count;
@@ -105,27 +107,31 @@ namespace SuperLig.Core.Sim
             TrainingSession.MatchPractice => "Match Practice", TrainingSession.None => "Choose a training…", _ => "Rest"
         };
 
-        /// <summary>Seansın ne yaptığı (fırça ipucu): alan, maçtaki en uç etki, kondisyon, yük.</summary>
-        public static string Description(TrainingSession s)
+        /// <summary>Seansın etkileri (fırça kutusunun üstüne gelince açılan etiket — TrainingPage): (ne, ok — artı yukarı, eksi aşağı, sayısı ok sayısı —, iyi mi). Rakam yok.
+        /// Beceriler tek okla (MatchSim.ApplyTraining'in etkilediği bileşikler); kondisyon, seansın kondisyon aralığının yönüyle; sakatlık riski yük kadar okla (1–3; Rest'te satır yok).</summary>
+        public static List<(string what, int arrows, bool good)> Effects(TrainingSession s)
         {
-            var c = GameConfig.Current;
-            string load(TrainingSession x) => $"Condition {TeamTraining.ConditionText(x)} per session · training load {TeamTraining.Load(x)}/3 (injury risk)";
-            return s switch
+            var l = new List<(string what, int arrows, bool good)>();
+            switch (s)
             {
-                TrainingSession.Physical => $"PHYSICAL level: players lose up to {c.TrainPhysicalEnergyPct:0}% less energy in matches (slow to build, slow to fade — half-life {c.TrainPhysicalHalfLifeDays:0} days). {load(s)}.",
-                TrainingSession.Attacking => $"ATTACKING level: finishing, long shots and headers up to +{c.TrainAttackPct:0}%, creativity +{c.TrainAttackPct / 2:0.#}%. Half-life {c.TrainHalfLifeDays:0} days. {load(s)}.",
-                TrainingSession.Defending => $"DEFENDING level: tackling, marking and positioning up to +{c.TrainDefendPct:0}%, defensive headers +{c.TrainDefendPct * 0.75:0.#}%. Half-life {c.TrainHalfLifeDays:0} days. {load(s)}.",
-                TrainingSession.Tactical => "Tactical familiarity: each session has two parts — choose the formation, style and mentality each part works on (TACTIC FAMILIARITY). " + load(s) + ".",
-                TrainingSession.Possession => $"POSSESSION level: passing up to +{c.TrainPossessionPct:0}%, pass error up to −{c.TrainPassErrPct:0}%, rushed passes under pressure up to −{c.TrainRushedPct:0}%. Half-life {c.TrainHalfLifeDays:0} days. {load(s)}.",
-                TrainingSession.Technical => $"TECHNICAL level: dribbling and crossing up to +{c.TrainTechnicalPct:0}%, set pieces +{c.TrainTechnicalPct * 1.25:0.#}%, control errors up to −{c.TrainControlErrPct:0}%. Half-life {c.TrainHalfLifeDays:0} days. {load(s)}.",
-                TrainingSession.MatchPractice => $"A practice match: match sharpness +{c.TrainMatchPracticeSharpness} per session (up to {c.TrainMatchPracticeSharpnessCap}), a quarter session for each skill area. {load(s)}.",
-                TrainingSession.None => "No session chosen yet.",
-                _ => $"Rest and treatment: condition {TeamTraining.ConditionText(TrainingSession.Rest)} per session, no training injury risk that day, no development."
-            };
+                case TrainingSession.Physical: l.Add(("Energy loss in matches", -1, true)); break;
+                case TrainingSession.Attacking: l.Add(("Finishing, long shots, headers, penalties", 1, true)); l.Add(("Creativity", 1, true)); break;
+                case TrainingSession.Defending: l.Add(("Tackling, marking, positioning", 1, true)); l.Add(("Defensive headers", 1, true)); l.Add(("Pressing", 1, true)); break;
+                case TrainingSession.Possession: l.Add(("Build-up passing", 1, true)); l.Add(("Creativity", 1, true)); l.Add(("Pass errors", -1, true)); l.Add(("Rushed passes", -1, true)); break;
+                case TrainingSession.Technical: l.Add(("Dribbling, crossing", 1, true)); l.Add(("Free kicks", 1, true)); l.Add(("Control errors", -1, true)); break;
+                case TrainingSession.Tactical: l.Add(("Tactic familiarity", 1, true)); break;
+                case TrainingSession.MatchPractice: l.Add(("Match sharpness", 1, true)); l.Add(("Attacking, defending, possession, technical", 1, true)); break;
+                case TrainingSession.None: return l;
+            }
+            var r = TeamTraining.ConditionRange(s);
+            if (r != null && r.Length > 0) { double mid = (r[0] + r[r.Length - 1]) / 2; if (mid != 0) l.Add(("Condition", mid > 0 ? 1 : -1, mid > 0)); }
+            int load = TeamTraining.Load(s);
+            if (load > 0) l.Add(("Injury risk", load, false));
+            return l;
         }
     }
 
-    /// <summary>Beş alan seviyesi (0–100) ve maça yansıması. Fırça ipuçlarındaki rakamlar GameConfig'ten.</summary>
+    /// <summary>Beş alan seviyesi (0–100) ve maça yansıması.</summary>
     public enum TrainingArea : byte { Attacking, Defending, Possession, Technical, Physical }
 
     /// <summary>

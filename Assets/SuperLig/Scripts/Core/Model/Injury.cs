@@ -2,7 +2,8 @@ using System;
 
 namespace SuperLig.Core.Model
 {
-    /// <summary>Sakatlık ağırlığı: çok hafif 1–3 hafta (CON işareti turuncu) · hafif 3–6 hafta (turuncu) · orta 6–9 hafta (kırmızı) · ağır 2–3 ay (kırmızı). Kayıtta sayı yazılır (v44 öncesi kayıtta 0/1/2 = hafif/orta/ağır).</summary>
+    /// <summary>Sakatlık ağırlığı: çok hafif 1–2 hafta (CON işareti turuncu) · hafif 2–6 hafta (turuncu) · orta 6–9 hafta (kırmızı) · ağır 2–3 ay (kırmızı); süreler GameConfig.InjuryDays*. Kayıtta sayı yazılır (v44 öncesi kayıtta 0/1/2 = hafif/orta/ağır).
+    /// Oyundaki adları süreye göredir (Sim.Injuries.SeverityLabel): Minor · Moderate · Serious · Major.</summary>
     public enum InjurySeverity { Minor, Light, Medium, Serious }
 
     /// <summary>

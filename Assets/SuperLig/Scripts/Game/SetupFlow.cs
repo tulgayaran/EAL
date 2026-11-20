@@ -359,7 +359,7 @@ namespace SuperLig.Game
             string TakenBy(string id)
             {
                 if (string.IsNullOrEmpty(id)) return null;
-                if (world != null) foreach (var c in world.Clubs) if (c.IsHuman && c.BadgeId == id && !(_mode != Mode.Local && c.Seat == GameBootstrap.Instance.LocalSeat) && !(_mode == Mode.Local && c.Seat == _seat)) return $"{c.Name} ({c.ManagerName})";
+                if (world != null) foreach (var c in world.Clubs) if (c.IsHuman && c.BadgeId == id && !(_mode != Mode.Local && c.Seat == GameBootstrap.Instance.LocalSeat) && !(_mode == Mode.Local && c.Seat == _seat)) return $"{c.DisplayName} ({c.ManagerName})";
                 if (_data != null) for (int s = 0; s < _data.Count; s++) if (s != _seat && _data.Seats[s] != null && _data.Seats[s].BadgeId == id) return $"{_data.Seats[s].ClubName} ({_data.Seats[s].ManagerName})";
                 return null;
             }

@@ -10,7 +10,8 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// FINANCES. Dolu sekmeler: SUMMARY (FM düzeni: kasa, aylık kâr/zarar, bu ayın gelir ve giderleri grafik + kırılım; sağda bütçeler, kredi, en yüksek maaşlar), TICKETS (stad planı, bilet fiyatları), INCOME ve EXPENDITURE (aynı düzen: solda çoktan seçmeli kalem listesi, üstte THIS MONTH /
-    /// LAST MONTH / THIS SEASON / LAST SEASON şeridi, altında seçilen kalemlerin AYLIK grafiği: toplam alan + kalem çizgileri; Club.Ledger, Sim.Finance — kuruluş parası (draft bonservisleri,
+    /// LAST MONTH / THIS SEASON / LAST SEASON şeridi, altında seçilen kalemlerin AYLIK grafiği: toplam alan + kalem çizgileri — bir ayın sütununa / ay satırına gelince grafiğin altında o ayın
+    /// dökümü, soldaki liste penceresiyle aynı görünümde; Summary'nin OVERALL BALANCE grafiğinde ayın noktasına gelince o ayın geliri ve gideri; Club.Ledger, Sim.Finance — kuruluş parası (draft bonservisleri,
     /// sezon başı dağılımının toplamı) gider sekmesine girmez; dağılımın aylık işletme payları girer) ve DEBT AND LOANS
     /// (FM gibi vadeli kredi: al — tutar + vade (GameConfig.LoanTermMonths), oyunun her anında, toplam limit LoanMaxPct × başlangıç bütçesi; her ay başı taksit + kalan anapara × LoanInterestMonthlyPct faiz
     /// kasadan düşer (gider "Loan Repayments and Interest"); öde — kalan anaparadan istenen kadar (en eski krediden) ya da krediler tablosunda PAY OFF ile tek krediyi kapat). Wages ve Sponsors and Other sekmeleri yoktur
@@ -27,13 +28,14 @@ namespace SuperLig.Game.Pages
         private string _section = "NL";                                            // TICKETS: stad planında seçili bölüm
         private readonly Dictionary<string, int> _draft = new Dictionary<string, int>();   // bölüm → henüz gönderilmemiş fiyat (kaydırıcı)
         private int _stDiscount = -1;   // kombine indirimi taslağı (kaydırıcı; −1 = varsayılan)
+        private VisualElement _root;     // sayfanın kökü: Income / Expenditure grafiğinin ay dökümü penceresi burada, her şeyin üstünde (sayfayla birlikte silinir)
 
         public override VisualElement Build(string tab)
         {
             var club = MyClub;
-            var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
+            var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1; _root = page;
             if (club == null) { page.Add(Placeholder("No club.")); return page; }
-            var title = new Label($"FINANCES — {club.Name.ToUpperInvariant()}"); title.AddToClassList("page-title"); page.Add(title);
+            var title = new Label($"FINANCES — {club.DisplayName.ToUpperInvariant()}"); title.AddToClassList("page-title"); page.Add(title);
             switch (tab)
             {
                 case "Debt and Loans": page.Add(Row(LoanPanel(club), Stack(1f, LoansTable(club), LoanInfoPanel(club)))); break;
@@ -78,7 +80,7 @@ namespace SuperLig.Game.Pages
             // OVERALL BALANCE
             var pink = new UnityEngine.Color(0.93f, 0.36f, 0.55f);
             left.Add(SummaryHead("OVERALL BALANCE", club.Balance, pink, null));
-            left.Add(SummaryChart(bal, start, cur, pink, 220));
+            left.Add(SummaryChart(bal, start, cur, pink, 220, i => $"<b>{start.AddMonths(i).ToString("MMMM yyyy", Ui).ToUpperInvariant()}</b>\nIncome  {Money.Format(inc[i])}\nExpenditure  {Money.Format(-exp[i])}"));   // ayın noktasına gelince: o ayın geliri ve gideri
             left.Add(Sep());
             // PROFIT / (LOSS)
             var purple = new UnityEngine.Color(0.66f, 0.46f, 0.86f);
@@ -134,8 +136,9 @@ namespace SuperLig.Game.Pages
             return col;
         }
 
-        /// <summary>Aylık alan grafiği (Painter2D): sıfır çizgisi, değer artı ise üstünde eksi ise altında dolu alan + çizgi + noktalar; sol eksen 5 kademe; altında ay adları (grafiğin sütunlarıyla hizalı).</summary>
-        private VisualElement SummaryChart(long[] vals, DateTime start, int cur, UnityEngine.Color color, float height)
+        /// <summary>Aylık alan grafiği (Painter2D): sıfır çizgisi, değer artı ise üstünde eksi ise altında dolu alan + çizgi + noktalar; sol eksen 5 kademe; altında ay adları (grafiğin sütunlarıyla hizalı).
+        /// tip verilirse: fare bir ayın sütununa gelince noktası büyür ve noktanın altında açılır pencere (UIShell.ShowHover — tip(ay sırası)).</summary>
+        private VisualElement SummaryChart(long[] vals, DateTime start, int cur, UnityEngine.Color color, float height, Func<int, string> tip = null)
         {
             const int PadL = 64, PadT = 10, PadB = 8;
             int n = vals.Length;
@@ -147,6 +150,7 @@ namespace SuperLig.Game.Pages
             var chart = new VisualElement(); chart.AddToClassList("fs-chart"); chart.style.height = height;
             float plotH = height - PadT - PadB;
             float Y(long v) => PadT + plotH - (float)(plotH * (v + bottom) / (double)span);
+            int hov = -1;   // fare altındaki ay (tip verilmişse)
             chart.generateVisualContent += ctx =>
             {
                 var p = ctx.painter2D; var rect = ctx.visualElement.contentRect;
@@ -164,8 +168,25 @@ namespace SuperLig.Game.Pages
                 p.BeginPath(); for (int i = 0; i <= cur; i++) { var pt = new UnityEngine.Vector2(X(i), Y(vals[i])); if (i == 0) p.MoveTo(pt); else p.LineTo(pt); }
                 p.strokeColor = color; p.lineWidth = 2f; p.lineJoin = LineJoin.Round; p.Stroke();
                 p.fillColor = color;
-                for (int i = 0; i <= cur; i++) { p.BeginPath(); p.Arc(new UnityEngine.Vector2(X(i), Y(vals[i])), i == cur ? 4f : 2.5f, 0f, 360f); p.Fill(); }
+                for (int i = 0; i <= cur; i++) { p.BeginPath(); p.Arc(new UnityEngine.Vector2(X(i), Y(vals[i])), i == hov ? 5f : i == cur ? 4f : 2.5f, 0f, 360f); p.Fill(); }
             };
+            if (tip != null)
+            {   // ayın sütununa gelince: noktanın altında açılır pencere (ShowHover çapası noktadaki 1 px'lik görünmez işaret — konumu yerleşince pencere açılır)
+                var mark = new VisualElement { pickingMode = PickingMode.Ignore }; mark.style.position = UnityEngine.UIElements.Position.Absolute; mark.style.width = 1; mark.style.height = 1; chart.Add(mark);
+                mark.RegisterCallback<GeometryChangedEvent>(_ => { if (hov >= 0) UIShell.Instance?.ShowHover(mark, tip(hov)); });
+                void Off() { if (hov < 0) return; hov = -1; chart.MarkDirtyRepaint(); UIShell.Instance?.HideHover(); }
+                chart.RegisterCallback<PointerMoveEvent>(e =>
+                {
+                    var lp = chart.WorldToLocal(new UnityEngine.Vector2(e.position.x, e.position.y)); float colW = (chart.contentRect.width - PadL - 8) / n;
+                    int i = lp.x < PadL || colW <= 0 ? -1 : Math.Min(n - 1, (int)((lp.x - PadL) / colW));
+                    if (i < 0 || i > cur) { Off(); return; }
+                    if (i == hov) return;
+                    hov = i; chart.MarkDirtyRepaint();
+                    mark.style.left = PadL + (i + 0.5f) * colW; mark.style.top = Y(vals[i]) + 6;
+                });
+                chart.RegisterCallback<PointerLeaveEvent>(e => { if (e.target == chart) Off(); });
+                chart.RegisterCallback<DetachFromPanelEvent>(_ => { if (hov >= 0) UIShell.Instance?.HideHover(); });
+            }
             for (int g = 0; g <= 4; g++)
             {
                 long v = top - span * g / 4;
@@ -530,7 +551,10 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>Aylık grafik (Painter2D): sezon ayları (Temmuz–Haziran), seçili kalemlerin toplamı dolu alan + çizgi (gelir turuncu, gider kırmızı), birden çok kalem
-        /// seçiliyse kalem çizgileri; gelecek aylar boş. Sol eksen 5 kademe; altta ay adları ve aylık toplam satırı (eksen etiketi görevi de görür).</summary>
+        /// seçiliyse kalem çizgileri; gelecek aylar boş. Sol eksen 5 kademe; altta ay adları ve aylık toplam satırı (eksen etiketi görevi de görür).
+        /// AY DÖKÜMÜ: fare bir ayın sütununa (grafikte) ya da ay satırındaki hücresine gelince toplam noktası büyür ve grafiğin altında (ayın sütununa ortalı; sayfaya sığmazsa yukarı
+        /// kayar) o ayın dökümü açılır — soldaki liste penceresiyle aynı görünüm: başlık "INCOME — MAY 2027", her kalem ve alt kalem (onay kutusu, renk noktası, ad, ayın tutarı; seçili olmayan soluk),
+        /// altta ayın toplamı (bütün kalemler). Pencere fareyi tutmaz; fare grafikten ve ay satırından çıkınca kapanır. Gelecek aylarda açılmaz.</summary>
         private VisualElement LedgerChart(Club club, bool income)
         {
             const int Months = 12, PadL = 64, PadT = 14, PadB = 8;
@@ -544,6 +568,7 @@ namespace SuperLig.Game.Pages
 
             var chart = new VisualElement(); chart.AddToClassList("fin-chart");
             float H = 260; chart.style.height = H;
+            int hov = -1;   // fare altındaki ay (ay dökümü açık)
             chart.generateVisualContent += ctx =>
             {
                 var p = ctx.painter2D; var rect = ctx.visualElement.contentRect;
@@ -574,7 +599,7 @@ namespace SuperLig.Game.Pages
                 }
                 // toplam noktaları
                 p.fillColor = accent;
-                for (int i = 0; i <= cur; i++) { p.BeginPath(); p.Arc(new UnityEngine.Vector2(X(i), Y(total[i])), 3.5f, 0f, 360f); p.Fill(); }
+                for (int i = 0; i <= cur; i++) { p.BeginPath(); p.Arc(new UnityEngine.Vector2(X(i), Y(total[i])), i == hov ? 5.5f : 3.5f, 0f, 360f); p.Fill(); }
             };
             // sol eksen etiketleri (5 kademe; yükseklik sabit olduğundan konum doğrudan)
             float plotHeight = H - PadT - PadB;
@@ -588,13 +613,66 @@ namespace SuperLig.Game.Pages
             // ay satırı: ad + seçili toplam (grafiğin sütunlarıyla hizalı)
             var months = new VisualElement(); months.AddToClassList("row"); months.AddToClassList("fin-months");
             var sp = new VisualElement(); sp.style.width = PadL; sp.style.flexShrink = 0; months.Add(sp);
+            // AY DÖKÜMÜ penceresi (sayfanın kökünde, her şeyin üstünde; fareyi tutmaz)
+            VisualElement pop = null; int popAt = -1;
+            void PlacePop()
+            {
+                if (pop == null || popAt < 0 || _root == null || pop.style.display == DisplayStyle.None) return;
+                var rb = _root.worldBound; var cb = chart.worldBound; var wb = w.worldBound;
+                float colW = (cb.width - PadL - 8) / Months, cx = cb.xMin + PadL + (popAt + 0.5f) * colW;
+                float pw = float.IsNaN(pop.resolvedStyle.width) || pop.resolvedStyle.width <= 0 ? 340 : pop.resolvedStyle.width, ph = float.IsNaN(pop.resolvedStyle.height) ? 0 : pop.resolvedStyle.height;
+                float left = Math.Max(0, Math.Min(cx - pw / 2 - rb.xMin, rb.width - pw));
+                float topY = wb.yMax + 6 - rb.yMin; if (topY + ph > rb.height) topY = Math.Max(0, rb.height - ph);   // sayfaya sığmazsa yukarı kayar
+                pop.style.left = left; pop.style.top = topY;
+            }
+            void FillPop(int i)
+            {
+                pop.Clear();
+                var from = start.AddMonths(i); var to = from.AddMonths(1);
+                var pw = Widget($"{(income ? "INCOME" : "EXPENDITURE")} — {from.ToString("MMMM yyyy", Ui).ToUpperInvariant()}", out var pb, 0f); pw.style.width = 340; pw.style.marginRight = 0;
+                foreach (var k in income ? FinanceInfo.IncomeKinds : FinanceInfo.ExpenseKinds)
+                {
+                    var kind = k;
+                    pb.Add(IncomeRow(FinanceInfo.Label(k), Abs(FinanceInfo.Sum(club.Ledger, e => e.Kind == kind, from, to)), KindColor(k), On(k), false, _ => { }));
+                    foreach (var c in FinanceInfo.Competitions(k))
+                    {
+                        var comp = c;
+                        pb.Add(IncomeRow(FinanceInfo.Label(c), Abs(FinanceInfo.Sum(club.Ledger, e => e.Kind == kind && e.Competition == comp, from, to)), KindColor(k), On(k) && On(k, c), true, _ => { }));
+                    }
+                }
+                long all = Abs(FinanceInfo.Sum(club.Ledger, e => income ? FinanceInfo.IsIncome(e.Kind) : FinanceInfo.IsExpense(e.Kind), from, to));
+                var foot = new VisualElement(); foot.AddToClassList("row"); foot.AddToClassList("fin-row"); foot.AddToClassList("total");
+                var fl = new Label($"TOTAL {from.ToString("MMMM", Ui).ToUpperInvariant()}"); fl.AddToClassList("fin-name"); fl.style.marginLeft = 30; foot.Add(fl);
+                var fv = new Label(Money.Format(all)); fv.AddToClassList("fin-amt"); foot.Add(fv);
+                pb.Add(foot);
+                pop.Add(pw);
+                pop.Query<VisualElement>().ForEach(x => x.pickingMode = PickingMode.Ignore);
+            }
+            void HideMonth() { if (hov >= 0) { hov = -1; chart.MarkDirtyRepaint(); } if (pop != null) pop.style.display = DisplayStyle.None; }
+            void ShowMonth(int i)
+            {
+                if (i < 0 || i > cur || _root == null) { HideMonth(); return; }
+                if (hov != i) { hov = i; chart.MarkDirtyRepaint(); }
+                if (pop == null) { pop = new VisualElement { pickingMode = PickingMode.Ignore }; pop.AddToClassList("fin-pop"); pop.RegisterCallback<GeometryChangedEvent>(_ => PlacePop()); _root.Add(pop); }
+                if (popAt != i) { popAt = i; FillPop(i); }
+                pop.style.display = DisplayStyle.Flex; pop.BringToFront(); PlacePop();
+            }
+            chart.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                var lp = chart.WorldToLocal(new UnityEngine.Vector2(e.position.x, e.position.y)); float colW = (chart.contentRect.width - PadL - 8) / Months;
+                ShowMonth(lp.x < PadL || colW <= 0 ? -1 : Math.Min(Months - 1, (int)((lp.x - PadL) / colW)));
+            });
+            chart.RegisterCallback<PointerLeaveEvent>(e => { if (e.target == chart) HideMonth(); });
             for (int i = 0; i < Months; i++)
             {
+                int mi = i;
                 var cell = new VisualElement(); cell.AddToClassList("fin-month"); if (i == cur) cell.AddToClassList("now"); if (i > cur) cell.AddToClassList("future");
                 var mn = new Label(start.AddMonths(i).ToString("MMM", Ui).ToUpperInvariant()); mn.AddToClassList("fin-month-name"); cell.Add(mn);
                 var mv = new Label(i <= cur ? Money.Format(total[i]) : "—"); mv.AddToClassList("fin-month-val"); cell.Add(mv);
+                cell.RegisterCallback<PointerEnterEvent>(_ => ShowMonth(mi));   // ay satırındaki hücre de ayın dökümünü açar
                 months.Add(cell);
             }
+            months.RegisterCallback<PointerLeaveEvent>(e => { if (e.target == months) HideMonth(); });
             var sp2 = new VisualElement(); sp2.style.width = 8; sp2.style.flexShrink = 0; months.Add(sp2);
             body.Add(months);
             return w;

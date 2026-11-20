@@ -26,6 +26,7 @@ namespace SuperLig.ConsoleApp
         static int CaretakerTool(string src, int port)
         {
             GameConfig.Load(Path.Combine(Path.GetDirectoryName(src), GameConfig.FileName));
+            GameConfig.Current.ListTalkChancePct = new[] { 0, 0 };   // listeye konan oyuncu konuşmaya gelmez: yanıt zorunlu sorusu denemenin gün akışını kilitlemez
             GameLog.Start(Path.Combine(AppContext.BaseDirectory, "SuperLig-vekil.log"), "vekil yönetim denemesi");
             int fail = 0;
             void Check(bool ok, string what) { System.Console.WriteLine($"  [{(ok ? "OK " : "HATA")}] {what}"); if (!ok) fail++; }

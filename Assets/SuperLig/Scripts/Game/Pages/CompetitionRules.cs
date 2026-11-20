@@ -23,7 +23,7 @@ namespace SuperLig.Game.Pages
                 case CompetitionKind.Championship:
                     s.Add(("FORMAT", $"{world.ChampionshipClubIds.Count} clubs, home and away — {world.ChampionshipFixture?.RoundCount ?? 0} matchdays, Saturdays at 15:00 with a few Tuesday rounds. AI clubs only: the Premier League clubs left out of the league this season and the strongest clubs of the second tier."));
                     s.Add(("PROMOTION", "The top two go up to the Premier League; 3rd–6th play off for the third place. The bottom three of the Premier League go down. Human clubs' status is settled at the end of the season."));
-                    s.Add(("WHO PLAYS", string.Join(", ", world.ChampionshipClubs.OrderBy(c => c.Name).Select(c => c.Name))));
+                    s.Add(("WHO PLAYS", string.Join(", ", world.ChampionshipClubs.OrderBy(c => c.DisplayName).Select(c => c.DisplayName))));
                     break;
                 case CompetitionKind.SuperLig:
                     s.Add(("FORMAT", $"20 clubs, home and away — {world.Fixture.RoundCount} matchdays, Sundays at 15:00. Three points for a win, one for a draw. Ties are split by goal difference, then goals scored. Human clubs do not meet in the first {world.Settings.NoHumanClashRounds} rounds. The Championship (the clubs left out of the league this season) runs in the background; promotion and relegation between the two divisions are settled at the end of the season."));

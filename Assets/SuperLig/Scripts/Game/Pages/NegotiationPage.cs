@@ -111,10 +111,10 @@ namespace SuperLig.Game.Pages
 
             var top = new VisualElement(); top.AddToClassList("row"); top.style.alignItems = Align.Center;
             var name = new Label(p.Name); name.AddToClassList("auc-big-name");
-            name.AddToClassList("link"); name.RegisterCallback<ClickEvent>(_ => OpenPlayer(p));
+            name.AddToClassList("link"); name.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); PlayerMenu.Attach(name, p);
             top.Add(name);
             var pos = new Label(p.Position.ToString()); pos.AddToClassList("auc-pos"); pos.AddToClassList(PosClass(p.Position)); pos.style.marginLeft = 12; top.Add(pos);
-            top.Add(Muted($"  {p.Age} yrs · ")); top.Add(Flags.Icon(p.Nation)); top.Add(Muted($" {p.Nation} · {from?.Name ?? "Free agent"}"));
+            top.Add(Muted($"  {p.Age} yrs · ")); top.Add(Flags.Icon(p.Nation)); top.Add(Muted($" {p.Nation} · {from?.DisplayName ?? "Free agent"}"));
             var spacer = new VisualElement(); spacer.style.flexGrow = 1; top.Add(spacer);
             top.Add(PatienceBar(n));                                   // sağda: temsilcinin sabrı (yeşil → turuncu → kırmızı)
             body.Add(top);
@@ -218,7 +218,7 @@ namespace SuperLig.Game.Pages
             if (kind != "dropped" && (!string.IsNullOrEmpty(n.ClubLine) || !string.IsNullOrEmpty(n.PlayerLine)))
             {
                 chips = new VisualElement(); chips.AddToClassList("neg-chips");
-                if (!string.IsNullOrEmpty(n.ClubLine)) chips.Add(Chip("CLUB · " + (from?.Name ?? "AGENT").ToUpperInvariant(), n.ClubLine, n.ClubAgreed ? "ok" : kind == "over" ? "no" : "ask"));
+                if (!string.IsNullOrEmpty(n.ClubLine)) chips.Add(Chip("CLUB · " + (from?.DisplayName ?? "AGENT").ToUpperInvariant(), n.ClubLine, n.ClubAgreed ? "ok" : kind == "over" ? "no" : "ask"));
                 if (!string.IsNullOrEmpty(n.PlayerLine)) chips.Add(Chip("PLAYER · " + Surname(p.Name).ToUpperInvariant(), n.PlayerLine, n.PlayerAgreed ? "ok" : kind == "over" ? "no" : "ask"));
             }
             // 1. satır: açılışta etiket + çipler (cümle yok — karar); sonraki turlarda etiket + cümle
@@ -273,7 +273,7 @@ namespace SuperLig.Game.Pages
                 row.Add(NatCell(p.Nation));
                 row.Add(PriceTag.RowCell(World, MyClub, p));
                 row.Add(Cell(Money.Format(Core.Rating.WageModel.Estimate(p)), "auc-num"));
-                row.Add(Cell(p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "Free agent", "auc-club"));
+                row.Add(Cell(p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).DisplayName : "Free agent", "auc-club"));
                 string status = n == null ? "not contacted" : n.Round == 0 ? $"their terms: {Money.Format(n.CounterFee)} + {Money.Format(n.CounterWage)} p/a" : n.Status switch
                 {
                     NegotiationStatus.Agreed => $"✓ signed {Money.Format(n.LastFee)} + {Money.Format(n.LastWage)} p/a",

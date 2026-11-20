@@ -67,7 +67,7 @@ namespace SuperLig.Game.Pages
             foreach (var (t, p) in mine.OrderByDescending(x => x.t.Fee + x.p.Wage))
             {
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
-                var n = Cell(p.Name, "auc-name"); n.AddToClassList("link"); var pp = p; n.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); row.Add(n);
+                var n = Cell(p.Name, "auc-name"); n.AddToClassList("link"); var pp = p; n.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); row.Add(n); PlayerMenu.AttachArea(row, pp);
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
                 row.Add(Cell(p.Age.ToString(), "auc-age"));
                 var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);
@@ -100,7 +100,7 @@ namespace SuperLig.Game.Pages
                 var p = World.GetPlayer(a.PlayerId);
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
                 row.Add(Cell((i + 1).ToString(), "auc-age"));   // açık artırma sırası (tüm çakışanlar içinde)
-                var n = Cell(p.Name, "auc-name"); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n);
+                var n = Cell(p.Name, "auc-name"); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n); PlayerMenu.AttachArea(row, p);
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
                 row.Add(Cell(p.Age.ToString(), "auc-age"));
                 var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);

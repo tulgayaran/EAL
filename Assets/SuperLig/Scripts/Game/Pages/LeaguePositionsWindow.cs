@@ -115,7 +115,7 @@ namespace SuperLig.Game.Pages
                 var sw = new VisualElement { pickingMode = PickingMode.Ignore }; sw.AddToClassList("lpw-swatch"); row.Add(sw);
                 var rkl = new Label(r.Rank.ToString()) { pickingMode = PickingMode.Ignore }; rkl.AddToClassList("lpw-rank"); row.Add(rkl);
                 var bd = ClubLogos.Badge(c, 18, 7); bd.pickingMode = PickingMode.Ignore; bd.style.flexShrink = 0; row.Add(bd);
-                var nm = new Label(c.Name) { pickingMode = PickingMode.Ignore }; nm.AddToClassList("lpw-name"); nm.EnableInClassList("human", c.IsHuman); nm.EnableInClassList("mine", c.Id == myClubId); row.Add(nm);
+                var nm = new Label(c.DisplayName) { pickingMode = PickingMode.Ignore }; nm.AddToClassList("lpw-name"); nm.EnableInClassList("human", c.IsHuman); nm.EnableInClassList("mine", c.Id == myClubId); row.Add(nm);
                 int id = c.Id;
                 row.RegisterCallback<ClickEvent>(_ => { if (color.ContainsKey(id)) Remove(id); else Add(id); Refresh(); });
                 listScroll.Add(row); rows[id] = (row, sw);
@@ -202,7 +202,7 @@ namespace SuperLig.Game.Pages
                     if (at == 0 && !legend) continue;   // pencere: o haftaya kadar maçı olmayan yazılmaz; lejantta adı yine görünür
                     var dot = new VisualElement(); dot.AddToClassList("lpw-dot"); dot.style.backgroundColor = colorOf(id); readout.Add(dot);
                     var c = world.GetClub(id);
-                    var l = new Label(at > 0 ? $"{Ordinal(at)} {c?.Name}" : c?.Name); l.AddToClassList("lpw-read"); readout.Add(l);
+                    var l = new Label(at > 0 ? $"{Ordinal(at)} {c?.DisplayName}" : c?.DisplayName); l.AddToClassList("lpw-read"); readout.Add(l);
                 }
             }
 

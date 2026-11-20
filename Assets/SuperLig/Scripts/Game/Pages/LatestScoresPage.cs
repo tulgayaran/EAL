@@ -113,7 +113,7 @@ namespace SuperLig.Game.Pages
             if (mine != null) { order.Remove(mine.M.Competition); order.Insert(0, mine.M.Competition); }
             foreach (var kind in order)
             {
-                var list = rows.Where(r => r.M.Competition == kind).OrderBy(r => r.Mine ? 0 : 1).ThenBy(r => World.GetClub(r.M.HomeClubId)?.Name).ToList();
+                var list = rows.Where(r => r.M.Competition == kind).OrderBy(r => r.Mine ? 0 : 1).ThenBy(r => World.GetClub(r.M.HomeClubId)?.DisplayName).ToList();
                 if (list.Count == 0) continue;
                 var w = Widget($"{GameSession.CompetitionLabel(kind).ToUpperInvariant()}  ·  {list.Count} {(list.Count == 1 ? "MATCH" : "MATCHES")}", out var wb, 0f); w.style.marginRight = 0;
                 foreach (var r in list)
@@ -121,9 +121,9 @@ namespace SuperLig.Game.Pages
                     var h = World.GetClub(r.M.HomeClubId); var a = World.GetClub(r.M.AwayClubId);
                     var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fx-row"); row.AddToClassList("md-row"); if (r.Mine) row.AddToClassList("md-mine");
                     var st = new Label(r.Status); st.AddToClassList("md-time"); st.AddToClassList("ls-status"); st.EnableInClassList("live", !r.Played && r.Status != "v"); row.Add(st);
-                    var hl = ClubLogos.NameWithLogo(h, h?.Name, 26, true, "fx-home"); Mark(hl.Q<Label>(), h); row.Add(hl);
+                    var hl = ClubLogos.NameWithLogo(h, h?.DisplayName, 26, true, "fx-home"); Mark(hl.Q<Label>(), h); row.Add(hl);
                     var sc = new Label(r.Status == "v" ? "v" : $"{r.H} - {r.A}"); sc.AddToClassList(r.Status == "v" ? "md-v" : "fx-score"); if (r.Status != "v") sc.AddToClassList("ls-score"); row.Add(sc);
-                    var al = ClubLogos.NameWithLogo(a, a?.Name, 26, false, "fx-away"); Mark(al.Q<Label>(), a); row.Add(al);
+                    var al = ClubLogos.NameWithLogo(a, a?.DisplayName, 26, false, "fx-away"); Mark(al.Q<Label>(), a); row.Add(al);
                     if (r.Watch)
                     {   // süren insan maçı: not sütununda WATCH ▶ — maçın içine girilir (seyirci: aynı maç ekranı, komut yok)
                         var cell = new VisualElement(); cell.AddToClassList("fx-note"); cell.AddToClassList("ls-watch-cell");

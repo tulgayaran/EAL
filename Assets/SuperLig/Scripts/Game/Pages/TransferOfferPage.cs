@@ -16,7 +16,9 @@ namespace SuperLig.Game.Pages
     /// Sol sütun: oyuncu kartı (maaş, transfer değeri, liste durumu, yapılan teklif sayısı, ilgilenen kulüp sayısı) ve bütçe kutusu.
     /// Sağ: teklif — yanıt şeridi, TRANSFER FEE, ADDITIONAL FEES ve ADDITIONAL CLAUSES ("+ ADD" listesinden eklenen kalemler; her kalemin kutuları ve ✕'i); her tutar ve sayı kutusunun
     /// iki yanında − / + düğmesi (kalem tutarları bonservis satırının adımıyla, sayılar GameConfig.TransferOfferSteps ile; kutuya elle de yazılır),
-    /// altında CONDITIONAL / JOINS özeti ve düğmeler. Üst şerit: Current Offer / Previous Offer.
+    /// altında CONDITIONAL / JOINS özeti ve düğmeler. GEÇMİŞ: başlığın sağındaki büyük ◀ ▶ okları bu transferin bütün hâllerini gezer — aynı oyuncu için aynı iki kulüp arasındaki her teklif ve karşı teklif
+    /// (TransferBid.Steps; reddedilip yeniden yapılan teklifler dâhil), sırayla; en sağdaki bugünkü durumdur (düğmeler yalnız onda), öncekiler salt okunur (bir önceki adıma göre değişen kalem vurgulu).
+    /// GÖMÜLÜ KİP (embedded): gelen kutusunda teklif ve karşı teklif mesajının altında aynı panel — geri düğmesi ve Transfer / Loan seçimi yok; yanıt verilince sayfa kapanmaz, gelen kutusu yeniden çizilir.
     /// Kulüp kabul edince alıcının kurulu uçuk anlaşmayı engelleyebilir (BOARD BLOCKED şeridi; yeni, daha düşük teklif yazılır).
     /// Kipler (teklifin durumuna göre): yeni teklif · yanıt bekleniyor (WITHDRAW) · karşı teklif (ACCEPT THEIR TERMS / MAKE NEW OFFER / WITHDRAW; son teklifte yalnız kabul ya da çekilme) ·
     /// kulüple anlaşıldı (düğme yok — sözleşme görüşmesi 1–2 gün sonra gelen kutusundan açılır) · satıcı yanıtı (ACCEPT / NEGOTIATE / REJECT — bana gelen teklif).
@@ -25,7 +27,7 @@ namespace SuperLig.Game.Pages
     /// Ligimizde oynamayan alıcıyla maç sayısı, gol ve yarışma başarısı ödemesi eklenemez ("+ ADD FEE" listesinde yalnız Instalments).
     /// Komutlar: TransferBidCommand (teklif, karşı teklifi kabul), TransferBidWithdrawCommand, TransferBidRespondCommand (1 kabul · 2 ret · 3 karşı teklif).
     /// KİRALIK: sağ panelin üstündeki Transfer Offer | Loan Offer düğmeleri kiralık kipine geçer (TransferOfferPage.Loan.cs — FM'in Loan Offer sekmesi).
-    /// Teklif gönderilince ya da yanıt verilince sayfa kapanır; karşı tarafın yanıtı ve kurulun kararı gelen kutusuna mesaj olarak gelir (OPEN OFFER düğmesi bu sayfayı açar).
+    /// Teklif gönderilince ya da yanıt verilince sayfa kapanır; karşı tarafın yanıtı ve kurulun kararı gelen kutusuna mesaj olarak gelir (panel mesajın altındadır).
     /// </summary>
     public sealed partial class TransferOfferPage : Page
     {
@@ -34,15 +36,29 @@ namespace SuperLig.Game.Pages
         private BidItemKind[] _feeKinds = FeeKinds;   // "+ ADD FEE" listesinin kalemleri (Build'de kurulur)
         private BidTerms _draft;          // düzenlenen şartlar
         private string _draftKey;         // taslağın ait olduğu teklif durumu (durum değişince taslak yenilenir)
+        private readonly bool _embedded;  // gelen kutusundaki mesajın altında (ayrı sayfa değil)
+        private int _hist = -1;           // geçmişte gösterilen adım (−1 = bugünkü durum)
+        private VisualElement _host;      // gömülü kipte panelin kabı (Redraw yalnız onu yeniden çizer)
 
         /// <param name="loan">Kiralık kipiyle (Loan Offer) açılır.</param>
         /// <param name="loanBidId">Belirli bir kiralık teklifi (bana gelen); 0 = bu oyuncu için benim kiralık teklifim.</param>
-        public TransferOfferPage(Player p, int bidId = 0, bool loan = false, int loanBidId = 0) { _p = p; _bidId = bidId; _loanBidId = loanBidId; if (loan || loanBidId != 0) { _loan = true; _kindChosen = true; } }
+        /// <param name="embedded">Gelen kutusunda mesajın altında gösterilir (Embed).</param>
+        public TransferOfferPage(Player p, int bidId = 0, bool loan = false, int loanBidId = 0, bool embedded = false)
+        {
+            _p = p; _bidId = bidId; _loanBidId = loanBidId; _embedded = embedded;
+            if (loan || loanBidId != 0) { _loan = true; _kindChosen = true; }
+            if (embedded) _kindChosen = true;   // mesajın paneli mesajın teklif türünde kalır (açık kiralık teklifime göre kip değiştirmez)
+        }
+
+        /// <summary>Gömülü panel (gelen kutusu): kabı kurar ve içini çizer; ileri / geri ve taslak düzenlemesi yalnız kabı yeniden çizer.</summary>
+        public VisualElement Embed() { _host = new VisualElement(); _host.AddToClassList("offer-embed"); _host.Add(Build(null)); return _host; }
+        /// <summary>Paneli yeniden çizer: gömülü kipte yalnız kabı, sayfada bütün sayfayı.</summary>
+        private void Redraw() { if (_embedded && _host != null) { _host.Clear(); _host.Add(Build(null)); } else UIShell.Instance.Rebuild(); }
 
         public override string Id => "transfer-offer";
         public override string Title => "Transfer Offer";
         public override string Icon => "⇄";
-        public override IReadOnlyList<string> Tabs => new[] { "Current Offer", "Previous Offer" };
+        public override IReadOnlyList<string> Tabs => null;   // önceki hâller sekme değil: başlıktaki ◀ ▶ okları
 
         private enum Mode { Compose, Waiting, Countered, FinalCounter, Agreed, Respond, RespondFinal, View }
 
@@ -74,31 +90,43 @@ namespace SuperLig.Game.Pages
             var seller = bid != null ? World.GetClub(bid.SellerClubId) : _p.ClubId.HasValue ? World.GetClub(_p.ClubId.Value) : null;
             var buyer = bid != null ? World.GetClub(bid.BuyerClubId) : my;
             var mode = ModeOf(bid, my, selling);
+            // geçmiş: bu transferin bütün adımları; bugünkü durum son adımdır (yeni teklif yazılıyorsa onun ardından bir konum daha)
+            var hist = History(bid);
+            int live = hist.Count == 0 ? -1 : mode == Mode.Compose ? hist.Count : hist.Count - 1;
+            int pos = live < 0 ? -1 : _hist < 0 || _hist > live ? live : _hist;
+            bool past = pos >= 0 && pos < live;
 
-            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.AddToClassList("page");
-            var root = scroll.contentContainer;
+            VisualElement outer, root;
+            if (_embedded) outer = root = new VisualElement();
+            else { var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.AddToClassList("page"); outer = scroll; root = scroll.contentContainer; }
 
-            // --- Başlık: geri, karşı kulübün amblemi, oyuncu adı ---
+            // --- Başlık: geri, karşı kulübün amblemi, oyuncu adı; sağda geçmişin okları ---
             var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("player-head");
-            var back = new Button(() => UIShell.Instance.Back()) { text = "‹", tooltip = "Back" }; back.AddToClassList("back-btn"); head.Add(back);
+            if (!_embedded) { var back = new Button(() => UIShell.Instance.Back()) { text = "‹", tooltip = "Back" }; back.AddToClassList("back-btn"); head.Add(back); }
             var other = selling ? buyer : seller;
             if (other != null) { var badge = ClubLogos.Badge(other, 72, 21); badge.style.marginRight = 14; badge.style.alignSelf = Align.Center; head.Add(badge); }
             var titles = new VisualElement();
             var name = new Label(_p.Name); name.AddToClassList("player-name"); titles.Add(name);
-            var sub = new Label(selling ? $"Transfer offer from {buyer?.Name}" : $"Transfer offer to {seller?.Name ?? "—"}"); sub.AddToClassList("player-sub"); titles.Add(sub);
+            var sub = new Label(selling ? $"Transfer offer from {buyer?.DisplayName}" : $"Transfer offer to {seller?.DisplayName ?? "—"}"); sub.AddToClassList("player-sub"); titles.Add(sub);
             head.Add(titles);
+            if (live >= 0)
+            {
+                var hsp = new VisualElement(); hsp.AddToClassList("grow"); head.Add(hsp);
+                string cap = pos < hist.Count ? StepCaption(hist[pos].Step.ClubId, hist[pos].Step.ClubId == hist[pos].Bid.BuyerClubId, hist[pos].Step.Final, hist[pos].Step.Date) : "New offer";
+                head.Add(HistNav(pos, live + 1, cap));
+            }
             root.Add(head);
 
             // --- Gösterilecek şartlar ---
             BidTerms terms; bool editable = false; BidTerms compare = null;
-            if (tab == "Previous Offer") { terms = bid?.Previous; mode = Mode.View; }
+            if (past) { terms = hist[pos].Step.Terms; compare = pos > 0 ? hist[pos - 1].Step.Terms : null; mode = Mode.View; }
             else
             {
                 string key = $"{bid?.Id ?? 0}:{bid?.Round ?? 0}:{(bid == null ? -1 : (int)bid.Status)}";
                 switch (mode)
                 {
                     case Mode.Compose:
-                        if (_draft == null || _draftKey != key) { _draft = bid != null ? bid.Offer.Clone() : new BidTerms(); _draftKey = key; }   // yeni teklif boş açılır: bonservis kutusunda ön değer yok
+                        if (_draft == null || _draftKey != key) { _draft = bid != null ? bid.Offer.Clone() : new BidTerms { Fee = Money.RoundOffer(Knowledge.ValueRange(World, my, _p).low) }; _draftKey = key; }   // yeni teklif: bonservis kutusunda oyuncunun gördüğüm değer aralığının alt ucu (tek değerde değerin kendisi); retten sonra son teklifim
                         terms = _draft; editable = true; break;
                     case Mode.Countered:
                         if (_draft == null || _draftKey != key) { _draft = bid.Counter.Clone(); _draftKey = key; }
@@ -117,9 +145,10 @@ namespace SuperLig.Game.Pages
             }
 
             // --- Sağ: teklif ---
-            var offer = Widget(selling ? $"OFFER FROM {(buyer?.Name ?? "—").ToUpperInvariant()}" : $"TRANSFER OFFER · {(seller?.Name ?? "—").ToUpperInvariant()}", out var ob, 1f);
-            var kinds = KindToggle(my); if (kinds != null) ob.Add(kinds);   // Transfer Offer | Loan Offer
-            var banner = tab == "Previous Offer" ? null : Banner(bid, mode, selling, buyer, seller);
+            var offer = Widget(selling ? $"OFFER FROM {(buyer?.DisplayName ?? "—").ToUpperInvariant()}" : $"TRANSFER OFFER · {(seller?.DisplayName ?? "—").ToUpperInvariant()}", out var ob, 1f);
+            var kinds = _embedded || past ? null : KindToggle(my); if (kinds != null) ob.Add(kinds);   // Transfer Offer | Loan Offer
+            var banner = past ? PastBanner(hist[pos].Step.ClubId == hist[pos].Bid.BuyerClubId, hist[pos].Step.Final, hist[pos].Step.ClubId, hist[pos].Step.Date, LastOfClosed(hist, pos) ? hist[pos].Bid.Status : (BidStatus?)null)
+                       : Banner(bid, mode, selling, buyer, seller);
             if (banner != null) ob.Add(banner);
 
             long market = selling ? _p.Value : Knowledge.ValueEstimate(World, my, _p);
@@ -135,7 +164,7 @@ namespace SuperLig.Game.Pages
                 cVal.text = c > 0 ? "up to " + Money.Format(c) : "—";
             };
 
-            if (terms == null) ob.Add(Muted(tab == "Previous Offer" ? "No previous offer." : "No offer on the table."));
+            if (terms == null) ob.Add(Muted("No offer on the table."));
             else
             {
                 ob.Add(TermsView(terms, editable, compare, market, refresh));
@@ -148,8 +177,8 @@ namespace SuperLig.Game.Pages
                 ob.Add(sum);
             }
 
-            // --- Düğmeler ---
-            if (tab != "Previous Offer")
+            // --- Düğmeler (yalnız bugünkü durumda) ---
+            if (!past)
             {
                 var act = new VisualElement(); act.AddToClassList("row"); act.AddToClassList("neg-actions"); act.AddToClassList("bid-actions");
                 var sp = new VisualElement(); sp.AddToClassList("grow"); act.Add(sp);
@@ -158,7 +187,7 @@ namespace SuperLig.Game.Pages
                     case Mode.Compose:
                     {
                         act.Add(Primary("MAKE OFFER  ▶", () => Send(new TransferBidCommand { PlayerId = _p.Id, Terms = _draft.Clone() })));   // retten sonra da hemen yeni teklif yapılır (bekleme süresi yok)
-                        act.Add(Tool("CANCEL", () => UIShell.Instance.Back()));
+                        if (!_embedded) act.Add(Tool("CANCEL", () => UIShell.Instance.Back()));
                         break;
                     }
                     case Mode.Waiting:
@@ -206,7 +235,51 @@ namespace SuperLig.Game.Pages
             var left = Stack(0f, PlayerCard(my), buying ? BudgetCard(my) : ClubCard(selling ? buyer : seller));
             left.style.width = 300; left.style.flexShrink = 0;
             root.Add(Row(left, offer));
-            return scroll;
+            return outer;
+        }
+
+        // ---------- Geçmiş (ileri / geri) ----------
+
+        /// <summary>Bu transferin geçmişi: aynı oyuncu için aynı alıcı ile satıcı arasındaki bütün transfer teklifleri (sırayla) ve her birinin adımları — reddedilip yeniden yapılan teklif dâhil.</summary>
+        private List<(TransferBid Bid, BidStep Step)> History(TransferBid bid)
+            => bid == null ? new List<(TransferBid, BidStep)>()
+             : World.Bids.Where(b => b.PlayerId == bid.PlayerId && b.BuyerClubId == bid.BuyerClubId && b.SellerClubId == bid.SellerClubId).OrderBy(b => b.Id).SelectMany(b => b.Steps.Select(s => (b, s))).ToList();
+
+        /// <summary>Adım kendi teklifinin son adımı ve o teklif kapanmış mı (sonucu — ret, çekilme, anlaşma… — geçmiş şeridinde yazar).</summary>
+        private static bool LastOfClosed<TBid, TStep>(List<(TBid Bid, TStep Step)> hist, int pos) where TBid : class
+            => pos + 1 >= hist.Count || !ReferenceEquals(hist[pos + 1].Bid, hist[pos].Bid);
+
+        /// <summary>Okların ortasındaki açıklama: adımın türü (teklif · karşı teklif · son teklif), öneren kulüp ve günü.</summary>
+        private string StepCaption(int clubId, bool byBuyer, bool final, DateTime date)
+            => $"{(final ? "Final offer" : byBuyer ? "Offer" : "Counter-offer")} · {World.GetClub(clubId)?.DisplayName ?? "—"} · {date.ToString("d MMM yyyy", Ui)}";
+
+        /// <summary>Geçmişin okları (başlığın sağında, büyük): ◀ önceki hâl · konum / toplam ve adımın açıklaması · ▶ sonraki hâl. En sağdaki bugünkü durumdur.</summary>
+        private VisualElement HistNav(int pos, int total, string caption)
+        {
+            var nav = new VisualElement(); nav.AddToClassList("row"); nav.AddToClassList("hist-nav");
+            var prev = new Button(() => { _hist = Math.Max(0, pos - 1); Redraw(); }) { text = "◀", tooltip = "Earlier" }; prev.AddToClassList("hist-btn"); prev.SetEnabled(pos > 0); nav.Add(prev);
+            var mid = new VisualElement(); mid.AddToClassList("hist-mid");
+            var n = new Label($"{pos + 1} / {total}"); n.AddToClassList("hist-pos"); mid.Add(n);
+            var c = new Label(ClubNames.Shorten(World, caption)); c.AddToClassList("hist-caption"); mid.Add(c);
+            nav.Add(mid);
+            var next = new Button(() => { _hist = pos + 1 >= total - 1 ? -1 : pos + 1; Redraw(); }) { text = "▶", tooltip = pos + 1 >= total - 1 ? "Now" : "Later" }; next.AddToClassList("hist-btn"); next.SetEnabled(pos < total - 1); nav.Add(next);
+            return nav;
+        }
+
+        /// <summary>Geçmiş adımın şeridi: türü, kimin ve ne zaman; teklifin son adımıysa sonucu (accepted · rejected · withdrawn …).</summary>
+        private VisualElement PastBanner(bool byBuyer, bool final, int clubId, DateTime date, BidStatus? outcome)
+        {
+            string tag = final ? "FINAL OFFER" : byBuyer ? "OFFER" : "COUNTER-OFFER";
+            string res = outcome switch
+            {
+                BidStatus.Accepted => "accepted", BidStatus.Completed => "accepted", BidStatus.Rejected => "rejected", BidStatus.Withdrawn => "withdrawn",
+                BidStatus.Blocked => "blocked by the board", BidStatus.Refused => "the player refused", BidStatus.Lapsed => "fell through", _ => null,
+            };
+            string kind = outcome == BidStatus.Accepted || outcome == BidStatus.Completed ? "deal" : outcome == BidStatus.Rejected || outcome == BidStatus.Blocked || outcome == BidStatus.Refused ? "over" : "dropped";
+            var box = new VisualElement(); box.AddToClassList("row"); box.AddToClassList("bid-banner"); box.AddToClassList(kind);
+            var t = new Label(tag); t.AddToClassList("neg-tag"); t.AddToClassList(kind); box.Add(t);
+            var l = new Label(ClubNames.Shorten(World, $"{World.GetClub(clubId)?.DisplayName ?? "—"} · {date.ToString("d MMMM yyyy", Ui)}{(res != null ? " — " + res : "")}")); l.AddToClassList("bid-banner-text"); box.Add(l);
+            return box;
         }
 
         private Mode ModeOf(TransferBid bid, Club my, bool selling)
@@ -231,8 +304,8 @@ namespace SuperLig.Game.Pages
             var r = Boot.Send(cmd);
             UIShell.Instance.Toast(r.Message);
             if (!r.Ok) return;
-            _draftKey = null;
-            if (close) UIShell.Instance.Back(); else UIShell.Instance.Rebuild();
+            _draftKey = null; _hist = -1;
+            if (close && !_embedded) UIShell.Instance.Back(); else UIShell.Instance.Rebuild();   // gömülü: gelen kutusu yeniden çizilir (mesaj yanıtlandı, panel yeni durumu gösterir)
             UIShell.Instance.RefreshTopbarPublic();
         }
 
@@ -250,24 +323,24 @@ namespace SuperLig.Game.Pages
             {
                 switch (bid.Status)
                 {
-                    case BidStatus.Sent: kind = "counter"; tag = mode == Mode.RespondFinal ? "FINAL OFFER" : "MUST RESPOND"; text = bid.AiBuyer && bid.Round > 1 ? bid.Response : $"{buyer?.Name} offer {TransferAi.Describe(bid.Offer)}."; break;
-                    case BidStatus.Countered: kind = "counter"; tag = "AWAITING REPLY"; text = $"Your terms are with {buyer?.Name}."; break;
+                    case BidStatus.Sent: kind = "counter"; tag = mode == Mode.RespondFinal ? "FINAL OFFER" : "MUST RESPOND"; text = bid.AiBuyer && bid.Round > 1 ? bid.Response : $"{buyer?.DisplayName} offer {TransferAi.Describe(bid.Offer)}."; break;
+                    case BidStatus.Countered: kind = "counter"; tag = "AWAITING REPLY"; text = $"Your terms are with {buyer?.DisplayName}."; break;
                     case BidStatus.Accepted when bid.AiBuyer:   // yapay zekâ alıcı: bonservis anlaşıldı — oyuncu sözleşme görüşmesinde → onayım bekleniyor (gelen kutusu) → onayladım: gidiş günü
                     {
                         var sale = World.Deals.LastOrDefault(d => d.Sale && d.BidId == bid.Id);
-                        if (sale != null && sale.SaleInTalks) { kind = "deal"; tag = "FEE AGREED"; text = $"He is in contract talks with {buyer?.Name}."; }
-                        else if (sale != null && sale.SaleAwaitingConfirm) { kind = "counter"; tag = "AWAITING CONFIRMATION"; text = Session.SaleConfirmDue(sale) ? "Accept, delay or cancel the sale in your inbox." : $"He has agreed a contract with {buyer?.Name}."; }
-                        else { kind = "deal"; tag = "SOLD"; text = sale?.CompletesOn != null ? $"He leaves for {buyer?.Name} on {sale.CompletesOn.Value.ToString("d MMMM", Ui)}." : $"He leaves for {buyer?.Name}."; }
+                        if (sale != null && sale.SaleInTalks) { kind = "deal"; tag = "FEE AGREED"; text = $"He is in contract talks with {buyer?.DisplayName}."; }
+                        else if (sale != null && sale.SaleAwaitingConfirm) { kind = "counter"; tag = "AWAITING CONFIRMATION"; text = Session.SaleConfirmDue(sale) ? "Accept, delay or cancel the sale in your inbox." : $"He has agreed a contract with {buyer?.DisplayName}."; }
+                        else { kind = "deal"; tag = "SOLD"; text = sale?.CompletesOn != null ? $"He leaves for {buyer?.DisplayName} on {sale.CompletesOn.Value.ToString("d MMMM", Ui)}." : $"He leaves for {buyer?.DisplayName}."; }
                         break;
                     }
-                    case BidStatus.Accepted: kind = "deal"; tag = "FEE AGREED"; text = $"{buyer?.Name} are now talking to the player about a contract."; break;
-                    case BidStatus.Completed: kind = "deal"; tag = "COMPLETED"; text = $"Sold to {buyer?.Name}."; break;
+                    case BidStatus.Accepted: kind = "deal"; tag = "FEE AGREED"; text = $"{buyer?.DisplayName} are now talking to the player about a contract."; break;
+                    case BidStatus.Completed: kind = "deal"; tag = "COMPLETED"; text = $"Sold to {buyer?.DisplayName}."; break;
                     case BidStatus.Rejected when bid.AiBuyer && World.Deals.Any(d => d.Sale && d.BidId == bid.Id && d.CalledOff): kind = "over"; tag = "CANCELLED"; text = "You called the sale off."; break;   // onay adımında iptal ettim
                     case BidStatus.Rejected: kind = "over"; tag = "REJECTED"; text = "You turned the offer down."; break;
-                    case BidStatus.Blocked: kind = "over"; tag = "BOARD BLOCKED"; text = $"{buyer?.Name}'s board blocked the transfer."; break;
-                    case BidStatus.Refused when bid.AiBuyer && World.Deals.Any(d => d.Sale && d.BidId == bid.Id): kind = "over"; tag = "NO CONTRACT"; text = $"He could not agree a contract with {buyer?.Name}."; break;   // sözleşme görüşmesinde anlaşamadı
-                    case BidStatus.Refused: kind = "over"; tag = "PLAYER REFUSED"; text = $"He does not want to join {buyer?.Name}."; break;
-                    case BidStatus.Withdrawn: kind = "dropped"; tag = "WITHDRAWN"; text = bid.AiBuyer ? $"{buyer?.Name} pulled out of the talks." : $"{buyer?.Name} withdrew the offer."; break;
+                    case BidStatus.Blocked: kind = "over"; tag = "BOARD BLOCKED"; text = $"{buyer?.DisplayName}'s board blocked the transfer."; break;
+                    case BidStatus.Refused when bid.AiBuyer && World.Deals.Any(d => d.Sale && d.BidId == bid.Id): kind = "over"; tag = "NO CONTRACT"; text = $"He could not agree a contract with {buyer?.DisplayName}."; break;   // sözleşme görüşmesinde anlaşamadı
+                    case BidStatus.Refused: kind = "over"; tag = "PLAYER REFUSED"; text = $"He does not want to join {buyer?.DisplayName}."; break;
+                    case BidStatus.Withdrawn: kind = "dropped"; tag = "WITHDRAWN"; text = bid.AiBuyer ? $"{buyer?.DisplayName} pulled out of the talks." : $"{buyer?.DisplayName} withdrew the offer."; break;
                     default: kind = "dropped"; tag = "OFF"; text = "The offer is off the table."; break;
                 }
             }
@@ -275,7 +348,7 @@ namespace SuperLig.Game.Pages
             {
                 switch (bid.Status)
                 {
-                    case BidStatus.Sent: kind = "counter"; tag = "AWAITING REPLY"; text = bid.SellerSeat >= 0 ? $"{(string.IsNullOrEmpty(seller?.ManagerName) ? seller?.Name : seller.ManagerName)} has to answer." : $"Sent on {bid.Opened.ToString("d MMMM", Ui)} — no answer yet."; break;
+                    case BidStatus.Sent: kind = "counter"; tag = "AWAITING REPLY"; text = bid.SellerSeat >= 0 ? $"{(string.IsNullOrEmpty(seller?.ManagerName) ? seller?.DisplayName : seller.ManagerName)} has to answer." : $"Sent on {bid.Opened.ToString("d MMMM", Ui)} — no answer yet."; break;
                     case BidStatus.Countered: kind = "counter"; tag = mode == Mode.FinalCounter ? "FINAL OFFER" : "COUNTER-OFFER"; text = bid.Response; break;   // etiket + kulübün yanıtı (istediği şartlar)
                     case BidStatus.Accepted: kind = "deal"; tag = "FEE AGREED"; text = bid.Response; break;
                     case BidStatus.Completed: kind = "deal"; tag = "COMPLETED"; text = "The transfer is complete."; break;
@@ -288,7 +361,7 @@ namespace SuperLig.Game.Pages
             }
             var box = new VisualElement(); box.AddToClassList("row"); box.AddToClassList("bid-banner"); box.AddToClassList(kind);
             var t = new Label(tag); t.AddToClassList("neg-tag"); t.AddToClassList(kind); box.Add(t);
-            if (!string.IsNullOrEmpty(text)) { var l = new Label(text); l.AddToClassList("bid-banner-text"); box.Add(l); }
+            if (!string.IsNullOrEmpty(text)) { var l = new Label(ClubNames.Shorten(World, text)); l.AddToClassList("bid-banner-text"); box.Add(l); }
             return box;
         }
 
@@ -344,7 +417,7 @@ namespace SuperLig.Game.Pages
                         Editors(row, it, market, changed);
                         row.Add(Grow());
                         var item = it;
-                        var rm = new Button(() => { t.Items.Remove(item); UIShell.Instance.Rebuild(); }) { text = "✕", tooltip = "Remove" }; rm.AddToClassList("tool-btn"); rm.AddToClassList("bid-step"); row.Add(rm);
+                        var rm = new Button(() => { t.Items.Remove(item); Redraw(); }) { text = "✕", tooltip = "Remove" }; rm.AddToClassList("tool-btn"); rm.AddToClassList("bid-step"); row.Add(rm);
                     }
                     else
                     {
@@ -471,7 +544,7 @@ namespace SuperLig.Game.Pages
             {
                 int i = dd.index - 1; if (i < 0 || i >= free.Count) return;
                 t.Items.Add(NewItem(free[i], market));
-                UIShell.Instance.Rebuild();
+                Redraw();
             });
             return dd;
         }
@@ -518,7 +591,7 @@ namespace SuperLig.Game.Pages
             body.Add(Kv("CONTRACT", exp.HasValue ? "until " + exp.Value.ToString("MMMM yyyy", Ui) : "—"));
             body.Add(Kv("TRANSFER STATUS", _p.TransferListed ? (_p.AskingPrice > 0 ? "Listed · " + Money.Format(_p.AskingPrice) : "Listed") : Session.OfferPending(_p) ? "Offered · " + Money.Format(_p.OfferPrice) : "Not listed"));
             var ln = World.LoanLive(_p.Id);
-            body.Add(Kv("LOAN STATUS", ln != null ? (ln.Status == LoanStatus.Active ? $"On loan from {World.GetClub(ln.FromClubId)?.Name}" : $"Joins {World.GetClub(ln.ToClubId)?.Name} on loan") : _p.LoanListed ? "Available for loan" : "Not listed"));
+            body.Add(Kv("LOAN STATUS", ln != null ? (ln.Status == LoanStatus.Active ? $"On loan from {World.GetClub(ln.FromClubId)?.DisplayName}" : $"Joins {World.GetClub(ln.ToClubId)?.DisplayName} on loan") : _p.LoanListed ? "Available for loan" : "Not listed"));
             body.Add(Kv("BIDS MADE", Session.BidsMade(_p.Id).ToString()));
             body.Add(Kv("CLUBS INTERESTED", Session.ClubsInterested(_p.Id).ToString()));
             var interest = InterestLabel(World, my, _p);   // oyuncunun kulübüme gelmeye isteği (kendi oyuncuma gelen teklifte yok)
@@ -542,7 +615,7 @@ namespace SuperLig.Game.Pages
             if (club == null) { body.Add(Muted("—")); return w; }
             var r = new VisualElement(); r.AddToClassList("row"); r.style.alignItems = Align.Center;
             var lg = ClubLogos.Badge(club, 28, 10); lg.style.marginRight = 8; r.Add(lg);
-            var n = Line(club.Name, "hdr-strong"); n.AddToClassList("link"); n.style.marginBottom = 0; n.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(club)); r.Add(n);
+            var n = Line(club.DisplayName, "hdr-strong"); n.AddToClassList("link"); n.style.marginBottom = 0; n.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(club)); r.Add(n);
             body.Add(r);
             if (!string.IsNullOrEmpty(club.ManagerName)) { var m = Line("Manager: " + club.ManagerName, "muted"); m.style.marginTop = 4; body.Add(m); }
             return w;

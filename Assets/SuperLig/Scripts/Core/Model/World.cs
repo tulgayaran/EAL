@@ -46,6 +46,11 @@ namespace SuperLig.Core.Model
         /// <summary>Maç tuzu: maç seed'lerine karışır. Yeni oyunda ve her kayıt yüklemede rastgele yenilenir (aynı maç yeniden oynanınca aynı skor çıkmasın);
         /// ağda host'un anlık görüntüsüyle istemcilere gider, oturum içinde sabittir (izlenen maç = gün sonu sonucu).</summary>
         public int MatchSalt { get; set; }
+        /// <summary>YAPAY ZEKÂ STİL ÖLÇÜSÜ (AiTactics.LeagueReference): ligin kulüplerinin (Quick Pick ilk 11) profil ortalaması ve standart sapması, altışar değer — yapay zekâ kulübü stilini kadrosunun
+        /// bu ölçüye göre z-puanından seçer. Dünyada durur: gün ilerleyişinde pazartesi günü (ve hiç yokken) yenilenir, diskten yüklenen eski kayıtta yükleme anında kurulur (AiTactics.RefreshLeagueReference);
+        /// kayda ve ağ anlık görüntüsüne girer (v103), durum özetine girer — her bilgisayarda aynıdır, programın ne zaman açıldığına bağlı değildir. null: henüz hesaplanmadı (yeni dünyanın ilk günü).</summary>
+        public double[] AiLeagueMean { get; set; }
+        public double[] AiLeagueSd { get; set; }
         public void Reseed() { unchecked { MatchSalt = (int)(DateTime.UtcNow.Ticks * 2654435761L) ^ Guid.NewGuid().GetHashCode(); } }
         /// <summary>Sezon içi transfer görüşmeleri ve anlaşmaları (insan kulüpleri; Model.TransferDeal).</summary>
         public List<TransferDeal> Deals { get; } = new List<TransferDeal>();
@@ -137,6 +142,7 @@ namespace SuperLig.Core.Model
         public void MovePlayer(Player p, Club to)
         {
             Detach(p);
+            if (p.ClubId != to?.Id) p.ClearListTalk();   // kulüp değişti: liste konuşması ve küskünlüğü eski kulüpte kalır
             p.ClubId = to?.Id;
             to?.PlayerIds.Add(p.Id);
         }
@@ -145,6 +151,7 @@ namespace SuperLig.Core.Model
         public void MoveToYouth(Player p, Club to)
         {
             Detach(p);
+            if (p.ClubId != to?.Id) p.ClearListTalk();
             p.ClubId = to?.Id;
             to?.YouthPlayerIds.Add(p.Id);
         }

@@ -8,12 +8,16 @@ namespace SuperLig.Core.Model
     /// PlainAlt — düz, ikinci renk (yaka ana renk); Stripes — ikinci renk zemin + ana renk dikey çubuklar (kollar ikinci renk); Halves — ikinci renk zemin + ana renk sol yarı ve sol kol.
     /// Sayı değerleri kayıtta (v100) ve ağda taşınır — sıra değişmez.</summary>
     public enum KitStyle : byte { Plain, Stripes, Halves, PlainAlt }
+    /// <summary>Duran top listesi (Club.SetPieceTakers dizini; Squad › Set Pieces).</summary>
+    public enum SetPieceKind : byte { Penalty, FreeKick, Corner }
 
     /// <summary>Kulüp: gerçek (EA verisi) ya da insan takımı (draft ile kurulur).</summary>
     public sealed class Club
     {
         public int Id { get; set; }
         public string Name { get; set; }
+        /// <summary>Ekrandaki ad: puan cetvelindeki kısa ad ("Tottenham", "Wolves"; ClubNames.Short). Kaydedilmez — addan türetilir.</summary>
+        public string DisplayName => ClubNames.Short(Name);
         public string Country { get; set; }         // "İngiltere", "Almanya" …
         public string LeagueKey { get; set; }       // "İngiltere - Premier League"
         public string LeagueName { get; set; }      // "Premier League"
@@ -32,6 +36,10 @@ namespace SuperLig.Core.Model
         /// deplasman PlainAlt (ikinci renk). Görseller StreamingAssets/Kits (Game.Pages.Kits). v100.</summary>
         public KitStyle HomeKit { get; set; } = KitStyle.Plain;
         public KitStyle AwayKit { get; set; } = KitStyle.PlainAlt;
+        /// <summary>DURAN TOP VURUCULARI (Squad › Set Pieces; SetPieceCommand): penaltı, serbest vuruş ve korner için sıralı oyuncu listeleri (dizin = SetPieceKind; en çok GameConfig.SetPieceListMax).
+        /// Maçta listedeki sırayla sahadaki ilk oyuncu vurur (MatchSim.ListedTaker); listeden sahada kimse yoksa motor kendi seçer. Serbest vuruş listesi yalnız kaleye MatchFreeKickFarDist m'den yakın vuruşta
+        /// geçerlidir (uzaktakini topa en yakın kullanır). Kadrodan ayrılan oyuncu listede kalabilir: maçta sahada olmadığından sayılmaz, ekranda görünmez. Yalnız insan kulübü; v101.</summary>
+        public List<int>[] SetPieceTakers { get; } = { new List<int>(), new List<int>(), new List<int>() };
         /// <summary>İnsan kulübünün seçtiği hazır amblem (StreamingAssets/Badges/&lt;id&gt;.png; "" = yok → renkli harf rozeti). Aynı sezonda iki insan kulübü aynı amblemi alamaz.</summary>
         public string BadgeId { get; set; } = "";
         public string StadiumName { get; set; }

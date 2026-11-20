@@ -125,7 +125,7 @@ namespace SuperLig.Core.Sim
     /// bir değer (0–100): DİZİLİŞ (hazır dizilişler — Lineup.Formations sırası), STİL (TacticStyle), MENTALİTE (Mentality). Yuvaların (1-2-3) aşinalıkla ilgisi yoktur: bir taktiğin aşinalığı
     /// seçili üç seçeneğin BİRLEŞİK puanıdır — diziliş %40 + stil %40 + mentalite %20 (GameConfig.FamWeights).
     /// KAZANÇ: (1) MAÇ — oynanan seçenekler, oynandıkları süreyle orantılı (AddMatch: alan başına GameConfig.FamMatchGain, maçın süresine bölünür; hazır dizilişlerin dışında oynanan süre diziliş
-    /// alanında boş kalır). (2) ANTRENMAN — günü gelen Tactical seansının iki çalışmasında seçili seçenekler (GameSession: seans başına GameConfig.FamSessionGain, çalışmalara eşit bölünür, × antrenör).
+    /// alanında boş kalır). (2) ANTRENMAN — günü gelen Tactical seansında seçili diziliş, stil ve mentalite (GameSession: seans başına GameConfig.FamSessionGain, × antrenör).
     /// DÜŞME: o gün çalışılmayan ve maçta oynanmayan her seçenek GameConfig.FamDecayPerDay kadar (EndDay) — tabanının altına inmez. TABAN: yeni oyunda her değer GameConfig.FamStart aralığından
     /// (40–45) ayrı ayrı çekilir (Init) ve o değerin tabanıdır. Kurulmamış tablo (eski kayıt; konsol yaması `kayit-yama` kurar): her şey 100 sayılır, kazanç / düşme işlemez.
     /// ÖZEL DİZİLİŞ: hazır dizilişlerin dışındaki şekil kayıtsızken diziliş payı sabit 40'tır ve kazanmaz; menajer kaydedince (Customs) kendi değeriyle hazır diziliş gibi işler.

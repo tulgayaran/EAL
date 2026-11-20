@@ -9,8 +9,8 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// Oyuncu listesi filtresi (FM'in NEW PLAYER SEARCH penceresinin sadeleştirilmişi): her oyuncu listesinde (draft, scouting, arama, kadro, imza, kısa liste, bireysel antrenman) araç şeridinde tek bir
-    /// **FILTER** düğmesi vardır; tıklayınca ayrı pencere açılır — solda mevki krokisi (noktalar çoklu seçilir), yaş aralığı (− / + ve liste), transfer ve kiralık listesi durumu (Any / Listed / Not Listed; oyuna
-    /// listeleme gelince işler), sağda scout bilgi derecesi (en az …), değer, 1 yıllık maliyet, CA ve PA aralıkları. CLEAR hepsini temizler, CANCEL taslağı atar, ✓ OK uygular; düğme etkin ölçüt sayısını yazar
+    /// **FILTER** düğmesi vardır; tıklayınca ayrı pencere açılır — solda mevki krokisi (noktalar çoklu seçilir), yaş aralığı (− / + ve liste), transfer ve kiralık listesi durumu (Any / Listed / Not Listed; gidişi anlaşılmış,
+    /// pencere açılışını bekleyen oyuncu listede sayılmaz), sağda scout bilgi derecesi (en az …), değer, 1 yıllık maliyet, CA ve PA aralıkları. CLEAR hepsini temizler, CANCEL taslağı atar, ✓ OK uygular; düğme etkin ölçüt sayısını yazar
     /// ("FILTER · 3"). Filtre sayfa nesnesinde durur: sekme / sayfa yeniden çizilince korunur. Rol, scout tavsiyesi ve nitelik seçici yoktur.
     /// </summary>
     internal sealed class PlayerFilter
@@ -55,8 +55,13 @@ namespace SuperLig.Game.Pages
             if (PositionsActive && !Positions.Contains(p.Position) && !p.AltPositions.Any(Positions.Contains) && !(Positions.Contains(Position.ST) && (p.Position == Position.CF || p.AltPositions.Contains(Position.CF)))   // ST seçimi CF'yi de kapsar (kapsama planıyla aynı: ST = ST / CF)
                 && !(WingBackL && Core.Rating.PositionFit.WingBackRating(p, false) >= Core.Rating.SquadCoverage.MinRating) && !(WingBackR && Core.Rating.PositionFit.WingBackRating(p, true) >= Core.Rating.SquadCoverage.MinRating)) return false;
             if (p.Age < AgeMin || p.Age > AgeMax) return false;
-            if (Transfer == 1 && !p.TransferListed || Transfer == 2 && p.TransferListed) return false;
-            if (Loan == 1 && !p.LoanListed || Loan == 2 && p.LoanListed) return false;
+            if (Transfer != 0 || Loan != 0)
+            {   // gidişi anlaşılmış oyuncu (onaylanmış transfer — World.Leaving — ya da anlaşılmış kiralık; pencere açılışını bekliyor) piyasada değildir: listede sayılmaz
+                var w = World; bool agreed = w != null && (w.Leaving(p) != null || w.LoanLive(p.Id) is PlayerLoan lo && lo.Status == LoanStatus.Arranged && lo.FromClubId == p.ClubId);
+                bool tl = p.TransferListed && !agreed, ll = p.LoanListed && !agreed;
+                if (Transfer == 1 && !tl || Transfer == 2 && tl) return false;
+                if (Loan == 1 && !ll || Loan == 2 && ll) return false;
+            }
             if (Knowledge > 0 && KnowledgeRank(Core.Model.Knowledge.InfoLabel(World, Viewer, p)) < Knowledge) return false;
             if (!Value.Has(Core.Model.Knowledge.ValueEstimate(World, Viewer, p), 1e6)) return false;   // aralıkta ortası (sıralamayla aynı; gerçek değer sızmaz)
             if (Core.Model.Knowledge.DraftPhase(World) && !Cost.Has(PlayerCols.Cost1Y(p), 1e6)) return false;   // 1 yıllık maliyet yalnız draft'ta (sonra başkasının maaşı gizli)

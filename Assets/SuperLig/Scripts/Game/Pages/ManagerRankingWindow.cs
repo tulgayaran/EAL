@@ -89,7 +89,7 @@ namespace SuperLig.Game.Pages
                 var row = new VisualElement(); row.AddToClassList("mrw-row");
                 var sw = new VisualElement(); sw.AddToClassList("mrw-swatch"); sw.style.backgroundColor = ColorOf(sr); row.Add(sw);
                 if (club != null) { var bd = ClubLogos.Badge(club, 20, 8); bd.style.flexShrink = 0; row.Add(bd); }
-                var nm = new Label(string.IsNullOrEmpty(sr.Manager) ? sr.Club : sr.Manager); nm.AddToClassList("mrw-name"); nm.EnableInClassList("mine", mine); row.Add(nm);
+                var nm = new Label(string.IsNullOrEmpty(sr.Manager) ? LeagueTable.Short(sr.Club) : sr.Manager); nm.AddToClassList("mrw-name"); nm.EnableInClassList("mine", mine); row.Add(nm);
                 var cl = new Label(string.IsNullOrEmpty(sr.Manager) ? "" : LeagueTable.Short(sr.Club)); cl.AddToClassList("mrw-club"); row.Add(cl);
                 var pv = new Label(); pv.AddToClassList("mrw-pts"); row.Add(pv);
                 var tv = new Label(); tv.AddToClassList("mrw-val"); tv.EnableInClassList("mine", mine); row.Add(tv);

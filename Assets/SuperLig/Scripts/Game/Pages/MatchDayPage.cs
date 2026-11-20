@@ -31,7 +31,7 @@ namespace SuperLig.Game.Pages
             if (mine != null)
             {
                 var opp = World.GetClub(mine.HomeClubId == club.Id ? mine.AwayClubId : mine.HomeClubId);
-                var info = new Label($"{GameSession.CompetitionLabel(mine.Competition)}  ·  {(mine.HomeClubId == club.Id ? "v" : "at")} {opp?.Name}  ·  {(mine.HomeClubId == club.Id ? "HOME" : "AWAY")}" + (mine.Attendance > 0 ? $"  ·  Attendance {mine.Attendance:N0}" : "")); info.AddToClassList("muted"); head.Add(info);   // seyirci sabah kesinleşir (Sim.Attendance)
+                var info = new Label($"{GameSession.CompetitionLabel(mine.Competition)}  ·  {(mine.HomeClubId == club.Id ? "v" : "at")} {opp?.DisplayName}  ·  {(mine.HomeClubId == club.Id ? "HOME" : "AWAY")}" + (mine.Attendance > 0 ? $"  ·  Attendance {mine.Attendance:N0}" : "")); info.AddToClassList("muted"); head.Add(info);   // seyirci sabah kesinleşir (Sim.Attendance)
             }
             page.Add(head);
             if (matches.Count == 0) { page.Add(Placeholder("No matches today.")); return page; }
@@ -49,7 +49,7 @@ namespace SuperLig.Game.Pages
             if (mine != null) { order.Remove(mine.Competition); order.Insert(0, mine.Competition); }
             foreach (var kind in order)
             {
-                var list = matches.Where(m => m.Competition == kind).OrderBy(m => mine != null && m == mine ? 0 : 1).ThenBy(m => World.GetClub(m.HomeClubId)?.Name).ToList();
+                var list = matches.Where(m => m.Competition == kind).OrderBy(m => mine != null && m == mine ? 0 : 1).ThenBy(m => World.GetClub(m.HomeClubId)?.DisplayName).ToList();
                 if (list.Count == 0) continue;
                 var w = Widget($"{GameSession.CompetitionLabel(kind).ToUpperInvariant()}  ·  {list.Count} {(list.Count == 1 ? "MATCH" : "MATCHES")}", out var wb, 0f); w.style.marginRight = 0;
                 foreach (var m in list)
@@ -58,9 +58,9 @@ namespace SuperLig.Game.Pages
                     var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fx-row"); row.AddToClassList("md-row"); if (mine != null && m == mine) row.AddToClassList("md-mine");
                     var time = new Label(m.IsLeague ? "15:00" : "20:00"); time.AddToClassList("md-time"); row.Add(time);
                     var hp = new Label(PosOf(m.HomeClubId)); hp.AddToClassList("md-pos"); hp.AddToClassList("home"); row.Add(hp);
-                    var hl = ClubLogos.NameWithLogo(h, h?.Name, 26, true, "fx-home"); Mark(hl.Q<Label>(), h); row.Add(hl);
+                    var hl = ClubLogos.NameWithLogo(h, h?.DisplayName, 26, true, "fx-home"); Mark(hl.Q<Label>(), h); row.Add(hl);
                     var sc = new Label("v"); sc.AddToClassList("md-v"); row.Add(sc);
-                    var al = ClubLogos.NameWithLogo(a, a?.Name, 26, false, "fx-away"); Mark(al.Q<Label>(), a); row.Add(al);
+                    var al = ClubLogos.NameWithLogo(a, a?.DisplayName, 26, false, "fx-away"); Mark(al.Q<Label>(), a); row.Add(al);
                     var ap = new Label(PosOf(m.AwayClubId)); ap.AddToClassList("md-pos"); ap.AddToClassList("away"); row.Add(ap);
                     var att = new Label(m.Attendance > 0 ? m.Attendance.ToString("N0") : ""); att.AddToClassList("fx-att"); att.tooltip = "Attendance"; row.Add(att);
                     var note = new Label(h != null && a != null && (h.IsHuman || a.IsHuman) ? (h.IsHuman && a.IsHuman ? "manager v manager" : "manager") : ""); note.AddToClassList("fx-note"); row.Add(note);

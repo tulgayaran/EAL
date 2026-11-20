@@ -117,6 +117,7 @@ namespace SuperLig.Core.Commands
                 bid = new LoanBid { Id = World.LoanBids.Count + 1, PlayerId = p.Id, BuyerClubId = club.Id, SellerClubId = seller.Id, BuyerSeat = seat, SellerSeat = seller.IsHuman ? seller.Seat : -1, Opened = today, Round = 1, Offer = terms, Status = BidStatus.Sent };
                 if (prev != null) bid.Talked = prev.Talked;   // kulüp bu alıcıya daha önce şart söylediyse "kiralık değil" demez
                 World.LoanBids.Add(bid);
+                if (prev == null) Rumour(p, club, seller, loan: true, talks: false, null);   // bu oyuncuya ilk kiralık teklifim: sızabilir
             }
             else
             {
@@ -124,6 +125,7 @@ namespace SuperLig.Core.Commands
                 if (bid.Final && bid.Counter != null) return CommandResult.Fail($"{seller.Name}'s offer is final — accept it or withdraw.");
                 bid.Previous = bid.Counter ?? bid.Offer; bid.Offer = terms; bid.Round++; bid.Status = BidStatus.Sent;
             }
+            bid.AddStep(today, club.Id, terms);   // teklif geçmişi
             GameLog.Event(today, $"kiralık teklifi ({club.Name} → {seller.Name}, {p.Name}; tur {bid.Round}): {LoanAi.Describe(terms)}; değer {Money.Format(p.Value)}, maaş {Money.Format(p.Wage)}");
             if (seller.IsHuman)
             {
@@ -148,7 +150,7 @@ namespace SuperLig.Core.Commands
         {
             string head = raised ? $"**{buyer.Name}** have improved their loan offer for **{p.Name}**" : $"**{buyer.Name}** would like to take **{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age}) on loan";
             Ask(seller.Seat, InboxKind.Transfer, raised ? $"{buyer.Name} improve their loan offer for {p.Name}" : $"Loan offer for {p.Name} from {buyer.Name}",
-                $"{head}: **{LoanAi.Describe(bid.Offer)}**.{(bid.Final && bid.AiBuyer ? " This is their **final offer**." : "")}\n\nOpen the offer to **accept**, **reject**{(bid.Final && bid.AiBuyer ? "" : " or **negotiate**")}. The day will not advance until you answer.",
+                $"{head}: **{LoanAi.Describe(bid.Offer)}**.{(bid.Final && bid.AiBuyer ? " This is their **final offer**." : "")}",
                 AskLoan + bid.Id, playerId: p.Id);
         }
 
@@ -211,6 +213,7 @@ namespace SuperLig.Core.Commands
                     if (terms.Duration == LoanDuration.UntilJanuary && LoanJanuary(LoanStartDate()) == null) return CommandResult.Fail("\"Until January\" is only available for a loan that starts before the winter window.");
                     if (terms.Same(bid.Offer)) return CommandResult.Fail("Change the terms first — or accept the offer.");
                     bid.Counter = terms; bid.Status = BidStatus.Countered; CloseLoanQuestion(bid);
+                    bid.AddStep(today, seller.Id, terms);   // teklif geçmişi: verenin karşı teklifi
                     GameLog.Event(today, $"kiralık karşı teklifi ({seller.Name} → {buyer.Name}, {p.Name}): {LoanAi.Describe(terms)}");
                     if (bid.AiBuyer) bid.ReplyOn = today.AddDays(LoanAi.BuyerReplyDelay(World, bid, p));
                     else
@@ -516,6 +519,7 @@ namespace SuperLig.Core.Commands
                     {
                         World.Interests.Remove(it);
                         var buyer = World.GetClub(it.BuyerClubId); if (buyer == null) continue;
+                        if (SaleAi.InterestFades(World, it)) { GameLog.Event(today, $"kiralık ilgisi söndü ({buyer.Name} → {club.Name}, {p.Name}): kulüp teklif getirmekten vazgeçti (kura)"); continue; }
                         string why = null; double fit = 0; (double best, long value) st = default;
                         if (!(stats ?? (stats = SaleAi.ClubStats(World))).TryGetValue(buyer.Id, out st)) why = "kulüp uygun değil";
                         else if ((fit = p.Ovr - st.best) < c.LoanFitLow || fit > c.LoanFitHigh || st.best > myBest - c.LoanLowerGap) why = "uyum tutmuyor";
@@ -534,7 +538,10 @@ namespace SuperLig.Core.Commands
             var today = World.Calendar.Today;
             var bid = new LoanBid { Id = World.LoanBids.Count + 1, PlayerId = p.Id, BuyerClubId = buyer.Id, SellerClubId = seller.Id, BuyerSeat = -1, SellerSeat = seller.Seat, Opened = today, Round = 1, Status = BidStatus.Sent };
             bid.Offer = LoanAi.BuildOffer(World, bid, p, buyer, seller, fit);
+            bid.AddStep(today, buyer.Id, bid.Offer, bid.Final);   // teklif geçmişi
+            bool firstBid = !World.LoanBids.Any(b => b.PlayerId == p.Id && b.BuyerClubId == buyer.Id && b.SellerClubId == seller.Id);
             World.LoanBids.Add(bid);
+            if (firstBid) Rumour(p, buyer, seller, loan: true, talks: false, null);   // kulübün bu oyuncuya ilk kiralık teklifi: sızabilir
             GameLog.Event(today, $"kiralık teklifi — yapay zekâ ({buyer.Name} → {seller.Name}, {p.Name}; uyum {fit:0.0}): {LoanAi.Describe(bid.Offer)}; aylık paket {Money.Format(LoanAi.Cost(bid.Offer, p))}, tavan {Money.Format(bid.Ceiling)}, yükseltme hakkı {bid.MaxRounds}");
             AskLoanBid(bid, buyer, seller, p, raised: false);
         }

@@ -152,6 +152,15 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Forma: {(Away ? "deplasman" : "iç saha")} → {Style}";
     }
 
+    /// <summary>Duran top vurucu listesi (Squad › Set Pieces): Kind listesinin yeni hâli — sıralı oyuncu kimlikleri (A takımından, tekrarsız, en çok GameConfig.SetPieceListMax; boş = liste yok, motor seçer).
+    /// Her zaman verilebilir; ağda taşınır (CommandCodec), kayda girer (Club.SetPieceTakers).</summary>
+    public sealed class SetPieceCommand : Command
+    {
+        public SetPieceKind Kind { get; set; }
+        public int[] PlayerIds { get; set; }
+        public override string Describe() => $"Duran top ({Kind}): {string.Join(", ", PlayerIds ?? new int[0])}";
+    }
+
     public sealed class SeasonTicketCommand : Command
     {
         public int DiscountPct { get; set; }
@@ -243,6 +252,14 @@ namespace SuperLig.Core.Commands
         public string MatchKey { get; set; } = ""; public int Chain { get; set; } public int OutId { get; set; } public int InId { get; set; }
         public override string Describe() => $"Maç değişikliği {MatchKey} @{Chain}: {OutId} → {InId}";
         public override string Describe(World world) => $"Maç değişikliği @{Chain}: {PlayerName(world, InId)} ↔ {PlayerName(world, OutId)}";
+    }
+    /// <summary>Maç içi sakatı yerine oyuncu almadan oyundan alma (taktik penceresi › yer menüsü › TAKE OFF): yalnız sahada sakatlıkla oynamayı sürdüren oyuncu; değişiklik hakkı ve duraklama harcamaz,
+    /// takım bir kişi eksik oynar (yeri boşluk olur — hak ve duraklama kaldıysa sonradan yedekle doldurulabilir). Sahiplik sırası Chain'den önce uygulanır.</summary>
+    public sealed class MatchWithdrawCommand : Command
+    {
+        public string MatchKey { get; set; } = ""; public int Chain { get; set; } public int PlayerId { get; set; }
+        public override string Describe() => $"Maç sakat çıkışı {MatchKey} @{Chain}: {PlayerId}";
+        public override string Describe(World world) => $"Maç sakat çıkışı @{Chain}: {PlayerName(world, PlayerId)}";
     }
     /// <summary>Maç içi taktik değişikliği (stil, mentalite). Preset ≥ 0: HAZIR TAKTİĞE geçiş — kulübün o taktik yuvası (0–2): stil ve mentalite yuvanınki olur, aşinalık yuvanın kendi (çalışılmış)
     /// aşinalığıdır (elle stil değişiminde de yarılanma yoktur: oynanan taktiğin o stildeki değeri geçerli olur), talimatları olağan kuralla 3–5 dakikada yerleşir; Style / Mentality okunmaz. Diziliş ayrıca mevki komutlarıyla gider.</summary>
@@ -400,8 +417,9 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Antrenman takvimi: {Days?.Length ?? 0} gün" + (Days != null && Days.Length > 0 ? $" (gün {System.Linq.Enumerable.Min(Days)}–{System.Linq.Enumerable.Max(Days)})" : "");
     }
 
-    /// <summary>Tactical seansının bir çalışmasının ayarı (TRAINING › TACTIC FAMILIARITY): Day günü (sezon başından gün sayısı), Half yarısı (0 sabah, 1 öğleden sonra), Work çalışması (0 / 1) —
-    /// diziliş (Lineup.Formations sırası), stil, mentalite; −1 = seçilmedi. Günü gelene kadar değiştirilebilir; kazanç günü gelince o andaki ayarla işlenir.</summary>
+    /// <summary>Tactical seansının ayarı (TRAINING › TACTIC FAMILIARITY): Day günü (sezon başından gün sayısı), Half yarısı (0 sabah, 1 öğleden sonra), Work çalışması (TrainingSchedule.WorksPerSession: 0) —
+    /// diziliş (Lineup.Formations sırası), stil, mentalite; −1 = seçilmedi; Src ayarın kaynağı (TacticalWork.Src: 0 elle, 1–3 taktik yuvası, −1 önceki seans). Günü gelene kadar değiştirilebilir;
+    /// kazanç günü gelince o andaki ayarla işlenir.</summary>
     public sealed class TrainingPlanCommand : Command
     {
         public int Day { get; set; }
@@ -410,7 +428,8 @@ namespace SuperLig.Core.Commands
         public int Form { get; set; } = -1;
         public int Style { get; set; } = -1;
         public int Ment { get; set; } = -1;
-        public override string Describe() => $"Tactical çalışması: gün {Day} {(Half == 0 ? "sabah" : "öğleden sonra")} #{Work + 1} → {(Form >= Sim.Lineup.Formations.Length ? $"özel diziliş #{Form - Sim.Lineup.Formations.Length + 1}" : Sim.TacticFamiliarity.OptionLabel(Sim.FamArea.Formation, Form))} / {Sim.TacticFamiliarity.OptionLabel(Sim.FamArea.Style, Style)} / {Sim.TacticFamiliarity.OptionLabel(Sim.FamArea.Mentality, Ment)}";
+        public int Src { get; set; } = Sim.TacticalWork.SrcCustom;
+        public override string Describe() => $"Tactical çalışması: gün {Day} {(Half == 0 ? "sabah" : "öğleden sonra")} → {(Form >= Sim.Lineup.Formations.Length ? $"özel diziliş #{Form - Sim.Lineup.Formations.Length + 1}" : Sim.TacticFamiliarity.OptionLabel(Sim.FamArea.Formation, Form))} / {Sim.TacticFamiliarity.OptionLabel(Sim.FamArea.Style, Style)} / {Sim.TacticFamiliarity.OptionLabel(Sim.FamArea.Mentality, Ment)} ({(Src == Sim.TacticalWork.SrcPrev ? "önceki seanstan" : Src > 0 ? $"Tactic {Src}" : "elle")})";
     }
 
     /// <summary>Özel dizilişin kaydı (Tactics › REGISTER): etkin taktiğin sahadaki şekli — hazır dizilişlerden ve kulübün kayıtlı dizilişlerinden biri olmayan 11 yer — Name adıyla kulübün dizilişlerine eklenir
@@ -477,6 +496,18 @@ namespace SuperLig.Core.Commands
         public int MessageIndex { get; set; }
         public bool Yes { get; set; }
         public override string Describe() => $"Gelen kutusu yanıtı: mesaj {MessageIndex} → {(Yes ? "yes" : "no")}";
+    }
+
+    /// <summary>Gelen kutusu mesajı okundu (çevrimiçi istemci → host; yankısı beklenmez — NetClient.Post): okundu bilgisi host'un oturumunda ve kaydında da durur, yeniden bağlanınca / yeniden
+    /// eşitlenince / oyuna yeniden girince mesajlar okunmamışa dönmez. MessageIndex koltuğun gelen kutusundaki sıra; DateTicks + TitleHash mesajın kimliği (sıra arada kaydıysa — eski mesajların
+    /// silinmesi — aynı tarihli ve başlıklı mesaj aranır; bulunamazsa bir şey yapılmaz). Günlüğe yazılmaz.</summary>
+    public sealed class InboxReadCommand : Command
+    {
+        public int MessageIndex { get; set; }
+        public long DateTicks { get; set; }
+        public int TitleHash { get; set; }
+        public override bool LogCommand => false;
+        public override string Describe() => $"Gelen kutusu: mesaj {MessageIndex} okundu";
     }
 
     public enum StaffOp { Toggle, Submit }

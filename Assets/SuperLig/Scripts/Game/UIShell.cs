@@ -301,6 +301,39 @@ namespace SuperLig.Game
             // Pencere boyutu değişirse (tam ekran, sürükleme) ölçeği yeniden hesapla
             if (Screen.width != _lastScreen.x || Screen.height != _lastScreen.y) ApplyScale();
             if (_autoRun != 0) AutoRunTick();
+            AskAiForMissing();
+        }
+
+        // ---------- Host'a devir sorusu: kopan menajer NetAiAskSeconds sn dönmezse "AI devralsın mı?" ----------
+        private readonly HashSet<int> _aiAsked = new HashSet<int>();   // bu kopuşta sorulmuş koltuklar (menajer dönünce ya da vekile geçince silinir: yeniden koparsa yine sorulur)
+        private float _aiAskAt;
+
+        /// <summary>HOST: sezon içinde (kurulum bitmiş, draft kapanmış) bir menajer GameConfig.NetAiAskSeconds (180 sn = 3 dk) kopuk kalınca pencere açılır — "X is not connected — let the AI run their club until they
+        /// return?" · AI TAKES OVER (yalnız o koltuk vekile: NetHost.AiForSeat — maçtayken koptuysa yarıdaki maçı da) · KEEP WAITING (o kopuşta bir daha sorulmaz). Menajer dönünce ya da vekile geçince
+        /// koltuk yeniden sorulabilir olur. Başka bir pencere açıkken ve host maç ekranındayken sorulmaz (maçta LET THE AI TAKE OVER düğmesi var), sırası gelince sorulur. Saniyede bir bakılır.</summary>
+        private void AskAiForMissing()
+        {
+            if (Time.unscaledTime < _aiAskAt) return;
+            _aiAskAt = Time.unscaledTime + 1f;
+            var boot = GameBootstrap.Instance; var ses = boot?.Session; var host = boot?.Host;
+            if (ses == null || boot.World == null || boot.Net != GameBootstrap.NetMode.Host || host == null) { _aiAsked.Clear(); return; }
+            double wait = GameConfig.Current.NetAiAskSeconds; if (wait <= 0) return;
+            var missing = host.MissingSeats();
+            _aiAsked.RemoveWhere(s => !missing.Contains(s));   // döndü ya da vekile geçti: yeniden koparsa yine sorulur
+            var d = boot.World.Draft; if (!ses.SetupComplete || d == null || !d.Resolved) return;   // vekil yalnız sezon içinde (draft ve kurulum lobisinde yok)
+            if (_modal != null || _current is MatchPage) return;   // başka pencere açık ya da maç ekranı (orada LET THE AI TAKE OVER): sırası gelince
+            foreach (int s in missing)
+            {
+                if (_aiAsked.Contains(s) || host.OfflineFor(s) < wait) continue;
+                _aiAsked.Add(s);
+                var hc = boot.World.GetHumanClub(s); string who = hc == null ? $"Seat {s + 1}" : string.IsNullOrEmpty(hc.ManagerName) ? hc.DisplayName : hc.ManagerName, club = hc?.DisplayName ?? $"seat {s + 1}";
+                int seat = s;
+                Confirm("Manager not connected", $"{who} is not connected — let the AI run {club} until they return?",
+                    "The game waits for them until then. The club goes back to its manager the moment he connects.",
+                    () => { var (ok, err) = host.AiForSeat(seat); if (!ok && err != null) Toast(err); else Toast($"The AI is now running {club}"); RefreshTopbar(); _managersRefresh?.Invoke(); },
+                    "AI TAKES OVER", "KEEP WAITING");
+                return;   // tek seferde bir pencere
+            }
         }
 
         // =====================================================================
@@ -364,7 +397,7 @@ namespace SuperLig.Game
             {   // INSTANT RESULT: kendi maçımın maç sonu ekranı (gün sonu raporundan; canlı maçtaki pencerenin aynısı, OK ile kapanır)
                 var rep = s.LastReport(myMatch.Key);
                 if (rep != null) MatchPage.ShowReport(myMatch, rep, null);
-                else Toast($"Instant result: {boot.World.GetClub(myMatch.HomeClubId)?.Name} {myMatch.HomeGoals}-{myMatch.AwayGoals} {boot.World.GetClub(myMatch.AwayClubId)?.Name}  ·  {played} matches played");
+                else Toast($"Instant result: {boot.World.GetClub(myMatch.HomeClubId)?.DisplayName} {myMatch.HomeGoals}-{myMatch.AwayGoals} {boot.World.GetClub(myMatch.AwayClubId)?.DisplayName}  ·  {played} matches played");
             }
         }
 
@@ -419,11 +452,14 @@ namespace SuperLig.Game
         /// <summary>İstemci yeniden eşitlendi (yeni anlık görüntü) ya da host kayıt yükledi: olaylar yeni oturuma bağlanır, kabuk yeniden çizilir.</summary>
         private void OnSessionReplaced()
         {
+            EndNetOverlay();   // bağlantı geri geldi: yeniden bağlanma penceresi kalkar
             if (!GameBootstrap.Instance.IsGameReady) return;   // kurulum sürerken yeniden bağlanma: lobi sürer, kabuk henüz yok
             _history.Clear();
-            _matchPage = null; _matchDay = null;   // eski oturumun motorları geçersiz: maç sayfası yeni anlık görüntüden sıfırdan kurulur (PLAY MATCH ile maç baştan izlenir; kayıtlı komutlar — devralma dâhil — aynı sahipliklerde uygulanır)
+            bool wasPlaying = _matchPage != null && _matchPage.RunningNow;   // maçım akıyordu: dönüşte de akar (duruyorduysa durur)
+            _matchPage = null; _matchDay = null;   // eski oturumun motorları geçersiz: maç sayfası yeni anlık görüntüden yeniden kurulur — kayıtlı komutlar (devralma dâhil) aynı sahipliklerde uygulanır
             OnGameReady();
             if (GameBootstrap.Instance.Net == GameBootstrap.NetMode.Client) Toast("Synchronised with the host");
+            ResumeMatch(wasPlaying);
         }
 
         // --- Ağ: başka koltuktan gelen komut uygulandı → bir sonraki karede (olay dağıtımı dışında) yenile; evre/sıra değiştiyse açılış sayfasına ---
@@ -432,6 +468,7 @@ namespace SuperLig.Game
 
         private void OnRemoteApplied(int seat, Command cmd)
         {
+            if (cmd is InboxReadCommand) return;    // mesaj okundu bildirimi (yalnız gösterim; okuyan ekranında zaten işaretledi): menü / sayfa yenilenmez — gelen kutusu yeniden kurulup seçim kaymasın
             if (cmd is MatchWatchCommand) return;   // maç seyri bildirimi (yalnız gösterim): maç ekranı seyredenleri kendi okur — menü / sayfa yenilenmez
             if (cmd is MatchProgressCommand mpc && mpc.Chain != int.MaxValue) return;   // maç ilerlemesi (saniyede bir gelir; yalnız gösterim): menü / üst şerit / sayfa yenilenmez — maç ve skor sayfaları kendi okur. "Maçım bitti" (sonsuz) bildirimi geçer: hazır noktası değişir
             if (_remoteDirty) return;
@@ -448,7 +485,7 @@ namespace SuperLig.Game
                 else if (stageChanged) { _history.Clear(); Show(StartPage()); Toast(StageToast(d)); }
                 else if (turnChanged) { if (d.AuctionTurnSeat == boot.LocalSeat) { Show(StartPage()); Toast("Auction: your turn"); } else Rebuild(); }
                 else if (cmd is MatchReadyCommand && TryStartMatch()) { }   // son menajer de GO TO MATCH dedi: maç ekranı herkeste birlikte açılır
-                else if (cmd is MatchTakeoverCommand) { var tc = boot.World.GetHumanClub(cmd.Seat); Toast($"{(tc == null ? "A manager" : string.IsNullOrEmpty(tc.ManagerName) ? tc.Name : tc.ManagerName)} dropped — the assistant has taken charge of {tc?.Name}'s match"); }   // maç sayfası komutu kendi uygular
+                else if (cmd is MatchTakeoverCommand) { var tc = boot.World.GetHumanClub(cmd.Seat); Toast($"{(tc == null ? "A manager" : string.IsNullOrEmpty(tc.ManagerName) ? tc.DisplayName : tc.ManagerName)} dropped — the assistant has taken charge of {tc?.DisplayName}'s match"); }   // maç sayfası komutu kendi uygular
                 else if (_current is MatchPage) { }   // maç ekranı kendi yeniler (komutları ve ilerlemeyi her karede okur); ağdan gelen her komutta yeniden kurulmasın — duraklatılmışken 0-0 0' görünüyor, görünüm sıfırlanıyordu
                 else if (cmd is DraftToggleCommand && PlayerCols.DraftChanged != null) PlayerCols.DraftChanged();   // başka menajerin + ADD / − REMOVE'u: liste yerinde yenilenir (sayfa yeniden kurulunca herkesin listesi başa kayıyordu)
                 else if (cmd is DraftToggleCommand && cmd.Seat != boot.LocalSeat && (_current is SearchPage || _current is ScoutingPage)) { }   // başkasının seçimi benim arama / scouting listemi değiştirmez: kaydırma yerinde kalsın
@@ -479,7 +516,7 @@ namespace SuperLig.Game
         }
 
         /// <summary>Lobi değişti (katılım / kopma): üst şerit yenilenir; oyun içinde bir koltuk koptuysa ya da döndüyse herkese bildirim ("X dropped — waiting for them to reconnect" / "X is back"). Kopan koltuk için başka hiçbir
-        /// şey yapılmaz — beklenir; yalnız maça gitmiş koltuğun maçını host NetTakeoverSeconds sonra yapay zekâya devreder (MatchTakeoverCommand bildirimi ayrı).</summary>
+        /// şey yapılmaz — beklenir (maçtaysa herkesin maç ekranı da bekler); yarıdaki maçını yapay zekâya yalnız host devreder (maç ekranındaki düğme / üst şeritteki liste; MatchTakeoverCommand bildirimi ayrı).</summary>
         private void OnLobbyChanged()
         {
             RefreshTopbar();
@@ -491,19 +528,55 @@ namespace SuperLig.Game
                 foreach (int s in now.Where(s => !_lastConnected.Contains(s))) { var hc = boot.World.GetHumanClub(s); if (s != boot.LocalSeat) Toast($"{Who(hc, s)} is back"); }
             }
             _lastConnected = now;
-            string Who(Core.Model.Club hc, int s) => hc == null ? $"Seat {s + 1}" : string.IsNullOrEmpty(hc.ManagerName) ? hc.Name : hc.ManagerName;
+            string Who(Core.Model.Club hc, int s) => hc == null ? $"Seat {s + 1}" : string.IsNullOrEmpty(hc.ManagerName) ? hc.DisplayName : hc.ManagerName;
         }
         private HashSet<int> _lastConnected;
 
-        /// <summary>İstemci: host bağlantısı koptu → yeniden bağlanma penceresi (aynı kimlikle aynı koltuk, yeni anlık görüntü).</summary>
+        /// <summary>İstemci: host bağlantısı koptu → oyun KENDİLİĞİNDEN yeniden bağlanmayı dener (karar: kopan beklenir; çevrimiçi oyunda "Stay offline" yok). Kapatılamayan pencere — "Connection lost",
+        /// altında durum ("Reconnecting… (attempt 3)" ya da host'un ret nedeni) ve tek düğme QUIT GAME; NetReconnectSeconds aralıkla GameBootstrap.Reconnect (aynı kimlik → aynı koltuk).
+        /// Host'un anlık görüntüsü gelince (OnSessionReplaced) pencere kalkar, maç kaldığı saniyeden sürer. Bu sürede komut işlenmez (GameBootstrap.HostLost), maç ekranı bekler (MatchPage.NetHold).</summary>
+        private VisualElement _netOverlay; private Label _netOverlayMsg; private IVisualElementScheduledItem _netRetry; private int _netTries;
         private void OnNetDisconnected()
         {
             RefreshTopbar();
-            Confirm("Connection lost", "The connection to the host was lost.", "Reconnect with the same seat? (The host must still be running.)", () =>
+            if (_netOverlay != null) return;   // pencere açık: deneme sürüyor
+            var ov = new VisualElement { name = "net-overlay", focusable = true }; ov.AddToClassList("modal");
+            var card = new VisualElement(); card.AddToClassList("modal-card");
+            var title = new Label("Connection lost"); title.AddToClassList("modal-title"); card.Add(title);
+            _netOverlayMsg = new Label("Reconnecting…"); _netOverlayMsg.AddToClassList("modal-question"); card.Add(_netOverlayMsg);
+            var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("modal-actions");
+            var quit = new Button(() =>
             {
-                Toast("Reconnecting…");
-                GameBootstrap.Instance.Reconnect(err => { if (err != null) { Toast(err); OnNetDisconnected(); } });
-            }, "Reconnect", "Stay offline");
+                GameBootstrap.Instance?.StopNetwork();
+                Core.Data.GameLog.Close();
+#if UNITY_EDITOR
+                UnityEditor.EditorApplication.isPlaying = false;
+#else
+                Application.Quit();
+#endif
+            }) { text = "QUIT GAME" };
+            quit.AddToClassList("tool-btn"); quit.style.height = 32; quit.style.paddingLeft = 18; quit.style.paddingRight = 18; row.Add(quit);
+            card.Add(row); ov.Add(card);
+            _doc.rootVisualElement.Add(ov);
+            _netOverlay = ov; _netTries = 0;
+            double every = Math.Max(1.0, Core.Model.GameConfig.Current.NetReconnectSeconds);
+            _netRetry = ov.schedule.Execute(NetRetry).Every((long)(every * 1000));
+        }
+        /// <summary>Yeniden bağlanma denemesi (zamanlayıcı): deneme sürüyorsa beklenir; reddedildiyse nedeni yazılır ve yeniden denenir; bağlantı kurulup anlık görüntü gelince OnSessionReplaced pencereyi kapatır.</summary>
+        private void NetRetry()
+        {
+            var boot = GameBootstrap.Instance; if (boot == null || _netOverlay == null) return;
+            if (!boot.HostLost) { EndNetOverlay(); return; }   // bağlantı geri geldi (anlık görüntü işlendi)
+            if (boot.JoinPending) return;                       // TCP bağlanıyor ya da host'un dünyası bekleniyor
+            string refused = boot.JoinRefused;
+            _netTries++;
+            if (_netOverlayMsg != null) _netOverlayMsg.text = refused != null ? $"The host refused: {refused}" : $"Reconnecting… (attempt {_netTries})";
+            boot.Reconnect(err => { if (err != null && _netOverlayMsg != null) _netOverlayMsg.text = $"{err} — trying again… (attempt {_netTries})"; });
+        }
+        private void EndNetOverlay()
+        {
+            _netRetry?.Pause(); _netRetry = null;
+            _netOverlay?.RemoveFromHierarchy(); _netOverlay = null; _netOverlayMsg = null;
         }
 
         /// <summary>Koltuğun açılış sayfası: draft listesi bekliyorsa Draft, açık artırma sürüyorsa Auction, yoksa Home.</summary>
@@ -651,6 +724,7 @@ namespace SuperLig.Game
         public void Toast(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
+            text = ClubNames.Shorten(GameBootstrap.Instance?.World, text);   // çekirdeğin bildirimi tam kulüp adı taşır: ekranda puan cetvelindeki kısa adla
             if (_toast == null) { _toast = new Label { pickingMode = PickingMode.Ignore }; _toast.AddToClassList("toast"); _doc.rootVisualElement.Add(_toast); }
             _toast.text = text; _toast.style.display = DisplayStyle.Flex; _toast.BringToFront();
             _toast.schedule.Execute(() => _toast.style.display = DisplayStyle.None).ExecuteLater(2500);
@@ -677,7 +751,7 @@ namespace SuperLig.Game
             var ov = new VisualElement { name = "handover", focusable = true }; ov.AddToClassList("handover");
             var badge = ClubLogos.Badge(club, 128, 36); badge.style.marginBottom = 10;   // amblem varsa resim, yoksa renkli harf rozeti
             ov.Add(badge);
-            var t = new Label(club.Name.ToUpperInvariant()); t.AddToClassList("handover-title"); t.style.color = SetupFlow.ParseColor(club.PrimaryColor, Color.white); ov.Add(t);
+            var t = new Label(club.DisplayName.ToUpperInvariant()); t.AddToClassList("handover-title"); t.style.color = SetupFlow.ParseColor(club.PrimaryColor, Color.white); ov.Add(t);
             var m = new Label($"{club.ManagerName} — it's your turn"); m.AddToClassList("handover-sub"); ov.Add(m);
             var d = new Label(boot.World.Calendar.Today.ToString("dddd d MMMM yyyy", UiCulture)); d.AddToClassList("handover-date"); ov.Add(d);
             var b = new Button(HideHandover) { text = "TAKE OVER  ▶" }; b.AddToClassList("setup-btn"); b.style.marginTop = 26; ov.Add(b);
@@ -698,8 +772,9 @@ namespace SuperLig.Game
             var ov = new VisualElement { name = "modal", focusable = true }; ov.AddToClassList("modal");
             var card = new VisualElement(); card.AddToClassList("modal-card");
             var t = new Label(title); t.AddToClassList("modal-title"); card.Add(t);
-            var q = new Label(question); q.AddToClassList("modal-question"); card.Add(q);
-            if (!string.IsNullOrEmpty(body)) { var b = new Label(body); b.AddToClassList("modal-body"); card.Add(b); }
+            var w = GameBootstrap.Instance?.World;   // çekirdeğin yazısı tam kulüp adı taşıyabilir: kısa adla
+            var q = new Label(ClubNames.Shorten(w, question)); q.AddToClassList("modal-question"); card.Add(q);
+            if (!string.IsNullOrEmpty(body)) { var b = new Label(ClubNames.Shorten(w, body)); b.AddToClassList("modal-body"); card.Add(b); }
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("modal-actions");
             var yb = new Button(() => { HideModal(); onYes?.Invoke(); }) { text = yes }; yb.AddToClassList("setup-btn"); yb.AddToClassList("compact"); row.Add(yb);
             var nb = new Button(No) { text = no }; nb.AddToClassList("tool-btn"); nb.style.marginLeft = 10; nb.style.height = 32; nb.style.paddingLeft = 18; nb.style.paddingRight = 18; row.Add(nb);
@@ -754,6 +829,8 @@ namespace SuperLig.Game
         private VisualElement _popup;
         /// <summary>Açılır menü açık mı (liste satırına sağ tıkta seçim değişse de oyuncu sayfası açılmasın).</summary>
         public bool PopupOpen => _popup != null;
+        /// <summary>Maç ekranı açık mı (oyuncu menüsünün işinden sonra sayfa yeniden çizilmez — maç ekranı kendi akışında yenilenir).</summary>
+        public bool OnMatchScreen => _current is MatchPage;
         public void ShowPopup(VisualElement menu, Vector2 worldPos)
         {
             HidePopup();
@@ -910,7 +987,7 @@ namespace SuperLig.Game
         {
             var boot = GameBootstrap.Instance; var w = boot.World; var club = boot.MyClub;
             RefreshInboxBadge();
-            _clubName.text = club?.Name ?? "—";
+            _clubName.text = club?.DisplayName ?? "—";
             _managerName.text = club?.ManagerName ?? "";
             if (club != null && _clubLogo != null)
             {
@@ -925,6 +1002,7 @@ namespace SuperLig.Game
                     _clubLogo.style.borderTopColor = _clubLogo.style.borderBottomColor = _clubLogo.style.borderLeftColor = _clubLogo.style.borderRightColor = sec;
                 }
             }
+            RefreshNextMatch(boot, club);
             _brandSub.text = $"Season {w.Calendar.Season}";
             _dateLabel.text = w.Calendar.Today.ToString("ddd d MMM yyyy", UiCulture);
             bool hasEvent = w.Calendar.EventsOn(w.Calendar.Today).Any();
@@ -1021,6 +1099,55 @@ namespace SuperLig.Game
             _continueBtn.EnableInClassList("response", !draftOn && boot.Session.PendingResponse(boot.LocalSeat));
             _continueBtn.tooltip = draftOn ? "The season starts when the draft is resolved" : "";
         }
+
+        // ---------- Üst şerit: sıradaki maç (kulüp ve menajer adının sağında, her sayfada) ----------
+        private VisualElement _nextBox, _nextLogo; private Label _nextClub, _nextInfo, _nextWhen; private Core.Model.Club _nextOpp; private string _nextSig;
+        private const float NextLogoSize = 30f;   // orta boy amblem (kulübün kendi amblemi 34 px)
+        /// <summary>Sıradaki maç (GameSession.NextMatch — bugün oynanmamış maç dâhil): rakibin amblemi, adı ve hemen yanında (H) / (A) — ev sahibi miyim; adın sağında soluk yazıyla yarışma bilgisi —
+        /// lig maçında ligin adı ve rakibin sırası ("Premier League · 7th"; rakip henüz maç oynamadıysa yalnız ligin adı), kupa maçında kupa ve tur ("FA Cup · Third round",
+        /// "Europa League · League phase · Matchday 6"), hazırlık maçında "Friendly"; altta kalan gün (today / tomorrow / in N days). Tıklanınca rakibin kulüp sayfası.
+        /// Sıradaki maç yoksa (draft, sezon arası) görünmez. Sıra yalnız maç ya da gün değişince yeniden hesaplanır.</summary>
+        private void RefreshNextMatch(GameBootstrap boot, Core.Model.Club club)
+        {
+            if (_topbar == null) return;
+            if (_nextBox == null)
+            {
+                _nextBox = new VisualElement(); _nextBox.AddToClassList("next-match");
+                _nextLogo = new VisualElement { pickingMode = PickingMode.Ignore }; _nextLogo.AddToClassList("next-match-logo"); _nextBox.Add(_nextLogo);
+                var texts = new VisualElement { pickingMode = PickingMode.Ignore }; texts.AddToClassList("next-match-texts"); _nextBox.Add(texts);
+                var top = new VisualElement { pickingMode = PickingMode.Ignore }; top.AddToClassList("next-match-top"); texts.Add(top);
+                _nextClub = new Label { pickingMode = PickingMode.Ignore }; _nextClub.AddToClassList("next-match-club"); top.Add(_nextClub);
+                _nextInfo = new Label { pickingMode = PickingMode.Ignore }; _nextInfo.AddToClassList("next-match-info"); top.Add(_nextInfo);
+                _nextWhen = new Label { pickingMode = PickingMode.Ignore }; _nextWhen.AddToClassList("next-match-when"); texts.Add(_nextWhen);
+                _nextBox.RegisterCallback<ClickEvent>(_ => { if (_nextOpp != null) OpenClub(_nextOpp); });
+                var titles = _topbar.Q<VisualElement>(className: "topbar-titles");
+                _topbar.Insert(titles != null && titles.parent == _topbar ? _topbar.IndexOf(titles) + 1 : 0, _nextBox);   // kulüp ve menajer adının hemen sağı
+            }
+            var s = boot.Session; var w = boot.World;
+            var m = club != null && s != null && w != null ? s.NextMatch(club.Id) : null;
+            _nextOpp = m == null ? null : w.GetClub(m.HomeClubId == club.Id ? m.AwayClubId : m.HomeClubId);
+            _nextBox.style.display = _nextOpp == null ? DisplayStyle.None : DisplayStyle.Flex;
+            if (_nextOpp == null) return;
+            int days = (m.Date.Date - w.Calendar.Today.Date).Days;
+            string sig = $"{m.Key}|{m.Date.Ticks}|{w.Calendar.Today.Ticks}|{_nextOpp.Id}|{w.Fixture.Matches.Count(x => x.Played)}";   // maç, gün, rakip ya da oynanan lig maçı sayısı değişince yeniden
+            if (sig != _nextSig)
+            {
+                _nextSig = sig;
+                _nextLogo.Clear(); _nextLogo.Add(ClubLogos.Badge(_nextOpp, NextLogoSize));
+                _nextClub.text = $"{_nextOpp.DisplayName} ({(m.HomeClubId == club.Id ? "H" : "A")})";
+                string comp = Core.Sim.EuroCompetition.KindName(m.Competition);
+                if (m.Competition == Core.Sim.CompetitionKind.Friendly) _nextInfo.text = "Friendly";
+                else if (m.IsLeague)
+                {   // lig maçı: ligin adı ve rakibin sırası (rakip henüz maç oynamadıysa sıra yazılmaz)
+                    var row = Pages.LeagueTable.Compute(w, club.Id).FirstOrDefault(r => r.ClubId == _nextOpp.Id);
+                    _nextInfo.text = row != null && row.P > 0 ? $"{comp} · {NextOrdinal(row.Rank)}" : comp;
+                }
+                else _nextInfo.text = $"{comp} · {Core.Sim.EuroCompetition.MatchLabel(m)}";   // kupa: kupa ve tur
+            }
+            _nextWhen.text = "Next match · " + (days <= 0 ? "today" : days == 1 ? "tomorrow" : $"in {days} days");
+        }
+
+        private static string NextOrdinal(int n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");
 
         // ---------- Hazır noktalarının etiketi: noktanın altında, kim ve durumu ----------
         private Label _dotPop;
@@ -1299,6 +1426,7 @@ namespace SuperLig.Game
         }
 
         private bool _noBonusOk;   // primsiz maça çıkış onaylandı (onay penceresinin GO TO MATCH'i OnContinue'yu yeniden çağırır; bir kez kullanılır)
+        private string _injectionOkKey;   // iğneyle oynatma onaylandı: onaylanan iğneli oyuncuların kimlikleri (kadro değişip başka iğneli girerse yeniden sorulur); maça çıkınca silinir
         private void OnContinue()
         {
             var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
@@ -1356,6 +1484,16 @@ namespace SuperLig.Game
                 if (st == 1) { MdStage = 2; ShowPage("tactics"); RefreshTopbar(); Toast("Set your match squad, then press GO TO MATCH"); return; }
                 if (!(_current is TacticsPage)) { ShowPage("tactics"); RefreshTopbar(); return; }   // GO TO TACTICS: maç öncesi taktik ekranına dönülür — maç yalnız oradan başlar (eskiden başka sayfadan da doğrudan maça giriliyordu)
                 { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Blocked("kadro sorunu: " + lp); Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", "LATER"); return; } }
+                // iğneli oyuncu maç kadrosundaysa uyar (karar): oynar ama sakatlığı uzayabilir, iğne başına ücret — "GO TO MATCH" ile sürer, "BACK TO SQUAD" Tactics'te kalır (kadro değiştirilir)
+                var shots = s.InjectionPlayers(boot.LocalSeat); string shotKey = string.Join(",", shots.Select(p => p.Id));
+                if (shots.Count > 0 && _injectionOkKey != shotKey)
+                {
+                    string names = shots.Count == 1 ? shots[0].Name : string.Join(", ", shots.Take(shots.Count - 1).Select(p => p.Name)) + " and " + shots[shots.Count - 1].Name;
+                    Confirm("Painkilling injection", $"{names} will play with a painkilling injection.",
+                        $"{(shots.Count == 1 ? "His" : "Their")} injury may get worse — {Core.Sim.Injuries.InjectionWeeks()} more out. The injection costs {Money.Format(GameConfig.Current.InjuryInjectionCost)}{(shots.Count > 1 ? " per player" : "")}.",
+                        () => { _injectionOkKey = shotKey; OnContinue(); }, "GO TO MATCH", "BACK TO SQUAD");
+                    return;
+                }
                 // galibiyet primi vadedilmediyse sor (karar: prim vermeden maça çıkıldığı fark edilmiyordu) — "GO TO MATCH" ile sorulmadan sürer, "SET A BONUS" Tactics'te kalır
                 var myMd = boot.MyClub == null ? null : s.MatchToday(boot.MyClub.Id);
                 if (myMd != null && !_noBonusOk && (myMd.HomeClubId == boot.MyClub.Id ? myMd.HomeBonus : myMd.AwayBonus) <= 0)
@@ -1364,7 +1502,7 @@ namespace SuperLig.Game
                         () => { _noBonusOk = true; OnContinue(); }, "GO TO MATCH", "SET A BONUS");
                     return;
                 }
-                _noBonusOk = false;
+                _noBonusOk = false; _injectionOkKey = null;
                 if (boot.Networked)
                 {
                     var r = boot.Send(new MatchReadyCommand()); if (!r.Ok) { Toast(r.Message); return; }
@@ -1416,10 +1554,10 @@ namespace SuperLig.Game
             _doc.rootVisualElement.schedule.Execute(() =>
             {
                 var boot = GameBootstrap.Instance; if (boot?.World == null || !boot.IsGameReady) return;
-                var hc = boot.World.GetHumanClub(seat); string who = hc == null ? $"Seat {seat + 1}" : string.IsNullOrEmpty(hc.ManagerName) ? hc.Name : hc.ManagerName;
+                var hc = boot.World.GetHumanClub(seat); string who = hc == null ? $"Seat {seat + 1}" : string.IsNullOrEmpty(hc.ManagerName) ? hc.DisplayName : hc.ManagerName;
                 RefreshTopbar();
-                if (on) Toast($"The AI is now in charge of {hc?.Name} — {who} is not connected");
-                else if (boot.Lobby().FirstOrDefault(l => l.Seat == seat)?.Connected != true) Toast($"{hc?.Name} is waiting for {who} again");
+                if (on) Toast($"The AI is now in charge of {hc?.DisplayName} — {who} is not connected");
+                else if (boot.Lobby().FirstOrDefault(l => l.Seat == seat)?.Connected != true) Toast($"{hc?.DisplayName} is waiting for {who} again");
                 _managersRefresh?.Invoke();
                 TryStartMatch();
             });
@@ -1570,11 +1708,21 @@ namespace SuperLig.Game
 
         // --- Maç ekranı tam ekrandır: kenar çubuğu, üst şerit ve sekmeler gizlenir; sayfa örneği gün boyunca korunur (çıkıp dönünce kaldığı yerden) ---
         private MatchPage _matchPage; private string _matchDay;
-        private void OpenMatch()
+        private void OpenMatch(bool resumePlay = false)
         {
             string day = GameBootstrap.Instance.World.Calendar.Today.ToString("yyyyMMdd") + ":" + GameBootstrap.Instance.LocalSeat;
-            if (_matchPage == null || _matchDay != day) { _matchPage = new MatchPage(); _matchDay = day; }
+            if (_matchPage == null || _matchDay != day) { _matchPage = new MatchPage { ResumePlay = resumePlay }; _matchDay = day; }
             Open(_matchPage);
+        }
+        /// <summary>KALDIĞI YERDEN (yeniden bağlanma / yeniden eşitleme sonrası): maçım sürüyorsa — herkes maça gitmiş, bugünkü maçım oynanmamış, ekranımın ilerlemesi bildirilmiş ve maçım bitmemiş /
+        /// devredilmemiş — maç ekranı kendiliğinden açılır ve host'un bildiği son saniyemden sürer (MatchPage.ResumeMine). Maç başlamamışsa ya da benim için bitmişse bir şey yapmaz (PLAY MATCH / LATEST SCORES olağan akış).</summary>
+        private void ResumeMatch(bool resumePlay)
+        {
+            var boot = GameBootstrap.Instance; var s = boot?.Session; var club = boot?.MyClub; if (s == null || club == null || !boot.Networked) return;
+            if (boot.World?.Draft == null || (boot.World.Draft.Active && !boot.World.Draft.Resolved)) return;
+            var m = s.MatchToday(club.Id); if (m == null || m.Played || !s.MatchReady(boot.LocalSeat) || !s.AllMatchReady) return;
+            int prog = s.MatchProgress(boot.LocalSeat, m.Key); if (prog < 0 || prog == int.MaxValue) return;
+            OpenMatch(resumePlay);
         }
         private void SetChrome(bool visible)
         {

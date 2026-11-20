@@ -13,7 +13,10 @@ namespace SuperLig.Core.Sim
     /// <summary>
     /// Yapay zekâ kulübünün SATIŞ kararı (kulübüne gelen transfer teklifine yanıt; tasarım §9 "Transfer teklifi — kulüple görüşme").
     /// 1) Oyuncunun yeri (StandingOf): yeni transfer · vazgeçilmez · ilk 11 (yedeği var) · rotasyon · fazla — A takımındaki OVR sırası ile piyasa değeri sırasının iyisinden.
-    /// 2) İlk teklifte "satılık mı" kurası: yere göre ret olasılığı; teklif piyasa değerini aştıkça düşer (yeni transferde düşmez).
+    ///    Sınır zarı (Relaxed): kura sırası başına TransferKeyRelaxPct % olasılıkla kulüp vazgeçilmezlik sınırını düşürür — o değerlendirmede yalnız sırada ilk TransferKeyRankRelaxed
+    ///    oyuncu vazgeçilmezdir; ilk 11'in kalanı, yedeği olmasa da, "ilk 11" sayılır.
+    /// 2) İlk teklifte "satılık mı" kurası: yere göre ret olasılığı; alıcı kulüp satandan güçlüyse düşer (StrengthCut: en iyi 11 farkının her puanı için TransferRefuseGapCut %),
+    ///    teklif piyasa değerini aştıkça düşer (ikisi de yeni transferde işlemez).
     /// 3) İstenen fiyat = piyasa değeri × yerin katsayısı (teklif başına kura). Teklifin DEĞERİ (ValueOf: satan kulübün gözünden — taksit iskontolu, koşullu ödeme olasılıkla,
     ///    satış payı ve geri alma hakkı artı, maaş katkısı eksi) istenen fiyatı karşılarsa kabul; yakınsa yarı yarıya kabul; çok altındaysa ret; arası karşı teklif.
     /// 4) Pazarlık: her yeni teklifte istenen fiyat biraz iner (yedeği olan oyuncuda daha çok), tabanın altına inmez; son turda kulüp son teklifini bildirir.
@@ -25,7 +28,7 @@ namespace SuperLig.Core.Sim
     {
         // kura kalemleri (tuzun son ayırıcısı)
         private const int ItRefuse = 1, ItOverpay = 2, ItAsk = 3, ItFloor = 4, ItRounds = 5, ItNear = 6, ItNearPct = 7, ItInsult = 8, ItDrop = 9, ItDelay = 10, ItSellOnChance = 12, ItRaise = 14, ItSellOnPct = 13,
-            ItDisc = 20, ItProb = 21, ItSellOnWorth = 22, ItProfitWorth = 23, ItBuyBackWorth = 24;
+            ItDisc = 20, ItProb = 21, ItSellOnWorth = 22, ItProfitWorth = 23, ItBuyBackWorth = 24, ItRelax = 25;
 
         /// <summary>Kuraların tohumu: oyuncu + alıcı kulüp + satan kulüp + kura sırası (TransferBid.Draw). Kulüp görüşmeye girmeden reddettiyse ("not for sale") alıcının yeni teklifi,
         /// son kuranın çekildiği teklifi (TransferBid.DrawBase) en az RedrawRaise kadar aşınca kura sırası artar: değerlendirme baştan, yeni kuralarla yapılır (satılık mı, istenen fiyat,
@@ -45,8 +48,9 @@ namespace SuperLig.Core.Sim
 
         /// <summary>Oyuncunun kulüpteki yeri; covered = mevkisinde yedeği var (aynı mevkiyi oynayan, OVR'ı en çok TransferCoverGap düşük başka A takımı oyuncusu).
         /// Sıra, A takımındaki OVR sırası ile piyasa değeri sırasından İYİ olanıdır: değeri yüksek genç, OVR'ı henüz düşük diye rotasyon ya da fazla sayılmaz
-        /// (kulüp kaliteli gencini ilk 11 oyuncusu gibi korur). U21 kadrosundaki oyuncu A takımının değer sırasına göre yerleşir; en kötü rotasyondur.</summary>
-        public static SquadStanding StandingOf(World w, Club club, Player p, out bool covered)
+        /// (kulüp kaliteli gencini ilk 11 oyuncusu gibi korur). U21 kadrosundaki oyuncu A takımının değer sırasına göre yerleşir; en kötü rotasyondur.
+        /// relaxed = sınır zarı tuttu (Relaxed): vazgeçilmezlik sınırı TransferKeyRank yerine TransferKeyRankRelaxed'dir ve yedeksizlik oyuncuyu vazgeçilmez yapmaz.</summary>
+        public static SquadStanding StandingOf(World w, Club club, Player p, out bool covered, bool relaxed = false)
         {
             var c = GameConfig.Current;
             var squad = w.PlayersOf(club).OrderByDescending(x => x.Ovr).ThenBy(x => x.Id).ToList();
@@ -57,10 +61,24 @@ namespace SuperLig.Core.Sim
             bool youth = rank == 0;
             int valueRank = squad.Count(x => x.Id != p.Id && (x.Value > p.Value || x.Value == p.Value && x.Id < p.Id)) + 1;   // A takımında kaç oyuncu ondan değerli (+1)
             int place = youth ? valueRank : Math.Min(rank, valueRank);
-            if (place <= c.TransferKeyRank) return SquadStanding.Indispensable;
-            if (place <= 11) return covered ? SquadStanding.Starter : SquadStanding.Indispensable;   // ilk 11: OVR ya da değer sırasında ilk 11 (kondisyon ve sakatlıktan bağımsız)
+            if (place <= (relaxed ? c.TransferKeyRankRelaxed : c.TransferKeyRank)) return SquadStanding.Indispensable;
+            if (place <= 11) return covered || relaxed ? SquadStanding.Starter : SquadStanding.Indispensable;   // ilk 11: OVR ya da değer sırasında ilk 11 (kondisyon ve sakatlıktan bağımsız)
             if (youth) return SquadStanding.Rotation;   // U21 kadrosundaki genç: kulüp bırakabilir ama bedavaya vermez
             return place <= c.TransferRotationRank ? SquadStanding.Rotation : SquadStanding.Surplus;
+        }
+
+        /// <summary>Sınır zarı: bu kura sırasında kulüp vazgeçilmezlik sınırını düşürdü mü (TransferKeyRelaxPct %). Kura sırasına bağlıdır: aynı kuralarla yinelenen teklifte sonuç aynıdır,
+        /// görüşmeye girmeden reddedilip yükseltilen teklifte (yeni kura sırası) zar yeniden atılır.</summary>
+        public static bool Relaxed(World w, TransferBid b) => MoraleModel.Unit(MoraleModel.Salt(Seed(w, b), ItRelax, 99)) * 100.0 < GameConfig.Current.TransferKeyRelaxPct;
+
+        /// <summary>Güç farkı indirimi (0–1): alıcı kulübün en iyi 11 ortalaması (Club.Best11) satanınkinden yüksekse farkın her puanı ret olasılığını TransferRefuseGapCut % küçültür
+        /// (küçük kulüp güçlü alıcıya direnemez); alıcı güçlü değilse 0.</summary>
+        public static double StrengthCut(World w, TransferBid bid)
+        {
+            var c = GameConfig.Current; var buyer = w.GetClub(bid.BuyerClubId); var seller = w.GetClub(bid.SellerClubId);
+            if (buyer == null || seller == null || c.TransferRefuseGapCut <= 0) return 0;
+            double gap = buyer.Best11(w) - seller.Best11(w);
+            return gap <= 0 ? 0 : Math.Min(1.0, gap * c.TransferRefuseGapCut / 100.0);
         }
 
         public static string StandingLabel(SquadStanding s) => s switch
@@ -146,13 +164,14 @@ namespace SuperLig.Core.Sim
         /// <summary>Yanıt süresi (gün; 0 = aynı gün): teklif ve tur başına kura.</summary>
         public static int ReplyDelay(World w, TransferBid bid) => Math.Max(0, MoraleModel.Pick(GameConfig.Current.TransferReplyDays, MoraleModel.Salt(Seed(w, bid), bid.Round, ItDelay)));
 
-        /// <summary>İlk teklifteki ret olasılığı (%): yerin aralığından, teklifin değeri piyasa değerini aştıkça düşer (yeni transferde düşmez).</summary>
+        /// <summary>İlk teklifteki ret olasılığı (%): yerin aralığından; alıcı kulüp satandan güçlüyse küçülür (StrengthCut), teklifin değeri piyasa değerini aştıkça düşer (ikisi de yeni transferde işlemez).</summary>
         public static double RefusalPct(World w, TransferBid bid, Player p, SquadStanding st, long offerValue)
         {
             var c = GameConfig.Current; long seed = Seed(w, bid);
             double[] range = st == SquadStanding.NewSigning ? c.TransferRefuseNew : st == SquadStanding.Indispensable ? c.TransferRefuseKey : st == SquadStanding.Starter ? c.TransferRefuseStarter : st == SquadStanding.Rotation ? c.TransferRefuseRotation : null;
             if (range == null) return 0;
             double pct = U(range, MoraleModel.Salt(seed, ItRefuse), 0);
+            if (st != SquadStanding.NewSigning) pct *= 1 - StrengthCut(w, bid);
             if (st != SquadStanding.NewSigning && p.Value > 0 && c.TransferOverpayStep > 0)
             {
                 double over = (double)offerValue / p.Value - 1.0;
@@ -165,7 +184,7 @@ namespace SuperLig.Core.Sim
         private static void Setup(World w, TransferBid bid, Club seller, Player p)
         {
             var c = GameConfig.Current; long seed = Seed(w, bid);
-            var st = StandingOf(w, seller, p, out _);
+            var st = StandingOf(w, seller, p, out _, Relaxed(w, bid));
             bid.Standing = (int)st;
             double[] ask = st == SquadStanding.Surplus ? c.TransferAskSurplus : st == SquadStanding.Rotation ? c.TransferAskRotation : st == SquadStanding.Starter ? c.TransferAskStarter : c.TransferAskKey;
             long open = Money.RoundFee((long)Math.Round(p.Value * U(ask, MoraleModel.Salt(seed, ItAsk), 1.0)));
@@ -214,7 +233,7 @@ namespace SuperLig.Core.Sim
             double near = U(c.TransferNearAccept, MoraleModel.Salt(seed, bid.Round, ItNear), 0.94);
             if (v >= bid.Ask * near && MoraleModel.Unit(MoraleModel.Salt(seed, bid.Round, ItNearPct, 99)) * 100.0 < U(c.TransferNearAcceptPct, MoraleModel.Salt(seed, bid.Round, ItNearPct), 50))
             { bid.Response = $"{who} accept your offer for {sur}."; return BidReply.Accept; }
-            double insult = U(c.TransferInsult, MoraleModel.Salt(seed, bid.Round, ItInsult), 0.48);
+            double insult = U(c.TransferInsult, MoraleModel.Salt(seed, bid.Round, ItInsult), 0.35);
             if (v < bid.Ask * insult) { bid.Response = $"{who} dismiss your offer for {sur} as derisory."; return BidReply.Reject; }
             if (bid.Final) { bid.Response = $"{who} had made their final offer for {sur} — the talks are over."; return BidReply.Reject; }
 
@@ -222,6 +241,7 @@ namespace SuperLig.Core.Sim
             var ct = BuildCounter(w, bid, p, offer, st);
             bid.Final = bid.Round >= bid.MaxRounds;   // son teklif: alıcı kabul eder ya da çekilir (yeni teklif gönderilmez)
             bid.Counter = ct;
+            bid.AddStep(w.Calendar.Today, bid.SellerClubId, ct, bid.Final);   // teklif geçmişi: satıcının karşı teklifi
             bid.Response = bid.Final ? $"{who} make their final offer for {sur}: {Describe(ct)}. Take it or leave it."
                 : $"{who} want more for {sur}: {Describe(ct)}.";
             return BidReply.Counter;
@@ -334,7 +354,7 @@ namespace SuperLig.Core.Sim
                 }
             }
             if (seen.Contains(BidItemKind.NextSalePct) && seen.Contains(BidItemKind.NextProfitPct)) return "Choose either a percentage of the next sale or of its profit, not both.";
-            if (t.Fee <= 0 && t.Items.Count == 0) return "Enter a fee.";   // boş teklif gönderilmez (bonservis kutusu boş açılır)
+            if (t.Fee <= 0 && t.Items.Count == 0) return "Enter a fee.";   // boş teklif gönderilmez (bonservis kutusu silinmiş, kalem yok)
             return null;
         }
         private static int Clamp(int v, int lo, int hi) => Math.Max(lo, Math.Min(hi, v));

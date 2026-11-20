@@ -43,7 +43,7 @@ namespace SuperLig.Game.Pages
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("offer-kind");
             Button B(string text, bool active, bool loan)
             {
-                var b = new Button(() => { if (_loan != loan) { _loan = loan; UIShell.Instance.Rebuild(); } }) { text = text };
+                var b = new Button(() => { if (_loan != loan) { _loan = loan; _hist = -1; Redraw(); } }) { text = text };
                 b.AddToClassList("offer-kind-btn"); b.EnableInClassList("active", active); return b;
             }
             row.Add(B("Transfer Offer", !_loan, false)); row.Add(B("Loan Offer", _loan, true));
@@ -75,22 +75,34 @@ namespace SuperLig.Game.Pages
             var seller = bid != null ? World.GetClub(bid.SellerClubId) : _p.ClubId.HasValue ? World.GetClub(_p.ClubId.Value) : null;
             var buyer = bid != null ? World.GetClub(bid.BuyerClubId) : my;
             var mode = LoanModeOf(bid, my, selling);
+            // geçmiş: bu kiralığın bütün adımları (TransferOfferPage.History'nin kiralık karşılığı)
+            var hist = LoanHistory(bid);
+            int live = hist.Count == 0 ? -1 : mode == Mode.Compose ? hist.Count : hist.Count - 1;
+            int pos = live < 0 ? -1 : _hist < 0 || _hist > live ? live : _hist;
+            bool past = pos >= 0 && pos < live;
 
-            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.AddToClassList("page");
-            var root = scroll.contentContainer;
+            VisualElement outer, root;
+            if (_embedded) outer = root = new VisualElement();
+            else { var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.AddToClassList("page"); outer = scroll; root = scroll.contentContainer; }
 
             var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("player-head");
-            var back = new Button(() => UIShell.Instance.Back()) { text = "‹", tooltip = "Back" }; back.AddToClassList("back-btn"); head.Add(back);
+            if (!_embedded) { var back = new Button(() => UIShell.Instance.Back()) { text = "‹", tooltip = "Back" }; back.AddToClassList("back-btn"); head.Add(back); }
             var other = selling ? buyer : seller;
             if (other != null) { var badge = ClubLogos.Badge(other, 72, 21); badge.style.marginRight = 14; badge.style.alignSelf = Align.Center; head.Add(badge); }
             var titles = new VisualElement();
             var name = new Label(_p.Name); name.AddToClassList("player-name"); titles.Add(name);
-            var sub = new Label(selling ? $"Loan offer from {buyer?.Name}" : $"Loan offer to {seller?.Name ?? "—"}"); sub.AddToClassList("player-sub"); titles.Add(sub);
+            var sub = new Label(selling ? $"Loan offer from {buyer?.DisplayName}" : $"Loan offer to {seller?.DisplayName ?? "—"}"); sub.AddToClassList("player-sub"); titles.Add(sub);
             head.Add(titles);
+            if (live >= 0)
+            {
+                var hsp = new VisualElement(); hsp.AddToClassList("grow"); head.Add(hsp);
+                string cap = pos < hist.Count ? StepCaption(hist[pos].Step.ClubId, hist[pos].Step.ClubId == hist[pos].Bid.BuyerClubId, hist[pos].Step.Final, hist[pos].Step.Date) : "New offer";
+                head.Add(HistNav(pos, live + 1, cap));
+            }
             root.Add(head);
 
             LoanTerms terms; bool editable = false; LoanTerms compare = null;
-            if (tab == "Previous Offer") { terms = bid?.Previous; mode = Mode.View; }
+            if (past) { terms = hist[pos].Step.Terms; compare = pos > 0 ? hist[pos - 1].Step.Terms : null; mode = Mode.View; }
             else
             {
                 string key = $"L{bid?.Id ?? 0}:{bid?.Round ?? 0}:{(bid == null ? -1 : (int)bid.Status)}";
@@ -115,12 +127,13 @@ namespace SuperLig.Game.Pages
                 }
             }
 
-            var offer = Widget(selling ? $"LOAN OFFER FROM {(buyer?.Name ?? "—").ToUpperInvariant()}" : $"LOAN OFFER · {(seller?.Name ?? "—").ToUpperInvariant()}", out var ob, 1f);
-            var kinds = KindToggle(my); if (kinds != null) ob.Add(kinds);
-            var banner = tab == "Previous Offer" ? null : LoanBanner(bid, mode, selling, buyer, seller);
+            var offer = Widget(selling ? $"LOAN OFFER FROM {(buyer?.DisplayName ?? "—").ToUpperInvariant()}" : $"LOAN OFFER · {(seller?.DisplayName ?? "—").ToUpperInvariant()}", out var ob, 1f);
+            var kinds = _embedded || past ? null : KindToggle(my); if (kinds != null) ob.Add(kinds);
+            var banner = past ? PastBanner(hist[pos].Step.ClubId == hist[pos].Bid.BuyerClubId, hist[pos].Step.Final, hist[pos].Step.ClubId, hist[pos].Step.Date, LastOfClosed(hist, pos) ? hist[pos].Bid.Status : (BidStatus?)null)
+                       : LoanBanner(bid, mode, selling, buyer, seller);
             if (banner != null) ob.Add(banner);
-            var live = World.LoanLive(_p.Id);
-            if (bid == null && live != null) ob.Add(Muted(live.Status == LoanStatus.Active ? $"{_p.Name} is on loan at {World.GetClub(live.ToClubId)?.Name} until {live.Ends.ToString("d MMMM yyyy", Ui)}." : $"{_p.Name} has agreed to join {World.GetClub(live.ToClubId)?.Name} on loan."));
+            var liveLoan = World.LoanLive(_p.Id);
+            if (bid == null && liveLoan != null) ob.Add(Muted(liveLoan.Status == LoanStatus.Active ? $"{_p.Name} is on loan at {World.GetClub(liveLoan.ToClubId)?.DisplayName} until {liveLoan.Ends.ToString("d MMMM yyyy", Ui)}." : $"{_p.Name} has agreed to join {World.GetClub(liveLoan.ToClubId)?.DisplayName} on loan."));
 
             Label pVal = null, uVal = null; Button negBtn = null;
             bool buying = !selling && my != null;
@@ -133,7 +146,7 @@ namespace SuperLig.Game.Pages
                 uVal.text = wageKnown ? Money.Format(terms.UnusedPackage(_p.Wage)) : Money.Format(terms.UnusedFee) + " + wages";
             };
 
-            if (terms == null) { if (bid != null || live == null) ob.Add(Muted(tab == "Previous Offer" ? "No previous offer." : "No offer on the table.")); }
+            if (terms == null) { if (bid != null || liveLoan == null) ob.Add(Muted("No offer on the table.")); }
             else
             {
                 ob.Add(LoanTermsView(terms, editable, compare, refresh));
@@ -152,7 +165,7 @@ namespace SuperLig.Game.Pages
                 ob.Add(sum);
             }
 
-            if (tab != "Previous Offer")
+            if (!past)
             {
                 var act = new VisualElement(); act.AddToClassList("row"); act.AddToClassList("neg-actions"); act.AddToClassList("bid-actions");
                 var sp = new VisualElement(); sp.AddToClassList("grow"); act.Add(sp);
@@ -160,7 +173,7 @@ namespace SuperLig.Game.Pages
                 {
                     case Mode.Compose:
                         act.Add(Primary("MAKE LOAN OFFER  ▶", () => SendLoan(new LoanBidCommand { PlayerId = _p.Id, Terms = _loanDraft.Clone() })));
-                        act.Add(Tool("CANCEL", () => UIShell.Instance.Back()));
+                        if (!_embedded) act.Add(Tool("CANCEL", () => UIShell.Instance.Back()));
                         break;
                     case Mode.Waiting:
                         act.Add(Tool("WITHDRAW OFFER", () => SendLoan(new LoanBidWithdrawCommand { BidId = bid.Id }, close: false), danger: true));
@@ -199,16 +212,21 @@ namespace SuperLig.Game.Pages
             var left = Stack(0f, PlayerCard(my), buying ? LoanBudgetCard(my) : ClubCard(selling ? buyer : seller));
             left.style.width = 300; left.style.flexShrink = 0;
             root.Add(Row(left, offer));
-            return scroll;
+            return outer;
         }
+
+        /// <summary>Bu kiralığın geçmişi: aynı oyuncu için aynı alan ile veren kulüp arasındaki bütün kiralık teklifleri (sırayla) ve her birinin adımları.</summary>
+        private List<(LoanBid Bid, LoanStep Step)> LoanHistory(LoanBid bid)
+            => bid == null ? new List<(LoanBid, LoanStep)>()
+             : World.LoanBids.Where(b => b.PlayerId == bid.PlayerId && b.BuyerClubId == bid.BuyerClubId && b.SellerClubId == bid.SellerClubId).OrderBy(b => b.Id).SelectMany(b => b.Steps.Select(s => (b, s))).ToList();
 
         private void SendLoan(Command cmd, bool close = true)
         {
             var r = Boot.Send(cmd);
             UIShell.Instance.Toast(r.Message);
             if (!r.Ok) return;
-            _loanDraftKey = null;
-            if (close) UIShell.Instance.Back(); else UIShell.Instance.Rebuild();
+            _loanDraftKey = null; _hist = -1;
+            if (close && !_embedded) UIShell.Instance.Back(); else UIShell.Instance.Rebuild();   // gömülü: gelen kutusu yeniden çizilir
             UIShell.Instance.RefreshTopbarPublic();
         }
 
@@ -217,18 +235,18 @@ namespace SuperLig.Game.Pages
             if (bid == null) return null;
             string kind, tag, text;
             var loan = World.Loans.LastOrDefault(l => l.BidId == bid.Id);
-            string agreed = loan == null ? bid.Response : loan.Status == LoanStatus.Active ? $"On loan at {buyer?.Name} until {loan.Ends.ToString("d MMMM yyyy", Ui)}."
-                : loan.Status == LoanStatus.Arranged ? $"He joins {buyer?.Name} on loan on {loan.Starts.ToString("d MMMM", Ui)}, until {loan.Ends.ToString("d MMMM yyyy", Ui)}."
-                : loan.Status == LoanStatus.Ended ? $"The loan at {buyer?.Name} ended on {loan.Ends.ToString("d MMMM yyyy", Ui)}." : "The loan fell through.";
+            string agreed = loan == null ? bid.Response : loan.Status == LoanStatus.Active ? $"On loan at {buyer?.DisplayName} until {loan.Ends.ToString("d MMMM yyyy", Ui)}."
+                : loan.Status == LoanStatus.Arranged ? $"He joins {buyer?.DisplayName} on loan on {loan.Starts.ToString("d MMMM", Ui)}, until {loan.Ends.ToString("d MMMM yyyy", Ui)}."
+                : loan.Status == LoanStatus.Ended ? $"The loan at {buyer?.DisplayName} ended on {loan.Ends.ToString("d MMMM yyyy", Ui)}." : "The loan fell through.";
             if (selling)
             {
                 switch (bid.Status)
                 {
-                    case BidStatus.Sent: kind = "counter"; tag = mode == Mode.RespondFinal ? "FINAL OFFER" : "MUST RESPOND"; text = bid.AiBuyer && bid.Round > 1 ? bid.Response : $"{buyer?.Name} want to take him on loan: {LoanAi.Describe(bid.Offer)}."; break;
-                    case BidStatus.Countered: kind = "counter"; tag = "AWAITING REPLY"; text = $"Your terms are with {buyer?.Name}."; break;
+                    case BidStatus.Sent: kind = "counter"; tag = mode == Mode.RespondFinal ? "FINAL OFFER" : "MUST RESPOND"; text = bid.AiBuyer && bid.Round > 1 ? bid.Response : $"{buyer?.DisplayName} want to take him on loan: {LoanAi.Describe(bid.Offer)}."; break;
+                    case BidStatus.Countered: kind = "counter"; tag = "AWAITING REPLY"; text = $"Your terms are with {buyer?.DisplayName}."; break;
                     case BidStatus.Accepted: case BidStatus.Completed: kind = "deal"; tag = "LOAN AGREED"; text = agreed; break;
                     case BidStatus.Rejected: kind = "over"; tag = "REJECTED"; text = "You turned the offer down."; break;
-                    case BidStatus.Withdrawn: kind = "dropped"; tag = "WITHDRAWN"; text = bid.AiBuyer ? $"{buyer?.Name} pulled out of the talks." : $"{buyer?.Name} withdrew the offer."; break;
+                    case BidStatus.Withdrawn: kind = "dropped"; tag = "WITHDRAWN"; text = bid.AiBuyer ? $"{buyer?.DisplayName} pulled out of the talks." : $"{buyer?.DisplayName} withdrew the offer."; break;
                     default: kind = "dropped"; tag = "OFF"; text = string.IsNullOrEmpty(bid.Response) ? "The offer is off the table." : bid.Response; break;
                 }
             }
@@ -236,7 +254,7 @@ namespace SuperLig.Game.Pages
             {
                 switch (bid.Status)
                 {
-                    case BidStatus.Sent: kind = "counter"; tag = "AWAITING REPLY"; text = bid.SellerSeat >= 0 ? $"{(string.IsNullOrEmpty(seller?.ManagerName) ? seller?.Name : seller.ManagerName)} has to answer your offer." : $"{seller?.Name} will answer{(bid.ReplyOn.HasValue ? " by " + bid.ReplyOn.Value.ToString("d MMMM", Ui) : " soon")}."; break;
+                    case BidStatus.Sent: kind = "counter"; tag = "AWAITING REPLY"; text = bid.SellerSeat >= 0 ? $"{(string.IsNullOrEmpty(seller?.ManagerName) ? seller?.DisplayName : seller.ManagerName)} has to answer your offer." : $"{seller?.DisplayName} will answer{(bid.ReplyOn.HasValue ? " by " + bid.ReplyOn.Value.ToString("d MMMM", Ui) : " soon")}."; break;
                     case BidStatus.Countered: kind = "counter"; tag = mode == Mode.FinalCounter ? "FINAL OFFER" : "COUNTER-OFFER"; text = bid.Response; break;
                     case BidStatus.Accepted: case BidStatus.Completed: kind = "deal"; tag = "LOAN AGREED"; text = agreed; break;
                     case BidStatus.Rejected: kind = "over"; tag = "REJECTED"; text = bid.Response; break;
@@ -246,7 +264,7 @@ namespace SuperLig.Game.Pages
             }
             var box = new VisualElement(); box.AddToClassList("row"); box.AddToClassList("bid-banner"); box.AddToClassList(kind);
             var t = new Label(tag); t.AddToClassList("neg-tag"); t.AddToClassList(kind); box.Add(t);
-            if (!string.IsNullOrEmpty(text)) { var l = new Label(text); l.AddToClassList("bid-banner-text"); box.Add(l); }
+            if (!string.IsNullOrEmpty(text)) { var l = new Label(ClubNames.Shorten(World, text)); l.AddToClassList("bid-banner-text"); box.Add(l); }
             return box;
         }
 

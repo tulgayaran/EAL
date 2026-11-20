@@ -133,7 +133,7 @@ namespace SuperLig.Game.Pages
             ["val"] = p => Knowledge.ValueEstimate(World, Viewer, p),   // aralıkta ortası (gerçek değer sızmasın)
             ["wage"] = p => Knowledge.WageKnown(World, Viewer, p) ? p.Wage : -1,
             ["cost"] = p => Knowledge.WageKnown(World, Viewer, p) ? Cost1Y(p) : -1,
-            ["club"] = p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "",
+            ["club"] = p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).DisplayName : "",
             ["nat"] = p => p.Nation,
             ["kn"] = p => Knowledge.Degree(World, Viewer, p),
             ["src"] = p => World.Draft.Seats[GameBootstrap.Instance.LocalSeat]?.IsOffered(p.Id) == true ? 1 : 0,

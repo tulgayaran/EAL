@@ -154,23 +154,28 @@ namespace SuperLig.Core.Sim
             return r;
         }
 
-        private static readonly Dictionary<long, (double[] mean, double[] sd)> _leagueRef = new Dictionary<long, (double[], double[])>();
-        /// <summary>Ligin kulüplerinin (Quick Pick ilk 11) profil ortalaması ve standart sapması — dünya başına bir kez (anahtar: seed ve lig kulüp kimlikleri). Tek kulüplü ligde sapma 0 → z 0 (Gegenpress varsayılan değil: ilk eşit stil).</summary>
+        /// <summary>Ligin kulüplerinin (Quick Pick ilk 11) profil ortalaması ve standart sapması — DÜNYADA saklanan değer (World.AiLeagueMean / AiLeagueSd: pazartesi yenilenir, kayda ve anlık görüntüye girer;
+        /// her bilgisayarda aynı). Henüz saklanmamışsa (yeni dünyanın ilk günü) o anki dünyadan hesaplanır, saklanmaz. Tek kulüplü ligde sapma 0 → z 0 (Gegenpress varsayılan değil: ilk eşit stil).</summary>
         private static (double[] mean, double[] sd) LeagueReference(World world)
+            => world.AiLeagueMean != null && world.AiLeagueSd != null ? (world.AiLeagueMean, world.AiLeagueSd) : ComputeLeagueReference(world);
+
+        /// <summary>Stil ölçüsünü o anki dünyadan yeniden hesaplar ve dünyaya yazar. Yalnız her kopyada aynı anda işleyen yerlerden çağrılır: gün ilerleyişi (pazartesi ya da değer yokken — GameSession)
+        /// ve diskten yükleme (değeri olmayan eski kayıt — SaveGame.ReadFile; istemciler değeri host'un anlık görüntüsünden alır).</summary>
+        public static void RefreshLeagueReference(World world)
         {
-            var ids = world.SuperLigClubs.Select(c => c.Id).OrderBy(x => x).ToList();
-            long key = world.Settings.Seed * 1000003L + ids.Count * 7919L + ids.Sum(x => (long)x * 31);
-            lock (_leagueRef)
+            var (mean, sd) = ComputeLeagueReference(world);
+            world.AiLeagueMean = mean; world.AiLeagueSd = sd;
+        }
+
+        private static (double[] mean, double[] sd) ComputeLeagueReference(World world)
+        {
+            var rows = world.SuperLigClubs.Where(c => c.PlayerIds.Count >= 11).Select(c => Profile(world, Lineup.AutoPick(world, c))).ToList();
+            var mean = new double[6]; var sd = new double[6];
+            if (rows.Count > 0)
             {
-                if (_leagueRef.TryGetValue(key, out var cached)) return cached;
-                var rows = world.SuperLigClubs.Where(c => c.PlayerIds.Count >= 11).Select(c => Profile(world, Lineup.AutoPick(world, c))).ToList();
-                var mean = new double[6]; var sd = new double[6];
-                if (rows.Count > 0)
-                {
-                    for (int k = 0; k < 6; k++) { mean[k] = rows.Average(r => r[k]); sd[k] = Math.Sqrt(rows.Average(r => (r[k] - mean[k]) * (r[k] - mean[k]))); }
-                }
-                var res = (mean, sd); _leagueRef[key] = res; return res;
+                for (int k = 0; k < 6; k++) { mean[k] = rows.Average(r => r[k]); sd[k] = Math.Sqrt(rows.Average(r => (r[k] - mean[k]) * (r[k] - mean[k]))); }
             }
+            return (mean, sd);
         }
 
         /// <summary>Puan tablosu payı: lig maçında, iki kulüp de en az 5 maç oynamışsa (rakip sırası − kendi sırası) × 3 / (kulüp sayısı − 1) — lider dipteki takıma karşı +3, dipteki lidere karşı −3; başka yarışmada ve sezon başında 0.</summary>

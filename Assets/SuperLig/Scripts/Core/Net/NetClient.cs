@@ -24,6 +24,11 @@ namespace SuperLig.Core.Net
         public long Seq { get; private set; }
         public bool Joined => Session != null && Seat >= 0;
         public bool Connected { get; private set; } = true;
+        /// <summary>Host'tan son çerçevenin üstünden geçen süre (sn).</summary>
+        public double HostSilence => Connected && Transport is TcpTransport tt ? tt.SilenceSeconds(0) : 0;
+        /// <summary>BAĞLANTI TAKILDI: host NetStallSeconds'tan uzun süredir sessiz ama henüz kopmuş sayılmadı (NetTimeoutSeconds). Arayüz maçı bekletir ve komut göndermez; veri yeniden akınca
+        /// kendiliğinden sürer, akmazsa bağlantı kopmuş sayılır (Disconnected → yeniden bağlanma).</summary>
+        public bool Stalled => Connected && HostSilence > GameConfig.Current.NetStallSeconds;
         public string Name { get; }
         public string Token { get; }
         public List<NetProtocol.LobbySeat> Lobby { get; private set; } = new List<NetProtocol.LobbySeat>();
@@ -80,12 +85,27 @@ namespace SuperLig.Core.Net
             _waitCmdId = id; _waitResult = null;
             Transport.Send(0, NetProtocol.Pack(NetProtocol.Msg.Cmd, w => { w.Write(id); w.Write(bytes); }));
             var sw = Stopwatch.StartNew();
-            while (_waitResult == null && Connected && sw.ElapsedMilliseconds < timeoutMs) { WhileWaiting?.Invoke(); Poll(); Thread.Sleep(2); }
+            while (_waitResult == null && Connected && sw.ElapsedMilliseconds < timeoutMs && !Stalled) { WhileWaiting?.Invoke(); Poll(); Thread.Sleep(2); }   // bağlantı takıldıysa beklenmez (ekran donmasın): yankı sonra gelirse yine uygulanır
             _waitCmdId = -1;
             var r = _waitResult;
             _waitResult = null;
             if (r != null) return r;
-            return CommandResult.Fail(Connected ? "The host did not answer in time" : "Connection to the host was lost");
+            return CommandResult.Fail(!Connected ? "Connection to the host was lost" : Stalled ? "The host is not answering — waiting for the connection" : "The host did not answer in time");
+        }
+
+        /// <summary>Komutu host'a gönderir, yankısını BEKLEMEZ (maç ilerleme bildirimi — MatchProgressCommand — gibi sık ve sonucu kullanılmayan komutlar): yankı gelince her zamanki gibi sırasıyla
+        /// uygulanır (HandleApply), reddi yok sayılır. Submit ekranı bir gidiş-dönüş boyunca durdurur (yarım saniyede bir bildirimde maç ekranı takılıyordu); bu durdurmaz. TCP sırası korunur:
+        /// sonra gönderilen komut host'a sonra varır.</summary>
+        public bool Post(Command cmd)
+        {
+            if (!Joined || !Connected) return false;
+            cmd.Seat = Seat;
+            byte[] bytes;
+            try { bytes = CommandCodec.Encode(cmd); }
+            catch (Exception ex) { Log?.Invoke("komut gönderilemedi: " + ex.Message); return false; }
+            int id = _nextCmdId++;
+            Transport.Send(0, NetProtocol.Pack(NetProtocol.Msg.Cmd, w => { w.Write(id); w.Write(bytes); }));
+            return true;
         }
 
         private bool _resyncPending;

@@ -64,8 +64,8 @@ namespace SuperLig.Game
             return el;
         }
 
-        /// <summary>Ruh hali yüzü (kartın sol altı; FM'deki gibi): durum −3 … +3 (Shouts.MoodLabel) — renkli daire (kırmızı → sarı → yeşil), iki göz, ağız (gülen / düz / somurtuk; Fired up'ta açık ağız) ve kaş
-        /// (Frustrated: içe çatık, Deflated: dışa düşük, Motivated / Fired up: kalkık); 4 Angry: koyu kırmızı, kısık gözler, dik çatık kaşlar, sıkılmış ağız; 5 Distracted: mavi-gri, gözbebekleri yana kaymış beyaz gözler, küçük düz ağız. İpucu durumun adı ve açıklaması.</summary>
+        /// <summary>Ruh hali yüzü (kartın sol altı; FM'deki gibi): durum −3 … +3 (Shouts.MoodLabel) — renkli daire (kırmızı → sarı → yeşil), iki göz ve ağız (gülen / düz / somurtuk; Fired up'ta açık ağız); kaş çizilmez (FM'deki gibi);
+        /// 4 Angry: koyu kırmızı, kısık gözler, sıkılmış ağız; 5 Distracted: mavi-gri, gözbebekleri yana kaymış beyaz gözler, küçük düz ağız. İpucu durumun adı ve açıklaması.</summary>
         public static VisualElement Face(int state, float size)
         {
             var el = Box(size, $"{Shouts.MoodLabel(state)} — {Shouts.MoodHint(state)}"); el.style.marginLeft = 0;
@@ -80,17 +80,16 @@ namespace SuperLig.Game
                 p.BeginPath(); p.Arc(c, R, 0f, 360f); p.Stroke();
                 float ex = s * 0.19f, ey = c.y - s * 0.10f, er = Mathf.Max(0.7f, s * 0.065f);
                 if (state == 5)
-                {   // dalgın: beyaz gözler, gözbebekleri yana kaymış, küçük düz ağız — kaş yok
+                {   // dalgın: beyaz gözler, gözbebekleri yana kaymış, küçük düz ağız
                     p.fillColor = new Color(0.97f, 0.97f, 0.97f); p.BeginPath(); p.Arc(new Vector2(c.x - ex, ey), er * 1.9f, 0f, 360f); p.Fill(); p.BeginPath(); p.Arc(new Vector2(c.x + ex, ey), er * 1.9f, 0f, 360f); p.Fill();
                     p.fillColor = Dark; p.BeginPath(); p.Arc(new Vector2(c.x - ex + er * 1.1f, ey - er * 0.4f), er, 0f, 360f); p.Fill(); p.BeginPath(); p.Arc(new Vector2(c.x + ex + er * 1.1f, ey - er * 0.4f), er, 0f, 360f); p.Fill();
                     p.BeginPath(); p.MoveTo(new Vector2(c.x - s * 0.14f, c.y + s * 0.24f)); p.LineTo(new Vector2(c.x + s * 0.10f, c.y + s * 0.24f)); p.Stroke();
                     return;
                 }
                 if (state == 4)
-                {   // öfkeli: kısık gözler (çizgi), çok dik içe çatık kaşlar, sıkılmış düz ağız
+                {   // öfkeli: kısık gözler (çizgi), sıkılmış düz ağız
                     p.lineWidth = Mathf.Max(0.9f, s * 0.10f);
                     p.BeginPath(); p.MoveTo(new Vector2(c.x - ex - er * 1.3f, ey)); p.LineTo(new Vector2(c.x - ex + er * 1.3f, ey)); p.MoveTo(new Vector2(c.x + ex - er * 1.3f, ey)); p.LineTo(new Vector2(c.x + ex + er * 1.3f, ey)); p.Stroke();
-                    p.BeginPath(); p.MoveTo(new Vector2(c.x - ex - s * 0.11f, c.y - s * 0.34f)); p.LineTo(new Vector2(c.x - ex + s * 0.09f, c.y - s * 0.19f)); p.MoveTo(new Vector2(c.x + ex + s * 0.11f, c.y - s * 0.34f)); p.LineTo(new Vector2(c.x + ex - s * 0.09f, c.y - s * 0.19f)); p.Stroke();
                     p.BeginPath(); p.MoveTo(new Vector2(c.x - s * 0.26f, c.y + s * 0.24f)); p.LineTo(new Vector2(c.x + s * 0.26f, c.y + s * 0.24f)); p.Stroke();
                     return;
                 }
@@ -98,10 +97,6 @@ namespace SuperLig.Game
                 p.fillColor = Dark;
                 p.BeginPath(); p.Arc(new Vector2(c.x - ex, ey), er, 0f, 360f); p.Fill();
                 p.BeginPath(); p.Arc(new Vector2(c.x + ex, ey), er, 0f, 360f); p.Fill();
-                // kaşlar
-                if (state >= 2) { float by = c.y - s * 0.26f; p.BeginPath(); p.MoveTo(new Vector2(c.x - ex - s * 0.09f, by)); p.LineTo(new Vector2(c.x - ex + s * 0.09f, by - s * 0.02f)); p.MoveTo(new Vector2(c.x + ex + s * 0.09f, by)); p.LineTo(new Vector2(c.x + ex - s * 0.09f, by - s * 0.02f)); p.Stroke(); }
-                else if (state == -2) { p.BeginPath(); p.MoveTo(new Vector2(c.x - ex - s * 0.10f, c.y - s * 0.30f)); p.LineTo(new Vector2(c.x - ex + s * 0.08f, c.y - s * 0.21f)); p.MoveTo(new Vector2(c.x + ex + s * 0.10f, c.y - s * 0.30f)); p.LineTo(new Vector2(c.x + ex - s * 0.08f, c.y - s * 0.21f)); p.Stroke(); }   // içe çatık
-                else if (state == -3) { p.BeginPath(); p.MoveTo(new Vector2(c.x - ex - s * 0.10f, c.y - s * 0.21f)); p.LineTo(new Vector2(c.x - ex + s * 0.08f, c.y - s * 0.29f)); p.MoveTo(new Vector2(c.x + ex + s * 0.10f, c.y - s * 0.21f)); p.LineTo(new Vector2(c.x + ex - s * 0.08f, c.y - s * 0.29f)); p.Stroke(); }   // dışa düşük
                 // ağız
                 float mr = s * 0.30f;
                 if (state == 3) { p.BeginPath(); p.Arc(new Vector2(c.x, c.y + s * 0.04f), mr, 15f, 165f); p.ClosePath(); p.Fill(); }   // açık ağız (gülen)
@@ -109,8 +104,8 @@ namespace SuperLig.Game
                 else if (state == 1) { p.BeginPath(); p.Arc(new Vector2(c.x, c.y - s * 0.10f), mr * 1.4f, 50f, 130f); p.Stroke(); }   // hafif gülümseme
                 else if (state == 0) { p.BeginPath(); p.MoveTo(new Vector2(c.x - s * 0.24f, c.y + s * 0.22f)); p.LineTo(new Vector2(c.x + s * 0.24f, c.y + s * 0.22f)); p.Stroke(); }
                 else if (state == -1) { float my = c.y + s * 0.22f; p.BeginPath(); p.MoveTo(new Vector2(c.x - s * 0.24f, my)); p.BezierCurveTo(new Vector2(c.x - s * 0.10f, my - s * 0.10f), new Vector2(c.x + s * 0.10f, my + s * 0.10f), new Vector2(c.x + s * 0.24f, my)); p.Stroke(); }   // dalgalı (gergin)
-                else if (state == -2) { p.BeginPath(); p.Arc(new Vector2(c.x, c.y + s * 0.42f), mr, 205f, 335f); p.Stroke(); }
-                else { p.BeginPath(); p.Arc(new Vector2(c.x, c.y + s * 0.50f), mr * 1.1f, 215f, 325f); p.Stroke(); }   // derin somurtuk
+                else if (state == -2) { p.BeginPath(); p.Arc(new Vector2(c.x, c.y + s * 0.42f), mr, 215f, 325f); p.Stroke(); }
+                else { p.BeginPath(); p.Arc(new Vector2(c.x, c.y + s * 0.50f), mr * 1.1f, 222f, 318f); p.Stroke(); }   // derin somurtuk
             };
             return el;
         }

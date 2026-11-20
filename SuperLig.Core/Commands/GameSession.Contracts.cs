@@ -187,7 +187,8 @@ namespace SuperLig.Core.Commands
                     deal.CompletesOn = tw.open ? today : (tw.opens ?? today);
                     CloseConfirmQuestion(deal);
                     GameLog.Event(today, $"transfer ONAY ({club.Name} ← {p.Name}): bütçeden ayrılan {Money.Format(cost)} (kalan {Money.Format(club.TransferBudget)}); katılım {deal.CompletesOn:dd.MM.yyyy}");
-                    if (deal.CompletesOn.Value.Date <= today.Date) { CompleteDeal(deal); return CommandResult.Success($"Confirmed — {sur} has joined {club.Name}."); }
+                    if (deal.CompletesOn.Value.Date <= today.Date) { CompleteDeal(deal); SigningNews(deal); return CommandResult.Success($"Confirmed — {sur} has joined {club.Name}."); }
+                    SigningNews(deal);   // imza haberi: ertesi gün herkese
                     Post(seat, InboxKind.Transfer, $"Transfer confirmed: {p.Name}", $"{(cost > 0 ? $"**{Money.Format(cost)}** is set aside from your transfer budget ({Money.Format(club.TransferBudget)} left) and leaves the overall balance when he joins. " : "")}**{p.Name}** joins when the transfer window opens on **{deal.CompletesOn.Value:d MMMM}**.", playerId: p.Id);
                     return CommandResult.Success($"Confirmed — {sur} joins on {deal.CompletesOn.Value:d MMMM}.");
                 }

@@ -44,7 +44,7 @@ namespace SuperLig.Game.Pages
             if (club != null) { var badge = ClubLogos.Badge(club, 72, 21); badge.style.marginRight = 14; badge.style.alignSelf = Align.Center; head.Add(badge); }
             var titles = new VisualElement();
             var name = new Label(_p.Name); name.AddToClassList("player-name"); titles.Add(name);
-            var sub = new Label($"{PositionFormat.Fm(_p.Position, _p.AltPositions)}  ·  {club?.Name ?? "Free agent"}  ·  {_p.Age} years old  ·  {_p.Nation}"); sub.AddToClassList("player-sub"); titles.Add(sub);
+            var sub = new Label($"{PositionFormat.Fm(_p.Position, _p.AltPositions)}  ·  {club?.DisplayName ?? "Free agent"}  ·  {_p.Age} years old  ·  {_p.Nation}"); sub.AddToClassList("player-sub"); titles.Add(sub);
             head.Add(titles);
             root.Add(head);
 
@@ -105,7 +105,7 @@ namespace SuperLig.Game.Pages
         private VisualElement ContractCard(Club club)
         {
             var w = Widget(null, out var body, 1.2f);
-            body.Add(Line(club != null ? $"Contracted to {club.Name}" : "Free agent", "hdr-strong"));
+            body.Add(Line(club != null ? $"Contracted to {club.DisplayName}" : "Free agent", "hdr-strong"));
             body.Add(ValueRow());
             body.Add(Line($"Wage: {(WageKnown ? $"{WageModel.Annual(_p.Wage)}  ({WageModel.Weekly(_p.Wage)})" : "unknown")} · contract until: {(_p.ContractUntil > 0 ? "June " + _p.ContractUntil : "—")}", null));
             body.Add(Line("Squad status: —", "muted"));
@@ -150,9 +150,9 @@ namespace SuperLig.Game.Pages
                 {
                     var bc = World.GetClub(sale.BuyerClubId); var saleBid = sale.BidId != 0 ? Session.GetBid(sale.BidId) : null;   // teklifle anlaşılan satışta şartların tamamı yazılır
                     string saleTerms = saleBid?.Agreed != null ? TransferAi.Describe(saleBid.Agreed) : Money.Format(sale.Fee);
-                    lrow.Add(Muted(sale.SaleInTalks ? $"Fee agreed with {bc?.Name}: {saleTerms} — he is in contract talks with them."
-                                 : sale.SaleAwaitingConfirm ? $"He has agreed a contract with {bc?.Name} ({saleTerms}) — {(Session.SaleConfirmDue(sale) ? "confirm the sale in your inbox" : "awaiting your confirmation")}."
-                                 : sold ? $"Sold to {bc?.Name} for {saleTerms} — leaves on {sale.CompletesOn?.ToString("d MMMM", Ui)}." : $"{bc?.Name} have offered {Money.Format(sale.Fee)} — answer in your inbox."));
+                    lrow.Add(Muted(sale.SaleInTalks ? $"Fee agreed with {bc?.DisplayName}: {saleTerms} — he is in contract talks with them."
+                                 : sale.SaleAwaitingConfirm ? $"He has agreed a contract with {bc?.DisplayName} ({saleTerms}) — {(Session.SaleConfirmDue(sale) ? "confirm the sale in your inbox" : "awaiting your confirmation")}."
+                                 : sold ? $"Sold to {bc?.DisplayName} for {saleTerms} — leaves on {sale.CompletesOn?.ToString("d MMMM", Ui)}." : $"{bc?.DisplayName} have offered {Money.Format(sale.Fee)} — answer in your inbox."));
                 }
                 else if (_p.TransferListed)
                 {
@@ -207,9 +207,9 @@ namespace SuperLig.Game.Pages
                     var brow = new VisualElement(); brow.AddToClassList("row"); brow.style.marginTop = 8; brow.style.alignItems = Align.Center;
                     var ob = new Button(() => UIShell.Instance.Open(new TransferOfferPage(_p, bidId))) { text = answer ? "ANSWER OFFER  ▶" : "VIEW OFFER  ▶" };
                     ob.AddToClassList("tool-btn"); ob.EnableInClassList("active", answer); ob.style.marginLeft = 0; brow.Add(ob);
-                    brow.Add(Muted(b.Status == BidStatus.Sent ? $"{bc?.Name} {(b.AiBuyer && b.Final ? "make their final offer:" : "offer")} {TransferAi.Describe(b.Offer)}."
-                        : b.Status == BidStatus.Countered ? $"Your terms are with {bc?.Name}: {TransferAi.Describe(b.Counter)}."
-                        : $"Fee agreed with {bc?.Name}: {TransferAi.Describe(b.Agreed)} — he is talking to them about a contract."));
+                    brow.Add(Muted(b.Status == BidStatus.Sent ? $"{bc?.DisplayName} {(b.AiBuyer && b.Final ? "make their final offer:" : "offer")} {TransferAi.Describe(b.Offer)}."
+                        : b.Status == BidStatus.Countered ? $"Your terms are with {bc?.DisplayName}: {TransferAi.Describe(b.Counter)}."
+                        : $"Fee agreed with {bc?.DisplayName}: {TransferAi.Describe(b.Agreed)} — he is talking to them about a contract."));
                     box.Add(brow);
                 }
             }
@@ -274,15 +274,15 @@ namespace SuperLig.Game.Pages
                 if (live.Status == LoanStatus.Active)
                 {
                     bool can = mine ? Session.CanRecall(live) : Session.CanTerminate(live);
-                    var b = new Button(() => UIShell.Instance.Confirm(mine ? "Recall Player" : "Terminate Loan", mine ? $"Recall {_p.Name} from {to?.Name}?" : $"End {_p.Name}'s loan and send him back to {from?.Name}?", null, () =>
+                    var b = new Button(() => UIShell.Instance.Confirm(mine ? "Recall Player" : "Terminate Loan", mine ? $"Recall {_p.Name} from {to?.DisplayName}?" : $"End {_p.Name}'s loan and send him back to {from?.DisplayName}?", null, () =>
                     {
                         var res = Boot.Send(new LoanEndCommand { LoanId = loanId }); UIShell.Instance.Toast(res.Message); if (res.Ok) UIShell.Instance.Rebuild();
                     })) { text = mine ? "RECALL FROM LOAN" : "TERMINATE LOAN", tooltip = can ? null : mine ? "No recall clause — he can be recalled if the agreed playing time is missed" : "The agreement says the loan cannot be terminated" };
                     b.AddToClassList("tool-btn"); b.style.marginLeft = 0; b.SetEnabled(can); r.Add(b);
                     string use = live.Matches > 0 ? $" This month: started {live.Starts11}, played {live.Apps} of {live.Matches}." : "";
-                    r.Add(Muted(mine ? $"On loan at {to?.Name} until {live.Ends.ToString("d MMMM yyyy", Ui)} — {LoanAi.Describe(live.Terms)}.{use}" : $"On loan from {from?.Name} until {live.Ends.ToString("d MMMM yyyy", Ui)} — {LoanAi.Describe(live.Terms)}.{use}"));
+                    r.Add(Muted(mine ? $"On loan at {to?.DisplayName} until {live.Ends.ToString("d MMMM yyyy", Ui)} — {LoanAi.Describe(live.Terms)}.{use}" : $"On loan from {from?.DisplayName} until {live.Ends.ToString("d MMMM yyyy", Ui)} — {LoanAi.Describe(live.Terms)}.{use}"));
                 }
-                else r.Add(Muted(mine ? $"Joins {to?.Name} on loan on {live.Starts.ToString("d MMMM", Ui)}, until {live.Ends.ToString("d MMMM yyyy", Ui)} — {LoanAi.Describe(live.Terms)}." : $"Arrives on loan from {from?.Name} on {live.Starts.ToString("d MMMM", Ui)}, until {live.Ends.ToString("d MMMM yyyy", Ui)} — {LoanAi.Describe(live.Terms)}."));
+                else r.Add(Muted(mine ? $"Joins {to?.DisplayName} on loan on {live.Starts.ToString("d MMMM", Ui)}, until {live.Ends.ToString("d MMMM yyyy", Ui)} — {LoanAi.Describe(live.Terms)}." : $"Arrives on loan from {from?.DisplayName} on {live.Starts.ToString("d MMMM", Ui)}, until {live.Ends.ToString("d MMMM yyyy", Ui)} — {LoanAi.Describe(live.Terms)}."));
                 box.Add(r);
             }
             // oyuncuma gelen kiralık teklifleri
@@ -292,7 +292,7 @@ namespace SuperLig.Game.Pages
                 var brow = new VisualElement(); brow.AddToClassList("row"); brow.style.marginTop = 8; brow.style.alignItems = Align.Center;
                 var ob = new Button(() => UIShell.Instance.Open(new TransferOfferPage(_p, 0, true, bidId))) { text = answer ? "ANSWER LOAN OFFER  ▶" : "VIEW LOAN OFFER  ▶" };
                 ob.AddToClassList("tool-btn"); ob.EnableInClassList("active", answer); ob.style.marginLeft = 0; brow.Add(ob);
-                brow.Add(Muted(b.Status == BidStatus.Sent ? $"{bc?.Name} {(b.AiBuyer && b.Final ? "make their final loan offer:" : "want him on loan:")} {LoanAi.Describe(b.Offer)}." : $"Your loan terms are with {bc?.Name}: {LoanAi.Describe(b.Counter)}."));
+                brow.Add(Muted(b.Status == BidStatus.Sent ? $"{bc?.DisplayName} {(b.AiBuyer && b.Final ? "make their final loan offer:" : "want him on loan:")} {LoanAi.Describe(b.Offer)}." : $"Your loan terms are with {bc?.DisplayName}: {LoanAi.Describe(b.Counter)}."));
                 box.Add(brow);
             }
             // başka kulübün oyuncusu: kendi kiralık teklifim
@@ -305,8 +305,8 @@ namespace SuperLig.Game.Pages
                 var r = new VisualElement(); r.AddToClassList("row"); r.style.marginTop = 10; r.style.alignItems = Align.Center;
                 var go = new Button(() => UIShell.Instance.Open(new TransferOfferPage(_p, 0, true))) { text = text + "  ▶" };
                 go.AddToClassList("tool-btn"); go.EnableInClassList("active", counter); go.style.marginLeft = 0; r.Add(go);
-                if (lb != null && !string.IsNullOrEmpty(lb.Response) && !lb.Open) { var bl = Muted(lb.Response); bl.style.marginLeft = 12; r.Add(bl); }
-                else if (lb != null && lb.Open) { var bl = Muted(lb.Status == BidStatus.Sent ? "Loan offer sent — awaiting their reply." : lb.Response); bl.style.marginLeft = 12; r.Add(bl); }
+                if (lb != null && !string.IsNullOrEmpty(lb.Response) && !lb.Open) { var bl = Muted(ClubNames.Shorten(World, lb.Response)); bl.style.marginLeft = 12; r.Add(bl); }
+                else if (lb != null && lb.Open) { var bl = Muted(lb.Status == BidStatus.Sent ? "Loan offer sent — awaiting their reply." : ClubNames.Shorten(World, lb.Response)); bl.style.marginLeft = 12; r.Add(bl); }
                 box.Add(r);
             }
         }
@@ -322,7 +322,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Teklifimin tek satırlık durumu (Contract sekmesi, TRANSFER STATUS kutusu).</summary>
         private string BidStatusText(TransferBid bid)
         {
-            string club = World.GetClub(bid.SellerClubId)?.Name ?? "the club";
+            string club = World.GetClub(bid.SellerClubId)?.DisplayName ?? "the club";
             return bid.Status switch
             {
                 BidStatus.Sent => $"Offer with {club} — awaiting their reply",
@@ -388,7 +388,7 @@ namespace SuperLig.Game.Pages
                 var inc = my == null ? null : Session.IncomingBids(Boot.LocalSeat).FirstOrDefault(b => b.PlayerId == _p.Id);
                 if (inc != null)
                 {
-                    var il = Line($"Offer from {World.GetClub(inc.BuyerClubId)?.Name} — must respond", null); il.style.color = AttrMid; body.Add(il);
+                    var il = Line($"Offer from {World.GetClub(inc.BuyerClubId)?.DisplayName} — must respond", null); il.style.color = AttrMid; body.Add(il);
                     int incId = inc.Id;
                     var ib = new Button(() => UIShell.Instance.Open(new TransferOfferPage(_p, incId))) { text = "ANSWER OFFER  ▶" }; ib.AddToClassList("tool-btn"); ib.style.marginLeft = 0; ib.style.marginTop = 6; ib.style.alignSelf = Align.FlexStart; body.Add(ib);
                 }
@@ -435,7 +435,7 @@ namespace SuperLig.Game.Pages
             var c1 = Col("CONTRACT", 1.3f);
             var clubRow = new VisualElement(); clubRow.AddToClassList("row"); clubRow.style.alignItems = Align.Center; clubRow.style.marginBottom = 6;
             if (club != null) { var lg = ClubLogos.Badge(club, 22, 8); lg.style.marginRight = 8; clubRow.Add(lg); }
-            var cn = new Label(club?.Name ?? "Free agent"); cn.AddToClassList("hdr-strong"); cn.style.fontSize = 14; clubRow.Add(cn); c1.Add(clubRow);
+            var cn = new Label(club?.DisplayName ?? "Free agent"); cn.AddToClassList("hdr-strong"); cn.style.fontSize = 14; clubRow.Add(cn); c1.Add(clubRow);
             Rule(c1);
             c1.Add(Line(club != null ? "Full Time Contract" : "No contract", null));
             var wage = new Label(WageKnown ? WageModel.Annual(_p.Wage) : "Wage unknown"); wage.AddToClassList("contract-wage"); c1.Add(wage);   // başkasının maaşı draft sonrası gizli (pazarlıkta öğrenilir)
@@ -473,7 +473,7 @@ namespace SuperLig.Game.Pages
             var clauses = viewer == null ? new List<TransferObligation>() : World.Obligations.Where(o => !o.Done && o.PlayerId == _p.Id && (o.PayerClubId == viewer.Id || o.PayeeClubId == viewer.Id)).ToList();
             if (own.Count == 0 && clauses.Count == 0) c3.Add(Line("No clauses", "muted"));
             foreach (var i in own) c3.Add(Line(i.Kind == ContractItemKind.WageAfterGames ? $"{ContractAi.Describe(i)} ({i.Count} played)" : ContractAi.Describe(i), null));
-            foreach (var o in clauses) c3.Add(Line(TransferAi.Describe(World, o, viewer), null));
+            foreach (var o in clauses) c3.Add(Line(ClubNames.Shorten(World, TransferAi.Describe(World, o, viewer)), null));
             return card;
         }
 
@@ -534,7 +534,7 @@ namespace SuperLig.Game.Pages
             if (active != null && lbl != "full")
             {
                 int left = Math.Max(0, (active.Due - World.Calendar.Today).Days);
-                var sb = new Label("SCOUTING…"); sb.AddToClassList("know-tag"); sb.style.backgroundColor = new UnityEngine.Color(0.22f, 0.52f, 0.86f); sb.style.color = UnityEngine.Color.white;
+                var sb = new Label("SCOUTING…"); sb.AddToClassList("know-tag"); sb.AddToClassList("wide"); sb.style.backgroundColor = new UnityEngine.Color(0.22f, 0.52f, 0.86f); sb.style.color = UnityEngine.Color.white;
                 sb.tooltip = active.Full ? $"A scout is on him — the full report should be back {(left <= 5 ? "any day now" : "in " + GameSession.ApproxDuration(left))} (currently known as {lbl})."
                                          : $"A scout is on him — report in {left} day{(left == 1 ? "" : "s")} (currently known as {lbl}).";
                 return sb;
@@ -793,16 +793,45 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- Alt widget'lar ----------
+        /// <summary>FITNESS kutusu: sağlam oyuncuda başlık (Fully fit / Needs a rest …), Condition ve Match sharpness çubukları, Injury risk; sakatta başlık "Injured — …" (enjeksiyon hakkı varsa
+        /// yanında beyaz çerçeveli "Ijc", üstüne gelince açıklaması), altında "Out for … · … injury, since …", sonra iki çubuk. Satır sayısı ikisinde aynıdır ve yazılar tek satırdır (sığmayan
+        /// üç noktayla kesilir, tamamı üstüne gelince): sayfa her oyuncuda aynı boyda kalır, kaydırma çıkmaz.</summary>
         private VisualElement FitnessWidget()
         {
             var w = Widget("FITNESS", out var body, 1f);
-            body.Add(Line(_p.Injury != null ? $"Injured — {_p.Injury.Name}" : SuperLig.Core.Sim.Fitness.Headline(_p.Condition, _p.Sharpness), "hdr-strong"));
-            if (_p.Injury != null) body.Add(Line($"Out for {SuperLig.Core.Sim.Injuries.Label(_p.Injury, World.Calendar.Today)} · {SuperLig.Core.Sim.Injuries.SeverityLabel(_p.Injury.Severity).ToLowerInvariant()} injury, since {_p.Injury.Start:d MMM}", "attr-lo"));   // kesin süre yok: aralık, zamanla daralır
-            if (_p.Injury != null && MyClub != null && _p.ClubId == MyClub.Id && SuperLig.Core.Sim.Injuries.InjectionMatch(World, _p) != null) { var sh = Line(SuperLig.Core.Sim.Injuries.InjectionHint(), null); sh.style.color = AttrMid; body.Add(sh); }   // enjeksiyon hakkı (sıradaki resmî maç)
+            var inj = _p.Injury;
+            if (inj == null) body.Add(OneLine(SuperLig.Core.Sim.Fitness.Headline(_p.Condition, _p.Sharpness), "hdr-strong"));
+            else
+            {
+                var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center;
+                var hl = OneLine($"Injured — {inj.Name}", "hdr-strong"); hl.style.flexShrink = 1; head.Add(hl);
+                if (MyClub != null && _p.ClubId == MyClub.Id && SuperLig.Core.Sim.Injuries.InjectionMatch(World, _p) != null)
+                {   // enjeksiyon hakkı (sıradaki resmî maç): maç ekranındaki "Ijc" rozeti; açıklaması üstüne gelince
+                    var ijc = new Label("Ijc"); ijc.AddToClassList("pp-ijc"); string tip = SuperLig.Core.Sim.Injuries.InjectionHint();
+                    ijc.RegisterCallback<MouseEnterEvent>(_ => UIShell.Instance?.ShowHover(ijc, tip)); ijc.RegisterCallback<MouseLeaveEvent>(_ => UIShell.Instance?.HideHover());
+                    head.Add(ijc);
+                }
+                body.Add(head);
+                body.Add(OneLine($"Out for {SuperLig.Core.Sim.Injuries.Label(inj, World.Calendar.Today)} · {SuperLig.Core.Sim.Injuries.SeverityLabel(inj.Severity).ToLowerInvariant()} injury, since {inj.Start:d MMM}", "attr-lo"));   // kesin süre yok: aralık, zamanla daralır
+            }
             body.Add(Meter("Condition", _p.Condition, SuperLig.Core.Sim.Fitness.ConditionText(_p.Condition)));      // yüzde yok: söz + çubuk (yüzde ipucunda)
             body.Add(Meter("Match sharpness", _p.Sharpness, SuperLig.Core.Sim.Fitness.SharpnessText(_p.Sharpness)));
-            body.Add(Line("Injury risk: —", "muted"));
+            if (inj == null) body.Add(Line("Injury risk: —", "muted"));   // sakatta bu satırın yerini "Out for …" alır (satır sayısı aynı)
             return w;
+        }
+
+        /// <summary>Tek satırlık yazı: sığmazsa üç noktayla kesilir; kesildiyse üstüne gelince tamamı (UIShell.ShowHover).</summary>
+        private static Label OneLine(string text, string cls)
+        {
+            var l = Line(text, cls);
+            l.style.whiteSpace = WhiteSpace.NoWrap; l.style.overflow = Overflow.Hidden; l.style.textOverflow = TextOverflow.Ellipsis;
+            l.RegisterCallback<MouseEnterEvent>(_ =>
+            {
+                float need = l.MeasureTextSize(text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
+                if (need > l.contentRect.width + 0.5f) UIShell.Instance?.ShowHover(l, text);
+            });
+            l.RegisterCallback<MouseLeaveEvent>(_ => UIShell.Instance?.HideHover());
+            return l;
         }
 
         private VisualElement FormWidget()

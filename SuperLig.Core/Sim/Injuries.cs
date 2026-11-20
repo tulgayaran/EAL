@@ -39,15 +39,23 @@ namespace SuperLig.Core.Sim
         public static readonly string[] SeriousNames = { "Torn hamstring", "Dislocated shoulder", "Broken wrist", "Damaged knee cartilage", "Torn calf muscle" };
 
         /// <summary>Sınıf penceresi (gün) ve başlangıç yarı genişliği.</summary>
-        public static (int min, int max, int halfWidth) Window(InjurySeverity s) => s switch
+        public static (int min, int max, int halfWidth) Window(InjurySeverity s)
         {
-            InjurySeverity.Minor => (7, 24, 5),
-            InjurySeverity.Light => (21, 45, 7),
-            InjurySeverity.Medium => (42, 63, 7),
-            _ => (60, 90, 15)
-        };
+            var c = GameConfig.Current;
+            var (d, hw) = s switch
+            {
+                InjurySeverity.Minor => (c.InjuryDaysMinor, 3),
+                InjurySeverity.Light => (c.InjuryDaysLight, 7),
+                InjurySeverity.Medium => (c.InjuryDaysMedium, 7),
+                _ => (c.InjuryDaysSerious, 15)
+            };
+            int lo = d != null && d.Length > 0 ? Math.Max(1, d[0]) : 7, hi = d != null && d.Length > 1 ? Math.Max(lo, d[1]) : lo;
+            return (lo, hi, hw);
+        }
 
-        public static string SeverityLabel(InjurySeverity s) => s switch { InjurySeverity.Minor => "Minor", InjurySeverity.Light => "Light", InjurySeverity.Medium => "Medium", _ => "Serious" };
+        /// <summary>Ağırlığın oyundaki (İngilizce) adı — süreye göre: Minor (çok hafif, 1–2 hafta) · Moderate (hafif, 2–6 hafta) · Serious (orta, 6–9 hafta) · Major (ağır, 2–3 ay); süreler GameConfig.InjuryDays*.
+        /// Maç yorumu ("is injured (moderate)"), maç ekranının afişi ("MODERATE INJURY"), INF ipucu, oyuncu sayfası ve gelen kutusu bunu yazar; enum adları kayıt biçimi için aynı kalır.</summary>
+        public static string SeverityLabel(InjurySeverity s) => s switch { InjurySeverity.Minor => "Minor", InjurySeverity.Light => "Moderate", InjurySeverity.Medium => "Serious", _ => "Major" };
 
         public static Injury Make(InjurySeverity s, DateTime start, Random rng)
         {
@@ -186,11 +194,14 @@ namespace SuperLig.Core.Sim
         }
 
         /// <summary>İpucu satırı (arayüz): "Can play the next match with a painkilling injection — playing adds 1–3 weeks to his injury." (hafta aralığı GameConfig.InjuryInjectionExtraDays'ten).</summary>
-        public static string InjectionHint()
+        public static string InjectionHint() => $"Can play the next match with a painkilling injection — playing adds {InjectionWeeks()} to his injury.";
+
+        /// <summary>İğneyle oynamanın uzattığı süre, hafta olarak ("1–3 weeks"; GameConfig.InjuryInjectionExtraDays'ten).</summary>
+        public static string InjectionWeeks()
         {
             var d = GameConfig.Current.InjuryInjectionExtraDays; int lo = d != null && d.Length > 0 ? d[0] : 7, hi = d != null && d.Length > 1 ? d[1] : lo;
             int w1 = Math.Max(1, (int)Math.Round(lo / 7.0)), w2 = Math.Max(w1, (int)Math.Round(hi / 7.0));
-            return $"Can play the next match with a painkilling injection — playing adds {(w1 == w2 ? $"{w1}" : $"{w1}–{w2}")} week{(w2 == 1 ? "" : "s")} to his injury.";
+            return $"{(w1 == w2 ? $"{w1}" : $"{w1}–{w2}")} week{(w2 == 1 ? "" : "s")}";
         }
 
         /// <summary>Enjeksiyonla oynadıktan sonra: sakatlık InjuryInjectionExtraDays gün uzar (salt: maç + oyuncu başına kura); toplam süre sınıf penceresini aşarsa sınıf büyür. Dönüş: eklenen gün.</summary>

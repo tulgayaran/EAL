@@ -39,7 +39,7 @@ namespace SuperLig.Game.Pages
             var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
             var title = new Label($"DRAFT — AUCTION · PLAYER {d.AuctionIndex + 1} OF {d.Auction.Count}"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
             var turnClub = World.GetHumanClub(d.AuctionTurnSeat);
-            var info = new Label(myTurn ? "YOUR TURN — raise or pass (passing is final)." : $"{turnClub?.Name} to bid — hand the screen over with the top-right button.");
+            var info = new Label(myTurn ? "YOUR TURN — raise or pass (passing is final)." : $"{turnClub?.DisplayName} to bid — hand the screen over with the top-right button.");
             info.AddToClassList(myTurn ? "hdr-strong" : "muted"); if (myTurn) info.style.color = AttrMid; head.Add(info);
             page.Add(head);
 
@@ -61,9 +61,9 @@ namespace SuperLig.Game.Pages
             var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
 
             var top = new VisualElement(); top.AddToClassList("row"); top.style.alignItems = Align.Center;
-            var name = new Label(p.Name); name.AddToClassList("auc-big-name"); name.AddToClassList("link"); name.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); top.Add(name);
+            var name = new Label(p.Name); name.AddToClassList("auc-big-name"); name.AddToClassList("link"); name.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); PlayerMenu.Attach(name, p); top.Add(name);
             var pos = new Label(p.Position.ToString()); pos.AddToClassList("auc-pos"); pos.AddToClassList(PosClass(p.Position)); pos.style.marginLeft = 12; top.Add(pos);
-            var meta = Muted($"  {p.Age} yrs · "); top.Add(meta); var fl = Flags.Icon(p.Nation); top.Add(fl); top.Add(Muted($" {p.Nation} · {from?.Name ?? "Free agent"}"));
+            var meta = Muted($"  {p.Age} yrs · "); top.Add(meta); var fl = Flags.Icon(p.Nation); top.Add(fl); top.Add(Muted($" {p.Nation} · {from?.DisplayName ?? "Free agent"}"));
             body.Add(top);
 
             var stats = new VisualElement(); stats.AddToClassList("row"); stats.style.marginTop = 4; stats.style.alignItems = Align.Center;
@@ -74,7 +74,7 @@ namespace SuperLig.Game.Pages
 
             var bidLine = new VisualElement(); bidLine.AddToClassList("row"); bidLine.style.marginTop = 10; bidLine.style.alignItems = Align.Center;
             var cur = new Label(a.LeaderSeat >= 0 ? $"CURRENT BID {Money.Format(a.Bid)}" : "NO BID YET"); cur.AddToClassList("auc-bid"); bidLine.Add(cur);
-            var leader = Muted(a.LeaderSeat >= 0 ? $"   led by {World.GetHumanClub(a.LeaderSeat)?.Name}" : $"   opening bid = market value {Money.Format(p.Value)}");
+            var leader = Muted(a.LeaderSeat >= 0 ? $"   led by {World.GetHumanClub(a.LeaderSeat)?.DisplayName}" : $"   opening bid = market value {Money.Format(p.Value)}");
             if (lead) leader.style.color = AttrHigh; bidLine.Add(leader);
             body.Add(bidLine);
 
@@ -83,7 +83,7 @@ namespace SuperLig.Game.Pages
             foreach (int s in a.Bidders)
             {
                 var cl = World.GetHumanClub(s);
-                var chip = new Label(cl?.Name ?? $"Seat {s + 1}"); chip.AddToClassList("auc-chip");
+                var chip = new Label(cl?.DisplayName ?? $"Seat {s + 1}"); chip.AddToClassList("auc-chip");
                 if (a.Passed.Contains(s)) { chip.AddToClassList("passed"); chip.text += " · passed"; }
                 else if (a.LeaderSeat == s) { chip.AddToClassList("leader"); chip.text += " · leads"; }
                 else if (World.Draft.AuctionTurnSeat == s) { chip.AddToClassList("turn"); chip.text += " · to bid"; }
@@ -182,7 +182,7 @@ namespace SuperLig.Game.Pages
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
                 if (i == d.AuctionIndex) row.AddToClassList("lead"); else if (a.Closed) row.AddToClassList("closed");
                 row.Add(Cell((i + 1).ToString(), "auc-age"));
-                var n = Cell(p.Name + (a.Bidders.Contains(seat) ? "  ★" : ""), "auc-name"); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n);
+                var n = Cell(p.Name + (a.Bidders.Contains(seat) ? "  ★" : ""), "auc-name"); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n); PlayerMenu.AttachArea(row, p);
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
                 var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);
                 row.Add(PriceTag.RowCell(World, MyClub, p));

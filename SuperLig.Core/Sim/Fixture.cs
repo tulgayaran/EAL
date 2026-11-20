@@ -88,20 +88,31 @@ namespace SuperLig.Core.Sim
         };
         /// <summary>Grubun ekran adı ("2 league &amp; FA Cup matches", "1 European match").</summary>
         public static string Label(int g) => g == 0 ? "league & FA Cup" : "European";
-        /// <summary>Bir sarı daha görse ceza alacağı gruplar (grubun sarı sayacı SuspensionYellowLimit − 1 ya da üstü): INF sütunundaki "Yel" rozeti. Sınır 1 ise (her sarı ceza) yoktur.</summary>
-        public static List<int> OneYellowFromBan(Model.Player p)
+        /// <summary>Grupta bir sarı daha görse ceza alır mı (grubun sarı sayacı SuspensionYellowLimit − 1 ya da üstü): INF sütunundaki "Yel" rozeti. Sınır 1 ise (her sarı ceza) hayır.</summary>
+        public static bool OneYellowFromBan(Model.Player p, int g)
         {
-            var r = new List<int>(); int lim = Model.GameConfig.Current.SuspensionYellowLimit;
-            if (lim < 2) return r;
-            for (int g = 0; g < Groups; g++) if (p.GroupYellows[g] >= lim - 1) r.Add(g);
-            return r;
+            int lim = Model.GameConfig.Current.SuspensionYellowLimit;
+            return lim >= 2 && g >= 0 && g < Groups && p.GroupYellows[g] >= lim - 1;
         }
-        /// <summary>"Yel" rozetinin açıklaması: "3 yellow cards in league &amp; FA Cup matches — one more means a one-match ban" (gruplar " · " ile).</summary>
-        public static string YellowText(Model.Player p)
+        /// <summary>"Yel" rozetinin açıklaması (sayı yazılmaz): "One more yellow card in league &amp; FA Cup matches means a one-match ban".</summary>
+        public static string YellowText(int g) => $"One more yellow card in {Label(g)} matches means a one-match ban";
+        /// <summary>Gruptaki ceza: "2 league &amp; FA Cup matches" (cezası yoksa boş).</summary>
+        public static string BanText(Model.Player p, int g) { int b = g >= 0 && g < Groups ? p.Bans[g] : 0; return b > 0 ? $"{b} {Label(g)} match{(b == 1 ? "" : "es")}" : ""; }
+
+        // NextGroup önbelleği: dünya ve gün başına kulüp → grup (liste satırları ve sıralama her oyuncu için sorar)
+        private static Model.World _ngWorld; private static DateTime _ngDay; private static readonly Dictionary<int, int> _ngCache = new Dictionary<int, int>();
+        /// <summary>Kulübün sıradaki RESMÎ maçının kart grubu (hazırlık atlanır; bugünün oynanmamış maçı dâhil): INF sütununun Sus / Yel rozetleri bu gruba göredir — sıradaki maç Avrupa maçıysa
+        /// Avrupa cezası ve sarıları, lig ya da FA Cup maçıysa yurt içininkiler. Sıradaki resmî maç yoksa (sezon arası, kulüpsüz oyuncu) yurt içi (0).</summary>
+        public static int NextGroup(Model.World w, int? clubId)
         {
-            var parts = new List<string>();
-            foreach (int g in OneYellowFromBan(p)) parts.Add($"{p.GroupYellows[g]} yellow cards in {Label(g)} matches");
-            return parts.Count == 0 ? "" : string.Join(" · ", parts) + " — one more means a one-match ban";
+            if (w == null || !clubId.HasValue) return 0;
+            var today = w.Calendar.Today.Date;
+            if (_ngWorld != w || _ngDay != today) { _ngWorld = w; _ngDay = today; _ngCache.Clear(); }
+            if (_ngCache.TryGetValue(clubId.Value, out int g)) return g;
+            var m = w.MatchesOf(clubId.Value).Where(x => !x.Played && x.Date.Date >= today && Group(x.Competition) >= 0).OrderBy(x => x.Date).FirstOrDefault();
+            g = m == null ? 0 : Group(m.Competition);
+            _ngCache[clubId.Value] = g;
+            return g;
         }
         /// <summary>Oyuncunun bütün cezaları tek satırda: "2 league &amp; FA Cup matches · 1 European match" (cezası yoksa boş).</summary>
         public static string Text(Model.Player p)
@@ -114,6 +125,58 @@ namespace SuperLig.Core.Sim
 
     /// <summary>Gol: gösterim dakikası (süren dakika; uzatma Added ile "45+2") — MatchEvent.Minute/Added ile aynı.</summary>
     public sealed class MatchGoal { public int Minute; public int Added; public int PlayerId; public int ClubId; public bool Penalty; public int AssistId = -1; public string MinuteText => Added > 0 ? $"{Minute}+{Added}" : Minute.ToString(); }
+
+    /// <summary>Maç sonu özeti — takım satırı: maç sonu penceresinin çubuklarındaki sayılar (top yüzde; müdahale = kazanılan).</summary>
+    public sealed class MatchTeamLine { public int Shots, OnTarget, BigChances, Possession, Passes, PassesOk, Corners, Fouls, TacklesWon, Interceptions, Yellows, Reds; public double Xg; }
+
+    /// <summary>Maç sonu özeti — oynayan oyuncunun satırı (Team 0 ev sahibi / 1 deplasman; Slot: oynadığı yer, sonradan girende yedek kodu).</summary>
+    public sealed class MatchPlayerLine { public int PlayerId; public int Team; public string Slot = ""; public bool Started, Yellow, Red; public int Minutes, Goals, Assists, Shots; public double Rating; }
+
+    /// <summary>
+    /// MAÇ SONU ÖZETİ (Match.Summary): iki takımın sayıları ve oynayan oyuncuların satırları — maç oynanınca motor raporundan yazılır (GameSession.ApplyResult), kayda girer (v105).
+    /// Fikstürde oynanmış maçın satırına tıklayınca açılan pencere bunu gösterir (maç sonu penceresiyle aynı sayılar: şut, isabet, xG, net pozisyon, top, pas, korner, faul, kazanılan müdahale,
+    /// pas kesme, kart; oyuncularda dakika, gol, asist, şut, kart, puan). Rapor tutulmaz: gün bitince yalnız bu özet kalır.
+    /// </summary>
+    public sealed class MatchSummary
+    {
+        /// <summary>0 ev sahibi, 1 deplasman.</summary>
+        public MatchTeamLine[] Teams { get; } = { new MatchTeamLine(), new MatchTeamLine() };
+        /// <summary>Önce ev sahibi, sonra deplasman; takım içinde ilk 11 diziliş sırasıyla, sonradan girenler giriş sırasıyla.</summary>
+        public List<MatchPlayerLine> Players { get; } = new List<MatchPlayerLine>();
+
+        /// <summary>Raporun maç sonu sayıları — maç sonu penceresiyle aynı kurallar (MatchPage.StatsFrom): şut = pozisyon + gol olayları, isabet = gol ya da kurtarılan, net pozisyon = xG ≥ 0,20,
+        /// kazanılan müdahale = savunanın aldığı ikili mücadele, top = sahiplik sürelerinin payı.</summary>
+        public static MatchSummary From(Matches.MatchReport rep)
+        {
+            var s = new MatchSummary();
+            if (rep == null) return s;
+            foreach (var e in rep.Events)
+            {
+                if (e.Team != 0 && e.Team != 1) continue;
+                var t = s.Teams[e.Team]; var o = s.Teams[1 - e.Team];
+                switch (e.Type)
+                {
+                    case Matches.MatchEventType.Chance: case Matches.MatchEventType.Goal:
+                        t.Shots++; t.Xg += e.Xg; if (e.Xg >= 0.2) t.BigChances++;
+                        if (e.Type == Matches.MatchEventType.Goal || e.Outcome == Matches.ShotOutcome.Saved) t.OnTarget++;
+                        break;
+                    case Matches.MatchEventType.Corner: t.Corners++; break;
+                    case Matches.MatchEventType.Foul: t.Fouls++; break;
+                    case Matches.MatchEventType.YellowCard: t.Yellows++; break;
+                    case Matches.MatchEventType.RedCard: t.Reds++; break;
+                    case Matches.MatchEventType.Tackle: if (!e.Success) o.TacklesWon++; break;   // olayın takımı topu taşıyan: savunan (rakibi) topu aldı
+                    case Matches.MatchEventType.Interception: o.Interceptions++; break;
+                }
+            }
+            int home = 0, all = 0;
+            foreach (var c in rep.Chains) { int d = Math.Max(0, c.EndSecond - c.StartSecond); all += d; if (c.Team == 0) home += d; }
+            s.Teams[0].Possession = all == 0 ? 50 : (int)Math.Round(100.0 * home / all); s.Teams[1].Possession = 100 - s.Teams[0].Possession;
+            for (int i = 0; i < 2; i++) { s.Teams[i].Passes = rep.Stats[i].Passes; s.Teams[i].PassesOk = rep.Stats[i].PassesOk; }
+            foreach (var r in rep.Players.Where(r => r.Played).OrderBy(r => r.Team).ThenBy(r => r.Started ? 0 : 1).ThenBy(r => r.Started ? Lineup.Order(r.Slot) : r.OnSecond))
+                s.Players.Add(new MatchPlayerLine { PlayerId = r.PlayerId, Team = r.Team, Slot = r.Slot ?? "", Started = r.Started, Yellow = r.Yellow > 0, Red = r.Red, Minutes = r.MinutesPlayed(rep.TotalSeconds), Goals = r.Goals, Assists = r.Assists, Shots = r.Shots, Rating = r.Rating });
+            return s;
+        }
+    }
 
     public sealed class Match
     {
@@ -143,6 +206,8 @@ namespace SuperLig.Core.Sim
         /// <summary>Kilitlenmiş maç seed'i (0 = henüz yok): bir insan menajer GO TO MATCH deyince (MatchReadyCommand) o anki seed buraya yazılır ve kayda girer — canlı izlenen maç ile gün sonu yeniden oynatması
         /// arada kayıt / yükleme (maç tuzu yenilenir) olsa da aynı seed'le koşar; izlenen 2-1, puan tablosunda 3-1 olmaz.</summary>
         public int Seed { get; set; }
+        /// <summary>Maç sonu özeti (takım sayıları ve oyuncu satırları; MatchSummary) — maç oynanınca yazılır; null: özet tutulmamış (bu alan eklenmeden önce oynanmış maç, oynanmamış maç).</summary>
+        public MatchSummary Summary { get; set; }
         public override string ToString() => $"{Competition} R{Round}{(Leg > 0 ? "L" + Leg : "")} {Date:dd.MM} {HomeClubId} v {AwayClubId}" + (Played ? $" {HomeGoals}-{AwayGoals}" : "");
     }
 }

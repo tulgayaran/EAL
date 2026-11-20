@@ -270,7 +270,7 @@ namespace SuperLig.Game
             var img = teamCell.Q<Image>(); var l = teamCell.Q<Label>();
             var tex = Get(c);
             img.image = tex; img.style.display = tex == null ? DisplayStyle.None : DisplayStyle.Flex;
-            l.text = text ?? c?.Name ?? "?";
+            l.text = text ?? c?.DisplayName ?? "?";
         }
 
         /// <summary>Satır içi ad + amblem (fikstür satırları vb.): amblem solda ya da sağda.</summary>

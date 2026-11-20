@@ -65,8 +65,8 @@ namespace SuperLig.Game.Pages
             var ident = new VisualElement(); ident.style.flexDirection = FlexDirection.Row; ident.style.alignItems = Align.Center;
             if (club != null) { var badge = ClubLogos.Badge(club, 56, 16); badge.style.marginRight = 10; ident.Add(badge); }
             var col = new VisualElement();
-            var name = new Label(p.Name); name.AddToClassList("cmp-name"); col.Add(name);
-            var l1 = Line($"{club?.Name ?? "Free agent"}  ·  {PositionFormat.Fm(p.Position, p.AltPositions)}", "cmp-sub"); col.Add(l1);
+            var name = new Label(p.Name); name.AddToClassList("cmp-name"); col.Add(name); PlayerMenu.AttachArea(name, p);
+            var l1 = Line($"{club?.DisplayName ?? "Free agent"}  ·  {PositionFormat.Fm(p.Position, p.AltPositions)}", "cmp-sub"); col.Add(l1);
             var l2 = Line($"{p.Age} years old  ·  {p.HeightCm} cm · {p.WeightKg} kg", "cmp-sub"); col.Add(l2);
             var fl = Flags.WithName(p.Nation, "cmp-sub", 1f); col.Add(fl);
             ident.Add(col);
@@ -300,8 +300,9 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- Oyuncu seçici ----------
-        /// <summary>Karşılaştırılacak oyuncu: iki açılır grup — kendi kulübümüz (A takımı + U21) ve SCOUTED PLAYERS (scout listesi + kısa liste; draft sürerken sunulan liste); ikisi de kapalı başlar.
-        /// Başlık tıklanınca grup açılır/kapanır (▸/▾); üstteki arama kutusu iki grubu da süzer ve açar. Satır: ad · mevki · yaş · CA yıldızı · kulüp; tıklayınca seçilir.
+        /// <summary>Karşılaştırılacak oyuncu: üç açılır grup — kendi kulübümüz (A takımı + U21), SHORTLIST (kısa liste — Club.ShortlistIds) ve SCOUTED PLAYERS (scout listesi; draft sürerken sunulan liste);
+        /// kendi oyuncumuz öbür gruplarda görünmez, kısa listede de scout listesinde de olan oyuncu iki grupta da görünür; hepsi kapalı başlar.
+        /// Başlık tıklanınca grup açılır/kapanır (▸/▾); üstteki arama kutusu bütün grupları süzer ve açar. Satır: ad · mevki · yaş · CA yıldızı · kulüp; tıklayınca seçilir.
         /// Sayfa kaydırıcısına güvenir (iç kaydırıcı yok) — oyuncu sayfasının Compare sekmesinde gömülü; karşılaştırma sayfasında CHANGE PLAYER pencerede.</summary>
         public static VisualElement BuildPicker(Player self, Action<Player> onPick)
         {
@@ -312,8 +313,9 @@ namespace SuperLig.Game.Pages
             List<Player> Players(IEnumerable<int> ids) => ids.Distinct().Select(world.GetPlayer).Where(p => p != null && p.Id != self.Id).OrderByDescending(p => p.Ovr).ThenBy(p => p.Name).ToList();
             var own = my == null ? new List<Player>() : Players(my.PlayerIds.Concat(my.YouthPlayerIds));
             var ownIds = new HashSet<int>(own.Select(p => p.Id));
-            // Scout listesi: sezon listesi + kısa liste; draft sürerken sezon listesi henüz yok → draft'ta sunulan liste
-            IEnumerable<int> scoutIds = my == null ? Enumerable.Empty<int>() : my.ScoutedPlayerIds.Concat(my.ShortlistIds);
+            var shortlist = my == null ? new List<Player>() : Players(my.ShortlistIds).Where(p => !ownIds.Contains(p.Id)).ToList();
+            // Scout listesi: sezon listesi; draft sürerken sezon listesi henüz yok → draft'ta sunulan liste
+            IEnumerable<int> scoutIds = my == null ? Enumerable.Empty<int>() : my.ScoutedPlayerIds;
             var d = world.Draft;
             if (my != null && d != null && d.Active && my.Seat >= 0 && my.Seat < d.Seats.Length && d.Seats[my.Seat] != null) scoutIds = scoutIds.Concat(d.Seats[my.Seat].Offered);
             var scouted = Players(scoutIds).Where(p => !ownIds.Contains(p.Id)).ToList();
@@ -335,21 +337,22 @@ namespace SuperLig.Game.Pages
                     g.body.style.display = g.open ? DisplayStyle.Flex : DisplayStyle.None; g.arrow.style.rotate = new Rotate(g.open ? 90 : 0);
                 });
             }
-            AddGroup(my?.Name ?? "Your squad", own, false);   // ikisi de kapalı başlar
+            AddGroup(my?.DisplayName ?? "Your squad", own, false);   // hepsi kapalı başlar
+            AddGroup("Shortlist", shortlist, false);
             AddGroup("Scouted players", scouted, false);
 
             VisualElement RowOf(Player p)
             {
-                var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("cmp-pick-row");
+                var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("cmp-pick-row"); PlayerMenu.AttachArea(row, p);
                 var nm = new Label(p.Name); nm.AddToClassList("cmp-pick-name"); row.Add(nm);
                 var pos = new Label(PositionFormat.Fm(p.Position, p.AltPositions)); pos.AddToClassList("cmp-pick-pos"); row.Add(pos);
                 var age = new Label(p.Age.ToString()); age.AddToClassList("cmp-pick-age"); row.Add(age);
                 var (lo, hi) = Knowledge.CaRange(world, my, p); var st = MakeStars(lo, false, 9, hi); st.style.marginLeft = 6; row.Add(st);
                 var club = p.ClubId.HasValue ? world.GetClub(p.ClubId.Value) : null;
-                var cl = new Label(club?.Name ?? "Free agent"); cl.AddToClassList("cmp-pick-club"); row.Add(cl);
+                var cl = new Label(club?.DisplayName ?? "Free agent"); cl.AddToClassList("cmp-pick-club"); row.Add(cl);
                 if (!ownIds.Contains(p.Id))
                 {
-                    // Scout listesinde bilgi derecesi: full · scouted · good · fair · vague (renk oyuncu sayfasındaki rozetle aynı)
+                    // Kısa listede ve scout listesinde bilgi derecesi: full · scouted · good · fair · vague (renk oyuncu sayfasındaki rozetle aynı)
                     var kt = PlayerCols.KnowledgeTag(Knowledge.InfoLabel(world, my, p)); kt.style.marginLeft = 6; row.Add(kt);
                 }
                 var pl = p;

@@ -12,25 +12,25 @@ namespace SuperLig.Game.Pages
     /// </summary>
     public static class NameLinks
     {
-        private sealed class Entry { public string Name; public string Id; }
+        private sealed class Entry { public string Name; public string Show; public string Id; }   // Name: metinde aranan (tam ad), Show: yazılan (kulüpte kısa ad)
         private static World _world; private static int _count;
         private static Dictionary<string, List<Entry>> _byFirst;
 
-        /// <summary>Metin parçası: düz metin (LinkId null) ya da tıklanır ad ("p:ID" / "c:ID").</summary>
-        public struct Segment { public string Text; public string LinkId; }
+        /// <summary>Metin parçası: düz metin (LinkId null) ya da tıklanır ad ("p:ID" / "c:ID"). Text yazılan (kulüpte kısa ad), Len kaynak metinde kapladığı uzunluk (tam ad).</summary>
+        public struct Segment { public string Text; public string LinkId; public int Len; }
 
         private static void Build(World world)
         {
             _world = world; _count = world.Players.Count + world.Clubs.Count;
             _byFirst = new Dictionary<string, List<Entry>>();
-            void Add(string name, string id)
+            void Add(string name, string id, string show = null)
             {
                 if (string.IsNullOrWhiteSpace(name)) return;
                 int sp = name.IndexOf(' '); string first = sp < 0 ? name : name.Substring(0, sp);
                 if (!_byFirst.TryGetValue(first, out var list)) _byFirst[first] = list = new List<Entry>();
-                list.Add(new Entry { Name = name, Id = id });
+                list.Add(new Entry { Name = name, Show = show ?? name, Id = id });
             }
-            foreach (var c in world.Clubs) Add(c.Name, "c:" + c.Id);
+            foreach (var c in world.Clubs) Add(c.Name, "c:" + c.Id, c.DisplayName);   // kulüp: puan cetvelindeki kısa adla yazılır (ClubNames)
             foreach (var p in world.Players) Add(p.Name, "p:" + p.Id);
             foreach (var list in _byFirst.Values) list.Sort((x, y) => y.Name.Length.CompareTo(x.Name.Length));   // en uzun ad önce
         }
@@ -42,7 +42,7 @@ namespace SuperLig.Game.Pages
         {
             var segs = new List<Segment>();
             if (string.IsNullOrEmpty(text)) return segs;
-            if (world == null) { segs.Add(new Segment { Text = text }); return segs; }
+            if (world == null) { segs.Add(new Segment { Text = text, Len = text.Length }); return segs; }
             if (_world != world || _count != world.Players.Count + world.Clubs.Count || _byFirst == null) Build(world);
             var plain = new System.Text.StringBuilder();
             int i = 0, n = text.Length;
@@ -67,14 +67,14 @@ namespace SuperLig.Game.Pages
                     }
                     if (best != null)
                     {
-                        if (plain.Length > 0) { segs.Add(new Segment { Text = plain.ToString() }); plain.Clear(); }
-                        segs.Add(new Segment { Text = best.Name, LinkId = best.Id });
+                        if (plain.Length > 0) { segs.Add(new Segment { Text = plain.ToString(), Len = plain.Length }); plain.Clear(); }
+                        segs.Add(new Segment { Text = best.Show, LinkId = best.Id, Len = best.Name.Length });
                         i += best.Name.Length; continue;
                     }
                 }
                 plain.Append(text[i]); i++;
             }
-            if (plain.Length > 0) segs.Add(new Segment { Text = plain.ToString() });
+            if (plain.Length > 0) segs.Add(new Segment { Text = plain.ToString(), Len = plain.Length });
             return segs;
         }
 

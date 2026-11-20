@@ -22,7 +22,7 @@ namespace SuperLig.Core.Save
     {
         public const string Extension = ".slsave";
         private const string Magic = "SLSV";
-        private const int Version = 100;   // 100: Club.HomeKit / AwayKit (forma deseni); 99: kiralık — World.LoanBids (Model.LoanBid) ve World.Loans (Model.PlayerLoan); 98: InboxMessage.PlayerId (transfer mesajının oyuncusu — bilgi şeridi); 97: sözleşme süresi isteği — TransferDeal.YearsAsk / YearsPush / YearsDrops; 96: teklif öncesi ilgi — World.Interests (Model.SaleInterest); 95: alımın onay adımı — TransferDeal.Confirmed / ConfirmOn / DelaysLeft / CalledOff (v94 ve öncesinin anlaşılmış alımı onaylanmış okunur: tutarı bütçeden ayrılmıştı); 94: oyuncu satışı — TransferBid.Ceiling / Bumped (yapay zekâ alıcının gizli tavanı, rakip primi), Player.OfferedOn / OfferPrice (kulüplere önerme); 93: kilit alanları kalktı (teklif şartlarında bonservis / kalem kilidi ve pazarlıksız işareti, sözleşme şartlarında satır ve kalem kilidi — eski kayıtta okunur, kullanılmaz); 92: sözleşme kaleminde kilit (ContractItem.Locked), menajer ücretinin masadaki isteği ve iniş sayısı (TransferDeal.AgentAsk / AgentDrops); 91: sözleşme şartları (TransferDeal.Offer / Counter / Agreed) ve oyuncunun sözleşme kalemleri (Player.Clauses); 90: TransferBid.TalksOn (oyuncuyla sözleşme görüşmesinin açılacağı gün); 89: TransferBid.Draw, DrawBase ve Talked (kura sırası, kuranın çekildiği teklif, kulüp görüşmeye girdi); 88: teklifte ret sonrası bekleme günü yok (TransferBid.RetryOn kaldırıldı); 87: kulübe transfer teklifleri (World.Bids — şartlar, karşı teklif, yapay zekânın pazarlık durumu), transfer yükümlülükleri (World.Obligations), TransferDeal.BidId, Player.JoinedOn; 86: kart cezası ve sarı kart sayacı yarışma grubuna göre (Player.Bans / GroupYellows — Sim.Suspension; eski tek sayaç yurt içi grubuna okunur); 85: kulübün kayıtlı özel dizilişleri (TacticFamiliarity.Customs — ad, yerler, değer, taban; diziliş alanında yalnız hazır dizilişler yazılır, özel dizilişler ayrı blokta); 84: taktik aşinalığı kulüpte (Club.Familiarity — diziliş / stil / mentalite seçenekleri başına değer ve taban; diziliş adıyla yazılır) ve Tactical seanslarının çalışmaları (TrainingSchedule.PlanEntries); yuva başına aşinalık (Tactic.StyleFam / MentFam / tabanlar / TrainedFormation / Familiarity) ve çalışılan yuva (Club.TrainingTactic) kalktı — eski kayıtta okunup atılır, kulüp tablosu KURULMAMIŞ kalır (her şey 100 sayılır; konsol yaması `kayit-yama` yeni oyun gibi 40–45 kurar); 83: Club.AiStyleFam (yapay zekâ kulübünün stil başına taktik aşinalığı; eski kayıtta kurulmamış = 100 — konsol yaması `kayit-yama` kurar); 82: Club.SuccessSeasons (menajer başarı sıralaması: biten sezonların puanı; eski kayıtta boş — biten sezon yok); 81: biçim aynı — yüklenince menajer taktiklerinde Standard kalmış zaman geçirme mentaliteye çekilir (Tactic.AutoTimeWasting); 80: Injury.Progress (biriken iyileşme; fizyo tedavi hızı — eski kayıtta takvimden); 79: personel bütçesi (ClubBudget.Staff — teknik ekip ve scout yıllık maaş tavanı; eski kayıtta seçilmiş personelin maaşı); 78: teknik ekip ve scout — World.Staff (havuz), Club.StaffIds, draft personel adımı (StaffList / StaffPicks / StaffDone); eski kayıtta havuz boş → sistem devre dışı (nötr); 77: aylık kalemler ay sonunda (biten ayın son günü tarihiyle) — eski kayıtta ayın 1'ine yazılmış aylık satırlar bir gün geri, önceki aya alınır; 76: açılış bakiyesi sabit (GameConfig.StartCash; kalan transfer bütçesi kasaya girmez) — eski kayıtta Start-up Funds satırı sabit tutara çekilir, kasa yeniden toplanır; 75: vadeli kredi — Club.Loans (ClubLoan: id, tarih, tutar, vade, kalan) + NextLoanId; eski tek anapara varsayılan vadeyle tek krediye, Loan Repaid (41) satırları Loan Repayments and Interest (22) giderine çevrilir; 74: tek kasa (FM) — açılış bakiyesi = kalan transfer bütçesi + ayrılmış ilk yıl maaşları (StartFunds), transfer bütçesi harcama sınırı; iki kasalı (v73) kayıt dönüştürülür; 73: iki kasa (geri alındı); 72: Club.Registered (kadro kayıt listeleri: lig, kupa, Avrupa; eski kayıtta son günü geçmiş listeler kendiliğinden doldurulur); 71: draft kapanışında sınır = kalan − draft'ta imzalananların ilk yıl maaşları (eski kayıt düşülür); 70: Player.LoanListed (kiralık listesi); 69: tek kasa (FM) — transfer bütçesi harcama sınırı, kasa bütün akışları taşır; draft bonservisleri ve draft kredisi Cash = false, kalan bütçe kapanışta kasaya (TransferBudgetIn); eski kayıt dönüştürülür; 68: InboxMessage.MatchKey (maç kartı: önizleme ve sonuç mesajları); 67: iki kasa — genel bakiye (işletme) ve transfer bütçesi (bonservis, satış, kredi anaparası) ayrıldı; eski kayıtta defterden yeniden kurulur; U21 gençlik sözleşmeleri (model maaşı, 3 sezon); 66: mevki puanları harita bitişikliğiyle yeniden üretilir (eski kayıt; biçim aynı); 65: Player.TransferListed / AskingPrice, TransferDeal.Sale (yapay zekâ kulübüne satış); 64: kombine — StadiumSection.SeasonTickets, Club.SeasonTicketSeason / DiscountPct / Sold / Revenue; 63: Club.SponsorMonthly / SponsorSeason / SeasonScore (sezon sonu başarı puanı → sonraki sezonun sponsorluğu); 62: FinanceEntry.Cash (satır kasayı oynattı mı); draft bonservisleri StartUp kasa hareketi, sezon başı dağılımının toplam satırları kalktı (eski kayıtta dönüştürülür), aylık işletme payları Finance.Daily'de; 61: rakip kaleciye baskı (Opposition keeper) talimatı kaldırıldı (eski kayıtta 16 kademeden 13. düşer; komut paketi yeniden sıkıştırılır) — biçim aynı; 60: uzaktan şut (Shots from distance) talimatı sona eklendi (eski kayıtta 16. kademe Balanced; komut paketi 16 basamakla yeniden sıkıştırılır) — biçim aynı; 59: pas alımı (Pass reception) talimatı sona eklendi (eski kayıtta 15. kademe Balanced; komut paketi 15 basamakla yeniden sıkıştırılır) — biçim aynı; 58: orta sıklığı (Crossing) talimatı kaldırıldı (eski kayıtta 15 kademeden 10. düşer) — biçim aynı; 57: orta türü ve korner talimatları kaldırıldı (eski kayıtta 17 kademeden 11. ve 13. düşer), Shooting → Patience (işaret ters çevrilir: Work into box −1 → Work ball into box +1) — biçim aynı; 56: kaleci dağıtımı talimatı kaldırıldı (eski kayıtta 18 kademeden 12. düşer; zaman geçirme ±1'e kırpılır) — biçim aynı; 55: takım antrenmanı alan seviyeleri (Club.TrainingLevels, 5 double; eski kayıtta nötr = şablon dengesi); 54: FA Cup gerçek biçim — 3. turdan 64 kulüp (gerçek 2025–26 alanı), tek maçlı yarı final, Wembley; tarih dizisi 6 (eski 7'li kayıt dönüştürülür, çekilmiş rövanşlı yarı final kalır); 53: yapay zekâ kulüplerine gerçek renkler (ClubColors; eski kayıtta bir kez verilir — biçim aynı); 52: mentalite başına aşinalık (Tactic.MentFam) ve tabanlar (StyleFloor / MentFloor), alışılan mentalite kalktı — eski kayıtta tabanlar 30–35 rastgele, alışılan mentalitenin değeri = seçili stilin değeri; 51: hazırlık maçları genel sayaçlardan (Apps, SubApps, Goals, Assists) çıkarıldı — eski kayıtta hazırlık kaydı (CompStats) düşülür; 50: yapay zekâ kulüplerine gerçek stad (ad + kapasite; eski kayıtta bir kez verilir — biçim aynı); 49: ofsayt tuzağı talimatı kaldırıldı — 19 kademe 18'e (eski kayıtta 16. kademe düşer; maç komutu kaydındaki talimat paketi yeniden sıkıştırılır)
+        private const int Version = 107;   // 107: liste konuşması ve küskünlüğü (Player.ListTalkKind / ListTalkDay / ListUpsetDrop / ListUpsetDays; eski kayıtta yok); 106: teklif geçmişi (TransferBid.Steps, LoanBid.Steps — masaya konan her teklif ve karşı teklif; eski kayıttaki tekliflerde yok); 105: maç sonu özeti (Match.Summary — takım sayıları ve oyuncu satırları; eski kayıttaki maçlarda yok); 104: Tactical seansı çalışmasının kaynağı (TacticalWork.Src — taktik yuvası / önceki seans / elle); 103: World.AiLeagueMean / AiLeagueSd (yapay zekâ stil ölçüsü dünyada — her bilgisayarda aynı) ve koltuk başına maç ekranı saniyesi (yeniden bağlanan kaldığı yerden); 102: GameSession.SeatTokens (koltuk kimlikleri — yüklenen çevrimiçi oyunda herkes kendi koltuğuna); 101: Club.SetPieceTakers (duran top listeleri: penaltı, serbest vuruş, korner); 100: Club.HomeKit / AwayKit (forma deseni); 99: kiralık — World.LoanBids (Model.LoanBid) ve World.Loans (Model.PlayerLoan); 98: InboxMessage.PlayerId (transfer mesajının oyuncusu — bilgi şeridi); 97: sözleşme süresi isteği — TransferDeal.YearsAsk / YearsPush / YearsDrops; 96: teklif öncesi ilgi — World.Interests (Model.SaleInterest); 95: alımın onay adımı — TransferDeal.Confirmed / ConfirmOn / DelaysLeft / CalledOff (v94 ve öncesinin anlaşılmış alımı onaylanmış okunur: tutarı bütçeden ayrılmıştı); 94: oyuncu satışı — TransferBid.Ceiling / Bumped (yapay zekâ alıcının gizli tavanı, rakip primi), Player.OfferedOn / OfferPrice (kulüplere önerme); 93: kilit alanları kalktı (teklif şartlarında bonservis / kalem kilidi ve pazarlıksız işareti, sözleşme şartlarında satır ve kalem kilidi — eski kayıtta okunur, kullanılmaz); 92: sözleşme kaleminde kilit (ContractItem.Locked), menajer ücretinin masadaki isteği ve iniş sayısı (TransferDeal.AgentAsk / AgentDrops); 91: sözleşme şartları (TransferDeal.Offer / Counter / Agreed) ve oyuncunun sözleşme kalemleri (Player.Clauses); 90: TransferBid.TalksOn (oyuncuyla sözleşme görüşmesinin açılacağı gün); 89: TransferBid.Draw, DrawBase ve Talked (kura sırası, kuranın çekildiği teklif, kulüp görüşmeye girdi); 88: teklifte ret sonrası bekleme günü yok (TransferBid.RetryOn kaldırıldı); 87: kulübe transfer teklifleri (World.Bids — şartlar, karşı teklif, yapay zekânın pazarlık durumu), transfer yükümlülükleri (World.Obligations), TransferDeal.BidId, Player.JoinedOn; 86: kart cezası ve sarı kart sayacı yarışma grubuna göre (Player.Bans / GroupYellows — Sim.Suspension; eski tek sayaç yurt içi grubuna okunur); 85: kulübün kayıtlı özel dizilişleri (TacticFamiliarity.Customs — ad, yerler, değer, taban; diziliş alanında yalnız hazır dizilişler yazılır, özel dizilişler ayrı blokta); 84: taktik aşinalığı kulüpte (Club.Familiarity — diziliş / stil / mentalite seçenekleri başına değer ve taban; diziliş adıyla yazılır) ve Tactical seanslarının çalışmaları (TrainingSchedule.PlanEntries); yuva başına aşinalık (Tactic.StyleFam / MentFam / tabanlar / TrainedFormation / Familiarity) ve çalışılan yuva (Club.TrainingTactic) kalktı — eski kayıtta okunup atılır, kulüp tablosu KURULMAMIŞ kalır (her şey 100 sayılır; konsol yaması `kayit-yama` yeni oyun gibi 40–45 kurar); 83: Club.AiStyleFam (yapay zekâ kulübünün stil başına taktik aşinalığı; eski kayıtta kurulmamış = 100 — konsol yaması `kayit-yama` kurar); 82: Club.SuccessSeasons (menajer başarı sıralaması: biten sezonların puanı; eski kayıtta boş — biten sezon yok); 81: biçim aynı — yüklenince menajer taktiklerinde Standard kalmış zaman geçirme mentaliteye çekilir (Tactic.AutoTimeWasting); 80: Injury.Progress (biriken iyileşme; fizyo tedavi hızı — eski kayıtta takvimden); 79: personel bütçesi (ClubBudget.Staff — teknik ekip ve scout yıllık maaş tavanı; eski kayıtta seçilmiş personelin maaşı); 78: teknik ekip ve scout — World.Staff (havuz), Club.StaffIds, draft personel adımı (StaffList / StaffPicks / StaffDone); eski kayıtta havuz boş → sistem devre dışı (nötr); 77: aylık kalemler ay sonunda (biten ayın son günü tarihiyle) — eski kayıtta ayın 1'ine yazılmış aylık satırlar bir gün geri, önceki aya alınır; 76: açılış bakiyesi sabit (GameConfig.StartCash; kalan transfer bütçesi kasaya girmez) — eski kayıtta Start-up Funds satırı sabit tutara çekilir, kasa yeniden toplanır; 75: vadeli kredi — Club.Loans (ClubLoan: id, tarih, tutar, vade, kalan) + NextLoanId; eski tek anapara varsayılan vadeyle tek krediye, Loan Repaid (41) satırları Loan Repayments and Interest (22) giderine çevrilir; 74: tek kasa (FM) — açılış bakiyesi = kalan transfer bütçesi + ayrılmış ilk yıl maaşları (StartFunds), transfer bütçesi harcama sınırı; iki kasalı (v73) kayıt dönüştürülür; 73: iki kasa (geri alındı); 72: Club.Registered (kadro kayıt listeleri: lig, kupa, Avrupa; eski kayıtta son günü geçmiş listeler kendiliğinden doldurulur); 71: draft kapanışında sınır = kalan − draft'ta imzalananların ilk yıl maaşları (eski kayıt düşülür); 70: Player.LoanListed (kiralık listesi); 69: tek kasa (FM) — transfer bütçesi harcama sınırı, kasa bütün akışları taşır; draft bonservisleri ve draft kredisi Cash = false, kalan bütçe kapanışta kasaya (TransferBudgetIn); eski kayıt dönüştürülür; 68: InboxMessage.MatchKey (maç kartı: önizleme ve sonuç mesajları); 67: iki kasa — genel bakiye (işletme) ve transfer bütçesi (bonservis, satış, kredi anaparası) ayrıldı; eski kayıtta defterden yeniden kurulur; U21 gençlik sözleşmeleri (model maaşı, 3 sezon); 66: mevki puanları harita bitişikliğiyle yeniden üretilir (eski kayıt; biçim aynı); 65: Player.TransferListed / AskingPrice, TransferDeal.Sale (yapay zekâ kulübüne satış); 64: kombine — StadiumSection.SeasonTickets, Club.SeasonTicketSeason / DiscountPct / Sold / Revenue; 63: Club.SponsorMonthly / SponsorSeason / SeasonScore (sezon sonu başarı puanı → sonraki sezonun sponsorluğu); 62: FinanceEntry.Cash (satır kasayı oynattı mı); draft bonservisleri StartUp kasa hareketi, sezon başı dağılımının toplam satırları kalktı (eski kayıtta dönüştürülür), aylık işletme payları Finance.Daily'de; 61: rakip kaleciye baskı (Opposition keeper) talimatı kaldırıldı (eski kayıtta 16 kademeden 13. düşer; komut paketi yeniden sıkıştırılır) — biçim aynı; 60: uzaktan şut (Shots from distance) talimatı sona eklendi (eski kayıtta 16. kademe Balanced; komut paketi 16 basamakla yeniden sıkıştırılır) — biçim aynı; 59: pas alımı (Pass reception) talimatı sona eklendi (eski kayıtta 15. kademe Balanced; komut paketi 15 basamakla yeniden sıkıştırılır) — biçim aynı; 58: orta sıklığı (Crossing) talimatı kaldırıldı (eski kayıtta 15 kademeden 10. düşer) — biçim aynı; 57: orta türü ve korner talimatları kaldırıldı (eski kayıtta 17 kademeden 11. ve 13. düşer), Shooting → Patience (işaret ters çevrilir: Work into box −1 → Work ball into box +1) — biçim aynı; 56: kaleci dağıtımı talimatı kaldırıldı (eski kayıtta 18 kademeden 12. düşer; zaman geçirme ±1'e kırpılır) — biçim aynı; 55: takım antrenmanı alan seviyeleri (Club.TrainingLevels, 5 double; eski kayıtta nötr = şablon dengesi); 54: FA Cup gerçek biçim — 3. turdan 64 kulüp (gerçek 2025–26 alanı), tek maçlı yarı final, Wembley; tarih dizisi 6 (eski 7'li kayıt dönüştürülür, çekilmiş rövanşlı yarı final kalır); 53: yapay zekâ kulüplerine gerçek renkler (ClubColors; eski kayıtta bir kez verilir — biçim aynı); 52: mentalite başına aşinalık (Tactic.MentFam) ve tabanlar (StyleFloor / MentFloor), alışılan mentalite kalktı — eski kayıtta tabanlar 30–35 rastgele, alışılan mentalitenin değeri = seçili stilin değeri; 51: hazırlık maçları genel sayaçlardan (Apps, SubApps, Goals, Assists) çıkarıldı — eski kayıtta hazırlık kaydı (CompStats) düşülür; 50: yapay zekâ kulüplerine gerçek stad (ad + kapasite; eski kayıtta bir kez verilir — biçim aynı); 49: ofsayt tuzağı talimatı kaldırıldı — 19 kademe 18'e (eski kayıtta 16. kademe düşer; maç komutu kaydındaki talimat paketi yeniden sıkıştırılır)
         // 48: Player.CompStats (yarışma başına sezon istatistikleri; eski kayıtta goller ve asistler fikstürden doldurulur)
         // 47: Match.Seed (GO TO MATCH ile kilitlenen maç seed'i)
         // 46:   // 46: Tactic.StyleFam (stil başına öğrenilmiş aşinalık) + TrainedMentality / TrainedFormation (eski kayıtta tek aşinalık seçili stile yazılır); 45: MatchGoal.Added (uzatma dakikası; gol "45+2"); 44: InjurySeverity dört kademe (Minor eklendi; eski kayıtta 0/1/2 = hafif/orta/ağır bir kaydırılır); 43: koltuk başına GO TO MATCH bayrağı ve maç ilerlemesi (anlık görüntü; durum özetindeydi ama kayıtta yoktu → maç günü yeniden bağlanan istemci sonsuz yeniden eşitleme döngüsüne giriyordu); 42: Match.HomeBonus/AwayBonus (galibiyet primi); 41: Club.Stadium (bölümler: kod, ad, kapasite, fiyat, taban) + Match.Attendance/Gate (seyirci ve bilet geliri); 40: Championship fikstürü + WorldSettings.ChampionshipSize / ChampionsLeagueClubs; 39: Premier League kuruluşu — WorldSettings.GuaranteedClubs / ReserveClubs / lig adı, World.ChampionshipClubIds;   // 38: Player.MoralePts/BenchRun + Club.LossRun (moral modeli; eski kayıtta puan kademeden türetilir); 37: Club.TrainingTactic (antrenmanda çalışılan taktik yuvası); 36: Tactic.Instr 19 kademe (sayı yazılır); 35: Tactic.Instr (maç talimatları, sekiz kademe); 34: World.MatchSalt (maç tuzu; yüklemede yenilenir); 33: forma numarası, sarı kart sayacı ve ceza (Player), maç golleri (Match.Goals), maç içi komut kayıtları (World.MatchCommands); 32: gider kalemleri (eski kayıtta sezon başı yatırım kalemleri deftere yazılır); 31: Club.Ledger (finans defteri: gelir/gider satırları); 30: World.Deals (sezon içi transfer görüşmeleri/anlaşmaları); 29: Player.Injury (sakatlık: ad, ağırlık, başlangıç, gizli süre, tuz) + World.InjuriesSeeded (eski kayıtta draft bitmişse sezon başı sakatlıkları verilir); 28: toplam mevki sayısı dağılımı (eski kayıt yeniden üretilir); 27: mevki puanlarında kanat tutarlılığı (eski kayıt yeniden üretilir); 26: Player.PositionRatings (mevki puanları 1–20); 25: Club.ShortlistIds (kısa liste); 24: Player.FocusAttr/FocusProgress (bireysel antrenman: ek odak niteliği); 23: InboxMessage.ActionKey/Answer (yanıt bekleyen mesaj); 22: World.Friendlies (hazırlık maçları); 21: Club.BadgeId (hazır amblem); 20: Player.LearningPosition/Progress (bireysel antrenman: yeni mevki); 19: Club.Training gün gün takvim (16–18'deki dilim planı yerine); 18: World.FaCup (yerli kupa); 17: Match.Competition/Leg + Avrupa kupaları (World.ChampionsLeague/EuropaLeague); 16: Club.Training (antrenman planı: 10 dilim + yoğunluk); 15: SetupDone/Ready bayrakları + SetupComplete + SetupReport (ağ anlık görüntüsü); 14: başlıkta Online/HumanCount/kulüp/menajer/tarih, 5 koltuk (eski kayıtta 4); 13: Club.Tactics (3 yuva: stil, mentalite, aşinalık, kadro) + ActiveTactic; 12: Club.Loan + DraftSeatState.LoanDecided (açık artırma öncesi kredi); 11: DraftState.ListRound + SoldPlayerIds, DraftSeatState.Confirmed (2. liste turu); 10: Player.ContractUntil + DraftSeatState.Picks/ContractYears (doğrudan imza); 9: Negotiation.OpenFeeAsk + pazarlığa özgü diretme/taban yüzdeleri; 8: Negotiation.OpenWageAsk (menajerin yumuşama tabanı; eski kayıtta WageAsk); 6: Club.ScoutReports + ScoutAssignments + ScoutingSpent (scout görevleri); 7: ScoutAssignment.Steps; 2: pazarlıkta sabır puanı (Mood) + taraf satırları; 3: KnownPlayerIds artık scout listesini içermez (eski kayıtta temizlenir); 4: Club.YouthPlayerIds (U21 kadrosu); 5: Club.ScoutedPlayerIds (sezon scout listesi; eski kayıtta draft listesinden kurulur)
@@ -40,7 +40,8 @@ namespace SuperLig.Core.Save
             File.Move(tmp, path);
         }
 
-        public static byte[] ToBytes(GameSession session, int localSeat)
+        /// <summary>seatTokens: koltuk kimlikleri yazılsın mı (host'un dosya kaydı: evet; istemciye giden ağ anlık görüntüsü: hayır — başkasının kimliği dağıtılmaz).</summary>
+        public static byte[] ToBytes(GameSession session, int localSeat, bool seatTokens = true)
         {
             session.FinishDayEndIfPending();   // arka planda oynanan gün sonu bitmeden kayıt / anlık görüntü alınmaz
             using var ms = new MemoryStream();
@@ -95,6 +96,7 @@ namespace SuperLig.Core.Save
                 w.Write(world.MatchCommands.Count);   // v33
                 foreach (var mc in world.MatchCommands) { WriteStr(w, mc.MatchKey); w.Write(mc.Chain); w.Write(mc.ClubId); w.Write(mc.Kind); w.Write(mc.A); w.Write(mc.B); }
                 w.Write(world.MatchSalt);   // v34
+                { var lm = world.AiLeagueMean; var ls = world.AiLeagueSd; bool has = lm != null && ls != null; w.Write(has ? lm.Length : 0); if (has) { foreach (var v in lm) w.Write(v); foreach (var v in ls) w.Write(v); } }   // v103: yapay zekâ stil ölçüsü (ortalama + sapma; 0 = henüz yok)
                 WriteInts(w, world.ChampionshipClubIds);   // v39
                 // v78: teknik ekip ve scout havuzu (Model.Staff) — kulüp bağları Club.StaffIds'te
                 w.Write(world.Staff.Count);
@@ -109,6 +111,7 @@ namespace SuperLig.Core.Save
                     w.Write(b.Opened.Ticks); WriteNullableDate(w, b.ReplyOn); WriteNullableDate(w, b.ClosedOn);
                     w.Write(b.Standing); w.Write(b.OpenAsk); w.Write(b.Ask); w.Write(b.AskFloor); w.Write(b.MaxRounds); w.Write(b.Final); WriteStr(w, b.Response); w.Write(b.Draw); w.Write(b.DrawBase); w.Write(b.Talked); WriteNullableDate(w, b.TalksOn);
                     w.Write(b.Ceiling); w.Write(b.Bumped);   // v94
+                    w.Write(b.Steps.Count); foreach (var st in b.Steps) { w.Write(st.Date.Ticks); w.Write(st.ClubId); w.Write(st.Final); Net.CommandCodec.WriteTerms(w, st.Terms); }   // v106
                 }
                 w.Write(world.Obligations.Count);
                 foreach (var o in world.Obligations)
@@ -126,6 +129,7 @@ namespace SuperLig.Core.Save
                     Net.CommandCodec.WriteLoanTerms(w, b.Offer); Net.CommandCodec.WriteLoanTerms(w, b.Counter); Net.CommandCodec.WriteLoanTerms(w, b.Previous); Net.CommandCodec.WriteLoanTerms(w, b.Agreed);
                     w.Write(b.Opened.Ticks); WriteNullableDate(w, b.ReplyOn); WriteNullableDate(w, b.ClosedOn);
                     w.Write(b.Class); w.Write(b.OpenAsk); w.Write(b.Ask); w.Write(b.AskFloor); w.Write(b.WageFloor); w.Write(b.MaxRounds); w.Write(b.Final); w.Write(b.Talked); w.Write(b.Ceiling); WriteStr(w, b.Response);
+                    w.Write(b.Steps.Count); foreach (var st in b.Steps) { w.Write(st.Date.Ticks); w.Write(st.ClubId); w.Write(st.Final); Net.CommandCodec.WriteLoanTerms(w, st.Terms); }   // v106
                 }
                 w.Write(world.Loans.Count);
                 foreach (var l in world.Loans)
@@ -146,6 +150,8 @@ namespace SuperLig.Core.Save
                     w.Write(session.Inbox[s].Count);
                     foreach (var m in session.Inbox[s]) { w.Write(m.Date.Ticks); w.Write((int)m.Kind); WriteStr(w, m.Title); WriteStr(w, m.Body); w.Write(m.Read); WriteStr(w, m.ActionKey); w.Write(m.Answer.HasValue ? (m.Answer.Value ? 1 : 0) : -1); WriteStr(w, m.MatchKey); w.Write(m.PlayerId); }   // v23; MatchKey v68; PlayerId v98
                 }
+                for (int s = 0; s < World.HumanSeats; s++) WriteStr(w, seatTokens ? session.SeatTokens[s] : null);   // v102: koltuk kimlikleri
+                for (int s = 0; s < World.HumanSeats; s++) { var mk = session.MatchClockRaw(s); WriteStr(w, mk.key); w.Write(mk.clock); }   // v103: koltuğun maç ekranının saniyesi (yeniden bağlanan kaldığı yerden)
                 w.Write(localSeat);
                 w.Write(0x454E4421);   // "!DNE" sonu işareti (bütünlük)
             }
@@ -244,9 +250,9 @@ namespace SuperLig.Core.Save
             // v19: antrenman takvimi (ayarlanmış günler)
             w.Write(c.Training.Count);
             foreach (var (day, am, pm) in c.Training.Entries) { w.Write(day); w.Write((byte)am); w.Write((byte)pm); }
-            // v84: Tactical seanslarının çalışmaları (gün, yarı, çalışma sayısı, her çalışmanın dizilişi / stili / mentalitesi; −1 = seçilmedi)
+            // v84: Tactical seanslarının çalışmaları (gün, yarı, çalışma sayısı, her çalışmanın dizilişi / stili / mentalitesi; −1 = seçilmedi); v104: her çalışmanın kaynağı (Src)
             w.Write(c.Training.PlanCount);
-            foreach (var (day, half, works) in c.Training.PlanEntries) { w.Write(day); w.Write((byte)half); w.Write((byte)works.Length); foreach (var wk in works) { w.Write((sbyte)wk.Form); w.Write((sbyte)wk.Style); w.Write((sbyte)wk.Ment); } }
+            foreach (var (day, half, works) in c.Training.PlanEntries) { w.Write(day); w.Write((byte)half); w.Write((byte)works.Length); foreach (var wk in works) { w.Write((sbyte)wk.Form); w.Write((sbyte)wk.Style); w.Write((sbyte)wk.Ment); w.Write((sbyte)wk.Src); } }
             WriteInts(w, c.ShortlistIds);   // v25
             // v31: finans defteri
             w.Write(c.Ledger.Count);
@@ -261,6 +267,7 @@ namespace SuperLig.Core.Save
             // v72: kadro kayıt listeleri (lig, kupa, Avrupa)
             w.Write(Registration.Lists); foreach (var set in c.Registered) WriteInts(w, set);
             w.Write((byte)c.HomeKit); w.Write((byte)c.AwayKit);   // v100: forma desenleri
+            foreach (var spl in c.SetPieceTakers) WriteInts(w, spl);   // v101: duran top listeleri (SetPieceKind sırasıyla)
         }
 
         private static void WriteMatch(BinaryWriter w, Match m)
@@ -271,7 +278,26 @@ namespace SuperLig.Core.Save
             w.Write(m.Attendance); w.Write(m.Gate);   // v41
             w.Write(m.HomeBonus); w.Write(m.AwayBonus);   // v42
             w.Write(m.Seed);   // v47
+            // v105: maç sonu özeti (yoksa tek bayt). Sayılar sıkıştırılmış: şut, isabet, net pozisyon, top, korner, faul, kart bayt; pas, müdahale, pas kesme ushort; xG float; oyuncu satırı ≈ 14 bayt
+            var sm = m.Summary; w.Write(sm != null);
+            if (sm != null)
+            {
+                foreach (var t in sm.Teams)
+                {
+                    w.Write(B(t.Shots)); w.Write(B(t.OnTarget)); w.Write(B(t.BigChances)); w.Write(B(t.Possession)); w.Write(B(t.Corners)); w.Write(B(t.Fouls)); w.Write(B(t.Yellows)); w.Write(B(t.Reds));
+                    w.Write(U(t.Passes)); w.Write(U(t.PassesOk)); w.Write(U(t.TacklesWon)); w.Write(U(t.Interceptions)); w.Write((float)t.Xg);
+                }
+                int np = Math.Min(255, sm.Players.Count); w.Write((byte)np);
+                for (int i = 0; i < np; i++)
+                {
+                    var p = sm.Players[i];
+                    w.Write(p.PlayerId); w.Write((byte)((p.Team == 1 ? 1 : 0) | (p.Started ? 2 : 0) | (p.Yellow ? 4 : 0) | (p.Red ? 8 : 0))); w.Write(p.Slot ?? "");
+                    w.Write(B(p.Minutes)); w.Write(B(p.Goals)); w.Write(B(p.Assists)); w.Write(B(p.Shots)); w.Write(B((int)Math.Round(p.Rating * 10)));
+                }
+            }
         }
+        private static byte B(int v) => (byte)Math.Max(0, Math.Min(255, v));
+        private static ushort U(int v) => (ushort)Math.Max(0, Math.Min(65535, v));
 
         private static Match ReadMatch(BinaryReader r, int version)
         {
@@ -281,6 +307,23 @@ namespace SuperLig.Core.Save
             if (version >= 41) { m.Attendance = r.ReadInt32(); m.Gate = r.ReadInt64(); }
             if (version >= 42) { m.HomeBonus = r.ReadInt64(); m.AwayBonus = r.ReadInt64(); }
             if (version >= 47) m.Seed = r.ReadInt32();
+            if (version >= 105 && r.ReadBoolean())
+            {
+                var sm = new MatchSummary();
+                foreach (var t in sm.Teams)
+                {
+                    t.Shots = r.ReadByte(); t.OnTarget = r.ReadByte(); t.BigChances = r.ReadByte(); t.Possession = r.ReadByte(); t.Corners = r.ReadByte(); t.Fouls = r.ReadByte(); t.Yellows = r.ReadByte(); t.Reds = r.ReadByte();
+                    t.Passes = r.ReadUInt16(); t.PassesOk = r.ReadUInt16(); t.TacklesWon = r.ReadUInt16(); t.Interceptions = r.ReadUInt16(); t.Xg = r.ReadSingle();
+                }
+                int np = r.ReadByte();
+                for (int i = 0; i < np; i++)
+                {
+                    var p = new MatchPlayerLine { PlayerId = r.ReadInt32() }; int fl = r.ReadByte(); p.Team = fl & 1; p.Started = (fl & 2) != 0; p.Yellow = (fl & 4) != 0; p.Red = (fl & 8) != 0; p.Slot = r.ReadString();
+                    p.Minutes = r.ReadByte(); p.Goals = r.ReadByte(); p.Assists = r.ReadByte(); p.Shots = r.ReadByte(); p.Rating = r.ReadByte() / 10.0;
+                    sm.Players.Add(p);
+                }
+                m.Summary = sm;
+            }
             return m;
         }
 
@@ -407,6 +450,7 @@ namespace SuperLig.Core.Save
             foreach (var kv in p.CompStats.OrderBy(k => k.Key)) { var c = kv.Value; w.Write(kv.Key); w.Write(c.Apps); w.Write(c.SubApps); w.Write(c.Goals); w.Write(c.Assists); w.Write(c.MotM); w.Write(c.Yellows); w.Write(c.Reds); w.Write(c.CleanSheets); w.Write(c.Shots); w.Write(c.Minutes); w.Write(c.Rated); w.Write(c.RatingSum); }
             WriteNullableDate(w, p.JoinedOn);   // v87
             Net.CommandCodec.WriteContractItems(w, p.Clauses);   // v91
+            w.Write(p.ListTalkKind); w.Write(p.ListTalkDay); w.Write(p.ListUpsetDrop); w.Write(p.ListUpsetDays);   // v107
         }
 
         private static void WriteDraft(BinaryWriter w, DraftState d)
@@ -453,7 +497,7 @@ namespace SuperLig.Core.Save
         }
 
         /// <summary>Dosyadan yükleme: maç tuzu yenilenir — kayıt yüklenip aynı maç yeniden oynanınca farklı bir maç oynanır (oyuncuların günü, şutlar, haylaytlar). Ağ anlık görüntüsü (<see cref="FromBytes"/>) tuzu korur: iki bilgisayar aynı maçı hesaplar.</summary>
-        public static GameSession ReadFile(string path, out int localSeat) { var s = FromBytes(File.ReadAllBytes(path), out localSeat); s.World.Reseed(); s.ResetTurnFlags(); return s; }   // diskten: maç tuzu yenilenir, günün bayrakları sıfırlanır
+        public static GameSession ReadFile(string path, out int localSeat) { var s = FromBytes(File.ReadAllBytes(path), out localSeat); s.World.Reseed(); s.ResetTurnFlags(); if (s.World.AiLeagueMean == null) AiTactics.RefreshLeagueReference(s.World); return s; }   // diskten: maç tuzu yenilenir, günün bayrakları sıfırlanır
 
         /// <summary>Eski kayıttaki maç içi talimat komutu (Kind 2: paket iki int'e bölünmüş): v49 öncesi 19 kademelik paket açılır ve 16. kademe (ofsayt tuzağı) düşer; v56 öncesi 18 kademeden 13. (kaleci dağıtımı) düşer;
         /// v57 öncesi 17 kademeden 14. (korner) ve 12. (orta türü) düşer, 10. (Shooting → Patience) ters çevrilir; v58 öncesi 15 kademeden 11. (orta sıklığı) düşer; v59 öncesi 14 kademeye 15. (pas alımı, Balanced), v60 öncesi 16. (uzaktan şut, Balanced) eklenir; v61 öncesi 13. (rakip kaleciye baskı) düşer; bugünkü kademe sayısıyla yeniden paketlenir (kademeler bugünkü aralığa kırpılır).</summary>
@@ -547,6 +591,7 @@ namespace SuperLig.Core.Save
                 for (int i = 0; i < nmc; i++) world.MatchCommands.Add(RemapInstr(version, new MatchCommandRecord { MatchKey = r.ReadString(), Chain = r.ReadInt32(), ClubId = r.ReadInt32(), Kind = r.ReadInt32(), A = r.ReadInt32(), B = r.ReadInt32() }));
             }
             if (version >= 34) world.MatchSalt = r.ReadInt32();
+            if (version >= 103) { int nl = r.ReadInt32(); if (nl > 0) { var lm = new double[nl]; var ls = new double[nl]; for (int i = 0; i < nl; i++) lm[i] = r.ReadDouble(); for (int i = 0; i < nl; i++) ls[i] = r.ReadDouble(); world.AiLeagueMean = lm; world.AiLeagueSd = ls; } }
             if (version >= 39) { world.ChampionshipClubIds.AddRange(ReadInts(r)); foreach (var id in world.ChampionshipClubIds) { var cc = world.GetClub(id); if (cc != null) cc.InChampionship = true; } }
             if (version >= 78)
             {
@@ -571,6 +616,7 @@ namespace SuperLig.Core.Save
                     b.Opened = new DateTime(r.ReadInt64()); b.ReplyOn = ReadNullableDate(r); b.ClosedOn = ReadNullableDate(r); if (version < 88) ReadNullableDate(r);   // v87: ret sonrası bekleme günü (okunur, kullanılmaz)
                     b.Standing = r.ReadInt32(); b.OpenAsk = r.ReadInt64(); b.Ask = r.ReadInt64(); b.AskFloor = r.ReadInt64(); b.MaxRounds = r.ReadInt32(); b.Final = r.ReadBoolean(); b.Response = r.ReadString(); if (version >= 89) { b.Draw = r.ReadInt32(); b.DrawBase = r.ReadInt64(); b.Talked = r.ReadBoolean(); } if (version >= 90) b.TalksOn = ReadNullableDate(r);
                     if (version >= 94) { b.Ceiling = r.ReadInt64(); b.Bumped = r.ReadBoolean(); }
+                    if (version >= 106) { int ns = r.ReadInt32(); for (int k = 0; k < ns; k++) b.Steps.Add(new BidStep { Date = new DateTime(r.ReadInt64()), ClubId = r.ReadInt32(), Final = r.ReadBoolean(), Terms = Net.CommandCodec.ReadTerms(r, false) ?? new BidTerms() }); }
                     world.Bids.Add(b);
                 }
                 int no = r.ReadInt32();
@@ -595,6 +641,7 @@ namespace SuperLig.Core.Save
                         b.Offer = Net.CommandCodec.ReadLoanTerms(r) ?? new LoanTerms(); b.Counter = Net.CommandCodec.ReadLoanTerms(r); b.Previous = Net.CommandCodec.ReadLoanTerms(r); b.Agreed = Net.CommandCodec.ReadLoanTerms(r);
                         b.Opened = new DateTime(r.ReadInt64()); b.ReplyOn = ReadNullableDate(r); b.ClosedOn = ReadNullableDate(r);
                         b.Class = r.ReadInt32(); b.OpenAsk = r.ReadInt64(); b.Ask = r.ReadInt64(); b.AskFloor = r.ReadInt64(); b.WageFloor = r.ReadInt32(); b.MaxRounds = r.ReadInt32(); b.Final = r.ReadBoolean(); b.Talked = r.ReadBoolean(); b.Ceiling = r.ReadInt64(); b.Response = r.ReadString();
+                        if (version >= 106) { int ns = r.ReadInt32(); for (int k = 0; k < ns; k++) b.Steps.Add(new LoanStep { Date = new DateTime(r.ReadInt64()), ClubId = r.ReadInt32(), Final = r.ReadBoolean(), Terms = Net.CommandCodec.ReadLoanTerms(r) ?? new LoanTerms() }); }
                         world.LoanBids.Add(b);
                     }
                     int nln = r.ReadInt32();
@@ -641,6 +688,8 @@ namespace SuperLig.Core.Save
                         session.Inbox[s].Add(m);
                     }
             }
+            if (version >= 102) for (int s = 0; s < seats; s++) { string tk = r.ReadString(); session.SeatTokens[s] = tk.Length == 0 ? null : tk; }   // eski kayıt: kimlik yok (koltuk menajer adından bulunur)
+            if (version >= 103) for (int s = 0; s < seats; s++) { string mk = r.ReadString(); int mc = r.ReadInt32(); session.SetMatchClockRaw(s, mk.Length == 0 ? null : mk, mc); }
             localSeat = r.ReadInt32();
             if (r.ReadInt32() != 0x454E4421) throw new InvalidDataException("kayıt dosyası eksik/bozuk (son işareti yok)");
             for (int s = 0; s < seats; s++) session.Inbox[s].RemoveAll(GameSession.IsDraftMessage);
@@ -932,7 +981,7 @@ namespace SuperLig.Core.Save
                     for (int i = 0; i < np; i++)
                     {
                         int day = r.ReadInt32(), half = r.ReadByte(), nw = r.ReadByte();
-                        for (int k = 0; k < nw; k++) { var wk = new TacticalWork { Form = r.ReadSByte(), Style = r.ReadSByte(), Ment = r.ReadSByte() }; if (k < TrainingSchedule.WorksPerSession) c.Training.SetWork(day, half, k, wk); }
+                        for (int k = 0; k < nw; k++) { var wk = new TacticalWork { Form = r.ReadSByte(), Style = r.ReadSByte(), Ment = r.ReadSByte() }; wk.Src = version >= 104 ? r.ReadSByte() : TacticalWork.SrcCustom; if (k < TrainingSchedule.WorksPerSession) c.Training.SetWork(day, half, k, wk); }
                     }
                 }
             }
@@ -960,6 +1009,7 @@ namespace SuperLig.Core.Save
             if (version >= 55) { var lv = new double[TeamTraining.Areas]; for (int i = 0; i < lv.Length; i++) lv[i] = r.ReadDouble(); c.TrainingLevels = lv; }   // eski kayıt: null → nötr (şablon dengesi)
             if (version >= 72) { int nl = r.ReadInt32(); for (int i = 0; i < nl; i++) { var ids = ReadInts(r); if (i < c.Registered.Length) foreach (var id in ids) c.Registered[i].Add(id); } }
             if (version >= 100) { c.HomeKit = (KitStyle)r.ReadByte(); c.AwayKit = (KitStyle)r.ReadByte(); }   // eski kayıt: varsayılan (iç saha düz ana renk, deplasman düz ikinci renk)
+            if (version >= 101) foreach (var spl in c.SetPieceTakers) spl.AddRange(ReadInts(r));   // eski kayıt: listeler boş (motor seçer)
             // v≤2: scout listesinin tamamı KnownPlayerIds'e yazılıyordu (tam bilgi). Yeni modelde bilgi dereceli ve herkese eşit; imzalananlar zaten kadroda → eski listeyi at.
             if (version <= 2) c.KnownPlayerIds.RemoveWhere(id => !c.PlayerIds.Contains(id));
             return c;
@@ -1002,6 +1052,7 @@ namespace SuperLig.Core.Save
             }
             if (version >= 87) p.JoinedOn = ReadNullableDate(r);
             if (version >= 91) p.Clauses = Net.CommandCodec.ReadContractItems(r, version == 92);
+            if (version >= 107) { p.ListTalkKind = r.ReadInt32(); p.ListTalkDay = r.ReadInt32(); p.ListUpsetDrop = r.ReadDouble(); p.ListUpsetDays = r.ReadDouble(); }
             return p;
         }
 

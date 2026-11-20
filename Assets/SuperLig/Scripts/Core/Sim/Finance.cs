@@ -8,7 +8,7 @@ namespace SuperLig.Core.Sim
     /// <summary>
     /// Kulüp gelirleri (Finans §4). Tek kasa (Club.Balance, FM gibi): bütün gelir ve giderler, bonservis ve satışlar, kredi anaparası oradan; transfer bütçesi (Club.TransferBudget) bonservise harcama sınırıdır
     /// (BookTransfer kasaya işler ve sınırı da oynatır). Her hareket defterde (Club.Ledger) satır olur.
-    /// Günlük akış (GameSession.AdvanceDay → Daily): AY SONU (biten ayın son günü tarihiyle, yeni ayın ilk günü işlenir) sponsorluk (başarıya göre, SponsorshipOf) ve forma/ürün geliri; kombine (Season Tickets) sezon başında bölüm bölüm satılır (Sim.SeasonTickets);
+    /// Günlük akış (GameSession.AdvanceDay → Daily): AY SONU (biten ayın son günü tarihiyle, yeni ayın ilk günü işlenir) sponsorluk (başarıya göre, SponsorshipOf) ve forma / ürün geliri (ayın başarısına göre kura + yeni gelen yıldızların forma satışı, Merchandising); kombine (Season Tickets) sezon başında bölüm bölüm satılır (Sim.SeasonTickets);
     /// kulübün o günkü her maçında yarışmaya göre TV geliri (ev/deplasman); ev maçında bilet geliri (Gate Receipts = (seyirci − kombineli) × bölüm fiyatları, Sim.Attendance; not satırında seyirci sayısı) ve seyirci başına
     /// maç günü geliri (yiyecek, içecek, otopark). Ödül parası (lig sırası, kupa turları) ve oyuncu satışı maç sonuçları/transferlerle yazılır. Tutarlar GameConfig.Income*.
     /// Giderler (§6.5): ay sonu A takımı maaşları (yıllık toplamın 1/12'si, Player Wages) ve kuruluş yatırımlarının AYLIK işletme payları (Coaching / Scouting / Facilities
@@ -65,6 +65,115 @@ namespace SuperLig.Core.Sim
             if (b.Facilities > 0 && c.FacilitiesMonthlyPct > 0) LogNoCash(club, today, FinanceKind.Facilities, -Pct(b.Facilities, c.FacilitiesMonthlyPct), month);
             long youthWages = club.YouthPlayerIds.Select(world.GetPlayer).Where(p => p != null).Sum(p => p.Wage) / 12;
             if (youthWages > 0) LogNoCash(club, today, FinanceKind.YouthSetup, -youthWages, month + " · U21 wages");
+        }
+
+        /// <summary>
+        /// FORMA / ÜRÜN SATIŞI (Merchandising; ay sonu, biten ayın son günü tarihiyle — tasarım Finans §4.5). İki satır:
+        /// 1) AYLIK SATIŞ — ayın başarısı S (MonthSuccess: resmî maçlarda maç başı puanın 3'e oranı; o ay resmî maç yoksa GameConfig.MerchNoMatchScore) aralığı belirler:
+        ///    alt uç MerchLow[0] → MerchHigh[0], üst uç MerchLow[1] → MerchHigh[1] (S ile doğrusal); tutar bu aralıktan kulüp + ay başına kura (MerchUnit), €10K'ya yuvarlı.
+        /// 2) YILDIZ FORMASI — ay içinde gelen (transferle — Player.JoinedOn — ya da kiralıkla — PlayerLoan.Starts) ve ay sonunda kulüpte olan oyuncu başına: yıldızı (CurrentStars) MerchStarLevels[1] ve
+        ///    üstüyse MerchStarBonusTop, MerchStarLevels[0] ve üstüyse MerchStarBonus aralığından kura (oyuncu + ay başına). Oyunun kuruluş günü (sezon başı: draft ve kadro tamamlama) gelenler sayılmaz.
+        /// Deterministik (dünya seed'i + kulüp + oyuncu + ay): çevrimiçi her kopyada aynı.
+        /// </summary>
+        public static void Merchandising(World world, Club club, DateTime end, string month)
+        {
+            var c = GameConfig.Current; var m0 = new DateTime(end.Year, end.Month, 1);
+            double s = MonthSuccess(world, club, m0, end);
+            double At(long[] a, int i) => a != null && a.Length > i ? a[i] : 0;
+            double lo = At(c.MerchLow, 0) + (At(c.MerchHigh, 0) - At(c.MerchLow, 0)) * s, hi = At(c.MerchLow, 1) + (At(c.MerchHigh, 1) - At(c.MerchLow, 1)) * s;
+            long amount = Round10K(lo + (Math.Max(lo, hi) - lo) * MerchUnit(world, club.Id, 0, end));
+            if (amount > 0) Book(club, end, FinanceKind.Merchandising, amount, null, month);
+            // yıldız formaları: ay içinde gelen, ay sonunda kulüpte olan oyuncular (transfer + kiralık; kuruluş günü hariç)
+            var start = world.Settings.SeasonStart.Date; var arrived = new SortedDictionary<int, Player>();
+            foreach (var p in club.PlayerIds.Select(world.GetPlayer))
+                if (p != null && p.JoinedOn.HasValue && p.JoinedOn.Value.Date > start && p.JoinedOn.Value.Date >= m0 && p.JoinedOn.Value.Date <= end) arrived[p.Id] = p;
+            foreach (var l in world.Loans)
+            {
+                if (l.ToClubId != club.Id || l.Status != LoanStatus.Active || l.Starts.Date < m0 || l.Starts.Date > end) continue;
+                var p = world.GetPlayer(l.PlayerId); if (p != null && p.ClubId == club.Id) arrived[p.Id] = p;
+            }
+            double lv0 = c.MerchStarLevels != null && c.MerchStarLevels.Length > 0 ? c.MerchStarLevels[0] : 3.5, lv1 = c.MerchStarLevels != null && c.MerchStarLevels.Length > 1 ? c.MerchStarLevels[1] : 4.5;
+            foreach (var p in arrived.Values)
+            {
+                double st = p.CurrentStars; var r = st >= lv1 ? c.MerchStarBonusTop : st >= lv0 ? c.MerchStarBonus : null; if (r == null) continue;
+                long b = Round10K(At(r, 0) + (Math.Max(At(r, 0), At(r, 1)) - At(r, 0)) * MerchUnit(world, club.Id, p.Id, end));
+                if (b > 0) Book(club, end, FinanceKind.Merchandising, b, null, $"{month} · shirt sales: {p.Name} ({st:0.#}★)");
+            }
+        }
+
+        /// <summary>Kulübün ayın başarısı (0–1): o ayın oynanmış resmî maçlarında (lig, kupa, Avrupa; hazırlık sayılmaz) maç başı puan / 3 — galibiyet 3, beraberlik (penaltıyla biten dâhil) 1.
+        /// O ay resmî maç yoksa GameConfig.MerchNoMatchScore.</summary>
+        public static double MonthSuccess(World world, Club club, DateTime from, DateTime to)
+        {
+            int n = 0, pts = 0;
+            foreach (var m in world.MatchesOf(club.Id))
+            {
+                if (!m.Played || m.Competition == CompetitionKind.Friendly || m.Date.Date < from.Date || m.Date.Date > to.Date) continue;
+                bool home = m.HomeClubId == club.Id; int f = home ? m.HomeGoals : m.AwayGoals, a = home ? m.AwayGoals : m.HomeGoals;
+                pts += f > a ? 3 : f == a ? 1 : 0; n++;
+            }
+            return n == 0 ? Math.Max(0, Math.Min(1, GameConfig.Current.MerchNoMatchScore)) : pts / (3.0 * n);
+        }
+
+        /// <summary>Ürün satışının kurası (0–1): dünya seed'i + kulüp + oyuncu (0 = aylık satış) + aydan deterministik (scout masrafıyla aynı karma, ayrı tuz).</summary>
+        private static double MerchUnit(World world, int clubId, int playerId, DateTime monthEnd)
+        {
+            uint h = unchecked((uint)world.Settings.Seed * 2654435761u ^ (uint)clubId * 40503u ^ (uint)playerId * 2246822519u ^ (uint)(monthEnd.Year * 12 + monthEnd.Month) * 3266489917u ^ 0x3E2Cu);
+            h ^= h >> 16; h = unchecked(h * 0x85ebca6b); h ^= h >> 13; h = unchecked(h * 0xc2b2ae35); h ^= h >> 16;
+            return (h & 0xFFFFFF) / 16777216.0;
+        }
+
+        private static long Round10K(double v) => (long)Math.Round(v / 10_000.0) * 10_000;
+
+        /// <summary>
+        /// YÖNETİMİN TRANSFER BÜTÇESİ (Finans §2.1; GameSession.BoardBudgets çağırır): kış (1 Ocak — ara transfer) ya da sezon sonu (1 Haziran — yeni sezon) duyurusunda kulübün transfer bütçesine
+        /// eklenecek tutar, o günkü kasaya ve lig sırasına göre — kasa, O GÜN işlenen transfer paraları olmadan okunur (BoardBalance). Kasa ≥ 0 → taban aralığından kura + kasa × yüzde aralığından kura. Kasa &lt; 0 ve lig sırası ilk BoardSuccessTop içinde →
+        /// taban aralığından: ilk BoardSuccessUpper sıra aralığın üst yarısından, sonrakiler alt yarısından. Kasa &lt; 0 ve başarısız → zarar aralığının alt ucu + (üst − alt) × kura × (1 − borç / sınır);
+        /// sınır önce BoardLossLimit aralığından kurayla çekilir, borç sınıra varınca yalnız alt uç kalır. Kuralar dünya seed'i + kulüp + günden deterministik (her kopyada aynı); €10K'ya yuvarlı.
+        /// Dönen Case: 0 kasa artıda, 1 ekside ve başarılı, 2 ekside ve başarısız; Rank: lig sırası (0 = ligde değil).
+        /// </summary>
+        public static (long Amount, int Case, int Rank) BoardBudget(World world, Club club, DateTime day, bool summer)
+        {
+            var c = GameConfig.Current;
+            double At(long[] a, int i) => a != null && a.Length > i ? a[i] : 0;
+            double Pc(double[] a, int i) => a != null && a.Length > i ? a[i] : 0;
+            long[] bas = summer ? c.BoardSummerBase : c.BoardWinterBase, loss = summer ? c.BoardSummerLoss : c.BoardWinterLoss; double[] pct = summer ? c.BoardSummerPct : c.BoardWinterPct;
+            double u1 = BoardUnit(world, club.Id, day, 1), u2 = BoardUnit(world, club.Id, day, 2), u3 = BoardUnit(world, club.Id, day, 3);
+            double lo = At(bas, 0), hi = Math.Max(lo, At(bas, 1));
+            long bal = BoardBalance(club, day); int rank = MoraleModel.LeagueRank(world, club.Id);
+            if (bal >= 0)
+            {
+                double p0 = Pc(pct, 0), p1 = Math.Max(p0, Pc(pct, 1));
+                return (Round10K(lo + (hi - lo) * u1 + bal * (p0 + (p1 - p0) * u2) / 100.0), 0, rank);
+            }
+            if (rank >= 1 && rank <= c.BoardSuccessTop)
+            {
+                double mid = (lo + hi) / 2;   // kademeli: ilk BoardSuccessUpper sıra üst yarıdan, sonrakiler alt yarıdan
+                return (Round10K(rank <= c.BoardSuccessUpper ? mid + (hi - mid) * u1 : lo + (mid - lo) * u1), 1, rank);
+            }
+            double l0 = At(loss, 0), l1 = Math.Max(l0, At(loss, 1));
+            double m0 = At(c.BoardLossLimit, 0), m1 = Math.Max(m0, At(c.BoardLossLimit, 1)), limit = m0 + (m1 - m0) * u3;   // zararın sınırı: önce bu çekilir
+            double share = limit > 0 ? Math.Max(0, 1 - (-(double)bal) / limit) : 0;
+            return (Round10K(l0 + (l1 - l0) * u1 * share), 2, rank);
+        }
+
+        /// <summary>Yönetimin bütçe hesabında okunan kasa (karar: transfer parası çift etki yapmasın): o günkü kasa, O GÜN işlenen transfer paraları olmadan — günün satış gelirleri (Players Sold:
+        /// tamamlanan satışın peşin bonservisi, gelen taksit ve ek kalemler — transfer bütçesine ayrıca doğrudan eklenmiştir, BookTransfer) geri çıkarılır, günün bonservis giderleri (Transfer Fees:
+        /// katılan alımın bonservisi, imza parası, menajer ücreti, ödenen taksit ve ek kalemler, oyuncunun satış payı — alımın bedeli onay günü transfer bütçesinden düşülmüştür) geri eklenir.
+        /// Pencere açılışında (1 Ocak) tamamlanan satış ve alımlar böylece yönetimin hesabına girmez; önceki günlerde işlenenler kasadadır.</summary>
+        public static long BoardBalance(Club club, DateTime day)
+        {
+            long moved = 0; var d = day.Date;
+            foreach (var e in club.Ledger) if (e.Cash && e.Date == d && (e.Kind == FinanceKind.PlayersSold || e.Kind == FinanceKind.TransferFees)) moved += e.Amount;
+            return club.Balance - moved;
+        }
+
+        /// <summary>Yönetim bütçesinin kurası (0–1): dünya seed'i + kulüp + gün + sıra numarasından deterministik (ürün satışıyla aynı karma, ayrı tuz).</summary>
+        private static double BoardUnit(World world, int clubId, DateTime day, int n)
+        {
+            uint h = unchecked((uint)world.Settings.Seed * 2654435761u ^ (uint)clubId * 40503u ^ (uint)n * 2246822519u ^ (uint)(day.Year * 372 + day.Month * 31 + day.Day) * 3266489917u ^ 0xB0A7Du);
+            h ^= h >> 16; h = unchecked(h * 0x85ebca6b); h ^= h >> 13; h = unchecked(h * 0xc2b2ae35); h ^= h >> 16;
+            return (h & 0xFFFFFF) / 16777216.0;
         }
 
         /// <summary>Bir scoutun bir aylık yol / otel / yemek masrafı: GameConfig.ScoutExpenseMonthlyMin…Max arasında, seed + kulüp + scout + aydan deterministik (her kopyada aynı), €100'e yuvarlı.</summary>
@@ -221,7 +330,7 @@ namespace SuperLig.Core.Sim
                 MonthlyAllocation(world, club, end, month);
                 long sponsor = SponsorshipOf(world, club);
                 if (sponsor > 0) Book(club, end, FinanceKind.Sponsorship, sponsor, null, month);
-                if (c.IncomeMerchandisingMonthly > 0) Book(club, end, FinanceKind.Merchandising, c.IncomeMerchandisingMonthly, null, month);
+                Merchandising(world, club, end, month);
             }
             foreach (var m in world.MatchesOf(club.Id).Where(m => m.Date.Date == today.Date))
             {

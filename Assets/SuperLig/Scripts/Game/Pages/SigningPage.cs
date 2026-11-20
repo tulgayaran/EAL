@@ -88,7 +88,7 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.TextCol(rows, "ask", "WAGE P/A €", 92, p => Money.Plain(Session.SigningTerms(Boot.LocalSeat, p.Id).wage), p => "num", center: true));
             cols.Add(SquadPage.TextCol(rows, "cost", "1Y COST €", 86, p => { var (f, w) = Session.SigningTerms(Boot.LocalSeat, p.Id); return Money.Plain(f + w); }, p => "num", center: true));   // öteki listelerdeki gibi: bonservis + ilk yıl maaşı
             cols.Add(YearsCol(rows, st, changed));
-            cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 160, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "Free agent", p => "dim"));
+            cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 160, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).DisplayName : "Free agent", p => "dim"));
             cols.Add(PlayerCols.Nat(rows, 120));
             cols.Add(PlayerCols.Info(rows));
             lv = SquadPage.MakeList(rows, cols, openOnClick: false, rowHeight: PlayerCols.MapRowHeight);
