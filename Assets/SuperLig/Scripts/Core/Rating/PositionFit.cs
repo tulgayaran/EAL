@@ -78,12 +78,12 @@ namespace SuperLig.Core.Rating
             return best;
         }
 
-        /// <summary>Mevkideki OVR (doğal tavan ve aşinalık cezasıyla).</summary>
+        /// <summary>Mevkideki OVR (doğal tavan ve aşinalık cezasıyla) + form yıldızının kayması (Player.FormOvr): yerdeki yıldız, kadro seçimi ve yapay zekânın değişiklik kararı formu görür.</summary>
         public static int OvrAt(Player p, Position pos)
         {
             int ovr = p.OvrAt(pos);
             if (FamiliarityAt(p, pos) != Familiarity.Natural) ovr = Math.Min(ovr, NaturalCeiling(p));
-            return Attributes.Clamp(ovr - Penalty(p, pos));
+            return Attributes.Clamp(ovr - Penalty(p, pos) + p.FormOvr);
         }
 
         /// <summary>Mevkideki yıldız (1–5, yarım adım).</summary>
@@ -102,7 +102,7 @@ namespace SuperLig.Core.Rating
         {
             int rt = WingBackRating(p, right), ovr = p.OvrAt(right ? Position.RB : Position.LB);
             if (rt < 20 || p.IsGoalkeeper) ovr = Math.Min(ovr, NaturalCeiling(p));
-            return Attributes.Clamp(ovr - Penalty(rt));
+            return Attributes.Clamp(ovr - Penalty(rt) + p.FormOvr);
         }
         public static double WingBackStars(Player p, bool right) => StarRating.FromOvr(WingBackOvr(p, right));
 
@@ -130,7 +130,7 @@ namespace SuperLig.Core.Rating
         public static (Position pos, int ovr) BestAtSlot(Player p, string slotCode)
         {
             var slot = Lineup.Slot(slotCode);
-            return slot == null ? (p.Position, p.Ovr) : BestAtSlot(p, slot);
+            return slot == null ? (p.Position, Attributes.Clamp(p.Ovr + p.FormOvr)) : BestAtSlot(p, slot);
         }
 
         /// <summary>Yerdeki yıldız.</summary>

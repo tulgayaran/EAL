@@ -20,6 +20,10 @@ namespace SuperLig.Core.Sim
     /// defansif orta saha WBL·DML·DMC·DMR·WBR · defans DL·DCL·DC·DCR·DR · kaleci GK — 24 yer, 11'i dolu (GK + 10). Diziliş = dolu yerlerin kümesi; hazır dizilişler (4-2-3-1, 4-4-2…)
     /// yalnızca başlangıç, menajer oyuncuyu boş bir yere taşıyınca diziliş o olur. Yedekler S1…S12 (S10–S12 yalnız Avrupa maçında — BenchFor), gerisi kadro dışı ("-").
     /// Slots: playerId → yer kodu ya da "S1"…"S12". AutoPick: her yere tercih sırasına göre oynayabilen en yüksek OVR'lı oyuncu.
+    /// BOŞ YER (karar; Vacant): ilk 11'den çıkarılan oyuncunun yeri dizilişten silinmez — oyuncusuz, boş bir yer olarak dizilişin parçası kalır (Drop; sahadan boş yedek yerine taşıma; kulüpten ayrılan ya da
+    /// sakatlanan oyuncu). Dizilişin ŞEKLİ dolu yerler + boş yerlerdir (ShapeCodes): diziliş adı, hazır diziliş sırası ve maske buna bakar — bir oyuncu eksikken diziliş "özel şekil" sayılmaz. Boş yere oyuncu
+    /// konunca yer dolar; sahadaki bir oyuncu boş yere geçerse kendi yeri boş kalır (şekil değişmez). Dolu + boş yer 11'i aşmaz: yedekten ya da kadro dışından oyuncu şeklin dışındaki boş bir yere girince en yakın
+    /// boş yer düşer. İlk 11 sayısı (StarterCount) yalnız oyuncuları sayar — boş yeri olan kadro eksiktir (Problems).
     /// </summary>
     public sealed class Lineup
     {
@@ -34,6 +38,7 @@ namespace SuperLig.Core.Sim
         {
             int lim = BenchFor(c); var lu = new Lineup();
             foreach (var kv in Slots) { if (IsBenchCode(kv.Value) && int.TryParse(kv.Value.Substring(1), out int n) && n > lim) continue; lu.Slots[kv.Key] = kv.Value; }
+            lu.Vacant.AddRange(Vacant);
             return lu;
         }
         public const int Rows = 6, Cols = 5;
@@ -111,15 +116,48 @@ namespace SuperLig.Core.Sim
         public bool IsStarter(int playerId) => Slots.TryGetValue(playerId, out var s) && IsPitchCode(s);
         public int? PlayerAt(string code) { foreach (var kv in Slots) if (kv.Value == code) return kv.Key; return null; }
         public IEnumerable<string> OccupiedCodes => Slots.Values.Where(IsPitchCode);
+        /// <summary>Dizilişin oyuncusuz (boş) yerleri — saha kodları; dolu bir yer burada olmaz, dolu + boş yer 11'i aşmaz (Vacate / TrimVacant korur). Kayda girer (SaveGame v111).</summary>
+        public List<string> Vacant { get; } = new List<string>();
+        /// <summary>Dizilişin şekli: dolu yerler + boş yerler.</summary>
+        public IEnumerable<string> ShapeCodes => Vacant.Count == 0 ? OccupiedCodes : OccupiedCodes.Concat(Vacant).Distinct();
+        /// <summary>Şekildeki yer sayısı (dolu + boş).</summary>
+        public int ShapeCount => ShapeCodes.Count();
+        /// <summary>Yer dizilişin boş yeri mi.</summary>
+        public bool IsVacant(string code) => code != null && Vacant.Contains(code);
+        /// <summary>Yer boşalır ama dizilişte kalır: doluysa, zaten boşsa ya da şekil 11 yeri bulduysa eklenmez.</summary>
+        private void Vacate(string code)
+        {
+            if (!IsPitchCode(code) || Vacant.Contains(code) || PlayerAt(code).HasValue) return;
+            if (StarterCount + Vacant.Count < 11) Vacant.Add(code);
+        }
+        /// <summary>Dolu yerleri boş yer listesinden düşürür; dolu + boş yer 11'i aşıyorsa near yerine en yakın (aynı hat önce, sonra sütun) boş yerler düşer.</summary>
+        private void TrimVacant(string near)
+        {
+            Vacant.RemoveAll(v => !IsPitchCode(v) || PlayerAt(v).HasValue);
+            var n = Slot(near);
+            while (Vacant.Count > 0 && StarterCount + Vacant.Count > 11)
+            {
+                string drop = Vacant[0]; int best = int.MaxValue;
+                foreach (var v in Vacant) { var sv = Slot(v); int d = n == null ? Order(v) : Math.Abs(sv.Row - n.Row) * 10 + Math.Abs(sv.Col - n.Col); if (d < best) { best = d; drop = v; } }
+                Vacant.Remove(drop);
+            }
+        }
+        /// <summary>Kadronun tamamını verilen hale getirir (UNDO — GameSession LineupOp.Restore): oyuncuların yerleri ve boş yerler.</summary>
+        public void SetAll(IDictionary<int, string> slots, IEnumerable<string> vacant)
+        {
+            Slots.Clear(); foreach (var kv in slots) Slots[kv.Key] = kv.Value;
+            Vacant.Clear(); if (vacant != null) foreach (var v in vacant) if (IsPitchCode(v) && !Vacant.Contains(v) && !PlayerAt(v).HasValue) Vacant.Add(v);
+            TrimVacant(null);
+        }
         public int StarterCount => Slots.Values.Count(IsPitchCode);
         public int BenchCount => Slots.Values.Count(IsBenchCode);
         /// <summary>Dolu yerlerin dizilişi "4-2-3-1" biçiminde (defans-DM-orta-AM-forvet; boş satırlar atlanır) — hazır dizilişlerden biriyse adı.</summary>
-        /// <summary>Hazır dizilişin sırası (Formations): sahadaki yerler birebir o dizilişin yerleriyse; değilse −1 (özel şekil — satır sayıları bir hazır dizilişin adını verse bile). Taktik aşinalığı bununla okunur.</summary>
+        /// <summary>Hazır dizilişin sırası (Formations): dizilişin yerleri (dolu + boş — ShapeCodes) birebir o dizilişin yerleriyse; değilse −1 (özel şekil — satır sayıları bir hazır dizilişin adını verse bile). Taktik aşinalığı bununla okunur.</summary>
         public int PresetIndex
         {
             get
             {
-                var occ = new HashSet<string>(OccupiedCodes);
+                var occ = new HashSet<string>(ShapeCodes);
                 for (int i = 0; i < Formations.Length; i++) { var sl = Formations[i].slots; if (occ.Count == sl.Length && sl.All(x => occ.Contains(x))) return i; }
                 return -1;
             }
@@ -132,14 +170,14 @@ namespace SuperLig.Core.Sim
             foreach (var c in codes) for (int i = 0; i < Pitch.Length; i++) if (Pitch[i].Code == c) { m |= 1 << i; break; }
             return m;
         }
-        /// <summary>Sahadaki yerlerin maskesi (MaskOf).</summary>
-        public int PitchMask => MaskOf(OccupiedCodes);
+        /// <summary>Dizilişin yerlerinin maskesi (MaskOf; dolu + boş yerler).</summary>
+        public int PitchMask => MaskOf(ShapeCodes);
 
         public string FormationName
         {
             get
             {
-                var occ = new HashSet<string>(OccupiedCodes);
+                var occ = new HashSet<string>(ShapeCodes);
                 foreach (var (name, slots) in Formations) if (occ.Count == slots.Length && slots.All(x => occ.Contains(x))) return name;
                 int[] byRow = new int[6]; foreach (var c in occ) byRow[Slot(c).Row]++;
                 var parts = new List<string>(); for (int r = 4; r >= 0; r--) if (byRow[r] > 0) parts.Add(byRow[r].ToString());
@@ -177,6 +215,7 @@ namespace SuperLig.Core.Sim
             var r = Rating.BestXi.Solve(pool, fname, OvrAt, false, customSlots);
             var used = new HashSet<int>();
             foreach (var pk in r.Picks) if (pk.Player != null) { lineup.Slots[pk.Player.Id] = pk.Slot; used.Add(pk.Player.Id); }
+            foreach (var pk in r.Picks) if (pk.Player == null) lineup.Vacate(pk.Slot);   // doldurulamayan yer dizilişte boş kalır
             FillBench(lineup, all, used);
             return lineup;
         }
@@ -201,6 +240,7 @@ namespace SuperLig.Core.Sim
                 if (p != null && p.Condition >= minCondition) { lu.Slots[p.Id] = kv.Value; used.Add(p.Id); }
                 else open.Add((kv.Value, p));
             }
+            foreach (var v in src.Vacant) if (!open.Any(o => o.code == v) && !lu.PlayerAt(v).HasValue) open.Add((v, null));   // menajerin boş bıraktığı yer: o yerde en güçlü dinç oyuncuyla dolar (şekil korunur)
             if (lu.StarterCount + open.Count != 11) return AutoPick(world, club, src.FormationName, minCondition, comp: comp, oppClubId: oppClubId);
             foreach (var (code, old) in open)
             {
@@ -243,7 +283,7 @@ namespace SuperLig.Core.Sim
             var pool = world.PlayersOf(club).Where(p => p.AvailableFor(comp)).ToList();
             var starters = pool.Where(p => IsStarter(p.Id)).ToList();
             var bench = Slots.Where(kv => IsBenchCode(kv.Value)).OrderBy(kv => Order(kv.Value)).Select(kv => kv.Key).ToList();
-            Slots.Clear();
+            Slots.Clear(); Vacant.Clear();
             var used = new HashSet<int>();
             Fill(this, slots, starters, used, true);     // önce eski ilk 11 içinden, yalnızca mevkisi tutan yere
             Fill(this, slots, pool, used, true);         // boş kalanlar kadrodan (mevkisi tutan)
@@ -251,6 +291,7 @@ namespace SuperLig.Core.Sim
             int n = 0;
             foreach (var id in bench.Concat(starters.Select(p => p.Id)).Distinct()) if (!used.Contains(id) && n < BenchSize && pool.Any(p => p.Id == id)) { Slots[id] = "S" + (++n); used.Add(id); }
             FillBench(this, pool, used);
+            foreach (var code in slots) Vacate(code);   // doldurulamayan yer dizilişte boş kalır (seçilen diziliş korunur)
         }
 
         public static string[] FormationSlots(string formation)
@@ -307,7 +348,8 @@ namespace SuperLig.Core.Sim
             if (sa == "-") Slots.Remove(b); else Slots[b] = sa;
         }
 
-        /// <summary>Oyuncuyu bir yere taşır: yer doluysa yer değiştirir; boşsa oyuncu oraya geçer (eski yeri boşalır — diziliş değişir).
+        /// <summary>Oyuncuyu bir yere taşır: yer doluysa yer değiştirir; boşsa oyuncu oraya geçer — dizilişin boş yerine (Vacant) geçen saha oyuncusunun eski yeri boş kalır, şeklin dışındaki yere geçenin eski yeri
+        /// dizilişten çıkar (diziliş değişir).
         /// Boş yere taşımada ilk 11 sınırı: sahada 11 oyuncu varken yedek/kadro dışı oyuncu boş yere GİDEMEZ (önce birini çıkarmalı).</summary>
         public string MoveTo(int playerId, string code)
         {
@@ -316,12 +358,25 @@ namespace SuperLig.Core.Sim
             if (occupant.HasValue) { Swap(playerId, occupant.Value); return null; }
             if (IsPitchCode(code) && !IsStarter(playerId) && StarterCount >= 11) return "The starting XI is full — move a starter out first";
             if (IsBenchCode(code) && !IsBenchCode(SlotOf(playerId)) && BenchCount >= BenchSize && !IsStarter(playerId)) return "The bench is full";
+            string old = SlotOf(playerId); bool toVacant = Vacant.Contains(code);
             Slots[playerId] = code;
+            if (IsPitchCode(code))
+            {
+                Vacant.Remove(code);
+                if (IsPitchCode(old)) { if (toVacant) Vacate(old); }   // sahadan dizilişin boş yerine: kendi yeri boş kalır (şekil değişmez); şeklin dışındaki boş yere: eski yeri dizilişten çıkar (diziliş değişir)
+                else TrimVacant(code);                                    // yedekten / kadro dışından girdi: dolu + boş yer 11'i aşarsa en yakın boş yer düşer
+            }
+            else if (IsPitchCode(old)) Vacate(old);                       // sahadan boş yedek yerine: sahadaki yeri boş kalır
             return null;
         }
 
-        /// <summary>Oyuncuyu kadro dışına alır (yeri boşalır).</summary>
-        public void Drop(int playerId) => Slots.Remove(playerId);
+        /// <summary>Oyuncuyu kadro dışına alır. Sahadaysa yeri dizilişte BOŞ YER olarak kalır (Vacant) — diziliş değişmez.</summary>
+        public void Drop(int playerId)
+        {
+            if (!Slots.TryGetValue(playerId, out var code)) return;
+            Slots.Remove(playerId);
+            Vacate(code);
+        }
 
         /// <summary>Yedek numaralarını 1'den yeniden sıralar (boşluk kalmasın).</summary>
         public void RenumberBench()

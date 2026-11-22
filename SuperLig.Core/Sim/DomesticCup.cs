@@ -39,8 +39,8 @@ namespace SuperLig.Core.Sim
         public const int NeutralCapacity = 90000;
         private static Model.Stadium _neutral;
         public static Model.Stadium NeutralStadium => _neutral ??= Model.Stadium.Default(NeutralCapacity);
-        /// <summary>Maç tarafsız sahada mı (FA Cup yarı final ve final): ev sahibi avantajı yok, seyirci Wembley'e göre, hasılat iki kulübe yarı yarıya.</summary>
-        public static bool IsNeutral(Match m) => m != null && m.Competition == CompetitionKind.FaCup && m.Round >= (int)CupStage.SemiFinals;
+        /// <summary>Maç tarafsız sahada mı (FA Cup yarı final ve final, Championship play-off finali): ev sahibi avantajı yok, seyirci Wembley'e göre, hasılat iki kulübe yarı yarıya.</summary>
+        public static bool IsNeutral(Match m) => m != null && (m.Competition == CompetitionKind.FaCup && m.Round >= (int)CupStage.SemiFinals || ChampionshipPlayoff.IsFinal(m));
 
         public CupRound CurrentRound => Rounds.LastOrDefault();
         public IEnumerable<Match> AllMatches => Rounds.SelectMany(r => r.Ties).SelectMany(t => new[] { t.First, t.Second }).Where(m => m != null);

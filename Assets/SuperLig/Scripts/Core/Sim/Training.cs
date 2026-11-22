@@ -11,7 +11,7 @@ namespace SuperLig.Core.Sim
     /// <summary>
     /// Antrenman takvimi — FM'deki gibi gün gün, her günde iki seans (sabah / öğleden sonra). Menajer takvim ızgarasında hücreleri boyar (TrainingCommand).
     /// İnsan kulübünde ayarlanmamış gün BOŞTUR ("Choose a training…"); her hafta pazartesi (ve oyunun ilk günü) o haftanın maçsız günleri dolmadan gün ilerlemez
-    /// (GameSession.TrainingWeekFilled; gelen kutusuna MUST RESPOND mesajı). Yapay zekâ kulüpleri hep hafta içi şablonuyla çalışır (Get(…, template: true)). Maç günü antrenman yoktur.
+    /// (GameSession.TrainingWeekFilled; gelen kutusuna MUST RESPOND mesajı). Yapay zekâ kulüpleri fikstüre bakan planla çalışır (PlanFor: maçın ertesi günü dinlenme, maça yaklaştıkça hafifleyen yük; yakında maç yoksa hafta içi şablonu). Maç günü antrenman yoktur.
     /// Etkiler: Tactical → taktik aşinalığı (seansın çalışmasında seçilen diziliş / stil / mentalite — TacticalWork; TacticFamiliarity); Attacking / Defending / Possession / Technical / Physical → takımın BEŞ ALAN SEVİYESİ (TeamTraining:
     /// maça seans değil seviye yansır); Match Practice → maç formu, dört beceri alanına küçük pay; Rest → kondisyon. Her seansın kondisyon yükü ve antrenman sakatlığı riski var (TeamTraining).
     /// </summary>
@@ -69,7 +69,7 @@ namespace SuperLig.Core.Sim
 
         /// <summary>Haftanın gününe göre varsayılan (lig pazar): Pzt fizik/hücum · Sal taktik/savunma · Çar pas/teknik · Per hücum/taktik · Cum maç pratiği/savunma · Cmt maç pratiği/pas · Paz dinlenme.
         /// Haftada 12 seans: Attacking 2, Defending 2, Possession 2, Tactical 2, Technical 1, Physical 1, Match Practice 2 (+ pazar dinlenme) — nötr planın (TeamTraining.NeutralPlan: Physical 1, Match Practice 2, beş alan 1,8'er)
-        /// tam sayılı yaklaşığı. Yapay zekâ hep bununla çalışır.</summary>
+        /// tam sayılı yaklaşığı. Yakınında maç olmayan günlerde yapay zekâ bununla çalışır (PlanFor); insan kulübünde DEFAULTS düğmesi bununla doldurur.</summary>
         public static (TrainingSession am, TrainingSession pm) DefaultFor(DayOfWeek dow) => dow switch
         {
             DayOfWeek.Monday => (TrainingSession.Physical, TrainingSession.Attacking),
@@ -81,10 +81,31 @@ namespace SuperLig.Core.Sim
             _ => (TrainingSession.Rest, TrainingSession.Rest)
         };
 
+        /// <summary>Yakında maç yok (PlanFor'un sinceLast / toNext girdisi).</summary>
+        public const int NoMatch = 999;
+
+        /// <summary>FİKSTÜRE BAKAN PLAN (karar) — yapay zekâ kulüpleri ve, vekil / otomatik oynatmada, menajerin seçmediği günler. sinceLast = kulübün son maçından bu yana geçen gün, toNext = sıradaki maçına kalan gün
+        /// (yoksa NoMatch). Sıra: (1) maçtan sonraki GameConfig.AiTrainRestAfter gün → AiTrainAfter (Rest / Rest); seat = insan kulübü (vekil / otomatik oynatma) → AiTrainSeatAfter (Tactical / Rest: aşinalık çalışılır).
+        /// (2) Maça AiTrainPlan'ın kapsadığı kadar gün kaldıysa o günün çifti — maça 1 gün: Possession / Technical · 2: Attacking / Defending · 3: Possession / Defending · 4: Match Practice / Attacking ·
+        /// 5: Match Practice / Physical (ağır seanslar — Physical, Match Practice — maça en uzak iki günde; maça 2 gün kala Attacking / Defending: sık maçta da iki alan çalışılır; maçtan önceki gün yalnız sakin seanslar). (3) Yakında maç yoksa hafta içi şablonu (DefaultFor). Maçlar 7 gün arayla oynanırken haftanın içeriği şablonla aynıdır
+        /// (Attacking 2, Defending 2, Possession 2, Technical 1, Physical 1, Match Practice 2), yalnız iki Tactical'ın yerinde iki Rest vardır ve sıra maça göredir; sık maçta gün azaldıkça önce ağır seanslar düşer.</summary>
+        public static (TrainingSession am, TrainingSession pm) PlanFor(DayOfWeek dow, int sinceLast, int toNext, bool seat = false)
+        {
+            var c = GameConfig.Current;
+            if (sinceLast >= 1 && sinceLast <= c.AiTrainRestAfter) { var a = seat ? c.AiTrainSeatAfter : c.AiTrainAfter; if (a != null && a.Length >= 2) return (Coded(a[0]), Coded(a[1])); }
+            var plan = c.AiTrainPlan;
+            if (plan != null && toNext >= 1 && toNext * 2 <= plan.Length) return (Coded(plan[toNext * 2 - 2]), Coded(plan[toNext * 2 - 1]));
+            return DefaultFor(dow);
+        }
+        /// <summary>Ayar dosyasındaki seans kodu (TrainingSession sırası: 0 Physical · 1 Attacking · 2 Defending · 3 Tactical · 4 Possession · 5 Rest · 6 Technical · 7 Match Practice); geçersiz kod Rest.</summary>
+        private static TrainingSession Coded(int v) => v >= 0 && v < (int)TrainingSession.None ? (TrainingSession)v : TrainingSession.Rest;
+
         /// <summary>Gün iki seansıyla ayarlı mı (None sayılmaz).</summary>
         public bool IsSet(int day) => _days.TryGetValue(day, out var v) && v.am != TrainingSession.None && v.pm != TrainingSession.None;
-        /// <summary>Günün seansları: ayarlıysa o; değilse template = true → hafta içi şablonu (yapay zekâ), false → (None, None) (insan kulübü: "Choose a training…").</summary>
+        /// <summary>Günün seansları: ayarlıysa o; değilse template = true → hafta içi şablonu, false → (None, None) (insan kulübü: "Choose a training…").</summary>
         public (TrainingSession am, TrainingSession pm) Get(int day, DayOfWeek dow, bool template = true) => _days.TryGetValue(day, out var v) ? v : template ? DefaultFor(dow) : (TrainingSession.None, TrainingSession.None);
+        /// <summary>Günün seansları, fikstüre bakan planla: ayarlıysa o; değilse PlanFor (yapay zekâ; seat = vekil / otomatik oynatmadaki insan kulübü).</summary>
+        public (TrainingSession am, TrainingSession pm) Get(int day, DayOfWeek dow, int sinceLast, int toNext, bool seat) => _days.TryGetValue(day, out var v) ? v : PlanFor(dow, sinceLast, toNext, seat);
         public void Set(int day, TrainingSession am, TrainingSession pm) { _days[day] = (am, pm); PrunePlans(day); }
         public void Clear(int day) { _days.Remove(day); PrunePlans(day); }
         public void Clear() { _days.Clear(); _plans.Clear(); }

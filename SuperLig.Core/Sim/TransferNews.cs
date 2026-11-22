@@ -46,9 +46,10 @@ namespace SuperLig.Core.Sim
         public static List<TransferNewsItem> Season(World w)
         {
             var list = new List<TransferNewsItem>(); if (w == null) return list;
-            var since = w.Settings.SeasonStart.Date;
+            var since = w.SeasonStartDate;   // süren sezonun başı
             foreach (var d in w.Deals)
             {
+                if (d.Renewal) continue;   // sözleşme yenileme transfer değildir
                 bool done = d.Status == DealStatus.Completed;
                 bool pending = d.Status == DealStatus.Agreed && (d.Sale ? d.CompletesOn.HasValue : d.Confirmed);
                 if (!done && !pending) continue;

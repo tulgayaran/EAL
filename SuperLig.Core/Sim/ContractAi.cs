@@ -245,7 +245,7 @@ namespace SuperLig.Core.Sim
         /// offer önceden Normalize edilmiş olmalıdır.</summary>
         public static NegOutcome Offer(World w, int seat, Club club, Player p, TransferDeal deal, ContractOffer offer, out bool lucky)
         {
-            var c = GameConfig.Current; var n = deal.Talks; lucky = false; bool free = !deal.SellerClubId.HasValue;
+            var c = GameConfig.Current; var n = deal.Talks; lucky = false; bool free = deal.FreeSigning;
             long prevPack = n.LastWage;
             n.Round++;
             double pack = PackageValue(w, club, p, offer), need = Need(w, club, p, n, offer, free);

@@ -64,6 +64,9 @@ namespace SuperLig.Core.Sim.Matches
         public InjurySeverity? Severity { get; set; }
         public int Chain { get; set; }              // top sahipliği sırası
         public string Text { get; set; } = "";      // yorum satırı (İngilizce; yalnızca gösterilecek olaylarda)
+        /// <summary>Gizli olay (karar: taktik ve bağırış gizli işlerdir): stil / mentalite değişikliği, hazır taktiğe geçiş, talimatların etkimesi ve bağırış — iki takımda da. Olay raporda ve maç kaydında
+        /// durur (motor ve kayıt aynı), maç ekranının yorum şeridi göstermez.</summary>
+        public bool Secret { get; set; }
         public int HomeGoals { get; set; }
         public int AwayGoals { get; set; }
     }
@@ -213,6 +216,9 @@ namespace SuperLig.Core.Sim.Matches
         public bool Human { get; set; }
         /// <summary>Yapay zekâ menajer karakteri (AiTactics.ProfileOf; maç içi kararların eşikleri: temkinli / dengeli / cesur).</summary>
         public AiProfile AiProfile { get; set; } = AiProfile.Balanced;
+        /// <summary>Kulübün her stildeki maç talimatları ([stil] → kademeler; AiTactics.SeasonInstructionsAll): yapay zekâ menajer maç içinde stil değiştirince talimat tabanı buradan alınır. Boşsa stilin
+        /// çekirdeği + alışılmış kademeleri.</summary>
+        public int[][] StyleInstr { get; set; }
         public double Crowd { get; set; } = 1.0;
         /// <summary>Takım antrenmanının maça etkisi (TeamTraining.EffectOf; null = nötr — deneme ve harness).</summary>
         public TrainingEffect Training { get; set; }

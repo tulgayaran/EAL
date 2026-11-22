@@ -104,6 +104,17 @@ namespace SuperLig.Game.Pages
             if (lent != null && lent.Status == LoanStatus.Active && lent.FromClubId == my.Id) { list.Add(LoanEndItem(p, lent, true)); return list; }   // kiralığa verdiğim oyuncum: yalnız geri çağırma
             var offer = OfferAction(p, out string label, out string offerWhy);
             list.Add((label, offer, offerWhy));
+            if (p.ClubId.HasValue && !world.Draft.Active && Boot.Session.PreContractOpen(p))
+            {   // ön sözleşme (sözleşmesinin son aylarında, kulübü uzatmayacak): kulübe teklifsiz, bedelsiz — sözleşme sayfası; oyuncu sözleşmesi bitince katılır
+                var pd = Boot.Session.GetDeal(Boot.LocalSeat, p.Id);
+                bool pTalks = pd != null && pd.PreContract && pd.Active;
+                string pWhy = pTalks ? null : my.RefusedPlayerIds.Contains(p.Id) ? "He will not talk to you again this season" : world.Deals.Any(d => d.PlayerId == p.Id && d.Seat != Boot.LocalSeat && d.Status == DealStatus.Agreed) ? "He has agreed terms with another club" : null;
+                list.Add((pTalks ? "Pre-Contract Talks" : "Pre-Contract Offer", pWhy != null ? (Action)null : () =>
+                {
+                    if (!pTalks) { var r = Boot.Send(new ContractOfferCommand { PlayerId = p.Id }); if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; } }
+                    UIShell.Instance.CloseModal(); UIShell.Instance.Open(new ContractOfferPage(p));
+                }, pWhy));
+            }
             if (p.ClubId.HasValue)
             {   // kiralık teklifi (teklif sayfasının Loan Offer kipi)
                 var live = world.LoanLive(p.Id);
@@ -137,6 +148,16 @@ namespace SuperLig.Game.Pages
             if (onLoan != null && onLoan.ToClubId == my.Id) { list.Add(LoanEndItem(p, onLoan, false)); return list; }   // bana kiralık gelmiş: benim değil — liste / satış / U21 yok
             string why = world.Draft.Active ? "Opens when the draft is over" : sale != null && sale.SalePending ? "Sale being finalised" : sale != null && sale.Status == DealStatus.Agreed ? "Already sold"
                 : onLoan != null ? "Has agreed to go on loan" : null;
+            {   // sözleşme yenileme (karar: sezonun her günü): görüşme sözleşme sayfasında — açık görüşme varsa ona döner, yoksa açar (menajeri şartlarını masaya koyar)
+                var rd = s.GetDeal(seat, p.Id);
+                bool rTalks = rd != null && rd.Renewal && rd.Status == DealStatus.Talks;
+                string rWhy = world.Draft.Active ? "Opens when the draft is over" : sale != null && sale.Status == DealStatus.Agreed ? "Already sold" : !rTalks && my.RefusedPlayerIds.Contains(p.Id) ? "He will not talk to you again this season" : null;
+                list.Add((rTalks ? "Contract Talks" : "Offer New Contract", rWhy != null ? (Action)null : () =>
+                {
+                    if (!rTalks) { var r = Boot.Send(new ContractOfferCommand { PlayerId = p.Id }); if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; } }
+                    UIShell.Instance.CloseModal(); UIShell.Instance.Open(new ContractOfferPage(p));
+                }, rWhy));
+            }
             bool listed = p.TransferListed;
             list.Add((listed ? "Remove from Transfer List" : "Add to Transfer List", why != null ? (Action)null : () =>
             {

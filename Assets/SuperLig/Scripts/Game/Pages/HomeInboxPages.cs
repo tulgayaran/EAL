@@ -436,6 +436,14 @@ namespace SuperLig.Game.Pages
             Names("Unhappy with playing time", squad.Where(p => p.PlayingTimeHappiness <= Happiness.Concerned).OrderBy(p => p.PlayingTimeHappiness).ToList());
             var upset = squad.Where(p => p.ListUpset).OrderByDescending(p => p.ListUpsetDrop).ToList();   // listeye konduğu için küskün (moral tavanı sürüyor): yalnız varsa yazılır
             if (upset.Count > 0) Names("Upset at being listed", upset);
+            var benchUpset = squad.Where(p => p.PlayUpset).OrderByDescending(p => p.PlayUpsetDrop).ToList();   // oynatılmadığı için küskün (moral tavanı; yalnız oynadıkça geçer)
+            if (benchUpset.Count > 0) Names("Upset about lack of games", benchUpset);
+            var promised = squad.Where(p => p.Promised).OrderBy(p => p.PromiseLeft - p.PromiseNeed).ToList();   // söz verilenler: payı en dar olan önce
+            if (promised.Count > 0) Names("Promised more games", promised);
+            var regUpset = squad.Where(p => p.RegUpset).OrderByDescending(p => p.RegUpsetDrop).ToList();   // kayıt listesine alınmadığı için küskün (moral tavanı; haftalar içinde söner)
+            if (regUpset.Count > 0) Names("Upset at being left off the squad list", regUpset);
+            var regPromised = squad.Where(p => p.RegPromised).OrderBy(p => p.Name).ToList();   // sıradaki pencerede kayıt sözü verilenler
+            if (regPromised.Count > 0) Names("Promised a place on the squad list", regPromised);
             int seasonEnd = World.Settings.SeasonStart.Year + World.Calendar.Season;   // sezonun bittiği Haziran
             Names("Contracts expiring in June", squad.Where(p => p.ContractUntil > 0 && p.ContractUntil <= seasonEnd).OrderByDescending(p => p.Wage).ToList());
             return w;
@@ -781,7 +789,10 @@ namespace SuperLig.Game.Pages
                     ((Label)mr[0]).text = $"{m.Date.ToString("dd MMM yyyy", Ui)} ·";   // ayraç boşlukları USS'de (etiketin baş / son boşluğu ölçülmüyor)
                     var k = (Label)mr[1]; k.text = KindLabel(m.Kind); foreach (var kc in KindClasses) k.RemoveFromClassList(kc); k.AddToClassList(KindClass(m.Kind));
                     var a = (Label)mr[2]; a.text = m.Pending ? "· MUST RESPOND" : !m.RequiresResponse ? ""
-                                                 : m.ActionKey.StartsWith(GameSession.AskListTalk) ? (m.Answer == true ? "· off the list" : "· stays listed") : $"· answered {(m.Answer == true ? "YES" : "NO")}";
+                                                 : m.ActionKey.StartsWith(GameSession.AskListTalk) ? (m.Answer == true ? "· off the list" : "· stays listed")
+                                                 : m.ActionKey.StartsWith(GameSession.AskPlayTalk) ? (m.Answer == true ? "· promised" : "· no promise")
+                                                 : m.ActionKey.StartsWith(GameSession.AskRegTalk) ? (m.Answer == true ? "· next window" : "· not in plans")
+                                                 : m.Kind == InboxKind.Transfer ? "" : $"· answered {(m.Answer == true ? "YES" : "NO")}";   // transfer mesajında yanıt etiketi yok (karar: işin sonucu mesajın içinde yazar, "answered YES" kafa karıştırıyordu)
                     a.EnableInClassList("ask", m.Pending);
                 }
             };
@@ -809,15 +820,54 @@ namespace SuperLig.Game.Pages
                     var paras = InboxFormat.Paragraphs(b);
                     if (paras.Length > 0 && paras[0].StartsWith($"**{h?.Name} v {a?.Name}**")) b = string.Join("\n\n", paras.Skip(1));
                 }
-                InboxFormat.Fill(host, b, "inbox-para");
+                var results = CompResults(m);
+                if (results != null)
+                {   // yarışmanın sonuç mesajı (Şampiyonlar Ligi, Championship play-off'u): maçlar LATEST SCORES satırlarıyla (ilk paragraf — satır satır sonuçlar — yerine); kalan paragraflar (finalde şampiyon / lige çıkan) yazı olarak
+                    host.Clear();   // önceki mesajın gövdesi (InboxFormat.Fill kendi temizler; bu dal onu çağırmaz — temizlenmeyince önceki mesajın kartı ve yazısı listenin üstünde kalıyordu)
+                    host.Add(results);
+                    var rest = InboxFormat.Paragraphs(b).Skip(1).ToArray();
+                    if (rest.Length > 0) { var tail = new VisualElement(); tail.style.marginTop = 12; InboxFormat.Fill(tail, string.Join("\n\n", rest), "inbox-para"); host.Add(tail); }
+                }
+                else InboxFormat.Fill(host, b, "inbox-para");
                 var mp = OfferPanel(m) == null ? MessagePlayer(m) : null; if (mp != null) host.Add(PlayerStrip(mp));
                 if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.TrainingCardPrefix) && int.TryParse(m.MatchKey.Substring(GameSession.TrainingCardPrefix.Length), out int wd) && MyClub != null)
                     host.Add(TrainingPage.WeeksCard(MyClub, World.Settings.SeasonStart.Date.AddDays(wd), 2));   // haftalık antrenman mesajı: bu haftanın ve gelecek haftanın takvimi (salt okunur, bugünkü hâli)   // transfer mesajı: gelen / giden oyuncunun bilgi şeridi (scouting listesindeki satır) — metnin altında, yanıt düğmelerinin üstünde; teklif panelli mesajda şerit yok (panelde oyuncu kartı var)
+                if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.ScoutReportPrefix)) host.Add(ScoutReportList(m));   // scout raporu: raporlanan oyuncuların listesi (günün bilgisiyle)
                 if (match != null) host.Insert(0, MatchCard(match, m.Kind == InboxKind.Match));
                 else if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.ClubCardPrefix) && int.TryParse(m.MatchKey.Substring(GameSession.ClubCardPrefix.Length), out int cid) && World.GetClub(cid) is Club cc)
                     host.Insert(0, ClubCard(cc));   // Welcome: kulübün amblemli kartı   // skor yalnız sonuç mesajında: önizleme kartı maç oynandıktan sonra da "v" kalır (okunmuş mesaj değişmez)
                 else if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.CompBannerPrefix) && int.TryParse(m.MatchKey.Substring(GameSession.CompBannerPrefix.Length), out int ck))
                 { var banner = CompetitionBanner((CompetitionKind)ck); banner.style.marginBottom = 14; host.Insert(0, banner); }   // kura / tur mesajı: yarışmanın renkli bandı (ad → turnuva sayfası, RULES)
+            }
+            // Yarışmanın sonuç mesajı (GameSession.PostEuroResults / PostPlayoffResults — tür Match, anahtar yarışma bandı): mesajın gününden bir gün önce oynanan maçlar, mesajdaki sırayla (lig evresi
+            // ev sahibi adına göre, eleme turu eşleşme sırasıyla); not sütununda rövanşın toplam skoru (o maçın ev–deplasman sırasıyla) ve penaltıyla geçen. Bant Championship ise maçlar play-off'tandır
+            // (World.ChampionshipPlayoff). Öyle mesaj değilse ya da maç bulunamazsa null (gövde yazı olarak çizilir).
+            VisualElement CompResults(InboxMessage m)
+            {
+                if (m.Kind != InboxKind.Match || m.MatchKey == null || !m.MatchKey.StartsWith(GameSession.CompBannerPrefix) || !int.TryParse(m.MatchKey.Substring(GameSession.CompBannerPrefix.Length), out int ck)) return null;
+                var day = m.Date.Date.AddDays(-1);
+                List<Match> played; List<Tie> ties;
+                if (ck == (int)CompetitionKind.Championship)
+                {
+                    var po = World.ChampionshipPlayoff; if (po == null) return null;
+                    played = po.AllMatches.Where(x => x.Played && x.Date.Date == day).ToList(); ties = po.Ties.ToList();
+                }
+                else
+                {
+                    var comp = World.EuroCompetitions.FirstOrDefault(c => (int)c.Kind == ck); if (comp == null) return null;
+                    played = comp.AllMatches.Where(x => x.Played && x.Date.Date == day).ToList(); ties = comp.Rounds.SelectMany(r => r.Ties).ToList();
+                }
+                if (played.Count == 0) return null;
+                if (played[0].Leg == 0) played = played.OrderBy(x => World.GetClub(x.HomeClubId)?.Name).ToList();
+                string Note(Match x)
+                {
+                    if (x.Leg == 0) return "";
+                    var tie = ties.FirstOrDefault(t => t.First == x || t.Second == x); if (tie == null) return "";
+                    string pens = tie.PenaltyWinnerId.HasValue && tie.WinnerId == tie.PenaltyWinnerId ? $"{World.GetClub(tie.PenaltyWinnerId.Value)?.DisplayName} on pens" : null;
+                    if (x.Leg == 2) return $"agg {tie.GoalsOf(x.HomeClubId)}-{tie.GoalsOf(x.AwayClubId)}" + (pens != null ? " · " + pens : "");
+                    return x.Leg == 3 && pens != null ? pens : "";
+                }
+                return LatestScoresPage.ResultsList(World, MyClub, played, Note);
             }
             void ShowAnswer(InboxMessage m)
             {
@@ -826,6 +876,11 @@ namespace SuperLig.Game.Pages
                 offerHost.EnableInClassList("inbox-offer", op != null);
                 if (op != null) { offerHost.Add(op.Embed()); return; }   // teklif mesajı: panel mesajın altında (yanıt ve geçmiş orada)
                 if (m.MatchKey != null && (m.MatchKey.StartsWith(GameSession.BidLinkPrefix) || m.MatchKey.StartsWith(GameSession.LoanLinkPrefix))) return;
+                if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.ScoutReportPrefix))   // scout raporu: yanıt yok, oyuncular Scouting › Known Players'ta
+                {
+                    var go = new Button(() => UIShell.Instance.ShowPage("scouting")) { text = "GO TO SCOUTING  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; answer.Add(go);
+                    return;
+                }
                 if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.TrainingCardPrefix))   // haftalık antrenman mesajı: yanıt yok, değişiklik Training sayfasında
                 {
                     var go = new Button(() => UIShell.Instance.ShowPage("training")) { text = "GO TO TRAINING  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; answer.Add(go);
@@ -902,10 +957,18 @@ namespace SuperLig.Game.Pages
                     return;
                 }
                 bool listTalk = m.ActionKey != null && m.ActionKey.StartsWith(GameSession.AskListTalk);   // liste konuşması (listeye konan mutlu oyuncu): düğmeler ne yapacağını yazar — YES listeden çıkarır, NO listede bırakır
-                if (m.Answer != null) { var a = new Label(listTalk ? (m.Answer == true ? "Taken off the list." : "Stays on the list.") : $"You answered {(m.Answer == true ? "YES" : "NO")}."); a.AddToClassList("inbox-answer-text"); answer.Add(a); return; }
+                bool playTalk = m.ActionKey != null && m.ActionKey.StartsWith(GameSession.AskPlayTalk);   // oynama süresi konuşması (oynamayan mutsuz oyuncu): YES söz verir, NO sabretmesini ister
+                bool regTalk = m.ActionKey != null && m.ActionKey.StartsWith(GameSession.AskRegTalk);   // kayıt konuşması (lig listesine alınmayan oyuncu): YES sıradaki pencerede kayıt sözü, NO planlarımda yoksun
+                if (m.Answer != null)
+                {
+                    var a = new Label(listTalk ? (m.Answer == true ? "Taken off the list." : "Stays on the list.") : playTalk ? (m.Answer == true ? "You promised him more games." : "You asked him to be patient.")
+                                    : regTalk ? (m.Answer == true ? "You told him he will be registered in the next transfer window." : "You told him he is not in your plans.") : $"You answered {(m.Answer == true ? "YES" : "NO")}.");
+                    a.AddToClassList("inbox-answer-text"); answer.Add(a); return;
+                }
                 int idx = Session.Inbox[Boot.LocalSeat].IndexOf(m);
                 var q = new Label("Your answer:"); q.AddToClassList("inbox-answer-text"); q.style.marginRight = 16; answer.Add(q);
-                foreach (var (txt, yes) in listTalk ? new[] { ("TAKE HIM OFF THE LIST", true), ("HE STAYS ON THE LIST", false) } : new[] { ("YES", true), ("NO", false) })
+                foreach (var (txt, yes) in listTalk ? new[] { ("TAKE HIM OFF THE LIST", true), ("HE STAYS ON THE LIST", false) } : playTalk ? new[] { ("PROMISE HIM MORE GAMES", true), ("ASK HIM TO BE PATIENT", false) }
+                                         : regTalk ? new[] { ("NEXT WINDOW", true), ("NOT IN MY PLANS", false) } : new[] { ("YES", true), ("NO", false) })
                 {
                     bool y = yes;
                     var b = new Button(() =>
@@ -967,7 +1030,7 @@ namespace SuperLig.Game.Pages
 
         /// <summary>Mesajın ilgili olduğu kulüp (açık mesajın başlığında amblemi çizilir): maç mesajında rakip (iki takım da başkasıysa ev sahibi), Welcome kartında kulüp, transfer / kiralık teklifi ve
         /// anlaşma mesajında karşı kulüp (teklif, karşı teklif, sözleşme, onay, satış teklifi anahtarlarından); değilse başlıkta, sonra metinde geçen ilk başka kulüp, o da yoksa adı geçen kendi kulübüm.
-        /// Hiç kulüp yoksa null (kutu boş kalır).</summary>
+        /// Hiç kulüp yoksa ve yarışmanın sonuç mesajında (Şampiyonlar Ligi sonuçları — bütün maçlar) null (kutu boş kalır).</summary>
         private Club RelatedClub(InboxMessage m)
         {
             if (m == null) return null;
@@ -977,6 +1040,7 @@ namespace SuperLig.Game.Pages
         private Club FindRelatedClub(InboxMessage m)
         {
             var my = MyClub; int myId = my?.Id ?? -1;
+            if (m.Kind == InboxKind.Match && m.MatchKey != null && m.MatchKey.StartsWith(GameSession.CompBannerPrefix)) return null;   // yarışmanın sonuç mesajı (bütün maçlar): tek bir kulübün mesajı değil — amblem yok
             Club Other(int a, int b) => World.GetClub(a == myId ? b : a);
             static int KeyId(string key, string prefix) => key != null && key.StartsWith(prefix) && int.TryParse(key.Substring(prefix.Length), out int v) ? v : 0;
             if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.ClubCardPrefix)) { int cid = KeyId(m.MatchKey, GameSession.ClubCardPrefix); if (World.GetClub(cid) is Club cc) return cc; }
@@ -986,7 +1050,7 @@ namespace SuperLig.Game.Pages
             if (lb > 0 && Session.GetLoanBid(lb) is LoanBid l) return Other(l.BuyerClubId, l.SellerClubId);
             int dl = Math.Max(KeyId(m.ActionKey, GameSession.AskConfirm), KeyId(m.ActionKey, GameSession.AskSaleOffer));
             if (dl > 0 && World.Deals.FirstOrDefault(d => d.Id == dl) is TransferDeal deal && (deal.SellerClubId.HasValue || deal.BuyerClubId != myId)) return Other(deal.BuyerClubId, deal.SellerClubId ?? -1);
-            if (m.MatchKey != null && !m.MatchKey.StartsWith(GameSession.CompBannerPrefix) && !m.MatchKey.StartsWith(GameSession.TrainingCardPrefix))   // maç anahtarı ("yarışma:tur:ayak:ev:deplasman"); kura bandı anahtarı maç değildir
+            if (m.MatchKey != null && !m.MatchKey.StartsWith(GameSession.CompBannerPrefix) && !m.MatchKey.StartsWith(GameSession.TrainingCardPrefix) && !m.MatchKey.StartsWith(GameSession.ScoutReportPrefix))   // maç anahtarı ("yarışma:tur:ayak:ev:deplasman"); kura bandı anahtarı maç değildir
             {
                 var match = Session.AllMatches().FirstOrDefault(x => x.Key == m.MatchKey);
                 if (match != null) return Other(match.HomeClubId, match.AwayClubId);
@@ -1029,6 +1093,49 @@ namespace SuperLig.Game.Pages
             int dealId = Math.Max(Id(m.ActionKey, GameSession.AskConfirm), Id(m.ActionKey, GameSession.AskSaleOffer));
             var deal = dealId > 0 ? World.Deals.FirstOrDefault(d => d.Id == dealId) : null;
             return deal != null ? World.GetPlayer(deal.PlayerId) : null;
+        }
+
+        /// <summary>Scout raporu listesinin sıralaması (başlığa tıklanınca; sayfa yeniden çizilince ve öteki raporlarda da korunur). Seçim yokken tahmini değere göre.</summary>
+        private readonly PlayerCols.SortState _scoutSort = new PlayerCols.SortState();
+        /// <summary>Liste mesaj alanının içinde kendi kaydırması olmadan durur: tekerlek mesaj alanını kaydırır (bu kadar piksel × tekerlek adımı).</summary>
+        private const float ScoutWheelStep = 18f;
+
+        /// <summary>Scout raporu mesajının oyuncu listesi (GameSession.ScoutReportPrefix; metnin altında) — **Scouting › Known Players listesinin aynısı** (karar; SquadPage.MakeList, PlayerCols):
+        /// NAME (iki satır: ad + "yaş-year-old mevki"; tıklanır → oyuncu sayfası) · mevki haritası · POSITION · AGE · CA · PA · VALUE · WAGE P/A · 1Y COST · CLUB · NAT · INFO (tam raporlanan FULL),
+        /// 64 px satır; **her sütun başlığa tıklanınca sıralanır** (mevki haritası hariç; ilk tık azalan, ikinci artan — PlayerCols.EnableSorting;
+        /// seçim yokken tahmini değere göre), satırın her yerinde sağ tık oyuncu menüsü (teklif, kısa liste, scout…). Liste bütün satırları gösterecek boydadır (kendi dikey kaydırması yok):
+        /// fare tekerleği mesaj alanını kaydırır. Hücreler günün bilgisini gösterir (oyuncu sonradan tam tanınırsa satırı da öyle görünür).</summary>
+        private VisualElement ScoutReportList(InboxMessage m)
+        {
+            var box = new VisualElement(); box.AddToClassList("inbox-scout");
+            if (MyClub == null || !GameSession.ParseScoutReport(m.MatchKey, out var ids)) return box;
+            var rows = ids.Select(World.GetPlayer).Where(p => p != null).OrderByDescending(p => Knowledge.ValueEstimate(World, MyClub, p)).ThenBy(p => p.Id).ToList();
+            var keys = PlayerCols.DefaultKeys();
+            PlayerCols.Apply(rows, keys, _scoutSort);
+            var cols = new Columns();   // ScoutingPage (Known Players) ile aynı sütunlar
+            cols.Add(PlayerCols.NameSub(rows, x => $"{x.Age}-year-old {PositionFormat.LongName(x.Position).ToLowerInvariant()}", 210));   // iki satır: ad + yaş / mevki
+            cols.Add(PlayerCols.PosMapCol(rows));   // mini mevki haritası
+            cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 120, x => PositionFormat.Fm(x.Position, x.AltPositions)));
+            cols.Add(SquadPage.TextCol(rows, "age", "AGE", 44, x => x.Age.ToString(), center: true));
+            cols.Add(PlayerCols.Ca(rows));
+            cols.Add(PlayerCols.Pa(rows));
+            PlayerCols.AddMoneyCols(cols, rows);   // VALUE · WAGE P/A · 1Y COST
+            cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 180, x => x.ClubId.HasValue ? World.GetClub(x.ClubId.Value)?.DisplayName ?? "Free agent" : "Free agent", x => "dim"));
+            cols.Add(PlayerCols.Nat(rows, 130));
+            cols.Add(PlayerCols.Info(rows));
+            const float rowH = PlayerCols.MapRowHeight;   // mevki haritası ve iki satırlı ad için uzun satır (64 px)
+            var lv = SquadPage.MakeList(rows, cols, openOnClick: false, rowHeight: rowH);   // sağ tık menüsü satırın her yerinde (PlayerMenu.AttachList); ad hücresi tıklanınca oyuncu sayfası
+            PlayerCols.EnableSorting(lv, rows, keys, _scoutSort);
+            lv.style.flexGrow = 0; lv.style.flexShrink = 0;
+            lv.style.height = 28f + rows.Count * rowH + 16f;   // başlık (SquadPage.FixHeader 28 px) + satırlar + yatay kaydırma çubuğuna pay: liste kendi içinde dikey kaymaz
+            lv.RegisterCallback<WheelEvent>(e =>
+            {   // tekerlek: listenin iç kaydırması yerine mesaj alanı kayar (liste mesajın içinde; iç kaydırma tekerleği yutuyordu)
+                var outer = lv.GetFirstAncestorOfType<ScrollView>(); if (outer == null) return;
+                outer.scrollOffset = new Vector2(outer.scrollOffset.x, outer.scrollOffset.y + e.delta.y * ScoutWheelStep);
+                e.StopPropagation();
+            }, TrickleDown.TrickleDown);
+            box.Add(lv);
+            return box;
         }
 
         /// <summary>Oyuncu bilgi şeridi (transfer mesajlarında metnin altında, yanıt düğmelerinin üstünde): scouting listesindeki satırın aynısı — ad (tıklanır → oyuncu sayfası; sağ tık menüsü) ve "yaş-year-old mevki",
@@ -1074,7 +1181,7 @@ namespace SuperLig.Game.Pages
             var comps = new List<string> { EuroCompetition.KindName(c.InSuperLig ? CompetitionKind.SuperLig : CompetitionKind.Championship) };
             foreach (var e in World.EuroCompetitions) if (e.Has(c.Id)) comps.Add(e.Name);
             if (World.FaCup != null && World.FaCup.Has(c.Id)) comps.Add(World.FaCup.Name);
-            mid.Add(HomePage.NmLine(string.Join("  ·  ", comps) + $"  ·  season {World.Settings.SeasonStart.Year}/{(World.Settings.SeasonStart.Year + 1) % 100:00}", "nm-sub"));
+            mid.Add(HomePage.NmLine(string.Join("  ·  ", comps) + $"  ·  season {World.SeasonYear}/{(World.SeasonYear + 1) % 100:00}", "nm-sub"));
             card.Add(mid);
             return card;
         }
@@ -1294,6 +1401,90 @@ namespace SuperLig.Game.Pages
             return list;
         }
 
+        /// <summary>Sonuç sütunu olmayan hücre (ResultsHover bağlanmaz).</summary>
+        public const char NoResult = '\0';
+        private static VisualElement _resHover;   // penceresi açık olan W / D / L hücresi
+
+        /// <summary>Puan cetvelinin W / D / L hücresi (lig tabloları ve Avrupa kupası lig evresi tabloları): üstüne gelince o kulübün kazandığı / berabere bitirdiği / kaybettiği maçların
+        /// kartı açılır (ResultsCard; UIShell.ShowHoverCard — çalışma zamanında ipucu balonu çıkmaz). Hücrenin kulübü bağlamada userData'ya yazılır (satırlar yeniden kullanılır).
+        /// Sayı 0 ise pencere açılmaz. İmleç hücreden çıkınca ya da hücre panelden ayrılınca (canlı tablo yeniden kurulur) kapanır.</summary>
+        public static void ResultsHover(Label cell, char res, Core.Model.World world, IEnumerable<Match> matches, IEnumerable<(int home, int away, int hg, int ag)> live)
+        {
+            void Off() { if (_resHover != cell) return; _resHover = null; UIShell.Instance?.HideHover(); }
+            cell.RegisterCallback<MouseEnterEvent>(_ =>
+            {
+                if (!(cell.userData is int id)) return;
+                var rows = Results(world, id, res, matches, live);
+                if (rows.Count == 0) return;
+                float screenH = cell.panel?.visualTree.resolvedStyle.height ?? 0; if (float.IsNaN(screenH) || screenH <= 0) screenH = Screen.height;
+                var card = ResultsCard(world, id, res, rows, screenH, out float w, out float h);
+                _resHover = cell; UIShell.Instance?.ShowHoverCard(cell, card, w, h);
+            });
+            cell.RegisterCallback<MouseLeaveEvent>(_ => Off());
+            cell.RegisterCallback<DetachFromPanelEvent>(_ => Off());
+        }
+
+        /// <summary>Kulübün sonucu res ('W' / 'D' / 'L') olan maçları, tarih sırasıyla: (rakip, kendi golü, rakibin golü, ev sahibi miydi, canlı mı). Canlı skorlar (live) tablodaki sayıyla aynı
+        /// kuralla, oynanmışlardan sonra eklenir. Öyle maç yoksa boş liste.</summary>
+        public static List<(int opp, int gf, int ga, bool home, bool live)> Results(Core.Model.World world, int clubId, char res, IEnumerable<Match> matches, IEnumerable<(int home, int away, int hg, int ag)> live)
+        {
+            var rows = new List<(int, int, int, bool, bool)>();
+            void Add(int hId, int aId, int hg, int ag, bool isLive)
+            {
+                if (hId != clubId && aId != clubId) return;
+                bool home = hId == clubId; int mine = home ? hg : ag, theirs = home ? ag : hg;
+                if ((mine > theirs ? 'W' : mine < theirs ? 'L' : 'D') != res) return;
+                rows.Add((home ? aId : hId, mine, theirs, home, isLive));
+            }
+            if (matches != null) foreach (var m in matches.Where(m => m.Played).OrderBy(m => m.Date)) Add(m.HomeClubId, m.AwayClubId, m.HomeGoals, m.AwayGoals, false);
+            if (live != null) foreach (var (hId, aId, hg, ag) in live) Add(hId, aId, hg, ag, true);
+            return rows;
+        }
+
+        /// <summary>W / D / L kartının ölçüleri (px): kart kenar payı, başlık (amblem), ayırıcı payı, satır boyu, sütun eni ve sütun arası. Kartın boyu bunlardan hesaplanır (yerleşim beklenmez).</summary>
+        private const float RcPad = 14f, RcHead = 56f, RcSep = 21f, RcRow = 30f, RcCol = 300f, RcColGap = 14f, RcBadge = 48f, RcOppBadge = 22f;
+
+        /// <summary>W / D / L KARTI (FM düzeni): üstte kulübün amblemi, adı ve altında soluk "19 games won" / "3 games drawn" / "5 games lost"; ince çizgi; altında maç başına bir satır —
+        /// skor KULÜBÜN gözünden (kendi golü önce: deplasmanda 3-1 kazandıysa "3-1"), H / A (evinde mi), rakibin amblemi ve kısa adı (insan menajerin kulübü mor); canlı sayılan maçta sağda LIVE.
+        /// Satırlar tarih sırasıyla, biri açık biri koyu zeminde. Ekrana sığmayan liste yan yana sütunlara bölünür (sütun başına ekranın aldığı kadar satır). w / h: kartın eni ve boyu.</summary>
+        public static VisualElement ResultsCard(Core.Model.World world, int clubId, char res, List<(int opp, int gf, int ga, bool home, bool live)> rows, float screenH, out float w, out float h)
+        {
+            var club = world.GetClub(clubId);
+            var card = new VisualElement(); card.AddToClassList("rc-card");
+            var head = new VisualElement(); head.AddToClassList("rc-head");
+            var bd = ClubLogos.Badge(club, RcBadge); bd.AddToClassList("rc-badge"); head.Add(bd);
+            var titles = new VisualElement(); titles.AddToClassList("rc-titles");
+            var name = new Label(club?.DisplayName ?? "?"); name.AddToClassList("rc-title"); titles.Add(name);
+            var sub = new Label($"{rows.Count} {(rows.Count == 1 ? "game" : "games")} {(res == 'W' ? "won" : res == 'L' ? "lost" : "drawn")}"); sub.AddToClassList("rc-sub"); titles.Add(sub);
+            head.Add(titles); card.Add(head);
+            var sep = new VisualElement(); sep.AddToClassList("rc-sep"); card.Add(sep);
+
+            float fixedH = 2 * RcPad + RcHead + RcSep + 2;   // +2: kartın kenar çizgisi
+            int perCol = Mathf.Max(6, Mathf.FloorToInt((screenH - 8f - fixedH) / RcRow));
+            int cols = Mathf.Max(1, Mathf.CeilToInt(rows.Count / (float)perCol)); perCol = Mathf.CeilToInt(rows.Count / (float)cols);   // sütunlar dengeli dolar
+            var body = new VisualElement(); body.AddToClassList("rc-cols");
+            for (int c = 0; c < cols; c++)
+            {
+                var col = new VisualElement(); col.AddToClassList("rc-col"); col.style.width = RcCol; if (c > 0) col.style.marginLeft = RcColGap;
+                for (int i = c * perCol; i < Mathf.Min(rows.Count, (c + 1) * perCol); i++)
+                {
+                    var r = rows[i]; var opp = world.GetClub(r.opp);
+                    var row = new VisualElement(); row.AddToClassList("rc-row"); if ((i - c * perCol) % 2 == 0) row.AddToClassList("alt");
+                    var sc = new Label($"{r.gf}-{r.ga}"); sc.AddToClassList("rc-score"); row.Add(sc);
+                    var ha = new Label(r.home ? "H" : "A"); ha.AddToClassList("rc-ha"); row.Add(ha);
+                    var ob = ClubLogos.Badge(opp, RcOppBadge); ob.AddToClassList("rc-opp-badge"); row.Add(ob);
+                    var on = new Label(opp?.DisplayName ?? "?"); on.AddToClassList("rc-opp"); if (opp != null && opp.IsHuman) on.AddToClassList("mine"); row.Add(on);
+                    if (r.live) { var lv = new Label("LIVE"); lv.AddToClassList("rc-live"); row.Add(lv); }
+                    col.Add(row);
+                }
+                body.Add(col);
+            }
+            card.Add(body);
+            w = 2 * RcPad + 2 + cols * RcCol + (cols - 1) * RcColGap;
+            h = fixedH + perCol * RcRow;
+            return card;
+        }
+
         /// <summary>Tam tablonun sütun eni toplamı (POS 40 · TEAM 220 · P W D L 4 × 36 · GF GA GD 3 × 40 · PTS 44 = 568 px) ve sayfanın sağ sütununda onu taşıyan panelin eni (LATEST SCORES, MATCH DAY):
         /// 568 + widget kenarları (22) + TEAM'in esneme payı (50). 520 px'lik panelde tablo sığmıyordu (yatay kaydırma); fill ile TEAM sütunu kalan yeri alır.</summary>
         public const float FullWidth = 568f, PanelWidth = 640f;
@@ -1323,12 +1514,12 @@ namespace SuperLig.Game.Pages
             if (maxRows > 0 && rows.Count > maxRows) rows = rows.Take(maxRows).ToList();
             var cols = new Columns();
             float k = narrow ? 0.67f : 1f;   // dar sürümde sayı sütunları ~2/3
-            void Col(string name, string title, float w, System.Func<Row, string> f, bool center = true)
+            void Col(string name, string title, float w, System.Func<Row, string> f, bool center = true, char res = NoResult)
             {
                 var c = new Column { name = name, title = title, width = Mathf.Round(w * k) };
                 SquadPage.Header(c, center);
-                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); return l; };
-                c.bindCell = (e, i) => { var l = (Label)e; l.text = f(rows[i]); l.EnableInClassList("human", rows[i].Human); l.EnableInClassList("mine", rows[i].Mine); };
+                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); if (res != NoResult) ResultsHover(l, res, world, matches, live); return l; };
+                c.bindCell = (e, i) => { var l = (Label)e; l.text = f(rows[i]); l.userData = rows[i].ClubId; l.EnableInClassList("human", rows[i].Human); l.EnableInClassList("mine", rows[i].Mine); };
                 cols.Add(c);
             }
             Col("pos", "POS", 40, r => r.Rank.ToString());
@@ -1342,7 +1533,7 @@ namespace SuperLig.Game.Pages
             Col("p", "P", 36, r => r.P.ToString());
             if (!compact)
             {
-                Col("w", "W", 36, r => r.W.ToString()); Col("d", "D", 36, r => r.D.ToString()); Col("l", "L", 36, r => r.L.ToString());
+                Col("w", "W", 36, r => r.W.ToString(), res: 'W'); Col("d", "D", 36, r => r.D.ToString(), res: 'D'); Col("l", "L", 36, r => r.L.ToString(), res: 'L');   // üstüne gelince: o maçlar (ResultsHover)
                 if (!narrow) { Col("gf", "GF", 40, r => r.GF.ToString()); Col("ga", "GA", 40, r => r.GA.ToString()); }
             }
             Col("gd", "GD", narrow ? 45 : 40, r => r.GD.ToString()); Col("pts", "PTS", narrow ? 48 : 44, r => r.Pts.ToString());   // dar sürümde ×0,67 → 30 / 32

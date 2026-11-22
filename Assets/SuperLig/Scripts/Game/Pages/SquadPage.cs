@@ -256,6 +256,7 @@ namespace SuperLig.Game.Pages
             if (!lists.Contains((RegList)_regList)) _regList = (int)lists[0];
             var l = (RegList)_regList; int seat = Boot.LocalSeat;
             bool editable = Session.RegistrationEditable(seat, l);
+            bool closeAsk = Session.RegistrationClosePending(seat, l);   // pencere kapandı: son liste bugün gönderilir — değişiklik olmasa da SUBMIT açık
             var deadline = Registration.Deadline(World, club, l); var tw = World.Calendar.TransferWindow(World.Calendar.Today);
             var actual = club.Registered[(int)l];
             if (!editable) _regDraft.Remove((int)l);   // kilitlendiyse taslak düşer
@@ -270,7 +271,7 @@ namespace SuperLig.Game.Pages
                 var xx = x; var b = new Button(() => { _regList = (int)xx; UIShell.Instance.Rebuild(); }) { text = Registration.Name(World, club, x).ToUpperInvariant() };
                 b.AddToClassList("tool-btn"); b.EnableInClassList("active", x == l); if (x == lists[0]) b.style.marginLeft = 0; bar.Add(b);
             }
-            string state = deadline.HasValue && World.Calendar.Today.Date == deadline.Value.Date ? "due today"
+            string state = closeAsk || deadline.HasValue && World.Calendar.Today.Date == deadline.Value.Date ? "due today"
                 : deadline.HasValue && World.Calendar.Today.Date < deadline.Value.Date ? $"deadline {deadline.Value.ToString("d MMMM", Ui)}"
                 : editable ? (tw.open && tw.closes.HasValue ? $"open until {tw.closes.Value.ToString("d MMMM", Ui)}" : "open")
                 : tw.opens.HasValue ? $"locked — opens with the transfer window on {tw.opens.Value.ToString("d MMMM", Ui)}" : "locked";
@@ -300,7 +301,7 @@ namespace SuperLig.Game.Pages
                     UIShell.Instance.Toast(r.Message);
                     if (r.Ok) { _regDraft.Remove((int)l); UIShell.Instance.Rebuild(); UIShell.Instance.RefreshTopbarPublic(); }
                 }) { text = "SUBMIT  ▶", tooltip = n < Registration.Min ? $"At least {Registration.Min} first-team players" : n > Registration.Max ? $"At most {Registration.Max} players" : $"Send the {Registration.Name(World, club, l)} list ({n} players)" };
-                submit.AddToClassList("tool-btn"); submit.AddToClassList("active"); submit.SetEnabled(dirty && n >= Registration.Min && n <= Registration.Max); bar.Add(submit);
+                submit.AddToClassList("tool-btn"); submit.AddToClassList("active"); submit.SetEnabled((dirty || closeAsk) && n >= Registration.Min && n <= Registration.Max); bar.Add(submit);
             }
             box.Add(bar);
 
@@ -766,18 +767,19 @@ namespace SuperLig.Game.Pages
             return (p.Injured ? 8 : 0) + (p.Bans[g] > 0 ? 4 : 0) + (UnregisteredFor(p) != null ? 2 : 0) + (Suspension.OneYellowFromBan(p, g) ? 1 : 0);
         }
 
-        /// <summary>INF: durum rozetleri — Inj (sakat: hafif turuncu, orta/ağır kırmızı), Sus (kırmızı kart / sarı kart cezası: kırmızı), Yel (bir sarı daha görse ceza: sarı), Unr (sıradaki maçın yarışmasına kayıtsız: gri; açıklaması yarışmanın adı — UnregisteredFor), Trn (satışı anlaşıldı, transfer penceresinin
+        /// <summary>INF: durum rozetleri — Hol (kulübü tatilde: gök mavisi; kulübün bütün oyuncularında, destenin önünde; açıklaması dönüş günü — Sim.Holiday), Inj (sakat: hafif turuncu, orta/ağır kırmızı), Sus (kırmızı kart / sarı kart cezası: kırmızı), Yel (bir sarı daha görse ceza: sarı), Unr (sıradaki maçın yarışmasına kayıtsız: gri; açıklaması yarışmanın adı — UnregisteredFor), Trn (satışı anlaşıldı, transfer penceresinin
         /// açılışını bekliyor: gri-mavi; açıklaması gideceği kulüp ve gün), Wnt (ilgilenen kulüp var: koyu teal; açıklaması kulüpler alt alta, "(Transfer)" ya da "(Loan)" — World.WantedBy: teklif öncesi ilgi ve açık teklifler),
-        /// Lst (transfer listesinde: mavi), Loa (kiralığa açık: yeşil); 38 × 22 px (FM ölçüsü). Unr, Trn ve Wnt yalnız kendi oyuncumda görünür.
+        /// Lst (transfer listesinde: mavi), Loa (kiralığa açık: yeşil), Prm (daha çok oynatma sözü verdim: mor; açıklaması kalan maç — "2 more in the next 5 matches"); 38 × 22 px (FM ölçüsü). Unr, Prm, Trn ve Wnt yalnız kendi oyuncumda görünür.
         /// Birden çok rozet FM'deki gibi **sıralı deste** durur: öndeki tam görünür, her arkadaki 3 px sağa ve 3 px aşağı kayar — yalnız sağ ve alt kenarı görünür, yazısı gizli; çizim sırası
         /// arkadan öne (en arkadaki en altta). Hücre destenin izi kadardır (38 + 3(n−1) × 22 + 3(n−1)) ve ortalıdır. İmleç destenin üstüne gelince rozetler kayarak yan yana açılır
         /// (UIShell.ShowBadgeStrip — kökte, komşu sütunların üstünde), açılmış rozetin üstüne gelince açıklaması (sakatlığın adı ve süresi, cezanın maç sayısı, istenen fiyat);
         /// imleç ayrılınca kayarak desteye döner. Tek rozet açılmaz, üstüne gelince doğrudan açıklaması.</summary>
         internal static Column InfCol(List<Player> rows)
         {
-            const int MaxBadges = 8;   // Inj · Sus · Yel · Unr · Trn · Wnt · Lst · Loa (kiralık gelmiş oyuncuda OnL — Trn / Wnt / Lst / Loa almaz)
+            const int MaxBadges = 10;   // Hol · Inj · Sus · Yel · Unr · Prm · Trn · Wnt · Lst · Loa (kiralık gelmiş oyuncuda OnL — Trn / Wnt / Lst / Loa almaz)
+            var holiday = new Dictionary<int, bool>();   // kulüp → tatilde mi (Sim.Holiday; sütun kurulurken kulüp başına bir kez hesaplanır — sayfa gün değişince yeniden kurulur)
             float W = UIShell.InfBadgeW, H = UIShell.InfBadgeH, SX = UIShell.InfStepX, SY = UIShell.InfStepY;
-            var c = new Column { name = "inf", title = "INF", width = 61, resizable = false }; CenterHeader(c);   // 8 rozetlik destenin izi 59 px
+            var c = new Column { name = "inf", title = "INF", width = 64, resizable = false }; CenterHeader(c);   // 9 rozetlik destenin izi 62 px
             c.makeCell = () =>
             {
                 var w = new VisualElement(); w.AddToClassList("icon-cell");
@@ -801,6 +803,11 @@ namespace SuperLig.Game.Pages
             {
                 var p = rows[i]; var stack = e[0];
                 var items = new List<(string tag, string cls, string tip)>();
+                if (p.ClubId.HasValue && GameBootstrap.Instance.World != null)
+                {   // tatil (kulübün sezondaki son maçı oynandı): kulübün bütün oyuncularında Hol — destenin önünde, öteki rozetler arkasında
+                    if (!holiday.TryGetValue(p.ClubId.Value, out bool onHol)) holiday[p.ClubId.Value] = onHol = Holiday.On(GameBootstrap.Instance.World, p.ClubId.Value);
+                    if (onHol) items.Add(("Hol", "hol", $"On holiday until {Holiday.Ends(GameBootstrap.Instance.World).ToString("d MMMM", UIShell.UiCulture)}"));
+                }
                 if (p.Injury != null)
                 {   // enjeksiyon hakkı (sıradaki resmî maç): rozet beyaz çerçeve alır, ipucuna satır eklenir
                     bool shot = Injuries.InjectionMatch(GameBootstrap.Instance.World, p) != null;
@@ -812,6 +819,8 @@ namespace SuperLig.Game.Pages
                 if (Suspension.OneYellowFromBan(p, cg)) items.Add(("Yel", "yel", Suspension.YellowText(cg)));   // bir sarı daha görse ceza alır (grubun sayacı sınır − 1)
                 var unr = UnregisteredFor(p); if (unr != null) items.Add(("Unr", "unr", $"Not registered for the {unr}"));
                 var wd = GameBootstrap.Instance.World; var mine = GameBootstrap.Instance.MyClub;
+                if (mine != null && p.ClubId == mine.Id && p.Promised)   // daha çok oynatma sözü verdim (oynama süresi konuşması): söz bitene kadar
+                    items.Add(("Prm", "prm", $"Promised more games — {p.PromiseNeed} more in the next {p.PromiseLeft} {(p.PromiseLeft == 1 ? "match" : "matches")}"));
                 if (wd != null && mine != null && p.ClubId == mine.Id)
                 {   // kendi oyuncum: onayladığım satış, pencere açılışını bekliyor → Trn; ilgilenen kulüpler (teklif öncesi ilgi + açık teklifler + bonservisi anlaşılmış, onaylamadığım satışın alıcısı) → Wnt, kulüp başına bir satır
                     var lv = wd.Leaving(p);

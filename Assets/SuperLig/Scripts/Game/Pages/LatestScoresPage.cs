@@ -65,6 +65,21 @@ namespace SuperLig.Game.Pages
         /// <summary>Bir maçın gösterilecek durumu: canlı motor varsa ondan, yoksa dünyadan (oynanmışsa son skor, değilse "v").</summary>
         private new sealed class Row { public Match M; public bool Mine, Played, Watch; public string Status; public int H, A; public List<ScoreItem> Items = new List<ScoreItem>(); }   // takım adlarının altındakiler: gol · penaltı golü · kaçan penaltı · kırmızı kart · sakatlanıp çıkan
 
+        /// <summary>Premier League'in o güne kadarki lideri (o günün maçları sayılmadan): günün maçlarına lider çıkan kulüp. Henüz lig maçı oynanmadıysa −1 (lider yok).</summary>
+        internal static int LeaderBefore(SuperLig.Core.Model.World world, DateTime day)
+        {
+            var table = LeagueTable.Compute(world, -1, world.SuperLigClubs, world.Fixture.Matches.Where(m => m.Date.Date < day.Date));
+            return table.Count > 0 && table[0].P > 0 ? table[0].ClubId : -1;
+        }
+        /// <summary>LATEST SCORES sırası (karar; bu sayfa ve maç ekranındaki kutu): Premier League maçlarında önce insan menajer kulüplerinin maçları (0), hemen ardından maça lider çıkan kulübün maçı (1),
+        /// sonra ötekiler (2). Öteki yarışmalarda hepsi 2 (sıra değişmez).</summary>
+        internal static int PremierRank(SuperLig.Core.Model.World world, Match m, int leaderId)
+        {
+            if (m.Competition != CompetitionKind.SuperLig) return 2;
+            if (world.GetClub(m.HomeClubId)?.IsHuman == true || world.GetClub(m.AwayClubId)?.IsHuman == true) return 0;
+            return leaderId >= 0 && (m.HomeClubId == leaderId || m.AwayClubId == leaderId) ? 1 : 2;
+        }
+
         private List<Row> Rows()
         {
             var club = MyClub; var rows = new List<Row>();
@@ -113,8 +128,10 @@ namespace SuperLig.Game.Pages
             if (mine != null) { order.Remove(mine.M.Competition); order.Insert(0, mine.M.Competition); }
             foreach (var kind in order)
             {
-                var list = rows.Where(r => r.M.Competition == kind).OrderBy(r => r.Mine ? 0 : 1).ThenBy(r => World.GetClub(r.M.HomeClubId)?.DisplayName).ToList();
+                var list = rows.Where(r => r.M.Competition == kind).ToList();
                 if (list.Count == 0) continue;
+                int leader = kind == CompetitionKind.SuperLig ? LeaderBefore(World, list[0].M.Date) : -1;   // maça lider çıkan (günün maçları sayılmadan)
+                list = list.OrderBy(r => r.Mine ? 0 : 1).ThenBy(r => PremierRank(World, r.M, leader)).ThenBy(r => World.GetClub(r.M.HomeClubId)?.DisplayName).ToList();   // kendi maçım, insan menajerlerin maçları, liderin maçı, sonra ev sahibinin adına göre
                 var w = Widget($"{GameSession.CompetitionLabel(kind).ToUpperInvariant()}  ·  {list.Count} {(list.Count == 1 ? "MATCH" : "MATCHES")}", out var wb, 0f); w.style.marginRight = 0;
                 foreach (var r in list)
                 {
@@ -159,6 +176,50 @@ namespace SuperLig.Game.Pages
         }
 
         private string Sur(int id) { var p = World.GetPlayer(id); if (p == null) return "?"; int i = p.Name.LastIndexOf(' '); return i < 0 ? p.Name : p.Name.Substring(i + 1); }
+
+        /// <summary>OYNANMIŞ MAÇLARIN SONUÇ LİSTESİ — bu sayfanın satırlarının aynısı (durum rozeti FT; ev sahibi sağa dayalı, amblemli; ortada skor; deplasman; not sütunu; altında golcüler dakikayla,
+        /// penaltı golü "(P)" — kayıttaki gollerden, Match.Goals): gelen kutusundaki Şampiyonlar Ligi sonuç mesajı bununla çizilir (HomeInboxPages.FillBody). note: maçın not sütunu (rövanşta toplam skor;
+        /// null → boş). İnsan kulübü mor, kendi kulübüm (my) kalın; ad tıklanınca kulüp sayfası.</summary>
+        public static VisualElement ResultsList(World world, Club my, IEnumerable<Match> matches, Func<Match, string> note)
+        {
+            var box = new VisualElement(); box.AddToClassList("ls-results");
+            string Surname(int id) { var p = world.GetPlayer(id); if (p == null) return "?"; int i = p.Name.LastIndexOf(' '); return i < 0 ? p.Name : p.Name.Substring(i + 1); }
+            void MarkClub(VisualElement l, Club c)
+            {
+                if (l == null || c == null) return;
+                if (c.IsHuman) l.AddToClassList("human");
+                if (my != null && c.Id == my.Id) l.AddToClassList("mine");
+                l.AddToClassList("link"); l.pickingMode = PickingMode.Position; var cc = c; l.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(cc));
+            }
+            foreach (var m in matches)
+            {
+                var h = world.GetClub(m.HomeClubId); var a = world.GetClub(m.AwayClubId);
+                var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fx-row"); row.AddToClassList("md-row");
+                if (my != null && (m.HomeClubId == my.Id || m.AwayClubId == my.Id)) row.AddToClassList("md-mine");
+                var st = new Label("FT"); st.AddToClassList("md-time"); st.AddToClassList("ls-status"); row.Add(st);
+                var hl = ClubLogos.NameWithLogo(h, h?.DisplayName, 26, true, "fx-home"); MarkClub(hl.Q<Label>(), h); row.Add(hl);
+                var sc = new Label($"{m.HomeGoals} - {m.AwayGoals}"); sc.AddToClassList("fx-score"); sc.AddToClassList("ls-score"); row.Add(sc);
+                var al = ClubLogos.NameWithLogo(a, a?.DisplayName, 26, false, "fx-away"); MarkClub(al.Q<Label>(), a); row.Add(al);
+                string nt = note?.Invoke(m) ?? ""; var nl = new Label(nt) { tooltip = nt }; nl.AddToClassList("fx-note"); row.Add(nl);
+                box.Add(row);
+                if (m.Goals.Count == 0) continue;
+                var gl = new VisualElement(); gl.AddToClassList("row"); gl.AddToClassList("ls-goals");
+                VisualElement Col(int clubId, TextAnchor align)
+                {
+                    var c = new VisualElement(); c.AddToClassList("ls-goal-col");
+                    foreach (var g in m.Goals.Where(g => g.ClubId == clubId))
+                    {
+                        var l = new Label($"{Surname(g.PlayerId)} {g.MinuteText}'{(g.Penalty ? " (P)" : "")}"); l.AddToClassList("ls-scorer"); l.style.unityTextAlign = align; c.Add(l);
+                    }
+                    return c;
+                }
+                gl.Add(Col(m.HomeClubId, TextAnchor.MiddleRight));
+                var mid = new VisualElement(); mid.AddToClassList("ls-goal-mid"); gl.Add(mid);
+                gl.Add(Col(m.AwayClubId, TextAnchor.MiddleLeft));
+                box.Add(gl);
+            }
+            return box;
+        }
 
         /// <summary>İnsan kulübü mor, kendi kulübüm kalın (Match Day sayfasıyla aynı); ad tıklanınca kulüp sayfası.</summary>
         private void Mark(VisualElement l, Club c)

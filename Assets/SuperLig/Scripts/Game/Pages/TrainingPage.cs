@@ -409,6 +409,7 @@ namespace SuperLig.Game.Pages
         private void RefreshStatus()
         {
             bool filled = Session.TrainingWeekFilled(_club);
+            if (Holiday.On(World, _club.Id)) { _status.text = $"On holiday until {Holiday.Ends(World).ToString("d MMMM", UIShell.UiCulture)} — no training."; _refreshSide?.Invoke(); return; }   // tatil: seanslar işlemez, takvim sorulmaz
             _status.text = filled ? "This week is complete. Every week must be filled by Monday — the day will not advance until it is. DEFAULTS fills every future day with the weekday template."
                                   : "Choose a session for every empty cell this week — the day will not advance on Monday until the week is complete. DEFAULTS fills every future day with the weekday template.";
             _refreshSide?.Invoke();

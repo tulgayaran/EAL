@@ -558,8 +558,8 @@ namespace SuperLig.Core.Commands
 
     // ---- Kadro / diziliş (Tactics sayfası) ----
     public enum LineupOp { AutoPick, SetFormation, Swap, MoveTo, Drop, Restore }
-    /// <summary>Kadro hamlesi: AutoPick (Formation: diziliş adı, boş = mevcut/varsayılan) · SetFormation (Formation) · Swap (PlayerId ↔ OtherId) · MoveTo (PlayerId → Slot: yer kodu ya da S1…S12) · Drop (PlayerId kadro dışı) ·
-    /// Restore (Slot: "id:yer;id:yer;…" — kadronun tamamı verilen hale döner; Tactics sayfasındaki UNDO).</summary>
+    /// <summary>Kadro hamlesi: AutoPick (Formation: diziliş adı, boş = mevcut/varsayılan) · SetFormation (Formation) · Swap (PlayerId ↔ OtherId) · MoveTo (PlayerId → Slot: yer kodu ya da S1…S12) · Drop (PlayerId kadro dışı; sahadaysa yeri dizilişte boş kalır) ·
+    /// Restore (Slot: "id:yer;id:yer;…;v:yer" — kadronun tamamı verilen hale döner, "v:yer" dizilişin boş yeridir; Tactics sayfasındaki UNDO).</summary>
     public sealed class LineupCommand : Command
     {
         public LineupOp Op { get; set; }

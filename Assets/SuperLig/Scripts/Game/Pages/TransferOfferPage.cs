@@ -173,7 +173,15 @@ namespace SuperLig.Game.Pages
                 var sum = new VisualElement(); sum.AddToClassList("row"); sum.AddToClassList("bid-sum");
                 var cBox = SumBox("CONDITIONAL", out cVal, out _); cBox.style.marginLeft = 0; cBox.tooltip = "The most the appearance, goal and competition payments can add up to"; sum.Add(cBox);
                 var tw = World.Calendar.TransferWindow(World.Calendar.Today);
-                var jBox = SumBox(selling ? "LEAVES" : "JOINS", out var jVal, out _); jVal.style.width = StyleKeyword.Auto; jVal.text = bid != null && bid.Status == BidStatus.Completed ? "completed" : tw.open ? "at once — window open" : tw.opens.HasValue ? tw.opens.Value.ToString("d MMMM yyyy", Ui) : "next window"; sum.Add(jBox);
+                // Pencerenin son günü (GameSession.DeadlineDay): yapay zekâ kulübünün yanıtını bekleyecek alım bu pencereye yetişmez — yanıt akşam gelir, anlaşılırsa oyuncu sıradaki açılışta katılır;
+                // kulübün masadaki şartlarını kabul etmek (Countered) yetişir. Yapay zekâ alıcının teklifine son gün karşı teklif verilmez (kabul ya da ret).
+                bool deadline = Session.DeadlineDay;
+                bool late = deadline && !selling && seller != null && !seller.IsHuman && (mode == Mode.Compose || mode == Mode.Waiting || mode == Mode.Countered);
+                var jBox = SumBox(selling ? "LEAVES" : "JOINS", out var jVal, out var jNote); jVal.style.width = StyleKeyword.Auto;
+                jVal.text = bid != null && bid.Status == BidStatus.Completed ? "completed" : tw.open && !(late && mode != Mode.Countered) ? "at once — window open" : Session.NextWindowOpening().ToString("d MMMM yyyy", Ui);
+                if (late) { jNote.text = mode == Mode.Countered ? "deadline day — a new offer will miss this window" : "deadline day — too late for this window"; jNote.style.color = AttrLow; }
+                else if (deadline && selling && bid != null && bid.AiBuyer && mode == Mode.Respond) { jNote.text = "deadline day — no time for a counter-offer"; jNote.style.color = AttrLow; }
+                sum.Add(jBox);
                 ob.Add(sum);
             }
 
@@ -222,7 +230,7 @@ namespace SuperLig.Game.Pages
                             Send(new TransferBidRespondCommand { BidId = bid.Id, Action = 3, Terms = _draft.Clone() });
                         });
                         neg.AddToClassList("bid-neg"); negBtn = neg;
-                        act.Add(neg);
+                        if (!(Session.DeadlineDay && bid.AiBuyer)) act.Add(neg);   // pencerenin son günü yapay zekâ alıcıya karşı teklif verilmez: kabul ya da ret
                         act.Add(Tool("REJECT", () => Send(new TransferBidRespondCommand { BidId = bid.Id, Action = 2 }), danger: true));
                         break;
                     }

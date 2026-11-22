@@ -246,19 +246,73 @@ namespace SuperLig.Core.Sim
         /// <summary>Listedeki oyuncuya bugün teklif gelir mi (SaleOfferDailyPct).</summary>
         public static bool ListedRoll(World w, Player p) => MoraleModel.Unit(MoraleModel.Salt(Seed(w, p), ItListRoll, w.Calendar.DayIndex)) * 100.0 < GameConfig.Current.SaleOfferDailyPct;
 
-        /// <summary>Liste dışı: ilgi listesinin slot. sırasındaki kulüp bugün teklif getirir mi. Yuvaların SaleApproachYearRoundPct yüzdesi yıl boyu dener (günlük SaleApproachDailyPct[0] %);
-        /// kalanı yalnız transfer penceresi açıkken ve açılışından önceki SaleApproachLeadDays günde (günlük SaleApproachDailyPct[1] %).</summary>
+        /// <summary>Liste dışı: ilgi listesinin slot. sırasındaki kulüp bugün ilgilenmeye başlar mı. Bir pencere kapandıktan sonra (pencere kapalı): kulübün pazarı açıksa — çağıran bakar, MarketOpen —
+        /// günlük SaleApproachDailyPct[1] %. Pencere açıkken ve kuruluş sezonunun ilk penceresinden önce: yuvaların SaleApproachYearRoundPct yüzdesi her gün dener (günlük SaleApproachDailyPct[0] %),
+        /// kalanı yalnız pencere açıkken ve açılışından önceki SaleApproachLeadDays günde (günlük SaleApproachDailyPct[1] %).</summary>
         public static bool ApproachRoll(World w, Player p, int slot)
         {
             var c = GameConfig.Current; long seed = MoraleModel.Salt(Seed(w, p), 0xA990, slot); var today = w.Calendar.Today;
+            var tw = w.Calendar.TransferWindow(today);
+            if (!tw.open && LastClose(w, today.Date).HasValue) return MoraleModel.Unit(MoraleModel.Salt(seed, ItRoll, w.Calendar.DayIndex)) * 100.0 < At(c.SaleApproachDailyPct, 1, 0.4);
             bool yearRound = MoraleModel.Unit(MoraleModel.Salt(seed, ItType)) * 100.0 < c.SaleApproachYearRoundPct;
             if (!yearRound)
             {
-                var tw = w.Calendar.TransferWindow(today);
                 int lead = MoraleModel.Pick(c.SaleApproachLeadDays, MoraleModel.Salt(seed, ItLead));
                 if (!tw.open && !(tw.opens.HasValue && (tw.opens.Value.Date - today.Date).TotalDays <= lead)) return false;
             }
             return MoraleModel.Unit(MoraleModel.Salt(seed, ItRoll, w.Calendar.DayIndex)) * 100.0 < At(c.SaleApproachDailyPct, yearRound ? 0 : 1, yearRound ? 0.1 : 0.4);
+        }
+
+        // ---------- Pazar takvimi (karar): pencere kapandıktan sonra yapay zekâ teklif getirmez; sıradaki pencerenin hazırlığına her kulüp kendi gününde başlar ----------
+        /// <summary>day gününe kadarki son pencere kapanışı (takvim olayı); hiç pencere kapanmadıysa null (kuruluş sezonunun başı).</summary>
+        public static DateTime? LastClose(World w, DateTime day)
+        {
+            DateTime? best = null;
+            foreach (var e in w.Calendar.Events) if (e.Type == CalendarEventType.TransferWindowClose && e.Date.Date <= day.Date && (best == null || e.Date.Date > best)) best = e.Date.Date;
+            return best;
+        }
+        /// <summary>Kulübün, closed günü kapanan pencereden sonra pazara döndüğü gün (kulüp ve sezon başına kura — sezon boyunca sabit). Kış penceresi kapandıysa (yılın ilk yarısı): yaz hazırlığı,
+        /// GameConfig.TransferSummerStart aralığından (1 Nisan – 31 Mayıs) eşit olasılıkla bir gün. Yaz penceresi kapandıysa: kış penceresinin açılışından (opens; takvimde yoksa 1 Ocak) SaleApproachLeadDays
+        /// aralığından çekilen gün kadar önce.</summary>
+        public static DateTime MarketStart(World w, Club buyer, DateTime closed, DateTime? opens)
+        {
+            var c = GameConfig.Current; long seed = MoraleModel.Salt(w.Settings.Seed, 0x3A4B, buyer.Id, w.Calendar.Season);
+            if (closed.Month <= 6)
+            {
+                var (from, to) = SummerRange(closed.Year);
+                int span = Math.Max(0, (int)(to - from).TotalDays);
+                return from.AddDays(Math.Min(span, (int)(MoraleModel.Unit(MoraleModel.Salt(seed, 1)) * (span + 1))));
+            }
+            return (opens ?? new DateTime(closed.Year + 1, 1, 1)).Date.AddDays(-Math.Max(0, MoraleModel.Pick(c.SaleApproachLeadDays, MoraleModel.Salt(seed, 2))));
+        }
+        /// <summary>Yaz hazırlığının başlangıç aralığı (GameConfig.TransferSummerStart: ay, gün – ay, gün).</summary>
+        private static (DateTime from, DateTime to) SummerRange(int year)
+        {
+            var r = GameConfig.Current.TransferSummerStart;
+            int m0 = r != null && r.Length > 0 ? r[0] : 4, d0 = r != null && r.Length > 1 ? r[1] : 1, m1 = r != null && r.Length > 2 ? r[2] : 5, d1 = r != null && r.Length > 3 ? r[3] : 31;
+            DateTime D(int m, int d) { m = Math.Max(1, Math.Min(12, m)); return new DateTime(year, m, Math.Max(1, Math.Min(DateTime.DaysInMonth(year, m), d))); }
+            var a = D(m0, d0); var b = D(m1, d1);
+            return b < a ? (a, a) : (a, b);
+        }
+        /// <summary>Kulüp bugün insan kulüplerinin oyuncularıyla ilgilenir / teklif getirir mi: pencere açıkken ve henüz hiçbir pencere kapanmadıysa evet; bir pencere kapandıktan sonra ancak kendi günü
+        /// gelince (MarketStart). Transfer listesi, liste dışı ilgi, kulüplere önermenin yanıtı ve reddedilen kulübün geri dönüşü buna bakar (GameSession.AiSaleOffers, AiBuyerReturn).</summary>
+        public static bool MarketOpen(World w, Club buyer)
+        {
+            var today = w.Calendar.Today.Date; var tw = w.Calendar.TransferWindow(today);
+            if (tw.open) return true;
+            var closed = LastClose(w, today); if (!closed.HasValue) return true;
+            return today >= MarketStart(w, buyer, closed.Value, tw.opens);
+        }
+        /// <summary>Pazar şu an bütün kulüplere kapalıysa en erken açılacağı gün (yaz hazırlığında aralığın başı; kış hazırlığında açılıştan en uzun hazırlık süresi kadar önce); en az bir kulüp için açılmış olabiliyorsa null.</summary>
+        public static DateTime? MarketOpensFrom(World w)
+        {
+            var today = w.Calendar.Today.Date; var tw = w.Calendar.TransferWindow(today);
+            if (tw.open) return null;
+            var closed = LastClose(w, today); if (!closed.HasValue) return null;
+            DateTime first;
+            if (closed.Value.Month <= 6) first = SummerRange(closed.Value.Year).from;
+            else { var r = GameConfig.Current.SaleApproachLeadDays; int lead = r == null || r.Length == 0 ? 0 : Math.Max(r[0], r[r.Length - 1]); first = (tw.opens ?? new DateTime(closed.Value.Year + 1, 1, 1)).Date.AddDays(-lead); }
+            return today >= first ? (DateTime?)null : first;
         }
 
         /// <summary>Kulüplere önerme: kulübün yanıt günü (önermeden kaç gün sonra; SaleOfferToClubsDays) ve fiyatın karşılaması gereken payı (SaleOfferToClubsTake) — önerme günü başına kura.</summary>

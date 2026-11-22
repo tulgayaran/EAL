@@ -9,7 +9,7 @@ namespace SuperLig.Core.WorldGen
     /// <summary>
     /// U21 kadrosu (altyapı) — draft kapanışında her insan kulübüne otomatik kurulur (bkz. tasarım "Kuruluş draft'ı › Kapanış › U21"):
     /// U21SquadSize (25) genç, her mevkiye (SquadFiller ile aynı 25'lik şablon: 3 GK · 4 CB · 2 RB · 2 LB · 2 CDM · 3 CM · 2 CAM · 4 kanat · 3 ST),
-    /// gerçek havuzdan (lig dışı kulüplerin yaş ≤ U21MaxAge, OVR U21SquadOvrMin–U21SquadOvrMax = 63–74 → CA 1★–2★ oyuncuları; serbestler hariç). Rastgele ama bütçeye bağlı:
+    /// gerçek havuzdan (hiçbir yarışmada oynamayan kulüplerin — EuroDraw.Entrants dışındakilerin — yaş ≤ U21MaxAge, OVR U21SquadOvrMin–U21SquadOvrMax = 63–74 → CA 1★–2★ oyuncuları; serbestler hariç). Rastgele ama bütçeye bağlı:
     /// seviye L = U21 bütçesinin YouthMin → YouthMax arasındaki konumu (0–1); hedef ortalama OVR = Low + L·(High − Low) (vars. 68 → 71, ortalama ~1½★),
     /// oyuncu başına hedef ± Spread (vars. 3) rastgele. POTANSİYEL bant kotasıyla: her oyuncu için gösterilen PA aralığının üst ucuna göre bir bant çekilir
     /// (yüksek ≥ 4★ / orta 2½–3½★ / düşük &lt; 2½★; paylar bütçe payına göre yüksek %8→16, düşük %25→10, orta kalan) ve o banttaki aday tercih edilir —
@@ -58,7 +58,7 @@ namespace SuperLig.Core.WorldGen
         }
 
         /// <summary>İnsan kulübü: seviye U21 bütçesi payından, kadro U21SquadSize.</summary>
-        public static Result Build(World world, Club club, HashSet<int> taken, int seed) => Build(world, club, taken, seed, Level(club), GameConfig.Current.U21SquadSize);
+        public static Result Build(World world, Club club, HashSet<int> taken, int seed, HashSet<int> protectedClubIds = null) => Build(world, club, taken, seed, Level(club), GameConfig.Current.U21SquadSize, protectedClubIds);
 
         /// <summary>Gençlik sözleşmesi (akademiye alınınca): maaş = model maaşı (WageModel.Estimate — OVR'dan, taban WageMin; dünya kurulurkenkiyle aynı, deterministik),
         /// bitiş = içinde bulunulan sezonun Haziran'ı + U21ContractYears − 1 (3 yılda ilk sezon 2027 → Haziran 2029). Maaş A takımı faturasına girmez, U21 aylık işletme payıdır (Youth Setup).</summary>
@@ -72,21 +72,23 @@ namespace SuperLig.Core.WorldGen
         public static int SeasonEndYear(World world) => world.Settings.SeasonStart.Year + Math.Max(1, world.Calendar?.Season ?? 1);
 
         /// <summary>AI lig kulübü: seviye Best11'den, kadro U21AiSizeMin → U21AiSizeMax.</summary>
-        public static Result BuildAi(World world, Club club, HashSet<int> taken, int seed)
+        public static Result BuildAi(World world, Club club, HashSet<int> taken, int seed, HashSet<int> protectedClubIds = null)
         {
             var c = GameConfig.Current; double lv = AiLevel(world, club);
-            return Build(world, club, taken, seed, lv, (int)Math.Round(c.U21AiSizeMin + lv * (c.U21AiSizeMax - c.U21AiSizeMin)));
+            return Build(world, club, taken, seed, lv, (int)Math.Round(c.U21AiSizeMin + lv * (c.U21AiSizeMax - c.U21AiSizeMin)), protectedClubIds);
         }
 
-        public static Result Build(World world, Club club, HashSet<int> taken, int seed, double level, int size)
+        /// <param name="protectedClubIds">Oyuncu alınmayan kulüpler (EuroDraw.Entrants — yarışmalarda oynayacak kulüpler; karar: maç oynayan kulüp oyuncu havuzu değildir). null: koruma yok.</param>
+        public static Result Build(World world, Club club, HashSet<int> taken, int seed, double level, int size, HashSet<int> protectedClubIds = null)
         {
+            bool Open(Player p) => p.ClubId.HasValue && (protectedClubIds == null || !protectedClubIds.Contains(p.ClubId.Value));
             var c = GameConfig.Current;
             var rng = new Random(unchecked(seed * 37 + club.Id * 101 + 5));
             var res = new Result { Level = level };
             res.TargetOvr = c.U21SquadOvrLow + res.Level * (c.U21SquadOvrHigh - c.U21SquadOvrLow);
-            var pool = world.TransferPool.Where(p => p.ClubId.HasValue && !taken.Contains(p.Id) && p.Age <= c.U21MaxAge && p.Ovr >= c.U21SquadOvrMin && p.Ovr <= c.U21SquadOvrMax).ToList();
+            var pool = world.TransferPool.Where(p => Open(p) && !taken.Contains(p.Id) && p.Age <= c.U21MaxAge && p.Ovr >= c.U21SquadOvrMin && p.Ovr <= c.U21SquadOvrMax).ToList();
             // Yedek havuz: ana havuzda o mevkiye aday kalmadıysa (kaleci kıt: ~30 genç kaleci, 18 kulüp × 3 gerekir) OVR tabanı 10 aşağı (53+; en yakın OVR seçilir)
-            var poolExt = world.TransferPool.Where(p => p.ClubId.HasValue && !taken.Contains(p.Id) && p.Age <= c.U21MaxAge && p.Ovr >= c.U21SquadOvrMin - 10 && p.Ovr < c.U21SquadOvrMin).ToList();
+            var poolExt = world.TransferPool.Where(p => Open(p) && !taken.Contains(p.Id) && p.Age <= c.U21MaxAge && p.Ovr >= c.U21SquadOvrMin - 10 && p.Ovr < c.U21SquadOvrMin).ToList();
 
             // Şablon 25'ten büyük/küçük kadro için: şablon sırayla döner (fazlası GK/CB/RB…'ye, eksiği sondan kesilir)
             var slots = new List<Position[]>();

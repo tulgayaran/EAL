@@ -22,14 +22,21 @@ namespace SuperLig.Core.Sim
     /// Pencereler sınıf penceresinden dar olduğu için aynı sınıftaki iki sakatlık farklı aralık gösterir ("1–2 weeks" / "2–4 weeks", "3–5 weeks" / "4–7 weeks"). Gerçek gün her
     /// zaman aralığın içindedir. Yazım: alt sınır ≥ 60 gün → ay, alt sınır ≥ 7 → hafta, altı → gün, üst sınır ≤ 3 → "a few days". Her gün ilerleyişinde süresi dolan oyuncu iyileşir.
     ///
-    /// Kondisyon ve maç formu: sakatlanınca ikisi de düşer — kondisyon çok hafif 45–55, hafif 35–45, orta 25–35, ağır 15–25; maç formu 40–50 / 30–40 / 20–30 / 10–20.
-    /// Tedavi süresince kondisyon günde +1 toparlar (en çok 75); maç formu maç oynamadan yerinde sayar, iyileşince "missing match fitness" ile döner.
+    /// Kondisyon ve maç formu: sakatlanınca ikisi de düşer — kondisyon çok hafif ve hafif en çok 70–80 (zaten düşükse değişmez), orta 25–35, ağır 15–25 (GameConfig.InjuryCondition*); maç formu 40–50 / 30–40 / 20–30 / 10–20.
+    /// Tedavi süresince kondisyon: çok hafif ve hafif sakatlıkta sağlıklı oyuncu gibi toparlanır (GameConfig.InjuryHealthyRecovery; Fitness.DailyRecovery — iğneyle oynayan oyuncu maça düşük kondisyonla çıkmaz),
+    /// ama sakatlığın tavanını geçmez (ConditionCap: çok hafif 82–88, hafif 76–84 — GameConfig.InjuryReturnCondition*; sakatlık başına kura), orta ve ağırda günde +1 (en çok 75); maç formu maç oynamadan
+    /// yerinde sayar, iyileşince "missing match fitness" ile döner.
+    ///
+    /// DÖNÜŞ MAÇI: iyileşen oyuncu Player.BackFromInjury ile işaretlenir; kulübünün sıradaki maçında (hazırlık maçı dâhil) oynarsa enerji kaybı × GameConfig.InjuryReturnFatigue (1,05–1,10), maç sakatlığı riski
+    /// × InjuryReturnRisk (1,2–1,3) — oyuncu ve maç başına kura — ve o maçta sakatlanırsa derecesi InjuryReturnSeverity (çok hafif) (MatchSim). İşaret kulübün o maçı oynanınca kalkar, oyuncu oynamasa da
+    /// (GameSession.ApplyResult).
     /// Listelerde sakat oyuncunun CON dairesi yerine artı (+) işareti çıkar (çok hafif / hafif turuncu, orta / ağır kırmızı).
     ///
-    /// ENJEKSİYON (InjectionMatch, Aggravate): insan kulübünün çok hafif ya da hafif sakatı, kulübün sıradaki resmî maçında GameConfig.InjuryInjectionPct olasılıkla (%15; orta ve ağır
-    /// sakatlıkta hak yok; oyuncu + maç + sakatlık başına sabit kura) enjeksiyonla oynayabilir: o maçın kadrosunda sakatlığı sorun sayılmaz (Lineup.Problems). Hak tek maçlıktır; maç oynanınca bir sonraki resmî
-    /// maç için yeniden çekilir. Oyuncu o maçta oynarsa (sahaya çıkarsa) sakatlığı InjuryInjectionExtraDays (7–21) gün uzar; toplam süre sınıfının penceresini aşarsa sınıf büyür
-    /// (çok hafif → hafif → orta → ağır). Yapay zekâ kulüpleri ve vekil enjeksiyon kullanmaz (kadroya yalnız uygun oyuncu alırlar). Kayıt alanı yoktur: hak her zaman kuradan yeniden hesaplanır.
+    /// ENJEKSİYON (InjectionMatch, Aggravate): insan kulübünün çok hafif ya da hafif sakatı, kulübün sıradaki resmî maçında GameConfig.InjuryInjectionPct olasılıkla (%25; orta ve ağır
+    /// sakatlıkta hak yok; oyuncu + maç + sakatlık başına sabit kura) enjeksiyonla oynayabilir: o maçın kadrosunda sakatlığı sorun sayılmaz (Lineup.Problems). Hak tek maçlıktır; kullanılmadıysa bir sonraki resmî
+    /// maç için yeniden çekilir. SAKATLIK BAŞINA TEK İĞNE (karar): oyuncu o maçta oynarsa (sahaya çıkarsa) maç biter bitmez sakatlığı InjuryInjectionExtraDays (7–21) gün uzar ve sakatlık iğneli sayılır
+    /// (Injury.InjectionUsed) — iyileşene kadar bir daha iğne hakkı çıkmaz; toplam süre sınıfının penceresini aşarsa sınıf büyür
+    /// (çok hafif → hafif → orta → ağır). Yapay zekâ kulüpleri ve vekil enjeksiyon kullanmaz (kadroya yalnız uygun oyuncu alırlar). Hak kuradan yeniden hesaplanır; kayıtta yalnız sakatlığın iğneli olduğu durur (v112).
     /// </summary>
     public static class Injuries
     {
@@ -64,16 +71,50 @@ namespace SuperLig.Core.Sim
             return new Injury { Severity = s, Name = names[rng.Next(names.Length)], Start = start.Date, TotalDays = min + rng.Next(max - min + 1), Salt = rng.Next(101) };
         }
 
-        /// <summary>Sakatlığı oyuncuya yazar: kondisyon ve maç formu ağırlığa göre düşer.</summary>
+        /// <summary>Sakatlığı oyuncuya yazar: kondisyon ve maç formu ağırlığa göre düşer. Kondisyon GameConfig.InjuryCondition* aralığından; sağlıklı gibi toparlanan sakatlıkta (InjuryHealthyRecovery — çok hafif, hafif)
+        /// yalnız düşer (zaten düşükse — maçtan yorgun çıkan oyuncu — değişmez; sakatlığın tavanını da geçmez — ConditionCap), öbürlerinde o değere iner.</summary>
         public static void Apply(Player p, Injury inj, Random rng)
         {
             p.Injury = inj;
             int sev = (int)inj.Severity - 1;                   // −1 çok hafif · 0 hafif · 1 orta · 2 ağır
-            p.Condition = 35 - 10 * sev + rng.Next(11);        // 45–55 · 35–45 · 25–35 · 15–25
+            var (lo, hi) = ConditionRange(inj.Severity);
+            int cond = lo + rng.Next(hi - lo + 1);
+            p.Condition = HealthyRecovery(inj.Severity) ? Math.Min(p.Condition, Math.Min(cond, ConditionCap(p, inj))) : cond;
             p.Sharpness = 30 - 10 * sev + rng.Next(11);        // 40–50 · 30–40 · 20–30 · 10–20
         }
 
+        /// <summary>Sakatlanınca kondisyonun indiği aralık (GameConfig.InjuryCondition*; en az 1, en çok 100).</summary>
+        public static (int lo, int hi) ConditionRange(InjurySeverity s)
+        {
+            var c = GameConfig.Current;
+            var (d, dlo, dhi) = s switch { InjurySeverity.Minor => (c.InjuryConditionMinor, 70, 80), InjurySeverity.Light => (c.InjuryConditionLight, 70, 80), InjurySeverity.Medium => (c.InjuryConditionMedium, 25, 35), _ => (c.InjuryConditionSerious, 15, 25) };
+            int lo = Math.Max(1, Math.Min(100, d != null && d.Length > 0 ? d[0] : dlo)), hi = Math.Max(lo, Math.Min(100, d != null && d.Length > 1 ? d[1] : dhi));
+            return (lo, hi);
+        }
+
+        /// <summary>Bu ağırlıktaki sakatlıkta kondisyon sağlıklı oyuncu gibi mi toparlanır (GameConfig.InjuryHealthyRecovery, ağırlık sırasıyla 1 / 0).</summary>
+        public static bool HealthyRecovery(InjurySeverity s)
+        {
+            var a = GameConfig.Current.InjuryHealthyRecovery; int i = (int)s;
+            return a != null && i < a.Length && a[i] != 0;
+        }
+
         public const int RecoveryConditionCap = 75;
+
+        /// <summary>Tedavi boyunca kondisyonun tavanı: sağlıklı gibi toparlanan sakatlıkta GameConfig.InjuryReturnConditionMinor / InjuryReturnConditionLight aralığından sakatlık başına kura (sakatlığın tuzu, oyuncu,
+        /// başlangıç günü — her kopyada aynı; sınıf büyürse yeni sınıfın aralığı, aynı kura); orta ve ağırda RecoveryConditionCap (75). Oyuncu sakatlıktan bu tavanın altında döner.</summary>
+        public static int ConditionCap(Player p, Injury inj)
+        {
+            if (inj == null) return 100;
+            if (!HealthyRecovery(inj.Severity)) return RecoveryConditionCap;
+            var c = GameConfig.Current;
+            var r = inj.Severity == InjurySeverity.Minor ? c.InjuryReturnConditionMinor : inj.Severity == InjurySeverity.Light ? c.InjuryReturnConditionLight : null;
+            if (r == null || r.Length == 0) return 100;
+            int lo = Math.Max(1, Math.Min(100, r[0])), hi = Math.Max(lo, Math.Min(100, r.Length > 1 ? r[1] : r[0]));
+            double u = MoraleModel.Unit(MoraleModel.Salt(inj.Salt, p.Id, inj.Start.Ticks / TimeSpan.TicksPerDay, ItCap));
+            return Math.Min(hi, lo + (int)Math.Floor(u * (hi - lo + 1)));
+        }
+        private const int ItCap = 151;   // kuranın kalemi
 
         /// <summary>Sezon başı planı: sayı (4–5) ve ağırlık listesi — bütün insan kulüpleri için aynı. Bir ağır, 1–2 çok hafif, kalanlar hafif / orta.</summary>
         public static List<InjurySeverity> SeasonPlan(Random rng)
@@ -96,7 +137,7 @@ namespace SuperLig.Core.Sim
             var result = new Dictionary<int, List<Player>>();
             var plan = new Random(unchecked(seed * 29 + 77));
             var sev = SeasonPlan(plan);
-            var pool = clubs.SelectMany(c => world.PlayersOf(c)).Where(p => p.Injury == null && !p.IsGoalkeeper).Select(p => p.CurrentStars).OrderBy(s => s).ToList();
+            var pool = clubs.SelectMany(c => world.PlayersOf(c)).Where(p => p.Injury == null && !p.IsGoalkeeper).Select(p => p.BaseStars).OrderBy(s => s).ToList();
             if (pool.Count == 0) return result;
             var targets = sev.Select(_ => pool[plan.Next(pool.Count)]).ToList();   // yuva başına hedef yıldız: havuzdan rastgele bir oyuncunun yıldızı
             foreach (var club in clubs)
@@ -110,7 +151,7 @@ namespace SuperLig.Core.Sim
                 for (int i = 0; i < sev.Count; i++)
                 {
                     double target = targets[i];
-                    var p = squad.Where(x => !picked.Contains(x) && !(x.IsGoalkeeper && gk)).OrderBy(x => Math.Abs(x.CurrentStars - target)).ThenBy(_ => rng.Next()).FirstOrDefault();
+                    var p = squad.Where(x => !picked.Contains(x) && !(x.IsGoalkeeper && gk)).OrderBy(x => Math.Abs(x.BaseStars - target)).ThenBy(_ => rng.Next()).FirstOrDefault();
                     if (p == null) break;
                     if (p.IsGoalkeeper) gk = true;
                     picked.Add(p);
@@ -174,10 +215,11 @@ namespace SuperLig.Core.Sim
             return best;
         }
 
-        /// <summary>Sakat oyuncu bu maçta enjeksiyonla oynayabilir mi: insan kulübünün oyuncusu, ağırlığının olasılığı sıfır değil, maç kulübün sıradaki resmî maçı ve kura tuttu (oyuncu + maç + sakatlık başına sabit).</summary>
+        /// <summary>Sakat oyuncu bu maçta enjeksiyonla oynayabilir mi: insan kulübünün oyuncusu, bu sakatlıkla henüz iğneyle oynamadı (Injury.InjectionUsed — sakatlık başına tek iğne), ağırlığının olasılığı sıfır değil,
+        /// maç kulübün sıradaki resmî maçı ve kura tuttu (oyuncu + maç + sakatlık başına sabit).</summary>
         public static bool InjectionFor(World w, Player p, Match m)
         {
-            if (p?.Injury == null || m == null || m.Played || m.Competition == CompetitionKind.Friendly || !p.ClubId.HasValue || InjectionPct(p.Injury.Severity) <= 0) return false;
+            if (p?.Injury == null || p.Injury.InjectionUsed || m == null || m.Played || m.Competition == CompetitionKind.Friendly || !p.ClubId.HasValue || InjectionPct(p.Injury.Severity) <= 0) return false;   // sakatlık başına tek iğne (InjectionUsed)
             var club = w.GetClub(p.ClubId.Value); if (club == null || !club.IsHuman) return false;
             if (m.HomeClubId != club.Id && m.AwayClubId != club.Id) return false;
             var next = NextOfficialMatch(w, club.Id); if (next == null || next.Key != m.Key) return false;
@@ -214,16 +256,26 @@ namespace SuperLig.Core.Sim
         }
 
         /// <summary>Gün ilerleyince: her sakatın iyileşmesi tedavi hızı kadar ilerler (StaffEffects.TreatmentRates — insan kulübünde fizyoterapistlerin kalitesi ve sayısı: 1,0–1,15 gün/gün,
-        /// fizyosu olmayan sakat 1,0; yapay zekâ ve personelsiz kayıt 1,0), kondisyonu günde +1 toparlar (en çok 75); ilerlemesi süresine ulaşan iyileşir (kondisyon en az 70, maç formu olduğu gibi — maç oynamadan gelmez). Dönüş: iyileşenler.</summary>
+        /// fizyosu olmayan sakat 1,0; yapay zekâ ve personelsiz kayıt 1,0), kondisyonu toparlar (çok hafif / hafif sağlıklı oyuncu gibi sakatlığın tavanına kadar — HealthyRecovery, ConditionCap; orta / ağır günde +1, en çok 75); ilerlemesi süresine ulaşan iyileşir (kondisyon en az 70, maç formu olduğu gibi — maç oynamadan gelmez; Player.BackFromInjury işaretlenir). Dönüş: iyileşenler.</summary>
         public static List<Player> DayTick(World world, Club club, DateTime today)
         {
             var healed = new List<Player>();
             var rates = StaffEffects.TreatmentRates(world, club, today);
+            double recover = double.NaN;   // kondisyon koçlarının çarpanı (StaffEffects.RecoveryFactor) — sağlıklı gibi toparlanan sakat varsa bir kez
             foreach (var p in world.PlayersOf(club).Concat(world.YouthOf(club)))
             {
                 if (p.Injury == null) continue;
                 p.Injury.Progress += (rates.TryGetValue(p.Id, out var r) ? r : 1.0) * Fitness.AgeHeal(p);   // yaş yükü: 30 üstü yıl başına −%4 (veteranın sakatlığı geç geçer)
-                if (p.Injury.Healed) { p.Injury = null; p.Condition = Math.Max(p.Condition, 70); healed.Add(p); }
+                if (p.Injury.Healed) { p.Injury = null; p.Condition = Math.Max(p.Condition, 70); p.BackFromInjury = true; healed.Add(p); }   // kulübün sıradaki maçında dönüş yükü (MatchSim; GameSession.ApplyResult kaldırır)
+                else if (HealthyRecovery(p.Injury.Severity))
+                {   // çok hafif / hafif: sağlıklı oyuncu gibi (taban + açığın yüzdesi × kondisyon koçları × yaş; antrenman seansı etkisi yok), sakatlığın tavanına kadar (ConditionCap — üstündeyse yerinde kalır)
+                    int cap = ConditionCap(p, p.Injury);
+                    if (p.Condition < cap)
+                    {
+                        if (double.IsNaN(recover)) recover = StaffEffects.RecoveryFactor(world, club);
+                        p.Condition = Math.Max(1, Math.Min(cap, p.Condition + Fitness.DailyRecovery(p, recover, world.Calendar.DayIndex, world.Settings.Seed)));
+                    }
+                }
                 else if (p.Condition < RecoveryConditionCap) p.Condition++;
             }
             return healed;

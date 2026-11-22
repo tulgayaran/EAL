@@ -512,14 +512,14 @@ namespace SuperLig.Game.Pages
             var rows = comp.Standings(null, live);
             var cols = new Columns();
             float k = narrow ? 0.67f : 1f;
-            void Col(string name, string title, float w, System.Func<EuroCompetition.Standing, string> f, bool center = true)
+            void Col(string name, string title, float w, System.Func<EuroCompetition.Standing, string> f, bool center = true, char res = LeagueTable.NoResult)
             {
                 var c = new Column { name = name, title = title, width = (float)Math.Round(w * k) };
                 SquadPage.Header(c, center);
-                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); return l; };
+                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); if (res != LeagueTable.NoResult) LeagueTable.ResultsHover(l, res, world, comp.League, live); return l; };
                 c.bindCell = (e, i) =>
                 {
-                    var l = (Label)e; var r = rows[i]; l.text = f(r);
+                    var l = (Label)e; var r = rows[i]; l.text = f(r); l.userData = r.ClubId;
                     l.EnableInClassList("human", world.GetClub(r.ClubId)?.IsHuman == true); l.EnableInClassList("mine", r.ClubId == myClubId);
                     l.EnableInClassList("euro-z1", r.Zone == 1); l.EnableInClassList("euro-z2", r.Zone == 2); l.EnableInClassList("euro-z3", r.Zone == 3);
                 };
@@ -539,7 +539,7 @@ namespace SuperLig.Game.Pages
                 cols.Add(c);
             }
             Col("p", "P", 32, r => r.P.ToString());
-            Col("w", "W", 32, r => r.W.ToString()); Col("d", "D", 32, r => r.D.ToString()); Col("l", "L", 32, r => r.L.ToString());
+            Col("w", "W", 32, r => r.W.ToString(), res: 'W'); Col("d", "D", 32, r => r.D.ToString(), res: 'D'); Col("l", "L", 32, r => r.L.ToString(), res: 'L');   // üstüne gelince: o maçlar (LeagueTable.ResultsHover)
             Col("gd", "GD", narrow ? 45 : 40, r => r.GD.ToString()); Col("pts", "PTS", narrow ? 48 : 44, r => r.Pts.ToString());   // dar sürümde ×0,67 → 30 / 32
             var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 27, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly, selectionType = SelectionType.Single };
             SquadPage.FixHeader(lv);

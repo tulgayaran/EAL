@@ -389,6 +389,20 @@ namespace SuperLig.Core.Commands
             }
         }
 
+        /// <summary>Pencerenin son günü akşamı (GameSession.TransferDeadlineEvening; pencere hâlâ açık): kiralık tekliflerinin bekleyen yapay zekâ yanıtları yanıt gününe bakılmadan gelir — veren kulübün teklife,
+        /// alan kulübün karşı teklife yanıtı; kulüpler anlaşırsa kiralık bugün başlar (LoanAgreed → StartLoan). Yanıtı karşı teklif olan ya da menajerin yanıtını bekleyen teklif ertesi gün düşer (ProcessLoanBids).</summary>
+        private void DeadlineLoanReplies()
+        {
+            foreach (var bid in World.LoanBids.Where(b => b.Open).ToList())
+            {
+                var p = World.GetPlayer(bid.PlayerId); var buyer = World.GetClub(bid.BuyerClubId); var seller = World.GetClub(bid.SellerClubId);
+                if (p == null || buyer == null || seller == null || p.ClubId != bid.SellerClubId || LoanBlock(p) != null) continue;
+                if (bid.SellerSeat >= 0 && bid.SellerSeat < World.HumanSeats && (!SeatOccupied[bid.SellerSeat] || SeatAi[bid.SellerSeat])) continue;
+                if (bid.Status == BidStatus.Sent && bid.SellerSeat < 0) AiLoanReply(bid);
+                else if (bid.Status == BidStatus.Countered && bid.AiBuyer) AiLoanBuyerReply(bid);
+            }
+        }
+
         /// <summary>Resmî maçtan sonra (hazırlık maçı sayılmaz): alan kulübü bu maçı oynayan süren kiralıkların ay sayaçları — kulübün maçı, oyuncunun oynadığı ve ilk 11'de başladığı maç.
         /// Tercih edilen mevki seçildiyse ilk 11'de başka mevkide başladığı maç oynanmış sayılmaz (sonradan girdiği maç sayılır).</summary>
         private void LoansAfterMatch(Match m, MatchReport r)

@@ -8,7 +8,7 @@ namespace SuperLig.Core.Sim
     /// <summary>
     /// Hazırlık maçları (SCHEDULE › Fixtures › ARRANGE FRIENDLY). Menajer, karışık güçte 30 aday kulüp arasından ya da aramayla bütün kulüpler arasından (Eligible) birini ve
     /// serbest bir tarih seçer; maç fikstüre girer (Match.Competition = Friendly, Round 0), takvimde maç günü sayılır (o gün antrenman yok). Kurallar: rakip çağrılabilir olmalı
-    /// (insan menajerin kulübü değil, 11'ini çıkarabiliyor); tarih yarından itibaren ve sezon sonundan önce; iki kulübün de o gün maçı olmamalı; aynı sezonda aynı rakiple bir kez;
+    /// (insan menajerin kulübü değil, 11'ini çıkarabiliyor; iki kulüp de tatilde değil — Sim.Holiday); tarih yarından itibaren ve sezon sonundan önce; iki kulübün de o gün maçı olmamalı; aynı sezonda aynı rakiple bir kez;
     /// kulüp başına en çok MaxPerSeason hazırlık maçı. Aday listesi güne göre sabit (seed = gün + kulüp) ve yalnızca ekranda üretilir — çekirdeğe yalnızca seçilen rakip gider.
     /// Ev/deplasman menajerin seçimi. Sonuç ve gelir maç motoruyla.
     /// </summary>
@@ -81,6 +81,8 @@ namespace SuperLig.Core.Sim
             if (opp == null || opp.Id == mine.Id) return "Pick an opponent.";
             if (opp.IsHuman) return $"{opp.Name} are managed by another manager.";
             if (opp.Best11(world) <= 0) return $"{opp.Name} cannot field a team.";
+            if (Holiday.On(world, mine.Id)) return "The players are on holiday.";   // tatilde hazırlık maçı ayarlanmaz (Sim.Holiday)
+            if (Holiday.On(world, opp.Id)) return $"{opp.Name} are on holiday.";
             var d = date.Date;
             if (d <= world.Calendar.Today.Date) return "The date must be after today.";
             var end = world.Calendar.Events.Where(e => e.Type == CalendarEventType.SeasonEnd).Select(e => e.Date).DefaultIfEmpty(DateTime.MaxValue).Min();

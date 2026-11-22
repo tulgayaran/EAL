@@ -473,7 +473,7 @@ namespace SuperLig.Game.Pages
         {
             var kinds = income ? FinanceInfo.IncomeKinds : FinanceInfo.ExpenseKinds;
             var w = Widget(income ? "INCOME" : "EXPENDITURE", out var body, 0f); w.style.width = 340; w.style.flexShrink = 0; w.style.marginRight = 12;
-            var ss = World.Settings.SeasonStart; var to = ss.AddYears(1);
+            var ss = World.SeasonStartDate; var to = ss.AddYears(1);   // süren sezon
             var tools = new VisualElement(); tools.AddToClassList("row"); tools.style.marginBottom = 6;
             var all = new Button(() => { foreach (var k in kinds) { s_incomeOff.Remove(Key(k)); foreach (var c in FinanceInfo.Competitions(k)) s_incomeOff.Remove(Key(k, c)); } UIShell.Instance.Rebuild(); }) { text = "ALL" }; all.AddToClassList("tool-btn"); all.style.marginLeft = 0; tools.Add(all);
             var none = new Button(() =>
@@ -529,7 +529,7 @@ namespace SuperLig.Game.Pages
         {
             var strip = new VisualElement(); strip.AddToClassList("row"); strip.AddToClassList("fin-strip");
             var today = World.Calendar.Today; var m0 = new DateTime(today.Year, today.Month, 1);
-            var ss = World.Settings.SeasonStart;
+            var ss = World.SeasonStartDate;   // süren sezon
             var head = new VisualElement(); head.AddToClassList("fin-stat"); head.style.flexBasis = 200; head.style.flexGrow = 0; head.style.flexShrink = 0;   // .fin-stat'ın flex-basis: 0'ı width'i eziyordu: kutu sıfır ende kalıp THIS MONTH'un üstüne biniyordu
             var h1 = new Label(income ? "TOTAL INCOME" : "TOTAL EXPENDITURE"); h1.AddToClassList("fin-stat-value"); head.Add(h1);
             var h2 = new Label("selected items · all items below"); h2.AddToClassList("fin-stat-sub"); head.Add(h2);
@@ -559,7 +559,7 @@ namespace SuperLig.Game.Pages
         {
             const int Months = 12, PadL = 64, PadT = 14, PadB = 8;
             var w = Widget(income ? "MONTHLY INCOME" : "MONTHLY EXPENDITURE", out var body, 0f); w.style.marginRight = 0;
-            var ss = World.Settings.SeasonStart; var start = new DateTime(ss.Year, ss.Month, 1);
+            var ss = World.SeasonStartDate; var start = new DateTime(ss.Year, ss.Month, 1);   // süren sezonun on iki ayı
             var today = World.Calendar.Today; int cur = Math.Min(Months - 1, Math.Max(-1, (today.Year - start.Year) * 12 + today.Month - start.Month));
             long[] total = FinanceInfo.Monthly(club.Ledger, e => Selected(e, income), start, Months).Select(Abs).ToArray();
             var series = (income ? FinanceInfo.IncomeKinds : FinanceInfo.ExpenseKinds).Where(k => On(k)).Select(k => (kind: k, vals: FinanceInfo.Monthly(club.Ledger, e => e.Kind == k && Selected(e, income), start, Months).Select(Abs).ToArray())).Where(s => s.vals.Any(v => v != 0)).ToList();

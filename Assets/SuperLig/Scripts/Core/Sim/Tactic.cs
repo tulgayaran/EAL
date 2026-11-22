@@ -151,12 +151,12 @@ namespace SuperLig.Core.Sim
         public int CountOf(FamArea a) => a == FamArea.Formation ? Form.Length : 5;
         /// <summary>Seçeneğin adı — kulübün kayıtlı özel dizilişleri dâhil (OptionLabel yalnız hazır dizilişleri bilir).</summary>
         public string OptionName(FamArea a, int i) => a == FamArea.Formation && i >= Lineup.Formations.Length && i < Lineup.Formations.Length + Customs.Count ? Customs[i - Lineup.Formations.Length].Name : OptionLabel(a, i);
-        /// <summary>Kadronun dizilişi: hazır diziliş (yerler birebir), kulübün kayıtlı özel dizilişi (11 yer birebir) ya da −1 (kayıtsız özel şekil, eksik ya da kurulmamış kadro).</summary>
+        /// <summary>Kadronun dizilişi: hazır diziliş (yerler birebir), kulübün kayıtlı özel dizilişi (11 yer birebir) ya da −1 (kayıtsız özel şekil ya da kurulmamış kadro). Şekil dolu + boş yerlerdir (Lineup.ShapeCodes).</summary>
         public int IndexOf(Lineup lu)
         {
             if (lu == null) return -1;
             int p = lu.PresetIndex; if (p >= 0) return p;
-            return Customs.Count == 0 || lu.StarterCount != 11 ? -1 : IndexOfMask(lu.PitchMask);
+            return Customs.Count == 0 || lu.ShapeCount != 11 ? -1 : IndexOfMask(lu.PitchMask);   // şekil: dolu + boş yerler (bir oyuncu eksikken de kayıtlı diziliş tanınır)
         }
         /// <summary>Maskesi verilen kayıtlı özel dizilişin dizini (yoksa −1).</summary>
         public int IndexOfMask(int mask) { for (int i = 0; i < Customs.Count; i++) if (Customs[i].Mask == mask) return Lineup.Formations.Length + i; return -1; }

@@ -22,8 +22,8 @@ namespace SuperLig.Game.Pages
     /// (ContractOfferPage); katılan oyuncuda ve satışta oyuncunun Contract sekmesi. Altta: Potential Cost of Wages Offered (süren gelişlerin yıllık maaşları) · Potential Total Transfer
     /// Cost (garanti bonservis + imza parası + menajer ücreti; parantezde koşullu ödemelerin hepsiyle).
     /// Clauses sekmesi: kulübün taraf olduğu, süren transfer maddeleri (World.Obligations) — oyuncu, karşı kulüp, madde; yükümlü olduğum sarı, lehime olan yeşil.
-    /// Transfer News sekmesi: sezonun imzalanmış transferleri, bütün kulüpler (Sim.TransferNews.Season) — DATE · PLAYER · POS · AGE · FROM · TO · FEE; kiralıkta FEE "Loan", serbest oyuncuda "Free";
-    /// imzalanmış ama pencere açılışını bekleyen transferde DATE "Joins <gün>" (turuncu). Yeniden eskiye sıralı; satıra tıklayınca oyuncu, kulüp adına tıklayınca kulüp.
+    /// Transfer News sekmesi: sezonun imzalanmış transferleri, bütün kulüpler (Sim.TransferNews.Season; kiralıklar yazılmaz) — DATE · PLAYER · POS · AGE · FROM · TO · FEE; serbest oyuncuda "Free";
+    /// imzalanmış ama pencere açılışını bekleyen transferde DATE "Joins <gün>" (turuncu). Sütunlu liste, her sütun başlığa tıklanınca sıralanır (varsayılan yeniden eskiye); satıra tıklayınca oyuncu, kulüp adına tıklayınca kulüp.
     /// Kısa liste Scouting sayfasının Shortlist sekmesindedir.
     /// </summary>
     public sealed class TransfersPage : Page
@@ -223,7 +223,7 @@ namespace SuperLig.Game.Pages
                 if (!outgoing && b.Open) x.Withdraw = () => Confirm($"Withdraw your loan offer for {p.Name}?", new LoanBidWithdrawCommand { BidId = bidId });
                 list.Add(x);
             }
-            foreach (var d in World.Deals.Where(d => d.Seat == Boot.LocalSeat))
+            foreach (var d in World.Deals.Where(d => d.Seat == Boot.LocalSeat && !d.Renewal))   // sözleşme yenileme transfer değildir
             {
                 var p = World.GetPlayer(d.PlayerId); if (p == null) continue;
                 var n = d.Talks;
@@ -444,49 +444,105 @@ namespace SuperLig.Game.Pages
             return page;
         }
 
-        /// <summary>Transfer News: sezonun imzalanmış transferleri (Sim.TransferNews.Season — bütün kulüpler; tamamlananlar ve onaylanıp pencere açılışını bekleyenler, kiralıklar dahil), yeniden eskiye.
-        /// Satır: DATE (katılım günü; bekleyende "Joins <gün>", turuncu) · PLAYER · POS · AGE · FROM · TO (amblem ve ad; serbest oyuncuda "Free agent") · FEE (garanti bonservis; "Loan" / "Free").</summary>
+        /// <summary>Transfer News sıralaması (başlığa tıklanınca; sekme yeniden çizilince korunur). Varsayılan: tarih, yeniden eskiye.</summary>
+        private sealed class NewsSort { public string Column = "date"; public bool Descending = true; }
+        private readonly NewsSort _newsSort = new NewsSort();
+
+        /// <summary>Transfer News: sezonun imzalanmış transferleri (Sim.TransferNews.Season — bütün kulüpler; tamamlananlar ve onaylanıp pencere açılışını bekleyenler). **Kiralıklar yazılmaz** (karar:
+        /// yalnız transferler). Öteki listeler gibi sütunlu liste (MultiColumnListView), **her sütun başlığa tıklanınca sıralanır** (ilk tık azalan, ikinci artan; eşitlikte tarih yeniden eskiye):
+        /// DATE (katılım günü; bekleyende "Joins <gün>", turuncu) · PLAYER (tıklanır → oyuncu sayfası) · POS · AGE · FROM · TO (amblem ve ad, tıklanınca kulüp; serbest oyuncuda "Free agent") ·
+        /// FEE (garanti bonservis; serbestte "Free"). Satıra tıklayınca oyuncu sayfası; satırın her yerinde sağ tık oyuncu menüsü.</summary>
         private VisualElement NewsTab()
         {
             var page = new VisualElement(); page.AddToClassList("page");
             var panel = Panel("TRANSFER NEWS", out var body); panel.style.flexGrow = 1; panel.style.marginRight = 0;
-            var news = TransferNews.Season(World);
-            if (news.Count == 0) body.Add(Muted("No transfers this season"));
-            else
+            var rows = TransferNews.Season(World).Where(x => !x.Loan).ToList();   // kiralıklar haberde yok
+            if (rows.Count == 0) { body.Add(Muted("No transfers this season")); page.Add(panel); return page; }
+            var keys = new Dictionary<string, Func<TransferNewsItem, IComparable>>
             {
-                var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.minHeight = 0;
-                var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("auc-row"); hdr.AddToClassList("auc-hdr");
-                hdr.Add(Cell("DATE", "tn-date")); hdr.Add(Cell("PLAYER", "tn-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("AGE", "tn-age"));
-                hdr.Add(Cell("FROM", "tn-club")); hdr.Add(Cell("TO", "tn-club")); hdr.Add(Cell("FEE", "tn-fee"));
-                scroll.Add(hdr);
-                foreach (var x in news)
+                ["date"] = x => x.Date, ["name"] = x => x.Player.Name, ["pos"] = x => (int)x.Player.Position, ["age"] = x => x.Player.Age,
+                ["from"] = x => x.From?.DisplayName ?? "", ["to"] = x => x.To?.DisplayName ?? "", ["fee"] = x => x.Fee,
+            };
+            var cols = new Columns();
+            Column Text(string name, string title, float w, Func<TransferNewsItem, string> text, Action<Label, TransferNewsItem> style = null, bool center = false)
+            {
+                var c = new Column { name = name, title = title, width = w, resizable = true };
+                if (center) SquadPage.CenterHeader(c); else SquadPage.LeftHeader(c);
+                c.makeCell = () =>
                 {
-                    var p = x.Player;
-                    var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
-                    row.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); PlayerMenu.AttachArea(row, p);
-                    string day = x.Date.ToString("d MMMM", Ui);
-                    var dt = Cell(x.Pending ? "Joins " + day : day, "tn-date"); if (x.Pending) dt.AddToClassList("pending"); row.Add(dt);
-                    var nm = Cell(p.Name, "tn-name"); nm.AddToClassList("link"); PlayerMenu.Attach(nm, p); row.Add(nm);
-                    var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
-                    row.Add(Cell(p.Age.ToString(), "tn-age"));
-                    row.Add(NewsClub(x.From)); row.Add(NewsClub(x.To));
-                    row.Add(Cell(x.Loan ? "Loan" : x.Fee > 0 ? Money.Format(x.Fee) : "Free", "tn-fee"));
-                    scroll.Add(row);
-                }
-                body.Add(scroll);
+                    var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num");
+                    l.RegisterCallback<ClickEvent>(_ => { if (l.userData is Player pp) OpenPlayer(pp); });   // satıra tıklayınca oyuncu sayfası (kulüp hücresi hariç)
+                    return l;
+                };
+                c.bindCell = (e, i) => { var l = (Label)e; l.text = text(rows[i]); l.userData = rows[i].Player; style?.Invoke(l, rows[i]); };
+                return c;
             }
+            Column ClubCol(string name, string title, Func<TransferNewsItem, Club> club)
+            {
+                var c = new Column { name = name, title = title, width = 240, minWidth = 140, resizable = true, stretchable = true }; SquadPage.LeftHeader(c);
+                c.makeCell = () =>
+                {
+                    var w = new VisualElement(); w.AddToClassList("row"); w.AddToClassList("tn-club");
+                    var bd = new VisualElement(); bd.AddToClassList("tn-badge"); w.Add(bd);
+                    var l = new Label(); l.AddToClassList("cell"); l.AddToClassList("tn-cname"); w.Add(l);
+                    w.RegisterCallback<ClickEvent>(_ => { if (l.userData is Club cc) UIShell.Instance.OpenClub(cc); });   // kulüp hücresi: kulüp sayfası
+                    return w;
+                };
+                c.bindCell = (e, i) =>
+                {
+                    var cl = club(rows[i]); var bd = e[0]; var l = (Label)e[1];
+                    bd.Clear(); if (cl != null) { var b = ClubLogos.Badge(cl, 18); b.style.flexShrink = 0; bd.Add(b); }
+                    l.text = cl != null ? cl.DisplayName : "Free agent"; l.userData = cl; l.EnableInClassList("tn-free", cl == null);
+                };
+                return c;
+            }
+            cols.Add(Text("date", "DATE", 150, x => x.Pending ? "Joins " + x.Date.ToString("d MMMM", Ui) : x.Date.ToString("d MMMM", Ui), (l, x) => { l.EnableInClassList("pending", x.Pending); l.EnableInClassList("tn-date-cell", true); }));
+            {
+                var c = new Column { name = "name", title = "PLAYER", width = 230, resizable = true }; SquadPage.LeftHeader(c);
+                c.makeCell = () =>
+                {
+                    var l = new Label(); l.AddToClassList("cell"); l.AddToClassList("link"); l.AddToClassList("tn-pname");
+                    l.RegisterCallback<ClickEvent>(_ => { if (l.userData is Player pp) OpenPlayer(pp); });
+                    PlayerMenu.AttachCell(l);
+                    return l;
+                };
+                c.bindCell = (e, i) => { var l = (Label)e; l.text = rows[i].Player.Name; l.userData = rows[i].Player; };
+                cols.Add(c);
+            }
+            cols.Add(Text("pos", "POS", 54, x => x.Player.Position.ToString(), (l, x) => { foreach (var g in new[] { "gk", "def", "mid", "fwd" }) l.RemoveFromClassList(g); l.AddToClassList(PosClass(x.Player.Position)); l.AddToClassList("tn-pos"); }, true));
+            cols.Add(Text("age", "AGE", 50, x => x.Player.Age.ToString(), (l, x) => l.AddToClassList("dim"), true));
+            cols.Add(ClubCol("from", "FROM", x => x.From));
+            cols.Add(ClubCol("to", "TO", x => x.To));
+            cols.Add(Text("fee", "FEE", 120, x => x.Fee > 0 ? Money.Format(x.Fee) : "Free", (l, x) => l.AddToClassList("tn-fee-cell"), true));
+
+            void Apply()
+            {
+                IOrderedEnumerable<TransferNewsItem> o = _newsSort.Column != null && keys.TryGetValue(_newsSort.Column, out var k)
+                    ? (_newsSort.Descending ? rows.OrderByDescending(k) : rows.OrderBy(k)).ThenByDescending(x => x.Date)
+                    : rows.OrderByDescending(x => x.Date);
+                var sorted = o.ThenByDescending(x => x.Id).ToList(); rows.Clear(); rows.AddRange(sorted);
+            }
+            Apply();
+            var lv = new MultiColumnListView(cols)
+            {
+                itemsSource = rows, fixedItemHeight = 30, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly,
+                selectionType = SelectionType.None, sortingMode = ColumnSortingMode.Custom,   // seçim yok: hücreye tıklayınca oyuncu (kulüp hücresinde kulüp)
+            };
+            lv.style.flexGrow = 1;
+            SquadPage.FixHeader(lv);
+            foreach (var col in lv.columns) col.sortable = keys.ContainsKey(col.name);
+            if (_newsSort.Column != null) lv.sortColumnDescriptions.Add(new SortColumnDescription(_newsSort.Column, _newsSort.Descending ? SortDirection.Descending : SortDirection.Ascending));
+            lv.columnSortingChanged += () =>
+            {
+                var d = lv.sortedColumns.FirstOrDefault();
+                if (d == null || !keys.ContainsKey(d.columnName)) { _newsSort.Column = "date"; _newsSort.Descending = true; }
+                else { _newsSort.Column = d.columnName; _newsSort.Descending = d.direction == SortDirection.Descending; }
+                Apply(); lv.RefreshItems();
+            };
+            PlayerMenu.AttachList(lv, o => (o as TransferNewsItem)?.Player);   // satırın her yerinde sağ tık: oyuncu menüsü
+            body.Add(lv);
             page.Add(panel);
             return page;
-        }
-
-        /// <summary>Transfer News'in kulüp hücresi: amblem ve ad (tıklanınca kulüp sayfası); kulüp yoksa (serbest oyuncu) "Free agent".</summary>
-        private static VisualElement NewsClub(Club c)
-        {
-            var box = new VisualElement(); box.AddToClassList("row"); box.AddToClassList("tn-club");
-            if (c == null) { box.Add(Cell("Free agent", "tn-free")); return box; }
-            var bd = ClubLogos.Badge(c, 18); bd.style.flexShrink = 0; bd.style.marginRight = 6; box.Add(bd);
-            var cn = Cell(c.DisplayName, "tn-cname"); cn.RegisterCallback<ClickEvent>(e => { e.StopPropagation(); UIShell.Instance.OpenClub(c); }); box.Add(cn);
-            return box;
         }
 
         private string Days(DateTime d)

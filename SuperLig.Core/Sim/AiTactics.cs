@@ -12,7 +12,7 @@ namespace SuperLig.Core.Sim
 
     /// <summary>
     /// Yapay zekâ kulüplerinin maç günü hazırlığı (tasarım §9.3): menajer karakteri, diziliş (hazır dizilişlerden kadroya en çok puan vereni), kadro (Quick Pick; yoğun fikstürde ve önemsiz maçta
-    /// yorgunlar dinlenir), stil (kadro profilinden), mentalite (rakiple Best11 farkı + ev / deplasman + karakter), stile ve rakibin stiline göre maç talimatları. Yapay zekâ taktiği her stile tam aşina DEĞİLDİR: aşinalık kulübün o stildeki değeridir (Club.AiStyleFam — kendi stili 80–100, öteki stiller 50–80 kurayla; her hafta bir stil gelişir).
+    /// yorgunlar dinlenir), stil (kadro profilinden), mentalite (rakiple Best11 farkı + ev / deplasman + karakter), maç talimatları (stilin çekirdeği + kulübün kadrosuna ve sezon zarına göre seçtiği serbest talimatlar; bağlama göre bir kademe). BİLGİ KURALI (karar): yapay zekâ rakibin stilini, mentalitesini ve talimatlarını BİLMEZ — rakip insan da olsa yapay zekâ da olsa; herkes rakibinde ne görüyorsa onu bilir (kulüp sayfası yalnız son maçın dizilişini gösterir). Hazırlık kendi kadrosuna, kadro gücü farkına, ev / deplasmana ve tabloya bakar. Yapay zekâ taktiği her stile tam aşina DEĞİLDİR: aşinalık kulübün o stildeki değeridir (Club.AiStyleFam — kendi stili 80–100, öteki stiller 50–80 kurayla; her hafta bir stil gelişir).
     /// Deterministiktir (aynı kadro, aynı rakip, aynı gün → aynı taktik) ve tekrar çağrılınca aynı sonucu verir: aşinalık (100) stil, mentalite ve diziliş YAZILDIKTAN SONRA yazılır — aşinalık stile bağlı
     /// öğrenilmiş değerden türer (Tactic.Familiarity); önce yazılınca canlı ekran (ilk çağrı) ile gün sonu tekrarı (ikinci çağrı) farklı girdiyle oynuyordu. Maç içi yönetim motordadır (MatchSim.AiManage).
     /// Yönetim modülü (transfer, kadro yenileme) ayrıdır ve sonra gelir.
@@ -43,19 +43,109 @@ namespace SuperLig.Core.Sim
             return StyleOrder[StyleOrder.Length - 1];
         }
 
-        /// <summary>Stilin maç talimatı paketi (yapay zekâ): taktiğin talimatları sıfırlanır ve stile göre 2–7 talimat yazılır. Maç hazırlığında (Prepare) ve maç içinde yapay zekâ menajer stil
-        /// değiştirince (MatchSim.AiManage — eski stilin talimatları yeni stilin üstünde kalmasın) kullanılır.</summary>
-        public static void StyleInstructions(Tactic t)
+        // ---------- Maç talimatları: stilin çekirdeği + kulübün serbest talimatları ----------
+        /// <summary>Stilin ÇEKİRDEK talimatları (karar: stili o stil yapan iki talimat — stil seçilince her kulüpte aynıdır; öbür talimatlar serbesttir, SeasonInstructions): [stil] → (talimat, kademe).</summary>
+        private static readonly (Instruction ins, int lv)[][] Core =
         {
-            Array.Clear(t.Instr, 0, t.Instr.Length);
-            switch (t.Style)
+            new[] { (Instruction.Pressing, 1), (Instruction.CounterPress, 1) },          // Gegenpress
+            new[] { (Instruction.Directness, -1), (Instruction.PassReception, -1) },      // Control Possession
+            new[] { (Instruction.Width, 1), (Instruction.Focus, -1) },                    // Wing Play
+            new[] { (Instruction.CounterAttack, 1), (Instruction.Directness, 1) },        // Counter Attack
+            new[] { (Instruction.DefensiveLine, -2), (Instruction.Pressing, -2) },        // Park the Bus
+        };
+        /// <summary>Stilin ALIŞILMIŞ serbest kademeleri: çekirdek değildir — o stili oynayan kulüplerin çoğu seçer (GameConfig.AiInstrStyleLean kademe eğilim), kadrosu ya da zarı başka yöne çeken kulüp seçmez.</summary>
+        private static readonly (Instruction ins, int lv)[][] Customary =
+        {
+            new[] { (Instruction.Tempo, 1) },
+            new[] { (Instruction.Tempo, -1), (Instruction.Patience, 1), (Instruction.LongShots, -1) },
+            new (Instruction ins, int lv)[0],
+            new[] { (Instruction.DefensiveLine, -1), (Instruction.PassReception, 1), (Instruction.Pressing, -1), (Instruction.Tempo, 1) },
+            new[] { (Instruction.Directness, 1), (Instruction.CounterAttack, 1), (Instruction.Width, -1), (Instruction.Marking, 1) },
+        };
+        /// <summary>Serbest talimatın KADRO UYUMU: [talimat, Instruction sırasıyla] → kadro profilinin göreli z-puanlarına ağırlık ([0] kurma · [1] pres · [2] hız · [3] orta · [4] hava · [5] yaratıcılık); artı puan kademeyi
+        /// yukarı çeker. Orta iyi → geniş; hızlı → yüksek tempo, yüksek hat, kontra, boşluğa pas, çalım; pres iyi → pres, karşı pres, sert müdahale; hava iyi ve kurma zayıf → direkt; yaratıcı → topu ceza sahasına işler,
+        /// ortacı / havacı → erken orta. Hücum odağı kategoriktir: puan "kanat eğilimi"dir (orta − yaratıcılık). Zaman geçirme, markaj ve uzaktan şut kadroya bakmaz.</summary>
+        private static readonly double[][] Fit =
+        {
+            new[] { 0, 0, 0, 1.0, 0, 0 },          // Width
+            new[] { 0, 0, 1.0, 0, 0, 0 },          // Tempo
+            new[] { 0, 0, 0, 0, 0, 0.0 },          // TimeWasting (maç öncesi seçilmez)
+            new[] { 0, 0, 0.5, 0, 0, 0.5 },        // Dribbling
+            new[] { -0.5, 0, 0, 0, 0.5, 0 },       // Directness
+            new[] { 0, 1.0, 0, 0, 0, 0 },          // Tackling
+            new[] { 0, 0, 1.0, 0, 0, 0 },          // DefensiveLine
+            new[] { 0, 1.0, 0, 0, 0, 0 },          // Pressing
+            new[] { -0.5, 0, 1.0, 0, 0, 0 },       // CounterAttack
+            new[] { 0, 0, 0, -0.5, -0.5, 1.0 },    // Patience
+            new[] { 0, 0, 0, 0.5, 0, -0.5 },       // Focus (kanat eğilimi)
+            new[] { 0, 0, 0, 0, 0, 0.0 },          // Marking
+            new[] { 0, 1.0, 0, 0, 0, 0 },          // CounterPress
+            new[] { -0.5, 0, 0.5, 0, 0, 0 },       // PassReception
+            new[] { 0, 0, 0, 0, 0, 0.0 },          // LongShots
+        };
+        /// <summary>Bağlamla (güç farkı, ev / deplasman, tablo) bir kademe oynayan serbest talimatlar; karakter payı bunlara ve müdahaleye girer (cesur yukarı, temkinli aşağı).</summary>
+        private static readonly Instruction[] ContextSet = { Instruction.Pressing, Instruction.DefensiveLine, Instruction.Tempo };
+        private static readonly Instruction[] ProfileSet = { Instruction.Pressing, Instruction.DefensiveLine, Instruction.Tempo, Instruction.Tackling };
+
+        /// <summary>Talimat o stilin çekirdeği mi.</summary>
+        public static bool IsCore(TacticStyle style, Instruction ins) { foreach (var c in Core[(int)style]) if (c.ins == ins) return true; return false; }
+
+        /// <summary>KULÜBÜN O STİLDEKİ MAÇ TALİMATLARI (karar: paket sabit değildir — stilin çekirdeği her kulüpte aynı, serbest talimatları kulüp kendi seçer; aynı stili oynayan iki kulüp farklı oynar).
+        /// Çekirdek yazılır; kalan her talimat için puan = stilin alışılmış kademesi × AiInstrStyleLean + karakter payı (ProfileSet: cesur +AiInstrProfileLean, temkinli −) + kadro uyumu × AiInstrFit + sezon zarı ×
+        /// AiInstrSpread; kademe = puanın en yakın tam sayısı (talimatın aralığına kırpılır) — kadroya uyan ayar en olası olandır, kesin değil. Sezon zarı seed + kulüp + sezon + talimattan: sezon boyunca sabit, her sezon
+        /// yeniden (kadro değişirse uyum payı da değişir). Zaman geçirme maç öncesi seçilmez (yalnız maç içinde, öndeyken — MatchSim.AiManage). Rakibe bakmaz (bilgi kuralı). Kulüp verilmezse (araç, deneme)
+        /// çekirdek + alışılmış kademeler döner. Deterministik: her uçta aynı.</summary>
+        public static int[] SeasonInstructions(World world, Club club, TacticStyle style, Lineup lineup = null)
+        {
+            var r = new int[Tactic.InstructionCount]; var core = new bool[r.Length];
+            foreach (var (ins, lv) in Core[(int)style]) { r[(int)ins] = lv; core[(int)ins] = true; }
+            if (world == null || club == null) { foreach (var (ins, lv) in Customary[(int)style]) r[(int)ins] = lv; return r; }
+            var c = GameConfig.Current; var z = SquadZ(world, club, lineup); var profile = ProfileOf(world, club);
+            var lean = new double[r.Length];
+            foreach (var (ins, lv) in Customary[(int)style]) lean[(int)ins] = lv * c.AiInstrStyleLean;
+            double pl = profile == AiProfile.Bold ? c.AiInstrProfileLean : profile == AiProfile.Cautious ? -c.AiInstrProfileLean : 0;
+            if (pl != 0) foreach (var ins in ProfileSet) lean[(int)ins] += pl;
+            for (int i = 0; i < r.Length; i++)
             {
-                case TacticStyle.Gegenpress: t.Set(Instruction.Pressing, 1); t.Set(Instruction.CounterPress, 1); t.Set(Instruction.Tempo, 1); break;
-                case TacticStyle.ControlPossession: t.Set(Instruction.Tempo, -1); t.Set(Instruction.Directness, -1); t.Set(Instruction.Patience, 1); t.Set(Instruction.PassReception, -1); t.Set(Instruction.LongShots, -1); break;
-                case TacticStyle.WingPlay: t.Set(Instruction.Width, 1); t.Set(Instruction.Focus, -1); break;
-                case TacticStyle.CounterAttack: t.Set(Instruction.DefensiveLine, -1); t.Set(Instruction.Directness, 1); t.Set(Instruction.CounterAttack, 1); t.Set(Instruction.PassReception, 1); t.Set(Instruction.Pressing, -1); t.Set(Instruction.Tempo, 1); break;
-                default: t.Set(Instruction.DefensiveLine, -2); t.Set(Instruction.Pressing, -2); t.Set(Instruction.TimeWasting, 1); t.Set(Instruction.Directness, 1); t.Set(Instruction.CounterAttack, 1); t.Set(Instruction.Width, -1); t.Set(Instruction.Marking, 1); break;
+                if (core[i] || i == (int)Instruction.TimeWasting) continue;
+                double fit = 0; var w = Fit[i]; for (int k = 0; k < w.Length && k < z.Length; k++) fit += w[k] * z[k];
+                double x = lean[i] + c.AiInstrFit * fit + c.AiInstrSpread * InstrRoll(world, club, i);
+                int rg = Tactic.Range((Instruction)i);
+                int lv = i == (int)Instruction.Focus ? (x >= 0.5 ? -1 : x <= -0.5 ? 1 : 0)   // hücum odağı kategorik: kanat eğilimi yüksekse iki kanat, düşükse orta; tek kanat seçilmez
+                    : (int)Math.Round(x, MidpointRounding.AwayFromZero);
+                r[i] = Math.Max(-rg, Math.Min(rg, lv));
             }
+            return r;
+        }
+        /// <summary>Beş stilin her biri için kulübün talimatları ([stil] → kademeler): maç girdisine yazılır (MatchTeamInput.StyleInstr) — maç içinde stil değişince taban buradan alınır, motor dünyaya bakmaz.</summary>
+        public static int[][] SeasonInstructionsAll(World world, Club club)
+        {
+            int n = Core.Length; var all = new int[n][]; if (world == null || club == null) { for (int i = 0; i < n; i++) all[i] = SeasonInstructions(null, null, (TacticStyle)i); return all; }
+            var usual = Lineup.AutoPick(world, club);
+            for (int i = 0; i < n; i++) all[i] = SeasonInstructions(world, club, (TacticStyle)i, usual);
+            return all;
+        }
+        /// <summary>Kadronun GÖRELİ profili: olağan ilk 11'in bileşik z-puanları (lig ölçüsüne göre) eksi kendi ortalaması — takımın genel gücü değil, hangi yanının öne çıktığı; ±AiInstrZCap'e kırpılır.</summary>
+        private static double[] SquadZ(World world, Club club, Lineup lineup)
+        {
+            lineup ??= Lineup.AutoPick(world, club);
+            var prof = Profile(world, lineup); var (mean, sd) = LeagueReference(world); int n = prof.Length; var z = new double[n]; double avg = 0;
+            for (int k = 0; k < n; k++) { z[k] = k >= sd.Length || sd[k] <= 1e-6 ? 0 : (prof[k] - mean[k]) / sd[k]; avg += z[k] / n; }
+            double cap = GameConfig.Current.AiInstrZCap;
+            for (int k = 0; k < n; k++) z[k] = Math.Max(-cap, Math.Min(cap, z[k] - avg));
+            return z;
+        }
+        /// <summary>Kulübün o talimattaki sezon zarı (≈ standart normal: dört düzgün zarın toplamından; üstel işlev yok — her makinede bit bit aynı): seed + kulüp + sezon + talimat.</summary>
+        private static double InstrRoll(World world, Club club, int instr)
+        {
+            double s = 0;
+            for (int k = 0; k < 4; k++)
+            {
+                uint h = (uint)(world.Settings.Seed * 2246822519u) ^ (uint)(club.Id * 3266489917u + 668265263u * (uint)world.Calendar.Season) ^ (uint)((instr * 4 + k + 1) * 374761393u);
+                h ^= h >> 15; h *= 0x85ebca6b; h ^= h >> 13; h *= 0xc2b2ae35; h ^= h >> 16;
+                s += (h & 0xFFFFFF) / 16777216.0;
+            }
+            return (s - 2.0) * Math.Sqrt(3.0);
         }
 
         // ---------- Stil başına aşinalık (Club.AiStyleFam) ----------
@@ -205,10 +295,10 @@ namespace SuperLig.Core.Sim
             return res;
         }
 
-        /// <summary>Maç bağlamı: ev / deplasman, yarışma, tarih, rakibin beklenen stili (insan rakipte oynadığı taktik; yapay zekâda kadro profili).</summary>
+        /// <summary>Maç bağlamı: ev / deplasman, yarışma, kupa turu, lig haftası, tarih. Rakibin taktiğine dair hiçbir bilgi taşımaz (bilgi kuralı — sınıf özeti).</summary>
         public sealed class Context
         {
-            public bool Home = true; public CompetitionKind Competition = CompetitionKind.SuperLig; public DateTime Date; public TacticStyle? OpponentStyle; public int CupRound, Round;   // Round: lig haftası (günlük için)
+            public bool Home = true; public CompetitionKind Competition = CompetitionKind.SuperLig; public DateTime Date; public int CupRound, Round;   // Round: lig haftası (günlük için)
         }
 
         public static void Prepare(World world, Club club, Club opponent) => Prepare(world, club, opponent, null, null);
@@ -246,7 +336,8 @@ namespace SuperLig.Core.Sim
                 if (sum > best + 0.5) { best = sum; bestName = name; bestLineup = lu; }
             }
             t.Lineup = bestLineup ?? Lineup.AutoPick(world, club);
-            t.Style = BaseStyle(world, club);   // sezon stili: kulübün olağan ilk 11'inden (Quick Pick; o maçın rotasyonlu / sapmalı kadrosundan değil — yoksa stil haftadan haftaya kayıyordu)
+            var usual = Lineup.AutoPick(world, club);   // olağan ilk 11 (Quick Pick): sezon stili ve serbest talimatların kadro uyumu buradan
+            t.Style = BaseStyle(world, club, usual);   // sezon stili: kulübün olağan ilk 11'inden (Quick Pick; o maçın rotasyonlu / sapmalı kadrosundan değil — yoksa stil haftadan haftaya kayıyordu)
             var seasonStyle = t.Style;
 
             // Mentalite: Best11 farkı + ev (+1) / deplasman (−1) + karakter (cesur +2, temkinli −2) + puan tablosu payı (lig maçında, 5. haftadan sonra: sıra farkı × 3 / (kulüp − 1) — dipteki takım liderin evine giderken −3):
@@ -258,13 +349,13 @@ namespace SuperLig.Core.Sim
             if (g <= -10) { t.Style = TacticStyle.ParkTheBus; if (t.Mentality > Mentality.Defensive) t.Mentality = Mentality.Defensive; }
             else if (g <= -7 && t.Style != TacticStyle.CounterAttack && t.Style != TacticStyle.ParkTheBus) t.Style = TacticStyle.CounterAttack;
 
-            // Maç talimatları: stile göre 3–5 talimat, rakibin stiline göre düzeltme, karakter payı (Tactic.Set kademeyi kırpar)
-            StyleInstructions(t);
-            if (ctx.OpponentStyle == TacticStyle.Gegenpress) { Bump(t, Instruction.Directness, 1); t.Set(Instruction.CounterAttack, 1); }           // rakip yüksek basar: direkt, kontra, uzun kaleci
-            else if (ctx.OpponentStyle == TacticStyle.ParkTheBus) { Bump(t, Instruction.Width, 1); Bump(t, Instruction.Tempo, -1); t.Set(Instruction.Patience, 1); t.Set(Instruction.LongShots, 1); }   // rakip otobüs: genişlik, sabır (Work ball into box), uzaktan şut (derin bloğu cezalandırır)
-            else if (ctx.OpponentStyle == TacticStyle.CounterAttack) { Bump(t, Instruction.DefensiveLine, -1); t.Set(Instruction.CounterPress, 1); }   // rakip kontra: hat geride, top kaybında bastır
-            if (profile == AiProfile.Bold) { if (t.Style == TacticStyle.Gegenpress || t.Style == TacticStyle.ControlPossession || t.Style == TacticStyle.WingPlay) Bump(t, Instruction.Pressing, 1); }
-            else if (profile == AiProfile.Cautious) { Bump(t, Instruction.DefensiveLine, -1); Bump(t, Instruction.Tackling, -1); }
+            // Maç talimatları: stilin çekirdeği + kulübün serbest talimatları (SeasonInstructions: kadro uyumu + sezon zarı + karakter payı). BAĞLAM: g ≥ +AiInstrContextGap ise pres, savunma hattı ve tempo
+            // (çekirdek olmayanları) bir kademe yukarı, g ≤ −AiInstrContextGap ise bir kademe aşağı — zayıf rakibe / evde daha cesur, güçlü rakibe / deplasmanda daha temkinli. Rakibin stiline göre düzeltme
+            // YOKTUR: yapay zekâ rakibin stilini bilmez (bilgi kuralı)
+            var si = SeasonInstructions(world, club, t.Style, usual);
+            for (int i = 0; i < t.Instr.Length && i < si.Length; i++) t.Instr[i] = si[i];
+            double cg = GameConfig.Current.AiInstrContextGap; int shift = g >= cg ? 1 : g <= -cg ? -1 : 0;
+            if (shift != 0) foreach (var ins in ContextSet) if (!IsCore(t.Style, ins)) Bump(t, ins, shift);
             t.Familiarity = FamiliarityOf(club, t.Style);   // en sonda: kulübün o stildeki aşinalığı (Club.AiStyleFam; kurulmamışsa 100) — alışılan = bugünkü, çağrı sayısından bağımsız
             // Günlük (yalnız lig maçı; ana günlük açıksa): aynı maç için ikinci hazırlık (canlı ekran + gün sonu tekrarı) yazılmaz
             if (ctx.Competition == CompetitionKind.SuperLig && Data.GameLog.IsOpen)

@@ -174,6 +174,11 @@ namespace SuperLig.Core.Commands
                     AskBid + bid.Id, playerId: p.Id);
                 return CommandResult.Success($"Offer sent to {seller.Name} — {(string.IsNullOrEmpty(seller.ManagerName) ? "their manager" : seller.ManagerName)} has to answer it.");
             }
+            if (DeadlineDay)   // pencerenin son günü: yanıt bu akşam gelir (TransferDeadlineEvening) — transfer bu pencereye yetişmez; anlaşılırsa oyuncu sıradaki açılışta katılır
+            {
+                bid.ReplyOn = today;
+                return CommandResult.Success($"Offer sent to {seller.Name} — too late for this window: if a deal is agreed, {sur} joins on {NextWindowOpening().ToString("d MMMM", GameConfig.Culture)}.");
+            }
             int delay = TransferAi.ReplyDelay(World, bid);
             bid.ReplyOn = today.AddDays(delay);
             if (delay == 0) AiBidReply(bid);   // aynı gün yanıt: o da gelen kutusuna mesaj olarak gelir (komutun sonucu yanıtı söylemez)
@@ -274,6 +279,7 @@ namespace SuperLig.Core.Commands
                 Post(bid.SellerSeat, InboxKind.Transfer, releaseClause ? $"{p.Name}: release clause met by {buyer.Name}" : $"{p.Name}: fee agreed with {buyer.Name}",
                     releaseClause ? $"**{buyer.Name}** have met **{p.Name}**'s release clause with **{what}** — you cannot refuse the offer. The move goes through if he agrees a contract with them."
                                   : $"You have agreed **{what}** with **{buyer.Name}** for **{p.Name}**. The move goes through if he agrees a contract with them.", playerId: p.Id);
+            if (DeadlineRush) OpenContractTalks(bid);   // pencerenin son günü: oyuncunun menajeri hemen gelir
             return true;
         }
 
@@ -388,6 +394,58 @@ namespace SuperLig.Core.Commands
                 b.Status = BidStatus.Lapsed; b.ClosedOn = World.Calendar.Today; CloseBidQuestion(b);
                 if (wasOpen && b.BuyerSeat >= 0 && b.BuyerSeat < World.HumanSeats && SeatOccupied[b.BuyerSeat]) Post(b.BuyerSeat, InboxKind.Transfer, title, body, playerId: playerId);
             }
+        }
+
+        /// <summary>PENCERENİN SON GÜNÜ — SABAH (karar; FinishAdvanceDay, takvim son güne geçince): yapay zekânın beklettiği her şey bugüne çekilir — teklif ve karşı teklif yanıtları, reddedilen alıcının geri dönüşü,
+        /// oyuncunun menajerinin gelişi (TalksOn), alımın ve satışın onay sorusu, satışta oyuncunun sözleşme sonucu (ConfirmOn), kiralık yanıtları, bekleyen ilgilerin teklif günü (BidOn). Olağan günlük işlemler
+        /// (ProcessBids, AskTransferConfirms, SaleConfirmsDaily, AiSaleOffers, LoansDaily, AiLoanOffers) aynı sabah hepsini işler; menajer son gün yalnız kendi kararlarını verir.</summary>
+        private void DeadlinePullForward()
+        {
+            if (!DeadlineDay) return;
+            var today = World.Calendar.Today.Date;
+            GameLog.Event(today, "transfer penceresinin SON GÜNÜ: bekleyen yanıt, görüşme, onay ve ilgi günleri bugüne çekildi");
+            foreach (var b in World.Bids)
+            {
+                if (b.Status == BidStatus.Accepted && b.TalksOn.HasValue && b.TalksOn.Value.Date > today) b.TalksOn = today;
+                if ((b.Open || b.Returning) && b.ReplyOn.HasValue && b.ReplyOn.Value.Date > today) b.ReplyOn = today;
+            }
+            foreach (var d in World.Deals) if ((d.AwaitingConfirm || d.SalePending) && d.ConfirmOn.HasValue && d.ConfirmOn.Value.Date > today) d.ConfirmOn = today;
+            foreach (var b in World.LoanBids) if (b.Open && b.ReplyOn.HasValue && b.ReplyOn.Value.Date > today) b.ReplyOn = today;
+            foreach (var i in World.Interests) if (i.BidOn.Date > today) i.BidOn = today;
+        }
+
+        /// <summary>PENCERENİN SON GÜNÜ — AKŞAM (karar; FinishAdvanceDay, günün maçlarından sonra ve takvim ilerlemeden — pencere hâlâ açık): (1) kiralık tekliflerinin bekleyen yapay zekâ yanıtları gelir,
+        /// anlaşılan kiralık bugün başlar (DeadlineLoanReplies); (2) insan kulübünün bugün yapay zekâ kulübüne verdiği teklif / karşı teklif bu akşam yanıtlanır — transfer bu pencereye yetişmez, anlaşılırsa oyuncu
+        /// sıradaki açılışta katılır; (3) yapay zekâ alıcıların açık teklifleri düşer, reddedilenlerin geri dönüşü iptal olur, bekleyen transfer ilgileri söner — pencere kapanınca yapay zekâ teklif getirmez
+        /// (SaleAi.MarketOpen). Gün içi kısaltmalar (DeadlineRush) bu işlem sırasında işlemez.</summary>
+        private void TransferDeadlineEvening()
+        {
+            if (!DeadlineDay) return;
+            var today = World.Calendar.Today; _deadlineClosing = true;
+            try
+            {
+                GameLog.Event(today, "transfer penceresi bu akşam kapanıyor: bekleyen yanıtlar geliyor, yapay zekâ alıcıların açık işleri kapanıyor");
+                DeadlineLoanReplies();
+                foreach (var bid in World.Bids.Where(b => b.Status == BidStatus.Sent && b.SellerSeat < 0 && b.BuyerSeat >= 0).ToList())
+                {
+                    var p = World.GetPlayer(bid.PlayerId);
+                    if (p == null || p.ClubId != bid.SellerClubId) { bid.Status = BidStatus.Lapsed; bid.ClosedOn = today; continue; }
+                    AiBidReply(bid);
+                }
+                foreach (var bid in World.Bids.Where(b => b.AiBuyer && (b.Open || b.Returning)).ToList())
+                {
+                    if (bid.Returning) { bid.ReplyOn = null; continue; }
+                    var p = World.GetPlayer(bid.PlayerId); var buyer = World.GetClub(bid.BuyerClubId); var seller = World.GetClub(bid.SellerClubId);
+                    bid.Status = BidStatus.Lapsed; bid.ClosedOn = today; bid.ReplyOn = null; CloseBidQuestion(bid);
+                    bid.Response = $"The transfer window has closed — {buyer?.Name}'s offer has lapsed.";
+                    if (p != null && buyer != null && bid.SellerSeat < World.HumanSeats && SeatOccupied[bid.SellerSeat])
+                        Post(bid.SellerSeat, InboxKind.Transfer, $"{p.Name}: {buyer.Name}'s offer has lapsed", $"The transfer window has closed — **{buyer.Name}**'s offer for **{p.Name}** has lapsed.", BidLinkKey(bid), playerId: p.Id);
+                    GameLog.Event(today, $"satış teklifi düştü — pencere kapandı ({buyer?.Name} → {seller?.Name}, {p?.Name})");
+                }
+                int faded = World.Interests.RemoveAll(i => !i.Loan);
+                if (faded > 0) GameLog.Event(today, $"pencere kapandı: bekleyen {faded} transfer ilgisi söndü");
+            }
+            finally { _deadlineClosing = false; }
         }
 
         /// <summary>Her gün: yanıt günü gelen yapay zekâ yanıtları (satıcı kulübün teklife, alıcı kulübün karşı teklife yanıtı; reddedilen alıcı kulübün geri dönüşü); oyuncusu kulüpten ayrılmış açık teklifler düşer;

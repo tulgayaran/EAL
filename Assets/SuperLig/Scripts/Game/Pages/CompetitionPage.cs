@@ -45,7 +45,7 @@ namespace SuperLig.Game.Pages
             var name = new Label(Title.ToUpperInvariant()); name.AddToClassList("player-name"); titles.Add(name);
             var cup = Cup;
             string sub = _kind == CompetitionKind.SuperLig ? $"20 clubs · {World.Fixture.RoundCount} matchdays · Holders: —"
-                : _kind == CompetitionKind.Championship ? (World.ChampionshipFixture == null ? "Not set up" : $"{World.ChampionshipClubIds.Count} clubs · {World.ChampionshipFixture.RoundCount} matchdays · Saturdays (some Tuesdays) · AI clubs only — promotion and relegation at the end of the season")
+                : _kind == CompetitionKind.Championship ? (World.ChampionshipFixture == null ? "Not set up" : $"{World.ChampionshipClubIds.Count} clubs · {World.ChampionshipFixture.RoundCount} matchdays · Saturdays (some Tuesdays) · AI clubs only · top two and the play-off winners go up")
                 : _kind == CompetitionKind.FaCup ? (cup == null ? "Draw after the draft" : $"Holders: {(cup.WinnerId.HasValue ? World.GetClub(cup.WinnerId.Value)?.DisplayName : "—")}  ·  Final {cup.Dates[cup.Dates.Length - 1].ToString("d MMMM yyyy", Ui)} at Wembley  ·  64 clubs from the third round, single matches, no replays")
                 : comp == null ? "Draw after the draft" : $"Holders: {(comp.WinnerId.HasValue ? World.GetClub(comp.WinnerId.Value)?.DisplayName : "—")}  ·  Final {comp.Dates.Final.ToString("d MMMM yyyy", Ui)}  ·  36 clubs, Swiss-style league phase";
             var subL = new Label(sub); subL.AddToClassList("player-sub"); titles.Add(subL);
@@ -82,14 +82,28 @@ namespace SuperLig.Game.Pages
             var col = new VisualElement(); col.style.width = 640; col.style.flexShrink = 0; col.style.marginRight = 10;
             col.Add(LeaguePanel());
             if (_kind == CompetitionKind.SuperLig) col.Add(HumanPositionsPanel());
+            if (_kind == CompetitionKind.Championship && World.ChampionshipPlayoff != null) col.Add(PlayoffPanel(World.ChampionshipPlayoff));
             return col;
+        }
+
+        // ---------- Championship: play-off (tablonun altında; lig maçları bitince kurulur) ----------
+        /// <summary>PLAY-OFFS: yarı finaller (iki ayak; solda ilk maçın ev sahibi) ve kurulduysa final (Wembley) — Avrupa kupası eşleşme satırlarıyla (TieRow); üstte günler, final bitince lige çıkan.</summary>
+        private VisualElement PlayoffPanel(ChampionshipPlayoff po)
+        {
+            var p = Panel("PLAY-OFFS", out var b);
+            b.Add(Line($"SEMI-FINALS  ·  {po.Dates[0].ToString("d MMM", Ui)} / {po.Dates[1].ToString("d MMM", Ui)}", "tiny-title"));
+            foreach (var t in po.SemiFinals) b.Add(TieRow(t));
+            var fl = Line($"FINAL  ·  {po.Dates[2].ToString("d MMM", Ui)}  ·  {DomesticCup.NeutralVenue.ToUpperInvariant()}", "tiny-title"); fl.style.marginTop = 10; b.Add(fl);
+            if (po.Final != null) b.Add(TieRow(po.Final));
+            if (po.WinnerId.HasValue) b.Add(Muted($"{World.GetClub(po.WinnerId.Value)?.DisplayName} are promoted to the Premier League."));
+            return p;
         }
 
         private VisualElement LeaguePanel()
         {
             var p = Panel("TABLE", out var b);
             b.Add(LeagueTable.Build(World, MyClub.Id, false, LeagueClubs, LeagueFixture.Matches, 0));
-            if (_kind == CompetitionKind.Championship) b.Add(Muted("Top two go up automatically; 3rd–6th play off for the third place — the rules of promotion and relegation against the Premier League are settled at the end of the season."));
+            if (_kind == CompetitionKind.Championship) b.Add(Muted("Top two go up automatically; 3rd–6th play off for the third place."));
             return p;
         }
 
@@ -203,14 +217,14 @@ namespace SuperLig.Game.Pages
         {
             var rows = comp.Standings();
             var cols = new Columns();
-            void Col(string cname, string title, float w, Func<EuroCompetition.Standing, string> f, bool center = true)
+            void Col(string cname, string title, float w, Func<EuroCompetition.Standing, string> f, bool center = true, char res = LeagueTable.NoResult)
             {
                 var c = new Column { name = cname, title = title, width = w };
                 SquadPage.Header(c, center);
-                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); return l; };
+                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); if (res != LeagueTable.NoResult) LeagueTable.ResultsHover(l, res, World, comp.League, null); return l; };
                 c.bindCell = (e, i) =>
                 {
-                    var l = (Label)e; var r = rows[i]; l.text = f(r);
+                    var l = (Label)e; var r = rows[i]; l.text = f(r); l.userData = r.ClubId;
                     l.EnableInClassList("human", World.GetClub(r.ClubId)?.IsHuman == true); l.EnableInClassList("mine", r.ClubId == MyClub.Id);
                     l.EnableInClassList("euro-z1", r.Zone == 1); l.EnableInClassList("euro-z2", r.Zone == 2); l.EnableInClassList("euro-z3", r.Zone == 3);
                 };
@@ -231,7 +245,7 @@ namespace SuperLig.Game.Pages
                 cols.Add(c);
             }
             Col("p", "P", 36, r => r.P.ToString());
-            Col("w", "W", 36, r => r.W.ToString()); Col("d", "D", 36, r => r.D.ToString()); Col("l", "L", 36, r => r.L.ToString());
+            Col("w", "W", 36, r => r.W.ToString(), res: 'W'); Col("d", "D", 36, r => r.D.ToString(), res: 'D'); Col("l", "L", 36, r => r.L.ToString(), res: 'L');   // üstüne gelince: o maçlar (LeagueTable.ResultsHover)
             Col("gd", "GD", 44, r => r.GD.ToString()); Col("pts", "PTS", 48, r => r.Pts.ToString());
             var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 27, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly, selectionType = SelectionType.Single };
             SquadPage.FixHeader(lv);
@@ -270,7 +284,12 @@ namespace SuperLig.Game.Pages
             // Maç günleri: lig → 1..38; Avrupa → lig evresi 1..8 + kurulmuş eleme turları (her ayak ayrı gün)
             var days = new List<(string title, DateTime date, List<Match> matches)>();
             if (IsLeagueKind)
+            {
                 for (int r = 1; r <= LeagueFixture.RoundCount; r++) { var ms = LeagueFixture.Round(r).ToList(); days.Add(($"Matchday {r}", ms[0].Date, ms)); }
+                // Championship: lig maçlarının ardından play-off günleri (kurulduysa) — her ayak ayrı gün, final tek maç
+                if (_kind == CompetitionKind.Championship && World.ChampionshipPlayoff != null)
+                    foreach (var g in World.ChampionshipPlayoff.AllMatches.GroupBy(m => m.Date.Date).OrderBy(g => g.Key)) { var ms = g.ToList(); days.Add((EuroCompetition.MatchLabel(ms[0]), g.Key, ms)); }
+            }
             else
             {
                 for (int md = 1; md <= EuroCompetition.LeagueMatchdays; md++) { var ms = comp.League.Where(m => m.Round == md).ToList(); days.Add(($"League phase · Matchday {md}", ms[0].Date, ms)); }

@@ -131,7 +131,7 @@ namespace SuperLig.Core.Model
                 if (at[a] <= 0) continue;
                 int d = EstimateDev(world, viewer, p, a); if (d != 0) at.Add(a, d * 5);
             }
-            int ovr = Attributes.Clamp(Rating.RatingCalculator.RawOvr(at, p.Position, p.IsGoalkeeper) + p.OvrAdjust);
+            int ovr = Attributes.Clamp(Rating.RatingCalculator.RawOvr(at, p.Position, p.IsGoalkeeper) + p.OvrAdjust + p.FormOvr);   // form yıldızı tahmine de girer (Player.CurrentStars ile aynı kural)
             return Rating.StarRating.FromOvr(ovr);
         }
 

@@ -63,6 +63,16 @@ namespace SuperLig.Core.Sim
         public IEnumerable<Match> AllMatches => League.Concat(Rounds.SelectMany(r => r.Ties).SelectMany(t => new[] { t.First, t.Second }).Where(m => m != null));
         public IEnumerable<Match> MatchesOf(int clubId) => AllMatches.Where(m => m.HomeClubId == clubId || m.AwayClubId == clubId);
         public bool Has(int clubId) => ClubIds.Contains(clubId);
+        /// <summary>Kulüp yarışmada yoluna devam ediyor mu: lig evresi sürerken katılan herkes; sonrasında lig evresini ilk 24'te bitirmiş ve hiçbir eşleşmeyi kaybetmemiş kulüp
+        /// (ilk sekizde bitirip son 16'yı bekleyen de). Yarışma bittiyse yalnız şampiyon.</summary>
+        public bool Alive(int clubId)
+        {
+            if (!Has(clubId)) return false;
+            if (Stage == EuroStage.Finished) return WinnerId == clubId;
+            if (Stage == EuroStage.LeaguePhase) return true;
+            foreach (var r in Rounds) { var t = r.Ties.FirstOrDefault(x => x.HighId == clubId || x.LowId == clubId); if (t != null && t.Decided && t.WinnerId != clubId) return false; }
+            return RankOf(clubId) <= 24;
+        }
         public bool LeagueComplete => League.Count > 0 && League.All(m => m.Played);
         public int LeagueMatchdaysPlayed => League.Count == 0 ? 0 : Enumerable.Range(1, LeagueMatchdays).Count(md => League.Where(m => m.Round == md).All(m => m.Played));
         public KnockoutRound CurrentRound => Rounds.LastOrDefault();
@@ -73,9 +83,10 @@ namespace SuperLig.Core.Sim
             EuroStage.QuarterFinals => "Quarter-finals", EuroStage.SemiFinals => "Semi-finals", EuroStage.Final => "Final", _ => "Finished"
         };
 
-        /// <summary>Maçın etiketi (fikstür listesi): "Matchday 3", "Play-off · 1st leg", "Final".</summary>
+        /// <summary>Maçın etiketi (fikstür listesi): "Matchday 3", "Play-off · 1st leg", "Final"; Championship play-off'unda "Play-off semi-final · 1st leg", "Play-off final · Wembley".</summary>
         public static string MatchLabel(Match m)
         {
+            if (ChampionshipPlayoff.IsPlayoff(m)) return ChampionshipPlayoff.MatchLabel(m);
             if (m.Competition == CompetitionKind.SuperLig || m.Competition == CompetitionKind.Championship) return $"Matchday {m.Round}";   // lig maçı (Championship de: eskiden "League phase · Matchday" çıkıyordu)
             if (m.Competition == CompetitionKind.FaCup) return DomesticCup.MatchLabel(m);
             if (m.Competition == CompetitionKind.Friendly) return "Friendly";

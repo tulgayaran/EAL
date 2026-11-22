@@ -32,7 +32,7 @@ namespace SuperLig.Core.Sim
 
         public static void Set(Player p, int pts)
         {
-            if (p.ListUpset) pts = Math.Min(pts, ListUpsetCap(p));   // listeye konduğu için küskün: moral tavanı
+            if (p.ListUpset || p.PlayUpset || p.RegUpset) pts = Math.Min(pts, Math.Min(Math.Min(ListUpsetCap(p), PlayUpsetCap(p)), RegUpsetCap(p)));   // küskün (listeye kondu / oynatılmıyor / kaydedilmedi): moral tavanı — küskünlüklerin en düşüğü
             p.MoralePts = Math.Max(0, Math.Min(100, pts)); p.Morale = Of(p.MoralePts);
         }
 
@@ -45,6 +45,47 @@ namespace SuperLig.Core.Sim
         {
             p.ListUpsetDrop = Math.Max(0, drop); p.ListUpsetDays = Math.Max(0, days);
             Set(p, p.MoralePts);
+        }
+
+        // ---------- Kayıt küskünlüğü (GameSession.RegTalks): moral tavanı, haftalar içinde söner ----------
+        /// <summary>Kayıt listesine alınmadığı için küskün oyuncunun moral tavanı: Center − Player.RegUpsetDrop (küskün değilse 100).</summary>
+        public static int RegUpsetCap(Player p) => p.RegUpset ? Center - (int)Math.Round(p.RegUpsetDrop) : 100;
+
+        /// <summary>Oyuncu küser (kayıt konuşması, bozulan kayıt sözü): tavan drop puan düşer ve days günde doğrusal olarak normale döner; zaten küsküyse düşüklüğün ve sürenin büyüğü geçerli. Moral hemen tavana iner.</summary>
+        public static void RegUpsetStart(Player p, int drop, int days)
+        {
+            p.RegUpsetDrop = Math.Max(p.RegUpset ? p.RegUpsetDrop : 0, Math.Max(0, drop)); p.RegUpsetDays = Math.Max(p.RegUpsetDays, Math.Max(0, days));
+            Set(p, p.MoralePts);
+        }
+
+        /// <summary>Kayıt küskünlüğünün günlük sönmesi: tavanın düşüklüğü ve kalan süre birlikte, günde 1 gün, doğrusal; süre bitince tavan kalkar. Zar çekmez.</summary>
+        public static void RegUpsetTick(Player p)
+        {
+            if (!p.RegUpset) return;
+            double r = Math.Min(p.RegUpsetDays, 1.0);
+            p.RegUpsetDrop -= p.RegUpsetDrop * r / p.RegUpsetDays; p.RegUpsetDays -= r;
+            if (p.RegUpsetDays < 1e-6) { p.RegUpsetDays = 0; p.RegUpsetDrop = 0; }
+        }
+
+        // ---------- Oynamama küskünlüğü (GameSession.PlayTalks): moral tavanı, yalnız oynadıkça yükselir ----------
+        /// <summary>Oynatılmadığı için küskün oyuncunun moral tavanı: Center − Player.PlayUpsetDrop (küskün değilse 100).</summary>
+        public static int PlayUpsetCap(Player p) => p.PlayUpset ? Center - (int)Math.Round(p.PlayUpsetDrop) : 100;
+
+        /// <summary>Oyuncu küser (söz verilmedi ya da söz tutulmadı): tavan drop puan düşer ve games maç oynayınca (20+ dk) kalkar — her maçta drop / games puan yükselir; zamanla sönmez.
+        /// Zaten küsküyse düşüklüğün büyüğü geçerli olur. Moral hemen tavana iner.</summary>
+        public static void PlayUpsetStart(Player p, int drop, int games)
+        {
+            double d = Math.Max(p.PlayUpsetDrop, Math.Max(0, drop));
+            p.PlayUpsetDrop = d; p.PlayUpsetStep = d / Math.Max(1, games);
+            Set(p, p.MoralePts);
+        }
+
+        /// <summary>Küskün oyuncu resmî maçta oynadı (20+ dk): tavan bir basamak yükselir; düşüklük bitince tavan kalkar.</summary>
+        public static void PlayUpsetOnAppearance(Player p)
+        {
+            if (!p.PlayUpset) return;
+            p.PlayUpsetDrop -= p.PlayUpsetStep;
+            if (p.PlayUpsetDrop < 0.01 || p.PlayUpsetStep <= 0) { p.PlayUpsetDrop = 0; p.PlayUpsetStep = 0; }
         }
 
         /// <summary>Günlük sönme: tavanın düşüklüğü ve kalan süre birlikte, doğrusal — oyuncu bir listedeyken (transfer ya da kiralık) günde 1 gün, listede değilken GameConfig.ListUpsetOffListSpeed gün
@@ -97,6 +138,14 @@ namespace SuperLig.Core.Sim
         private const int ItResult = 1, ItMargin = 2, ItTable = 3, ItStreak = 4, ItRating = 5, ItGoal = 6, ItShout = 7, ItBench = 8, ItRelax = 9, ItShare = 10, ItCenter = 11, ItFloor = 12;
         /// <summary>Liste konuşmasının kura kalemleri (GameSession.ListTalks): konuşmaya gelme · geliş günü · küsme · tavanın düşüşü · süre.</summary>
         public const int ItListTalk = 20, ItListDelay = 21, ItListUpset = 22, ItListDrop = 23, ItListDays = 24;
+        /// <summary>Oynama süresi konuşmasının kura kalemleri (GameSession.PlayTalks): konuşmaya gelme · geliş günü · küsme · tavanın düşüşü · toparlanma maçı · bozulan sözün düşüşü · tutulan sözün artışı · bekleme süresi.</summary>
+        public const int ItPlayTalk = 30, ItPlayDelay = 31, ItPlayUpset = 32, ItPlayDrop = 33, ItPlayGames = 34, ItPromiseBroken = 35, ItPromiseKept = 36, ItPlayWait = 37;
+        /// <summary>Kayıt konuşmasının kura kalemleri (GameSession.RegTalks): geliş günü · sözü kabul · küsme · tavanın düşüşü · süre · bozulan sözün düşüşü.</summary>
+        public const int ItRegDelay = 40, ItRegAccept = 41, ItRegUpset = 42, ItRegDrop = 43, ItRegDays = 44, ItRegBroken = 45;
+        /// <summary>Oynama süresi mutluluğunun eşikleri (üst üste oynamadığı resmî maç, BenchRunFelt): UnhappyRun ve üstü Unhappy, ConcernedRun ve üstü Concerned.</summary>
+        public const int UnhappyRun = 6, ConcernedRun = 3;
+        /// <summary>Oyuncunun hissettiği kadro dışı serisi: 21 yaş ve altı iki maç toleranslıdır (BenchRun − 2).</summary>
+        public static int BenchRunFelt(Player p) => p.Age <= 21 ? Math.Max(0, p.BenchRun - 2) : p.BenchRun;
         /// <summary>Aralıktan ondalık değer [en az, en çok] (tek değerli dizi o değeri, boş dizi fallback verir).</summary>
         public static double PickD(double[] range, long salt, double fallback)
         {
@@ -163,8 +212,8 @@ namespace SuperLig.Core.Sim
                     else if (!friendly)
                     {
                         p.BenchRun++;
-                        int run = p.Age <= 21 ? Math.Max(0, p.BenchRun - 2) : p.BenchRun;
-                        p.PlayingTimeHappiness = run >= 6 ? Happiness.Unhappy : run >= 3 ? Happiness.Concerned : Happiness.Satisfied;
+                        int run = BenchRunFelt(p);
+                        p.PlayingTimeHappiness = run >= UnhappyRun ? Happiness.Unhappy : run >= ConcernedRun ? Happiness.Concerned : Happiness.Satisfied;
                         if (p.BenchRun >= c.MoraleBenchRunFrom && p.Age >= c.MoraleBenchAgeFrom)
                         {
                             bench = Pick(BenchUnhappy(p) ? c.MoraleBenchUnhappy : c.MoraleBench, Salt(ps, ItBench));

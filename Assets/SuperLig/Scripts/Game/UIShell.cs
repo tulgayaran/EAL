@@ -82,6 +82,12 @@ namespace SuperLig.Game
             var verLabel = root.Q<Label>("version"); if (verLabel != null) verLabel.text = "version " + SuperLig.Core.Net.NetProtocol.GameVersion;   // tek kaynak: NetProtocol.GameVersion (UXML'deki metin yedek)
             _continueBtn = root.Q<Button>("continue-btn");
             _continueBtn.clicked += OnContinue;
+            {   // HOLIDAY: CONTINUE'nun solunda; yalnız kulübüm tatildeyken görünür (RefreshHolidayButton)
+                root.Q<Button>("holiday-btn")?.RemoveFromHierarchy();
+                _holidayBtn = new Button(OnHoliday) { name = "holiday-btn", text = "HOLIDAY  ▶▶", tooltip = "Skip the holiday: the days pass until a message needs your answer" };
+                _holidayBtn.AddToClassList("holiday-btn"); _holidayBtn.style.display = DisplayStyle.None;
+                if (_continueBtn.parent != null) _continueBtn.parent.Insert(_continueBtn.parent.IndexOf(_continueBtn), _holidayBtn);
+            }
             _instantBtn = root.Q<Button>("instant-btn"); _seasonBtn = root.Q<Button>("season-btn");   // geçici deneme düğmeleri (otomatik oynatma)
             if (_instantBtn != null) { _instantBtn.clicked -= OnInstant; _instantBtn.clicked += OnInstant; }
             if (_seasonBtn != null) { _seasonBtn.clicked -= OnRunSeason; _seasonBtn.clicked += OnRunSeason; }
@@ -301,6 +307,7 @@ namespace SuperLig.Game
             // Pencere boyutu değişirse (tam ekran, sürükleme) ölçeği yeniden hesapla
             if (Screen.width != _lastScreen.x || Screen.height != _lastScreen.y) ApplyScale();
             if (_autoRun != 0) AutoRunTick();
+            if (_holidayRun) HolidayTick();
             AskAiForMissing();
         }
 
@@ -414,7 +421,64 @@ namespace SuperLig.Game
         {
             if (_instantBtn != null) { _instantBtn.text = _autoRun == 1 ? "STOP  ■" : "INSTANT RESULT"; _instantBtn.EnableInClassList("running", _autoRun == 1); _instantBtn.SetEnabled(_autoRun == 1 || (_autoRun == 0 && InstantAvailable())); }
             if (_seasonBtn != null) { _seasonBtn.text = _autoRun == 2 ? $"STOP  ■  ({_autoDays} d)" : "RUN SEASON"; _seasonBtn.EnableInClassList("running", _autoRun == 2); _seasonBtn.SetEnabled(_autoRun != 1); }
-            if (_continueBtn != null) _continueBtn.SetEnabled(_autoRun == 0);
+            if (_continueBtn != null) _continueBtn.SetEnabled(_autoRun == 0 && !_holidayRun);
+        }
+
+        // =====================================================================
+        // HOLIDAY (karar; tasarım §2.8 "Sezon sonu tatili"): kulübüm tatildeyken (Core.Sim.Holiday) CONTINUE'nun solunda çıkar. Basınca koltuğum tatil günlerini kendiliğinden geçer — her yeni günde
+        // CONTINUE gönderilir — yanıt bekleyen bir mesaj gelene, tatil bitene ya da yeniden basılana (STOP) kadar. Çevrimiçi oyunda gün yine herkes hazır olunca ilerler: tatildeki herkes bastıysa
+        // günler art arda geçer, basmayan menajer beklenir. Yalnız arayüz kipi: çekirdeğe ContinueCommand'dan başka komut gitmez (kayda ve ağa girmez). Sıcak koltukta yoktur.
+        // Çalışırken sayfa her gün yeniden çizilmez (üst şerit ilerler); durunca yeni mesaj varsa Inbox, yoksa Home açılır.
+        // =====================================================================
+        private Button _holidayBtn; private bool _holidayRun;
+
+        private bool HolidayAvailable()
+        {
+            var boot = GameBootstrap.Instance; var s = boot?.Session; var w = boot?.World; var club = boot?.MyClub;
+            if (s == null || w == null || club == null || boot.HotSeat) return false;
+            if (w.Draft != null && w.Draft.Active && !w.Draft.Resolved) return false;
+            return Core.Sim.Holiday.On(w, club.Id) && w.Calendar.Today.Date < Core.Sim.Holiday.Ends(w);
+        }
+
+        private void OnHoliday()
+        {
+            if (_holidayRun) { StopHoliday(null); return; }
+            var boot = GameBootstrap.Instance; var s = boot?.Session;
+            if (s == null || _autoRun != 0 || !HolidayAvailable()) return;
+            if (s.PendingResponse(boot.LocalSeat)) { ShowPage("inbox"); Toast("Answer your messages first"); return; }
+            _inboxAtContinue[boot.LocalSeat] = new HashSet<Core.Commands.InboxMessage>(s.VisibleInbox(boot.LocalSeat));   // durunca: bu andan beri gelen mesaj varsa Inbox açılır
+            _holidayRun = true;
+            RefreshHolidayButton();
+        }
+
+        private void HolidayTick()
+        {
+            var boot = GameBootstrap.Instance; var s = boot?.Session; if (s == null) { _holidayRun = false; return; }
+            if (s.DayEndPending) return;   // günün maçları arka planda sürüyor
+            if (!HolidayAvailable()) { StopHoliday("The holiday is over"); return; }
+            if (s.PendingResponse(boot.LocalSeat)) { StopHoliday("A message needs your answer"); return; }
+            if (s.IsReady(boot.LocalSeat)) return;   // gün öteki menajerleri bekliyor
+            var r = boot.Send(new ContinueCommand());
+            if (!r.Ok) StopHoliday(r.Message);
+        }
+
+        private void StopHoliday(string toast)
+        {
+            if (!_holidayRun) return;
+            _holidayRun = false;
+            if (toast != null) Toast(toast);
+            RefreshTopbar();
+            var boot = GameBootstrap.Instance; if (boot?.Session == null || _current is MatchPage) return;
+            if (NewMailSinceContinue(boot.LocalSeat)) GoToNewMail(boot.LocalSeat); else { _history.Clear(); ShowPage("home"); }
+        }
+
+        private void RefreshHolidayButton()
+        {
+            if (_holidayBtn == null) return;
+            _holidayBtn.style.display = _holidayRun || HolidayAvailable() ? DisplayStyle.Flex : DisplayStyle.None;
+            _holidayBtn.text = _holidayRun ? "STOP  ■" : "HOLIDAY  ▶▶";
+            _holidayBtn.EnableInClassList("running", _holidayRun);
+            if (_continueBtn != null) _continueBtn.SetEnabled(_autoRun == 0 && !_holidayRun);
         }
 
         private void OnDisable()
@@ -454,7 +518,7 @@ namespace SuperLig.Game
         {
             EndNetOverlay();   // bağlantı geri geldi: yeniden bağlanma penceresi kalkar
             if (!GameBootstrap.Instance.IsGameReady) return;   // kurulum sürerken yeniden bağlanma: lobi sürer, kabuk henüz yok
-            _history.Clear();
+            _history.Clear(); _holidayRun = false;   // yeni oturum (kayıt yüklendi / yeniden eşitlendi): HOLIDAY kipi kapanır
             bool wasPlaying = _matchPage != null && _matchPage.RunningNow;   // maçım akıyordu: dönüşte de akar (duruyorduysa durur)
             _matchPage = null; _matchDay = null;   // eski oturumun motorları geçersiz: maç sayfası yeni anlık görüntüden yeniden kurulur — kayıtlı komutlar (devralma dâhil) aynı sahipliklerde uygulanır
             OnGameReady();
@@ -811,14 +875,15 @@ namespace SuperLig.Game
             _modal = ov;
         }
 
-        /// <summary>Sayfaların kendi kartıyla açtığı pencere (hazırlık maçı vb.): Esc ya da dışarı tık kapatır; kart içeriği çağıranın.</summary>
-        public void ShowModal(VisualElement card)
+        /// <summary>Sayfaların kendi kartıyla açtığı pencere (hazırlık maçı vb.): Esc ya da dışarı tık kapatır; kart içeriği çağıranın.
+        /// dismissable false: Esc ve dışarı tık kapatmaz — pencere yalnız kendi düğmeleriyle kapanır (maçtaki TACTICS & SUBS onaylanmamış taslak varken: yanlışlıkla taslak atılmasın).</summary>
+        public void ShowModal(VisualElement card, bool dismissable = true)
         {
             _modal?.RemoveFromHierarchy();
             var ov = new VisualElement { name = "modal", focusable = true }; ov.AddToClassList("modal");
             ov.Add(card);
-            ov.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) { HideModal(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
-            ov.RegisterCallback<ClickEvent>(e => { if (e.target == ov) HideModal(); });
+            ov.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) { if (dismissable) HideModal(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
+            ov.RegisterCallback<ClickEvent>(e => { if (e.target == ov && dismissable) HideModal(); });
             _doc.rootVisualElement.Add(ov);
             ov.schedule.Execute(() => ov.Focus()).ExecuteLater(30);
             _modal = ov;
@@ -1098,6 +1163,7 @@ namespace SuperLig.Game
             _continueBtn.EnableInClassList("waiting", dim);
             _continueBtn.EnableInClassList("response", !draftOn && boot.Session.PendingResponse(boot.LocalSeat));
             _continueBtn.tooltip = draftOn ? "The season starts when the draft is resolved" : "";
+            RefreshHolidayButton();
         }
 
         // ---------- Üst şerit: sıradaki maç (kulüp ve menajer adının sağında, her sayfada) ----------
@@ -1159,20 +1225,52 @@ namespace SuperLig.Game
         }
         private void HideDotPop() { if (_dotPop != null) _dotPop.style.display = DisplayStyle.None; }
 
+        /// <summary>Üstüne-gelince etiketinin tahmini yüksekliği: tek satır 44 px (kenar payıyla), her ek satır 15 px (12 px yazı).</summary>
+        private const float HoverOneLine = 44f, HoverLineH = 15f;
+
         /// <summary>Genel üstüne-gelince etiketi (çalışma zamanında ipucu balonu çıkmadığından): çapanın altında (ekranın altına sığmıyorsa üstünde), sağa taşmaz; hep en önde.
-        /// Inj rozeti, maç ekranındaki ruh hali yüzleri gibi küçük öğeler için.</summary>
+        /// Inj rozeti, maç ekranındaki ruh hali yüzleri gibi küçük öğeler ve çok satırlı listeler (puan cetvelinin W / D / L maçları) için. Yükseklik satır sayısından tahmin edilir:
+        /// liste ne alta ne üste sığıyorsa çapanın sağında, ekranın altına yaslı açılır (etiket fare olaylarını almaz).</summary>
         public void ShowHover(VisualElement anchor, string text)
         {
             if (string.IsNullOrEmpty(text)) { HideDotPop(); return; }
             if (_dotPop == null) { _dotPop = new Label { pickingMode = PickingMode.Ignore }; _dotPop.AddToClassList("ready-pop"); _doc.rootVisualElement.Add(_dotPop); }
             _dotPop.text = text; _dotPop.style.display = DisplayStyle.Flex; _dotPop.BringToFront();
             var r = anchor.worldBound; float rw = _doc.rootVisualElement.resolvedStyle.width, rh = _doc.rootVisualElement.resolvedStyle.height;
-            float left = r.xMin; if (!float.IsNaN(rw) && rw > 0 && left + 320 > rw) left = Math.Max(4, rw - 320);
+            int lines = 1; foreach (char ch in text) if (ch == '\n') lines++;
+            float est = HoverOneLine + (lines - 1) * HoverLineH;
+            bool tall = !float.IsNaN(rh) && rh > 0 && r.yMax + est > rh;   // altta yer yok
+            bool side = tall && r.yMin - est < 0;                          // üstte de yok: çapanın sağında, ekranın altına yaslı
+            float left = side ? r.xMax + 6 : r.xMin; if (!float.IsNaN(rw) && rw > 0 && left + 320 > rw) left = Math.Max(4, rw - 320);
             _dotPop.style.left = left;
-            if (!float.IsNaN(rh) && rh > 0 && r.yMax + 44 > rh) { _dotPop.style.top = StyleKeyword.Auto; _dotPop.style.bottom = rh - r.yMin + 4; }   // alt şerit gibi ekranın dibindeki öğeler: etiket üstte
+            if (side) { _dotPop.style.bottom = StyleKeyword.Auto; _dotPop.style.top = Math.Max(4, rh - est); }
+            else if (tall) { _dotPop.style.top = StyleKeyword.Auto; _dotPop.style.bottom = rh - r.yMin + 4; }   // alt şerit gibi ekranın dibindeki öğeler: etiket üstte
             else { _dotPop.style.bottom = StyleKeyword.Auto; _dotPop.style.top = r.yMax + 4; }
         }
-        public void HideHover() => HideDotPop();
+        public void HideHover() { HideDotPop(); if (_hoverCard != null) _hoverCard.style.display = DisplayStyle.None; }
+
+        private VisualElement _hoverCard;
+        /// <summary>Üstüne-gelince KARTI (puan cetvelinin W / D / L penceresi — LeagueTable.ResultsCard): hazır kurulmuş içerik, eni ve boyu çağırandan (içerik sabit boylu satırlardan oluşur; yerleşim
+        /// beklenmeden yer hesaplanır). Çapanın altında, sola yaslı; alta sığmıyorsa üstünde; ikisine de sığmıyorsa çapanın sağında, ekrana sığacak yükseklikte. Sağa ve alta taşmaz, hep en önde,
+        /// fare olaylarını almaz (imleç altındaki hücrede kalır). HideHover kapatır.</summary>
+        public void ShowHoverCard(VisualElement anchor, VisualElement content, float width, float height)
+        {
+            HideDotPop();
+            if (_hoverCard == null) { _hoverCard = new VisualElement { pickingMode = PickingMode.Ignore }; _hoverCard.AddToClassList("hover-card"); _doc.rootVisualElement.Add(_hoverCard); }
+            _hoverCard.Clear(); _hoverCard.Add(content);
+            content.Query<VisualElement>().ForEach(e => e.pickingMode = PickingMode.Ignore);
+            _hoverCard.style.width = width; _hoverCard.style.height = height; _hoverCard.style.display = DisplayStyle.Flex; _hoverCard.BringToFront();
+            var r = anchor.worldBound; float rw = _doc.rootVisualElement.resolvedStyle.width, rh = _doc.rootVisualElement.resolvedStyle.height;
+            if (float.IsNaN(rw) || rw <= 0) rw = Screen.width; if (float.IsNaN(rh) || rh <= 0) rh = Screen.height;
+            const float gap = 6f, edge = 4f;
+            bool below = r.yMax + gap + height <= rh - edge, above = r.yMin - gap - height >= edge;
+            float left, top;
+            if (below) { left = r.xMin; top = r.yMax + gap; }
+            else if (above) { left = r.xMin; top = r.yMin - gap - height; }
+            else { left = r.xMax + gap; top = Mathf.Clamp(r.center.y - height / 2f, edge, Mathf.Max(edge, rh - edge - height)); }   // çapanın yanında, dikeyde ortalı
+            if (left + width > rw - edge) left = !below && !above ? Mathf.Max(edge, r.xMin - gap - width) : Mathf.Max(edge, rw - edge - width);   // sağa sığmıyor: yan açılışta çapanın soluna, öbürlerinde ekrana yaslı
+            _hoverCard.style.left = left; _hoverCard.style.top = top;
+        }
 
         // ---------- INF rozet şeridi: üst üste duran rozetler üstüne gelince kayarak yan yana açılır ----------
         /// <summary>INF rozeti ölçüleri (FM'deki gibi): 38 × 22 px; yığında her arkadaki kart 3 px sağa, 3 px aşağı kayar (yalnız kenarı görünür). Yığın (SquadPage.InfCol) ve şerit aynı ölçüleri kullanır.</summary>
@@ -1484,13 +1582,13 @@ namespace SuperLig.Game
                 if (st == 1) { MdStage = 2; ShowPage("tactics"); RefreshTopbar(); Toast("Set your match squad, then press GO TO MATCH"); return; }
                 if (!(_current is TacticsPage)) { ShowPage("tactics"); RefreshTopbar(); return; }   // GO TO TACTICS: maç öncesi taktik ekranına dönülür — maç yalnız oradan başlar (eskiden başka sayfadan da doğrudan maça giriliyordu)
                 { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Blocked("kadro sorunu: " + lp); Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", "LATER"); return; } }
-                // iğneli oyuncu maç kadrosundaysa uyar (karar): oynar ama sakatlığı uzayabilir, iğne başına ücret — "GO TO MATCH" ile sürer, "BACK TO SQUAD" Tactics'te kalır (kadro değiştirilir)
+                // iğneli oyuncu maç kadrosundaysa uyar (karar): oynar ama sakatlığı uzayabilir (ücret varsa tutar da yazılır) — "GO TO MATCH" ile sürer, "BACK TO SQUAD" Tactics'te kalır (kadro değiştirilir)
                 var shots = s.InjectionPlayers(boot.LocalSeat); string shotKey = string.Join(",", shots.Select(p => p.Id));
                 if (shots.Count > 0 && _injectionOkKey != shotKey)
                 {
                     string names = shots.Count == 1 ? shots[0].Name : string.Join(", ", shots.Take(shots.Count - 1).Select(p => p.Name)) + " and " + shots[shots.Count - 1].Name;
                     Confirm("Painkilling injection", $"{names} will play with a painkilling injection.",
-                        $"{(shots.Count == 1 ? "His" : "Their")} injury may get worse — {Core.Sim.Injuries.InjectionWeeks()} more out. The injection costs {Money.Format(GameConfig.Current.InjuryInjectionCost)}{(shots.Count > 1 ? " per player" : "")}.",
+                        $"{(shots.Count == 1 ? "His" : "Their")} injury may get worse — {Core.Sim.Injuries.InjectionWeeks()} more out." + (GameConfig.Current.InjuryInjectionCost > 0 ? $" The injection costs {Money.Format(GameConfig.Current.InjuryInjectionCost)}{(shots.Count > 1 ? " per player" : "")}." : ""),   // iğne ücretsizse (karar: 0) tutar yazılmaz
                         () => { _injectionOkKey = shotKey; OnContinue(); }, "GO TO MATCH", "BACK TO SQUAD");
                     return;
                 }
@@ -1738,6 +1836,7 @@ namespace SuperLig.Game
             RefreshTopbar();
             if (_autoRun == 0 && w.Calendar.Today.DayOfWeek == DayOfWeek.Monday && GameBootstrap.AutosaveOn) Autosave();   // AUTOSAVE: her pazartesi (deneme düğmeleriyle — INSTANT RESULT / RUN SEASON — ilerleyen günlerde değil)
             if (_autoRun != 0) { RefreshAutoButtons(); return; }   // otomatik oynatmada her gün sayfa yeniden çizilmez (durunca çizilir); üst şerit tarihi ve gün sayacı ilerler
+            if (_holidayRun) return;   // HOLIDAY çalışıyor: sayfa her gün yeniden çizilmez (durunca Inbox / Home — StopHoliday)
             if (_current is MatchPage cmp && !cmp.IsSpectator) { Rebuild(); return; }   // maç ekranı kendi akışında kalır (seyir sayfası değil: günün motorları artık geçersiz — Home / Inbox)
             if (NewMailSinceContinue(GameBootstrap.Instance.LocalSeat)) GoToNewMail(GameBootstrap.Instance.LocalSeat);   // yeni mesaj geldiyse Inbox, o mesaj açık
             else { _history.Clear(); ShowPage("home"); }   // yeni mesaj yoksa Home (karar: her gün ilerleyişinde ya Inbox ya Home — eskiden sayfa yerinde kalıyordu)

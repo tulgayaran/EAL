@@ -20,7 +20,7 @@ namespace SuperLig.Game.Pages
         public bool WingBackL, WingBackR;   // kanat bek noktaları (mevki değil, türetilmiş puan: 0,6 × bek + 0,4 × kanat orta saha ≥ 10 = competent — kapsama planıyla aynı eşik); mevkilerle VEYA
         public int AgeMin = AgeLo, AgeMax = AgeHi;
         public int Transfer, Loan;        // 0 any · 1 listed · 2 not listed
-        public int Knowledge;             // 0 any · 1 en az fair · 2 en az good · 3 en az scouted · 4 full
+        public int Knowledge;             // 0 any · 1 en az fair · 2 en az good · 3 full (scout tahminiyle tam bilinen de — rozette ikisi de FULL)
         public readonly PlayerCols.NumRange Value = new PlayerCols.NumRange(), Cost = new PlayerCols.NumRange(), Ca = new PlayerCols.NumRange(), Pa = new PlayerCols.NumRange();   // €M / €M / yıldız / yıldız
 
         private static World World => GameBootstrap.Instance.World;
@@ -103,7 +103,7 @@ namespace SuperLig.Game.Pages
         };
         private static bool DotOn(PlayerFilter d, (Position? pos, string code, float x, float y) dot) => dot.pos.HasValue ? d.Positions.Contains(dot.pos.Value) : dot.code == "WBL" ? d.WingBackL : d.WingBackR;
         private static readonly string[] StatusLabels = { "Any", "Listed", "Not Listed" };
-        private static readonly string[] KnowledgeLabels = { "Any", "At least fair", "At least good", "At least scouted", "Full" };
+        private static readonly string[] KnowledgeLabels = { "Any", "At least fair", "At least good", "Full" };   // Full: rozeti FULL olan (gerçek değerlerle ya da scout tahminiyle tam bilinen — KnowledgeRank ≥ 3)
         private static readonly string[] StarLabels = { "Any", "0.5★", "1★", "1.5★", "2★", "2.5★", "3★", "3.5★", "4★", "4.5★", "5★" };
 
         /// <summary>Filtre penceresi: taslak üstünde çalışır; ✓ OK taslağı uygular, CANCEL / Esc atar, CLEAR taslağı boşaltır.</summary>
@@ -164,7 +164,7 @@ namespace SuperLig.Game.Pages
             {
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("pf-age-row");
                 var kl = new Label("Knowledge is"); kl.AddToClassList("pf-lbl"); row.Add(kl);
-                var dd = new DropdownField(KnowledgeLabels.ToList(), d.Knowledge); dd.AddToClassList("years-dd"); dd.AddToClassList("tac-dd"); dd.AddToClassList("pf-dd"); dd.AddToClassList("pf-dd-wide");
+                var dd = new DropdownField(KnowledgeLabels.ToList(), Math.Min(d.Knowledge, KnowledgeLabels.Length - 1)); dd.AddToClassList("years-dd"); dd.AddToClassList("tac-dd"); dd.AddToClassList("pf-dd"); dd.AddToClassList("pf-dd-wide");
                 dd.RegisterValueChangedCallback(ev => d.Knowledge = Math.Max(0, Array.IndexOf(KnowledgeLabels, ev.newValue)));
                 row.Add(dd); right.Add(row);
             }

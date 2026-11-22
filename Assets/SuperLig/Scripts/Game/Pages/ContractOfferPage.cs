@@ -54,7 +54,8 @@ namespace SuperLig.Game.Pages
             if (my != null) { var badge = ClubLogos.Badge(my, 72, 21); badge.style.marginRight = 14; badge.style.alignSelf = Align.Center; head.Add(badge); }
             var titles = new VisualElement();
             var name = new Label(_p.Name); name.AddToClassList("player-name"); titles.Add(name);
-            var sub = new Label(deal == null ? "Contract offer" : seller != null ? $"Contract offer · fee agreed with {seller.DisplayName}" : "Contract offer · free agent"); sub.AddToClassList("player-sub"); titles.Add(sub);
+            bool renewal = deal != null && deal.Renewal, preContract = deal != null && deal.PreContract;   // yenileme: kendi oyuncum, anlaşınca hemen geçerli · ön sözleşme: bedelsiz, sözleşmesi bitince katılır
+            var sub = new Label(deal == null ? "Contract offer" : renewal ? "New contract" : preContract ? $"Pre-contract · {seller?.DisplayName} · joins when his contract runs out" : seller != null ? $"Contract offer · fee agreed with {seller.DisplayName}" : "Contract offer · free agent"); sub.AddToClassList("player-sub"); titles.Add(sub);
             head.Add(titles);
             root.Add(head);
 
@@ -97,10 +98,11 @@ namespace SuperLig.Game.Pages
 
                 // Özet: onay günü transfer bütçesinden ayrılacak tutar (garanti bonservis + imza parası + menajer ücreti; imzada bütçe aranmaz) · katılım günü
                 var sum = new VisualElement(); sum.AddToClassList("row"); sum.AddToClassList("bid-sum");
-                var sBox = SumBox("ON CONFIRMATION", out sVal, out sNote); sBox.style.marginLeft = 0; sBox.tooltip = "Fee, signing-on fee and agent fee — set aside from your transfer budget when you confirm the transfer"; sum.Add(sBox);
+                var sBox = SumBox(renewal ? "ON SIGNING" : "ON CONFIRMATION", out sVal, out sNote); sBox.style.marginLeft = 0; sBox.tooltip = renewal ? "Signing-on fee and agent fee — paid from your transfer budget when he signs" : "Fee, signing-on fee and agent fee — set aside from your transfer budget when you confirm the transfer"; sum.Add(sBox);
                 var tw = World.Calendar.TransferWindow(World.Calendar.Today);
-                var jBox = SumBox("JOINS", out var jVal, out _); jVal.style.width = StyleKeyword.Auto;
-                jVal.text = deal.Status == DealStatus.Completed ? "joined" : deal.CompletesOn.HasValue ? deal.CompletesOn.Value.ToString("d MMMM yyyy", Ui) : tw.open ? "once confirmed" : tw.opens.HasValue ? tw.opens.Value.ToString("d MMMM yyyy", Ui) : "next window";
+                var jBox = SumBox(renewal ? "STARTS" : "JOINS", out var jVal, out _); jVal.style.width = StyleKeyword.Auto;
+                jVal.text = renewal ? "on signing" : deal.Status == DealStatus.Completed ? "joined" : deal.CompletesOn.HasValue ? deal.CompletesOn.Value.ToString("d MMMM yyyy", Ui)
+                    : preContract && Session.PreContractOpen(_p) ? World.SeasonStartDate.AddYears(1).ToString("d MMMM yyyy", Ui) : tw.open ? "once confirmed" : Session.NextWindowOpening().ToString("d MMMM yyyy", Ui);   // pencere kapalı: sıradaki açılış; ön sözleşme: sözleşmesi bitince
                 sum.Add(jBox);
                 ob.Add(sum);
             }
@@ -138,6 +140,7 @@ namespace SuperLig.Game.Pages
             var r = Boot.Send(cmd);
             if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
             _draftKey = null;
+            { var after = Session.GetDeal(Boot.LocalSeat, _p.Id); if (after != null && after.Renewal && after.Status == DealStatus.Completed) { UIShell.Instance.Toast(r.Message); UIShell.Instance.RefreshTopbarPublic(); UIShell.Instance.Back(); return; } }   // yenileme imzalandı: yeni sözleşme yürürlükte, sayfa kapanır
             UIShell.Instance.Rebuild(); UIShell.Instance.RefreshTopbarPublic();
         }
 
@@ -158,7 +161,7 @@ namespace SuperLig.Game.Pages
                     kind = "counter"; tag = "AWAITING CONFIRMATION"; text = Session.ConfirmDue(deal) ? "Accept, delay or cancel the transfer in your inbox." : "Contract agreed — you will be asked to confirm the transfer.";
                     break;
                 case DealStatus.Agreed: kind = "deal"; tag = "DEAL AGREED"; text = $"Joins {my?.DisplayName} on {deal.CompletesOn?.ToString("d MMMM yyyy", Ui)}."; break;
-                case DealStatus.Completed: kind = "deal"; tag = "SIGNED"; text = $"Joined {my?.DisplayName} on {deal.CompletesOn?.ToString("d MMMM yyyy", Ui)}."; break;
+                case DealStatus.Completed: kind = "deal"; tag = "SIGNED"; text = deal.Renewal ? $"New contract signed on {deal.CompletesOn?.ToString("d MMMM yyyy", Ui)}." : $"Joined {my?.DisplayName} on {deal.CompletesOn?.ToString("d MMMM yyyy", Ui)}."; break;
                 case DealStatus.Failed: kind = "over"; tag = "TALKS OVER"; break;
                 default:
                     if (deal.CalledOff) { kind = "over"; tag = "CANCELLED"; text = "You called the transfer off."; break; }
@@ -192,7 +195,9 @@ namespace SuperLig.Game.Pages
             var c = GameConfig.Current;
             int maxYears = Math.Max(1, c.ContractYearsMax);
             Func<long> feeStep = () => Step(Math.Max(c.WageMin, t.Wage), 0, 5, c.ContractFeeStep);   // imza parası ve menajer ücreti: o anki maaşa göre
-            string Until(int years) => "until June " + (World.Settings.SeasonStart.Year + years);
+            var liveDeal = Session.GetDeal(Boot.LocalSeat, _p.Id);
+            int joinYear = liveDeal != null && liveDeal.Renewal ? World.SeasonYear : liveDeal != null && liveDeal.Active && liveDeal.PreContract && Session.PreContractOpen(_p) ? World.SeasonYear + 1 : World.SeasonYearOf(Session.TransferJoinDate());   // sözleşme yılı katılım gününün sezonundan sayılır (yenileme: bugün · ön sözleşme: sıradaki sezon · pencere kapalıysa sıradaki açılış)
+            string Until(int years) => "until June " + (joinYear + years);
             string YearsText(int years) => years == 1 ? "1 year" : years + " years";
 
             box.Add(Section("CONTRACT", null));

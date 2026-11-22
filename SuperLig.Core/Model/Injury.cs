@@ -25,6 +25,8 @@ namespace SuperLig.Core.Model
         public double Progress { get; set; }
 
         public bool Healed => Progress >= TotalDays - 1e-9;
+        /// <summary>Bu sakatlıkla iğneyle oynandı (karar: sakatlık başına tek iğne — Sim.Injuries.InjectionFor bir daha hak vermez; kayıt v112).</summary>
+        public bool InjectionUsed { get; set; }
         /// <summary>Kalan gün (1 gün/gün hızla): toplam − ilerleme, yukarı yuvarlı.</summary>
         public int DaysLeft(DateTime today) => Math.Max(0, (int)Math.Ceiling(TotalDays - Progress - 1e-9));
         /// <summary>Geçen (iyileşen) gün: ilerleme, aşağı yuvarlı.</summary>

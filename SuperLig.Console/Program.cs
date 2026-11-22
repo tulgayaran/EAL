@@ -1357,6 +1357,7 @@ namespace SuperLig.ConsoleApp
             GameConfig.Current.TransferRumourPct = new[] { 0.0, 0.0 };   // denemede transfer söylentisi çıkmaz: gelen kutusu sayımları sabit kalır
             GameConfig.Current.TransferSigningNews = false;              // imza haberi de çıkmaz (aynı gerekçe)
             GameConfig.Current.ListTalkChancePct = new[] { 0, 0 };       // listeye konan oyuncu konuşmaya gelmez: yanıt zorunlu sorusu günü kilitlemez, gelen kutusu sayımları sabit kalır
+            GameConfig.Current.PlayTalkChancePct = new[] { 0.0, 0.0 };   // oynamayan mutsuz oyuncu da gelmez (aynı gerekçe)
             int seed = args.Length > 1 && int.TryParse(args[1], out var s) ? s : 2026;
             if (seed == 0) seed = Environment.TickCount & 0x7fffffff;   // 0 = her çalıştırmada yeni kura
             // HIZLI MOD (SuperLig.Console <csv> hizli): kural denemeleri (draft, imza, maç günü, finans, sakatlık, kadro, kayıt) koşar; lig maçlarıyla dolu uzun bölümler (sezon günleri, ay sonu faizi, Ocak pencere açılışı) atlanır — ~1–2 dk. Tam deneme motor / sezon akışı değişince.
@@ -2193,7 +2194,7 @@ namespace SuperLig.ConsoleApp
                     var bonusRow = hc0.Ledger.LastOrDefault(e => e.Kind == FinanceKind.Bonuses);
                     bool bonusOk = bonusR.Ok && !bonusBig.Ok && bonusCap >= 250_000 && (won ? bonusRow != null && bonusRow.Amount == -bonusAmt && bonusRow.Date == todayMatch.Date.Date : bonusRow == null);
                     Console.WriteLine($"  galibiyet primi (yönetim sınırı {Money.Format(bonusCap)}; üstü: {bonusBig.Message}): {bonusR.Message} → {(won ? "kazanıldı" : "kazanılmadı")}, defter: {(bonusRow == null ? "yok" : Money.Format(bonusRow.Amount))} ({(bonusOk ? "OK" : "HATA")})");
-                    var msg = session.Inbox[0].LastOrDefault(mm => mm.Kind == InboxKind.Match);
+                    var msg = session.Inbox[0].LastOrDefault(mm => mm.Kind == InboxKind.Match && !(mm.MatchKey ?? "").StartsWith(GameSession.CompBannerPrefix));   // kendi maçımın sonucu (yarışmanın sonuç mesajı — Şampiyonlar Ligi — değil)
                     var top = LeagueTop(world, 3);
                     Console.WriteLine($"Maç günü ({todayMatch.Date:dd.MM.yyyy}, {todayMatch.Competition}): {world.GetClub(todayMatch.HomeClubId).Name} v {world.GetClub(todayMatch.AwayClubId).Name} → önceden {pre.Score}, gün sonu {todayMatch.HomeGoals}-{todayMatch.AwayGoals}, aynı={same} · değişiklik komutu ok={subR.Ok}, başkasının maçı ok={bad.Ok}, tekrarda uygulandı={subApplied} · goller {string.Join(", ", todayMatch.Goals.Select(g => $"{world.GetPlayer(g.PlayerId)?.Name} {g.Minute}'"))} · mesaj: {msg?.Title}");
                     int tmc = (int)todayMatch.Competition;   // hazırlık maçı genel sayaçlara yazılmaz: oynayanlar ve puanlar maçın yarışma kaydından
@@ -2285,7 +2286,7 @@ namespace SuperLig.ConsoleApp
                     bool noRaw = !cal.Any(m => m.Body == "MatchDay" || m.Body == "EuroMatchDay" || m.Body == "CupMatchDay" || m.Body == "SeasonStart" || m.Body == "TransferWindowOpen" || m.Body == "TransferWindowClose" || m.Body == "SeasonEnd");
                     var other = cal.Where(m => m.Title.StartsWith("FA Cup —") || m.Title.Contains("League — Matchday") || m.Title.Contains("League — ")).ToList();   // Avrupa ve kupa günleri: yalnız oynadığımız günler, başlıkta eşleşme
                     bool otherOk = other.All(m => m.Title.Contains(": ") && m.Title.Contains(" v ") && m.Body.Contains("**Team news**"));
-                    var res = session.Inbox[0].Where(m => m.Kind == InboxKind.Match).ToList();   // maç kartı anahtarı: önizleme ve sonuç mesajlarında Match.Key, dünyadaki bir maça çözülür
+                    var res = session.Inbox[0].Where(m => m.Kind == InboxKind.Match && !(m.MatchKey ?? "").StartsWith(GameSession.CompBannerPrefix)).ToList();   // maç kartı anahtarı: önizleme ve sonuç mesajlarında Match.Key, dünyadaki bir maça çözülür
                     bool keyOk = md.Concat(other).Concat(res).All(m => m.MatchKey != null && world.AllMatches().Any(x => x.Key == m.MatchKey)) && res.Count >= Math.Min(rounds, 1);
                     var m0 = md.FirstOrDefault(); string first = m0 == null ? "" : m0.Body.Split(new[] { "\n\n" }, StringSplitOptions.None)[0];
                     Console.WriteLine($"  maç günü mesajı: {md.Count} lig haftası / {rounds}, Avrupa+kupa {other.Count}, maç anahtarlı sonuç mesajı {res.Count}; " + (m0 == null ? "lig henüz başlamadı" : $"ilk: \"{m0.Title}\" — {first}") + $" → {(mdOk && noRaw && otherOk && keyOk ? "OK" : "HATA")}");

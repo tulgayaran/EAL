@@ -58,6 +58,25 @@
 .ready-dots { flex-direction: row; margin-right: 14px; }
 .ready-dot { width: 12px; height: 12px; border-radius: 6px; margin-left: 6px; background-color: rgb(80, 80, 95); }
 .ready-pop { position: absolute; padding: 4px 8px; border-radius: 4px; background-color: rgb(30, 32, 44); border-width: 1px; border-color: var(--line); color: var(--text); font-size: 12px; white-space: nowrap; }   /* noktanın üstüne gelince: menajer · kulüp — durum */
+/* Üstüne-gelince kartı (UIShell.ShowHoverCard): puan cetvelinin W / D / L penceresi — FM düzeni. Ölçüler LeagueTable.Rc* sabitleriyle aynı (kartın boyu oradan hesaplanır): kenar 14, başlık 56, ayırıcı 21, satır 30 px */
+.hover-card { position: absolute; background-color: rgb(34, 35, 44); border-width: 1px; border-color: rgb(70, 72, 90); border-radius: 8px; padding: 14px; overflow: hidden; }
+.rc-card { flex-grow: 1; }
+.rc-head { flex-direction: row; align-items: center; height: 56px; flex-shrink: 0; }
+.rc-badge { margin: 0 14px 0 4px; flex-shrink: 0; }
+.rc-titles { flex-grow: 1; flex-shrink: 1; min-width: 0; justify-content: center; }
+.rc-title { font-size: 20px; color: var(--text); margin: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-sub { font-size: 13px; color: var(--dim); margin: 2px 0 0 0; padding: 0; }
+.rc-sep { height: 1px; margin: 10px 0 10px 0; background-color: rgb(96, 98, 114); flex-shrink: 0; }
+.rc-cols { flex-direction: row; flex-shrink: 0; }
+.rc-col { flex-shrink: 0; }
+.rc-row { flex-direction: row; align-items: center; height: 30px; padding: 0 8px; border-radius: 5px; flex-shrink: 0; }
+.rc-row.alt { background-color: rgba(255, 255, 255, 0.045); }
+.rc-score { width: 52px; font-size: 15px; color: var(--text); margin: 0; padding: 0; -unity-text-align: middle-left; flex-shrink: 0; }
+.rc-ha { width: 34px; font-size: 14px; color: var(--text); margin: 0; padding: 0; -unity-text-align: middle-left; flex-shrink: 0; }
+.rc-opp-badge { margin: 0 12px 0 0; flex-shrink: 0; }
+.rc-opp { flex-grow: 1; flex-shrink: 1; min-width: 0; font-size: 15px; color: var(--text); margin: 0; padding: 0; -unity-text-align: middle-left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-opp.mine { color: var(--mine); -unity-font-style: bold; }
+.rc-live { font-size: 10px; color: var(--green); -unity-font-style: bold; letter-spacing: 1px; margin: 0 0 0 6px; padding: 0; flex-shrink: 0; }
 .ready-dot.ready { background-color: var(--green); }
 .ready-dot.offline { background-color: rgb(60, 60, 70); border-width: 1px; border-color: var(--red); }
 .ready-dot.ai { background-color: rgb(110, 150, 255); }   /* vekil yönetim: koltuk yapay zekâda */
@@ -84,6 +103,9 @@
 .date-label.today-event { color: var(--accent); }
 .continue-btn { height: 34px; min-width: 200px; padding: 0 18px; background-color: var(--blue); color: white; -unity-font-style: bold; border-width: 0; border-radius: 4px; font-size: 13px; -unity-text-align: middle-center; }   /* sabit en: WAITING… ↔ CONTINUE geçişinde şerit kaymaz */
 .continue-btn:hover { background-color: rgb(80, 112, 240); }
+.holiday-btn { height: 34px; padding: 0 16px; margin-right: 8px; background-color: rgb(38, 166, 218); color: white; -unity-font-style: bold; border-width: 0; border-radius: 4px; font-size: 13px; -unity-text-align: middle-center; }   /* HOLIDAY: kulübüm tatildeyken CONTINUE'nun solunda (Hol rozetinin rengi); çalışırken kırmızı STOP */
+.holiday-btn:hover { background-color: rgb(70, 186, 232); }
+.holiday-btn.running { background-color: var(--red); }
 .continue-btn.waiting { background-color: rgb(70, 72, 90); color: var(--dim); }
 .continue-btn.response { background-color: var(--red); color: white; }   /* gelen kutusunda yanıtsız soru: gün ilerlemez */
 .continue-btn.response:hover { background-color: rgb(255, 110, 110); }
@@ -188,8 +210,10 @@
 .slot-badge.bench.mid { background-color: rgb(124, 84, 184); }
 .slot-badge.bench.fwd { background-color: rgb(44, 140, 84); }
 .slot-badge.out { background-color: rgb(70, 72, 90); color: rgb(190, 192, 205); }
+.slot-badge.vacant { opacity: 0.55; }   /* Tactics tablosunda dizilişin boş yeri: yerin rengi soluk */
 /* INF etiketi: küçük renkli rozet (Inj · Sus · Yel · Trn · Wnt · Lst · Loa) */
 .inf-badge { width: 38px; height: 22px; border-radius: 3px; font-size: 12px; -unity-font-style: normal; color: white; flex-shrink: 0; -unity-text-align: middle-center; padding: 0; margin: 0; background-color: rgb(47, 111, 79); }
+.inf-badge.hol { background-color: rgb(38, 166, 218); }                      /* kulübü tatilde (Hol) gök mavisi */
 .inf-badge.inj { background-color: rgb(192, 57, 43); }                       /* orta / ağır sakatlık kırmızı */
 .inf-badge.unr { background-color: rgb(117, 117, 117); }                     /* sıradaki maçın yarışmasına kayıtsız (Unr) gri */
 .inf-badge.inj.light { background-color: rgb(224, 128, 24); }               /* hafif sakatlık (4–6 hafta) turuncu */
@@ -200,6 +224,7 @@
 .inf-badge.wnt { background-color: rgb(0, 105, 92); }                        /* ilgilenen kulüp var (Wnt) koyu teal */
 .inf-badge.lst { background-color: rgb(59, 91, 219); }                       /* transfer listesinde (Lst) mavi */
 .inf-badge.loa { background-color: rgb(20, 143, 119); }                      /* kiralığa açık (Loa) yeşil */
+.inf-badge.prm { background-color: rgb(142, 68, 173); }                      /* daha çok oynatma sözü verildi (Prm) mor */
 .inf-badge.onl { background-color: rgb(175, 96, 26); }                       /* kiralık gelmiş oyuncu (OnL) turuncu-kahve */
 /* INF yığını: rozetler üst üste konmuş kartlar gibi (öndeki tam, arkadaki 6 px sağa 3 px aşağı); tıklayınca yan yana açılır (open) */
 .inf-stack { width: 38px; height: 22px; overflow: visible; flex-shrink: 0; }   /* boyutu bağlamada destenin izine göre (38 + 3(n−1) × 22 + 3(n−1)) */
@@ -377,6 +402,14 @@
 .inbox-head-badge { margin-right: 12px; flex-shrink: 0; }
 .pl-strip { height: 64px; flex-shrink: 0; align-items: center; background-color: rgb(26, 27, 35); border-radius: 4px; padding: 0 6px; margin: 10px 0 8px 0; overflow: hidden; }   /* transfer mesajında oyuncu şeridi: scouting listesinin satırı (PlayerStrip) — metnin altında */
 .pl-strip-cell { flex-shrink: 0; height: 100%; justify-content: center; }
+/* Scout raporu mesajının oyuncu listesi (InboxPage.ScoutReportList): başlık satırı + oyuncu başına 30 px satır (hücreler pl-strip-cell) */
+.inbox-scout { margin: 10px 0 8px 0; flex-shrink: 0; }
+.inbox-scout-head { height: 24px; flex-shrink: 0; align-items: center; padding: 0 6px; }
+.inbox-scout-head-cell { flex-shrink: 0; font-size: 10px; -unity-font-style: bold; letter-spacing: 1px; color: var(--dim); -unity-text-align: middle-center; }
+.inbox-scout-head-cell.left { -unity-text-align: middle-left; padding-left: 6px; }
+.inbox-scout-row { height: 30px; flex-shrink: 0; align-items: center; padding: 0 6px; overflow: hidden; background-color: rgb(26, 27, 35); }
+.inbox-scout-row.alt { background-color: rgb(31, 32, 42); }
+.inbox-scout-row:hover { background-color: rgb(40, 42, 56); }
 .inbox-answer { margin-top: 4px; padding-left: 10px; }
 .inbox-answer-text { font-size: 15px; -unity-font-style: bold; color: var(--text); }
 .setup-btn.inbox-answer-btn { height: 34px; padding: 0 18px; font-size: 15px; }
@@ -571,6 +604,7 @@
 /* İki satırlı ad hücresi (PlayerCols.NameSub): ad + soluk alt satır */
 .name-sub-cell { flex-direction: column; justify-content: center; padding: 0 6px; }
 .name-sub-main { font-size: 13px; color: var(--text); margin: 0; padding: 0; height: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.name-sub-main.offer, .cell.link.offer { color: rgb(250, 220, 60); }   /* süren teklifim olan oyuncunun adı sarı (PlayerCols.OfferPending; teklif sonuçlanınca olağan renk) */
 .name-sub-line { font-size: 11px; color: var(--dim); margin: 0; padding: 0; height: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sp-more.link:hover { color: var(--accent); }
 .unity-multi-column-view__row-container.pick-sep { border-top-width: 3px; border-top-color: var(--accent); }   /* draft listesi: seçilenler ile seçilmeyenlerin sınırı; kadro tablosu: ilk 11 ile yedeklerin sınırı */
@@ -756,6 +790,11 @@
 /* Tactics sahası: kartın üstündeki forma (Kits; boy ve binme payı TacticsPage.KitSize / KitOverlap) — kart kırpmasın diye taşmaya açık, üst şeridin köşeleri kartın yuvarlağına uyar */
 /* Tactics sahasının kartı: geniş (TacticsPage.CardW), ad ince yazıyla (FM gibi; maç ekranındaki kartlar .tac-card'ın eski ölçüsünde kalır) */
 .tac-card.tac-card-lg { width: 108px; }
+/* Dizilişin boş yeri (Lineup.Vacant): gri kart, üstünde gri forma; ad yerinde "–"; yıldız satırı kadar boşluk — oyuncu kartıyla aynı boy */
+.tac-card.vacant { background-color: rgb(40, 42, 52); border-color: rgba(255, 255, 255, 0.28); }
+.tac-card.vacant > .tac-card-head { background-color: rgb(98, 100, 112); }
+.tac-card.vacant > .tac-card-name { color: var(--dim); }
+.tac-card-vacant-pad { height: 13px; }
 .tac-card-lg > .tac-card-name { font-size: 13px; -unity-font-style: normal; letter-spacing: 0; padding: 0 4px; }
 .tac-ghost.tac-ghost-lg { width: 108px; }   /* Tactics sahasında sürüklenen kartın hayaleti kartla aynı ende */
 .tac-ghost-lg > .tac-ghost-name { font-size: 13px; -unity-font-style: normal; }
@@ -1072,6 +1111,7 @@
 .ls-scorer.red { color: var(--red); }   /* kırmızı kart gören: adı ve dakikası kırmızı */
 .ls-scorer.inj { color: var(--accent); }   /* sakatlanıp çıkan: adı, dakikası ve "(inj)" turuncu */
 .ls-scorer.miss { opacity: 0.6; }   /* kaçan penaltı "(missed P)": gol değil — golcülerden soluk */
+.ls-results { margin: 0 0 4px 0; border-top-width: 1px; border-top-color: var(--line); }   /* gelen kutusundaki sonuç mesajı (Şampiyonlar Ligi): LATEST SCORES satırları (LatestScoresPage.ResultsList) */
 .ls-watch-cell { flex-direction: row; align-items: center; }   /* süren insan maçı: not sütununda WATCH ▶ (maçın içine girilir — seyirci) */
 .ls-watch { height: 24px; margin-left: 0; padding: 0 12px; font-size: 11px; -unity-font-style: bold; color: var(--accent); border-color: var(--accent); }
 .ls-watch:hover { background-color: var(--accent); color: rgb(20, 20, 26); }
@@ -1463,7 +1503,7 @@
 /* MATCH STATS (FM düzeni): satır adı ortada üstte, iki yanda değerler, arada kulüp renklerinde iki çubuk (değerlerle orantılı) */
 .mp-sbar-head { justify-content: space-between; margin: 0 0 2px 0; flex-shrink: 0; }
 .mp-sbar-team { font-size: 11px; letter-spacing: 1px; -unity-font-style: bold; margin: 0; }
-.mp-sbar-row { flex-direction: column; margin: 0 0 2px 0; flex-shrink: 0; }   /* FM düzeni: ad ortada üstte, altında değer · çubuk · değer; satır 33 px, asla ezilmez (flex-shrink 0) */
+.mp-sbar-row { flex-direction: column; margin: 0; flex-shrink: 0; }   /* FM düzeni: ad ortada üstte, altında değer · çubuk · değer; satır 31 px (ad 15 + çizgi 16, satır arası boşluk yok — maç içinde 11 satır), asla ezilmez (flex-shrink 0) */
 .mp-sbar-name { font-size: 12px; color: var(--dim); margin: 0; padding: 0; -unity-text-align: middle-center; height: 15px; }
 .mp-sbar-line { flex-direction: row; align-items: center; height: 16px; }
 .mp-sbar-val { width: 46px; font-size: 14px; color: var(--text); margin: 0; padding: 0; flex-shrink: 0; }
@@ -1737,16 +1777,17 @@
 .tc-foot-part { align-items: center; margin-left: 18px; }
 .tc-foot-label { font-size: 12px; color: var(--text); margin: 0 6px 0 0; padding: 0; }
 .tc-foot-value { font-size: 13px; -unity-font-style: bold; color: var(--text); margin: 0; padding: 0; }
-/* Transfers › Transfer News: sezonun imzalanmış transferleri, satır başına bir transfer — DATE · PLAYER · POS · AGE · FROM · TO · FEE (satır ve başlık .auc-row / .auc-hdr) */
-.tn-date { width: 150px; flex-shrink: 0; color: var(--dim); }
-.tn-date.pending { color: var(--accent); }                                   /* imzalandı, pencere açılışını bekliyor: "Joins <gün>" */
-.tn-name { width: 230px; flex-shrink: 0; -unity-font-style: bold; }
-.tn-age { width: 44px; flex-shrink: 0; color: var(--dim); }
-.tn-club { flex-grow: 1; flex-basis: 0; min-width: 0; align-items: center; }
-.tn-cname { flex-shrink: 1; }
-.tn-cname:hover { color: var(--accent); }
-.tn-free { color: var(--dim); }
-.tn-fee { width: 120px; flex-shrink: 0; -unity-text-align: middle-right; -unity-font-style: bold; }
+/* Transfers › Transfer News: sezonun transferleri (kiralıklar yok), sütunlu liste (MultiColumnListView; başlığa tıklayınca sıralanır) — DATE · PLAYER · POS · AGE · FROM · TO · FEE */
+.cell.tn-date-cell { color: var(--dim); }
+.cell.tn-date-cell.pending { color: var(--accent); }                         /* imzalandı, pencere açılışını bekliyor: "Joins <gün>" */
+.cell.tn-pname { -unity-font-style: bold; }
+.cell.tn-pos { -unity-font-style: bold; }
+.tn-club { flex-grow: 1; align-items: center; padding-left: 6px; overflow: hidden; }
+.tn-badge { flex-shrink: 0; margin-right: 6px; }
+.cell.tn-cname { padding-left: 0; }
+.tn-club:hover > .cell.tn-cname { color: var(--accent); }                     /* kulüp hücresi tıklanır: kulüp sayfası */
+.cell.tn-cname.tn-free { color: var(--dim); }
+.cell.tn-fee-cell { -unity-font-style: bold; }
 
 /* ---- Oyuncu adının sağ tık menüsü (PlayerMenu) ve adların üzerine gelme rengi ---- */
 .popup-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }

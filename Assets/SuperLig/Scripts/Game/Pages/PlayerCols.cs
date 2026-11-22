@@ -14,6 +14,15 @@ namespace SuperLig.Game.Pages
         private static World World => GameBootstrap.Instance.World;
         private static Club Viewer => GameBootstrap.Instance.MyClub;
 
+        private static int _offerFrame = -1; private static HashSet<int> _offerIds = new HashSet<int>();
+        /// <summary>Süren alış teklifim olan oyuncu mu (GameSession.OfferPlayerIds; karede bir kez hesaplanır): listelerde adı SARI yazılır (karar), teklif sonuçlanınca olağan rengine döner.</summary>
+        public static bool OfferPending(Player p)
+        {
+            int f = UnityEngine.Time.frameCount;
+            if (f != _offerFrame) { _offerFrame = f; _offerIds = GameBootstrap.Instance?.Session?.OfferPlayerIds(Viewer) ?? new HashSet<int>(); }
+            return p != null && _offerIds.Contains(p.Id);
+        }
+
         /// <summary>Draft listesi değişince sayfanın yerinde yenilenmesi (Draft sayfası atar; null → tüm sayfa yeniden çizilir, liste başa kayar).</summary>
         public static Action DraftChanged;
 
@@ -82,7 +91,7 @@ namespace SuperLig.Game.Pages
                 PlayerMenu.AttachCell(l);   // sağ tık: teklif / kısa liste / scout
                 return l;
             };
-            c.bindCell = (e, i) => { var l = (Label)e; l.text = rows[i].Name; l.userData = rows[i]; };
+            c.bindCell = (e, i) => { var l = (Label)e; l.text = rows[i].Name; l.userData = rows[i]; l.EnableInClassList("offer", OfferPending(rows[i])); };   // süren teklifim: ad sarı
             return c;
         }
 
@@ -189,7 +198,7 @@ namespace SuperLig.Game.Pages
                 var s = new Label(); s.AddToClassList("name-sub-line"); w.Add(s);
                 return w;
             };
-            c.bindCell = (e, i) => { var p = rows[i]; var l = (Label)e[0]; l.text = p.Name; l.userData = p; ((Label)e[1]).text = sub(p); };
+            c.bindCell = (e, i) => { var p = rows[i]; var l = (Label)e[0]; l.text = p.Name; l.userData = p; l.EnableInClassList("offer", OfferPending(p)); ((Label)e[1]).text = sub(p); };   // süren teklifim: ad sarı
             return c;
         }
 
@@ -239,7 +248,7 @@ namespace SuperLig.Game.Pages
             public bool Has(double v, double scale = 1) => InRange(Min, Max, v, scale);
         }
 
-        /// <summary>Bilgi düzeyi sütunu: renkli rozet (FULL yeşil · SCOUTED mavi · GOOD açık yeşil · FAIR sarı · VAGUE kırmızı) — her listede aynı görünüm (KnowledgeTag).</summary>
+        /// <summary>Bilgi düzeyi sütunu: renkli rozet (FULL yeşil · GOOD açık yeşil · FAIR sarı · VAGUE kırmızı; scoutun tam raporladığı oyuncu da FULL) — her listede aynı görünüm (KnowledgeTag).</summary>
         public static Column Info(List<Player> rows)
         {
             var c = new Column { name = "kn", title = "INFO", width = 84, resizable = false, sortable = false }; SquadPage.CenterHeader(c);
@@ -254,9 +263,10 @@ namespace SuperLig.Game.Pages
             var t = new Label(); t.AddToClassList("know-tag"); SetKnowledgeTag(t, label); return t;
         }
 
+        /// <summary>Rozette scout tahminiyle tam bilinen oyuncu ("scouted") da FULL yazar ve FULL renginde (karar: tam raporlanan oyuncu FULL görünür; değerlerin tahmin olduğunu oyuncu sayfasındaki rozetin ipucu söyler).</summary>
         public static void SetKnowledgeTag(Label t, string label)
         {
-            t.text = (label ?? "").ToUpperInvariant();
+            t.text = (label == "scouted" ? "full" : label ?? "").ToUpperInvariant();
             t.style.backgroundColor = KnowledgeColor(label);
             t.style.color = label == "vague" ? UnityEngine.Color.white : new UnityEngine.Color(0.08f, 0.08f, 0.10f);
         }
@@ -264,7 +274,7 @@ namespace SuperLig.Game.Pages
         public static UnityEngine.Color KnowledgeColor(string label) => label switch
         {
             "full" => new UnityEngine.Color(0.22f, 0.95f, 0.42f),      // parlak yeşil (#38F26B) — GOOD'un limonundan açık seçik ayrılır
-            "scouted" => new UnityEngine.Color(0.22f, 0.62f, 0.78f),
+            "scouted" => new UnityEngine.Color(0.22f, 0.95f, 0.42f),   // FULL'un rengi (rozette FULL yazar)
             "good" => new UnityEngine.Color(0.70f, 0.85f, 0.32f),      // limon yeşili
             "fair" => Page.AttrMid,
             _ => Page.AttrLow

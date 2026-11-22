@@ -71,7 +71,7 @@ namespace SuperLig.Core.Sim
         /// FORMA / ÜRÜN SATIŞI (Merchandising; ay sonu, biten ayın son günü tarihiyle — tasarım Finans §4.5). İki satır:
         /// 1) AYLIK SATIŞ — ayın başarısı S (MonthSuccess: resmî maçlarda maç başı puanın 3'e oranı; o ay resmî maç yoksa GameConfig.MerchNoMatchScore) aralığı belirler:
         ///    alt uç MerchLow[0] → MerchHigh[0], üst uç MerchLow[1] → MerchHigh[1] (S ile doğrusal); tutar bu aralıktan kulüp + ay başına kura (MerchUnit), €10K'ya yuvarlı.
-        /// 2) YILDIZ FORMASI — ay içinde gelen (transferle — Player.JoinedOn — ya da kiralıkla — PlayerLoan.Starts) ve ay sonunda kulüpte olan oyuncu başına: yıldızı (CurrentStars) MerchStarLevels[1] ve
+        /// 2) YILDIZ FORMASI — ay içinde gelen (transferle — Player.JoinedOn — ya da kiralıkla — PlayerLoan.Starts) ve ay sonunda kulüpte olan oyuncu başına: yıldızı (BaseStars — form yıldızı sayılmaz) MerchStarLevels[1] ve
         ///    üstüyse MerchStarBonusTop, MerchStarLevels[0] ve üstüyse MerchStarBonus aralığından kura (oyuncu + ay başına). Oyunun kuruluş günü (sezon başı: draft ve kadro tamamlama) gelenler sayılmaz.
         /// Deterministik (dünya seed'i + kulüp + oyuncu + ay): çevrimiçi her kopyada aynı.
         /// </summary>
@@ -95,7 +95,7 @@ namespace SuperLig.Core.Sim
             double lv0 = c.MerchStarLevels != null && c.MerchStarLevels.Length > 0 ? c.MerchStarLevels[0] : 3.5, lv1 = c.MerchStarLevels != null && c.MerchStarLevels.Length > 1 ? c.MerchStarLevels[1] : 4.5;
             foreach (var p in arrived.Values)
             {
-                double st = p.CurrentStars; var r = st >= lv1 ? c.MerchStarBonusTop : st >= lv0 ? c.MerchStarBonus : null; if (r == null) continue;
+                double st = p.BaseStars; var r = st >= lv1 ? c.MerchStarBonusTop : st >= lv0 ? c.MerchStarBonus : null; if (r == null) continue;
                 long b = Round10K(At(r, 0) + (Math.Max(At(r, 0), At(r, 1)) - At(r, 0)) * MerchUnit(world, club.Id, p.Id, end));
                 if (b > 0) Book(club, end, FinanceKind.Merchandising, b, null, $"{month} · shirt sales: {p.Name} ({st:0.#}★)");
             }

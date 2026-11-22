@@ -21,11 +21,12 @@ namespace SuperLig.Core.Commands
         /// Daha az çekici kulübe gelen oyuncu maaş isteğini artırır (ClubAppeal.WagePremium: gözündeki fark puanı başına JoinWagePremium %).</summary>
         private void SetOpeningTerms(TransferDeal deal, Club club, Player p)
         {
-            var n = deal.Talks; bool free = !deal.SellerClubId.HasValue;
+            var n = deal.Talks; bool free = deal.FreeSigning;
             n.Patience = ContractAi.PatienceOf(World, club, p);   // sözleşme görüşmesinin sabır türü (draft pazarlığınınkinden ayrı aralık)
             double premium = ClubAppeal.WagePremium(World, p, club);
             if (premium > 1) n.WageAsk = n.OpenWageAsk = WageModel.Round((long)Math.Round(n.WageAsk * premium));   // yumuşama tabanı da artmış istekten
-            n.FeeAsk = n.OpenFeeAsk = n.CounterFee = n.LastFee = deal.Fee; n.ClubAgreed = true; n.ClubLine = free ? "" : $"agreed {Money.Format(deal.Fee)}";
+            n.FeeAsk = n.OpenFeeAsk = n.CounterFee = n.LastFee = deal.Fee; n.ClubAgreed = true; n.ClubLine = free || deal.Renewal ? "" : $"agreed {Money.Format(deal.Fee)}";
+            if (deal.Renewal && n.WageAsk < p.Wage) n.WageAsk = n.OpenWageAsk = p.Wage;   // yenileme: oyuncu bugünkü maaşının altını istemez (altındaki teklif de reddedilir — ContractOffer)
             deal.YearsAsk = ContractAi.YearsAsk(World, club, p); deal.YearsPush = 0; deal.YearsDrops = 0;   // oyuncunun süre isteği: bundan kısa sözleşmeyi imzalamaz
             deal.Counter = ContractAi.Opening(World, club, p, n, free, deal.YearsAsk);
             deal.AgentAsk = deal.Counter.AgentFee; deal.AgentDrops = 0;
@@ -43,29 +44,41 @@ namespace SuperLig.Core.Commands
             if (World.Draft != null && World.Draft.Active && !World.Draft.Resolved) return CommandResult.Fail("Offers open when the draft is over.");
             var p = World.GetPlayer(cmd.PlayerId); if (p == null) return CommandResult.Fail("player not found");
             string sur = Surname(p.Name); var today = World.Calendar.Today;
-            if (p.ClubId == club.Id) return CommandResult.Fail($"{sur} is already your player.");
-            if (DraftGenerator.StarLocked(World, p)) return CommandResult.Fail($"{sur} is a superstar — out of reach in your first season.");
+            bool renewal = p.ClubId == club.Id;   // kendi oyuncum: sözleşme yenileme (anlaşınca hemen geçerli)
+            if (renewal)
+            {
+                var onLoan = World.LoanLive(p.Id);
+                if (onLoan != null && onLoan.ToClubId == club.Id) return CommandResult.Fail($"{sur} is here on loan — his contract is with {World.GetClub(onLoan.FromClubId)?.Name}.");
+                if (World.Leaving(p) != null) return CommandResult.Fail($"{sur} is leaving — his transfer is agreed.");
+            }
+            bool pre = !renewal && PreContractOpen(p);   // sözleşmesinin son aylarındaki, kulübünün uzatmayacağı oyuncu: kulübe teklifsiz, bedelsiz ön sözleşme
+            if (!renewal && DraftGenerator.StarLocked(World, p)) return CommandResult.Fail($"{sur} is a superstar — out of reach in your first season.");
             if (club.RefusedPlayerIds.Contains(p.Id)) return CommandResult.Fail($"{sur}'s agent will not talk to you again this season.");
             var other = World.Deals.FirstOrDefault(d => d.PlayerId == p.Id && d.Seat != seat && d.Status == DealStatus.Agreed);
             if (other != null) return CommandResult.Fail($"{sur} has already agreed to join {World.GetClub(other.BuyerClubId)?.Name}.");
             var deal = World.Deals.LastOrDefault(d => !d.Sale && d.Seat == seat && d.PlayerId == p.Id && d.Active);
             if (deal != null && deal.Status == DealStatus.Agreed) return CommandResult.Fail(deal.Confirmed ? "Already agreed — he joins when the window opens." : "Contract agreed — the transfer awaits your confirmation.");
             // kulübü olan oyuncu: önce kulüple anlaşılır (TransferBid → BidAgreed; görüşme 1–2 gün sonra OpenContractTalks ile açılır); serbest oyuncuyla doğrudan görüşülür
-            if (p.ClubId.HasValue && (deal == null || deal.BidId == 0) && World.Bids.Any(b => b.BuyerClubId == club.Id && b.PlayerId == p.Id && b.Status == BidStatus.Accepted && b.TalksOn.HasValue))
+            bool direct = renewal || pre || (deal != null && deal.PreContract && deal.Status == DealStatus.Agreed);   // kulüple bonservis anlaşması gerekmeyen görüşme
+            if (p.ClubId.HasValue && !direct && (deal == null || deal.BidId == 0) && World.Bids.Any(b => b.BuyerClubId == club.Id && b.PlayerId == p.Id && b.Status == BidStatus.Accepted && b.TalksOn.HasValue))
                 return CommandResult.Fail($"Fee agreed — {sur}'s agent will be in touch to discuss terms.");
-            if (p.ClubId.HasValue && (deal == null || deal.BidId == 0)) return CommandResult.Fail($"Agree a fee with {World.GetClub(p.ClubId.Value)?.Name} first — make them an offer.");
+            if (p.ClubId.HasValue && !direct && (deal == null || deal.BidId == 0))
+            {
+                if (deal != null && deal.PreContract) { deal.Status = DealStatus.Cancelled; return CommandResult.Fail($"{sur} is no longer available on a pre-contract — the talks are over."); }   // kulübü sözleşmesini uzattı / başka kulübe geçti
+                return CommandResult.Fail($"Agree a fee with {World.GetClub(p.ClubId.Value)?.Name} first — make them an offer.");
+            }
             var bid = deal != null && deal.BidId != 0 ? GetBid(deal.BidId) : null;
             if (deal == null)
             {
-                if (!ClubAppeal.Willing(World, p, club))   // serbest oyuncu da kulübü tartar: gelmek istemiyorsa görüşme açılmaz
+                if (!renewal && !ClubAppeal.Willing(World, p, club))   // serbest oyuncu da kulübü tartar: gelmek istemiyorsa görüşme açılmaz (kendi oyuncum her zaman görüşür)
                 {
                     GameLog.Event(today, $"sözleşme görüşmesi açılmadı — oyuncu gelmek istemedi ({club.Name} ← {p.Name}): {ClubAppeal.Describe(World, p, club)}");
                     return CommandResult.Fail($"{sur} does not want to join {club.Name}.");
                 }
-                deal = new TransferDeal { Id = World.Deals.Count + 1, PlayerId = p.Id, Seat = seat, BuyerClubId = club.Id, SellerClubId = null, Opened = today, Talks = Negotiator.Open(World, seat, p) };
+                deal = new TransferDeal { Id = World.Deals.Count + 1, PlayerId = p.Id, Seat = seat, BuyerClubId = club.Id, SellerClubId = renewal ? club.Id : pre ? p.ClubId : null, Opened = today, Talks = Negotiator.Open(World, seat, p) };
                 SetOpeningTerms(deal, club, p);
                 World.Deals.Add(deal);
-                GameLog.Event(today, $"sözleşme görüşmesi açıldı ({club.Name} → {p.Name}, serbest): menajer {ContractAi.Describe(deal.Counter, false)} istiyor");
+                GameLog.Event(today, $"sözleşme görüşmesi açıldı ({club.Name} → {p.Name}, {(renewal ? "yenileme" : pre ? $"ön sözleşme — {World.GetClub(p.ClubId.Value)?.Name}" : "serbest")}): menajer {ContractAi.Describe(deal.Counter, false)} istiyor");
             }
             var n = deal.Talks;
             if (cmd.Terms == null && !cmd.AcceptCounter) return CommandResult.Success(n.LastResponse);   // yalnızca aç
@@ -74,6 +87,12 @@ namespace SuperLig.Core.Commands
             if (cmd.AcceptCounter) { if (deal.Counter == null) return CommandResult.Fail("There are no terms on the table to accept."); terms = deal.Counter.Clone(); }
             else terms = cmd.Terms.Clone();
             string err = ContractAi.Normalize(terms); if (err != null) return CommandResult.Fail(err);
+            if (deal.Renewal)
+            {   // yenileme: maaş bugünkünden az olamaz, yeni bitiş eskisinden önce olamaz, imza parası ve menajer ücreti transfer bütçesinden hemen ödenir
+                if (terms.Wage < p.Wage) return CommandResult.Fail($"{sur} will not sign for less than he earns now ({Money.Format(p.Wage)} a year).");
+                if (World.SeasonYear + terms.Years < p.ContractUntil) return CommandResult.Fail($"The new contract cannot end before his current one (June {p.ContractUntil}).");
+                if (terms.OnSigning > club.TransferBudget) return CommandResult.Fail($"Your transfer budget is {Money.Format(terms.OnSigning - club.TransferBudget)} short for the signing-on and agent fees.");
+            }
             long fee = bid?.Agreed != null ? bid.Agreed.Guaranteed : 0;   // kulüple anlaşılan garanti bonservis: peşin + taksitler
             long reserve = fee + terms.OnSigning;   // onay günü transfer bütçesinden ayrılacak tutar; imzada bütçe aranmaz (ConfirmTransfer)
             NegOutcome outcome;
@@ -99,12 +118,14 @@ namespace SuperLig.Core.Commands
                 return CommandResult.Success(n.LastResponse);
             }
             if (outcome != NegOutcome.Agreed) return CommandResult.Success(n.LastResponse);
+            if (deal.Renewal) return CompleteRenewal(seat, club, p, deal, terms);
             // İMZA: para ayrılmaz, oyuncu gelmez — transfer menajerin onayını bekler: TransferConfirmDays gün sonra yanıt zorunlu soru (AskTransferConfirms → ConfirmTransfer);
             // erteleme hakkı TransferConfirmDelays aralığından, anlaşma başına kura
             deal.Agreed = terms.Clone(); deal.Wage = terms.Wage; deal.Years = terms.Years; deal.Status = DealStatus.Agreed; deal.AgreedOn = today;
             deal.Confirmed = false; deal.CalledOff = false; deal.CompletesOn = null;
             deal.DelaysLeft = Math.Max(0, MoraleModel.Pick(GameConfig.Current.TransferConfirmDelays, MoraleModel.Salt(ConfirmSeed(deal), 1)));
             deal.ConfirmOn = today.AddDays(Math.Max(1, MoraleModel.Pick(GameConfig.Current.TransferConfirmDays, MoraleModel.Salt(ConfirmSeed(deal), 2))));
+            if (DeadlineRush) deal.ConfirmOn = today;   // pencerenin son günü: onay sorusu hemen gelir (aşağıda)
             LapseBids(p.Id, deal.BidId, $"{p.Name} has agreed terms elsewhere", $"**{p.Name}** has agreed to join **{club.Name}**; your offer for him is off the table.");
             // Aynı oyuncuyla görüşen diğer insan kulüplerinin görüşmeleri düşer
             foreach (var o in World.Deals.Where(d => d.PlayerId == p.Id && d.Seat != seat && d.Status == DealStatus.Talks))
@@ -118,7 +139,51 @@ namespace SuperLig.Core.Commands
             string extras = terms.Items.Count > 0 ? " Bonuses and clauses: " + string.Join("; ", terms.Items.Select(ContractAi.Describe)) + "." : "";
             Post(seat, InboxKind.Transfer, $"Contract agreed: {p.Name}", $"**{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age}) has agreed a **{deal.Years}-year** contract: {money}.{extras}\n\nNothing is paid yet — you will be asked to confirm the transfer.", playerId: p.Id);
             GameLog.Event(today, $"sözleşme İMZA ({club.Name} ← {p.Name}): bonservis {Money.Format(fee)}; {ContractAi.Describe(terms, true)}; onayda ayrılacak {Money.Format(reserve)}; onay sorusu {deal.ConfirmOn:dd.MM.yyyy}, erteleme hakkı {deal.DelaysLeft}");
+            if (DeadlineRush) AskTransferConfirms();
             return CommandResult.Success(n.LastResponse);
+        }
+
+        /// <summary>SÖZLEŞME YENİLEME — İMZA (karar; tasarım §9 "Sözleşme yenileme"): kendi oyuncumla anlaşılınca yeni sözleşme HEMEN yürürlüğe girer — maaş, bitiş yılı (süren sezonun
+        /// yılı + süre), primler ve maddeler yenisiyle değişir (eski sözleşmenin kalemleri kapanır); imza parası ve menajer ücreti o gün kasadan ve transfer bütçesinden ödenir.
+        /// Onay adımı, katılım günü ve imza haberi yoktur; görüşme kaydı tamamlanmış olarak kapanır.</summary>
+        private CommandResult CompleteRenewal(int seat, Club club, Player p, TransferDeal deal, ContractOffer terms)
+        {
+            var today = World.Calendar.Today; long oldWage = p.Wage; int oldUntil = p.ContractUntil;
+            p.Wage = terms.Wage; p.ContractUntil = World.SeasonYear + terms.Years;
+            p.Clauses = terms.Items.Select(i => i.Clone()).ToList();
+            if (terms.SigningFee > 0) Finance.BookTransfer(club, today, FinanceKind.TransferFees, -terms.SigningFee, p.Name + " (signing-on fee, new contract)");
+            if (terms.AgentFee > 0) Finance.BookTransfer(club, today, FinanceKind.TransferFees, -terms.AgentFee, p.Name + " (agent fee, new contract)");
+            deal.Agreed = terms.Clone(); deal.Wage = terms.Wage; deal.Years = terms.Years; deal.AgreedOn = today; deal.Confirmed = true; deal.CompletesOn = today; deal.ConfirmOn = null;
+            deal.Status = DealStatus.Completed; deal.ReplacementId = -1;
+            string extras = terms.Items.Count > 0 ? " Bonuses and clauses: " + string.Join("; ", terms.Items.Select(ContractAi.Describe)) + "." : "";
+            Post(seat, InboxKind.Transfer, $"New contract: {p.Name}", $"**{p.Name}** has signed a new contract until **June {p.ContractUntil}** on **{Money.Format(p.Wage)}** a year (was {Money.Format(oldWage)}, until June {oldUntil})"
+                + (terms.OnSigning > 0 ? $"; **{Money.Format(terms.OnSigning)}** paid in signing-on and agent fees" : "") + $".{extras}", playerId: p.Id);
+            GameLog.Event(today, $"sözleşme YENİLENDİ ({club.Name} — {p.Name}): {ContractAi.Describe(terms, true)}; maaş {Money.Format(oldWage)} → {Money.Format(p.Wage)}, bitiş {oldUntil} → {p.ContractUntil}; ödenen {Money.Format(terms.OnSigning)}");
+            return CommandResult.Success($"{Surname(p.Name)} has signed until June {p.ContractUntil}.");
+        }
+
+        /// <summary>ÖN SÖZLEŞME (karar; tasarım §9 "Ön sözleşme"; GameConfig.PreContractMonths): yapay zekâ kulübünün oyuncusu sözleşmesinin son PreContractMonths ayındaysa (bitiş bu Haziran;
+        /// 6 ay: 1 Ocak'tan itibaren) ve kulübü sözleşmesini uzatmayacaksa (AiWouldRenew değil — A takımında ilk AiRenewKeepTop dışında ve yaşı AiRenewMaxAge ve üstü) insan menajer kulübe
+        /// teklif yapmadan oyuncuyla doğrudan görüşür; anlaşma bedelsizdir, oyuncu sözleşmesi bitince (sıradaki sezonun ilk günü) katılır. Kiralıktaki oyuncu ve insan kulübünün oyuncusu açık değildir.</summary>
+        public bool PreContractOpen(Player p)
+        {
+            if (p == null || !p.ClubId.HasValue) return false;
+            int months = GameConfig.Current.PreContractMonths; if (months <= 0) return false;
+            var club = World.GetClub(p.ClubId.Value); if (club == null || club.IsHuman) return false;
+            if (World.Draft != null && World.Draft.Active && !World.Draft.Resolved) return false;
+            var end = World.SeasonStartDate.AddYears(1);   // sözleşmenin bittiği günün ertesi (1 Temmuz)
+            if (p.ContractUntil <= 0 || p.ContractUntil > end.Year) return false;
+            var today = World.Calendar.Today.Date; if (today < end.AddMonths(-months) || today >= end) return false;
+            if (World.LoanLive(p.Id) != null) return false;
+            return !AiWouldRenew(club, p);
+        }
+
+        /// <summary>Yapay zekâ kulübü bu oyuncunun biten sözleşmesini uzatır mı: A takımında OVR sırasıyla ilk AiRenewKeepTop içinde ya da yaşı AiRenewMaxAge'in altında (AiContractsExpire ile aynı kural).</summary>
+        public bool AiWouldRenew(Club club, Player p)
+        {
+            var c = GameConfig.Current; if (club == null || p == null) return false;
+            if (p.Age < c.AiRenewMaxAge) return true;
+            return World.PlayersOf(club).OrderByDescending(x => x.Ovr).ThenBy(x => x.Id).Take(Math.Max(0, c.AiRenewKeepTop)).Any(x => x.Id == p.Id);
         }
 
         // ---------- Alımın onay adımı ----------
@@ -183,8 +248,7 @@ namespace SuperLig.Core.Commands
                 {
                     if (cost > club.TransferBudget) return CommandResult.Fail($"Your transfer budget is {Money.Format(cost - club.TransferBudget)} short.");
                     club.TransferBudget -= cost; deal.Confirmed = true; deal.ConfirmOn = null;
-                    var tw = World.Calendar.TransferWindow(today);
-                    deal.CompletesOn = tw.open ? today : (tw.opens ?? today);
+                    deal.CompletesOn = deal.PreContract && PreContractOpen(p) ? World.SeasonStartDate.AddYears(1) : TransferJoinDate();   // pencere açıksa bugün, değilse sıradaki açılış; ön sözleşmede oyuncunun sözleşmesi bitince (sıradaki sezonun ilk günü)
                     CloseConfirmQuestion(deal);
                     GameLog.Event(today, $"transfer ONAY ({club.Name} ← {p.Name}): bütçeden ayrılan {Money.Format(cost)} (kalan {Money.Format(club.TransferBudget)}); katılım {deal.CompletesOn:dd.MM.yyyy}");
                     if (deal.CompletesOn.Value.Date <= today.Date) { CompleteDeal(deal); SigningNews(deal); return CommandResult.Success($"Confirmed — {sur} has joined {club.Name}."); }
@@ -193,6 +257,7 @@ namespace SuperLig.Core.Commands
                     return CommandResult.Success($"Confirmed — {sur} joins on {deal.CompletesOn.Value:d MMMM}.");
                 }
                 case 2:
+                    if (DeadlineDay) return CommandResult.Fail("Deadline day — the window closes tonight: confirm the transfer or cancel it.");   // pencerenin son günü erteleme yok
                     if (deal.DelaysLeft <= 0)   // kalan hak menajere gösterilmez: hak bitince DELAY reddedilir
                     {
                         var sellerC = bid != null ? World.GetClub(bid.SellerClubId) : null;

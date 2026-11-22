@@ -8,12 +8,15 @@ using SuperLig.Core.Rating;
 namespace SuperLig.Core.WorldGen
 {
     /// <summary>
-    /// Draft kapanışı — ligdeki AI kulüplerinin kadroları (bkz. tasarım "Kuruluş draft'ı › Kapanış"):
-    /// 1) İKAME: insanların lig kulübünden aldığı her oyuncunun yerine, lig dışı bir kulüpten, aynı mevkiden ve nitelik profili ona EN BENZER oyuncu konur
+    /// YAPAY ZEKÂ KADROLARI — maç oynayan yapay zekâ kulüplerinin (lig, Championship, Avrupa kupaları) kadroları (bkz. tasarım "Kuruluş draft'ı › Kapanış" ve "Yapay zekâ kadroları"):
+    /// 1) İKAME: insanların bu kulüplerden aldığı her oyuncunun yerine, aynı mevkiden ve nitelik profili ona EN BENZER oyuncu konur
     ///    (42 niteliğin FM ölçeğinde ağırlıklı RMS uzaklığı — mevkinin OVR ağırlığındaki nitelikler daha ağır; OVR ve yaş farkı ek ceza; OVR ±3, yaş ±6 tercih).
-    /// 2) TAKVİYE: kadrosu TargetSquadSize (25) altında kalan lig kulüplerine, eksik mevki şablonuna göre (3 GK · 4 CB · 2 RB · 2 LB · 2 CDM · 3 CM · 2 CAM · 4 kanat · 3 forvet)
-    ///    kulübün YEDEK seviyesine uygun (kadroda 12.–22. sıradaki oyuncuların ortalama OVR'ı ±3) oyuncular lig dışı kulüplerden alınır.
-    /// İnsan kulüpleri doldurulmaz (kadrolarını kendileri kurar). Serbest oyuncular bu havuza girmez (insanlara kalır). Seed ile deterministik.
+    /// 2) TAKVİYE (taban): A takımı tabanın (GameConfig.AiSquadMin 25; draft kapanışında WorldSettings.TargetSquadSize) ya da kaleci sayısı AiSquadMinGk'nin (3) altında kalan kulübe, eksik mevki
+    ///    şablonuna göre (3 GK · 4 CB · 2 RB · 2 LB · 2 CDM · 3 CM · 2 CAM · 4 kanat · 3 forvet) kulübün YEDEK seviyesine uygun (kadroda 12.–22. sıradaki oyuncuların ortalama OVR'ı ±3) oyuncu alınır.
+    /// HAVUZ (karar: maç oynayan kulüp oyuncu havuzu değildir): oyuncular yalnız HİÇBİR YARIŞMADA OYNAMAYAN kulüplerden alınır (donor: insan, lig, Championship, Avrupa kupası ve FA Cup kulübü değil),
+    /// kadrosu GameConfig.AiSquadDonorKeep'ten (16) kalabalık olanlardan. Serbest oyuncular havuza girmez (insanlara kalır). Para akışı yoktur.
+    /// Draft kapanışında Run (ikame + takviye, bütün maç oynayan yapay zekâ kulüpleri); sezon içinde GameSession.AiSquadsDaily her gün aynı iki adımı işler (sezon içi satışın ikamesi, tabanın altına düşen kadro).
+    /// İnsan kulüpleri doldurulmaz (kadrolarını kendileri kurar). Seed ile deterministik.
     /// </summary>
     public static class SquadFiller
     {
@@ -38,23 +41,28 @@ namespace SuperLig.Core.WorldGen
             ("F", new[] { Position.ST, Position.CF }, 3),   // sıralama: ST önce (CF yalnızca alternatif)
         };
 
-        public static Summary Run(World world, DraftState d)
+        /// <summary>DRAFT KAPANIŞI: ikame + takviye. fillClubIds: doldurulan kulüpler (maç oynayan yapay zekâ kulüpleri — lig, Championship, Avrupa kupalarının gerçek alanları);
+        /// protectedClubIds: oyuncu alınmayan kulüpler (EuroDraw.Entrants — yarışmalarda oynayacak bütün kulüpler).</summary>
+        public static Summary Run(World world, DraftState d, HashSet<int> protectedClubIds, HashSet<int> fillClubIds)
         {
             var sum = new Summary();
             var rng = new Random(unchecked(world.Settings.Seed * 13 + 77));
             var taken = new HashSet<int>(d.Transfers.Select(t => t.PlayerId));
+            var cfg = GameConfig.Current;
+            Func<Club, bool> donor = c => Donor(c, protectedClubIds);
+            bool Fill(Club c) => c != null && !c.IsHuman && fillClubIds.Contains(c.Id);
 
             // ---- 1) İkameler ----
-            GameLog.Sub("İkameler (lig kulübünden alınan oyuncunun yerine en benzer profil)");
+            GameLog.Sub("İkameler (maç oynayan yapay zekâ kulübünden alınan oyuncunun yerine en benzer profil; yarışmasız kulüplerden)");
             foreach (var t in d.Transfers)
             {
                 var from = t.FromClubId.HasValue ? world.GetClub(t.FromClubId.Value) : null;
-                if (from == null || !from.InSuperLig || from.IsHuman) continue;
+                if (!Fill(from)) continue;
                 var gone = world.GetPlayer(t.PlayerId);
-                var rep = FindSimilar(world, gone, taken, rng, out double dist);
-                if (rep == null) { sum.ReplacementsMissing++; GameLog.Line($"{from.Name}: {gone.Name} ({gone.Position} {gone.Ovr}, {gone.Age}) için ikame bulunamadı"); continue; }
+                var rep = FindSimilar(world, gone, taken, rng, donor, out double dist);
+                if (rep == null) { t.ReplacementId = NoReplacement; sum.ReplacementsMissing++; GameLog.Line($"{from.Name}: {gone.Name} ({gone.Position} {gone.Ovr}, {gone.Age}) için ikame bulunamadı"); continue; }
                 var repFrom = world.GetClub(rep.ClubId.Value);
-                world.MovePlayer(rep, from); rep.JoinedOn = world.Calendar.Today; taken.Add(rep.Id); t.ReplacementId = rep.Id; sum.Replacements++;
+                Move(world, rep, from, number: false); taken.Add(rep.Id); t.ReplacementId = rep.Id; sum.Replacements++;
                 if (!sum.BySeat.TryGetValue(t.Seat, out var list)) sum.BySeat[t.Seat] = list = new List<(Player, Player, Club)>();
                 list.Add((gone, rep, from));
                 GameLog.Line($"{from.Name}: {gone.Name} ({gone.Position} {gone.Ovr}, {gone.Age}) → yerine {rep.Name} ({rep.Position} {rep.Ovr}, {rep.Age}, {repFrom.Name}); benzerlik uzaklığı {dist:0.00}");
@@ -62,51 +70,86 @@ namespace SuperLig.Core.WorldGen
 
             // ---- 2) Takviye ----
             int target = world.Settings.TargetSquadSize;
-            GameLog.Sub($"Takviye (lig kulüpleri {target}'e tamamlanır; yedek seviyesinde, eksik mevkilere)");
-            foreach (var club in world.SuperLigClubs.Where(c => !c.IsHuman).OrderBy(c => c.Name, StringComparer.Ordinal))
+            GameLog.Sub($"Takviye (maç oynayan yapay zekâ kulüpleri {target}'e ve {cfg.AiSquadMinGk} kaleciye tamamlanır; yedek seviyesinde, eksik mevkilere)");
+            foreach (var club in world.Clubs.Where(Fill).OrderBy(c => c.InSuperLig ? 0 : 1).ThenBy(c => c.Name, StringComparer.Ordinal).ThenBy(c => c.Id))
             {
                 int before = club.PlayerIds.Count;
-                if (before >= target) continue;
-                var added = new List<Player>();
-                while (club.PlayerIds.Count < target)
-                {
-                    var squad = world.PlayersOf(club).ToList();
-                    double level = DepthLevel(squad);
-                    var slot = MostNeededSlot(squad);
-                    var pick = FindReinforcement(world, ByNeed(squad, slot.positions), level, taken, rng);
-                    if (pick == null) { sum.ReinforcementsMissing++; GameLog.Line($"{club.Name}: {slot.slot} için takviye bulunamadı (seviye {level:0})"); break; }
-                    world.MovePlayer(pick, club); pick.JoinedOn = world.Calendar.Today; taken.Add(pick.Id); added.Add(pick); sum.Reinforcements++;
-                }
-                GameLog.Line($"{club.Name}: {before} → {club.PlayerIds.Count}; " + string.Join(", ", added.Select(p => $"{p.Name} ({p.Position} {p.Ovr}, {p.Age})")));
+                var added = FillToFloor(world, club, target, cfg.AiSquadMinGk, taken, rng, donor, number: false, out string missing);
+                sum.Reinforcements += added.Count;
+                if (missing != null) { sum.ReinforcementsMissing++; GameLog.Line($"{club.Name}: {missing}"); }
+                if (added.Count > 0) GameLog.Line($"{club.Name}: {before} → {club.PlayerIds.Count}; " + string.Join(", ", added.Select(p => $"{p.Name} ({p.Position} {p.Ovr}, {p.Age})")));
             }
             GameLog.Line($"Toplam: ikame {sum.Replacements} (bulunamayan {sum.ReplacementsMissing}), takviye {sum.Reinforcements} (bulunamayan {sum.ReinforcementsMissing})");
             return sum;
         }
 
-        /// <summary>Lig dışı kulüplerin (serbest hariç) alınmamış oyuncuları.</summary>
-        private static IEnumerable<Player> Pool(World world, HashSet<int> taken)
-            => world.TransferPool.Where(p => p.ClubId.HasValue && !taken.Contains(p.Id));
+        /// <summary>İkame arandı, bulunamadı (DraftTransfer.ReplacementId / TransferDeal.ReplacementId): yeniden aranmaz.</summary>
+        public const int NoReplacement = -1;
 
-        /// <summary>Giden oyuncuya en benzer aday: aynı mevki (yoksa alternatif mevkisi o olan, yoksa aynı sınıf); OVR ±3 ve yaş ±6 içinde, yoksa gevşetilir.</summary>
-        public static Player FindSimilar(World world, Player gone, HashSet<int> taken, Random rng, out double bestDist)
+        /// <summary>Oyuncu veren kulüp mü: korunanlardan (maç oynayan kulüpler) değil, insan değil ve kadrosu GameConfig.AiSquadDonorKeep'ten kalabalık.</summary>
+        public static bool Donor(Club c, HashSet<int> protectedClubIds)
+            => c != null && !c.IsHuman && (protectedClubIds == null || !protectedClubIds.Contains(c.Id)) && c.PlayerIds.Count > GameConfig.Current.AiSquadDonorKeep;
+
+        /// <summary>Oyuncuyu yeni kulübüne taşır (ikame / takviye): eski kulübünün kadro kağıtlarından düşer, liste ve öneri işaretleri sıfırlanır, katılım günü bugün. number: forma numarası verilir
+        /// (yalnız numaralı kulüpte — lig; draft kapanışında numaralar sonradan topluca dağıtılır).</summary>
+        public static void Move(World world, Player p, Club to, bool number)
+        {
+            var old = p.ClubId.HasValue ? world.GetClub(p.ClubId.Value) : null;
+            if (old != null) foreach (var t in old.Tactics) if (t?.Lineup != null && t.Lineup.SlotOf(p.Id) != "-") { t.Lineup.Drop(p.Id); t.Lineup.RenumberBench(); }
+            world.MovePlayer(p, to); p.JoinedOn = world.Calendar.Today;
+            p.TransferListed = false; p.AskingPrice = 0; p.LoanListed = false; p.OfferedOn = null; p.OfferPrice = 0; p.Number = 0;
+            if (number && to.InSuperLig) Sim.SquadNumbers.AssignOne(world, to, p);
+        }
+
+        /// <summary>Kulübü TABANA tamamlar: A takımı floor'un ya da kaleci sayısı minGk'nin altındayken en çok eksik mevki sınıfına (kaleci eksiği kalan yerlere sığmıyorsa önce kaleciye) yedek seviyesinde
+        /// oyuncu alır. Dönüş: alınanlar; missing: aday bulunamadıysa açıklaması (yoksa null).</summary>
+        public static List<Player> FillToFloor(World world, Club club, int floor, int minGk, HashSet<int> taken, Random rng, Func<Club, bool> donor, bool number, out string missing)
+        {
+            var added = new List<Player>(); missing = null;
+            for (int guard = 0; guard < 60; guard++)
+            {
+                var squad = world.PlayersOf(club).ToList();
+                int needGk = Math.Max(0, minGk - squad.Count(p => p.IsGoalkeeper));
+                if (squad.Count >= floor && needGk == 0) break;
+                double level = DepthLevel(squad);
+                var slot = needGk > 0 && squad.Count + needGk >= floor ? Template[0] : MostNeededSlot(squad);
+                var pick = FindReinforcement(world, ByNeed(squad, slot.positions), level, taken, rng, donor);
+                if (pick == null) { missing = $"{slot.slot} için takviye bulunamadı (seviye {level:0})"; break; }
+                Move(world, pick, club, number); taken.Add(pick.Id); added.Add(pick);
+            }
+            return added;
+        }
+
+        /// <summary>Oyuncu veren kulüplerin (serbest hariç) alınmamış oyuncuları.</summary>
+        private static IEnumerable<Player> Pool(World world, HashSet<int> taken, Func<Club, bool> donor)
+            => world.Players.Where(p => p.ClubId.HasValue && !taken.Contains(p.Id) && donor(world.GetClub(p.ClubId.Value)));
+
+        /// <summary>Giden oyuncuya en benzer aday. ÖNCE MEVKİ (karar): ana mevkisi ya da alternatif mevkisi gidenin mevkisi olan adaylar — OVR ±3 ve yaş ±6 içinde, yoksa ±6 / ±10, yoksa sınırsız
+        /// (önce ana mevki, sonra alternatif); o mevkide hiç aday yoksa aynı sınıftan (savunma / orta saha / hücum) aynı gevşetmeyle. Havuz daraldığında (yalnız yarışmasız kulüpler) orta sahanın
+        /// yerine kanat oyuncusu gelmez. Aday içinde seçim: profil uzaklığı + 0,6 × OVR farkı + 0,15 × yaş farkı.</summary>
+        public static Player FindSimilar(World world, Player gone, HashSet<int> taken, Random rng, Func<Club, bool> donor, out double bestDist)
         {
             bestDist = double.MaxValue;
-            var pool = Pool(world, taken).Where(p => p.IsGoalkeeper == gone.IsGoalkeeper).ToList();
-            foreach (var (ovrTol, ageTol) in new[] { (3, 6), (6, 10), (99, 99) })
-            {
-                var cands = pool.Where(p => Math.Abs(p.Ovr - gone.Ovr) <= ovrTol && Math.Abs(p.Age - gone.Age) <= ageTol).ToList();
-                foreach (var tier in new Func<Player, bool>[] { p => p.Position == gone.Position, p => p.AltPositions.Contains(gone.Position), p => p.Position.Group() == gone.Position.Group() })
+            var pool = Pool(world, taken, donor).Where(p => p.IsGoalkeeper == gone.IsGoalkeeper).ToList();
+            var tols = new[] { (3, 6), (6, 10), (99, 99) };
+            var byPos = new Func<Player, bool>[] { p => p.Position == gone.Position, p => p.AltPositions.Contains(gone.Position) };
+            var byGroup = new Func<Player, bool>[] { p => p.Position.Group() == gone.Position.Group() };
+            foreach (var tiers in new[] { byPos, byGroup })
+                foreach (var (ovrTol, ageTol) in tols)
                 {
-                    Player best = null; double bestScore = double.MaxValue;
-                    foreach (var p in cands.Where(tier))
+                    var cands = pool.Where(p => Math.Abs(p.Ovr - gone.Ovr) <= ovrTol && Math.Abs(p.Age - gone.Age) <= ageTol).ToList();
+                    foreach (var tier in tiers)
                     {
-                        double dist = Distance(gone, p, gone.Position);
-                        double score = dist + 0.6 * Math.Abs(p.Ovr - gone.Ovr) + 0.15 * Math.Abs(p.Age - gone.Age) + rng.NextDouble() * 0.01;
-                        if (score < bestScore) { bestScore = score; best = p; bestDist = dist; }
+                        Player best = null; double bestScore = double.MaxValue;
+                        foreach (var p in cands.Where(tier))
+                        {
+                            double dist = Distance(gone, p, gone.Position);
+                            double score = dist + 0.6 * Math.Abs(p.Ovr - gone.Ovr) + 0.15 * Math.Abs(p.Age - gone.Age) + rng.NextDouble() * 0.01;
+                            if (score < bestScore) { bestScore = score; best = p; bestDist = dist; }
+                        }
+                        if (best != null) return best;
                     }
-                    if (best != null) return best;
                 }
-            }
             return null;
         }
 
@@ -163,11 +206,11 @@ namespace SuperLig.Core.WorldGen
                         .OrderBy(x => x.n).ThenBy(x => x.i).Select(x => x.pos).ToArray();
 
         /// <summary>Takviye adayı: sınıfın mevkileri ihtiyaç sırasıyla denenir — ana mevkisi o olan (yoksa alternatif mevkisi), OVR yedek seviyesine en yakın (önce ±3, sonra ±6, sonra herkes), 20–32 yaş tercih.</summary>
-        private static Player FindReinforcement(World world, Position[] positions, double level, HashSet<int> taken, Random rng)
+        private static Player FindReinforcement(World world, Position[] positions, double level, HashSet<int> taken, Random rng, Func<Club, bool> donor)
         {
             foreach (var pos in positions)
             {
-                var pool = Pool(world, taken).Where(p => p.Position == pos || p.AltPositions.Contains(pos)).ToList();
+                var pool = Pool(world, taken, donor).Where(p => p.Position == pos || p.AltPositions.Contains(pos)).ToList();
                 foreach (int tol in new[] { 3, 6, 99 })
                 {
                     Player best = null; double bestScore = double.MaxValue;

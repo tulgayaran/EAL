@@ -129,7 +129,8 @@ namespace SuperLig.Core.WorldGen
             // havuz binlerce genç, insanların "önce seçme" avantajı önemsiz). İnsan kulüplerinin U21'i draft kapanışında (bütçe payı belli olunca).
             GameLog.Sub("U21 kadroları (AI lig kulüpleri; Best11'e göre seviye, 25–30 genç)");
             var youthTaken = new HashSet<int>();
-            foreach (var ai in drawn.OrderByDescending(c => c.Best11(world)).ToList()) WorldGen.YouthAcademy.BuildAi(world, ai, youthTaken, settings.Seed);
+            var entrants = WorldGen.EuroDraw.Entrants(world);   // yarışmalarda oynayacak kulüpler (lig, Championship, Avrupa kupaları, FA Cup): gençleri alınmaz — maç oynayan kulüp oyuncu havuzu değildir
+            foreach (var ai in drawn.OrderByDescending(c => c.Best11(world)).ToList()) WorldGen.YouthAcademy.BuildAi(world, ai, youthTaken, settings.Seed, entrants);
 
             // İnsan koltukları (kadro boş; draft ile dolar)
             for (int s = 0; s < settings.HumanCount; s++)

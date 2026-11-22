@@ -897,7 +897,7 @@
     0.4
   ],
   "MatchSaveCatch": [
-    0.12,
+    0.30,
     0.55
   ],
   "MatchSaveCatchDist": [
@@ -905,7 +905,7 @@
     14
   ],
   "MatchSaveTipShare": [
-    0.4,
+    0.357,
     0.65
   ],
   "MatchTackleKeep": [
@@ -1482,8 +1482,8 @@
     21
   ],
   "InjuryInjectionPct": [
-    15,
-    15,
+    25,
+    25,
     0,
     0
   ],
@@ -1770,7 +1770,7 @@
     3.5,
     4.5
   ],
-  "InjuryInjectionCost": 30000,
+  "InjuryInjectionCost": 0,
   "MatchCpRunCost": 0.8,
   "MatchHighLineAt": 56,
   "MatchHighLineDepth": 6,
@@ -1791,104 +1791,100 @@
   "MatchPackedHalfWidth": 24,
   "MatchPackedSpan": 2,
   "MatchShotCapK": 0.3,
-  "MatchShotCapLong": 1.0,
+  "MatchShotCapLong": 1,
   "MatchShotCapMax": 10,
   "MatchShotCapPace": 12,
   "MatchShotCapSlack": 2,
-  "MatchShotCapUrge": 1.0,
-  "MatchDeadThrowIn": 10,
-  "MatchDeadGoalKick": 16,
-  "MatchDeadFreeKick": 18,
+  "MatchShotCapUrge": 1,
   "MatchDeadCorner": 22,
+  "MatchDeadFreeKick": 18,
   "MatchDeadGoal": 50,
+  "MatchDeadGoalKick": 16,
+  "MatchDeadThrowIn": 10,
+  "MatchAngerBookedK": 0,
+  "MatchAngerCardK": 0.3,
+  "MatchAngerFoulK": 0.25,
   "MatchAngerFouled": 0.15,
   "MatchAngerOnYellow": 0,
-  "MatchAngerFoulK": 0.25,
-  "MatchAngerCardK": 0.3,
-  "MatchAngerBookedK": 0,
-  "MatchPressFoulYellowK": 0.5,
   "MatchPressFoulRedK": 0.33,
-  "BoardWinterDate": [
-    1,
-    1
+  "MatchPressFoulYellowK": 0.5,
+  "BoardLossLimit": [
+    40000000,
+    60000000
+  ],
+  "BoardSuccessTop": 6,
+  "BoardSuccessUpper": 3,
+  "BoardSummerBase": [
+    10000000,
+    15000000
   ],
   "BoardSummerDate": [
     6,
     1
   ],
-  "BoardWinterBase": [
-    3000000,
-    6000000
-  ],
-  "BoardWinterLoss": [
-    0,
-    5000000
-  ],
-  "BoardSummerBase": [
-    10000000,
-    15000000
-  ],
   "BoardSummerLoss": [
     5000000,
     10000000
-  ],
-  "BoardLossLimit": [
-    40000000,
-    60000000
-  ],
-  "BoardWinterPct": [
-    15,
-    25
   ],
   "BoardSummerPct": [
     20,
     30
   ],
-  "BoardSuccessTop": 6,
-  "BoardSuccessUpper": 3,
+  "BoardWinterBase": [
+    3000000,
+    6000000
+  ],
+  "BoardWinterDate": [
+    1,
+    1
+  ],
+  "BoardWinterLoss": [
+    0,
+    5000000
+  ],
+  "BoardWinterPct": [
+    15,
+    25
+  ],
   "LoanOfferNoFeePct": 50,
+  "TransferKeyRankRelaxed": 1,
   "TransferKeyRelaxPct": 40,
   "TransferRefuseGapCut": 6,
-  "TransferKeyRankRelaxed": 1,
   "SaleInterestFadePct": [
     10,
     15
   ],
-  "MatchKeeperClaimDepth": 7.5,
-  "MatchKeeperClaimWide": 9.0,
-  "MatchKeeperClaimReach": 2.5,
-  "MatchKeeperClaimBias": 2.2,
-  "MatchKeeperClaimSlope": 0.20,
-  "MatchKeeperClaimCrowd": 0.35,
-  "MatchKeeperClaimCatch": 0.50,
-  "MatchKeeperCatchSlope": 0.04,
-  "MatchKeeperCatchCrowd": 0.12,
-  "MatchKeeperFlapTime": 2.0,
-  "MatchHeaderSlope": 0.16,
   "MatchHeaderBias": 0.65,
+  "MatchHeaderSlope": 0.16,
+  "MatchKeeperCatchCrowd": 0.12,
+  "MatchKeeperCatchSlope": 0.04,
+  "MatchKeeperClaimBias": 2.2,
+  "MatchKeeperClaimCatch": 0.5,
+  "MatchKeeperClaimCrowd": 0.35,
+  "MatchKeeperClaimDepth": 7.5,
+  "MatchKeeperClaimReach": 2.5,
+  "MatchKeeperClaimSlope": 0.2,
+  "MatchKeeperClaimWide": 9,
   "MatchKeeperClaimWill": [
     0.55,
     0.85
   ],
+  "MatchKeeperFlapTime": 2,
   "MatchKeeperPunch": [
     8,
     18
   ],
+  "TransferRumourOfferPct": 35,
   "TransferRumourPct": [
     30,
     50
   ],
-  "TransferRumourOfferPct": 35,
   "TransferSigningNews": true,
   "MatchHighlightCalmDist": 35,
   "MatchHighlightDangerDist": 25,
-  "MatchHighlightShotLook": 6,
   "MatchHighlightDangerLook": 4,
   "MatchHighlightMaxExtend": 20,
-  "InjuryDaysMinor": [
-    7,
-    14
-  ],
+  "MatchHighlightShotLook": 6,
   "InjuryDaysLight": [
     14,
     42
@@ -1896,6 +1892,10 @@
   "InjuryDaysMedium": [
     42,
     63
+  ],
+  "InjuryDaysMinor": [
+    7,
+    14
   ],
   "InjuryDaysSerious": [
     60,
@@ -1915,16 +1915,236 @@
     1,
     2
   ],
+  "ListTalkLoanMinAge": 22,
+  "ListTalkMinMorale": 58,
+  "ListUpsetChancePct": 70,
   "ListUpsetDrop": [
     16,
     24
   ],
+  "ListUpsetOffListSpeed": 2,
   "ListUpsetWeeks": [
     8,
     10
   ],
-  "ListTalkMinMorale": 58,
-  "ListTalkLoanMinAge": 22,
-  "ListUpsetChancePct": 70,
-  "ListUpsetOffListSpeed": 2.0
+  "PlayTalkChancePct": [
+    5,
+    20
+  ],
+  "PlayTalkChanceStepPct": 2.5,
+  "PlayTalkDelayDays": [
+    1,
+    2
+  ],
+  "PlayUpsetChancePct": 70,
+  "PlayUpsetDrop": [
+    16,
+    24
+  ],
+  "PlayUpsetGames": [
+    4,
+    6
+  ],
+  "PromiseApps": 4,
+  "PromiseBrokenDrop": [
+    22,
+    30
+  ],
+  "PromiseKeptBoost": [
+    2,
+    5
+  ],
+  "PromiseMatches": 8,
+  "FormExpectByStar": [
+    6.7,
+    6.7,
+    6.7,
+    6.72,
+    6.76,
+    6.8,
+    6.85,
+    6.94,
+    7.05
+  ],
+  "FormExpectGroup": [
+    -0.02,
+    -0.03,
+    0,
+    0.05
+  ],
+  "FormStarEnter": 0.2,
+  "FormStarExit": 0.08,
+  "FormStarIdleDays": 42,
+  "FormStarMatches": 10,
+  "FormStarMinMatches": 8,
+  "FormStarOvr": 4,
+  "PlayTalkStars": [
+    3,
+    3.5,
+    4,
+    4.5
+  ],
+  "PlayTalkWaitWeeksMax": [
+    16,
+    12,
+    9,
+    7,
+    5
+  ],
+  "PlayTalkWaitWeeksMin": [
+    12,
+    8,
+    6,
+    5,
+    4
+  ],
+  "ScoutReportBands": [
+    2.5,
+    3.5
+  ],
+  "ScoutReportDays": 14,
+  "ScoutReportFullPct": 80,
+  "ScoutReportPerScout": [
+    2,
+    3
+  ],
+  "MatchDirectProgress": [
+    0.256,
+    0.26
+  ],
+  "MatchTackleRash": 0.32,
+  "MatchTacticTrade": [
+    -0.25,
+    0.55,
+    -0.33,
+    -0.4,
+    -0.13,
+    0.3,
+    -0.85,
+    -0.2,
+    -0.28,
+    -0.2,
+    0.1
+  ],
+  "AiInstrContextGap": 5,
+  "AiInstrFit": 0.35,
+  "AiInstrProfileLean": 0.3,
+  "AiInstrSpread": 0.35,
+  "AiInstrStyleLean": 0.6,
+  "AiInstrZCap": 2,
+  "AiTrainRestAfter": 1,
+  "AiTrainAfter": [
+    5,
+    5
+  ],
+  "AiTrainSeatAfter": [
+    3,
+    5
+  ],
+  "AiTrainPlan": [
+    4,
+    6,
+    1,
+    2,
+    4,
+    2,
+    7,
+    1,
+    7,
+    0
+  ],
+  "TransferSummerStart": [
+    4,
+    1,
+    5,
+    31
+  ],
+  "InjuryConditionMinor": [
+    70,
+    80
+  ],
+  "InjuryConditionLight": [
+    70,
+    80
+  ],
+  "InjuryConditionMedium": [
+    25,
+    35
+  ],
+  "InjuryConditionSerious": [
+    15,
+    25
+  ],
+  "InjuryHealthyRecovery": [
+    1,
+    1,
+    0,
+    0
+  ],
+  "RegTalkMinStars": 3.0,
+  "RegTalkDelayDays": [
+    1,
+    2
+  ],
+  "RegUpsetDrop": [
+    16,
+    24
+  ],
+  "RegUpsetWeeks": [
+    8,
+    10
+  ],
+  "RegPromiseBrokenDrop": [
+    22,
+    30
+  ],
+  "RegTalkAcceptPct": 50,
+  "RegTalkNoUpsetPct": 80,
+  "InjuryReturnConditionMinor": [
+    82,
+    88
+  ],
+  "InjuryReturnConditionLight": [
+    76,
+    84
+  ],
+  "InjuryReturnFatigue": [
+    1.05,
+    1.10
+  ],
+  "InjuryReturnRisk": [
+    1.2,
+    1.3
+  ],
+  "InjuryReturnSeverity": 0,
+  "AiSquadMin": 25,
+  "AiSquadMinGk": 3,
+  "AiSquadDonorKeep": 16,
+  "MatchParryAngle": [
+    25,
+    75
+  ],
+  "MatchParrySpeed": [
+    7,
+    11
+  ],
+  "MatchParryDown": [
+    1.0,
+    1.5
+  ],
+  "MatchParryDownFinish": [
+    0.50,
+    0.70
+  ],
+  "MatchParryDownDist": [
+    8,
+    18
+  ],
+  "AiRenewKeepTop": 18,
+  "AiRenewMaxAge": 30,
+  "AiRenewYears": [
+    1,
+    3
+  ],
+  "PreContractMonths": 6
 }

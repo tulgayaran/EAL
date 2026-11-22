@@ -30,12 +30,21 @@ namespace SuperLig.Core.Model
 
         /// <summary>Ligdeki (Premier League) 20 kulübün id'leri: insan kulüpleri + garanti 15 + yedek torbadan kurayla gelenler. Ad tarihseldir (lig eskiden Süper Lig'di): InSuperLig / SuperLigClubIds "ligde" demektir.</summary>
         public List<int> SuperLigClubIds { get; } = new List<int>();
-        /// <summary>Championship (bir alt lig, 24 kulüp): lige giremeyen yedek kulüpler + veri setinde Premier League'de olup lige alınmayanlar + veri setinin Championship kulüplerinden en güçlüler. Yapay zekâ oynar; sezon sonu düşme / çıkma buradan (kural sonraki karar).</summary>
+        /// <summary>Championship (bir alt lig, 24 kulüp): lige giremeyen yedek kulüpler + veri setinde Premier League'de olup lige alınmayanlar + veri setinin Championship kulüplerinden en güçlüler. Yapay zekâ oynar; sezon sonunda lige çıkma ve ligden düşme buradan (Sim.Promotion: ilk iki + play-off kazananı çıkar, ligin son üç yapay zekâ kulübü düşer).</summary>
         public List<int> ChampionshipClubIds { get; } = new List<int>();
         /// <summary>Championship fikstürü (24 takım, 46 tur; cumartesi + gerektiğinde salı). Yalnız yapay zekâ kulüpleri; gün sonunda ligle aynı motorla oynanır, Competitions'tan izlenir.</summary>
         public Fixture ChampionshipFixture { get; set; }
+        /// <summary>Championship play-off'u (Sim.ChampionshipPlayoff): Championship'in lig maçları bitince kurulur (3.–6.; yarı finaller iki ayak, final Wembley); kazanan üçüncü çıkan kulüptür. null: henüz kurulmadı.</summary>
+        public ChampionshipPlayoff ChampionshipPlayoff { get; set; }
 
         public GameCalendar Calendar { get; set; } = new GameCalendar();
+        /// <summary>Süren sezonun başı (1 Temmuz). Settings.SeasonStart İLK sezonun başıdır ve gün indeksinin sıfırıdır — oyun boyunca değişmez (gün indeksi ↔ tarih çevrimleri onu kullanır);
+        /// sezon n'in başı ondan n − 1 yıl sonradır.</summary>
+        public DateTime SeasonStartDate => Settings.SeasonStart.Date.AddYears(Math.Max(1, Calendar?.Season ?? 1) - 1);
+        /// <summary>Süren sezonun başladığı yıl (2026/27 sezonunda 2026): sözleşme bitiş yılı, Avrupa ve FA Cup tarihleri, sezon etiketi bundan.</summary>
+        public int SeasonYear => SeasonStartDate.Year;
+        /// <summary>Verilen günün düştüğü sezonun başladığı yıl (1 Temmuz sınırı): pencere açılışında katılacak oyuncunun sözleşme yılı katılım gününün sezonundan sayılır.</summary>
+        public int SeasonYearOf(DateTime day) { var s = Settings.SeasonStart; int y = day.Year; return day.Date < new DateTime(y, s.Month, s.Day) ? y - 1 : y; }
         public Fixture Fixture { get; set; } = new Fixture();
         /// <summary>Kuruluş draft'ı (oyun başı; bkz. DraftGenerator / GameSession).</summary>
         public DraftState Draft { get; set; } = new DraftState();
@@ -113,14 +122,15 @@ namespace SuperLig.Core.Model
         public List<Staff> Staff { get; } = new List<Staff>();
         public Staff GetStaff(int id) { foreach (var s in Staff) if (s.Id == id) return s; return null; }
         public IEnumerable<Staff> StaffOf(Club c) => c.StaffIds.Select(GetStaff).Where(s => s != null);
-        /// <summary>Bütün yarışmaların çizilmiş maçları (lig, Avrupa, kupa, hazırlık, Championship); kupa turları çekildikçe eklenir.</summary>
+        /// <summary>Bütün yarışmaların çizilmiş maçları (lig, Avrupa, kupa, hazırlık, Championship ve play-off'u); kupa ve play-off turları çekildikçe eklenir.</summary>
         public IEnumerable<Match> AllMatches() => Fixture.Matches.AsEnumerable()
             .Concat(EuroCompetitions.SelectMany(c => c.AllMatches))
             .Concat(FaCup?.Rounds.SelectMany(r => r.Ties).SelectMany(t => new[] { t.First, t.Second }).Where(m => m != null) ?? Enumerable.Empty<Match>())
             .Concat(Friendlies)
-            .Concat(ChampionshipFixture?.Matches ?? Enumerable.Empty<Match>());
-        /// <summary>Kulübün bütün maçları (lig + Avrupa + FA Cup), tarih sırasıyla.</summary>
-        public IEnumerable<Match> MatchesOf(int clubId) => Fixture.Of(clubId).Concat(ChampionshipFixture?.Of(clubId) ?? Enumerable.Empty<Match>()).Concat(EuroCompetitions.SelectMany(c => c.MatchesOf(clubId))).Concat(FaCup?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(Friendlies.Where(m => m.HomeClubId == clubId || m.AwayClubId == clubId)).OrderBy(m => m.Date);
+            .Concat(ChampionshipFixture?.Matches ?? Enumerable.Empty<Match>())
+            .Concat(ChampionshipPlayoff?.AllMatches ?? Enumerable.Empty<Match>());
+        /// <summary>Kulübün bütün maçları (lig + Avrupa + FA Cup + Championship play-off'u), tarih sırasıyla.</summary>
+        public IEnumerable<Match> MatchesOf(int clubId) => Fixture.Of(clubId).Concat(ChampionshipFixture?.Of(clubId) ?? Enumerable.Empty<Match>()).Concat(ChampionshipPlayoff?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(EuroCompetitions.SelectMany(c => c.MatchesOf(clubId))).Concat(FaCup?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(Friendlies.Where(m => m.HomeClubId == clubId || m.AwayClubId == clubId)).OrderBy(m => m.Date);
 
         // --- Erişim ---
         public Player GetPlayer(int id) => _players.TryGetValue(id, out var p) ? p : null;
@@ -142,7 +152,7 @@ namespace SuperLig.Core.Model
         public void MovePlayer(Player p, Club to)
         {
             Detach(p);
-            if (p.ClubId != to?.Id) p.ClearListTalk();   // kulüp değişti: liste konuşması ve küskünlüğü eski kulüpte kalır
+            if (p.ClubId != to?.Id) p.ClearTalks();   // kulüp değişti: konuşmalar, küskünlükler ve söz eski kulüpte kalır
             p.ClubId = to?.Id;
             to?.PlayerIds.Add(p.Id);
         }
@@ -151,7 +161,7 @@ namespace SuperLig.Core.Model
         public void MoveToYouth(Player p, Club to)
         {
             Detach(p);
-            if (p.ClubId != to?.Id) p.ClearListTalk();
+            if (p.ClubId != to?.Id) p.ClearTalks();
             p.ClubId = to?.Id;
             to?.YouthPlayerIds.Add(p.Id);
         }

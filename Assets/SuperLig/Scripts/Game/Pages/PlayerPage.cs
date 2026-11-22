@@ -250,6 +250,16 @@ namespace SuperLig.Game.Pages
                     var offer = new Button(() => UIShell.Instance.Open(new TransferOfferPage(_p))) { text = text + "  ▶" };
                     offer.AddToClassList("tool-btn"); offer.EnableInClassList("active", counter); if (first) offer.style.marginLeft = 0; row.Add(offer); first = false;
                 }
+                if (!free && !talks && !refused && !takenElsewhere && (deal == null || !deal.Active) && Session.PreContractOpen(_p))
+                {   // ön sözleşme: sözleşmesinin son aylarında ve kulübü uzatmayacak — kulübe teklifsiz, bedelsiz görüşme (oyuncu sözleşmesi bitince katılır)
+                    var pre = new Button(() =>
+                    {
+                        var r = Boot.Send(new ContractOfferCommand { PlayerId = _p.Id });
+                        if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
+                        UIShell.Instance.Open(new ContractOfferPage(_p));
+                    }) { text = "PRE-CONTRACT OFFER  ▶", tooltip = "His contract is running out and his club will not renew it: agree terms now, he joins for free when it ends" };
+                    pre.AddToClassList("tool-btn"); if (first) pre.style.marginLeft = 0; row.Add(pre); first = false;
+                }
                 bool listed = my.ShortlistIds.Contains(_p.Id);
                 var sl = new Button(() => { var r = Boot.Send(new ShortlistCommand { PlayerId = _p.Id, Add = !listed }); UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = listed ? "REMOVE FROM SHORTLIST" : "ADD TO SHORTLIST" };
                 sl.AddToClassList("tool-btn"); if (first) sl.style.marginLeft = 0; row.Add(sl);
@@ -541,7 +551,7 @@ namespace SuperLig.Game.Pages
             }
             var b = PlayerCols.KnowledgeTag(lbl);   // listelerdeki rozetle aynı
             b.tooltip = lbl == "full" ? "Fully known: every value is exact."
-                      : lbl == "scouted" ? $"Scouted: the values are your scouts' estimates, not exact figures — with a scouting level of {MyClub.ScoutLevel:0.0} some attributes may be a point or two off. Signing the player reveals the real values."
+                      : lbl == "scouted" ? $"Fully scouted: the values are your scouts' estimates, not exact figures — with a scouting level of {MyClub.ScoutLevel:0.0} some attributes may be a point or two off. Signing the player reveals the real values."
                       : $"Known as {lbl}: current ability and attributes are shown as ranges (CA ±{Knowledge.CaWidth(World, MyClub, _p):0.#}★). Signing the player reveals everything.";
             return b;
         }

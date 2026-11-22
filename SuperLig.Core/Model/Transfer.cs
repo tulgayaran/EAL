@@ -59,6 +59,16 @@ namespace SuperLig.Core.Model
         public bool SaleAwaitingConfirm => SalePending && AgreedOn.HasValue;
         /// <summary>Kulüple anlaşılan teklif (TransferBid.Id; 0 = yok — serbest oyuncu ya da satış): bonservis ve ek kalemler oradan; bu kayıt oyuncuyla sözleşme görüşmesidir.</summary>
         public int BidId { get; set; }
+        /// <summary>SÖZLEŞME YENİLEME (kendi oyuncumla görüşme): satan ve alan kulüp aynıdır. Anlaşılınca hemen yürürlüğe girer — onay adımı ve katılım günü yoktur (GameSession.CompleteRenewal).</summary>
+        public bool Renewal => !Sale && SellerClubId.HasValue && SellerClubId.Value == BuyerClubId;
+        /// <summary>ÖN SÖZLEŞME (sözleşmesinin son aylarındaki, kulübünün uzatmayacağı oyuncuyla bedelsiz anlaşma — GameSession.PreContractOpen): kulübe teklif yoktur (BidId 0, bonservis 0);
+        /// oyuncu sözleşmesi bitince, sıradaki sezonun ilk günü katılır.</summary>
+        public bool PreContract => !Sale && BidId == 0 && SellerClubId.HasValue && SellerClubId.Value != BuyerClubId;
+        /// <summary>Bonservissiz imza (serbest oyuncu ya da ön sözleşme): oyuncunun menajeri serbest oyuncu gibi pazarlık eder.</summary>
+        public bool FreeSigning => !SellerClubId.HasValue || PreContract;
+        /// <summary>Alım yapay zekâ kulübündendi ve oyuncu katıldı: satan kulübe gelen ikame oyuncu (GameSession.AiSquadsDaily — gidene en benzer profil; 0 = henüz aranmadı / gerekmez,
+        /// SquadFiller.NoReplacement = arandı, bulunamadı; kayıt v115).</summary>
+        public int ReplacementId { get; set; }
         /// <summary>Sözleşme görüşmesi (Sim.ContractAi; tasarım §9 "Sözleşme ekranı"): Offer menajerin son teklifi, Counter oyuncunun menajerinin masadaki şartları (açılışta istedikleri,
         /// sonra karşı teklifi; görüşme bitince null), Agreed imzalanan sözleşme. Maaş ve süre anlaşmada Wage / Years'a da yazılır.</summary>
         public ContractOffer Offer { get; set; }

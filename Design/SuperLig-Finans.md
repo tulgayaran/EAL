@@ -91,7 +91,7 @@ S = 0,60 × lig + 0,25 × Avrupa + 0,15 × kupa. Aylık sponsorluk = €4M × (%
 Forma, atkı, lisanslı ürün satışı (stat dışı mağaza ve çevrim içi). Her ay sonunda işlenir (biten ayın son günü tarihiyle; `Sim.Finance.Merchandising`) ve iki parçadır (karar: satış her ay rastgeledir, ayın başarısıyla ve gelen yıldızlarla artar):
 
 - **Aylık satış — ayın başarısına göre kura.** Ayın başarısı **S** = o ayın oynanmış resmî maçlarında (lig, FA Cup, Avrupa; hazırlık sayılmaz) **maç başı puanın 3'e oranı** (galibiyet 3, beraberlik — penaltıyla biten dâhil — 1; `MonthSuccess`); o ay resmî maç yoksa (Temmuz) **0,5** (`MerchNoMatchScore`). S aralığı belirler: hepsi yenilgi (S = 0) **€1,0–1,5M** (`MerchLow`), hepsi galibiyet (S = 1) **€3,0–4,0M** (`MerchHigh`), arası doğrusal — maç başı 1,5 puanlık ay €2,0–2,75M. Tutar bu aralıktan kulüp ve ay başına kurayla çekilir, €10K'ya yuvarlanır.
-- **Yıldız formaları — gelen yıldız oyuncu.** Ay içinde **transferle** (`Player.JoinedOn`) ya da **kiralıkla** (`PlayerLoan.Starts`) gelen ve ay sonunda kulüpte olan her oyuncu için ayrı satır ("July · shirt sales: Haaland (5★)"): yıldızı (OVR yıldızı, `CurrentStars`) **3,5–4★** ise **+€0,5–1,0M** (`MerchStarBonus`), **4,5–5★** ise **+€1,5–2,5M** (`MerchStarBonusTop`); eşikler `MerchStarLevels` (3,5 = OVR 78+, 4,5 = OVR 86+), oyuncu başına kura. Oyunun kuruluş günü (sezon başı: draft ve kadro tamamlama) gelenler sayılmaz.
+- **Yıldız formaları — gelen yıldız oyuncu.** Ay içinde **transferle** (`Player.JoinedOn`) ya da **kiralıkla** (`PlayerLoan.Starts`) gelen ve ay sonunda kulüpte olan her oyuncu için ayrı satır ("July · shirt sales: Haaland (5★)"): yıldızı (niteliklerden gelen yıldız, `BaseStars`; form yıldızı sayılmaz) **3,5–4★** ise **+€0,5–1,0M** (`MerchStarBonus`), **4,5–5★** ise **+€1,5–2,5M** (`MerchStarBonusTop`); eşikler `MerchStarLevels` (3,5 = OVR 78+, 4,5 = OVR 86+), oyuncu başına kura. Oyunun kuruluş günü (sezon başı: draft ve kadro tamamlama) gelenler sayılmaz.
 
 Kuralar dünya seed'i, kulüp, oyuncu ve aydan deterministiktir (çevrimiçi her kopyada aynı). Yapay zekâ kulüpleri de aynı kuralla alır. Ölçü (kayıtlı oyun, Temmuz–Ekim, ligin bütün kulüpleri — maç oynatmadan, geçmiş aylara uygulandı): aylık €1,11–3,36M, ortalama €2,28M; o ayki bütün maçlarını kaybeden kulüp €1,11M, maç başı 2,3 puan alan €3,36M.
 
@@ -157,7 +157,7 @@ Deplasman maçında takımın ulaşım ve konaklaması; yarışmaya göre (`Expe
 
 Ev maçının işletme gideri: güvenlik, temizlik, maç günü personeli, enerji. **Seyirci başına €6,5** (`ExpenseMatchDayPerHead`; kombineli seyirci de sayılır, tarafsız sahada yarısı). Örnek: 47.000 seyirci → −€306K.
 
-**İğne ücreti** de bu kalemdedir: insan kulübünün maç kadrosundaki (ilk 11 ya da yedek; oyuna girse de girmese de) her iğneli sakat için maç günü **€30K** (`InjuryInjectionCost`; ev ve deplasman maçında), ayrı satır, notta oyuncu ve rakip ("Painkilling injection: Saka (at Arsenal)"; Tasarım §9 "Sakatlıklar").
+**İğne ücreti** bu kalemdedir: `InjuryInjectionCost` (karar: 0 — iğne ücretsizdir, satır yazılmaz). Sıfırdan büyük yazılırsa insan kulübünün maç kadrosundaki (ilk 11 ya da yedek; oyuna girse de girmese de) her iğneli sakat için maç günü bu tutar ayrı satırla düşer, notta oyuncu ve rakip ("Painkilling injection: Saka (at Arsenal)"; Tasarım §9 "Sakatlıklar").
 
 ### 5.10 Loan Repayments and Interest — kredi taksiti ve faizi
 

@@ -206,7 +206,7 @@ namespace SuperLig.ConsoleApp
                 void Use(Club c, Tactic t0) { var own = AiTactics.BaseStyle(world, c); if (t0.Style == own) useOwn++; else if (t0.Style == TacticStyle.ParkTheBus) usePb++; else useCa++; }
                 foreach (var (h, a) in fixtures)
                 {
-                    var ctxH = new AiTactics.Context { Home = true, Date = world.Calendar.Today, OpponentStyle = AiTactics.BaseStyle(world, a) }; var ctxA = new AiTactics.Context { Home = false, Date = world.Calendar.Today, OpponentStyle = AiTactics.BaseStyle(world, h) };
+                    var ctxH = new AiTactics.Context { Home = true, Date = world.Calendar.Today }; var ctxA = new AiTactics.Context { Home = false, Date = world.Calendar.Today };
                     AiTactics.Prepare(world, h, a, null, ctxH); var th = h.Tactics[0]; var luH = th.Lineup; var tacH = new Tactic { Style = th.Style, Mentality = th.Mentality, Familiarity = th.Familiarity, Instr = th.InstrCopy() }; Use(h, th);
                     AiTactics.Prepare(world, a, h, null, ctxA); var ta = a.Tactics[0]; var luA = ta.Lineup; var tacA = new Tactic { Style = ta.Style, Mentality = ta.Mentality, Familiarity = ta.Familiarity, Instr = ta.InstrCopy() }; Use(a, ta);
                     inputs.Add((new MatchTeamInput { Club = h, Name = h.Name, Home = true, Crowd = 1.0, Lineup = luH, Tactic = tacH, StyleFamiliarity = AiTactics.StyleFamiliarityOf(h), AiProfile = AiTactics.ProfileOf(world, h) }, new MatchTeamInput { Club = a, Name = a.Name, Home = false, Crowd = 1.0, Lineup = luA, Tactic = tacA, StyleFamiliarity = AiTactics.StyleFamiliarityOf(a), AiProfile = AiTactics.ProfileOf(world, a) }, unchecked(seed * 7919 + sn * 100003 + inputs.Count * 131)));

@@ -27,6 +27,7 @@ namespace SuperLig.ConsoleApp
         {
             GameConfig.Load(Path.Combine(Path.GetDirectoryName(src), GameConfig.FileName));
             GameConfig.Current.ListTalkChancePct = new[] { 0, 0 };   // listeye konan oyuncu konuşmaya gelmez: yanıt zorunlu sorusu denemenin gün akışını kilitlemez
+            GameConfig.Current.PlayTalkChancePct = new[] { 0.0, 0.0 };   // oynamayan mutsuz oyuncu da gelmez (aynı gerekçe)
             GameLog.Start(Path.Combine(AppContext.BaseDirectory, "SuperLig-vekil.log"), "vekil yönetim denemesi");
             int fail = 0;
             void Check(bool ok, string what) { System.Console.WriteLine($"  [{(ok ? "OK " : "HATA")}] {what}"); if (!ok) fail++; }

@@ -111,7 +111,9 @@ namespace SuperLig.Game.Pages
             return box;
         }
 
-        /// <summary>value = kesin (alt) sınır; high ≥ value verilirse arası beyaz çizilir.</summary>
+        /// <summary>value = kesin (alt) sınır; high ≥ value verilirse arası beyaz çizilir. Beyaz katman yalnız belirsiz dilimi (value … high) kaplar, renkli katmanın altına girmez:
+        /// soluk çizilen satırda (opacity — Transfer Centre'ın kapanmış satırı) katmanlar ayrı ayrı saydamlaşır, alttaki beyaz sarıya karışıp yıldızı bej gösterir. Katman sola kaydığı için
+        /// içindeki tam boy yıldız görseli aynı kadar geri çekilir (şekil yerinde kalır).</summary>
         protected static void SetStars(VisualElement box, double value, double high = -1)
         {
             if (high < value) high = value;
@@ -119,8 +121,10 @@ namespace SuperLig.Game.Pages
             {
                 float lo = (float)System.Math.Max(0.0, System.Math.Min(1.0, value - k)) * 100f;
                 float hi = (float)System.Math.Max(0.0, System.Math.Min(1.0, high - k)) * 100f;
-                box[k][0].style.width = Length.Percent(hi);
-                box[k][1].style.width = Length.Percent(lo);
+                var star = box[k]; var unk = star[0];
+                unk.style.left = Length.Percent(lo); unk.style.width = Length.Percent(System.Math.Max(0f, hi - lo));
+                if (unk.childCount > 0) unk[0].style.left = -(lo / 100f) * star.style.width.value.value;   // yıldız görseli katmanla kaymasın
+                star[1].style.width = Length.Percent(lo);
             }
             box.tooltip = high > value ? $"{value:0.0} – {high:0.0} stars (uncertain)" : value.ToString("0.0") + " stars";
         }

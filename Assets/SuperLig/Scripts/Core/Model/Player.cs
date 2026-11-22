@@ -109,6 +109,35 @@ namespace SuperLig.Core.Model
         public bool ListUpset => ListUpsetDays > 0;
         /// <summary>Liste konuşması ve küskünlüğünü sıfırlar (kulüp değişimi).</summary>
         public void ClearListTalk() { ListTalkKind = 0; ListTalkDay = 0; ListUpsetDrop = 0; ListUpsetDays = 0; }
+        /// <summary>OYNAMA SÜRESİ KONUŞMASI (GameSession.PlayTalks; tasarım "Oynamayan mutsuz oyuncu"): oynama süresinden mutsuz (Unhappy) A takımı saha oyuncusu önce yıldızına bağlı bir süre bekler,
+        /// sonra oynamadığı her resmî maçtan sonra kurayla menajere gelir. PlayTalkDay: bekleyen konuşmanın günü (gün indeksi; 0 = yok). PlayTalkFrom: bekleme süresinin bittiği, kuranın başladığı gün
+        /// (gün indeksi; 0 = süre çekilmedi — mutsuz olduğu maçta ya da "sabret" yanıtını kabul edince çekilir; oynayıp mutsuzluğu geçince sıfırlanır). PlayTalkTries: bekleme bittikten sonra
+        /// çekilen kura sayısı (olasılık bununla artar).</summary>
+        public int PlayTalkDay { get; set; }
+        public int PlayTalkFrom { get; set; }
+        public int PlayTalkTries { get; set; }
+        /// <summary>OYNAMAMA KÜSKÜNLÜĞÜ (menajer söz vermedi ve oyuncu küstü, ya da verilen söz tutulmadı): moral tavanı. PlayUpsetDrop: tavanın düşüklüğü (puan — moral en çok MoraleModel.Center − bu kadar),
+        /// PlayUpsetStep: oynadığı her resmî maçta (20+ dk) tavanın yükseldiği puan. ZAMANLA SÖNMEZ: yalnız oynadıkça yükselir (MoraleModel.PlayUpsetOnAppearance).</summary>
+        public double PlayUpsetDrop { get; set; }
+        public double PlayUpsetStep { get; set; }
+        public bool PlayUpset => PlayUpsetDrop > 0;
+        /// <summary>SÖZ (menajer daha çok oynatacağına söz verdi): PromiseLeft = pencerede kalan resmî maç (0 = söz yok), PromiseNeed = o pencerede hâlâ oynaması gereken maç (20+ dk). Sakat ya da cezalı olduğu
+        /// maç pencereden düşmez. PromiseNeed 0'a inince söz tutulmuştur; kalan maç gerekenden azalınca bozulmuştur (GameSession.PlayTalksAfterMatch). Kadro listesinde INF rozeti "Prm".</summary>
+        public int PromiseLeft { get; set; }
+        public int PromiseNeed { get; set; }
+        public bool Promised => PromiseLeft > 0;
+        /// <summary>KAYIT KONUŞMASI (GameSession.RegTalks; tasarım "Kayıt dışı kalan oyuncu"): RegTalkDay — lig listesinde yer verilmeyen oyuncunun menajere geleceği gün (gün indeksi; 0 = yok);
+        /// RegPromiseCloses — NEXT WINDOW sözünün vadesine kalan pencere kapanışı (0 = söz yok; sıradaki pencerenin kapanışında listede değilse söz bozulur); RegUpsetDrop / RegUpsetDays — kayıt
+        /// küskünlüğü: moral tavanının bugünkü düşüklüğü (puan) ve kalan süre (gün; 0 = küskün değil), ikisi birlikte doğrusal söner (MoraleModel.RegUpsetTick).</summary>
+        public int RegTalkDay { get; set; }
+        public int RegPromiseCloses { get; set; }
+        public double RegUpsetDrop { get; set; }
+        public double RegUpsetDays { get; set; }
+        public bool RegUpset => RegUpsetDays > 0;
+        public bool RegPromised => RegPromiseCloses > 0;
+
+        /// <summary>Bütün konuşma, küskünlük ve söz durumunu sıfırlar (kulüp değişimi: World.MovePlayer / MoveToYouth).</summary>
+        public void ClearTalks() { ClearListTalk(); PlayTalkDay = 0; PlayTalkFrom = 0; PlayTalkTries = 0; PlayUpsetDrop = 0; PlayUpsetStep = 0; PromiseLeft = 0; PromiseNeed = 0; RegTalkDay = 0; RegPromiseCloses = 0; RegUpsetDrop = 0; RegUpsetDays = 0; }
 
         /// <summary>Bireysel antrenman: öğrenilen yeni mevki (null = yok) ve ilerleme 0–100 (Sim.IndividualTraining). Bitince mevki AltPositions'a girer.</summary>
         public Position? LearningPosition { get; set; }
@@ -150,12 +179,25 @@ namespace SuperLig.Core.Model
         /// <summary>Yarışmadaki sezon istatistiği (yoksa açılır).</summary>
         public CompStats StatsFor(int comp) { if (!CompStats.TryGetValue(comp, out var cs)) CompStats[comp] = cs = new CompStats(); return cs; }
         public List<double> RecentRatings { get; } = new List<double>();   // son maçlar (en yeni sonda)
+        /// <summary>Son puan belleği: RecentRatings en çok bu kadar resmî maç tutar (LAST 5, AV RAT, form çarpanı ve form yıldızı bundan okur).</summary>
+        public const int RecentCap = 10;
+        /// <summary>FORM YILDIZI (Sim.FormStars): +1 = uzun süredir seviyesinin üstünde oynuyor (CA yarım yıldız yüksek), −1 = altında (yarım yıldız düşük), 0 = olağan. Puanlı resmî maçtan sonra belirlenir.</summary>
+        public int FormStar { get; set; }
+        /// <summary>Form yıldızının saydığı puanlı resmî maç (son uzun aradan beri; en çok RecentCap) ve son puanlı resmî maçın günü (uzun ara ölçüsü: GameConfig.FormStarIdleDays).</summary>
+        public int FormRated { get; set; }
+        public DateTime? LastRatedOn { get; set; }
+        /// <summary>Form yıldızının OVR karşılığı: kademe × GameConfig.FormStarOvr (yarım yıldız = 4 OVR). Gösterilen yıldıza (CurrentStars), yerdeki OVR'a (Rating.PositionFit) ve maç çarpanına
+        /// (Sim.FormStars.Factor) girer; Ovr'ın kendisi değişmez — değer, maaş, potansiyel ondan okunur.</summary>
+        public int FormOvr => FormStar * GameConfig.Current.FormStarOvr;
         public double AvgRating => RecentRatings.Count == 0 ? 0 : RecentRatings.Average();
         /// <summary>Son n maçın ortalama puanı (maç yoksa 0).</summary>
         public double AvgRatingLast(int n) => RecentRatings.Count == 0 ? 0 : RecentRatings.Skip(Math.Max(0, RecentRatings.Count - n)).Average();
         /// <summary>Sakatlık (null = sağlam); gerçek süre gizlidir, ekranda aralık (Sim.Injuries.Label). Sezon başı sakatlıkları Sim.Injuries.SeedClub.</summary>
         public Injury Injury { get; set; }
         public bool Injured => Injury != null;
+        /// <summary>Sakatlıktan yeni döndü (Sim.Injuries.DayTick iyileşince işaretler; kayıt v114): kulübünün sıradaki maçında oynarsa daha çok yorulur, sakatlık riski artar, sakatlanırsa derecesi
+        /// GameConfig.InjuryReturnSeverity (MatchSim). Kulübün o maçı oynanınca kalkar (GameSession.ApplyResult — oyuncu oynamasa da).</summary>
+        public bool BackFromInjury { get; set; }
 
         // --- Türetilmiş değerler (hesaplanır, saklanmaz) ---
         public bool IsGoalkeeper => Position == Position.GK;
@@ -164,8 +206,10 @@ namespace SuperLig.Core.Model
 
         public bool CanPlay(Position p) => Position == p || AltPositions.Contains(p);
 
-        /// <summary>Mevcut yetenek yıldızı (1–5, yarım adım; ½★ yok). OVR gizli; menajer bunu görür.</summary>
-        public double CurrentStars => StarRating.FromOvr(Ovr);
+        /// <summary>Mevcut yetenek yıldızı (1–5, yarım adım; ½★ yok). OVR gizli; menajer bunu görür. Form yıldızı içindedir (FormOvr): formda oyuncu yarım yıldız yüksek, formsuz yarım yıldız düşük görünür.</summary>
+        public double CurrentStars => StarRating.FromOvr(Ovr + FormOvr);
+        /// <summary>Form yıldızı sayılmadan yetenek yıldızı (yalnız niteliklerden): para ve kural hesapları bunu kullanır (forma geliri, kayıt sırası, sezon başı sakatlık dağıtımı).</summary>
+        public double BaseStars => StarRating.FromOvr(Ovr);
         /// <summary>GERÇEK potansiyel yıldızı (gizli); menajer bunu değil, PaLow–PaHigh aralığını görür.</summary>
         public double PotentialStars => StarRating.FromOvr(Math.Max(Ovr, Potential ?? Ovr));
 
@@ -185,7 +229,7 @@ namespace SuperLig.Core.Model
             {
                 double ca = CurrentStars;
                 if (Age >= PaCertainAge) return (ca, ca);
-                if (PaLow < 0) { double t = PotentialStars; return (t, t); }
+                if (PaLow < 0) { double t = Math.Max(PotentialStars, ca); return (t, t); }
                 double low = Math.Max(PaLow, ca), high = Math.Max(PaHigh, low);
                 return (low, high);
             }
