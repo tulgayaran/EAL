@@ -1030,7 +1030,7 @@ namespace SuperLig.Core.Commands
                 for (int i = 0; i < parts.Length; i++) parts[i] = 1469598103934665603L;
                 void Mix(int part, long v) { parts[part] = (parts[part] ^ v) * 1099511628211L; }
                 long StrHash(string str) { if (str == null) return -1; long h = 1469598103934665603L; foreach (char ch in str) h = (h ^ ch) * 1099511628211L; return h; }   // string.GetHashCode süreçten sürece değişir (rastgele tohum) — deterministik FNV
-                Mix(0, World.Calendar.DayIndex); Mix(0, World.Calendar.Today.Ticks); Mix(0, World.InjuriesSeeded ? 1 : 0); Mix(0, SetupComplete ? 1 : 0);
+                Mix(0, World.Calendar.DayIndex); Mix(0, World.Calendar.Today.Ticks); Mix(0, World.InjuriesSeeded ? 1 : 0); Mix(0, SetupComplete ? 1 : 0); Mix(0, World.DevStartMonth);
                 if (World.AiLeagueMean != null && World.AiLeagueSd != null) { foreach (var v in World.AiLeagueMean) Mix(4, (long)Math.Round(v * 10000)); foreach (var v in World.AiLeagueSd) Mix(4, (long)Math.Round(v * 10000)); }   // yapay zekâ stil ölçüsü
                 foreach (var c in World.Clubs.Where(x => x.InSuperLig).OrderBy(x => x.Id))
                 {
@@ -1044,6 +1044,7 @@ namespace SuperLig.Core.Commands
                     Mix(3, c.PlayerIds.Count); Mix(3, c.YouthPlayerIds.Count);
                     if (!c.IsHuman) foreach (var sfv in c.AiStyleFam) Mix(4, (long)Math.Round(sfv * 10));   // yapay zekâ kulübünün stil aşinalıkları (haftalık çalışmayla değişir; maç hazırlığı yalnız okur)
                     long ids = 0; foreach (var id in c.PlayerIds) ids += id * 31L; Mix(3, ids);
+                    { long at = 0, vs = 0; foreach (var id in c.PlayerIds.Concat(c.YouthPlayerIds)) { var dp = World.GetPlayer(id); if (dp == null) continue; for (int k = 0; k < Attributes.Count; k++) at += dp.Attributes[(Attr)k] * (k + 1L); vs += dp.Value / 1000 + dp.ValueOvr + dp.Age * 7L; } Mix(3, at); Mix(3, vs); }   // nitelikler, değer ve yaş (gelişim ve yaşlanma — Sim.Development)
                     { long bk = 0; foreach (var id in c.PlayerIds.Concat(c.YouthPlayerIds)) { var bpl = World.GetPlayer(id); if (bpl != null && bpl.BackFromInjury) bk += id * 13L + 1; } if (bk != 0) Mix(3, bk); }   // sakatlıktan dönüş işaretleri (maç motoru okur)
                     if (c.IsHuman)
                     {
@@ -1076,6 +1077,7 @@ namespace SuperLig.Core.Commands
                 foreach (var mc in World.MatchCommands) { Mix(6, mc.Chain); Mix(6, mc.ClubId); Mix(6, mc.Kind); Mix(6, mc.A); Mix(6, mc.B); }
                 foreach (var hc in World.Clubs.Where(x => x.IsHuman)) { Mix(6, hc.SuccessSeasons.Count); foreach (var sp in hc.SuccessSeasons) Mix(6, sp); }   // menajer başarı sıralaması: biten sezonların puanı
                 Mix(6, World.Friendlies.Count); foreach (var f in World.Friendlies) { Mix(6, f.Date.Ticks); Mix(6, f.HomeClubId * 131 + f.AwayClubId); }
+                Mix(6, World.History.Count); foreach (var ar in World.History) { Mix(6, ar.Season); Mix(6, ar.WinnerOf(CompetitionKind.SuperLig) ?? -1); Mix(6, ar.Fixture.Matches.Count); Mix(6, ar.Players.Count); }   // biten sezonların arşivi (tasarım §2.10)
                 var d = World.Draft;
                 if (d != null)
                 {
@@ -3877,6 +3879,7 @@ namespace SuperLig.Core.Commands
             World.Calendar.AdvanceDay();
             GameLog.Event(World.Calendar.Today, $"gün ilerledi → gün {World.Calendar.DayIndex}");
             ContractReminders();   // ön sözleşme döneminin açıldığı gün ve 1 Haziran: sözleşmesi bu yaz biten oyuncular
+            MonthlyDevelopment();   // ayın 1'i: oyuncu gelişimi ve yaşlanmanın aylık adımı (1 Temmuz'da sezon geçişinden önce — biten sezonun dakikaları ve yaşıyla)
             if (SeasonRolloverDue) SeasonRollover();   // 1 Temmuz: yeni sezon günün öteki işlerinden önce kurulur (yaz penceresi bugün açılır — bekleyen transferler aşağıda gerçekleşir)
             DeadlinePullForward();   // pencerenin son günü sabahı: bekleyen bütün yanıt, görüşme ve onay günleri bugüne çekilir
             PruneInbox();
@@ -3965,7 +3968,9 @@ namespace SuperLig.Core.Commands
                     if (p.FocusAttr != null)
                     {
                         var fa = p.FocusAttr.Value; string fname = Sim.IndividualTraining.FocusLabel(fa);
+                        int faBefore = p.Attributes[fa];
                         int step = Sim.IndividualTraining.FocusDayTick(p, md, coachI);
+                        Development.Log(p, Development.MonthIndex(World.Calendar.Today), fa, p.Attributes[fa] - faBefore);   // gelişim kaydı (oyuncu sayfası › DEVELOPMENT grafiği)
                         if (step > 0 && club.Seat >= 0)
                             Post(club.Seat, InboxKind.Player, $"{p.Name}: {fname} up to {step}", $"His additional focus is paying off — **{fname} has risen to {step}**.\n\nHe keeps working on it; the next step is about {Sim.IndividualTraining.FocusDaysToNextStep(p, coachI)} days away.");
                         else if (step < 0 && club.Seat >= 0)

@@ -77,6 +77,13 @@ namespace SuperLig.Core.Model
         public long Value { get; set; }
         /// <summary>Değer gerçek veriden mi (Transfermarkt) yoksa formülden mi.</summary>
         public bool ValueFromData { get; set; }
+        /// <summary>Değerin ölçüsü: değerin son belirlendiği andaki OVR (0 = henüz yazılmadı — ilk aylık gelişim adımı o günkü OVR'yi yazar). Yaz değerlemesi (Sim.Development.Revalue)
+        /// değeri, formülün bugünkü OVR ve yaşla verdiği değerin bu OVR ve bir önceki yaşla verdiğine oranıyla çarpar; sonra bugünkü OVR'yi yazar. Kayda girer (v118).</summary>
+        public int ValueOvr { get; set; }
+        /// <summary>GELİŞİM KAYDI (Sim.Development.Log; tasarım §9.4): kalıcı nitelik değişimleri — gelişim, gerileme, zihinsel artış ve bireysel antrenmanın verdiği iç puanlar — ay ay,
+        /// paketli (ay sayacı · nitelik · fark). Geçici dalgalanma kaydedilmez (hesaplanır). Son GameConfig.DevHistoryMonths ayı tutar; oyuncu sayfasının DEVELOPMENT grafiği
+        /// bundan çizilir (Development.History). Kayda girer (v119).</summary>
+        public List<int> DevLog { get; } = new List<int>();
         /// <summary>Yıllık maaş (€), bkz. WageModel; listelerde yıllık gösterilir (oyuncu sayfasında haftalık da).</summary>
         public long Wage { get; set; }
         /// <summary>Sözleşme bitiş yılı (sezon sonu, Haziran; 0 = bilinmiyor/yok — AI kulüp oyuncuları şimdilik). Draft'ta doğrudan imzada menajer seçer (1–5 yıl).</summary>

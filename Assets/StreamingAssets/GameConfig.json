@@ -2146,5 +2146,54 @@
     1,
     3
   ],
-  "PreContractMonths": 6
+  "PreContractMonths": 6,
+  "DevGrowMaxAge": 26,
+  "DevPlayMinMatches": 5,
+  "DevMentalMaxAge": 32,
+  "DevGkAgeShift": 3,
+  "DevPlayFullShare": 0.6,
+  "DevGrowRate": [
+    0.15,
+    0.25
+  ],
+  "DevPlayFactor": [
+    0.7,
+    1.2
+  ],
+  "DevMentalGain": [
+    0.2,
+    0.5
+  ],
+  "DevDeclineAge": [
+    30,
+    33,
+    35
+  ],
+  "DevDeclinePhysical": [
+    0.3,
+    0.8,
+    1.0,
+    2.0,
+    2.5,
+    3.5
+  ],
+  "DevDeclineTechnical": [
+    0,
+    0,
+    0.3,
+    0.8,
+    0.8,
+    1.5
+  ],
+  "DevWaveAmp": 2,
+  "DevHistoryMonths": 36,
+  "DevWaveChance": 0.25,
+  "DevWaveMonths": [
+    4,
+    9
+  ],
+  "DevOtherShare": [
+    0.75,
+    0.95
+  ]
 }

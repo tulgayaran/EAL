@@ -43,6 +43,8 @@ namespace SuperLig.Core.Model
         public DateTime SeasonStartDate => Settings.SeasonStart.Date.AddYears(Math.Max(1, Calendar?.Season ?? 1) - 1);
         /// <summary>Süren sezonun başladığı yıl (2026/27 sezonunda 2026): sözleşme bitiş yılı, Avrupa ve FA Cup tarihleri, sezon etiketi bundan.</summary>
         public int SeasonYear => SeasonStartDate.Year;
+        /// <summary>Süren sezonun etiketi ("2026/27").</summary>
+        public string SeasonLabel => $"{SeasonYear}/{(SeasonYear + 1) % 100:00}";
         /// <summary>Verilen günün düştüğü sezonun başladığı yıl (1 Temmuz sınırı): pencere açılışında katılacak oyuncunun sözleşme yılı katılım gününün sezonundan sayılır.</summary>
         public int SeasonYearOf(DateTime day) { var s = Settings.SeasonStart; int y = day.Year; return day.Date < new DateTime(y, s.Month, s.Day) ? y - 1 : y; }
         public Fixture Fixture { get; set; } = new Fixture();
@@ -118,6 +120,12 @@ namespace SuperLig.Core.Model
         public DomesticCup FaCup { get; set; }
         /// <summary>Hazırlık maçları (menajerin ayarladığı; Sim.Friendlies). Fikstüre, takvime ve maç günü kilidine girer.</summary>
         public List<Match> Friendlies { get; } = new List<Match>();
+        /// <summary>Biten sezonların arşivi (Model.SeasonArchive; tasarım §2.10), sezon sırasıyla: sezon geçişi biten sezonun tablolarını, fikstürlerini, kupalarını ve oyuncu istatistiklerini buraya alır.</summary>
+        public List<SeasonArchive> History { get; } = new List<SeasonArchive>();
+        /// <summary>Aylık gelişim adımının (Sim.Development.MonthlyStep) ilk atıldığı ay (ay sayacı: yıl × 12 + ay − 1; 0 = henüz atılmadı): gelişim grafiği bir önceki aydan başlar. Kayda girer (v119).</summary>
+        public int DevStartMonth { get; set; }
+        /// <summary>Verilen sezonun arşivi (sezon sayacıyla; 1 = ilk sezon); süren sezon ya da olmayan sezon için null.</summary>
+        public SeasonArchive ArchiveOf(int season) { foreach (var a in History) if (a.Season == season) return a; return null; }
         /// <summary>Teknik ekip ve scout havuzu (Data/Staff.csv; Model.Staff): id sırasıyla; kulübü olanlar Club.StaffIds'te. Boşsa (eski kayıt, dosya yok) personel sistemi devre dışıdır — etkiler nötr, draft'ta personel adımı atlanır.</summary>
         public List<Staff> Staff { get; } = new List<Staff>();
         public Staff GetStaff(int id) { foreach (var s in Staff) if (s.Id == id) return s; return null; }

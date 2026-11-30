@@ -14,28 +14,43 @@ namespace SuperLig.Game.Pages
     /// (gol, ortalama not, asist, maçın adamı, gol yemeden, sarı kart; ilk üç, kulübüyle — kutu başlığı tıklanınca o türün tam listesi) — maç motoruyla dolar. Süper Lig için de aynı sayfa (38 hafta; tablonun altında LEAGUE POSITIONS — yalnız insan kulüplerinin sıra grafiği); FA Cup için tek geniş panel: tur seçici + seçili turun
     /// eşleşmeleri iki sütunda (kura sırası), sağda MY CUP RUN (tur tur rakip, tarih, sonuç), altta istatistikler
     /// (tek maç; yarı final rövanşlı) ve kulübün durumu (kupada / elendi).
+    /// SEASON seçicisi (başlıkta, RULES'un solunda; ilk sezon bitince çıkar): süren sezon ya da biten bir sezon — biten sezonda tablo, fikstür, evreler, play-off ve PLAYER STATS o sezonun arşivinden
+    /// (World.History; tasarım §2.10) dolar; başlıkta "Champions / Winners: kulüp", lig tablosunun altında düşenler (Premier League) ya da çıkanlar (Championship). Süren sezonda başlıktaki Holders,
+    /// bu sezonun kazananı belli olana kadar son biten sezonun kazananıdır.
     /// </summary>
     public sealed class CompetitionPage : Page
     {
         private readonly CompetitionKind _kind;
+        private int _season;          // 0 = süren sezon; > 0 = biten bir sezonun sayacı (SeasonArchive.Season) — başlıktaki SEASON seçicisi; sayfanın bütün panelleri o sezonun arşivinden dolar
         private int _matchday;        // 0 = otomatik (oynanmamış ilk / son)
         private int _stage = -1;      // -1 = otomatik (mevcut evre); 0 = lig evresi, 1.. = Rounds[i-1]
 
-        public CompetitionPage(CompetitionKind kind) { _kind = kind; }
+        public CompetitionPage(CompetitionKind kind, int season = 0) { _kind = kind; _season = season; }
         public override string Id => "competition-" + _kind;
         public override string Title => EuroCompetition.KindName(_kind);
         public override string Icon => "🏆";
 
-        private EuroCompetition Comp => _kind == CompetitionKind.ChampionsLeague ? World.ChampionsLeague : _kind == CompetitionKind.EuropaLeague ? World.EuropaLeague : null;
+        /// <summary>Seçili sezonun arşivi (World.History; tasarım §2.10). Süren sezonda null: veriler dünyadan okunur.</summary>
+        private SeasonArchive Arch => _season > 0 ? World.ArchiveOf(_season) : null;
+        private EuroCompetition Comp { get { var a = Arch; return _kind == CompetitionKind.ChampionsLeague ? (a != null ? a.ChampionsLeague : World.ChampionsLeague) : _kind == CompetitionKind.EuropaLeague ? (a != null ? a.EuropaLeague : World.EuropaLeague) : null; } }
         private bool IsLeagueKind => _kind == CompetitionKind.SuperLig || _kind == CompetitionKind.Championship;
-        private Fixture LeagueFixture => _kind == CompetitionKind.Championship ? World.ChampionshipFixture : World.Fixture;
-        private IEnumerable<Core.Model.Club> LeagueClubs => _kind == CompetitionKind.Championship ? World.ChampionshipClubs : World.SuperLigClubs;
-        private DomesticCup Cup => _kind == CompetitionKind.FaCup ? World.FaCup : null;
+        private Fixture LeagueFixture { get { var a = Arch; return _kind == CompetitionKind.Championship ? (a != null ? a.ChampionshipFixture : World.ChampionshipFixture) : (a != null ? a.Fixture : World.Fixture); } }
+        private IEnumerable<Core.Model.Club> LeagueClubs
+        {
+            get
+            {
+                var a = Arch; if (a == null) return _kind == CompetitionKind.Championship ? World.ChampionshipClubs : World.SuperLigClubs;
+                return (_kind == CompetitionKind.Championship ? a.ChampionshipClubIds : a.SuperLigClubIds).Select(id => World.GetClub(id)).Where(c => c != null);
+            }
+        }
+        private DomesticCup Cup { get { if (_kind != CompetitionKind.FaCup) return null; var a = Arch; return a != null ? a.FaCup : World.FaCup; } }
+        private ChampionshipPlayoff Playoff { get { var a = Arch; return a != null ? a.ChampionshipPlayoff : World.ChampionshipPlayoff; } }
 
         public override VisualElement Build(string tab)
         {
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.AddToClassList("page"); scroll.style.flexGrow = 1;
             var root = scroll.contentContainer;
+            if (_season > 0 && World.ArchiveOf(_season) == null) _season = 0;   // arşivde olmayan sezon (başka kayıt yüklendi): süren sezon
             var comp = Comp;
 
             // Başlık
@@ -43,19 +58,33 @@ namespace SuperLig.Game.Pages
             var back = new Button(() => UIShell.Instance.Back()) { text = "‹", tooltip = "Back" }; back.AddToClassList("back-btn"); head.Add(back);
             var titles = new VisualElement();
             var name = new Label(Title.ToUpperInvariant()); name.AddToClassList("player-name"); titles.Add(name);
-            var cup = Cup;
-            string sub = _kind == CompetitionKind.SuperLig ? $"20 clubs · {World.Fixture.RoundCount} matchdays · Holders: —"
-                : _kind == CompetitionKind.Championship ? (World.ChampionshipFixture == null ? "Not set up" : $"{World.ChampionshipClubIds.Count} clubs · {World.ChampionshipFixture.RoundCount} matchdays · Saturdays (some Tuesdays) · AI clubs only · top two and the play-off winners go up")
-                : _kind == CompetitionKind.FaCup ? (cup == null ? "Draw after the draft" : $"Holders: {(cup.WinnerId.HasValue ? World.GetClub(cup.WinnerId.Value)?.DisplayName : "—")}  ·  Final {cup.Dates[cup.Dates.Length - 1].ToString("d MMMM yyyy", Ui)} at Wembley  ·  64 clubs from the third round, single matches, no replays")
-                : comp == null ? "Draw after the draft" : $"Holders: {(comp.WinnerId.HasValue ? World.GetClub(comp.WinnerId.Value)?.DisplayName : "—")}  ·  Final {comp.Dates.Final.ToString("d MMMM yyyy", Ui)}  ·  36 clubs, Swiss-style league phase";
+            var cup = Cup; var arch = Arch; var lf = IsLeagueKind ? LeagueFixture : null;
+            // Kupanın sahibi: süren sezonda bu sezonun kazananı (belli olduysa), yoksa son biten sezonunki (Holders); biten sezonda o sezonun kazananı (Champions / Winners)
+            int? holder = arch != null ? arch.WinnerOf(_kind) : (cup?.WinnerId ?? comp?.WinnerId ?? (World.History.Count > 0 ? World.History[World.History.Count - 1].WinnerOf(_kind) : null));
+            string who = $"{(arch == null ? "Holders" : IsLeagueKind ? "Champions" : "Winners")}: {(holder.HasValue ? World.GetClub(holder.Value)?.DisplayName ?? "—" : "—")}";
+            string sub = _kind == CompetitionKind.SuperLig ? $"{LeagueClubs.Count()} clubs · {lf.RoundCount} matchdays · {who}"
+                : _kind == CompetitionKind.Championship ? (lf == null ? "Not set up" : arch != null ? $"{LeagueClubs.Count()} clubs · {lf.RoundCount} matchdays · {who}" : $"{World.ChampionshipClubIds.Count} clubs · {lf.RoundCount} matchdays · Saturdays (some Tuesdays) · AI clubs only · top two and the play-off winners go up")
+                : _kind == CompetitionKind.FaCup ? (cup == null ? "Draw after the draft" : $"{who}  ·  Final {cup.Dates[cup.Dates.Length - 1].ToString("d MMMM yyyy", Ui)} at Wembley  ·  64 clubs from the third round, single matches, no replays")
+                : comp == null ? "Draw after the draft" : $"{who}  ·  Final {comp.Dates.Final.ToString("d MMMM yyyy", Ui)}  ·  36 clubs, Swiss-style league phase";
             var subL = new Label(sub); subL.AddToClassList("player-sub"); titles.Add(subL);
             head.Add(titles);
             var hsp = new VisualElement(); hsp.AddToClassList("grow"); head.Add(hsp);
+            if (World.History.Count > 0)
+            {
+                // SEASON seçicisi (ilk sezon bitince çıkar): süren sezon başta, ardından biten sezonlar (yeniden eskiye)
+                var seasons = new List<(string label, int season)> { (World.SeasonLabel, 0) };
+                for (int i = World.History.Count - 1; i >= 0; i--) seasons.Add((World.History[i].Label, World.History[i].Season));
+                var labels = seasons.Select(x => x.label).ToList();
+                var sdd = new DropdownField(labels, Math.Max(0, seasons.FindIndex(x => x.season == _season))) { tooltip = "Season" };
+                sdd.AddToClassList("years-dd"); sdd.AddToClassList("tac-dd"); sdd.style.width = 120; sdd.style.alignSelf = Align.Center; sdd.style.marginRight = 10;
+                sdd.RegisterValueChangedCallback(e => { int i = labels.IndexOf(e.newValue); if (i < 0) return; _season = seasons[i].season; _matchday = 0; _stage = -1; UIShell.Instance.Rebuild(); });
+                head.Add(sdd);
+            }
             var rules = new Button(() => CompetitionRules.Show(_kind, World)) { text = "RULES", tooltip = "Format, qualification and what the winner gets" }; rules.AddToClassList("tool-btn"); rules.style.alignSelf = Align.Center; head.Add(rules);
             root.Add(head);
 
-            if (_kind == CompetitionKind.Championship && World.ChampionshipFixture == null) { root.Add(Placeholder("The Championship is not set up in this save.")); return scroll; }
-            if (!IsLeagueKind && comp == null && cup == null) { root.Add(Placeholder("The draw is made when the draft closes.")); return scroll; }
+            if (IsLeagueKind && lf == null) { root.Add(Placeholder(arch != null ? $"No Championship in {arch.Label}." : "The Championship is not set up in this save.")); return scroll; }
+            if (!IsLeagueKind && comp == null && cup == null) { root.Add(Placeholder(arch != null ? $"Not played in {arch.Label}." : "The draw is made when the draft closes.")); return scroll; }
 
             var body = new VisualElement(); body.AddToClassList("row"); body.style.alignItems = Align.FlexStart;
             if (_kind == CompetitionKind.FaCup)
@@ -82,7 +111,7 @@ namespace SuperLig.Game.Pages
             var col = new VisualElement(); col.style.width = 640; col.style.flexShrink = 0; col.style.marginRight = 10;
             col.Add(LeaguePanel());
             if (_kind == CompetitionKind.SuperLig) col.Add(HumanPositionsPanel());
-            if (_kind == CompetitionKind.Championship && World.ChampionshipPlayoff != null) col.Add(PlayoffPanel(World.ChampionshipPlayoff));
+            var po = Playoff; if (_kind == CompetitionKind.Championship && po != null) col.Add(PlayoffPanel(po));
             return col;
         }
 
@@ -103,7 +132,14 @@ namespace SuperLig.Game.Pages
         {
             var p = Panel("TABLE", out var b);
             b.Add(LeagueTable.Build(World, MyClub.Id, false, LeagueClubs, LeagueFixture.Matches, 0));
-            if (_kind == CompetitionKind.Championship) b.Add(Muted("Top two go up automatically; 3rd–6th play off for the third place."));
+            var a = Arch;
+            if (a != null)
+            {   // biten sezon: tablonun altında çıkanlar (Championship) / düşenler (Premier League)
+                string Names(IEnumerable<int> ids) => string.Join(", ", ids.Select(id => World.GetClub(id)?.DisplayName).Where(n => n != null));
+                if (_kind == CompetitionKind.Championship && a.PromotedIds.Count > 0) b.Add(Muted($"Promoted: {Names(a.PromotedIds)}"));
+                if (_kind == CompetitionKind.SuperLig && a.RelegatedIds.Count > 0) b.Add(Muted($"Relegated: {Names(a.RelegatedIds)}"));
+            }
+            else if (_kind == CompetitionKind.Championship) b.Add(Muted("Top two go up automatically; 3rd–6th play off for the third place."));
             return p;
         }
 
@@ -183,7 +219,7 @@ namespace SuperLig.Game.Pages
         private VisualElement CupRunPanel(DomesticCup cup)
         {
             var p = Panel("MY CUP RUN", out var b); p.style.width = 380; p.style.flexShrink = 0;
-            if (!cup.Has(MyClub.Id)) { b.Add(Muted("Not in the cup this season.")); return p; }
+            if (!cup.Has(MyClub.Id)) { b.Add(Muted(Arch != null ? "Not in the cup." : "Not in the cup this season.")); return p; }
             foreach (var rd in cup.Rounds)
             {
                 var t = rd.Ties.FirstOrDefault(x => x.HighId == MyClub.Id || x.LowId == MyClub.Id);
@@ -207,7 +243,7 @@ namespace SuperLig.Game.Pages
             }
             var ko = cup.KnockedOut(MyClub.Id);
             if (ko != null) { var l = Line($"Knocked out in the {ko.Value.round.Name.ToLowerInvariant()} by {World.GetClub(ko.Value.tie.WinnerId.Value)?.DisplayName}.", "muted"); l.style.marginTop = 6; b.Add(l); }
-            else if (cup.Stage == CupStage.Finished && cup.WinnerId == MyClub.Id) { var l = Line("FA Cup winners — Europa League next season.", "muted"); l.style.marginTop = 6; l.style.color = AttrHigh; b.Add(l); }
+            else if (cup.Stage == CupStage.Finished && cup.WinnerId == MyClub.Id) { var l = Line(Arch != null ? "FA Cup winners." : "FA Cup winners — Europa League next season.", "muted"); l.style.marginTop = 6; l.style.color = AttrHigh; b.Add(l); }
             else if (cup.CurrentRound != null && !cup.CurrentRound.Ties.Any(x => x.HighId == MyClub.Id || x.LowId == MyClub.Id)) { var l = Line("In the draw for the next round.", "muted"); l.style.marginTop = 6; b.Add(l); }
             else { var l = Line("Still in the cup.", "muted"); l.style.marginTop = 6; b.Add(l); }
             return p;
@@ -287,8 +323,9 @@ namespace SuperLig.Game.Pages
             {
                 for (int r = 1; r <= LeagueFixture.RoundCount; r++) { var ms = LeagueFixture.Round(r).ToList(); days.Add(($"Matchday {r}", ms[0].Date, ms)); }
                 // Championship: lig maçlarının ardından play-off günleri (kurulduysa) — her ayak ayrı gün, final tek maç
-                if (_kind == CompetitionKind.Championship && World.ChampionshipPlayoff != null)
-                    foreach (var g in World.ChampionshipPlayoff.AllMatches.GroupBy(m => m.Date.Date).OrderBy(g => g.Key)) { var ms = g.ToList(); days.Add((EuroCompetition.MatchLabel(ms[0]), g.Key, ms)); }
+                var po = Playoff;
+                if (_kind == CompetitionKind.Championship && po != null)
+                    foreach (var g in po.AllMatches.GroupBy(m => m.Date.Date).OrderBy(g => g.Key)) { var ms = g.ToList(); days.Add((EuroCompetition.MatchLabel(ms[0]), g.Key, ms)); }
             }
             else
             {
@@ -339,11 +376,12 @@ namespace SuperLig.Game.Pages
         };
 
         /// <summary>Bu yarışmada türün değeri olan bütün oyuncular, sıralı: değer (çoktan aza), eşitlikte daha az dakika, sonra ad. Sıra numarası eşit değerde paylaşılır (=3rd).
-        /// Oyuncunun bugünkü kulübü gösterilir (sezon içinde kulüp değiştirdiyse yeni kulübü).</summary>
+        /// Oyuncunun bugünkü kulübü gösterilir (sezon içinde kulüp değiştirdiyse yeni kulübü). Biten sezonda kaynak o sezonun arşividir (SeasonArchive.Players), kulüp sezonun son günündeki kulübü (StatClub).</summary>
         private List<(Player p, CompStats s, int rank, bool tied)> Ranked(StatCat cat)
         {
-            int comp = (int)_kind;
-            var list = World.Players.Select(pl => (pl, s: pl.StatsIn(comp))).Where(x => x.s != null && x.s.Rated >= cat.MinRated && cat.F(x.s) > 0)
+            int comp = (int)_kind; var a = Arch;
+            var src = a != null ? a.Players.Select(ps => (pl: World.GetPlayer(ps.PlayerId), s: ps.StatsIn(comp))).Where(x => x.pl != null) : World.Players.Select(pl => (pl: pl, s: pl.StatsIn(comp)));
+            var list = src.Where(x => x.s != null && x.s.Rated >= cat.MinRated && cat.F(x.s) > 0)
                 .OrderByDescending(x => cat.F(x.s)).ThenBy(x => x.s.Minutes).ThenBy(x => x.pl.Name).ToList();
             var res = new List<(Player, CompStats, int, bool)>(list.Count);
             for (int i = 0, rank = 1; i < list.Count; i++)
@@ -354,6 +392,14 @@ namespace SuperLig.Game.Pages
                 res.Add((list[i].pl, list[i].s, rank, tied));
             }
             return res;
+        }
+
+        /// <summary>İstatistik satırındaki kulüp: süren sezonda oyuncunun bugünkü kulübü, biten sezonda o sezonun son günündeki kulübü (arşivden); kulüpsüzse null.</summary>
+        private Core.Model.Club StatClub(Player pl)
+        {
+            var a = Arch;
+            if (a == null) return pl.ClubId.HasValue ? World.GetClub(pl.ClubId.Value) : null;
+            var ps = a.Of(pl.Id); return ps != null && ps.ClubId >= 0 ? World.GetClub(ps.ClubId) : null;
         }
 
         /// <summary>PLAYER STATS: bu yarışmanın sezon ilk üçleri (oyuncu başına yarışma kaydı, Player.CompStats): gol, puan ortalaması (en az 3 puanlanmış maç), asist, maçın oyuncusu,
@@ -379,14 +425,14 @@ namespace SuperLig.Game.Pages
                 grid.Add(w);
             }
             b.Add(grid);
-            if (!any) b.Add(Muted("Statistics fill in as matches are played."));
+            if (!any && Arch == null) b.Add(Muted("Statistics fill in as matches are played."));
             return p;
         }
 
         /// <summary>Özet satırı: sıra · oyuncu adı (kısalır) · kulüp amblemi + adı (kısalır) · değer. İnsan kulüpleri mor, kendi kulübüm kalın.</summary>
         private VisualElement StatRow(Player pl, string rank, string val)
         {
-            var club = pl.ClubId.HasValue ? World.GetClub(pl.ClubId.Value) : null;
+            var club = StatClub(pl);
             bool human = club?.IsHuman == true, mine = club != null && club.Id == MyClub.Id;
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("cs-row");
             var rk = new Label(rank); rk.AddToClassList("cs-rank"); row.Add(rk);
@@ -413,13 +459,14 @@ namespace SuperLig.Game.Pages
             var all = Ranked(cat);
             var rows = all.Take(StatListMax).Select((r, i) => new StatRowData { P = r.p, S = r.s, Rank = r.rank, Tied = r.tied, Idx = i }).ToList();
             var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("cs-card");
-            var t = new Label($"{cat.Title} — {Title.ToUpperInvariant()}"); t.AddToClassList("modal-title"); t.style.alignSelf = Align.Center; card.Add(t);
+            var arch = Arch;
+            var t = new Label($"{cat.Title} — {Title.ToUpperInvariant()}{(arch != null ? " " + arch.Label : "")}"); t.AddToClassList("modal-title"); t.style.alignSelf = Align.Center; card.Add(t);
             string count = all.Count > StatListMax ? $"Top {StatListMax} of {all.Count} players" : $"{all.Count} player{(all.Count == 1 ? "" : "s")}";
-            var sub = new Label(all.Count == 0 ? "Nobody yet — statistics fill in as matches are played." : $"{count} this season{(cat.MinRated > 0 ? $" · at least {cat.MinRated} rated matches" : "")} · click a column to sort · click a player for his profile");
+            var sub = new Label(all.Count == 0 ? (arch != null ? "Nobody." : "Nobody yet — statistics fill in as matches are played.") : $"{count} {(arch != null ? "in " + arch.Label : "this season")}{(cat.MinRated > 0 ? $" · at least {cat.MinRated} rated matches" : "")} · click a column to sort · click a player for his profile");
             sub.AddToClassList("cs-sub"); card.Add(sub);
             if (rows.Count > 0)
             {
-                Core.Model.Club ClubOf(StatRowData r) => r.P.ClubId.HasValue ? World.GetClub(r.P.ClubId.Value) : null;
+                Core.Model.Club ClubOf(StatRowData r) => StatClub(r.P);
                 var cols = new Columns();
                 void Col(string cname, string title, float w, Func<StatRowData, string> f, bool center = true, bool bold = false)
                 {

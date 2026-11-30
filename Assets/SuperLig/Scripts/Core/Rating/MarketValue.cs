@@ -21,10 +21,13 @@ namespace SuperLig.Core.Rating
     public static class MarketValue
     {
         /// <summary>Formül değeri, gürültüsüz ve ölçeksiz: Baz × PerOvr^(OVR − 70) × yaş × mevki.</summary>
-        public static double Formula(Player p)
+        public static double Formula(Player p) => FormulaAt(p.Ovr, p.Age, p.Position);
+
+        /// <summary>Formül değeri verilen OVR, yaş ve mevkiyle (yaz değerlemesi iki ucu bununla oranlar — Sim.Development.Revalue).</summary>
+        public static double FormulaAt(int ovr, int age, Position pos)
         {
             var c = GameConfig.Current;
-            return c.ValueBaseAt70 * DMath.Pow(c.ValuePerOvr, p.Ovr - 70) * AgeFactor(p.Age) * PosFactor(p.Position);
+            return c.ValueBaseAt70 * DMath.Pow(c.ValuePerOvr, ovr - 70) * AgeFactor(age) * PosFactor(pos);
         }
 
         public static long Estimate(Player p, int seed = PotentialGenerator.CsvSeed)

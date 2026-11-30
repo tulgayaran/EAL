@@ -120,6 +120,15 @@ namespace SuperLig.Core.Commands
             for (int s = 0; s < World.HumanSeats; s++) if (SeatOccupied[s] && w.GetHumanClub(s) != null) Post(s, InboxKind.Press, $"Pre-contracts: {pre.Count} players available", body);
         }
 
+        /// <summary>AYLIK GELİŞİM (karar; tasarım §9.4; Sim.Development): her ayın 1'inde, gün o tarihe ilerleyince — 1 Temmuz'da sezon geçişinden önce (biten sezonun dakikaları ve yaşıyla).
+        /// Bütün oyunculara bir aylık adım uygulanır. Menajere mesaj gitmez: değişimler oyuncu sayfasındaki sayılarda ve DEVELOPMENT grafiğinde görünür (tasarım §11.6).</summary>
+        private void MonthlyDevelopment()
+        {
+            var w = World; if (w.Draft == null || !w.Draft.Resolved || w.Calendar.Today.Day != 1) return;
+            var res = Development.MonthlyStep(w);
+            GameLog.Event(w.Calendar.Today, $"aylık gelişim: +{res.Up} iç puan ({res.Grew} oyuncu), −{res.Down} iç puan ({res.Declined} oyuncu); dalgalanan nitelik {res.Waved}");
+        }
+
         private void SeasonRollover()
         {
             var w = World; var today = w.Calendar.Today.Date; int oldSeason = w.Calendar.Season;
@@ -127,6 +136,9 @@ namespace SuperLig.Core.Commands
             int unplayed = w.AllMatches().Count(m => !m.Played);
             GameLog.Section($"SEZON GEÇİŞİ — sezon {oldSeason} → {oldSeason + 1} ({today:dd.MM.yyyy})");
             if (unplayed > 0) GameLog.Line($"UYARI: biten sezondan oynanmamış {unplayed} maç kaldı — fikstürle birlikte silinir");
+
+            // Arşiv için: oyuncuların sezonun son günündeki kulüpleri — sözleşmesi biten oyuncu aşağıda kulüpsüz kalır, arşivde oynadığı kulüple durur
+            var seasonClubs = w.Players.Where(p => p.ClubId.HasValue).ToDictionary(p => p.Id, p => p.ClubId.Value);
 
             // 0) 30 Haziran'da biten sözleşmeler (yapay zekâ ve insan kulüpleri): yaş artmadan ve kulüpler lig değiştirmeden
             AiContractsExpire(today.Year);
@@ -139,6 +151,11 @@ namespace SuperLig.Core.Commands
             int n = Math.Min(down.Count, up.Count);   // düşen kadar çıkan: play-off bitmediyse iki kulüp
             down = down.Skip(down.Count - n).ToList(); up = up.Take(n).ToList();
             string champion = leagueOrder.Count > 0 ? N(leagueOrder[0]) : null;
+
+            // 1b) Arşiv (tasarım §2.10): biten sezonun kulüpleri, sıraları, fikstürleri, kupaları ve oyuncu istatistikleri — kulüpler lig değiştirmeden, sayaçlar sıfırlanmadan ve yeni fikstürler kurulmadan
+            var archive = SeasonArchive.Capture(w, down, up, seasonClubs);
+            w.History.Add(archive);
+            GameLog.Line($"Arşiv: sezon {archive.Season} ({archive.Label}) — {archive.AllMatches().Count()} maç ({archive.AllMatches().Count(m => m.Summary != null)} özetli), {archive.Players.Count} oyuncunun istatistiği");
 
             // 2) Lig değişimi
             foreach (int id in down) { var c = w.GetClub(id); c.InSuperLig = false; w.SuperLigClubIds.Remove(id); c.InChampionship = true; if (!w.ChampionshipClubIds.Contains(id)) w.ChampionshipClubIds.Add(id); }
@@ -154,6 +171,7 @@ namespace SuperLig.Core.Commands
                 for (int g = 0; g < p.GroupYellows.Length; g++) p.GroupYellows[g] = 0;   // sarı kart sayaçları sıfırlanır; verilmiş cezalar (Bans) yeni sezona taşınır
             }
             foreach (var st in w.Staff) st.Age++;
+            { var (vu, vd) = Development.Revalue(w); GameLog.Line($"Yaz değerlemesi: değeri artan {vu}, düşen {vd} oyuncu"); }   // piyasa değeri: yeni OVR ve yeni yaşla (tasarım §9 "Gelişim ve yaşlanma")
             foreach (var c in w.Clubs) c.RefusedPlayerIds.Clear();   // "bu sezon bir daha görüşmez" yeni sezonda kalkar
             w.MatchCommands.Clear(); w.Friendlies.Clear(); w.ChampionshipPlayoff = null;
 

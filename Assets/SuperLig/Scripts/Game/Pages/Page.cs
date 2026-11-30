@@ -182,8 +182,9 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>Yarışma bandı (Schedule'ın başlık kartı): yarışmanın renginde şerit — Premier League / Championship açık zemin lacivert yazı, Şampiyonlar Ligi mavi, Avrupa Ligi turuncu, FA Cup yeşil —
-        /// ad + "›" (tıklayınca turnuva sayfası), sağda RULES. Schedule sütunlarının başında ve kura / tur mesajlarının üstünde (Inbox, MatchKey "comp:&lt;kind&gt;").</summary>
-        public static VisualElement CompetitionBanner(CompetitionKind kind, string title = null)
+        /// ad + "›" (tıklayınca turnuva sayfası), sağda RULES. Schedule sütunlarının başında ve kura / tur mesajlarının üstünde (Inbox, MatchKey "comp:&lt;kind&gt;").
+        /// season > 0: biten bir sezonun bandı (Competitions › Past Seasons) — tıklayınca turnuva sayfası o sezonla açılır, RULES yok.</summary>
+        public static VisualElement CompetitionBanner(CompetitionKind kind, string title = null, int season = 0)
         {
             var world = GameBootstrap.Instance?.World;
             string color = kind == CompetitionKind.ChampionsLeague ? "ucl" : kind == CompetitionKind.EuropaLeague ? "uel" : kind == CompetitionKind.FaCup ? "fac" : kind == CompetitionKind.Championship ? "efl" : "pl";
@@ -191,7 +192,8 @@ namespace SuperLig.Game.Pages
             var card = new VisualElement(); card.AddToClassList("comp-card"); card.AddToClassList(color);
             card.tooltip = "Open the competition page — table, fixtures by matchday, stages, player stats";
             var t = new Label(title + "  ›") { pickingMode = PickingMode.Ignore }; t.AddToClassList("comp-card-title"); card.Add(t);
-            card.RegisterCallback<ClickEvent>(e => { if (!(e.target is Button)) UIShell.Instance.Open(new CompetitionPage(kind)); });
+            card.RegisterCallback<ClickEvent>(e => { if (!(e.target is Button)) UIShell.Instance.Open(new CompetitionPage(kind, season)); });
+            if (season > 0) return card;
             var rules = new Button(() => CompetitionRules.Show(kind, world)) { text = "RULES", tooltip = "Format, qualification and what the winner gets" }; rules.AddToClassList("comp-card-btn"); card.Add(rules);
             return card;
         }

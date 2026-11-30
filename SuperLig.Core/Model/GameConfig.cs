@@ -517,6 +517,26 @@ namespace SuperLig.Core.Model
         /// <summary>ÖN SÖZLEŞME (karar; GameSession.PreContractOpen — tasarım §9 "Ön sözleşme"): yapay zekâ kulübünün, sözleşmesi bu yaz biten ve kulübünün uzatmayacağı oyuncusuyla (AiRenew* kuralı)
         /// sözleşmenin son PreContractMonths ayında kulübe teklif yapmadan, bedelsiz anlaşılır; oyuncu sıradaki sezonun ilk günü katılır. 0: ön sözleşme yok.</summary>
         [DataMember(Order = 285)] public int PreContractMonths = 6;
+        /// <summary>OYUNCU GELİŞİMİ VE YAŞLANMA (karar; Sim.Development — tasarım §9 "Gelişim ve yaşlanma"). Her ayın 1'inde bütün oyunculara yıllık değişimin 1/12'si uygulanır.
+        /// Gelişim: yaşı DevGrowMaxAge ve altında, OVR'si potansiyelinin altındaki oyuncu yılda kalan farkın DevGrowRate payını kapatır ([en az, en çok]; oyuncu ve sezon başına kura)
+        /// × Professionalism 0,8–1,2 × antrenör (insan kulübünde StaffEffects.IndividualFactor) × oynama payı çarpanı DevPlayFactor ([hiç oynamayan, DevPlayFullShare ve üstü oynayan]; pay =
+        /// oyuncunun resmî maç dakikası / (kulübünün oynadığı resmî maç × 90); kulübü DevPlayMinMatches'ten az maç oynadıysa çarpan 1, kulüpsüz oyuncuda alt uç).
+        /// Gerileme: DevDeclineAge'in üç yaş basamağında ([a1, a2, a3]) fizik nitelikler yılda DevDeclinePhysical, teknik nitelikler DevDeclineTechnical iç puan (1–99) düşer
+        /// (diziler basamak başına [en az, en çok]: altı sayı). Zihinsel artış: DevGrowMaxAge'den büyük, DevMentalMaxAge ve altındaki oyuncuda zihinsel nitelikler yılda DevMentalGain iç puan artar.
+        /// Kalecide bütün yaş eşikleri DevGkAgeShift yıl geç işler.
+        /// DevOtherShare: mevkinin anahtarı olmayan niteliklerin gelişim payı — her biri, o ay bir anahtar niteliğin beklenen kazancının bu kadarını kazanır ([en az, en çok]; oyuncu ve ay başına kura).
+        /// Dalgalanma: her niteliğin kalıcı değerinin üstünde geçici sapma — oyuncu ve nitelik başına DevWaveMonths ay ([en az, en çok]) süren dönemler; dönemde DevWaveChance olasılıkla
+        /// sapma vardır (yarı yarıya aşağı / yukarı, 1 … DevWaveAmp iç puan), yoksa nitelik kalıcı değerindedir. DevWaveAmp 0: dalgalanma yok.
+        /// DevHistoryMonths: gelişim kaydının (Player.DevLog) ve oyuncu sayfasındaki DEVELOPMENT grafiğinin tuttuğu ay sayısı.</summary>
+        [DataMember(Order = 286)] public int DevGrowMaxAge = 26, DevPlayMinMatches = 5, DevMentalMaxAge = 32, DevGkAgeShift = 3;
+        [DataMember(Order = 286)] public double DevPlayFullShare = 0.6;
+        [DataMember(Order = 286)] public double[] DevGrowRate = { 0.15, 0.25 }, DevPlayFactor = { 0.7, 1.2 }, DevMentalGain = { 0.2, 0.5 };
+        [DataMember(Order = 286)] public int[] DevDeclineAge = { 30, 33, 35 };
+        [DataMember(Order = 286)] public double[] DevDeclinePhysical = { 0.3, 0.8, 1.0, 2.0, 2.5, 3.5 }, DevDeclineTechnical = { 0, 0, 0.3, 0.8, 0.8, 1.5 };
+        [DataMember(Order = 287)] public int DevWaveAmp = 2, DevHistoryMonths = 36;
+        [DataMember(Order = 287)] public double DevWaveChance = 0.25;
+        [DataMember(Order = 287)] public int[] DevWaveMonths = { 4, 9 };
+        [DataMember(Order = 288)] public double[] DevOtherShare = { 0.75, 0.95 };
         /// <summary>FORM YILDIZI (Sim.FormStars; karar): uzun süre seviyesinin üstünde / altında oynayan oyuncunun CA yıldızı yarım yıldız yükselir / düşer; nitelikler değişmez, maça çarpan olarak girer
         /// ((OVR ± FormStarOvr) / OVR — yarım yıldız = FormStarOvr OVR, StarRating basamağı). Ölçü: son FormStarMatches puanlı resmî maçın ortalaması (en çok Player.RecentCap = 10; en az
         /// FormStarMinMatches maç) − beklenen puan. Beklenen puan = FormExpectByStar (yıldız basamağına göre: 1★, 1½★ … 5★ — basamağın OVR eşiğinde, StarRating.Thresholds; eşikler arasında

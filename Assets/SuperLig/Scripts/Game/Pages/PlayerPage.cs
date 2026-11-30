@@ -14,8 +14,9 @@ namespace SuperLig.Game.Pages
     /// Oyuncu sayfası (FM "Player › Overview" düzeni, bkz. Şema 12). Herhangi bir listede oyuncuya tıklayınca açılır; "‹" ile geri.
     /// Üst: kimlik kartı · sözleşme kartı · antrenör özeti (CA / PA yıldızı).
     /// Orta: mevki haritası + rol/görev · nitelikler (Teknik / Zihinsel / Fizik; kaleciye Kaleci; FM ölçeği 1–20) · bilgi paneli.
-    /// Alt widget'lar: FITNESS · TRAINING · CONTRACT · BANS · FORM · SEASON STATS · TRANSFER STATUS (bizim teklif görüşmemizin durumu).
-    /// Alınmayanlar (karar 2026-09-12): Dynamics, Biography, Playing Time Pathway, Plans, Career Stats.
+    /// Alt widget'lar: FITNESS · DEVELOPMENT (niteliklerin değişimi; tıklayınca grafik penceresi — DevelopmentWindow) · CONTRACT · BANS · FORM · SEASON STATS · TRANSFER STATUS (bizim teklif
+    /// görüşmemizin durumu); ilk sezon bitince en altta CAREER (sezon sezon toplamlar).
+    /// Alınmayanlar (karar 2026-09-12): Dynamics, Biography, Playing Time Pathway, Plans.
     /// Elimizde olmayan veriler yer tutucu (soluk metin) — ilgili sistem gelince dolacak.
     /// </summary>
     public sealed class PlayerPage : Page
@@ -60,7 +61,7 @@ namespace SuperLig.Game.Pages
             // --- Widget satırı 1 ---
             root.Add(Row(
                 FitnessWidget(),
-                PlaceholderWidget("TRAINING", "Training focus: —", "Intensity: —", "Training rating: —", "", "Coming with the Training screen"),
+                DevelopmentWidget(),
                 ContractWidget(club),
                 PlaceholderWidget("BANS", "No bans", "", "Premier League · FA Cup · UEFA: card counters arrive with the match engine")));
 
@@ -69,6 +70,9 @@ namespace SuperLig.Game.Pages
                 FormWidget(),
                 SeasonStatsWidget(),
                 TransferStatusWidget()));
+
+            // --- Widget satırı 3: kariyer (arşivde en az bir sezon varken) ---
+            if (World.History.Count > 0) root.Add(Row(CareerWidget()));
 
             return scroll;
         }
@@ -844,6 +848,35 @@ namespace SuperLig.Game.Pages
             return l;
         }
 
+        /// <summary>DEVELOPMENT (karar; tasarım §11.6): niteliklerin ekran değerindeki (1–20) değişim — iki satır: "Last month" ve "12 months", her birinde artan nitelik sayısı (yeşil ▲ n)
+        /// ve düşen nitelik sayısı (kırmızı ▼ n). Veri Sim.Development.History (gelişim kaydı + dalgalanma). Kutuya tıklanınca grafik penceresi açılır (DevelopmentWindow).
+        /// Nitelikleri tam bilinmeyen oyuncuda (Knowledge.IsKnown değil) "Not fully known" yazar ve pencere açılmaz — geçmiş kesin değerleri gösterirdi. İlk aylık adımdan önce satırlar "—"
+        /// (pencere yine açılır: bugünkü değerler tek noktayla).</summary>
+        private VisualElement DevelopmentWidget()
+        {
+            var w = Widget("DEVELOPMENT", out var body, 1f);
+            if (!Knowledge.IsKnown(World, MyClub, _p)) { body.Add(Line("Not fully known", "muted")); return w; }
+            var (_, vals) = Development.History(World, _p);
+            int n = vals.Length;
+            VisualElement DevRow(string label, int back)
+            {
+                var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("stat-row");
+                var l = new Label(label); l.AddToClassList("stat-cell"); l.style.flexGrow = 1; row.Add(l);
+                if (n < 2) { var none = new Label("—"); none.AddToClassList("stat-cell"); none.AddToClassList("num"); none.style.width = 96; row.Add(none); return row; }
+                var then = vals[Math.Max(0, n - 1 - back)]; var now = vals[n - 1]; int up = 0, down = 0;
+                for (int k = 0; k < now.Length; k++) { int d = Attributes.ToFm(now[k]) - Attributes.ToFm(then[k]); if (d > 0) up++; else if (d < 0) down++; }
+                var u = new Label($"▲ {up}"); u.AddToClassList("stat-cell"); u.AddToClassList("num"); u.style.width = 48; if (up > 0) u.style.color = AttrHigh; else u.AddToClassList("muted"); row.Add(u);
+                var dn = new Label($"▼ {down}"); dn.AddToClassList("stat-cell"); dn.AddToClassList("num"); dn.style.width = 48; if (down > 0) dn.style.color = AttrLow; else dn.AddToClassList("muted"); row.Add(dn);
+                return row;
+            }
+            body.Add(DevRow("Last month", 1));
+            body.Add(DevRow("12 months", 12));
+            var head = w.Q<Label>(className: "widget-title"); if (head != null) head.text = "DEVELOPMENT  ›";
+            w.AddToClassList("dev-widget"); w.tooltip = "Attribute changes month by month";
+            w.RegisterCallback<ClickEvent>(_ => DevelopmentWindow.Show(World, _p));
+            return w;
+        }
+
         private VisualElement FormWidget()
         {
             var w = Widget("FORM", out var body, 1f);
@@ -866,15 +899,78 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
+        /// <summary>SEASON STATS: süren sezonun yarışma başına istatistikleri (Player.CompStats) — oyuncunun maça çıktığı yarışmalar, lig başta (lig, FA Cup, Avrupa kupaları; hazırlık maçları yok):
+        /// APPS (ilk 11 (yedekten)) · GLS · AST · AV RAT; birden çok yarışmada oynadıysa altta Total. Hiç maça çıkmadıysa "No matches played yet".</summary>
         private VisualElement SeasonStatsWidget()
         {
             var w = Widget("SEASON STATS", out var body, 1.6f);
             body.Add(StatRow("COMPETITION", "APPS", "GLS", "AST", "AV RAT", true));
-            body.Add(StatRow("Premier League", _p.SubApps > 0 ? $"{_p.Apps} ({_p.SubApps})" : _p.Apps.ToString(), _p.Goals.ToString(), _p.Assists.ToString(), _p.RecentRatings.Count == 0 ? "—" : _p.AvgRating.ToString("0.00"), false));
-            body.Add(StatRow("FA Cup", "—", "—", "—", "—", false));
-            body.Add(StatRow("UEFA", "—", "—", "—", "—", false));
-            body.Add(Line("Per-competition stats arrive with the match engine", "muted"));
+            int n = 0;
+            foreach (var kind in SeasonArchive.Kinds)
+            {
+                var c = _p.StatsIn((int)kind); if (c == null || c.Played == 0) continue; n++;
+                body.Add(StatRow(EuroCompetition.KindName(kind), AppsText(c), c.Goals.ToString(), c.Assists.ToString(), RatingText(c), false));
+            }
+            if (n == 0) body.Add(Line("No matches played yet", "muted"));
+            else if (n > 1) { var t = SeasonTotal(_p.StatsIn); body.Add(StatRow("Total", AppsText(t), t.Goals.ToString(), t.Assists.ToString(), RatingText(t), false)); }
             return w;
+        }
+
+        private static string AppsText(CompStats c) => c.SubApps > 0 ? $"{c.Apps} ({c.SubApps})" : c.Apps.ToString();
+        private static string RatingText(CompStats c) => c.Rated == 0 ? "—" : c.AvgRating.ToString("0.00");
+
+        /// <summary>Bir sezonun toplamı: arşive giren yarışmaların (SeasonArchive.Kinds — lig, Championship, FA Cup, Avrupa kupaları; hazırlık maçları yok) sayaçları toplanır;
+        /// puan ortalaması bütün puanlanmış maçların ortalamasıdır.</summary>
+        private static CompStats SeasonTotal(Func<int, CompStats> statsIn)
+        {
+            var t = new CompStats();
+            foreach (var kind in SeasonArchive.Kinds)
+            {
+                var c = statsIn((int)kind); if (c == null) continue;
+                t.Apps += c.Apps; t.SubApps += c.SubApps; t.Goals += c.Goals; t.Assists += c.Assists; t.MotM += c.MotM; t.Yellows += c.Yellows; t.Reds += c.Reds;
+                t.CleanSheets += c.CleanSheets; t.Shots += c.Shots; t.Minutes += c.Minutes; t.Rated += c.Rated; t.RatingSum += c.RatingSum;
+            }
+            return t;
+        }
+
+        /// <summary>CAREER (karar; tasarım §11.6): ilk sezon bitince sayfanın en altında, tam en. Satır başına bir sezon — süren sezon başta, ardından biten sezonlar yeniden eskiye
+        /// (arşiv: World.History, tasarım §2.10; oyuncunun hiç maça çıkmadığı biten sezonun satırı yoktur). Sayılar o sezonun lig, FA Cup ve Avrupa maçlarının toplamıdır (SeasonTotal).</summary>
+        private VisualElement CareerWidget()
+        {
+            var w = Widget("CAREER", out var body, 1f);
+            body.Add(CareerRow("SEASON", null, null));
+            body.Add(CareerRow(World.SeasonLabel, _p.ClubId.HasValue ? World.GetClub(_p.ClubId.Value) : null, SeasonTotal(_p.StatsIn)));
+            for (int i = World.History.Count - 1; i >= 0; i--)
+            {
+                var a = World.History[i]; var ps = a.Of(_p.Id); if (ps == null) continue;
+                body.Add(CareerRow(a.Label, ps.ClubId >= 0 ? World.GetClub(ps.ClubId) : null, SeasonTotal(ps.StatsIn)));
+            }
+            return w;
+        }
+
+        /// <summary>CAREER satırı (s null: başlık satırı): SEASON · CLUB (amblem + ad, esner; tıklayınca kulüp sayfası — biten sezonda o sezonun son günündeki kulübü; insan kulübü mor) ·
+        /// APPS (ilk 11 (yedekten)) · GLS · AST · CS (yalnız kalecide; ötekilerde "—") · POM · YEL · RED · AV RAT (puanlanmış maçı yoksa "—").</summary>
+        private VisualElement CareerRow(string season, Club club, CompStats s)
+        {
+            bool head = s == null;
+            var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("stat-row"); if (head) row.AddToClassList("head");
+            Label Cell(string t, float wdt, bool num) { var l = new Label(t); l.AddToClassList("stat-cell"); if (num) l.AddToClassList("num"); l.style.width = wdt; l.style.flexShrink = 0; return l; }
+            row.Add(Cell(season, 90, false));
+            var cl = new VisualElement(); cl.AddToClassList("row"); cl.AddToClassList("career-club");
+            if (head) { var h = new Label("CLUB"); h.AddToClassList("stat-cell"); cl.Add(h); }
+            else
+            {
+                if (club != null) { var bd = ClubLogos.Badge(club, 16); bd.style.flexShrink = 0; bd.style.marginRight = 6; cl.Add(bd); }
+                var n = new Label(club?.DisplayName ?? "No club"); n.AddToClassList("stat-cell"); n.AddToClassList("career-club-name");
+                if (club != null) { n.AddToClassList("link"); n.EnableInClassList("human", club.IsHuman); var c0 = club; n.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(c0)); }
+                cl.Add(n);
+            }
+            row.Add(cl);
+            string[] v = head ? new[] { "APPS", "GLS", "AST", "CS", "POM", "YEL", "RED", "AV RAT" }
+                : new[] { AppsText(s), s.Goals.ToString(), s.Assists.ToString(), _p.Position == Position.GK ? s.CleanSheets.ToString() : "—", s.MotM.ToString(), s.Yellows.ToString(), s.Reds.ToString(), RatingText(s) };
+            float[] wd = { 76, 52, 52, 52, 52, 52, 52, 68 };
+            for (int i = 0; i < v.Length; i++) row.Add(Cell(v[i], wd[i], true));
+            return row;
         }
 
         private static VisualElement StatRow(string a, string b, string c, string d, string e, bool header)

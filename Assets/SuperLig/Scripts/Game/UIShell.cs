@@ -84,7 +84,7 @@ namespace SuperLig.Game
             _continueBtn.clicked += OnContinue;
             {   // HOLIDAY: CONTINUE'nun solunda; yalnız kulübüm tatildeyken görünür (RefreshHolidayButton)
                 root.Q<Button>("holiday-btn")?.RemoveFromHierarchy();
-                _holidayBtn = new Button(OnHoliday) { name = "holiday-btn", text = "HOLIDAY  ▶▶", tooltip = "Skip the holiday: the days pass until a message needs your answer" };
+                _holidayBtn = new Button(OnHoliday) { name = "holiday-btn", text = "HOLIDAY  ▶▶", tooltip = "Skip holiday days" };
                 _holidayBtn.AddToClassList("holiday-btn"); _holidayBtn.style.display = DisplayStyle.None;
                 if (_continueBtn.parent != null) _continueBtn.parent.Insert(_continueBtn.parent.IndexOf(_continueBtn), _holidayBtn);
             }
@@ -425,12 +425,14 @@ namespace SuperLig.Game
         }
 
         // =====================================================================
-        // HOLIDAY (karar; tasarım §2.8 "Sezon sonu tatili"): kulübüm tatildeyken (Core.Sim.Holiday) CONTINUE'nun solunda çıkar. Basınca koltuğum tatil günlerini kendiliğinden geçer — her yeni günde
-        // CONTINUE gönderilir — yanıt bekleyen bir mesaj gelene, tatil bitene ya da yeniden basılana (STOP) kadar. Çevrimiçi oyunda gün yine herkes hazır olunca ilerler: tatildeki herkes bastıysa
-        // günler art arda geçer, basmayan menajer beklenir. Yalnız arayüz kipi: çekirdeğe ContinueCommand'dan başka komut gitmez (kayda ve ağa girmez). Sıcak koltukta yoktur.
+        // HOLIDAY (karar; tasarım §2.8 "Sezon sonu tatili"): kulübüm tatildeyken (Core.Sim.Holiday) CONTINUE'nun solunda çıkar. Basınca süre sorulur (AskHoliday: 1 WEEK · 1 MONTH · tatilin sonuna kadar ·
+        // gün sayısı); seçince koltuğum tatil günlerini kendiliğinden geçer — her yeni günde CONTINUE gönderilir. Durur: seçilen gün gelince, yanıt bekleyen bir mesaj gelince, biten sözleşme
+        // hatırlatması gelince (ContractWarningArrived — "Contracts running out"), tatil bitince ya da yeniden basılınca (STOP). Çevrimiçi oyunda gün yine herkes hazır olunca ilerler: tatildeki herkes
+        // bastıysa günler art arda geçer, basmayan menajer beklenir. Yalnız arayüz kipi: çekirdeğe ContinueCommand'dan başka komut gitmez (kayda ve ağa girmez). Sıcak koltukta yoktur.
         // Çalışırken sayfa her gün yeniden çizilmez (üst şerit ilerler); durunca yeni mesaj varsa Inbox, yoksa Home açılır.
         // =====================================================================
         private Button _holidayBtn; private bool _holidayRun;
+        private DateTime? _holidayUntil;   // koşunun duracağı gün (o güne varınca durur); null = tatilin sonuna kadar
 
         private bool HolidayAvailable()
         {
@@ -446,9 +448,79 @@ namespace SuperLig.Game
             var boot = GameBootstrap.Instance; var s = boot?.Session;
             if (s == null || _autoRun != 0 || !HolidayAvailable()) return;
             if (s.PendingResponse(boot.LocalSeat)) { ShowPage("inbox"); Toast("Answer your messages first"); return; }
+            AskHoliday();
+        }
+
+        /// <summary>Koşuyu başlatır. until: duracağı gün (null = tatilin sonuna kadar).</summary>
+        private void StartHoliday(DateTime? until)
+        {
+            var boot = GameBootstrap.Instance; var s = boot?.Session;
+            if (s == null || _holidayRun || _autoRun != 0 || !HolidayAvailable()) return;
+            if (s.PendingResponse(boot.LocalSeat)) { ShowPage("inbox"); Toast("Answer your messages first"); return; }
             _inboxAtContinue[boot.LocalSeat] = new HashSet<Core.Commands.InboxMessage>(s.VisibleInbox(boot.LocalSeat));   // durunca: bu andan beri gelen mesaj varsa Inbox açılır
+            _holidayUntil = until;
             _holidayRun = true;
             RefreshHolidayButton();
+        }
+
+        /// <summary>HOLIDAY PENCERESİ (karar; tasarım §2.8): "How long?" — üç düğme (1 WEEK: 7 gün · 1 MONTH: bir takvim ayı · UNTIL 1 JUL: tatilin bittiği güne kadar) ve altında gün kutusu
+        /// (yalnız rakam, en çok dört hane) + DAYS + GO; Enter = GO, Esc / dışarı tık / CANCEL kapatır. Bu yaz sözleşmesi bitip serbest kalacak oyuncum varsa (ExpiringContracts) üstte kırmızı satır:
+        /// "N contracts end on 30 June". Tatilin sonunu aşan süre tatilin sonunda durur.</summary>
+        private void AskHoliday()
+        {
+            var boot = GameBootstrap.Instance; var w = boot?.World; if (w == null) return;
+            _modal?.RemoveFromHierarchy();
+            var today = w.Calendar.Today.Date; var ends = Core.Sim.Holiday.Ends(w);
+            var ov = new VisualElement { name = "modal", focusable = true }; ov.AddToClassList("modal");
+            var card = new VisualElement(); card.AddToClassList("modal-card");
+            var t = new Label("HOLIDAY"); t.AddToClassList("modal-title"); card.Add(t);
+            var q = new Label("How long?"); q.AddToClassList("modal-question"); card.Add(q);
+            int exp = ExpiringContracts();
+            if (exp > 0) { var wl = new Label($"{exp} contract{(exp == 1 ? " ends" : "s end")} on {ends.AddDays(-1).ToString("d MMMM", UiCulture)}"); wl.AddToClassList("holiday-warn"); card.Add(wl); }
+            void Go(DateTime? until) { HideModal(); StartHoliday(until); }
+            var opts = new VisualElement(); opts.AddToClassList("row"); opts.AddToClassList("holiday-opts");
+            void Opt(string text, DateTime? until) { var b = new Button(() => Go(until)) { text = text }; b.AddToClassList("setup-btn"); b.AddToClassList("compact"); b.AddToClassList("holiday-opt"); opts.Add(b); }
+            Opt("1 WEEK", today.AddDays(7)); Opt("1 MONTH", today.AddMonths(1)); Opt($"UNTIL {ends.ToString("d MMM", UiCulture).ToUpperInvariant()}", null);
+            card.Add(opts);
+            var drow = new VisualElement(); drow.AddToClassList("row"); drow.AddToClassList("holiday-opts");
+            var field = new TextField { value = "", maxLength = 4 }; field.AddToClassList("draft-search"); field.AddToClassList("holiday-days");
+            field.RegisterValueChangedCallback(e => { var d = new string((e.newValue ?? "").Where(char.IsDigit).ToArray()); if (d != e.newValue) field.SetValueWithoutNotify(d); });
+            drow.Add(field);
+            var dl = new Label("DAYS"); dl.AddToClassList("holiday-days-label"); drow.Add(dl);
+            void GoDays() { if (int.TryParse(field.value, out int n) && n >= 1) Go(today.AddDays(n)); else field.Focus(); }
+            var gb = new Button(GoDays) { text = "GO" }; gb.AddToClassList("setup-btn"); gb.AddToClassList("compact"); drow.Add(gb);
+            card.Add(drow);
+            var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("modal-actions"); row.style.marginTop = 6;
+            var nb = new Button(HideModal) { text = "CANCEL" }; nb.AddToClassList("tool-btn"); nb.style.height = 32; nb.style.paddingLeft = 18; nb.style.paddingRight = 18; row.Add(nb);
+            card.Add(row);
+            ov.Add(card);
+            ov.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Escape) { HideModal(); e.StopPropagation(); }
+                else if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { GoDays(); e.StopPropagation(); }
+            }, TrickleDown.TrickleDown);
+            ov.RegisterCallback<ClickEvent>(e => { if (e.target == ov) HideModal(); });
+            _doc.rootVisualElement.Add(ov);
+            ov.schedule.Execute(() => field.Focus()).ExecuteLater(30);
+            _modal = ov;
+        }
+
+        /// <summary>Bu yaz (30 Haziran) sözleşmesi bitip serbest kalacak oyuncularım — GameSession.HumanContractsExpire ile aynı ölçü: A takımı ve U21; bana kiralık gelen, kiralığa giden ya da
+        /// gidişi kesinleşmiş oyuncu sayılmaz.</summary>
+        private static int ExpiringContracts()
+        {
+            var boot = GameBootstrap.Instance; var w = boot?.World; var club = boot?.MyClub; if (w == null || club == null) return 0;
+            int year = w.SeasonStartDate.AddYears(1).Year;
+            return w.PlayersOf(club).Concat(w.YouthOf(club)).Count(p => p.ContractUntil > 0 && p.ContractUntil <= year && w.LoanLive(p.Id) == null && w.Leaving(p) == null);
+        }
+
+        /// <summary>Koşu başladığından beri biten sözleşme hatırlatması geldi mi (GameSession.ContractReminders'ın Board mesajı: "Contract running out: …" / "Contracts running out: N players" —
+        /// 1 Haziran'da ve ön sözleşme döneminin açıldığı gün). Mesaj yanıt beklemez; koşu onunla durur ki sözleşmeler tatil geçilirken sessizce bitmesin.</summary>
+        private bool ContractWarningArrived(int seat)
+        {
+            var s = GameBootstrap.Instance?.Session; if (s == null || !_inboxAtContinue.TryGetValue(seat, out var seen)) return false;
+            return s.VisibleInbox(seat).Any(m => !seen.Contains(m) && m.Kind == InboxKind.Board && m.Title != null
+                && (m.Title.StartsWith("Contract running out", StringComparison.Ordinal) || m.Title.StartsWith("Contracts running out", StringComparison.Ordinal)));
         }
 
         private void HolidayTick()
@@ -457,6 +529,8 @@ namespace SuperLig.Game
             if (s.DayEndPending) return;   // günün maçları arka planda sürüyor
             if (!HolidayAvailable()) { StopHoliday("The holiday is over"); return; }
             if (s.PendingResponse(boot.LocalSeat)) { StopHoliday("A message needs your answer"); return; }
+            if (ContractWarningArrived(boot.LocalSeat)) { StopHoliday("Contracts are running out"); return; }
+            if (_holidayUntil.HasValue && boot.World.Calendar.Today.Date >= _holidayUntil.Value) { StopHoliday(null); return; }   // seçilen gün geldi
             if (s.IsReady(boot.LocalSeat)) return;   // gün öteki menajerleri bekliyor
             var r = boot.Send(new ContinueCommand());
             if (!r.Ok) StopHoliday(r.Message);

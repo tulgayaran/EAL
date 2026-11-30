@@ -106,6 +106,13 @@
 .holiday-btn { height: 34px; padding: 0 16px; margin-right: 8px; background-color: rgb(38, 166, 218); color: white; -unity-font-style: bold; border-width: 0; border-radius: 4px; font-size: 13px; -unity-text-align: middle-center; }   /* HOLIDAY: kulübüm tatildeyken CONTINUE'nun solunda (Hol rozetinin rengi); çalışırken kırmızı STOP */
 .holiday-btn:hover { background-color: rgb(70, 186, 232); }
 .holiday-btn.running { background-color: var(--red); }
+/* HOLIDAY penceresi (tasarım §2.8): süre düğmeleri, gün kutusu + DAYS + GO, biten sözleşme uyarısı */
+.holiday-opts { justify-content: center; align-items: center; margin-bottom: 12px; }
+.holiday-opt { margin: 0 5px; }
+.holiday-days { width: 84px; margin: 0 8px 0 0; }
+.holiday-days > .unity-base-text-field__input { font-size: 14px; height: 30px; -unity-text-align: middle-center; }
+.holiday-days-label { font-size: 13px; -unity-font-style: bold; color: var(--dim); margin: 0 12px 0 0; padding: 0; }
+.holiday-warn { font-size: 13px; -unity-font-style: bold; color: var(--red); -unity-text-align: middle-center; margin: 0 0 12px 0; padding: 0; }
 .continue-btn.waiting { background-color: rgb(70, 72, 90); color: var(--dim); }
 .continue-btn.response { background-color: var(--red); color: white; }   /* gelen kutusunda yanıtsız soru: gün ilerlemez */
 .continue-btn.response:hover { background-color: rgb(255, 110, 110); }
@@ -346,6 +353,20 @@
 .stat-cell { font-size: 13px; color: var(--text); }
 .stat-cell.num { -unity-text-align: middle-center; }
 .stat-row.head .stat-cell { font-size: 11px; -unity-font-style: bold; color: var(--dim); }
+/* Oyuncu sayfası › CAREER (tasarım §11.6): sezon satırında kulüp hücresi — amblem + ad, esner; ad tıklanır */
+.career-club { flex-grow: 1; flex-basis: 0; min-width: 0; align-items: center; overflow: hidden; }
+.career-club-name { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.career-club-name.human { color: var(--mine); }
+.career-club-name.link:hover { color: var(--accent); }
+/* Oyuncu sayfası › DEVELOPMENT kutusu (tıklanır) ve penceresi (tasarım §11.6): pencerenin iskeleti LEAGUE POSITIONS'ınki (lpw-*); ekleri: üst satır, nitelik listesi başlığı, ok ve değer, ay etiketi */
+.dev-widget:hover { border-color: var(--accent); }
+.stat-cell.muted { color: var(--dim); }
+.dvw-top { justify-content: flex-end; align-items: center; margin-bottom: 6px; flex-shrink: 0; }
+.dvw-top-label { font-size: 11px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin: 0 8px 0 0; padding: 0; }
+.dvw-head { font-size: 11px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin: 8px 0 2px 6px; padding: 0; }
+.dvw-arrow { width: 16px; flex-shrink: 0; font-size: 10px; -unity-text-align: middle-center; margin: 0; padding: 0; }
+.dvw-val { width: 24px; flex-shrink: 0; font-size: 13px; -unity-font-style: bold; -unity-text-align: middle-right; margin: 0; padding: 0; }
+.lpw-axis-label.dvw-x { width: 40px; margin-left: -20px; }
 
 /* ---- Inbox ---- */
 /* Satır: sabit yükseklik (ListView fixedItemHeight ile aynı, 48); etiketlerin varsayılan padding/margin'i sıfırlanır ki içerik taşmasın */
@@ -1078,6 +1099,15 @@
 .comp-status { flex-shrink: 0; margin-bottom: 8px; }
 .comp-big { font-size: 15px; -unity-font-style: bold; color: var(--text); margin: 0 0 4px 0; padding: 0; white-space: normal; }
 .comp-body { flex-grow: 1; flex-shrink: 1; min-height: 0; }
+/* Competitions › Past Seasons (tasarım §11.10): sezon panelinde beş sütun — yarışma bandı + sonuç satırları (etiket · amblem · kulüp · değer) */
+.ps-col { flex-grow: 1; flex-basis: 0; min-width: 0; margin-right: 10px; }
+.ps-row { flex-direction: row; align-items: center; height: 24px; }
+.ps-label { width: 80px; flex-shrink: 0; font-size: 12px; color: var(--dim); margin: 0; padding: 0; }
+.ps-club { font-size: 13px; color: var(--text); margin: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-club:hover { color: var(--accent); }
+.ps-club.human { color: var(--mine); }
+.ps-club.mine { color: var(--mine); -unity-font-style: bold; }
+.ps-val { flex-shrink: 0; font-size: 13px; -unity-font-style: bold; color: var(--text); margin: 0 0 0 8px; padding: 0; white-space: nowrap; }
 .form-chip { width: 20px; height: 20px; margin: 0 0 0 3px; padding: 0; border-radius: 3px; font-size: 11px; -unity-font-style: bold; -unity-text-align: middle-center; color: rgb(20, 20, 26); }
 .form-chip.w { background-color: var(--green); }
 .form-chip.d { background-color: var(--yellow); }
