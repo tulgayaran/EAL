@@ -23,7 +23,7 @@ namespace SuperLig.Game.Pages
     {
         private readonly Player _p;
         private Position _hlPos;   // Highlight: hangi mevkinin nitelikleri vurgulansın (varsayılan ana mevki)
-        private bool _hlWingBack;  // Highlight kanat bekte (WB L/R): _hlPos = LB/RB, kademe ve yıldız türetilmiş kanat bek puanından
+        private bool _hlWingBack;  // Highlight kanat bekte (WB L/R): _hlPos = LB/RB, kademe ve yıldız kanat bek puanından
         private static bool s_hlOn = false;   // Highlight açık/kapalı (onay kutusu; oturum boyunca hatırlanır) — oyun açılınca KAPALI
         public PlayerPage(Player p) { _p = p; _hlPos = p.Position; }
 
@@ -86,7 +86,7 @@ namespace SuperLig.Game.Pages
             var col = new VisualElement(); col.style.marginLeft = 10; col.style.justifyContent = Justify.Center;
             col.Add(Flags.WithName(_p.Nation, "hdr-strong", 1.5f));   // bayrak 42×32
             col.Add(Line($"{_p.Age} years old", null));
-            col.Add(Line($"{_p.HeightCm} cm · {_p.WeightKg} kg", "muted"));
+            col.Add(Line($"{_p.HeightCm} cm", "muted"));
             col.Add(Line("Caps: —", "muted"));
             row.Add(col);
             body.Add(row);
@@ -556,7 +556,7 @@ namespace SuperLig.Game.Pages
             var b = PlayerCols.KnowledgeTag(lbl);   // listelerdeki rozetle aynı
             b.tooltip = lbl == "full" ? "Fully known: every value is exact."
                       : lbl == "scouted" ? $"Fully scouted: the values are your scouts' estimates, not exact figures — with a scouting level of {MyClub.ScoutLevel:0.0} some attributes may be a point or two off. Signing the player reveals the real values."
-                      : $"Known as {lbl}: current ability and attributes are shown as ranges (CA ±{Knowledge.CaWidth(World, MyClub, _p):0.#}★). Signing the player reveals everything.";
+                      : $"Known as {lbl}: current ability and attributes are shown as ranges (CA range {Knowledge.CaWidth(World, MyClub, _p):0.#}★ wide). Signing the player reveals everything.";
             return b;
         }
 
@@ -582,7 +582,7 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>Kroki ızgarası (FM 2026 gibi satır–sütun, kayıklık yok): sütunlar %18 / %50 / %82; satırlar ST 10 · AM (L/C/R) 26 · M (L/C/R) 42 · WB (L) / DM / WB (R) 58 · D (L/C/R) 74 · GK 90.
-        /// CF ayrı satır değildir (FM'de yoktur): ST noktası ST ve CF puanının büyüğünü gösterir. DM satırının kenarlarındaki kanat bek noktaları türetilmiştir (PositionFit.WingBackRating).</summary>
+        /// CF ayrı satır değildir (FM'de yoktur): ST noktası ST ve CF puanının büyüğünü gösterir. DM satırının kenarlarındaki kanat bek noktaları kanat bek puanını gösterir (PositionFit.WingBackRating: FM27'nin WBL / WBR puanı). Puanı 1–4 olan yerin noktası koyudur (ineffectual).</summary>
         private static readonly Dictionary<Position, (float x, float y)> PosXY = new Dictionary<Position, (float, float)>
         {
             { Position.GK, (50, 90) }, { Position.LB, (18, 74) }, { Position.CB, (50, 74) }, { Position.RB, (82, 74) },
@@ -591,7 +591,7 @@ namespace SuperLig.Game.Pages
         };
 
         /// <summary>Saha krokisi (FM 2026): bizim kale altta; ızgaradaki HER mevki bir nokta, hepsi aynı boyda, renk mevki puanına göre — natural parlak yeşil, accomplished yeşil,
-        /// competent sarı, unconvincing turuncu, awkward koyu kahve; kenarlar siyah. Noktaya tıklanınca Highlight o mevkiye geçer (seçili noktanın dışına turuncu halka);
+        /// competent sarı, unconvincing turuncu, awkward kırmızıya çalan koyu turuncu, ineffectual (1–4) koyu kahve; kenarlar siyah. Noktaya tıklanınca Highlight o mevkiye geçer (seçili noktanın dışına turuncu halka);
         /// ipucunda kademe, puan ve o mevkideki yıldız.</summary>
         private VisualElement Pitch()
         {
@@ -602,13 +602,13 @@ namespace SuperLig.Game.Pages
             {
                 var pos = kv.Key;
                 int r = pos == Position.ST ? Math.Max(_p.PosRating(Position.ST), _p.PosRating(Position.CF)) : _p.PosRating(pos);
-                if ((pos == Position.GK) != _p.IsGoalkeeper) r = 1;   // kaleci ↔ saha: hep awkward
+                if ((pos == Position.GK) != _p.IsGoalkeeper) r = 1;   // kaleci ↔ saha: hep ineffectual
                 var (x, y) = kv.Value;
                 bool selected = !_hlWingBack && (_hlPos == Position.CF ? Position.ST : _hlPos) == pos;
                 pitch.Add(Dot(x, y, r, PositionFormat.Fm(pos, System.Array.Empty<Position>()), PositionFit.StarsAt(_p, pos), selected,
                     () => { if (_hlPos != pos || _hlWingBack) { _hlPos = pos; _hlWingBack = false; UIShell.Instance.Rebuild(); } }));
             }
-            // Kanat bekler (WB L/R): DM satırının kenarları; puan türetilmiş (0,6 × bek + 0,4 × kanat orta saha) — Highlight'ta bek ağırlıkları vurgulanır
+            // Kanat bekler (WB L/R): DM satırının kenarları; puan FM27'nin kanat bek puanı (PositionFit.WingBackRating) — Highlight'ta bek ağırlıkları vurgulanır
             foreach (bool right in new[] { false, true })
             {
                 int r = PositionFit.WingBackRating(_p, right);
@@ -642,7 +642,7 @@ namespace SuperLig.Game.Pages
             VisualElement Dot(float x, float y, int rating, string name, double stars)
             {
                 var d = new VisualElement(); d.AddToClassList("pos-dot"); var fam = PositionFit.Of(rating);
-                d.AddToClassList(fam == Familiarity.Natural ? "natural" : fam == Familiarity.Accomplished ? "accomplished" : fam == Familiarity.Competent ? "competent" : fam == Familiarity.Unconvincing ? "unconvincing" : "awkward");
+                d.AddToClassList(fam == Familiarity.Natural ? "natural" : fam == Familiarity.Accomplished ? "accomplished" : fam == Familiarity.Competent ? "competent" : fam == Familiarity.Unconvincing ? "unconvincing" : fam == Familiarity.Awkward ? "awkward" : "ineffectual");
                 d.style.position = UnityEngine.UIElements.Position.Absolute; d.style.left = Length.Percent(x); d.style.top = Length.Percent(y);
                 d.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
                 var (sLo, sHi) = SuperLig.Core.Rating.SquadCoverage.StarsRange(GameBootstrap.Instance?.World, GameBootstrap.Instance?.MyClub, p, stars); d.tooltip = $"{name} · {PositionFit.Label(fam)} ({rating}) · " + (sHi > sLo + 1e-9 ? $"{sLo:0.0}–{sHi:0.0}★ (not fully known)" : $"{sLo:0.0}★");
@@ -673,7 +673,7 @@ namespace SuperLig.Game.Pages
         {
             var d = new VisualElement(); d.AddToClassList("pos-dot");
             var fam = PositionFit.Of(rating);
-            d.AddToClassList(fam == Familiarity.Natural ? "natural" : fam == Familiarity.Accomplished ? "accomplished" : fam == Familiarity.Competent ? "competent" : fam == Familiarity.Unconvincing ? "unconvincing" : "awkward");
+            d.AddToClassList(fam == Familiarity.Natural ? "natural" : fam == Familiarity.Accomplished ? "accomplished" : fam == Familiarity.Competent ? "competent" : fam == Familiarity.Unconvincing ? "unconvincing" : fam == Familiarity.Awkward ? "awkward" : "ineffectual");
             d.style.position = UnityEngine.UIElements.Position.Absolute;
             d.style.left = Length.Percent(x); d.style.top = Length.Percent(y);
             d.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
@@ -696,7 +696,7 @@ namespace SuperLig.Game.Pages
             hl.Add(check);
             // Highlight: seçili mevkinin uzun adı + o mevkideki yıldız (ipucunda kademe); açıklama notu yok
             var hlPos = _hlPos == Position.CF ? Position.ST : _hlPos;
-            // Kanat bek seçiliyse ad "Wing Back (Right/Left)", kademe ve yıldız türetilmiş puandan; nitelik ağırlıkları bekinki (WingBackOvr bek ağırlıklarıyla hesaplanır)
+            // Kanat bek seçiliyse ad "Wing Back (Right/Left)", kademe ve yıldız kanat bek puanından; nitelik ağırlıkları bekinki (WingBackOvr bek ağırlıklarıyla hesaplanır)
             bool wbRight = _hlPos == Position.RB;
             string hlName = _hlWingBack ? (wbRight ? "Wing Back (Right)" : "Wing Back (Left)") : PositionFormat.LongName(hlPos);
             int hlRating = _hlWingBack ? PositionFit.WingBackRating(_p, wbRight) : _p.PosRating(hlPos);
@@ -717,23 +717,12 @@ namespace SuperLig.Game.Pages
             {
                 var col = new VisualElement(); col.AddToClassList("attr-col");
                 col.Add(Line(gname.ToUpperInvariant(), "attr-title"));
-                // Satırlar ada göre sıralı. Kaleci bloğunda Short/Long Passing yerine tek "Passing" satırı (ikisinin ortalaması; FM'deki gibi).
-                bool known = Knowledge.IsKnown(World, MyClub, _p);
+                // Satırlar ada göre sıralı
                 var rows = attrs.Select(a => { var (lo, hi) = Knowledge.AttrRange(World, MyClub, _p, a); return (name: AttrInfo.Name(a), code: AttrInfo.Code(a), lo, hi, w: RatingCalculator.WeightOf(_hlPos, a)); }).ToList();
-                if (gname == "Goalkeeping")
-                {
-                    var (plo, phi) = Knowledge.AttrRange(World, MyClub, _p, Attr.ShortPassing);
-                    int pv = Attributes.ToFm(AttrInfo.GkPassing(_p.Attributes));
-                    if (Knowledge.IsScouted(World, MyClub, _p)) pv = (int)Math.Round((plo + Knowledge.AttrRange(World, MyClub, _p, Attr.LongPassing).low) / 2.0);   // tahmini kısa + uzun pasın ortalaması
-                    rows.Add(("Passing", "Pas", known ? pv : Math.Max(1, pv - (_p.Attributes.Fm(Attr.ShortPassing) - plo)), known ? pv : Math.Min(20, pv + (phi - _p.Attributes.Fm(Attr.ShortPassing))),
-                              Math.Max(RatingCalculator.WeightOf(_hlPos, Attr.ShortPassing), RatingCalculator.WeightOf(_hlPos, Attr.LongPassing))));
-                }
+                if (gname == "Goalkeeping")   // kaleci sütununda First Touch ve Passing de (FM'in kaleci profili)
+                    rows.AddRange(AttrInfo.GkExtra.Select(a => { var (lo, hi) = Knowledge.AttrRange(World, MyClub, _p, a); return (name: AttrInfo.Name(a), code: AttrInfo.Code(a), lo, hi, w: RatingCalculator.WeightOf(_hlPos, a)); }));
                 foreach (var r in rows.OrderBy(x => x.name, StringComparer.Ordinal)) { var row = AttrRow(r.name, r.code, r.lo, r.hi, r.w); if (r.w > 0) hlRows.Add(row); col.Add(row); }
-                if (gname == "Physical")
-                {
-                    col.Add(PlainRow("Height", _p.HeightCm + " cm"));
-                    col.Add(PlainRow("Weight", _p.WeightKg + " kg"));
-                }
+                if (gname == "Physical") col.Add(PlainRow("Height", _p.HeightCm + " cm"));
                 cols.Add(col);
             }
             if (cols.childCount > 0) cols[cols.childCount - 1].style.marginRight = 0;
@@ -792,8 +781,6 @@ namespace SuperLig.Game.Pages
             w.style.width = 210; w.style.flexShrink = 0;
             body.Add(Line("PREFERRED FOOT", "tiny-title"));
             body.Add(Line((_p.PreferredFoot == Foot.Left ? "Left" : "Right") + $"  ·  weak foot {new string('★', _p.WeakFoot)}", null));
-            body.Add(Line("SKILL MOVES", "tiny-title"));
-            body.Add(Line(new string('★', _p.SkillMoves), null));
             body.Add(Line("REPUTATION", "tiny-title"));
             body.Add(Line("— (reputation system later)", "muted"));
             body.Add(Line("PERSONALITY", "tiny-title"));

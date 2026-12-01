@@ -3846,7 +3846,7 @@ namespace SuperLig.Game.Pages
             return dd;
         }
 
-        /// <summary>Yer menüsü: o yerde oynayabilecek herkes — sahadakiler (yer değiştirir) ve oynamamış yedekler (değişiklik: yerdeki çıkar) — o yerdeki yıldızına göre; Awkward olanlar listeye girmez.
+        /// <summary>Yer menüsü: o yerde oynayabilecek herkes — sahadakiler (yer değiştirir) ve oynamamış yedekler (değişiklik: yerdeki çıkar) — o yerdeki yıldızına göre; Ineffectual (puan 1–4) olanlar listeye girmez.
         /// Sütunlar: NOW (yeri / Bench) · POS · AT <yer> · NAME · CON (sahadakinde enerji). Satıra tıklayınca taslağa işlenir (DraftDrop kuralları: değişiklik hakkı, kaleci) ve pencere yeniden kurulur.
         /// Yerdeki oyuncu bu maçta sakatlandıysa (ekranda görüldü) ve sahada oynamayı sürdürüyorsa başlıkta TAKE OFF: yerine kimse girmeden çıkar (değişiklik hakkı ve duraklama harcamaz; takım MatchSim.MinMen'in altına inemez).
         /// Menü pencerenin katmanına (modal) eklenir, çapanın altında açılır, taşarsa sola / yukarı kayar; dışarı tıklayınca, ✕ ile ya da seçimle kapanır.</summary>
@@ -3865,7 +3865,7 @@ namespace SuperLig.Game.Pages
                 if (lp.PlayerId == occupant || offIds.Contains(lp.PlayerId)) continue;
                 bool onPitch = _draftSlot.ContainsKey(lp.PlayerId);
                 if (!onPitch && (lp.Used || inIds.Contains(lp.PlayerId))) continue;   // oynamış yedek giremez; bu taslakta zaten giren sahadadır
-                var p = World.GetPlayer(lp.PlayerId); if (p == null || PositionFit.FamiliarityAtSlot(p, slot) == Familiarity.Awkward) continue;
+                var p = World.GetPlayer(lp.PlayerId); if (p == null || PositionFit.FamiliarityAtSlot(p, slot) == Familiarity.Ineffectual) continue;
                 cands.Add(p);
             }
             cands = cands.OrderByDescending(StarsAt).ThenBy(p => p.Name).ToList();

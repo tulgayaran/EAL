@@ -17,7 +17,7 @@ namespace SuperLig.Core.Model
     }
 
     /// <summary>
-    /// Teknik ekip üyesi ya da scout (Data/Staff.csv havuzu; Tasarım "Teknik ekip ve scout kadrosu"). Kalite (Quality, 1–200; FM'in CA'sı gibi) rolün ana niteliklerinin ortalaması × 10'dur —
+    /// Teknik ekip üyesi ya da scout (Staff.csv havuzu; Tasarım "Teknik ekip ve scout kadrosu"). Kalite (Quality, 1–200; FM'in CA'sı gibi) rolün ana niteliklerinin ortalaması × 10'dur —
     /// ekranda yıldız (Quality / 40, yarım yıldız adımı), draft listeleri bu değere göre dilimlenir. Maaş yıllık (€); sözleşme sezon yılıyla (ContractUntil, Haziran). Kulübü ClubId
     /// (null = serbest). Draft başında her insan menajer kendi listesinden en çok StaffCoachMax koç (üç tür karışık) ve StaffScoutMax scout seçer; yıllık maaşlar seçildikçe transfer
     /// bütçesinden (sınır) düşer, sonra her ay sonu Staff Wages gideri olarak kasadan ödenir (Sim.Finance). Etkiler Sim.StaffEffects'tedir.

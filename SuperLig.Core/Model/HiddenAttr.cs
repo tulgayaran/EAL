@@ -4,7 +4,7 @@ namespace SuperLig.Core.Model
 {
     /// <summary>
     /// FM'in GİZLİ nitelikleri (ekranda hiç görünmez; menajer bunları oyuncunun davranışından ve staff raporlarından sezer).
-    /// EA verisinde yok — bir kez üretilip CSV'ye yazılır (bkz. HiddenAttributeGenerator). İç ölçek 1–99 (diğer nitelikler gibi).
+    /// FM27 verisinden gelir (oyun dosyasında 1–20). İç ölçek 1–99 (diğer nitelikler gibi).
     /// İlk 5'i "gizli", son 8'i FM'in "kişilik" grubu.
     /// Planlanan kullanım: maç motoru (Consistency, Important Matches, Pressure), sakatlık (Injury Proneness), faul/kart (Dirtiness, Temperament,
     /// Sportsmanship), mevki antrenmanı (Versatility), transfer/sözleşme (Loyalty, Ambition, Adaptability), gelişim (Professionalism, Ambition),
@@ -21,7 +21,7 @@ namespace SuperLig.Core.Model
     {
         public const int Count = 13;
 
-        /// <summary>FM'in İngilizce adı; CSV'de 1–99 sütun adı olarak da kullanılır.</summary>
+        /// <summary>FM'in İngilizce adı; oyun dosyasının sütun adı da budur.</summary>
         public static string Name(HiddenAttr h) => h switch
         {
             HiddenAttr.Consistency => "Consistency", HiddenAttr.ImportantMatches => "Important Matches", HiddenAttr.InjuryProneness => "Injury Proneness",

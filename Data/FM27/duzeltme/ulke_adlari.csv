@@ -1,0 +1,252 @@
+﻿nation_id,name,source,players,fm23_votes
+0,Algeria,A: FM23 uyruk kodu (güçlü oy),307,ALG:91 FRA:40 MAR:1
+1,Angola,A: FM23 uyruk kodu (güçlü oy),194,ANG:47 POR:7 FRA:3
+2,Benin,A: FM23 uyruk kodu (güçlü oy),68,BEN:23 FRA:4 BRA:1
+3,Botswana,C: yalnız sıra (alfabetik konum),8,AUS:1
+4,Burkina Faso,A: FM23 uyruk kodu (güçlü oy),145,BFA:30 FRA:4 CIV:3
+5,Burundi,A: FM23 uyruk kodu (güçlü oy),40,BDI:8 BEL:3 TAN:1
+6,Cameroon,A: FM23 uyruk kodu (güçlü oy),422,CMR:111 FRA:16 ENG:3
+7,Cape Verde Islands,A: FM23 uyruk kodu (güçlü oy),177,CPV:55 POR:19 NED:4
+8,Central African Republic,B: sıra + FM23 uyruk kodu (zayıf oy),57,FRA:16 CTA:12
+9,Chad,B: sıra + FM23 uyruk kodu (zayıf oy),30,CHA:2 CMR:1
+10,Djibouti,C: yalnız sıra (alfabetik konum),2,
+11,Egypt,A: FM23 uyruk kodu (güçlü oy),2202,EGY:26 FRA:1
+12,Equatorial Guinea,A: FM23 uyruk kodu (güçlü oy),58,EQG:24 ESP:4 CIV:1
+13,Ethiopia,B: sıra + FM23 uyruk kodu (zayıf oy),18,CAN:1 ETH:1
+14,Gabon,A: FM23 uyruk kodu (güçlü oy),69,GAB:27 FRA:5
+15,Gambia,A: FM23 uyruk kodu (güçlü oy),234,GAM:44 ESP:2 FRA:1
+16,Ghana,A: FM23 uyruk kodu (güçlü oy),715,GHA:176 ENG:8 GER:5
+17,Guinea,A: FM23 uyruk kodu (güçlü oy),233,GUI:74 FRA:14 NED:1
+18,Guinea-Bissau,A: FM23 uyruk kodu (güçlü oy),269,GNB:59 POR:12 ESP:3
+19,Côte d'Ivoire,A: FM23 uyruk kodu (güçlü oy),555,CIV:129 FRA:16 KEN:1
+20,Kenya,A: FM23 uyruk kodu (güçlü oy),67,KEN:17 ENG:4 GER:1
+21,Lesotho,C: yalnız sıra (alfabetik konum),9,
+22,Liberia,A: FM23 uyruk kodu (güçlü oy),51,LBR:10
+23,Libya,A: FM23 uyruk kodu (güçlü oy),24,LBY:6
+24,Madagascar,B: sıra + FM23 uyruk kodu (zayıf oy),52,FRA:16 MAD:14 BEL:1
+25,Malawi,C: yalnız sıra (alfabetik konum),8,ENG:1 COD:1
+26,Mali,A: FM23 uyruk kodu (güçlü oy),309,MLI:92 FRA:34 BEL:1
+27,Mauritania,B: sıra + FM23 uyruk kodu + kulüp adları,70,MTN:16 FRA:11 SEN:1
+28,Mauritius,B: sıra + FM23 uyruk kodu (zayıf oy),13,FRA:1 MRI:1 MTQ:1
+29,Morocco,A: FM23 uyruk kodu (güçlü oy),676,MAR:149 FRA:30 BEL:19
+30,Mozambique,A: FM23 uyruk kodu (güçlü oy),47,MOZ:16 POR:2 GER:1
+31,Namibia,A: FM23 uyruk kodu (güçlü oy),23,NAM:3
+32,Niger,A: FM23 uyruk kodu (güçlü oy),26,NIG:9 CIV:1
+33,Nigeria,A: FM23 uyruk kodu (güçlü oy),1105,NGA:184 ENG:10 GER:2
+34,Rwanda,B: sıra + FM23 uyruk kodu (zayıf oy),45,RWA:5 FRA:2 COD:2
+35,Sao Tome and Principe,A: FM23 uyruk kodu (güçlü oy),18,STP:6 POR:1
+36,Senegal,A: FM23 uyruk kodu (güçlü oy),675,SEN:165 FRA:8 BEL:1
+37,Seychelles,B: sıra + FM23 uyruk kodu (zayıf oy),3,SEY:1
+38,Sierra Leone,A: FM23 uyruk kodu (güçlü oy),80,SLE:23 ENG:7 NED:1
+39,Somalia,B: sıra + FM23 uyruk kodu (zayıf oy),39,SOM:5 ENG:2 KEN:1
+40,South Africa,A: FM23 uyruk kodu (güçlü oy),2926,RSA:41 ENG:2 NED:1
+41,Sudan,B: sıra + FM23 uyruk kodu (zayıf oy),37,SUD:1 NED:1 GER:1
+42,Eswatini,C: yalnız sıra (alfabetik konum),3,
+43,Tanzania,A: FM23 uyruk kodu (güçlü oy),37,TAN:6 ENG:1 SWE:1
+44,Congo,A: FM23 uyruk kodu (güçlü oy),108,CGO:35 FRA:16 BEL:1
+45,Togo,A: FM23 uyruk kodu (güçlü oy),89,TOG:27 FRA:5 GER:3
+46,Tunisia,A: FM23 uyruk kodu (güçlü oy),276,TUN:48 FRA:4 BEL:2
+47,Uganda,A: FM23 uyruk kodu (güçlü oy),67,UGA:12 ENG:3 SWE:2
+48,Congo DR,B: sıra + FM23 uyruk kodu (zayıf oy),323,COD:63 FRA:22 BEL:21
+49,Zambia,A: FM23 uyruk kodu (güçlü oy),54,ZAM:10 SWE:1
+50,Zimbabwe,A: FM23 uyruk kodu (güçlü oy),78,ZIM:16 ENG:6
+51,Afghanistan,A: FM23 uyruk kodu (güçlü oy),36,AFG:6 SWE:1
+52,Bahrain,A: FM23 uyruk kodu (güçlü oy),73,BHR:28
+53,Bangladesh,C: yalnız sıra (alfabetik konum),7,CAN:1 ENG:1
+54,Brunei,B: sıra + FM23 uyruk kodu (zayıf oy),1,BRU:1
+55,China PR,A: FM23 uyruk kodu (güçlü oy),197,CHN:53 BRA:1 PAR:1
+56,Hong Kong,B: sıra + FM23 uyruk kodu (zayıf oy),12,HKG:2
+57,India,B: sıra + FM23 uyruk kodu (zayıf oy),7,IND:2 AUS:1
+58,Indonesia,B: sıra + FM23 uyruk kodu (zayıf oy),97,NED:20 IDN:15 ITA:1
+59,Iran,A: FM23 uyruk kodu (güçlü oy),524,IRN:125 GER:1
+60,Iraq,A: FM23 uyruk kodu (güçlü oy),190,IRQ:51 SWE:13 NED:1
+61,Japan,A: FM23 uyruk kodu (güçlü oy),3547,JPN:89 NED:1 GER:1
+62,Jordan,A: FM23 uyruk kodu (güçlü oy),112,JOR:18 GER:2 USA:1
+63,Cambodia,D: belirsiz (tahmin),3,USA:1
+64,Kazakhstan,A: FM23 uyruk kodu (güçlü oy),30,KAZ:4
+65,Kuwait,A: FM23 uyruk kodu (güçlü oy),50,KUW:18
+66,Kyrgyzstan,B: sıra + FM23 uyruk kodu + kulüp adları,65,KGZ:1 GER:1
+67,Laos,C: yalnız sıra (alfabetik konum),3,FRA:1 USA:1
+68,Lebanon,A: FM23 uyruk kodu (güçlü oy),84,LIB:18 MEX:2 AUS:1
+69,Macau,B: sıra + FM23 uyruk kodu (zayıf oy),1,MAC:1
+70,Malaysia,B: sıra + FM23 uyruk kodu (zayıf oy),14,MAS:3 BRA:2 COL:1
+71,Maldives,B: sıra + FM23 uyruk kodu (zayıf oy),1,MDV:1
+72,Myanmar,B: sıra + FM23 uyruk kodu (zayıf oy),5,MYA:1
+73,Nepal,C: yalnız sıra (alfabetik konum),4,
+74,Korea DPR,A: FM23 uyruk kodu (güçlü oy),184,PRK:55
+75,Oman,A: FM23 uyruk kodu (güçlü oy),94,OMA:28
+76,Pakistan,C: yalnız sıra (alfabetik konum),28,ENG:3 DEN:1
+77,Qatar,A: FM23 uyruk kodu (güçlü oy),147,QAT:39 BRA:3 ENG:1
+78,Saudi Arabia,A: FM23 uyruk kodu (güçlü oy),1718,KSA:115
+79,Singapore,B: sıra + FM23 uyruk kodu (zayıf oy),6,SIN:2 ENG:1
+80,Korea Republic,A: FM23 uyruk kodu (güçlü oy),1902,KOR:770 GER:1
+81,Sri Lanka,A: FM23 uyruk kodu (güçlü oy),13,SRI:3 GER:1
+82,Syria,A: FM23 uyruk kodu (güçlü oy),110,SYR:32 ARG:8 SWE:8
+83,Chinese Taipei,A: FM23 uyruk kodu (güçlü oy),10,TPE:4 KOR:1 USA:1
+84,Tajikistan,A: FM23 uyruk kodu (güçlü oy),35,TJK:8
+85,Thailand,A: FM23 uyruk kodu (güçlü oy),90,THA:44 FRA:2 GER:1
+86,Philippines,A: FM23 uyruk kodu (güçlü oy),72,PHI:12 CAN:2 USA:2
+87,Turkmenistan,A: FM23 uyruk kodu (güçlü oy),22,TKM:6
+88,United Arab Emirates,B: sıra + FM23 uyruk kodu (zayıf oy),1079,UAE:41 BRA:25 ARG:6
+89,Uzbekistan,A: FM23 uyruk kodu (güçlü oy),338,UZB:110
+90,Vietnam,B: sıra + FM23 uyruk kodu (zayıf oy),30,VIE:4 BRA:3 FRA:1
+91,Yemen,A: FM23 uyruk kodu (güçlü oy),38,YEM:6 ENG:1
+92,Antigua and Barbuda,A: FM23 uyruk kodu (güçlü oy),16,ATG:5 ENG:1 CAN:1
+93,Aruba,B: sıra + FM23 uyruk kodu (zayıf oy),13,ARU:2 NED:1
+94,Barbados,B: sıra + FM23 uyruk kodu (zayıf oy),13,BRB:2 CAN:2
+95,Belize,B: sıra + FM23 uyruk kodu (zayıf oy),6,BLZ:1
+96,Bermuda,A: FM23 uyruk kodu (güçlü oy),45,BER:22
+97,Canada,A: FM23 uyruk kodu (güçlü oy),1036,CAN:609 ENG:5 MEX:2
+98,Cayman Islands,C: yalnız sıra (alfabetik konum),7,
+99,Costa Rica,A: FM23 uyruk kodu (güçlü oy),39,CRC:17
+100,Cuba,A: FM23 uyruk kodu (güçlü oy),29,CUB:13 ESP:1
+101,Dominica,C: yalnız sıra (alfabetik konum),7,
+102,El Salvador,A: FM23 uyruk kodu (güçlü oy),55,SLV:19 USA:3
+103,Grenada,B: sıra + FM23 uyruk kodu (zayıf oy),34,GRN:11 ENG:8
+104,Guatemala,C: yalnız sıra (alfabetik konum),26,USA:3 GUA:1
+105,Guyana,A: FM23 uyruk kodu (güçlü oy),30,GUY:15 CAN:2 ENG:2
+106,Haiti,A: FM23 uyruk kodu (güçlü oy),121,HAI:35 FRA:10 USA:3
+107,Honduras,A: FM23 uyruk kodu (güçlü oy),46,HON:15 ARG:1 GER:1
+108,Jamaica,A: FM23 uyruk kodu (güçlü oy),209,JAM:63 ENG:22 USA:4
+109,Mexico,A: FM23 uyruk kodu (güçlü oy),3137,MEX:1352 USA:8 ESP:2
+110,Curaçao,B: sıra + FM23 uyruk kodu (zayıf oy),92,CUW:27 NED:26
+111,Nicaragua,C: yalnız sıra (alfabetik konum),9,USA:1
+112,Panama,A: FM23 uyruk kodu (güçlü oy),59,PAN:14
+113,Puerto Rico,A: FM23 uyruk kodu (güçlü oy),69,PUR:6 USA:1
+114,St. Lucia,B: sıra + FM23 uyruk kodu (zayıf oy),16,ENG:4 LCA:3 CAN:1
+115,St. Kitts and Nevis,B: sıra + FM23 uyruk kodu (zayıf oy),20,SKN:7 ENG:6
+116,St. Vincent and the Grenadines,A: FM23 uyruk kodu (güçlü oy),13,VIN:5 CAN:2
+117,Suriname,B: sıra + FM23 uyruk kodu (zayıf oy),91,NED:32 SUR:18 BEL:1
+118,Bahamas,B: sıra + FM23 uyruk kodu (zayıf oy),2,BAH:1
+119,Trinidad and Tobago,A: FM23 uyruk kodu (güçlü oy),59,TRI:15 CAN:3 USA:3
+120,United States,A: FM23 uyruk kodu (güçlü oy),5409,USA:724 ENG:5 GER:4
+121,,,0,
+122,,,0,
+123,,,0,
+124,,,0,
+125,,,0,
+126,Albania,A: FM23 uyruk kodu (güçlü oy),393,ALB:60 KOS:4 GER:4
+127,Andorra,A: FM23 uyruk kodu (güçlü oy),36,AND:3
+128,Armenia,A: FM23 uyruk kodu (güçlü oy),66,ARM:8 GRE:1 ARG:1
+129,Austria,A: FM23 uyruk kodu (güçlü oy),3015,AUT:140 GER:2 BRA:1
+130,Azerbaijan,A: FM23 uyruk kodu (güçlü oy),40,AZE:10
+131,Belgium,A: FM23 uyruk kodu (güçlü oy),3166,BEL:1127 MAR:4 NED:3
+132,Belarus,B: sıra + FM23 uyruk kodu + kulüp adları,78,BLR:2 BEL:1
+133,Bosnia and Herzegovina,A: FM23 uyruk kodu (güçlü oy),394,BIH:53 SWE:4 GER:3
+134,Bulgaria,A: FM23 uyruk kodu (güçlü oy),2084,BUL:53 GER:2 ESP:1
+135,Croatia,A: FM23 uyruk kodu (güçlü oy),2287,CRO:188 BIH:2 FRA:2
+136,Cyprus,A: FM23 uyruk kodu (güçlü oy),60,CYP:11 ENG:4 BRA:1
+137,Czech Republic,A: FM23 uyruk kodu (güçlü oy),2545,CZE:84 GER:1 ENG:1
+138,Denmark,A: FM23 uyruk kodu (güçlü oy),3335,DEN:177 ARG:1
+139,England,A: FM23 uyruk kodu (güçlü oy),5472,ENG:2118 SCO:2 NGA:2
+140,Estonia,A: FM23 uyruk kodu (güçlü oy),51,EST:10
+141,Faroe Islands,B: sıra + FM23 uyruk kodu (zayıf oy),45,FRO:2
+142,Finland,A: FM23 uyruk kodu (güçlü oy),2350,FIN:69 SWE:1
+143,France,A: FM23 uyruk kodu (güçlü oy),6203,FRA:2688 ALG:4 MLI:2
+144,Georgia,A: FM23 uyruk kodu (güçlü oy),150,GEO:25 BEL:2
+145,Germany,A: FM23 uyruk kodu (güçlü oy),4204,GER:2234 TUR:4 ENG:3
+146,Greece,A: FM23 uyruk kodu (güçlü oy),2813,GRE:75 NOR:1 GER:1
+147,Hungary,A: FM23 uyruk kodu (güçlü oy),1735,HUN:45 GER:4 ENG:1
+148,Iceland,A: FM23 uyruk kodu (güçlü oy),2219,ISL:72
+149,Israel,A: FM23 uyruk kodu (güçlü oy),118,ISR:19 COD:1
+150,Italy,A: FM23 uyruk kodu (güçlü oy),3634,ITA:1787 ARG:4 BRA:3
+151,Latvia,A: FM23 uyruk kodu (güçlü oy),59,LVA:4 ENG:2
+152,Liechtenstein,B: sıra + FM23 uyruk kodu (zayıf oy),184,LIE:2
+153,Lithuania,A: FM23 uyruk kodu (güçlü oy),71,LTU:10
+154,Luxembourg,A: FM23 uyruk kodu (güçlü oy),115,LUX:36
+155,North Macedonia,A: FM23 uyruk kodu (güçlü oy),182,MKD:27
+156,Malta,C: yalnız sıra (alfabetik konum),29,AUS:3 ENG:2 FRA:2
+157,Moldova,A: FM23 uyruk kodu (güçlü oy),83,MDA:8 BUL:1
+158,Netherlands,A: FM23 uyruk kodu (güçlü oy),2580,NED:1175 BEL:3 ENG:3
+159,Northern Ireland,A: FM23 uyruk kodu (güçlü oy),2062,NIR:128 ENG:3 IRL:2
+160,Norway,A: FM23 uyruk kodu (güçlü oy),2690,NOR:118 ENG:1
+161,Poland,A: FM23 uyruk kodu (güçlü oy),2968,POL:143 WAL:1 BEL:1
+162,Portugal,A: FM23 uyruk kodu (güçlü oy),3364,POR:1215 FRA:4 BRA:3
+163,Republic of Ireland,A: FM23 uyruk kodu (güçlü oy),1347,IRL:310 ENG:16 USA:2
+164,Romania,A: FM23 uyruk kodu (güçlü oy),2921,ROU:112 POR:1 ENG:1
+165,Russia,A: FM23 uyruk kodu (güçlü oy),3311,RUS:43 BEL:1 ITA:1
+166,San Marino,B: sıra + FM23 uyruk kodu (zayıf oy),4,SMR:1
+167,Scotland,A: FM23 uyruk kodu (güçlü oy),2943,SCO:441 ENG:13
+168,Slovakia,A: FM23 uyruk kodu (güçlü oy),1435,SVK:45 SVN:1
+169,Slovenia,A: FM23 uyruk kodu (güçlü oy),222,SVN:33 FRA:1 GER:1
+170,Spain,A: FM23 uyruk kodu (güçlü oy),6371,ESP:2935 BRA:2 FRA:1
+171,Sweden,A: FM23 uyruk kodu (güçlü oy),2394,SWE:994 TUR:1 KOS:1
+172,Switzerland,A: FM23 uyruk kodu (güçlü oy),3062,SUI:102 POR:2 ARG:1
+173,Turkey,A: FM23 uyruk kodu (güçlü oy),2555,TUR:1025 GER:36 NED:14
+174,Ukraine,A: FM23 uyruk kodu (güçlü oy),2800,UKR:61
+175,Wales,A: FM23 uyruk kodu (güçlü oy),996,WAL:208 ENG:13 CIV:1
+176,Serbia,A: FM23 uyruk kodu (güçlü oy),2416,SRB:159 BEL:2 ITA:1
+177,Australia,A: FM23 uyruk kodu (güçlü oy),1198,AUS:195 ENG:3 ITA:2
+178,Cook Islands,C: yalnız sıra (alfabetik konum),57,
+179,Fiji,B: sıra + FM23 uyruk kodu + kulüp adları,348,FIJ:1 ENG:1
+180,New Zealand,A: FM23 uyruk kodu (güçlü oy),1305,NZL:62 ENG:3 CAN:2
+181,Papua New Guinea,B: sıra + FM23 uyruk kodu + kulüp adları,66,PNG:1
+182,Solomon Islands,B: sıra + FM23 uyruk kodu + kulüp adları,245,SOL:1
+183,Tahiti,B: sıra + kulüp adları,126,FRA:2
+184,Tonga,B: sıra + kulüp adları,63,
+185,Vanuatu,B: sıra + FM23 uyruk kodu (zayıf oy),156,VAN:1
+186,Samoa,B: sıra + kulüp adları,138,
+187,Argentina,A: FM23 uyruk kodu (güçlü oy),13775,ARG:7411 ESP:3 ITA:3
+188,Bolivia,A: FM23 uyruk kodu (güçlü oy),101,BOL:12 COL:1 USA:1
+189,Brazil,A: FM23 uyruk kodu (güçlü oy),8534,BRA:5357 ITA:2 POR:2
+190,Chile,A: FM23 uyruk kodu (güçlü oy),2372,CHI:83 ARG:5
+191,Colombia,A: FM23 uyruk kodu (güçlü oy),4526,COL:1941 USA:2 ARG:1
+192,Ecuador,A: FM23 uyruk kodu (güçlü oy),305,ECU:70 ARG:1 GER:1
+193,Paraguay,A: FM23 uyruk kodu (güçlü oy),246,PAR:58 ARG:9 BRA:2
+194,Peru,A: FM23 uyruk kodu (güçlü oy),2106,PER:44 GER:2 ARG:1
+195,Uruguay,A: FM23 uyruk kodu (güçlü oy),4270,URU:2071 ARG:3 ITA:2
+196,Venezuela,A: FM23 uyruk kodu (güçlü oy),222,VEN:58 ITA:2 ESP:2
+197,Palestine,A: FM23 uyruk kodu (güçlü oy),85,PAL:11 SWE:5 ARG:1
+198,,,0,
+199,,,0,
+200,,,0,
+201,American Samoa,B: sıra + FM23 uyruk kodu (zayıf oy),49,ASA:1
+202,,,4,
+203,,,1,
+204,Eritrea,B: sıra + FM23 uyruk kodu (zayıf oy),35,SWE:5 ERI:2 USA:1
+205,,,4,
+206,British Virgin Islands,B: sıra + FM23 uyruk kodu (zayıf oy),3,VGB:2
+207,Montserrat,B: sıra + FM23 uyruk kodu (zayıf oy),11,MSR:4 ENG:3 ATG:1
+208,US Virgin Islands,B: sıra + FM23 uyruk kodu (zayıf oy),1,VIR:1
+209,Turks and Caicos Islands,D: belirsiz (tahmin),5,ENG:3 TCA:1
+210,New Caledonia,A: FM23 uyruk kodu (güçlü oy),218,NCL:3 AUS:1 FRA:1
+211,,,0,
+212,Dominican Republic,B: sıra + FM23 uyruk kodu (zayıf oy),67,DOM:12 ESP:6 NED:3
+213,,,0,
+214,,,0,
+215,,,0,
+216,Gibraltar,A: FM23 uyruk kodu (güçlü oy),18,GIB:8
+217,Bonaire,D: belirsiz (tahmin),11,NED:2 BOE:1 CUW:1
+218,,,0,
+219,Kosovo,A: FM23 uyruk kodu (güçlü oy),342,KOS:48 GER:5 SUI:2
+220,,,0,
+221,,,0,
+222,,,0,
+223,,,0,
+224,,,0,
+225,French Guiana,A: FM23 uyruk kodu (güçlü oy),23,GUF:9 FRA:3
+226,Guadeloupe,A: FM23 uyruk kodu (güçlü oy),32,GLP:16 FRA:8
+227,Martinique,B: sıra + FM23 uyruk kodu (zayıf oy),53,MTQ:20 FRA:18
+228,Sint Maarten,D: belirsiz (tahmin),6,NED:1 SIM:1
+229,Saint Martin,B: sıra + FM23 uyruk kodu (zayıf oy),10,SMA:3 FRA:3
+230,,,0,
+231,,,2,
+232,,,1,
+233,,,0,
+234,Comoros,B: sıra + FM23 uyruk kodu (zayıf oy),78,COM:27 FRA:24 MAD:1
+235,,,0,
+236,Timor-Leste,A: FM23 uyruk kodu (güçlü oy),11,TLS:4
+237,,,0,
+238,,,0,
+239,,,0,
+240,South Sudan,A: FM23 uyruk kodu (güçlü oy),18,SSD:4
+241,,,0,
+242,,,1,
+243,,,0,
+244,,,9,
+245,,,0,
+246,,,0,
+247,Montenegro,A: FM23 uyruk kodu (güçlü oy),154,MNE:29
+248,,,0,
+249,,,0,
+250,,,0,

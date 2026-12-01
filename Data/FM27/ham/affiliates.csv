@@ -1,0 +1,198 @@
+group_index,club_uids,club_names
+0,292;1223,R Excelsior Virton;F91 Dudelange
+1,418;5261738,Club Deportivo Popular Junior F.C. S.A.;Barranquilla Fútbol Club S.A.
+2,617;4212279,Brentford;Mérida
+3,665;1628,Hull City;NK Maribor
+4,679;72037355;15051822;8156994;1970;2194;315;72041886;814087,Manchester City;New York City FC;Melbourne City FC;Lommel SK;ESTAC Troyes;Palermo F.C.;BAH;NYCFC Academy;Girona
+5,713;887;130338,Southampton;Valenciennes FC;Göztepe A.Ş.
+6,730;1300921,Walsall;Drogheda United
+7,862;1856,OGC Nice;FC Lausanne-Sport
+8,902;1170;59127527;829171,KFC Uerdingen 05;Siena FC;FC Noah Yerevan;Legnano
+9,946;2000468172,FC St. Pauli;FC St. Pauli III
+10,947;91156982,Hamburger Sport-Verein;Hamburger SV III
+11,981;692;2383,Olympiacos SF Piraeus;Nottingham Forest;Rio Ave Futebol Clube
+12,992;862438,AFC Ajax;Ajax Amateurs
+13,1067;5410637,ZTE FC Zalaegerszeg;NK Nafta 1903 Lendava
+14,1111;2000152064;72037353,Bologna FC 1909;CF Montréal;Académie du CF Montréal
+15,1122;2000073664,Chievo Verona;Al-Ittifaq Football Club
+16,1129;20029594,ACF Fiorentina;New York Cosmos
+17,1150;1109,Parthenope;Società Sportiva Calcio Bari
+18,1155;2443,Parma Calcio 1913;Casa Pia Atlético Clube
+19,1177;732,Udinese Calcio;Watford
+20,1254;136018;51012478,CD Cruz Azul;CD Cruz Azul Hidalgo;Cruz Azul Lagunas
+21,1255;51012482,CD Guadalajara;Escuela de Futbol Chivas
+22,1258;51044245,CD Necaxa;CD Necaxa III
+23,1259;51014458,Club León;Club León GEN
+24,1488;2000570791,Sporting Clube de Braga;Gverreiros do Futuro Vale Domingos
+25,1705;1477,Coruña;Futebol Clube de Penafiel
+26,1739;2000380441,Murcia;Murcia Promises C.F.
+27,1779;2000256969,AIK;AIK Framtid FK
+28,1805;2000237266,IFK Luleå;IFK Luleå Akademi
+29,1833;93086367,Umeå FC;Umeå FC Akademi
+30,1850;108892;72006968,FC Lugano;Chicago Fire FC;Chicago Fire Academy
+31,1884;71036792,Chornomorets Odesa;DUSS-11 Chornomorets Odesa
+32,1903;72006508,Colorado Rapids;Colorado Rapids Academy
+33,1904;72006962,Columbus Crew;Crew Soccer Academy
+34,1905;72006963;2000237948,FC Dallas;FC Dallas Academy;FC Dallas Academy - BAL
+35,1907;72006965,LA Galaxy;LA Galaxy Academy
+36,1909;72006966,New England Revolution;New England Revolution Academy
+37,1910;72006974,San Jose Earthquakes;San Jose Earthquakes Academy
+38,1912;72006967,D.C. United;D.C. United Academy
+39,2157;2000223721,IF Brommapojkarna;Brommapojkarna DFF
+40,2299;2000059142,Charleston Battery;Charleston Battery Youth Soccer Club
+41,2308;20032632,Richmond Kickers;Richmond Kickers Youth Soccer Club
+42,2387;13190724;13145305,Clube Desportivo Feirense;Remo Stars F.C.;Football College Abuja
+43,2388;19205120,Académico de Viseu Futebol Clube;BFC
+44,2405;2000080145,Sport Clube Vianense;Scrosoppi FC
+45,2578;2000087407,IFK Östersund;IFK Östersund Ungdom
+46,2598;93025521,Karlslunds IF FK;Karlslunds FF
+47,102356;51042207,CF Atlante;Escuela de Alto Rendimiento
+48,102367;80000652,Club Deportivo Saprissa;Generacion Saprissa
+49,104360;51056976,Tigres de la UANL;Club de Fútbol Tigres SD
+50,106029;2000046574,CD Santos Laguna;CD Santos CDMX
+51,106756;2000138935,Al-Ahly Sporting Club;Delphi Sporting Club
+52,106806;5700886,Ulsan HD FC;University of Ulsan
+53,107219;19152086,MAD;Esporte Clube Rio São Paulo
+54,107243;786515,Albirex Niigata;Soccer College
+55,108525;5240402;1707;120937;400;130794,Club Social y Deportivo Defensa y Justicia;Unión La Calera;Elche;Club Sol de América;O'Higgins;Club Deportivo Arturo Fernández Vial
+56,116193;2000210046;5666506;51014001;51008748,Pachuca CF;Tuzos del Pachuca III;Universidad del Futbol;Pachuca CF III;Alto Rendimiento Tuzo
+57,130063;2000536737,Association Sportive Vénus;AS Vénus Professional Football Club Tahiti United
+58,130786;75016821,Club de Deportes Melipilla;Club Social y Deportivo Lautaro de Buin
+59,133676;23154120,Hong Kong Rangers Football Club;Mettip Engineering Football Club
+60,133677;5622795,Hong Kong Football Club;Lucky Mile
+61,136012;51012499,Correcaminos de la UAT;Correcaminos de la UAT III
+62,136014;2000160290,Querétaro FC;Club de Fútbol Gallos Nuevo León
+63,136017;51042198;51071440,CD Irapuato;Cobras Irapuatenses;CF Irapuato III
+64,136021;51009380;51012493,Xoloitzcuintles de Tijuana;Xoloitzcuintles de Hermosillo;Dorados de Sinaloa III
+65,301357;2463,Grêmio Desportivo São-Carlense;Futebol Clube de Oliveira do Hospital
+66,350029;2000374777,Llandudno;Llandudno Swifts
+67,432278;2000536725,Christchurch United FC;South Island United FC
+68,477422;58126752,Torpedo Vladimir;Torpedo-M Vladimir
+69,477559;477567;477551,Chertanovo Moscow;Smena Moscow;Krasnogvardeets Moscow
+70,514174;519712,Malmin Palloseura;MPS Atletico Malmi
+71,514179;33084975,FC Viikingit;FC Viikingit / S.C.P.
+72,687617;36048627,PO Atsaleniou;Keravnos Irakleiou
+73,831240;2000100020,Fiorano;Junior Fiorano
+74,965379;72023747,Portland Timbers;Portland Timbers Academy
+75,980543;72006969;2000220465,Real Salt Lake;Real Salt Lake Academy;Real Salt Lake Arizona
+76,1301258;71033862;1888,Vorskla Poltava;DUFS Vorskla Poltava;Kremin Kremenchuk
+77,1301375;2000487913,FK Proleter 023 Zrenjanin;OFK Elemir
+78,1301384;130033,Auckland City FC;Central United FC
+79,4300011;93101222,Enskede IK;Enskede FF
+80,4300635;2000237270,Friska Viljor FC;Friska Viljor Akademi FC
+81,4400014;72004451;72024008,Vancouver Whitecaps FC;Vancouver Whitecaps FC U-23;Whitecaps FC Academy
+82,5103834;52085269,Fleetwood Town;Waterford F.C.
+83,5316282;71045561,Prykarpattia-Blago Ivano-Frankivsk;Prykarpattia-Teplovyk Ivano-Frankivsk
+84,5316698;71064989,Real Pharma Odesa;Real Pharm-2 Yuzhne
+85,5622899;23502431,Double Flower Football Association;Soar Football Club
+86,5660007;51014482;51062607,CD Oro Jalisco;Mulos del Club Deportivo Oro;CSD Jalisco
+87,5661083;51062686;51071596,Universidad de Guadalajara;Leones Negros de la UdeG III;Leones Negros de la UdeG Lagos de Moreno
+88,5666339;51014242;51042143,Altamira FC;Promesas de Altamira;Canteranos de Altamira
+89,5666517;2000210039,Club Deportivo Zitácuaro;Club Deportivo Zitácuaro III
+90,5690718;13157255,Zesco United FC;Zesco Malaiti Rangers
+91,6706392;2000059901,Pittsburgh Riverhounds;Pittsburgh Riverhounds Development Academy
+92,7005002;2416,Yokohama FC;União Desportiva Oliveirense
+93,7400632;23322081,Supreme Sha Tin Sports Association;Wing Go Football Club
+94,7800331;7800919,Balestier Khalsa FC;Balestier United Recreation Club
+95,8071671;58007797,Strogino Moscow;FShM Moscow
+96,8475759;70054530,Altınordu;Gümüşordu Genç Futbol Kulübü
+97,15083819;15038974,Sunshine Coast Wanderers FC;Buderim Wanderers FC
+98,16000158;2000114796,Sportverein Grödig;Sportverein Grödig U18
+99,16010534;16075520,Turn- und Sportunion Greinbach;Union Sportverein Grafendorf
+100,16033066;16234287,Fussballclub Kennelbach;Spielgemeinschaft Kennelbach/FC Wolfurt 1c
+101,16075521;16281821,Turn- und Sportverein Vorau;Spielgemeinschaft Vorau II
+102,20015439;981768,IMG Soccer Academy;IMG Academy Bradenton
+103,20016195;2000058344,Orange County SC;Orange County SC Academy
+104,20029883;72047297,Minnesota United FC;Minnesota United FC Academy
+105,20030084;20040276,Sacramento Republic FC;Sacramento Republic FC Academy
+106,20032851;2000059607,Charlotte Independence;Charlotte Independence Youth Soccer Club
+107,20032875;2000059792,Louisville City FC;Louisville City Youth Academy
+108,20040536;2000059858,Miami FC;Miami FC Youth Academy
+109,20040609;90083913,FC Cincinnati;FC Cincinnati Academy
+110,20041731;19363424,Boston City FC;Boston City Futebol Clube Brasil SAF
+111,20044628;2000058391,Phoenix Rising FC;Phoenix Rising FC Professional Academy
+112,20046403;31042461,Nashville SC;Nashville SC Academy
+113,20046410;2000058189,El Paso Locomotive;El Paso Locomotive Youth Soccer Club
+114,20047507;2000060570,Chattanooga Red Wolves;Chattanooga Red Wolves Academy
+115,20048859;20041778,Cedar Stars Rush;Cedar Stars Bergen
+116,23007490;5000576;20031813,1976 FC Phoenix;Alfreton Town;Fort Worth Vaqueros
+117,23084470;23501419,Universiti Institut Teknologi MARA FC;Universiti Institut Teknologi MARA United
+118,23194672;23502534,Johor Darul Ta'zim FC;Johor Darul Ta'zim FC V
+119,23412190;2000337865,Dalian Tongshun;Dalian Yingbo
+120,23501108;23501220;23502635,Lion City Sailors FC;Mattar Sailors FC;ActiveSG FA Sailors Development Centre
+121,36041811;2000004487,AO Panakrotiriakos;Enosi Thyella Kaminia
+122,36500272;814504;2000207440,Mons Calpe SC;U.D. Los Barrios;Mons Calpe SC Yucatán
+123,39004451;39056788,Knattspyrnufélag Breiðholts;Leiknir/Árbær/KB 2 Under 19s
+124,43006432;43106709,Virtus Verona;Virtus Borgo Venezia
+125,43066104;2000499275,Ponteranica;Accademia Ponteranica
+126,51008731;51042189,Celaya FC;Celaya Futbol Club III
+127,51008733;51014389,Ballenas del Galeana Morelos;Ballenas del Galeana Morelos III
+128,51008741;51014499,PD Vaqueros de Ixtlán;Vaqueros de Bellavista
+129,51008763;51014472,Universidad Autónoma de Zacatecas;Universidad Autónoma de Zacatecas III
+130,51014350;51054109,Deportivo Chetumal FC;Club Tigrillos de Chetumal III
+131,51014401;51054198,Sporting Canamy;Sporting Canamy III
+132,51014422;51071535,Club Hidalguense;CH Futbol Club
+133,51014432;51042208,Club Deportivo Nuevo Chimalhuacán;Proyecto Nuevo Chimalhuacán
+134,51014509;51066845,Gavilanes de Matamoros FC;Gavilanes de Matamoros FC III
+135,51014523;2000296438,CF Calor;CF Calor Torreón
+136,51016547;51038860,Tecos de la UAG;Club Tecos UAG III
+137,51039032;51014518;51064491,Cimarrones de Sonora;Poblado Miguel Alemán FC;Cimarrones de Sonora III
+138,51042202;51054185,Club Deportivo Uruapan;Club Deportivo Uruapan III
+139,51045110;2000043039;2000160103,Mineros de Zacatecas;Academia Mineros CDMX;Mineros Querétaro
+140,51051211;51064033,Fútbol Club Juárez;Fútbol Club Juárez III
+141,51051625;51053339,Atlético Estado de México FC;Atlético Estado de México FC III
+142,51052402;51056007,Tepatitlán Fútbol Club;CD Tepatitlán de Morelos III
+143,51066946;51076414,Ciervos Futbol Club;Ciervos Futbol Club - III
+144,51071517;2000396154,Faraones de Texcoco;Faraones de Texcoco III
+145,58070509;58126950,Zenit-Izhevsk Izhevsk;Dinamo-Delin Izhevsk
+146,68000920;1819,Boo FF;Boo FK
+147,70078171;70061794;70136002;70134600,Beykoz Anadolu Spor A.Ş.;Diyarbekir Spor A.Ş.;Mezopotamya Spor Faaliyetleri ve Yatırımları A.Ş.;Bismil 21 Sportif Faaliyetler Gençlik Kulübü
+148,71005231;71064664,Zirka Kropyvnytskyi;Zirka-2 Kropyvnytskyi
+149,71016349;71065411,Virt Kyiv;DUFC Tytan Kyiv
+150,71075502;71095225,Barsa Sumy;Barsa 2003 Sumy
+151,71101631;71094110,PFC Lviv;DUS Lviv
+152,71105289;71094445,Kobra Kharkiv;Kobra Sumy
+153,71115824;72006971,Houston Dynamo FC;Houston Dynamo Academy
+154,72000113;72021820;72006972,New York Red Bulls;New York Red Bulls U-23;New York Red Bulls Academy
+155,72000778;72006973,Toronto FC;Toronto FC Academy
+156,72009887;162489,Seattle Sounders FC;Seattle Sounders Academy
+157,72014007;72042357;2000220442;2000542682,Orlando City SC;Orlando City SC Academy;Orlando City Youth SC;Orlando City Soccer School South
+158,72014194;72043029,Tampa Bay Rowdies;Tampa Bay United Soccer Club
+159,72018962;72023153,Philadelphia Union;Philadelphia Union Academy
+160,72023746;72006964,Sporting Kansas City;Sporting Kansas City Academy
+161,72023776;2000238063,Real Colorado;Real Colorado USSL Academy
+162,72023779;72023778,St. Louis Scott Gallagher;St. Louis Scott Gallagher
+163,72045519;72023794,Atlanta United FC;Atlanta United Academy
+164,72047537;72049314;72023772,Los Angeles Football Club;Los Angeles Football Club Academy;LAFC So Cal Academy
+165,72049318;72053037,Inter Miami CF;Inter Miami CF Academy
+166,72052049;2000034503,Austin FC;Austin FC Academy
+167,76014807;2000172008,Fortaleza Fútbol Club S.A.;Club Deportivo C.E.I.F.
+168,81010752;18042169,Mount Pleasant FC;RAEC Mons
+169,93147528;93140204,Nacka FC;Nacka United FF
+170,2000032431;2000034551,Charlotte Football Club;Charlotte FC Academy
+171,2000076303;2000397296,Swades United;T Lucknow FC
+172,2000088633;2000450658;2000434167,Kings Hammer FC Cincinnati;Kings Hammer FC Sun City;Kings Hammer FC Columbus
+173,2000133322;2000552213,FH/ÍH Under 19s;FH/ÍH 2 Under 19s
+174,2000142134;2000474256,Modern Sport Football Club;Modern Sport Club Dubai
+175,2000153617;2000153733,St. Louis CITY SC;St. Louis CITY SC Academy
+176,2000160288;2000396717,Tigres de Álica Fútbol Club;Tigres de Álica III
+177,2000192213;2000209877,KC Current;HB Køge
+178,2000210027;2000296437,Santiago Fútbol Club;Santiago Fútbol Club III
+179,2000210038;2000395260,Cordobés FC;Cordobés FC III
+180,2000210041;2000296416,Artesanos de Metepec;Mantarrayas FC Tierra Blanca
+181,2000220394;2000220346,LA Surf Soccer Club;FC Bay Area Surf
+182,2000256190;2000454227,Yekaterinodar MCOPf Krasnodar;Yekaterinodar-Universport Krasnodar
+183,2000259715;2000390238,San Diego Football Club;San Diego Football Club Academy
+184,2000263090;301300,AVS Futebol SAD;BRU
+185,2000284706;109030,C.E.F. Gavá;C.F. Gavà
+186,2000284708;2000380378,DUX Logroño;C.D. Promesas E.D.F.
+187,2000288089;2000396594,Real Apodaca FC;Real Apodaca III
+188,2000316130;2000135348,Bay FC;Sunderland
+189,2000338877;2000549889,Lonestar San Antonio;Lonestar SC Austin
+190,2000352660;2000211551,Shanghai;Shanghai Shengli
+191,2000395874;2000396590,Tapachula Soconusco FC;Tapachula Soconosco III
+192,2000439703;2000264287,Vinotinto del Ecuador Fútbol Club;Club Atlético Vinotinto
+193,2000447626;72022100,Evolution Football Club;Coquitlam Metro-Ford SC
+194,2000551869;4300029;39002396,KA/Dalvík/KF/Hamrar 2;KA Akureyri;Dalvík/Reynir
+195,2000552050;1079;7840006,Þór/THK/Völs/Magni 2;Þór;Tindastóll
+196,2000555871;2000029779,C.D. Málaga Juniors F.C.;C.D. Almuñécar City

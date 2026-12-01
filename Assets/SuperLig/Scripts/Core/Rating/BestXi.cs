@@ -8,7 +8,7 @@ namespace SuperLig.Core.Rating
 {
     /// <summary>
     /// Best XI (Squad › Squad Planner): seçilen hazır dizilişin 11 yerine kadrodan, YERDEKİ YILDIZ TOPLAMINI en büyük yapan oyuncu dağılımı. Yerdeki yıldız = PositionFit.StarsAtSlot
-    /// (yerin ağırlıklarıyla OVR − aşinalık cezası → yıldız; forvet yeri ST / CF'nin yükseği, kanat bek türetilmiş). Quick Pick (Lineup.AutoPick) yerleri sırayla doldurur ve iki yerde de en iyi olan
+    /// (yerin ağırlıklarıyla OVR − aşinalık cezası → yıldız; forvet yeri ST / CF'nin yükseği, kanat bek yerinde kanat bek puanı). Quick Pick (Lineup.AutoPick) yerleri sırayla doldurur ve iki yerde de en iyi olan
     /// oyuncuyu ilk gelen yere verir; burada 11 yer × kadro bir ATAMA problemi olarak bütünüyle çözülür (Macar algoritması — her dallanma örtük olarak denenir, en iyi toplam kesin bulunur):
     /// ölçüt önce yıldız toplamı, eşitlikte yerdeki OVR toplamı. Kaleci yerine yalnız kaleci, saha yerine yalnız saha oyuncusu (kaleci yoksa en az cezalı saha oyuncusu). Herkes hesaba girer
     /// (sakat ve cezalı da — plan görünümü; Tactics'e yazarken yalnız oynayabilenler). Her oyuncu için "o olmazsa": oyuncu çıkarılıp yeniden çözülür, değişen yerler kaydedilir (yerine kim gelir,

@@ -12,7 +12,9 @@ namespace SuperLig.Game
     /// Oyun başı kurulum ekranları (açılıştan sonra, kabuktan önce; tam ekran katman):
     ///   Ağlı sıra: kimlik → lobi (herkes bağlanana kadar) → bütçe → lobi (herkes hazır olana kadar) → oyun. Bütçe herkes bağlanmadan sorulmaz (host dahil).
     ///   0) Ana menü: LOAD GAME (adlı kayıt dosyaları) · START OFFLINE GAME (tek menajer, 19 gerçek kulüp) · START ONLINE GAME (host: 2–5 menajer; HOT SEAT anahtarı = aynı ekranda sırayla) · JOIN ONLINE GAME (istemci)
-    ///   1) Host: kaç menajer? (2–5; "hot seat" işaretlenirse herkes bu ekranda sırayla) → dünya arka planda kurulmaya başlar (gerçek kulüp sayısı 20 − N)
+    ///   1) Host: kaç menajer? (2–5; "hot seat" işaretlenirse herkes bu ekranda sırayla)
+    ///   1a) LEAGUES: dünyaya alınacak ligler (ülke ülke işaret kutuları; zorunlu ligler kilitli; toplam lig, kulüp ve oyuncu sayısı) → dünya arka planda kurulmaya başlar (gerçek kulüp sayısı 20 − N).
+    ///       Çevrimiçi oyunda ligleri host seçer; istemci dünyayı host'tan alır.
     ///   2) Kimlik (menajer adı, kulüp adı, kısa ad, renkler, stad) → bütçe dağılımı. Yerel/sıcak koltukta her menajer sırayla; host ve istemci yalnızca kendi koltuğunu girer
     ///   3) Yerel: kurulum uygulanır, kabuk açılır. Host: port dinlenir, kendi kurulumu gönderilir, LOBİ (adresler, katılanlar). İstemci: host'a bağlanır, dünya gelir, kendi kurulumunu gönderir, LOBİ.
     ///      Bütün menajerler kurulumu bitirince çekirdek draft'ı açar (SetupCompleted) → kabuk.
@@ -144,9 +146,112 @@ namespace SuperLig.Game
             _data = new SetupData { Count = count, Seats = new SeatSetup[count], Online = online };
             for (int s = 0; s < count; s++) _data.Seats[s] = DefaultSeat(s);
             if (_mode == Mode.Host && !string.IsNullOrEmpty(GameBootstrap.LastManagerName)) _data.Seats[0].ManagerName = GameBootstrap.LastManagerName;
-            GameBootstrap.Instance.BuildWorldAsync(count, online);   // dünya arka planda kurulurken kimlik/bütçe girilir
-            _seat = 0;
-            ShowIdentityPage();
+            ShowLeaguePage();
+        }
+
+        // ---------- 1a) LEAGUES: dünyaya alınacak ligler ----------
+        /// <summary>Lig seçimi: katalogdaki (FM27_Ligler.csv) seçmeli ligler ülke ülke, üç sütunda; zorunlu ligler işaretli ve kilitli. Ülke başlığındaki kutu ülkenin bütün liglerini açar / kapatır.
+        /// Üstte toplam: lig, kulüp, oyuncu (seçilen ve zorunlu ligler + öteki liglerin kupa kulüpleri — LeagueCatalog.Totals). Ekran son oyunun seçimiyle açılır (GameBootstrap.LastLeagues).
+        /// CONTINUE: seçim WorldSettings.SelectedLeagues olarak dünya kurulumuna gider; kurulum arka planda başlar, kimlik ekranı açılır.</summary>
+        private void ShowLeaguePage()
+        {
+            var boot = GameBootstrap.Instance;
+            var catalog = boot.LoadLeagueCatalog();
+            var listed = catalog.Where(x => x.IsRequired || x.IsSelectable).ToList();
+            var valid = new HashSet<string>(listed.Where(x => x.IsSelectable).Select(x => x.Key));
+            var selected = new HashSet<string>(GameBootstrap.LastLeagues.Where(valid.Contains));
+            _card.Clear();
+            _card.style.width = 1000;   // üç sütunlu liste: bu sayfada kart geniş; sayfadan çıkarken stil dosyasındaki genişliğe döner (Leave)
+            void Leave() { _card.style.width = StyleKeyword.Null; }
+            var head = new VisualElement(); head.AddToClassList("setup-row"); head.style.justifyContent = Justify.SpaceBetween;
+            head.Add(Title("LEAGUES"));
+            var sum = new Label(); sum.AddToClassList("league-sum"); head.Add(sum);
+            _card.Add(head);
+
+            var toggles = new List<(Core.Data.LeagueInfo info, Toggle toggle)>();
+            var countryToggles = new List<(string country, Toggle toggle)>();
+            bool busy = false;   // toplu değişiklikte (ülke kutusu, ALL / NONE) tek tek geri çağrılar ekranı yeniden hesaplamasın
+            void Refresh()
+            {
+                var t = Core.Data.LeagueCatalog.Totals(catalog, selected);
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                sum.text = $"{t.leagues} LEAGUES   ·   {t.clubs.ToString("N0", inv)} CLUBS   ·   {(t.players + t.youth).ToString("N0", inv)} PLAYERS";
+                busy = true;
+                foreach (var (country, ct) in countryToggles)
+                {
+                    var own = listed.Where(x => x.Country == country).ToList();
+                    ct.SetValueWithoutNotify(own.All(x => x.IsRequired || selected.Contains(x.Key)));
+                }
+                busy = false;
+            }
+            void Set(Core.Data.LeagueInfo x, bool on) { if (!x.IsSelectable) return; if (on) selected.Add(x.Key); else selected.Remove(x.Key); }
+
+            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.AddToClassList("league-scroll");
+            var cols = new VisualElement(); cols.AddToClassList("league-cols");
+            var col = new VisualElement[3]; for (int i = 0; i < col.Length; i++) { col[i] = new VisualElement(); col[i].AddToClassList("league-col"); cols.Add(col[i]); }
+            // Ülkeler: zorunlu ligi olan ülke (İngiltere) önce, ötekiler adıyla; sütunlar satır sayısına göre dengelenir
+            var countries = listed.GroupBy(x => x.Country).OrderBy(g => g.Any(x => x.IsRequired) ? 0 : 1).ThenBy(g => g.Key, StringComparer.Ordinal).ToList();
+            int rows = countries.Sum(g => g.Count() + 1), perCol = (rows + col.Length - 1) / col.Length, used = 0, ci = 0;
+            foreach (var g in countries)
+            {
+                if (used >= perCol && ci < col.Length - 1) { ci++; used = 0; }
+                var box = new VisualElement(); box.AddToClassList("league-country");
+                var hrow = new VisualElement(); hrow.AddToClassList("league-head");
+                var ct = new Toggle { value = false }; ct.AddToClassList("setup-toggle"); ct.AddToClassList("league-toggle");
+                ct.SetEnabled(g.Any(x => x.IsSelectable));
+                string country = g.Key; var own = g.OrderBy(x => x.Tier).ThenBy(x => x.Name, StringComparer.Ordinal).ToList();
+                ct.RegisterValueChangedCallback(e =>
+                {
+                    if (busy) return;
+                    foreach (var x in own) Set(x, e.newValue);
+                    busy = true; foreach (var (info, tg) in toggles) if (info.Country == country && info.IsSelectable) tg.SetValueWithoutNotify(e.newValue); busy = false;
+                    Refresh();
+                });
+                hrow.Add(ct);
+                hrow.Add(Pages.Flags.Icon(country, 20, 15));
+                var cn = new Label(country.ToUpperInvariant()); cn.AddToClassList("league-cname"); hrow.Add(cn);
+                box.Add(hrow);
+                countryToggles.Add((country, ct));
+                foreach (var x in own)
+                {
+                    var row = new VisualElement(); row.AddToClassList("league-row");
+                    var tg = new Toggle { text = x.Name, value = x.IsRequired || selected.Contains(x.Key) }; tg.AddToClassList("setup-toggle"); tg.AddToClassList("league-toggle");
+                    if (x.IsRequired) tg.SetEnabled(false);
+                    var info = x;
+                    tg.RegisterValueChangedCallback(e => { if (busy) return; Set(info, e.newValue); Refresh(); });
+                    row.Add(tg);
+                    var n = new Label(x.Clubs.ToString()) { tooltip = $"{x.Clubs} clubs · {(x.Players + x.Youth).ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} players" }; n.AddToClassList("league-count"); row.Add(n);
+                    box.Add(row);
+                    toggles.Add((x, tg));
+                }
+                col[ci].Add(box); used += own.Count + 1;
+            }
+            scroll.Add(cols);
+            _card.Add(scroll);
+
+            void SetAll(bool on)
+            {
+                busy = true;
+                foreach (var (info, tg) in toggles) { if (!info.IsSelectable) continue; Set(info, on); tg.SetValueWithoutNotify(on); }
+                busy = false; Refresh();
+            }
+            var foot = new VisualElement(); foot.AddToClassList("setup-row"); foot.style.marginTop = 16;
+            var back = new Button(() => { Leave(); ShowMainMenu(); }) { text = "‹  BACK" }; back.AddToClassList("setup-btn"); back.AddToClassList("secondary"); foot.Add(back);
+            var all = new Button(() => SetAll(true)) { text = "ALL" }; all.AddToClassList("setup-btn"); all.AddToClassList("secondary"); all.style.marginLeft = 8; foot.Add(all);
+            var none = new Button(() => SetAll(false)) { text = "NONE" }; none.AddToClassList("setup-btn"); none.AddToClassList("secondary"); none.style.marginLeft = 8; foot.Add(none);
+            var spacer = new VisualElement(); spacer.style.flexGrow = 1; foot.Add(spacer);
+            var go = new Button(() =>
+            {
+                var picked = listed.Where(x => x.IsSelectable && selected.Contains(x.Key)).Select(x => x.Key).ToList();
+                GameBootstrap.LastLeagues = picked;
+                boot.BuildWorldAsync(_data.Count, _data.Online, picked);   // dünya arka planda kurulurken kimlik/bütçe girilir
+                _seat = 0;
+                Leave();
+                ShowIdentityPage();
+            }) { text = "CONTINUE  ›" }; go.AddToClassList("setup-btn"); foot.Add(go);
+            go.SetEnabled(catalog.Count > 0);
+            _card.Add(foot);
+            Refresh();
         }
 
         private static SeatSetup DefaultSeat(int s) => new SeatSetup

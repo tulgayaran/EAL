@@ -9,21 +9,21 @@ namespace SuperLig.Core.Rating
     /// <summary>
     /// Mevki kapsama planı (draft listesi, imza listesi, Squad › Coverage): sahadaki 14 rol için bir oyuncu kümesinde o rolü oynayabilenlerin SAYISI ve o yerdeki
     /// YILDIZ ORTALAMASI. Rol = sahadaki yerlerin tek temsilcisi (DCL/DC/DCR → DC, MCL/MC/MCR → MC, STL/STC/STR → ST…); yerdeki puan = yerin tercih mevkilerinden
-    /// oyuncunun en yüksek mevki puanı (1–20; kanat bek türetilmiş puan; kaleci ↔ saha 1). "Oynayabilir" = puan ≥ 15 (natural ve accomplished — oyuncunun listelenen mevkileri;
-    /// filtredeki mevki seçimiyle aynı küme). Competent (10–14) oyuncular sayıya ve ortalamaya girmez; yalnız ipucunda "yedek" olarak anılır (Backups).
+    /// oyuncunun en yüksek mevki puanı (1–20; kanat bek yerinde kanat bek puanı — PositionFit.WingBackRating; kaleci ↔ saha 1). "Oynayabilir" = puan ≥ 15 (natural ve accomplished — oyuncunun listelenen mevkileri;
+    /// filtredeki mevki seçimiyle aynı küme). Competent (12–14) oyuncular sayıya ve ortalamaya girmez; yalnız ipucunda "yedek" olarak anılır (Backups).
     /// Yıldız = oyuncunun o YERDEKİ yıldızı (PositionFit.StarsAtSlot: yerin ağırlıklarıyla OVR − aşinalık cezası → StarRating); plan sayılanların yıldız ortalamasını gösterir.
     /// BİLGİ: tam tanınmayan oyuncuda (Knowledge.CaRange bir aralık) yerdeki yıldız da aralıktır — bilinen CA aralığı, oyuncunun o yerdeki yıldızı ile ana mevki yıldızı arasındaki
     /// farkla kaydırılır (aralık genişliği korunur; gerçek CA sızmaz). Ortalama alt ve üst sınır ayrı tutulur: plan altta kesin kısmı sarı, aradaki belirsizliği beyaz çizer.
     /// </summary>
     public static class SquadCoverage
     {
-        /// <summary>Oynayabilir eşiği (mevki puanı): 15 = accomplished (natural 20 dahil) — sayı ve yıldız ortalaması yalnız bunlarla.</summary>
-        public const int MinRating = 15;
-        /// <summary>Yedek eşiği: competent (10–14) — sayılmaz, ipucunda anılır.</summary>
-        public const int BackupRating = 10;
+        /// <summary>Oynayabilir eşiği (mevki puanı): accomplished ve üstü (≥ 15; natural dahil) — sayı ve yıldız ortalaması yalnız bunlarla.</summary>
+        public const int MinRating = PositionFit.AccomplishedMin;
+        /// <summary>Yedek eşiği: competent (12–14) — sayılmaz, ipucunda anılır.</summary>
+        public const int BackupRating = PositionFit.CompetentMin;
 
         /// <summary>Plan rolleri: kod, temsil ettiği saha yeri, rolün MEVKİSİ (aşinalık ve yıldız bu mevkiden — yerin yedek tercihleri değil: STC yerine forvet "WL" yerinde de oynayabilir ama bu kanat aşinalığı değildir),
-        /// plan satırı (0 forvet … 5 kaleci) ve sütunu (0 sol, 1 orta, 2 sağ). WBL/WBR: türetilmiş kanat bek puanı (PositionFit.WingBackRating).</summary>
+        /// plan satırı (0 forvet … 5 kaleci) ve sütunu (0 sol, 1 orta, 2 sağ). WBL/WBR: kanat bek puanı (PositionFit.WingBackRating).</summary>
         public sealed class Role { public string Code; public string Slot; public Position Pos; public int Row; public int Col; public string Title; public bool WingBack => Code == "WBL" || Code == "WBR"; }
 
         public static readonly Role[] Roles =
@@ -50,7 +50,7 @@ namespace SuperLig.Core.Rating
         {
             public Role Role; public int Count; public double Stars, StarsHigh; public int Natural, Accomplished, Competent;
             public List<(Player player, int rating, double stars, double starsHigh)> Players = new List<(Player, int, double, double)>();
-            /// <summary>Competent (10–14) oyuncular: sayıya ve ortalamaya girmez, yıldıza göre azalan.</summary>
+            /// <summary>Competent (12–14) oyuncular: sayıya ve ortalamaya girmez, yıldıza göre azalan.</summary>
             public List<(Player player, int rating, double stars, double starsHigh)> Backups = new List<(Player, int, double, double)>();
             /// <summary>Gösterim için yarım yıldıza yuvarlanmış ortalama (alt / üst).</summary>
             public double StarsHalf => Math.Round(Stars * 2) / 2;
@@ -58,7 +58,7 @@ namespace SuperLig.Core.Rating
             public bool Uncertain => StarsHighHalf > StarsHalf + 1e-9;
         }
 
-        /// <summary>Oyuncunun roldeki MEVKİ puanı (1–20): rolün mevkisinin aşinalığı (oyuncu sayfasındaki krokiyle aynı sayı; ST = ST / CF'nin yükseği); WBL/WBR türetilmiş kanat bek puanı; kaleci ↔ saha 1.</summary>
+        /// <summary>Oyuncunun roldeki MEVKİ puanı (1–20): rolün mevkisinin aşinalığı (oyuncu sayfasındaki krokiyle aynı sayı; ST = ST / CF'nin yükseği); WBL/WBR kanat bek puanı (PositionFit.WingBackRating); kaleci ↔ saha 1.</summary>
         public static int RoleRating(Player p, Role r)
         {
             if (p == null || r == null) return 1;
@@ -69,7 +69,7 @@ namespace SuperLig.Core.Rating
             return Math.Max(1, Math.Min(20, v));
         }
 
-        /// <summary>Oyuncunun roldeki yıldızı (gerçek): rolün mevkisiyle (PositionFit.StarsAt: mevkinin ağırlıklarıyla OVR − aşinalık cezası); WB türetilmiş; ST = ST / CF'nin yükseği.</summary>
+        /// <summary>Oyuncunun roldeki yıldızı (gerçek): rolün mevkisiyle (PositionFit.StarsAt: mevkinin ağırlıklarıyla OVR − aşinalık cezası); WB kanat bek puanıyla; ST = ST / CF'nin yükseği.</summary>
         public static double RoleStars(Player p, Role r)
         {
             if (p == null || r == null) return StarRating.Min;

@@ -27,7 +27,7 @@ namespace SuperLig.Core.WorldGen
             return p != null && !(p.Age <= c.U21MaxAge && p.Ovr < c.U21MaxOvr) && p.Ovr >= c.DraftBandD;
         }
 
-        /// <summary>Süperstar: GameConfig.DraftStars ad listesindeki oyuncu (Vini Jr., Mbappé, Haaland, Yamal, Messi, Ronaldo) — ilk sezon draft listelerine girmez, ön seçimle alınamaz, transfer teklifi yapılamaz.</summary>
+        /// <summary>Süperstar: GameConfig.DraftStars ad listesindeki oyuncu (Vinícius Júnior, Mbappé, Haaland, Yamal, Messi, Ronaldo) — ilk sezon draft listelerine girmez, ön seçimle alınamaz, transfer teklifi yapılamaz.</summary>
         public static bool Superstar(Player p)
         {
             var stars = GameConfig.Current.DraftStars;

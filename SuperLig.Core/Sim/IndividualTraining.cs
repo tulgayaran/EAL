@@ -37,7 +37,7 @@ namespace SuperLig.Core.Sim
                 if (pos != Position.GK && pos != Position.CF && p.PosRating(pos) < 20) yield return pos;   // CF, FM yazımında ST ile aynı ("ST (C)"): ayrı hedef değil
         }
 
-        /// <summary>Öğrenme bitince ulaşılacak puan: &lt;16 → 16 (accomplished), 16–19 → 20 (natural).</summary>
+        /// <summary>Öğrenme bitince ulaşılacak puan: &lt;16 → 16 (accomplished), 16 ve üstü → 20 (natural).</summary>
         public static int TargetRating(Player p, Position pos) => p.PosRating(pos) >= 16 ? 20 : 16;
 
         public static bool CanLearn(Player p, Position target) => Options(p).Contains(target);
@@ -54,6 +54,17 @@ namespace SuperLig.Core.Sim
 
         public static int DaysLeft(Player p, double coach = 1.0) => p.LearningPosition == null ? 0 : (int)Math.Ceiling((100 - p.LearningProgress) / DailyRate(p, coach));
 
+        /// <summary>Kanat bek puanı hedef değildir: bek ya da kanat orta saha mevkisi öğrenilince aynı kanattaki kanat bek puanı, türetilen değerin (0,6 × bek + 0,4 × kanat orta saha)
+        /// altındaysa ona yükselir. Verisinde kanat bek puanı olmayan oyuncuda (alan 0) puan zaten türetilir.</summary>
+        private static void RaiseWingBack(Player p, Position learned)
+        {
+            bool right = learned == Position.RB || learned == Position.RM, left = learned == Position.LB || learned == Position.LM;
+            if (!right && !left) return;
+            int d = Rating.PositionFit.DerivedWingBackRating(p, right);
+            if (right) { if (p.WingBackR > 0 && p.WingBackR < d) p.WingBackR = d; }
+            else if (p.WingBackL > 0 && p.WingBackL < d) p.WingBackL = d;
+        }
+
         /// <summary>Biten günün ilerlemesi; mevki tamamlandıysa ulaşılan puan (16 ya da 20), yoksa 0. Puan yazılır (≥ 15 → ikincil mevki listesine), hedef temizlenir.</summary>
         public static int DayTick(Player p, bool matchDay, double coach = 1.0)
         {
@@ -63,7 +74,8 @@ namespace SuperLig.Core.Sim
             var pos = p.LearningPosition.Value;
             int target = TargetRating(p, pos);
             p.SetPosRating(pos, target);
-            Rating.PositionRatingGen.Connect(p);   // öğrenilen mevki krokide bölgeye bitişik değilse aradaki hücreler köprü olur (CB → ST: CDM, CM, CAM)
+            RaiseWingBack(p, pos);
+            Rating.PositionRatingGen.Bridge(p, pos);   // öğrenilen mevki krokide bölgeye bitişik değilse aradaki hücreler köprü olur (CB → ST: CDM, CM, CAM); öteki mevki puanlarına dokunulmaz
             p.LearningPosition = null; p.LearningProgress = 0;
             return target;
         }

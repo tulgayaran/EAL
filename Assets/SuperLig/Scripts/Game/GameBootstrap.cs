@@ -21,7 +21,6 @@ namespace SuperLig.Game
         public static GameBootstrap Instance { get; private set; }
 
         [Header("Kurulum")]
-        public string csvFileName = "FC26_Oyuncular_FM.csv";   // FM23 ile birleştirilmiş (csv-fm); EA kaynağı FC26_Oyuncular_Duzeltilmis.csv
         [Tooltip("0 = her Play'de yeni kura (rastgele seed; kullanılan seed günlüğe yazılır). Sabit sayı = hep aynı dünya.")]
         public int seed = 0;
 
@@ -97,6 +96,12 @@ namespace SuperLig.Game
             get { var t = PlayerPrefs.GetString("SuperLig.NetToken", ""); if (string.IsNullOrEmpty(t)) { t = System.Guid.NewGuid().ToString("N"); PlayerPrefs.SetString("SuperLig.NetToken", t); PlayerPrefs.Save(); } return t; }
         }
         public static string LastManagerName { get => PlayerPrefs.GetString("SuperLig.ManagerName", ""); set { PlayerPrefs.SetString("SuperLig.ManagerName", value ?? ""); PlayerPrefs.Save(); } }
+        /// <summary>Son yeni oyunda seçilen ligler (lig anahtarları; bu bilgisayarda kalır — PlayerPrefs). Kurulumdaki lig seçimi ekranı bu seçimle açılır.</summary>
+        public static List<string> LastLeagues
+        {
+            get { var s = PlayerPrefs.GetString("SuperLig.Leagues", ""); var l = new List<string>(); foreach (var k in s.Split('|')) if (k.Length > 0) l.Add(k); return l; }
+            set { PlayerPrefs.SetString("SuperLig.Leagues", value == null ? "" : string.Join("|", value)); PlayerPrefs.Save(); }
+        }
         /// <summary>AUTOSAVE anahtarı (üst şerit; bu bilgisayarda kalır — PlayerPrefs): açıksa her pazartesi mevcut kayıt dosyasının üstüne sormadan kaydedilir (UIShell.Autosave).</summary>
         public static bool AutosaveOn { get => PlayerPrefs.GetInt("SuperLig.Autosave", 0) == 1; set { PlayerPrefs.SetInt("SuperLig.Autosave", value ? 1 : 0); PlayerPrefs.Save(); } }
         public static string LastHostAddress { get => PlayerPrefs.GetString("SuperLig.HostAddress", ""); set { PlayerPrefs.SetString("SuperLig.HostAddress", value ?? ""); PlayerPrefs.Save(); } }
@@ -267,7 +272,7 @@ namespace SuperLig.Game
         private void Start()
         {
             // Kurulum ekranları açıksa dünya, oyuncu sayısı seçilince kurulur (SetupFlow → BuildWorldAsync); atlanıyorsa hemen varsayılanlarla
-            if (skipSetup) { BuildWorldAsync(devHumanCount); WorldReady += ApplyDefaultSetup; }
+            if (skipSetup) { BuildWorldAsync(devHumanCount, false, new List<string>()); WorldReady += ApplyDefaultSetup; }   // geliştirme kısayolu: yalnız zorunlu ligler + kupa kulüpleri (en hızlı kurulum)
         }
 
         private void OnApplicationQuit() { StopNetwork(); GameLog.Close(); }
@@ -280,7 +285,7 @@ namespace SuperLig.Game
         private long _buildMs;
 
         /// <summary>
-        /// Dünyayı arka plan iş parçacığında kurar (CSV okuma + kurulum 1–3 sn; açılış animasyonu bu sırada akıcı kalsın).
+        /// Dünyayı arka plan iş parçacığında kurar (CSV okuma + kurulum; süre seçilen lig sayısıyla artar — kimlik ve bütçe ekranları bu sırada doldurulur).
         /// Çekirdek saf C# — Unity API'si kullanmaz; Unity'ye dokunan işler (yol, günlük yolu, olaylar) ana iş parçacığında.
         /// </summary>
         /// <summary>Çevrimiçi oyun mu (birden çok menajer) — yeni oyunda seçilir, kayıt başlığına yazılır.</summary>
@@ -288,15 +293,23 @@ namespace SuperLig.Game
         /// <summary>Yüklenen ya da son kaydedilen dosyanın adı (SAVE penceresinde varsayılan).</summary>
         public string CurrentSaveName { get; private set; }
 
-        public void BuildWorldAsync(int humanCount, bool online = false)
+        /// <summary>Lig kataloğu (StreamingAssets/FM27_Ligler.csv): kurulumdaki lig seçimi ekranının listesi. Dosya yoksa boş liste.</summary>
+        public List<LeagueInfo> LoadLeagueCatalog()
+        {
+            string path = Path.Combine(Application.streamingAssetsPath, LeagueCatalog.FileName);
+            if (!File.Exists(path)) { Debug.LogError($"Lig kataloğu bulunamadı: {path}"); return new List<LeagueInfo>(); }
+            return LeagueCatalog.Load(CsvReader.ReadFile(path));
+        }
+
+        /// <param name="leagues">Kurulumda seçilen ligler (lig anahtarları). Zorunlu ligler ve kupa kulüpleri seçimden bağımsız yüklenir; null: oyun dosyasının bütün ligleri.</param>
+        public void BuildWorldAsync(int humanCount, bool online = false, List<string> leagues = null)
         {
             if (_buildTask != null || Session != null) return;
             Online = online;
             // Oyun ayarları (başlangıç bütçesi, slider sınırları…): StreamingAssets/GameConfig.json — yoksa varsayılanlarla yazılır
             Debug.Log("GameConfig: " + GameConfig.Load(Path.Combine(Application.streamingAssetsPath, GameConfig.FileName)) + " → " + GameConfig.Current);
-            // FM23 ile birleştirilmiş dosya varsa her zaman o (Inspector'daki eski ad kalmış olsa bile); yoksa alandaki ad
-            string merged = Path.Combine(Application.streamingAssetsPath, PlayerCsvLoader.MergedFileName);
-            string path = File.Exists(merged) ? merged : Path.Combine(Application.streamingAssetsPath, csvFileName);
+            // Oyuncu verisi: StreamingAssets/FM27_Oyun.csv (FM27 verisinden; konsolun oyun-verisi komutu üretir)
+            string path = Path.Combine(Application.streamingAssetsPath, PlayerCsvLoader.GameFileName);
             if (!File.Exists(path))
             {
                 Debug.LogError($"CSV bulunamadı: {path}");
@@ -306,7 +319,7 @@ namespace SuperLig.Game
             // Günlük: editörde proje kökü, build'de Belgeler\SuperLig → SuperLig.log (her Play'de sıfırlanır)
             string logPath = GameLogPath;
             Debug.Log("Günlük: " + logPath);
-            _pendingSettings = new WorldSettings { Seed = useSeed, HumanCount = humanCount };
+            _pendingSettings = new WorldSettings { Seed = useSeed, HumanCount = humanCount, SelectedLeagues = leagues };
             var settings = _pendingSettings;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             _buildTask = Task.Run(() =>

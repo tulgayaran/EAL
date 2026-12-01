@@ -18,25 +18,25 @@ namespace SuperLig.Core.Sim.Matches
             var a = p.Attributes;
             double F(Attr x) => a.Fm(x);
             var c = new double[(int)Comp.Count];
-            c[(int)Comp.BuildUp] = .30 * F(Attr.ShortPassing) + .15 * F(Attr.BallControl) + .15 * F(Attr.Vision) + .15 * F(Attr.Decisions) + .15 * F(Attr.Composure) + .10 * F(Attr.LongPassing);
-            c[(int)Comp.Carry] = .30 * F(Attr.Dribbling) + .20 * F(Attr.Acceleration) + .15 * F(Attr.SprintSpeed) + .10 * F(Attr.Agility) + .15 * F(Attr.BallControl) + .10 * F(Attr.Flair);
-            c[(int)Comp.Create] = .30 * F(Attr.Vision) + .15 * F(Attr.ShortPassing) + .10 * F(Attr.Crossing) + .10 * F(Attr.LongPassing) + .20 * F(Attr.Decisions) + .15 * F(Attr.Flair);
-            c[(int)Comp.Cross] = .55 * F(Attr.Crossing) + .20 * F(Attr.Vision) + .15 * F(Attr.BallControl) + .10 * F(Attr.Decisions);
-            c[(int)Comp.Finish] = .40 * F(Attr.Finishing) + .20 * F(Attr.Composure) + .25 * F(Attr.Positioning) + .15 * F(Attr.Anticipation);
-            c[(int)Comp.LongShot] = .55 * F(Attr.LongShots) + .15 * F(Attr.Finishing) + .15 * F(Attr.BallControl) + .15 * F(Attr.Composure);
+            c[(int)Comp.BuildUp] = .40 * F(Attr.Passing) + .15 * F(Attr.FirstTouch) + .15 * F(Attr.Vision) + .15 * F(Attr.Decisions) + .15 * F(Attr.Composure);
+            c[(int)Comp.Carry] = .30 * F(Attr.Dribbling) + .20 * F(Attr.Acceleration) + .15 * F(Attr.Pace) + .10 * F(Attr.Agility) + .15 * F(Attr.FirstTouch) + .10 * F(Attr.Flair);
+            c[(int)Comp.Create] = .30 * F(Attr.Vision) + .25 * F(Attr.Passing) + .10 * F(Attr.Crossing) + .20 * F(Attr.Decisions) + .15 * F(Attr.Flair);
+            c[(int)Comp.Cross] = .55 * F(Attr.Crossing) + .20 * F(Attr.Vision) + .15 * F(Attr.FirstTouch) + .10 * F(Attr.Decisions);
+            c[(int)Comp.Finish] = .40 * F(Attr.Finishing) + .20 * F(Attr.Composure) + .25 * F(Attr.OffTheBall) + .15 * F(Attr.Anticipation);
+            c[(int)Comp.LongShot] = .55 * F(Attr.LongShots) + .15 * F(Attr.Finishing) + .15 * F(Attr.FirstTouch) + .15 * F(Attr.Composure);
             double height = Math.Max(-1.5, Math.Min(1.5, (p.HeightCm - 181) / 8.0));
-            c[(int)Comp.Heading] = .50 * F(Attr.Heading) + .25 * F(Attr.Jumping) + .15 * F(Attr.Strength) + .10 * F(Attr.Bravery) + height;
+            c[(int)Comp.Heading] = .50 * F(Attr.Heading) + .25 * F(Attr.JumpingReach) + .15 * F(Attr.Strength) + .10 * F(Attr.Bravery) + height;
             c[(int)Comp.Defend] = .25 * F(Attr.Tackling) + .22 * F(Attr.Marking) + .18 * F(Attr.Anticipation) + .10 * F(Attr.Concentration) + .10 * F(Attr.Strength) + .08 * F(Attr.Aggression) + .07 * F(Attr.Decisions);
             c[(int)Comp.Press] = .30 * F(Attr.WorkRate) + .20 * F(Attr.Stamina) + .15 * F(Attr.Acceleration) + .15 * F(Attr.Aggression) + .10 * F(Attr.Teamwork) + .10 * F(Attr.Tackling);
-            c[(int)Comp.Aerial] = .40 * F(Attr.Heading) + .30 * F(Attr.Jumping) + .20 * F(Attr.Strength) + .10 * F(Attr.Bravery) + height;
-            c[(int)Comp.Pace] = .50 * F(Attr.Acceleration) + .50 * F(Attr.SprintSpeed);
-            c[(int)Comp.FreeKick] = .60 * F(Attr.FreeKickAccuracy) + .25 * F(Attr.LongShots) + .15 * F(Attr.Composure);
-            c[(int)Comp.Penalty] = .60 * F(Attr.Penalties) + .25 * F(Attr.Composure) + .15 * F(Attr.Finishing);
+            c[(int)Comp.Aerial] = .40 * F(Attr.Heading) + .30 * F(Attr.JumpingReach) + .20 * F(Attr.Strength) + .10 * F(Attr.Bravery) + height;
+            c[(int)Comp.Pace] = .50 * F(Attr.Acceleration) + .50 * F(Attr.Pace);
+            c[(int)Comp.FreeKick] = .60 * F(Attr.FreeKickTaking) + .25 * F(Attr.LongShots) + .15 * F(Attr.Composure);
+            c[(int)Comp.Penalty] = .60 * F(Attr.PenaltyTaking) + .25 * F(Attr.Composure) + .15 * F(Attr.Finishing);
             if (p.IsGoalkeeper)
             {
-                c[(int)Comp.GkStop] = .35 * F(Attr.GkReflexes) + .20 * F(Attr.GkHandling) + .20 * F(Attr.GkPositioning) + .15 * F(Attr.GkOneOnOnes) + .10 * F(Attr.Agility);
-                c[(int)Comp.GkAerial] = .40 * F(Attr.GkAerialReach) + .20 * F(Attr.GkCommunication) + .15 * F(Attr.GkPunching) + .25 * F(Attr.GkHandling) + height;
-                c[(int)Comp.GkDist] = .50 * F(Attr.GkKicking) + .30 * F(Attr.GkThrowing) + .20 * F(Attr.Composure);
+                c[(int)Comp.GkStop] = .35 * F(Attr.Reflexes) + .20 * F(Attr.Handling) + .20 * F(Attr.Positioning) + .15 * F(Attr.OneOnOnes) + .10 * F(Attr.Agility);
+                c[(int)Comp.GkAerial] = .40 * F(Attr.AerialReach) + .20 * F(Attr.Communication) + .15 * F(Attr.Punching) + .25 * F(Attr.Handling) + height;
+                c[(int)Comp.GkDist] = .50 * F(Attr.Kicking) + .30 * F(Attr.Throwing) + .20 * F(Attr.Composure);
             }
             else { c[(int)Comp.GkStop] = 4; c[(int)Comp.GkAerial] = 5; c[(int)Comp.GkDist] = 6; }
             for (int i = 0; i < c.Length; i++) c[i] = Math.Max(1, Math.Min(20, c[i]));
@@ -47,12 +47,13 @@ namespace SuperLig.Core.Sim.Matches
         /// listeleri her oyuncunun satırında bunları gösterir (sütun olarak, renkli; bileşik puanın kendisi gösterilmez).</summary>
         public static Attr[] SetPieceAttrs(SetPieceKind kind) => kind switch
         {
-            SetPieceKind.Penalty => new[] { Attr.Penalties, Attr.Composure, Attr.Finishing },
-            SetPieceKind.FreeKick => new[] { Attr.FreeKickAccuracy, Attr.LongShots, Attr.Composure },
-            _ => new[] { Attr.Crossing, Attr.Vision, Attr.BallControl, Attr.Decisions },
+            SetPieceKind.Penalty => new[] { Attr.PenaltyTaking, Attr.Composure, Attr.Finishing },
+            SetPieceKind.FreeKick => new[] { Attr.FreeKickTaking, Attr.LongShots, Attr.Composure },
+            _ => new[] { Attr.Crossing, Attr.Vision, Attr.FirstTouch, Attr.Decisions },
         };
 
-        /// <summary>Mevki aşinalığı çarpanı (yerinde oynamayan oyuncu bileşiklerinden kaybeder).</summary>
+        /// <summary>Mevki aşinalığı çarpanı (yerinde oynamayan oyuncu bileşiklerinden kaybeder): natural 1,00 · accomplished 0,96 · competent 0,90 · unconvincing 0,82 · awkward ve ineffectual 0,72
+        /// (kademe eşikleri FM27'ninki, Rating.PositionFit.Of).</summary>
         public static double FamiliarityFactor(Familiarity f) => f switch
         {
             Familiarity.Natural => 1.00, Familiarity.Accomplished => 0.96, Familiarity.Competent => 0.90, Familiarity.Unconvincing => 0.82, _ => 0.72,

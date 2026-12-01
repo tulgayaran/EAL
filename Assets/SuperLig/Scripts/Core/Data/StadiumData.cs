@@ -14,18 +14,23 @@ namespace SuperLig.Core.Data
     /// </summary>
     public static class StadiumData
     {
-        private static Dictionary<string, (string name, int cap)> _table;
+        private static Dictionary<string, (string name, int cap)> _table, _byName;
         private static Dictionary<string, (string name, int cap)> Table
         {
             get
             {
                 if (_table != null) return _table;
                 var t = new Dictionary<string, (string, int)>(StringComparer.Ordinal);
+                var n = new Dictionary<string, (string, int)>(StringComparer.Ordinal); var dup = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var line in Raw.Split('\n'))
                 {
                     var f = line.Trim('\r').Split('|'); if (f.Length != 4) continue;
-                    t[f[0] + "|" + f[1]] = (f[2], int.Parse(f[3], System.Globalization.CultureInfo.InvariantCulture));
+                    var v = (f[2], int.Parse(f[3], System.Globalization.CultureInfo.InvariantCulture));
+                    t[f[0] + "|" + f[1]] = v;
+                    if (n.ContainsKey(f[1])) dup.Add(f[1]); else n[f[1]] = v;
                 }
+                foreach (var d in dup) n.Remove(d);   // aynı adı taşıyan iki kulüp: adla aranmaz
+                _byName = n;
                 return _table = t;
             }
         }
@@ -38,7 +43,8 @@ namespace SuperLig.Core.Data
         {
             name = null; capacity = 0;
             if (c == null || c.Name == null) return false;
-            if (!Table.TryGetValue((c.LeagueKey ?? "") + "|" + c.Name, out var v)) return false;
+            // Lig + ad; kulüp tablodaki liginde değilse (lig değiştirmiş) yalnız adla — ad tabloda tekse
+            if (!Table.TryGetValue((c.LeagueKey ?? "") + "|" + c.Name, out var v) && !_byName.TryGetValue(c.Name, out v)) return false;
             name = v.name; capacity = v.cap; return true;
         }
 

@@ -1,0 +1,90 @@
+FM27 VERİ DÖKÜMÜ
+================
+
+Kaynak: Football Manager 27 kayıt dosyası "Tulga Yaran - Arsenal.fm"
+        derleme 27.1.1, veritabanı 27.0.0, oyun tarihi 14 Temmuz 2026
+Araç:   fmsave 0.14.10 (açık kaynak, MIT). Kayıt şifreli değil; zstd ile sıkıştırılmış bölümlerden oluşuyor.
+Kodlama: UTF-8 (BOM'lu), ayraç virgül. Excel doğrudan açar.
+
+
+DOSYALAR
+--------
+FM27_Oyuncular.csv   169.896 oyuncu, 228 sütun. Kayıttaki bütün oyuncu verisi.
+                     Sıra: ülke > lig > kulüp > kademe > CA (büyükten küçüğe); kulüpsüzler en sonda.
+FM27_Kadrolar.csv    132.845 kulüplü oyuncu, 22 sütun. Takım takım bakmak için kısa liste (aynı sıra).
+FM27_Personel.csv    46.145 personel, 120 sütun: görev, CA/PA, 22 nitelik, 8 kişilik niteliği,
+                     14 taktik eğilimi, 14 görev puanı, maaş, sözleşme.
+                     Sıra: ülke > lig > kulüp > kademe > görev.
+FM27_Kulupler.csv    12.618 kulüp (oyuncusu, personeli ya da ligi olanlar): ülke, lig, reputation,
+                     kademe başına oyuncu sayısı, A takım CA ortalaması, değer ve maaş toplamı,
+                     menajer, stadyum kapasitesi, saha ölçüsü, bütçeler.
+FM27_Yarismalar.csv  Kulübü bağlanan 127 yarışma ve kulüpleri.
+FM27_Ulkeler.csv     251 ülke numarası ve adları (213'ü adlı).
+FM27_Stadyumlar.csv  47.495 stadyum: kapasite, saha ölçüsü, sahibi ve ev sahibi kulüpler.
+ligler/              Aynı veritabanının 30 Eylül 2026 tarihli iki kaydından (sezon başlamış; aynı oyunun kaydı ve başka
+                     ligler yüklenerek açılmış ikinci oyunun kaydı) yalnız lig verisi:
+                     lig_tablolari.csv      hangi takım hangi yarışmanın tablosunda (7.849 satır, 808 tablo, 438 yarışma):
+                                            yarışma numarası, tablo, tablonun satır sayısı, kulüp numarası, takım yuvası.
+                     yarisma_kurallari.csv  yarışma kuralları (424 satır): takım başına maç, çıkan, play-off, düşen.
+                     Bu kayıtlardan başka bir şey alınmadı: oyuncu, değer, transfer, fikstür, maç sonucu ve puan yok.
+                     İkinci kayıttan dokuz ligin tablosu geldi: Serie B, Serie C (üç grup), 3. Liga,
+                     Primera Federación (iki grup), Liga 3 (iki seri).
+duzeltme/            Elle düzenlenen tablolar: ulke_adlari.csv (ülke numarası → ad), kulup_adlari.csv (adı FM adından
+                     farklı yazılan kulüpler), lig_adlari.csv (yarışma numarası → tür, ülke, kademe, lig adı),
+                     kupa_kulupleri.csv (seçilebilir liglerin dışında kalan, oyun dosyasına kupa kulübü olarak giren
+                     kulüpler: kulüp numarası, ülke, lig).
+
+
+EKLENEN SÜTUNLAR (Oyuncular'ın başında; Personel'de club_country, league, squad, nation)
+--------------------------------------------------------------------------------------
+club_country   Kulübün ülkesi.
+league         Kulübün yarışması (boşsa bağlanamadı).
+league_id      FM'in yarışma numarası.
+league_source  Bağın nereden bulunduğu: fikstür / lig tablosu.
+squad          Kulüpteki kademe: First team, Team 2, Team 3 ... (team_slot 0, 1, 2 ...).
+nation         Oyuncunun birinci milliyeti.
+second_nations Öteki milliyetleri.
+gender         Kulübün cinsiyeti (bu kayıtta hepsi "men"; kulüpsüzlerde boş).
+Geri kalan sütunlar aracın verdiği adlarla, değiştirilmeden durur.
+
+
+ÖLÇEKLER
+--------
+Oyuncu  attributes_*      1-20 (ekrandaki değer)
+        raw_attributes_*  1-100 (dosyadaki ham değer)
+        ability_current / ability_potential  1-200 (CA / PA)
+        personality_*     1-20
+        positions_*       1-20 (mevki yatkınlığı; 20 doğal)
+        left_foot / right_foot  1-20
+        reputation_*      0-10.000
+Personel attributes_*     1-100 ham; adaptability, authority ve working_with_youngsters 1-20
+        job_ratings_*     0-20 (göreve uygunluk)
+        preferences_*     1-20 (taktik eğilimleri)
+Para    Kaydın saklama birimi. Aracın belgesi birimi doğrulanmamış sayıyor; değerler sterlinle
+        tutarlı görünüyor. Maaş haftalık görünüyor (doğrulanmadı).
+
+
+BİLİNMESİ GEREKENLER
+--------------------
+1. Kura değerleri. FM, araştırmacıların boş bıraktığı değerleri her yeni oyunda kurayla üretiyor.
+   Üst düzey oyuncularda değerler sabit (iki ayrı kayıtta CA 130 ve üstü 2.129 oyuncuda 52 niteliğin
+   korelasyonu 0,975); düşük profilli oyuncularda gizli nitelikler ve bazı doğum tarihleri bu kayda özgü.
+2. Kayıt 14 Temmuz 2026'daki oyun durumunu verir. Oyunun başından o güne kadar oyun içinde yapılan
+   transferler de içindedir.
+3. İnsan menajerin satırı Personel'den çıkarıldı. Yönettiğin kulübün (Arsenal) gerçek menajeri kayıtta yok.
+   Kulübü olmayan personel bu listede yer almaz.
+4. Lisanssız adlar kayıttaki gibi durur ("R. Madrid" gibi).
+5. Ülke adları kayıtta yok, yalnız numara var. Adlar duzeltme/ulke_adlari.csv'den yazılır: 251 numaranın
+   213'ü adlıdır (oyuncuların %99,99'u; 22 oyuncu ve 18 kulüp adsız ülkedendir). Adı olmayan ülke
+   "Nation 41" gibi görünür.
+6. Ligler. Lig kataloğu Data/Oyun/Ligler.csv ve LigUyelik.csv'dedir (ad, kademe, tür, takımlar, alt takımlar,
+   kural sayıları; ligler/ ve duzeltme/lig_adlari.csv'den Data/Tools/fm27_ligler.py üretir). FM27_Yarismalar.csv
+   dökümün kendi yarışma listesidir: kupa gruplarını, eyalet şampiyonalarını ve genç liglerini de taşır, tür ve
+   kademe yazmaz. Kulüp-yarışma bağı kayıttaki fikstürden ve lig tablolarından çıkar: 127 yarışma,
+   1.815 kulüp (fikstürden 1.612, lig tablosundan 203). 14 Temmuz'da fikstürü henüz üretilmemiş liglerin
+   kulüpleri bağlanmaz. Yarışma adları kayıtta yok: adlar duzeltme/lig_adlari.csv'den yazılır (97 lig,
+   25 eyalet şampiyonası, 1 kupa); tabloda adı olmayan 4 yarışma "Colombia #3" gibi ülke içi sırayla
+   adlandırılır (sıra: kulüplerin reputation ortalaması).
+7. Stadyum adları kayıtta çözülemiyor; kapasite ve saha ölçüleri var.
+8. Araç 27.1.1 derlemesini "doğrulanmamış" sayıyor. Oyuncu tablosu, önceki 27.0.1 kaydıyla
+   28.192 ortak oyuncu üzerinden karşılaştırılarak denetlendi.

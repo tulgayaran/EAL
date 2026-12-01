@@ -42,7 +42,8 @@ namespace SuperLig.Core.Model
         public bool AllStaffDone(bool[] occupied) => Seats.Where((s, i) => occupied[i]).All(s => s != null && s.StaffDone);
     }
 
-    public sealed class DraftTransfer { public int PlayerId { get; set; } public int? FromClubId { get; set; } public int Seat { get; set; } public long Fee { get; set; } public bool Auction { get; set; } public int? ReplacementId { get; set; } }
+    /// <summary>Draft'ta alınan oyuncu. FromYouth: oyuncu eski kulübünün alt takımındaydı (U21 kadrosu) — kapanışta yerine ikame aranmaz (SquadFiller: ikame A takımı içindir).</summary>
+    public sealed class DraftTransfer { public int PlayerId { get; set; } public int? FromClubId { get; set; } public int Seat { get; set; } public long Fee { get; set; } public bool Auction { get; set; } public int? ReplacementId { get; set; } public bool FromYouth { get; set; } }
 
     /// <summary>
     /// Pazarlık (çakışmayan oyuncu, tek menajer): menajer bonservis (kulübe) + yıllık maaş (oyuncuya) teklif eder. Karşı tarafın gizli beklentisi

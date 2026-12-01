@@ -7,8 +7,9 @@ namespace SuperLig.Core.Rating
     /// <summary>
     /// Maaş (yıllık brüt, €). Sözleşme ve listeler YILLIK (karar: draft/arama listelerinde yıllık maaş); haftalık (/52) yalnızca oyuncu sayfasında ek bilgi.
     /// Maaşlar transfer bütçesiyle aynı kasadan ödenir (tek kasa) — draft kısıtı: Σ bonservis + Σ yıllık maaş ≤ transfer bütçesi.
-    /// İlk taslak (katsayılar GameConfig): yıllık = WageBaseAt70 × WagePerOvr^(OVR − 70) × (1 ± gürültü), alt sınır WageMin.
-    /// OVR bazlı (değer değil): yaşlı oyuncunun değeri düşer ama maaşı düşmez. 60 → €0,15M · 70 → €0,5M · 80 → €3,6M · 90 → €27M/yıl.
+    /// Oyun başında maaş FM27 verisinden gelir (oyun dosyasının Wage sütunu: FM'in haftalık maaşının yıllık karşılığı, €); €0,1M adımına yuvarlanır, alt sınır WageMin.
+    /// Verisinde maaşı olmayan oyuncuya ve oyun içinde gereken her tahmine formül (katsayılar GameConfig): yıllık = WageBaseAt70 × WagePerOvr^(OVR − 70) × (1 ± gürültü), alt sınır WageMin.
+    /// Formül OVR bazlıdır (değer değil): yaşlı oyuncunun değeri düşer ama maaşı düşmez. 60 → €0,15M · 70 → €0,5M · 80 → €3,6M · 90 → €27M/yıl.
     /// Yuvarlama: €0,1M adımı (alt sınır WageMin = €0,1M) — listeler €M'yi tek ondalıkla gösterir, bonservis + maaş toplamı gizli yuvarlama taşımaz.
     /// </summary>
     public static class WageModel
@@ -32,9 +33,16 @@ namespace SuperLig.Core.Rating
         /// <summary>Haftalık gösterim (oyuncu sayfası / kontrat): "€70K p/w".</summary>
         public static string Weekly(long annual) => Money.Format(annual / 52) + " p/w";
 
-        public static void Assign(World world, int seed)
+        /// <summary>Dünya kurulurken: dosyadan maaşı gelen oyuncuda o maaş (adıma yuvarlanır, alt sınır WageMin), gelmeyende formül. Dönen değer dosyadan gelenlerin sayısı.</summary>
+        public static int Assign(World world, int seed)
         {
-            foreach (var p in world.Players) p.Wage = Estimate(p, seed);
+            var c = GameConfig.Current; int fromData = 0;
+            foreach (var p in world.Players)
+            {
+                if (p.Wage > 0) { p.Wage = Math.Max(c.WageMin, Round(p.Wage)); fromData++; }
+                else p.Wage = Estimate(p, seed);
+            }
+            return fromData;
         }
     }
 }

@@ -149,7 +149,7 @@ namespace SuperLig.Game.Pages
         };
 
         /// <summary>Mini mevki haritası (FM'in position map'i): koyu plaka üstünde 6 satır × 3 sütun nokta — ST · AML AMC AMR · ML MC MR · WBL DM WBR · DL DC DR · GK (SquadCoverage.Roles);
-        /// ST ve GK satırında yalnız orta nokta, diğer satırlarda üç (awkward koyu gri), renk o yerdeki aşinalık: natural parlak yeşil · accomplished yeşil · competent sarı · unconvincing turuncu. Nokta 7 px, dikey aralık 2 px, yatay 8 px; plaka 43 × 58 px → liste satırı MapRowHeight (64 px).</summary>
+        /// ST ve GK satırında yalnız orta nokta, diğer satırlarda üç, renk o yerdeki aşinalık: natural parlak yeşil · accomplished yeşil · competent sarı · unconvincing turuncu · awkward kırmızıya çalan turuncu · ineffectual (1–4) koyu gri. Nokta 7 px, dikey aralık 2 px, yatay 8 px; plaka 43 × 58 px → liste satırı MapRowHeight (64 px).</summary>
         public const float MapRowHeight = 64;
         public static VisualElement PosMap(Player p, int dot = 7, int gap = 2, int gapX = 8)
         {
@@ -167,13 +167,13 @@ namespace SuperLig.Game.Pages
                     {
                         int rt = SuperLig.Core.Rating.SquadCoverage.RoleRating(p, role);   // rolün mevkisinin aşinalığı (oyuncu sayfasındaki krokiyle aynı)
                         var f = SuperLig.Core.Rating.PositionFit.Of(rt);
-                        if (f == SuperLig.Core.Rating.Familiarity.Natural) d.AddToClassList("natural"); else if (f == SuperLig.Core.Rating.Familiarity.Accomplished) d.AddToClassList("accomplished"); else if (f == SuperLig.Core.Rating.Familiarity.Competent) d.AddToClassList("competent"); else if (f == SuperLig.Core.Rating.Familiarity.Unconvincing) d.AddToClassList("unconvincing");
+                        if (f == SuperLig.Core.Rating.Familiarity.Natural) d.AddToClassList("natural"); else if (f == SuperLig.Core.Rating.Familiarity.Accomplished) d.AddToClassList("accomplished"); else if (f == SuperLig.Core.Rating.Familiarity.Competent) d.AddToClassList("competent"); else if (f == SuperLig.Core.Rating.Familiarity.Unconvincing) d.AddToClassList("unconvincing"); else if (f == SuperLig.Core.Rating.Familiarity.Awkward) d.AddToClassList("awkward");
                     }
                     row.Add(d);
                 }
                 grid.Add(row);
             }
-            if (p != null) grid.tooltip = "Positions: " + PositionFormat.Fm(p.Position, p.AltPositions) + "  (bright green natural · green accomplished · yellow competent · orange unconvincing · grey awkward)";
+            if (p != null) grid.tooltip = "Positions: " + PositionFormat.Fm(p.Position, p.AltPositions) + "  (bright green natural · green accomplished · yellow competent · orange unconvincing · red awkward)";
             return grid;
         }
 

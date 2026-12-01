@@ -929,8 +929,8 @@ namespace SuperLig.Core.Sim.Matches
 
         private static bool CornerCb(TS t, PS p)
         {
-            int better = 0; double me = p.Comp[(int)Comp.Heading] + 0.5 * p.P.Attributes.Fm(Attr.Jumping);
-            foreach (var q in t.Pitch) { if (q == p || q.Gk || q.Row != 4 || q.Col < 1 || q.Col > 3) continue; double v = q.Comp[(int)Comp.Heading] + 0.5 * q.P.Attributes.Fm(Attr.Jumping); if (v > me || v == me && q.Idx < p.Idx) better++; }
+            int better = 0; double me = p.Comp[(int)Comp.Heading] + 0.5 * p.P.Attributes.Fm(Attr.JumpingReach);
+            foreach (var q in t.Pitch) { if (q == p || q.Gk || q.Row != 4 || q.Col < 1 || q.Col > 3) continue; double v = q.Comp[(int)Comp.Heading] + 0.5 * q.P.Attributes.Fm(Attr.JumpingReach); if (v > me || v == me && q.Idx < p.Idx) better++; }
             return better < 2;
         }
 
@@ -2468,7 +2468,7 @@ namespace SuperLig.Core.Sim.Matches
                                 double lx = gtx - _b.X, ly = gty - _b.Y, ll = Math.Sqrt(lx * lx + ly * ly);
                                 if (ll > 6 && GroundLaneMinD(holder, _b.X, _b.Y, gtx, gty, opp, null) < 2.6)
                                 {
-                                    double offBall = p.P.Attributes.Fm(Attr.Positioning) / 20.0;
+                                    double offBall = p.P.Attributes.Fm(Attr.OffTheBall) / 20.0;
                                     double reach = 3.0 + 3.0 * offBall;   // 3,2–6 m
                                     double bestOpen = -1, bestX = tx, bestY = ty;
                                     foreach (double step in new[] { 3.0, reach })
@@ -2504,7 +2504,7 @@ namespace SuperLig.Core.Sim.Matches
                                     else p.ShakeCd = _tm + 2.0;
                                 }
                             }
-                            if (_tm < p.ShakeUntil) { tx = Gx(ti, p.ShakeX); ty = Gy(ti, p.ShakeY); if (p.P.Attributes.Fm(Attr.Positioning) / 20.0 > 0.6) p.Sprint = true; }
+                            if (_tm < p.ShakeUntil) { tx = Gx(ti, p.ShakeX); ty = Gy(ti, p.ShakeY); if (p.P.Attributes.Fm(Attr.OffTheBall) / 20.0 > 0.6) p.Sprint = true; }
                             boxRun = false;
                             if (bx > 68 && p.Row <= (D.Forward >= 0.5 ? 2 : 1) && p != holder)
                             {
@@ -3862,7 +3862,7 @@ namespace SuperLig.Core.Sim.Matches
             var t = _t[h.Team]; t.Passes++; if (KeepFrames) PassLog.Add(((float)_tm, (byte)h.Team, false));
             double d0 = Dist(h, m), speed = 9.0 * BallK, lead = Math.Min(2.0, d0 / speed) * 0.6;
             double tx = m.X + m.VX * lead, ty = m.Y + m.VY * lead;
-            double err = (0.4 + 0.6 * (1.0 - Eff(h, h.P.Attributes.Fm(Attr.LongPassing)) / 20.0)) * t.ShErr;
+            double err = (0.4 + 0.6 * (1.0 - Eff(h, h.P.Attributes.Fm(Attr.Passing)) / 20.0)) * t.ShErr;
             tx += Gauss() * err; ty += Gauss() * err;
             tx = Clamp(tx, 0.5, L - 0.5); ty = Clamp(ty, 1.0, W - 1.0);
             double d = Dist(_b.X, _b.Y, tx, ty);
@@ -3886,7 +3886,7 @@ namespace SuperLig.Core.Sim.Matches
             double tx = m.X + m.VX * lead, ty = m.Y + m.VY * lead;
             // isabet pas verenin niteliğinden: kısa pas (25 m içinde, yerden) kurma bileşiğiyle (ağırlıklı kısa pas) σ 0,52–0,94 m; uzun / havadan pas uzun pas niteliğiyle σ 0,8–2,4 m — düşük tempo daha isabetli
             double err = (lofted || d0 > 25)
-                ? (0.8 + 1.8 * (1.0 - Eff(h, h.P.Attributes.Fm(Attr.LongPassing)) / 20.0)) * (0.78 + 0.45 * t.D.Tempo) * (lofted && d0 > 30 ? 1 + (d0 - 30) / 40.0 : 1.0)   // 30 m'den uzun havadan pas uzadıkça sapar (50 m'de ×1,5): kanattan kanada her top ayağa gelmez
+                ? (0.8 + 1.8 * (1.0 - Eff(h, h.P.Attributes.Fm(Attr.Passing)) / 20.0)) * (0.78 + 0.45 * t.D.Tempo) * (lofted && d0 > 30 ? 1 + (d0 - 30) / 40.0 : 1.0)   // 30 m'den uzun havadan pas uzadıkça sapar (50 m'de ×1,5): kanattan kanada her top ayağa gelmez
                 : 0.8 * (1.35 - 0.7 * Eff(h, h.Comp[(int)Comp.BuildUp]) / 20.0) * (0.7 + 0.6 * t.D.Tempo);
             double inset = lofted ? 2.0 * _c.MatchPassInset : _c.MatchPassInset; if (ty < inset) ty = inset; else if (ty > W - inset) ty = W - inset;   // taç çizgisinin dibindeki alıcıya pas içeriden (yerden MatchPassInset 1,5 m, havadan iki katı): sapan pas taça çıkar — alıcı içeri adım atar
             err *= t.ShErr * t.TrPassErr;   // Concentrate bağırışı: pas hatası −%5 (sönerek); antrenman (Possession): sapma ×(1 − %6 × p)

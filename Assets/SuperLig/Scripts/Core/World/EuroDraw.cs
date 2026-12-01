@@ -9,7 +9,7 @@ namespace SuperLig.Core.WorldGen
 {
     /// <summary>
     /// Avrupa kupalarının kurası — draft kapanınca (insan kadroları belli olunca; torbalar Best11'e göre). İki kupa, 36'şar takım; bir kulüp yalnızca birinde oynar.
-    ///  · İlk sezon katılımcılar GERÇEK 2025–26 lig evresinin kulüpleridir (veri seti EA FC 26 = 2025–26 kadroları): Şampiyonlar Ligi'nin 36'sı (ChampionsLeague2025; insan kulüpleri ilk sezon girmez)
+    ///  · İlk sezon katılımcılar GERÇEK 2025–26 lig evresinin kulüpleridir (kadrolar FM27 verisinden): Şampiyonlar Ligi'nin 36'sı (ChampionsLeague2025; insan kulüpleri ilk sezon girmez)
     ///    ve Avrupa Ligi'nin 36'sı (EuropaLeague2025) — Avrupa Ligi'nde insan kulübü sayısı kadar EN ZAYIF gerçek katılımcı (Best11) çıkar, yerlerine insan kulüpleri girer.
     ///  · Veri setinde olmayan gerçek katılımcının yerine: aynı ülkeden veri setindeki en güçlü kulüp (iki kupada da değilse), yoksa 2025–26 Konferans Ligi lig evresinden veri setindeki en güçlü
     ///    (İngiliz olmayan) kulüp (ConferenceLeague2025), o da yoksa aday liglerin en güçlü katılmayanı. Gerçek İngiliz katılımcılar ligimizde olmasa da (Championship'te) katılır.
@@ -32,7 +32,7 @@ namespace SuperLig.Core.WorldGen
             ("Paris Saint-Germain", "France"), ("Olympique Marseille", "France"), ("AS Monaco", "France"),
             ("PSV Eindhoven", "Netherlands"), ("Ajax", "Netherlands"), ("Benfica", "Portugal"), ("Sporting CP", "Portugal"),
             ("Club Brugge", "Belgium"), ("Union Saint-Gilloise", "Belgium"), ("Galatasaray", "Turkey"), ("Slavia Praha", "Czech Republic"), ("FC København", "Denmark"),
-            ("Olympiacos FC", "Greece"), ("FK Bodø/Glimt", "Norway"), ("Qarabağ FK", "Azerbaijan"), ("Pafos", "Cyprus"), ("Kairat", "Kazakhstan"),
+            ("Olympiacos FC", "Greece"), ("FK Bodø/Glimt", "Norway"), ("Qarabağ FK", "Azerbaijan"), ("Pafos FC", "Cyprus"), ("Kairat", "Kazakhstan"),
         };
         /// <summary>2025–26 UEFA Avrupa Ligi lig evresi (36; Wikipedia "2025–26 UEFA Europa League league phase").</summary>
         public static readonly (string name, string country)[] EuropaLeague2025 =
@@ -43,7 +43,7 @@ namespace SuperLig.Core.WorldGen
             ("PAOK FC", "Greece"), ("Panathinaikos", "Greece"), ("Celtic", "Scotland"), ("Rangers", "Scotland"), ("SK Sturm Graz", "Austria"), ("RB Salzburg", "Austria"),
             ("FC Basel 1893", "Switzerland"), ("BSC Young Boys", "Switzerland"), ("FC Midtjylland", "Denmark"), ("Malmö FF", "Sweden"), ("SK Brann", "Norway"),
             ("Viktoria Plzeň", "Czech Republic"), ("Ferencvárosi TC", "Hungary"), ("Dinamo Zagreb", "Croatia"), ("FCSB", "Romania"),
-            ("Red Star Belgrade", "Serbia"), ("Ludogorets Razgrad", "Bulgaria"), ("Maccabi Tel Aviv", "Israel"),
+            ("FK Crvena zvezda Beograd", "Serbia"), ("Ludogorets Razgrad", "Bulgaria"), ("Maccabi Tel Aviv", "Israel"),
         };
         /// <summary>Yedek havuz: 2025–26 UEFA Konferans Ligi lig evresinin veri setinde olan, İngiliz olmayan kulüpleri (Wikipedia "2025–26 UEFA Conference League league phase").</summary>
         public static readonly string[] ConferenceLeague2025 =
@@ -51,6 +51,19 @@ namespace SuperLig.Core.WorldGen
             "Fiorentina", "AZ Alkmaar", "Shakhtar Donetsk", "SK Rapid", "Legia Warszawa", "Sparta Praha", "Dynamo Kyiv", "Lech Poznań", "Rayo Vallecano", "Shamrock Rovers", "1. FSV Mainz 05",
             "RC Strasbourg", "Jagiellonia", "AEK Athens", "Aberdeen", "Samsunspor", "Raków Częstochowa", "BK Häcken", "Lausanne-Sport", "Universitatea Craiova", "Shelbourne",
         };
+
+        /// <summary>KUPA KULÜPLERİNİN ADLARI: iki Avrupa kupasının gerçek alanları, yerine geçecek Konferans Ligi kulüpleri ve FA Cup'ın gerçek alanı. Bu kulüpler ligleri kurulumda seçilmese de
+        /// A takımları ve alt takımlarıyla dünyaya yüklenir (karar; tasarım §2.1) — kupalar az lig seçilen oyunda da gerçek alanlarıyla oynanır. Oyun dosyasını üreten araç aynı listeyi kullanır
+        /// (lig kataloğundaki kupa kulübü sayıları; seçilebilir liglerin dışındaki kupa kulüpleri).</summary>
+        public static HashSet<string> CupClubNames()
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var x in ChampionsLeague2025) set.Add(x.name);
+            foreach (var x in EuropaLeague2025) set.Add(x.name);
+            foreach (var n in ConferenceLeague2025) set.Add(n);
+            foreach (var n in FaCup2025) set.Add(n);
+            return set;
+        }
 
         /// <summary>İki kupanın GERÇEK ALANLARI (insan kulüpleri ve Avrupa Ligi'nden çıkarılacak en zayıflar hesaba katılmadan): listelerdeki kulüpler adlarıyla, veri setinde olmayanın yerine
         /// aynı ülkeden en güçlü katılmayan → Konferans Ligi'nin en güçlü katılmayanı → aday liglerin en güçlü katılmayanı (İngiliz kulübü yerine geçmez). Kura (Run) ve kadro korunması

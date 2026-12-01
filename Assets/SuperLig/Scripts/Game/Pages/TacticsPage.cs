@@ -618,7 +618,7 @@ namespace SuperLig.Game.Pages
             // Yerdeki yıldız: oyuncunun bu yerde (aşinalık cezasıyla) gücü; ana mevkisinden farklı bir rol oynuyorsa altında hangi mevki
             var (bestPos, bestOvr) = PositionFit.BestAtSlot(p, slot);
             double starsHere = StarRating.FromOvr(bestOvr);
-            var fam = PositionFit.FamiliarityAtSlot(p, slot);   // WBL/WBR: türetilmiş kanat bek kademesi
+            var fam = PositionFit.FamiliarityAtSlot(p, slot);   // WBL/WBR: kanat bek puanının kademesi
             var stars = MakeStars(starsHere, false, 9); stars.AddToClassList("tac-card-stars"); stars.pickingMode = PickingMode.Ignore; card.Add(stars);
             // Forma (FM gibi): kulübün İÇ SAHA forması (Squad › Kits; Kits.Of) kartın üstünde ortalı, alt kenarı üst şeride biner; üstünde forma numarası — düz formada desen renginde,
             // çubuklu / parçalı formada beyaz ve koyu dış hatlı (desenin üstünde okunsun). Görsel yoksa forma çizilmez, kart eskisi gibi.
@@ -998,8 +998,8 @@ namespace SuperLig.Game.Pages
             if (slot == null) return;   // menü yalnız saha yerleri için (yedek yerinde açılmaz)
             var occupant = lu.PlayerAt(code);
             double StarsAt(Player p) => bench || slot == null ? p.CurrentStars : PositionFit.StarsAtSlot(p, code);
-            // Saha yeri: o yerde Awkward olanlar listeye girmez (yedek yeri için herkes)
-            var cands = World.PlayersOf(club).Where(p => (!occupant.HasValue || p.Id != occupant.Value) && (bench || slot == null || PositionFit.FamiliarityAtSlot(p, slot) != Familiarity.Awkward)).OrderByDescending(StarsAt).ThenBy(p => p.Name).ToList();
+            // Saha yeri: o yerde Ineffectual (puan 1–4) olanlar listeye girmez (yedek yeri için herkes)
+            var cands = World.PlayersOf(club).Where(p => (!occupant.HasValue || p.Id != occupant.Value) && (bench || slot == null || PositionFit.FamiliarityAtSlot(p, slot) != Familiarity.Ineffectual)).OrderByDescending(StarsAt).ThenBy(p => p.Name).ToList();
             var pop = new VisualElement(); pop.AddToClassList("slot-pop"); _slotPop = pop; _slotPopCode = code;
             var head = new VisualElement(); head.AddToClassList("slot-pop-head");
             var occ = occupant.HasValue ? World.GetPlayer(occupant.Value) : null;

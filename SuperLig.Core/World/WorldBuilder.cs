@@ -8,8 +8,8 @@ using SuperLig.Core.Sim;
 namespace SuperLig.Core.WorldGen
 {
     /// <summary>
-    /// Yeni oyun dünyası kurar: CSV → kulüpler/oyuncular → güç grupları → seed'li kura (16 kulüp)
-    /// → 4 insan koltuğu → fikstür → takvim. Aynı seed aynı dünyayı verir (host paylaşır).
+    /// Yeni oyun dünyası kurar: oyun dosyası (FM27_Oyun.csv) → kurulumda seçilen liglerin, zorunlu liglerin ve kupa kulüplerinin kulüpleri/oyuncuları (A takım + alt takım = U21 kadrosu)
+    /// → güç grupları → seed'li kura → insan koltukları → fikstür → takvim. Aynı seed ve aynı lig seçimi aynı dünyayı verir (host paylaşır).
     /// </summary>
     public static class WorldBuilder
     {
@@ -18,7 +18,7 @@ namespace SuperLig.Core.WorldGen
             public PlayerCsvLoader.LoadReport Load;
             public int TopClubs, MidClubs, LowClubs;
             public int DrawAttempts;
-            public double OvrMeanError;      // hesaplanan OVR – EA OVR (kalibrasyon bilgisi)
+            public double OvrMeanError;      // niteliklerden hesaplanan OVR ile CA'dan gelen OVR'ın ortalama mutlak farkı (kalibrasyon bilgisi)
             public List<string> Log { get; } = new List<string>();
         }
 
@@ -34,26 +34,34 @@ namespace SuperLig.Core.WorldGen
             GameLog.Line($"Sezon başı {settings.SeasonStart:dd.MM.yyyy}, ilk maç {settings.FirstMatchDay:dd.MM.yyyy}");
 
             GameLog.Section("Veri yükleme");
-            report.Load = PlayerCsvLoader.Load(world, csvRows);
+            // Kapsam: seçilen ligler + zorunlu ligler (oynanan lig, Championship, FA Cup'ın alanını veren iki alt lig) + kupa kulüpleri (ligleri seçilmese de). Seçim yoksa (null) dosyanın hepsi.
+            Func<string, string, bool> include = null;
+            if (settings.SelectedLeagues != null)
+            {
+                var keys = new HashSet<string>(settings.SelectedLeagues, StringComparer.Ordinal); foreach (var k in settings.RequiredLeagues()) keys.Add(k);
+                var cupNames = EuroDraw.CupClubNames();
+                include = (key, team) => keys.Contains(key) || cupNames.Contains(team);
+                GameLog.Line($"Lig seçimi: {keys.Count} lig (zorunlu {settings.RequiredLeagues().Count} dâhil) + kupa kulüpleri ({cupNames.Count} ad): " + string.Join(", ", keys.OrderBy(k => k, StringComparer.Ordinal)));
+            }
+            else GameLog.Line("Lig seçimi yok: oyun dosyasının bütün ligleri yüklenir");
+            report.Load = PlayerCsvLoader.Load(world, csvRows, include);
             report.Log.Add("Veri: " + report.Load);
             GameLog.Line(report.Load.ToString());
             foreach (var w in report.Load.Warnings.Take(20)) GameLog.Line("uyarı: " + w);
             var byLeague = world.Clubs.GroupBy(c => c.LeagueKey).OrderBy(g => g.Key, StringComparer.Ordinal)
-                .Select(g => new[] { g.Key, g.Count().ToString(), g.Sum(c => c.PlayerIds.Count).ToString() });
-            GameLog.Sub("Ligler (kulüp / oyuncu sayısı)");
-            GameLog.Table(new[] { "Lig", "Kulüp", "Oyuncu" }, byLeague, new[] { false, true, true });
+                .Select(g => new[] { g.Key, g.Count().ToString(), g.Sum(c => c.PlayerIds.Count).ToString(), g.Sum(c => c.YouthPlayerIds.Count).ToString() });
+            GameLog.Sub("Ligler (kulüp / A takım oyuncusu / alt takım oyuncusu)");
+            GameLog.Table(new[] { "Lig", "Kulüp", "A takım", "Alt takım" }, byLeague, new[] { false, true, true, true });
 
             CalibrateOvr(world, report);
-            Rating.GkAttributeGenerator.Assign(world, Rating.PotentialGenerator.CsvSeed);   // CSV'de yoksa; sabit seed → CSV ile aynı değerler
-            Rating.PotentialGenerator.Assign(world, settings.Seed);
-            Rating.HiddenAttributeGenerator.Assign(world, Rating.PotentialGenerator.CsvSeed);   // CSV'de yoksa; potansiyelden sonra (Ambition)
-            { int gen = Rating.PositionRatingGen.AssignMissing(world, Rating.PotentialGenerator.CsvSeed); if (gen > 0) GameLog.Line($"Mevki puanları üretildi: {gen} oyuncu (CSV'de Positions_FM yoktu; csv-turet yazar)");
-              int con = Rating.PositionRatingGen.ApplyConnectivity(world); if (con > 0) GameLog.Line($"Mevki bitişikliği: {con} oyuncuda köprü / silme (CSV sütunu eski kuralla üretilmiş; mevki-yaz yeniden ile yenilenir)"); }   // Versatility'den sonra
-            Rating.MarketValue.Assign(world, Rating.PotentialGenerator.CsvSeed);   // piyasa değeri: TM_Value ya da formül
-            Rating.WageModel.Assign(world, Rating.PotentialGenerator.CsvSeed);       // yıllık maaş (OVR bazlı formül)
+            Rating.PotentialGenerator.Assign(world, settings.Seed);   // potansiyel dosyadan (PA); burada gösterim belirsizliği atanır
+            Rating.HiddenAttributeGenerator.Assign(world, Rating.PotentialGenerator.CsvSeed);   // gizli nitelikler dosyadan; boş olana üretilir
+            { int gen = Rating.PositionRatingGen.AssignMissing(world, Rating.PotentialGenerator.CsvSeed); if (gen > 0) GameLog.Line($"Mevki puanları üretildi: {gen} oyuncu (dosyada Positions_FM boştu)"); }   // mevki puanları dosyadan (FM'in mevki yatkınlıkları); bitişiklik kuralı uygulanmaz — veri olduğu gibi kalır
+            Rating.MarketValue.Assign(world, Rating.PotentialGenerator.CsvSeed);   // piyasa değeri: dosyadaki değer ya da formül
+            { int wn = Rating.WageModel.Assign(world, Rating.PotentialGenerator.CsvSeed); GameLog.Line($"Maaş: {wn} oyuncu FM27 maaşıyla (yıllık; €0,1M adımı, alt sınır {Money.Format(GameConfig.Current.WageMin)}), {world.Players.Count - wn} oyuncu formülle"); }
             { var (real, gen) = Data.StadiumData.Assign(world); GameLog.Line($"Stadlar: {real} kulüp gerçek stad (ad + kapasite), {gen} kulüp kadro değerinden üretilen kapasite"); }
             { var (real, gen) = Data.ClubColors.Assign(world); GameLog.Line($"Kulüp renkleri: {real} kulüp gerçek renk (ana + ikinci), {gen} kulüp forma paletinden"); }   // yapay zekâ kulüpleri; insan kulüpleri kuruluştaki renklerle   // piyasa değerinden sonra (üretilen kapasite kadro değerine bağlı)
-            Model.ContractTerms.AssignContractEnds(world, settings.SeasonStart.Year, Rating.PotentialGenerator.CsvSeed);   // yapay zekâ kulüplerinin oyuncularına sözleşme bitiş yılı (1–4 yıl; 33+ yaş 1–2)
+            Model.ContractTerms.AssignContractEnds(world, settings.SeasonStart.Year, Rating.PotentialGenerator.CsvSeed);   // sözleşme bitiş yılı dosyadan (FM27); dosyada olmayana kurayla (1–4 yıl; 33+ yaş 1–2)
             // Başlangıç morali: oyuncuların yarısı Very Good, yarısı Good (seed'e göre deterministik); moral sistemi maç/oynama süresiyle gelecek
             { var mr = new Random(unchecked(settings.Seed * 7 + 101)); int m0 = GameConfig.Current.MoraleStart[0], m1 = GameConfig.Current.MoraleStart[1]; foreach (var p in world.Players) Sim.MoraleModel.Set(p, m0 + mr.Next(Math.Max(1, m1 - m0 + 1))); }   // sezon başı moral Good–Very Good arası (GameConfig.MoraleStart: 58–83 puan)
             // Başlangıç kondisyonu ve maç formu: tatil dönüşü — kondisyon 72–96 (çoğu açık yeşil, dörtte biri yeşil, azı sarı), maç formu 45–80 (sarı / açık yeşil); maç motoru ve antrenman değiştirecek
@@ -104,6 +112,8 @@ namespace SuperLig.Core.WorldGen
             GameLog.Line("Garanti: " + string.Join(", ", guaranteed.Select(c => c.Name)));
             GameLog.Line("Yedek torba: " + string.Join(", ", reserve.Select(c => c.Name)) + " → kurayla lige: " + (promoted.Count > 0 ? string.Join(", ", promoted.Select(c => c.Name)) : "—"));
             drawn.AddRange(guaranteed); drawn.AddRange(promoted);
+            // Lig kulübü her zaman gruplanır: veride başka bir ligin anahtarını taşıyan (aday liglerin dışında kalmış) lig kulübüne grup burada verilir
+            foreach (var c in drawn.Where(c => !c.Tier.HasValue)) { double b11 = c.Best11(world); c.Tier = b11 >= settings.TopThreshold ? Tier.Top : b11 >= settings.MidThreshold ? Tier.Mid : Tier.Low; }
             foreach (var c in drawn) { c.InSuperLig = true; world.SuperLigClubIds.Add(c.Id); }
             // Championship (24): lige giremeyen yedekler + veri setinde ligde olup listelerde olmayanlar (örn. Sunderland) + veri setinin Championship kulüplerinden Best11'e göre en güçlüler; yapay zekâ oynar
             var champ = new List<Club>(leftover);
@@ -127,10 +137,17 @@ namespace SuperLig.Core.WorldGen
 
             // AI lig kulüplerinin U21 kadroları DÜNYA KURULURKEN (karar 2026-09-22: eskiden draft kapanışında insanlardan sonra kuruluyordu — draft boyunca kulüp sayfalarında U21 görünmüyordu;
             // havuz binlerce genç, insanların "önce seçme" avantajı önemsiz). İnsan kulüplerinin U21'i draft kapanışında (bütçe payı belli olunca).
-            GameLog.Sub("U21 kadroları (AI lig kulüpleri; Best11'e göre seviye, 25–30 genç)");
+            // U21 kadrosu kulübün verideki alt takımıdır (FM27; yükleyici Club.YouthPlayerIds'e koyar — bütün kulüplerde). Verisinde alt takımı olmayan lig kulübüne havuzdan kurulur (YouthAcademy.BuildAi).
+            GameLog.Sub("U21 kadroları (AI lig kulüpleri): verideki alt takım; alt takımı olmayana Best11'e göre seviye, 25–30 genç");
             var youthTaken = new HashSet<int>();
             var entrants = WorldGen.EuroDraw.Entrants(world);   // yarışmalarda oynayacak kulüpler (lig, Championship, Avrupa kupaları, FA Cup): gençleri alınmaz — maç oynayan kulüp oyuncu havuzu değildir
-            foreach (var ai in drawn.OrderByDescending(c => c.Best11(world)).ToList()) WorldGen.YouthAcademy.BuildAi(world, ai, youthTaken, settings.Seed, entrants);
+            foreach (var ai in drawn.OrderByDescending(c => c.Best11(world)).ToList())
+            {
+                if (ai.YouthPlayerIds.Count == 0) { WorldGen.YouthAcademy.BuildAi(world, ai, youthTaken, settings.Seed, entrants); continue; }
+                var ys = world.YouthOf(ai).ToList();
+                GameLog.Line($"{ai.Name}: verideki alt takım {ys.Count} oyuncu, ortalama OVR {ys.Average(p => p.Ovr):0.0}, yaş {ys.Average(p => p.Age):0.0}, potansiyel ort. {ys.Average(p => p.Potential ?? p.Ovr):0.0}");
+            }
+            { var withYouth = world.Clubs.Where(c => !c.IsHuman && c.YouthPlayerIds.Count > 0).ToList(); if (withYouth.Count > 0) GameLog.Line($"Alt takımı olan kulüp: {withYouth.Count} / {world.Clubs.Count(c => !c.IsHuman)}; alt takım oyuncusu {withYouth.Sum(c => c.YouthPlayerIds.Count)} (kulüp başına ortanca {withYouth.Select(c => c.YouthPlayerIds.Count).OrderBy(n => n).ElementAt(withYouth.Count / 2)}, en çok {withYouth.Max(c => c.YouthPlayerIds.Count)})"); }
 
             // İnsan koltukları (kadro boş; draft ile dolar)
             for (int s = 0; s < settings.HumanCount; s++)
@@ -252,14 +269,14 @@ namespace SuperLig.Core.WorldGen
 
         private static string TierName(Tier? t) => t switch { Tier.Top => "ÜST", Tier.Mid => "ORTA", Tier.Low => "ALT", _ => "-" };
 
-        /// <summary>Formül kalitesi raporu: ham OVR ile EA OVR farkı (kişisel düzeltme öncesi). Oyun içinde fark OvrAdjust ile kapatılır.</summary>
+        /// <summary>Formül kalitesi raporu: niteliklerden hesaplanan OVR ile CA'dan gelen OVR'ın farkı (kişisel düzeltme öncesi). Oyun içinde fark OvrAdjust ile kapatılır.</summary>
         private static void CalibrateOvr(World world, BuildReport report)
         {
             var sample = world.Players.Where(p => p.SourceOvr > 0).ToList();
             if (sample.Count == 0) return;
             double mae = sample.Average(p => Math.Abs(p.OvrAdjust));
             report.OvrMeanError = mae;
-            report.Log.Add($"OVR formülü: ham hesap ile EA arasında ortalama mutlak fark {mae:0.00} (kişisel düzeltme ile kapatıldı)");
+            report.Log.Add($"OVR formülü: niteliklerden hesaplanan ile CA'dan gelen arasında ortalama mutlak fark {mae:0.00} (kişisel düzeltme ile kapatıldı)");
             var thin = world.Clubs.Where(c => world.Settings.CandidateLeagues.Contains(c.LeagueKey) && c.PlayerIds.Count < 18).ToList();
             if (thin.Count > 0)
             {

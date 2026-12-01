@@ -744,11 +744,11 @@ namespace SuperLig.Core.Commands
                     if (holders.TryGetValue(id, out var n) && n >= 2) { contested.Add(p.Name); continue; }
                     if (!DraftAvailable(id) || p.Value + p.Wage > DraftSpendable(s)) { contested.Add(p.Name); continue; }   // ön seçimler bütçeye sığdığından hep yeter; imzalananın maaşı ayrılmış kalır
                     long fee = p.Value, wage = p.Wage; int years = c.DraftContractDefaultYears;
-                    var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
+                    var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null; bool fromYouth = from != null && from.YouthPlayerIds.Contains(p.Id);
                     World.MovePlayer(p, club); p.JoinedOn = World.Calendar.Today;
                     p.Wage = wage; p.ContractUntil = World.Calendar.Today.Year + years;
                     club.TransferBudget -= fee; club.KnownPlayerIds.Add(p.Id); if (fee > 0) Finance.LogNoCash(club, World.Calendar.Today, FinanceKind.StartUp, -fee, p.Name + " (own pick)");   // bütçeden; kasa draft'ta boş
-                    d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = s, Fee = fee, Auction = false });
+                    d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = s, Fee = fee, Auction = false, FromYouth = fromYouth });
                     st.Wish.Remove(id); st.PrePicks.Remove(id);
                     fees += fee; wages += wage; signed.Add($"{p.Name} ({Money.Format(fee)} + {Money.Format(wage)} p/a)");
                     GameLog.Event(World.Calendar.Today, $"ön seçim imzası ({club.Name} ← {p.Name} [{p.Position} {p.Ovr}, {p.Age}, bant {DraftGenerator.Band(p)}]): {Money.Format(fee)} + {Money.Format(wage)}/yıl, {years} yıl; {from?.Name ?? "serbest"}; çekişmesiz");
@@ -1919,13 +1919,13 @@ namespace SuperLig.Core.Commands
             if (a.Sold)
             {
                 var club = World.GetHumanClub(a.LeaderSeat);
-                var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
+                var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null; bool fromYouth = from != null && from.YouthPlayerIds.Contains(p.Id);
                 World.MovePlayer(p, club); p.JoinedOn = World.Calendar.Today;
                 club.TransferBudget -= a.Bid; Finance.LogNoCash(club, World.Calendar.Today, FinanceKind.StartUp, -a.Bid, p.Name + " (auction)");
                 club.KnownPlayerIds.Add(p.Id);
                 p.ContractUntil = World.Calendar.Today.Year + GameConfig.Current.DraftContractDefaultYears;   // açık artırmada yıl seçimi yok: varsayılan süre
                 d.SoldPlayerIds.Add(p.Id);   // sonraki liste turunda eklenemez
-                d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = a.LeaderSeat, Fee = a.Bid, Auction = true });
+                d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = a.LeaderSeat, Fee = a.Bid, Auction = true, FromYouth = fromYouth });
                 GameLog.Event(World.Calendar.Today, $"açık artırma SATIŞ: {p.Name} → {club.Name} {Money.Format(a.Bid)} (değer {Money.Format(p.Value)}; {from?.Name ?? "serbest"}'ten; {a.History.Count} teklif)");
                 foreach (int s in a.Bidders)
                     DraftNote(s, InboxKind.Transfer, s == a.LeaderSeat ? $"Auction won: {p.Name}" : $"Auction lost: {p.Name}",
@@ -2024,13 +2024,13 @@ namespace SuperLig.Core.Commands
             else if (outcome == NegOutcome.Agreed)
             {
                 // Draft: anlaşma anında kadroya girer (sezon başı, pencere kavramı yok)
-                var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
+                var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null; bool fromYouth = from != null && from.YouthPlayerIds.Contains(p.Id);
                 World.MovePlayer(p, club); p.JoinedOn = World.Calendar.Today;
                 p.Wage = cmd.Wage;                                   // anlaşılan maaş sözleşmeye yazılır
                 club.TransferBudget -= cmd.Fee; Finance.LogNoCash(club, World.Calendar.Today, FinanceKind.StartUp, -cmd.Fee, p.Name + " (draft)");
                 club.KnownPlayerIds.Add(p.Id);
                 st.Wish.Remove(p.Id);
-                d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = seat, Fee = cmd.Fee, Auction = false });
+                d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = seat, Fee = cmd.Fee, Auction = false, FromYouth = fromYouth });
             }
             return CommandResult.Success(n.LastResponse);
         }
@@ -2162,13 +2162,13 @@ namespace SuperLig.Core.Commands
                     n.Status = NegotiationStatus.Dropped; n.LastResponse = "Not signed."; dropped++; droppedNames.Add($"{p.Name} ({p.Position} {p.Ovr}, {Money.Format(p.Value)})"); continue;
                 }
                 var (fee, wage) = SigningTerms(seat, id); int years = SigningYears(seat, id);
-                var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null;
+                var from = p.ClubId.HasValue ? World.GetClub(p.ClubId.Value) : null; bool fromYouth = from != null && from.YouthPlayerIds.Contains(p.Id);
                 World.MovePlayer(p, club); p.JoinedOn = World.Calendar.Today;
                 p.Wage = wage; p.ContractUntil = World.Calendar.Today.Year + years;
                 club.TransferBudget -= fee; club.KnownPlayerIds.Add(p.Id); if (fee > 0) Finance.LogNoCash(club, World.Calendar.Today, FinanceKind.StartUp, -fee, p.Name + " (draft)");
                 n.Status = NegotiationStatus.Agreed; n.Round = 1; n.LastFee = fee; n.LastWage = wage; n.CounterFee = 0; n.CounterWage = 0; n.ClubAgreed = true; n.PlayerAgreed = true;
                 n.LastResponse = $"Signed at market value: {Money.Format(fee)} + {Money.Format(wage)} p/a, {years}-year contract.";
-                d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = seat, Fee = fee, Auction = false });
+                d.Transfers.Add(new DraftTransfer { PlayerId = p.Id, FromClubId = from?.Id, Seat = seat, Fee = fee, Auction = false, FromYouth = fromYouth });
                 fees += fee; wages += wage; signed++; names.Add($"**{p.Name}** — {Money.Format(fee)} + {Money.Format(wage)} p/a, {years}y"); signedPlayers.Add(p);
                 GameLog.Event(World.Calendar.Today, $"imza ({club.Name} ← {p.Name} [{p.Position} {p.Ovr}, {p.Age}, bant {DraftGenerator.Band(p)}, {Knowledge.PublicLabel(World, p)}]): {Money.Format(fee)} + {Money.Format(wage)}/yıl, {years} yıl (sözleşme {p.ContractUntil}); {from?.Name ?? "serbest"}");
             }

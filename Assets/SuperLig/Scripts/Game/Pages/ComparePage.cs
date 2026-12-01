@@ -67,7 +67,7 @@ namespace SuperLig.Game.Pages
             var col = new VisualElement();
             var name = new Label(p.Name); name.AddToClassList("cmp-name"); col.Add(name); PlayerMenu.AttachArea(name, p);
             var l1 = Line($"{club?.DisplayName ?? "Free agent"}  ·  {PositionFormat.Fm(p.Position, p.AltPositions)}", "cmp-sub"); col.Add(l1);
-            var l2 = Line($"{p.Age} years old  ·  {p.HeightCm} cm · {p.WeightKg} kg", "cmp-sub"); col.Add(l2);
+            var l2 = Line($"{p.Age} years old  ·  {p.HeightCm} cm", "cmp-sub"); col.Add(l2);
             var fl = Flags.WithName(p.Nation, "cmp-sub", 1f); col.Add(fl);
             ident.Add(col);
             var money = new VisualElement(); money.style.alignItems = Align.FlexStart;
@@ -136,23 +136,23 @@ namespace SuperLig.Game.Pages
         {
             ("Defending", new[] { Attr.Marking, Attr.Tackling, Attr.Positioning }),
             ("Physical", new[] { Attr.Strength, Attr.Stamina, Attr.Balance, Attr.Agility }),
-            ("Speed", new[] { Attr.Acceleration, Attr.SprintSpeed }),
-            ("Vision", new[] { Attr.Vision, Attr.ShortPassing, Attr.LongPassing, Attr.Flair }),
+            ("Speed", new[] { Attr.Acceleration, Attr.Pace }),
+            ("Vision", new[] { Attr.Vision, Attr.Passing, Attr.Flair }),
             ("Attacking", new[] { Attr.Finishing, Attr.LongShots, Attr.Dribbling, Attr.Crossing }),
-            ("Technical", new[] { Attr.BallControl, Attr.Dribbling, Attr.ShortPassing, Attr.FreeKickAccuracy, Attr.Penalties }),
-            ("Aerial", new[] { Attr.Heading, Attr.Jumping }),
+            ("Technical", new[] { Attr.FirstTouch, Attr.Technique, Attr.Dribbling, Attr.Passing, Attr.FreeKickTaking, Attr.PenaltyTaking }),
+            ("Aerial", new[] { Attr.Heading, Attr.JumpingReach }),
             ("Mental", new[] { Attr.Anticipation, Attr.Composure, Attr.Concentration, Attr.Decisions, Attr.Determination, Attr.Teamwork, Attr.WorkRate }),
         };
         private static readonly (string name, Attr[] attrs)[] AxesGk =
         {
-            ("Shot stopping", new[] { Attr.GkReflexes, Attr.GkOneOnOnes }),
-            ("Handling", new[] { Attr.GkHandling, Attr.GkPunching }),
-            ("Aerial", new[] { Attr.GkAerialReach, Attr.Jumping }),
-            ("Distribution", new[] { Attr.GkKicking, Attr.GkThrowing, Attr.ShortPassing }),
-            ("Command", new[] { Attr.GkCommunication, Attr.GkPositioning }),
+            ("Shot stopping", new[] { Attr.Reflexes, Attr.OneOnOnes }),
+            ("Handling", new[] { Attr.Handling, Attr.Punching }),
+            ("Aerial", new[] { Attr.AerialReach, Attr.JumpingReach }),
+            ("Distribution", new[] { Attr.Kicking, Attr.Throwing, Attr.Passing }),
+            ("Command", new[] { Attr.Communication, Attr.CommandOfArea, Attr.Positioning }),
             ("Mental", new[] { Attr.Composure, Attr.Concentration, Attr.Decisions, Attr.Anticipation }),
             ("Physical", new[] { Attr.Strength, Attr.Balance, Attr.Agility }),
-            ("Speed", new[] { Attr.Acceleration, Attr.SprintSpeed }),
+            ("Speed", new[] { Attr.Acceleration, Attr.Pace }),
         };
 
         private int AxisValue(Player p, Attr[] attrs) => (int)Math.Round(attrs.Average(a => Val(p, a).mid));
@@ -224,17 +224,12 @@ namespace SuperLig.Game.Pages
                 var col = new VisualElement(); col.AddToClassList("attr-col"); col.AddToClassList("cmp-col");
                 col.Add(Line(gname.ToUpperInvariant(), "attr-title"));   // sütun başında adlar yazmaz: renk (yeşil sol / mavi sağ) yeter
                 var list = attrs.Select(a => (name: AttrInfo.Name(a), va: Val(_a, a), vb: Val(_b, a), attrs: new[] { a })).ToList();
-                if (gname == "Goalkeeping")
-                {
-                    (int lo, int hi, double mid, bool exact) Pas(Player p) { var s = Val(p, Attr.ShortPassing); var l = Val(p, Attr.LongPassing); return ((s.lo + l.lo + 1) / 2, (s.hi + l.hi + 1) / 2, (s.mid + l.mid) / 2, s.exact && l.exact); }
-                    list.Add(("Passing", Pas(_a), Pas(_b), new[] { Attr.ShortPassing, Attr.LongPassing }));
-                }
+                if (gname == "Goalkeeping") list.AddRange(AttrInfo.GkExtra.Select(a => (name: AttrInfo.Name(a), va: Val(_a, a), vb: Val(_b, a), attrs: new[] { a })));   // kaleci sütununda First Touch ve Passing de (FM'in kaleci profili)
                 foreach (var r in list.OrderBy(x => x.name, StringComparer.Ordinal)) { var row = CmpRow(r.name, r.va, r.vb); hlRows.Add((row, r.attrs)); col.Add(row); }
                 if (gname == "Physical")
                 {
                     col.Add(PlainCmpRow("Preferred foot", _a.PreferredFoot == Foot.Left ? "Left" : "Right", _b.PreferredFoot == Foot.Left ? "Left" : "Right"));
                     col.Add(PlainCmpRow("Height", _a.HeightCm + " cm", _b.HeightCm + " cm"));
-                    col.Add(PlainCmpRow("Weight", _a.WeightKg + " kg", _b.WeightKg + " kg"));
                 }
                 cols.Add(col);
             }

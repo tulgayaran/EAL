@@ -1,0 +1,134 @@
+﻿LeagueKey,Country,League,Tier,Type,CompetitionId,Teams,Clubs,SecondTeams,Matches,Rounds,Promotion,Playoff,Relegation,Rules,AvgReputation,Players,SmallestSquad,Source,NameConfidence,Note
+Argentina - Liga Profesional,Argentina,Liga Profesional,1,lig,58,30,30,0,16,,8,0,0,uymuyor,5836,789,23,lig tablosu,kesin,
+Argentina - Primera Nacional,Argentina,Primera Nacional,2,lig,123,36,36,0,36,,1,0,2,uymuyor,5006,833,20,lig tablosu,yüksek,
+Australia - A-League,Australia,A-League,1,lig,401,12,12,0,,,,,,yok,5204,228,16,kulüp dosyası (tablosuz lig),kesin,sezonu ekimde başlar; lig tablosu yok
+Austria - Bundesliga,Austria,Bundesliga,1,lig,293,12,12,0,,,,,,yok,6408,283,20,lig tablosu,kesin,
+Austria - 2. Liga,Austria,2. Liga,2,lig,294,16,12,4,30,2,1,0,2,uyuyor,5283,246,17,lig tablosu,yüksek,
+Belgium - Pro League,Belgium,Pro League,1,lig,0,18,18,0,34,2,0,0,2,uyuyor,5886,422,19,lig tablosu,kesin,
+Belgium - Challenger Pro League,Belgium,Challenger Pro League,2,lig,1,15,11,4,30,,1,4,2,uymuyor,4700,245,19,lig tablosu,yüksek,
+Belgium - Division 1 ACFF,Belgium,Division 1 ACFF,3,lig,7626,12,9,3,,,,,,yok,3856,176,17,lig tablosu,yüksek,3. kademenin Frankofon bölümü
+Belgium - Division 1 VV,Belgium,Division 1 VV,3,lig,7625,16,14,2,30,2,1,0,2,uyuyor,3425,249,14,lig tablosu,yüksek,3. kademenin Flaman bölümü
+Brazil - Série A,Brazil,Série A,1,lig,124,20,20,0,38,2,0,0,4,uyuyor,6809,640,25,lig tablosu,yüksek,
+Brazil - Série B,Brazil,Série B,2,lig,136,20,20,0,38,2,2,4,4,uyuyor,5627,700,29,lig tablosu,yüksek,
+Brazil - Campeonato Paulista,Brazil,Campeonato Paulista,,eyalet,126,16,16,0,,,,,,yok,5148,431,2,lig tablosu,yüksek,São Paulo
+Brazil - Campeonato Carioca,Brazil,Campeonato Carioca,,eyalet,125,12,12,0,6,,4,0,0,uymuyor,4736,233,1,lig tablosu,yüksek,Rio de Janeiro
+Brazil - Campeonato Gaúcho,Brazil,Campeonato Gaúcho,,eyalet,448,12,12,0,6,,4,0,0,uymuyor,3885,159,0,lig tablosu,yüksek,Rio Grande do Sul
+Brazil - Campeonato Paranaense,Brazil,Campeonato Paranaense,,eyalet,460,12,12,0,6,,4,0,0,uymuyor,3780,240,0,lig tablosu,yüksek,Paraná
+Brazil - Campeonato Mineiro,Brazil,Campeonato Mineiro,,eyalet,456,12,12,0,8,,1,0,0,uymuyor,3729,196,0,lig tablosu,yüksek,Minas Gerais
+Brazil - Campeonato Catarinense,Brazil,Campeonato Catarinense,,eyalet,462,12,12,0,,,0,0,0,uymuyor,3473,276,1,lig tablosu,yüksek,Santa Catarina
+Brazil - Campeonato Goiano,Brazil,Campeonato Goiano,,eyalet,454,12,12,0,8,,0,0,0,uymuyor,3118,145,0,lig tablosu,yüksek,Goiás
+Brazil - Campeonato Pernambucano,Brazil,Campeonato Pernambucano,,eyalet,458,8,8,0,7,1,2,0,1,uyuyor,3083,134,0,lig tablosu,yüksek,Pernambuco
+Brazil - Campeonato Cearense,Brazil,Campeonato Cearense,,eyalet,473,10,10,0,5,,3,0,0,uymuyor,2990,121,0,lig tablosu,yüksek,Ceará
+Brazil - Campeonato Baiano,Brazil,Campeonato Baiano,,eyalet,452,10,10,0,,,,,,yok,2934,102,0,lig tablosu,yüksek,Bahia
+Brazil - Campeonato Alagoano,Brazil,Campeonato Alagoano,,eyalet,132,8,8,0,,,,,,yok,2468,80,1,lig tablosu,yüksek,Alagoas
+Brazil - Campeonato Paraense,Brazil,Campeonato Paraense,,eyalet,499,12,12,0,6,,0,0,0,uymuyor,2127,83,0,lig tablosu,yüksek,Pará
+Brazil - Campeonato Amazonense,Brazil,Campeonato Amazonense,,eyalet,450,8,8,0,,,,,,yok,2109,61,0,lig tablosu,yüksek,Amazonas
+Brazil - Campeonato Maranhense,Brazil,Campeonato Maranhense,,eyalet,479,8,8,0,,,,,,yok,2059,41,0,lig tablosu,yüksek,Maranhão
+Brazil - Campeonato Potiguar,Brazil,Campeonato Potiguar,,eyalet,489,8,8,0,,,,,,yok,2044,35,0,lig tablosu,yüksek,Rio Grande do Norte
+Brazil - Campeonato Sergipano,Brazil,Campeonato Sergipano,,eyalet,495,10,10,0,,,,,,yok,2036,66,0,lig tablosu,yüksek,Sergipe
+Brazil - Campeonato Paraibano,Brazil,Campeonato Paraibano,,eyalet,485,10,10,0,9,1,4,0,2,uyuyor,2020,72,0,lig tablosu,yüksek,Paraíba
+Brazil - Campeonato Mato-Grossense,Brazil,Campeonato Mato-Grossense,,eyalet,483,10,10,0,9,1,6,0,2,uyuyor,1986,60,0,lig tablosu,yüksek,Mato Grosso
+Brazil - Campeonato Brasiliense,Brazil,Campeonato Brasiliense,,eyalet,475,10,10,0,,,,,,yok,1782,65,0,lig tablosu,yüksek,Distrito Federal
+Brazil - Campeonato Piauiense,Brazil,Campeonato Piauiense,,eyalet,487,8,8,0,,,,,,yok,1567,31,0,lig tablosu,yüksek,Piauí
+Brazil - Campeonato Capixaba,Brazil,Campeonato Capixaba,,eyalet,477,10,10,0,9,1,8,0,2,uyuyor,1551,32,0,lig tablosu,yüksek,Espírito Santo
+Brazil - Campeonato Tocantinense,Brazil,Campeonato Tocantinense,,eyalet,497,8,8,0,7,1,4,0,2,uyuyor,1352,8,0,lig tablosu,yüksek,Tocantins
+Brazil - Campeonato Sul-Mato-Grossense,Brazil,Campeonato Sul-Mato-Grossense,,eyalet,481,10,10,0,9,1,2,0,2,uyuyor,1300,9,0,lig tablosu,yüksek,Mato Grosso do Sul
+Brazil - Campeonato Acreano,Brazil,Campeonato Acreano,,eyalet,133,8,8,0,,,,,,yok,1286,9,0,lig tablosu,yüksek,Acre
+Brazil - Campeonato Amapaense,Brazil,Campeonato Amapaense,,eyalet,471,8,8,0,7,1,0,0,1,uyuyor,1076,8,0,lig tablosu,yüksek,Amapá
+Brazil - Campeonato Rondoniense,Brazil,Campeonato Rondoniense,,eyalet,491,7,7,0,14,,4,0,1,uymuyor,1012,18,0,lig tablosu,yüksek,Rondônia
+Brazil - Campeonato Roraimense,Brazil,Campeonato Roraimense,,eyalet,493,9,9,0,9,,4,0,0,uymuyor,1009,5,0,lig tablosu,yüksek,Roraima
+Bulgaria - Parva Liga,Bulgaria,Parva Liga,1,lig,919,14,14,0,,,,,,yok,5186,343,22,lig tablosu,yüksek,
+Bulgaria - Vtora Liga,Bulgaria,Vtora Liga,2,lig,921,18,16,2,34,2,1,2,5,uyuyor,3800,319,18,lig tablosu,yüksek,
+Canada - Canadian Premier League,Canada,Canadian Premier League,1,lig,7534,8,8,0,28,4,4,0,0,uyuyor,4214,203,23,lig tablosu,yüksek,
+Chile - Primera División,Chile,Primera División,1,lig,707,16,16,0,30,2,0,0,2,uyuyor,5276,421,21,lig tablosu,kesin,
+Chile - Primera B,Chile,Primera B,2,lig,708,16,16,0,30,2,1,7,1,uyuyor,4633,437,22,lig tablosu,yüksek,
+Colombia - Primera A,Colombia,Primera A,1,lig,60,20,20,0,,,,,,yok,5918,535,21,lig tablosu,yüksek,
+Colombia - Primera B,Colombia,Primera B,2,lig,62,16,16,0,6,,1,0,0,uymuyor,5378,403,21,lig tablosu,yüksek,
+Croatia - HNL,Croatia,HNL,1,lig,193,10,10,0,36,4,0,0,1,uyuyor,5490,263,18,lig tablosu,kesin,
+Croatia - Prva NL,Croatia,Prva NL,2,lig,194,16,15,1,,,,,,yok,3867,359,21,lig tablosu,yüksek,
+Czech Republic - Chance Liga,Czech Republic,Chance Liga,1,lig,256,16,16,0,,,,,,yok,5650,410,23,lig tablosu,kesin,
+Czech Republic - Chance Národní Liga,Czech Republic,Chance Národní Liga,2,lig,257,16,14,2,,,,,,yok,4375,343,23,lig tablosu,yüksek,
+Denmark - Superliga,Denmark,Superliga,1,lig,4,12,12,0,,,,,,yok,5704,290,22,lig tablosu,kesin,
+Denmark - 1. Division,Denmark,1. Division,2,lig,5,12,12,0,,,,,,yok,4638,268,19,lig tablosu,yüksek,
+Denmark - 2. Division,Denmark,2. Division,3,lig,6,12,12,0,,,,,,yok,3846,237,17,lig tablosu,yüksek,
+Denmark - 3. Division,Denmark,3. Division,4,lig,5827,12,12,0,,,,,,yok,3090,238,17,lig tablosu,yüksek,
+Egypt - Egyptian Premier League,Egypt,Egyptian Premier League,1,lig,1152,20,20,0,19,1,0,0,4,uyuyor,4828,627,24,lig tablosu,yüksek,
+England - Premier League,England,Premier League,1,lig,7,20,20,0,38,2,0,0,3,uyuyor,7322,536,22,lig tablosu,kesin,
+England - Championship,England,Championship,2,lig,8,24,24,0,46,2,2,6,3,uyuyor,5902,642,22,lig tablosu,kesin,
+England - League One,England,League One,3,lig,9,24,24,0,46,2,2,4,4,uyuyor,5098,632,23,lig tablosu,kesin,
+England - League Two,England,League Two,4,lig,10,24,24,0,46,2,3,4,2,uyuyor,4335,634,20,lig tablosu,kesin,
+Finland - Veikkausliiga,Finland,Veikkausliiga,1,lig,171,12,12,0,5,,2,0,0,uymuyor,4716,290,23,lig tablosu,kesin,
+Finland - Ykkösliiga,Finland,Ykkösliiga,2,lig,7002,10,8,2,5,,2,0,0,uymuyor,3885,163,17,lig tablosu,yüksek,
+Finland - Ykkönen,Finland,Ykkönen,3,lig,173,12,9,3,22,2,0,0,0,uyuyor,3494,170,18,lig tablosu,yüksek,
+France - Ligue 1,France,Ligue 1,1,lig,11,18,18,0,34,2,0,0,2,uyuyor,6867,415,19,lig tablosu,kesin,
+France - Ligue 2,France,Ligue 2,2,lig,12,18,18,0,34,2,2,3,2,uyuyor,5664,422,22,lig tablosu,kesin,
+France - National,France,National,3,lig,13,18,18,0,34,2,2,4,3,uyuyor,4486,423,23,lig tablosu,yüksek,
+Germany - Bundesliga,Germany,Bundesliga,1,lig,16,18,18,0,34,2,0,0,2,uyuyor,6950,478,22,lig tablosu,kesin,
+Germany - 2. Bundesliga,Germany,2. Bundesliga,2,lig,17,18,18,0,34,2,2,1,2,uyuyor,5928,452,23,lig tablosu,kesin,
+Germany - 3. Liga,Germany,3. Liga,3,lig,2969,20,18,2,38,2,2,1,4,uyuyor,4906,501,24,lig tablosu,kesin,
+Greece - Super League,Greece,Super League,1,lig,198,14,14,0,26,2,4,0,0,uyuyor,5843,412,26,lig tablosu,kesin,
+Greece - Super League 2,Greece,Super League 2,2,lig,199,16,13,3,30,2,2,0,4,uyuyor,4308,399,27,lig tablosu,yüksek,
+Hungary - NB I,Hungary,NB I,1,lig,938,12,12,0,33,3,0,0,1,uyuyor,5454,264,19,lig tablosu,kesin,
+Hungary - NB II,Hungary,NB II,2,lig,358,16,16,0,30,2,1,1,2,uyuyor,4453,330,18,lig tablosu,yüksek,
+Iceland - Besta deild,Iceland,Besta deild,1,lig,981,12,12,0,22,2,0,0,0,uyuyor,4905,285,19,lig tablosu,yüksek,
+Iceland - 1. deild,Iceland,1. deild,2,lig,982,12,12,0,22,2,1,4,2,uyuyor,3932,275,18,lig tablosu,yüksek,
+Italy - Serie A,Italy,Serie A,1,lig,22,20,20,0,38,2,0,0,3,uyuyor,7118,559,23,lig tablosu,kesin,
+Italy - Serie B,Italy,Serie B,2,lig,23,20,20,0,38,2,2,0,3,uyuyor,5610,586,26,lig tablosu,kesin,
+Italy - Serie C Girone A,Italy,Serie C Girone A,3,lig,3484,20,19,1,38,2,1,9,1,uyuyor,4329,377,15,lig tablosu,yüksek,3. kademenin kuzey grubu
+Italy - Serie C Girone B,Italy,Serie C Girone B,3,lig,3485,20,19,1,38,2,1,9,1,uyuyor,4337,419,18,lig tablosu,yüksek,3. kademenin orta grubu
+Italy - Serie C Girone C,Italy,Serie C Girone C,3,lig,3486,20,19,1,38,2,1,9,1,uyuyor,4463,421,17,lig tablosu,yüksek,3. kademenin güney grubu
+Japan - J1 League,Japan,J1 League,1,lig,128,20,20,0,38,2,0,0,3,uyuyor,5888,498,16,lig tablosu,yüksek,
+Japan - J2 League,Japan,J2 League,2,lig,159,20,20,0,38,2,2,4,3,uyuyor,4920,566,16,lig tablosu,yüksek,
+Japan - J3 League,Japan,J3 League,3,lig,580,20,20,0,38,2,2,4,1,uyuyor,4030,570,21,lig tablosu,yüksek,
+Korea Republic - K League 1,Korea Republic,K League 1,1,lig,278,12,12,0,33,3,0,0,0,uyuyor,4877,300,19,lig tablosu,kesin,
+Korea Republic - K League 2,Korea Republic,K League 2,2,lig,4609,17,17,0,34,,2,4,0,uymuyor,3817,401,18,lig tablosu,yüksek,
+Mexico - Liga MX,Mexico,Liga MX,1,lig,68,18,18,0,,,,,,yok,6517,404,19,lig tablosu,yüksek,
+Mexico - Liga de Expansión MX,Mexico,Liga de Expansión MX,2,lig,5844,16,15,1,,,,,,yok,4310,266,13,lig tablosu,yüksek,
+Netherlands - Eredivisie,Netherlands,Eredivisie,1,lig,20,18,18,0,34,2,0,0,2,uyuyor,6047,426,21,lig tablosu,kesin,
+Netherlands - Eerste Divisie,Netherlands,Eerste Divisie,2,lig,21,20,16,4,38,2,2,6,0,uyuyor,4950,365,19,lig tablosu,yüksek,
+Northern Ireland - NIFL Premiership,Northern Ireland,NIFL Premiership,1,lig,210,12,12,0,33,3,0,0,1,uyuyor,3754,249,16,lig tablosu,yüksek,
+Northern Ireland - NIFL Championship,Northern Ireland,NIFL Championship,2,lig,211,16,16,0,30,2,1,1,1,uyuyor,2353,275,11,lig tablosu,yüksek,
+Northern Ireland - NIFL Premier Intermediate League,Northern Ireland,NIFL Premier Intermediate League,3,lig,8000,12,12,0,22,2,1,1,1,uyuyor,1596,182,9,lig tablosu,yüksek,
+Norway - Eliteserien,Norway,Eliteserien,1,lig,619,16,16,0,30,2,0,0,2,uyuyor,5707,383,22,lig tablosu,kesin,
+Norway - 1. divisjon,Norway,1. divisjon,2,lig,620,16,16,0,30,2,2,4,2,uyuyor,4788,372,20,lig tablosu,yüksek,
+Peru - Liga 1,Peru,Liga 1,1,lig,410,18,18,0,,,,,,yok,5055,430,20,lig tablosu,yüksek,
+Poland - Ekstraklasa,Poland,Ekstraklasa,1,lig,188,18,18,0,34,2,0,0,3,uyuyor,5472,415,16,lig tablosu,kesin,
+Poland - I liga,Poland,I liga,2,lig,189,18,18,0,34,2,2,4,3,uyuyor,4028,367,15,lig tablosu,yüksek,
+Portugal - Primeira Liga,Portugal,Primeira Liga,1,lig,45,18,18,0,34,2,0,0,2,uyuyor,6061,461,23,lig tablosu,kesin,
+Portugal - Liga Portugal 2,Portugal,Liga Portugal 2,2,lig,46,18,15,3,34,2,2,1,2,uyuyor,5127,375,23,lig tablosu,yüksek,
+Portugal - Liga 3 Série A,Portugal,Liga 3 Série A,3,lig,6510,10,9,1,18,2,0,4,0,uyuyor,4489,211,21,lig tablosu,yüksek,3. kademenin kuzey serisi
+Portugal - Liga 3 Série B,Portugal,Liga 3 Série B,3,lig,6511,10,10,0,18,2,0,4,0,uyuyor,4420,231,18,lig tablosu,yüksek,3. kademenin güney serisi
+Republic of Ireland - Premier Division,Republic of Ireland,Premier Division,1,lig,174,10,10,0,36,4,0,0,1,uyuyor,4140,247,22,lig tablosu,kesin,
+Republic of Ireland - First Division,Republic of Ireland,First Division,2,lig,175,10,10,0,36,4,1,4,0,uyuyor,3424,223,20,lig tablosu,yüksek,
+Romania - Liga I,Romania,Liga I,1,lig,944,16,16,0,,,,,,yok,5184,441,19,lig tablosu,kesin,
+Romania - Liga II,Romania,Liga II,2,lig,344,22,22,0,21,1,0,6,0,uyuyor,4136,496,18,lig tablosu,yüksek,
+Russia - Russian Premier League,Russia,Russian Premier League,1,lig,226,16,16,0,30,2,0,0,2,uyuyor,6044,401,23,lig tablosu,yüksek,
+Russia - First League,Russia,First League,2,lig,227,18,18,0,34,2,2,2,3,uyuyor,4539,389,20,lig tablosu,yüksek,
+Saudi Arabia - Saudi Pro League,Saudi Arabia,Saudi Pro League,1,lig,1005,18,18,0,34,2,0,0,3,uyuyor,5533,440,19,lig tablosu,kesin,
+Scotland - Premiership,Scotland,Premiership,1,lig,33,12,12,0,33,3,0,0,1,uyuyor,5579,284,22,lig tablosu,kesin,
+Scotland - Scottish Championship,Scotland,Scottish Championship,2,lig,34,10,10,0,36,4,1,3,1,uyuyor,4480,213,17,lig tablosu,yüksek,
+Scotland - Scottish League One,Scotland,Scottish League One,3,lig,35,10,10,0,36,4,1,3,1,uyuyor,3965,203,18,lig tablosu,yüksek,
+Scotland - Scottish League Two,Scotland,Scottish League Two,4,lig,36,10,10,0,36,4,1,3,0,uyuyor,3250,180,17,lig tablosu,yüksek,
+Serbia - SuperLiga,Serbia,SuperLiga,1,lig,259,14,14,0,,,,,,yok,4822,356,19,lig tablosu,yüksek,
+Serbia - Prva Liga,Serbia,Prva Liga,2,lig,882,16,15,1,,,2,0,4,uymuyor,3367,362,20,lig tablosu,yüksek,
+Slovakia - Niké Liga,Slovakia,Niké Liga,1,lig,952,12,12,0,22,2,0,0,1,uyuyor,4979,304,22,lig tablosu,yüksek,
+Slovakia - 2. Liga,Slovakia,2. Liga,2,lig,953,16,14,2,30,2,1,1,3,uyuyor,3357,297,13,lig tablosu,yüksek,
+South Africa - South African Premiership,South Africa,South African Premiership,1,lig,251,16,16,0,,,,,,yok,5169,391,22,lig tablosu,yüksek,
+South Africa - National First Division,South Africa,National First Division,2,lig,252,16,16,0,30,2,1,2,2,uyuyor,3719,311,18,lig tablosu,yüksek,
+Spain - La Liga,Spain,La Liga,1,lig,51,20,20,0,38,2,0,0,3,uyuyor,7248,499,23,lig tablosu,kesin,
+Spain - La Liga 2,Spain,La Liga 2,2,lig,52,22,20,2,42,2,2,4,4,uyuyor,5875,513,23,lig tablosu,kesin,
+Spain - Primera Federación Grupo 1,Spain,Primera Federación Grupo 1,3,lig,6026,20,18,2,38,2,1,4,5,uyuyor,4367,422,21,lig tablosu,yüksek,3. kademenin 1. grubu
+Spain - Primera Federación Grupo 2,Spain,Primera Federación Grupo 2,3,lig,6027,20,17,3,38,2,1,4,5,uyuyor,4500,403,21,lig tablosu,yüksek,3. kademenin 2. grubu
+Sweden - Allsvenskan,Sweden,Allsvenskan,1,lig,37,16,16,0,30,2,0,0,2,uyuyor,5033,394,23,lig tablosu,kesin,
+Sweden - Superettan,Sweden,Superettan,2,lig,38,16,16,0,30,2,2,2,2,uyuyor,4030,371,20,lig tablosu,yüksek,
+Switzerland - Super League,Switzerland,Super League,1,lig,298,12,12,0,33,3,0,0,1,uyuyor,5825,324,22,lig tablosu,kesin,
+Switzerland - Challenge League,Switzerland,Challenge League,2,lig,299,10,10,0,36,4,1,1,1,uyuyor,4810,274,23,lig tablosu,yüksek,
+Turkey - Süper Lig,Turkey,Süper Lig,1,lig,224,18,18,0,34,2,0,0,3,uyuyor,6200,464,22,lig tablosu,kesin,
+Turkey - 1. Lig,Turkey,1. Lig,2,lig,525,20,20,0,38,2,2,5,4,uyuyor,4932,503,15,lig tablosu,yüksek,
+Ukraine - Premier Liga,Ukraine,Premier Liga,1,lig,717,16,16,0,30,2,0,0,2,uyuyor,4825,398,18,lig tablosu,kesin,
+Ukraine - Persha Liha,Ukraine,Persha Liha,2,lig,718,16,14,2,30,2,2,2,2,uyuyor,3300,286,15,lig tablosu,yüksek,
+United Arab Emirates - UAE Pro League,United Arab Emirates,UAE Pro League,1,lig,994,14,14,0,26,2,0,0,2,uyuyor,4700,453,28,lig tablosu,kesin,
+United States - MLS,United States,MLS,1,lig,30,30,30,0,34,,0,9,0,uymuyor,6249,832,23,lig tablosu,kesin,
+Uruguay - Primera División,Uruguay,Primera División,1,lig,741,16,16,0,7,,1,0,0,uymuyor,4380,416,23,lig tablosu,yüksek,
+Uruguay - Segunda División,Uruguay,Segunda División,2,lig,742,14,14,0,26,2,2,4,0,uyuyor,3381,340,21,lig tablosu,yüksek,
+Wales - Cymru Premier,Wales,Cymru Premier,1,lig,236,16,16,0,30,2,0,0,2,uyuyor,1694,371,18,lig tablosu,yüksek,

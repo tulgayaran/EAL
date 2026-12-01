@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-Teknik ekip ve scout havuzu üretici — Data/Staff.csv (SuperLig; Tasarım §7.0 "Teknik ekip ve scout kadrosu"): genel koç, kaleci koçu, kondisyon koçu, fizyoterapist, scout.
-Kullanım:  python make_staff.py <FC26_Oyuncular_FM.csv> <Staff.csv> [seed]
-Adlar oyuncu veritabanından ülke ülke ad ve soyad listeleri çıkarılarak, aynı ülkeden ad + soyad birleştirilerek üretilir (ülkede sık geçen adlar daha sık
+Teknik ekip ve scout havuzu üretici — Assets/StreamingAssets/Staff.csv (SuperLig; Tasarım §7.0 "Teknik ekip ve scout kadrosu"): genel koç, kaleci koçu, kondisyon koçu, fizyoterapist, scout.
+Kullanım:  python make_staff.py <FM27_Oyun.csv> <Staff.csv> [seed]
+Girdi oyunun oyuncu dosyasıdır (Name ve Nation sütunları okunur). Adlar oyuncu dosyasından ülke ülke ad ve soyad listeleri çıkarılarak, aynı ülkeden ad + soyad birleştirilerek üretilir (ülkede sık geçen adlar daha sık
 seçilir; gerçek bir oyuncunun tam adıyla çakışan ad atılır; 40'tan az oyuncusu olan ülke kullanılmaz). Her kişiye önce bir KALİTE bandı ve hedefi (Quality 70–200, FM'in CA'sı
 gibi; %55 2–2½★, %30 3–3½★, %15 4–5★; 2★'ın altı yok) çekilir, nitelikler (1–20) rolüne göre kalitenin etrafında dağıtılır, yaş ve yıllık maaş kaliteden hesaplanır (maaş üstel: kalite 50 → €100K, 195 → €3,5M; her yıldız ≈ ×2,7 — yıldızı yüksek personel çok daha pahalı). Deterministik (seed).
 """

@@ -9,9 +9,9 @@ namespace SuperLig.Core.Model
     ///   - oyuncuların %KnowPublicPct'i TAM (derece 1: her şey kesin; isteğe bağlı bant A yıldızları da, KnowPublicBandA);
     ///   - kalanlar full ile partial ARASINDA: paylar %KnowGoodPct good / %KnowFairPct fair / kalan vague; belirsizlik çarpanı
     ///     f ∈ [KnowMinFactor, 1] bandın içinde doğrusal, oyuncu + seed ile deterministik (f küçük → dar aralık). Aynı oyuncu herkese aynı görünür.
-    /// CA/PA aralığı = f × azami genişlik. Nitelikler 4 genişlik sınıfında (1 = KESİN, 2 = dar %30, 3 = orta %65, 4 = azami): oyuncunun temel sınıfı
-    /// good → 2, fair → 3, vague → 4; her nitelik ondan −2…+2 sapar (%10/15/50/15/10; sınır dışı pay sınır sınıfa eklenir) — good oyuncuda niteliklerin %25'i kesin. Azami genişlik: DRAFT boyunca herkese aynı (sabit seviye KnowDraftLevel = 3: CA 1★, PA +½★,
-    /// nitelik 4 basamak); oyun başlayınca kulübün <see cref="Club.ScoutLevel"/> seviyesine göre (1–5): CA 1,5★ → 0,5★, PA +1★ → 0, nitelik 6 → 2.
+    /// CA aralığının genişliği DERECEDEN gelir (CaWidth: good KnowCaWidthLv1 → Lv5, fair + KnowCaWidthStep, vague + 2 × adım — seviye 3'te 1★ / 1,5★ / 2★); PA payı = f × azami pay. Nitelikler 4 genişlik sınıfında (1 = KESİN, 2 = dar %30, 3 = orta %65, 4 = azami): oyuncunun temel sınıfı
+    /// good → 2, fair → 3, vague → 4; her nitelik ondan −2…+2 sapar (%10/15/50/15/10; sınır dışı pay sınır sınıfa eklenir) — good oyuncuda niteliklerin %25'i kesin. Azami genişlik: DRAFT boyunca herkese aynı (sabit seviye KnowDraftLevel = 3: CA good 1★ · fair 1,5★ · vague 2★, PA +½★,
+    /// nitelik 4 basamak); oyun başlayınca kulübün <see cref="Club.ScoutLevel"/> seviyesine göre (1–5): CA aralığı seviye 2'nin altında ½★ geniş, 4'ün üstünde ½★ dar; PA +1★ → 0, nitelik 5 → 3.
     /// Kulüp bilgisi: kendi kadrosu + Club.KnownPlayerIds (imzalananlar, ileride scout raporları) tam. Aralık içindeki gerçek konum
     /// oyuncu + seed ile deterministik (herkese aynı; yeniden bakınca değişmez). Tam tanımadan almak menajerin riskidir; imza açar.
     /// SEZON (karar, 2026-09-20): draft kapanınca kulübün scout listesi (Club.ScoutedPlayerIds = draft'ta sunulan 250) sabitlenir; listedekiler draft'taki
@@ -221,17 +221,21 @@ namespace SuperLig.Core.Model
         private static double Lerp(double level, double a, double b) => a + (b - a) * Math.Max(0, Math.Min(1, (level - 1) / 4.0));
         private static double Half(double x) => Math.Round(x * 2) / 2.0;
 
+        // ---- CA aralığının genişliği: dereceden (0 good · 1 fair · 2 vague) — good'un genişliği seviyeye göre (KnowCaWidthLv1 → Lv5), her alt derece KnowCaWidthStep kadar geniş ----
+        private static int Grade(double f) => f < GoodMax ? 0 : f < FairMax ? 1 : 2;
+        private static double CaWidthAt(double level, int grade) => Math.Max(0.5, Half(Lerp(level, GameConfig.Current.KnowCaWidthLv1, GameConfig.Current.KnowCaWidthLv5))) + grade * Half(Math.Max(0, GameConfig.Current.KnowCaWidthStep));
         // ---- Azami genişlikler seviyeye göre (en belirsiz oyuncu için) ----
-        private static double CaWidthAt(double level) => Math.Max(0.5, Half(Lerp(level, GameConfig.Current.KnowCaWidthLv1, GameConfig.Current.KnowCaWidthLv5)));
         private static double PaExtraAt(double level) => Math.Max(0, Half(Lerp(level, GameConfig.Current.KnowPaExtraLv1, GameConfig.Current.KnowPaExtraLv5)));
         private static int AttrWidthAt(double level) => Math.Max(1, (int)Math.Round(Lerp(level, GameConfig.Current.KnowAttrWidthLv1, GameConfig.Current.KnowAttrWidthLv5)));
         // ---- Ekran açıklamaları (kulübün seviyesi) ----
-        public static double CaWidth(World world, Club viewer) => CaWidthAt(Level(world, viewer));
+        /// <summary>Kulübün seviyesinde en geniş CA aralığı (vague).</summary>
+        public static double CaWidth(World world, Club viewer) => CaWidthAt(Level(world, viewer), 2);
         public static double PaExtra(World world, Club viewer) => PaExtraAt(Level(world, viewer));
         public static int AttrWidth(World world, Club viewer) => AttrWidthAt(Level(world, viewer));
 
-        // ---- Oyuncuya özel genişlikler = çarpan × azami (oyuncunun seviyesinde) ----
-        public static double CaWidth(World world, Club viewer, Player p) => Math.Max(0.5, Half(CaWidthAt(Level(world, viewer, p)) * Factor(world, viewer, p)));
+        // ---- Oyuncuya özel genişlikler (oyuncunun seviyesinde): CA dereceden, PA payı ve nitelik çarpandan ----
+        /// <summary>Oyuncunun CA aralığının genişliği (yıldız): derecesinden — good / fair / vague; tam tanınan oyuncuda 0.</summary>
+        public static double CaWidth(World world, Club viewer, Player p) { double f = Factor(world, viewer, p); return f <= 0 ? 0 : CaWidthAt(Level(world, viewer, p), Grade(f)); }
         public static double PaExtra(World world, Club viewer, Player p) => Math.Max(0, Half(PaExtraAt(Level(world, viewer, p)) * Factor(world, viewer, p)));
         /// <summary>Oyuncunun tipik nitelik genişliği (temel sınıfına göre; nitelik başına sapma için AttrWidth(…, a)).</summary>
         public static int AttrWidth(World world, Club viewer, Player p) { int k = AttrClass(world, viewer, p); return k <= 0 ? 0 : ClassWidth(Level(world, viewer, p), k); }
@@ -251,7 +255,9 @@ namespace SuperLig.Core.Model
         }
 
         /// <summary>PA aralığı: tam tanınıyorsa oyuncunun kendi (belirsiz) aralığı; scout tahminiyse ±½ kaymış aralık; değilse derecesine göre daha geniş.
-        /// Her yolda iki değişmez: PA aralığının alt sınırı gösterilen CA aralığının alt sınırından, üst sınırı CA'nın üst sınırından küçük olamaz (potansiyel mevcut yeteneğin altında görünmez);
+        /// Her yolda üç değişmez: PA aralığının alt sınırı gösterilen CA aralığının alt sınırından, üst sınırı CA'nın üst sınırından küçük olamaz (potansiyel mevcut yeteneğin altında görünmez);
+        /// PA aralığı CA aralığından DAR olamaz (potansiyel, mevcut yetenekten iyi bilinmez — karar): dar kalan aralığın eksiği yarım yıldız adımlarıyla alt ve üst uca dağıtılır
+        /// (oyuncu + seed ile deterministik, herkese aynı; alt uç CA aralığının alt ucunun altına, üst uç 5★'ın üstüne çıkmaz — sığmayan adım öteki uca geçer);
         /// 30+ yaşta PA = CA — aynı aralık (belirsiz CA'da da PA onunla birebir aynı görünür).</summary>
         public static (double low, double high) PaRange(World world, Club viewer, Player p)
         {
@@ -265,6 +271,14 @@ namespace SuperLig.Core.Model
                 if (!IsKnown(world, viewer, p)) { double e = PaExtra(world, viewer, p); lo = Math.Max(Rating.StarRating.Min, lo - e); hi = Math.Min(5.0, hi + e); }
             }
             lo = Math.Max(lo, caLo); hi = Math.Max(Math.Max(hi, caHi), lo);
+            int steps = (int)Math.Round(((caHi - caLo) - (hi - lo)) * 2);   // CA aralığından dar kalan yarım yıldız adımı
+            if (steps > 0)
+            {
+                int maxDown = Math.Max(0, (int)Math.Round((lo - caLo) * 2)), maxUp = Math.Max(0, (int)Math.Round((5.0 - hi) * 2));
+                int down = Math.Min(maxDown, Hash(p.Id, Seed(world), 3) % (steps + 1)), up = steps - down;
+                if (up > maxUp) { up = maxUp; down = Math.Min(maxDown, steps - up); }
+                lo -= 0.5 * down; hi += 0.5 * up;
+            }
             return (lo, hi);
         }
 

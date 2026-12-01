@@ -12,9 +12,11 @@ namespace SuperLig.Core.Sim
     /// kesirli kısım kurayla tam puana yuvarlanır (kura: dünya seed'i + oyuncu + ay — her makinede aynı). Adımın dört parçası vardır:
     ///
     /// GELİŞİM — yaşı DevGrowMaxAge ve altında, OVR'si potansiyelinin altındaki oyuncu: yılda kalan farkın DevGrowRate payı kapanır (oyuncu ve sezon başına kura)
-    ///   × Professionalism (0,8–1,2; bireysel antrenmandaki çarpan) × antrenör (StaffEffects.IndividualFactor: insan kulübünde ×1,00–1,30, gençte × gençlerle çalışma; yapay zekâ kulübünde 1)
-    ///   × oynama payı (DevPlayFactor: hiç oynamayan → alt uç, DevPlayFullShare ve üstü oynayan → üst uç; arası doğrusal).
-    ///   Oynama payı = oyuncunun bu sezonki resmî maç dakikası / (kulübünün oynadığı resmî maç × 90). Kulübü DevPlayMinMatches'ten az maç oynadıysa çarpan 1; kulüpsüz oyuncuda alt uç.
+    ///   × Professionalism (0,8–1,2; bireysel antrenmandaki çarpan) × antrenör (StaffEffects.DevelopmentFactor: ×1,00–1,30, gençte × gençlerle çalışma ×1,00–1,15 — insan kulübünde personelinden, yapay zekâ kulübünde kulübe kurayla verilmiş kalite sayılarından)
+    ///   × oynama payı (<see cref="PlayFactor"/>: hiç oynamayan → alt uç, DevPlayFullShare ve üstü oynayan → üst uç; arası doğrusal. Alt uç U21 yaşındaki oyuncuda DevPlayYoungFloor —
+    ///   U21'de bekleyen genç olağan hızda gelişir —, daha büyük oyuncuda DevPlayFactor'ın alt ucu).
+    ///   Oynama payı = oyuncunun bu sezonki resmî maç dakikası / (kulübünün oynadığı resmî maç × 90); kiralıkta maçlar kiralığın başından sayılır, maçları oynatılmayan kulüpteki kiralıkta
+    ///   "oynadı" aylarının oranıdır. Kulübü DevPlayMinMatches'ten az maç oynadıysa çarpan 1; kulüpsüz oyuncuda alt uç.
     ///   OVR kazancı ham puana çevrilir (kalibrasyon eğrisinin o noktadaki eğimi, ±3 ham puanlık pencerede) ve oyuncunun mevkisinin anahtar niteliklerine (RatingCalculator.WeightsOf)
     ///   eşit olasılıkla, birer iç puan (1–99) olarak dağıtılır: her puan, niteliğin ağırlığı kadar ham puan harcar.
     ///   ÖTEKİ NİTELİKLER de gelişir (karar): mevkinin anahtarı olmayan her nitelik, o ay bir anahtar niteliğin beklenen kazancının DevOtherShare payı kadar kazanır (oyuncu ve ay başına
@@ -28,14 +30,14 @@ namespace SuperLig.Core.Sim
     ///   geçen ayki değeri arasındaki farkı uygular: nitelik bir ay bir iki puan düşer, dönem bitince geri gelir; sapma birikmez (en çok ±DevWaveAmp). Sapma yalnız dünya seed'ine, oyuncuya,
     ///   niteliğe ve aya bağlıdır: saklanmaz, geçmiş aylar için yeniden hesaplanır (<see cref="History"/>).
     /// KALECİ — bütün yaş eşikleri DevGkAgeShift yıl geç işler; gerileyen fizik kümesine Reflexes, One on Ones ve Aerial Reach, teknik kümeye Handling, Kicking, Punching ve Throwing,
-    ///   zihinsel kümeye Positioning (kaleci) ve Communication girer.
+    ///   zihinsel kümeye Communication ve Command of Area girer.
     /// Potansiyel değişmez. Bireysel antrenman (IndividualTraining) bundan bağımsız sürer.
     ///
     /// GELİŞİM KAYDI (Player.DevLog; oyuncu sayfasının DEVELOPMENT grafiği — tasarım §11.6): gelişim, gerileme, zihinsel artış ve bireysel antrenmanın verdiği her iç puan, ayıyla kaydedilir
     /// (<see cref="Log"/>; dalgalanma ve anahtar olmayan niteliklerin kazancı kaydedilmez — hesaplanır). Kayıt son DevHistoryMonths ayı tutar. İlk adımın ayı World.DevStartMonth'tur: grafik bir önceki aydan (adımsız değerler) başlar.
     ///
     /// YAZ DEĞERLEMESİ (<see cref="Revalue"/>; sezon geçişinde, yaşlar arttıktan sonra): piyasa değeri, formülün bugünkü OVR ve yaşla verdiği değerin son değerlemedeki OVR ve bir önceki
-    /// yaşla verdiği değere oranıyla çarpılır (Transfermarkt'tan gelen değer de — oyuncunun formüle göre primi ya da iskontosu korunur). Maaşlar sözleşmeyle kalır.
+    /// yaşla verdiği değere oranıyla çarpılır (FM27 verisinden gelen değer de — oyuncunun formüle göre primi ya da iskontosu korunur). Maaşlar sözleşmeyle kalır.
     /// </summary>
     public static class Development
     {
@@ -49,10 +51,10 @@ namespace SuperLig.Core.Sim
         private const int MarkScale = 8;
 
         private static readonly Attr[] Physical = Group("Physical"), Technical = Group("Technical"), MentalAll = Group("Mental"), Goalkeeping = Group("Goalkeeping");
-        private static readonly Attr[] Mental = { Attr.Anticipation, Attr.Composure, Attr.Concentration, Attr.Decisions, Attr.Leadership, Attr.Positioning, Attr.Teamwork, Attr.Vision };
-        private static readonly Attr[] GkPhysical = Physical.Concat(new[] { Attr.GkReflexes, Attr.GkOneOnOnes, Attr.GkAerialReach }).ToArray();
-        private static readonly Attr[] GkTechnical = { Attr.GkHandling, Attr.GkKicking, Attr.GkPunching, Attr.GkThrowing };
-        private static readonly Attr[] GkMental = Mental.Concat(new[] { Attr.GkPositioning, Attr.GkCommunication }).ToArray();
+        private static readonly Attr[] Mental = { Attr.Anticipation, Attr.Composure, Attr.Concentration, Attr.Decisions, Attr.Leadership, Attr.OffTheBall, Attr.Positioning, Attr.Teamwork, Attr.Vision };
+        private static readonly Attr[] GkPhysical = Physical.Concat(new[] { Attr.Reflexes, Attr.OneOnOnes, Attr.AerialReach }).ToArray();
+        private static readonly Attr[] GkTechnical = { Attr.Handling, Attr.Kicking, Attr.Punching, Attr.Throwing };
+        private static readonly Attr[] GkMental = Mental.Concat(new[] { Attr.Communication, Attr.CommandOfArea }).ToArray();
         /// <summary>Dalgalanan nitelikler: saha oyuncusunda Technical + Mental + Physical, kalecide Goalkeeping + Mental + Physical (oyuncu sayfasının üç sütunu).</summary>
         private static readonly Attr[] WaveOutfield = Technical.Concat(MentalAll).Concat(Physical).ToArray(), WaveGk = Goalkeeping.Concat(MentalAll).Concat(Physical).ToArray();
         private static Attr[] Group(string name) { foreach (var g in AttrInfo.Groups) if (g.name == name) return g.attrs; return Array.Empty<Attr>(); }
@@ -97,27 +99,51 @@ namespace SuperLig.Core.Sim
             return d;
         }
 
-        /// <summary>Oynama payı çarpanı (sınıf özeti): kulüpsüz → alt uç; kulübü az maç oynamış → 1; yoksa paya göre alt uç … üst uç.</summary>
-        public static double PlayFactor(Player p, Dictionary<int, int> played)
+        /// <summary>Oyuncu başına süren kiralık (oyuncu alan kulüpte) — adımda bir kez kurulur.</summary>
+        public static Dictionary<int, PlayerLoan> ActiveLoans(World w)
+        {
+            var d = new Dictionary<int, PlayerLoan>();
+            foreach (var l in w.Loans) if (l.Status == LoanStatus.Active) d[l.PlayerId] = l;
+            return d;
+        }
+
+        /// <summary>
+        /// Oynama payı çarpanı (karar; tasarım §9.4): alt uç … üst uç arasında, oynama payına göre doğrusal (pay DevPlayFullShare ve üstünde üst uç).
+        /// Alt uç: U21 yaşındaki oyuncuda (yaş ≤ U21MaxAge) DevPlayYoungFloor — U21'de bekleyen genç olağan hızda gelişir, oynadıkça hızlanır; daha büyük oyuncuda DevPlayFactor'ın alt ucu.
+        /// Pay: oyuncunun bu sezonki resmî maç dakikası / (kulübünün oynadığı resmî maç × 90). Kiralıktaki oyuncuda maçlar kiralığın başladığı günden sayılır.
+        /// Maçları oynatılmayan kulüpteki kiralıkta (LoanAi.Tracked değil) pay, kiralığın "oynadı" aylarının oranıdır (PlayerLoan.MonthsPlayed / kapanan ay) — oynadığı ay tam oynamış sayılır.
+        /// Kulüpsüz oyuncu → alt uç. Kulübü DevPlayMinMatches'ten az maç oynadıysa ya da kiralığın henüz kapanmış ayı yoksa çarpan 1.
+        /// </summary>
+        public static double PlayFactor(World w, Player p, Dictionary<int, int> played, Dictionary<int, PlayerLoan> loans)
         {
             var c = GameConfig.Current; var f = c.DevPlayFactor;
             if (f == null || f.Length < 2) return 1.0;
-            if (!p.ClubId.HasValue) return f[0];
-            int n = played != null && played.TryGetValue(p.ClubId.Value, out int k) ? k : 0;
+            double lo = p.Age <= c.U21MaxAge ? Math.Max(f[0], c.DevPlayYoungFloor) : f[0], hi = Math.Max(lo, f[1]);
+            if (!p.ClubId.HasValue) return lo;
+            double full = c.DevPlayFullShare > 0 ? c.DevPlayFullShare : 1.0;
+            PlayerLoan loan = null; loans?.TryGetValue(p.Id, out loan);
+            if (loan != null && loan.ToClubId != p.ClubId.Value) loan = null;
+            if (loan != null && !LoanAi.Tracked(w, w.GetClub(loan.ToClubId)))
+            {
+                int months = loan.MonthsPlayed + loan.MonthsUnused;
+                return months <= 0 ? 1.0 : lo + (hi - lo) * loan.MonthsPlayed / months;
+            }
+            int n;
+            if (loan != null) { n = 0; var since = loan.Starts.Date; foreach (var m in w.MatchesOf(loan.ToClubId)) if (m.Played && m.Competition != CompetitionKind.Friendly && m.Date.Date >= since) n++; }
+            else n = played != null && played.TryGetValue(p.ClubId.Value, out int k) ? k : 0;
             if (n < Math.Max(1, c.DevPlayMinMatches)) return 1.0;
             double share = SeasonMinutes(p) / (n * 90.0);
-            double full = c.DevPlayFullShare > 0 ? c.DevPlayFullShare : 1.0;
-            return f[0] + (f[1] - f[0]) * Math.Max(0, Math.Min(1, share / full));
+            return lo + (hi - lo) * Math.Max(0, Math.Min(1, share / full));
         }
 
         /// <summary>Yıllık gelişim payı (kalan farkın kesri), çarpanlarıyla: DevGrowRate kurası × Professionalism × antrenör × oynama payı. Gelişmeyen oyuncuda 0.</summary>
-        public static double GrowShare(World w, Player p, Dictionary<int, int> played)
+        public static double GrowShare(World w, Player p, Dictionary<int, int> played, Dictionary<int, PlayerLoan> loans)
         {
             var c = GameConfig.Current;
             if (DevAge(p) > c.DevGrowMaxAge || !p.Potential.HasValue || p.Potential.Value <= p.Ovr) return 0;
             double rate = Range(c.DevGrowRate, MoraleModel.Unit(MoraleModel.Salt(w.Settings.Seed, p.Id, w.SeasonYear, ItRate)));
             var club = p.ClubId.HasValue ? w.GetClub(p.ClubId.Value) : null;
-            return rate * ProfFactor(p) * StaffEffects.IndividualFactor(w, club, p) * PlayFactor(p, played);
+            return rate * ProfFactor(p) * StaffEffects.DevelopmentFactor(w, club, p) * PlayFactor(w, p, played, loans);
         }
 
         /// <summary>OVR'nin ham puana göre eğimi (kalibrasyon eğrisi basamaklıdır: ±3 ham puanlık pencerede; en az 0,4).</summary>
@@ -231,7 +257,7 @@ namespace SuperLig.Core.Sim
             long seed = w.Settings.Seed; int month = MonthIndex(w.Calendar.Today), year = w.SeasonYear;
             if (w.DevStartMonth <= 0) w.DevStartMonth = month;
             int keepFrom = month - Math.Max(1, c.DevHistoryMonths);   // bundan eski (≤) kayıtlar silinir
-            var played = PlayedByClub(w);
+            var played = PlayedByClub(w); var loans = ActiveLoans(w);
             var ages = c.DevDeclineAge ?? Array.Empty<int>();
             foreach (var p in w.Players)
             {
@@ -241,7 +267,7 @@ namespace SuperLig.Core.Sim
                 var at = p.Attributes;
 
                 // 1) Gelişim: potansiyele doğru
-                double share = GrowShare(w, p, played);
+                double share = GrowShare(w, p, played, loans);
                 if (share > 0)
                 {
                     double need = (p.Potential.Value - p.Ovr) * share / 12.0 / OvrSlope(RatingCalculator.RawScore(at, p.Position));   // ham puan

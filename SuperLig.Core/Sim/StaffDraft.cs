@@ -7,7 +7,7 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.Sim
 {
     /// <summary>
-    /// TEKNİK EKİP VE SCOUT SEÇİMİ — draft'ın son adımı, oyuncular imzalandıktan sonra (DraftStage.Staff; GameSession.OpenStaffStage; Tasarım "Teknik ekip ve scout kadrosu"). Dünyanın personel havuzundan (World.Staff, Data/Staff.csv) her insan
+    /// TEKNİK EKİP VE SCOUT SEÇİMİ — draft'ın son adımı, oyuncular imzalandıktan sonra (DraftStage.Staff; GameSession.OpenStaffStage; Tasarım "Teknik ekip ve scout kadrosu"). Dünyanın personel havuzundan (World.Staff, Staff.csv) her insan
     /// menajere AYRI bir liste sunulur (toplam 126 aday): genel koç StaffListCoaches, kaleci koçu StaffListGkCoaches, kondisyon koçu StaffListFitnessCoaches, fizyoterapist StaffListPhysios, scout StaffListScouts kişi. Liste YILDIZ BANTLARINDAN
     /// kurulur (GameConfig.StaffBandMinStars / StaffBandPct / StaffBandMin): üst bant 4–5★ (listenin %10'u, en az 3), orta bant 3–3½★ (%25, en az 4), kalanı alt bant 2–2½★ — her rolde
     /// (genel koç 40 → 4 / 10 / 26; kaleci, kondisyon, fizyo 12 → 3 / 4 / 5; scout 50 → 5 / 13 / 32). Adalet: her bantta koltuk sayısı kadar kişi rastgele seçilir, kaliteye göre sıralanıp

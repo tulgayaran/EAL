@@ -1,0 +1,259 @@
+player_uid,player_name,club_uid,club_name,scope,scope_code,competition_id,competition_name,nation_id,issued_date,unknown_e7
+142356,Fernando Henrique,301141,Rio Branco Atlético Clube SAF,nation,6,,,189,2026-03-14,3
+217984,Christopher Redenstrand,1842,Örebro SK,nation,6,,,171,2026-06-14,1
+965333,Emmanuel Mas,130848,Club Atlético Juventud (Las Piedras),nation,10,,,195,2026-07-12,5
+2110008,Vinícius,107233,Tuna Luso Brasileira,nation,6,,,189,2026-02-22,1
+8834720,Wilfrido De La Rosa,76034851,Jaguares Fútbol Club S.A.,nation,6,,,191,2026-04-30,1
+12095904,Chichi Capo,525,Football Club Midtjylland,nation,10,,,138,2026-07-13,0
+14023015,Emanuel Olivera,422,Independiente Santa Fe S.A.,competition,1,117,,,2026-05-26,1
+14023384,Diego Celis,432240,Canberra Olympic FC,nation,10,,,177,2026-07-13,0
+14024698,Gonzalo Escalante,130796,Deportes La Serena,nation,10,,,190,2026-06-10,8
+14031142,Gaspar Servio,106064,Club Guaraní,competition,1,117,,,2026-03-11,3
+14043359,José Devecchi,96,Club Atlético San Lorenzo de Almagro,nation,5,,,187,2026-05-29,2
+14048599,Jonathan Galván,102484,Instituto Atlético Central Córdoba,nation,6,,,187,2026-04-17,1
+14060164,Marcelo Ortiz,130778,Audax Italiano,competition,1,503,,,2026-05-27,3
+14072430,Nelson Schönberger,2000225934,Club Atlético Cañadita Central de Seguí,nation,10,,,187,2026-07-13,0
+14075262,Gabriel Báez,102488,Club Atlético Talleres de Córdoba,nation,6,,,187,2026-05-10,5
+14076079,Marcelo Meli,14031204,Club Social y Deportivo Madryn,nation,6,,,187,2026-07-11,5
+14110841,Emmanuel Martínez,340,VIT,nation,6,,,189,2026-05-31,3
+14121997,Cristian Paz,952705,Club Deportivo Riestra,nation,6,,,187,2026-04-18,5
+14123789,Fernando Alarcón,102484,Instituto Atlético Central Córdoba,nation,6,,,187,2026-05-05,5
+14130968,Juan Infante,102473,Club Atlético Tucumán,nation,5,,,187,2026-05-26,2
+14135256,Gonzalo Asis,108511,Club Almagro,nation,6,,,187,2026-06-28,1
+14148484,Ariel Kippes,102487,Quilmes Atlético Club,nation,6,,,187,2026-07-11,5
+14154663,Francis Mac Allister,130796,Deportes La Serena,nation,10,,,190,2026-06-10,5
+14184546,Juan Salas,3101454,Club Atlético Patronato de la Juventud Católica,nation,5,,,187,2026-05-27,2
+14185338,Francisco Manenti,5300231,Metropolitanos de Caracas Fútbol Club,competition,1,503,,,2026-03-05,1
+14197392,Nicolás Garayalde,1920,Liverpool Fútbol Club,competition,1,117,,,2026-02-25,1
+14201365,Renzo Giampaoli,87,Club de Gimnasia y Esgrima La Plata,nation,6,,,187,2026-05-10,1
+14219093,Agustín Sández,95,Club Atlético Rosario Central,competition,1,117,,,2026-05-06,1
+14219710,Franco Meritello,3101454,Club Atlético Patronato de la Juventud Católica,nation,5,,,187,2026-05-27,2
+14220121,Abel Bustos,3101521,Club Atlético Racing de Córdoba,nation,6,,,187,2026-07-12,5
+14221231,Joaquín Bigo,3101519,Club Social y Deportivo Tristán Suárez,nation,6,,,187,2026-07-11,5
+14222577,Eric Meza,84,Club Estudiantes de La Plata,nation,5,,,187,2026-05-30,2
+14223204,Rodrigo Castillo,323,FLU,nation,5,,,189,2026-04-22,1
+14224328,Nahuel Brunet,102491,Club Deportivo Godoy Cruz Antonio Tomba,nation,6,,,187,2026-07-12,5
+14224386,Rodrigo Gallo,952705,Club Deportivo Riestra,nation,6,,,187,2026-04-18,1
+14227520,Bautista Kociubinski,84,Club Estudiantes de La Plata,nation,6,,,187,2026-05-24,5
+14229583,Tomás Rayer,5280216,Club Sportivo Trinidense,competition,1,503,,,2026-03-04,1
+16283629,Yusuf Demir,155,Sportklub Rapid,nation,10,,,129,2026-07-13,0
+19015168,Titi,327,JUV,nation,6,,,189,2026-07-08,1
+19052685,Alan Ruschel,327,JUV,nation,6,,,189,2026-07-08,1
+19058734,Nino Paraíba,900205,LEC,nation,6,,,189,2026-07-11,1
+19068562,Marlon,19373867,Guaporé Futebol Clube,nation,6,,,189,2026-03-14,6
+19073564,Willian Arão,335,SAN,nation,6,,,189,2026-05-31,3
+19127464,Gabriel Paulista,318,COR,competition,1,2226,,,2026-02-01,3
+19138129,Bruno Peres,301141,Rio Branco Atlético Clube SAF,nation,5,,,189,2026-02-25,1
+19139361,Rodrigo,320,CRI,nation,5,,,189,2026-03-18,1
+19141395,Tássio,309641,Sousa Esporte Clube,competition,1,466,,,2026-04-22,3
+19144874,Diogo Barbosa,327,JUV,competition,1,7946,,,2026-05-06,1
+19153070,Rafa Silva,107235,VIL,nation,5,,,189,2026-03-11,1
+19189022,Moisés Ribeiro,121221,Sociedade Esportiva do Gama SAF,nation,6,,,189,2026-03-29,3
+19216415,Cristovam,314599,Cianorte Futebol Clube SAF,nation,6,,,189,2026-02-07,1
+19217071,Charles,107202,ARN,competition,1,466,,,2026-04-22,3
+19225943,William,321,CEC,nation,6,,,189,2026-06-03,1
+19233484,Juninho,326,INT,nation,5,,,189,2026-05-13,1
+19249485,Dedé,8832326,Associação Atlética Coruripe,nation,6,,,189,2026-02-08,3
+19249719,Pepê,318914,CUI,nation,6,,,189,2026-07-10,3
+19250028,Maguinho,311043,OPE,nation,6,,,189,2026-07-10,3
+19251015,Zé Romário,19076258,JUA,nation,6,,,189,2026-03-01,1
+19252218,Marcelo Hermes,320,CRI,nation,6,,,189,2026-07-10,3
+19261138,Lucas Piauí,121221,Sociedade Esportiva do Gama SAF,nation,6,,,189,2026-03-29,3
+19261272,Zé Ricardo,107207,AVA,nation,5,,,189,2026-05-13,1
+19266470,Buiú,107209,ALA,nation,6,,,189,2026-03-01,1
+19270250,Carlinhos,19342670,ACS,nation,6,,,189,2026-07-11,3
+19274229,Lucas Mineiro,327,JUV,nation,6,,,189,2026-07-10,6
+19287065,Xandão,308948,Boavista Sport Club SAF,nation,5,,,189,2026-03-04,1
+19293154,Rafael Jansen,107202,ARN,competition,1,466,,,2026-04-11,1
+19294957,Marcelo Duarte,309641,Sousa Esporte Clube,nation,6,,,189,2026-03-22,3
+19311393,Juninho Capixaba,317,BRA,nation,5,,,189,2026-05-13,1
+19311393,Juninho Capixaba,317,BRA,nation,6,,,189,2026-05-31,1
+19335675,Arthur Chaves,316,BOT,competition,1,117,,,2026-03-11,3
+19339289,Vitor Mendes,318914,CUI,nation,6,,,189,2026-07-08,1
+19371166,Enzo,19392507,Azuriz Futebol Clube,nation,6,,,189,2026-02-14,3
+19380368,Matheus Bianqui,19144923,GN,competition,1,7946,,,2026-06-07,3
+19380508,Saulo Mineiro,104654,CEA,nation,10,,,189,2026-07-13,0
+19381373,João Vitor,900205,LEC,nation,6,,,189,2026-07-07,1
+19391673,Alexandre Aruá,107202,ARN,competition,1,466,,,2026-04-22,3
+19398778,Paulinho,2000112363,Manauara Esporte Clube,nation,5,,,189,2026-02-18,1
+19406159,Vicente,318924,JAC,nation,6,,,189,2026-03-01,3
+19410690,Carlos Eduardo,333,POR,nation,6,,,189,2026-02-15,3
+20503500,Aboubacar Sissoko,2000521378,FC Supra du Québec,nation,6,,,97,2026-07-05,1
+25044450,Tomáš Chorý,474,SK Slavia Praha,nation,10,,,137,2026-07-13,0
+25055033,David Douděra,20040609,FC Cincinnati,nation,10,,,120,2026-07-13,0
+27102375,Mads Døhr Thychosen,1779,AIK,nation,6,,,171,2026-07-12,3
+27129127,Tobias Anker,2164,IK Sirius FK,nation,6,,,171,2026-07-12,3
+27148022,Jacob Haahr,1295,Bryne FK,nation,6,,,160,2026-06-21,1
+28046569,Alex Oxlade-Chamberlain,1568,Celtic,nation,10,,,167,2026-07-13,0
+28116526,Kristijan Belić,1097,Maccabi Tel-Aviv,nation,10,,,149,2026-07-13,0
+28121691,Edon Pruti,658,Grimsby Town,nation,10,,,139,2026-07-13,0
+29060357,Douglas Bergqvist,2587,IFK Värnamo,nation,6,,,171,2026-06-27,6
+29087449,Hiram Boateng,744,York City,nation,10,,,139,2026-07-13,0
+29175741,Elliot Watt,1878,Samsunspor A.Ş.,nation,10,,,173,2026-07-13,0
+29175741,Elliot Watt,1878,Samsunspor A.Ş.,nation,10,,,167,2026-07-13,0
+33003160,Juha Pirinen,521640,AC Oulu,nation,10,,,142,2026-07-11,6
+33026940,Ville Puustinen,515207,Tampereen Pallo-Veikot,nation,10,,,142,2026-07-12,1
+33045195,Joonas Rantala,809,Tampere United,nation,10,,,142,2026-07-12,3
+33049194,Riku Selander,514047,Järvenpään Palloseura,nation,10,,,142,2026-07-12,3
+33049598,Saku Savolainen,818,Kuopion Palloseura,nation,10,,,142,2026-07-11,6
+33055192,Joonas Immonen,809,Tampere United,nation,10,,,142,2026-07-12,3
+33076979,Jani Alaperä,809,Tampere United,nation,10,,,142,2026-04-22,3
+33082432,Severi Jaatinen,129185,Salon Palloilijat,nation,10,,,142,2026-03-22,1
+33082591,Fahad Mohamed,513499,Ekenäs IF,nation,10,,,142,2026-07-12,3
+37087034,Tyrese Asante,1097,Maccabi Tel-Aviv,nation,10,,,149,2026-07-13,0
+39035558,Aron Þórður Albertsson,1075,KR Reykjavík,nation,10,,,148,2026-07-12,7
+39039806,Arnór Breki Ásþórsson,1300641,Fylkir,nation,10,,,148,2026-07-11,1
+39055461,Ibrahim Barrie,7840109,Sindri,nation,10,,,148,2026-04-03,1
+39065249,Guðjón Ernir Hrafnkelsson,4300029,KA Akureyri,nation,10,,,148,2026-06-02,1
+48037012,Julien Célestine,106817,Jeju SK FC,nation,6,,,80,2026-07-12,5
+49037859,Zorhan Bassong,72023746,Sporting Kansas City,nation,6,,,120,2026-05-23,5
+52075431,Conor McCarthy,689,Northampton Town,nation,10,,,139,2026-07-13,0
+52077464,Aaron Molloy,2000142199,Lexington Sporting Club,nation,5,,,120,2026-04-29,1
+52081003,Aodh Dervin,592,Dundalk F.C.,nation,10,,,163,2026-07-10,10
+53026198,Aslak Falch,109106,Sandnes Ulf,nation,6,,,160,2026-06-28,4
+53061037,Gustav Wikheim,1404,Strømsgodset Toppfotball,nation,6,,,160,2026-06-28,1
+53099099,Stian Nygard,1429,Åsane IL,nation,6,,,160,2026-06-28,4
+53101859,Viljar Myhra,545,Odense Boldklub,nation,10,,,138,2026-07-13,0
+53117202,Eirik Wichne,53021302,Sarpsborg 08 FF,nation,6,,,160,2026-05-24,1
+53122602,Morten Sætra,1808,IK Oddevold,nation,6,,,171,2026-06-28,1
+53124911,Sivert Øverby,1809,Kalmar FF,nation,6,,,171,2026-06-01,1
+53126111,Axel Kryger,109106,Sandnes Ulf,nation,6,,,160,2026-06-28,6
+53155024,Torgeir Nybø,1413,Tynset IF,nation,5,,,160,2026-06-13,2
+53159686,Jørgen Sjøl,1374,Raufoss Fotball,nation,6,,,160,2026-06-28,4
+53162830,Bjørn Mæland,1301,Egersunds IK Fotball,nation,6,,,160,2026-06-28,6
+53166994,Mikkel Ceïde,1375,Rosenborg BK,nation,6,,,160,2026-07-11,4
+53173769,Petter Worren,1324,Hareid IL,nation,5,,,160,2026-06-13,2
+61042881,Ryan Christie,600,AFC Bournemouth,nation,10,,,139,2026-07-13,0
+61078239,Ryan Nelson,1806,IFK Norrköping FK,nation,6,,,171,2026-06-27,3
+61085276,Brad Spencer,1563,Falkirk,nation,10,,,167,2026-07-13,0
+61095863,Mackenzie Lemon,1564,Forfar Athletic,nation,10,,,167,2026-07-11,1
+66037321,Park Dong-Jin,66032849,Gimpo FC,nation,6,,,80,2026-07-12,5
+66047074,Choi Hee-Won,136423,Chungnam Asan FC,nation,6,,,80,2026-07-12,5
+72052874,Callum Montgomery,20029590,Detroit City FC,nation,5,,,120,2026-03-31,1
+75000735,Esteban Pavez,117670,Club Alianza Lima,nation,10,,,194,2026-06-21,3
+75008033,Francisco Alarcón,75035851,Deportes Recoleta,nation,10,,,190,2026-06-10,5
+75008171,Claudio Sepúlveda,104362,Huachipato,competition,1,117,,,2026-02-25,1
+75008171,Claudio Sepúlveda,104362,Huachipato,nation,10,,,190,2026-06-10,5
+75014608,Lorenzo Reyes,130798,Ñublense,nation,10,,,190,2026-07-08,1
+75018933,Jovany Campusano,130798,Ñublense,nation,10,,,190,2026-07-08,8
+75031240,Dilan Zúñiga,130780,Palestino,competition,1,503,,,2026-05-26,3
+75033658,Diego Oyarzún,130782,Everton de Viña del Mar,nation,10,,,190,2026-06-03,8
+75039718,Simón Ramírez,130790,Deportes Antofagasta,nation,10,,,190,2026-06-07,1
+75041809,Sebastián Galani,120922,Coquimbo Unido,nation,10,,,190,2026-07-12,5
+75045041,Sebastián Pereira,120064,Unión Española,nation,10,,,190,2026-06-07,5
+76016245,Christian Mafla,422,Independiente Santa Fe S.A.,competition,1,370,,,2026-05-30,1
+76043845,Santiago Jiménez,130800,Club Profesional Deportivo Pasto S.A.,nation,6,,,191,2026-05-26,1
+76043858,Andrés Llinás,426,Azul y Blanco Millonarios Fútbol Club S. A.,nation,6,,,191,2026-05-30,5
+76047470,Carlos Cuesta,339,VDG,competition,1,503,,,2026-05-27,3
+76058881,Juan Carlos Díaz,5260324,Deportivo Boyacá Chicó Fútbol Club S.A.,competition,1,370,,,2026-05-24,1
+76064859,Alexander Porras,5261739,Patriotas Boyacá S.A.,nation,6,,,191,2026-05-24,5
+77030575,Erick Rossi,77062880,Social Cultural Deportivo Llacuabamba,nation,10,,,194,2026-06-28,3
+77031509,Christian Mejía,2000335493,Club Deportivo Moquegua,nation,10,,,194,2026-06-28,3
+77032323,Carlos Grados,2000335493,Club Deportivo Moquegua,nation,10,,,194,2026-06-28,3
+77051018,Jorge Murrugarra,1450,Club Universitario de Deportes,nation,10,,,194,2026-07-12,6
+77063815,Leonardo Villar,77005764,Club Sport Huancayo,nation,10,,,194,2026-06-27,1
+78000333,Luis Suárez,72049318,Inter Miami CF,nation,6,,,120,2026-05-20,1
+78008452,Luis Maldonado,5512787,Uruguay Montevideo Fútbol Club,nation,10,,,195,2026-07-11,5
+78039060,Claudio Innella,5512788,Club Oriental de Football,nation,10,,,195,2026-07-11,1
+78041942,Robinson Ferreira,130849,Racing Club de Montevideo,nation,10,,,195,2026-07-12,1
+78042056,Lucas Hernández,1922,Club Atlético Peñarol,nation,10,,,195,2026-05-31,1
+78080082,Gian Allala,5270170,Liga Deportiva Universitaria de Quito,competition,1,117,,,2026-05-26,1
+78081855,Marcos Montiel,1916,Central Español Fútbol Club,nation,10,,,195,2026-07-12,5
+78087429,Guzmán Corujo,96,Club Atlético San Lorenzo de Almagro,competition,1,503,,,2026-05-26,1
+78091927,Pablo Adorno,5512637,Club Plaza Colonia,nation,10,,,195,2026-07-11,5
+78093155,Maximiliano Araújo,1489,Sporting Clube de Portugal,nation,10,,,162,2026-07-13,0
+78102213,Agustín da Silveira,5280216,Club Sportivo Trinidense,competition,1,503,,,2026-03-04,1
+79031432,Juan Feliú,5280337,Club Nacional,competition,1,503,,,2026-05-28,3
+83103180,Keaton Parks,72037355,New York City FC,nation,6,,,120,2026-05-23,1
+83111455,Paulo Lima,1300352,Vaasan Palloseura,nation,10,,,142,2026-07-11,3
+84125487,Marco Ribeiro,2404,Lusitânia de Lourosa Futebol Clube,nation,10,,,162,2026-07-13,0
+86049060,Brayan Hurtado,130790,Deportes Antofagasta,nation,10,,,190,2026-06-07,1
+93001019,Simon Strand,2157,IF Brommapojkarna,nation,6,,,171,2026-07-12,6
+93014195,Loret Sadiku,1798,Helsingborgs IF,nation,6,,,171,2026-06-27,3
+93031462,Darijan Bojanić,106806,Ulsan HD FC,nation,6,,,80,2026-07-10,1
+93060475,Simon Olsson,1802,IF Elfsborg,nation,6,,,171,2026-06-28,1
+93065027,Axel Norén,1817,Mjällby AIF,nation,6,,,171,2026-07-12,3
+93070286,Victor Fors,1336,Kongsvinger IL Toppfotball,nation,6,,,160,2026-06-28,4
+93104383,Oliver Zandén,2157,IF Brommapojkarna,nation,6,,,171,2026-07-12,3
+93141679,Filip Ambrož,2173,Ljungskile SK,nation,6,,,171,2026-06-28,3
+2000008661,Markus Karlsson,1797,Hammarby IF,nation,6,,,171,2026-07-12,1
+2000011606,Diego Segovia,116304,Club Deportivo Maldonado,nation,10,,,195,2026-05-31,1
+2000012911,Luke Rae,1075,KR Reykjavík,nation,10,,,148,2026-07-12,4
+2000016486,Harun Ibrahim,1782,BK Häcken,nation,6,,,171,2026-07-13,1
+2000020287,Sadir Abud,760003,FK Sparta Sarpsborg,nation,5,,,160,2026-06-12,2
+2000022858,João Marcelo,321,CEC,nation,6,,,189,2026-06-03,3
+2000025175,Rocco Ascone,1796,Halmstads BK,nation,6,,,171,2026-07-12,1
+2000044533,Mauricio Cardillo,96,Club Atlético San Lorenzo de Almagro,nation,5,,,187,2026-05-29,2
+2000051176,Ayrton Portillo,108525,Club Social y Deportivo Defensa y Justicia,nation,6,,,187,2026-04-05,1
+2000054734,Jesper Svenungsen Skau,812,FF Jaro,nation,10,,,142,2026-07-07,1
+2000067921,Felipe Andrade,71115824,Houston Dynamo FC,nation,5,,,120,2026-04-15,1
+2000074413,Niklas Jokiniemi,129185,Salon Palloilijat,nation,10,,,142,2026-07-12,3
+2000076064,Andrej Đurić,1815,Malmö FF,nation,6,,,171,2026-07-12,1
+2000079197,Isak Vådebu,1410,Tromsø IL,nation,6,,,160,2026-05-24,1
+2000081529,Santiago Moya,107682,Club Atlético Aldosivi,nation,5,,,187,2026-05-25,2
+2000082879,Ergelst Shala,101494,SK Haugar,nation,5,,,160,2026-06-13,1
+2000083538,Luka Kuittinen,1300377,FC Inter Turku,nation,10,,,142,2026-07-12,3
+2000084235,Einar Óli Guðmundsson,39036763,Hörður Ísafirði,nation,10,,,148,2026-04-08,1
+2000084890,Juan Sebastián Herrera,86032915,Deportivo La Guaira,competition,1,117,,,2026-05-28,1
+2000086282,Antony Siaha,20047499,Hartford Athletic,nation,5,,,120,2026-03-17,1
+2000086621,Jakob Vadstrup,1365,Odds BK,nation,6,,,160,2026-06-28,4
+2000087666,Biel Fonseca,338,SPT,nation,6,,,189,2026-07-11,1
+2000088613,Rodrigo Saravia,5512791,Club Atlético Boston River,nation,10,,,195,2026-06-07,1
+2000091051,Kervin Andrade,338,SPT,nation,10,,,189,2026-07-13,0
+2000105776,Francisco Martirena,5512781,La Luz Fútbol Club,nation,10,,,195,2026-07-12,1
+2000106808,Lee Young-Jun,1855,Grasshopper Club Zürich,nation,10,,,172,2026-07-13,0
+2000126753,Dylan Lozano,8827273,Talento Dorado S.A.,nation,6,,,191,2026-04-29,5
+2000129282,Juan Pablo Pignani,14017763,Club Central Córdoba de Santiago del Estero,nation,6,,,187,2026-04-20,1
+2000132786,Hernán Lupu,308104,Club Alianza Atlético Sullana,nation,10,,,194,2026-06-28,3
+2000137675,Stefan Leković,2000030595,Club Football Estrela da Amadora SAD,nation,10,,,162,2026-07-13,0
+2000150855,Valentín Aguiñagalde,3100019,Club Atlético Temperley,nation,6,,,187,2026-07-11,1
+2000165804,Enzo Vlaeminch,5512788,Club Oriental de Football,nation,10,,,195,2026-07-11,1
+2000188077,Dayann Méthalie,722,Sunderland,nation,10,,,139,2026-07-13,0
+2000188958,Magnús Birnir Þórisson,39056810,Grótta/Kría Under 19s,nation,10,,,148,2026-05-17,1
+2000189646,Alasdair Davidson,5201786,Kelty Hearts,nation,10,,,167,2026-07-11,1
+2000197202,Sveinn Gísli Þorkelsson,1101591,Víkingur Reykjavík,nation,10,,,148,2026-07-12,7
+2000206488,Ryan Couto,308948,Boavista Sport Club SAF,nation,6,,,189,2026-03-07,3
+2000215021,Zayd Abada,52085342,Wexford F.C.,nation,10,,,163,2026-07-10,11
+2000230300,Rodrigo Alarcón,120064,Unión Española,nation,10,,,190,2026-05-31,1
+2000238992,Samson Ngulube,129179,IFK Mariehamn,nation,10,,,142,2026-07-12,1
+2000241163,Wanderson Barros,301307,JOI,nation,6,,,189,2026-03-08,3
+2000246354,Santiago Strasorier,1920,Liverpool Fútbol Club,nation,10,,,195,2026-07-12,5
+2000250191,Eino-Iivari Pitkälä,510218,Pallokerho-35,competition,1,7666,,,2026-01-31,1
+2000250670,Shunta Uchiyama,510218,Pallokerho-35,nation,10,,,142,2026-07-12,1
+2000250821,Pablo Nongoy,1917,Club Atlético Cerro,nation,10,,,195,2026-07-12,5
+2000250939,Brayan Campáz,76042836,Orsomarso Sportivo Clube S.A.,nation,6,,,191,2026-04-13,1
+2000253098,Luis Rentería,5261739,Patriotas Boyacá S.A.,nation,6,,,191,2026-05-17,1
+2000256727,Malte Hallin,1789,GIF Sundsvall,nation,6,,,171,2026-06-28,3
+2000271847,Gonzalo Gelini,1922,Club Atlético Peñarol,competition,1,117,,,2026-05-26,1
+2000280157,Ramon Batista,107209,ALA,nation,6,,,189,2026-03-01,1
+2000292704,Osvaldo Lay,2000347355,AV Alta FC,nation,5,,,120,2026-03-18,1
+2000294832,Seo Myeong-Kwan,106809,Gimcheon Sangmu,nation,6,,,80,2026-07-11,5
+2000296107,Sigurður Pétur Stefánsson,39001612,Ægir,nation,10,,,148,2026-07-11,1
+2000303857,Joona Hallivuori,809,Tampere United,nation,10,,,142,2026-05-23,3
+2000324081,Yegor Guziev,477535,Textilschik Ivanovo,nation,6,,,165,2026-07-11,1
+2000329352,Rafhael,319155,Fluminense Esporte Clube (PI),competition,1,466,,,2026-04-11,1
+2000333272,Shin Min-Ha,66002957,Gangwon FC,nation,6,,,80,2026-07-04,1
+2000334164,Hesron Barry,20030049,Indy Eleven,nation,5,,,120,2026-03-18,1
+2000334684,David Moses,474,SK Slavia Praha,nation,10,,,137,2026-07-13,0
+2000335155,Hugo Moura,318924,JAC,nation,6,,,189,2026-03-01,3
+2000335155,Hugo Moura,318924,JAC,competition,1,466,,,2026-04-22,1
+2000348699,Luis Quiñónez,2000521376,Club Independiente de Yumbo S.A.,nation,6,,,191,2026-05-24,5
+2000364064,Clay Obara,20045159,Asheville City SC,nation,5,,,120,2026-03-31,1
+2000379662,Vitão,313,ATM,competition,1,503,,,2026-05-27,3
+2000391357,Sebastian Savini,129169,Käpylän Pallo,nation,10,,,142,2026-07-12,3
+2000393158,Luka Nuorela,33004683,FC Jazz,nation,10,,,142,2026-07-11,3
+2000394828,Léo Reis,301199,Uberlândia Esporte Clube SAF,nation,5,,,189,2026-03-11,1
+2000395405,Breki Snær Ketilsson,39056756,KA/D/K/H Under 19s,nation,10,,,148,2026-02-22,1
+2000396882,Elliot Batchelor,533,Lyngby Boldklub,nation,10,,,138,2026-07-13,0
+2000405038,Sebastian Svenningsen-Grønn,1382,Sarpsborg FK,nation,5,,,160,2026-06-12,1
+2000501173,David Martins,315,BAH,competition,1,117,,,2026-05-28,1
+2000509190,Railson,301170,MAR,competition,1,466,,,2026-05-24,3
+2000509426,Vegard Stærk,1382,Sarpsborg FK,nation,5,,,160,2026-06-12,2
+2000511099,Aron Freyr Haraldsson,39060048,Keflavík/Víðir/Hafnir Under 19s,nation,10,,,148,2026-04-26,1
+2000531154,Morteza Najafi,812,FF Jaro,competition,1,2950,,,2026-02-25,1
+2000537875,Jeppe Højgaard,2142,Vejle Boldklub,nation,10,,,138,2026-07-13,0
+2000544673,Salomon Särkkä,510222,Mikkelin Palloilijat,nation,10,,,142,2026-07-12,3
+2000581610,Ruslan Haapalainen,520845,Kotkan Työväen Palloilijat,competition,1,7666,,,2026-02-14,1
+2000583120,Jóhann Ingi Þórðarson,7841982,KFS,nation,10,,,148,2026-03-28,1
+2002104852,José Juan Basaldua,20041721,Little Rock Rangers,nation,5,,,120,2026-03-17,1
+2002112294,Sonny O'Malley,2000349389,Hickory FC,nation,5,,,120,2026-03-18,1

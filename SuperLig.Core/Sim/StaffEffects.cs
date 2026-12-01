@@ -28,7 +28,10 @@ namespace SuperLig.Core.Sim
     /// • Scout seviyesi (Club.ScoutLevel, Knowledge): scoutların (Judging Ability + Judging Potential)/2 → NeedScouts (6) bölge üstünde kapsama → 1 + 4 q (1–5); aynı anda sürdürülebilecek
     ///   scout görevi sayısı = scout sayısı.
     /// Personel sistemi yoksa (World.Staff boş: eski kayıt, dosya yok) ve yapay zekâ kulüplerinde (karar) takım antrenmanı ORTALAMA KADRO sayılır — q = StaffAiQuality (0,5; 4 koç × 2½★) → ×1,15;
-    /// öteki her şey ×1,00 (Tactical ve bireysel antrenman çarpanı, toparlanma, sakatlık riski, tedavi 1 gün/gün), scout seviyesi 3, görev sınırı yok. Kuruluş draft'ı
+    /// öteki her şey ×1,00 (Tactical ve bireysel antrenman çarpanı, toparlanma, sakatlık riski, tedavi 1 gün/gün), scout seviyesi 3, görev sınırı yok.
+    /// YAPAY ZEKÂ KULÜPLERİNİN ANTRENÖR KALİTESİ (karar; yalnız sayı — kişi yok): oyuncu gelişiminin antrenör çarpanı için her yapay zekâ kulübüne kurayla üç kalite sayısı verilir
+    /// (genel koçlar, kaleci koçu, gençlerle çalışma; <see cref="AiCoachQuality"/> — GameConfig.StaffAiCoachQuality aralığından, oyun boyunca sabit) ve insan kulübündeki formül uygulanır
+    /// (<see cref="DevelopmentFactor"/>). Personel sistemi olmayan oyunda gelişimin antrenör çarpanı herkeste ×1,00. Kuruluş draft'ı
     /// sürerken scout seviyesi 3'tür (personel draft'ın son adımında seçilir); draft kapanınca personelden yeniden hesaplanır (GameSession.FinishDraft → RefreshAll).
     /// </summary>
     public static class StaffEffects
@@ -132,7 +135,7 @@ namespace SuperLig.Core.Sim
         /// <summary>Taktik aşinalığı seans kazancı çarpanı: genel koçların Tactical'ı.</summary>
         public static double TacticalFactor(World world, Club club) => Active(world, club) ? Factor(CoachQ(world, club, s => s[StaffAttr.Tactical])) : 1.0;
 
-        /// <summary>Bireysel antrenman çarpanı: kaleci → kaleci koçları (Goalkeeping; kaleciler üstünde kapsama), öteki → genel koçlar ((Technical + Mental)/2); ≤ 21 yaş × gençlerle çalışma (0,85–1,15).</summary>
+        /// <summary>Bireysel antrenman çarpanı: kaleci → kaleci koçları (Goalkeeping; kaleciler üstünde kapsama), öteki → genel koçlar ((Technical + Mental)/2); ≤ 21 yaş × gençlerle çalışma (×1,00–×1,15).</summary>
         public static double IndividualFactor(World world, Club club, Player p)
         {
             if (!Active(world, club) || p == null) return 1.0;
@@ -146,6 +149,33 @@ namespace SuperLig.Core.Sim
                 double qy = Coverage(world.StaffOf(club).Where(s => s.IsCoach).Select(s => (double)s[StaffAttr.Youngsters]), young, Cap(young, NeedCoaches));
                 f *= 1.0 + (GameConfig.Current.StaffYouthMax - 1.0) * qy;   // gençlerle çalışma yalnız ekler (×1,00 … ×1,15)
             }
+            return f;
+        }
+
+        /// <summary>Yapay zekâ kulübünün kalite sayılarının türleri (<see cref="AiCoachQuality"/>): genel koçlar, kaleci koçu, gençlerle çalışma.</summary>
+        public const int AiCoach = 0, AiGkCoach = 1, AiYouth = 2;
+        private const int ItAiCoach = 401;   // kuranın kalemi
+
+        /// <summary>Yapay zekâ kulübünün antrenör kalitesi (karar; q 0–1 — insan kulübündeki kapsama ölçüsünün karşılığı; kişi yoktur, yalnız sayı): kulübe ve türe (AiCoach / AiGkCoach / AiYouth)
+        /// GameConfig.StaffAiCoachQuality aralığından kurayla verilir. Kura yalnız dünya seed'ine, kulübe ve türe bağlıdır: oyun boyunca sabittir, saklanmaz, her makinede aynıdır.
+        /// Yalnız oyuncu gelişimine girer (<see cref="DevelopmentFactor"/>); takım antrenmanı StaffAiQuality'de kalır.</summary>
+        public static double AiCoachQuality(World world, Club club, int kind)
+        {
+            var r = GameConfig.Current.StaffAiCoachQuality;
+            if (world == null || club == null || r == null || r.Length == 0) return 0;
+            double u = MoraleModel.Unit(MoraleModel.Salt(world.Settings.Seed, club.Id, kind, ItAiCoach));
+            return Math.Max(0, Math.Min(1, r.Length == 1 ? r[0] : r[0] + (r[1] - r[0]) * u));
+        }
+
+        /// <summary>GELİŞİMİN antrenör çarpanı (Development.GrowShare). İnsan kulübünde bireysel antrenmanın çarpanıdır (<see cref="IndividualFactor"/>). Yapay zekâ kulübünde aynı formül, kulübün
+        /// kurayla belirlenmiş kalite sayılarıyla işler (<see cref="AiCoachQuality"/>): kaleci → kaleci koçu, öteki → genel koçlar (×1,00 … StaffTrainingMax); ≤ 21 yaş × gençlerle çalışma
+        /// (×1,00 … StaffYouthMax). Kulüpsüz oyuncuda ve personel sistemi olmayan oyunda ×1,00.</summary>
+        public static double DevelopmentFactor(World world, Club club, Player p)
+        {
+            if (world == null || club == null || p == null || world.Staff.Count == 0) return 1.0;
+            if (club.IsHuman) return IndividualFactor(world, club, p);
+            double f = Factor(AiCoachQuality(world, club, p.IsGoalkeeper ? AiGkCoach : AiCoach));
+            if (p.Age <= GameConfig.Current.U21MaxAge) f *= 1.0 + (GameConfig.Current.StaffYouthMax - 1.0) * AiCoachQuality(world, club, AiYouth);
             return f;
         }
 

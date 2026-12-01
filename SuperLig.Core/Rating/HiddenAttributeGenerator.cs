@@ -6,15 +6,15 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.Rating
 {
     /// <summary>
-    /// FM'in 13 gizli niteliğini (HiddenAttr) EA verisinden + seed'li kişilik gürültüsünden üretir. Potansiyel gibi BİR KEZ üretilip CSV'ye yazılır
-    /// (konsol: <c>SuperLig.Console csv-turet</c>; 1–99 sütun adı = FM adı); CSV'de yoksa burada aynı formülle üretilir. Ekranda hiç görünmez.
+    /// FM'in 13 gizli niteliği (HiddenAttr) FM27 verisinden gelir (oyun dosyasının sütunları, 1–20). Ekranda hiç görünmez.
+    /// Dosyada gizli nitelikleri olmayan oyuncuya (yedek yol) burada üretilir: niteliklerden + seed'li kişilik gürültüsünden.
     ///
-    /// Formüller (İLK TASLAK, ayarlanacak). İç ölçek 1–99 (ekran karşılığı 1–20). Gürültü ±n üçgen dağılımlı (iki zarın ortalaması; çoğu oyuncu
+    /// Formüller. İç ölçek 1–99 (ekran karşılığı 1–20). Gürültü ±n üçgen dağılımlı (iki zarın ortalaması; çoğu oyuncu
     /// ortada), oyuncu id'sine bağlı deterministik. comp = Composure (kalecide 40 + 0.6·Composure — kalecilerde Composure düşük gelir).
     ///   Consistency        = 45 + .3·(comp − 60) + 1.2·min(10, max(0, yaş − 22))                     ±15   (deneyimle artar)
     ///   Important Matches  = 45 + .3·(comp − 60) + .3·(OVR − 65)                                       ±15   (büyük maç oyuncuları üst kulüplerde)
     ///   Injury Proneness   = 40 + 2.5·max(0, yaş − 28)                                                  ±18   (yüksek = sakatlanmaya yatkın)
-    ///   Versatility        = alternatif mevki sayısına göre 0→30, 1→50, 2→68, 3+→84                     ±8    (EA verisinden)
+    ///   Versatility        = alternatif mevki sayısına göre 0→30, 1→50, 2→68, 3+→84                     ±8
     ///   Dirtiness          = 30 + .5·(Aggression − 60)                                                  ±15
     ///   Adaptability       = 50 (+12 yabancı: uyruk ≠ ligin ülkesi)                                     ±18
     ///   Ambition           = 50 + 1.5·(Potansiyel − OVR)                                                ±18   (genç ve yüksek potansiyelli → hırslı)
@@ -58,7 +58,7 @@ namespace SuperLig.Core.Rating
             h[HiddenAttr.Temperament] = To99(55 - .4 * (agg - 60) + Noise(18));
         }
 
-        /// <summary>Değeri olmayan oyunculara üretir (CSV'de sütun yoksa); günlüğe kaynak, dağılım ve örnek tablo yazar.</summary>
+        /// <summary>Değeri olmayan oyunculara üretir; günlüğe kaynak, dağılım ve örnek tablo yazar.</summary>
         public static void Assign(World world, int seed, bool log = true)
         {
             int fromCsv = 0, generated = 0;
@@ -71,8 +71,8 @@ namespace SuperLig.Core.Rating
             if (!log) return;
             GameLog.Sub("Gizli nitelikler (FM: Consistency, Important Matches, Injury Proneness, Versatility, Dirtiness; kişilik: Adaptability, Ambition, Controversy, Loyalty, Pressure, Professionalism, Sportsmanship, Temperament)");
             GameLog.Line(generated == 0
-                ? $"{fromCsv} oyuncunun gizli nitelikleri CSV'den okundu. Ekranda görünmezler; maç/sakatlık/transfer/moral sistemleri kullanacak."
-                : $"{fromCsv} oyuncu CSV'den, {generated} oyuncuya üretildi (CSV'de sütun yoktu/boştu; seed {seed}). Kalıcı olması için: SuperLig.Console csv-turet");
+                ? $"{fromCsv} oyuncunun gizli nitelikleri oyun dosyasından (FM27). Ekranda görünmezler."
+                : $"{fromCsv} oyuncu oyun dosyasından (FM27), {generated} oyuncuya üretildi (dosyada boştu; seed {seed}).");
             var all = world.Players.ToList();
             GameLog.Line("Ortalama (1–20): " + string.Join(" · ", HiddenInfo.All.Select(h => $"{HiddenInfo.Name(h)} {all.Average(p => p.Hidden.Fm(h)):0.0}")));
             var sample = all.OrderByDescending(p => p.Ovr).Take(6)

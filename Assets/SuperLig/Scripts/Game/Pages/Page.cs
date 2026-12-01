@@ -328,7 +328,7 @@ namespace SuperLig.Game.Pages
                     st.AddToClassList("cov-stars"); if (scale != 1f) st.style.height = Px(14.5f); cell.Add(st);
                 }
                 string Rng(double lo, double hi) => hi > lo + 1e-9 ? $"{lo:0.#}–{hi:0.#}★" : $"{lo:0.#}★";
-                string names = string.Join(", ", e.Players.Take(6).Select(x => $"{x.player.Name} {Rng(x.stars, x.starsHigh)} ({(x.rating >= 20 ? "N" : x.rating >= 15 ? "A" : "C")})")) + (e.Players.Count > 6 ? $" +{e.Players.Count - 6}" : "");
+                string names = string.Join(", ", e.Players.Take(6).Select(x => $"{x.player.Name} {Rng(x.stars, x.starsHigh)} ({(x.rating >= SuperLig.Core.Rating.PositionFit.NaturalMin ? "N" : x.rating >= SuperLig.Core.Rating.PositionFit.AccomplishedMin ? "A" : "C")})")) + (e.Players.Count > 6 ? $" +{e.Players.Count - 6}" : "");
                 string backups = e.Backups.Count == 0 ? "" : "\nAlso competent here (not counted): " + string.Join(", ", e.Backups.Take(4).Select(x => $"{x.player.Name} {Rng(x.stars, x.starsHigh)}")) + (e.Backups.Count > 4 ? $" +{e.Backups.Count - 4}" : "");
                 cell.tooltip = $"{e.Role.Title}: {e.Count} natural or accomplished here" + (e.Count > 0 ? $" — average {Rng(e.Stars, e.StarsHigh)} at this position ({e.Natural} natural, {e.Accomplished} accomplished)\n{names}" : "") + backups + "\nStars = each player's rating at this position (weights of the position minus familiarity penalty), averaged over natural and accomplished players only; white part = players you do not know in full";
                 pitch.Add(cell);

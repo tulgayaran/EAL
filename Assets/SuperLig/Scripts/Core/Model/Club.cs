@@ -11,7 +11,7 @@ namespace SuperLig.Core.Model
     /// <summary>Duran top listesi (Club.SetPieceTakers dizini; Squad › Set Pieces).</summary>
     public enum SetPieceKind : byte { Penalty, FreeKick, Corner }
 
-    /// <summary>Kulüp: gerçek (EA verisi) ya da insan takımı (draft ile kurulur).</summary>
+    /// <summary>Kulüp: gerçek (FM27 verisi) ya da insan takımı (draft ile kurulur).</summary>
     public sealed class Club
     {
         public int Id { get; set; }

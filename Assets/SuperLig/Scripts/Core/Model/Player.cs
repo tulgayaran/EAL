@@ -11,16 +11,21 @@ namespace SuperLig.Core.Model
     /// </summary>
     public sealed class Player
     {
-        public int Id { get; set; }                 // EA ID (regen'lerde 1.000.000+)
+        public int Id { get; set; }                 // oyun dosyasının ID sütunu (FM'in oyuncu numarası FM_UID sütununda durur)
         public string Name { get; set; }
         public int Age { get; set; }
         public string Nation { get; set; }
         public Position Position { get; set; }
         /// <summary>İkincil mevkiler = mevki puanı ≥ 15 olanlar (accomplished); listelerdeki "D (RLC), DM" yazımı bunlardan kurulur. PositionRatings ile eşzamanlı tutulur (SetPosRating).</summary>
         public List<Position> AltPositions { get; } = new List<Position>();
-        /// <summary>Mevki puanları 1–20 (FM'in mevki yeteneği): ana mevki 20, ikincil 16–19, komşu mevkiler 10–14 (competent), iki adım uzak 5–9 (unconvincing); puanı olmayan mevki awkward (2).
-        /// CSV'deki Positions_FM sütunundan ("CB:20;LB:17;CDM:13") ya da dünya kurulurken Rating.PositionRatingGen üretir; bireysel antrenman yükseltir. Yerdeki güç cezası puandan (Rating.PositionFit).</summary>
+        /// <summary>Mevki puanları 1–20 (FM'in mevki yeteneği; kademeler Rating.PositionFit: 18–20 natural · 15–17 accomplished · 12–14 competent · 9–11 unconvincing · 5–8 awkward · 1–4 ineffectual): ana mevki 20; puanı olmayan mevki 2.
+        /// Oyun dosyasının Positions_FM sütunundan ("CB:20;LB:17;CDM:13" — FM27'nin mevki yatkınlıkları); bireysel antrenman yükseltir. Yerdeki güç cezası puandan (Rating.PositionFit).</summary>
         public Dictionary<Position, int> PositionRatings { get; } = new Dictionary<Position, int>();
+
+        /// <summary>Kanat bek puanları (WB R / WB L; FM27'nin WBR / WBL puanı, natural 20 yazılır). Oyunun 12 mevkisinden biri olmadığı için ayrı durur; 0 = veride yok (üretilmiş oyuncu, sürüm 121 ve öncesi
+        /// kayıt): puan bek ve kanat orta saha puanından türetilir (Rating.PositionFit.WingBackRating).</summary>
+        public int WingBackR { get; set; }
+        public int WingBackL { get; set; }
 
         public int PosRating(Position pos)
         {
@@ -45,14 +50,15 @@ namespace SuperLig.Core.Model
             else AltPositions.Remove(pos);
         }
         public Foot PreferredFoot { get; set; }
-        public int WeakFoot { get; set; }           // 1–5
-        public int SkillMoves { get; set; }         // 1–5
+        public int WeakFoot { get; set; }           // 1–5 (zayıf ayağın FM puanından: PlayerCsvLoader.WeakFootStars)
+        public int SkillMoves { get; set; }         // kullanılmıyor (veride yok; kayıt düzeninde durur)
         public int HeightCm { get; set; }
-        public int WeightKg { get; set; }
+        public int WeightKg { get; set; }           // kullanılmıyor (veride yok; kayıt düzeninde durur)
+        /// <summary>Oyuncu özellikleri (FM'in "player traits"i: "Runs With Ball Often" …); oyuncu sayfasının PLAYER TRAITS listesi.</summary>
         public List<string> PlayStyles { get; } = new List<string>();
         public Attributes Attributes { get; set; } = new Attributes();
 
-        /// <summary>FM'in gizli nitelikleri (ekranda görünmez; CSV'den okunur, yoksa HiddenAttributeGenerator üretir).</summary>
+        /// <summary>FM'in gizli nitelikleri (ekranda görünmez; oyun dosyasından okunur).</summary>
         public HiddenAttributes Hidden { get; set; } = new HiddenAttributes();
 
         /// <summary>Bağlı olduğu kulüp (null = serbest).</summary>
@@ -60,22 +66,22 @@ namespace SuperLig.Core.Model
         /// <summary>Kulübüne katıldığı gün (draft imzası, ikame, takviye, sezon içi transfer); null = veri setindeki kadrosunda (eski oyuncu). Yapay zekâ kulübü yeni aldığı oyuncuyu satmaz (Sim.TransferAi).</summary>
         public DateTime? JoinedOn { get; set; }
 
-        /// <summary>EA verisindeki OVR (kontrol için). Oyun içi OVR niteliklerden hesaplanır.</summary>
+        /// <summary>Oyun başındaki OVR: FM'in CA'sının karşılığı (RatingCalculator.OvrFromCa). Oyun içi OVR niteliklerden hesaplanır.</summary>
         public int SourceOvr { get; set; }
 
         /// <summary>
-        /// Kişisel düzeltme: EA'nın şöhret bonusu vb. yüzünden hesaplanan OVR ile EA OVR arasındaki fark.
-        /// Yükleme anında (EA − hesaplanan) olarak sabitlenir; sonra nitelikler değişse de aynı kalır,
-        /// böylece başlangıçta OVR = EA OVR olur, gelişim/gerileme ise niteliklerden gelir.
+        /// Kişisel düzeltme: CA'dan gelen OVR ile niteliklerden hesaplanan OVR arasındaki fark (FM'in CA'sı kendi mevki ağırlıklarıyla oluşur; bizim ağırlıklarımız onu tam vermez).
+        /// Yükleme anında (CA'nın OVR'ı − hesaplanan) olarak sabitlenir; sonra nitelikler değişse de aynı kalır,
+        /// böylece başlangıçta OVR tam olarak CA'nın karşılığıdır, gelişim/gerileme ise niteliklerden gelir.
         /// </summary>
         public int OvrAdjust { get; set; }
 
-        /// <summary>Gizli potansiyel (veri setinde yok; oyun üretir, bkz. PotentialGenerator). null = henüz üretilmedi.</summary>
+        /// <summary>Gizli potansiyel (OVR ölçeğinde): FM'in PA'sının karşılığı (RatingCalculator.OvrFromCa). null = henüz belirlenmedi.</summary>
         public int? Potential { get; set; }
 
-        /// <summary>Piyasa değeri / bonservis (€). Transfermarkt'tan (CSV TM_Value) ya da formülden (MarketValue.Estimate); oyun başında hesaplanır.</summary>
+        /// <summary>Piyasa değeri / bonservis (€). FM27 verisinden (oyun dosyasının Value sütunu) ya da formülden (MarketValue.Estimate); dünya kurulurken belirlenir.</summary>
         public long Value { get; set; }
-        /// <summary>Değer gerçek veriden mi (Transfermarkt) yoksa formülden mi.</summary>
+        /// <summary>Değer FM27'nin kaydındaki sayı mı (true), yoksa tahmin mi (benzer oyunculardan ya da formülden; oyuncu sayfasında "(estimated)").</summary>
         public bool ValueFromData { get; set; }
         /// <summary>Değerin ölçüsü: değerin son belirlendiği andaki OVR (0 = henüz yazılmadı — ilk aylık gelişim adımı o günkü OVR'yi yazar). Yaz değerlemesi (Sim.Development.Revalue)
         /// değeri, formülün bugünkü OVR ve yaşla verdiği değerin bu OVR ve bir önceki yaşla verdiğine oranıyla çarpar; sonra bugünkü OVR'yi yazar. Kayda girer (v118).</summary>
@@ -221,9 +227,9 @@ namespace SuperLig.Core.Model
         public double PotentialStars => StarRating.FromOvr(Math.Max(Ovr, Potential ?? Ovr));
 
         /// <summary>
-        /// Menajere gösterilen potansiyel aralığı (belirsizlik, karar 2026-09-12): gerçek PA bu aralığın içindedir.
-        /// Alt sınıra kadar mavi, alt–üst arası beyaz (belirsiz) yıldız. Genişlik oyuncu başına rastgele ½–2 yıldız
-        /// (yaşlılarda dar), oyun seed'ine bağlı. İleride scout/antrenör bilgisi aralığı daraltır. -1 = henüz atanmadı (kesin gösterilir).
+        /// Menajere gösterilen potansiyel aralığı (belirsizlik; PotentialGenerator.AssignUncertainty): gerçek PA bu aralığın içindedir.
+        /// Alt sınıra kadar mavi, alt–üst arası beyaz (belirsiz) yıldız. Üst uç gerçek PA'dır ya da ondan en çok GameConfig.PaTopOverHalf yarım yıldız yukarıdadır;
+        /// aralık üst uçtan aşağı açılır, genişlik oyuncu başına rastgele ½–2 yıldız (yaşlılarda dar), oyun seed'ine bağlı. -1 = henüz atanmadı (kesin gösterilir).
         /// </summary>
         public double PaLow { get; set; } = -1;
         public double PaHigh { get; set; } = -1;

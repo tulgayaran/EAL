@@ -1,0 +1,68 @@
+FM27 KAYDINDAN DÖKÜM — NASIL YENİDEN ÜRETİLİR
+=============================================
+
+Gereken: Python 3.12+ ve fmsave (pip install fmsave; açık kaynak, MIT). Döküm fmsave 0.14.10 ile alındı.
+
+1) Kayıttan tablolar (her biri ayrı komut; KAYIT = .fm dosyası, HAM = çıktı klasörü)
+
+   fmsave info KAYIT
+   fmsave validate KAYIT
+   fmsave export --all -o HAM/players.csv KAYIT players
+   ... aynı komut şu tablolar için: staff clubs nations competitions stadiums league-tables stages staff-lists
+       facilities affiliates fixtures finances contracts competition-rules transfer-windows officials
+       job-vacancies player-season-history player-season-stats injuries suspensions
+
+2) Düzenli dosyalar (DUZELTME = Data/FM27/duzeltme)
+
+   python 2_ligler.py    HAM maps.json                  → kulüp → yarışma (fikstür + lig tablosu), yarışmaların ülke içi sırası
+   python 3_dosyalar.py  HAM maps.json CIKTI DUZELTME   → FM27_Oyuncular.csv, FM27_Kadrolar.csv, FM27_Personel.csv,
+                                                           FM27_Kulupler.csv, FM27_Yarismalar.csv, FM27_Ulkeler.csv, FM27_Stadyumlar.csv
+
+   Ülke adları duzeltme/ulke_adlari.csv'den, yarışma adları duzeltme/lig_adlari.csv'den yazılır; tabloda adı olmayan
+   yarışma ülke içi sırayla adlandırılır ("Colombia #3"). Döküm yalnız kaydı ve düzeltme tablolarını okur.
+
+3) Oyunun veri dosyaları (bir üst klasördeki araç)
+
+   python ../fm27_oyun_verisi.py Data/FM27 Data/Oyun --kur 1.214 --tarih 2026-07-01
+
+   fm27_oyun_verisi.py şunları okur: Data/FM27/FM27_Oyuncular.csv, FM27_Kulupler.csv, ham/clubs.csv, duzeltme/*.csv.
+   Düzeltme tabloları elle düzenlenir (ulke_adlari.csv; kulup_adlari.csv: adı FM adından farklı yazılan kulüpler;
+   lig_adlari.csv; kupa_kulupleri.csv); araç yeniden çalıştırılınca oyun dosyaları yenilenir.
+
+4) Sütun denetimi (isteğe bağlı; FM23 = oyunun kendi ekranından dışa aktarılmış bir FM23 oyuncu listesi, projede durmaz)
+
+   python 4_fm23_denetim.py FM23 HAM/players.csv
+
+5) Lig kataloğu (sezonu başlamış kayıttan; KAYIT2 = aynı oyunun lig tabloları dolu kaydı, HAM2 = geçici klasör)
+
+   fmsave export --all -o HAM2/league-tables.csv KAYIT2 league-tables
+   fmsave export --all -o HAM2/competition-rules.csv KAYIT2 competition-rules
+   python ../fm27_ligler.py Data --ham HAM2      → Data/FM27/ligler/lig_tablolari.csv, yarisma_kurallari.csv (özet girdiler)
+                                                   Data/Oyun/Ligler.csv, LigUyelik.csv, Ligler_Rapor.md
+   python ../fm27_ligler.py Data                 → özet girdilerden yeniden üretir (kayıt gerekmez)
+
+   O kayıttan yalnız bu iki tablo alınır; özet girdilere yarışma numarası, tablo, kulüp numarası, takım yuvası ve kural
+   sayıları yazılır. Lig adı, kademesi ve türü elle yazılır: Data/FM27/duzeltme/lig_adlari.csv. Yeni bir yarışma
+   tabloya eklenmemişse araç onu "sınıflanmamış" diye bildirir ve 1 koduyla çıkar.
+
+   Başka ligler yüklü bir kayıttan lig eklemek (KAYIT3 = aynı veritabanıyla açılmış başka oyunun kaydı):
+
+   fmsave export --all -o HAM3/league-tables.csv KAYIT3 league-tables
+   fmsave export --all -o HAM3/competition-rules.csv KAYIT3 competition-rules
+   python ../fm27_ligler.py Data --ham HAM3 --ekle   → özet girdilerde tablosu bulunmayan yarışmaların tablosu ve kuralı
+                                                       bulunmayan yarışmaların kuralı eklenir; var olan satırlara dokunulmaz
+
+   2026/27 lig üyeliği veritabanından geldiği için kayıttan kayda aynıdır. Eklenen ligin kulüplerinin oyuncu dökümünde
+   kadrosu yoksa (kulüp başına A takım oyuncusu ortancası 11'in altında) araç bildirir; o lig lig_adlari.csv'de
+   "kadrosuz" diye işaretlenir ve kataloğa girmez.
+
+6) Oyunun okuduğu dosyalar (konsol; DATA = Data klasörü)
+
+   SuperLig.Console oyun-verisi DATA        → Assets/StreamingAssets/FM27_Oyun.csv, FM27_Ligler.csv; OVR kalibrasyonu
+                                              Assets/StreamingAssets/GameConfig.json'a; rapor Data/Oyun/FM27_Oyun_Rapor.md
+
+   Oyunun okuduğu dosyalar tek kopyadır ve Unity projesinin Assets/StreamingAssets klasöründedir; Data klasöründe kopyaları tutulmaz.
+
+Notlar
+   - Kulüp-yarışma bağı kayıtlardaki fikstür ve lig tablolarından çıkar. Yalnız bir kayıtta yüklü olan ligin tablosu vardır
+     (Çin Süper Ligi, Katar ve Kıbrıs ligleri hiçbir kayıtta yüklü değildir).

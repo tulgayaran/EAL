@@ -9,11 +9,11 @@ namespace SuperLig.Core.WorldGen
     /// <summary>
     /// U21 kadrosu (altyapı) — draft kapanışında her insan kulübüne otomatik kurulur (bkz. tasarım "Kuruluş draft'ı › Kapanış › U21"):
     /// U21SquadSize (25) genç, her mevkiye (SquadFiller ile aynı 25'lik şablon: 3 GK · 4 CB · 2 RB · 2 LB · 2 CDM · 3 CM · 2 CAM · 4 kanat · 3 ST),
-    /// gerçek havuzdan (hiçbir yarışmada oynamayan kulüplerin — EuroDraw.Entrants dışındakilerin — yaş ≤ U21MaxAge, OVR U21SquadOvrMin–U21SquadOvrMax = 63–74 → CA 1★–2★ oyuncuları; serbestler hariç). Rastgele ama bütçeye bağlı:
+    /// gerçek havuzdan (hiçbir yarışmada oynamayan kulüplerin — EuroDraw.Entrants dışındakilerin — yaş ≤ U21MaxAge, OVR U21SquadOvrMin–U21SquadOvrMax = 58–69 → CA 1★–2★ oyuncuları; serbestler hariç). Rastgele ama bütçeye bağlı:
     /// seviye L = U21 bütçesinin YouthMin → YouthMax arasındaki konumu (0–1); hedef ortalama OVR = Low + L·(High − Low) (vars. 68 → 71, ortalama ~1½★),
     /// oyuncu başına hedef ± Spread (vars. 3) rastgele. POTANSİYEL bant kotasıyla: her oyuncu için gösterilen PA aralığının üst ucuna göre bir bant çekilir
-    /// (yüksek ≥ 4★ / orta 2½–3½★ / düşük &lt; 2½★; paylar bütçe payına göre yüksek %8→16, düşük %25→10, orta kalan) ve o banttaki aday tercih edilir —
-    /// böylece 25 gençten en çok 2–4ü 4★+ potansiyel gösterir, çoğunluk 2½–3½★ (karar: ilk sürümde neredeyse herkes 4–5★ görünüyordu).
+    /// (yüksek ≥ 3½★ / orta 2½–3★ / düşük &lt; 2½★ — GameConfig.U21PaHighStar / U21PaMidStar; paylar bütçe payına göre yüksek %8→16, düşük %25→10, orta kalan) ve o banttaki aday tercih edilir —
+    /// böylece 25 gençten en çok 2–4'ü 3½★ ve üstü potansiyel gösterir, çoğunluk 2½–3★ (karar; gösterilen üst uç gerçek PA'dan en çok ½★ yukarıdadır — PotentialGenerator.AssignUncertainty).
     /// Gençler kulübün YouthPlayerIds listesine girer: A takımından ayrı (Best11, kadro sayısı ve maaş faturasına girmez; maaşları U21 bütçesinden sayılır).
     /// Seed ile deterministik. AI LİG KULÜPLERİ de U21 alır — dünya kurulurken (WorldBuilder; karar 2026-09-22: draft boyunca kulüp sayfalarında görünsün), güçlüden zayıfa:
     /// seviye Best11 OVR'ından (U21AiBest11Lo → 0, Hi → 1), kadro 25–30 (seviyeyle). İnsan kulüplerinin U21'i draft kapanışında (bütçe payı belli olunca), kalan havuzdan.

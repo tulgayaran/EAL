@@ -593,22 +593,22 @@ Oyuncu maça dört katmanla girer: ham nitelikler önce **on altı bileşik puan
 
 | Bileşik | Formül |
 |---|---|
-| BuildUp (kurma) | ,30 ShortPassing + ,15 BallControl + ,15 Vision + ,15 Decisions + ,15 Composure + ,10 LongPassing |
-| Carry (taşıma) | ,30 Dribbling + ,20 Acceleration + ,15 SprintSpeed + ,10 Agility + ,15 BallControl + ,10 Flair |
-| Create (yaratma) | ,30 Vision + ,15 ShortPassing + ,10 Crossing + ,10 LongPassing + ,20 Decisions + ,15 Flair |
-| Cross (orta) | ,55 Crossing + ,20 Vision + ,15 BallControl + ,10 Decisions |
-| Finish (bitiricilik) | ,40 Finishing + ,20 Composure + ,25 Positioning + ,15 Anticipation |
-| LongShot (uzaktan şut) | ,55 LongShots + ,15 Finishing + ,15 BallControl + ,15 Composure |
-| Heading (kafa) | ,50 Heading + ,25 Jumping + ,15 Strength + ,10 Bravery + boy payı |
+| BuildUp (kurma) | ,40 Passing + ,15 FirstTouch + ,15 Vision + ,15 Decisions + ,15 Composure |
+| Carry (taşıma) | ,30 Dribbling + ,20 Acceleration + ,15 Pace + ,10 Agility + ,15 FirstTouch + ,10 Flair |
+| Create (yaratma) | ,30 Vision + ,25 Passing + ,10 Crossing + ,20 Decisions + ,15 Flair |
+| Cross (orta) | ,55 Crossing + ,20 Vision + ,15 FirstTouch + ,10 Decisions |
+| Finish (bitiricilik) | ,40 Finishing + ,20 Composure + ,25 OffTheBall + ,15 Anticipation |
+| LongShot (uzaktan şut) | ,55 LongShots + ,15 Finishing + ,15 FirstTouch + ,15 Composure |
+| Heading (kafa) | ,50 Heading + ,25 JumpingReach + ,15 Strength + ,10 Bravery + boy payı |
 | Defend (savunma) | ,25 Tackling + ,22 Marking + ,18 Anticipation + ,10 Concentration + ,10 Strength + ,08 Aggression + ,07 Decisions |
 | Press (pres) | ,30 WorkRate + ,20 Stamina + ,15 Acceleration + ,15 Aggression + ,10 Teamwork + ,10 Tackling — motorda kullanılmaz (8.9) |
-| Aerial (hava topu) | ,40 Heading + ,30 Jumping + ,20 Strength + ,10 Bravery + boy payı |
-| Pace (hız) | ,50 Acceleration + ,50 SprintSpeed |
-| FreeKick | ,60 FreeKickAccuracy + ,25 LongShots + ,15 Composure |
-| Penalty | ,60 Penalties + ,25 Composure + ,15 Finishing |
-| GkStop (kurtarış) | ,35 GkReflexes + ,20 GkHandling + ,20 GkPositioning + ,15 GkOneOnOnes + ,10 Agility (saha oyuncusu 4) |
-| GkAerial (kaleci hava) | ,40 GkAerialReach + ,20 GkCommunication + ,15 GkPunching + ,25 GkHandling + boy payı (saha oyuncusu 5) |
-| GkDist (dağıtım) | ,50 GkKicking + ,30 GkThrowing + ,20 Composure — motorda kullanılmaz (8.9) |
+| Aerial (hava topu) | ,40 Heading + ,30 JumpingReach + ,20 Strength + ,10 Bravery + boy payı |
+| Pace (hız) | ,50 Acceleration + ,50 Pace (nitelik) |
+| FreeKick | ,60 FreeKickTaking + ,25 LongShots + ,15 Composure |
+| Penalty | ,60 PenaltyTaking + ,25 Composure + ,15 Finishing |
+| GkStop (kurtarış) | ,35 Reflexes + ,20 Handling + ,20 Positioning + ,15 OneOnOnes + ,10 Agility (saha oyuncusu 4) |
+| GkAerial (kaleci hava) | ,40 AerialReach + ,20 Communication + ,15 Punching + ,25 Handling + boy payı (saha oyuncusu 5) |
+| GkDist (dağıtım) | ,50 Kicking + ,30 Throwing + ,20 Composure — motorda kullanılmaz (8.9) |
 
 **8.2 Etkin değer** (`Eff(p, bileşik)`) — bileşik kullanılacağı her anda:
 
@@ -616,7 +616,7 @@ Eff = bileşik × Fam × EnergyFactor(Energy) × SharpnessFactor × MoraleFactor
 
 | Çarpan | Formül / değerler |
 |---|---|
-| Fam (mevki aşinalığı, `PositionFit.FamiliarityAtSlot`) | Natural 1,00 · Accomplished 0,96 · Competent 0,90 · Unconvincing 0,82 · Awkward 0,72. Yerin tercih mevkilerinden (ör. DR: RB, RM, CB) oyuncunun en iyi bildiği alınır; mevki puanı ≥ 20 Natural, ≥ 15 Accomplished, ≥ 10 Competent, ≥ 5 Unconvincing. Kanat beki yerleri (WBL/WBR) ayrı puanla. |
+| Fam (mevki aşinalığı, `PositionFit.FamiliarityAtSlot`) | Natural 1,00 · Accomplished 0,96 · Competent 0,90 · Unconvincing 0,82 · Awkward ve Ineffectual 0,72. Yerin kendi mevkisindeki aşinalık alınır (DCL = CB, DR = RB, ML = LM…; forvet yeri ST / CF'nin yükseği). Kademeler FM27'nin eşikleriyledir: mevki puanı ≥ 18 Natural, ≥ 15 Accomplished, ≥ 12 Competent, ≥ 9 Unconvincing, ≥ 5 Awkward, altı Ineffectual. Kanat beki yerleri (WBL/WBR) oyuncunun kanat bek puanıyla (FM27'nin WB puanı). |
 | EnergyFactor | 1 − 0,30 × (1 − Energy/100): 100 → 1,00 · 70 → 0,91 · 50 → 0,85 · 0 → 0,70. Energy maç başında max(30, kondisyon), maç boyunca iner (8.3). |
 | SharpnessFactor | 0,97 + 0,06 × keskinlik/100 (0,97 … 1,03). |
 | MoraleFactor | Oyuncu başına, maç başına kurayla kademenin aralığından (maç boyunca sabit; `GameConfig.MoraleFactorMin / Max`): Very Poor 0,948–0,974 · Poor 0,9675–0,9935 · Okay 0,9805–1,0065 · Good 0,987–1,013 · Very Good 1,000–1,026 · Superb 1,013–1,039. Aralıklar komşu kademeyle örtüşür. |
@@ -624,7 +624,7 @@ Eff = bileşik × Fam × EnergyFactor(Energy) × SharpnessFactor × MoraleFactor
 | Form | 1 + 0,02 × clamp(son 5 maç ortalama puanı − 6,8, −0,8, +0,8) × n/5 (n = kayıt sayısı, 2'den azsa 1,0): en çok ±%1,6. |
 | DayForm, Boost, Coord, eksik adam | Takım çarpanları (3.6–3.7). |
 
-Bileşik olmayan doğrudan nitelikler (8.5) bu çarpanlardan geçmez — yalnız `LongPassing` pas sapmasında `Eff` ile okunur.
+Bileşik olmayan doğrudan nitelikler (8.5) bu çarpanlardan geçmez — yalnız `Passing` pas sapmasında `Eff` ile okunur.
 
 **8.3 Oyuncu başına sabitler** (`Build`, maç başında):
 
@@ -688,10 +688,10 @@ Ek olarak kaleci değişiminde `BestSub` ve `Lineup.AutoPick` yerdeki OVR'yi (`P
 | Stamina | `Move` | enerji tüketimi × (1,3 − 0,6 × Stamina/20); sprint deposu boşalması × (1,3 − 0,6 × Stamina/20) (tam hızda 8–12 sn) |
 | WorkRate | `Build` | topsuz canlılık Tempo (8.3) |
 | Marking | `Behave` | adam alma menzili 8 + 10 × Marking/20 m (× satır × Mark); markaj noktasından sapma `MatchMarkSlop` × (1 − Marking/20) × (0,5 + Mark) m (Marking 8 Man-to-man'de 1,7 m, 18'de 0,3 m); sıkı markajın alıcıya pas sapması kazancı × clamp((Marking − 6)/10; 0; 1,2) (≤ 6 hiç, 11 yarım, 16 tam); adamına faulü × (0,85 + 0,3 (1 − Marking/20)) (6.15) |
-| Positioning | `Behave` | açıya kaçma: hedef kayması en iyi yana, Positioning/20 > 0,6 ise koşarak (3 m'den uzaksa); markajdan sıyrılma koşusu Positioning/20 > 0,6 ise sprint |
+| OffTheBall | `Behave` | açıya kaçma: hedef kayması en iyi yana, OffTheBall/20 > 0,6 ise koşarak (3 m'den uzaksa); markajdan sıyrılma koşusu OffTheBall/20 > 0,6 ise sprint |
 | Dribbling | `TryFeint` | çalım denemesi olasılığı (0,05 + 0,20 × Dribbling/20) × (0,6 + 0,8 Dribble talimatı) (10 → %15, 18 → %23; 8 sn'de bir, 2,6 m'de kovalayan varken) |
 | Dribbling, Flair | `TryRoundKeeper` | bire birde kaleciyi çalımlama denemesi olasılığı: (Dribbling + Flair) / 2 = 8 → %14, 18 → %40 (arası doğrusal) × (0,6 + 0,8 Dribble talimatı); 20 sn'de bir, kaleci önünde 2–9 m'deyken |
-| LongPassing | `Pass` | uzun / havadan pas sapması σ = 0,8 + 1,8 × (1 − Eff/20) m (× tempo payı) |
+| Passing | `Pass` | uzun / havadan pas sapması σ = 0,8 + 1,8 × (1 − Eff/20) m (× tempo payı) |
 | Tackling | `Tackles` | arkadan müdahale fırsatı × (0,35 + 0,5 × Tackling/20) |
 | Aggression | `Tackles` | faul olasılığı × (0,6 + 0,4 × Aggression/20) |
 
@@ -708,7 +708,7 @@ Ek olarak kaleci değişiminde `BestSub` ve `Lineup.AutoPick` yerdeki OVR'yi (`P
 
 **8.8 Durum değişkenleri** (maçtan maça değişir): kondisyon → Energy (8.2–8.3; maç sonunda kondisyon = EnergyEnd); keskinlik (maçla +1 … +6, oynamayınca −1); moral (`MoraleModel`); form (son beş maçın puanı); mevki aşinalığı (bireysel antrenmanla değişir); taktik aşinalığı (Coord ve düğmeler, bölüm 1). Enerji 62 − 0,1 × (dakika − 60) altına inen saha oyuncusu `AutoSubs` ile değiştirilir (58. dakikadan sonra, 5 dakikada bir, giren çıkanın %85'inden iyiyse).
 
-**8.9 Maça yansımayan nitelikler.** Press bileşiği ve GkDist bileşiği hesaplanır ama motorun hiçbir formülünde yoktur (Press yalnız yapay zekânın stil seçiminde, bölüm 9); dolayısıyla Teamwork yalnız Press üzerinden, GkKicking ve GkThrowing yalnız GkDist üzerinden tanımlıdır ve maça etkisizdir. Balance, Determination, Leadership, GkEccentricity hiçbir bileşiğe girmez. Pres koşusunun hızı ve dayanıklılığı Pace, Acceleration, Stamina ve WorkRate'ten gelir; kaleci dağıtımının isabeti saha oyuncusuyla aynı pas formülünden (BuildUp / LongPassing — kalecide bunlar EA'dan gelen ham değerlerdir).
+**8.9 Maça yansımayan nitelikler.** Press bileşiği ve GkDist bileşiği hesaplanır ama motorun hiçbir formülünde yoktur (Press yalnız yapay zekânın stil seçiminde, bölüm 9); dolayısıyla Teamwork yalnız Press üzerinden, Kicking ve Throwing yalnız GkDist üzerinden tanımlıdır ve maça etkisizdir. FM'in 47 niteliğinden dokuzu motorun hiçbir formülünde yoktur: Corners, Long Throws, Technique, Leadership, Balance, Natural Fitness, Command of Area, Eccentricity, Rushing Out (Tasarım §3.4). Pres koşusunun hızı ve dayanıklılığı Pace, Acceleration, Stamina ve WorkRate'ten gelir; kaleci dağıtımının isabeti saha oyuncusuyla aynı pas formülünden gelir (BuildUp / Passing).
 
 **8.10 Puan (rating).** Nitelikler puana olaylar üzerinden yansır: Rating = 6,7 + Points (3–10), canlı puan 6,7 + Points × (0,6 + 0,4 × ilerleme) + sonuç payı. Olay puanları: ikili mücadele / kesme kazanma +0,03, kaybetme −0,02; isabetli şut +0,02; büyük fırsat (q ≥ 0,20) kaçırma −0,15; fırsat yaratma +0,08; gol +0,50 (penaltı +0,30), asist +0,30, takım arkadaşlarına +0,04; yenilen golde kaleci −0,20, defans −0,12, orta saha −0,08, ileri −0,05; kurtarış +0,10 (büyük fırsatta +0,20); faul −0,02, sarı −0,10, kırmızı −0,60. Sonuç payı (sahadaki süreyle orantılı): galibiyet +0,15 (fark başına +0,03, en çok +0,24), mağlubiyet −0,15 (fark başına −0,05, en çok −0,30), gol yememiş kaleci ve defans +0,20, olay dengesi −0,12; 30 dakikadan az oynayanın puanı ×0,6. İyi bitirici daha çok gol, iyi savunmacı daha çok kazanılan mücadele ve kesme üretir; puan buradan gelir, nitelikten doğrudan değil.
 

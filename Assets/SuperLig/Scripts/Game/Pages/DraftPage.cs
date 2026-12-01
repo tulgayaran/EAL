@@ -99,7 +99,7 @@ namespace SuperLig.Game.Pages
                 rows.Clear(); rows.AddRange(signed); rows.AddRange(picked); rows.AddRange(rest);
                 string signedTxt = signed.Count > 0 ? $"{signed.Count} signed + " : "";
                 lv?.RefreshItems();
-                string knowledge = pre ? $"  Every manager sees the same information: well-known players in full, the rest as ranges — from narrow (good) to wide (vague: up to CA ±{Knowledge.CaWidth(World, MyClub):0.#}★, attributes ±{Knowledge.AttrWidth(World, MyClub)}) — until you sign them; buying unseen is your risk. Your scouting budget sharpens the ranges once the season starts." : "";
+                string knowledge = pre ? $"  Every manager sees the same information: well-known players in full, the rest as ranges — from narrow (good) to wide (vague: CA range up to {Knowledge.CaWidth(World, MyClub):0.#}★ wide, attributes ±{Knowledge.AttrWidth(World, MyClub)}) — until you sign them; buying unseen is your risk. Your scouting budget sharpens the ranges once the season starts." : "";
                 note.text = pre
                     ? (PlayerSearch.Tokens(_search).Sum(t => t.Length) < 2 ? $"{picked.Count} picked (top rows). Type at least 2 letters to search the whole database." : $"{picked.Count} picked (top rows) + {rest.Count} search results.") + knowledge
                     : World.Draft.ListRound >= 2

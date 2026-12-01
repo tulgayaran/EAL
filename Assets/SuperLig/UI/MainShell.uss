@@ -338,7 +338,8 @@
 .pos-dot.accomplished { background-color: rgb(30, 150, 62); }      /* koyu yeşil — natural'dan açık seçik ayrılır */
 .pos-dot.competent { background-color: rgb(215, 205, 40); }
 .pos-dot.unconvincing { background-color: rgb(230, 140, 30); }
-.pos-dot.awkward { background-color: rgb(58, 44, 38); }
+.pos-dot.awkward { background-color: rgb(196, 78, 44); }            /* kırmızıya çalan koyu turuncu (FM awkward, 5–8) */
+.pos-dot.ineffectual { background-color: rgb(58, 44, 38); }        /* 1–4: aşinalık yok (FM'de nokta boş) */
 
 /* ölçek çubukları / form / istatistik */
 .meter-row { margin-bottom: 6px; }
@@ -615,12 +616,13 @@
 /* Mini mevki haritası (PlayerCols.PosMap, FM position map): koyu plaka, 6 × 3 nokta; renk = o yerdeki aşinalık */
 .pm-grid { flex-direction: column; align-items: center; justify-content: center; padding: 3px; border-radius: 4px; background-color: rgb(58, 60, 70); }   /* plaka gri: siyah noktalar üstünde seçilir */
 .pm-row { flex-direction: row; }
-.pm-dot { border-radius: 4px; background-color: rgb(37, 37, 37); }   /* awkward: FM'deki gibi koyu (#252525) */
+.pm-dot { border-radius: 4px; background-color: rgb(37, 37, 37); }   /* ineffectual (1–4): FM'deki gibi koyu (#252525) */
 .pm-dot.empty { background-color: rgba(0, 0, 0, 0); }   /* ST / GK satırının kenarları: boş (hiza korunur) */
 .pm-dot.natural { background-color: rgb(40, 215, 80); }
 .pm-dot.accomplished { background-color: rgb(120, 195, 60); }
 .pm-dot.competent { background-color: rgb(225, 195, 40); }
 .pm-dot.unconvincing { background-color: rgb(225, 120, 40); }
+.pm-dot.awkward { background-color: rgb(190, 72, 44); }
 .pm-cell { height: auto; flex-grow: 1; flex-direction: column; justify-content: center; align-items: center; }
 /* İki satırlı ad hücresi (PlayerCols.NameSub): ad + soluk alt satır */
 .name-sub-cell { flex-direction: column; justify-content: center; padding: 0 6px; }
@@ -993,6 +995,22 @@
 .setup-toggle .unity-toggle__checkmark { width: 16px; height: 16px; background-color: var(--panel-2); border-width: 1px; border-color: var(--line); border-radius: 3px; }
 .setup-toggle:checked .unity-toggle__checkmark { background-color: var(--accent); border-color: var(--accent); }
 .setup-status { color: var(--yellow); margin-top: 8px; }
+/* Kurulum: lig seçimi (SetupFlow.ShowLeaguePage) — ülke ülke üç sütun, işaret kutuları */
+.league-sum { font-size: 13px; -unity-font-style: bold; color: var(--text); letter-spacing: 1px; }
+.league-scroll { max-height: 560px; margin-top: 10px; border-width: 1px; border-color: var(--line); border-radius: 4px; background-color: var(--panel-2); }
+.league-cols { flex-direction: row; padding: 6px 4px; }
+.league-col { flex-grow: 1; flex-basis: 0; padding: 0 8px; }
+.league-country { margin-bottom: 10px; }
+.league-head { flex-direction: row; align-items: center; height: 24px; border-bottom-width: 1px; border-color: var(--line); margin-bottom: 2px; }
+.league-head .flag { margin-left: 2px; margin-right: 6px; }
+.league-cname { font-size: 12px; -unity-font-style: bold; color: var(--accent); letter-spacing: 1px; }
+.league-row { flex-direction: row; align-items: center; height: 22px; }
+.league-row:hover { background-color: rgba(255, 255, 255, 0.04); }
+.league-toggle { margin: 0; }
+.league-row .league-toggle { flex-grow: 1; flex-shrink: 1; margin-left: 4px; overflow: hidden; }
+.league-row .league-toggle .unity-toggle__text { color: var(--text); }
+.league-toggle:disabled { opacity: 0.6; }
+.league-count { width: 28px; font-size: 12px; color: var(--dim); -unity-text-align: middle-right; }
 .lobby-list { margin-top: 16px; border-width: 1px; border-color: var(--line); border-radius: 6px; background-color: var(--panel-2); }
 .lobby-row { flex-direction: row; align-items: center; height: 36px; padding: 0 12px; border-bottom-width: 1px; border-bottom-color: var(--line); }
 .lobby-seat { width: 70px; color: var(--dim); font-size: 12px; letter-spacing: 1px; }

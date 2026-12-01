@@ -8,18 +8,16 @@ namespace SuperLig.Core.Rating
 {
     /// <summary>
     /// OVR → yıldız (1–5, yarım adım). Menajer OVR'ı görmez, bu yıldızı görür (CA/PA). Ölçek MUTLAK (kulübe göre değil).
-    /// Kalibrasyon 4 (2026-09-21): KARAR — alt taraf genişletildi, 4'er OVR'lık eşit basamaklar; tepe aynı (5★ yine yalnızca OVR ≥ 90):
-    ///   &lt;62 → 1 · 62 → 1½ · 66 → 2 · 70 → 2½ · 74 → 3 · 78 → 3½ · 82 → 4 · 86 → 4½ · 90+ → 5
-    /// Gerekçe: eski ölçekte (&lt;68 → 1★) ligin alt kademe kulüpleri (Rio Ave, NAC Breda: kadro OVR 60–70) baştan sona 1★ görünüyordu — 16 gerçek kulübün
-    /// 429 oyuncusunun 100'ü 1★, 63'ü 1½★ idi; şimdi Primeira Liga'nın orta sıra takımı 1½–2½★. Draft hedefleri (75–85) 3–4★, Haaland 90 → 5★ (7 oyuncu).
-    /// Kalibrasyon 3 (2026-09-19): hiçbir yerde ½★ yok, en düşük 1★. İlk formül ((OVR−50)/8, 88+ → 5★) fazla cömertti.
+    /// KARAR — dörder OVR'lık eşit basamaklar, FM'in CA ölçeğine göre (OVR = 35 + 0,294 × CA):
+    ///   &lt;60 → 1 · 60 → 1½ · 64 → 2 · 68 → 2½ · 72 → 3 · 76 → 3½ · 80 → 4 · 84 → 4½ · 88+ → 5
+    /// Oyun dosyasının 17.219 oyuncusunda 5★ 12 (CA 179 ve üstü), 4½★ 42, 4★ 163 oyuncu. Hiçbir yerde ½★ yoktur, en düşük 1★.
     /// </summary>
     public static class StarRating
     {
         /// <summary>En düşük yıldız (½★ yok). Aralık ve gösterim alt sınırı da bu.</summary>
         public const double Min = 1.0;
-        /// <summary>Yarım yıldız eşikleri (OVR): her eşik Min'in üstüne yarım yıldız ekler. Değiştirince konsolda "csv-fm" ile CSV'deki (bilgi amaçlı) CA/PA sütunları yenilenir.</summary>
-        public static int[] Thresholds = { 62, 66, 70, 74, 78, 82, 86, 90 };
+        /// <summary>Yarım yıldız eşikleri (OVR): her eşik Min'in üstüne yarım yıldız ekler.</summary>
+        public static int[] Thresholds = { 60, 64, 68, 72, 76, 80, 84, 88 };
 
         public static double FromOvr(int ovr)
         {

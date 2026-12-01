@@ -3,14 +3,14 @@ using System;
 namespace SuperLig.Core.Model
 {
     /// <summary>
-    /// Oyuncunun ham nitelikleri (42 değer: FM'in görünür nitelikleri — 23 saha, 9 mental, 10 kaleci; kaynak FM23 birleştirmesi, bkz. FmMerge).
-    /// ANA ÖLÇEK FM'in 1–20'si; iç saklama 1–99 (bant ortası 5v−2: 1→3 … 20→98) ki gelişim/gerileme ince adımlarla işlesin (FM de içeride ince ölçek tutar).
-    /// EKRANDA 1–20: <see cref="Fm"/> = tavan(değer / 5). CSV'de her niteliğin yanında "_20" sütunu (asıl değer) durur.
-    /// Saha oyuncularında GK nitelikleri 0, kalecilerde saha nitelikleri de dolu gelir (EA verisi böyle).
+    /// Oyuncunun nitelikleri (47 değer: FM'in görünür nitelikleri — Technical 14, Mental 14, Physical 8, Goalkeeping 11; kaynak FM27 verisi, tasarım §3.10).
+    /// EKRAN ÖLÇEĞİ FM'in 1–20'si; iç saklama 1–99 ki gelişim ve gerileme ince adımlarla işlesin (FM de içeride 1–100 tutar). EKRANDA <see cref="Fm"/> = tavan(değer / 5).
+    /// FM'in ham değeri (1–100) iç ölçeğe <see cref="FromFmRaw"/> ile çevrilir: ekrandaki sayı FM'dekiyle aynı çıkar.
+    /// 47 niteliğin hepsi her oyuncuda doludur (saha oyuncusunun kaleci nitelikleri FM'deki düşük sayılardır).
     /// </summary>
     public sealed class Attributes
     {
-        public const int Count = 42;
+        public const int Count = 47;
         public const int FmMax = 20;
         private readonly int[] _v = new int[Count];
 
@@ -27,6 +27,10 @@ namespace SuperLig.Core.Model
         public static int ToFm(int v) => Math.Max(1, Math.Min(FmMax, (v + 4) / 5));
 
         public static int Clamp(int v) => v < 0 ? 0 : (v > 99 ? 99 : v);
+
+        /// <summary>FM'in ham değeri (1–100) → iç ölçek (1–99). FM ekranda en az 1, (ham + 2) / 5 gösterir (tam bölme); iç değer = ham − 2 seçilince
+        /// <see cref="ToFm"/> aynı sayıyı verir (ham 73 → 71 → 15; ham 72 → 70 → 14). 0 ya da boş = nitelik yok (0).</summary>
+        public static int FromFmRaw(int raw) => raw <= 0 ? 0 : Math.Max(1, Math.Min(99, raw - 2));
 
         public Attributes Clone()
         {

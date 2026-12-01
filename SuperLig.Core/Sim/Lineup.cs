@@ -313,7 +313,7 @@ namespace SuperLig.Core.Sim
                 Player pick = null;
                 foreach (var pos in slot.Prefs)
                 {
-                    pick = pool.Where(p => !used.Contains(p.Id) && p.CanPlay(pos)).OrderByDescending(p => FitScore(p, slot)).ThenByDescending(p => p.OvrAt(pos)).FirstOrDefault();   // yerdeki güç (WBL/WBR: türetilmiş kanat bek puanı)
+                    pick = pool.Where(p => !used.Contains(p.Id) && p.CanPlay(pos)).OrderByDescending(p => FitScore(p, slot)).ThenByDescending(p => p.OvrAt(pos)).FirstOrDefault();   // yerdeki güç (WBL/WBR: kanat bek puanı)
                     if (pick != null) break;
                 }
                 if (pick == null && !strict) pick = pool.Where(p => !used.Contains(p.Id) && slot.IsGk == p.IsGoalkeeper).OrderByDescending(p => FitScore(p, slot)).FirstOrDefault();   // mevkisi tutan yoksa yerde (aşinalık cezasıyla) en güçlü

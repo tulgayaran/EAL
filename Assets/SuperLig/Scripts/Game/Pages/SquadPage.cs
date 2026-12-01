@@ -40,7 +40,7 @@ namespace SuperLig.Game.Pages
             k["inf"] = p => InfKey(p);   // kartlar sıradaki resmî maçın grubunda, kayıt sıradaki maçın yarışmasında
             k["con"] = p => p.Condition; k["shp"] = p => p.Sharpness; k["mor"] = p => p.MoralePts; k["hap"] = p => (int)p.PlayingTimeHappiness;
             k["l5"] = p => p.AvgRatingLast(5); k["l5av"] = p => p.AvgRatingLast(5); k["apps"] = p => p.Apps; k["gls"] = p => p.Goals; k["ast"] = p => p.Assists; k["avr"] = p => p.AvgRating;
-            k["h"] = p => p.HeightCm; k["w"] = p => p.WeightKg; k["foot"] = p => (int)p.PreferredFoot;
+            k["h"] = p => p.HeightCm; k["foot"] = p => (int)p.PreferredFoot;
             return k;
         }
 
@@ -547,7 +547,7 @@ namespace SuperLig.Game.Pages
                     var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("sp-row");
                     var ord = new Label(Ordinal(shown + 1)); ord.AddToClassList("sp-ord"); row.Add(ord);
                     var name = new Label(x.player.Name); name.AddToClassList("sp-name"); name.AddToClassList("link"); var pp = x.player; name.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); PlayerMenu.Attach(name, pp); row.Add(name);
-                    var fam = new Label(x.rating >= 20 ? "N" : x.rating >= 15 ? "A" : "C"); fam.AddToClassList("sp-fam"); fam.tooltip = x.rating >= 20 ? "natural" : x.rating >= 15 ? "accomplished" : "competent"; row.Add(fam);
+                    var fam = new Label(x.rating >= SuperLig.Core.Rating.PositionFit.NaturalMin ? "N" : x.rating >= SuperLig.Core.Rating.PositionFit.AccomplishedMin ? "A" : "C"); fam.AddToClassList("sp-fam"); fam.tooltip = x.rating >= SuperLig.Core.Rating.PositionFit.NaturalMin ? "natural" : x.rating >= SuperLig.Core.Rating.PositionFit.AccomplishedMin ? "accomplished" : "competent"; row.Add(fam);
                     var st = MakeStars(x.stars, false, 8, x.starsHigh > x.stars + 1e-9 ? x.starsHigh : -1); st.AddToClassList("sp-stars"); row.Add(st);   // 12 px yıldız (8 × 1,45)
                     card.Add(row); shown++;
                 }
@@ -638,7 +638,6 @@ namespace SuperLig.Game.Pages
             cols.Add(PlayerCols.Pa(rows));
             cols.Add(PlayerCols.Nat(rows, 140));
             cols.Add(TextCol(rows, "h", "HEIGHT", 70, p => p.HeightCm + " cm", center: true));
-            cols.Add(TextCol(rows, "w", "WEIGHT", 70, p => p.WeightKg + " kg", center: true));
             cols.Add(TextCol(rows, "age", "AGE", 50, p => p.Age.ToString(), center: true));
             cols.Add(TextCol(rows, "foot", "FOOT", 60, p => p.PreferredFoot == Foot.Left ? "Left" : "Right", center: true));
             cols.Add(PlayerCols.ValueCol(rows, IsMine ? PlayerCols.ValueColW : PlayerCols.ValueRangeColW));   // fiyat etiketi (başka kulüpte draft sonrası aralık)

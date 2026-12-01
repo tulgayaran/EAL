@@ -7,63 +7,63 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.Data
 {
     /// <summary>
-    /// Oyun dosyasını okur: FC26_Oyuncular_FM.csv (FM20 biçimi: 42 nitelik + 13 gizli 1–20, csv-fm çıktısı) ya da eski EA düzeni (FC26_Oyuncular_Duzeltilmis.csv, 1–99).
-    /// Gerçek kulüp/lig adları (isim_duzeltme uygulanmış), Country ve LeagueKey sütunları hazır.
-    /// Oyuncuları ve kulüpleri World'e ekler. Kulüp id'leri deterministiktir (LeagueKey+Team sıralı).
+    /// Oyunun oyuncu dosyasını okur: FM27_Oyun.csv (biçim "FM27"). Dosyayı konsolun <c>oyun-verisi</c> komutu FM27 verisinden (Data/Oyun) üretir (tasarım §3.3).
+    /// Bir satır bir oyuncudur: kimlik, kulüp, kademe (A takım / alt takım) ve lig, FM'in 47 niteliği (ham ölçek 1–100), 13 gizli nitelik (1–20), mevki puanları, CA / PA, değer, maaş, sözleşme bitişi.
+    /// Oyuncuları ve kulüpleri World'e ekler. Kulüp numaraları deterministiktir (LeagueKey + Team sıralı).
+    ///   Kapsam       dosya seçilebilir bütün liglerin kulüplerini taşır; hangi kulüplerin yükleneceğini çağıran söyler (include: lig anahtarı + kulüp adı → yüklensin mi;
+    ///                WorldBuilder kurulumda seçilen ligleri, zorunlu ligleri ve kupa kulüplerini yükler). include verilmezse dosyanın hepsi yüklenir.
+    ///   Kademe       Squad sütunu "A" olan oyuncu kulübün A takımına, "B" olan kulübün U21 kadrosuna (Club.YouthPlayerIds — FM'deki alt takımı) girer.
+    ///   Nitelikler   ham değer iç ölçeğe Attributes.FromFmRaw ile çevrilir (ekrandaki sayı FM'dekiyle aynıdır); 47 niteliğin hepsi her oyuncuda doludur.
+    ///   OVR          CA'dan: RatingCalculator.OvrFromCa. Niteliklerden hesaplanan OVR ile farkı oyuncunun kişisel düzeltmesine yazılır (Player.OvrAdjust),
+    ///                böylece oyun başında OVR tam olarak CA'nın karşılığıdır; gelişim ve gerileme niteliklerden gelir.
+    ///   Potansiyel   PA'dan, aynı çevirmeyle (OVR'dan küçük olamaz).
+    ///   Ayak         güçlü ayak = puanı yüksek olan (eşitse sağ); zayıf ayak yıldızı = (zayıf ayağın puanı + 3) / 4 → 1–5.
+    ///   Değer, maaş  dosyadaki sayılar (€; maaş yıllık). Boş olan dünya kurulurken formülden gelir (MarketValue, WageModel).
     /// </summary>
     public static class PlayerCsvLoader
     {
-        /// <summary>EA kaynağı (isim düzeltmeli, TM değerli) ve FM23 ile birleştirilmiş oyun dosyası (bkz. FmMerge). Oyun birleştirilmişi yükler.</summary>
-        public const string SourceFileName = "FC26_Oyuncular_Duzeltilmis.csv";
-        public const string MergedFileName = "FC26_Oyuncular_FM.csv";
-        /// <summary>Birleştirilmiş dosyanın "Format" sütunu değeri: nitelikler ve gizli nitelikler FM ölçeğinde (1–20), sütun adları AttrInfo.Name / HiddenInfo.Name.</summary>
-        public const string FmFormat = "FM20";
-        public const string PotentialColumn = "Potansiyel";
-        public const string CaStarsColumn = "CA_Yildiz";
-        public const string PaStarsColumn = "PA_Yildiz";
-        /// <summary>Türetilmiş FM ölçeği (1–20) sütunu: "<bizim nitelik adı>_20" (bilgi amaçlı; oyun EA sütunlarından çevirir). Tackling için ayrıca 1–99 "Tackling" sütunu yazılır.</summary>
-        public const string FmSuffix = "_20";
+        /// <summary>Oyunun oyuncu dosyası (Unity'nin StreamingAssets klasöründe; tek kopya — konsol da oradan okur).</summary>
+        public const string GameFileName = "FM27_Oyun.csv";
+        /// <summary>"Format" sütununun değeri.</summary>
+        public const string FormatTag = "FM27";
 
-        /// <summary>Transfermarkt piyasa değeri (€), isteğe bağlı sütun (Data/transfermarkt eşleştirmesiyle bir kez yazıldı); yoksa formül (MarketValue).</summary>
-        public const string TmValueColumn = "TM_Value";
+        public const string ColFormat = "Format", ColId = "ID", ColUid = "FM_UID", ColName = "Name", ColBirth = "BirthDate", ColAge = "Age", ColNation = "Nation", ColHeight = "Height",
+            ColLeftFoot = "LeftFoot", ColRightFoot = "RightFoot", ColPosition = "Position", ColTeam = "Team", ColSquad = "Squad", ColLeague = "League", ColCountry = "Country", ColLeagueKey = "LeagueKey",
+            ColCa = "CA", ColPa = "PA", ColValue = "Value", ColValueSource = "ValueSource", ColWage = "Wage", ColContractEnd = "ContractEnd", ColTraits = "Traits";
+        /// <summary>ValueSource sütunu: değer FM'in kaydından mı ("FM"), yoksa benzer oyunculardan tahmin mi ("est" — kayıtta değeri yazılmamış oyuncu).</summary>
+        public const string ValueFromFm = "FM", ValueEstimated = "est";
+        /// <summary>Squad sütunu: A takım ("A") ya da alt takım ("B" — kulübün U21 kadrosu olur).</summary>
+        public const string SquadFirst = "A", SquadYouth = "B";
 
-        /// <summary>Üretilen kaleci niteliğinin 1–99 CSV sütunu: ekran adı ("Aerial Reach", "One on Ones"…). İsteğe bağlı; yoksa GkAttributeGenerator üretir.</summary>
-        public static string GeneratedGkColumn(Attr a) => AttrInfo.Name(a);
-
-        /// <summary>Nitelik → EA CSV sütun(lar)ı (1–99). Birden çok sütun → ortalaması (Tackling = Standing + Sliding Tackle / 2). Üretilen kaleci nitelikleri burada yok.</summary>
-        public static readonly (Attr a, string[] cols)[] AttrColumns =
+        /// <summary>Dosyanın sütunları, sırasıyla: kimlik sütunları, 47 nitelik (AttrInfo.Name), 13 gizli nitelik (HiddenInfo.Name). oyun-verisi komutu bu sırayla yazar.</summary>
+        public static string[] Header()
         {
-            (Attr.Acceleration, new[] { "Acceleration" }), (Attr.SprintSpeed, new[] { "Sprint Speed" }),
-            (Attr.Positioning, new[] { "Positioning" }), (Attr.Finishing, new[] { "Finishing" }), (Attr.LongShots, new[] { "Long Shots" }), (Attr.Penalties, new[] { "Penalties" }),
-            (Attr.Vision, new[] { "Vision" }), (Attr.Crossing, new[] { "Crossing" }), (Attr.FreeKickAccuracy, new[] { "Free Kick Accuracy" }),
-            (Attr.ShortPassing, new[] { "Short Passing" }), (Attr.LongPassing, new[] { "Long Passing" }),
-            (Attr.Dribbling, new[] { "Dribbling" }), (Attr.Agility, new[] { "Agility" }), (Attr.Balance, new[] { "Balance" }),
-            (Attr.BallControl, new[] { "Ball Control" }), (Attr.Composure, new[] { "Composure" }),
-            (Attr.Heading, new[] { "Heading Accuracy" }), (Attr.Marking, new[] { "Def Awareness" }), (Attr.Tackling, new[] { "Standing Tackle", "Sliding Tackle" }),
-            (Attr.Jumping, new[] { "Jumping" }), (Attr.Stamina, new[] { "Stamina" }), (Attr.Strength, new[] { "Strength" }), (Attr.Aggression, new[] { "Aggression" }),
-            (Attr.GkHandling, new[] { "GK Handling" }), (Attr.GkKicking, new[] { "GK Kicking" }), (Attr.GkPositioning, new[] { "GK Positioning" }), (Attr.GkReflexes, new[] { "GK Reflexes" }),
-            // Okunmayan EA sütunları (FM'de karşılığı yok, karar): Shot Power, Volleys, Curve, Reactions, Interceptions, GK Diving
-        };
+            var h = new List<string>
+            {
+                ColFormat, ColId, ColUid, ColName, ColBirth, ColAge, ColNation, ColHeight, ColLeftFoot, ColRightFoot, ColPosition, Rating.PositionRatingGen.CsvColumn,
+                ColTeam, ColSquad, ColLeague, ColCountry, ColLeagueKey, ColCa, ColPa, ColValue, ColValueSource, ColWage, ColContractEnd, ColTraits
+            };
+            foreach (Attr a in Enum.GetValues(typeof(Attr))) h.Add(AttrInfo.Name(a));
+            foreach (var x in HiddenInfo.All) h.Add(HiddenInfo.Name(x));
+            return h.ToArray();
+        }
+
         public sealed class LoadReport
         {
             public int Players, Clubs, Leagues, SkippedRows;
-            public bool PotentialColumnPresent;
-            public int PotentialsLoaded;
-            /// <summary>Üretilen kaleci niteliklerinin (Aerial Reach…) sütunları CSV'de var mı / kaç kaleciye okundu.</summary>
-            public bool GkColumnsPresent;
-            public int GkAttrsLoaded;
-            /// <summary>FM gizli niteliklerinin (Consistency…) 13 sütunu CSV'de var mı / kaç oyuncuya okundu.</summary>
-            public bool HiddenColumnsPresent;
-            public int HiddenLoaded;
-            public int TmValuesLoaded;
+            /// <summary>Alt takım oyuncuları (kulüplerin U21 kadrosuna giren; Players'ın içinde) ve kapsam dışı kaldığı için yüklenmeyen satırlar (seçilmeyen ligler).</summary>
+            public int YouthPlayers, FilteredRows;
+            /// <summary>Değeri, maaşı ve sözleşme bitişi dosyadan gelen oyuncu sayıları (kalanlara dünya kurulurken formül / kura).</summary>
+            public int ValuesLoaded, ValuesEstimated, WagesLoaded, ContractsLoaded;
             public List<string> Warnings { get; } = new List<string>();
-            public override string ToString() => $"{Players} oyuncu, {Clubs} kulüp, {Leagues} lig; atlanan satır {SkippedRows}" +
-                                                 (PotentialColumnPresent ? $"; potansiyel CSV'den ({PotentialsLoaded})" : "; potansiyel sütunu yok") +
-                                                 (GkColumnsPresent ? $"; kaleci ekleri CSV'den ({GkAttrsLoaded})" : "; kaleci ek sütunları yok") +
-                                                 (HiddenColumnsPresent ? $"; gizli nitelikler CSV'den ({HiddenLoaded})" : "; gizli nitelik sütunları yok");
+            public override string ToString() => $"{Players} oyuncu (A takım {Players - YouthPlayers}, alt takım {YouthPlayers}), {Clubs} kulüp, {Leagues} lig; kapsam dışı satır {FilteredRows}, atlanan satır {SkippedRows}; değer FM'den {ValuesLoaded} + tahmin {ValuesEstimated}, maaş FM'den {WagesLoaded}, sözleşme bitişi FM'den {ContractsLoaded}";
         }
 
-        public static LoadReport Load(World world, IEnumerable<string[]> rows)
+        /// <summary>Zayıf ayağın FM puanı (1–20) → yıldız (1–5): 1–4 → 1 · 5–8 → 2 · 9–12 → 3 · 13–16 → 4 · 17–20 → 5.</summary>
+        public static int WeakFootStars(int weakRating) => Math.Max(1, Math.Min(5, (weakRating + 3) / 4));
+
+        /// <param name="include">Lig anahtarı + kulüp adı → kulüp yüklensin mi. null: dosyanın bütün kulüpleri.</param>
+        public static LoadReport Load(World world, IEnumerable<string[]> rows, Func<string, string, bool> include = null)
         {
             var report = new LoadReport();
             using var e = rows.GetEnumerator();
@@ -72,97 +72,63 @@ namespace SuperLig.Core.Data
             var col = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < header.Length; i++) col[header[i].Trim()] = i;
 
-            int Idx(string name) => col.TryGetValue(name, out var i) ? i : throw new InvalidOperationException($"CSV sütunu yok: {name}");
-            int iId = Idx("ID"), iName = Idx("Name"), iOvr = Idx("OVR"), iPos = Idx("Position"), iWeak = Idx("Weak foot"),
-                iSkill = Idx("Skill moves"), iFoot = Idx("Preferred foot"), iH = Idx("Height"), iW = Idx("Weight"),
-                iAlt = Idx("Alternative positions"), iAge = Idx("Age"), iNation = Idx("Nation"), iLeague = Idx("League"),
-                iTeam = Idx("Team"), iStyle = Idx("play style"), iCountry = Idx("Country"), iKey = Idx("LeagueKey");
-            // İsteğe bağlı: oyunun bir kez üretip CSV'ye yazdığı gizli potansiyel (bkz. PotentialGenerator / konsol "csv-turet").
-            // Sütun yoksa potansiyel dünya kurulurken üretilir. CA_Yildiz / PA_Yildiz sütunları bilgi amaçlıdır (formülden türetilir, okunmaz).
-            int iPot = col.TryGetValue(PotentialColumn, out var ip) ? ip : -1;
-            int iPosR = col.TryGetValue(Rating.PositionRatingGen.CsvColumn, out var ipr) ? ipr : -1;   // Positions_FM: mevki puanları (elle düzenlenebilir; yoksa dünya kurulurken üretilir)
-            int iTm = col.TryGetValue(TmValueColumn, out var itm) ? itm : -1;
-            report.PotentialColumnPresent = iPot >= 0;
+            int Idx(string name) => col.TryGetValue(name, out var i) ? i : throw new InvalidOperationException($"CSV sütunu yok: {name} (dosya {GameFileName} biçiminde değil; konsolun oyun-verisi komutu üretir)");
+            int iFmt = Idx(ColFormat), iId = Idx(ColId), iName = Idx(ColName), iAge = Idx(ColAge), iNation = Idx(ColNation), iH = Idx(ColHeight), iLf = Idx(ColLeftFoot), iRf = Idx(ColRightFoot),
+                iPos = Idx(ColPosition), iPosR = Idx(Rating.PositionRatingGen.CsvColumn), iTeam = Idx(ColTeam), iSquad = Idx(ColSquad), iLeague = Idx(ColLeague), iCountry = Idx(ColCountry), iKey = Idx(ColLeagueKey),
+                iCa = Idx(ColCa), iPa = Idx(ColPa), iVal = Idx(ColValue), iValSrc = Idx(ColValueSource), iWage = Idx(ColWage), iEnd = Idx(ColContractEnd), iTraits = Idx(ColTraits);
+            var attrCols = ((Attr[])Enum.GetValues(typeof(Attr))).Select(a => (a, idx: Idx(AttrInfo.Name(a)))).ToArray();
+            var hidCols = HiddenInfo.All.Select(h => (h, idx: Idx(HiddenInfo.Name(h)))).ToArray();
 
-            // Biçim: FM20 (csv-fm çıktısı: 42 nitelik + 13 gizli, 1–20, bizim adlarla) ya da eski EA düzeni (1–99 EA sütunları)
-            bool fm = col.TryGetValue("Format", out var iFmt);
-            var attrCols = fm
-                ? ((Attr[])Enum.GetValues(typeof(Attr))).Select(a => (a, idx: new[] { Idx(AttrInfo.Name(a)) })).ToArray()
-                : AttrColumns.Select(c => (c.a, idx: c.cols.Select(Idx).ToArray())).ToArray();
-            // İsteğe bağlı: FM'den alınan, bir kez üretilip CSV'ye yazılan kaleci nitelikleri (bkz. GkAttributeGenerator). Yoksa dünya kurulurken üretilir.
-            var gkCols = Rating.GkAttributeGenerator.Generated
-                .Select(a => (a, idx: col.TryGetValue(GeneratedGkColumn(a), out var gi) ? gi : -1)).Where(x => x.idx >= 0).ToArray();
-            report.GkColumnsPresent = fm || gkCols.Length == Rating.GkAttributeGenerator.Generated.Length;
-            // Yer tutucu Mental nitelikleri (Anticipation…): CSV'de sütun varsa okunur, yoksa herkeste AttrInfo.PlaceholderValue (1)
-            var phCols = AttrInfo.Placeholder.Select(a => (a, idx: col.TryGetValue(AttrInfo.Name(a), out var pi) ? pi : -1)).ToArray();
-            // İsteğe bağlı: FM'in gizli nitelikleri (bkz. HiddenAttributeGenerator). Yoksa dünya kurulurken üretilir.
-            var hidCols = HiddenInfo.All.Select(h => (h, idx: col.TryGetValue(HiddenInfo.Name(h), out var hi) ? hi : -1)).Where(x => x.idx >= 0).ToArray();
-            report.HiddenColumnsPresent = hidCols.Length == HiddenInfo.Count;
-            if (fm && !report.HiddenColumnsPresent) throw new InvalidOperationException("FM20 biçiminde 13 gizli nitelik sütunu eksik");
-
-            // Kulüpler: (LeagueKey, Team) → Club. Deterministik id için önce topla, sonra sırala.
+            // Kulüpler: (LeagueKey, Team) → Club. Deterministik numara için önce topla, sonra sırala.
             var clubKeys = new Dictionary<(string key, string team), (string country, string league)>();
-            var pending = new List<(Player p, string key, string team)>();
+            var pending = new List<(Player p, string key, string team, bool youth)>();
+            bool formatChecked = false;
 
             while (e.MoveNext())
             {
                 var r = e.Current;
-                if (r.Length < header.Length - 2) { report.SkippedRows++; continue; }
+                if (r.Length < header.Length) { if (!(r.Length == 1 && string.IsNullOrWhiteSpace(r[0]))) report.SkippedRows++; continue; }
+                if (!formatChecked)
+                {
+                    if (!string.Equals(r[iFmt].Trim(), FormatTag, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException($"CSV biçimi '{r[iFmt].Trim()}'; beklenen '{FormatTag}'");
+                    formatChecked = true;
+                }
+                if (include != null && r[iTeam].Trim().Length > 0 && !include(r[iKey].Trim(), r[iTeam].Trim())) { report.FilteredRows++; continue; }
                 try
                 {
-                    var p = new Player
-                    {
-                        Id = Int(r[iId]),
-                        Name = r[iName].Trim(),
-                        SourceOvr = Int(r[iOvr]),
-                        Age = Int(r[iAge]),
-                        Nation = r[iNation].Trim(),
-                        WeakFoot = Int(r[iWeak]),
-                        SkillMoves = Int(r[iSkill]),
-                        PreferredFoot = r[iFoot].Trim().StartsWith("L", StringComparison.OrdinalIgnoreCase) ? Foot.Left : Foot.Right,
-                        HeightCm = LeadingInt(r[iH]),
-                        WeightKg = LeadingInt(r[iW]),
-                    };
-                    if (!PositionExtensions.TryParse(r[iPos], out var pos))
-                        report.Warnings.Add($"{p.Name}: bilinmeyen mevki '{r[iPos]}'");
+                    var p = new Player { Id = Int(r[iId]), Name = r[iName].Trim(), Age = Int(r[iAge]), Nation = r[iNation].Trim(), HeightCm = Int(r[iH]) };
+                    int lf = Int(r[iLf]), rf = Int(r[iRf]);
+                    p.PreferredFoot = lf > rf ? Foot.Left : Foot.Right;
+                    p.WeakFoot = WeakFootStars(Math.Min(lf, rf));
+                    if (!PositionExtensions.TryParse(r[iPos], out var pos)) report.Warnings.Add($"{p.Name}: bilinmeyen mevki '{r[iPos]}'");
                     p.Position = pos;
-                    foreach (var code in ParseList(r[iAlt]))
-                        if (PositionExtensions.TryParse(code, out var ap) && ap != pos && !p.AltPositions.Contains(ap)) p.AltPositions.Add(ap);
-                    if (iPosR >= 0 && iPosR < r.Length) Rating.PositionRatingGen.Parse(p, r[iPosR]);
-                    p.PlayStyles.AddRange(ParseList(r[iStyle]));
-                    if (fm)
+                    Rating.PositionRatingGen.Parse(p, r[iPosR]);
+                    foreach (var t in r[iTraits].Split(';')) { var s = t.Trim(); if (s.Length > 0) p.PlayStyles.Add(s); }
+                    foreach (var (a, idx) in attrCols) p.Attributes[a] = Attributes.FromFmRaw(Int(r[idx]));
+                    foreach (var (h, idx) in hidCols) { int v = Int(r[idx]); p.Hidden[h] = v <= 0 ? 0 : Math.Min(99, 5 * v - 2); }   // 1–20 → iç ölçek, bant ortası
+
+                    // OVR ve potansiyel FM'in CA / PA'sından; niteliklerden hesaplananla fark kişisel düzeltmeye
+                    int ca = Int(r[iCa]), pa = Math.Max(ca, Int(r[iPa]));
+                    p.SourceOvr = Rating.RatingCalculator.OvrFromCa(ca);
+                    p.OvrAdjust = p.SourceOvr - Rating.RatingCalculator.RawOvr(p.Attributes, p.Position, p.IsGoalkeeper);
+                    p.Potential = Math.Max(p.SourceOvr, Rating.RatingCalculator.OvrFromCa(pa));
+
+                    long val = Long(r[iVal]);
+                    if (val > 0)
                     {
-                        // FM20: her nitelik 1–20 → iç ölçek bant ortası (5v−2); 0/boş = yok
-                        foreach (var (a, idx) in attrCols) { int v = idx[0] < r.Length ? Int(r[idx[0]]) : 0; p.Attributes[a] = v <= 0 ? 0 : Math.Min(99, 5 * v - 2); }
-                        if (p.IsGoalkeeper && Rating.GkAttributeGenerator.HasValues(p)) report.GkAttrsLoaded++;
-                        foreach (var (h, hi) in hidCols) if (hi < r.Length) { int v = Int(r[hi]); p.Hidden[h] = v <= 0 ? 0 : Math.Min(99, 5 * v - 2); }
-                        if (!p.Hidden.IsEmpty) report.HiddenLoaded++;
+                        p.Value = val;
+                        p.ValueFromData = !string.Equals(r[iValSrc].Trim(), ValueEstimated, StringComparison.OrdinalIgnoreCase);
+                        if (p.ValueFromData) report.ValuesLoaded++; else report.ValuesEstimated++;
                     }
-                    else
-                    {
-                        foreach (var (a, idx) in attrCols) p.Attributes[a] = (int)Math.Round(idx.Average(i => (double)Int(r[i])), MidpointRounding.AwayFromZero);
-                        foreach (var (a, pi) in phCols)
-                            p.Attributes[a] = pi >= 0 && pi < r.Length && !string.IsNullOrWhiteSpace(r[pi]) ? Int(r[pi]) : AttrInfo.PlaceholderValue;
-                        if (p.IsGoalkeeper && report.GkColumnsPresent)
-                        {
-                            foreach (var (a, gi) in gkCols) if (gi < r.Length) p.Attributes[a] = Int(r[gi]);
-                            if (Rating.GkAttributeGenerator.HasValues(p)) report.GkAttrsLoaded++;
-                        }
-                        if (report.HiddenColumnsPresent)
-                        {
-                            foreach (var (h, hi) in hidCols) if (hi < r.Length) p.Hidden[h] = Int(r[hi]);
-                            if (!p.Hidden.IsEmpty) report.HiddenLoaded++;
-                        }
-                    }
-                    // Kişisel düzeltme: başlangıç OVR'ı EA ile aynı olsun (fark = şöhret bonusu vb.)
-                    if (p.SourceOvr > 0) p.OvrAdjust = p.SourceOvr - Rating.RatingCalculator.RawOvr(p.Attributes, p.Position, p.IsGoalkeeper);
-                    if (iPot >= 0 && iPot < r.Length && !string.IsNullOrWhiteSpace(r[iPot])) { p.Potential = Int(r[iPot]); report.PotentialsLoaded++; }
-                    if (iTm >= 0 && iTm < r.Length && long.TryParse(r[iTm].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var tmv) && tmv > 0) { p.Value = tmv; p.ValueFromData = true; report.TmValuesLoaded++; }
+                    long wage = Long(r[iWage]);
+                    if (wage > 0) { p.Wage = wage; report.WagesLoaded++; }
+                    int end = Int(r[iEnd]);
+                    if (end > 0) { p.ContractUntil = end; report.ContractsLoaded++; }
 
                     string key = r[iKey].Trim(), team = r[iTeam].Trim();
-                    if (string.IsNullOrEmpty(team)) { world.AddPlayer(p); report.Players++; continue; } // serbest
+                    if (string.IsNullOrEmpty(team)) { p.ContractUntil = 0; world.AddPlayer(p); report.Players++; continue; }   // serbest
                     clubKeys[(key, team)] = (r[iCountry].Trim(), r[iLeague].Trim());
-                    pending.Add((p, key, team));
+                    pending.Add((p, key, team, string.Equals(r[iSquad].Trim(), SquadYouth, StringComparison.OrdinalIgnoreCase)));
                 }
                 catch (Exception ex)
                 {
@@ -179,10 +145,11 @@ namespace SuperLig.Core.Data
                 world.AddClub(c);
                 clubMap[kv.Key] = c;
             }
-            foreach (var (p, key, team) in pending)
+            foreach (var (p, key, team, youth) in pending)
             {
                 world.AddPlayer(p);
-                world.MovePlayer(p, clubMap[(key, team)]);
+                if (youth) { world.MoveToYouth(p, clubMap[(key, team)]); report.YouthPlayers++; }
+                else world.MovePlayer(p, clubMap[(key, team)]);
                 report.Players++;
             }
             report.Clubs = clubMap.Count;
@@ -199,27 +166,13 @@ namespace SuperLig.Core.Data
             throw new FormatException($"sayı değil: '{s}'");
         }
 
-        /// <summary>"175cm / 5'9\"" → 175 ; "72kg / 159lb" → 72</summary>
-        private static int LeadingInt(string s)
+        private static long Long(string s)
         {
-            int n = 0; bool any = false;
-            foreach (char c in s ?? "")
-            {
-                if (char.IsDigit(c)) { n = n * 10 + (c - '0'); any = true; }
-                else if (any) break;
-            }
-            return n;
-        }
-
-        /// <summary>"['RW', 'LM']" → RW, LM</summary>
-        private static IEnumerable<string> ParseList(string s)
-        {
-            if (string.IsNullOrWhiteSpace(s)) yield break;
-            foreach (var part in s.Trim().TrimStart('[').TrimEnd(']').Split(','))
-            {
-                var t = part.Trim().Trim('\'', '"', ' ');
-                if (t.Length > 0) yield return t;
-            }
+            s = (s ?? "").Trim();
+            if (s.Length == 0) return 0;
+            if (long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v)) return v;
+            if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) return (long)Math.Round(d);
+            throw new FormatException($"sayı değil: '{s}'");
         }
     }
 }

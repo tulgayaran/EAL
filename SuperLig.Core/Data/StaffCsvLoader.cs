@@ -8,7 +8,7 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.Data
 {
     /// <summary>
-    /// Teknik ekip ve scout havuzu okuyucu: Data/Staff.csv (oyuncu CSV'sinin yanında; Data/Tools/make_staff.py üretir — adlar oyuncu veritabanından ülke ülke ad + soyad, nitelikler kalitenin
+    /// Teknik ekip ve scout havuzu okuyucu: Staff.csv (oyuncu CSV'sinin yanında, Unity'nin StreamingAssets klasöründe; Data/Tools/make_staff.py üretir — adlar oyuncu veritabanından ülke ülke ad + soyad, nitelikler kalitenin
     /// etrafında; deterministik). Sütunlar: ID, Name, Nation, Age, Role (Coach / GkCoach / FitnessCoach / Scout), Quality, 15 nitelik (StaffAttr sırası), Wage (yıllık €). Dosya yoksa dünya
     /// personelsiz kurulur (World.Staff boş → personel sistemi devre dışı). Dünya kurulurken bir kez yüklenir (WorldBuilder.Build çağıranı: GameBootstrap / konsol); kayıtta taşınır.
     /// </summary>

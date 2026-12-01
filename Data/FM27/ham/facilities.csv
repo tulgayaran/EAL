@@ -1,0 +1,1725 @@
+club_uid,club_name,corporate_facilities,corporate_facilities_code
+77,Asociación Atlética Argentinos Juniors,adequate,9
+79,Club Atlético Banfield,adequate,9
+81,Club Atlético Belgrano,adequate,6
+82,Club Atlético Boca Juniors,average,10
+84,Club Estudiantes de La Plata,adequate,9
+86,Club Ferro Carril Oeste,adequate,6
+87,Club de Gimnasia y Esgrima La Plata,adequate,8
+88,Club Atlético Huracán,adequate,9
+89,Club Atlético Independiente,average,10
+90,Club Atlético Lanús,adequate,8
+91,Club Atlético Newell's Old Boys,adequate,9
+92,Club Atlético Platense,adequate,7
+93,Racing Club de Avellaneda,average,10
+94,Club Atlético River Plate,average,10
+95,Club Atlético Rosario Central,adequate,9
+96,Club Atlético San Lorenzo de Almagro,adequate,8
+97,Club Atlético Vélez Sarsfield,average,10
+152,Fussballklub Austria Vienna,good,15
+154,Linzer Athletik-Sport-Klub,good,13
+155,Sportklub Rapid,excellent,18
+156,Sportklub Sturm Graz,good,15
+158,Fussballclub RB Salzburg,excellent,18
+159,Sportvereinigung Ried,average,10
+160,Sportklub Niederösterreich St. Pölten,average,12
+168,KAA Gent,average,12
+169,RAAL La Louvière,adequate,8
+184,KSV Cercle Brugge,adequate,9
+186,Club Brugge KV,good,15
+188,KFC Dessel Sport,adequate,6
+194,KAS Eupen,adequate,6
+199,FCV Dender EH,basic,2
+202,KSK Heist,basic,2
+216,RFC Seraing,fairly_basic,4
+224,Hoogstraten VV,fairly_basic,5
+231,KV Kortrijk,adequate,7
+232,Yellow Red KV Mechelen,average,11
+234,Sporting Hasselt,adequate,6
+239,K Lyra-Lierse,fairly_basic,5
+247,K Patro Eisden Maasmechelen,adequate,9
+250,R Standard de Liège,good,13
+254,Royal Football Club de Liège,average,11
+256,RSC Anderlecht,good,14
+257,RWD Molenbeek,adequate,6
+258,K Racing Club Genk,good,13
+261,Union Rochefortoise FC,adequate,6
+262,R Antwerp FC,average,12
+263,Royal Charleroi Sporting Club,average,10
+278,K Sint-Truidense VV,average,10
+279,Oud-Heverlee Leuven,adequate,9
+282,KVK Tienen,basic,2
+287,Royale Union Saint-Gilloise,average,12
+289,KVC Westerlo,average,11
+292,R Excelsior Virton,basic,2
+298,K Beerschot Voetbalclub Antwerpen,average,10
+299,SV Zulte Waregem,average,10
+313,ATM,average,10
+315,BAH,average,11
+316,BOT,average,12
+317,BRA,average,10
+318,COR,average,11
+320,CRI,adequate,7
+321,CEC,average,10
+322,FLA,good,15
+323,FLU,average,10
+324,GRE,average,11
+326,INT,average,12
+327,JUV,adequate,8
+328,NAU,adequate,8
+329,SEP,average,11
+332,PON,adequate,9
+334,REM,adequate,8
+335,SAN,average,11
+337,SPO,average,12
+338,SPT,adequate,8
+339,VDG,average,10
+340,VIT,adequate,8
+341,Beroe Stara Zagora,adequate,8
+348,Levski Sofia,good,13
+350,Lokomotiv Gorna Oryahovitsa,adequate,6
+351,Lokomotiv Plovdiv,adequate,6
+352,Lokomotiv 1929 Sofia,adequate,7
+353,Montana 1921,adequate,6
+354,Pirin Blagoevgrad,adequate,6
+356,Slavia Sofia,fairly_basic,4
+399,Colo Colo,adequate,9
+400,O'Higgins,adequate,6
+401,Universidad Católica,fairly_basic,5
+404,Universidad de Chile,adequate,6
+417,América de Cali S.A.,average,10
+418,Club Deportivo Popular Junior F.C. S.A.,average,10
+420,Once Caldas S.A.,fairly_basic,5
+421,Club Profesional Deportivo Cali S.A.,average,10
+422,Independiente Santa Fe S.A.,adequate,7
+424,El Equipo del Pueblo S.A.,adequate,9
+426,Azul y Blanco Millonarios Fútbol Club S. A.,average,11
+427,Atlético Nacional S.A.,average,11
+428,Club Deportes Tolima S.A.,adequate,6
+430,HNK Cibalia Vinkovci,basic,2
+431,GNK Dinamo Zagreb,fairly_basic,3
+433,HNK Hajduk Split,fairly_basic,3
+440,NK Osijek,basic,2
+441,HNK Rijeka,fairly_basic,3
+446,HNK Segesta Sisak,fairly_basic,5
+447,NK Varaždin,basic,2
+462,Bohemians 1905,adequate,9
+464,Zbrojovka Brno,adequate,9
+467,Zlín,adequate,9
+468,Jablonec,average,11
+472,Hradec Kralové,good,14
+473,Sigma Olomouc,good,13
+474,SK Slavia Praha,excellent,20
+475,Slovan Liberec,average,10
+476,Sparta Prague,excellent,20
+477,Viktoria Plzeň,excellent,16
+478,Viktoria Žižkov,adequate,8
+479,Akademisk Boldklub Gladsaxe,average,12
+481,Alliance Club Horsens,adequate,8
+482,Aarhus Gymnastikforening,good,13
+483,Aalborg Boldspilklub,average,12
+493,Boldklubben af 1893,adequate,7
+496,Brøndbyernes Idrætsforening,average,12
+497,Brønshøj Boldklub,adequate,6
+502,Esbjerg forenede Boldklubber,average,10
+503,Fodbold Club Fredericia,average,10
+505,Football Club København,excellent,17
+507,Boldklubben Frem,average,10
+508,Boldklubben Fremad Amager,adequate,6
+511,Hellerup Idræts Klub,adequate,6
+515,Football Club Helsingør,average,11
+519,Hillerød Fodbold,fairly_basic,5
+521,Vendsyssel Forenede Fodboldklubber,adequate,7
+523,Holstebro Boldklub,fairly_basic,4
+524,Hvidovre Idrætsforening,adequate,7
+525,Football Club Midtjylland,good,14
+533,Lyngby Boldklub,adequate,7
+537,Nykøbing Football Club,adequate,8
+540,Næsby Boldklub,fairly_basic,5
+542,Næstved Boldklub,adequate,6
+545,Odense Boldklub,good,13
+549,Silkeborg Idrætsforening,average,12
+552,Skive Idræts Klub,adequate,8
+562,Thisted Fodbold Club,average,10
+566,Viborg Fodsports Forening,adequate,8
+581,Newport County,fairly_basic,5
+586,Athlone Town,adequate,9
+588,Bohemian F.C.,good,15
+589,Cobh Ramblers,adequate,7
+590,Cork City,average,12
+591,Derry City,average,12
+592,Dundalk F.C.,average,10
+593,Galway United,average,12
+596,Shamrock Rovers,good,15
+597,Shelbourne F.C.,average,11
+598,Sligo Rovers,average,12
+599,St. Patrick's Athletic,average,12
+600,AFC Bournemouth,average,12
+602,Arsenal,excellent,19
+603,Aston Villa,average,10
+605,Barnet,good,14
+606,Barnsley,average,11
+609,Birmingham City,good,15
+612,Blackburn Rovers,average,10
+613,Blackpool,adequate,8
+614,Bolton Wanderers,good,15
+616,Bradford City,average,12
+617,Brentford,average,12
+618,Brighton & Hove Albion,excellent,16
+619,Bristol City,good,13
+620,Bristol Rovers,average,10
+622,Burnley,average,11
+624,Cambridge United,adequate,8
+625,Cardiff City,good,13
+628,Charlton Athletic,adequate,9
+630,Chelsea,excellent,20
+631,Cheltenham Town,adequate,8
+634,Chesterfield,average,12
+636,Colchester United,good,14
+637,Colwyn Bay,fairly_basic,4
+639,Coventry City,good,13
+640,Crawley Town,adequate,8
+641,Crewe Alexandra,adequate,6
+642,Crystal Palace,good,13
+645,Derby County,good,15
+646,Doncaster Rovers,good,13
+649,Everton,good,15
+651,Exeter City,average,10
+654,Fulham,good,14
+656,Gillingham,good,15
+658,Grimsby Town,adequate,6
+664,Huddersfield Town,good,13
+665,Hull City,average,11
+667,Ipswich Town,good,13
+671,Leeds United,excellent,19
+673,Leicester City,average,12
+674,Leyton Orient,average,11
+675,Lincoln City,adequate,7
+676,Liverpool,excellent,16
+677,Luton Town,adequate,7
+679,Manchester City,good,14
+680,Manchester United,excellent,18
+681,Mansfield Town,adequate,8
+685,Middlesbrough,good,15
+686,Millwall,average,11
+688,Newcastle United,good,15
+689,Northampton Town,adequate,7
+691,Norwich City,excellent,16
+692,Nottingham Forest,average,12
+693,Notts County,average,12
+694,Oldham Athletic,good,13
+695,Oxford United,adequate,9
+696,Peterborough United,average,10
+697,Plymouth Argyle,excellent,17
+698,Port Vale,average,11
+699,Portsmouth,average,10
+700,Preston North End,average,10
+701,Queens Park Rangers,adequate,8
+702,Reading,average,12
+703,Rochdale,adequate,7
+704,Rotherham United,average,12
+708,Sheffield United,average,12
+709,Sheffield Wednesday,good,15
+710,Shrewsbury Town,average,12
+713,Southampton,excellent,18
+719,Stevenage,average,10
+720,Stockport County,average,12
+721,Stoke City,good,15
+722,Sunderland,excellent,16
+724,Swansea City,average,12
+725,Swindon Town,adequate,9
+728,Tottenham Hotspur,excellent,20
+729,Tranmere Rovers,average,10
+730,Walsall,good,15
+732,Watford,good,13
+734,West Bromwich Albion,good,13
+735,West Ham United,excellent,16
+737,Wigan Athletic,good,15
+740,Wolverhampton Wanderers,good,14
+741,Wrexham,average,12
+742,Wycombe Wanderers,average,10
+744,York City,average,12
+809,Tampere United,adequate,6
+811,FC Lahti,fairly_basic,5
+812,FF Jaro,fairly_basic,4
+816,Helsingin Jalkapalloklubi,average,12
+817,Valkeakosken Haka,fairly_basic,4
+818,Kuopion Palloseura,adequate,6
+821,Rovaniemen Palloseura,adequate,8
+822,Turun Palloseura,fairly_basic,5
+824,AJ Auxerre,adequate,7
+825,Association Sportive Cannes Football,adequate,6
+826,AS Monaco,good,15
+827,AS Nancy Lorraine,good,14
+828,AS Saint-Étienne,average,12
+830,Amiens SC,average,10
+839,Dijon Football Côte-d'Or,adequate,8
+840,En Avant Guingamp,average,10
+844,FC Metz,average,11
+846,FC Nantes,average,10
+852,Grenoble Foot 38,average,11
+856,Havre AC,average,12
+857,Le Mans FC,average,11
+858,LOSC,good,14
+859,Montpellier Hérault SC,good,13
+862,OGC Nice,good,14
+865,Olympique Lyonnais,good,15
+866,Olympique de Marseille,good,15
+867,Paris FC,adequate,6
+868,Paris Saint-Germain,excellent,18
+871,RC Lens,good,13
+872,RC Strasbourg Alsace,good,13
+873,Red Star FC,fairly_basic,5
+874,Football Club Rouen 1899,adequate,6
+875,Angers SCO,average,10
+876,SC Bastia,average,10
+877,Stade Malherbe Caen,average,10
+882,Stade Rennais FC,good,15
+886,Toulouse FC,average,11
+887,Valenciennes FC,average,10
+893,1. FC Nürnberg,average,10
+901,Bayer 04 Leverkusen,average,10
+903,DSC Arminia Bielefeld,average,10
+905,VfL Bochum 1848,average,10
+906,Borussia Dortmund,average,10
+908,Borussia Mönchengladbach,average,11
+909,SG Dynamo Dresden,average,10
+912,Eintracht Frankfurt,average,12
+914,FC Bayern München,good,15
+916,1. FC Köln,average,11
+917,1. FSV Mainz 05,average,10
+920,FC Schalke 04,average,12
+923,Hannover 96,average,11
+931,Karlsruher SC,average,10
+936,VfL Osnabrück,adequate,7
+944,Sport-Club Freiburg,average,10
+945,1. FC Kaiserslautern,average,11
+946,FC St. Pauli,average,10
+947,Hamburger Sport-Verein,average,12
+948,SV Werder Bremen,adequate,8
+960,VfB Stuttgart,average,12
+961,VfL Wolfsburg,adequate,8
+966,AEK Athens,good,15
+969,AS Aris Thessalonikis,adequate,8
+976,GS Iraklis Thessalonikis,average,11
+978,AE Larisas,adequate,6
+979,APO Levadeiakos,fairly_basic,3
+980,OFI Crete,adequate,9
+981,Olympiacos SF Piraeus,good,14
+982,AS PAOK Thessalonikis,good,13
+983,Panathinaikos AO,adequate,9
+984,GSS Panionios,adequate,6
+986,ADO Den Haag,adequate,9
+990,AZ Alkmaar,adequate,9
+992,AFC Ajax,excellent,18
+993,SC Cambuur,excellent,16
+997,De Graafschap,adequate,6
+1001,FC Dordrecht,adequate,6
+1002,FC Eindhoven,adequate,6
+1003,FC Emmen,adequate,6
+1004,Excelsior Rotterdam,adequate,6
+1005,FC Den Bosch,adequate,6
+1006,FC Groningen,average,11
+1009,FC Twente,average,11
+1010,FC Utrecht,adequate,7
+1011,FC Volendam,adequate,6
+1012,PEC Zwolle,adequate,9
+1013,Feyenoord Rotterdam,fairly_basic,5
+1014,Fortuna Sittard,adequate,7
+1015,Go Ahead Eagles,adequate,6
+1017,Helmond Sport,average,11
+1022,MVV Maastricht,adequate,6
+1024,NAC Breda,adequate,9
+1025,N.E.C. Nijmegen,adequate,6
+1028,PSV,adequate,6
+1032,RKC Waalwijk,fairly_basic,5
+1033,Roda JC Kerkrade,adequate,7
+1035,sc Heerenveen,adequate,9
+1037,Heracles Almelo,adequate,7
+1039,Sparta Rotterdam,adequate,6
+1040,TOP Oss,adequate,6
+1043,Telstar,adequate,6
+1044,VVV-Venlo,adequate,6
+1046,Vitesse Arnhem,adequate,9
+1047,Willem II,adequate,7
+1048,BVSC-Zugló,fairly_basic,5
+1052,Debreceni Vasutas Sport Club,good,13
+1053,ETO FC Győr,adequate,9
+1055,Ferencvárosi Torna Club,excellent,17
+1059,Kispest-Honvéd FC,good,13
+1060,MTK Budapest FC,good,13
+1061,FC Nagykanizsa,fairly_basic,5
+1062,Videoton FC Fehérvár,good,13
+1064,Újpest Football Club,average,11
+1066,Vasas Futball Club,good,13
+1067,ZTE FC Zalaegerszeg,adequate,7
+1069,Breiðablik,adequate,6
+1070,FH Hafnarfjörður,adequate,6
+1071,Fram,adequate,6
+1072,ÍA Akranes,adequate,6
+1073,Keflavík,adequate,6
+1074,ÍBV,adequate,6
+1075,KR Reykjavík,adequate,6
+1077,Stjarnan,adequate,6
+1079,Þór,adequate,6
+1080,Valur,adequate,6
+1099,Casciavit Milano,excellent,16
+1100,Associazione Sportiva Roma,adequate,8
+1106,Bergamo,average,10
+1111,Bologna FC 1909,average,12
+1114,Cagliari Calcio,adequate,9
+1123,Lago,fairly_basic,5
+1129,ACF Fiorentina,adequate,6
+1132,Genoa,good,14
+1135,Blu-neri Milano,excellent,16
+1139,Juventus,excellent,18
+1140,Capitolini Celesti,good,13
+1141,Unione Sportiva Lecce,fairly_basic,5
+1148,Associazione Calcio Monza,good,13
+1150,Parthenope,good,15
+1155,Parma Calcio 1913,adequate,6
+1174,Torino,average,10
+1177,Udinese Calcio,good,14
+1179,Laguna,average,10
+1182,Avispa Fukuoka,adequate,9
+1184,Shonan Bellmare,fairly_basic,5
+1185,Cerezo Osaka,adequate,7
+1186,Gamba Osaka,excellent,20
+1187,JEF United Chiba,adequate,9
+1188,Jubilo Iwata,fairly_basic,5
+1189,Kashima Antlers,good,13
+1190,Kashiwa Reysol,fairly_basic,5
+1191,Nagoya Grampus,good,15
+1192,Kyoto Sanga F.C.,excellent,18
+1193,Sanfrecce Hiroshima,excellent,18
+1194,Shimizu S-Pulse,good,13
+1195,Urawa Reds,excellent,19
+1196,Tokyo Verdy,excellent,17
+1198,Yokohama F･Marinos,excellent,19
+1253,Club América,good,14
+1254,CD Cruz Azul,average,10
+1255,CD Guadalajara,average,12
+1256,CF Monterrey,excellent,17
+1258,CD Necaxa,average,10
+1259,Club León,adequate,7
+1260,Pumas de la UNAM,adequate,9
+1269,Ards,adequate,6
+1273,Ballyclare Comrades,basic,1
+1274,Ballymena United,fairly_basic,3
+1275,Bangor,adequate,6
+1276,Carrick Rangers,basic,2
+1277,Cliftonville,fairly_basic,3
+1278,Coleraine,fairly_basic,5
+1279,Crusaders,fairly_basic,3
+1280,Lisburn Distillery,basic,2
+1281,Glenavon,fairly_basic,5
+1282,Glentoran,basic,2
+1283,Larne,adequate,6
+1284,Linfield,average,10
+1286,Portadown,basic,1
+1289,Aalesunds FK,adequate,9
+1293,FK Bodø/Glimt,adequate,8
+1295,Bryne FK,fairly_basic,4
+1301,Egersunds IK Fotball,adequate,6
+1312,Fredrikstad FK,adequate,7
+1326,FK Haugesund,fairly_basic,4
+1328,IL Hødd,adequate,6
+1336,Kongsvinger IL Toppfotball,adequate,6
+1341,Lillestrøm SK,adequate,6
+1344,Lyn 1896 FK,adequate,6
+1352,Molde FK,fairly_basic,4
+1354,Moss FK,adequate,8
+1365,Odds BK,good,13
+1374,Raufoss Fotball,average,11
+1375,Rosenborg BK,good,15
+1378,SK Brann,average,10
+1380,Sandefjord Fotball,fairly_basic,4
+1392,Sogndal Fotball,excellent,20
+1396,Stabæk Fotball,fairly_basic,4
+1397,IK Start,adequate,6
+1403,Strømmen IF,fairly_basic,3
+1404,Strømsgodset Toppfotball,adequate,6
+1410,Tromsø IL,average,10
+1421,Viking FK,good,13
+1426,Vålerenga Fotball,good,14
+1429,Åsane IL,average,11
+1447,Club Sporting Cristal S.A.,adequate,6
+1450,Club Universitario de Deportes,excellent,20
+1451,GKS Katowice,average,10
+1452,Górnik Zabrze,fairly_basic,5
+1453,Łódzki Klub Sportowy,adequate,6
+1455,Lech Poznań,average,12
+1456,Legia Warszawa,good,13
+1457,Wisła Płock,average,10
+1459,Pogoń Szczecin,average,10
+1460,Ruch Chorzów,average,12
+1467,Widzew Łódź,good,14
+1469,KGHM Zagłębie Lubin,fairly_basic,5
+1476,Club Sport Marítimo - SAD,adequate,8
+1477,Futebol Clube de Penafiel,fairly_basic,3
+1478,Futebol Clube do Porto,good,15
+1480,Grupo Desportivo de Chaves,fairly_basic,5
+1481,Gil Vicente Futebol Clube,fairly_basic,5
+1485,Sporting Clube Farense,adequate,6
+1487,Sport Lisboa e Benfica,excellent,18
+1488,Sporting Clube de Braga,average,10
+1489,Sporting Clube de Portugal,good,15
+1491,União Desportiva de Leiria,basic,1
+1494,Vitória Sport Clube,good,15
+1500,Dinamo 1948,excellent,18
+1502,ACS Campionii Fotbal Club Argeş,average,10
+1513,Fotbal Club FCSB,average,11
+1515,AS FC Universitatea Cluj,average,11
+1518,CSKA Moscow,adequate,8
+1520,Dinamo Moscow,adequate,9
+1522,KamAZ Naberezhnye Chelny,fairly_basic,4
+1523,Krylja Sovetov Samara,fairly_basic,4
+1525,Lokomotiv Moscow,adequate,6
+1527,Rotor Volgograd,average,12
+1528,Spartak Moscow,excellent,20
+1533,Ural Yekaterinburg,adequate,8
+1534,Al Shabab,fairly_basic,5
+1536,Aberdeen,adequate,8
+1539,Alloa Athletic,adequate,6
+1540,Annan Athletic,average,12
+1541,Arbroath,good,15
+1542,Ayr United,adequate,7
+1548,Clyde,adequate,9
+1551,Cove Rangers,good,14
+1553,Dumbarton,good,13
+1555,Dundee,average,11
+1556,Dundee United,average,11
+1557,Dunfermline Athletic,adequate,7
+1558,East Fife,adequate,6
+1561,Elgin City,adequate,8
+1563,Falkirk,average,12
+1564,Forfar Athletic,average,11
+1568,Celtic,excellent,16
+1570,Rangers,excellent,17
+1571,Greenock Morton,adequate,6
+1572,Hamilton Academical,adequate,7
+1573,Heart Of Midlothian,average,10
+1575,Hibernian,excellent,18
+1576,Inverness Caledonian Thistle,average,11
+1578,Kilmarnock,adequate,6
+1581,Livingston,average,11
+1582,Montrose,adequate,6
+1584,Motherwell,adequate,8
+1586,Partick Thistle,average,12
+1588,Peterhead,adequate,8
+1590,Queen Of The South,adequate,6
+1591,Queen's Park,excellent,16
+1592,Raith Rovers,average,12
+1593,Ross County,fairly_basic,5
+1596,St Johnstone,good,15
+1597,St Mirren,average,12
+1598,Stenhousemuir,good,14
+1599,Stirling Albion,average,12
+1600,Stranraer,adequate,8
+1601,The Spartans,adequate,6
+1613,FK Humenné,adequate,6
+1614,FK DAC 1904 Dunajská Streda,adequate,6
+1615,MFK Dukla Banská Bystrica,adequate,6
+1617,FK Inter Bratislava,adequate,7
+1619,MŠK Žilina,adequate,6
+1621,ŠK Slovan Bratislava,excellent,18
+1623,FC Spartak Trnava,excellent,16
+1624,FC TATRAN Prešov,good,14
+1643,Kaizer Chiefs Football Club,excellent,20
+1644,Mamelodi Sundowns Football Club,adequate,6
+1645,Orlando Pirates Football Club,adequate,7
+1660,Albacete,good,14
+1661,Almería,average,12
+1664,A. Bilbao,average,12
+1672,Sabadell,average,10
+1678,Leganés,average,11
+1680,Tenerife,average,10
+1682,Cádiz,average,11
+1685,Atlético Pamplona,average,12
+1686,A. Madrid,average,11
+1688,Alavés,average,12
+1690,Castellón,average,12
+1701,Córdoba,average,12
+1705,Coruña,good,13
+1707,Elche,average,11
+1708,Barcelona,average,12
+1709,F.C. Andorra,good,13
+1710,Getafe,average,10
+1711,Granada,average,10
+1717,Levante,good,13
+1724,Vigo,average,10
+1725,Espanyol,average,10
+1726,Mallorca,average,10
+1728,R. Santander,good,13
+1729,Vallecano,fairly_basic,3
+1730,Real Hispalis,good,14
+1734,R. Madrid,average,12
+1741,Oviedo,average,11
+1742,Real San Sebastián,good,13
+1743,Real San Sebastián B,adequate,6
+1744,S. Gijón,good,14
+1747,Valladolid,average,10
+1753,Eibar,average,12
+1754,Sevilla,average,12
+1770,Las Palmas,average,10
+1773,Valencia,average,12
+1777,Villarreal,adequate,9
+1779,AIK,excellent,17
+1782,BK Häcken,good,14
+1785,Degerfors IF,adequate,6
+1787,Djurgårdens IF,good,15
+1788,Falkenbergs FF,good,14
+1789,GIF Sundsvall,adequate,6
+1796,Halmstads BK,adequate,6
+1797,Hammarby IF,good,15
+1798,Helsingborgs IF,excellent,16
+1802,IF Elfsborg,adequate,9
+1803,IFK Göteborg,adequate,9
+1806,IFK Norrköping FK,adequate,6
+1807,IK Brage,adequate,6
+1808,IK Oddevold,adequate,6
+1809,Kalmar FF,adequate,9
+1811,Landskrona BoIS,adequate,6
+1815,Malmö FF,average,11
+1817,Mjällby AIF,adequate,6
+1824,Sandvikens IF,adequate,6
+1839,Västerås SK FK,adequate,7
+1842,Örebro SK,adequate,6
+1843,Örgryte IS,adequate,9
+1844,Östers IF,adequate,9
+1845,BSC Young Boys,good,14
+1848,FC Aarau,adequate,6
+1849,FC Basel 1893,good,14
+1850,FC Lugano,excellent,16
+1851,FC Luzern,average,12
+1852,FC Sion,adequate,7
+1853,FC St. Gallen 1879,good,13
+1854,FC Zürich,adequate,9
+1855,Grasshopper Club Zürich,adequate,9
+1856,FC Lausanne-Sport,average,12
+1857,Neuchâtel Xamax FCS,average,12
+1858,Servette FC,average,11
+1865,Antalyaspor,average,10
+1866,Beşiktaş A.Ş.,excellent,20
+1867,Bursaspor,excellent,16
+1869,Fenerbahçe A.Ş.,average,12
+1871,Galatasaray A.Ş.,excellent,20
+1873,Gençlerbirliği,excellent,20
+1874,İstanbulspor A.Ş.,adequate,6
+1875,Kayserispor,average,10
+1876,Kocaelispor,excellent,20
+1878,Samsunspor A.Ş.,average,10
+1879,Trabzonspor A.Ş.,excellent,16
+1880,Van Spor Futbol Kulübü,excellent,16
+1884,Chornomorets Odesa,adequate,6
+1885,Dynamo Kyiv,adequate,7
+1895,Shakhtar Donetsk,good,13
+1902,Zoria Luhansk,adequate,6
+1903,Colorado Rapids,fairly_basic,3
+1904,Columbus Crew,adequate,6
+1905,FC Dallas,adequate,8
+1907,LA Galaxy,good,14
+1909,New England Revolution,average,10
+1910,San Jose Earthquakes,adequate,6
+1912,D.C. United,good,13
+1916,Central Español Fútbol Club,adequate,6
+1917,Club Atlético Cerro,fairly_basic,3
+1918,Danubio Fútbol Club,fairly_basic,3
+1919,Defensor Sporting Club,fairly_basic,3
+1920,Liverpool Fútbol Club,basic,1
+1921,Club Nacional de Football,average,12
+1922,Club Atlético Peñarol,average,12
+1923,Club Atlético Progreso,fairly_basic,5
+1925,Club Atlético River Plate (Montevideo),basic,1
+1926,Montevideo Wanderers Fútbol Club,fairly_basic,3
+1932,Connah's Quay Nomads,basic,1
+1936,Flint Town United,basic,1
+1937,Holywell Town,basic,1
+1938,Cardiff Met University,basic,1
+1940,The New Saints,fairly_basic,3
+1949,FK Zemun,adequate,7
+1950,FK Napredak Kruševac,adequate,9
+1951,OFK Beograd,fairly_basic,4
+1952,FK Partizan Beograd,good,13
+1954,FK Radnički Niš,average,10
+1955,FK Crvena zvezda Beograd,good,13
+1956,FK Vojvodina Novi Sad,average,12
+1970,ESTAC Troyes,average,10
+1980,Bourg en Bresse 01,adequate,7
+1992,Clermont Foot 63,fairly_basic,5
+2002,US Boulogne CO,fairly_basic,5
+2005,FC Lorient,average,10
+2009,FC Sochaux Montbéliard,good,13
+2047,Stade de Reims,average,12
+2048,Rodez Aveyron Football,adequate,6
+2061,Stade Brestois 29,average,12
+2062,Stade Lavallois MFC,adequate,8
+2072,USL Dunkerque,average,10
+2074,US Orléans,adequate,6
+2083,Football Club Versailles 78,fairly_basic,5
+2085,Football Club Villefranche-Beaujolais,adequate,6
+2088,Pau FC,average,11
+2092,Vigo B,adequate,6
+2096,Málaga,average,12
+2121,Kolding Idrætsforening,adequate,8
+2139,Vanløse Idræts Forening,fairly_basic,5
+2142,Vejle Boldklub,average,12
+2153,GAIS,adequate,9
+2157,IF Brommapojkarna,adequate,6
+2164,IK Sirius FK,adequate,6
+2172,Norrby IF,adequate,9
+2173,Ljungskile SK,adequate,6
+2199,Ciociaria,average,10
+2232,1. FC Magdeburg,average,10
+2234,Eintracht Braunschweig,average,10
+2238,FC Augsburg,adequate,9
+2239,FC Energie Cottbus,adequate,8
+2245,Holstein Kiel,average,10
+2246,Hertha BSC,adequate,8
+2252,SpVgg Greuther Fürth,average,10
+2383,Rio Ave Futebol Clube,fairly_basic,3
+2384,Futebol Clube de Felgueiras 1932,good,14
+2385,Sporting Clube Campomaiorense,adequate,6
+2387,Clube Desportivo Feirense,fairly_basic,5
+2388,Académico de Viseu Futebol Clube,adequate,8
+2389,Moreirense Futebol Clube,average,10
+2390,Grupo Desportivo Estoril Praia - SAD,adequate,6
+2391,Futebol Clube de Alverca - SAD,fairly_basic,5
+2393,Associação Académica de Coimbra,fairly_basic,5
+2397,Futebol Clube de Famalicão,basic,1
+2403,Futebol Clube de Vizela,basic,1
+2404,Lusitânia de Lourosa Futebol Clube,adequate,6
+2406,Leixões Sport Clube - SAD,adequate,8
+2422,Sport Clube União Torreense,basic,2
+2424,Clube Desportivo de Tondela,adequate,7
+2433,Clube Desportivo Nacional,fairly_basic,5
+2438,Portimonense Sporting Clube SAD,fairly_basic,5
+2443,Casa Pia Atlético Clube,fairly_basic,4
+2448,Santa Clara Açores Futebol,fairly_basic,4
+2587,IFK Värnamo,good,14
+2677,Varbergs BoIS FC,adequate,6
+2911,Ginásio Clube Figueirense (Fig. Foz),basic,1
+3016,Sport Lisboa e Évora,basic,1
+101152,First Vienna Football Club 1894,adequate,7
+102171,Deportivo Toluca,average,10
+102356,CF Atlante,average,10
+102391,Club Atlético Colón de Santa Fe,adequate,8
+102463,Club de Gimnasia y Tiro de Salta,adequate,6
+102465,Club Atlético San Martín de Tucumán,adequate,6
+102467,Club Atlético Unión de Santa Fe,adequate,7
+102468,Club Almirante Brown,average,10
+102471,A.M.S. y D. Atlético de Rafaela,adequate,6
+102473,Club Atlético Tucumán,adequate,9
+102480,Club Deportivo Morón,good,15
+102484,Instituto Atlético Central Córdoba,adequate,6
+102486,Club Atlético Nueva Chicago,adequate,6
+102487,Quilmes Atlético Club,average,11
+102488,Club Atlético Talleres de Córdoba,average,10
+102490,Club Atlético All Boys,adequate,6
+102491,Club Deportivo Godoy Cruz Antonio Tomba,adequate,9
+102492,Club Atlético Chacarita Juniors,adequate,6
+102494,Club Atlético Los Andes,average,10
+102496,GOI,adequate,8
+102850,Al Ahli,excellent,20
+102852,Al Hilal,excellent,18
+102862,Al Nassr,excellent,18
+102925,Club Atlético Gimnasia y Esgrima de Jujuy,fairly_basic,5
+103283,Hamarkameratene,adequate,6
+103288,Cobreloa,adequate,6
+104360,Tigres de la UANL,average,11
+104361,Club Social y de Deportes Concepción,fairly_basic,5
+104362,Huachipato,adequate,9
+104363,Deportes Temuco,adequate,6
+104364,Unión Magdalena S.A.,fairly_basic,3
+104654,CEA,adequate,8
+104750,FOR,adequate,8
+104776,CTB,average,11
+105189,SC Kriens,adequate,8
+105614,Yverdon Sport FC,adequate,8
+106002,CD Atlas,adequate,8
+106028,Club Atlético Morelia,adequate,8
+106029,CD Santos Laguna,average,12
+106055,Al Ittihad,excellent,20
+106191,Sportclub Austria Lustenau,adequate,7
+106364,Etoile Carouge FC,fairly_basic,5
+106749,NK Slaven Belupo,average,10
+106750,Zamalek Sporting Club,good,13
+106756,Al-Ahly Sporting Club,good,13
+106806,Ulsan HD FC,good,15
+106809,Gimcheon Sangmu,average,11
+106812,Jeonnam Dragons,adequate,7
+106813,Suwon Samsung,good,15
+106817,Jeju SK FC,good,13
+106818,Pohang Steelers,adequate,7
+106819,Vissel Kobe,average,11
+106882,AMG,adequate,8
+107206,ATP,average,11
+107207,AVA,adequate,9
+107235,VIL,adequate,8
+107243,Albirex Niigata,good,15
+107281,Vegalta Sendai,adequate,7
+107284,Hokkaido Consadole Sapporo,good,13
+107286,Mito Hollyhock,fairly_basic,5
+107294,Kawasaki Frontale,fairly_basic,5
+107299,Montedio Yamagata,adequate,9
+107302,Oita Trinita,good,13
+107304,RB Omiya Ardija,adequate,6
+107308,Sagan Tosu,adequate,9
+107312,FC Tokyo,excellent,17
+107314,Ventforet Kofu,fairly_basic,5
+107324,Blaublitz Akita,adequate,6
+107329,Fukushima United FC,adequate,9
+107339,AC Nagano Parceiro,adequate,9
+107340,Kagoshima United FC,adequate,6
+107342,Kataller Toyama,average,11
+107344,FC Gifu,adequate,9
+107352,FC Osaka,adequate,6
+107353,Gainare Tottori,adequate,7
+107682,Club Atlético Aldosivi,adequate,6
+108511,Club Almagro,adequate,6
+108515,Club Atlético Atlanta,adequate,8
+108525,Club Social y Deportivo Defensa y Justicia,fairly_basic,4
+108527,Club Atlético Estudiantes de Buenos Aires,adequate,6
+108546,Club Atlético San Martín de San Juan,adequate,6
+108547,Club Atlético San Miguel,adequate,6
+108572,Club Atlético Chaco For Ever,adequate,6
+108892,Chicago Fire FC,fairly_basic,5
+108996,SV Darmstadt 98,average,10
+109042,Amarante Futebol Clube,adequate,6
+109106,Sandnes Ulf,adequate,8
+109207,Accrington Stanley,average,12
+114804,Haverfordwest County,basic,1
+115002,Club Atlético Rentistas,fairly_basic,5
+116153,Příbram,adequate,7
+116193,Pachuca CF,average,11
+116304,Club Deportivo Maldonado,basic,2
+116316,Dungannon Swifts,basic,1
+116332,Limavady United,adequate,6
+116335,Septemvri Sofia,adequate,7
+117670,Club Alianza Lima,average,10
+120064,Unión Española,adequate,6
+120534,FK Radnički 1923 Kragujevac,adequate,9
+120783,FK Smederevo 1924,adequate,6
+120784,Santiago Wanderers,adequate,6
+120922,Coquimbo Unido,adequate,6
+120925,Envigado Fútbol Club S.A.,fairly_basic,5
+121182,1. FC Union Berlin,adequate,8
+121198,SC Paderborn 07,average,10
+121199,SV Elversberg,adequate,8
+121263,BTF,adequate,8
+122995,Perth Glory Football Club,adequate,7
+123010,HNK Vukovar 1991,adequate,6
+129168,IF Gnistan,basic,1
+129169,Käpylän Pallo,basic,1
+129179,IFK Mariehamn,good,13
+129185,Salon Palloilijat,adequate,6
+129187,Vantaan Jalkapalloseura,adequate,6
+129190,Jippo Joensuu,fairly_basic,5
+129191,Jyväskylän Jalkapalloklubi,basic,1
+129207,Kokkolan Pallo-Veikot,basic,2
+129566,Odra Opole,average,10
+129569,Polonia Bytom,fairly_basic,5
+129576,Korona Kielce,adequate,6
+129578,Arka Gdynia,adequate,6
+129581,Cracovia,average,10
+129658,AS Anagennisi Karditsas,adequate,6
+129659,MGS Apollon Kalamarias,adequate,6
+129661,Athens Kallithea FC,adequate,6
+129665,GFS Panetolikos,adequate,7
+129666,MGS Panserraikos,fairly_basic,3
+129692,APS Atromitos Athens,adequate,7
+129701,GS Marko,adequate,6
+129704,GS Niki Volou,adequate,6
+129847,NK Opatija,adequate,7
+129858,NK Karlovac 1919,adequate,7
+129859,NK Lokomotiva Zagreb,basic,1
+129873,NK Jadran Luka Ploče,adequate,6
+129887,NK Mladost Ždralovi,adequate,6
+129897,Institute,basic,1
+130032,Armagh City,basic,1
+130068,Stal Rzeszów,average,11
+130159,Banbridge Town,basic,1
+130162,Ballinamallard United,basic,1
+130167,Coagh United,basic,1
+130170,Portstewart,basic,1
+130173,Moyola Park,basic,2
+130174,Loughgall,basic,1
+130175,Harland & Wolff Welders,basic,1
+130176,Dundela,basic,1
+130220,Brisbane Roar Football Club,adequate,6
+130289,Eyüpspor,adequate,6
+130301,Bandırma Spor,adequate,7
+130338,Göztepe A.Ş.,excellent,18
+130341,Gaziantep Futbol Kulübü A.Ş.,excellent,20
+130343,Başakşehir Futbol Kulübü,average,10
+130344,Konyaspor,excellent,18
+130354,Boluspor,adequate,6
+130360,Kasımpaşa A.Ş.,adequate,9
+130361,Pendikspor Futbol A.Ş.,adequate,6
+130366,Rizespor A.Ş.,average,10
+130374,Batman Petrol Spor A.Ş.,excellent,16
+130382,Sivasspor,excellent,16
+130496,Fakel Voronezh,average,12
+130498,Torpedo Moscow,fairly_basic,3
+130501,Arsenal Tula,fairly_basic,3
+130509,Rubin Kazan,adequate,8
+130510,Shinnik Yaroslavl,adequate,7
+130547,Volga Uljanovsk,fairly_basic,5
+130550,Neftekhimik Nizhnekamsk,basic,1
+130561,SKA Khabarovsk,basic,2
+130772,AmaZulu Football Club,excellent,20
+130774,Daejeon Hana,good,15
+130775,Busan IPARK,adequate,6
+130776,Jeonbuk Hyundai,good,15
+130777,FC Seoul,excellent,19
+130778,Audax Italiano,fairly_basic,5
+130780,Palestino,fairly_basic,5
+130781,Club de Deportes Puerto Montt,fairly_basic,5
+130782,Everton de Viña del Mar,adequate,6
+130784,Unión San Felipe,adequate,6
+130785,San Marcos de Arica,adequate,6
+130787,Deportes Iquique,adequate,7
+130788,Rangers de Talca,adequate,6
+130789,Universidad de Concepción,fairly_basic,5
+130790,Deportes Antofagasta,adequate,6
+130795,Cobresal,adequate,7
+130796,Deportes La Serena,adequate,6
+130797,Deportes Magallanes,adequate,6
+130798,Ñublense,adequate,6
+130800,Club Profesional Deportivo Pasto S.A.,fairly_basic,5
+130801,Real Cartagena Fútbol Club S.A.,fairly_basic,4
+130802,Club Atlético Bucaramanga S.A.,fairly_basic,3
+130803,Deportes Quindío S.A.,fairly_basic,4
+130818,FC Wil 1900,average,10
+130821,Diósgyőri Vasgyárak Testgyakorló Köre,average,10
+130822,Nyíregyháza Spartacus Football Club,adequate,8
+130848,Club Atlético Juventud (Las Piedras),fairly_basic,5
+130849,Racing Club de Montevideo,fairly_basic,3
+130852,Tacuarembó Fútbol Club,basic,2
+130858,Opava,adequate,8
+130866,ÍR Reykjavík,adequate,6
+130867,Metalist Kharkiv,adequate,6
+130872,AS Trenčín,adequate,6
+130873,MFK Ružomberok,adequate,6
+131268,Golden Arrows Football Club,fairly_basic,5
+131271,Slovácko,adequate,9
+135415,Al Riyadh,fairly_basic,5
+135427,Al Ettifaq,fairly_basic,5
+135429,Al-Wahda,adequate,7
+135434,Hatta Sports Club,adequate,6
+135437,Al-Wasl,adequate,6
+135444,Al-Nasr,fairly_basic,5
+135450,Al-Jazira,good,13
+135455,Sharjah FC,adequate,6
+135947,CF Puebla de la Franja,adequate,8
+136008,Alacranes de Durango,adequate,6
+136012,Correcaminos de la UAT,fairly_basic,5
+136014,Querétaro FC,adequate,9
+136015,Club Jaiba Brava,fairly_basic,4
+136018,CD Cruz Azul Hidalgo,fairly_basic,4
+136021,Xoloitzcuintles de Tijuana,average,10
+136153,Vysočina Jihlava,adequate,9
+136156,Mladá Boleslav,average,10
+136157,Třinec,adequate,6
+136158,Prostějov,adequate,7
+136205,Kladno,adequate,6
+136237,Táborsko,adequate,7
+136249,Ústí nad Labem,adequate,9
+136281,Slavia Kroměříž,adequate,6
+136423,Chungnam Asan FC,adequate,9
+136465,FK Teleoptik Zemun,average,10
+136468,GFK Dubočica 1923 Leskovac,adequate,7
+137904,FC Stade Lausanne-Ouchy,fairly_basic,4
+137912,FC Stade Nyonnais,adequate,7
+137943,FC Rapperswil-Jona,adequate,7
+137947,Floridsdorfer Athletiksport-Club,average,10
+137958,Kapfenberger Sportvereinigung 1919,adequate,9
+137959,Turn- und Sportverein Hartberg,adequate,9
+137962,Fussballclub Blau-Weiß Linz,excellent,16
+137968,Arbeiter Sport Klub Voitsberg,adequate,6
+137973,Sportclub Rheindorf Altach,average,11
+138154,Cherno More Varna,fairly_basic,5
+138446,Rilski Sportist Samokov,fairly_basic,5
+138447,Marek 1915 Dupnitsa,fairly_basic,3
+150926,Milton Keynes Dons,good,15
+200044,Seongnam FC,adequate,9
+200374,Racing Club Harelbeke,adequate,6
+223693,Norway Bosman,none,0
+225497,Sweden Bosman,none,0
+225503,Finland Bosman,none,0
+225509,Ireland Bosman,none,0
+301101,CBR,adequate,8
+301150,ATG,adequate,8
+301303,CHA,adequate,8
+301343,MFC,adequate,7
+303613,Football Club Melgar,good,15
+303816,Club Sport Boys Association,adequate,7
+308104,Club Alianza Atlético Sullana,adequate,6
+308105,Asociación Deportiva Fútbol Profesional Cienciano,fairly_basic,5
+308385,Sociedad Deportivo Pereira F.C. S.A.,fairly_basic,4
+309346,Cúcuta Deportivo Fútbol Club S.A.,fairly_basic,3
+309347,Club Deportivo Total Soccer F.C S.A.S.,adequate,6
+309348,Itagüí Leones Fútbol Club S.A.,fairly_basic,3
+309350,Bogotá Fútbol Club S.A.,basic,2
+311043,OPE,adequate,7
+318914,CUI,average,10
+350029,Llandudno,basic,1
+350946,Airbus UK Broughton,basic,1
+351069,Ammanford,basic,2
+414168,Rosario YFC,basic,1
+414171,Ballymacash Rangers,basic,1
+414175,Newington F.C.,basic,1
+414178,Rathfriland Rangers Football Club,basic,1
+414185,Knockbreda F.C.,basic,1
+414231,Annagh United,basic,1
+416240,Queens University Belfast,basic,1
+416241,Dergview,basic,1
+425923,Newcastle Jets FC,adequate,9
+453566,Ümraniyespor,adequate,6
+454647,Ankara Keçiörengücü,fairly_basic,5
+455599,Amed Sportif Faaliyetler,excellent,20
+456060,Muğlaspor Kulübü,fairly_basic,5
+458603,Fatih Karagümrük A.Ş.,adequate,6
+458639,Alanyaspor,adequate,9
+477445,Spartak Kostroma,basic,2
+477535,Textilschik Ivanovo,basic,2
+484458,Bukovyna Chernivtsi,adequate,6
+484460,FC Oleksandriia,fairly_basic,5
+510218,Pallokerho-35,adequate,6
+510222,Mikkelin Palloilijat,adequate,6
+510223,Ilves,average,12
+513499,Ekenäs IF,basic,1
+514047,Järvenpään Palloseura,adequate,6
+514130,FC Thun Berner Oberland,average,12
+515207,Tampereen Pallo-Veikot,fairly_basic,3
+520845,Kotkan Työväen Palloilijat,basic,2
+521640,AC Oulu,average,10
+527943,Royal Francs Borains,fairly_basic,5
+529014,Al-Ittihad Alexandria,adequate,6
+536233,Olympic Club Charleroi,adequate,6
+536347,KSC Lokeren,adequate,6
+539038,SK Beveren,adequate,7
+539726,KFC Merelbeke,average,11
+539812,R Knokke FC,adequate,6
+650048,NK Dubrava Zagreb,adequate,6
+658353,NK Rudeš,adequate,6
+661023,NK Dugopolje,adequate,7
+661679,NK Croatia Zmijavci,adequate,6
+662238,NK Istra 1961,average,10
+663045,NK Hrvace,adequate,6
+678157,AS Nestos Chrysoupolis,fairly_basic,5
+686613,APS Zakynthos,average,11
+687641,APS Panthrakikos Komotinis,adequate,6
+692385,AGS Asteras Tripolis,adequate,8
+710013,Miedź Legnica,average,11
+710031,Unia Skierniewice,adequate,6
+710032,Warta Poznań,adequate,6
+710033,Jagiellonia Białystok,excellent,18
+712524,Podbeskidzie Bielsko-Biała,fairly_basic,5
+714209,Piast Gliwice,adequate,7
+714217,Motor Lublin,average,10
+715909,Stal Mielec,good,13
+715912,Lechia Gdańsk,average,12
+715913,Chrobry Głogów,average,11
+717323,Radomiak Radom,good,13
+722113,Raków Częstochowa,average,11
+729487,Futebol Clube de Arouca,adequate,7
+740516,Associação Desportiva de Barroselas,basic,1
+740528,Associação Desportiva da Estação,adequate,6
+744320,Grupo Desportivo Tabuense,basic,1
+763290,Kristiansund BK,fairly_basic,4
+772781,Vanraure Hachinohe,good,14
+775160,Kamatamare Sanuki,average,11
+775164,Zweigen Kanazawa,excellent,16
+775166,Renofa Yamaguchi FC,adequate,6
+775167,Tochigi SC,adequate,7
+776287,Ehime FC,adequate,7
+780521,Thespa Gunma,adequate,6
+783801,FC Ryukyu,fairly_basic,5
+786373,Tokushima Vortis,fairly_basic,5
+786389,Matsumoto Yamaga F.C.,average,11
+786546,Fagiano Okayama,adequate,6
+786557,Roasso Kumamoto,average,11
+786559,V-Varen Nagasaki,excellent,18
+787801,FC Machida Zelvia,adequate,7
+788847,Giravanz Kitakyushu,excellent,16
+788848,Fujieda MYFC,adequate,9
+788855,S.C. Sagamihara,adequate,7
+788900,FC Imabari,good,14
+788908,Nara Club,adequate,9
+792247,Iwaki FC,fairly_basic,5
+792316,Tegevajaro Miyazaki,good,14
+792333,Kochi United SC,adequate,9
+792386,Tochigi City,good,14
+792532,Reilac Shiga FC,excellent,16
+800056,KFUM-Kameratene Oslo,adequate,6
+814087,Girona,good,15
+836798,Almere City FC,adequate,6
+879225,TSG 1899 Hoffenheim,adequate,9
+880294,1. FC Heidenheim 1846,average,10
+900205,LEC,adequate,8
+925011,Aarhus Fremad,fairly_basic,4
+925988,Sønderjyske Fodbold,average,10
+928830,Ringsted Idrætsforening,adequate,6
+930066,Brabrand Idrætsforening,fairly_basic,3
+930209,Hobro Idræts Klub,adequate,7
+930211,Hørsholm-Usserød Idrætsklub,fairly_basic,5
+930247,Middelfart Boldklub,adequate,7
+930351,Randers Football Club,adequate,8
+932442,Sundby Boldklub,fairly_basic,3
+932443,Football Club Nordsjælland,average,12
+933944,Frederiksberg Alliancen 2000,fairly_basic,3
+943824,Football Club Roskilde,fairly_basic,5
+950232,Al-Ain FC,excellent,18
+950377,Club Atlético Colegiales,adequate,6
+952686,Club Atlético Acassuso,adequate,7
+952694,Club Atlético Barracas Central,adequate,6
+952705,Club Deportivo Riestra,fairly_basic,5
+952709,Club Atlético Ferrocarril Midland,adequate,6
+956890,Club Atlético Gimnasia y Esgrima de Mendoza,adequate,6
+965379,Portland Timbers,good,14
+980543,Real Salt Lake,average,12
+1031614,Diriyah,excellent,18
+1031631,Al Kholood,adequate,6
+1101591,Víkingur Reykjavík,adequate,6
+1101813,Östersunds FK,adequate,7
+1104148,Al Qadsiah,adequate,6
+1200095,FC Winterthur,adequate,8
+1300242,HNK Orijent,adequate,6
+1300272,Baník Ostrava,good,14
+1300304,Karviná,average,10
+1300308,Teplice,average,11
+1300352,Vaasan Palloseura,adequate,6
+1300377,FC Inter Turku,average,10
+1300379,Melbourne Victory Football Club,excellent,17
+1300490,Sydney Football Club,good,13
+1300491,Central Coast Mariners,fairly_basic,4
+1300566,PS Kalamata,fairly_basic,5
+1300612,Ranheim IL Fotball,fairly_basic,5
+1300621,Grindavík,adequate,6
+1300641,Fylkir,adequate,6
+1300878,Polonia Warszawa,adequate,6
+1300880,Wisła Kraków,good,13
+1300882,Śląsk Wrocław,fairly_basic,5
+1300894,Bray Wanderers FC,adequate,7
+1300917,Finn Harps,adequate,9
+1300919,University College Dublin,adequate,8
+1300921,Drogheda United,adequate,8
+1301103,FC Rostov,adequate,6
+1301105,Baltika Kaliningrad,adequate,9
+1301107,Zenit St. Petersburg,adequate,8
+1301143,FC Petržalka,adequate,6
+1301253,Sarıyer,adequate,6
+1301343,Caernarfon Town,basic,1
+1301369,FK Čukarički Beograd,average,12
+1301373,FK Mladost Lučani,adequate,7
+1301375,FK Proleter 023 Zrenjanin,fairly_basic,5
+1301378,FK Borac 1926 Čačak,fairly_basic,5
+1900667,Warrenpoint Town,basic,1
+2105690,SBE,adequate,8
+2200063,Club Deportivo Atlético Fútbol Club S.A.,basic,1
+2302699,Club Atlético Tigre,adequate,6
+3100019,Club Atlético Temperley,average,10
+3101433,Asociación Atlética Estudiantes de Río Cuarto,adequate,6
+3101451,Club Sportivo Independiente Rivadavia,adequate,6
+3101454,Club Atlético Patronato de la Juventud Católica,adequate,6
+3101503,Club Atlético Defensores de Belgrano,adequate,6
+3101513,Club Atlético San Telmo,adequate,6
+3101515,Club Atlético Sarmiento de Junín,adequate,6
+3101519,Club Social y Deportivo Tristán Suárez,average,12
+3101521,Club Atlético Racing de Córdoba,adequate,6
+3200589,RFC Meux,adequate,6
+3400312,Þróttur Reykjavík,adequate,6
+3500295,US Concarneau,adequate,6
+3800057,U.S. Sassuolo Calcio,average,12
+4001705,Burton Albion,good,14
+4200565,Burgos,average,10
+4212204,Eldense,average,12
+4300029,KA Akureyri,adequate,6
+4400014,Vancouver Whitecaps FC,adequate,9
+5100152,Bromley,good,15
+5100228,Longford Town,average,10
+5103834,Fleetwood Town,good,15
+5103842,Salford City,average,12
+5110144,AFC Wimbledon,average,12
+5201741,Edinburgh City,fairly_basic,5
+5201786,Kelty Hearts,good,14
+5202321,Airdrieonians,adequate,8
+5240402,Unión La Calera,good,14
+5250433,San Luis de Quillota,adequate,6
+5250434,Deportes Copiapó,adequate,6
+5250442,Deportes Santa Cruz,adequate,6
+5250444,CDP Curicó Unido,adequate,6
+5260324,Deportivo Boyacá Chicó Fútbol Club S.A.,fairly_basic,4
+5260955,Club Boca Juniors Cali S.A.,basic,1
+5261652,Tigres Fútbol Club S.A.,fairly_basic,5
+5261738,Barranquilla Fútbol Club S.A.,fairly_basic,3
+5261739,Patriotas Boyacá S.A.,adequate,6
+5290560,Club Atlético Grau,adequate,9
+5290569,Universidad Técnica de Cajamarca,adequate,6
+5290593,Club Deportivo Garcilaso,fairly_basic,5
+5290626,Asociación Deportiva Tarma,fairly_basic,5
+5316282,Prykarpattia-Blago Ivano-Frankivsk,adequate,6
+5324481,Lokomotyv Kyiv,adequate,6
+5370001,Arab Contractors Sporting Club,adequate,9
+5370006,Al-Masry Sporting Club,adequate,9
+5370007,Ghazl El-Mahalla,average,11
+5370008,Olympic El Qanah Football Club,adequate,9
+5512204,Centro Atlético Fénix,basic,1
+5512558,Club Sportivo Miramar Misiones,fairly_basic,5
+5512560,Colón Fútbol Club,adequate,6
+5512637,Club Plaza Colonia,basic,2
+5512780,Club Sportivo Cerrito,basic,1
+5512781,La Luz Fútbol Club,adequate,6
+5512787,Uruguay Montevideo Fútbol Club,adequate,6
+5512788,Club Oriental de Football,adequate,6
+5512791,Club Atlético Boston River,adequate,6
+5601448,Sport Klub Union Amstetten,adequate,8
+5601449,Sportklub Sturm Graz II,adequate,6
+5603777,Fussballclub Wacker Innsbruck,average,12
+5605371,Sportklub Rapid II,good,15
+5639255,Dukla Prague,adequate,9
+5643186,Arsenal Česká Lípa,fairly_basic,5
+5647949,Pardubice,average,11
+5652981,Artis Brno,adequate,8
+5660016,CD Tapatío,good,15
+5661072,Club Atlético San Luis,adequate,7
+5661083,Universidad de Guadalajara,adequate,8
+5664931,Dorados de Sinaloa,adequate,6
+5682976,Durban City Football Club,adequate,9
+5686949,University of Pretoria,adequate,7
+5704518,Daegu FC,excellent,16
+5705627,Suwon FC,fairly_basic,5
+5708357,Incheon Utd,adequate,9
+5710845,Gyeongnam FC,adequate,9
+5711544,FC Vaduz,average,10
+5727280,FK Bor 1919,fairly_basic,5
+5740640,FK Mačva Šabac,adequate,7
+5740828,FK Loznica,adequate,6
+5742984,FK Javor Matis Ivanjica,adequate,8
+5742991,FK Metalac Gornji Milanovac,adequate,6
+5742999,FK Jedinstvo Ub,adequate,7
+5743736,RFK Grafičar Beograd,adequate,9
+5744570,FK Voždovac Beograd,adequate,9
+5747578,FK TSC Bačka Topola,average,12
+5747978,FK Radnik Surdulica,adequate,7
+6002428,Schwarz Weiß Bregenz,adequate,8
+6400007,FK Novi Pazar,adequate,8
+7000480,Baniyas Sports & Cultural Club,adequate,7
+7005002,Yokohama FC,adequate,6
+7446394,A.D. Huracán,adequate,6
+7500387,Hebar Pazardzhik,adequate,7
+7500389,Yantra 2019 Gabrovo,adequate,6
+7500423,Nesebar,adequate,6
+7500914,Sportist Svoge,adequate,6
+7500917,Vihren Sandanski,fairly_basic,5
+7501927,Etar Veliko Tarnovo,adequate,6
+7506137,Arda 1924 Kardzhali,adequate,6
+7521265,Kazincbarcika Sport Club,fairly_basic,4
+7521283,Soroksár SC,basic,2
+7521304,Futball Club Ajka,adequate,6
+7521319,Karcagi Sportegyesület,adequate,6
+7521327,Paksi Futball Club,adequate,6
+7521338,Szentlőrinc SE,basic,2
+7524224,Gyirmót Football Club Győr,fairly_basic,4
+7540091,FC CFR 1907 Cluj,average,11
+7540447,AFC Botoşani,adequate,9
+7540448,CS Academia de Fotbal Gică Popescu,basic,2
+7560016,FK Železiarne Podbrezová,adequate,6
+7560022,FC ViOn Zlaté Moravce - Vráble,adequate,6
+7563782,MFK Zemplín Michalovce,adequate,6
+7840110,Afturelding,adequate,6
+7840114,Leiknir Reykjavík,adequate,6
+7840115,Völsungur,adequate,6
+7840132,HK Kópavogur,adequate,6
+7840141,Njarðvík,adequate,6
+7880055,Al-Dhafra,adequate,7
+7880210,Ajman Club,adequate,6
+7900603,Al Khaleej,adequate,6
+7920352,Al Taawoun,adequate,9
+7920353,Abha,adequate,7
+7920356,Al Hazem,adequate,6
+7920359,Al Fateh,adequate,9
+7920362,Al Faisaly,fairly_basic,5
+7920365,Al Fayha,fairly_basic,5
+8071468,SDYuShOR Zenit St Petersburg,basic,1
+8071709,Master-Saturn (UOR №5) Yegorjevsk,basic,1
+8101302,El Sharkia Enppi Football Club,average,11
+8150356,SV Belisia Bilzen,adequate,6
+8152857,KFC Houtvenne,adequate,6
+8154721,Cercle Sportif Onhaye,adequate,6
+8156994,Lommel SK,adequate,6
+8159743,KVV Thes Sport Tessenderlo,adequate,6
+8456050,Adelaide United,average,12
+8502462,HJK Klubi 04,adequate,7
+8505599,Kuopion Palloseura Akatemia,adequate,6
+8630099,Tala'ea Al-Gaish,adequate,9
+8800002,Paysandú Fútbol Club,adequate,7
+8825223,Cerro Largo Fútbol Club,basic,1
+8825224,Club Atlético Atenas,basic,1
+8827273,Talento Dorado S.A.,fairly_basic,5
+12004627,Suez Petrojet Football Club,good,15
+12004629,Assiut Petroleum,average,11
+12009715,El Gouna Football Club,adequate,9
+12037920,Smouha Sporting Club,excellent,20
+12040897,Abu Qir Fertilizers Club,adequate,6
+13167212,National Bank of Egypt,good,13
+13183942,Ceramica Cleopatra Football Club,adequate,9
+13205985,Pyramids Football Club,good,13
+14002957,Club Atlético Central Norte de Salta,average,11
+14006368,Club Deportivo Maipú,adequate,6
+14017763,Club Central Córdoba de Santiago del Estero,fairly_basic,4
+14031204,Club Social y Deportivo Madryn,adequate,9
+14037230,Club Atlético Mitre de Santiago del Estero,adequate,6
+14046675,Club Atlético Güemes de Santiago del Estero,adequate,6
+14064697,Club Agropecuario Argentino de Carlos Casares,adequate,7
+14256018,Club Ciudad de Bolívar,adequate,6
+15003837,Wellington Phoenix Football Club,adequate,8
+15035972,Western Sydney Wanderers Football Club,good,14
+15051822,Melbourne City FC,good,13
+15086550,Macarthur Football Club,adequate,6
+16009432,Fussball Akademie Tirol,good,15
+16009433,Fussball Akademie Vorarlberg - Mehrerau,good,15
+16009434,Akademie St. Pölten NÖ,adequate,6
+16009437,Fussball Akademie Burgenland,good,15
+16027665,Fussballclub Admira Wacker,adequate,8
+16034542,Wolfsberger Athletiksport Club,average,12
+16045109,Sportverein Austria Salzburg,adequate,6
+16122465,Fussballclub Liefering,basic,1
+16272620,Young Violets Austria Vienna,adequate,6
+16289632,Grazer Athletiksport Klub 1902,adequate,7
+16314056,Wattener Sportgemeinschaft Tirol,average,12
+18008521,Koninklijke Lierse Sportkring,adequate,7
+18020638,Wadi Degla Football Club,average,11
+18023008,RSC Habay-La-Neuve,adequate,6
+18042169,RAEC Mons,adequate,9
+18102911,Royal FC Mandel United,fairly_basic,5
+18104898,KVV Zelzate,adequate,6
+18109541,FC Flénu,adequate,6
+19144923,GN,adequate,6
+19342670,ACS,fairly_basic,5
+20029883,Minnesota United FC,average,12
+20040609,FC Cincinnati,adequate,7
+20046403,Nashville SC,average,11
+20502983,Forge Football Club,excellent,18
+20502988,Cavalry Football Club,good,14
+20502989,Halifax Wanderers Football Club,good,14
+20502990,Pacific Football Club,adequate,7
+20503663,Atlético Ottawa,adequate,6
+21031368,Botev Vratsa,adequate,6
+22003938,Ludogorets Razgrad,adequate,9
+22018389,Dobrudzha 1919 Dobrich,adequate,6
+22030038,Spartak Pleven,adequate,9
+22033717,Botev Plovdiv,average,10
+22033923,Spartak 1918 Varna,adequate,6
+22038697,Dunav Ruse,adequate,6
+22067423,Chernomorets 1919 Burgas,adequate,6
+22069941,CSKA Sofia,good,14
+22070142,CSKA 1948 Sofia,adequate,6
+23416837,Shabab Al-Ahli Dubai FC,adequate,6
+24002587,NK Kustošija Zagreb,adequate,6
+24012851,HNK Gorica,adequate,6
+24013970,NK Sesvete,adequate,7
+24021024,NK BSK Bijelo Brdo,adequate,6
+25001302,Vlašim,adequate,6
+27017843,Holbæk Bold- og Idrætsforening,adequate,9
+27035526,Herfølge Boldklub Køge,average,10
+27126601,Vejlby Skovbakken Aarhus,basic,2
+27147924,Ishøj Idrætsforening,basic,1
+32006173,Idrætsforeningen Arbejder Sport Aarhus,adequate,6
+33000579,Pallokerho Keski-Uusimaa,basic,1
+33004683,FC Jazz,average,11
+33007393,Seinäjoen Jalkapallokerho,fairly_basic,5
+33024541,FC Inter Turku 2,adequate,6
+33064550,SJK Akatemia,good,14
+36076594,AE Kifisias,fairly_basic,5
+36135088,NPS Volos,basic,2
+38004839,Mezőkövesd FC,fairly_basic,4
+38004846,Kozármisleny FC,adequate,6
+38013476,Kisvárda FC,adequate,9
+38015185,Szeged-Csanád Grosics Akadémia,adequate,9
+38019804,FC Csákvár,basic,2
+38019811,Puskás Ferenc Labdarúgó Akadémia,excellent,17
+38037177,Tiszakécskei LC,fairly_basic,4
+38042162,Kecskeméti TE,fairly_basic,5
+38069431,Grótta,adequate,6
+39001612,Ægir,adequate,6
+39041339,Vestri,adequate,6
+39053612,ÍA/Kári/Skallagrímur/Víkingur Ó. Under 19s,basic,2
+39056738,Fjölnir/Vængir Júpiters Under 19s,basic,2
+39056747,KR/KV Under 19s,basic,1
+39056756,KA/D/K/H Under 19s,adequate,6
+39056761,Fylkir/Elliði Under 19s,basic,1
+39056768,Fram/Úlfarnir Under 19s,basic,1
+39056778,HK/Ýmir Under 19s,basic,2
+39056783,Njarðvík/Grindavík/Víðir Under 19s,basic,2
+39056793,Þróttur R./SR/Hamar Under 19s,basic,1
+39056798,Afturelding/Hvíti riddarinn/Álafoss Under 19s,basic,1
+39056810,Grótta/Kría Under 19s,basic,2
+39056822,Breiðablik/Augnablik Under 19s,basic,1
+39056847,Stjarnan/KFG Under 19s,basic,1
+39060048,Keflavík/Víðir/Hafnir Under 19s,basic,2
+50032773,Quevilly-Rouen Metropole,adequate,6
+50039128,Football Club Fleury 91,adequate,9
+51008744,Alebrijes de Oaxaca,fairly_basic,5
+51045110,Mineros de Zacatecas,adequate,7
+51047275,Coyotes de Tlaxcala FC,adequate,7
+51050936,Venados Fútbol Club,adequate,7
+51051211,Fútbol Club Juárez,adequate,7
+51052402,Tepatitlán Fútbol Club,fairly_basic,5
+52004787,Dollingstown,basic,1
+52011773,Oxford Sunnyside,basic,1
+52058218,Strabane Athletic,basic,1
+52064063,Newry City A.F.C.,basic,1
+52085269,Waterford F.C.,average,11
+52085342,Wexford F.C.,adequate,8
+52087996,St. James Swifts,basic,2
+52098771,Kerry F.C.,adequate,9
+53021302,Sarpsborg 08 FF,adequate,6
+54015605,Khorfakkan,adequate,6
+54200773,Sport Lisboa e Benfica B,adequate,6
+55000308,FC Porto B,adequate,6
+55027907,Internacional Club Almancil,basic,1
+55046799,Sporting Clube de Portugal B,adequate,6
+57000249,CS Concordia Chiajna,fairly_basic,5
+57000777,AFC Unirea 04 Slobozia,fairly_basic,4
+57007500,LPS Banatul Timişoara,none,0
+57007926,AS FC Interstar Sibiu,none,0
+57050239,AFC Metalul Buzău,fairly_basic,3
+57054961,CSM Slatina,fairly_basic,4
+57057242,CS Afumaţi,basic,2
+57061118,FC Metaloglobus,fairly_basic,4
+57065221,FC Voluntari,fairly_basic,4
+57065611,CSC Dumbrăviţa,basic,2
+57066623,AFC Chindia Târgovişte,adequate,8
+57071721,Fotbal Club Juniorul,none,0
+57072388,LPS Roman,none,0
+57076868,LPS 'Iolanda Balaş Soter' Buzău,adequate,9
+57084235,CSS Colegiul Naţional Dinicu Golescu,fairly_basic,5
+57088309,ACS Ştiinţa Poli Timişoara,average,11
+57099955,CSJ Ştiinţa Universitatea Craiova,none,0
+57109401,CS CFR Constanţa,basic,1
+57110226,ACS Sepsi OSK Sfântu Gheorghe,adequate,9
+57110290,AFK Csikszereda Miercurea Ciuc,fairly_basic,5
+57110824,U Craiova 1948 CS,good,15
+57113410,SC Popeşti Leordeni,basic,2
+57113520,AFC UTA Arad,average,11
+57129935,Asociaţia Club Sportiv Muncitoresc Reşiţa,adequate,7
+57141887,Clubul Sportiv al Armatei Steaua,adequate,7
+57143034,LPS Piatra Neamţ,basic,2
+57151106,ACS Petrolul 52,average,11
+57151161,ACS Suporter Club Oţelul Galaţi,adequate,8
+57152990,ACS FC Corvinul Hunedoara 1921,average,10
+57153791,Liceul Tehnologic Sf Pantelimon,basic,1
+57159526,CSS Drobeta Turnu Severin,basic,1
+57161641,LPS Iaşi,none,0
+57161653,LPS Bacău,none,0
+57161661,LPS Focşani,basic,1
+57161679,LPS Viitorul Piteşti,none,0
+57161681,LPS Slatina,basic,1
+57161683,CSS Craiova,none,0
+57161684,LPS Târgu Jiu,basic,2
+57161685,"LPS ""Florin Fleşeriu"" Sebeş",basic,1
+57161686,CSS Caransebeş,basic,1
+57161698,LPS Cluj-Napoca,basic,1
+57168348,ACS Young Steaua Alexandria,none,0
+57170882,SCM Râmnicu Vâlcea,adequate,6
+57171575,Fotbal Club Rapid 1923,good,15
+57172145,ACS Luceafărul Drobeta,none,0
+57189779,ACSF Oradea,adequate,8
+57191019,CSM Olimpia Satu Mare,basic,2
+57208104,ACS Alma Sibiu,basic,1
+58023531,FC Krasnodar,adequate,7
+58044872,FC Chelyabinsk,adequate,6
+58046583,Dinamo Makhachkala,basic,1
+58064291,FC Ufa,fairly_basic,5
+58064628,Yenisey Krasnoyarsk,adequate,8
+58126753,Rodina Moscow,fairly_basic,3
+58126755,Veles Domodedovo,basic,1
+58126951,FC Orenburg,basic,2
+58137497,Akhmat Grozny,basic,1
+58142118,Akron Togliatti,basic,2
+58145317,FC Sochi,basic,2
+58145754,FC Nizhniy Novgorod,fairly_basic,5
+58148225,Leningradets Leningradskaya Oblast,average,11
+61058441,East Kilbride,fairly_basic,4
+62028883,FK IMT Novi Beograd,adequate,7
+62030411,FK Spartak Ždrepčeva krv Subotica,adequate,9
+62084621,OFK Vršac,adequate,6
+62159576,FK Železničar Pančevo,adequate,6
+63000892,MFK Tatran Liptovský Mikuláš,adequate,6
+63010802,MFK Zvolen,adequate,6
+63010805,FC ŠTK 1914 Šamorín,adequate,6
+63011667,FK POHRONIE Žiar nad Hronom Dolná Ždaňa,adequate,6
+63023686,MFK Skalica,adequate,6
+63031003,KFC Komárno,adequate,6
+63032363,FC Košice,excellent,16
+63035358,FC Slovan Galanta,adequate,6
+65010424,Chippa United Football Club,adequate,7
+65010484,North West University FC,fairly_basic,5
+65025781,Magesi Football Club,adequate,6
+65025798,Highbury Football Club,fairly_basic,5
+65026456,Polokwane City Football Club,good,15
+65028800,Hungry Lions FC,adequate,7
+65033933,Orbit College Football Club,average,11
+65034018,Milford Football Club,adequate,7
+65034120,Cape Town City Football Club,excellent,19
+65036251,Stellenbosch Football Club,fairly_basic,5
+65039144,Richards Bay Football Club,fairly_basic,5
+65045804,Venda Football Club,adequate,7
+66002223,Gimhae FC,good,13
+66002956,Cheonan City FC,good,13
+66002957,Gangwon FC,adequate,9
+66010551,Bucheon FC 1995,good,13
+66010583,Chungbuk Cheongju FC,fairly_basic,5
+66010605,Gwangju FC,excellent,16
+66011709,Paju Frontier FC,adequate,9
+66026708,FC Anyang,adequate,7
+66032849,Gimpo FC,excellent,16
+66032901,Hwaseong FC,average,11
+66033434,Seoul E-Land FC,average,11
+66038140,Ansan Greeners FC,good,13
+66045527,Yongin FC,excellent,18
+67016722,Ceuta,average,10
+67035570,C.F. Damm,excellent,20
+67035575,Antiguoko K.E.,adequate,6
+67035583,Danok Bat Club de Fika,adequate,6
+67083548,E.D. Val Miñor Nigrán,adequate,6
+67119614,A.D. Penya Arrabal,adequate,6
+67224623,Betoño,adequate,6
+67243519,Bansander,adequate,6
+67248714,Marina Sport,adequate,6
+67248720,San Francisco C.D.,adequate,6
+67248735,C.D. San Félix,average,10
+67248754,Kelme C.F.,adequate,6
+67248768,C.D. Sobradillo Tenerife,adequate,6
+67248924,Acodetti C.F.,adequate,6
+67248928,U.D. Longuera-Toscal,adequate,6
+70016788,Bodrum Futbol Kulübü,adequate,6
+70042969,Manisa Futbol Kulübü,adequate,6
+70054557,Erzurumspor Futbol Kulübü,fairly_basic,5
+70055737,Çorum Futbol Kulübü A.Ş.,excellent,16
+70095964,Esenler Erokspor,fairly_basic,5
+70108557,Iğdır Futbol Kulübü,adequate,6
+70108691,Mardin 1969 Spor,adequate,6
+71016620,Probiy Horodenka,adequate,6
+71016823,LNZ Cherkasy,adequate,6
+71017165,Epicentr Kamianets-Podilskyi,adequate,6
+71033267,FC Chernihiv,average,11
+71034278,Kulykiv-Bilka,basic,1
+71046333,Kudrivka,adequate,6
+71061716,Kolos Kovalivka,good,14
+71075242,Obolon Kyiv,adequate,7
+71076797,Inhulets Petrove,average,11
+71091254,Victoriia Sumy,adequate,6
+71096025,Kolos-2 Kovalivka,adequate,6
+71100077,Ahrobiznes Volochysk,adequate,6
+71100094,Polissia Zhytomyr,adequate,6
+71100095,Nyva Ternopil,adequate,6
+71105155,NC Veres Rivne,adequate,6
+71115824,Houston Dynamo FC,adequate,8
+72000113,New York Red Bulls,adequate,8
+72000778,Toronto FC,excellent,17
+72009887,Seattle Sounders FC,excellent,18
+72014007,Orlando City SC,average,12
+72018962,Philadelphia Union,average,10
+72023746,Sporting Kansas City,good,13
+72037355,New York City FC,good,14
+72045519,Atlanta United FC,good,15
+72047537,Los Angeles Football Club,excellent,18
+72049318,Inter Miami CF,excellent,20
+72052049,Austin FC,average,11
+74001011,Cambrian United,basic,2
+74009637,Briton Ferry Llansawel,basic,1
+74010199,Trefelin Boys and Girls Club,basic,1
+74031482,Barry Town United,fairly_basic,4
+74032524,Penybont,basic,1
+75034130,Club de Deportes Limache,good,14
+75035851,Deportes Recoleta,adequate,6
+76003518,Club Deportivo Real Santander S.A.,basic,1
+76014807,Fortaleza Fútbol Club S.A.,adequate,6
+76019315,Club Llaneros S.A.,fairly_basic,4
+76034851,Jaguares Fútbol Club S.A.,fairly_basic,3
+76042836,Orsomarso Sportivo Clube S.A.,basic,2
+77005764,Club Sport Huancayo,adequate,6
+77016403,"C Social, Deportivo y Cultural Comerciantes Unidos",fairly_basic,5
+77016718,Cusco Fútbol Club S.A.,fairly_basic,5
+77048872,Club Deportivo Los Chankas,adequate,7
+78012165,Huracán Fútbol Club,adequate,6
+78014929,Albion Football Club,adequate,7
+78027339,Montevideo City Torque,fairly_basic,5
+83111774,Núcleo Sportinguista de Rio Maior,basic,1
+83111778,Futebol Clube Monfortense,basic,1
+83113804,Futebol Clube Mogadourense,basic,2
+83113809,Atlético Clube Alijoense,basic,1
+83113817,Esperança Atlético Clube,basic,1
+83113835,Clube de Futebol «Os Elvenses»,basic,1
+83191847,4 Ao Cubo - Associação Desportiva de Olhão,basic,2
+83191911,Associação Recreativa Cultural Bairro do Valongo,basic,1
+83192080,Torre Sport Clube,basic,1
+83192112,Viseu 2001 Associação Desportiva Social e Cultural,basic,1
+83223479,Associação Recreativa Casaense,basic,1
+83223512,Clube de Futebol Os Viriatos,basic,1
+83223556,Associação Desportiva Cultural da Escola Diogo Cão,basic,1
+83314545,Associação Desportiva da Taboeira,adequate,9
+83314551,Juventude Atlântico Clube,basic,1
+84107088,Clube Desportivo de Sernancelhe,basic,1
+84107098,Sport Viseu e Benfica,basic,1
+84107111,Grupo Desportivo Pampilhosense,basic,2
+84107117,Associação Atlética Arganil,basic,1
+84107150,Grupo Desportivo Ribeira de Pena,basic,1
+84107203,Atlético Clube Fronteirense,basic,1
+84107371,Clube de Futebol Os Repesenses,basic,1
+85052676,FC Annecy,adequate,6
+85085414,Cavigal Nice Sports Football,basic,1
+91013387,RB Leipzig,average,12
+91181169,Jugendfördergemeinschaft Schaumberg-Prims,basic,1
+93052556,Nordic United FC,adequate,7
+96000059,Bruk-Bet Termalica Nieciecza,fairly_basic,5
+96012109,Puszcza Niepołomice,fairly_basic,4
+96019954,Pogoń Siedlce,average,10
+96056362,Pogoń Grodzisk Mazowiecki,adequate,6
+2000003432,APO Ellas Syrou,adequate,6
+2000011241,Academia de Fútbol de Crespo,adequate,6
+2000015244,Almaz-Antey St Petersburg,none,0
+2000016672,Sporting Clube Ribeirense,basic,1
+2000017206,Dubai United Football Club,fairly_basic,3
+2000017393,Cancún Fútbol Club,adequate,6
+2000020411,Paris 13 Atlético,adequate,6
+2000022134,Club NXT,adequate,6
+2000027970,Kryvbas Kryvyi Rih,adequate,6
+2000028448,Wieczysta Kraków,fairly_basic,5
+2000030595,Club Football Estrela da Amadora SAD,adequate,6
+2000032124,Livyi Bereh Kyiv,average,11
+2000032127,SC Poltava,adequate,6
+2000032431,Charlotte Football Club,average,12
+2000034501,Sekhukhune United Football Club,good,15
+2000038014,TS Galaxy Football Club,good,15
+2000044233,Associação Clube de Futebol Pauleta,basic,2
+2000053097,"Club Deportivo Plata, Vinotinto y Oro",adequate,6
+2000053098,Karpaty Lviv,adequate,6
+2000053993,O Crasto - ACR do Concelho de Castro Daire,basic,1
+2000067073,AC Oulu OLS,adequate,6
+2000067487,ZED Football Club,good,13
+2000069661,Alianza Vallenata Fútbol Club,adequate,9
+2000069664,Club Deportivo Galapa,adequate,6
+2000069667,Club Deportivo Costa Azul,adequate,6
+2000069668,Libertad Club Deportivo,adequate,6
+2000069716,Club Deportivo Fusión Caribe F.C.,adequate,6
+2000069717,Club Deportivo Atlético Real Boyacá,adequate,6
+2000073778,Grupo Desportivo e Cultural Bairro Santo António,basic,1
+2000077460,FC Twente/Heracles Academie,basic,1
+2000082812,Treaty United,average,10
+2000095731,Club Deportivo PSD Panteras,good,14
+2000104297,FCV Farul Constanţa,average,11
+2000105298,CSC 1599 Şelimbăr,fairly_basic,5
+2000111885,Jugendförderverein Lübeck,basic,1
+2000112856,E.F. Mareo Logroño,adequate,6
+2000115553,Fútbol Club Talento y Vida,fairly_basic,5
+2000117839,CS Gloria Bistriţa,adequate,7
+2000120056,Club Deportivo Atlético Zamba,adequate,6
+2000121087,CS Dinamo Bucureşti,fairly_basic,3
+2000121099,UCSA Tarasivka,adequate,6
+2000124425,Union Sportive Thionville Lusitanos,adequate,6
+2000124726,ACS Kinder Constanţa - CS CC,none,0
+2000124734,ACP 3 Kids Sport,none,0
+2000127076,Upington City Football Club,adequate,6
+2000127950,CSL Ştefăneşti,adequate,6
+2000132625,AFC ASA Tg. Mureş,fairly_basic,4
+2000133322,FH/ÍH Under 19s,adequate,9
+2000142134,Modern Sport Football Club,good,13
+2000152064,CF Montréal,average,10
+2000152612,Escola de Futebol Crescer de Bragança,basic,2
+2000152630,Futebol Clube Leão Negro,basic,1
+2000153254,Sporting Clube Povoense,basic,2
+2000153617,St. Louis CITY SC,good,15
+2000173056,KRC Jong Genk,adequate,7
+2000173150,RSC Anderlecht Futures,fairly_basic,5
+2000173151,Standard de Liège 16 FC,adequate,6
+2000173927,Club Deportivo Escuela Ciudadela 29 de Julio F.C.,basic,1
+2000173957,Club Deportivo Alberto Zamora F.C.,adequate,6
+2000173963,Club Deportivo de Fútbol Martín García & R.J.B.,average,11
+2000173965,Club Atlético Alianza Internacional,basic,1
+2000181439,Jong KAA Gent,good,13
+2000181440,Zébra Élites,adequate,6
+2000181443,KSV Cercle Brugge U23,adequate,6
+2000181444,Oud-Heverlee Leuven U23,fairly_basic,5
+2000183253,MŠK Považská Bystrica,adequate,6
+2000190015,FC Feniks Mariupol,adequate,6
+2000193418,Club Atlético La Paz,adequate,6
+2000197676,Real Native Football Club,fairly_basic,5
+2000199164,Polissia-2 Zhytomyr,adequate,6
+2000203888,Royale Union Saint-Gilloise B,adequate,6
+2000209890,Clube Escola O Liceu,basic,1
+2000213354,JFV Ahlerstedt-Ottendorf/Heeslingen,basic,1
+2000235129,CSCRD Leões da Beira,adequate,9
+2000238441,Vancouver Football Club,good,14
+2000252770,Klub Kildare U20,adequate,9
+2000259715,San Diego Football Club,excellent,18
+2000260237,OFK Malženice,adequate,6
+2000263051,Fussballclub Hertha Wels,average,11
+2000263090,AVS Futebol SAD,adequate,6
+2000272988,Real Soacha Cundinamarca S.A.,basic,2
+2000273330,Fratria,adequate,6
+2000273560,SK Roeselare,adequate,6
+2000274259,Royale Union Tubize-Braine-Le-Comte,fairly_basic,5
+2000280686,Jugendförderverein Bremen,basic,1
+2000284684,C.F. Alhendín Balompié,adequate,6
+2000284712,S.D. San José (TF),basic,1
+2000286597,ACS FC Bacău,adequate,6
+2000297365,ACS Şcoala de Fotbal Oţelul Galaţi,none,0
+2000297425,Fotbal Club SFR,none,0
+2000297533,CSS Gloria Arad,none,0
+2000316888,Auckland Football Club,fairly_basic,5
+2000321304,Centro Recreativo Cultural Santo André,basic,2
+2000321306,Associação Social Desportiva Recreativa Quintela,basic,1
+2000326380,Neom S.C.,fairly_basic,5
+2000326587,Cortuluá Fútbol Club S.A.,fairly_basic,5
+2000335493,Club Deportivo Moquegua,adequate,9
+2000359246,Alianza Fútbol Club S.A.,fairly_basic,5
+2000365099,Asociación Club Deportivo Juan Pablo II College,average,11
+2000366645,Kruger United Football Club,good,15
+2000369993,Kalba,fairly_basic,5
+2000375245,Marumo Gallants Football Club,good,13
+2000380439,Atlético Barranco Hondo,adequate,6
+2000388216,ACSM Cetatea 1932 Suceava,adequate,6
+2000410242,ACS Academia Didi Iaşi,none,0
+2000411411,FC Academia MCR Bucureşti,none,0
+2000443652,Fútbol Club Cajamarca,adequate,6
+2000467932,OFK Baník Lehota pod Vtáčnikom,adequate,6
+2000471805,Midlands Wanderers Football Club,adequate,6
+2000472352,Gomora United Football Club,fairly_basic,5
+2000472371,Siwelele Football Club,adequate,7
+2000472733,The Bees Football Club,adequate,7
+2000473728,Vendée Foot Club La Roche-sur-Yon,fairly_basic,5
+2000475310,Sporting Club Aubagne Air Bel,adequate,6
+2000475416,Leicesterford City Football Club,adequate,9
+2000479571,Lerumo Lions Football Club,fairly_basic,5
+2000487346,ACS Arsenal Sports,none,0
+2000487392,ACS All Stars Bucharest,none,0
+2000487394,AFC Milan Academy,none,0
+2000488558,Hope Football Club,adequate,7
+2000491810,PAS Pyrgos 1968,adequate,7
+2000499322,Associação Desportiva Almada 2015,adequate,9
+2000521098,IDBDC Albinegro S.A.,adequate,6
+2000521376,Club Independiente de Yumbo S.A.,adequate,7
+2000521378,FC Supra du Québec,good,14
+2000526953,Inter Toronto Football Club,good,14
+2000538459,MFA Moscow,adequate,6
+2000550560,MFK Bytča,adequate,6
+2000551036,FC Kharkiv,average,11
+2000551869,KA/Dalvík/KF/Hamrar 2,none,0
+2000552050,Þór/THK/Völs/Magni 2,none,0
+2000552191,ÍA/Kári/Skall/VíkingÓ 2,none,0
+2000552213,FH/ÍH 2 Under 19s,none,0
+2000553856,Le Puy-en-Velay Football Club,adequate,6
+2000556756,Grupo Desportivo da Escola Básica D. João I,adequate,9
+2000559856,Piratas Fútbol Club,fairly_basic,5
+2000567353,C.D. 35600,basic,1
+2000567843,U.D. Valle de Aranguren,adequate,6
+2000570339,Associação Desportiva Tavira,basic,1
+2000570791,Gverreiros do Futuro Vale Domingos,basic,1
+2000570811,Associação Desportiva Recreativa da Vila,basic,2
+2000572870,Escola de Futebol da Madeira Sport Club,basic,1
+2000575992,CK United U20,adequate,9
+2000575994,Mayo FC U20,none,0

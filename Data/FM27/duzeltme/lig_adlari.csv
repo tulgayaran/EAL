@@ -1,0 +1,151 @@
+﻿CompetitionId,Type,Country,Tier,League,Confidence,Note
+58,lig,Argentina,1,Liga Profesional,kesin,
+123,lig,Argentina,2,Primera Nacional,yüksek,
+401,lig,Australia,1,A-League,kesin,sezonu ekimde başlar; lig tablosu yok
+293,lig,Austria,1,Bundesliga,kesin,
+294,lig,Austria,2,2. Liga,yüksek,
+0,lig,Belgium,1,Pro League,kesin,
+1,lig,Belgium,2,Challenger Pro League,yüksek,
+7625,lig,Belgium,3,Division 1 VV,yüksek,3. kademenin Flaman bölümü
+7626,lig,Belgium,3,Division 1 ACFF,yüksek,3. kademenin Frankofon bölümü
+124,lig,Brazil,1,Série A,yüksek,
+136,lig,Brazil,2,Série B,yüksek,
+919,lig,Bulgaria,1,Parva Liga,yüksek,
+921,lig,Bulgaria,2,Vtora Liga,yüksek,
+7534,lig,Canada,1,Canadian Premier League,yüksek,
+707,lig,Chile,1,Primera División,kesin,
+708,lig,Chile,2,Primera B,yüksek,
+60,lig,Colombia,1,Primera A,yüksek,
+62,lig,Colombia,2,Primera B,yüksek,
+193,lig,Croatia,1,HNL,kesin,
+194,lig,Croatia,2,Prva NL,yüksek,
+256,lig,Czech Republic,1,Chance Liga,kesin,
+257,lig,Czech Republic,2,Chance Národní Liga,yüksek,
+4,lig,Denmark,1,Superliga,kesin,
+5,lig,Denmark,2,1. Division,yüksek,
+6,lig,Denmark,3,2. Division,yüksek,
+5827,lig,Denmark,4,3. Division,yüksek,
+1152,lig,Egypt,1,Egyptian Premier League,yüksek,
+7,lig,England,1,Premier League,kesin,
+8,lig,England,2,Championship,kesin,
+9,lig,England,3,League One,kesin,
+10,lig,England,4,League Two,kesin,
+171,lig,Finland,1,Veikkausliiga,kesin,
+7002,lig,Finland,2,Ykkösliiga,yüksek,
+173,lig,Finland,3,Ykkönen,yüksek,
+11,lig,France,1,Ligue 1,kesin,
+12,lig,France,2,Ligue 2,kesin,
+13,lig,France,3,National,yüksek,
+16,lig,Germany,1,Bundesliga,kesin,
+17,lig,Germany,2,2. Bundesliga,kesin,
+198,lig,Greece,1,Super League,kesin,
+199,lig,Greece,2,Super League 2,yüksek,
+938,lig,Hungary,1,NB I,kesin,
+358,lig,Hungary,2,NB II,yüksek,
+981,lig,Iceland,1,Besta deild,yüksek,
+982,lig,Iceland,2,1. deild,yüksek,
+22,lig,Italy,1,Serie A,kesin,
+128,lig,Japan,1,J1 League,yüksek,
+159,lig,Japan,2,J2 League,yüksek,
+580,lig,Japan,3,J3 League,yüksek,
+278,lig,Korea Republic,1,K League 1,kesin,
+4609,lig,Korea Republic,2,K League 2,yüksek,
+68,lig,Mexico,1,Liga MX,yüksek,
+5844,lig,Mexico,2,Liga de Expansión MX,yüksek,
+20,lig,Netherlands,1,Eredivisie,kesin,
+21,lig,Netherlands,2,Eerste Divisie,yüksek,
+210,lig,Northern Ireland,1,NIFL Premiership,yüksek,
+211,lig,Northern Ireland,2,NIFL Championship,yüksek,
+8000,lig,Northern Ireland,3,NIFL Premier Intermediate League,yüksek,
+619,lig,Norway,1,Eliteserien,kesin,
+620,lig,Norway,2,1. divisjon,yüksek,
+410,lig,Peru,1,Liga 1,yüksek,
+188,lig,Poland,1,Ekstraklasa,kesin,
+189,lig,Poland,2,I liga,yüksek,
+45,lig,Portugal,1,Primeira Liga,kesin,
+46,lig,Portugal,2,Liga Portugal 2,yüksek,
+174,lig,Republic of Ireland,1,Premier Division,kesin,
+175,lig,Republic of Ireland,2,First Division,yüksek,
+944,lig,Romania,1,Liga I,kesin,
+344,lig,Romania,2,Liga II,yüksek,
+226,lig,Russia,1,Russian Premier League,yüksek,
+227,lig,Russia,2,First League,yüksek,
+1005,lig,Saudi Arabia,1,Saudi Pro League,kesin,
+33,lig,Scotland,1,Premiership,kesin,
+34,lig,Scotland,2,Scottish Championship,yüksek,
+35,lig,Scotland,3,Scottish League One,yüksek,
+36,lig,Scotland,4,Scottish League Two,yüksek,
+259,lig,Serbia,1,SuperLiga,yüksek,
+882,lig,Serbia,2,Prva Liga,yüksek,
+952,lig,Slovakia,1,Niké Liga,yüksek,
+953,lig,Slovakia,2,2. Liga,yüksek,
+251,lig,South Africa,1,South African Premiership,yüksek,
+252,lig,South Africa,2,National First Division,yüksek,
+51,lig,Spain,1,La Liga,kesin,
+52,lig,Spain,2,La Liga 2,kesin,
+37,lig,Sweden,1,Allsvenskan,kesin,
+38,lig,Sweden,2,Superettan,yüksek,
+298,lig,Switzerland,1,Super League,kesin,
+299,lig,Switzerland,2,Challenge League,yüksek,
+224,lig,Turkey,1,Süper Lig,kesin,
+525,lig,Turkey,2,1. Lig,yüksek,
+717,lig,Ukraine,1,Premier Liga,kesin,
+718,lig,Ukraine,2,Persha Liha,yüksek,
+994,lig,United Arab Emirates,1,UAE Pro League,kesin,
+30,lig,United States,1,MLS,kesin,
+741,lig,Uruguay,1,Primera División,yüksek,
+742,lig,Uruguay,2,Segunda División,yüksek,
+236,lig,Wales,1,Cymru Premier,yüksek,
+23,lig,Italy,2,Serie B,kesin,
+3484,lig,Italy,3,Serie C Girone A,yüksek,3. kademenin kuzey grubu
+3485,lig,Italy,3,Serie C Girone B,yüksek,3. kademenin orta grubu
+3486,lig,Italy,3,Serie C Girone C,yüksek,3. kademenin güney grubu
+2969,lig,Germany,3,3. Liga,kesin,
+6026,lig,Spain,3,Primera Federación Grupo 1,yüksek,3. kademenin 1. grubu
+6027,lig,Spain,3,Primera Federación Grupo 2,yüksek,3. kademenin 2. grubu
+6510,lig,Portugal,3,Liga 3 Série A,yüksek,3. kademenin kuzey serisi
+6511,lig,Portugal,3,Liga 3 Série B,yüksek,3. kademenin güney serisi
+2910,kadrosuz,Wales,2,Cymru North,yüksek,2. kademenin kuzey ligi; kulüplerin dökümde kadrosu yok (kulüp başına 1-2 oyuncu)
+2911,kadrosuz,Wales,2,Cymru South,yüksek,2. kademenin güney ligi; kulüplerin dökümde kadrosu yok (kulüp başına 1-2 oyuncu)
+125,eyalet,Brazil,,Campeonato Carioca,yüksek,Rio de Janeiro
+126,eyalet,Brazil,,Campeonato Paulista,yüksek,São Paulo
+132,eyalet,Brazil,,Campeonato Alagoano,yüksek,Alagoas
+133,eyalet,Brazil,,Campeonato Acreano,yüksek,Acre
+448,eyalet,Brazil,,Campeonato Gaúcho,yüksek,Rio Grande do Sul
+450,eyalet,Brazil,,Campeonato Amazonense,yüksek,Amazonas
+452,eyalet,Brazil,,Campeonato Baiano,yüksek,Bahia
+454,eyalet,Brazil,,Campeonato Goiano,yüksek,Goiás
+456,eyalet,Brazil,,Campeonato Mineiro,yüksek,Minas Gerais
+458,eyalet,Brazil,,Campeonato Pernambucano,yüksek,Pernambuco
+460,eyalet,Brazil,,Campeonato Paranaense,yüksek,Paraná
+462,eyalet,Brazil,,Campeonato Catarinense,yüksek,Santa Catarina
+471,eyalet,Brazil,,Campeonato Amapaense,yüksek,Amapá
+473,eyalet,Brazil,,Campeonato Cearense,yüksek,Ceará
+475,eyalet,Brazil,,Campeonato Brasiliense,yüksek,Distrito Federal
+477,eyalet,Brazil,,Campeonato Capixaba,yüksek,Espírito Santo
+479,eyalet,Brazil,,Campeonato Maranhense,yüksek,Maranhão
+481,eyalet,Brazil,,Campeonato Sul-Mato-Grossense,yüksek,Mato Grosso do Sul
+483,eyalet,Brazil,,Campeonato Mato-Grossense,yüksek,Mato Grosso
+485,eyalet,Brazil,,Campeonato Paraibano,yüksek,Paraíba
+487,eyalet,Brazil,,Campeonato Piauiense,yüksek,Piauí
+489,eyalet,Brazil,,Campeonato Potiguar,yüksek,Rio Grande do Norte
+491,eyalet,Brazil,,Campeonato Rondoniense,yüksek,Rondônia
+493,eyalet,Brazil,,Campeonato Roraimense,yüksek,Roraima
+495,eyalet,Brazil,,Campeonato Sergipano,yüksek,Sergipe
+497,eyalet,Brazil,,Campeonato Tocantinense,yüksek,Tocantins
+499,eyalet,Brazil,,Campeonato Paraense,yüksek,Pará
+466,kupa,Brazil,,Copa do Nordeste,yüksek,20 kulüp; 4 grup
+7946,kupa,Brazil,,Copa Sul-Sudeste,orta,12 kulüp; 2 grup
+710,kupa,Chile,,Copa Chile,orta,32 kulüp; 8 grup
+370,kupa,Colombia,,Copa Colombia,orta,20 kulüp; 4 grup
+664,kupa,England,,EFL Trophy,yüksek,grup aşaması
+7698,kupa,England,,National League Cup,yüksek,grup aşaması; 16 National League kulübü
+197,kupa,Greece,,Greek Cup,yüksek,lig aşaması
+983,kupa,Iceland,,League Cup,orta,24 kulüp; 4 grup
+8076,kupa,Peru,,,orta,kupa grupları
+534,kupa,Republic of Ireland,,,orta,kupa grupları
+947,kupa,Romania,,Cupa României,yüksek,grup aşaması
+160,kupa,Scotland,,Challenge Cup,yüksek,lig aşaması
+666,kupa,Scotland,,League Cup,yüksek,grup aşaması
+5072,kupa,Uruguay,,,orta,kupa grupları
+3257,genç,Iceland,,,yüksek,U19 ligi; takımlar ayrı kulüp kaydı

@@ -31,3 +31,7 @@ desktop.ini
 
 # Transfermarkt ham verisi (Kaggle, yuzlerce MB) - depoya girmez; yalnizca TM_Value sutunu CSV de
 Data/transfermarkt/
+
+# FM27 ham dokumu (yuzlerce MB; GitHub'in dosya siniri 100 MB) - depoya girmez; FM kaydindan yeniden uretilir (Data/FM27/OKUBENI.txt)
+Data/FM27/FM27_Oyuncular.csv
+Data/FM27/ham/

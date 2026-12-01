@@ -126,7 +126,7 @@ namespace SuperLig.Core.Model
         public int DevStartMonth { get; set; }
         /// <summary>Verilen sezonun arşivi (sezon sayacıyla; 1 = ilk sezon); süren sezon ya da olmayan sezon için null.</summary>
         public SeasonArchive ArchiveOf(int season) { foreach (var a in History) if (a.Season == season) return a; return null; }
-        /// <summary>Teknik ekip ve scout havuzu (Data/Staff.csv; Model.Staff): id sırasıyla; kulübü olanlar Club.StaffIds'te. Boşsa (eski kayıt, dosya yok) personel sistemi devre dışıdır — etkiler nötr, draft'ta personel adımı atlanır.</summary>
+        /// <summary>Teknik ekip ve scout havuzu (Staff.csv; Model.Staff): id sırasıyla; kulübü olanlar Club.StaffIds'te. Boşsa (eski kayıt, dosya yok) personel sistemi devre dışıdır — etkiler nötr, draft'ta personel adımı atlanır.</summary>
         public List<Staff> Staff { get; } = new List<Staff>();
         public Staff GetStaff(int id) { foreach (var s in Staff) if (s.Id == id) return s; return null; }
         public IEnumerable<Staff> StaffOf(Club c) => c.StaffIds.Select(GetStaff).Where(s => s != null);
@@ -228,6 +228,12 @@ namespace SuperLig.Core.Model
         public DateTime SeasonStart { get; set; } = new DateTime(2026, 7, 1);
         /// <summary>İlk lig maçı günü — PAZAR (lig maçları pazar; Şampiyonlar Ligi salı, FA Cup çarşamba, Europa League perşembe).</summary>
         public DateTime FirstMatchDay { get; set; } = new DateTime(2026, 8, 16);
+
+        /// <summary>Kurulumda seçilen ligler (lig anahtarları; tasarım §2.1). Dünyaya bu liglerin, zorunlu liglerin (RequiredLeagues) ve kupa kulüplerinin
+        /// (WorldGen.EuroDraw.CupClubNames) kulüpleri A takımları ve alt takımlarıyla yüklenir. null: oyun dosyasının bütün ligleri yüklenir (araçlar; lig seçimi olmadan kurulan dünya).</summary>
+        public List<string> SelectedLeagues { get; set; }
+        /// <summary>Her oyunda yüklenen ligler: oynanan lig, Championship ve FA Cup'ın alanını veren League One ile League Two.</summary>
+        public List<string> RequiredLeagues() => new List<string> { LeagueKey, LeagueCountry + " - Championship", LeagueCountry + " - League One", LeagueCountry + " - League Two" };
 
         /// <summary>Aday ligler (yalnızca 1. ligler). LeagueKey sütunuyla eşleşir.</summary>
         public List<string> CandidateLeagues { get; set; } = new List<string>

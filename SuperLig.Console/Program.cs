@@ -149,19 +149,15 @@ namespace SuperLig.ConsoleApp
 
             Console.OutputEncoding = Encoding.UTF8;
 
-            // Araç: türetilmiş sütunları CSV'ye yaz — potansiyel, CA/PA yıldızı, niteliklerin FM ölçeği (_20) (bir kez; oyun CSV'den okur)
-            //   SuperLig.Console csv-turet [kaynak.csv] [hedef.csv]   (hedef verilmezse kaynağın üzerine yazar)
-            if (args.Length > 0 && (args[0].Equals("csv-turet", StringComparison.OrdinalIgnoreCase) || args[0].Equals("potansiyel-yaz", StringComparison.OrdinalIgnoreCase)))
+            // Araç: OYUN VERİSİ — SuperLig.Console oyun-verisi [Data klasörü] [ayarsiz]
+            //   FM27 verisinden (Data/Oyun) oyunun oyuncu dosyasını ve lig kataloğunu üretir, OVR kalibrasyonunu GameConfig.json'a yazar; üçü de Assets/StreamingAssets'tedir (GameDataTool.cs; tasarım §3.3)
+            if (args.Length > 0 && args[0].Equals("oyun-verisi", StringComparison.OrdinalIgnoreCase))
             {
-                string src = args.Length > 1 ? args[1] : FindCsv();
-                if (src == null || !File.Exists(src)) { Console.Error.WriteLine("CSV bulunamadı."); return 1; }
-                string dst = args.Length > 2 ? args[2] : src;
-                string tmp = dst + ".tmp";
-                int n = PotentialGenerator.WriteCsv(src, tmp, PotentialGenerator.CsvSeed);
-                File.Copy(tmp, dst, true); File.Delete(tmp);
-                Console.WriteLine($"{n} satır yazıldı → {dst}  (sütunlar: {PlayerCsvLoader.PotentialColumn}, {PlayerCsvLoader.CaStarsColumn}, {PlayerCsvLoader.PaStarsColumn}, Tackling, " +
-                                  $"{GkAttributeGenerator.Generated.Length} kaleci ek niteliği, {HiddenInfo.Count} gizli nitelik, {Attributes.Count}× *{PlayerCsvLoader.FmSuffix}; seed {PotentialGenerator.CsvSeed})");
-                return 0;
+                string dataDir = args.Skip(1).FirstOrDefault(x => !x.Equals("ayarsiz", StringComparison.OrdinalIgnoreCase)) ?? FindDataDir();
+                if (dataDir == null || !Directory.Exists(dataDir)) { Console.Error.WriteLine("Data klasörü bulunamadı."); return 1; }
+                string gameDir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), "Assets", "StreamingAssets");
+                if (!Directory.Exists(gameDir)) { Console.Error.WriteLine($"Oyun dosyalarının klasörü bulunamadı: {gameDir}"); return 1; }
+                return GameDataTool(dataDir, gameDir, !args.Any(x => x.Equals("ayarsiz", StringComparison.OrdinalIgnoreCase)));
             }
 
             // Araç: MAÇ MOTORU KALİBRASYONU — SuperLig.Console mac-kalibrasyon [kaynak.csv] [maç sayısı] [seed]
@@ -291,44 +287,6 @@ namespace SuperLig.ConsoleApp
                 return 0;
             }
 
-            // Araç: mevki puanları sütununu yaz — SuperLig.Console mevki-yaz [kaynak.csv] [hedef.csv]
-            //   Yalnızca Positions_FM sütununu ekler/günceller, diğer sütunlara DOKUNMAZ (csv-turet EA formatı içindir; FM dosyasına uygulanmaz). Var olan elle düzenlemeler korunur; "yeniden" eklenirse hepsi baştan üretilir.
-            if (args.Length > 0 && args[0].Equals("mevki-yaz", StringComparison.OrdinalIgnoreCase))
-            {
-                string src = args.Length > 1 ? args[1] : FindCsv();
-                if (src == null || !File.Exists(src)) { Console.Error.WriteLine("CSV bulunamadı."); return 1; }
-                string dst = args.Length > 2 ? args[2] : src;
-                var pw = new World();
-                PlayerCsvLoader.Load(pw, CsvReader.ReadFile(src));
-                HiddenAttributeGenerator.Assign(pw, PotentialGenerator.CsvSeed, log: false);   // Versatility (CSV'de varsa oradan)
-                bool redo = args.Any(a => a.Equals("yeniden", StringComparison.OrdinalIgnoreCase));   // "yeniden": sütundaki değerleri atıp hepsini baştan üret
-                if (redo) foreach (var p in pw.Players) p.PositionRatings.Clear();
-                int gen = PositionRatingGen.AssignMissing(pw, PotentialGenerator.CsvSeed);
-                var byId = pw.Players.ToDictionary(p => p.Id);
-                var rows = CsvReader.ReadFile(src).ToList();
-                var header = rows[0].Select(h => h.Trim()).ToList();
-                int iId = header.FindIndex(h => h.Equals("ID", StringComparison.OrdinalIgnoreCase));
-                int iCol = header.FindIndex(h => h.Equals(PositionRatingGen.CsvColumn, StringComparison.OrdinalIgnoreCase));
-                if (iCol < 0) { header.Add(PositionRatingGen.CsvColumn); iCol = header.Count - 1; }
-                string Q(string v) { v ??= ""; return v.IndexOfAny(new[] { ',', '"', '\n', '\r' }) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v; }
-                string tmp = dst + ".tmp"; int n = 0;
-                using (var w = new StreamWriter(tmp, false, new UTF8Encoding(true)))
-                {
-                    w.WriteLine(string.Join(",", header.Select(Q)));
-                    for (int r = 1; r < rows.Count; r++)
-                    {
-                        var f = rows[r].ToList();
-                        if (f.Count == 1 && string.IsNullOrWhiteSpace(f[0])) continue;
-                        while (f.Count < header.Count) f.Add("");
-                        if (iId >= 0 && int.TryParse(f[iId].Trim(), out var id) && byId.TryGetValue(id, out var p)) f[iCol] = PositionRatingGen.ToCsv(p);
-                        w.WriteLine(string.Join(",", f.Select(Q))); n++;
-                    }
-                }
-                File.Copy(tmp, dst, true); File.Delete(tmp);
-                Console.WriteLine($"{n} satır yazıldı → {dst}  (Positions_FM: {gen} oyuncuya üretildi, {pw.Players.Count - gen} oyuncuda sütundan korundu)");
-                return 0;
-            }
-
             // Araç: ad araması denemesi — SuperLig.Console ara "kyl mba" gundogan ...  (PlayerSearch: aksan/büyük-küçük duyarsız, parçalı)
             if (args.Length > 1 && args[0].Equals("ara", StringComparison.OrdinalIgnoreCase))
             {
@@ -354,25 +312,6 @@ namespace SuperLig.ConsoleApp
                         .OrderBy(t => t.dist + 0.6 * Math.Abs(t.x.Ovr - p.Ovr) + 0.15 * Math.Abs(t.x.Age - p.Age)).Take(6);
                     foreach (var (x, dist) in list) Console.WriteLine($"   {dist,5:0.00}  {x.Name,-26} {x.Position} {x.Ovr} {x.Age,3}  {(x.ClubId.HasValue ? w.GetClub(x.ClubId.Value).Name : "serbest")}");
                 }
-                return 0;
-            }
-
-            // Araç: FM23 birleştirme — SuperLig.Console csv-fm [EA.csv] [FM2023_players.csv] ["FM 2023_limited.csv"] [hedef.csv]
-            //   Kimlik EA'dan, nitelikler FM23'ten (eşleşen), kalibre EA (eşleşmeyen); OVR yeniden (kalibrasyon GameConfig.json'a yazılır); rapor Data/FM_Birlestirme_Raporu.md
-            if (args.Length > 0 && args[0].Equals("csv-fm", StringComparison.OrdinalIgnoreCase))
-            {
-                string eaCsv = args.Length > 1 ? args[1] : FindEaCsv(); if (eaCsv == null || !File.Exists(eaCsv)) { Console.Error.WriteLine("EA CSV bulunamadı."); return 1; }
-                string dir = Path.GetDirectoryName(Path.GetFullPath(eaCsv));
-                string fmBig = args.Length > 2 ? args[2] : Path.Combine(dir, "FM2023_players.csv");
-                string fmLim = args.Length > 3 ? args[3] : Path.Combine(dir, "FM 2023_limited.csv");
-                string dst = args.Length > 4 ? args[4] : Path.Combine(dir, PlayerCsvLoader.MergedFileName);
-                if (!File.Exists(fmBig) || !File.Exists(fmLim)) { Console.Error.WriteLine($"FM dosyaları bulunamadı: {fmBig} / {fmLim}"); return 1; }
-                string cfg = Path.Combine(dir, GameConfig.FileName);
-                GameConfig.Load(cfg);
-                var sw0 = System.Diagnostics.Stopwatch.StartNew();
-                var res = FmMerge.Run(eaCsv, fmBig, fmLim, dst, Path.Combine(dir, "FM_Birlestirme_Raporu.md"), cfg);
-                Console.WriteLine($"{res.Players} oyuncu; eşleşme tam {res.Exact} + bulanık {res.Fuzzy}, eşleşmeyen {res.Unmatched} ({sw0.ElapsedMilliseconds} ms)");
-                Console.WriteLine($"→ {dst}\n→ rapor: {Path.Combine(dir, "FM_Birlestirme_Raporu.md")}\n→ OVR kalibrasyonu: {cfg}");
                 return 0;
             }
 
@@ -1252,7 +1191,7 @@ namespace SuperLig.ConsoleApp
             if (args.Length > 0 && args[0].Equals("basari", StringComparison.OrdinalIgnoreCase))
             {
                 if (args.Length < 2 || !File.Exists(args[1])) { Console.Error.WriteLine("Kullanım: basari <kayıt.slsave> [GameConfig.json]"); return 1; }
-                string cfgB = args.Length > 2 ? args[2] : Path.Combine("Data", GameConfig.FileName);
+                string cfgB = args.Length > 2 ? args[2] : (FindData(GameConfig.FileName) ?? GameConfig.FileName);
                 if (File.Exists(cfgB)) GameConfig.Load(cfgB, writeDefaultIfMissing: false);
                 var sesB = SaveGame.FromBytes(File.ReadAllBytes(args[1]), out int seatB); var wB = sesB.World;
                 Console.WriteLine($"{Path.GetFileName(args[1])}: {wB.Calendar.Today:dd.MM.yyyy}, sezon {wB.Calendar.Season}, menajer {wB.HumanCount}, lig maçı {wB.Fixture.Matches.Count(m => m.Played)}/{wB.Fixture.Matches.Count}");
@@ -1272,7 +1211,7 @@ namespace SuperLig.ConsoleApp
             if (args.Length > 0 && args[0].Equals("kayit-yama", StringComparison.OrdinalIgnoreCase))
             {
                 if (args.Length < 2 || !File.Exists(args[1])) { Console.Error.WriteLine("Kullanım: kayit-yama <kayıt.slsave> [çıktı.slsave] [GameConfig.json]"); return 1; }
-                string outY = args.Length > 2 ? args[2] : args[1]; string cfgY = args.Length > 3 ? args[3] : Path.Combine("Data", GameConfig.FileName);
+                string outY = args.Length > 2 ? args[2] : args[1]; string cfgY = args.Length > 3 ? args[3] : (FindData(GameConfig.FileName) ?? GameConfig.FileName);
                 if (File.Exists(cfgY)) GameConfig.Load(cfgY, writeDefaultIfMissing: false);
                 var bytesY = File.ReadAllBytes(args[1]); var sesY = SaveGame.FromBytes(bytesY, out int seatY); var wY = sesY.World;
                 int verY = SaveGame.ReadHeader(args[1]).Version;
@@ -1302,7 +1241,7 @@ namespace SuperLig.ConsoleApp
             if (args.Length > 0 && args[0].Equals("asinalik", StringComparison.OrdinalIgnoreCase))
             {
                 if (args.Length < 2 || !File.Exists(args[1])) { Console.Error.WriteLine("Kullanım: asinalik <kayıt.slsave> [gün] [GameConfig.json]"); return 1; }
-                int nDays = args.Length > 2 && int.TryParse(args[2], out var ndA) ? ndA : 84; string cfgA = args.Length > 3 ? args[3] : Path.Combine("Data", GameConfig.FileName);
+                int nDays = args.Length > 2 && int.TryParse(args[2], out var ndA) ? ndA : 84; string cfgA = args.Length > 3 ? args[3] : (FindData(GameConfig.FileName) ?? GameConfig.FileName);
                 if (File.Exists(cfgA)) GameConfig.Load(cfgA, writeDefaultIfMissing: false);
                 GameLog.Start(Path.Combine(AppContext.BaseDirectory, "SuperLig-asinalik.log"), "aşinalık ölçümü");
                 var sesA = SaveGame.FromBytes(File.ReadAllBytes(args[1]), out int seatA); var wA = sesA.World; var cfgG = GameConfig.Current;
@@ -1352,7 +1291,7 @@ namespace SuperLig.ConsoleApp
             }
 
             string csv = args.Length > 0 ? args[0] : FindCsv();
-            if (csv == null || !File.Exists(csv)) { Console.Error.WriteLine("CSV bulunamadı. Kullanım: SuperLig.Console <FC26_Oyuncular_Duzeltilmis.csv> [seed]"); return 1; }
+            if (csv == null || !File.Exists(csv)) { Console.Error.WriteLine("CSV bulunamadı. Kullanım: SuperLig.Console <FM27_Oyun.csv> [seed]  (dosyayı oyun-verisi komutu üretir)"); return 1; }
             Console.WriteLine("Ayar: " + GameConfig.Load(Path.Combine(Path.GetDirectoryName(csv), GameConfig.FileName)) + " → " + GameConfig.Current);
             GameConfig.Current.TransferRumourPct = new[] { 0.0, 0.0 };   // denemede transfer söylentisi çıkmaz: gelen kutusu sayımları sabit kalır
             GameConfig.Current.TransferSigningNews = false;              // imza haberi de çıkmaz (aynı gerekçe)
@@ -1414,7 +1353,7 @@ namespace SuperLig.ConsoleApp
             // Örnek kadro
             var sample = world.SuperLigClubs.First(c => !c.IsHuman);
             Console.WriteLine($"KADRO: {sample.Name}  (OVR yalnızca burada kontrol için görünür; nitelikler 1–20)");
-            var show = new[] { Attr.Finishing, Attr.ShortPassing, Attr.Dribbling, Attr.Tackling, Attr.SprintSpeed, Attr.Strength, Attr.GkReflexes };
+            var show = new[] { Attr.Finishing, Attr.Passing, Attr.Dribbling, Attr.Tackling, Attr.Pace, Attr.Strength, Attr.Reflexes };
             Console.WriteLine($"  {"Ad",-24} {"Yaş",3} {"Mev",-4} {"Alt",-10} {string.Join(" ", show.Select(a => $"{AttrInfo.Code(a),3}"))}  CA   OVR(CSV)");
             foreach (var p in world.PlayersOf(sample).OrderBy(p => p.Position).ThenByDescending(p => p.Ovr))
             {
@@ -1460,7 +1399,7 @@ namespace SuperLig.ConsoleApp
             })));
             {
                 var fp = dl.Offered.Select(world.GetPlayer).First(p => Knowledge.InfoLabel(world, hk, p) == "fair");
-                Console.WriteLine($"Nitelik sapması ({fp.Name}, fair, temel sınıf {Knowledge.AttrClass(world, hk, fp)}): " + string.Join(" ", new[] { Attr.Finishing, Attr.ShortPassing, Attr.Dribbling, Attr.Tackling, Attr.SprintSpeed, Attr.Strength, Attr.Stamina, Attr.Heading, Attr.LongPassing, Attr.Vision }
+                Console.WriteLine($"Nitelik sapması ({fp.Name}, fair, temel sınıf {Knowledge.AttrClass(world, hk, fp)}): " + string.Join(" ", new[] { Attr.Finishing, Attr.Passing, Attr.Dribbling, Attr.Tackling, Attr.Pace, Attr.Strength, Attr.Stamina, Attr.Heading, Attr.Technique, Attr.Vision }
                     .Select(a => { var (lo, hi) = Knowledge.AttrRange(world, hk, fp, a); return $"{AttrInfo.Code(a)} {lo}–{hi}"; })));
                 var allAttrs = AttrInfo.Groups.SelectMany(g => g.attrs).ToList();
                 foreach (var lbl in new[] { "good", "fair", "vague" })
@@ -1937,7 +1876,7 @@ namespace SuperLig.ConsoleApp
                 var samples = new[] { world.PlayersOf(hc0).FirstOrDefault(p => p.Position == Position.CB), world.PlayersOf(hc0).FirstOrDefault(p => p.Position == Position.ST), world.PlayersOf(hc0).FirstOrDefault(p => p.Position == Position.RB) }.Where(p => p != null).ToList();
                 foreach (var p in samples)
                     Console.WriteLine($"Mevki aşinalığı: {p.Name} ({PositionFormat.Fm(p.Position, p.AltPositions)}, CA {p.CurrentStars:0.0}★) → " + string.Join(" · ", new[] { Position.CB, Position.LB, Position.CDM, Position.CM, Position.RW, Position.ST }.Select(pos => $"{PositionFormat.Fm(pos, Array.Empty<Position>())} {PositionFit.StarsAt(p, pos):0.0}★ ({PositionFit.Label(PositionFit.FamiliarityAt(p, pos)).ToLowerInvariant()}, OVR {p.OvrAt(pos)}→{PositionFit.OvrAt(p, pos)})")));
-                // Kanat bek (WB L/R): türetilmiş puan = 0,6 × bek + 0,4 × kanat orta saha — D (R) + M (R) → natural, salt bek → competent 13, salt kanat → unconvincing 9
+                // Kanat bek (WB L/R): puan FM27'nin WBL / WBR puanı (PositionFit.WingBackRating); verisi olmayan oyuncuda türetilir (0,6 × bek + 0,4 × kanat orta saha)
                 var wbSamples = new[] { world.Players.FirstOrDefault(p => p.Position == Position.RB && p.PosRating(Position.RM) >= 15), world.Players.FirstOrDefault(p => p.Position == Position.RB && p.PosRating(Position.RM) < 5), world.Players.FirstOrDefault(p => p.Position == Position.RM && p.PosRating(Position.RB) < 5) }.Where(p => p != null).ToList();
                 foreach (var p in wbSamples)
                     Console.WriteLine($"Kanat bek: {p.Name} ({PositionFormat.Fm(p.Position, p.AltPositions)}; D (R) {p.PosRating(Position.RB)}, M (R) {p.PosRating(Position.RM)}) → WB (R) {PositionFit.WingBackRating(p, true)} {PositionFit.Label(PositionFit.Of(PositionFit.WingBackRating(p, true))).ToLowerInvariant()} {PositionFit.WingBackStars(p, true):0.0}★ (yer WBR {PositionFit.StarsAtSlot(p, "WBR"):0.0}★, {PositionFit.Label(PositionFit.FamiliarityAtSlot(p, "WBR")).ToLowerInvariant()}) · WB (L) {PositionFit.WingBackRating(p, false)}");
@@ -3001,19 +2940,38 @@ namespace SuperLig.ConsoleApp
             return 0;
         }
 
-        /// <summary>Oyun verisi: FM23 ile birleştirilmiş dosya (FC26_Oyuncular_FM.csv) varsa o; yoksa EA kaynağı. csv-fm/csv-turet için kaynak: FindEaCsv.</summary>
-        private static string FindCsv() => FindData(PlayerCsvLoader.MergedFileName) ?? FindData(PlayerCsvLoader.SourceFileName);
-        private static string FindEaCsv() => FindData(PlayerCsvLoader.SourceFileName);
-        private static string FindData(string name)
+        /// <summary>Oyunun oyuncu dosyası (Assets/StreamingAssets/FM27_Oyun.csv; oyun-verisi komutu üretir).</summary>
+        private static string FindCsv() => FindData(PlayerCsvLoader.GameFileName);
+        /// <summary>Data klasörü (çalışma dizininden yukarı doğru aranır; içinde Oyun klasörü olan): veri hattının kaynak ve ara dosyaları.</summary>
+        private static string FindDataDir()
         {
             var dir = AppContext.BaseDirectory;
             for (int i = 0; i < 6 && dir != null; i++)
             {
-                var p = Path.Combine(dir, "Data", name);
-                if (File.Exists(p)) return p;
+                var p = Path.Combine(dir, "Data");
+                if (Directory.Exists(Path.Combine(p, "Oyun"))) return p;
                 dir = Path.GetDirectoryName(dir);
             }
             return null;
+        }
+        /// <summary>Oyunun okuduğu dosyaların klasörü: Unity projesinin Assets/StreamingAssets klasörü (çalışma dizininden yukarı doğru aranır). Oyun dosyaları (FM27_Oyun.csv, FM27_Ligler.csv,
+        /// GameConfig.json, Staff.csv) tek kopyadır; konsol da oradan okur ve oraya yazar.</summary>
+        private static string FindGameDir()
+        {
+            var dir = AppContext.BaseDirectory;
+            for (int i = 0; i < 6 && dir != null; i++)
+            {
+                var p = Path.Combine(dir, "Assets", "StreamingAssets");
+                if (Directory.Exists(p)) return p;
+                dir = Path.GetDirectoryName(dir);
+            }
+            return null;
+        }
+        private static string FindData(string name)
+        {
+            var g = FindGameDir(); if (g == null) return null;
+            var p = Path.Combine(g, name);
+            return File.Exists(p) ? p : null;
         }
     }
 }

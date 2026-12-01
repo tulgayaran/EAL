@@ -9,7 +9,7 @@ namespace SuperLig.Core.WorldGen
 {
     /// <summary>
     /// YAPAY ZEKÂ KADROLARI — maç oynayan yapay zekâ kulüplerinin (lig, Championship, Avrupa kupaları) kadroları (bkz. tasarım "Kuruluş draft'ı › Kapanış" ve "Yapay zekâ kadroları"):
-    /// 1) İKAME: insanların bu kulüplerden aldığı her oyuncunun yerine, aynı mevkiden ve nitelik profili ona EN BENZER oyuncu konur
+    /// 1) İKAME: insanların bu kulüplerin A takımından aldığı her oyuncunun yerine (alt takımdan alınanın yerine konmaz — DraftTransfer.FromYouth), aynı mevkiden ve nitelik profili ona EN BENZER oyuncu konur
     ///    (42 niteliğin FM ölçeğinde ağırlıklı RMS uzaklığı — mevkinin OVR ağırlığındaki nitelikler daha ağır; OVR ve yaş farkı ek ceza; OVR ±3, yaş ±6 tercih).
     /// 2) TAKVİYE (taban): A takımı tabanın (GameConfig.AiSquadMin 25; draft kapanışında WorldSettings.TargetSquadSize) ya da kaleci sayısı AiSquadMinGk'nin (3) altında kalan kulübe, eksik mevki
     ///    şablonuna göre (3 GK · 4 CB · 2 RB · 2 LB · 2 CDM · 3 CM · 2 CAM · 4 kanat · 3 forvet) kulübün YEDEK seviyesine uygun (kadroda 12.–22. sıradaki oyuncuların ortalama OVR'ı ±3) oyuncu alınır.
@@ -58,6 +58,7 @@ namespace SuperLig.Core.WorldGen
             {
                 var from = t.FromClubId.HasValue ? world.GetClub(t.FromClubId.Value) : null;
                 if (!Fill(from)) continue;
+                if (t.FromYouth) continue;   // alt takımdan (U21 kadrosundan) alınan oyuncunun yerine ikame aranmaz: ikame A takımı içindir
                 var gone = world.GetPlayer(t.PlayerId);
                 var rep = FindSimilar(world, gone, taken, rng, donor, out double dist);
                 if (rep == null) { t.ReplacementId = NoReplacement; sum.ReplacementsMissing++; GameLog.Line($"{from.Name}: {gone.Name} ({gone.Position} {gone.Ovr}, {gone.Age}) için ikame bulunamadı"); continue; }

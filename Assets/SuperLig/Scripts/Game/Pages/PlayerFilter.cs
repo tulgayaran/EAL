@@ -17,7 +17,7 @@ namespace SuperLig.Game.Pages
     {
         public const int AgeLo = 15, AgeHi = 45;
         public readonly HashSet<Position> Positions = new HashSet<Position>();   // boş = her mevki; doluysa ana ya da yan mevkisi listede olan
-        public bool WingBackL, WingBackR;   // kanat bek noktaları (mevki değil, türetilmiş puan: 0,6 × bek + 0,4 × kanat orta saha ≥ 10 = competent — kapsama planıyla aynı eşik); mevkilerle VEYA
+        public bool WingBackL, WingBackR;   // kanat bek noktaları (oyunun 12 mevkisinden biri değil; kanat bek puanı — PositionFit.WingBackRating — kapsama planının eşiğinde ya da üstünde: accomplished); mevkilerle VEYA
         public int AgeMin = AgeLo, AgeMax = AgeHi;
         public int Transfer, Loan;        // 0 any · 1 listed · 2 not listed
         public int Knowledge;             // 0 any · 1 en az fair · 2 en az good · 3 full (scout tahminiyle tam bilinen de — rozette ikisi de FULL)
