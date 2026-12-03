@@ -30,6 +30,8 @@ namespace SuperLig.Game
         private VisualElement _sidebar, _topbar;
         private Label _clubName, _managerName, _dateLabel, _brandSub, _netLabel;
         private Button _continueBtn;
+        private VisualElement _daySpinner, _daySpinnerWrap;   // gün sonu arka planda sürerken ekranın ortasında dönen daire (arka plan ligleri: onlarca maç; tasarım §2.11) ve onu ortalayan tam ekran katman
+        private double _dayEndSince = -1; private float _spinAngle;
         private TextField _search;
 
         private readonly List<Page> _pages = new List<Page>();
@@ -62,6 +64,7 @@ namespace SuperLig.Game
                 new ScoutingPage(),
                 new TransfersPage(),      // pencere durumu + transfer hareketleri (boş) + kısa liste; Clauses sekmesi madde sistemiyle
                 new FinancesPage(),       // Summary + Debt and Loans dolu; diğer sekmeler finans sistemiyle
+                new WorldPage(),          // öteki ülkelerin ligleri: altı lig paneli (Overview) + bütün arka plan ligleri (All Leagues)
             });
         }
 
@@ -82,11 +85,18 @@ namespace SuperLig.Game
             var verLabel = root.Q<Label>("version"); if (verLabel != null) verLabel.text = "version " + SuperLig.Core.Net.NetProtocol.GameVersion;   // tek kaynak: NetProtocol.GameVersion (UXML'deki metin yedek)
             _continueBtn = root.Q<Button>("continue-btn");
             _continueBtn.clicked += OnContinue;
-            {   // HOLIDAY: CONTINUE'nun solunda; yalnız kulübüm tatildeyken görünür (RefreshHolidayButton)
+            {   // HOLIDAY: CONTINUE'nun solunda; draft bitince hep görünür (RefreshHolidayButton)
                 root.Q<Button>("holiday-btn")?.RemoveFromHierarchy();
-                _holidayBtn = new Button(OnHoliday) { name = "holiday-btn", text = "HOLIDAY  ▶▶", tooltip = "Skip holiday days" };
+                _holidayBtn = new Button(OnHoliday) { name = "holiday-btn", text = "HOLIDAY  ▶▶" };
                 _holidayBtn.AddToClassList("holiday-btn"); _holidayBtn.style.display = DisplayStyle.None;
                 if (_continueBtn.parent != null) _continueBtn.parent.Insert(_continueBtn.parent.IndexOf(_continueBtn), _holidayBtn);
+            }
+            {   // dönen daire: gün sonu maçları DayEndSpinnerDelay sn'den uzun sürerse ekranın ortasında görünür (Update) — her sayfanın, maç ekranının ve pencerelerin üstünde, fare olaylarını almaz
+                root.Q<VisualElement>("day-spinner-wrap")?.RemoveFromHierarchy(); root.Q<VisualElement>("day-spinner")?.RemoveFromHierarchy();
+                _daySpinnerWrap = new VisualElement { name = "day-spinner-wrap", pickingMode = PickingMode.Ignore }; _daySpinnerWrap.AddToClassList("day-spinner-wrap"); _daySpinnerWrap.style.display = DisplayStyle.None;
+                var box = new VisualElement { pickingMode = PickingMode.Ignore }; box.AddToClassList("day-spinner-box"); _daySpinnerWrap.Add(box);
+                _daySpinner = new VisualElement { name = "day-spinner", pickingMode = PickingMode.Ignore }; _daySpinner.AddToClassList("day-spinner"); box.Add(_daySpinner);
+                root.Add(_daySpinnerWrap);
             }
             _instantBtn = root.Q<Button>("instant-btn"); _seasonBtn = root.Q<Button>("season-btn");   // geçici deneme düğmeleri (otomatik oynatma)
             if (_instantBtn != null) { _instantBtn.clicked -= OnInstant; _instantBtn.clicked += OnInstant; }
@@ -307,8 +317,29 @@ namespace SuperLig.Game
             // Pencere boyutu değişirse (tam ekran, sürükleme) ölçeği yeniden hesapla
             if (Screen.width != _lastScreen.x || Screen.height != _lastScreen.y) ApplyScale();
             if (_autoRun != 0) AutoRunTick();
+            SyncHoliday();   // menajer tatili çekirdekte (HolidayCommand): durum her karede eşitlenir
             if (_holidayRun) HolidayTick();
             AskAiForMissing();
+            SpinDayEnd();
+        }
+
+        /// <summary>Gün sonu arka planda oynanırken (GameSession.DayEndPending) bekleme GameConfig.DayEndSpinnerDelay saniyeyi geçerse ekranın ortasında dönen daire görünür (en önde); gün ilerleyince kaybolur.
+        /// Her bilgisayar gün sonunu kendi kopyasında hesaplar: çevrimiçi oyunda daire her menajerin ekranında, o an hangi sayfada olursa olsun (maç ekranı dâhil) çıkar.</summary>
+        private void SpinDayEnd()
+        {
+            if (_daySpinner == null || _daySpinnerWrap == null) return;
+            var ses = GameBootstrap.Instance != null ? GameBootstrap.Instance.Session : null;
+            if (ses == null || !ses.DayEndPending)
+            {
+                if (_dayEndSince >= 0) { _dayEndSince = -1; _daySpinnerWrap.style.display = DisplayStyle.None; }
+                return;
+            }
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (_dayEndSince < 0) _dayEndSince = now;
+            if (now - _dayEndSince < GameConfig.Current.DayEndSpinnerDelay) return;
+            if (_daySpinnerWrap.style.display != DisplayStyle.Flex) { _daySpinnerWrap.style.display = DisplayStyle.Flex; _daySpinnerWrap.BringToFront(); }
+            _spinAngle = (_spinAngle + 360f * Time.unscaledDeltaTime) % 360f;
+            _daySpinner.style.rotate = new Rotate(_spinAngle);
         }
 
         // ---------- Host'a devir sorusu: kopan menajer NetAiAskSeconds sn dönmezse "AI devralsın mı?" ----------
@@ -395,7 +426,7 @@ namespace SuperLig.Game
             SuperLig.Core.Sim.Match myMatch = null;
             if (mode == 1 && finished && _autoTarget != null)
             {
-                var club = boot.MyClub; myMatch = club == null ? null : s.MatchesOn(_autoTarget.Value).FirstOrDefault(m => m.Played && (m.HomeClubId == club.Id || m.AwayClubId == club.Id));
+                var club = boot.MyClub; myMatch = club == null ? null : s.MainMatchesOn(_autoTarget.Value).FirstOrDefault(m => m.Played && (m.HomeClubId == club.Id || m.AwayClubId == club.Id));
                 if (myMatch == null) Toast($"{played} matches played on {_autoTarget:d MMM} — you had no match that day");
             }
             else if (mode == 2) Toast(finished ? $"Season complete — {played} matches in {_autoDays} days" : $"Stopped after {_autoDays} days ({played} matches)");
@@ -425,79 +456,133 @@ namespace SuperLig.Game
         }
 
         // =====================================================================
-        // HOLIDAY (karar; tasarım §2.8 "Sezon sonu tatili"): kulübüm tatildeyken (Core.Sim.Holiday) CONTINUE'nun solunda çıkar. Basınca süre sorulur (AskHoliday: 1 WEEK · 1 MONTH · tatilin sonuna kadar ·
-        // gün sayısı); seçince koltuğum tatil günlerini kendiliğinden geçer — her yeni günde CONTINUE gönderilir. Durur: seçilen gün gelince, yanıt bekleyen bir mesaj gelince, biten sözleşme
-        // hatırlatması gelince (ContractWarningArrived — "Contracts running out"), tatil bitince ya da yeniden basılınca (STOP). Çevrimiçi oyunda gün yine herkes hazır olunca ilerler: tatildeki herkes
-        // bastıysa günler art arda geçer, basmayan menajer beklenir. Yalnız arayüz kipi: çekirdeğe ContinueCommand'dan başka komut gitmez (kayda ve ağa girmez). Sıcak koltukta yoktur.
-        // Çalışırken sayfa her gün yeniden çizilmez (üst şerit ilerler); durunca yeni mesaj varsa Inbox, yoksa Home açılır.
+        // HOLIDAY (karar; tasarım §2.8 "Menajer tatili"): üst şeritte CONTINUE'nun solunda hep durur (draft bitince; sıcak koltukta yok). Basınca HOLIDAY penceresi (AskHoliday): dönüş günü ve seçenekler;
+        // CONFIRM HOLIDAY → HolidayCommand (çekirdek: Club.MgrHoliday — tatilde kulübü yardımcı yönetir; kayda ve ağa girer). Tatildeyken düğme kırmızı STOP ■ (HolidayCommand Off), CONTINUE söner ve koltuk
+        // her yeni günde CONTINUE'yu kendisi gönderir (bayrağı yoksa — tatildeki koltuk günü bekletmez). Biter: dönüş günü sabahı (çekirdek), STOP, biten sözleşme hatırlatması gelince ("Contracts are running out").
+        // Bitince o andan beri gelen mesaj varsa Inbox, yoksa Home açılır. Tatil sürerken sayfa her gün yeniden çizilmez (üst şerit ilerler); maç ekranı açılmaz (MatchPending).
         // =====================================================================
-        private Button _holidayBtn; private bool _holidayRun;
-        private DateTime? _holidayUntil;   // koşunun duracağı gün (o güne varınca durur); null = tatilin sonuna kadar
+        private Button _holidayBtn;
+        private bool _holidayRun;   // yerel koltuk tatilde (çekirdekten her karede eşitlenir — SyncHoliday)
 
         private bool HolidayAvailable()
         {
             var boot = GameBootstrap.Instance; var s = boot?.Session; var w = boot?.World; var club = boot?.MyClub;
-            if (s == null || w == null || club == null || boot.HotSeat) return false;
-            if (w.Draft != null && w.Draft.Active && !w.Draft.Resolved) return false;
-            return Core.Sim.Holiday.On(w, club.Id) && w.Calendar.Today.Date < Core.Sim.Holiday.Ends(w);
+            if (s == null || w == null || club == null || boot.HotSeat || !boot.IsGameReady || !s.SetupComplete) return false;
+            if (w.Draft == null || !w.Draft.Resolved || w.Draft.Active && !w.Draft.Resolved) return false;
+            if (!_holidayRun && s.MatchReady(boot.LocalSeat) && s.MatchToday(club.Id) != null) return false;   // GO TO MATCH dedi: bugünkü maçını kendisi oynar
+            return true;
         }
 
         private void OnHoliday()
         {
-            if (_holidayRun) { StopHoliday(null); return; }
-            var boot = GameBootstrap.Instance; var s = boot?.Session;
-            if (s == null || _autoRun != 0 || !HolidayAvailable()) return;
-            if (s.PendingResponse(boot.LocalSeat)) { ShowPage("inbox"); Toast("Answer your messages first"); return; }
+            var boot = GameBootstrap.Instance; var s = boot?.Session; if (s == null) return;
+            if (s.OnHoliday(boot.LocalSeat)) { var r = boot.Send(new HolidayCommand { On = false }); if (!r.Ok) Toast(r.Message); return; }   // STOP: tatilden dön
+            if (_autoRun != 0 || !HolidayAvailable()) return;
             AskHoliday();
         }
 
-        /// <summary>Koşuyu başlatır. until: duracağı gün (null = tatilin sonuna kadar).</summary>
-        private void StartHoliday(DateTime? until)
+        /// <summary>Yerel koltuğun tatil durumunu çekirdekten eşitler (her kare): başlayınca gelen kutusunun anlık görüntüsü alınır; bitince (dönüş günü, STOP, sözleşme) Inbox ya da Home açılır.</summary>
+        private void SyncHoliday()
         {
             var boot = GameBootstrap.Instance; var s = boot?.Session;
-            if (s == null || _holidayRun || _autoRun != 0 || !HolidayAvailable()) return;
-            if (s.PendingResponse(boot.LocalSeat)) { ShowPage("inbox"); Toast("Answer your messages first"); return; }
-            _inboxAtContinue[boot.LocalSeat] = new HashSet<Core.Commands.InboxMessage>(s.VisibleInbox(boot.LocalSeat));   // durunca: bu andan beri gelen mesaj varsa Inbox açılır
-            _holidayUntil = until;
-            _holidayRun = true;
-            RefreshHolidayButton();
+            bool on = s != null && boot.IsGameReady && s.OnHoliday(boot.LocalSeat);
+            if (on == _holidayRun) return;
+            _holidayRun = on;
+            if (on) _inboxAtContinue[boot.LocalSeat] = new HashSet<Core.Commands.InboxMessage>(s.VisibleInbox(boot.LocalSeat));   // dönünce: bu andan beri gelen mesaj varsa Inbox açılır
+            RefreshTopbar();
+            if (on || _current is MatchPage) return;
+            if (NewMailSinceContinue(boot.LocalSeat)) GoToNewMail(boot.LocalSeat); else { _history.Clear(); ShowPage("home"); }
         }
 
-        /// <summary>HOLIDAY PENCERESİ (karar; tasarım §2.8): "How long?" — üç düğme (1 WEEK: 7 gün · 1 MONTH: bir takvim ayı · UNTIL 1 JUL: tatilin bittiği güne kadar) ve altında gün kutusu
-        /// (yalnız rakam, en çok dört hane) + DAYS + GO; Enter = GO, Esc / dışarı tık / CANCEL kapatır. Bu yaz sözleşmesi bitip serbest kalacak oyuncum varsa (ExpiringContracts) üstte kırmızı satır:
-        /// "N contracts end on 30 June". Tatilin sonunu aşan süre tatilin sonunda durur.</summary>
+        /// <summary>HOLIDAY PENCERESİ (karar; tasarım §2.8 "Menajer tatili" — FM27'deki gibi): üstte dönüş günü, altta seçenekler. RETURN DATE: kısa yollar 1 WEEK (7 gün) · 1 MONTH (bir takvim ayı) ·
+        /// UNTIL 1 JUL (yeni sezonun ilk günü) · INDEFINITELY (STOP'a kadar) ve gün kutusu + DAYS — kısa yol gün sayısını kutuya yazar, kutudaki sayıya eşit kısa yol (ya da INDEFINITELY) vurguludur.
+        /// TRANSFER OFFERS: Accept all offers · Only accept offers matching asking price · Reject all offers (biri seçili, vurgulu) ve Only sell transfer listed players (Reject all'da sönük).
+        /// TACTICS AND TEAM SELECTION: Use current match tactics · Use team selection where possible (taktik kullanılmıyorsa sönük). Seçenekler kulüpte hatırlanır (Club.MgrHoliday).
+        /// Dönüş seçilince CONFIRM HOLIDAY SARI yanar (WIN BONUS'taki düzen); CONFIRM HOLIDAY ya da Enter HolidayCommand gönderir; Esc / dışarı tık / CANCEL kapatır. Bu yaz sözleşmesi bitip serbest kalacak
+        /// oyuncum varsa üstte kırmızı satır: "N contracts end on 30 June".</summary>
         private void AskHoliday()
         {
-            var boot = GameBootstrap.Instance; var w = boot?.World; if (w == null) return;
+            var boot = GameBootstrap.Instance; var w = boot?.World; var club = boot?.MyClub; if (w == null || club == null) return;
             _modal?.RemoveFromHierarchy();
-            var today = w.Calendar.Today.Date; var ends = Core.Sim.Holiday.Ends(w);
+            var today = w.Calendar.Today.Date; var ends = Core.Sim.Holiday.Ends(w); var mh = club.MgrHoliday;
             var ov = new VisualElement { name = "modal", focusable = true }; ov.AddToClassList("modal");
-            var card = new VisualElement(); card.AddToClassList("modal-card");
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("holiday-card");
             var t = new Label("HOLIDAY"); t.AddToClassList("modal-title"); card.Add(t);
-            var q = new Label("How long?"); q.AddToClassList("modal-question"); card.Add(q);
             int exp = ExpiringContracts();
             if (exp > 0) { var wl = new Label($"{exp} contract{(exp == 1 ? " ends" : "s end")} on {ends.AddDays(-1).ToString("d MMMM", UiCulture)}"); wl.AddToClassList("holiday-warn"); card.Add(wl); }
-            void Go(DateTime? until) { HideModal(); StartHoliday(until); }
+            int toEnd = Math.Max(1, (ends - today).Days);   // yeni sezonun ilk gününe kalan gün
+            void Sec(string text) { var l = new Label(text); l.AddToClassList("holiday-sec"); card.Add(l); }
+
+            // denetimler (önce kurulur; durum Mark'ta)
+            bool indefinite = false; var offers = mh.Offers;
+            var field = new TextField { value = "", maxLength = 4 }; field.AddToClassList("draft-search"); field.AddToClassList("holiday-days");
+            var quick = new List<(Button b, int days)>();
+            var indef = new Button { text = "INDEFINITELY" }; indef.AddToClassList("tool-btn"); indef.AddToClassList("holiday-opt");
+            var radios = new List<(Button b, HolidayOffers o)>();
+            var listed = new Toggle { text = "Only sell transfer listed players", value = mh.ListedOnly }; listed.AddToClassList("setup-toggle"); listed.AddToClassList("holiday-check");
+            var tac = new Toggle { text = "Use current match tactics", value = mh.UseTactics }; tac.AddToClassList("setup-toggle"); tac.AddToClassList("holiday-check");
+            var sel = new Toggle { text = "Use team selection where possible", value = mh.UseSelection }; sel.AddToClassList("setup-toggle"); sel.AddToClassList("holiday-check");
+            var go = new Button { text = "CONFIRM HOLIDAY" }; go.AddToClassList("tool-btn"); go.AddToClassList("holiday-go");
+
+            void Mark()
+            {
+                bool days = int.TryParse(field.value, out int n) && n >= 1;
+                if (days) indefinite = false;
+                go.EnableInClassList("pending", days || indefinite);
+                foreach (var (b, d) in quick) b.EnableInClassList("active", days && n == d);
+                indef.EnableInClassList("active", indefinite);
+                foreach (var (b, o) in radios) b.EnableInClassList("active", offers == o);
+                listed.SetEnabled(offers != HolidayOffers.RejectAll);
+                sel.SetEnabled(tac.value);
+            }
+            void Confirm()
+            {
+                bool days = int.TryParse(field.value, out int n) && n >= 1;
+                if (!days && !indefinite) { field.Focus(); return; }
+                var r = boot.Send(new HolidayCommand { On = true, UntilTicks = days ? today.AddDays(n).Ticks : 0, Offers = offers, ListedOnly = listed.value, UseTactics = tac.value, UseSelection = sel.value });
+                if (!r.Ok) { Toast(r.Message); return; }
+                HideModal(); Toast(r.Message);
+            }
+
+            // RETURN DATE
+            Sec("RETURN DATE");
             var opts = new VisualElement(); opts.AddToClassList("row"); opts.AddToClassList("holiday-opts");
-            void Opt(string text, DateTime? until) { var b = new Button(() => Go(until)) { text = text }; b.AddToClassList("setup-btn"); b.AddToClassList("compact"); b.AddToClassList("holiday-opt"); opts.Add(b); }
-            Opt("1 WEEK", today.AddDays(7)); Opt("1 MONTH", today.AddMonths(1)); Opt($"UNTIL {ends.ToString("d MMM", UiCulture).ToUpperInvariant()}", null);
+            void Opt(string text, int days) { var b = new Button(() => { indefinite = false; field.value = days.ToString(); field.Focus(); }) { text = text }; b.AddToClassList("tool-btn"); b.AddToClassList("holiday-opt"); opts.Add(b); quick.Add((b, days)); }
+            Opt("1 WEEK", 7); Opt("1 MONTH", (today.AddMonths(1) - today).Days); Opt($"UNTIL {ends.ToString("d MMM", UiCulture).ToUpperInvariant()}", toEnd);
+            indef.clicked += () => { indefinite = true; field.SetValueWithoutNotify(""); Mark(); };
+            opts.Add(indef);
             card.Add(opts);
             var drow = new VisualElement(); drow.AddToClassList("row"); drow.AddToClassList("holiday-opts");
-            var field = new TextField { value = "", maxLength = 4 }; field.AddToClassList("draft-search"); field.AddToClassList("holiday-days");
-            field.RegisterValueChangedCallback(e => { var d = new string((e.newValue ?? "").Where(char.IsDigit).ToArray()); if (d != e.newValue) field.SetValueWithoutNotify(d); });
             drow.Add(field);
             var dl = new Label("DAYS"); dl.AddToClassList("holiday-days-label"); drow.Add(dl);
-            void GoDays() { if (int.TryParse(field.value, out int n) && n >= 1) Go(today.AddDays(n)); else field.Focus(); }
-            var gb = new Button(GoDays) { text = "GO" }; gb.AddToClassList("setup-btn"); gb.AddToClassList("compact"); drow.Add(gb);
             card.Add(drow);
-            var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("modal-actions"); row.style.marginTop = 6;
-            var nb = new Button(HideModal) { text = "CANCEL" }; nb.AddToClassList("tool-btn"); nb.style.height = 32; nb.style.paddingLeft = 18; nb.style.paddingRight = 18; row.Add(nb);
+            field.RegisterValueChangedCallback(e => { var d = new string((e.newValue ?? "").Where(char.IsDigit).ToArray()); if (d != e.newValue) field.SetValueWithoutNotify(d); Mark(); });
+
+            // TRANSFER OFFERS
+            Sec("TRANSFER OFFERS");
+            var col = new VisualElement(); col.AddToClassList("holiday-col");
+            void Radio(string text, HolidayOffers o) { var b = new Button(() => { offers = o; Mark(); }) { text = text }; b.AddToClassList("tool-btn"); b.AddToClassList("holiday-radio"); col.Add(b); radios.Add((b, o)); }
+            Radio("Accept all offers", HolidayOffers.AcceptAll); Radio("Only accept offers matching asking price", HolidayOffers.AskingPrice); Radio("Reject all offers", HolidayOffers.RejectAll);
+            col.Add(listed);
+            card.Add(col);
+
+            // TACTICS AND TEAM SELECTION
+            Sec("TACTICS AND TEAM SELECTION");
+            var col2 = new VisualElement(); col2.AddToClassList("holiday-col");
+            col2.Add(tac); col2.Add(sel);
+            tac.RegisterValueChangedCallback(_ => Mark());
+            card.Add(col2);
+
+            Mark();
+            var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("modal-actions"); row.style.marginTop = 14;
+            var nb = new Button(HideModal) { text = "CANCEL" }; nb.AddToClassList("tool-btn"); nb.style.height = 32; nb.style.paddingLeft = 18; nb.style.paddingRight = 18; nb.style.marginRight = 10; row.Add(nb);
+            go.clicked += Confirm; go.style.height = 32; row.Add(go);
             card.Add(row);
             ov.Add(card);
             ov.RegisterCallback<KeyDownEvent>(e =>
             {
                 if (e.keyCode == KeyCode.Escape) { HideModal(); e.StopPropagation(); }
-                else if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { GoDays(); e.StopPropagation(); }
+                else if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { Confirm(); e.StopPropagation(); }
             }, TrickleDown.TrickleDown);
             ov.RegisterCallback<ClickEvent>(e => { if (e.target == ov) HideModal(); });
             _doc.rootVisualElement.Add(ov);
@@ -523,27 +608,17 @@ namespace SuperLig.Game
                 && (m.Title.StartsWith("Contract running out", StringComparison.Ordinal) || m.Title.StartsWith("Contracts running out", StringComparison.Ordinal)));
         }
 
+        /// <summary>Tatil sürerken her kare: gün sonu sürüyorsa bekler; biten sözleşme hatırlatması geldiyse tatil biter (sözleşmeler sessizce bitmesin); CONTINUE bayrağım yoksa gönderilir (gün öteki
+        /// menajerleri bekliyorsa bayrak durur). CONTINUE reddedilirse tatil biter, nedeni bildirilir.</summary>
         private void HolidayTick()
         {
-            var boot = GameBootstrap.Instance; var s = boot?.Session; if (s == null) { _holidayRun = false; return; }
+            var boot = GameBootstrap.Instance; var s = boot?.Session; if (s == null) return;
             if (s.DayEndPending) return;   // günün maçları arka planda sürüyor
-            if (!HolidayAvailable()) { StopHoliday("The holiday is over"); return; }
-            if (s.PendingResponse(boot.LocalSeat)) { StopHoliday("A message needs your answer"); return; }
-            if (ContractWarningArrived(boot.LocalSeat)) { StopHoliday("Contracts are running out"); return; }
-            if (_holidayUntil.HasValue && boot.World.Calendar.Today.Date >= _holidayUntil.Value) { StopHoliday(null); return; }   // seçilen gün geldi
-            if (s.IsReady(boot.LocalSeat)) return;   // gün öteki menajerleri bekliyor
+            int seat = boot.LocalSeat;
+            if (ContractWarningArrived(seat)) { if (boot.Send(new HolidayCommand { On = false }).Ok) Toast("Contracts are running out"); return; }
+            if (s.ReadyFlag(seat)) return;   // gün öteki menajerleri bekliyor
             var r = boot.Send(new ContinueCommand());
-            if (!r.Ok) StopHoliday(r.Message);
-        }
-
-        private void StopHoliday(string toast)
-        {
-            if (!_holidayRun) return;
-            _holidayRun = false;
-            if (toast != null) Toast(toast);
-            RefreshTopbar();
-            var boot = GameBootstrap.Instance; if (boot?.Session == null || _current is MatchPage) return;
-            if (NewMailSinceContinue(boot.LocalSeat)) GoToNewMail(boot.LocalSeat); else { _history.Clear(); ShowPage("home"); }
+            if (!r.Ok) { boot.Send(new HolidayCommand { On = false }); Toast(r.Message); }
         }
 
         private void RefreshHolidayButton()
@@ -552,6 +627,7 @@ namespace SuperLig.Game
             _holidayBtn.style.display = _holidayRun || HolidayAvailable() ? DisplayStyle.Flex : DisplayStyle.None;
             _holidayBtn.text = _holidayRun ? "STOP  ■" : "HOLIDAY  ▶▶";
             _holidayBtn.EnableInClassList("running", _holidayRun);
+            _holidayBtn.SetEnabled(_autoRun == 0);
             if (_continueBtn != null) _continueBtn.SetEnabled(_autoRun == 0 && !_holidayRun);
         }
 
@@ -592,7 +668,7 @@ namespace SuperLig.Game
         {
             EndNetOverlay();   // bağlantı geri geldi: yeniden bağlanma penceresi kalkar
             if (!GameBootstrap.Instance.IsGameReady) return;   // kurulum sürerken yeniden bağlanma: lobi sürer, kabuk henüz yok
-            _history.Clear(); _holidayRun = false;   // yeni oturum (kayıt yüklendi / yeniden eşitlendi): HOLIDAY kipi kapanır
+            _history.Clear(); _holidayRun = false;   // yeni oturum (kayıt yüklendi / yeniden eşitlendi): tatil durumu yeni oturumdan yeniden eşitlenir (SyncHoliday)
             bool wasPlaying = _matchPage != null && _matchPage.RunningNow;   // maçım akıyordu: dönüşte de akar (duruyorduysa durur)
             _matchPage = null; _matchDay = null;   // eski oturumun motorları geçersiz: maç sayfası yeni anlık görüntüden yeniden kurulur — kayıtlı komutlar (devralma dâhil) aynı sahipliklerde uygulanır
             OnGameReady();
@@ -627,6 +703,7 @@ namespace SuperLig.Game
                 else if (_current is MatchPage) { }   // maç ekranı kendi yeniler (komutları ve ilerlemeyi her karede okur); ağdan gelen her komutta yeniden kurulmasın — duraklatılmışken 0-0 0' görünüyor, görünüm sıfırlanıyordu
                 else if (cmd is DraftToggleCommand && PlayerCols.DraftChanged != null) PlayerCols.DraftChanged();   // başka menajerin + ADD / − REMOVE'u: liste yerinde yenilenir (sayfa yeniden kurulunca herkesin listesi başa kayıyordu)
                 else if (cmd is DraftToggleCommand && cmd.Seat != boot.LocalSeat && (_current is SearchPage || _current is ScoutingPage)) { }   // başkasının seçimi benim arama / scouting listemi değiştirmez: kaydırma yerinde kalsın
+                else if (cmd is StaffCommand smc && (smc.Op == StaffOp.Hire || smc.Op == StaffOp.Fire) && cmd.Seat != boot.LocalSeat && !(_current is StaffPage)) { }   // başka menajerin sezon içi personel alımı / kovması: yalnız Staff sayfası açıkken yenilenir (işe alınabilecekler listesi değişir)
                 else if (cmd.Seat != boot.LocalSeat && !AffectsOthers(cmd)) { }   // başkasının kendi kulübüne ait komutu (kadro, taktik, antrenman, kısa liste, bilet…) benim sayfamı değiştirmez: yeniden kurulmaz — gelen kutusunda okunan mesaj, listelerin kaydırması yerinde kalır
                 else Rebuild();
             });
@@ -915,7 +992,8 @@ namespace SuperLig.Game
             if (!string.IsNullOrEmpty(body)) { var b = new Label(ClubNames.Shorten(w, body)); b.AddToClassList("modal-body"); card.Add(b); }
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("modal-actions");
             var yb = new Button(() => { HideModal(); onYes?.Invoke(); }) { text = yes }; yb.AddToClassList("setup-btn"); yb.AddToClassList("compact"); row.Add(yb);
-            var nb = new Button(No) { text = no }; nb.AddToClassList("tool-btn"); nb.style.marginLeft = 10; nb.style.height = 32; nb.style.paddingLeft = 18; nb.style.paddingRight = 18; row.Add(nb);
+            // no == null: tek düğmeli pencere (gün kilidi — iş yapılmadan geçilemez: "sonra" seçeneği yok); Esc ve dışarı tık yine pencereyi kapatır
+            if (no != null) { var nb = new Button(No) { text = no }; nb.AddToClassList("tool-btn"); nb.style.marginLeft = 10; nb.style.height = 32; nb.style.paddingLeft = 18; nb.style.paddingRight = 18; row.Add(nb); }
             card.Add(row);
             ov.Add(card);
             ov.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Escape) { No(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
@@ -1038,7 +1116,7 @@ namespace SuperLig.Game
             if (p.Id == "auction") return on && d.Stage == DraftStage.Auction;
             if (p.Id == "auction-prep") return on && d.Stage == DraftStage.AuctionPrep;
             if (p.Id == "negotiation" || p.Id == "signing") return on && d.Stage == DraftStage.Negotiation && p.Id == DealPageId;
-            if (p.Id == "matchday") { var w = GameBootstrap.Instance?.World; var s = GameBootstrap.Instance?.Session; return !on && w != null && s != null && s.MatchesOn(w.Calendar.Today).Any(m => !m.Played); }
+            if (p.Id == "matchday") { var w = GameBootstrap.Instance?.World; var s = GameBootstrap.Instance?.Session; return !on && w != null && s != null && s.MainMatchesOn(w.Calendar.Today).Any(m => !m.Played); }
             if (p.Id == "scores") return false;   // menüde yok: maç sonrasında kendiliğinden açılır, üst şeritteki LATEST SCORES ▶ geri getirir
             return true;
         }
@@ -1051,7 +1129,7 @@ namespace SuperLig.Game
                 if (!PageVisible(p)) continue;
                 var b = new Button(() => { _history.Clear(); Show(p); }) { name = "menu-" + p.Id };
                 b.AddToClassList("menu-item");
-                var icon = new Label(p.Icon); icon.AddToClassList("menu-icon");
+                var icon = new Label(p.Icon); icon.AddToClassList("menu-icon"); if (p.Id == "world") icon.AddToClassList("world");   // World'ün simgesi (renkli emoji) ötekilerden küçük
                 b.Add(icon);
                 b.Add(new Label(p.Title));
                 if (p.Id == "inbox") { var badge = new Label { name = "inbox-badge" }; badge.AddToClassList("menu-badge"); b.Add(badge); }   // okunmamış mesaj sayısı
@@ -1155,14 +1233,15 @@ namespace SuperLig.Game
                 if (!boot.Session.SeatOccupied[s]) continue;
                 var d = new VisualElement(); d.AddToClassList("ready-dot");
                 var ls = lobby?.FirstOrDefault(l => l.Seat == s);
-                bool ai = boot.Session.SeatAi[s];   // vekil yönetim: koltuk yapay zekâda (mavi nokta; beklenmez)
+                bool hol = boot.Session.OnHoliday(s);   // menajer tatilde (mavi nokta; beklenmez)
+                bool ai = boot.Session.SeatAi[s] || hol;   // vekil yönetim: koltuk yapay zekâda (mavi nokta; beklenmez)
                 bool offline = ls != null && !ls.Connected && !ai;
                 bool done = boot.Session.SeatDone(s);   // adıma göre: draft'ta liste / kredi / sıra / pazarlık, maç günü GO TO MATCH, diğer günler CONTINUE
                 d.EnableInClassList("ready", done && !ai);
                 d.EnableInClassList("offline", offline);
                 d.EnableInClassList("ai", ai);
                 var hc = w.GetHumanClub(s); string who = hc == null ? $"Seat {s + 1}" : string.IsNullOrEmpty(hc.ManagerName) ? "Manager " + (s + 1) : hc.ManagerName;   // yalnız menajer adı (kulüp yazılmaz)
-                string status = ai ? "AI in charge" : offline ? "not connected" : done ? "ready" : "waiting";
+                string status = hol ? "on holiday" : ai ? "AI in charge" : offline ? "not connected" : done ? "ready" : "waiting";
                 d.tooltip = $"{who}: {status}";
                 // Üstüne gelince kim olduğu: küçük etiket (çalışma zamanında ipucu balonu çıkmıyor)
                 var dd = d; string txt = $"{who}  —  {status}";
@@ -1598,6 +1677,7 @@ namespace SuperLig.Game
         }
 
         private bool _noBonusOk;   // primsiz maça çıkış onaylandı (onay penceresinin GO TO MATCH'i OnContinue'yu yeniden çağırır; bir kez kullanılır)
+        private int _benchOkFilled = -1;   // eksik yedekle maça çıkış onaylandı: onaylanan dolu yedek sayısı (kadro değişip sayı değişirse yeniden sorulur); maça çıkınca silinir
         private string _injectionOkKey;   // iğneyle oynatma onaylandı: onaylanan iğneli oyuncuların kimlikleri (kadro değişip başka iğneli girerse yeniden sorulur); maça çıkınca silinir
         private void OnContinue()
         {
@@ -1655,7 +1735,7 @@ namespace SuperLig.Game
                 if (st == 0) { MdStage = 1; ShowPage("matchday"); RefreshTopbar(); return; }
                 if (st == 1) { MdStage = 2; ShowPage("tactics"); RefreshTopbar(); Toast("Set your match squad, then press GO TO MATCH"); return; }
                 if (!(_current is TacticsPage)) { ShowPage("tactics"); RefreshTopbar(); return; }   // GO TO TACTICS: maç öncesi taktik ekranına dönülür — maç yalnız oradan başlar (eskiden başka sayfadan da doğrudan maça giriliyordu)
-                { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Blocked("kadro sorunu: " + lp); Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", "LATER"); return; } }
+                { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Blocked("kadro sorunu: " + lp); Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", null); return; } }
                 // iğneli oyuncu maç kadrosundaysa uyar (karar): oynar ama sakatlığı uzayabilir (ücret varsa tutar da yazılır) — "GO TO MATCH" ile sürer, "BACK TO SQUAD" Tactics'te kalır (kadro değiştirilir)
                 var shots = s.InjectionPlayers(boot.LocalSeat); string shotKey = string.Join(",", shots.Select(p => p.Id));
                 if (shots.Count > 0 && _injectionOkKey != shotKey)
@@ -1666,15 +1746,27 @@ namespace SuperLig.Game
                         () => { _injectionOkKey = shotKey; OnContinue(); }, "GO TO MATCH", "BACK TO SQUAD");
                     return;
                 }
-                // galibiyet primi vadedilmediyse sor (karar: prim vermeden maça çıkıldığı fark edilmiyordu) — "GO TO MATCH" ile sorulmadan sürer, "SET A BONUS" Tactics'te kalır
                 var myMd = boot.MyClub == null ? null : s.MatchToday(boot.MyClub.Id);
+                // yedek yerleri dolmadıysa uyar (karar): o maçın yedek sınırı (Lineup.BenchFor — yurt içi 9, Avrupa 12) — "GO TO MATCH" ile sürer, "BACK TO SQUAD" Tactics'te kalır (kadro tamamlanır)
+                var mdLu = myMd == null ? null : boot.MyClub.Tactic?.Lineup?.ForCompetition(myMd.Competition);
+                if (mdLu != null)
+                {
+                    int benchLim = Core.Sim.Lineup.BenchFor(myMd.Competition), benchN = TacticsPage.BenchFilled(mdLu, benchLim);
+                    if (benchN < benchLim && _benchOkFilled != benchN)
+                    {
+                        Confirm("Bench not full", $"Go to the match with {benchN} of {benchLim} substitutes?", null,   /* açıklama yazısı yok */
+                            () => { _benchOkFilled = benchN; OnContinue(); }, "GO TO MATCH", "BACK TO SQUAD");
+                        return;
+                    }
+                }
+                // galibiyet primi vadedilmediyse sor (karar: prim vermeden maça çıkıldığı fark edilmiyordu) — "GO TO MATCH" ile sorulmadan sürer, "SET A BONUS" Tactics'te kalır
                 if (myMd != null && !_noBonusOk && (myMd.HomeClubId == boot.MyClub.Id ? myMd.HomeBonus : myMd.AwayBonus) <= 0)
                 {
                     Confirm("No win bonus", "Go to the match without a win bonus?", null,   /* açıklama yazısı yok (karar: gereksiz bulundu) */
                         () => { _noBonusOk = true; OnContinue(); }, "GO TO MATCH", "SET A BONUS");
                     return;
                 }
-                _noBonusOk = false; _injectionOkKey = null;
+                _noBonusOk = false; _injectionOkKey = null; _benchOkFilled = -1;
                 if (boot.Networked)
                 {
                     var r = boot.Send(new MatchReadyCommand()); if (!r.Ok) { Toast(r.Message); return; }
@@ -1684,9 +1776,9 @@ namespace SuperLig.Game
                 return;
             }
             // kadro sorunu (sakat / cezalı oyuncu ilk 11'de, eksik oyuncu): gün ilerlemez — Tactics'e yönlendir (oturum da ContinueCommand'ı reddeder)
-            { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Blocked("kadro sorunu: " + lp); Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", "LATER"); return; } }
+            { string lp = s.LineupProblem(boot.LocalSeat); if (lp != null) { Blocked("kadro sorunu: " + lp); Confirm("Line-up problem", lp, "Injured and suspended players cannot play. Pick a replacement on the Tactics page.", () => ShowPage("tactics"), "TACTICS", null); return; } }
             // bugünün Tactical seansında ne çalışılacağı seçilmemiş: gün ilerlemez (seans boşa gitmesin) — Training'e yönlendir (oturum da ContinueCommand'ı reddeder)
-            { string tp = s.TacticalPlanProblem(boot.LocalSeat); if (tp != null) { Blocked("Tactical seansı ayarsız"); Confirm("Tactical session", tp, null, () => ShowPage("training"), "TRAINING", "LATER"); return; } }
+            { string tp = s.TacticalPlanProblem(boot.LocalSeat); if (tp != null) { Blocked("Tactical seansı ayarsız"); Confirm("Tactical session", tp, null, () => ShowPage("training"), "TRAINING", null); return; } }
             _inboxAtContinue[boot.LocalSeat] = new HashSet<Core.Commands.InboxMessage>(s.VisibleInbox(boot.LocalSeat));   // gün ilerleyince görünür olan yeni mesaj varsa Inbox açılır (OnDayAdvanced; zamanlanmış haberler dâhil)
             boot.Send(new ContinueCommand());   // herkes hazırsa gün burada ilerler (DayAdvanced)
             // Bugün maçım yok, öteki menajerler maçta: gün onları bekler — LATEST SCORES açılır (canlı skorlar; WATCH ▶ ile maçlarını seyredebilirim)
@@ -1758,7 +1850,7 @@ namespace SuperLig.Game
                 if (boot.Host == null || boot.Session == null) return;
                 var rows = boot.Lobby(); var ses = boot.Session; var d = boot.World.Draft;
                 bool season = ses.SetupComplete && d != null && d.Resolved;   // vekil yalnız draft bittikten sonra
-                string key = string.Join("|", rows.Select(r => $"{r.Seat}{r.Name}{r.Club}{r.Connected}{ses.SeatAi[r.Seat]}")) + season;
+                string key = string.Join("|", rows.Select(r => $"{r.Seat}{r.Name}{r.Club}{r.Connected}{ses.SeatAi[r.Seat]}{ses.OnHoliday(r.Seat)}")) + season;
                 if (key == last) return;
                 last = key;
                 list.Clear();
@@ -1772,7 +1864,8 @@ namespace SuperLig.Game
                     string name = !string.IsNullOrEmpty(hcl?.ManagerName) ? hcl.ManagerName : string.IsNullOrEmpty(r.Name) ? "—" : r.Name;
                     var who = new Label(name); who.AddToClassList("lobby-name"); line.Add(who);
                     var club = new Label(r.Club ?? ""); club.AddToClassList("lobby-club"); line.Add(club);
-                    var stL = new Label(r.Connected ? "connected" : ai ? "AI in charge" : "not connected"); stL.AddToClassList("lobby-status");
+                    bool hol = ses.OnHoliday(r.Seat);   // menajer tatilde: kulübü yardımcı yönetir, beklenmez
+                    var stL = new Label(hol ? "on holiday" : r.Connected ? "connected" : ai ? "AI in charge" : "not connected"); stL.AddToClassList("lobby-status"); ai |= hol;
                     stL.EnableInClassList("ok", r.Connected); stL.EnableInClassList("ai", !r.Connected && ai); stL.EnableInClassList("off", !r.Connected && !ai); line.Add(stL);
                     list.Add(line);
                 }
@@ -1810,6 +1903,7 @@ namespace SuperLig.Game
         private bool MatchPending()
         {
             var boot = GameBootstrap.Instance; var club = boot?.MyClub; if (club == null || boot.World?.Draft == null || (boot.World.Draft.Active && !boot.World.Draft.Resolved)) return false;
+            if (boot.Session.OnHoliday(boot.LocalSeat)) return false;   // tatildeyim: maçı yardımcı arka planda oynar, maç ekranı açılmaz
             var m = boot.Session.MatchToday(club.Id);
             return m != null && !_watched.Contains($"{boot.LocalSeat}:{m.Key}");
         }
@@ -1910,7 +2004,7 @@ namespace SuperLig.Game
             RefreshTopbar();
             if (_autoRun == 0 && w.Calendar.Today.DayOfWeek == DayOfWeek.Monday && GameBootstrap.AutosaveOn) Autosave();   // AUTOSAVE: her pazartesi (deneme düğmeleriyle — INSTANT RESULT / RUN SEASON — ilerleyen günlerde değil)
             if (_autoRun != 0) { RefreshAutoButtons(); return; }   // otomatik oynatmada her gün sayfa yeniden çizilmez (durunca çizilir); üst şerit tarihi ve gün sayacı ilerler
-            if (_holidayRun) return;   // HOLIDAY çalışıyor: sayfa her gün yeniden çizilmez (durunca Inbox / Home — StopHoliday)
+            if (_holidayRun) return;   // tatildeyim: sayfa her gün yeniden çizilmez (dönünce Inbox / Home — SyncHoliday)
             if (_current is MatchPage cmp && !cmp.IsSpectator) { Rebuild(); return; }   // maç ekranı kendi akışında kalır (seyir sayfası değil: günün motorları artık geçersiz — Home / Inbox)
             if (NewMailSinceContinue(GameBootstrap.Instance.LocalSeat)) GoToNewMail(GameBootstrap.Instance.LocalSeat);   // yeni mesaj geldiyse Inbox, o mesaj açık
             else { _history.Clear(); ShowPage("home"); }   // yeni mesaj yoksa Home (karar: her gün ilerleyişinde ya Inbox ya Home — eskiden sayfa yerinde kalıyordu)

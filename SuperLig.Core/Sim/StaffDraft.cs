@@ -7,14 +7,15 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.Sim
 {
     /// <summary>
-    /// TEKNİK EKİP VE SCOUT SEÇİMİ — draft'ın son adımı, oyuncular imzalandıktan sonra (DraftStage.Staff; GameSession.OpenStaffStage; Tasarım "Teknik ekip ve scout kadrosu"). Dünyanın personel havuzundan (World.Staff, Staff.csv) her insan
+    /// TEKNİK EKİP VE SCOUT SEÇİMİ — draft'ın son adımı, oyuncular imzalandıktan sonra (DraftStage.Staff; GameSession.OpenStaffStage; Tasarım "Teknik ekip ve scout kadrosu"). Adaylar FM27'nin gerçek
+    /// personelidir (World.Staff): havuzdakiler ve yapay zekâ kulüplerinin personeli — HERKES ALINABİLİR (StaffPool.Draftable), yıldızı StaffListMinStars'ın altındakiler dışında. Her insan
     /// menajere AYRI bir liste sunulur (toplam 126 aday): genel koç StaffListCoaches, kaleci koçu StaffListGkCoaches, kondisyon koçu StaffListFitnessCoaches, fizyoterapist StaffListPhysios, scout StaffListScouts kişi. Liste YILDIZ BANTLARINDAN
     /// kurulur (GameConfig.StaffBandMinStars / StaffBandPct / StaffBandMin): üst bant 4–5★ (listenin %10'u, en az 3), orta bant 3–3½★ (%25, en az 4), kalanı alt bant 2–2½★ — her rolde
     /// (genel koç 40 → 4 / 10 / 26; kaleci, kondisyon, fizyo 12 → 3 / 4 / 5; scout 50 → 5 / 13 / 32). Adalet: her bantta koltuk sayısı kadar kişi rastgele seçilir, kaliteye göre sıralanıp
     /// koltuklara yılan sırasıyla (1-2-3-3-2-1…) dağıtılır — herkes aynı sayıda ve neredeyse aynı kalitede aday görür; kişiler farklı, listeler ayrık (seed ile deterministik). Bantta kişi
-    /// yetmezse eksik bir alt banttan tamamlanır. Menajer en az StaffCoachMin / en çok StaffCoachMax koç (dört tür karışık) ve en az StaffScoutMin / en çok StaffScoutMax scout seçer (alt sınırın altında gönderilemez); seçilenlerin YILLIK maaşları toplamı kurulumda seçilen
-    /// personel bütçesine (ClubBudget.Staff, €10–30M) sığmalıdır — transfer bütçesi değişmez. Gönderince kişiler kulübe bağlanır (Staff.ClubId, Club.StaffIds; sözleşme sezon + StaffContractYears), listede kalanlar serbest kalır (ileride sezon
-    /// içi işe alım). Herkes gönderince draft kapanır (GameSession.FinishDraft). Havuz boşsa adım atlanır.
+    /// yetmezse eksik bir alt banttan tamamlanır. Menajer en az StaffCoachMin / en çok StaffCoachMax koç (dört tür karışık) ve en az StaffScoutMin / en çok StaffScoutMax scout seçer (alt sınırın altında gönderilemez); seçilenlerin YILLIK maaşları
+    /// (FM27'deki gerçek maaşları) toplamı personel bütçesine (Club.StaffBudget) sığmalıdır. Gönderince kişiler kulübe bağlanır (Staff.ClubId, Club.StaffIds; sözleşme sezon + StaffContractYears); bir yapay
+    /// zekâ kulübünden alınan kişinin yerine o kulübe havuzdan aynı rolde, kalitesi en yakın kişi gelir (StaffPool.Replace). Herkes gönderince draft kapanır (GameSession.FinishDraft). Personel yoksa adım atlanır.
     /// </summary>
     public static class StaffDraft
     {
@@ -35,7 +36,8 @@ namespace SuperLig.Core.Sim
             foreach (var s in seats) d.Seats[s].StaffList.Clear();
             foreach (StaffRole role in Staff.AllRoles)
             {
-                var pool = world.Staff.Where(x => x.Role == role && x.ClubId == null).OrderBy(x => x.Id).ToList();
+                double minStars = GameConfig.Current.StaffListMinStars;
+                var pool = world.Staff.Where(x => x.Role == role && x.Stars >= minStars && StaffPool.Draftable(world, x)).OrderBy(x => x.Id).ToList();
                 int n = ListSize(role); if (n <= 0 || pool.Count == 0 || seats.Count == 0) continue;
                 var takes = BandTakes(n); int carry = 0;
                 for (int b = 0; b < takes.Length; b++)
@@ -89,8 +91,8 @@ namespace SuperLig.Core.Sim
         public static int ScoutCount(World world, DraftSeatState st) => st.StaffPicks.Select(world.GetStaff).Count(x => x != null && x.Role == StaffRole.Scout);
         public static long PickedWages(World world, DraftSeatState st) => st.StaffPicks.Select(world.GetStaff).Where(x => x != null).Sum(x => x.Wage);
 
-        /// <summary>Personel bütçesinden kalan (draft'ta): Budget.Staff − seçilenlerin yıllık maaşları.</summary>
-        public static long BudgetLeft(World world, Club club, DraftSeatState st) => (club?.Budget?.Staff ?? 0) - PickedWages(world, st);
+        /// <summary>Personel bütçesinden kalan (draft'ta): Club.StaffBudget − seçilenlerin yıllık maaşları.</summary>
+        public static long BudgetLeft(World world, Club club, DraftSeatState st) => (club?.StaffBudget ?? 0) - PickedWages(world, st);
 
         /// <summary>Seçimi açar / kapatır: listede olmalı; açarken rolün sınırı (koç StaffCoachMax, scout StaffScoutMax) ve personel bütçesi (yıllık maaş ≤ BudgetLeft) aranır.</summary>
         public static string Toggle(World world, Club club, DraftSeatState st, int staffId)
@@ -107,18 +109,30 @@ namespace SuperLig.Core.Sim
             return null;
         }
 
-        /// <summary>Gönderim: seçilenler kulübe bağlanır (sözleşme sezon yılı + StaffContractYears), seçilmeyenler listede serbest kalır; etkiler yenilenir.</summary>
-        public static void Submit(World world, Club club, DraftSeatState st)
+        /// <summary>Gönderim: seçilenler kulübe bağlanır (sözleşme sezon yılı + StaffContractYears), seçilmeyenler yerlerinde kalır. Bir yapay zekâ kulübünden alınan kişi o kulüpten çıkar ve
+        /// yerine havuzdan aynı rolde, kalitesi en yakın kişi gelir (StaffPool.Replace; menajerlerin listelerindeki kişiler ikame olamaz). Etkiler yenilenir. Dönüş: (kulüp, giden, gelen) ikameler.</summary>
+        public static List<(Club club, Staff gone, Staff rep)> Submit(World world, Club club, DraftSeatState st)
         {
             int until = world.Settings.SeasonStart.Year + Math.Max(1, GameConfig.Current.StaffContractYears);
+            var moved = new List<(Club from, Staff x)>();
             foreach (var id in st.StaffPicks.OrderBy(i => i))
             {
-                var x = world.GetStaff(id); if (x == null || x.ClubId != null) continue;
+                var x = world.GetStaff(id); if (x == null || !StaffPool.Draftable(world, x)) continue;
+                var from = x.ClubId != null ? world.GetClub(x.ClubId.Value) : null;
+                if (from != null) { from.StaffIds.Remove(id); moved.Add((from, x)); }
                 x.ClubId = club.Id; x.ContractUntil = until;
                 if (!club.StaffIds.Contains(id)) club.StaffIds.Add(id);
             }
             st.StaffDone = true;
+            var reps = new List<(Club, Staff, Staff)>();
+            if (moved.Count > 0)
+            {
+                var listed = new HashSet<int>();
+                if (world.Draft != null) foreach (var seat in world.Draft.Seats) if (seat != null) foreach (var id in seat.StaffList) listed.Add(id);
+                foreach (var (from, x) in moved) reps.Add((from, x, StaffPool.Replace(world, from, x, listed)));
+            }
             StaffEffects.Refresh(world, club);
+            return reps;
         }
 
         /// <summary>Gönderim engelleri: en az StaffCoachMin koç ve StaffScoutMin scout ("Hire at least 10 coaches (6 so far)"). Boşsa gönderilebilir.</summary>

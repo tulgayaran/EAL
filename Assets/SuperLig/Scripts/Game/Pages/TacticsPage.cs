@@ -174,7 +174,8 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>S1…S(lim) yerlerinden dolu olanların sayısı (sıradaki maçın kadrosuna giren yedekler).</summary>
-        private static int BenchFilled(Lineup lu, int lim) { int n = 0; for (int i = 1; i <= lim; i++) if (lu.PlayerAt("S" + i).HasValue) n++; return n; }
+        /// <summary>Yedek sınırı içinde dolu yedek yeri sayısı (S1…S{lim}) — durum satırı ve GO TO MATCH uyarısı (UIShell.OnContinue).</summary>
+        internal static int BenchFilled(Lineup lu, int lim) { int n = 0; for (int i = 1; i <= lim; i++) if (lu.PlayerAt("S" + i).HasValue) n++; return n; }
 
         // ---------- Saha ----------
         private VisualElement PitchPanel(Club club, Lineup lu, bool blank)
@@ -682,8 +683,8 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.TextCol(rows, "pos", "POS", 96, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(SquadPage.StarCol(rows, "ca", "CA", p => { var code = lu.SlotOf(p.Id); if (Lineup.IsBenchCode(code) || code == "-" ) return Knowledge.CaRange(World, MyClub, p); double st = PositionFit.StarsAtSlot(p, code); return (st, st); }, false, 80));   // ilk 11: yerdeki yıldız
             cols.Add(PlayerCols.Pa(rows, 80));
-            cols.Add(SquadPage.IconCol(rows, "con", "CON", p => p.Condition, "Condition"));
-            cols.Add(SquadPage.IconCol(rows, "shp", "SHP", p => p.Sharpness, "Match sharpness"));
+            cols.Add(SquadPage.ConditionCol(rows, p => p.Condition));   // çubuklu gösterge
+            cols.Add(SquadPage.SharpCol(rows));
             cols.Add(SquadPage.MoraleCol(rows));   // FM ok göstergesi (Squad ile aynı)
             cols.Add(SquadPage.Last5Col(rows, 84, "LAST 5"));
             cols.Add(SquadPage.RatingCol(rows, "l5av", "AV 5", 54, p => p.AvgRatingLast(5)));
@@ -799,7 +800,7 @@ namespace SuperLig.Game.Pages
         }
 
         private static readonly string[] FitClasses = { "fit-s1", "fit-s2", "fit-s3", "fit-s4", "fit-s5" };
-        private static string FitClass(double stars) => stars >= 4.0 ? "fit-s5" : stars >= 3.5 ? "fit-s4" : stars >= 3.0 ? "fit-s3" : stars >= 2.5 ? "fit-s2" : "fit-s1";
+        private static string FitClass(double stars) => stars >= 3.5 ? "fit-s5" : stars >= 3.0 ? "fit-s4" : stars >= 2.5 ? "fit-s3" : stars >= 2.0 ? "fit-s2" : "fit-s1";
         private static string HalfStarText(double stars) => stars - Math.Floor(stars) >= 0.5 ? $"{(int)Math.Floor(stars)}½" : ((int)Math.Floor(stars)).ToString();
 
         /// <summary>Sürükleme başlarken: sahadaki her yer (boş halka ve dolu kart) sürüklenen oyuncunun O YERDEKİ yıldızına göre renklenir (PositionFit.StarsAtSlot — kartların yıldızıyla aynı hesap;
@@ -1014,8 +1015,8 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.TextCol(cands, "pos", "POS", 92, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(SquadPage.StarCol(cands, "here", bench ? "CA" : $"AT {code}", p => { double st = StarsAt(p); return (st, st); }, false, 80));
             cols.Add(SquadPage.TextCol(cands, "name", "NAME", 150, p => p.Name));
-            cols.Add(SquadPage.IconCol(cands, "con", "CON", p => p.Condition, "Condition"));
-            cols.Add(SquadPage.IconCol(cands, "shp", "SHP", p => p.Sharpness, "Match sharpness"));
+            cols.Add(SquadPage.ConditionCol(cands, p => p.Condition));   // çubuklu gösterge
+            cols.Add(SquadPage.SharpCol(cands));
             cols.Add(SquadPage.MoraleCol(cands));
             cols.Add(SquadPage.RatingCol(cands, "avr", "AV RAT", 58, p => p.AvgRating));
             var lv = SquadPage.MakeList(cands, cols, openOnClick: false, menu: false);

@@ -45,7 +45,7 @@ namespace SuperLig.Game.Pages
             if (club != null) { var badge = ClubLogos.Badge(club, 72, 21); badge.style.marginRight = 14; badge.style.alignSelf = Align.Center; head.Add(badge); }
             var titles = new VisualElement();
             var name = new Label(_p.Name); name.AddToClassList("player-name"); titles.Add(name);
-            var sub = new Label($"{PositionFormat.Fm(_p.Position, _p.AltPositions)}  ·  {club?.DisplayName ?? "Free agent"}  ·  {_p.Age} years old  ·  {_p.Nation}"); sub.AddToClassList("player-sub"); titles.Add(sub);
+            var sub = new Label($"{PositionFormat.Fm(_p.Position, _p.AltPositions)}  ·  {club?.DisplayName ?? (_p.Retired ? "Retired" : "Free agent")}  ·  {_p.Age} years old  ·  {_p.Nation}{(_p.Retiring ? "  ·  Retiring" : "")}"); sub.AddToClassList("player-sub"); if (_p.Retiring) sub.tooltip = SquadPage.RetiringTip; titles.Add(sub);
             head.Add(titles);
             root.Add(head);
 
@@ -102,14 +102,13 @@ namespace SuperLig.Game.Pages
             var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.marginTop = 2; row.style.marginBottom = 2;
             var l = Line("Value", null); l.style.marginRight = 8; row.Add(l);
             row.Add(PriceTag.For(World, MyClub, _p));
-            if (!_p.ValueFromData && !Knowledge.ValueIsRange(World, MyClub, _p)) { var est = Line("(estimated)", "muted"); est.style.marginLeft = 6; row.Add(est); }
             return row;
         }
 
         private VisualElement ContractCard(Club club)
         {
             var w = Widget(null, out var body, 1.2f);
-            body.Add(Line(club != null ? $"Contracted to {club.DisplayName}" : "Free agent", "hdr-strong"));
+            body.Add(Line(club != null ? $"Contracted to {club.DisplayName}" : _p.Retired ? "Retired" : "Free agent", "hdr-strong"));
             body.Add(ValueRow());
             body.Add(Line($"Wage: {(WageKnown ? $"{WageModel.Annual(_p.Wage)}  ({WageModel.Weekly(_p.Wage)})" : "unknown")} · contract until: {(_p.ContractUntil > 0 ? "June " + _p.ContractUntil : "—")}", null));
             body.Add(Line("Squad status: —", "muted"));
@@ -449,7 +448,7 @@ namespace SuperLig.Game.Pages
             var c1 = Col("CONTRACT", 1.3f);
             var clubRow = new VisualElement(); clubRow.AddToClassList("row"); clubRow.style.alignItems = Align.Center; clubRow.style.marginBottom = 6;
             if (club != null) { var lg = ClubLogos.Badge(club, 22, 8); lg.style.marginRight = 8; clubRow.Add(lg); }
-            var cn = new Label(club?.DisplayName ?? "Free agent"); cn.AddToClassList("hdr-strong"); cn.style.fontSize = 14; clubRow.Add(cn); c1.Add(clubRow);
+            var cn = new Label(club?.DisplayName ?? (_p.Retired ? "Retired" : "Free agent")); cn.AddToClassList("hdr-strong"); cn.style.fontSize = 14; clubRow.Add(cn); c1.Add(clubRow);
             Rule(c1);
             c1.Add(Line(club != null ? "Full Time Contract" : "No contract", null));
             var wage = new Label(WageKnown ? WageModel.Annual(_p.Wage) : "Wage unknown"); wage.AddToClassList("contract-wage"); c1.Add(wage);   // başkasının maaşı draft sonrası gizli (pazarlıkta öğrenilir)
@@ -499,7 +498,7 @@ namespace SuperLig.Game.Pages
             var (caLo, caHi) = Knowledge.CaRange(World, MyClub, _p);
             row.Add(MakeStars(caLo, false, 16, caHi));
             var txt = new Label(SummaryText(club)); txt.AddToClassList("hdr-strong"); txt.style.marginLeft = 10; row.Add(txt);
-            // Sağda bilgi düzeyi rozeti (renkli): FULL yeşil · GOOD açık yeşil · FAIR sarı · VAGUE kırmızı — yıldızların yanında, nitelik başlığında ayrıca yazmaz
+            // Sağda bilgi düzeyi rozeti (renkli): FULL yeşil · GOOD açık yeşil · FAIR sarı · NONE kırmızı — yıldızların yanında, nitelik başlığında ayrıca yazmaz
             var sp = new VisualElement(); sp.style.flexGrow = 1; row.Add(sp);
             row.Add(ScoutBadge());
             body.Add(row);
@@ -508,7 +507,7 @@ namespace SuperLig.Game.Pages
             var paRow = new VisualElement(); paRow.AddToClassList("row"); paRow.style.alignItems = Align.Center; paRow.style.marginTop = 2;
             paRow.Add(MakeStars(paLo, true, 16, paHi));                 // CA ile aynı boy, sola dayalı (stars kutusu kendi içinde ortalar)
             // Sağda: scout görevi (tam bilinmeyen oyuncu, draft kapalı) — İKİ düğme (karar: üçüncü "1 ay" yıldızları boğuyordu): 1 hafta (bir basamak) / tam rapor
-            // (yaklaşık süre bilinmezliğe göre: vague ~2 ay, fair ~1 ay, good ~2 hafta; gerçek süre ±1 hafta, kesin gün gösterilmez), ücret kasadan; sürüyorsa yaklaşık kalan
+            // (yaklaşık süre bilinmezliğe göre: none ~2 ay, fair ~1 ay, good ~2 hafta; gerçek süre ±1 hafta, kesin gün gösterilmez), ücret kasadan; sürüyorsa yaklaşık kalan
             var my = MyClub;
             if (my != null && !World.Draft.Active && !Knowledge.IsKnown(World, my, _p))
             {
@@ -523,7 +522,7 @@ namespace SuperLig.Game.Pages
                 }
                 else
                 {
-                    int level = Knowledge.LevelIndex(World, my, _p);   // 0 vague · 1 fair · 2 good
+                    int level = Knowledge.LevelIndex(World, my, _p);   // 0 none · 1 fair · 2 good
                     Button Btn(string text, ScoutMode mode, string tip)
                     {
                         var b = new Button(() => PlayerMenu.ConfirmScout(_p, mode)) { text = text, tooltip = tip };   // FM'deki gibi onay penceresi (ücret ve süre düğmede değil, pencerede); oyuncu adının sağ tık menüsüyle ortak
@@ -531,7 +530,7 @@ namespace SuperLig.Game.Pages
                         return b;
                     }
                     if (level < 2)   // good'a ulaşmış oyuncuda kısa görev bir şey vermez; yalnızca tam görev
-                        paRow.Add(Btn("SCOUT 1 WEEK", ScoutMode.Week, $"A scout follows him for a week: knowledge improves one step (vague → fair → good). {Money.Format(GameSession.ScoutTerms(ScoutMode.Week, level).fee)} from your cash — you confirm first."));
+                        paRow.Add(Btn("SCOUT 1 WEEK", ScoutMode.Week, $"A scout follows him for a week. {Money.Format(GameSession.ScoutTerms(ScoutMode.Week, level).fee)} from your cash — you confirm first."));
                     paRow.Add(Btn("SCOUT UNTIL FULL", ScoutMode.Full, $"A scout stays on him until every attribute is exact: {Money.Format(GameSession.ScoutTerms(ScoutMode.Full, level).fee)}, {GameSession.ApproxDuration(GameSession.ScoutTerms(ScoutMode.Full, level).days)} give or take a week (the less is known, the longer and dearer) — you confirm first."));
                 }
             }
@@ -539,7 +538,7 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
-        /// <summary>Bilgi düzeyi rozeti: "SCOUTING · GOOD" gibi, düzeye göre renkli (full yeşil, good açık yeşil, fair sarı, vague kırmızı).</summary>
+        /// <summary>Bilgi düzeyi rozeti: "SCOUTING · GOOD" gibi, düzeye göre renkli (full yeşil, good açık yeşil, fair sarı, none kırmızı).</summary>
         private VisualElement ScoutBadge()
         {
             string lbl = Knowledge.InfoLabel(World, MyClub, _p);
@@ -548,22 +547,23 @@ namespace SuperLig.Game.Pages
             if (active != null && lbl != "full")
             {
                 int left = Math.Max(0, (active.Due - World.Calendar.Today).Days);
+                string known = lbl == "none" ? "not scouted yet" : "currently known as " + lbl;
                 var sb = new Label("SCOUTING…"); sb.AddToClassList("know-tag"); sb.AddToClassList("wide"); sb.style.backgroundColor = new UnityEngine.Color(0.22f, 0.52f, 0.86f); sb.style.color = UnityEngine.Color.white;
-                sb.tooltip = active.Full ? $"A scout is on him — the full report should be back {(left <= 5 ? "any day now" : "in " + GameSession.ApproxDuration(left))} (currently known as {lbl})."
-                                         : $"A scout is on him — report in {left} day{(left == 1 ? "" : "s")} (currently known as {lbl}).";
+                sb.tooltip = active.Full ? $"A scout is on him — the full report should be back {(left <= 5 ? "any day now" : "in " + GameSession.ApproxDuration(left))} ({known})."
+                                         : $"A scout is on him — report in {left} day{(left == 1 ? "" : "s")} ({known}).";
                 return sb;
             }
             var b = PlayerCols.KnowledgeTag(lbl);   // listelerdeki rozetle aynı
             b.tooltip = lbl == "full" ? "Fully known: every value is exact."
                       : lbl == "scouted" ? $"Fully scouted: the values are your scouts' estimates, not exact figures — with a scouting level of {MyClub.ScoutLevel:0.0} some attributes may be a point or two off. Signing the player reveals the real values."
-                      : $"Known as {lbl}: current ability and attributes are shown as ranges (CA range {Knowledge.CaWidth(World, MyClub, _p):0.#}★ wide). Signing the player reveals everything.";
+                      : $"{(lbl == "none" ? "Not scouted" : "Known as " + lbl)}: current ability and attributes are shown as ranges (CA range {Knowledge.CaWidth(World, MyClub, _p):0.#}★ wide). Signing the player reveals everything.";
             return b;
         }
 
         /// <summary>İlk taslak: kulüp içi OVR sırasına göre rol + potansiyel farkı.</summary>
         private string SummaryText(Club club)
         {
-            if (club == null) return "Free agent";
+            if (club == null) return _p.Retired ? "Retired" : "Free agent";
             var ordered = World.PlayersOf(club).OrderByDescending(x => x.Ovr).ToList();
             int rank = ordered.FindIndex(x => x.Id == _p.Id) + 1;
             string role = rank <= 11 ? "First-team regular" : rank <= 18 ? "Rotation player" : "Backup";
@@ -575,6 +575,7 @@ namespace SuperLig.Game.Pages
         private VisualElement PositionsPanel()
         {
             var w = Widget("POSITIONS", out var body, 0f);
+            w.AddToClassList("dark-panel");   // zemin siyaha yakın — nitelik paneliyle aynı (karar)
             w.style.width = 230; w.style.flexShrink = 0;
             body.Add(Pitch());
             // Krokinin altında yazı yok: seçili mevkinin adı, kademesi ve yıldızı nitelik başlığındaki Highlight satırında. Roller/görevler Tactics ile gelince buraya gelir.
@@ -686,6 +687,7 @@ namespace SuperLig.Game.Pages
         private VisualElement AttributesPanel()
         {
             var w = Widget(null, out var body, 1f);
+            w.AddToClassList("dark-panel");   // nitelik panelinin zemini siyaha yakın (karar: FM'deki gibi; POSITIONS paneli de aynı, öteki paneller panel renginde)
 
             // Highlight (FM'deki gibi): sahadaki mevki noktasına tıklanınca o mevkinin OVR'ında kullanılan nitelikler çerçeveyle vurgulanır
             var hl = new VisualElement(); hl.AddToClassList("row"); hl.AddToClassList("hl-row");
@@ -715,17 +717,18 @@ namespace SuperLig.Game.Pages
             groups.Insert(0, AttrInfo.Groups.First(g => g.name == (_p.IsGoalkeeper ? "Goalkeeping" : "Technical")));
             foreach (var (gname, attrs) in groups)
             {
-                var col = new VisualElement(); col.AddToClassList("attr-col");
+                var col = new VisualElement(); col.AddToClassList("attr-col"); col.AddToClassList("pp-col");   // pp-col: sayılar sütun kenarından içeride, sütunlar arasında düşey beyaz çizgi
                 col.Add(Line(gname.ToUpperInvariant(), "attr-title"));
                 // Satırlar ada göre sıralı
                 var rows = attrs.Select(a => { var (lo, hi) = Knowledge.AttrRange(World, MyClub, _p, a); return (name: AttrInfo.Name(a), code: AttrInfo.Code(a), lo, hi, w: RatingCalculator.WeightOf(_hlPos, a)); }).ToList();
                 if (gname == "Goalkeeping")   // kaleci sütununda First Touch ve Passing de (FM'in kaleci profili)
                     rows.AddRange(AttrInfo.GkExtra.Select(a => { var (lo, hi) = Knowledge.AttrRange(World, MyClub, _p, a); return (name: AttrInfo.Name(a), code: AttrInfo.Code(a), lo, hi, w: RatingCalculator.WeightOf(_hlPos, a)); }));
-                foreach (var r in rows.OrderBy(x => x.name, StringComparer.Ordinal)) { var row = AttrRow(r.name, r.code, r.lo, r.hi, r.w); if (r.w > 0) hlRows.Add(row); col.Add(row); }
-                if (gname == "Physical") col.Add(PlainRow("Height", _p.HeightCm + " cm"));
+                // Satır zemini iki tonlu (bir koyu gri, bir açık gri — .attr-row / .attr-row.alt): çubuktan kalan yerde satırlar birbirinden ayrılır
+                foreach (var r in rows.OrderBy(x => x.name, StringComparer.Ordinal)) { var row = AttrRow(r.name, r.code, r.lo, r.hi, r.w); if (r.w > 0) hlRows.Add(row); if (col.childCount % 2 == 0) row.AddToClassList("alt"); col.Add(row); }
+                if (gname == "Physical") { var hr = PlainRow("Height", _p.HeightCm + " cm"); if (col.childCount % 2 == 0) hr.AddToClassList("alt"); col.Add(hr); }
                 cols.Add(col);
             }
-            if (cols.childCount > 0) cols[cols.childCount - 1].style.marginRight = 0;
+            if (cols.childCount > 0) cols[cols.childCount - 1].AddToClassList("last");   // son sütun: çizgi ve dış boşluk yok
             body.Add(cols);
             return w;
         }
@@ -754,15 +757,51 @@ namespace SuperLig.Game.Pages
             var fill = new VisualElement(); fill.AddToClassList("attr-fill");
             // Kısmen tanınan oyuncu: çubuk alt sınıra kadar dolu (belirsiz bölge çizilmez; aralık sağdaki rakamda görünür)
             fill.style.width = Length.Percent(lo * 100f / Attributes.FmMax);
-            fill.style.backgroundColor = new UnityEngine.Color(c.r, c.g, c.b, 0.28f);
+            fill.style.backgroundColor = BarColor(c);
             box.Add(fill);
             var name = new Label(attrName); name.AddToClassList("attr-name"); name.tooltip = code;
             box.Add(name);
             if (weight > 0 && s_hlOn) ApplyHighlight(row, true);
-            var val = new Label(range ? $"{lo}–{hi}" : lo.ToString()); val.AddToClassList("attr-val"); val.style.color = c;
+            var val = new Label(range ? $"{lo}–{hi}" : lo.ToString()); val.AddToClassList("attr-val"); val.style.color = AttrNumColor(range ? mid : lo);   // sayı parlak ton; çubuk c (soluk ton)
             if (range) val.AddToClassList("range");                       // aynı font boyu ve kalınlık; yalnızca daha geniş kutu
             row.Add(box); row.Add(val);
+            // Highlight çerçevesi ayrı katman (satırın üstüne çizilir): değer çubuğu satırı üstten alta doldurur, satırın kendi çerçevesi yok (USS .attr-col.pp-col > .attr-row)
+            var frame = new VisualElement { pickingMode = PickingMode.Ignore }; frame.AddToClassList("attr-hl-frame"); row.Add(frame);
             return row;
+        }
+
+        /// <summary>Nitelik panelinin zemini (USS .widget.dark-panel ile aynı renk) — değer çubuğunun opak rengi bundan hesaplanır.</summary>
+        private static readonly UnityEngine.Color PanelDark = new UnityEngine.Color(12f / 255f, 12f / 255f, 14f / 255f);
+        /// <summary>Değer çubuğunun rengi: sınıf renginin (AttrColor) panel zemini üstündeki %28 saydam görünüşü, OPAK olarak — satır zemini iki tonlu olduğundan saydam çubuğun tonu
+        /// satırdan satıra değişirdi (karar: çubukların rengi aynı kalır). Karışım doğrusal renk uzayındadır (proje Linear: arayüz saydamlığı doğrusal uzayda karıştırır).</summary>
+        private static UnityEngine.Color BarColor(UnityEngine.Color c)
+        {
+            var lin = UnityEngine.Color.Lerp(PanelDark.linear, c.linear, 0.28f); lin.a = 1f;
+            return lin.gamma;
+        }
+
+        /// <summary>Nitelik sütunları — oyuncu sayfasının nitelik panelindeki üç sütun (kalecide ilk sütun Goalkeeping), vurgu şeridi olmadan; gelen kutusundaki scout raporu kullanır.
+        /// Değerler izleyen kulübün bilgi derecesiyledir (aralık ya da scout tahmini), günün bilgisiyle.</summary>
+        public static VisualElement AttributeColumns(World world, Club viewer, Player p)
+        {
+            var cols = new VisualElement(); cols.AddToClassList("row"); cols.AddToClassList("mail-attrs");
+            var groups = AttrInfo.Groups.Where(g => g.name != "Goalkeeping" && g.name != "Technical").ToList();
+            groups.Insert(0, AttrInfo.Groups.First(g => g.name == (p.IsGoalkeeper ? "Goalkeeping" : "Technical")));
+            foreach (var (gname, attrs) in groups)
+            {
+                var col = new VisualElement(); col.AddToClassList("attr-col"); col.AddToClassList("pp-col");
+                col.Add(Line(gname.ToUpperInvariant(), "attr-title"));
+                var list = attrs.ToList(); if (gname == "Goalkeeping") list.AddRange(AttrInfo.GkExtra);
+                foreach (var a in list.OrderBy(x => AttrInfo.Name(x), StringComparer.Ordinal))
+                {
+                    var (lo, hi) = Knowledge.AttrRange(world, viewer, p, a);
+                    var row = AttrRow(AttrInfo.Name(a), AttrInfo.Code(a), lo, hi); if (col.childCount % 2 == 0) row.AddToClassList("alt"); col.Add(row);
+                }
+                if (gname == "Physical") { var hr = PlainRow("Height", p.HeightCm + " cm"); if (col.childCount % 2 == 0) hr.AddToClassList("alt"); col.Add(hr); }
+                cols.Add(col);
+            }
+            if (cols.childCount > 0) cols[cols.childCount - 1].AddToClassList("last");
+            return cols;
         }
 
         private static VisualElement PlainRow(string k, string v)
@@ -896,7 +935,8 @@ namespace SuperLig.Game.Pages
             foreach (var kind in SeasonArchive.Kinds)
             {
                 var c = _p.StatsIn((int)kind); if (c == null || c.Played == 0) continue; n++;
-                body.Add(StatRow(EuroCompetition.KindName(kind), AppsText(c), c.Goals.ToString(), c.Assists.ToString(), RatingText(c), false));
+                string kname = kind == CompetitionKind.League ? (_p.ClubId.HasValue ? World.LeagueOf(_p.ClubId.Value)?.Name : null) ?? "League" : EuroCompetition.KindName(kind);   // arka plan ligi: ligin kendi adı
+                body.Add(StatRow(kname, AppsText(c), c.Goals.ToString(), c.Assists.ToString(), RatingText(c), false));
             }
             if (n == 0) body.Add(Line("No matches played yet", "muted"));
             else if (n > 1) { var t = SeasonTotal(_p.StatsIn); body.Add(StatRow("Total", AppsText(t), t.Goals.ToString(), t.Assists.ToString(), RatingText(t), false)); }
@@ -906,7 +946,7 @@ namespace SuperLig.Game.Pages
         private static string AppsText(CompStats c) => c.SubApps > 0 ? $"{c.Apps} ({c.SubApps})" : c.Apps.ToString();
         private static string RatingText(CompStats c) => c.Rated == 0 ? "—" : c.AvgRating.ToString("0.00");
 
-        /// <summary>Bir sezonun toplamı: arşive giren yarışmaların (SeasonArchive.Kinds — lig, Championship, FA Cup, Avrupa kupaları; hazırlık maçları yok) sayaçları toplanır;
+        /// <summary>Bir sezonun toplamı: istatistiği arşive giren yarışmaların (SeasonArchive.Kinds — lig, Championship, FA Cup, Avrupa kupaları, arka plan ligi; hazırlık maçları yok) sayaçları toplanır;
         /// puan ortalaması bütün puanlanmış maçların ortalamasıdır.</summary>
         private static CompStats SeasonTotal(Func<int, CompStats> statsIn)
         {

@@ -46,7 +46,7 @@ namespace SuperLig.Game.Pages
             _list = new VisualElement(); scroll.Add(_list); left.Add(scroll); body.Add(left);
 
             // Sağ: kendi maçımın yarışmasının canlı puan tablosu (lig, Championship ya da Avrupa kupasının lig evresi; FA Cup / eleme turu / maçım yoksa Premier League) — gün ilerleyince yeni sonuçlarla
-            var mine = club == null ? null : Session.MatchesOn(today).FirstOrDefault(m => m.HomeClubId == club.Id || m.AwayClubId == club.Id);
+            var mine = club == null ? null : Session.MainMatchesOn(today).FirstOrDefault(m => m.HomeClubId == club.Id || m.AwayClubId == club.Id);
             var right = new VisualElement(); right.style.width = LeagueTable.PanelWidth; right.style.flexShrink = 0; right.style.alignSelf = Align.Stretch;   // tam tablo sığar (520'de yatay kayıyordu); skor listesi kalan eni alır
             string ttl; (ttl, _euro, _tClubs, _tMatches) = LeagueTable.ForDay(World, mine);   // Avrupa günü: o kupanın lig evresi (eskiden hep Premier League)
             var tw = Widget(ttl, out var twBody, 0f); tw.style.marginRight = 0; tw.style.flexShrink = 1; tw.style.maxHeight = Length.Percent(100); _tableSig = null;
@@ -91,7 +91,7 @@ namespace SuperLig.Game.Pages
                     rows.Add(new Row { M = ls.Match, Mine = ls.Mine, Played = ls.Done, Watch = ls.Watch, Status = ls.Clock, H = ls.Home, A = ls.Away, Items = ls.Items });
                     seen.Add(ls.Match.Key);
                 }
-            foreach (var m in Session.MatchesOn(World.Calendar.Today))
+            foreach (var m in Session.MainMatchesOn(World.Calendar.Today))
             {
                 if (seen.Contains(m.Key)) continue;
                 var r = new Row { M = m, Mine = club != null && (m.HomeClubId == club.Id || m.AwayClubId == club.Id), Played = m.Played, Status = m.Played ? "FT" : "v", H = m.HomeGoals, A = m.AwayGoals };

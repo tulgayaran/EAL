@@ -44,6 +44,8 @@ namespace SuperLig.Core.Commands
             if (World.Draft != null && World.Draft.Active && !World.Draft.Resolved) return CommandResult.Fail("Offers open when the draft is over.");
             var p = World.GetPlayer(cmd.PlayerId); if (p == null) return CommandResult.Fail("player not found");
             string sur = Surname(p.Name); var today = World.Calendar.Today;
+            if (p.Retired) return CommandResult.Fail($"{sur} has retired.");
+            if (p.Retiring) return CommandResult.Fail($"{sur} is retiring at the end of the season.");   // emeklilik: yeni sözleşme ve yenileme yok
             bool renewal = p.ClubId == club.Id;   // kendi oyuncum: sözleşme yenileme (anlaşınca hemen geçerli)
             if (renewal)
             {
@@ -209,7 +211,7 @@ namespace SuperLig.Core.Commands
         {
             foreach (var deal in World.Deals.Where(d => ConfirmDue(d)).ToList())
             {
-                if (deal.Seat < 0 || deal.Seat >= World.HumanSeats || !SeatOccupied[deal.Seat] || SeatAi[deal.Seat]) continue;
+                if (deal.Seat < 0 || deal.Seat >= World.HumanSeats || !SeatOccupied[deal.Seat] || SeatAway(deal.Seat)) continue;   // vekil / tatil: alımın onayı menajer dönünce sorulur
                 string key = AskConfirm + deal.Id;
                 if (Inbox[deal.Seat].Any(m => m.ActionKey == key && m.Answer == null)) continue;
                 var p = World.GetPlayer(deal.PlayerId); if (p == null) continue;

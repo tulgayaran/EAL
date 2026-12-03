@@ -16,45 +16,52 @@ namespace SuperLig.Core.Model
     {
         public const string FileName = "GameConfig.json";
 
-        /// <summary>Herkese eşit başlangıç bütçesi (€).</summary>
-        [DataMember(Order = 1)] public long StartingBudget = 800_000_000;
+        /// <summary>Herkese eşit başlangıç TRANSFER BÜTÇESİ (€). Kurulumda iki bütçe verilir: bu ve yıllık personel bütçesi (StaffBudgetDefault); toplamları sabittir ve aralarında tek
+        /// kaydırıcıyla para kaydırılır (Model.BudgetRules; Finans §1). Kredi sınırının tabanıdır (LoanMaxPct).</summary>
+        [DataMember(Order = 1)] public long StartingBudget = 600_000_000;   // karar: formül değerleriyle (Transfermarkt ölçeği) ortanca fiyattan OVR 77–78 kadro (bonservis + ilk yıl maaşı)
 
-        /// <summary>Bütçe slider adımı (€).</summary>
-        [DataMember(Order = 2)] public long BudgetStep = 500_000;
+        /// <summary>Para adımı (€): kredi tutarları ve kısa yolları bu adıma yuvarlanır (Model.Money.Step / RoundStep).</summary>
+        [DataMember(Order = 2)] public long BudgetStep = 1_000_000;
+        /// <summary>İKİ BÜTÇENİN KAYDIRICISININ ADIMI (€; karar: €1M — Finans §1): personel bütçesi bu adımla oynar; sınırlar (StaffBudgetMin / Max / Default), oyun içi aralık ve komut
+        /// bu adıma yuvarlanır (Model.BudgetRules.Step / RoundStep).</summary>
+        [DataMember(Order = 2)] public long StaffBudgetStep = 1_000_000;
 
-        // Kalem sınırları € olarak (bkz. tasarım "Oyun başı bütçe dağılımı"): tesis 10–40M, U21 10–35M; varsayılanlar 25 / 25 (personel 25 ile toplam 75M → transfer 525M). Dağıtılmayan kalan = TRANSFER bütçesi (draft'ta bonservis + ilk yıl maaşları
-        // + seçilen teknik ekibin ve scoutların yıllık maaşları; kapanışta kalan − oyuncu maaşları sezonun bonservis sınırı olur). Coaching ve Scouting kalemi yoktur: teknik ekip ve scoutlar kişi kişi seçilir (Staff*).
-        [DataMember(Order = 11)] public long FacilitiesMin = 10_000_000, FacilitiesMax = 40_000_000, FacilitiesDefault = 25_000_000;
-        [DataMember(Order = 15)] public long YouthMin = 10_000_000, YouthMax = 35_000_000, YouthDefault = 25_000_000;
-        /// <summary>TEKNİK EKİP VE SCOUT (Tasarım "Teknik ekip ve scout kadrosu"; Staff.csv havuzu): draft'ın son adımında (oyuncular imzalandıktan sonra) her insan menajere kendi listesi sunulur — toplam 126 aday: genel koç StaffListCoaches (40),
+        /// <summary>Kurulumda sorulmayan, her insan kulübünde aynı olan kuruluş değeri (€): FacilitiesDefault — tesislerin kuruluş yatırımı (aylık bakım gideri bunun FacilitiesMonthlyPct'i;
+        /// Finans §5.5).</summary>
+        [DataMember(Order = 11)] public long FacilitiesDefault = 25_000_000;
+        /// <summary>TEKNİK EKİP VE SCOUT (Tasarım "Teknik ekip ve scout kadrosu"; FM27'nin gerçek personeli — FM27_Personel.dat): draft'ın son adımında (oyuncular imzalandıktan sonra) her insan menajere kendi listesi sunulur — toplam 126 aday: genel koç StaffListCoaches (40),
         /// kaleci koçu StaffListGkCoaches (12), kondisyon koçu StaffListFitnessCoaches (12), fizyoterapist StaffListPhysios (12), scout StaffListScouts (50); liste yıldız bantlarından kurulur
         /// (StaffBandMinStars / StaffBandPct / StaffBandMin: her rolde 4–5★ en az 3, 3–3½★ en az 4, kalanı 2–2½★; herkes aynı dağılımı görür, kişiler farklı). En çok StaffCoachMax koç (dört tür toplam) ve StaffScoutMax scout seçilir; yıllık maaşlar toplamı personel bütçesine sığar, sonra her ay sonu Staff Wages gideri;
         /// sözleşme StaffContractYears sezon. Etkiler Sim.StaffEffects (antrenman çarpanları, toparlanma, sakatlık riski, fizyo ile sakatlık süresi, scout seviyesi, aynı anda görev sayısı = scout sayısı).</summary>
         [DataMember(Order = 17)] public int StaffCoachMax = 20, StaffScoutMax = 10, StaffListCoaches = 40, StaffListGkCoaches = 12, StaffListFitnessCoaches = 12, StaffListPhysios = 12, StaffListScouts = 50, StaffContractYears = 2;
-        /// <summary>Personel listesinin YILDIZ BANTLARI (en iyiden): StaffBandMinStars bantların alt yıldız eşiği (4 → 4–5★, 3 → 3–3½★; altındakiler son bant, havuzda 2★'ın altı yok),
+        /// <summary>Personel listesinin YILDIZ BANTLARI (en iyiden): StaffBandMinStars bantların alt yıldız eşiği (4 → 4–5★, 3 → 3–3½★; altındakiler son bant — yıldızı StaffListMinStars'ın altındakiler listeye girmez),
         /// StaffBandPct bandın listedeki payı (%), StaffBandMin en az kişi; son bant listenin kalanı. Genel koç 40 → 4 / 10 / 26, 12 kişilik roller → 3 / 4 / 5, scout 50 → 5 / 13 / 32 (Sim.StaffDraft.BandTakes).</summary>
         [DataMember(Order = 175)] public double[] StaffBandMinStars = { 4, 3 };
         [DataMember(Order = 175)] public double[] StaffBandPct = { 10, 25 };
         [DataMember(Order = 175)] public int[] StaffBandMin = { 3, 4 };
         /// <summary>Personel adımında gönderim için en az koç (dört tür toplam) ve en az scout — altında SUBMIT STAFF kapalı, komut reddedilir (Sim.StaffDraft.Problems).</summary>
         [DataMember(Order = 177)] public int StaffCoachMin = 10, StaffScoutMin = 5;
+        /// <summary>Personel listesine girebilmek için en az yıldız (kalite / 40): altındakiler menajerlere sunulmaz; yapay zekâ kulüplerinde ve havuzda dururlar.</summary>
+        [DataMember(Order = 177)] public double StaffListMinStars = 2.0;
         /// <summary>ÖN SCOUTLAMA (draft kapanışı; Sim.StaffEffects.PreScout): her scout, kulübün scout listesinden (draft'ın 250'si) en değerli PreScoutPerScout oyuncuya bakar — scoutlar kaliteye göre sıraya girer,
         /// en iyi scout en değerlilere; yıldızı PreScoutGoodStars ve üstü scout oyuncuyu GOOD'a, altı FAIR'e çıkarır (bir basamak düşürmez, tam bilgi vermez). Çok scout → çok oyuncu; iyi scout → daha net.</summary>
         [DataMember(Order = 178)] public int PreScoutPerScout = 15;
         [DataMember(Order = 178)] public double PreScoutGoodStars = 3.0;
-        /// <summary>PERSONEL BÜTÇESİ (bütçe sayfasında ayrı kalem, toplamdan ayrılır): teknik ekip ve scoutların yıllık maaşlarına yönetimin izin verdiği tavan — menajer kurulumda Min–Max arasında
-        /// seçer. Yalnız draft'ta ayrıdır: personel adımında seçilenlerin yıllık maaşları toplamı bunu aşamaz; draft kapanınca kullanılmayan kısmı transfer bütçesine katılır (sonra tek bütçe, tek defter).
-        /// Maaşlar her ay sonu kasadan Staff Wages olarak ödenir.
-        /// Ölçek (Tasarım §7.0; 20 koç + 10 scout): listenin ortalamasından 30 kişi ≈ €18M/yıl, hepsi 3–3½★ ≈ €21M, listenin en iyileri ≈ €40M.</summary>
-        [DataMember(Order = 176)] public long StaffBudgetMin = 12_000_000, StaffBudgetMax = 40_000_000, StaffBudgetDefault = 25_000_000;
-        /// <summary>Kalan (transfer bütçesi) en az toplamın bu yüzdesi (600M → 120M).</summary>
-        [DataMember(Order = 16)] public double TransferMinPct = 20;
+        /// <summary>PERSONEL BÜTÇESİ (Club.StaffBudget; Finans §1): teknik ekip ve scoutların YILLIK maaşlarına yönetimin izin verdiği tavan. Kurulumda StaffBudgetDefault ile gelir; transfer
+        /// bütçesiyle arasında para tek kaydırıcıyla, 1'e 1 kaydırılır — kurulumda, draft'ın personel adımında ve sezon boyunca FINANCES'ta (StaffBudgetMin–StaffBudgetMax; alt sınır kulübün
+        /// personelinin yıllık maaş toplamının altına inmez). Personel adımında seçilenlerin yıllık maaşları toplamı bunu aşamaz; maaşlar her ay sonu kasadan Staff Wages olarak ödenir.
+        /// Ölçek (FM27'nin gerçek maaşları; Tasarım §7.0): Premier League kulüplerinin kendi ekibi (en iyi 20 koç + 10 scout) yılda €6M–€21M, ortanca €11M; bir menajerin listesindeki en iyi
+        /// 30 kişi ortanca €6M, listelerin %80'inde €4M–€16M.</summary>
+        [DataMember(Order = 176)] public long StaffBudgetMin = 2_000_000, StaffBudgetMax = 40_000_000, StaffBudgetDefault = 10_000_000;
+        /// <summary>PERSONEL MAAŞININ ADIMI (karar: maaşlar küsuratsızdır ve YUKARI yuvarlanır — dünya kurulurken, Model.Staff.RoundWage / StaffCsvLoader): StaffWageHighFrom'un (€1M) altındaki
+        /// maaş StaffWageStep'in (€1K), ondan büyüğü StaffWageStepHigh'ın (€0,1M) katına yukarı yuvarlanır — listede "€227K p/a", "€1.3M p/a". Maaşı olmayan kişi 0 kalır.</summary>
+        [DataMember(Order = 176)] public long StaffWageStep = 1_000, StaffWageStepHigh = 100_000, StaffWageHighFrom = 1_000_000;
         /// <summary>AÇILIŞ BAKİYESİ (Finans §2): draft kapanışında her insan kulübünün kasasına yönetimin koyduğu sabit para (Start-up Funds, €). Kalan transfer bütçesi kasaya GİRMEZ — FM gibi yönetimin bonservis harcama izni
         /// olarak durur. Maaşlar ve işletme giderleri her ay bu kasadan düşer; gelirler buraya girer; kasa eksiye düşebilir.</summary>
         [DataMember(Order = 16)] public long StartCash = 5_000_000;
         /// <summary>Oyuncu satışında bonservisin transfer bütçesine (sınıra) eklenen yüzdesi (FM'in "% of transfer revenue made available" ayarı); para kasaya tam girer.</summary>
         [DataMember(Order = 16)] public double SaleToTransferBudgetPct = 100;
-        /// <summary>KREDİ (FM gibi vadeli; Finans §3): her menajer toplam başlangıç bütçesinin en çok %LoanMaxPct'i (600M → €60M) kadar kredi alabilir — oyunun her anında FINANCES › Debt and Loans'tan
+        /// <summary>KREDİ (FM gibi vadeli; Finans §3): her menajer toplam başlangıç bütçesinin en çok %LoanMaxPct'i (€600M → €60M) kadar kredi alabilir — oyunun her anında FINANCES › Debt and Loans'tan
         /// (LoanCommand) ve ayrıca her açık artırmadan önce sorulan soruda (LoanDecideCommand); ikisi aynı limiti kullanır. Her alışta vade LoanTermMonths'tan seçilir (varsayılan ortadaki);
         /// her ayın 1'inde anapara taksidi (tutar / vade) + kalan anapara × %LoanInterestMonthlyPct (0,5) faiz kasadan düşer (GameSession.PayLoanInstalments; gider "Loan Repayments and Interest"),
         /// gelen kutusuna yazılır. Kalan anapara her an ödenebilir (erken kapatma, ceza yok; kısmi ödeme vadeyi kısaltır).</summary>
@@ -69,17 +76,19 @@ namespace SuperLig.Core.Model
         /// <summary>Oyuncu başına deterministik gürültü ±%.</summary>
         [DataMember(Order = 20)] public double WageNoisePct = 8;
 
-        // ---- Piyasa değeri (bonservis) — bkz. MarketValue. Oyuncunun değeri FM27 verisinden gelir; formül, verisinde değeri olmayan oyuncu ve yaz değerlemesinin oranı içindir. ----
-        /// <summary>Tüm değerlere çarpan (1.0 = verideki ölçek; 0.5 → her şey yarı fiyat). Bütçeye göre zorluk ayarı.</summary>
+        // ---- Piyasa değeri (bonservis) — bkz. MarketValue. KARAR: bütün oyuncuların değeri formülden gelir (Transfermarkt ölçeğine ayarlı; tasarım §4.5); oyun dosyasındaki FM27 değeri kullanılmaz. ----
+        /// <summary>Tüm değerlere çarpan (1.0 = formülün ölçeği; 0.5 → her şey yarı fiyat). Bütçeye göre zorluk ayarı.</summary>
         [DataMember(Order = 21)] public double ValueScale = 1.0;
-        /// <summary>Formül: 25 yaş, orta saha, OVR 70 → bu değer (€).</summary>
-        [DataMember(Order = 23)] public double ValueBaseAt70 = 2_300_000;
-        /// <summary>Her OVR puanı değeri bu kadar çarpar (üstel).</summary>
-        [DataMember(Order = 24)] public double ValuePerOvr = 1.24;
-        /// <summary>Oyuncu başına deterministik gürültü ±% (formül yolu).</summary>
+        /// <summary>Formülün OVR eğrisi — düğümler (artan OVR). Değerleri ValueCurveBase'te; iki düğüm arasında üstel ara değer, uçların dışında ilk / son parçanın eğimi sürer (MarketValue.OvrValue).</summary>
+        [DataMember(Order = 23)] public int[] ValueCurveOvr = { 60, 65, 70, 75, 80, 85, 90 };
+        /// <summary>OVR eğrisinin düğümlerindeki değer (€): 25 yaşında, mevki çarpanı 1,00 olan oyuncu. Transfermarkt'a ayarlıdır (2026 sonbaharı: Premier League kulüplerinin kadro değerleri,
+        /// lig toplamları, dünyanın en değerlileri): OVR başına 70'e kadar ≈ ×1,43, 70–75 ×1,40, 75–80 ×1,23, 80 üstü ×1,14 — üstte fiyat sıkışır.</summary>
+        [DataMember(Order = 24)] public double[] ValueCurveBase = { 70_000, 400_000, 2_400_000, 13_000_000, 37_000_000, 73_000_000, 140_000_000 };
+        /// <summary>Oyuncu başına deterministik gürültü ±%.</summary>
         [DataMember(Order = 25)] public double ValueNoisePct = 10;
-        /// <summary>Yaş çarpanı, 17'den 37'ye (25 yaş = 1.00); 17 altı ilkini, 37 üstü sonuncuyu kullanır.</summary>
-        [DataMember(Order = 26)] public double[] ValueAgeFactor = { 4.0, 4.0, 2.85, 2.45, 1.95, 1.55, 1.35, 1.20, 1.00, 0.89, 0.78, 0.66, 0.56, 0.44, 0.34, 0.27, 0.21, 0.14, 0.11, 0.08, 0.06 };
+        /// <summary>Yaş çarpanı, 17'den 38'e (25 yaş = 1.00); 17 altı ilkini, 38 üstü sonuncuyu kullanır. Transfermarkt'ın yaş kuşaklarının en değerlilerine ayarlıdır; 33 yaş ve üstü
+        /// ayrıca 1,5 kat yükseltilmiştir (karar: ünlü yaşlı oyuncular Transfermarkt'ta formülün verdiğinden değerlidir), 31–32 eğri 33'te sıçramasın diye ona bağlanır.</summary>
+        [DataMember(Order = 26)] public double[] ValueAgeFactor = { 2.00, 1.83, 1.68, 1.54, 1.42, 1.32, 1.22, 1.10, 1.00, 0.90, 0.77, 0.65, 0.55, 0.43, 0.36, 0.32, 0.30, 0.24, 0.20, 0.18, 0.17, 0.165 };
         /// <summary>Mevki çarpanı (kaleci = 1.00).</summary>
         [DataMember(Order = 27)] public double ValuePosGK = 1.00, ValuePosCB = 1.37, ValuePosFB = 1.27, ValuePosDM = 1.33, ValuePosCM = 1.33, ValuePosAM = 1.28, ValuePosWM = 1.22, ValuePosW = 1.33, ValuePosST = 1.47;
 
@@ -95,11 +104,22 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 30)] public int U21MaxAge = 21;
         /// <summary>U21 havuzu: OVR bu değerin altında (Yamal gibi yıldızlar draft'ın konusu).</summary>
         [DataMember(Order = 31)] public int U21MaxOvr = 70;
-        /// <summary>Draft kapanışında her insan kulübüne kurulan U21 kadrosu (bkz. YouthAcademy): oyuncu sayısı; hedef ortalama OVR, U21 bütçesi payı alt sınırda (YouthMinPct) Low,
-        /// üst sınırda (YouthMax) High (arada doğrusal); oyuncu başına hedef ±Spread rastgele. Havuz OVR aralığı [Min, Max] — karar: en az 1★, en çok 2★, ortalama ~1½★
-        /// (yıldız ölçeği 4 ile: 1★ &lt;62, 1½★ 62–65, 2★ 66–69 → havuz 58–69, hedef 62 → 65; eski ölçekte 63–74 / 68 → 71 idi).
-        /// U21MaxOvr'dan bağımsız. Yüksek pay potansiyeli de ağırlıklandırır.</summary>
-        [DataMember(Order = 58)] public int U21SquadSize = 25;
+        /// <summary>İNSAN KULÜPLERİNİN U21 DAĞITIMI (karar; WorldGen.YouthAcademy.Distribute — draft kapanışında bütün insan kulüplerine birlikte). Dört sınıf [A, B, C, D]; seviye Premier League'in
+        /// yapay zekâ kulüplerinin alt takım ortalamasına göredir (karar: kulüp başına PA 3★+ 3,9 genç, ortalama OVR 59,0).
+        /// U21ClassSize — sınıf başına genç (4 · 6 · 8 · 12 = 30; mevkiler YouthAcademy.ClassTemplate); U21ClassPaStar — sınıfın GERÇEK potansiyel eşiği, yukarıdan aşağı (A ≥ 3★, B 2½★, C 2★, D 1½★);
+        /// U21ClassOvrMin / Max — sınıfın CA aralığı, OVR olarak (A 60–67 · B 56–63 · C 57–63 · D 52–58); U21ClassOvrExt — bir yuvaya (sınıf + mevki) aday yetmezse alt sınır bu kadar aşağı açılır.
+        /// U21MatchWeights — denklik ve eşitleme ağırlıkları: [0] OVR, [1] potansiyel (OVR ölçeği), [2] yaş, [3] gerçek PA yıldızı (yarım yıldız birimi — aynı sınıfta yıldız sayıları da eşitlensin),
+        /// [4] piyasa değeri (milyon € — yalnız genel toplamı eşitlenir; karar: satışta kimse avantajlı başlamasın);
+        /// U21AltPosPenalty — ana mevkisi yuvaya uymayan (alternatif mevkiyle giren) adayın denklik cezası. U21BalancePasses — eşitleme takasının en çok tur sayısı (iyileşme kalmayınca erken biter).</summary>
+        [DataMember(Order = 292)] public int[] U21ClassSize = { 4, 6, 8, 12 };
+        [DataMember(Order = 292)] public double[] U21ClassPaStar = { 3.0, 2.5, 2.0, 1.5 };
+        [DataMember(Order = 292)] public int[] U21ClassOvrMin = { 60, 56, 57, 52 }, U21ClassOvrMax = { 67, 63, 63, 58 };
+        [DataMember(Order = 292)] public int U21ClassOvrExt = 3, U21BalancePasses = 50;
+        [DataMember(Order = 292)] public double[] U21MatchWeights = { 1.0, 1.0, 0.5, 4.0, 1.0 };
+        [DataMember(Order = 292)] public double U21AltPosPenalty = 2.0;
+        /// <summary>WONDERKID (karar; YouthAcademy.IsWonderkid): gerçek PA ≥ U21WonderPaStar (4½★) VE CA ≥ U21WonderCaStar (3½★ — "3★'tan büyük"; nitelik yıldızı) olan genç insan kulüplerine
+        /// dağıtılmaz. İkisinden biri eksikse havuzdadır: CA'sı düşük yüksek potansiyelli genç A sınıfına girer.</summary>
+        [DataMember(Order = 292)] public double U21WonderPaStar = 4.5, U21WonderCaStar = 3.5;
         /// <summary>U21 akademisi kurulurken (insan kulübünde draft kapanışı, yapay zekâda dünya kurulurken) her gence yazılan gençlik sözleşmesi (sezon): maaş model maaşı (WageModel; OVR'dan, taban WageMin),
         /// bitiş = içinde bulunulan sezonun Haziran'ı + (yıl − 1).</summary>
         [DataMember(Order = 167)] public int U21ContractYears = 3;
@@ -119,39 +139,66 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 173)] public double ValueRangeMinPct = 20, ValueRangeMaxPct = 50, ValueRangeEdgePct = 20;
         /// <summary>Kadro kaydı (Sim.Registration): lig, kupa ve Avrupa listelerinin her birinde en az RegistrationMin, en çok RegistrationMax A takımı oyuncusu; U21MaxAge ve altı listede olmadan oynar. Son gün: yarışmanın ilk maçından bir gün önce.</summary>
         [DataMember(Order = 174)] public int RegistrationMin = 20, RegistrationMax = 25;
+        /// <summary>HAVUZDAN KURULAN YAPAY ZEKÂ U21 KADROSU (verisinde alt takımı olmayan lig kulübü; YouthAcademy.BuildAi): hedef ortalama OVR seviye 0'da Low, 1'de High (arada doğrusal);
+        /// oyuncu başına hedef ±Spread rastgele. Havuz OVR aralığı [Min, Max] — en az 1★, en çok 2★ (1★ &lt;64 · 1½★ 64–67 · 2★ 68–71 → havuz 58–69). U21MaxOvr'dan bağımsız.</summary>
         [DataMember(Order = 59)] public double U21SquadOvrLow = 62, U21SquadOvrHigh = 65, U21SquadOvrSpread = 3;
         [DataMember(Order = 60)] public int U21SquadOvrMin = 58, U21SquadOvrMax = 69;
-        /// <summary>U21 kadrosunda potansiyel dağılımı — GÖSTERİLEN PA aralığının üst ucuna (beyazlar dahil) göre üç bant: yüksek (≥ U21PaHighStar, vars. 3½★), orta (U21PaMidStar–, vars. 2½–3★), düşük (altı). Üst uç gerçek PA'dan en çok ½★ yukarıdadır (PaTopOverHalf): yüksek bandın gerçek potansiyeli 3★ ve üstüdür.
-        /// Paylar (%) U21 bütçesi payı alt sınırdayken [Lo] ve üst sınırdayken [Hi] (arada doğrusal): yüksek 8 → 16, düşük 25 → 10, orta kalan. Karar: 25 gençten en çok 2–4'ü 3½★ ve üstü görünsün, çoğunluk 2½–3★.</summary>
-        [DataMember(Order = 61)] public double U21PaHighStar = 3.5, U21PaMidStar = 2.5;
+        /// <summary>U21 kadrosunda potansiyel dağılımı — GÖSTERİLEN PA aralığının üst ucuna (beyazlar dahil) göre üç bant: yüksek (≥ U21PaHighStar, vars. 3★), orta (U21PaMidStar–, vars. 2–2½★), düşük (altı). Üst uç gerçek PA'dan en çok ½★ yukarıdadır (PaTopOverHalf): yüksek bandın gerçek potansiyeli 2½★ ve üstüdür.
+        /// Paylar (%) seviye 0'da [Lo], 1'de [Hi] (arada doğrusal): yüksek 8 → 16, düşük 25 → 10, orta kalan — 25 gençten 2–4'ü 3★ ve üstü görünür, çoğunluk 2–2½★. Yalnız havuzdan kurulan yapay zekâ U21'inde.</summary>
+        [DataMember(Order = 61)] public double U21PaHighStar = 3.0, U21PaMidStar = 2.0;
         [DataMember(Order = 62)] public double U21PaHighPctLo = 8, U21PaHighPctHi = 16, U21PaLowPctLo = 25, U21PaLowPctHi = 10;
         /// <summary>AI lig kulüplerinin U21 kadrosu: seviye kulübün Best11 OVR'ından (Best11Lo → 0, Best11Hi → 1; aynı OVR/potansiyel eşlemesi), kadro büyüklüğü SizeMin → SizeMax (seviyeyle doğrusal).</summary>
         [DataMember(Order = 63)] public double U21AiBest11Lo = 74, U21AiBest11Hi = 84;
         [DataMember(Order = 64)] public int U21AiSizeMin = 25, U21AiSizeMax = 30;
 
+        // ---- Arka planda oynanan ligler (bkz. Sim.LeaguePlan; tasarım §2.11) ----
+        /// <summary>Biçimi FM27'nin kuralından gelmeyen ligde (katalogda Legs = 0) kulüp başına hedef lig maçı: devre sayısı, kulüp başına maç sayısı bu hedefe en yakın olacak şekilde seçilir
+        /// (12 kulüp → 3 devre = 33 maç · 16 kulüp → 2 devre = 30 · 30 kulüp → 1 devre = 29); en çok LeagueMaxLegs devre.</summary>
+        [DataMember(Order = 64)] public int LeagueTargetMatches = 34, LeagueMaxLegs = 4;
+        /// <summary>Arka plan ligi olarak oynanması için ligin dünyada en az bu kadar kulübü olmalıdır (WorldGen.LeagueBuilder): yalnız kupa kulüpleri yüklenen lig oynanmaz.</summary>
+        [DataMember(Order = 64)] public int LeagueMinClubs = 4;
+        /// <summary>Kulübün arka plan ligine alınması için A takımında ve U21'inde toplam en az bu kadar oyuncu ve bu kadar kaleci olmalıdır (WorldGen.LeagueBuilder.CanPlay — karar: kadrosu eksik gelen
+        /// kulüp elenir, ligi o kulüp olmadan oynanır). Kural kuruluşta ve her sezon geçişinde uygulanır. Sezon içinde kalecisi LeagueClubMinKeepers'ın altına düşen lig kulübüne kaleci gelir
+        /// (WorldGen.SquadFiller.KeeperFloor — karar: kalecisiz takım olmaz).</summary>
+        [DataMember(Order = 64)] public int LeagueClubMinPlayers = 11, LeagueClubMinKeepers = 1;
+        /// <summary>Aynı ülkenin oynanan ardışık iki kademesi arasında yer değiştiren kulüp sayısı — iki ligin de FM27 kuralı yoksa (karar; Sim.LeagueMoves.Count): üst ligin son bu kadar kulübü düşer,
+        /// alt ligin ilk bu kadar kulübü çıkar. Kuralı olan liglerde sayı kuraldan gelir.</summary>
+        [DataMember(Order = 64)] public int LeagueDefaultMoves = 2;
+        /// <summary>AVRUPA KUPALARINA KATILIM — LİGİ OYNANMAYAN ÜLKE (karar; WorldGen.EuroDraw.RunSeason; tasarım §2.5): ülkenin yerleri en kuvvetli kulüpleri arasından kurayla dolar.
+        /// Champions League kurasının havuzu ülkenin en kuvvetli (Champions League yeri + EuroDrawPoolCl) kulübü; Europa League kurasının havuzu en kuvvetli
+        /// (Champions League yeri + Europa League yeri + EuroDrawPoolEl) kulübünden Champions League'e çekilmeyenler. İki Champions League ve bir Europa League yeri olan ülkede (Türkiye)
+        /// havuzlar 4 ve 6 kulüptür. Ligi seçilmeyen ülkeden dünyaya bu kadar kulüp yüklenir (EuroDraw.PoolClubKeys); lig kataloğundaki kupa kulübü sayıları bu ayarla üretilir.</summary>
+        [DataMember(Order = 64)] public int EuroDrawPoolCl = 2, EuroDrawPoolEl = 3;
+        /// <summary>Gün sonu maçları arka planda oynanırken bekleme bu kadar saniyeyi geçerse ekranda dönen daire çıkar (arayüz; oyunun hesabına girmez).</summary>
+        [DataMember(Order = 64)] public double DayEndSpinnerDelay = 0.5;
+        /// <summary>FA Cup'ın 3. tur alanında Premier League ve Championship kulüplerinin (44) yanına alt liglerden KURAYLA giren kulüp sayısı (gerçekte 2. turdan gelen 20 kulüp):
+        /// League One'dan ve League Two'dan (WorldGen.EuroDraw.FaCupReal; dünya seed'i + sezon).</summary>
+        [DataMember(Order = 64)] public int FaCupLeagueOne = 13, FaCupLeagueTwo = 7;
+
         // ---- Scout seviyesi ve bilgi belirsizliği (bkz. Knowledge, Club.ScoutLevel) ----
         /// <summary>Scout seviyesi 1–5: scout kadrosunun kalitesinden (Sim.StaffEffects.ScoutLevel; personel yokken 3). Tanınmayan oyuncuda aralık genişlikleri seviyeye göre:</summary>
         [DataMember(Order = 35)] public double KnowCaWidthLv1 = 1.5, KnowCaWidthLv5 = 0.5;      // GOOD derecesinin CA yıldız aralığı genişliği, seviye 1 → 5 (yarım yıldıza yuvarlanır: seviye 2'nin altı 1,5★ · 2–4 arası 1★ · 4'ün üstü 0,5★)
-        /// <summary>Her alt derecede CA aralığı bu kadar genişler: fair = good + adım, vague = good + 2 × adım — seviye 3'te (draft) good 1★ · fair 1,5★ · vague 2★
-        /// (karar: FM27'de orta bilgi seviyesindeki oyuncunun aralığı 1★'dır; yarım yıldızın katı olmalı).</summary>
-        [DataMember(Order = 35)] public double KnowCaWidthStep = 0.5;
+        /// <summary>Her alt derecede CA aralığı bu kadar genişler: fair = good + adım, none = good + 2 × adım; yarım yıldızın katı olmalı. 0 (karar): her derecede aynı genişlik — seviye 3'te (draft,
+        /// scout listesinde olmayan oyuncu) good · fair · none 1★. Geniş CA bandı (none 2★) oyuncunun potansiyelini içine alıyor, PA yıldızları CA'nın aynısı görünüyordu; dereceler nitelik
+        /// belirsizliğinde ve PA payında ayrışır.</summary>
+        [DataMember(Order = 35)] public double KnowCaWidthStep = 0;
         [DataMember(Order = 36)] public double KnowPaExtraLv1 = 1.0, KnowPaExtraLv5 = 0.0;      // PA aralığına eklenen pay (her iki uca)
-        [DataMember(Order = 37)] public double KnowAttrWidthLv1 = 5, KnowAttrWidthLv5 = 3;      // nitelik aralığı genişliği (1–20); karar: seviye 5'te bile vague 3 basamak kalsın (eski 6→2 ile sezonda her sınıf ±1 görünüyordu); draft (seviye 3) = 4
+        [DataMember(Order = 37)] public double KnowAttrWidthLv1 = 5, KnowAttrWidthLv5 = 3;      // nitelik aralığı genişliği (1–20); karar: seviye 5'te bile none 3 basamak kalsın (eski 6→2 ile sezonda her sınıf ±1 görünüyordu); draft (seviye 3) = 4
         /// <summary>Kamu bilgisi (herkese eşit, bütçeden bağımsız): oyuncuların %KnowPublicPct'i (isteğe bağlı bant A yıldızları da: KnowPublicBandA)
         /// herkesçe tam; gerisi full ile partial ARASINDA — belirsizlik çarpanı [KnowMinFactor, 1] oyuncu + seed ile deterministik (herkese aynı),
-        /// PA payı ve nitelik sınıfı çarpandan, CA aralığının genişliği dereceden (KnowCaWidthLv1 / Lv5 + KnowCaWidthStep). INFO: full / good (çarpan &lt;0,45) / fair (&lt;0,75) / vague; paylar KnowPublicPct / KnowGoodPct / KnowFairPct / kalan.</summary>
+        /// PA payı ve nitelik sınıfı çarpandan, CA aralığının genişliği dereceden (KnowCaWidthLv1 / Lv5 + KnowCaWidthStep). INFO: full / good (çarpan &lt;0,45) / fair (&lt;0,75) / none; paylar KnowPublicPct / KnowGoodPct / KnowFairPct / kalan.</summary>
         [DataMember(Order = 38)] public double KnowPublicPct = 11;    // karar (2026-09-20): bant A'nın en ünlü 30'u + bant dışının ~%11'i full; kalan dereceli
-        /// <summary>Kısmi tanınan payları (%): good (dar aralık) / fair (orta); kalan vague (en geniş). full + good + fair ≤ 100.</summary>
-        [DataMember(Order = 38)] public double KnowGoodPct = 34, KnowFairPct = 40;   // kalan vague %15 (250'lik liste: tam ~90 · good ~62 · fair ~72 · vague ~26)
+        /// <summary>Kısmi tanınan payları (%): good (dar aralık) / fair (orta); kalan none (en geniş). full + good + fair ≤ 100.</summary>
+        [DataMember(Order = 38)] public double KnowGoodPct = 34, KnowFairPct = 40;   // kalan none %15 (250'lik liste: tam ~90 · good ~62 · fair ~72 · none ~26)
         [DataMember(Order = 38)] public bool KnowPublicBandA = true;    // bant A yıldızları (OVR ≥ DraftBandA) özel kural (aşağıda); false → herkes gibi paylara göre
-        /// <summary>Bant A (karar 2026-09-22): en ünlü KnowBandAFull yıldız (OVR sırasıyla) herkese TAM; kalanlar seed'e göre karışık sırayla KnowBandAGood good, KnowBandAFair fair, gerisi vague
+        /// <summary>Bant A (karar 2026-09-22): en ünlü KnowBandAFull yıldız (OVR sırasıyla) herkese TAM; kalanlar seed'e göre karışık sırayla KnowBandAGood good, KnowBandAFair fair, gerisi none
         /// (~65 yıldızda 30 / 15 / 10 / 10). Eskiden bandın tamamı tamdı — "en ünlü 65 tam çok fazla".</summary>
         [DataMember(Order = 38)] public int KnowBandAFull = 30, KnowBandAGood = 15, KnowBandAFair = 10;
         [DataMember(Order = 38)] public double KnowMinFactor = 0.25;
-        /// <summary>Nitelik başına sınıf sapması (%): oyuncunun temel genişlik sınıfından (good 2 / fair 3 / vague 4) −2, −1, 0, +1, +2 sınıf; 1–4 dışına düşen pay
+        /// <summary>Nitelik başına sınıf sapması (%): oyuncunun temel genişlik sınıfından (good 2 / fair 3 / none 4) −2, −1, 0, +1, +2 sınıf; 1–4 dışına düşen pay
         /// sınır sınıfa eklenir. Sınıf 1 = KESİN, 2 = dar (azaminin %30'u), 3 = orta (%65), 4 = azami. Good oyuncuda %25 kesin / %50 dar / %15 orta / %10 geniş.</summary>
         [DataMember(Order = 38)] public double[] KnowAttrSpread = { 10, 15, 50, 15, 10 };
-        /// <summary>Draft boyunca herkes aynı belirsizlikle görür: sabit scout seviyesi (3 → CA aralığı good 1★ · fair 1,5★ · vague 2★, PA +½★, nitelik 4 basamak). Oyun başlayınca kulübün ScoutLevel'ı geçer.</summary>
+        /// <summary>Draft boyunca herkes aynı belirsizlikle görür: sabit scout seviyesi (3 → CA aralığı good 1★ · fair 1,5★ · none 2★, PA +½★, nitelik 4 basamak). Oyun başlayınca kulübün ScoutLevel'ı geçer.</summary>
         [DataMember(Order = 39)] public double KnowDraftLevel = 3;
         /// <summary>Scout tahmini (tam rapor sonrası): nitelik tek sayı gösterilir ama gerçek değerden sapabilir; scout seviyesi 1…5 için (dizinin 5 girişi) niteliğin
         /// TAM çıkma yüzdesi ve ±1 sapma yüzdesi (kalan ±2). Seviye 5'te her şey tam; 1'de %25 tam / %50 ±1 / %25 ±2. PA: (100 − tam%) olasılıkla ±½★.
@@ -219,10 +266,13 @@ namespace SuperLig.Core.Model
         // ---- Scout görevi (oyuncu sayfasından; bkz. GameSession.ScoutPlayer) ----
         /// <summary>Oyuncu sayfasındaki scout görevleri (ücret kasadan düşer, gider — finans defteri gelince oraya yazılacak; scout'lar arka planda kendi bütçeleriyle çalışır, bu öncelikli görev ücretidir).
         /// İki seçenek (karar: "1 ay" kaldırıldı): 1 hafta → bilgi BİR basamak (en çok "good"a kadar; tam bilgi vermez);
-        /// "until fully scouted" → tam rapor: ücret = Base + PerStep × kalan basamak (good 150K · fair 200K · vague 250K); süre bilinmezliğe göre
-        /// vague ~2 ay / fair ~1 ay / good ~2 hafta (ScoutFullDays*), gerçek süre ± ScoutFullDaysJitter gün rastgele (ekranda yalnızca "about 2 months" yazar).</summary>
+        /// "until fully scouted" → tam rapor: ücret = Base + PerStep × kalan basamak (good 150K · fair 200K · none 250K); süre bilinmezliğe göre
+        /// none ~2 ay / fair ~1 ay / good ~2 hafta (ScoutFullDays*), gerçek süre ± ScoutFullDaysJitter gün rastgele (ekranda yalnızca "about 2 months" yazar).</summary>
         [DataMember(Order = 65)] public int ScoutWeekDays = 7, ScoutFullDaysVague = 60, ScoutFullDaysFair = 30, ScoutFullDaysGood = 14, ScoutFullDaysJitter = 7;
         [DataMember(Order = 66)] public long ScoutWeekFee = 10_000, ScoutFullFeeBase = 100_000, ScoutFullFeePerStep = 50_000;
+        /// <summary>Bir haftalık scout görevinin kazancı (karar; tasarım §5.4): oyuncu kesirli kademe olarak [en az, en çok] arasında ilerler (kulüp + oyuncu + gün kurası); kademe = bilgi bandı
+        /// (none → fair → good). Kademe içindeki yerine göre rozet ilk hafta atlar ya da aynı kalır; iki haftada kesin atlar (en az 0,5 iken).</summary>
+        [DataMember(Order = 66)] public double[] ScoutWeekGain = { 0.5, 0.7 };
 
         // ---- Gelirler (Sim.Finance; Finans §4) — tek kasaya (genel bakiye) girer; transfer bütçesi bonservis harcama sınırıdır ----
         /// <summary>Kombine geliri: sezonun ilk maç ayının 1'inde tek seferde.</summary>
@@ -258,6 +308,10 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 83)] public double MatchFinishSlope = 0.11, MatchKeeperSlope = 0.12, MatchPressureSlope = 0.05;
         /// <summary>Ev sahibi çarpanı: boş statta MatchHomeBoostMin, dolulukla MatchHomeBoost'a doğru büyür (bileşiklere eklenir; maç başına ±%25 rastgele), ve takım günlük form sapması (rastgelelik).</summary>
         [DataMember(Order = 84)] public double MatchHomeBoost = 0.03, MatchHomeBoostMin = 0.008, MatchDayFormSd = 0.04;
+        /// <summary>KALİTE KONTRASTI (maç motoru; karar — Motor §3.6, §23.17): maçta oyuncular arası kalite farkının çarpanı k. Maç başında her oyuncunun bütün nitelikleri
+        /// yuvarla((k − 1) × (OVR − maçın ilk 22'sinin OVR ortalaması)) iç puan kayar (Sim.Matches.MatchSim.QualityAttrs); denk takımların maçı değişmez. 1 = kapalı.
+        /// Ölçü (Premier League'in 19 yapay zekâ kulübü, 3 sezon): 1,75 → şampiyon 84–98, sonuncu 20–23 puan, Best11'de 1 OVR sezonda 5,5 puan; 1 → 72–77, 28–35, 2,4 puan.</summary>
+        [DataMember(Order = 84)] public double MatchQualityContrast = 1.75;
         /// <summary>Galibiyet priminin motordaki canlandırması: bir aylık maaş yükü kadar primde bu kadar (karekökle; MatchTeamInput.BonusRatio).</summary>
         [DataMember(Order = 84)] public double MatchBonusBoost = 0.02;
         /// <summary>Galibiyet primi için yönetimin üst sınırı (GameSession.BonusCap): kasanın (artıysa) %BonusCapCashPct'i + bu sezonun net kârının (artıysa) %BonusCapProfitPct'i, en az BonusCapFloor (zararda bile),
@@ -302,13 +356,8 @@ namespace SuperLig.Core.Model
         /// <summary>Personel etkilerinin tavanları (Sim.StaffEffects; karar: PERSONEL YALNIZ EKLER — personel yoksa her çarpan ×1,00, eksi etki yok, en zayıf koç da bir şey katar). Kalite ölçüsü q (0–1, kapsama) ile
         /// çarpan = 1 + (tavan − 1) × q: StaffTrainingMax — koç çarpanı (takım antrenmanı alan alan, Tactical seansı, bireysel antrenman; ×1,00 … ×1,30); StaffYouthMax — 21 yaş ve altında Working with Youngsters
         /// (×1,00 … ×1,15); StaffRecoveryMax — kondisyon koçlarıyla günlük toparlanma (×1,00 … ×1,15); StaffInjuryRiskMin — kondisyon koçlarıyla antrenman sakatlığı riski (1 − (1 − tavan) × q: ×1,00 … ×0,80);
-        /// StaffTreatmentMax — fizyonun tedavi hızı (1 + (tavan − 1) × Physiotherapy / 20 gün/gün; fizyosuz 1,0). StaffAiQuality — yapay zekâ kulüplerinin ve personelsiz oyunun TAKIM ANTRENMANI kalitesi
-        /// (karar: ortalama kadro, 4 koç × 2½★ → q 0,5 → ×1,15; öteki personel etkileri onlarda ×1,00).</summary>
-        [DataMember(Order = 250)] public double StaffTrainingMax = 1.30, StaffYouthMax = 1.15, StaffRecoveryMax = 1.15, StaffInjuryRiskMin = 0.80, StaffTreatmentMax = 1.15, StaffAiQuality = 0.5;
-        /// <summary>YAPAY ZEKÂ KULÜPLERİNİN ANTRENÖR KALİTESİ (karar; Sim.StaffEffects.AiCoachQuality — yalnız sayı, kişi yok): oyuncu gelişiminin antrenör çarpanı için her yapay zekâ kulübüne
-        /// bu aralıktan ([en az, en çok]; q 0–1) kurayla üç kalite sayısı verilir — genel koçlar, kaleci koçu, gençlerle çalışma; oyun boyunca sabittir. Çarpan insan kulübündeki formülle çıkar:
-        /// 1 + (StaffTrainingMax − 1) × q, 21 yaş ve altında × 1 + (StaffYouthMax − 1) × q. Takım antrenmanına girmez (StaffAiQuality).</summary>
-        [DataMember(Order = 290)] public double[] StaffAiCoachQuality = { 0.0, 1.0 };
+        /// StaffTreatmentMax — fizyonun tedavi hızı (1 + (tavan − 1) × Physiotherapy / 20 gün/gün; fizyosuz 1,0). Her kulüpte aynı formül: yapay zekâ kulüpleri kendi gerçek ekipleriyle (Sim.StaffPool).</summary>
+        [DataMember(Order = 250)] public double StaffTrainingMax = 1.30, StaffYouthMax = 1.15, StaffRecoveryMax = 1.15, StaffInjuryRiskMin = 0.80, StaffTreatmentMax = 1.15;
         /// <summary>GÖSTERİLEN POTANSİYEL ARALIĞININ ÜST UCU (karar; Rating.PotentialGenerator.AssignUncertainty — tasarım §4.4): beyaz yıldızların tepesi gerçek PA'dan kaç yarım yıldız
         /// yukarıda olabilir ([en az, en çok]; oyuncu başına kura). 0–1: tepe gerçek PA'dır ya da ½★ fazlasıdır. Dünya kurulurken uygulanır; kayıttaki aralıklar saklandığı gibi kalır.</summary>
         [DataMember(Order = 291)] public int[] PaTopOverHalf = { 0, 1 };
@@ -325,10 +374,10 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 253)] public double NetStallSeconds = 5, NetReconnectSeconds = 3;
         /// <summary>FORMA / ÜRÜN SATIŞI (Sim.Finance.Merchandising; tasarım Finans §4.5) — her ay sonu, biten ayın son günü tarihiyle. AYLIK SATIŞ: ayın başarısı S (resmî maçlarda maç başı puan / 3;
         /// o ay resmî maç yoksa MerchNoMatchScore) ile aralık kurulur — S = 0'da MerchLow, S = 1'de MerchHigh [alt, üst], arası doğrusal; tutar aralıktan kulüp + ay başına kura.
-        /// YILDIZ FORMASI: ay içinde transferle ya da kiralıkla gelen (oyunun kuruluş günü hariç), ay sonunda kulüpte olan oyuncu başına ek satış — yıldızı MerchStarLevels[1] ve üstü MerchStarBonusTop,
-        /// MerchStarLevels[0] ve üstü MerchStarBonus aralığından kura.</summary>
+        /// YILDIZ FORMASI: ay içinde transferle ya da kiralıkla gelen (oyunun kuruluş günü hariç), ay sonunda kulüpte olan oyuncu başına ek satış — yıldızı MerchStarLevels[1] ve üstü (4★ = OVR 84+) MerchStarBonusTop,
+        /// MerchStarLevels[0] ve üstü (3★ = OVR 76+) MerchStarBonus aralığından kura.</summary>
         [DataMember(Order = 254)] public long[] MerchLow = { 1_000_000, 1_500_000 }, MerchHigh = { 3_000_000, 4_000_000 }, MerchStarBonus = { 500_000, 1_000_000 }, MerchStarBonusTop = { 1_500_000, 2_500_000 };
-        [DataMember(Order = 254)] public double[] MerchStarLevels = { 3.5, 4.5 };
+        [DataMember(Order = 254)] public double[] MerchStarLevels = { 3.0, 4.0 };
         [DataMember(Order = 254)] public double MerchNoMatchScore = 0.5;
         /// <summary>İğne ücreti (€; GameSession.ApplyResult — tasarım §9 "Sakatlıklar"): insan kulübünün maç kadrosundaki (ilk 11 ya da yedek; oyuna girse de girmese de) her iğneli sakat için,
         /// maç günü Match Day Expenses kalemine (notta oyuncunun adı). Karar: iğne ücretsizdir (0) — 0'da kalem yazılmaz, GO TO MATCH uyarısı tutar yazmaz.</summary>
@@ -440,17 +489,17 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 271)] public int PlayUpsetChancePct = 70, PromiseMatches = 8, PromiseApps = 4;
         /// <summary>OYNAMA SÜRESİ KONUŞMASININ BEKLEME SÜRESİ (karar: klası yüksek oyuncu daha çabuk huysuzlanır): oyuncu Unhappy olduğu maçtan sonra yıldızına bağlı süre bekler, kura ancak süre
         /// bitince başlar. PlayTalkStars: yıldız eşikleri (nitelik yıldızı — Player.BaseStars, form yıldızı sayılmaz); PlayTalkWaitWeeksMin / Max: dilimlerin bekleme haftası [en az] / [en çok] —
-        /// ilk değer ilk eşiğin altı, sonrakiler sırayla eşiklerin dilimleri (eşik sayısı + 1 değer): 3★ altı 12–16 · 3★ 8–12 · 3½★ 6–9 · 4★ 5–7 · 4½★ ve 5★ 4–5 hafta. Süre gün olarak,
+        /// ilk değer ilk eşiğin altı, sonrakiler sırayla eşiklerin dilimleri (eşik sayısı + 1 değer): 2½★ altı 12–16 · 2½★ 8–12 · 3★ 6–9 · 3½★ 5–7 · 4★ ve üstü 4–5 hafta. Süre gün olarak,
         /// aralıktan kurayla çekilir (takvim günü; sezon arası da sayılır).</summary>
-        [DataMember(Order = 273)] public double[] PlayTalkStars = { 3.0, 3.5, 4.0, 4.5 };
+        [DataMember(Order = 273)] public double[] PlayTalkStars = { 2.5, 3.0, 3.5, 4.0 };
         [DataMember(Order = 273)] public int[] PlayTalkWaitWeeksMin = { 12, 8, 6, 5, 4 }, PlayTalkWaitWeeksMax = { 16, 12, 9, 7, 5 };
         /// <summary>SCOUT RAPORU (karar; Sim.ScoutReport, GameSession.PostScoutReports): ScoutReportDays günde bir (pazartesi; 14 = iki haftada bir; 0 = kapalı) her insan kulübüne scout kadrosunun
         /// raporu gelir. Her scout raporda ScoutReportPerScout oyuncu getirir ([en az, en çok], scout başına kurayla). Oyuncular scout listesinden bağımsız, dünyadaki bütün kulüplerden seçilir ve
-        /// nitelik yıldızının dilimlerine eşit dağıtılır (ScoutReportBands: dilim eşikleri — 2,5 ve 3,5: 2★ ve altı · 2½–3★ · 3½★ ve üstü). Bilgi düzeyi: oyuncu %ScoutReportFullPct olasılıkla TAM
+        /// nitelik yıldızının dilimlerine eşit dağıtılır (ScoutReportBands: dilim eşikleri — 2,0 ve 3,0: 1½★ ve altı · 2–2½★ · 3★ ve üstü). Bilgi düzeyi: oyuncu %ScoutReportFullPct olasılıkla TAM
         /// (scout tahmini, INFO "scouted"), değilse GOOD gelir (karar: scoutlanan oyuncuların çoğu tam görünür; scoutun yıldızı düzeyi değiştirmez).</summary>
         [DataMember(Order = 274)] public int ScoutReportDays = 14;
         [DataMember(Order = 274)] public int[] ScoutReportPerScout = { 2, 3 };
-        [DataMember(Order = 274)] public double[] ScoutReportBands = { 2.5, 3.5 };
+        [DataMember(Order = 274)] public double[] ScoutReportBands = { 2.0, 3.0 };
         [DataMember(Order = 274)] public double ScoutReportFullPct = 80;
         /// <summary>TAKTİK DENGESİ (karar: her taktik ayarı bir ödünleşimdir — hiçbir kademe ortalamada kazandırmaz; ölçüm: iki takımın dizilişi, stili, mentalitesi ve talimatları rastgele çekilen maçlar).
         /// MatchTacticTrade (MatchSim.TacticShare / ChanceTrade): takımın taktik payının katsayıları — pay = Σ katsayı × (düğme − 0,5) × 2; sıra: tempo (0,5'in altı), tempo (0,5'in üstü), pas uzunluğu,
@@ -488,7 +537,7 @@ namespace SuperLig.Core.Model
         /// menajere gelir (yanıt zorunlu soru). NEXT WINDOW: oyuncu sözü RegTalkAcceptPct olasılıkla kabul eder — sıradaki pencerenin kapanışında listede yoksa söz bozulur ve küser (moral tavanı
         /// RegPromiseBrokenDrop puan); kabul etmezse küser. NOT IN MY PLANS: RegTalkNoUpsetPct olasılıkla küser. Küskünlük: moral tavanı RegUpsetDrop puan düşer ([en az, en çok]) ve RegUpsetWeeks haftada
         /// ([en az, en çok]; gün olarak çekilir) doğrusal olarak normale döner. Kuralar dünya seed'i + oyuncu + günden.</summary>
-        [DataMember(Order = 280)] public double RegTalkMinStars = 3.0;
+        [DataMember(Order = 280)] public double RegTalkMinStars = 2.5;
         [DataMember(Order = 280)] public int[] RegTalkDelayDays = { 1, 2 }, RegUpsetDrop = { 16, 24 }, RegUpsetWeeks = { 8, 10 }, RegPromiseBrokenDrop = { 22, 30 };
         [DataMember(Order = 280)] public int RegTalkAcceptPct = 50, RegTalkNoUpsetPct = 80;
         /// <summary>SAKATLIKTAN DÖNÜŞ (karar; Sim.Injuries.DayTick, MatchSim.Build / InjuryCheck — tasarım §9 "Sakatlıklar"): sağlıklı oyuncu gibi toparlanan sakatlıkta (InjuryHealthyRecovery — çok hafif, hafif)
@@ -504,6 +553,9 @@ namespace SuperLig.Core.Model
         /// yerine en benzer profilli oyuncu gelir. Oyuncular yalnız hiçbir yarışmada oynamayan kulüplerden, kadrosu AiSquadDonorKeep'ten kalabalık olanlardan alınır. AiSquadMin 0 ve AiSquadMinGk 0: taban yok
         /// (ikame sürer).</summary>
         [DataMember(Order = 282)] public int AiSquadMin = 25, AiSquadMinGk = 3, AiSquadDonorKeep = 16;
+        /// <summary>Oyuncu veren kulübün A takımında en az bu kadar kaleci kalır (karar: kalecisiz takım olmaz — veren kulüpler arka plan liglerinde maç oynar; WorldGen.SquadFiller.Pool):
+        /// A takımındaki kaleci sayısı bundan çok değilse o kulübün A takımı kalecisi ikame ya da takviye olarak alınmaz. 0: sınır yok.</summary>
+        [DataMember(Order = 282)] public int AiSquadDonorKeepGk = 2;
         /// <summary>YUMRUKLANAN / ÇELİNEN ŞUT (karar; MatchSim.ShotLanded, TryLoosePickup, Shoot — maç motoru belgesi "Kurtarış"): kalecinin önüne yumrukladığı top açılı seker — sahaya doğru eksenden
         /// MatchParryAngle derece (aralık; kale ortasının o yanına), MatchParrySpeed m/sn (aralık). Kaleci MatchParryDown sn (aralık) yerdedir: sektirdiği topu alamaz; bu sürede vurulan açık oyun şutunda gol olasılığı
         /// en az MatchParryDownFinish (aralık, kurayla) × yakınlık payı (kaleye MatchParryDownDist[0] m ve yakından tam, [1] m ve öteden yok). MatchParryDown 0 / 0: kaleci yerde sayılmaz.</summary>
@@ -512,13 +564,35 @@ namespace SuperLig.Core.Model
         /// ilk AiRenewKeepTop içindeyse ya da yaşı AiRenewMaxAge'in altındaysa AiRenewYears yıl ([en az, en çok]; oyuncu başına kura) uzar; ötekiler — yaşı AiRenewMaxAge ve üstü, ilk AiRenewKeepTop
         /// dışında — serbest kalır. AiRenewKeepTop 0 ve AiRenewMaxAge 0: sözleşmesi biten herkes serbest; AiRenewMaxAge 99: kimse serbest kalmaz.</summary>
         [DataMember(Order = 284)] public int AiRenewKeepTop = 18, AiRenewMaxAge = 30;
+        /// <summary>EMEKLİLİK (karar; Sim.Retirement; tasarım §2.9). Kulübü olan oyuncu sezon başında (1 Temmuz; ilk sezonda dünya kurulurken) kurayla bırakacağını açıklar ve sezon sonunda (30 Haziran)
+        /// bırakır. Olasılık yaşa göredir — FM27 verisinin yaş dağılımından (bir üst yaşta kalmayanların oranı): RetirePct[i], yaş = RetireFromAge + i için % (33 → 20 … 42 → 80; dizi biterse son
+        /// değer); RetireCertainAge ve üstü kesin. Kalecide yaş RetireGkAgeShift yıl geç sayılır (36'dan başlar). KULÜPSÜZ oyuncu açıklamaz: 30 Haziran'da RetireFreeFromAge yaşından itibaren
+        /// aynı tablonun olasılığı + RetireFreeBonusPct puanla hemen bırakır (kalecide de yaş kaydırmasıyla). OVR'ı RetireFreeLowOvr'ın altındaki kulüpsüz oyuncu yaşına bakılmadan bırakır
+        /// (karar: bir sezon kulüp bulamayan zayıf oyuncu — çoğu U21'den çıkarılmış genç — havuzda birikmesin; 64 = CA 1★'ın üst sınırı).</summary>
+        [DataMember(Order = 293)] public int RetireFromAge = 33, RetireCertainAge = 45, RetireGkAgeShift = 3, RetireFreeFromAge = 31;
+        [DataMember(Order = 293)] public double[] RetirePct = { 20, 28, 32, 38, 42, 46, 55, 60, 70, 80 };
+        [DataMember(Order = 293)] public double RetireFreeBonusPct = 40;
+        [DataMember(Order = 293)] public int RetireFreeLowOvr = 64;
+        /// <summary>YILLIK GENÇ GİRİŞİ (karar; tasarım §8; World.Academy, GameSession.YouthIntake, WorldGen.YouthAcademy.Intake). U18 listesinin oyuncusu U18IntakeAge yaşına girdiği yılın
+        /// 1 Temmuz'unda kulübünün U21 kadrosuna girer (19: 2008 doğumlu 2027'de; daha yaşlılar ilk geçişte). İnsan kulüplerine her yıl U18ClassSize toplamı kadar genç eşit dağıtılır
+        /// (1 · 2 · 2 · 3 = 8; sınıflar U21 dağıtımındaki potansiyel sınıfları — U21ClassPaStar); sınıfın CA aralığı o yıl Premier League'in yapay zekâ kulüplerine giren aynı sınıftaki
+        /// gençlerin OVR ortancası ± U18ClassOvrSpread'dir (o sınıfta genç yoksa aralık yok). Yuvanın mevkisi yumuşak ölçüdür: ana mevkisi yuvaya uyan gencin cezası 0, alternatif mevkisi
+        /// uyanın U21AltPosPenalty, başka mevkidekinin U18OffPosPenalty (uzaklık birimi: 1 OVR puanı = 1 milyon € = 1).</summary>
+        [DataMember(Order = 294)] public int U18IntakeAge = 19, U18ClassOvrSpread = 3;
+        [DataMember(Order = 294)] public int[] U18ClassSize = { 1, 2, 2, 3 };
+        [DataMember(Order = 294)] public double U18OffPosPenalty = 6;
+        /// <summary>ÜRETİLMİŞ GENÇLER (karar; tasarım §8 "Üretilmiş gençler"; WorldGen.YouthGen). U18 listesi bittikten sonra her yılın kuşağı kalıplardan üretilir. GenPotShiftMax: potansiyelin
+        /// kalıptan en çok sapması, OVR ölçeğinde puan (8 = 1★). Potansiyeller kuşağın içinde yer değiştirir: gençler bu genişlikte oynatılmış ölçüye göre sıralanır (iki zarın toplamı gibi —
+        /// çoğu genç kalıbına yakın, uçlar seyrek), kuşağın potansiyelleri o sıraya verilir — dağılım kalıbınkiyle aynı kalır. GenAttrNoise: her niteliğin kalıptan en çok sapması, iç ölçekte
+        /// puan (5 puan = FM ölçeğinde 1). GenNameMinPool: bir uyruğun ad ve soyad havuzu bundan küçükse ad kulübün ülkesinden, o da küçükse bütün dünyadan seçilir.</summary>
+        [DataMember(Order = 295)] public int GenPotShiftMax = 8, GenAttrNoise = 3, GenNameMinPool = 20;
         [DataMember(Order = 284)] public int[] AiRenewYears = { 1, 3 };
         /// <summary>ÖN SÖZLEŞME (karar; GameSession.PreContractOpen — tasarım §9 "Ön sözleşme"): yapay zekâ kulübünün, sözleşmesi bu yaz biten ve kulübünün uzatmayacağı oyuncusuyla (AiRenew* kuralı)
         /// sözleşmenin son PreContractMonths ayında kulübe teklif yapmadan, bedelsiz anlaşılır; oyuncu sıradaki sezonun ilk günü katılır. 0: ön sözleşme yok.</summary>
         [DataMember(Order = 285)] public int PreContractMonths = 6;
         /// <summary>OYUNCU GELİŞİMİ VE YAŞLANMA (karar; Sim.Development — tasarım §9 "Gelişim ve yaşlanma"). Her ayın 1'inde bütün oyunculara yıllık değişimin 1/12'si uygulanır.
         /// Gelişim: yaşı DevGrowMaxAge ve altında, OVR'si potansiyelinin altındaki oyuncu yılda kalan farkın DevGrowRate payını kapatır ([en az, en çok]; oyuncu ve sezon başına kura)
-        /// × Professionalism 0,8–1,2 × antrenör (StaffEffects.DevelopmentFactor — yapay zekâ kulübünde StaffAiCoachQuality kurasıyla) × oynama payı çarpanı DevPlayFactor ([hiç oynamayan, DevPlayFullShare ve üstü oynayan]; pay =
+        /// × Professionalism 0,8–1,2 × antrenör (StaffEffects.DevelopmentFactor — her kulüpte kendi teknik ekibinden) × oynama payı çarpanı DevPlayFactor ([hiç oynamayan, DevPlayFullShare ve üstü oynayan]; pay =
         /// oyuncunun resmî maç dakikası / (kulübünün oynadığı resmî maç × 90); kulübü DevPlayMinMatches'ten az maç oynadıysa çarpan 1, kulüpsüz oyuncuda alt uç).
         /// Gerileme: DevDeclineAge'in üç yaş basamağında ([a1, a2, a3]) fizik nitelikler yılda DevDeclinePhysical, teknik nitelikler DevDeclineTechnical iç puan (1–99) düşer
         /// (diziler basamak başına [en az, en çok]: altı sayı). Zihinsel artış: DevGrowMaxAge'den büyük, DevMentalMaxAge ve altındaki oyuncuda zihinsel nitelikler yılda DevMentalGain iç puan artar.
@@ -541,12 +615,12 @@ namespace SuperLig.Core.Model
         /// <summary>FORM YILDIZI (Sim.FormStars; karar): uzun süre seviyesinin üstünde / altında oynayan oyuncunun CA yıldızı yarım yıldız yükselir / düşer; nitelikler değişmez, maça çarpan olarak girer
         /// ((OVR ± FormStarOvr) / OVR — yarım yıldız = FormStarOvr OVR, StarRating basamağı). Ölçü: son FormStarMatches puanlı resmî maçın ortalaması (en çok Player.RecentCap = 10; en az
         /// FormStarMinMatches maç) − beklenen puan. Beklenen puan = FormExpectByStar (yıldız basamağına göre: 1★, 1½★ … 5★ — basamağın OVR eşiğinde, StarRating.Thresholds; eşikler arasında
-        /// OVR'la doğrusal, uçlarda son dilimin eğimiyle sürer) + FormExpectGroup[mevki grubu: kaleci, defans, orta saha, forvet] — ölçüm (bir sezonun mart ayı, 1.516 oyuncu): 2★ 6,70 · 3★ 6,76 ·
-        /// 4★ 6,85 · 5★ 7,05; forvet +0,05, defans −0,03. Sapma ≥ +FormStarEnter → yıldız yükselir, ≤ −FormStarEnter → düşer (0,20: her yönde oyuncuların ≈ %8'i); kademedeki oyuncu sapması
+        /// OVR'la doğrusal, uçlarda son dilimin eğimiyle sürer) + FormExpectGroup[mevki grubu: kaleci, defans, orta saha, forvet] — ölçüm (bir sezonun mart ayı, 1.516 oyuncu): 1½★ 6,70 · 2½★ 6,76 ·
+        /// 3½★ 6,85 · 4½★ 7,05 (5★ 7,16: son dilimin eğimiyle); forvet +0,05, defans −0,03. Sapma ≥ +FormStarEnter → yıldız yükselir, ≤ −FormStarEnter → düşer (0,20: her yönde oyuncuların ≈ %8'i); kademedeki oyuncu sapması
         /// ±FormStarExit'in içine dönünce olağana iner. FormStarIdleDays gündür puanlı resmî maçı olmayanın yıldızı olağana döner, sayımı sıfırlanır.</summary>
         [DataMember(Order = 272)] public int FormStarMatches = 10, FormStarMinMatches = 8, FormStarOvr = 4, FormStarIdleDays = 42;
         [DataMember(Order = 272)] public double FormStarEnter = 0.20, FormStarExit = 0.08;
-        [DataMember(Order = 272)] public double[] FormExpectByStar = { 6.70, 6.70, 6.70, 6.72, 6.76, 6.80, 6.85, 6.94, 7.05 }, FormExpectGroup = { -0.02, -0.03, 0.0, 0.05 };
+        [DataMember(Order = 272)] public double[] FormExpectByStar = { 6.70, 6.70, 6.72, 6.76, 6.80, 6.85, 6.94, 7.05, 7.16 }, FormExpectGroup = { -0.02, -0.03, 0.0, 0.05 };
         /// <summary>TOP HIZI ÇARPANI (Sim.Matches.MatchSim.BallK; karar: oyuncu hızları yerinde, top yavaş görünüyordu → 1,25): topun her hareketi bu kat hızlı — pas, ara pas, orta, uzaklaştırma, taç, şut uçuşları
         /// (uçuş süresi / k; alıcının önüne verilen pay da) ve serbest top (sekme, sapma, kaleci çeldi: hız × k, yerde / havada yavaşlama ve yer çekimi × k² — yol aynı, süre / k). Motorun "top oraya ne zaman varır"
         /// tahminleri (kesme adayları, pas yolu açıklığı, havadan pas riski) da aynı katla; yerden pasın hat tahminleri pas okuma payıyla (MatchBallRead) eski süresine döner. 1 = eski hız.</summary>
@@ -1148,6 +1222,6 @@ namespace SuperLig.Core.Model
         }
 
         public override string ToString() =>
-            $"başlangıç bütçesi {Money.Format(StartingBudget)}; tesis {Money.Format(FacilitiesMin)}–{Money.Format(FacilitiesMax)}, U21 {Money.Format(YouthMin)}–{Money.Format(YouthMax)}, transfer (kalan) ≥ {TransferMinPct}%; teknik ekip en çok {StaffCoachMax} koç + {StaffScoutMax} scout";
+            $"transfer bütçesi {Money.Format(StartingBudget)} + personel bütçesi {Money.Format(StaffBudgetDefault)}/yıl ({Money.Format(StaffBudgetMin)}–{Money.Format(StaffBudgetMax)}); teknik ekip en çok {StaffCoachMax} koç + {StaffScoutMax} scout";
     }
 }

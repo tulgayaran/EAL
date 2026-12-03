@@ -32,7 +32,8 @@ ligler/              Aynı veritabanının 30 Eylül 2026 tarihli iki kaydından
 duzeltme/            Elle düzenlenen tablolar: ulke_adlari.csv (ülke numarası → ad), kulup_adlari.csv (adı FM adından
                      farklı yazılan kulüpler), lig_adlari.csv (yarışma numarası → tür, ülke, kademe, lig adı),
                      kupa_kulupleri.csv (seçilebilir liglerin dışında kalan, oyun dosyasına kupa kulübü olarak giren
-                     kulüpler: kulüp numarası, ülke, lig).
+                     kulüpler: kulüp numarası, ülke, lig), oyuncu_degerleri.csv (kayıttaki değeri açıkça yüksek
+                     kalan oyuncuların elle yazılan değeri: FM numarası, değer €, dayanak).
 
 
 EKLENEN SÜTUNLAR (Oyuncular'ın başında; Personel'de club_country, league, squad, nation)
@@ -60,8 +61,10 @@ Oyuncu  attributes_*      1-20 (ekrandaki değer)
 Personel attributes_*     1-100 ham; adaptability, authority ve working_with_youngsters 1-20
         job_ratings_*     0-20 (göreve uygunluk)
         preferences_*     1-20 (taktik eğilimleri)
-Para    Kaydın saklama birimi. Aracın belgesi birimi doğrulanmamış sayıyor; değerler sterlinle
-        tutarlı görünüyor. Maaş haftalık görünüyor (doğrulanmadı).
+Para    Kaydın saklama birimi sterlin, maaş haftalık: FM'in ekranıyla örtüşüyor (Dembélé kayıtta
+        £300.330, ekranda £300K – £350K p/w). Değer, FM'in ekranda gösterdiği aralıkla her oyuncuda
+        örtüşmez: Haaland, Mbappé ve Rice'ta aralığın içinde; Dembélé'de üst sınırın %27, Simón'da
+        %75 üstünde. Değeri elle düzeltilen oyuncular duzeltme/oyuncu_degerleri.csv'dedir.
 
 
 BİLİNMESİ GEREKENLER

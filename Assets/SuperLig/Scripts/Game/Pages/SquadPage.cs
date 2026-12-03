@@ -135,7 +135,7 @@ namespace SuperLig.Game.Pages
                     PlayerMenu.AttachArea(line, p);   // satırın her yerinde sağ tık: oyuncu menüsü
                     var nm = SpCell(p.Name, "setp-name"); nm.pickingMode = PickingMode.Position; nm.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); line.Add(nm);
                     line.Add(SpCell(PositionFormat.Fm(p.Position, Array.Empty<Position>()), "setp-pos"));
-                    foreach (var a in attrs) { int v = p.Attributes.Fm(a); var c = SpCell(v.ToString(), "setp-attr"); c.style.color = AttrColor(v); Hover(c, AttrInfo.Name(a)); line.Add(c); }
+                    foreach (var a in attrs) { int v = p.Attributes.Fm(a); var c = SpCell(v.ToString(), "setp-attr"); c.style.color = AttrNumColor(v); Hover(c, AttrInfo.Name(a)); line.Add(c); }
                 }
                 // başlık: tıklanan sütuna göre alttaki kadro listesi sıralanır (aynı sütuna ikinci tık tersine); sıralı sütun turuncu
                 Label HeadCell(string text, string cls, int col, bool descFirst, string tip)
@@ -313,7 +313,7 @@ namespace SuperLig.Game.Pages
             cols.Add(InfCol(rows));
             cols.Add(TextCol(rows, "name", "NAME", 210, p => p.Name));
             cols.Add(TextCol(rows, "pos", "POSITION", 130, p => PositionFormat.Fm(p.Position, p.AltPositions)));
-            cols.Add(TextCol(rows, "age", "AGE", 50, p => p.Age.ToString(), center: true));
+            cols.Add(AgeCol(rows, 50));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
             cols.Add(PlayerCols.ValueCol(rows));
@@ -357,7 +357,7 @@ namespace SuperLig.Game.Pages
         {
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("tools");
             string info = $"{club.PlayerIds.Count} players" + (club.YouthPlayerIds.Count > 0 ? $" + {club.YouthPlayerIds.Count} U21" : "") + $" · {club.Country} · {club.LeagueName}" +
-                          (club.IsHuman ? (club.PlayerIds.Count == 0 ? " · squad filled by the draft" : "") : $" · Tier: {club.Tier}");
+                          (club.IsHuman && club.PlayerIds.Count == 0 ? " · squad filled by the draft" : "");   // karar: yapay zekâ kulübünün güç grubu (Tier) yazmaz
             if (IsMine)
             {
                 var title = new Label("PLAYERS"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.alignSelf = Align.Center; title.style.marginRight = 14;
@@ -447,7 +447,7 @@ namespace SuperLig.Game.Pages
             cols.Add(InfCol(rows));
             cols.Add(TextCol(rows, "name", "NAME", 190, p => p.Name));
             cols.Add(TextCol(rows, "pos", "POSITION", 120, p => PositionFormat.Fm(p.Position, p.AltPositions)));
-            cols.Add(TextCol(rows, "age", "AGE", 50, p => p.Age.ToString(), center: true));
+            cols.Add(AgeCol(rows, 50));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
             var lv = MakeList(rows, cols); PlayerCols.EnableSorting(lv, rows, keys, _sort);
@@ -492,8 +492,8 @@ namespace SuperLig.Game.Pages
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
             cols.Add(PlayerCols.ValueCol(rows, IsMine ? PlayerCols.ValueColW : PlayerCols.ValueRangeColW));   // fiyat etiketi: kendi kadromuzda tek değer, başka kulüpte (draft sonrası) aralık
-            cols.Add(IconCol(rows, "con", "CON", p => p.Condition, "Condition"));
-            cols.Add(IconCol(rows, "shp", "SHP", p => p.Sharpness, "Match sharpness"));
+            cols.Add(ConditionCol(rows, p => p.Condition));   // çubuklu gösterge (FM); SHP pasta daire
+            cols.Add(SharpCol(rows));   // FM işareti: ✓ · çift ok · —
             cols.Add(MoraleCol(rows));
             if (IsMine) cols.Add(TextCol(rows, "hap", "PLAYING TIME HAPPINESS", 150, p => HappinessText(p.PlayingTimeHappiness), p => HappinessClass(p.PlayingTimeHappiness)));   // başka kulübün oyuncusunda gizli
             cols.Add(Last5Col(rows));
@@ -638,7 +638,7 @@ namespace SuperLig.Game.Pages
             cols.Add(PlayerCols.Pa(rows));
             cols.Add(PlayerCols.Nat(rows, 140));
             cols.Add(TextCol(rows, "h", "HEIGHT", 70, p => p.HeightCm + " cm", center: true));
-            cols.Add(TextCol(rows, "age", "AGE", 50, p => p.Age.ToString(), center: true));
+            cols.Add(AgeCol(rows, 50));
             cols.Add(TextCol(rows, "foot", "FOOT", 60, p => p.PreferredFoot == Foot.Left ? "Left" : "Right", center: true));
             cols.Add(PlayerCols.ValueCol(rows, IsMine ? PlayerCols.ValueColW : PlayerCols.ValueRangeColW));   // fiyat etiketi (başka kulüpte draft sonrası aralık)
             if (IsMine || Knowledge.DraftPhase(World)) cols.Add(TextCol(rows, "wage", "WAGE P/A €", 92, p => Money.Plain(p.Wage), p => "num", center: true));   // U21'de gençlik sözleşmesinin maaşı; başka kulübün maaşı draft sonrası gizli
@@ -693,6 +693,16 @@ namespace SuperLig.Game.Pages
                 l.style.color = green ? new UnityEngine.Color(0.06f, 0.08f, 0.06f) : UnityEngine.Color.white;
                 l.style.backgroundColor = green ? new UnityEngine.Color(0.38f, 0.72f, 0.22f) : r >= 6.5 ? new UnityEngine.Color(0.25f, 0.27f, 0.31f) : r <= 6.2 + 1e-9 ? new UnityEngine.Color(0.78f, 0.16f, 0.16f) : new UnityEngine.Color(0.85f, 0.50f, 0.12f);   // 6,2 ve altı kırmızı (maç ekranıyla aynı kademeler)
             };
+            return c;
+        }
+
+        internal const string RetiringTip = "Retiring at the end of the season";
+        /// <summary>AGE sütunu (kadro, arama ve draft listeleri): bırakacağını açıklamış oyuncuda (Player.Retiring) yaş emeklilik renginde, üstüne gelince açıklaması.</summary>
+        internal static Column AgeCol(List<Player> rows, float width)
+        {
+            var c = TextCol(rows, "age", "AGE", width, p => p.Age.ToString(), p => p.Retiring ? "age-ret" : null, center: true);
+            var bind = c.bindCell;
+            c.bindCell = (e, i) => { bind(e, i); e.tooltip = rows[i].Retiring ? RetiringTip : null; };
             return c;
         }
 
@@ -775,7 +785,7 @@ namespace SuperLig.Game.Pages
         /// imleç ayrılınca kayarak desteye döner. Tek rozet açılmaz, üstüne gelince doğrudan açıklaması.</summary>
         internal static Column InfCol(List<Player> rows)
         {
-            const int MaxBadges = 10;   // Hol · Inj · Sus · Yel · Unr · Prm · Trn · Wnt · Lst · Loa (kiralık gelmiş oyuncuda OnL — Trn / Wnt / Lst / Loa almaz)
+            const int MaxBadges = 11;   // Hol · Inj · Sus · Yel · Unr · Prm · Trn · Wnt · Lst · Loa · Ret (kiralık gelmiş oyuncuda OnL — Trn / Wnt / Lst / Loa almaz)
             var holiday = new Dictionary<int, bool>();   // kulüp → tatilde mi (Sim.Holiday; sütun kurulurken kulüp başına bir kez hesaplanır — sayfa gün değişince yeniden kurulur)
             float W = UIShell.InfBadgeW, H = UIShell.InfBadgeH, SX = UIShell.InfStepX, SY = UIShell.InfStepY;
             var c = new Column { name = "inf", title = "INF", width = 64, resizable = false }; CenterHeader(c);   // 9 rozetlik destenin izi 62 px
@@ -831,6 +841,7 @@ namespace SuperLig.Game.Pages
                 }
                 if (p.TransferListed) items.Add(("Lst", "lst", p.AskingPrice > 0 ? $"Transfer listed — asking {Money.Format(p.AskingPrice)}" : "Transfer listed"));
                 if (p.LoanListed) items.Add(("Loa", "loa", "Available for loan"));
+                if (p.Retiring) items.Add(("Ret", "ret", RetiringTip));   // emeklilik: sezon sonunda bırakacak (herkese görünür)
                 {   // kiralık gelmiş oyuncu (kimin kadrosuna bakılırsa bakılsın): OnL — sahibi ve dönüş günü
                     var on = wd?.LoanOf(p);
                     if (on != null) items.Add(("OnL", "onl", $"On loan from {wd.GetClub(on.FromClubId)?.DisplayName} until {on.Ends.ToString("d MMMM yyyy", UIShell.UiCulture)}"));
@@ -873,22 +884,128 @@ namespace SuperLig.Game.Pages
             return c;
         }
 
-        /// <summary>CON / SHP: pasta daire — değer düştükçe daire boşalır. Daire PieSegments dilime bölünür (her biri %100/PieSegments), dolu dilim sayısı = yuvarla(değer / dilim),
-        /// en az bir dilim hep görünür; dolgu saat 12'den saat yönünde, boş kısım koyu, çevresinde ince aynı renkte halka. Renk değere göre (FitnessColor); değer ipucunda.</summary>
-        internal static Column IconCol(List<Player> rows, string name, string title, Func<Player, int> value, string label)
+        /// <summary>Sembol hücrelerinin (MOR · CON · SHP) üstüne-gelince etiketi (UIShell.ShowHover — çalışma zamanında ipucu balonu çıkmaz): metin bağlamada hücrenin userData'sına yazılır.
+        /// Etiket imleç hücreden çıkınca ya da hücre sayfadan kalkınca (liste yeniden kurulurken) kapanır; başka öğenin etiketine dokunmaz.</summary>
+        private static VisualElement _hoverCell;
+        private static void HoverCell(VisualElement cell)
         {
-            var c = new Column { name = name, title = title, width = 44, resizable = false }; CenterHeader(c);
-            c.makeCell = () => { var w = new VisualElement(); w.AddToClassList("icon-cell"); var d = new VisualElement(); d.AddToClassList("dot"); d.generateVisualContent += DrawPie; w.Add(d); return w; };
+            cell.RegisterCallback<MouseEnterEvent>(_ => { if (!(cell.userData is string tip)) return; _hoverCell = cell; UIShell.Instance?.ShowHover(cell, tip); });
+            cell.RegisterCallback<MouseLeaveEvent>(_ => Off());
+            cell.RegisterCallback<DetachFromPanelEvent>(_ => Off());
+            void Off() { if (_hoverCell != cell) return; _hoverCell = null; UIShell.Instance?.HideHover(); }
+        }
+
+        /// <summary>SHP (karar; tasarım §11.5): FM'in maç formu işareti — renkli kare içinde koyu sembol. Uçlar: maç formu Fitness.SharpFrom (90) ve üstü yeşil kutuda ✓ (Sharp),
+        /// Fitness.SharpLackingBelow'un (40) altı kırmızı kutuda — (Lacking sharpness). Arası hep ÇİFT OK: son 7 günde yükseldiyse yukarı (Gaining sharpness), düştüyse aşağı (Losing sharpness;
+        /// yön Fitness.StateOf — maç formu günlüğünden); kutunun rengi seviyeden: 75 ve üstü açık yeşil, 60 ve üstü sarı, altı turuncu. Üstüne gelince etikette (HoverCell) durum, yüzde ve son 7 günün değişimi.</summary>
+        internal static Column SharpCol(List<Player> rows, string label = "Match sharpness")
+        {
+            var c = new Column { name = "shp", title = "SHP", width = 44, resizable = false }; CenterHeader(c);
+            c.makeCell = () =>
+            {
+                var w = new VisualElement(); w.AddToClassList("icon-cell");
+                var box = new VisualElement(); box.AddToClassList("shp-box"); box.generateVisualContent += DrawSharp; w.Add(box);
+                HoverCell(w);
+                return w;
+            };
+            c.bindCell = (e, i) =>
+            {
+                var p = rows[i]; int v = Math.Max(0, Math.Min(100, p.Sharpness));
+                int today = GameBootstrap.Instance.World.Calendar.DayIndex;
+                var st = Fitness.StateOf(p, today);
+                var box = e[0]; box.userData = st; box.style.backgroundColor = SharpColor(v); box.MarkDirtyRepaint();
+                int? ch = Fitness.SharpnessChange(p, today);
+                e.userData = $"{label}: {Fitness.SharpStateText(st)} ({v}%)" + (ch.HasValue ? $" · {(ch.Value > 0 ? "+" : "")}{ch.Value} in the last 7 days" : "");
+            };
+            return c;
+        }
+
+        /// <summary>SHP kutusunun rengi: SharpFrom ve üstü yeşil, 75 ve üstü açık yeşil, 60 ve üstü sarı, SharpLackingBelow ve üstü turuncu, altı kırmızı (FitnessColor ile aynı basamaklar).</summary>
+        private static UnityEngine.Color SharpColor(int v) => FitnessColor(v);
+
+        /// <summary>SHP sembolü (Painter2D, koyu, yuvarlak uçlu çizgi): ✓ · — · çift ok yukarı · çift ok aşağı. Kutunun rengi bindCell'de.</summary>
+        private static void DrawSharp(MeshGenerationContext ctx)
+        {
+            var el = ctx.visualElement; var p = ctx.painter2D;
+            float s = el.resolvedStyle.width, h = el.resolvedStyle.height;
+            if (float.IsNaN(s) || s <= 0 || float.IsNaN(h) || h <= 0) return;
+            if (!(el.userData is Fitness.SharpState st)) return;
+            UnityEngine.Vector2 V(float x, float y) => new UnityEngine.Vector2(x * s, y * h);
+            p.strokeColor = new UnityEngine.Color(0.10f, 0.11f, 0.14f); p.lineWidth = Math.Max(1.6f, s * 0.14f); p.lineCap = LineCap.Round; p.lineJoin = LineJoin.Round;
+            switch (st)
+            {
+                case Fitness.SharpState.Sharp:
+                    p.BeginPath(); p.MoveTo(V(0.25f, 0.52f)); p.LineTo(V(0.43f, 0.70f)); p.LineTo(V(0.76f, 0.33f)); p.Stroke(); break;
+                case Fitness.SharpState.Lacking:
+                    p.BeginPath(); p.MoveTo(V(0.27f, 0.5f)); p.LineTo(V(0.73f, 0.5f)); p.Stroke(); break;
+                default:
+                    bool up = st == Fitness.SharpState.Gaining; float d = up ? -1f : 1f;   // ok ucu yukarı ya da aşağı
+                    foreach (float y in new[] { 0.36f, 0.62f })
+                    {
+                        float yc = up ? y : 1f - y;
+                        p.BeginPath(); p.MoveTo(V(0.28f, yc - d * 0.10f)); p.LineTo(V(0.5f, yc + d * 0.10f)); p.LineTo(V(0.72f, yc - d * 0.10f)); p.Stroke();
+                    }
+                    break;
+            }
+        }
+
+        /// <summary>CON (Squad, Tactics ve maç ekranı listeleri) — FM'deki gibi ÇUBUKLU GÖSTERGE (karar): ince çerçeveli kutuda CondBars (8) dikey çubuk, hepsi aynı boy. Dolu çubuk sayısı = yuvarla(kondisyon / 12,5), en az bir;
+        /// dolu çubukların HEPSİ seviyenin rengindedir (BarsColor: %90+ parlak yeşil, %75+ sarı-yeşil, %60+ sarı, %40+ turuncu, altı kırmızı)
+        /// (FM'in işareti), boş çubuklar koyudur. Sakat oyuncuda kutunun yerine artı işareti çıkar (DrawPie). Değer üstüne gelince etikette (HoverCell). SHP sembollüdür (SharpCol).
+        /// Gösterge bütün listelerde AYNI BOYDADIR (karar): kutu 48,3 × 14,7 px, sütun CondColWidth (58,8 px) — MainShell.uss .cond-box / .cond-bars.</summary>
+        internal static Column ConditionCol(List<Player> rows, Func<Player, int> value, string label = "Condition")
+        {
+            var c = new Column { name = "con", title = "CON", width = CondColWidth, resizable = false }; CenterHeader(c);
+            c.makeCell = () =>
+            {
+                var w = new VisualElement(); w.AddToClassList("icon-cell");
+                var box = new VisualElement(); box.AddToClassList("cond-box");
+                var bars = new VisualElement(); bars.AddToClassList("cond-bars"); bars.generateVisualContent += DrawBars; box.Add(bars);
+                w.Add(box);
+                var d = new VisualElement(); d.AddToClassList("dot"); d.generateVisualContent += DrawPie; w.Add(d);
+                HoverCell(w);
+                return w;
+            };
             c.bindCell = (e, i) =>
             {
                 var p = rows[i]; int v = value(p);
-                bool cross = name == "con" && p.Injury != null;   // sakat: CON dairesi yerine artı işareti (hafif turuncu, orta/ağır kırmızı); enjeksiyon hakkı varsa beyaz halka
+                bool cross = p.Injury != null;   // sakat: çubukların yerine artı işareti (hafif turuncu, orta/ağır kırmızı); enjeksiyon hakkı varsa beyaz halka
                 bool shot = cross && Injuries.InjectionMatch(GameBootstrap.Instance.World, p) != null;
-                e[0].userData = cross ? (p.Injury.Severity <= InjurySeverity.Light ? (shot ? InjuredLightShot : InjuredLight) : (shot ? InjuredHeavyShot : InjuredHeavy)) : v; e[0].MarkDirtyRepaint();
-                e.tooltip = cross ? $"Injured — {p.Injury.Name}, {Injuries.OutFor(p.Injury, GameBootstrap.Instance.World.Calendar.Today)} · condition {Fitness.ConditionText(v).ToLowerInvariant()} ({v}%)" + (shot ? "\n" + Injuries.InjectionHint() : "")
-                                  : $"{label}: {(name == "con" ? Fitness.ConditionText(v) : Fitness.SharpnessText(v))} ({v}%)";
+                e[0].style.display = cross ? DisplayStyle.None : DisplayStyle.Flex;
+                e[1].style.display = cross ? DisplayStyle.Flex : DisplayStyle.None;
+                var bars = e[0][0]; bars.userData = v; bars.MarkDirtyRepaint();
+                e[1].userData = cross ? (p.Injury.Severity <= InjurySeverity.Light ? (shot ? InjuredLightShot : InjuredLight) : (shot ? InjuredHeavyShot : InjuredHeavy)) : v; e[1].MarkDirtyRepaint();
+                e.userData = cross ? $"Injured — {p.Injury.Name}, {Injuries.OutFor(p.Injury, GameBootstrap.Instance.World.Calendar.Today)} · condition {Fitness.ConditionText(v).ToLowerInvariant()} ({v}%)" + (shot ? "\n" + Injuries.InjectionHint() : "")
+                                  : $"{label}: {Fitness.ConditionText(v)} ({v}%)";
             };
             return c;
+        }
+
+        public const int CondBars = 8;
+        /// <summary>CON sütununun eni (px) — bütün listelerde aynı.</summary>
+        public const float CondColWidth = 58.8f;
+        /// <summary>Çubuklu göstergenin rengi: pasta dairenin sınıfları (FitnessColor), en üst sınıf (%90+) parlak yeşil (Page.AttrNumHigh).</summary>
+        private static UnityEngine.Color BarsColor(int v) => v >= 90 ? AttrNumHigh : FitnessColor(v);
+
+        /// <summary>Çubuklu gösterge çizimi (Painter2D): CondBars eşit aralıklı, aynı boy dikey çubuk — dolu olanlar seviyenin renginde, boşlar koyu.</summary>
+        private static void DrawBars(MeshGenerationContext ctx)
+        {
+            var el = ctx.visualElement; var p = ctx.painter2D;
+            float w = el.resolvedStyle.width, h = el.resolvedStyle.height;
+            if (float.IsNaN(w) || w <= 0 || float.IsNaN(h) || h <= 0) return;
+            int v = Math.Max(0, Math.Min(100, el.userData is int iv ? iv : 0));
+            int filled = Math.Max(1, Math.Min(CondBars, (int)Math.Round(v / (100.0 / CondBars))));
+            var color = BarsColor(v); var empty = new UnityEngine.Color(0.24f, 0.25f, 0.32f);
+            float pitch = w / CondBars, bw = pitch * 2f / 3f, x0 = (pitch - bw) / 2f;
+            for (int i = 0; i < CondBars; i++)
+            {
+                float x = x0 + i * pitch, bh = h, y = 0f;
+                p.fillColor = i < filled ? color : empty;
+                p.BeginPath();
+                p.MoveTo(new UnityEngine.Vector2(x, y)); p.LineTo(new UnityEngine.Vector2(x + bw, y));
+                p.LineTo(new UnityEngine.Vector2(x + bw, y + bh)); p.LineTo(new UnityEngine.Vector2(x, y + bh));
+                p.ClosePath(); p.Fill();
+            }
         }
 
         public const int PieSegments = 6;
@@ -935,7 +1052,7 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>MOR sütunu (FM göstergesi): renkli daire içinde koyu ok; ok morale göre döner — Superb kuzey, Very Good kuzey-kuzeydoğu, Good kuzeydoğu, Okay doğu, Poor güneydoğu,
-        /// Very Poor güney; renk yeşil → sarı-yeşil → sarı → turuncu → kırmızı. İpucunda metin.</summary>
+        /// Very Poor güney; renk yeşil → sarı-yeşil → sarı → turuncu → kırmızı. Metin üstüne gelince etikette (HoverCell).</summary>
         internal static Column MoraleCol(List<Player> rows)
         {
             var c = new Column { name = "mor", title = "MOR", width = 44, resizable = false }; CenterHeader(c);
@@ -945,6 +1062,7 @@ namespace SuperLig.Game.Pages
                 var circle = new VisualElement(); circle.AddToClassList("morale-dot");
                 var arrow = new VisualElement(); arrow.AddToClassList("morale-arrow"); arrow.generateVisualContent += DrawArrow; circle.Add(arrow);
                 w.Add(circle);
+                HoverCell(w);
                 return w;
             };
             c.bindCell = (e, i) =>
@@ -953,7 +1071,7 @@ namespace SuperLig.Game.Pages
                 var circle = e[0]; var arrow = circle[0];
                 circle.style.backgroundColor = MoraleColor(m);
                 arrow.style.rotate = new Rotate(MoraleAngle(m));
-                e.tooltip = $"Morale: {MoraleText(m)}";
+                e.userData = $"Morale: {MoraleText(m)}";
             };
             return c;
         }

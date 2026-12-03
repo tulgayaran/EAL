@@ -10,8 +10,9 @@ namespace SuperLig.Core.Commands
 {
     /// <summary>
     /// SEZON GEÇİŞİ (karar; tasarım §2.9). Biten sezonun ertesi 1 Temmuz'unda — gün o tarihe ilerleyince, günün öteki işlerinden önce — yeni sezon kurulur (<see cref="SeasonRollover"/>):
-    /// kulüpler lig değiştirir (Sim.Promotion), sezon sayacı artar, herkes bir yaş büyür, sezon sayaçları sıfırlanır, lig ve Championship fikstürleri, takvim (yaz ve kış pencereleri, maç günleri,
-    /// sezon sonu), Avrupa kupaları ve FA Cup kurulur, menajerlere yeni sezonun mesajları gider. WorldSettings.SeasonStart ilk sezonun başı olarak kalır (gün indeksinin sıfırı); süren sezonun başı
+    /// kulüpler lig değiştirir (Premier League ↔ Championship: Sim.Promotion; Championship ↔ League One ve arka plan ligleri: Sim.LeagueMoves — tasarım §2.11), biten sezon arşive geçer, sezon sayacı
+    /// artar, herkes bir yaş büyür, sezon sayaçları sıfırlanır, lig ve Championship fikstürleri, takvim (yaz ve kış pencereleri, maç günleri, sezon sonu), Avrupa kupaları ve FA Cup kurulur,
+    /// arka plan liglerinin yeni fikstürü çekilir (WorldGen.LeagueBuilder.NewSeason), menajerlere yeni sezonun mesajları gider. WorldSettings.SeasonStart ilk sezonun başı olarak kalır (gün indeksinin sıfırı); süren sezonun başı
     /// World.SeasonStartDate'tir. Oyuncuların tatili yeni fikstürle kendiliğinden biter (Sim.Holiday).
     /// </summary>
     public sealed partial class GameSession
@@ -34,6 +35,7 @@ namespace SuperLig.Core.Commands
                 var top = new HashSet<int>(w.PlayersOf(club).OrderByDescending(p => p.Ovr).ThenBy(p => p.Id).Take(Math.Max(0, c.AiRenewKeepTop)).Select(p => p.Id));
                 foreach (var p in w.PlayersOf(club).Concat(w.YouthOf(club)).ToList())
                 {
+                    if (p.Retiring) continue;   // bu yaz futbolu bırakıyor (RetirePlayers)
                     if (p.ContractUntil <= 0 || p.ContractUntil > year) continue;
                     foreach (var d in w.Deals.Where(d => d.PlayerId == p.Id && d.PreContract && d.Status == DealStatus.Talks).ToList())
                     {   // imzalanmamış ön sözleşme görüşmesi sözleşmeyle birlikte biter (oyuncu serbest kalırsa serbest oyuncu olarak yeniden görüşülür)
@@ -74,6 +76,7 @@ namespace SuperLig.Core.Commands
                 var gone = new List<Player>();
                 foreach (var p in w.PlayersOf(club).Concat(w.YouthOf(club)).ToList())
                 {
+                    if (p.Retiring) continue;   // bu yaz futbolu bırakıyor (RetirePlayers)
                     if (p.ContractUntil <= 0 || p.ContractUntil > year) continue;
                     var loan = w.LoanLive(p.Id);
                     if (loan != null && loan.ToClubId == club.Id) continue;   // bana kiralık gelmiş: sözleşmesi sahibinde
@@ -129,6 +132,157 @@ namespace SuperLig.Core.Commands
             GameLog.Event(w.Calendar.Today, $"aylık gelişim: +{res.Up} iç puan ({res.Grew} oyuncu), −{res.Down} iç puan ({res.Declined} oyuncu); dalgalanan nitelik {res.Waved}");
         }
 
+        /// <summary>EMEKLİLİK — 30 Haziran'da bırakacakların listesi (Sim.Retirement.Due): açıklamış olanlar ve kurası çıkan kulüpsüzler. Transferi anlaşılmış ya da kiralığı süren oyuncu
+        /// bu yaz bırakmaz: açıklaması düşer (yeni sezonun kurasına yeniden girer). Listedekiler Retiring işaretlidir — sözleşme bitişleri onları atlar.</summary>
+        private List<Player> RetireList(int year)
+        {
+            var w = World; var res = new List<Player>();
+            foreach (var p in Retirement.Due(w, year))
+            {
+                if (w.Leaving(p) != null || w.LoanLive(p.Id) != null) { p.Retiring = false; continue; }
+                p.Retiring = true; res.Add(p);
+            }
+            return res;
+        }
+
+        /// <summary>EMEKLİLİK — bırakma (karar; tasarım §2.9): listedeki her oyuncunun süren görüşmeleri, teklifleri ve ilgi kayıtları kapanır, kulübünün dizilişlerinden ve duran top
+        /// listelerinden çıkar, dünyadan emekliler deposuna geçer (World.Retire); bütün kulüplerin scout, kısa liste ve bilgi kayıtlarından silinir. İnsan kulübüne kendi bırakanları,
+        /// herkese basın mesajı (sayı ve en güçlü sekizi).</summary>
+        private void RetirePlayers(List<Player> list, DateTime today)
+        {
+            var w = World;
+            if (list.Count == 0) { GameLog.Line("Emeklilik: bırakan yok"); return; }
+            var ids = new HashSet<int>(list.Select(p => p.Id));
+            var from = new Dictionary<int, Club>(); var byClub = new Dictionary<int, List<Player>>();
+            foreach (var p in list)
+            {
+                var club = p.ClubId.HasValue ? w.GetClub(p.ClubId.Value) : null;
+                if (club != null) { from[p.Id] = club; if (!byClub.TryGetValue(club.Id, out var l)) byClub[club.Id] = l = new List<Player>(); l.Add(p); }
+                foreach (var d in w.Deals.Where(d => d.PlayerId == p.Id && d.Active).ToList()) d.Status = DealStatus.Cancelled;
+                foreach (var b in w.Bids.Where(b => b.PlayerId == p.Id && b.Open).ToList()) { b.Status = BidStatus.Lapsed; b.ClosedOn = today; }
+                foreach (var b in w.LoanBids.Where(b => b.PlayerId == p.Id && b.Open).ToList()) { b.Status = BidStatus.Lapsed; b.ClosedOn = today; }
+                w.Interests.RemoveAll(i => i.PlayerId == p.Id);
+                if (club != null)
+                {
+                    foreach (var t in club.Tactics) if (t?.Lineup != null && t.Lineup.SlotOf(p.Id) != "-") { t.Lineup.Drop(p.Id); t.Lineup.RenumberBench(); }
+                    foreach (var spl in club.SetPieceTakers) spl.Remove(p.Id);
+                }
+                p.ContractUntil = 0; p.Clauses = new List<ContractItem>(); p.TransferListed = false; p.AskingPrice = 0; p.LoanListed = false; p.OfferedOn = null; p.OfferPrice = 0; p.Number = 0;
+                w.Retire(p);
+            }
+            foreach (var c in w.Clubs)
+            {
+                c.KnownPlayerIds.ExceptWith(ids); c.ScoutedPlayerIds.ExceptWith(ids); c.ShortlistIds.ExceptWith(ids); c.RefusedPlayerIds.ExceptWith(ids);
+                foreach (int id in ids) c.ScoutReports.Remove(id);
+                c.ScoutAssignments.RemoveAll(a => ids.Contains(a.PlayerId));
+            }
+            GameLog.Line($"Emeklilik (30 Haziran {today.Year}): bırakan {list.Count} oyuncu — kulüplü {from.Count} ({byClub.Count} kulüpten), kulüpsüz {list.Count - from.Count}; yaş {list.Min(p => p.Age)}–{list.Max(p => p.Age)}, kaleci {list.Count(p => p.IsGoalkeeper)}; lig ve Championship kulüplerinden {from.Values.Count(c => c.InSuperLig || c.InChampionship)}");
+            foreach (var p in list.Where(p => from.TryGetValue(p.Id, out var c) && (c.InSuperLig || c.InChampionship)).OrderByDescending(p => p.Ovr).ThenBy(p => p.Id))
+                GameLog.Line($"  emekli: {p.Name} ({p.Position} {p.Ovr}, {p.Age}) — {from[p.Id].Name}");
+            var best = list.OrderByDescending(p => p.Ovr).ThenBy(p => p.Id).Take(8).ToList();
+            string press = $"**{list.Count} players** have retired from football.\n\n" + string.Join("\n", best.Select(p => $"**{p.Name}** ({p.Age})" + (from.TryGetValue(p.Id, out var c) ? $" — {c.Name}" : "")));
+            for (int s = 0; s < World.HumanSeats; s++)
+            {
+                if (!SeatOccupied[s]) continue; var hc = w.GetHumanClub(s); if (hc == null) continue;
+                if (byClub.TryGetValue(hc.Id, out var mine))
+                    Post(s, InboxKind.Player, mine.Count == 1 ? $"{mine[0].Name} retires" : $"{mine.Count} players retire",
+                        $"{(mine.Count == 1 ? "He has" : "They have")} played {(mine.Count == 1 ? "his" : "their")} last match and left the club:\n" + string.Join("\n", mine.OrderByDescending(p => p.Ovr).ThenBy(p => p.Id).Select(p => $"**{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age})")));
+                Post(s, InboxKind.Press, $"{list.Count} players retire", press);
+            }
+        }
+
+        /// <summary>YILLIK GENÇ GİRİŞİ (karar; tasarım §8 "Yıllık genç girişi"; World.Academy — FM27_U18.dat). Sezon geçişinde o yılın U18 kuşağı listeden alınır:
+        /// (1) İNSAN KULÜPLERİ — her birine U18ClassSize toplamı kadar (8) genç, eşit dağıtım (YouthAcademy.DistributeIntake). Havuz: kulübü hiçbir yarışmada oynamayan ya da dünyada
+        ///     olmayan gençler; seviye ölçüsü o yıl ligin yapay zekâ kulüplerine giren gençlerdir.
+        /// (2) YAPAY ZEKÂ KULÜPLERİ — kalan gençlerden kulübü dünyada olan kendi kulübünün U21 kadrosuna girer (gençlik sözleşmesiyle); kulübü dünyada olmayan oyuna girmez.
+        /// (3) U21 BÜYÜMEZ — yapay zekâ kulübünde giren genç kadar oyuncu U21'den ayrılır: önce U21MaxAge'i geçenler, sonra potansiyeli en düşük olanlar (yeni giren genç de olabilir).
+        ///     Ayrılanın OVR'ı A takımın AiRenewKeepTop'uncu (18.) oyuncusununkinden yüksekse (ya da A takım o kadar oyuncudan azsa) A takıma — güçlüden zayıfa, çıkan her oyuncu çıtayı
+        ///     günceller —, değilse serbest (kulüpsüz kalan zayıf oyuncu
+        ///     bir sezon kulüp bulamazsa bırakır — Sim.Retirement). Emekliliğini açıklamış, transferi, kiralığı ya da görüşmesi süren oyuncu ayrılmaz.
+        /// İnsan kulübünün U21'ine dokunulmaz. Listenin kuşağı girerken kalıbı saklanır; listede o yılın kuşağı yoksa kuşak kalıptan üretilir (WorldGen.YouthGen — "Üretilmiş gençler").
+        /// Giren her gence gösterilen potansiyel aralığı atanır. Listesi ve kalıbı olmayan kayıtta giriş olmaz.</summary>
+        private void YouthIntake()
+        {
+            var w = World; var c = GameConfig.Current; int year = w.SeasonYear;
+            var cohort = w.TakeAcademy(year); bool generated = false;
+            if (cohort.Count > 0) YouthGen.Capture(w, cohort, year);   // listenin kuşağı: girişteki hâli kalıp olarak saklanır (üretilmiş gençlerin kaynağı)
+            else { cohort = YouthGen.Generate(w, year, w.Settings.Seed); generated = true; }   // liste bitti: kuşak kalıptan üretilir
+            if (cohort.Count == 0) { GameLog.Line($"Genç girişi {year}: U18 listesinde bu yılın kuşağı yok, kalıp da yok"); return; }
+            foreach (var p in cohort) Rating.PotentialGenerator.AssignUncertainty(p, w.Settings.Seed);   // gösterilen potansiyel aralığı girişteki CA ve yaşla atanır
+            GameLog.Sub(generated ? $"Genç girişi {year} — kalıptan üretilen kuşak {cohort.Count} genç ({YouthGen.TemplateYearFor(w, year)} kuşağının kalıbı)"
+                                  : $"Genç girişi {year} — U18 kuşağı {cohort.Count} genç (listede kalan {w.AcademyCount})");
+            var entrants = EuroDraw.Entrants(w);
+            Club ClubOf(Player p) => p.ClubId.HasValue ? w.GetClub(p.ClubId.Value) : null;
+
+            // 1) İnsan kulüpleri: eşit dağıtım
+            var seats = new List<int>(); var humans = new List<Club>();
+            for (int s = 0; s < World.HumanSeats; s++) { var hc = SeatOccupied[s] ? w.GetHumanClub(s) : null; if (hc != null) { seats.Add(s); humans.Add(hc); } }
+            var pool = cohort.Where(p => { var cl = ClubOf(p); return cl == null || (!cl.IsHuman && !entrants.Contains(cl.Id)); }).ToList();
+            var reference = cohort.Where(p => { var cl = ClubOf(p); return cl != null && cl.InSuperLig && !cl.IsHuman; }).ToList();
+            var dist = YouthAcademy.DistributeIntake(w, humans, pool, reference, year, w.Settings.Seed);
+            var given = new HashSet<int>(dist.Values.SelectMany(r => r.Players).Select(p => p.Id));
+
+            // 2) Yapay zekâ kulüpleri: kendi gençleri
+            var joined = new Dictionary<int, List<Player>>(); int dropped = 0;
+            foreach (var p in cohort)
+            {
+                if (given.Contains(p.Id)) continue;
+                var cl = ClubOf(p);
+                if (cl == null || cl.IsHuman) { dropped++; continue; }
+                w.AddPlayer(p); w.MoveToYouth(p, cl); YouthAcademy.YouthContract(w, p);
+                if (!joined.TryGetValue(cl.Id, out var l)) joined[cl.Id] = l = new List<Player>();
+                l.Add(p);
+            }
+
+            // 3) U21 büyümez: giren genç kadar oyuncu U21'den ayrılır — önce yaşı geçenler (U21MaxAge), sonra potansiyeli en düşük olanlar (yeni giren de olabilir)
+            int promoted = 0, released = 0, overAge = 0;
+            foreach (var kv in joined.OrderBy(k => k.Key))
+            {
+                var club = w.GetClub(kv.Key);
+                var ovrs = w.PlayersOf(club).Select(p => p.Ovr).OrderByDescending(v => v).ToList(); int keep = Math.Max(1, c.AiRenewKeepTop);   // A takımın OVR'ları (yüksekten düşüğe); çıta keep'inci oyuncu
+                var over = w.YouthOf(club).Where(p => !p.Retiring && w.Leaving(p) == null && w.LoanLive(p.Id) == null
+                                                      && !w.Bids.Any(b => b.PlayerId == p.Id && b.Open) && !w.Deals.Any(d => d.PlayerId == p.Id && d.Active))
+                            .OrderBy(p => p.Age > c.U21MaxAge ? 0 : 1).ThenBy(p => Math.Max(p.Ovr, p.Potential ?? p.Ovr)).ThenBy(p => p.Ovr).ThenByDescending(p => p.Age).ThenBy(p => p.Id)
+                            .Take(kv.Value.Count).ToList();
+                overAge += over.Count(p => p.Age > c.U21MaxAge);
+                foreach (var p in over.OrderByDescending(x => x.Ovr).ThenBy(x => x.Id))
+                {
+                    // A takıma çıkış: A takım keep oyuncudan azsa ya da gencin OVR'ı keep'inci oyuncununkinden yüksekse. Çıkan her oyuncu çıtayı günceller — kadro şişmez
+                    if (ovrs.Count < keep || p.Ovr > ovrs[keep - 1])
+                    {
+                        w.MovePlayer(p, club); promoted++;
+                        int at = ovrs.FindIndex(v => v < p.Ovr); if (at < 0) ovrs.Add(p.Ovr); else ovrs.Insert(at, p.Ovr);
+                        continue;
+                    }
+                    w.MovePlayer(p, null);
+                    p.ContractUntil = 0; p.TransferListed = false; p.AskingPrice = 0; p.LoanListed = false; p.OfferedOn = null; p.OfferPrice = 0; p.Number = 0;
+                    released++;
+                }
+            }
+            var ai = joined.Values.SelectMany(l => l).ToList();
+            GameLog.Line($"Genç girişi {year}: insan kulüplerine {given.Count} ({humans.Count} kulüp), yapay zekâ kulüplerine {ai.Count} ({joined.Count} kulüp" + (ai.Count > 0 ? $"; yaş ort {ai.Average(p => (double)p.Age):0.0}, OVR ort {ai.Average(p => (double)p.Ovr):0.0}" : "") + $"), kulübü dünyada olmadığı için oyuna girmeyen {dropped}; U21'den ayrılan {promoted + released} (yaşı {c.U21MaxAge}'i geçen {overAge}; A takıma {promoted}, serbest {released})");
+            foreach (var club in w.SuperLigClubs.Where(x => !x.IsHuman).OrderBy(x => x.Id))
+                if (joined.TryGetValue(club.Id, out var l)) GameLog.Line($"  {club.Name}: {l.Count} genç — {string.Join(", ", l.OrderByDescending(p => p.PotentialStars).ThenByDescending(p => p.Ovr).ThenBy(p => p.Id).Take(6).Select(p => $"{p.Name} ({p.Position} {p.Ovr}, {p.Age}, PA {p.PotentialStars:0.#}★)"))}; U21 {club.YouthPlayerIds.Count}");
+
+            for (int i = 0; i < seats.Count; i++)
+            {
+                var mine = dist[humans[i].Id].Players; if (mine.Count == 0) continue;
+                var top = mine.OrderByDescending(p => p.PotentialStars).ThenByDescending(p => p.Ovr).ThenBy(p => p.Id).Take(3).ToList();
+                Post(seats[i], InboxKind.Scout, $"Youth intake — {mine.Count} youngsters",
+                    $"**{mine.Count} players** aged {mine.Min(p => p.Age)}–{mine.Max(p => p.Age)} have joined your U21 squad from the academy.\n\n" +
+                    $"Brightest prospects: **{string.Join(", ", top.Select(p => $"{p.Name} ({PositionFormat.Fm(p.Position, System.Array.Empty<Position>())}, {p.Age})"))}**. See Squad › U21.");
+            }
+        }
+
+        /// <summary>Sezon başında (ilk sezonda draft kapanışında) menajere: kendi oyuncularından bırakacağını açıklayanlar.</summary>
+        private void PostRetiringNotice(int seat, Club club, List<Player> mine)
+        {
+            if (mine == null || mine.Count == 0) return;
+            GameLog.Line($"Emeklilik açıklaması ({club.Name}): {string.Join(", ", mine.Select(p => $"{p.Name} ({p.Position} {p.Ovr}, {p.Age})"))}");
+            Post(seat, InboxKind.Player, mine.Count == 1 ? $"{mine[0].Name} to retire" : $"{mine.Count} players to retire",
+                $"{(mine.Count == 1 ? "He" : "They")} will retire at the **end of the season**:\n" + string.Join("\n", mine.OrderByDescending(p => p.Ovr).ThenBy(p => p.Id).Select(p => $"**{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age})")));
+        }
+
         private void SeasonRollover()
         {
             var w = World; var today = w.Calendar.Today.Date; int oldSeason = w.Calendar.Season;
@@ -140,7 +294,9 @@ namespace SuperLig.Core.Commands
             // Arşiv için: oyuncuların sezonun son günündeki kulüpleri — sözleşmesi biten oyuncu aşağıda kulüpsüz kalır, arşivde oynadığı kulüple durur
             var seasonClubs = w.Players.Where(p => p.ClubId.HasValue).ToDictionary(p => p.Id, p => p.ClubId.Value);
 
-            // 0) 30 Haziran'da biten sözleşmeler (yapay zekâ ve insan kulüpleri): yaş artmadan ve kulüpler lig değiştirmeden
+            // 0) Emeklilik (karar; Sim.Retirement): bu yaz bırakacaklar belirlenir — açıklamış olanlar ve kurası çıkan kulüpsüzler; arşivden sonra dünyadan çıkarlar (1c)
+            var retiring = RetireList(today.Year);
+            // 0b) 30 Haziran'da biten sözleşmeler (yapay zekâ ve insan kulüpleri): yaş artmadan ve kulüpler lig değiştirmeden; bırakacak oyuncu atlanır
             AiContractsExpire(today.Year);
             HumanContractsExpire(today.Year);
 
@@ -151,16 +307,27 @@ namespace SuperLig.Core.Commands
             int n = Math.Min(down.Count, up.Count);   // düşen kadar çıkan: play-off bitmediyse iki kulüp
             down = down.Skip(down.Count - n).ToList(); up = up.Take(n).ToList();
             string champion = leagueOrder.Count > 0 ? N(leagueOrder[0]) : null;
+            // Arka plan ligleri ve Championship ↔ League One (tasarım §2.11): son tablolar ve yer değiştirecek kulüpler; Premier League'e çıkan kulüp Championship'ten düşmez
+            var moves = LeagueMoves.Compute(w, up);
 
             // 1b) Arşiv (tasarım §2.10): biten sezonun kulüpleri, sıraları, fikstürleri, kupaları ve oyuncu istatistikleri — kulüpler lig değiştirmeden, sayaçlar sıfırlanmadan ve yeni fikstürler kurulmadan
-            var archive = SeasonArchive.Capture(w, down, up, seasonClubs);
+            var archive = SeasonArchive.Capture(w, down, up, seasonClubs, moves);
             w.History.Add(archive);
-            GameLog.Line($"Arşiv: sezon {archive.Season} ({archive.Label}) — {archive.AllMatches().Count()} maç ({archive.AllMatches().Count(m => m.Summary != null)} özetli), {archive.Players.Count} oyuncunun istatistiği");
+            GameLog.Line($"Arşiv: sezon {archive.Season} ({archive.Label}) — {archive.AllMatches().Count()} maç ({archive.AllMatches().Count(m => m.Summary != null)} özetli), {archive.Players.Count} oyuncunun istatistiği, {archive.Leagues.Count} arka plan liginin son tablosu");
+
+            // 1c) Emeklilik: bırakanlar dünyadan çıkar (istatistikleri arşive girdi; numaralarıyla bulunurlar)
+            RetirePlayers(retiring, today);
 
             // 2) Lig değişimi
-            foreach (int id in down) { var c = w.GetClub(id); c.InSuperLig = false; w.SuperLigClubIds.Remove(id); c.InChampionship = true; if (!w.ChampionshipClubIds.Contains(id)) w.ChampionshipClubIds.Add(id); }
-            foreach (int id in up) { var c = w.GetClub(id); c.InChampionship = false; w.ChampionshipClubIds.Remove(id); c.InSuperLig = true; if (!w.SuperLigClubIds.Contains(id)) w.SuperLigClubIds.Add(id); }
+            // Kulübün ligi (Club.LeagueKey / LeagueName) oynadığı ligi gösterir: düşen ve çıkan kulüpte de değişir
+            foreach (int id in down) { var c = w.GetClub(id); c.InSuperLig = false; w.SuperLigClubIds.Remove(id); c.InChampionship = true; if (!w.ChampionshipClubIds.Contains(id)) w.ChampionshipClubIds.Add(id); c.LeagueKey = moves.ChampionshipKey; c.LeagueName = LeagueMoves.Name(moves.ChampionshipKey); }
+            foreach (int id in up) { var c = w.GetClub(id); c.InChampionship = false; w.ChampionshipClubIds.Remove(id); c.InSuperLig = true; if (!w.SuperLigClubIds.Contains(id)) w.SuperLigClubIds.Add(id); c.LeagueKey = w.Settings.LeagueKey; c.LeagueName = w.Settings.LeagueName; }
             GameLog.Line($"Şampiyon {champion ?? "—"}; düşen {(down.Count == 0 ? "—" : string.Join(", ", down.Select(N)))}; çıkan {(up.Count == 0 ? "—" : string.Join(", ", up.Select(N)))}; lig {w.SuperLigClubIds.Count} kulüp, Championship {w.ChampionshipClubIds.Count}");
+            // 2b) Arka plan ligleri ve Championship ↔ League One: şampiyonlar günlüğe, kulüpler yeni liglerine
+            foreach (var ls in archive.Leagues) GameLog.Line($"{ls.Key}: şampiyon {(ls.ChampionId.HasValue ? N(ls.ChampionId.Value) : "—")}{(ls.PromotedIds.Count > 0 ? "; çıkan " + string.Join(", ", ls.PromotedIds.Select(N)) : "")}{(ls.RelegatedIds.Count > 0 ? "; düşen " + string.Join(", ", ls.RelegatedIds.Select(N)) : "")}");
+            if (archive.ChampionshipRelegatedIds.Count > 0) GameLog.Line($"Championship'ten düşen {string.Join(", ", archive.ChampionshipRelegatedIds.Select(N))}");
+            LeagueMoves.Apply(w, moves);
+            GameLog.Line($"Arka plan ligleri: {moves.Moves.Count(m => m.Up)} kulüp çıktı, {moves.Moves.Count(m => !m.Up)} kulüp düştü; Championship {w.ChampionshipClubIds.Count} kulüp");
 
             // 3) Sezon sayacı, yaş (yalnız yaş: nitelikler değişmez), sezon sayaçları
             w.Calendar.Season = oldSeason + 1;
@@ -171,6 +338,9 @@ namespace SuperLig.Core.Commands
                 for (int g = 0; g < p.GroupYellows.Length; g++) p.GroupYellows[g] = 0;   // sarı kart sayaçları sıfırlanır; verilmiş cezalar (Bans) yeni sezona taşınır
             }
             foreach (var st in w.Staff) st.Age++;
+            foreach (var p in w.AcademyPlayers) p.Age++;   // U18 listesinin sırası gelmemiş gençleri de büyür
+            var announced = Retirement.Announce(w, w.SeasonYear);   // yeni sezonun sonunda bırakacaklar açıklar (yaşlar arttıktan sonra)
+            GameLog.Line($"Emeklilik açıklamaları (sezon sonunda bırakacak): {announced.Count} oyuncu" + (announced.Count > 0 ? $" — yaş {announced.Min(p => p.Age)}–{announced.Max(p => p.Age)}, kaleci {announced.Count(p => p.IsGoalkeeper)}" : ""));
             { var (vu, vd) = Development.Revalue(w); GameLog.Line($"Yaz değerlemesi: değeri artan {vu}, düşen {vd} oyuncu"); }   // piyasa değeri: yeni OVR ve yeni yaşla (tasarım §9 "Gelişim ve yaşlanma")
             foreach (var c in w.Clubs) c.RefusedPlayerIds.Clear();   // "bu sezon bir daha görüşmez" yeni sezonda kalkar
             w.MatchCommands.Clear(); w.Friendlies.Clear(); w.ChampionshipPlayoff = null;
@@ -210,6 +380,14 @@ namespace SuperLig.Core.Commands
             // 5) Kupalar: Avrupa (lig sırası + FA Cup şampiyonu) ve FA Cup; haberler sırayla sonraki günlere düşer (kuruluştaki gibi: +1 gün lig fikstürü, +2 FA Cup, +3 Avrupa)
             EuroDraw.RunSeason(w, leagueOrder, cupWinner, (seat, title, body, key) => PostOn(seat, today.AddDays(3), InboxKind.Board, title, body, key), w.Settings.Seed);
             EuroDraw.RunFaCup(w, (seat, title, body, key) => PostOn(seat, today.AddDays(2), InboxKind.Board, title, body, key), w.Settings.Seed);
+            YouthIntake();   // yıllık genç girişi (U18 listesi): yeni sezonun yarışma kulüpleri belli olduktan sonra, ligler yeniden kurulmadan önce
+            {   // Kaleci tabanı (karar: kalecisiz takım olmaz): sözleşmesi biten kalecisi giden arka plan ligi kulübüne kaleci gelir — kulüp elenmez, ligin kulüp sayısı korunur
+                var donorK = SquadSources(out var takenK); var kfMissing = new List<string>();
+                var rngK = new Random(unchecked(w.Settings.Seed * 29 + w.Calendar.DayIndex * 131 + 19));
+                foreach (var (kc, kp) in SquadFiller.KeeperFloor(w, takenK, rngK, donorK, number: false, kfMissing)) GameLog.Line($"Kaleci tabanı ({kc.Name}): {kp.Name} ({kp.Position} {kp.Ovr}, {kp.Age})");
+                foreach (var l in kfMissing) GameLog.Line($"Kaleci tabanı: {l}");
+            }
+            LeagueBuilder.NewSeason(w);   // arka plan ligleri: aynı ligler, kulüpler çıkma ve düşmeden sonraki hâliyle (Sim.LeagueMoves), günler yeni kupa kulüplerine göre, yeni fikstür (tasarım §2.11)
             // Sezon sonu günü: son lig haftasından iki hafta sonra; bir final daha geç düşüyorsa (tarihler haftanın gününe çekilir) onun ertesi günü — sezon bütün finaller oynanınca kapanır
             var seasonEnd = lastLeague.Date.AddDays(14);
             foreach (var e in w.EuroCompetitions) if (e.Dates.Final.Date >= seasonEnd) seasonEnd = e.Dates.Final.Date.AddDays(1);
@@ -237,6 +415,7 @@ namespace SuperLig.Core.Commands
                     + (euro != null ? $"\n\n**{hc.Name}** play in the **{euro.Name}**." : "")
                     + $"\n\nThe summer transfer window is open until **{new DateTime(year, 9, 1).AddDays(-1):d MMMM}**.";
                 Post(s, InboxKind.Board, $"The {label} season begins", body, ClubCardPrefix + hc.Id);
+                PostRetiringNotice(s, hc, announced.Where(p => p.ClubId == hc.Id).ToList());
                 PostFixturesNews(s, today.AddDays(1));
             }
             EnsurePreSeasonQuestion();

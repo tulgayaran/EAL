@@ -19,7 +19,7 @@ namespace SuperLig.Core.Sim
     /// <summary>
     /// Yerli kupa (FA Cup), gerçek FA Cup biçimi: 64 takım 3. turdan (3. tur 64→32, 4. tur 32→16, 5. tur 16→8, çeyrek 8→4, yarı 4→2, final), HER TUR TEK MAÇ — tekrar maçı yok,
     /// beraberlik → uzatma/penaltı (maç motoru; yoksa yazı-tura). Yarı finaller ve final TARAFSIZ sahada (Wembley, 90.000; ev sahibi avantajı yok, hasılat ikiye bölünür).
-    /// Her turun kurası bir önceki tur bitince çekilir, seri başı yok, ilk çekilen ev sahibi. Katılımcılar: gerçek 2025–26 FA Cup 3. turunun 64 kulübü (bkz. EuroDraw.RunFaCup).
+    /// Her turun kurası bir önceki tur bitince çekilir, seri başı yok, ilk çekilen ev sahibi. Katılımcılar: verinin Premier League ve Championship kulüpleri + League One ve League Two'dan kurayla 20 (bkz. EuroDraw.FaCupReal, RunFaCup).
     /// Turlar gerçek FA Cup hafta sonlarını izleyen ÇARŞAMBA (lig pazar, Championship cumartesi oynar), final son lig haftasından sonraki cumartesi. Şampiyon bir sonraki sezon Avrupa Ligi'ne gider.
     /// </summary>
     public sealed class DomesticCup

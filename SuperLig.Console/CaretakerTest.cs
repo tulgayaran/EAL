@@ -35,12 +35,13 @@ namespace SuperLig.ConsoleApp
             var st = new WorldSettings { Seed = 7, HumanCount = 3 };
             var w = WorldBuilder.Build(CsvReader.ReadFile(src), st, out var rep);
             StaffCsvLoader.LoadInto(w, StaffCsvLoader.PathBeside(src));
+            PlayerCsvLoader.LoadAcademyInto(w, PlayerCsvLoader.AcademyPathBeside(src));
             var ses = new GameSession(w, occupiedSeats: 3) { Online = true };
             string[] managers = { "Tulga", "Mehmet", "Ali" }, clubs = { "Yeşilköy SK", "Florya FK", "Kadıköy Gücü" };
             for (int s = 0; s < 3; s++)
             {
                 ses.Execute(new SetManagerNameCommand { Seat = s, ManagerName = managers[s], ClubName = clubs[s] });
-                ses.Execute(new SetBudgetCommand { Seat = s, Facilities = 20_000_000, Youth = 20_000_000, Staff = 25_000_000 });
+                ses.Execute(new SetBudgetCommand { Seat = s, Staff = 25_000_000 });
                 ses.Execute(new SetupDoneCommand { Seat = s });
             }
 

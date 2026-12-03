@@ -27,7 +27,8 @@
 .menu-item { flex-direction: row; align-items: center; height: 36px; padding-left: 14px; margin: 0 6px; border-radius: 4px; background-color: transparent; border-width: 0; color: var(--dim); -unity-text-align: middle-left; font-size: 13px; }
 .menu-item:hover { background-color: rgb(40, 36, 60); color: var(--text); }
 .menu-item.active { background-color: rgb(48, 42, 72); color: var(--text); border-left-width: 3px; border-left-color: var(--accent); }
-.menu-icon { width: 18px; margin-right: 10px; color: var(--accent); -unity-text-align: middle-center; }
+.menu-icon { width: 24px; margin-right: 4px; font-size: 18.72px; color: var(--accent); -unity-text-align: middle-center; }   /* simge menü yazısının 1,44 katı (13 × 1,2 × 1,2 = 18,72 px); kutu + boşluk 28 px — yazılar yerinde kalır */
+.menu-icon.world { font-size: 15.6px; }   /* World (renkli emoji): yazının 1,2 katı */
 .menu-badge { margin-left: auto; margin-right: 10px; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background-color: var(--accent); color: rgb(20, 20, 26); font-size: 11px; -unity-font-style: bold; -unity-text-align: middle-center; }   /* Inbox: okunmamış mesaj sayısı (0 ise gizli) */
 .version { color: var(--dim); font-size: 15px; padding: 8px 14px; }
 
@@ -103,12 +104,28 @@
 .date-label.today-event { color: var(--accent); }
 .continue-btn { height: 34px; min-width: 200px; padding: 0 18px; background-color: var(--blue); color: white; -unity-font-style: bold; border-width: 0; border-radius: 4px; font-size: 13px; -unity-text-align: middle-center; }   /* sabit en: WAITING… ↔ CONTINUE geçişinde şerit kaymaz */
 .continue-btn:hover { background-color: rgb(80, 112, 240); }
-.holiday-btn { height: 34px; padding: 0 16px; margin-right: 8px; background-color: rgb(38, 166, 218); color: white; -unity-font-style: bold; border-width: 0; border-radius: 4px; font-size: 13px; -unity-text-align: middle-center; }   /* HOLIDAY: kulübüm tatildeyken CONTINUE'nun solunda (Hol rozetinin rengi); çalışırken kırmızı STOP */
+.holiday-btn { height: 34px; padding: 0 16px; margin-right: 8px; background-color: rgb(38, 166, 218); color: white; -unity-font-style: bold; border-width: 0; border-radius: 4px; font-size: 13px; -unity-text-align: middle-center; }   /* HOLIDAY: draft bitince hep CONTINUE'nun solunda (Hol rozetinin rengi); tatildeyken kırmızı STOP */
 .holiday-btn:hover { background-color: rgb(70, 186, 232); }
 .holiday-btn.running { background-color: var(--red); }
-/* HOLIDAY penceresi (tasarım §2.8): süre düğmeleri, gün kutusu + DAYS + GO, biten sözleşme uyarısı */
+.day-spinner-wrap { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center; }   /* gün sonu arka planda sürerken ekranın ortasında dönen daire (UIShell.SpinDayEnd): tam ekran katman, fare olaylarını almaz */
+.day-spinner-box { width: 72px; height: 72px; border-radius: 36px; background-color: rgba(8, 9, 14, 0.62); align-items: center; justify-content: center; }
+.day-spinner { width: 44px; height: 44px; border-radius: 22px; border-width: 4px; border-color: rgba(255, 255, 255, 0.22); border-top-color: white; }
+/* HOLIDAY penceresi (tasarım §2.8 "Menajer tatili"): RETURN DATE — kısa yol düğmeleri (gün sayısını kutuya yazar; kutudaki sayıya eşit olan ya da INDEFINITELY vurgulu), gün kutusu + DAYS; TRANSFER OFFERS — seçim düğmeleri
+   (seçili vurgulu) ve kutu; TACTICS AND TEAM SELECTION — iki kutu; CONFIRM HOLIDAY (dönüş seçilince sarı — WIN BONUS'taki düzen); biten sözleşme uyarısı */
+.modal-card.holiday-card { align-items: stretch; }
+.holiday-card > .modal-title { align-self: center; }
+.holiday-sec { font-size: 12px; -unity-font-style: bold; color: var(--dim); margin: 10px 0 8px 0; padding: 0 0 4px 0; border-bottom-width: 1px; border-color: var(--line); }
+.holiday-col { flex-direction: column; align-items: flex-start; margin: 0 0 4px 12px; }
+.tool-btn.holiday-radio { height: 28px; min-width: 330px; margin: 0 0 6px 0; padding: 0 14px; -unity-text-align: middle-left; }
+.tool-btn.holiday-radio.active { border-color: var(--accent); color: var(--accent); }
+.holiday-check { margin: 4px 0 4px 2px; }
+.holiday-check:disabled { opacity: 0.45; }
 .holiday-opts { justify-content: center; align-items: center; margin-bottom: 12px; }
-.holiday-opt { margin: 0 5px; }
+.tool-btn.holiday-opt { height: 30px; margin: 0 5px; padding: 0 14px; -unity-font-style: bold; }
+.tool-btn.holiday-opt.active { border-color: var(--accent); color: var(--accent); }
+.tool-btn.holiday-go { height: 30px; margin: 0; padding: 0 16px; -unity-font-style: bold; }
+.tool-btn.holiday-go.pending { background-color: rgb(245, 205, 60); border-color: rgb(245, 205, 60); color: rgb(20, 20, 26); }   /* dönüş seçildi, tatil henüz başlamadı: CONFIRM HOLIDAY sarı */
+.tool-btn.holiday-go.pending:hover { background-color: rgb(255, 222, 90); }
 .holiday-days { width: 84px; margin: 0 8px 0 0; }
 .holiday-days > .unity-base-text-field__input { font-size: 14px; height: 30px; -unity-text-align: middle-center; }
 .holiday-days-label { font-size: 13px; -unity-font-style: bold; color: var(--dim); margin: 0 12px 0 0; padding: 0; }
@@ -231,6 +248,8 @@
 .inf-badge.wnt { background-color: rgb(0, 105, 92); }                        /* ilgilenen kulüp var (Wnt) koyu teal */
 .inf-badge.lst { background-color: rgb(59, 91, 219); }                       /* transfer listesinde (Lst) mavi */
 .inf-badge.loa { background-color: rgb(20, 143, 119); }                      /* kiralığa açık (Loa) yeşil */
+.inf-badge.ret { background-color: rgb(141, 85, 36); }                       /* sezon sonunda futbolu bırakacak (Ret) kahverengi */
+.cell.age-ret { color: rgb(222, 150, 96); }                                  /* AGE: bırakacağını açıklamış oyuncunun yaşı (kadro, arama ve draft listeleri) */
 .inf-badge.prm { background-color: rgb(142, 68, 173); }                      /* daha çok oynatma sözü verildi (Prm) mor */
 .inf-badge.onl { background-color: rgb(175, 96, 26); }                       /* kiralık gelmiş oyuncu (OnL) turuncu-kahve */
 /* INF yığını: rozetler üst üste konmuş kartlar gibi (öndeki tam, arkadaki 6 px sağa 3 px aşağı); tıklayınca yan yana açılır (open) */
@@ -261,7 +280,11 @@
 .icon-cell { align-items: center; justify-content: center; height: 100%; min-height: 26px; }   /* 26 ve 64 px satırlarda ortalı */
 .rating-cell { align-items: center; justify-content: center; height: 26px; }   /* listelerde puan rozeti (AV 5 / AV RAT) */
 .rating-pill { min-width: 46px; height: 18px; border-radius: 9px; padding: 0 6px; margin: 0; font-size: 12px; -unity-font-style: bold; -unity-text-align: middle-center; }
-.dot { width: 14px; height: 14px; background-color: rgba(0, 0, 0, 0); }   /* CON / SHP pasta daireleri: Painter2D çizer (SquadPage.DrawPie) */
+.dot { width: 14px; height: 14px; background-color: rgba(0, 0, 0, 0); }   /* sakat artısı (CON): Painter2D çizer (SquadPage.DrawPie) */
+.shp-box { width: 16px; height: 16px; border-radius: 3px; }   /* SHP: renkli kare + koyu sembol (✓ · çift ok · —; SquadPage.SharpCol / DrawSharp) */
+/* CON: FM'deki gibi çubuklu gösterge — ince çerçeveli kutu, içinde sekiz aynı boy dikey çubuk (Painter2D çizer: SquadPage.DrawBars). Squad, Tactics ve maç ekranı listelerinde aynı boy (karar) */
+.cond-box { width: 48.3px; height: 14.7px; flex-shrink: 0; border-width: 1px; border-color: rgb(74, 77, 96); border-radius: 4px; align-items: center; justify-content: center; }
+.cond-bars { width: 39.9px; height: 10.5px; background-color: rgba(0, 0, 0, 0); }
 .morale-dot { width: 16px; height: 16px; border-radius: 8px; align-items: center; justify-content: center; }   /* MOR: renkli daire + dönen koyu ok */
 .morale-arrow { width: 16px; height: 16px; }
 .last5 { flex-direction: row; align-items: flex-end; justify-content: center; height: 26px; padding-bottom: 5px; }
@@ -287,6 +310,7 @@
 .widget-icon { width: 14px; height: 14px; border-radius: 7px; background-color: var(--accent); margin-right: 8px; }
 .widget-title { font-size: 12px; -unity-font-style: bold; color: var(--accent); letter-spacing: 1px; }
 .widget-body { }
+.widget.dark-panel { background-color: rgb(12, 12, 14); }   /* oyuncu sayfasının POSITIONS ve nitelik panelleri: zemin siyaha yakın (FM'deki gibi; tam siyahın bir ton açığı) */
 .wline { font-size: 13px; color: var(--text); white-space: normal; margin-bottom: 2px; }
 .wline.muted { color: var(--dim); }
 .wline.muted-center { color: var(--dim); -unity-text-align: upper-center; margin-top: 4px; }
@@ -304,6 +328,18 @@
 .photo { width: 58px; height: 72px; border-radius: 4px; background-color: rgb(52, 54, 70); color: var(--dim); font-size: 20px; -unity-font-style: bold; -unity-text-align: middle-center; }
 /* nitelikler */
 .attr-col { flex-grow: 1; flex-basis: 0; margin-right: 14px; }
+.mail-attrs { margin-top: 14px; padding: 12px 16px; max-width: 1100px; background-color: rgb(12, 12, 14); }   /* gelen kutusundaki scout raporu: oyuncunun nitelik sütunları (oyuncu sayfasının nitelik paneliyle aynı zemin) */
+/* oyuncu sayfası: sayılar sütunun sağ kenarından 28 px içeride (adlara yaklaşır), sütunlar arasında düşey beyaz çizgi — çizginin iki yanında 28'er px; son sütunda çizgi yok */
+.attr-col.pp-col { padding-right: 28px; margin-right: 28px; border-right-width: 1px; border-right-color: rgba(255, 255, 255, 0.7); }
+.attr-col.pp-col.last { margin-right: 0; border-right-width: 0; }
+/* oyuncu sayfası nitelik satırları: iki tonlu zemin (bir koyu gri, bir açık gri) — çubuktan kalan yerde satırlar ayrılır. Opak renk: proje Linear, saydam beyaz çok açık çıkar */
+.attr-col.pp-col > .attr-row { background-color: rgb(22, 22, 26); }
+.attr-col.pp-col > .attr-row.alt { background-color: rgb(40, 40, 46); }
+/* oyuncu sayfası: değer çubuğu satırı üstten alta TAM doldurur (üstte altta gri yok) — satırın saydam çerçeve payı yok; Highlight çerçevesi satırın üstüne çizilen ayrı katmanda (karar). */
+.attr-col.pp-col > .attr-row { border-width: 0; }
+.attr-col.pp-col > .attr-row .attr-fill { top: 0; bottom: 0; }
+.attr-hl-frame { position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-width: 1px; border-color: rgba(0, 0, 0, 0); border-radius: 3px; }
+.attr-row.hl > .attr-hl-frame { border-color: rgb(72, 214, 232); }
 .attr-title { font-size: 12px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin-bottom: 4px; }
 .attr-row { flex-direction: row; align-items: stretch; height: 21px; margin-bottom: 1px; border-width: 1px; border-color: rgba(0, 0, 0, 0); border-radius: 3px; }   /* çerçeve payı her satırda (saydam): vurgu gelince içerik kaymaz */
 .attr-namebox { flex-grow: 1; }
@@ -371,25 +407,30 @@
 
 /* ---- Inbox ---- */
 /* Satır: sabit yükseklik (ListView fixedItemHeight ile aynı, 48); etiketlerin varsayılan padding/margin'i sıfırlanır ki içerik taşmasın */
-.inbox-row { flex-direction: row; align-items: center; height: 100%; padding: 0 8px 0 10px; overflow: hidden; border-left-width: 4px; border-left-color: rgba(0, 0, 0, 0); }   /* başlık ve alt satır (amblem yok) */
+.inbox-row { flex-direction: row; align-items: center; height: 100%; padding: 0 8px 0 10px; overflow: hidden; border-left-width: 4px; border-left-color: rgba(0, 0, 0, 0); border-bottom-width: 1px; border-bottom-color: var(--line); }   /* başlık ve alt satır (amblem yok); altında mesajları ayıran ince çizgi (FM'deki gibi) */
 .inbox-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; justify-content: center; overflow: hidden; }
-.inbox-meta-row { flex-direction: row; margin-top: 2px; overflow: hidden; }
+.inbox-meta-row { flex-direction: row; align-items: center; margin-top: 2px; overflow: hidden; }
 .inbox-row.unread { border-left-color: var(--blue); }   /* okunmamış: sol başta mavi bant (zemin değişmez) */
 .inbox-title { font-size: 13px; color: var(--dim); margin: 0; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* okunmuş: gri */
 .inbox-title.unread { -unity-font-style: bold; color: white; }
 .inbox-meta { font-size: 11px; color: var(--dim); margin: 0; padding: 0; white-space: nowrap; flex-shrink: 0; }
-.inbox-kind { -unity-font-style: bold; margin-left: 4px; margin-right: 4px; }   /* mesaj türü kendi renginde; iki yanındaki ayraç boşluğu (tarih · TÜR · yanıt durumu) */
-.inbox-kind.k-transfer { color: rgb(96, 204, 128); }
-.inbox-kind.k-match { color: rgb(98, 166, 245); }
-.inbox-kind.k-board { color: rgb(178, 140, 240); }
-.inbox-kind.k-finance { color: rgb(236, 196, 76); }
-.inbox-kind.k-press { color: rgb(236, 120, 186); }
-.inbox-kind.k-scout { color: rgb(80, 206, 206); }
-.inbox-kind.k-player { color: rgb(245, 152, 72); }
-.inbox-kind.k-rivalmanager { color: rgb(255, 136, 112); }
-.inbox-kind.k-calendar { color: rgb(150, 178, 214); }
-.inbox-kind.k-system { color: rgb(160, 162, 172); }
-.inbox-kind.k-training { color: rgb(170, 214, 70); }
+/* Mesaj türü etiketi (FM'deki gibi): satırın alt satırında sağda, türün renginde çerçeveli kutu — çerçeve türün rengi, yazı onun açık tonu, zemin panelin üstünde türün koyu tonu
+   (opak: proje Linear, saydam renk açık çıkar). Renkler: Transfer yeşil, Match mavi, Board mor, Finance altın, Press pembe, Scout turkuaz, Player turuncu, Rival Manager somon,
+   Calendar gri-mavi, System gri, Training açık yeşil. */
+.inbox-kind { -unity-font-style: bold; height: 16px; padding: 0 6px; margin: 0 0 0 6px; border-width: 1px; border-radius: 4px; -unity-text-align: middle-center; }
+.inbox-meta-gap { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+.inbox-meta.answer { margin-left: 4px; }
+.inbox-kind.k-transfer { color: rgb(136, 217, 160); border-color: rgb(96, 204, 128); background-color: rgb(43, 66, 58); }
+.inbox-kind.k-match { color: rgb(137, 188, 248); border-color: rgb(98, 166, 245); background-color: rgb(44, 58, 81); }
+.inbox-kind.k-board { color: rgb(197, 169, 244); border-color: rgb(178, 140, 240); background-color: rgb(60, 53, 80); }
+.inbox-kind.k-finance { color: rgb(241, 211, 121); border-color: rgb(236, 196, 76); background-color: rgb(71, 64, 47); }
+.inbox-kind.k-press { color: rgb(241, 154, 203); border-color: rgb(236, 120, 186); background-color: rgb(71, 49, 69); }
+.inbox-kind.k-scout { color: rgb(124, 218, 218); border-color: rgb(80, 206, 206); background-color: rgb(40, 66, 73); }
+.inbox-kind.k-player { color: rgb(248, 178, 118); border-color: rgb(245, 152, 72); background-color: rgb(73, 55, 46); }
+.inbox-kind.k-rivalmanager { color: rgb(255, 166, 148); border-color: rgb(255, 136, 112); background-color: rgb(75, 52, 54); }
+.inbox-kind.k-calendar { color: rgb(176, 197, 224); border-color: rgb(150, 178, 214); background-color: rgb(54, 60, 75); }
+.inbox-kind.k-system { color: rgb(184, 185, 193); border-color: rgb(160, 162, 172); background-color: rgb(56, 57, 66); }
+.inbox-kind.k-training { color: rgb(191, 224, 116); border-color: rgb(170, 214, 70); background-color: rgb(58, 68, 46); }
 .inbox-meta.ask { color: var(--red); -unity-font-style: bold; }
 .inbox-body { padding: 8px 10px 4px 10px; }
 .inbox-para { margin: 0 0 12px 0; padding: 0; }
@@ -484,18 +525,30 @@
 .setup-btn:disabled:hover { background-color: var(--blue); }
 .setup-btn.compact { height: 30px; padding: 0 14px; font-size: 13px; }
 .setup-btn.secondary { background-color: var(--panel-2); color: var(--text); border-width: 1px; border-color: var(--line); }
-.budget-row { margin-top: 6px; padding: 5px 10px; background-color: var(--panel-2); border-radius: 4px; }
-.budget-row.colored { border-left-width: 4px; }
-.slider-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
-.slider-block { position: absolute; top: 0; bottom: 0; background-color: var(--red); border-radius: 2px; opacity: 0.85; }
-.budget-row.transfer { border-left-width: 4px; border-left-color: var(--green); margin-bottom: 4px; }
-.budget-name { font-size: 13px; -unity-font-style: bold; color: var(--text); letter-spacing: 1px; }
-.budget-value { font-size: 13px; -unity-font-style: bold; color: var(--accent); }
-.budget-slider { margin: 4px 0 0 0; }
-.budget-hint { font-size: 13px; color: var(--dim); white-space: normal; margin-top: 3px; }   /* karar 2026-09-21: yalnızca alt–üst sınır, daha büyük */
-.budget-remaining { margin-top: 6px; font-size: 15px; -unity-font-style: bold; color: var(--green); letter-spacing: 1px; }
-.budget-remaining.bad { color: var(--red); }
 .budget-error { font-size: 13px; color: var(--red); white-space: normal; min-height: 16px; }
+/* İki bütçenin kaydırıcısı (Pages.SplitSlider — FM27'nin Budget Adjustment penceresi gibi): kurulumun BUDGET sayfası, FINANCES › Summary, draft'ın Staff sayfası.
+   Üstte solda Staff Budget, sağda Transfer Budget (ad soluk, rakam kalın); altında ‹ · noktalı ince ray ve yuvarlak tutamak · ›; en altta tek satır not. */
+.split-box { flex-direction: column; flex-shrink: 0; }
+.split-head { flex-direction: row; justify-content: space-between; align-items: flex-start; }
+.split-side { flex-direction: column; align-items: flex-start; }
+.split-side.right { align-items: flex-end; }
+.split-name { font-size: 14px; color: var(--dim); margin: 0; padding: 0; }
+.split-value { font-size: 18px; -unity-font-style: bold; color: var(--text); margin: 2px 0 0 0; padding: 0; }
+.split-row { flex-direction: row; align-items: center; margin-top: 8px; }
+.split-arrow { width: 36px; height: 36px; padding: 0; margin: 0; flex-shrink: 0; background-color: var(--panel-2); color: var(--text); border-width: 1px; border-color: var(--line); border-radius: 4px; font-size: 20px; -unity-text-align: middle-center; }
+.split-arrow:hover { border-color: var(--dim); }
+.split-arrow:disabled { opacity: 0.4; }
+.split-slider { flex-grow: 1; margin: 0 10px; height: 36px; }
+.split-slider > .unity-base-field__input { margin: 0; }
+.split-slider .unity-base-slider__input { margin: 0; height: 36px; }
+.split-slider .unity-base-slider__drag-container { height: 36px; }
+.split-slider .unity-base-slider__tracker { height: 4px; margin-top: -2px; border-radius: 2px; background-color: rgb(118, 122, 134); border-width: 0; }
+.split-slider .unity-base-slider__dragger { width: 20px; height: 20px; margin-top: -10px; border-radius: 10px; background-color: rgb(214, 120, 255); border-width: 2px; border-color: rgb(236, 236, 242); }   /* yuvarlak tutamak (FM'in menekşesi, açık çerçeve) */
+.split-slider .unity-base-slider__dragger:hover { background-color: rgb(226, 150, 255); }
+.split-slider .unity-base-slider__dragger-border { display: none; }
+.split-dots { position: absolute; left: 0; right: 0; top: 0; bottom: 0; flex-direction: row; justify-content: space-between; align-items: center; }   /* rayın üstünde eşit aralıklı noktalar */
+.split-dot { width: 2px; height: 2px; border-radius: 1px; background-color: rgb(214, 216, 224); }
+.split-note { font-size: 14px; color: var(--text); margin: 10px 0 0 0; padding: 0; white-space: normal; }
 
 /* ---- Sıcak koltuk devir perdesi ---- */
 .handover { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: rgb(11, 12, 17); align-items: center; justify-content: center; }
@@ -542,7 +595,7 @@
 .modal-card.wide { width: 700px; align-items: stretch; }
 .modal-sec-head { font-size: 12px; -unity-font-style: bold; color: var(--accent); letter-spacing: 1px; margin: 10px 0 3px 0; }
 .modal-sec-text { font-size: 13px; color: var(--text); white-space: normal; margin: 0; }
-.toast { position: absolute; left: 30%; right: 30%; top: 44%; padding: 16px 28px; background-color: rgb(180, 60, 50); color: white; -unity-text-align: middle-center; border-radius: 6px; font-size: 26px; white-space: normal; }   /* bildirim: ekranın ortasında, iki kat büyük (altta küçükken gözden kaçıyordu); 2,5 sn sonra kaybolur */
+.toast { position: absolute; left: 32%; right: 32%; top: 44%; padding: 12px 22px; background-color: rgb(180, 60, 50); color: white; -unity-text-align: middle-center; border-radius: 6px; font-size: 21px; white-space: normal; }   /* bildirim: ekranın ortasında, 21 px; 2,5 sn sonra kaybolur */
 
 /* ---- Üst şerit arama kutusu ---- */
 /* Üst şerit arama kutusu: Scouting/Draft sayfalarındaki kutuyla aynı görünüm (draft-search sınıfı UXML'de); burada yalnızca en ve boşluk */
@@ -848,9 +901,9 @@
 .tac-empty.fit-s1 > .tac-empty-dot, .tac-empty.fit-s2 > .tac-empty-dot, .tac-empty.fit-s3 > .tac-empty-dot, .tac-empty.fit-s4 > .tac-empty-dot, .tac-empty.fit-s5 > .tac-empty-dot { width: 24px; height: 24px; border-radius: 12px; }
 .tac-empty.fit-s1 > .tac-empty-dot { border-color: rgb(190, 60, 60);  background-color: rgba(190, 60, 60, 0.75); }
 .tac-empty.fit-s2 > .tac-empty-dot { border-color: rgb(210, 110, 40); background-color: rgba(210, 110, 40, 0.75); }
-.tac-empty.fit-s3 > .tac-empty-dot { border-color: rgb(225, 200, 40); background-color: rgba(225, 200, 40, 0.80); }   /* 3★ sarı */
-.tac-empty.fit-s4 > .tac-empty-dot { border-color: rgb(30, 130, 65);  background-color: rgba(30, 130, 65, 0.85); }   /* 3½★ koyu yeşil */
-.tac-empty.fit-s5 > .tac-empty-dot { border-color: rgb(60, 170, 85);  background-color: rgba(60, 170, 85, 0.75); }   /* 4★+ açık (parlak) yeşil */
+.tac-empty.fit-s3 > .tac-empty-dot { border-color: rgb(225, 200, 40); background-color: rgba(225, 200, 40, 0.80); }   /* 2½★ sarı */
+.tac-empty.fit-s4 > .tac-empty-dot { border-color: rgb(30, 130, 65);  background-color: rgba(30, 130, 65, 0.85); }   /* 3★ koyu yeşil */
+.tac-empty.fit-s5 > .tac-empty-dot { border-color: rgb(60, 170, 85);  background-color: rgba(60, 170, 85, 0.75); }   /* 3½★+ açık (parlak) yeşil */
 .tac-empty.fit-s1 > .tac-empty-stars { color: rgb(255, 120, 120); }
 .tac-empty.fit-s2 > .tac-empty-stars { color: rgb(255, 160, 80); }
 .tac-empty.fit-s3 > .tac-empty-stars { color: rgb(255, 235, 90); }
@@ -1117,6 +1170,29 @@
 .comp-status { flex-shrink: 0; margin-bottom: 8px; }
 .comp-big { font-size: 15px; -unity-font-style: bold; color: var(--text); margin: 0 0 4px 0; padding: 0; white-space: normal; }
 .comp-body { flex-grow: 1; flex-shrink: 1; min-height: 0; }
+/* WORLD › Overview (tasarım §11.15): 3 × 2 lig paneli — başlık (bayrak · ad › · tur), solda LATEST RESULTS, sağda LEAGUE TABLE (kendi içinde kayar); sayfa kaymaz, paneller ekranı doldurur */
+.wl-page { flex-direction: column; }
+.wl-row { flex-direction: row; flex-grow: 1; flex-basis: 0; min-height: 0; margin-bottom: 10px; }
+.wl-cell { flex-grow: 1; flex-basis: 0; min-width: 0; margin-right: 10px; }
+.wl-panel { flex-direction: column; background-color: var(--panel); border-width: 1px; border-color: var(--line); border-radius: 4px; padding: 8px 10px 6px 10px; }
+.wl-head { flex-direction: row; align-items: center; flex-shrink: 0; height: 32px; margin-bottom: 4px; padding: 0 4px; border-radius: 3px; }
+.wl-head:hover { background-color: rgba(255, 255, 255, 0.05); }
+.wl-name { flex-grow: 1; font-size: 15px; -unity-font-style: bold; color: var(--text); margin: 0 0 0 8px; padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-head:hover .wl-name { color: var(--accent); }
+.wl-round { font-size: 12px; color: var(--dim); margin: 0; padding: 0; flex-shrink: 0; }
+.wl-body { flex-direction: row; flex-grow: 1; min-height: 0; }
+.wl-table { flex-grow: 56; flex-basis: 0; min-width: 0; margin-right: 12px; flex-direction: column; }   /* panelin solu: puan tablosu */
+.wl-stats { flex-grow: 44; flex-basis: 0; min-width: 0; flex-direction: column; overflow: hidden; }   /* panelin sağı: GOALS · AVERAGE RATING · ASSISTS ilk üçleri üst üste (WorldPage.LeagueStats) */
+.wl-stat-sec { flex-shrink: 0; margin-bottom: 8px; }
+.wl-stat-row { align-items: center; height: 22px; padding: 0 4px; border-radius: 3px; }
+.wl-stat-row:hover { background-color: rgba(255, 255, 255, 0.05); }
+.wl-stat-row:hover .wl-stat-name { color: var(--accent); }
+.wl-stat-rank { width: 36px; flex-shrink: 0; font-size: 12px; color: var(--dim); margin: 0; padding: 0; }
+.wl-stat-name { flex-grow: 1; flex-basis: 0; min-width: 0; font-size: 13px; color: var(--text); margin: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-stat-val { width: 40px; flex-shrink: 0; font-size: 13px; -unity-font-style: bold; color: var(--text); -unity-text-align: middle-right; margin: 0; padding: 0; }
+.wl-stat-none { font-size: 12px; margin: 0 0 0 4px; padding: 0; }
+.wl-sub { font-size: 12px; -unity-font-style: bold; color: var(--accent); letter-spacing: 1px; margin: 0 0 4px 0; padding: 0; flex-shrink: 0; }
+.wl-sub:hover { color: var(--text); }
 /* Competitions › Past Seasons (tasarım §11.10): sezon panelinde beş sütun — yarışma bandı + sonuç satırları (etiket · amblem · kulüp · değer) */
 .ps-col { flex-grow: 1; flex-basis: 0; min-width: 0; margin-right: 10px; }
 .ps-row { flex-direction: row; align-items: center; height: 24px; }

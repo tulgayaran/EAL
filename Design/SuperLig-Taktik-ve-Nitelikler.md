@@ -589,6 +589,8 @@ LoneWide bek (kanadında önünde satır ≤ 2 oyuncu yok) kanat hücumcusu (Wid
 
 Oyuncu maça dört katmanla girer: ham nitelikler önce **on altı bileşik puana** (8.1) dönüşür; her bileşik kullanılacağı anda **etkin değere** (8.2: aşinalık, enerji, keskinlik, moral, maç günü rastgelesi, form, takım çarpanları) çevrilir; birkaç ham nitelik bileşiğe girmeden **doğrudan** okunur (8.5); maç başında oyuncu başına **sabitler** (8.3) kurulur. Aşağıda her bileşiğin hangi fonksiyonda hangi formüle girdiği verilir (8.4).
 
+**Kalite kontrastı** (`MatchQualityContrast` 1,75; Motor §3.6). Motor oyuncunun ham niteliklerini olduğu gibi değil, maça göre kaydırılmış okur: maç başında her oyuncunun bütün nitelikleri yuvarla(0,75 × (OVR − maçın ilk 22'sinin OVR ortalaması)) iç puan kayar (5 iç puan FM ölçeğinde 1). Aşağıdaki bileşikler (8.1) ve doğrudan okunan nitelikler (8.5) bu kaydırılmış değerlerle hesaplanır. Denk takımların maçında kayma sıfıra yakındır; güçlü takımın oyuncuları zayıf rakibe karşı niteliklerinin üstünde, zayıf takımınkiler altında oynar — Best11'de 1 OVR sezonda 5,5 puan eder (Motor §23.17).
+
 **8.1 Ham nitelik → bileşik** (`MatchRatings.Compute`, 1–20'ye kırpılır; boy payı = clamp((boy − 181)/8, −1,5, +1,5)):
 
 | Bileşik | Formül |

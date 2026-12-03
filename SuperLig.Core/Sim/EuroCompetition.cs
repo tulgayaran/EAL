@@ -87,7 +87,7 @@ namespace SuperLig.Core.Sim
         public static string MatchLabel(Match m)
         {
             if (ChampionshipPlayoff.IsPlayoff(m)) return ChampionshipPlayoff.MatchLabel(m);
-            if (m.Competition == CompetitionKind.SuperLig || m.Competition == CompetitionKind.Championship) return $"Matchday {m.Round}";   // lig maçı (Championship de: eskiden "League phase · Matchday" çıkıyordu)
+            if (m.Competition == CompetitionKind.SuperLig || m.Competition == CompetitionKind.Championship || m.Competition == CompetitionKind.League) return $"Matchday {m.Round}";   // lig maçı (Championship de: eskiden "League phase · Matchday" çıkıyordu)
             if (m.Competition == CompetitionKind.FaCup) return DomesticCup.MatchLabel(m);
             if (m.Competition == CompetitionKind.Friendly) return "Friendly";
             if (m.Leg == 0) return $"League phase · Matchday {m.Round}";
@@ -96,7 +96,9 @@ namespace SuperLig.Core.Sim
             return $"{StageName(stage)} · {(m.Leg == 1 ? "1st" : "2nd")} leg";
         }
 
-        public static string KindName(CompetitionKind k) => k switch { CompetitionKind.ChampionsLeague => "Champions League", CompetitionKind.EuropaLeague => "Europa League", CompetitionKind.FaCup => "FA Cup", CompetitionKind.Friendly => "Friendly", CompetitionKind.Championship => "Championship", _ => "Premier League" };
+        public static string KindName(CompetitionKind k) => k switch { CompetitionKind.ChampionsLeague => "Champions League", CompetitionKind.EuropaLeague => "Europa League", CompetitionKind.FaCup => "FA Cup", CompetitionKind.Friendly => "Friendly", CompetitionKind.Championship => "Championship", CompetitionKind.League => "League", _ => "Premier League" };
+        /// <summary>Maçın yarışmasının adı; arka plan liginde ligin kendi adı ("Bundesliga").</summary>
+        public static string KindName(Model.World w, Match m) => m.Competition == CompetitionKind.League ? (w?.LeagueOf(m.HomeClubId)?.Name ?? "League") : KindName(m.Competition);
 
         // ---------- Kurulum ----------
         /// <summary>

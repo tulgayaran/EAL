@@ -56,7 +56,7 @@ namespace SuperLig.Core.Net
         public NetClient(INetTransport transport, string name, string token = null)
         {
             Transport = transport; Name = name ?? "Manager"; Token = token ?? Guid.NewGuid().ToString("N");
-            transport.PeerDisconnected += _ => { Connected = false; Log?.Invoke("host bağlantısı koptu" + (transport is TcpTransport tt && tt.LastTimeout != null ? " — " + tt.LastTimeout : "")); Disconnected?.Invoke(); };
+            transport.PeerDisconnected += _ => { Connected = false; if (Session != null) Session.RemoteDayEnd = false;   /* host yok: bekleyen gün sonu burada oynatılır */ Log?.Invoke("host bağlantısı koptu" + (transport is TcpTransport tt && tt.LastTimeout != null ? " — " + tt.LastTimeout : "")); Disconnected?.Invoke(); };
             transport.Received += OnReceived;
             transport.Send(0, NetProtocol.Pack(NetProtocol.Msg.Hello, w => { w.Write(NetProtocol.Version); w.Write(Name); w.Write(Token); }));
         }
@@ -138,6 +138,7 @@ namespace SuperLig.Core.Net
                         break;
                     }
                     case NetProtocol.Msg.Lobby: Lobby = NetProtocol.ReadLobby(r); LobbyChanged?.Invoke(); break;
+                    case NetProtocol.Msg.DayEnd: { int day = r.ReadInt32(); var packet = NetProtocol.ReadBytes(r); if (Session != null && !_resyncPending) Session.ReceiveDayEnd(day, packet); break; }   // host'un gün sonu raporları (yeni anlık görüntü bekleniyorsa yok sayılır)
                     case NetProtocol.Msg.Notice: { string t = r.ReadString(); Log?.Invoke("host bildirimi: " + t); Notice?.Invoke(t); break; }
                     case NetProtocol.Msg.Pong: break;
                 }
@@ -154,6 +155,7 @@ namespace SuperLig.Core.Net
             GameConfig.LoadJson(config);
             var session = SaveGame.FromBytes(snapshot, out int savedSeat);
             session.Online = true;
+            session.RemoteDayEnd = true;   // gün sonu maçlarını host oynatır; bu kopya raporları bekler (tasarım §10.1)
             for (int s = 0; s < World.HumanSeats; s++) session.SeatAi[s] = (aiMask & (1 << s)) != 0;
             Session = session; Seat = seat; Seq = seq; Lobby = lobby; _resyncPending = false;
             Log?.Invoke($"katıldı: koltuk {seat}, sıra {seq}, anlık görüntü {snapshot.Length / 1024} KB");

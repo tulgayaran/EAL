@@ -188,16 +188,13 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Kimlik: {ManagerName} / {ClubName} ({ShortName}) {PrimaryColor}/{SecondaryColor}, stad {StadiumName}, amblem {BadgeId}";
     }
 
-    /// <summary>Oyun başı bütçe dağılımı (€): tesis, U21, personel (yıllık maaş tavanı); kalan = transfer bütçesi. Scout / Coach eski kalemler (yok sayılır). Sınırlar BudgetRules'ta doğrulanır.</summary>
+    /// <summary>İKİ BÜTÇENİN PAYLAŞIMI (Finans §1): personel bütçesi (teknik ekip ve scoutların yıllık maaş tavanı, €) — transfer bütçesi toplamdan kalanıdır. Kurulumda bütçeyi kurar
+    /// (Budget, TransferBudget, StaffBudget); kurulumdan sonra aynı komut kaydırıcıdır: personel bütçesi yeni değere gelir, fark transfer bütçesinden düşer ya da ona eklenir
+    /// (GameSession.StaffBudgetRange içinde; oyuncu draft'ı sürerken kapalı).</summary>
     public sealed class SetBudgetCommand : Command
     {
-        public long Facilities { get; set; }
-        public long Scout { get; set; }
-        public long Coach { get; set; }
-        public long Youth { get; set; }
-        /// <summary>Personel bütçesi (teknik ekip ve scout yıllık maaş tavanı; ağ protokolü 48).</summary>
         public long Staff { get; set; }
-        public override string Describe() => $"Bütçe: tesis {Model.Money.Format(Facilities)}, U21 {Model.Money.Format(Youth)}, personel {Model.Money.Format(Staff)}/yıl";
+        public override string Describe() => $"Bütçe: personel {Model.Money.Format(Staff)}/yıl";
     }
 
     /// <summary>Oyun başı kurulum tamamlandı (kimlik + bütçe girildi). Herkes gönderince oturum kurulumu kapatır: karşılama mesajları, draft açılır.</summary>
@@ -280,6 +277,18 @@ namespace SuperLig.Core.Commands
     {
         public string MatchKey { get; set; } = ""; public int Chain { get; set; } public long Packed { get; set; }   // 19 kademe, 5 tabanı (Tactic.PackInstructions)
         public override string Describe() => $"Maç talimatları {MatchKey} @{Chain}: {Packed}";
+    }
+    /// <summary>MENAJER TATİLİ (HOLIDAY penceresi › CONFIRM HOLIDAY / üst şerit STOP; tasarım §2.8 "Menajer tatili"): On = tatile çık (UntilTicks: dönüş günü, 0 = süresiz; seçenekler kulübe yazılır, hatırlanır),
+    /// Off = dön. Tatildeyken kulübü yardımcı yönetir (GameSession.SeatAway); kayda ve ağa girer.</summary>
+    public sealed class HolidayCommand : Command
+    {
+        public bool On { get; set; }
+        public long UntilTicks { get; set; }
+        public HolidayOffers Offers { get; set; } = HolidayOffers.RejectAll;
+        public bool ListedOnly { get; set; }
+        public bool UseTactics { get; set; } = true;
+        public bool UseSelection { get; set; } = true;
+        public override string Describe() => On ? $"Tatil: {(UntilTicks > 0 ? new DateTime(UntilTicks).ToString("dd.MM.yyyy") : "süresiz")}; teklifler {Offers}{(ListedOnly ? " (yalnız listedekiler)" : "")}; taktik {(UseTactics ? "menajerin" : "yardımcının")}, kadro {(UseSelection ? "menajerin" : "yardımcının")}" : "Tatil: dönüş";
     }
     /// <summary>Geçici deneme kipi (üst şerit INSTANT RESULT / RUN SEASON): açıkken insan kulüplerinin maç kadrosunu ve taktiğini de yapay zekâ kurar (kulübün kayıtlı taktiğine dokunmadan), CONTINUE gelen kutusu / kadro / antrenman
     /// kilitlerine takılmaz ve bütün koltukları hazır sayar; antrenman şablonla yürür, haftalık antrenman sorusu sorulmaz. Oturum düzeyindedir (kayda ve anlık görüntüye girmez: yalnız tek oyuncu).</summary>
@@ -510,15 +519,17 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Gelen kutusu: mesaj {MessageIndex} okundu";
     }
 
-    public enum StaffOp { Toggle, Submit }
+    public enum StaffOp { Toggle, Submit, Hire, Fire }
 
-    /// <summary>Teknik ekip ve scout seçimi (draft'ın son adımı, oyuncular imzalandıktan sonra; DraftStage.Staff; Sim.StaffDraft): Toggle = listedeki kişiyi seç / bırak (yıllık maaşı draft'tan kalan transfer bütçesinden düşer / döner;
-    /// koç ve scout üst sınırları), Submit = seçimi gönder (kişiler kulübe bağlanır; herkes gönderince draft kapanır).</summary>
+    /// <summary>Teknik ekip ve scoutlar. DRAFT'IN SON ADIMI (oyuncular imzalandıktan sonra; DraftStage.Staff; Sim.StaffDraft): Toggle = listedeki kişiyi seç / bırak (yıllık maaşlar personel
+    /// bütçesine sığmalı; koç ve scout üst sınırları), Submit = seçimi gönder (kişiler kulübe bağlanır; herkes gönderince draft kapanır). DRAFT KAPANDIKTAN SONRA, oyunun her anında
+    /// (GameSession.StaffMarket): Hire = kişiyi işe al (havuzdan ya da bir yapay zekâ kulübünden — kulübüne eşdeğeri gelir; personel bütçesi ve üst sınırlar içinde), Fire = kendi
+    /// personelini kov (kalan sözleşmesinin maaşı kasadan ödenir; koç ve scout alt sınırlarının altına inilmez).</summary>
     public sealed class StaffCommand : Command
     {
         public StaffOp Op { get; set; }
         public int StaffId { get; set; }
-        public override string Describe() => Op == StaffOp.Submit ? "Personel: gönder" : $"Personel: seç/bırak {StaffId}";
+        public override string Describe() => Op == StaffOp.Submit ? "Personel: gönder" : Op == StaffOp.Hire ? $"Personel: işe al {StaffId}" : Op == StaffOp.Fire ? $"Personel: kov {StaffId}" : $"Personel: seç/bırak {StaffId}";
     }
 
     public enum LoanOp { Take, Repay }
@@ -601,7 +612,7 @@ namespace SuperLig.Core.Commands
     /// <summary>İki seçenek (karar: "1 ay" kaldırıldı — üç düğme oyuncu sayfasında yıldızları boğuyordu): Week → 1 hafta (bir basamak), Full → tam rapor.</summary>
     public enum ScoutMode { Week, Full }
 
-    /// <summary>Oyuncu sayfasından scout görevi: Week → 1 hafta (bir basamak, en çok good), Full → tam rapor (ücret ve süre kalan bilinmezliğe göre: vague ~2 ay / fair ~1 ay / good ~2 hafta, ±1 hafta). Ücret kasadan düşer.</summary>
+    /// <summary>Oyuncu sayfasından scout görevi: Week → 1 hafta (bir basamak, en çok good), Full → tam rapor (ücret ve süre kalan bilinmezliğe göre: none ~2 ay / fair ~1 ay / good ~2 hafta, ±1 hafta). Ücret kasadan düşer.</summary>
     public sealed class ScoutPlayerCommand : Command
     {
         public int PlayerId { get; set; }

@@ -51,7 +51,7 @@ namespace SuperLig.Core.Net
 
         public NetHost(GameSession session, INetTransport transport, string hostName)
         {
-            Session = session; Transport = transport; HostName = hostName ?? "Host";
+            Session = session; Transport = transport; HostName = hostName ?? "Host"; Hook(null, session);
             _seats[0] = new SeatInfo { Name = HostName, Token = "host", Peer = -1 };
             transport.PeerConnected += OnPeerConnected;
             transport.PeerDisconnected += OnPeerDisconnected;
@@ -135,10 +135,27 @@ namespace SuperLig.Core.Net
             return r;
         }
 
+        /// <summary>Gün sonu yalnız host'ta (tasarım §10.1): oturumun gün sonu olayına bağlanır — maçlar oynanınca raporlar bağlı herkese tek pakette gider (Msg.DayEnd: gün numarası + paket).
+        /// Bağlı istemci yoksa raporlar kodlanmaz.</summary>
+        private void Hook(GameSession old, GameSession now)
+        {
+            if (old != null) old.DayEndSimulated -= OnDayEndSimulated;
+            if (now != null) { now.RemoteDayEnd = false; now.DayEndSimulated += OnDayEndSimulated; }
+        }
+
+        private void OnDayEndSimulated(int day, Func<byte[]> encode)
+        {
+            if (_peerSeat.Count == 0) return;
+            var data = encode();
+            var pkt = NetProtocol.Pack(NetProtocol.Msg.DayEnd, w => { w.Write(day); NetProtocol.WriteBytes(w, data); });
+            foreach (var p in _peerSeat.Keys.ToList()) Transport.Send(p, pkt);
+            Log?.Invoke($"gün sonu raporları gönderildi: gün {day}, {data.Length / 1024} KB, {_peerSeat.Count} istemci");
+        }
+
         /// <summary>Host kayıt yükledi / oturum değişti: herkese yeni anlık görüntü.</summary>
         public void ReplaceSession(GameSession session)
         {
-            Session = session;
+            Hook(Session, session); Session = session;
             foreach (var kv in _peerSeat.ToList()) SendWelcome(kv.Key, kv.Value);
             LobbyChanged?.Invoke();
         }
@@ -159,11 +176,11 @@ namespace SuperLig.Core.Net
             return list;
         }
 
-        /// <summary>Bağlı olmayan, vekilde de olmayan dolu koltuklar (host'un "AI devralsın" düğmesi bunlar için).</summary>
+        /// <summary>Bağlı olmayan, vekilde ya da tatilde de olmayan dolu koltuklar (host'un "AI devralsın" düğmesi bunlar için; tatildeki koltuk zaten beklenmez — GameSession.SeatAway).</summary>
         public List<int> MissingSeats()
         {
             var list = new List<int>();
-            for (int s = 1; s < World.HumanSeats; s++) if (Session.SeatOccupied[s] && !Session.SeatAi[s] && (_seats[s] == null || _seats[s].Peer < 0)) list.Add(s);
+            for (int s = 1; s < World.HumanSeats; s++) if (Session.SeatOccupied[s] && !Session.SeatAway(s) && (_seats[s] == null || _seats[s].Peer < 0)) list.Add(s);
             return list;
         }
 

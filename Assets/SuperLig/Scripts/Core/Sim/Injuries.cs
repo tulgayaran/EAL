@@ -209,7 +209,7 @@ namespace SuperLig.Core.Sim
         public static Match NextOfficialMatch(World w, int clubId)
         {
             Match best = null; var today = w.Calendar.Today.Date;
-            foreach (var m in w.AllMatches())
+            foreach (var m in w.MatchesOf(clubId))
                 if (!m.Played && m.Competition != CompetitionKind.Friendly && m.Date.Date >= today && (m.HomeClubId == clubId || m.AwayClubId == clubId)
                     && (best == null || m.Date < best.Date || m.Date == best.Date && (int)m.Competition < (int)best.Competition)) best = m;
             return best;
@@ -255,8 +255,8 @@ namespace SuperLig.Core.Sim
             return extra;
         }
 
-        /// <summary>Gün ilerleyince: her sakatın iyileşmesi tedavi hızı kadar ilerler (StaffEffects.TreatmentRates — insan kulübünde fizyoterapistlerin kalitesi ve sayısı: 1,0–1,15 gün/gün,
-        /// fizyosu olmayan sakat 1,0; yapay zekâ ve personelsiz kayıt 1,0), kondisyonu toparlar (çok hafif / hafif sağlıklı oyuncu gibi sakatlığın tavanına kadar — HealthyRecovery, ConditionCap; orta / ağır günde +1, en çok 75); ilerlemesi süresine ulaşan iyileşir (kondisyon en az 70, maç formu olduğu gibi — maç oynamadan gelmez; Player.BackFromInjury işaretlenir). Dönüş: iyileşenler.</summary>
+        /// <summary>Gün ilerleyince: her sakatın iyileşmesi tedavi hızı kadar ilerler (StaffEffects.TreatmentRates — kulübün fizyoterapistlerinin kalitesi ve sayısı: 1,0–1,15 gün/gün,
+        /// fizyosu olmayan sakat 1,0; personelsiz oyun 1,0), kondisyonu toparlar (çok hafif / hafif sağlıklı oyuncu gibi sakatlığın tavanına kadar — HealthyRecovery, ConditionCap; orta / ağır günde +1, en çok 75); ilerlemesi süresine ulaşan iyileşir (kondisyon en az 70, maç formu olduğu gibi — maç oynamadan gelmez; Player.BackFromInjury işaretlenir). Dönüş: iyileşenler.</summary>
         public static List<Player> DayTick(World world, Club club, DateTime today)
         {
             var healed = new List<Player>();

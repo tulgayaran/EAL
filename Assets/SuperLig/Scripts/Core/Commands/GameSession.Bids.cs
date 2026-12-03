@@ -41,6 +41,8 @@ namespace SuperLig.Core.Commands
             if (World.Draft != null && World.Draft.Active && !World.Draft.Resolved) return CommandResult.Fail("Offers open when the draft is over.");
             var p = World.GetPlayer(cmd.PlayerId); if (p == null) return CommandResult.Fail("player not found");
             string sur = Surname(p.Name);
+            if (p.Retired) return CommandResult.Fail($"{sur} has retired.");
+            if (p.Retiring) return CommandResult.Fail($"{sur} is retiring at the end of the season.");   // emeklilik: bırakacak oyuncu için teklif yapılmaz
             if (p.ClubId == club.Id) return CommandResult.Fail($"{sur} is already your player.");
             if (!p.ClubId.HasValue) return CommandResult.Fail($"{sur} is a free agent — talk to the player directly.");
             { var ln = World.LoanLive(p.Id); if (ln != null) return CommandResult.Fail(ln.Status == LoanStatus.Active ? $"{sur} is on loan at {World.GetClub(ln.ToClubId)?.Name} until {ln.Ends:d MMMM} — no offers can be made for him." : $"{sur} has agreed to join {World.GetClub(ln.ToClubId)?.Name} on loan — no offers can be made for him."); }
@@ -163,7 +165,7 @@ namespace SuperLig.Core.Commands
             if (seller.IsHuman)
             {
                 bid.ReplyOn = null;
-                if (seller.Seat < 0 || !SeatOccupied[seller.Seat] || SeatAi[seller.Seat])   // menajer yok / vekilde: oyuncu satılmaz
+                if (seller.Seat < 0 || !SeatOccupied[seller.Seat] || SeatAway(seller.Seat))   // menajer yok / vekilde / tatilde: öbür menajere oyuncu satılmaz
                 {
                     bid.Response = $"{seller.Name} are not selling anyone while their manager is away.";
                     RejectBid(bid, buyer, seller, p);
@@ -460,7 +462,13 @@ namespace SuperLig.Core.Commands
             {
                 var p = World.GetPlayer(bid.PlayerId);
                 if (p == null || p.ClubId != bid.SellerClubId) { bid.Status = BidStatus.Lapsed; bid.ClosedOn = today; CloseBidQuestion(bid); continue; }
-                if (bid.Status == BidStatus.Sent && bid.SellerSeat >= 0 && bid.SellerSeat < World.HumanSeats && (!SeatOccupied[bid.SellerSeat] || SeatAi[bid.SellerSeat]))
+                if (bid.Status == BidStatus.Sent && bid.AiBuyer && bid.SellerSeat < World.HumanSeats && SeatOccupied[bid.SellerSeat] && !SeatAi[bid.SellerSeat] && OnHoliday(bid.SellerSeat))
+                {
+                    // menajer tatilde: tatilden önce gelmiş, yanıt bekleyen yapay zekâ teklifini yardımcı seçeneğe göre yanıtlar (tatilde gelenler açılırken yanıtlanır — AskBidOrHoliday)
+                    HolidayAnswerBid(bid, p, World.GetClub(bid.BuyerClubId), World.GetClub(bid.SellerClubId));
+                    continue;
+                }
+                if (bid.Status == BidStatus.Sent && bid.SellerSeat >= 0 && bid.SellerSeat < World.HumanSeats && (!SeatOccupied[bid.SellerSeat] || SeatAway(bid.SellerSeat)))
                 {
                     // satıcının menajeri yanıt vermeden ayrıldı / kulübü vekile bıraktı: bekleyen teklif reddedilir (vekil oyuncu satmaz)
                     var buyer = World.GetClub(bid.BuyerClubId); var seller = World.GetClub(bid.SellerClubId);

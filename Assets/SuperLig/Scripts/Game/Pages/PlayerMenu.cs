@@ -78,10 +78,12 @@ namespace SuperLig.Game.Pages
         private static void Refresh() { if (!UIShell.Instance.OnMatchScreen) UIShell.Instance.Rebuild(); }
 
         /// <summary>Menüyü açar: seçenekler (Items); yapılamayan soluk, tıklanmaz, ipucunda nedeni.</summary>
-        public static void Show(Player p, UnityEngine.Vector2 worldPos)
+        public static void Show(Player p, UnityEngine.Vector2 worldPos) => ShowItems(Items(p), worldPos);
+
+        /// <summary>Sağ tık menüsü (oyuncu menüsüyle aynı görünüm; personel menüsü de bunu kullanır — StaffTable): seçenekler (yazı, iş — null ise soluk, tıklanmaz —, kapalıysa nedeni) imlecin yanında açılır.</summary>
+        public static void ShowItems(List<(string text, Action act, string why)> items, UnityEngine.Vector2 worldPos)
         {
-            var items = Items(p);
-            if (items.Count == 0) return;
+            if (items == null || items.Count == 0) return;
             var menu = new VisualElement(); menu.AddToClassList("ctx-menu");
             foreach (var (text, act, why) in items)
             {
@@ -241,11 +243,11 @@ namespace SuperLig.Game.Pages
         public static void ConfirmScout(Player p, ScoutMode mode)
         {
             var world = Boot.World; var my = Boot.MyClub; if (world == null || my == null) return;
-            int level = Knowledge.LevelIndex(world, my, p);   // 0 vague · 1 fair · 2 good
+            int level = Knowledge.LevelIndex(world, my, p);   // 0 none · 1 fair · 2 good
             var (fee, days, _) = GameSession.ScoutTerms(mode, level);
             string what = mode == ScoutMode.Full ? "until he is fully scouted" : "for a week";
             string effect = mode == ScoutMode.Full ? $"Full report in {GameSession.ApproxDuration(days)} (give or take a week): every attribute exact."
-                                                   : $"Report in {days} days: one step better (vague → fair → good).";
+                                                   : $"Report in {days} days.";
             UIShell.Instance.Confirm("Scout Player",
                 $"Ask the scouting pool to scout {p.Name} {what}?",
                 $"Costs {Money.Format(fee)} from your overall balance (now {Money.Format(my.Balance)}). " + effect,

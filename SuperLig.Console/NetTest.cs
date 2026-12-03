@@ -82,16 +82,16 @@ namespace SuperLig.ConsoleApp
             Check(a.Session.World.GetHumanClub(2).Name == "Kadıköy Gücü" && b.Session.World.GetHumanClub(0).Name == "Yeşilköy SK", "istemciler birbirinin ve host'un kimliğini gördü");
             Check(AllSame(), "durum özeti eşit: " + Hashes());
 
-            var bad = a.Submit(new SetBudgetCommand { Facilities = 400_000_000, Scout = 0, Coach = 0, Youth = 0 });
+            var bad = a.Submit(new SetBudgetCommand { Staff = 400_000_000 });
             Check(!bad.Ok && !string.IsNullOrEmpty(bad.Message), "geçersiz bütçe reddedildi (yalnızca gönderene): " + bad.Message);
             var early = b.Submit(new SetupDoneCommand());
             Check(!early.Ok, "bütçesiz 'kurulum tamam' reddedildi: " + early.Message);
             Pump();
             Check(AllSame() && host.Seq == 3, $"redler yayınlanmadı, sıra {host.Seq}");
 
-            Check(host.Submit(new SetBudgetCommand { Facilities = 20_000_000, Youth = 17_500_000, Staff = 25_000_000 }).Ok, "host bütçe");
-            Check(a.Submit(new SetBudgetCommand { Facilities = 30_000_000, Youth = 30_000_000, Staff = 40_000_000 }).Ok, "Mehmet bütçe (ağdan)");
-            Check(b.Submit(new SetBudgetCommand { Facilities = 10_000_000, Youth = 10_000_000, Staff = 12_000_000 }).Ok, "Ali bütçe (ağdan)");
+            Check(host.Submit(new SetBudgetCommand { Staff = 25_000_000 }).Ok, "host bütçe");
+            Check(a.Submit(new SetBudgetCommand { Staff = 40_000_000 }).Ok, "Mehmet bütçe (ağdan)");
+            Check(b.Submit(new SetBudgetCommand { Staff = 12_000_000 }).Ok, "Ali bütçe (ağdan)");
             int setupEvents = 0; hostSession.SetupCompleted += () => setupEvents++;
             int aSetup = 0; a.Session.SetupCompleted += () => aSetup++;
             Check(host.Submit(new SetupDoneCommand()).Ok && !hostSession.SetupComplete, "host tamam (henüz herkes değil)");

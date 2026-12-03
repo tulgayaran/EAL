@@ -10,8 +10,8 @@ namespace SuperLig.Core.Sim
     /// gelen kutusuna oyuncu listeli Scout mesajı). Kurallar:
     ///   • SAYI scout sayısıyla orantılıdır: her scout raporda ScoutReportPerScout oyuncu getirir ([en az, en çok] = 2–3, scout başına kurayla).
     ///   • OYUNCULAR scout listesinden bağımsızdır: dünyadaki bütün kulüplerin A takımı oyuncuları ve serbestler (kendi kulübü, U21 kadroları ve transferi anlaşılmış oyuncular hariç). Her seviyeden
-    ///     oyuncu gelsin diye seçimler nitelik yıldızının (Player.BaseStars) dilimlerine eşit dağıtılır (ScoutReportBands = 2,5 / 3,5: 2★ ve altı · 2½–3★ · 3½★ ve üstü); dilimin içinde kura
-    ///     eşit olasılıklıdır. Dünyadaki oyuncuların çoğu düşük yıldızlıdır (2★ ve altı ≈ %69): dilimsiz kura raporu onlarla doldururdu.
+    ///     oyuncu gelsin diye seçimler nitelik yıldızının (Player.BaseStars) dilimlerine eşit dağıtılır (ScoutReportBands = 2,0 / 3,0: 1½★ ve altı · 2–2½★ · 3★ ve üstü); dilimin içinde kura
+    ///     eşit olasılıklıdır. Dünyadaki oyuncuların çoğu düşük yıldızlıdır (1½★ ve altı ≈ %69): dilimsiz kura raporu onlarla doldururdu.
     ///   • BİLGİ DÜZEYİ (karar: scoutlanan oyuncuların çoğu tam görünür): oyuncu %ScoutReportFullPct (80) olasılıkla TAM (3 — scout tahmini, INFO "scouted": her değer tek sayı, isabeti kulübün
     ///     scout seviyesinden — Knowledge.EstimateDev), değilse GOOD (2) gelir. Scoutun kendi yıldızı düzeyi değiştirmez; scout kalitesi tahminin isabetinde ve scout sayısı oyuncu sayısındadır.
     ///     Kulübün o düzeyde zaten bildiği oyuncu gelmez (Knowledge.LevelIndex &lt; hedef).

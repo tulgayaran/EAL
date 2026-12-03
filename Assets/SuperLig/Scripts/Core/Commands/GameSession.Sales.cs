@@ -67,12 +67,13 @@ namespace SuperLig.Core.Commands
             World.Interests.RemoveAll(i => { var q = World.GetPlayer(i.PlayerId); return q == null || q.ClubId != i.SellerClubId; });   // oyuncu kulüpten ayrıldı
             for (int s = 0; s < World.HumanSeats; s++)
             {
-                if (!SeatOccupied[s] || SeatAi[s]) continue;   // vekil oyuncu satmaz: menajer yokken teklif gelmez
+                if (!SeatOccupied[s] || SeatAi[s]) continue;   // vekil oyuncu satmaz: menajer yokken teklif gelmez (tatilde gelir — yardımcı seçeneğe göre yanıtlar: AskBidOrHoliday)
                 var club = World.GetHumanClub(s); if (club == null) continue;
                 double myAppeal = double.NaN;
                 foreach (var pid in club.PlayerIds.Concat(club.YouthPlayerIds).ToList())
                 {
                     var p = World.GetPlayer(pid); if (p == null) continue;
+                    if (p.Retiring) { World.Interests.RemoveAll(i => !i.Loan && i.PlayerId == p.Id); continue; }   // emeklilik: sezon sonunda bırakacak oyuncuya yapay zekâ kulüpleri teklif getirmez
                     if (World.LoanLive(p.Id) != null) { World.Interests.RemoveAll(i => !i.Loan && i.PlayerId == p.Id); continue; }   // kiralık gelmiş (benim değil) ya da kiralığı anlaşılmış oyuncu: transfer teklifi gelmez
                     if (World.Deals.Any(d => d.PlayerId == p.Id && (d.Status == DealStatus.Agreed || d.Sale && d.Status == DealStatus.Talks))) { World.Interests.RemoveAll(i => i.PlayerId == p.Id); foreach (var o in World.Bids.Where(b => b.PlayerId == p.Id && b.Returning)) o.ReplyOn = null; continue; }   // satışı anlaşıldı / başka kulüple imzaladı / yanıt bekleyen eski düzen teklif: bekleyen ilgiler ve geri dönüşler düşer
                     List<(Club club, double fit, long value)> list = null;
@@ -166,11 +167,30 @@ namespace SuperLig.Core.Commands
             bid.AddStep(today, buyer.Id, bid.Offer, bid.Final);   // teklif geçmişi
             bid.Response = $"{buyer.Name} offer {TransferAi.Describe(bid.Offer)} for {Surname(p.Name)}.";
             if (firstBid) Rumour(p, buyer, seller, loan: false, talks: false, bid.Offer);
-            Ask(seller.Seat, InboxKind.Transfer, $"Offer for {p.Name} from {buyer.Name}",
-                $"**{buyer.Name}** have made an offer for **{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age}; market value {Money.Format(p.Value)}): **{TransferAi.Describe(bid.Offer)}**.",
-                AskBid + bid.Id, playerId: p.Id);
             GameLog.Event(today, $"satış teklifi — {source} ({buyer.Name} → {seller.Name}, {p.Name}): {TransferAi.Describe(bid.Offer)}; değer {Money.Format(p.Value)}, tavan {Money.Format(bid.Ceiling)}{(bid.Bumped ? " (rakip primli)" : "")}, yükseltme hakkı {bid.MaxRounds}; uyum {p.Ovr - buyer.Best11(World):+0.0;-0.0}");
+            AskBidOrHoliday(bid, p, buyer, seller, $"Offer for {p.Name} from {buyer.Name}",
+                $"**{buyer.Name}** have made an offer for **{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age}; market value {Money.Format(p.Value)}): **{TransferAi.Describe(bid.Offer)}**.");
             return bid;
+        }
+
+        /// <summary>Satıcıya teklif sorusu (AskBid; yanıt zorunlu). Menajer tatildeyse soru düşmez: yardımcı seçeneğe göre hemen yanıtlar (HolidayAnswerBid).</summary>
+        private void AskBidOrHoliday(TransferBid bid, Player p, Club buyer, Club seller, string title, string body)
+        {
+            if (HolidayAnswerBid(bid, p, buyer, seller)) return;
+            Ask(seller.Seat, InboxKind.Transfer, title, body, AskBid + bid.Id, playerId: p.Id);
+        }
+
+        /// <summary>Tatildeki menajerin yardımcısı yapay zekâ teklifini yanıtlar (HolidayBidAnswer — kabul ya da ret, karşı teklif yok; RespondAiBid ile, menajerin yanıtıyla aynı yoldan). Ret menajere bilgi mesajıyla
+        /// bildirilir (kabulü SaleAgreed bildirir). Menajer tatilde değilse false.</summary>
+        private bool HolidayAnswerBid(TransferBid bid, Player p, Club buyer, Club seller)
+        {
+            if (p == null || buyer == null || seller == null) return false;
+            var a = HolidayBidAnswer(bid, p, seller); if (a == null) return false;
+            string what = TransferAi.Describe(bid.Offer);
+            GameLog.Event(World.Calendar.Today, $"tatil — yardımcının yanıtı ({seller.Name} → {buyer.Name}, {p.Name}): {(a == 1 ? "KABUL" : "RET")} {what} (teklifler {seller.MgrHoliday.Offers}{(seller.MgrHoliday.ListedOnly ? ", yalnız listedekiler" : "")})");
+            RespondAiBid(bid, new TransferBidRespondCommand { Seat = seller.Seat, BidId = bid.Id, Action = a.Value }, p, buyer, seller);
+            if (a == 2) Post(seller.Seat, InboxKind.Transfer, $"Offer for {p.Name} turned down", $"Your assistant turned down **{buyer.Name}**'s offer for **{p.Name}**: **{what}**.", BidLinkKey(bid), playerId: p.Id);
+            return true;
         }
 
         /// <summary>İnsan satıcının yapay zekâ alıcıya yanıtı: 1 kabul → satış anlaşması (oyuncu alıcı kulüple sözleşme görüşmesine gider) · 2 ret · 3 karşı teklif (kulüp SaleReplyDays gün sonra yanıtlar; son teklife karşı teklif verilmez).
@@ -236,8 +256,7 @@ namespace SuperLig.Core.Commands
                     break;
                 default:
                     bid.Status = BidStatus.Sent; bid.ReplyOn = null;
-                    if (seat) Ask(bid.SellerSeat, InboxKind.Transfer, bid.Final ? $"{buyer.Name}: final offer for {p.Name}" : $"{buyer.Name} improve their offer for {p.Name}",
-                        bid.Response, AskBid + bid.Id, playerId: p.Id);
+                    if (seat) AskBidOrHoliday(bid, p, buyer, seller, bid.Final ? $"{buyer.Name}: final offer for {p.Name}" : $"{buyer.Name} improve their offer for {p.Name}", bid.Response);
                     break;
             }
         }
@@ -259,8 +278,7 @@ namespace SuperLig.Core.Commands
                        : !SaleAi.Return(World, bid, p.TransferListed ? p.AskingPrice : 0) ? "yükseltemiyor (hak / tavan / yazılmış fiyat)" : null;
             if (why != null) { GameLog.Event(today, $"geri dönüş yok ({buyer.Name} → {seller.Name}, {p.Name}): {why}"); return; }
             bid.Status = BidStatus.Sent; bid.ClosedOn = null;
-            Ask(bid.SellerSeat, InboxKind.Transfer, bid.Final ? $"{buyer.Name}: final offer for {p.Name}" : $"{buyer.Name} come back for {p.Name}",
-                bid.Response, AskBid + bid.Id, playerId: p.Id);
+            AskBidOrHoliday(bid, p, buyer, seller, bid.Final ? $"{buyer.Name}: final offer for {p.Name}" : $"{buyer.Name} come back for {p.Name}", bid.Response);
             GameLog.Event(today, $"geri dönüş ({buyer.Name} → {seller.Name}, {p.Name}; tur {bid.Round}{(bid.Final ? ", son" : "")}): {TransferAi.Describe(bid.Offer)} — maliyet {Money.Format(before)} → {Money.Format(TransferAi.CostOf(World, bid, p, bid.Offer))}, tavan {Money.Format(bid.Ceiling)}{(bid.Bumped ? " (rakip primli)" : "")}");
         }
 
@@ -351,6 +369,15 @@ namespace SuperLig.Core.Commands
                     GameLog.Event(today, $"satış — oyuncu sözleşmede anlaştı ({seller.Name} → {buyer.Name}, {p.Name}): kura {roll:0.0} ≥ %{failPct:0.0}; satan menajerin onayı bekleniyor");
                 }
                 if (!seat || SeatAi[deal.Seat]) continue;   // menajer yok / vekil: soru menajer dönünce sorulur
+                if (OnHoliday(deal.Seat))   // tatil: teklif seçeneği satışa izinliyse (Reject all değil) yardımcı onaylar; değilse soru menajer dönünce sorulur
+                {
+                    if (seller.MgrHoliday.Offers != HolidayOffers.RejectAll)
+                    {
+                        GameLog.Event(today, $"tatil — yardımcı satışı onayladı ({seller.Name} → {buyer.Name}, {p.Name})");
+                        ConfirmSale(deal.Seat, deal, new TransferConfirmCommand { Seat = deal.Seat, PlayerId = p.Id, Action = 1 });
+                    }
+                    continue;
+                }
                 string key = AskConfirm + deal.Id;
                 if (Inbox[deal.Seat].Any(m => m.ActionKey == key && m.Answer == null)) continue;
                 Ask(deal.Seat, InboxKind.Transfer, $"Confirm the sale: {p.Name}",

@@ -20,7 +20,7 @@ namespace SuperLig.Core.Sim
         {
             if (w.Draft != null && w.Draft.Active && !w.Draft.Resolved) return false;
             bool any = false;
-            foreach (var m in w.AllMatches())
+            foreach (var m in w.MatchesOf(clubId))
             {
                 if (m.HomeClubId != clubId && m.AwayClubId != clubId) continue;
                 if (!m.Played) return false;

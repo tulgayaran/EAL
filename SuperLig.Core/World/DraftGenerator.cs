@@ -51,7 +51,7 @@ namespace SuperLig.Core.WorldGen
             var l = list.ToList();
             return string.Join(" / ", Bands.Select(b => $"{b} {l.Count(p => Band(p) == b)}"));
         }
-        /// <summary>Günlük özeti "tam 10 / good 8 / fair 6 / vague 4" (kamu bilgisi).</summary>
+        /// <summary>Günlük özeti "tam 10 / good 8 / fair 6 / none 4" (kamu bilgisi).</summary>
         public static string InfoSummary(World world, IEnumerable<Player> list)
         {
             var l = list.ToList();
@@ -124,7 +124,7 @@ namespace SuperLig.Core.WorldGen
                 rows.Add(BandRow(world, Bands[b], l));
             }
             rows.Add(BandRow(world, "Toplam", offered));
-            GameLog.Table(new[] { "Bant", "Oyuncu", "tam", "good", "fair", "vague", "ort. OVR", "ort. yaş", "kaleci", "Σ değer" }, rows,
+            GameLog.Table(new[] { "Bant", "Oyuncu", "tam", "good", "fair", "none", "ort. OVR", "ort. yaş", "kaleci", "Σ değer" }, rows,
                 new[] { false, true, true, true, true, true, true, true, true, true });
             GameLog.Line($"Bant A ({bandA.Count}): " + string.Join(", ", bandA.Select(p => $"{p.Name} ({p.Ovr}, {Knowledge.PublicLabel(world, p)})")));
             for (int b = 0; b < 3; b++)
@@ -138,7 +138,7 @@ namespace SuperLig.Core.WorldGen
         {
             name, l.Count.ToString(),
             l.Count(p => Knowledge.PublicLabel(world, p) == "full").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "good").ToString(),
-            l.Count(p => Knowledge.PublicLabel(world, p) == "fair").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "vague").ToString(),
+            l.Count(p => Knowledge.PublicLabel(world, p) == "fair").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "none").ToString(),
             l.Count == 0 ? "-" : l.Average(p => p.Ovr).ToString("0.0"), l.Count == 0 ? "-" : l.Average(p => p.Age).ToString("0.0"),
             l.Count(p => p.IsGoalkeeper).ToString(), Money.Format(l.Sum(p => p.Value))
         };

@@ -9,14 +9,16 @@ namespace SuperLig.Core.Model
     /// BİTEN SEZONUN ARŞİVİ (karar; tasarım §2.10 "Geçmiş sezonlar"). Sezon geçişi (GameSession.SeasonRollover) fikstürleri, kupaları ve oyuncuların sezon istatistiklerini yenisiyle değiştirmeden
     /// önce biten sezonu buraya alır (<see cref="Capture"/>); World.History'de sezon sırasıyla durur, kayda ve ağ anlık görüntüsüne girer (SaveGame v117), durum özetine girer.
     /// İçerik: iki ligin kulüpleri ve bitiş sırası, lig ve Championship fikstürü, Championship play-off'u, iki Avrupa kupası, FA Cup, düşen ve çıkan kulüpler,
-    /// oyuncuların yarışma başına istatistikleri (<see cref="PlayerSeason"/> — en az bir maça çıkanlar; kulüp = sezonun son günündeki kulübü).
+    /// oyuncuların yarışma başına istatistikleri (<see cref="PlayerSeason"/> — en az bir maça çıkanlar; kulüp = sezonun son günündeki kulübü),
+    /// arka plan liglerinin son tabloları, şampiyonları, çıkan ve düşen kulüpleri (<see cref="LeagueSeason"/>; tasarım §2.11 — maçları saklanmaz).
     /// Maçlar skor, golcü, seyirci ve hasılatla saklanır; maç sonu özeti (Match.Summary) yalnız bir insan kulübünün oynadığı maçlarda kalır. Hazırlık maçları ve onların istatistikleri arşive girmez.
     /// Arayüz: yarışma sayfasının SEASON seçicisi ve Competitions › Past Seasons (tasarım §11.10).
     /// </summary>
     public sealed class SeasonArchive
     {
-        /// <summary>Arşive giren yarışmalar (oyuncu istatistikleri bu anahtarlarla saklanır).</summary>
-        public static readonly CompetitionKind[] Kinds = { CompetitionKind.SuperLig, CompetitionKind.Championship, CompetitionKind.FaCup, CompetitionKind.ChampionsLeague, CompetitionKind.EuropaLeague };
+        /// <summary>OYUNCU İSTATİSTİĞİ arşive giren yarışmalar (bu anahtarlarla saklanır): lig, Championship, FA Cup, Avrupa kupaları ve arka plan ligleri (CompetitionKind.League; karar, tasarım §2.11 —
+        /// ligi arka planda oynanan oyuncunun biten sezonu da saklanır: oyuncu sayfasının CAREER tablosu). Arka plan liglerinin fikstürü arşive girmez; son tablosu girer (Leagues).</summary>
+        public static readonly CompetitionKind[] Kinds = { CompetitionKind.SuperLig, CompetitionKind.Championship, CompetitionKind.FaCup, CompetitionKind.ChampionsLeague, CompetitionKind.EuropaLeague, CompetitionKind.League };
 
         /// <summary>Sezon sayacı (1 = ilk sezon) ve sezonun başladığı yıl (2026/27 için 2026).</summary>
         public int Season { get; set; }
@@ -30,6 +32,12 @@ namespace SuperLig.Core.Model
         public List<int> ChampionshipOrder { get; } = new List<int>();
         public List<int> RelegatedIds { get; } = new List<int>();
         public List<int> PromotedIds { get; } = new List<int>();
+        /// <summary>Championship'ten bir alt lige (League One) düşen kulüpler (Sim.LeagueMoves; tasarım §2.11). Oradan Championship'e çıkanlar o ligin kaydındadır (LeagueSeason.PromotedIds).</summary>
+        public List<int> ChampionshipRelegatedIds { get; } = new List<int>();
+        /// <summary>Arka plan liglerinin biten sezonu: lig anahtarı sırasıyla (World.Leagues ile aynı sıra).</summary>
+        public List<LeagueSeason> Leagues { get; } = new List<LeagueSeason>();
+        /// <summary>Ligin bu sezonki kaydı (o sezon oynanmadıysa null).</summary>
+        public LeagueSeason LeagueOf(string key) { foreach (var l in Leagues) if (l.Key == key) return l; return null; }
 
         public Fixture Fixture { get; set; } = new Fixture();
         public Fixture ChampionshipFixture { get; set; }
@@ -85,7 +93,8 @@ namespace SuperLig.Core.Model
         /// Oyuncu istatistikleri kopyalanır (dünyadaki sayaçlar ardından sıfırlanır). İnsan kulübü oynamayan maçların özeti atılır.
         /// </summary>
         /// <param name="clubOf">Oyuncuların sezonun son günündeki kulüpleri (oyuncu id → kulüp id): sözleşmeler arşivden önce biter, serbest kalan oyuncu oynadığı kulüple saklanır. null: bugünkü kulüp.</param>
-        public static SeasonArchive Capture(World w, IEnumerable<int> relegated, IEnumerable<int> promoted, IDictionary<int, int> clubOf = null)
+        /// <param name="moves">Arka plan liglerinin son tabloları ve kulüp hareketleri (Sim.LeagueMoves.Compute); null: ligler arşive girmez.</param>
+        public static SeasonArchive Capture(World w, IEnumerable<int> relegated, IEnumerable<int> promoted, IDictionary<int, int> clubOf = null, LeagueMoves.Plan moves = null)
         {
             var a = new SeasonArchive
             {
@@ -96,6 +105,17 @@ namespace SuperLig.Core.Model
             a.SuperLigClubIds.AddRange(w.SuperLigClubIds); a.ChampionshipClubIds.AddRange(w.ChampionshipClubIds);
             a.LeagueOrder.AddRange(Promotion.LeagueOrder(w)); a.ChampionshipOrder.AddRange(Promotion.ChampionshipOrder(w));
             a.RelegatedIds.AddRange(relegated); a.PromotedIds.AddRange(promoted);
+            if (moves != null)
+            {
+                a.ChampionshipRelegatedIds.AddRange(moves.DownFrom(moves.ChampionshipKey));
+                foreach (var lg in w.Leagues)
+                {
+                    var ls = new LeagueSeason { Key = lg.Key, Name = lg.Name, Country = lg.Country, Tier = lg.Tier, Finished = lg.Finished };
+                    if (moves.Tables.TryGetValue(lg.Key, out var rows)) ls.Table.AddRange(rows);
+                    ls.PromotedIds.AddRange(moves.UpFrom(lg.Key)); ls.RelegatedIds.AddRange(moves.DownFrom(lg.Key));
+                    a.Leagues.Add(ls);
+                }
+            }
             foreach (var m in a.AllMatches())
                 if (m.Summary != null && w.GetClub(m.HomeClubId)?.IsHuman != true && w.GetClub(m.AwayClubId)?.IsHuman != true) m.Summary = null;
             foreach (var p in w.Players)
@@ -115,6 +135,24 @@ namespace SuperLig.Core.Model
             }
             return a;
         }
+    }
+
+    /// <summary>Arka plan liginin arşivlenmiş bir sezonu (tasarım §2.11): son tablo (bitiş sırasıyla), çıkan ve düşen kulüpler. Maçlar saklanmaz.
+    /// Şampiyon: bütün maçları oynanmış ligin birincisi.</summary>
+    public sealed class LeagueSeason
+    {
+        public string Key { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Country { get; set; } = "";
+        public int Tier { get; set; }
+        /// <summary>Ligin bütün maçları oynandı mı.</summary>
+        public bool Finished { get; set; }
+        public List<LeagueRow> Table { get; } = new List<LeagueRow>();
+        /// <summary>Bir üst kademeye çıkan ve bir alt kademeye düşen kulüpler (Sim.LeagueMoves).</summary>
+        public List<int> PromotedIds { get; } = new List<int>();
+        public List<int> RelegatedIds { get; } = new List<int>();
+        public int? ChampionId => Finished && Table.Count > 0 ? Table[0].ClubId : (int?)null;
+        public bool Has(int clubId) { foreach (var r in Table) if (r.ClubId == clubId) return true; return false; }
     }
 
     /// <summary>Oyuncunun arşivlenmiş bir sezonu: sezonun son günündeki kulübü (−1: kulüpsüz) ve yarışma başına istatistikleri (anahtar (int)CompetitionKind; SeasonArchive.Players).</summary>

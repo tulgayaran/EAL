@@ -267,7 +267,7 @@ namespace SuperLig.Game.Pages
         {
             var row = new VisualElement(); row.AddToClassList("attr-row"); row.AddToClassList("cmp-row");
             var nm = new Label(name); nm.AddToClassList("attr-name"); nm.style.flexGrow = 1; row.Add(nm);
-            var la = new Label(a.exact ? ((int)Math.Round(a.mid)).ToString() : $"{a.lo}–{a.hi}"); la.AddToClassList("cmp-val"); la.AddToClassList("a"); la.style.color = AttrColor((int)Math.Round(a.mid)); row.Add(la);
+            var la = new Label(a.exact ? ((int)Math.Round(a.mid)).ToString() : $"{a.lo}–{a.hi}"); la.AddToClassList("cmp-val"); la.AddToClassList("a"); la.style.color = AttrNumColor((int)Math.Round(a.mid)); row.Add(la);
             var bar = new VisualElement(); bar.AddToClassList("cmp-bar");
             var mark = new VisualElement(); mark.AddToClassList("cmp-bar-mid"); bar.Add(mark);
             double diff = a.mid - b.mid; float half = (float)Math.Min(50, Math.Abs(diff) * 5);   // 10 puan fark = yarım çubuk
@@ -280,7 +280,7 @@ namespace SuperLig.Game.Pages
             }
             bar.tooltip = $"{name}: {(diff > 0 ? "+" : "")}{diff:0.#} for {(diff >= 0 ? "the left" : "the right")} player";
             row.Add(bar);
-            var lb = new Label(b.exact ? ((int)Math.Round(b.mid)).ToString() : $"{b.lo}–{b.hi}"); lb.AddToClassList("cmp-val"); lb.AddToClassList("b"); lb.style.color = AttrColor((int)Math.Round(b.mid)); row.Add(lb);
+            var lb = new Label(b.exact ? ((int)Math.Round(b.mid)).ToString() : $"{b.lo}–{b.hi}"); lb.AddToClassList("cmp-val"); lb.AddToClassList("b"); lb.style.color = AttrNumColor((int)Math.Round(b.mid)); row.Add(lb);
             return row;
         }
 
@@ -347,7 +347,7 @@ namespace SuperLig.Game.Pages
                 var cl = new Label(club?.DisplayName ?? "Free agent"); cl.AddToClassList("cmp-pick-club"); row.Add(cl);
                 if (!ownIds.Contains(p.Id))
                 {
-                    // Kısa listede ve scout listesinde bilgi derecesi: full · scouted · good · fair · vague (renk oyuncu sayfasındaki rozetle aynı)
+                    // Kısa listede ve scout listesinde bilgi derecesi: full · scouted · good · fair · none (renk oyuncu sayfasındaki rozetle aynı)
                     var kt = PlayerCols.KnowledgeTag(Knowledge.InfoLabel(world, my, p)); kt.style.marginLeft = 6; row.Add(kt);
                 }
                 var pl = p;

@@ -11,6 +11,28 @@ namespace SuperLig.Core.Model
     /// <summary>Duran top listesi (Club.SetPieceTakers dizini; Squad › Set Pieces).</summary>
     public enum SetPieceKind : byte { Penalty, FreeKick, Corner }
 
+    /// <summary>Menajer tatilinde transfer teklifleri (HOLIDAY penceresi › TRANSFER OFFERS): hepsini kabul · istenen fiyatı karşılayanı kabul · hepsini reddet. Sayı değerleri kayıtta (v130) ve ağda taşınır.</summary>
+    public enum HolidayOffers : byte { AcceptAll, AskingPrice, RejectAll }
+
+    /// <summary>MENAJER TATİLİ (tasarım §2.8 "Menajer tatili"; HolidayCommand): menajer tatildeyken kulübü yardımcı yönetir (GameSession.SeatAway — çevrimiçi vekilin düzeni) ve seçeneklerine göre
+    /// transfer tekliflerini yanıtlar, maç kadrosunu ve taktiğini kurar. Seçenekler tatil bitince de kalır (sonraki pencere onlarla açılır). Yalnız insan kulübü; kayıtta v130.</summary>
+    public sealed class ManagerHoliday
+    {
+        /// <summary>Menajer tatilde mi.</summary>
+        public bool On { get; set; }
+        /// <summary>Gidiş günü.</summary>
+        public DateTime From { get; set; }
+        /// <summary>Dönüş günü (o günün sabahı döner); null = süresiz (STOP'a kadar).</summary>
+        public DateTime? Until { get; set; }
+        public HolidayOffers Offers { get; set; } = HolidayOffers.RejectAll;
+        /// <summary>Yalnız transfer listesindeki oyuncular satılır (öbürlerine gelen teklif reddedilir).</summary>
+        public bool ListedOnly { get; set; }
+        /// <summary>Maçlarda menajerin etkin taktiği oynanır (değilse yardımcı kendi taktiğini kurar — AiTactics).</summary>
+        public bool UseTactics { get; set; } = true;
+        /// <summary>Maçlarda menajerin ilk 11'i ve yedekleri oynar, oynayamayanın yerine o yerin en iyisi (Lineup.Caretaker); değilse yardımcı taktiğin dizilişinde en iyi kadroyu kurar. Taktik kullanılmıyorsa anlamsız.</summary>
+        public bool UseSelection { get; set; } = true;
+    }
+
     /// <summary>Kulüp: gerçek (FM27 verisi) ya da insan takımı (draft ile kurulur).</summary>
     public sealed class Club
     {
@@ -36,6 +58,8 @@ namespace SuperLig.Core.Model
         /// deplasman PlainAlt (ikinci renk). Görseller StreamingAssets/Kits (Game.Pages.Kits). v100.</summary>
         public KitStyle HomeKit { get; set; } = KitStyle.Plain;
         public KitStyle AwayKit { get; set; } = KitStyle.PlainAlt;
+        /// <summary>Menajer tatili ve seçenekleri (HolidayCommand; yalnız insan kulübü). v130.</summary>
+        public ManagerHoliday MgrHoliday { get; } = new ManagerHoliday();
         /// <summary>DURAN TOP VURUCULARI (Squad › Set Pieces; SetPieceCommand): penaltı, serbest vuruş ve korner için sıralı oyuncu listeleri (dizin = SetPieceKind; en çok GameConfig.SetPieceListMax).
         /// Maçta listedeki sırayla sahadaki ilk oyuncu vurur (MatchSim.ListedTaker); listeden sahada kimse yoksa motor kendi seçer. Serbest vuruş listesi yalnız kaleye MatchFreeKickFarDist m'den yakın vuruşta
         /// geçerlidir (uzaktakini topa en yakın kullanır). Kadrodan ayrılan oyuncu listede kalabilir: maçta sahada olmadığından sayılmaz, ekranda görünmez. Yalnız insan kulübü; v101.</summary>
@@ -68,7 +92,7 @@ namespace SuperLig.Core.Model
         /// <summary>Pazarlıkta masadan kalkan oyuncular: bu kulüple bir daha görüşmez (dönmemek üzere).</summary>
         public HashSet<int> RefusedPlayerIds { get; } = new HashSet<int>();
         /// <summary>Scout listesi (id): draft'ta scout'ların sunduğu 250 oyuncu (draft kapanınca buraya kopyalanır) + ileride scout raporlarıyla keşfedilenler.
-        /// Sezon boyunca bu oyuncular draft'taki bilgi derecesiyle görünür (full/good/fair/vague); listede OLMAYAN herkes vague (bkz. Knowledge). Scouting sayfası bunu listeler.</summary>
+        /// Sezon boyunca bu oyuncular draft'taki bilgi derecesiyle görünür (full/good/fair/none); listede OLMAYAN herkes none (bkz. Knowledge). Scouting sayfası bunu listeler.</summary>
         public HashSet<int> ScoutedPlayerIds { get; } = new HashSet<int>();
         /// <summary>Kısa liste (oyuncu sayfasındaki ACTIONS › Add to shortlist): menajerin izlediği oyuncular; Transfer Centre'da listelenir. Kayıt ve ağda taşınır.</summary>
         public HashSet<int> ShortlistIds { get; } = new HashSet<int>();
@@ -76,6 +100,9 @@ namespace SuperLig.Core.Model
         public HashSet<int>[] Registered { get; } = { new HashSet<int>(), new HashSet<int>(), new HashSet<int>() };
         /// <summary>Scout raporları (oyuncu id → bilgi düzeyi 1 fair / 2 good; 3 = full → KnownPlayerIds'e geçer). Oyuncunun görünen düzeyi = max(liste derecesi, rapor).</summary>
         public Dictionary<int, int> ScoutReports { get; } = new Dictionary<int, int>();
+        /// <summary>Bir haftalık scout görevlerinin vardığı yer (oyuncu id → belirsizlik çarpanının tavanı; karar — tasarım §5.4): görev oyuncuyu kesirli kademe olarak ilerletir (GameConfig.ScoutWeekGain),
+        /// varılan yer çarpan olarak burada tutulur; Knowledge.Factor bunun üstüne çıkamaz. Kayıt v131.</summary>
+        public Dictionary<int, double> ScoutFactors { get; } = new Dictionary<int, double>();
         /// <summary>Süren scout görevleri (oyuncu sayfasından verilen; gün ilerledikçe biter, rapor yazılır).</summary>
         public List<ScoutAssignment> ScoutAssignments { get; } = new List<ScoutAssignment>();
         /// <summary>Scout görevlerine ödenen toplam ücret (€) — finans defteri gelince gider kalemi.</summary>
@@ -104,8 +131,14 @@ namespace SuperLig.Core.Model
         public long Balance { get; set; }
         /// <summary>Finans defteri: gelir (+) ve gider (−) satırları tarih sırasıyla (Sim.Finance; FINANCES › Income / Expenditure). Kayıt ve ağda taşınır.</summary>
         public List<FinanceEntry> Ledger { get; } = new List<FinanceEntry>();
-        /// <summary>Teknik ekip ve scoutlar (World.Staff id'leri; Model.Staff): draft başında seçilir (StaffDraft), etkileri Sim.StaffEffects. Yapay zekâ kulüplerinde boş (etkiler nötr).</summary>
+        /// <summary>Teknik ekip ve scoutlar (World.Staff id'leri; Model.Staff). İnsan kulübünde draft'ın son adımında seçilir (StaffDraft); yapay zekâ kulübünde verideki gerçek ekibidir
+        /// (dünya kurulurken bağlanır — Sim.StaffPool.Attach: en iyi StaffCoachMax koç + StaffScoutMax scout). Etkileri Sim.StaffEffects (her kulüpte aynı formül).</summary>
         public List<int> StaffIds { get; } = new List<int>();
+        /// <summary>Personel bütçesi — teknik ekip ve scoutların YILLIK maaş tavanı (yönetimin izni; kasa değil). Kurulumda seçilir (SetBudgetCommand) ve oyun boyunca durur; transfer bütçesiyle
+        /// arasında para her an kaydırılabilir (SetStaffBudgetCommand, FINANCES): personel bütçesine eklenen transfer bütçesinden düşer, tersi de. Alt sınırı kulübün personelinin yıllık maaş toplamıdır.</summary>
+        public long StaffBudget { get; set; }
+        /// <summary>Sim.StaffEffects'in sakladığı günlük kalite ölçüleri (personelden türetilir; kayda yazılmaz).</summary>
+        public object StaffCache;
         /// <summary>Scout seviyesi 1–5 (sürekli): scout kadrosunun kalitesinden (Sim.StaffEffects.ScoutLevel — Judging Ability / Potential ortalaması ve scout sayısı). Tanınmayan oyuncuların
         /// belirsizliğini belirler (Knowledge). Yapay zekâ kulüpleri ve personel sistemi yokken 3. Dünya gerekir: Sim.StaffEffects.ScoutLevel(world, club) çağrılır (burada son hesaplanan değer).</summary>
         public double ScoutLevel { get; set; } = 3;

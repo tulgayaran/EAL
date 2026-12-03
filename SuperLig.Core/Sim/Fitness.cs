@@ -11,6 +11,46 @@ namespace SuperLig.Core.Sim
         public static string ConditionText(int v) => v >= 90 ? "Peak condition" : v >= 75 ? "Fresh" : v >= 60 ? "A little tired" : v >= 40 ? "Tired" : "Exhausted";
         public static string SharpnessText(int v) => v >= 90 ? "Match sharp" : v >= 75 ? "Ready" : v >= 60 ? "Needs match practice" : v >= 40 ? "Lacking match fitness" : "Missing match fitness";
 
+        // ---------- SHP SEMBOLÜ (karar; tasarım §11.5): Sharp ✓ · Gaining ▲▲ · Losing ▼▼ · Lacking — ----------
+        /// <summary>Maç formu günlüğünün gün sayısı (Player.SharpLog): bugün, 7 gün önceki gün sonu değeriyle karşılaştırılır.</summary>
+        public const int SharpLogDays = 8;
+        /// <summary>Günlükte yazılmamış gün.</summary>
+        public const byte SharpUnset = 255;
+        /// <summary>Uç eşikler (karar): SharpFrom ve üstü Sharp (✓), SharpLackingBelow'un altı Lacking (—); arası oktur (yön son 7 günden).</summary>
+        public const int SharpFrom = 90, SharpLackingBelow = 40;
+        public enum SharpState { Sharp, Gaining, Losing, Lacking }
+
+        public static byte[] NewSharpLog() { var a = new byte[SharpLogDays]; for (int i = 0; i < a.Length; i++) a[i] = SharpUnset; return a; }
+        private static int Slot(int dayIndex) => ((dayIndex % SharpLogDays) + SharpLogDays) % SharpLogDays;
+
+        /// <summary>Gün sonu kaydı (GameSession.FinishAdvanceDay, günün maçları ve antrenmanından sonra): biten günün maç formu halkaya yazılır.</summary>
+        public static void LogSharpness(Player p, int dayDone) => p.SharpLog[Slot(dayDone)] = (byte)Math.Max(0, Math.Min(100, p.Sharpness));
+
+        /// <summary>Son 7 günün değişimi: bugünkü değer (dünün gün sonu) − 7 gün önceki gün sonu değeri (bugünün gün indeksi today; o gün yazılmamışsa günlükteki en eski değer).
+        /// Günlük boşsa null.</summary>
+        public static int? SharpnessChange(Player p, int today)
+        {
+            for (int back = SharpLogDays; back >= 2; back--)
+            {
+                byte v = p.SharpLog[Slot(today - back)];
+                if (v != SharpUnset) return p.Sharpness - v;
+            }
+            return null;
+        }
+
+        /// <summary>SHP'nin durumu: SharpFrom ve üstü Sharp; SharpLackingBelow'un altı Lacking; arada son 7 günde yükseldiyse Gaining, düştüyse Losing. Değişmediyse (ya da günlük boşsa)
+        /// son günün değişimi; o da yoksa Losing (oynamayan oyuncu formunu korumaz).</summary>
+        public static SharpState StateOf(Player p, int today)
+        {
+            if (p.Sharpness >= SharpFrom) return SharpState.Sharp;
+            if (p.Sharpness < SharpLackingBelow) return SharpState.Lacking;
+            int d = SharpnessChange(p, today) ?? 0;
+            if (d == 0) { byte y = p.SharpLog[Slot(today - 2)]; if (y != SharpUnset) d = p.Sharpness - y; }
+            return d > 0 ? SharpState.Gaining : SharpState.Losing;
+        }
+
+        public static string SharpStateText(SharpState s) => s == SharpState.Sharp ? "Sharp" : s == SharpState.Gaining ? "Gaining sharpness" : s == SharpState.Losing ? "Losing sharpness" : "Lacking sharpness";
+
         /// <summary>Oyuncu sayfası FITNESS başlığı (sakat değilse): maç formu 60 altı → Lacking match fitness · kondisyon 60 altı → Needs a rest · yoksa Fully fit.</summary>
         public static string Headline(int condition, int sharpness) => sharpness < 60 ? "Lacking match fitness" : condition < 60 ? "Needs a rest" : "Fully fit";
 

@@ -4,98 +4,76 @@ using System.Globalization;
 namespace SuperLig.Core.Model
 {
     /// <summary>
-    /// Oyun başı bütçe dağılımı (tasarım: "İnsan takımları — oyun başı bütçe dağılımı"). Para birimi €.
-    /// Herkese eşit toplam; menajer üç kalemi (tesis, U21, personel) slider'la ayırır, kalan transfer bütçesidir (draft bonservisleri + ilk yıl maaşları; sezonun bonservis sınırı).
-    /// Personel (Staff) kuruluş yatırımı değil, teknik ekip ve scoutların YILLIK maaş tavanıdır ve yalnız draft'ta ayrıdır: personel adımında seçilenlerin maaş toplamı bunu aşamaz; draft kapanınca
-    /// kullanılmayan kısmı transfer bütçesine katılır (GameSession.FinishDraft).
-    /// Scout ve Coach alanları eski kayıtlar için durur, her zaman 0'dır (teknik ekip ve scoutlar kişi kişi seçilir: Model.Staff, Sim.StaffDraft).
-    /// Kalem sınırları € olarak; toplam ve sınırlar GameConfig.json'dan (BudgetRules).
+    /// KURULUŞ BÜTÇESİ (Finans §1; karar). Para birimi €. Her insan kulübüne iki bütçe verilir: TRANSFER BÜTÇESİ (GameConfig.StartingBudget) ve yıllık PERSONEL BÜTÇESİ (StaffBudgetDefault —
+    /// teknik ekip ve scoutların yıllık maaş tavanı). Toplamları (Total) sabittir; menajer aralarında TEK KAYDIRICIYLA para kaydırır: Transfer = Total − Staff (personel bütçesine eklenen
+    /// transfer bütçesinden düşer, tersi de). Bu sınıf kurulumdaki seçimi tutar (Club.Budget); oyun içindeki güncel değerler Club.TransferBudget ve Club.StaffBudget'tadır ve kaydırıcı
+    /// oyun boyunca açıktır (SetBudgetCommand; FINANCES).
+    /// Facilities kurulumda sorulmaz: her kulüpte GameConfig'teki sabit değerdir (FacilitiesDefault → aylık tesis gideri, Sim.Finance) ve bütçelerden düşmez.
+    /// Scout, Coach ve Youth alanları kayıt düzeni için durur, her zaman 0'dır (U21 kadroları insan kulüplerine eşit dağıtılır — WorldGen.YouthAcademy.Distribute).
     /// </summary>
     public sealed class ClubBudget
     {
+        /// <summary>Transfer bütçesi + personel bütçesi (kurulumdaki toplam; kaydırıcı toplamı değiştirmez).</summary>
         public long Total { get; set; } = BudgetRules.DefaultTotal;
         public long Facilities { get; set; }
         public long Scout { get; set; }
         public long Coach { get; set; }
         public long Youth { get; set; }
-        /// <summary>Personel bütçesi: teknik ekip ve scoutların yıllık maaş tavanı, yalnız draft'ta (StaffBudgetMin–Max; kayıt v79). Kapanışta kullanılmayan kısmı transfer bütçesine katılır.</summary>
+        /// <summary>Personel bütçesi (kurulumda seçilen): teknik ekip ve scoutların yıllık maaş tavanı (StaffBudgetMin–Max).</summary>
         public long Staff { get; set; }
-        /// <summary>Kalan = TRANSFER bütçesi (draft bonservisleri + ilk yıl maaşları). Ayrı slider yok: dağıtılmayan her şey buraya.</summary>
-        public long Transfer => Total - Facilities - Scout - Coach - Youth - Staff;
-        /// <summary>Dağılım yapıldı mı (oyun başı ekranından geçti).</summary>
+        /// <summary>Kurulumdaki TRANSFER bütçesi: toplam − personel bütçesi (draft bonservisleri + ilk yıl maaşları).</summary>
+        public long Transfer => Total - Staff;
+        /// <summary>Bütçe seçildi mi (oyun başı ekranından geçti).</summary>
         public bool Allocated { get; set; }
 
         public static ClubBudget Default(long total = 0)
         {
             if (total <= 0) total = BudgetRules.DefaultTotal;
-            var b = new ClubBudget { Total = total };
-            b.Facilities = BudgetRules.Facilities.Default(total);
-            b.Youth = BudgetRules.Youth.Default(total);
-            b.Staff = BudgetRules.Staff.Default(total);
-            return b;
+            return new ClubBudget { Total = total, Facilities = BudgetRules.Facilities, Staff = Math.Min(total, BudgetRules.StaffDefault) };
         }
 
         public ClubBudget Clone() => (ClubBudget)MemberwiseClone();
     }
 
-    /// <summary>Bir kalemin sınırları (€, toplamdan bağımsız) ve varsayılanı; toplamı aşamaz. Yüzdeler bilgi için (ekranda sınırların yanında).</summary>
-    public sealed class BudgetItemRule
-    {
-        public string Name { get; }
-        /// <summary>Ekranda adın yanına parantezle yazılan not ("initial investment": kuruluş yatırımı — toplamı gider değildir, aylık işletme payı yatırımın yüzdesidir; bkz. MonthlyPct).</summary>
-        public string Note { get; }
-        /// <summary>Aylık işletme gideri = yatırım × MonthlyPct / 100 (Sim.Finance.MonthlyAllocation); 0 = aylık pay yok (U21: U21 maaşları).</summary>
-        public double MonthlyPct { get; }
-        public long MinValue { get; }
-        public long MaxValue { get; }
-        public long DefaultValue { get; }
-        public BudgetItemRule(string name, long min, long max, long def, string note = null, double monthlyPct = 0) { Name = name; MinValue = min; MaxValue = max; DefaultValue = def; Note = note; MonthlyPct = monthlyPct; }
-        /// <summary>Ekran etiketi: ad + (not).</summary>
-        public string Label => string.IsNullOrEmpty(Note) ? Name : $"{Name} ({Note})";
-        public long Min(long total) => Money.RoundStep(Math.Min(MinValue, total));
-        public long Max(long total) => Money.RoundStep(Math.Min(MaxValue, total));
-        public long Default(long total) => Money.RoundStep(Math.Min(DefaultValue, total));
-        public double MinPct(long total) => total <= 0 ? 0 : 100.0 * Min(total) / total;
-        public double MaxPct(long total) => total <= 0 ? 0 : 100.0 * Max(total) / total;
-        public bool Allows(long total, long value) => value >= Min(total) && value <= Max(total);
-    }
-
     /// <summary>
-    /// Kurallar — GameConfig.json'dan okunur. Varsayılan: toplam €600M; tesis €10–40M (vars. 25), U21 €10–35M (vars. 25), personel €12–40M yıllık maaş tavanı (vars. 25);
-    /// kalan = transfer bütçesi ≥ %20 (€120M; vars. €525M) — draft bonservisleri ve ilk yıl maaşları buradan. Stad genişleme sonraki sezonlarda.
+    /// Bütçe kuralları — GameConfig.json'dan okunur. Toplam = transfer bütçesi (StartingBudget, €600M) + personel bütçesi (StaffBudgetDefault, €10M/yıl); kaydırıcı personel bütçesini
+    /// StaffBudgetMin–StaffBudgetMax (€2M–€40M) arasında, StaffBudgetStep (€1M) adımıyla oynatır; transfer bütçesi toplamdan kalanıdır. Oyun içinde aralık duruma göre daralır (<see cref="StaffRange"/>).
     /// </summary>
     public static class BudgetRules
     {
         private static GameConfig C => GameConfig.Current;
-        public static long DefaultTotal => C.StartingBudget;
-        public const string InitialInvestment = "initial investment";
-        public static BudgetItemRule Facilities => new BudgetItemRule("Facilities", C.FacilitiesMin, C.FacilitiesMax, C.FacilitiesDefault, InitialInvestment, C.FacilitiesMonthlyPct);
-        public static BudgetItemRule Youth => new BudgetItemRule("U21 academy", C.YouthMin, C.YouthMax, C.YouthDefault, InitialInvestment);   // aylık payı yüzde değil: U21 maaşları / 12 (Sim.Finance.MonthlyAllocation)
+        public static long DefaultTotal => C.StartingBudget + C.StaffBudgetDefault;
+        /// <summary>Kaydırıcının adımı (GameConfig.StaffBudgetStep) ve o adıma yuvarlama.</summary>
+        public static long Step => Math.Max(1, C.StaffBudgetStep);
+        public static long RoundStep(long v) => (long)Math.Round(v / (double)Step) * Step;
+        public static long StaffMin => RoundStep(Math.Max(0, C.StaffBudgetMin));
+        public static long StaffMax => Math.Max(StaffMin, RoundStep(C.StaffBudgetMax));
+        public static long StaffDefault => Math.Max(StaffMin, Math.Min(StaffMax, RoundStep(C.StaffBudgetDefault)));
+        /// <summary>Kurulumda sorulmayan sabit kuruluş değeri (her insan kulübünde aynı).</summary>
+        public static long Facilities => C.FacilitiesDefault;
         public const string YearlyWages = "yearly wages";
-        public static BudgetItemRule Staff => new BudgetItemRule("Staff", C.StaffBudgetMin, C.StaffBudgetMax, C.StaffBudgetDefault, YearlyWages);   // yatırım değil: personel maaş tavanı (aylık gider Staff Wages, gerçek maaşlar)
-        public static double TransferMinPct => C.TransferMinPct;
-        public static long TransferMin(long total) => (long)Math.Round(total * TransferMinPct / 100.0);
 
-        /// <summary>Sıralı kalem listesi (ekran sırası) — kural + değer okuma/yazma.</summary>
-        public static (BudgetItemRule rule, Func<ClubBudget, long> get, Action<ClubBudget, long> set)[] Items => new (BudgetItemRule, Func<ClubBudget, long>, Action<ClubBudget, long>)[]
+        /// <summary>Kaydırıcının aralığı (personel bütçesi, kaydırıcı adımına yuvarlı): alt uç = max(StaffMin, personelin yıllık maaş toplamı — adıma YUKARI yuvarlı), üst uç =
+        /// min(StaffMax, şimdiki personel bütçesi + harcanabilir transfer parası — adıma aşağı yuvarlı); üst uç alt ucun altına inmez.</summary>
+        public static (long min, long max) StaffRange(long staffNow, long transferFree, long committedWages)
         {
-            (Facilities, b => b.Facilities, (b, v) => b.Facilities = v),
-            (Youth, b => b.Youth, (b, v) => b.Youth = v),
-            (Staff, b => b.Staff, (b, v) => b.Staff = v),
-        };
+            long step = Step;
+            long lo = Math.Max(StaffMin, (Math.Max(0, committedWages) + step - 1) / step * step);
+            long hi = Math.Min(StaffMax, (staffNow + Math.Max(0, transferFree)) / step * step);
+            return (lo, Math.Max(lo, hi));
+        }
 
-        /// <summary>Dağılım geçerli mi; değilse İngilizce hata mesajı (UI'da gösterilir).</summary>
+        /// <summary>Kurulumdaki seçim geçerli mi; değilse İngilizce hata mesajı (ekranda gösterilir).</summary>
         public static bool Validate(ClubBudget b, out string error)
         {
             error = null;
-            foreach (var (rule, get, _) in Items)
-                if (!rule.Allows(b.Total, get(b))) { error = $"{rule.Name} must be between {Money.Format(rule.Min(b.Total))} and {Money.Format(rule.Max(b.Total))}"; return false; }
-            if (b.Transfer < TransferMin(b.Total)) { error = $"Transfer budget must stay at least {Money.Format(TransferMin(b.Total))} ({TransferMinPct:0}% of the total)"; return false; }
+            if (b.Staff < StaffMin || b.Staff > StaffMax) { error = $"Staff budget must be between {Money.Format(StaffMin)} and {Money.Format(StaffMax)}"; return false; }
+            if (b.Transfer < 0) { error = "Transfer budget cannot be negative"; return false; }
             return true;
         }
     }
 
-    /// <summary>Para biçimi: € — "€500M", "€12.5M", "€850K". Slider adımı GameConfig.BudgetStep (varsayılan €0,5M).
+    /// <summary>Para biçimi: € — "€500M", "€12.5M", "€850K". Step / RoundStep: kredi tutarlarının adımı (GameConfig.BudgetStep, €1M); iki bütçenin kaydırıcısının adımı BudgetRules.Step'tir.
     /// Oyuncu parası (bonservis, maaş) €0,1M katıdır (FeeStep / WageModel.Round): listeler €M'yi tek ondalıkla, işaretsiz gösterir (Plain) ve toplamlar gizli yuvarlama taşımaz.</summary>
     public static class Money
     {

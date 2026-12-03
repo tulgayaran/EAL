@@ -43,6 +43,36 @@ namespace SuperLig.Core.Sim
             return f;
         }
 
+        /// <summary>k devreli lig fikstürü (arka plan ligleri — Sim.LeaguePlan): her devre tek devreli daire şablonudur, çift numaralı devreler bir öncekinin ev / deplasman tersidir.
+        /// Kulüp sayısı tekse her turda bir kulüp boş geçer (tur sayısı devre × kulüp). Tur r → dates[r − 1]; tarih sayısı tur sayısından azsa son tarih haftalık sürer.</summary>
+        public static Fixture GenerateLegs(IList<int> clubIds, Random rng, IList<DateTime> dates, int legs, CompetitionKind kind)
+        {
+            var f = new Fixture();
+            int n = clubIds.Count; if (n < 2 || legs < 1 || dates == null || dates.Count == 0) return f;
+            const int Bye = int.MinValue;
+            var ids = clubIds.OrderBy(_ => rng.Next()).ToList(); if (n % 2 == 1) ids.Add(Bye);
+            int size = ids.Count, perLeg = size - 1;
+            DateTime DateOf(int r) => r < dates.Count ? dates[r] : dates[dates.Count - 1].AddDays(7 * (r - dates.Count + 1));
+            var rot = ids.Skip(1).ToList();    // ilk takım sabit, diğerleri döner
+            for (int r = 0; r < perLeg; r++)
+            {
+                var order = new List<int> { ids[0] }; order.AddRange(rot);
+                for (int i = 0; i < size / 2; i++)
+                {
+                    int a = order[i], b = order[size - 1 - i]; if (a == Bye || b == Bye) continue;
+                    bool swap = i == 0 ? r % 2 == 1 : i % 2 == 0;   // sabit takımın eşleşmesi turdan tura, öteki eşleşmeler sıra numarasına göre ev / deplasman değiştirir: tek devrede ev – deplasman farkı en çok 1
+                    for (int leg = 0; leg < legs; leg++)
+                    {
+                        bool flip = swap ^ (leg % 2 == 1); int round = leg * perLeg + r;
+                        f.Matches.Add(new Match { Round = round + 1, HomeClubId = flip ? b : a, AwayClubId = flip ? a : b, Date = DateOf(round), Competition = kind });
+                    }
+                }
+                rot.Insert(0, rot[rot.Count - 1]); rot.RemoveAt(rot.Count - 1);
+            }
+            f.Matches.Sort((x, y) => x.Round != y.Round ? x.Round.CompareTo(y.Round) : x.HomeClubId.CompareTo(y.HomeClubId));
+            return f;
+        }
+
         private static Fixture GenerateOnce(IList<int> clubIds, Random rng, DateTime firstMatchDay, Func<int, DateTime> dateOf = null)
         {
             int n = clubIds.Count;
@@ -72,7 +102,9 @@ namespace SuperLig.Core.Sim
     }
 
     /// <summary>Turnuva: lig (Premier League; ad tarihsel), iki Avrupa kupası, yerli kupa, hazırlık, Championship (bir alt lig; yalnız yapay zekâ, arka planda oynanır).</summary>
-    public enum CompetitionKind { SuperLig, ChampionsLeague, EuropaLeague, FaCup, Friendly, Championship }
+    /// <summary>Yarışma türleri. League: arka plan ligi (Sim.League — kurulumda seçilen, Premier League ve Championship dışındaki ligler); hangi lig olduğu kulüpten bulunur (World.LeagueOf).
+    /// Sıra kayda ve ağ biçimine girer: yeni tür sona eklenir.</summary>
+    public enum CompetitionKind { SuperLig, ChampionsLeague, EuropaLeague, FaCup, Friendly, Championship, League }
 
     /// <summary>KART CEZASI GRUPLARI (Player.Bans / GroupYellows). Karar: ceza ve sarı kart sayacı her grupta ayrı tutulur; bir grupta alınan ceza yalnız o grubun maçlarında düşer — Premier League'de
     /// cezalı oyuncu Avrupa maçında oynayabilir ve ceza o maçla azalmaz. Grup 0 yurt içi: lig (Premier League ya da Championship) + FA Cup; grup 1 Avrupa: Champions League + Europa League (UEFA gibi tek
@@ -82,7 +114,7 @@ namespace SuperLig.Core.Sim
         public const int Groups = 2;
         public static int Group(CompetitionKind k) => k switch
         {
-            CompetitionKind.SuperLig => 0, CompetitionKind.Championship => 0, CompetitionKind.FaCup => 0,
+            CompetitionKind.SuperLig => 0, CompetitionKind.Championship => 0, CompetitionKind.FaCup => 0, CompetitionKind.League => 0,
             CompetitionKind.ChampionsLeague => 1, CompetitionKind.EuropaLeague => 1,
             _ => -1
         };

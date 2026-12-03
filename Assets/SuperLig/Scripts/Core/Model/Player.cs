@@ -79,9 +79,9 @@ namespace SuperLig.Core.Model
         /// <summary>Gizli potansiyel (OVR ölçeğinde): FM'in PA'sının karşılığı (RatingCalculator.OvrFromCa). null = henüz belirlenmedi.</summary>
         public int? Potential { get; set; }
 
-        /// <summary>Piyasa değeri / bonservis (€). FM27 verisinden (oyun dosyasının Value sütunu) ya da formülden (MarketValue.Estimate); dünya kurulurken belirlenir.</summary>
+        /// <summary>Piyasa değeri / bonservis (€). Formülden (MarketValue.Estimate — Transfermarkt ölçeği; karar: FM27'nin değeri kullanılmaz); dünya kurulurken belirlenir.</summary>
         public long Value { get; set; }
-        /// <summary>Değer FM27'nin kaydındaki sayı mı (true), yoksa tahmin mi (benzer oyunculardan ya da formülden; oyuncu sayfasında "(estimated)").</summary>
+        /// <summary>Oyun dosyasında FM27'nin kendi değeri var mıydı (dosyanın ValueSource sütunu). Değer formülden geldiği için oyunda kullanılmaz; kayıt biçiminde durur.</summary>
         public bool ValueFromData { get; set; }
         /// <summary>Değerin ölçüsü: değerin son belirlendiği andaki OVR (0 = henüz yazılmadı — ilk aylık gelişim adımı o günkü OVR'yi yazar). Yaz değerlemesi (Sim.Development.Revalue)
         /// değeri, formülün bugünkü OVR ve yaşla verdiği değerin bu OVR ve bir önceki yaşla verdiğine oranıyla çarpar; sonra bugünkü OVR'yi yazar. Kayda girer (v118).</summary>
@@ -102,6 +102,11 @@ namespace SuperLig.Core.Model
         /// Kadro listesinde INF rozeti "Lst"; liste filtresinin TRANSFER STATUS ölçütü.</summary>
         public bool TransferListed { get; set; }
         public long AskingPrice { get; set; }
+        /// <summary>EMEKLİLİK (karar; Sim.Retirement; tasarım §2.9): oyuncu futbolu bırakacağını açıkladı — içinde bulunulan sezonun sonunda (30 Haziran) bırakır. Herkese görünür
+        /// (kadro listesinde INF rozeti "Ret"). Sözleşmesi uzatılamaz, yapay zekâ kulüpleri teklif getirmez, kiralık verilemez.</summary>
+        public bool Retiring { get; set; }
+        /// <summary>Futbolu bıraktı: dünyanın oyuncuları arasında değildir (World.Players saymaz; aranmaz, teklif almaz), numarasıyla bulunur (World.GetPlayer — arşiv, geçmiş maçlar, mesajlar).</summary>
+        public bool Retired { get; set; }
         /// <summary>Kulüplere önerme (menajer, OfferToClubsCommand): son önerme günü ve istenen fiyat (€). İlgilenen kulüpler birkaç gün içinde yanıtlar (GameSession.AiSaleOffers);
         /// oyuncu kulüp değiştirince sıfırlanır.</summary>
         public DateTime? OfferedOn { get; set; }
@@ -162,6 +167,8 @@ namespace SuperLig.Core.Model
         // --- Sezon içi durum (iskelet: varsayılanlar; maç/antrenman motoru güncelleyecek) ---
         public int Condition { get; set; } = 100;        // % kondisyon
         public int Sharpness { get; set; } = 50;         // % maç formu
+        /// <summary>Maç formu günlüğü (SHP'nin yönü — Sim.Fitness.SharpState): son Fitness.SharpLogDays (8) günün gün sonu değeri, halka (gün indeksi % 8); yazılmamış gün Fitness.SharpUnset. Kayıt v129.</summary>
+        public byte[] SharpLog { get; } = Sim.Fitness.NewSharpLog();
         public Morale Morale { get; set; } = Morale.Good;   // kademe; MoralePts'ten türer (Sim.MoraleModel)
         public int MoralePts { get; set; } = 65;             // gizli moral puanı 0–100 (Sim.MoraleModel: sonuçlar, tablo, kişisel maç, kadro dışı kalma; 3 günde 1 puan 62'ye gevşer)
         public int BenchRun { get; set; }                    // üst üste 20 dk'dan az oynadığı resmî maç sayısı (oynama süresi mutluluğu ve moral)

@@ -12,27 +12,25 @@ namespace SuperLig.Core.Sim
     /// tam payını alır, sonrakiler kalan payı… — kapsama = bu katkıların toplamı. Kapsama BÜTÜN OYUNCULARA EŞİT uygulanır (kulüp başına tek çarpan): kimse koçsuz kalmaz, eksik koçla herkesin
     /// gelişimi birlikte düşer. Kadro tamamen kapsandıktan sonra gelen koçlar yardımcı sayılır: kapasite payının yarısı kadar eklerler (gruplar küçülür). Üstüne baş koç payı:
     /// q = 0,25 × (en iyi koçun niteliği / 20) + 0,75 × kapsama — en iyi koç antrenmanın çıtasını koyar.
-    /// Sonuçları: koç eklemek q'yu hiç düşürmez (zayıf koç, güçlü koçun payını almaz — kalan payı alır); 5★ koçlarla 25 kişilik kadroda 4 koç tam etki (×1,30) → 3 koç ×1,26 → 2 koç ×1,20
-    /// → 1 koç ×1,14 → hiç koç ×1,00; 4 × 2½★ (nitelik 10) tam kadro → q 0,5 → ×1,15; kimse yoksa q 0.
+    /// Sonuçları: koç eklemek q'yu hiç düşürmez (zayıf koç, güçlü koçun payını almaz — kalan payı alır); niteliği 20 olan koçlarla 25 kişilik kadroda 4 koç tam etki (×1,30) → 3 koç ×1,26 → 2 koç ×1,20
+    /// → 1 koç ×1,14 → hiç koç ×1,00; 4 koç × nitelik 10 → q 0,5 → ×1,15; kimse yoksa q 0.
     /// PERSONEL YALNIZ EKLER (karar: "koç koçtur, hiç olmamasından iyidir"): personel yoksa her çarpan ×1,00 — nötr, eksi etki yok; en zayıf koç da bir şey katar. Tavanlar GameConfig'te (Staff…Max / Min).
+    /// HER KULÜPTE AYNI FORMÜL (karar): yapay zekâ kulüpleri kendi gerçek ekipleriyle (Sim.StaffPool.Attach) insan kulübündeki formüllerle çalışır — takım antrenmanı, taktik aşinalığı, gelişim,
+    /// toparlanma, antrenman sakatlığı riski, tedavi. Personeli olmayan kulüpte her çarpan ×1,00. Yalnız scouting insan kulübüne özeldir (yapay zekâ kulübünde scout seviyesi 3, görev sınırı yok).
     /// q → ÇARPAN 1 + (StaffTrainingMax − 1) × q (×1,00 … ×1,30):
-    /// • Takım antrenmanı (TeamTraining.DayTick): alan başına seans kazancı × çarpan — Attacking → genel koçların Attacking'i, Defending → Defending, Possession → (Tactical + Technical)/2,
+    /// • Takım antrenmanı (TeamTraining.DayTick): alan başına seans kazancı × çarpan — Attacking → genel koçların Attacking'i, Defending → Defending, Possession → Possession,
     ///   Technical → Technical, Physical → KONDİSYON koçlarının Fitness'ı (kondisyon koçu yoksa genel koçların Fitness'ı × 0,7).
     /// • Taktik aşinalığı (Tactic.DayTick seans kazancı): genel koçların Tactical'ı.
-    /// • Bireysel antrenman (IndividualTraining; yeni mevki ve odak niteliği): kaleciler için KALECİ koçlarının Goalkeeping'i (kaleciler üstünde kapsama), ötekiler için genel koçların
-    ///   (Technical + Mental)/2; 21 yaş ve altında ayrıca bütün koçların Working with Youngsters'ı (gençler üstünde kapsama) × 1 + (StaffYouthMax − 1) × q (×1,00 … ×1,15).
+    /// • Bireysel antrenman ve gelişim (IndividualTraining; Development — <see cref="DevelopmentFactor"/>): kaleciler için KALECİ koçlarının Goalkeeping'i (kaleciler üstünde kapsama), ötekiler için genel koçların
+    ///   (Technical + Possession)/2; 21 yaş ve altında ayrıca bütün koçların Working with Youngsters'ı (gençler üstünde kapsama) × 1 + (StaffYouthMax − 1) × q (×1,00 … ×1,15).
     /// • Kondisyon (GameSession.DailyCondition): günlük toparlanma × 1 + (StaffRecoveryMax − 1) × q (×1,00 … ×1,15), antrenman sakatlığı riski × 1 − (1 − StaffInjuryRiskMin) × q (×1,00 … ×0,80) — kondisyon koçlarının Fitness'ı.
     /// • SAKATLIK TEDAVİSİ (Injuries.DayTick): her fizyoterapist aynı anda PhysioPatients (4) sakatla ilgilenir; sakatlar kalan süreye göre (en uzun önce), fizyolar Physiotherapy'ye göre
-    ///   sıralanır, en iyi fizyo en uzun sakatları alır. Sakat her gün tedavi hızı kadar iyileşir: fizyosu varsa 1 + (StaffTreatmentMax − 1) × (Physiotherapy / 20) (1★ → 1,03 gün/gün, 2½★ → 1,075, 5★ → 1,15),
+    ///   sıralanır, en iyi fizyo en uzun sakatları alır. Sakat her gün tedavi hızı kadar iyileşir: fizyosu varsa 1 + (StaffTreatmentMax − 1) × (Physiotherapy / 20) (nitelik 4 → 1,03 gün/gün, 10 → 1,075, 20 → 1,15),
     ///   fizyo yetmiyorsa 1,0 — az fizyo çok sakata yetişemez, kazanç azalır. Sakatlığın süresi başta değişmez (Injury.TotalDays); ilerleme Injury.Progress'te birikir.
-    /// • Scout seviyesi (Club.ScoutLevel, Knowledge): scoutların (Judging Ability + Judging Potential)/2 → NeedScouts (6) bölge üstünde kapsama → 1 + 4 q (1–5); aynı anda sürdürülebilecek
+    /// • Scout seviyesi (Club.ScoutLevel, Knowledge; yalnız insan kulübü): scoutların (Judging Ability + Judging Potential)/2 → NeedScouts (6) bölge üstünde kapsama → 1 + 4 q (1–5); aynı anda sürdürülebilecek
     ///   scout görevi sayısı = scout sayısı.
-    /// Personel sistemi yoksa (World.Staff boş: eski kayıt, dosya yok) ve yapay zekâ kulüplerinde (karar) takım antrenmanı ORTALAMA KADRO sayılır — q = StaffAiQuality (0,5; 4 koç × 2½★) → ×1,15;
-    /// öteki her şey ×1,00 (Tactical ve bireysel antrenman çarpanı, toparlanma, sakatlık riski, tedavi 1 gün/gün), scout seviyesi 3, görev sınırı yok.
-    /// YAPAY ZEKÂ KULÜPLERİNİN ANTRENÖR KALİTESİ (karar; yalnız sayı — kişi yok): oyuncu gelişiminin antrenör çarpanı için her yapay zekâ kulübüne kurayla üç kalite sayısı verilir
-    /// (genel koçlar, kaleci koçu, gençlerle çalışma; <see cref="AiCoachQuality"/> — GameConfig.StaffAiCoachQuality aralığından, oyun boyunca sabit) ve insan kulübündeki formül uygulanır
-    /// (<see cref="DevelopmentFactor"/>). Personel sistemi olmayan oyunda gelişimin antrenör çarpanı herkeste ×1,00. Kuruluş draft'ı
-    /// sürerken scout seviyesi 3'tür (personel draft'ın son adımında seçilir); draft kapanınca personelden yeniden hesaplanır (GameSession.FinishDraft → RefreshAll).
+    /// Personel sistemi yoksa (World.Staff boş: dosya yok) her şey nötrdür: çarpanlar ×1,00, tedavi 1 gün/gün, scout seviyesi 3, görev sınırı yok. Kuruluş draft'ı sürerken scout seviyesi 3'tür
+    /// (personel draft'ın son adımında seçilir); draft kapanınca personelden yeniden hesaplanır (GameSession.FinishDraft → RefreshAll).
     /// </summary>
     public static class StaffEffects
     {
@@ -43,7 +41,10 @@ namespace SuperLig.Core.Sim
         /// <summary>Fizyo başına aynı anda bakılan sakat sayısı (fizyosuz sakat 1 gün/gün; fizyolu 1 + (StaffTreatmentMax − 1) × nitelik/20 — TreatmentRate).</summary>
         public const int PhysioPatients = 4;
 
-        public static bool Active(World world, Club club) => world != null && club != null && club.IsHuman && world.Staff.Count > 0;
+        /// <summary>Personel sistemi bu kulüpte işliyor mu: dünyada personel varsa her kulüpte (insan ve yapay zekâ aynı formül).</summary>
+        public static bool Active(World world, Club club) => world != null && club != null && world.Staff.Count > 0;
+        /// <summary>Scouting insan kulübüne özeldir (yapay zekâ kulübünde scout seviyesi 3, görev sınırı yok).</summary>
+        private static bool ScoutingActive(World world, Club club) => Active(world, club) && club.IsHuman;
 
         /// <summary>KAPSAMA ölçüsü (bkz. sınıf özeti): values (0–20) iyiden kötüye sıralanır; her koç cap / players payı kadar katkı verir (kadro kapsanınca yardımcı: cap × AssistShare), katkılar
         /// toplanır (bütün oyunculara eşit uygulanır); + baş koç payı. Boşsa 0.</summary>
@@ -82,7 +83,7 @@ namespace SuperLig.Core.Sim
         }
 
         /// <summary>Antrenman alanının kalite ölçüsünün girdileri: sayılan koçların nitelik değerleri (0–20), kadro, koç başına kapasite; günlük için kimlerin ve hangi niteliğin sayıldığı (who, attr).
-        /// Attacking / Defending / Technical genel koçların o niteliği, Possession (Tactical + Technical) / 2, Physical kondisyon koçlarının Fitness'ı (kondisyon koçu yoksa genel koçların Fitness'ı × 0,7).</summary>
+        /// Attacking / Defending / Possession / Technical genel koçların o niteliği, Physical kondisyon koçlarının Fitness'ı (kondisyon koçu yoksa genel koçların Fitness'ı × 0,7).</summary>
         private static (List<double> values, int players, int cap, string who, string attr) AreaInputs(World world, Club club, TrainingArea area)
         {
             int n = Squad(world, club); var coaches = Of(world, club, StaffRole.Coach);
@@ -90,7 +91,7 @@ namespace SuperLig.Core.Sim
             {
                 case TrainingArea.Attacking: return (coaches.Select(s => (double)s[StaffAttr.Attacking]).ToList(), n, Cap(n, NeedCoaches), "koç", "Attacking");
                 case TrainingArea.Defending: return (coaches.Select(s => (double)s[StaffAttr.Defending]).ToList(), n, Cap(n, NeedCoaches), "koç", "Defending");
-                case TrainingArea.Possession: return (coaches.Select(s => Avg(s, StaffAttr.Tactical, StaffAttr.Technical)).ToList(), n, Cap(n, NeedCoaches), "koç", "(Tactical + Technical) / 2");
+                case TrainingArea.Possession: return (coaches.Select(s => (double)s[StaffAttr.Possession]).ToList(), n, Cap(n, NeedCoaches), "koç", "Possession");
                 case TrainingArea.Technical: return (coaches.Select(s => (double)s[StaffAttr.Technical]).ToList(), n, Cap(n, NeedCoaches), "koç", "Technical");
                 default:
                 {
@@ -101,20 +102,41 @@ namespace SuperLig.Core.Sim
             }
         }
 
+        /// <summary>Kulübün günlük kullanılan kalite ölçüleri (beş antrenman alanı, kondisyon) — her kulüp her gün sorar (GameSession.DailyCondition), o yüzden saklanır. Anahtar: personelin
+        /// sayısı ve numaralarının toplamı + kadro büyüklüğü; biri değişince yeniden hesaplanır (personelin nitelikleri değişmez). Kayda yazılmaz; her makinede aynı durumdan aynı değer çıkar.</summary>
+        private sealed class ClubCache
+        {
+            public int Count, Squad; public long IdSum; public double[] Area; public double Fitness;
+            /// <summary>Bireysel antrenman / gelişim: saha oyuncularının ölçüsü (genel koçlar), kalecilerinki (kaleci sayısına göre) ve gençlerle çalışma (genç sayısına göre) — sayı değişince yenilenir.</summary>
+            public double Individual, GkQ, YoungQ; public int GkKeepers = -1, YoungCount = -1;
+        }
+        private static ClubCache CacheOf(World world, Club club)
+        {
+            var ids = club.StaffIds; int n = Squad(world, club); long sum = 0;
+            for (int i = 0; i < ids.Count; i++) sum += ids[i];
+            var c = club.StaffCache as ClubCache;
+            if (c != null && c.Count == ids.Count && c.IdSum == sum && c.Squad == n) return c;
+            c = new ClubCache { Count = ids.Count, IdSum = sum, Squad = n, Area = new double[TeamTraining.Areas] };
+            for (int i = 0; i < c.Area.Length; i++) { var (values, players, cap, _, _) = AreaInputs(world, club, (TrainingArea)i); c.Area[i] = Coverage(values, players, cap); }
+            c.Fitness = Coverage(Of(world, club, StaffRole.FitnessCoach).Select(s => (double)s[StaffAttr.Fitness]), n, Cap(n, NeedFitness));
+            c.Individual = CoachQ(world, club, s => Avg(s, StaffAttr.Technical, StaffAttr.Possession));
+            club.StaffCache = c;
+            return c;
+        }
+
         /// <summary>Antrenman alanının kalite ölçüsü (bkz. sınıf özeti).</summary>
         public static double AreaQuality(World world, Club club, TrainingArea area)
         {
-            if (!Active(world, club)) return GameConfig.Current.StaffAiQuality;   // yapay zekâ / personelsiz oyun: ortalama kadro (karar)
-            var (values, players, cap, _, _) = AreaInputs(world, club, area);
-            return Coverage(values, players, cap);
+            if (!Active(world, club)) return 0;   // personel sistemi yok: nötr (×1,00)
+            return CacheOf(world, club).Area[(int)area];
         }
 
-        /// <summary>Takım günlüğü (GameLog.Team): alanın antrenör çarpanının nasıl hesaplandığı, tek satır — çarpan = 0,7 + 0,6 q; q = baş koç payı × en iyi nitelik / 20 + (1 − pay) × kadro kapsaması;
+        /// <summary>Takım günlüğü (GameLog.Team): alanın antrenör çarpanının nasıl hesaplandığı, tek satır — çarpan = 1 + (StaffTrainingMax − 1) × q; q = baş koç payı × en iyi nitelik / 20 + (1 − pay) × kadro kapsaması;
         /// sayılan koçların nitelikleri iyiden kötüye, kadro ve koç başına kapasite.</summary>
         public static string CoachDetail(World world, Club club, TrainingArea area)
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
-            if (!Active(world, club)) return $"×{Factor(GameConfig.Current.StaffAiQuality).ToString("0.000", inv)} (personel sistemi yok — ortalama kadro sayılır, q {GameConfig.Current.StaffAiQuality.ToString("0.00", inv)})";
+            if (!Active(world, club)) return $"×{Factor(0).ToString("0.000", inv)} (personel sistemi yok)";
             var (values, players, cap, who, attr) = AreaInputs(world, club, area);
             var xs = values.OrderByDescending(v => v).ToList();
             double q = Coverage(values, players, cap), f = Factor(q);
@@ -135,56 +157,41 @@ namespace SuperLig.Core.Sim
         /// <summary>Taktik aşinalığı seans kazancı çarpanı: genel koçların Tactical'ı.</summary>
         public static double TacticalFactor(World world, Club club) => Active(world, club) ? Factor(CoachQ(world, club, s => s[StaffAttr.Tactical])) : 1.0;
 
-        /// <summary>Bireysel antrenman çarpanı: kaleci → kaleci koçları (Goalkeeping; kaleciler üstünde kapsama), öteki → genel koçlar ((Technical + Mental)/2); ≤ 21 yaş × gençlerle çalışma (×1,00–×1,15).</summary>
+        /// <summary>Bireysel antrenman çarpanı: kaleci → kaleci koçları (Goalkeeping; kaleciler üstünde kapsama), öteki → genel koçlar ((Technical + Possession)/2); ≤ 21 yaş × gençlerle çalışma (×1,00–×1,15).</summary>
         public static double IndividualFactor(World world, Club club, Player p)
         {
             if (!Active(world, club) || p == null) return 1.0;
-            double q = p.IsGoalkeeper
-                ? Coverage(Of(world, club, StaffRole.GkCoach).Select(s => (double)s[StaffAttr.Goalkeeping]), Keepers(world, club), Cap(Keepers(world, club), NeedGk))
-                : CoachQ(world, club, s => Avg(s, StaffAttr.Technical, StaffAttr.Mental));
+            var cc = CacheOf(world, club); double q;
+            if (p.IsGoalkeeper)
+            {
+                int k = Keepers(world, club);
+                if (cc.GkKeepers != k) { cc.GkQ = Coverage(Of(world, club, StaffRole.GkCoach).Select(s => (double)s[StaffAttr.Goalkeeping]), k, Cap(k, NeedGk)); cc.GkKeepers = k; }
+                q = cc.GkQ;
+            }
+            else q = cc.Individual;
             double f = Factor(q);
             if (p.Age <= GameConfig.Current.U21MaxAge)
             {
                 int young = Math.Max(1, world.PlayersOf(club).Count(x => x.Age <= GameConfig.Current.U21MaxAge));
-                double qy = Coverage(world.StaffOf(club).Where(s => s.IsCoach).Select(s => (double)s[StaffAttr.Youngsters]), young, Cap(young, NeedCoaches));
-                f *= 1.0 + (GameConfig.Current.StaffYouthMax - 1.0) * qy;   // gençlerle çalışma yalnız ekler (×1,00 … ×1,15)
+                if (cc.YoungCount != young) { cc.YoungQ = Coverage(world.StaffOf(club).Where(s => s.IsCoach).Select(s => (double)s[StaffAttr.Youngsters]), young, Cap(young, NeedCoaches)); cc.YoungCount = young; }
+                f *= 1.0 + (GameConfig.Current.StaffYouthMax - 1.0) * cc.YoungQ;   // gençlerle çalışma yalnız ekler (×1,00 … ×1,15)
             }
             return f;
         }
 
-        /// <summary>Yapay zekâ kulübünün kalite sayılarının türleri (<see cref="AiCoachQuality"/>): genel koçlar, kaleci koçu, gençlerle çalışma.</summary>
-        public const int AiCoach = 0, AiGkCoach = 1, AiYouth = 2;
-        private const int ItAiCoach = 401;   // kuranın kalemi
-
-        /// <summary>Yapay zekâ kulübünün antrenör kalitesi (karar; q 0–1 — insan kulübündeki kapsama ölçüsünün karşılığı; kişi yoktur, yalnız sayı): kulübe ve türe (AiCoach / AiGkCoach / AiYouth)
-        /// GameConfig.StaffAiCoachQuality aralığından kurayla verilir. Kura yalnız dünya seed'ine, kulübe ve türe bağlıdır: oyun boyunca sabittir, saklanmaz, her makinede aynıdır.
-        /// Yalnız oyuncu gelişimine girer (<see cref="DevelopmentFactor"/>); takım antrenmanı StaffAiQuality'de kalır.</summary>
-        public static double AiCoachQuality(World world, Club club, int kind)
-        {
-            var r = GameConfig.Current.StaffAiCoachQuality;
-            if (world == null || club == null || r == null || r.Length == 0) return 0;
-            double u = MoraleModel.Unit(MoraleModel.Salt(world.Settings.Seed, club.Id, kind, ItAiCoach));
-            return Math.Max(0, Math.Min(1, r.Length == 1 ? r[0] : r[0] + (r[1] - r[0]) * u));
-        }
-
-        /// <summary>GELİŞİMİN antrenör çarpanı (Development.GrowShare). İnsan kulübünde bireysel antrenmanın çarpanıdır (<see cref="IndividualFactor"/>). Yapay zekâ kulübünde aynı formül, kulübün
-        /// kurayla belirlenmiş kalite sayılarıyla işler (<see cref="AiCoachQuality"/>): kaleci → kaleci koçu, öteki → genel koçlar (×1,00 … StaffTrainingMax); ≤ 21 yaş × gençlerle çalışma
-        /// (×1,00 … StaffYouthMax). Kulüpsüz oyuncuda ve personel sistemi olmayan oyunda ×1,00.</summary>
+        /// <summary>GELİŞİMİN antrenör çarpanı (Development.GrowShare): bireysel antrenmanın çarpanıdır (<see cref="IndividualFactor"/>) — her kulüpte kendi ekibinden: kaleci → kaleci koçları,
+        /// öteki → genel koçlar (×1,00 … StaffTrainingMax); ≤ 21 yaş × gençlerle çalışma (×1,00 … StaffYouthMax). Kulüpsüz oyuncuda, personeli olmayan kulüpte ve personel sistemi olmayan oyunda ×1,00.</summary>
         public static double DevelopmentFactor(World world, Club club, Player p)
         {
             if (world == null || club == null || p == null || world.Staff.Count == 0) return 1.0;
-            if (club.IsHuman) return IndividualFactor(world, club, p);
-            double f = Factor(AiCoachQuality(world, club, p.IsGoalkeeper ? AiGkCoach : AiCoach));
-            if (p.Age <= GameConfig.Current.U21MaxAge) f *= 1.0 + (GameConfig.Current.StaffYouthMax - 1.0) * AiCoachQuality(world, club, AiYouth);
-            return f;
+            return IndividualFactor(world, club, p);
         }
 
-        /// <summary>Kondisyon koçlarının kalite ölçüsü (Fitness, kadro kapsaması); yoksa 0. Sistem kapalıysa / yapay zekâda 0 (çarpanlar ×1,00).</summary>
+        /// <summary>Kondisyon koçlarının kalite ölçüsü (Fitness, kadro kapsaması); yoksa 0. Sistem kapalıysa 0 (çarpanlar ×1,00).</summary>
         public static double FitnessQuality(World world, Club club)
         {
             if (!Active(world, club)) return 0;
-            int n = Squad(world, club);
-            return Coverage(Of(world, club, StaffRole.FitnessCoach).Select(s => (double)s[StaffAttr.Fitness]), n, Cap(n, NeedFitness));
+            return CacheOf(world, club).Fitness;
         }
         /// <summary>Günlük toparlanma çarpanı: 1 + (StaffRecoveryMax − 1) × q — kondisyon koçu yoksa ×1,00, en iyi kadro ×1,15.</summary>
         public static double RecoveryFactor(World world, Club club) => 1.0 + (GameConfig.Current.StaffRecoveryMax - 1.0) * FitnessQuality(world, club);
@@ -192,11 +199,12 @@ namespace SuperLig.Core.Sim
         public static double InjuryRiskFactor(World world, Club club) => 1.0 - (1.0 - GameConfig.Current.StaffInjuryRiskMin) * FitnessQuality(world, club);
 
         /// <summary>Sakatların günlük tedavi hızı (gün/gün): sakatlar kalan süreye göre (en uzun önce), fizyolar Physiotherapy'ye göre sıralanır; her fizyo PhysioPatients sakat alır →
-        /// 1 + (StaffTreatmentMax − 1) × nitelik/20 (×1,00 … ×1,15); fizyosuz sakat 1,0. Sistem kapalı / yapay zekâ → herkes 1,0.</summary>
+        /// 1 + (StaffTreatmentMax − 1) × nitelik/20 (×1,00 … ×1,15); fizyosuz sakat 1,0. Sistem kapalı → herkes 1,0.</summary>
         public static Dictionary<int, double> TreatmentRates(World world, Club club, DateTime today)
         {
             var hurt = world.PlayersOf(club).Concat(world.YouthOf(club)).Where(p => p.Injury != null).ToList();
             var rates = new Dictionary<int, double>();
+            if (hurt.Count == 0) return rates;
             if (!Active(world, club)) { foreach (var p in hurt) rates[p.Id] = 1.0; return rates; }
             var physios = Of(world, club, StaffRole.Physio).OrderByDescending(s => s[StaffAttr.Physiotherapy]).ThenBy(s => s.Id).ToList();
             var order = hurt.OrderByDescending(p => p.Injury.TotalDays - p.Injury.Progress).ThenBy(p => p.Id).ToList();
@@ -219,11 +227,11 @@ namespace SuperLig.Core.Sim
 
         /// <summary>ÖN SCOUTLAMA (draft kapanışında bir kez): scoutlar kaliteye göre iyiden kötüye sıralanır; her scout kulübün scout listesinden (draft'ın 250'si) henüz tam bilinmeyen en DEĞERLİ
         /// PreScoutPerScout oyuncuyu alır (en iyi scout en değerlileri) ve derecesini yükseltir: yıldızı ≥ PreScoutGoodStars olan scout GOOD'a (2), altı FAIR'e (1) çıkarır (Club.ScoutReports; düzey =
-        /// max(liste, rapor), tam bilgi yalnız imza / tam görevle). Zayıf scout zaten fair olan oyuncuya bir şey katmaz, o yüzden yalnız vague oyuncu alır. Sayı → kaç oyuncu, kalite → ne kadar net.
+        /// max(liste, rapor), tam bilgi yalnız imza / tam görevle). Zayıf scout zaten fair olan oyuncuya bir şey katmaz, o yüzden yalnız none oyuncu alır. Sayı → kaç oyuncu, kalite → ne kadar net.
         /// Dönüş: (bakılan, good'a çıkan, fair'e çıkan). Sistem kapalı → (0, 0, 0).</summary>
         public static (int looked, int good, int fair) PreScout(World world, Club club)
         {
-            if (!Active(world, club)) return (0, 0, 0);
+            if (!ScoutingActive(world, club)) return (0, 0, 0);
             var c = GameConfig.Current; int per = Math.Max(0, c.PreScoutPerScout); if (per == 0) return (0, 0, 0);
             var scouts = Of(world, club, StaffRole.Scout).OrderByDescending(s => s.Quality).ThenBy(s => s.Id).ToList();
             var pool = club.ScoutedPlayerIds.Select(world.GetPlayer).Where(p => p != null && p.ClubId != club.Id && Knowledge.LevelIndex(world, club, p) < 2).OrderByDescending(p => p.Value).ThenBy(p => p.Id).ToList();
@@ -244,11 +252,11 @@ namespace SuperLig.Core.Sim
         /// <summary>Scout seviyesi 1–5: scoutların (Judging Ability + Judging Potential)/2 → NeedScouts bölge üstünde kapsama → 1 + 4 q. Sistem kapalı / yapay zekâ / kuruluş draft'ı sürerken
         /// (personel draft'ın son adımında seçilir; bilgi herkese eşit) → 3.</summary>
         public static double ScoutLevel(World world, Club club)
-            => Active(world, club) && !(world.Draft != null && world.Draft.Active)
+            => ScoutingActive(world, club) && !(world.Draft != null && world.Draft.Active)
                 ? 1 + 4 * Coverage(Of(world, club, StaffRole.Scout).Select(s => Avg(s, StaffAttr.JudgingAbility, StaffAttr.JudgingPotential)), NeedScouts, 1) : 3;
 
         /// <summary>Aynı anda sürdürülebilecek scout görevi sayısı = scout sayısı (sistem kapalıysa sınırsız).</summary>
-        public static int ScoutCapacity(World world, Club club) => Active(world, club) ? Of(world, club, StaffRole.Scout).Count() : int.MaxValue;
+        public static int ScoutCapacity(World world, Club club) => ScoutingActive(world, club) ? Of(world, club, StaffRole.Scout).Count() : int.MaxValue;
 
         /// <summary>Saklanan türevleri yeniler (Club.ScoutLevel) — personel değişince ve yüklemede.</summary>
         public static void Refresh(World world, Club club) { if (club != null) club.ScoutLevel = ScoutLevel(world, club); }
@@ -258,7 +266,7 @@ namespace SuperLig.Core.Sim
         public static double Stars(double q) => Math.Round(Math.Max(0, Math.Min(1, q)) * 10) / 2.0;
         public static int Count(World world, Club club, StaffRole role) => world == null || club == null ? 0 : Of(world, club, role).Count();
         public static long YearlyWages(World world, Club club) => world == null || club == null ? 0 : world.StaffOf(club).Sum(s => s.Wage);
-        /// <summary>Personel bütçesinden kalan (yıllık): Budget.Staff − kulübün personelinin yıllık maaşları (draft kapanışında transfer bütçesine katılan tutar).</summary>
-        public static long BudgetLeft(World world, Club club) => (club?.Budget?.Staff ?? 0) - YearlyWages(world, club);
+        /// <summary>Personel bütçesinden kalan (yıllık): Club.StaffBudget − kulübün personelinin yıllık maaşları.</summary>
+        public static long BudgetLeft(World world, Club club) => (club?.StaffBudget ?? 0) - YearlyWages(world, club);
     }
 }

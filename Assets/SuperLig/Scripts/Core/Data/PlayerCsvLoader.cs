@@ -7,7 +7,7 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.Data
 {
     /// <summary>
-    /// Oyunun oyuncu dosyasını okur: FM27_Oyun.csv (biçim "FM27"). Dosyayı konsolun <c>oyun-verisi</c> komutu FM27 verisinden (Data/Oyun) üretir (tasarım §3.3).
+    /// Oyunun oyuncu dosyasını okur: FM27_Oyun.dat (paketli CSV — GameDataFile; biçim "FM27"). Dosyayı konsolun <c>oyun-verisi</c> komutu FM27 verisinden (Data/Oyun) üretir (tasarım §3.3).
     /// Bir satır bir oyuncudur: kimlik, kulüp, kademe (A takım / alt takım) ve lig, FM'in 47 niteliği (ham ölçek 1–100), 13 gizli nitelik (1–20), mevki puanları, CA / PA, değer, maaş, sözleşme bitişi.
     /// Oyuncuları ve kulüpleri World'e ekler. Kulüp numaraları deterministiktir (LeagueKey + Team sıralı).
     ///   Kapsam       dosya seçilebilir bütün liglerin kulüplerini taşır; hangi kulüplerin yükleneceğini çağıran söyler (include: lig anahtarı + kulüp adı → yüklensin mi;
@@ -18,12 +18,13 @@ namespace SuperLig.Core.Data
     ///                böylece oyun başında OVR tam olarak CA'nın karşılığıdır; gelişim ve gerileme niteliklerden gelir.
     ///   Potansiyel   PA'dan, aynı çevirmeyle (OVR'dan küçük olamaz).
     ///   Ayak         güçlü ayak = puanı yüksek olan (eşitse sağ); zayıf ayak yıldızı = (zayıf ayağın puanı + 3) / 4 → 1–5.
-    ///   Değer, maaş  dosyadaki sayılar (€; maaş yıllık). Boş olan dünya kurulurken formülden gelir (MarketValue, WageModel).
+    ///   Değer        formülden (MarketValue; karar — dosyanın Value sütunu okunur ama kullanılmaz): dünyanın oyuncularına dünya kurulurken, U18 listesinin gençlerine burada atanır.
+    ///   Maaş         dosyadaki sayı (€, yıllık). Boş olan dünya kurulurken formülden gelir (WageModel).
     /// </summary>
     public static class PlayerCsvLoader
     {
-        /// <summary>Oyunun oyuncu dosyası (Unity'nin StreamingAssets klasöründe; tek kopya — konsol da oradan okur).</summary>
-        public const string GameFileName = "FM27_Oyun.csv";
+        /// <summary>Oyunun oyuncu dosyası (Unity'nin StreamingAssets klasöründe; tek kopya — konsol da oradan okur). Paketlidir: sıkıştırılmış ve şifreli (GameDataFile); içeriği CSV'dir.</summary>
+        public const string GameFileName = "FM27_Oyun.dat";
         /// <summary>"Format" sütununun değeri.</summary>
         public const string FormatTag = "FM27";
 
@@ -63,7 +64,32 @@ namespace SuperLig.Core.Data
         public static int WeakFootStars(int weakRating) => Math.Max(1, Math.Min(5, (weakRating + 3) / 4));
 
         /// <param name="include">Lig anahtarı + kulüp adı → kulüp yüklensin mi. null: dosyanın bütün kulüpleri.</param>
-        public static LoadReport Load(World world, IEnumerable<string[]> rows, Func<string, string, bool> include = null)
+        public static LoadReport Load(World world, IEnumerable<string[]> rows, Func<string, string, bool> include = null) => LoadCore(world, rows, include, false);
+
+        /// <summary>U18 LİSTESİNİN DOSYASI (karar; tasarım §8 "Yıllık genç girişi"): FM27_U18.dat — oyuncu dosyasının yanında, aynı biçimde (paketli CSV, aynı sütunlar); konsolun
+        /// <c>oyun-verisi</c> komutu Data/Oyun/U18.csv'den üretir. Kulübü oyun dosyasında olmayan oyuncuda lig alanları boştur.</summary>
+        public const string AcademyFileName = "FM27_U18.dat";
+        public static string AcademyPathBeside(string playerFilePath) => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(playerFilePath) ?? "", AcademyFileName);
+
+        /// <summary>U18 listesini okur: oyuncular dünyaya GİRMEZ, giriş yıllarıyla World.Academy'ye konur (yıl = doğum yılı + GameConfig.U18IntakeAge, en erken ilk sezon geçişi).
+        /// Oyuncunun kulübü dünyadaysa (lig anahtarı + ad; lig anahtarı dünya kurulurken değişen kulüpte ülke + ad) ClubId'si yazılır; insan kulüplerine bağlanmaz.
+        /// Raporda Players = okunan genç, YouthPlayers = kulübü dünyada olan.</summary>
+        public static LoadReport LoadAcademy(World world, IEnumerable<string[]> rows) => LoadCore(world, rows, null, true);
+
+        /// <summary>Dosya varsa U18 listesini yükler (dünya kurulduktan sonra çağrılır — personel dosyası gibi). Dönüş: okunan genç sayısı (0 = dosya yok / boş: genç girişi olmaz).</summary>
+        public static int LoadAcademyInto(World world, string path)
+        {
+            if (world == null || string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return 0;
+            return LoadAcademy(world, CsvReader.ReadFile(path)).Players;
+        }
+
+        private static int BirthYear(string date)
+        {
+            date = (date ?? "").Trim();
+            return date.Length >= 4 && int.TryParse(date.Substring(0, 4), NumberStyles.Integer, CultureInfo.InvariantCulture, out int y) ? y : 0;
+        }
+
+        private static LoadReport LoadCore(World world, IEnumerable<string[]> rows, Func<string, string, bool> include, bool academy)
         {
             var report = new LoadReport();
             using var e = rows.GetEnumerator();
@@ -82,6 +108,8 @@ namespace SuperLig.Core.Data
             // Kulüpler: (LeagueKey, Team) → Club. Deterministik numara için önce topla, sonra sırala.
             var clubKeys = new Dictionary<(string key, string team), (string country, string league)>();
             var pending = new List<(Player p, string key, string team, bool youth)>();
+            var pendingAcademy = new List<(Player p, string key, string team, string country, int year)>();
+            int iBirth = academy ? Idx(ColBirth) : -1, firstIntake = world.Settings.SeasonStart.Year + 1;
             bool formatChecked = false;
 
             while (e.MoveNext())
@@ -126,6 +154,12 @@ namespace SuperLig.Core.Data
                     if (end > 0) { p.ContractUntil = end; report.ContractsLoaded++; }
 
                     string key = r[iKey].Trim(), team = r[iTeam].Trim();
+                    if (academy)
+                    {   // U18 listesi: dünyaya girmez; giriş yılı doğum yılından
+                        int by = BirthYear(r[iBirth]);
+                        pendingAcademy.Add((p, key, team, r[iCountry].Trim(), Math.Max(firstIntake, by > 0 ? by + GameConfig.Current.U18IntakeAge : firstIntake)));
+                        continue;
+                    }
                     if (string.IsNullOrEmpty(team)) { p.ContractUntil = 0; world.AddPlayer(p); report.Players++; continue; }   // serbest
                     clubKeys[(key, team)] = (r[iCountry].Trim(), r[iLeague].Trim());
                     pending.Add((p, key, team, string.Equals(r[iSquad].Trim(), SquadYouth, StringComparison.OrdinalIgnoreCase)));
@@ -135,6 +169,28 @@ namespace SuperLig.Core.Data
                     report.SkippedRows++;
                     report.Warnings.Add($"satır atlandı ({r.ElementAtOrDefault(iName)}): {ex.Message}");
                 }
+            }
+
+            if (academy)
+            {
+                var byKey = new Dictionary<string, Club>(StringComparer.Ordinal); var byName = new Dictionary<string, List<Club>>(StringComparer.Ordinal);
+                foreach (var c in world.Clubs)
+                {
+                    if (c.IsHuman) continue;
+                    byKey[(c.LeagueKey ?? "") + "|" + c.Name] = c;
+                    string nk = (c.Country ?? "") + "|" + c.Name;
+                    if (!byName.TryGetValue(nk, out var same)) byName[nk] = same = new List<Club>();
+                    same.Add(c);
+                }
+                foreach (var (p, key, team, country, year) in pendingAcademy.OrderBy(x => x.p.Id))
+                {
+                    Club c = null;
+                    if (team.Length > 0 && !byKey.TryGetValue(key + "|" + team, out c)) c = byName.TryGetValue(country + "|" + team, out var same) && same.Count == 1 ? same[0] : null;
+                    p.ClubId = c?.Id;
+                    p.Value = Rating.MarketValue.Estimate(p);   // değer formülden (dünyanın oyuncularıyla aynı ölçek — MarketValue.Assign); yaz değerlemesi listede beklerken de işler
+                    world.AddAcademy(p, year); report.Players++; if (c != null) report.YouthPlayers++;
+                }
+                return report;
             }
 
             var clubMap = new Dictionary<(string, string), Club>();

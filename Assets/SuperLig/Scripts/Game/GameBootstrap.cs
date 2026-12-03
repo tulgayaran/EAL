@@ -308,7 +308,7 @@ namespace SuperLig.Game
             Online = online;
             // Oyun ayarları (başlangıç bütçesi, slider sınırları…): StreamingAssets/GameConfig.json — yoksa varsayılanlarla yazılır
             Debug.Log("GameConfig: " + GameConfig.Load(Path.Combine(Application.streamingAssetsPath, GameConfig.FileName)) + " → " + GameConfig.Current);
-            // Oyuncu verisi: StreamingAssets/FM27_Oyun.csv (FM27 verisinden; konsolun oyun-verisi komutu üretir)
+            // Oyuncu verisi: StreamingAssets/FM27_Oyun.dat (FM27 verisinden; paketli — sıkıştırılmış ve şifreli, CsvReader.ReadFile açar; konsolun oyun-verisi komutu üretir)
             string path = Path.Combine(Application.streamingAssetsPath, PlayerCsvLoader.GameFileName);
             if (!File.Exists(path))
             {
@@ -321,15 +321,23 @@ namespace SuperLig.Game
             Debug.Log("Günlük: " + logPath);
             _pendingSettings = new WorldSettings { Seed = useSeed, HumanCount = humanCount, SelectedLeagues = leagues };
             var settings = _pendingSettings;
+            var catalog = LoadLeagueCatalog();   // arka plan liglerinin biçimi ve adları (ana iş parçacığında okunur: streamingAssetsPath)
+            string staffPath = Path.Combine(Application.streamingAssetsPath, StaffCsvLoader.FileName);   // personel dosyasının yolu da ana iş parçacığında
+            string u18Path = Path.Combine(Application.streamingAssetsPath, PlayerCsvLoader.AcademyFileName);   // U18 listesi (yıllık genç girişi)
             var sw = System.Diagnostics.Stopwatch.StartNew();
             _buildTask = Task.Run(() =>
             {
                 GameLog.Start(logPath, "SuperLig günlüğü — Unity");
-                var world = WorldBuilder.Build(CsvReader.ReadFile(path), settings, out var report);
-                // Teknik ekip ve scout havuzu: StreamingAssets/Staff.csv (oyuncu CSV'sinin yanında; yoksa personel sistemi devre dışı — draft'ta personel adımı atlanır, etkiler nötr)
-                string staffPath = Path.Combine(Application.streamingAssetsPath, StaffCsvLoader.FileName);
+                var world = WorldBuilder.Build(CsvReader.ReadFile(path), settings, out var report, catalog);
+                // Personel: StreamingAssets/FM27_Personel.dat (oyuncu dosyasının yanında) — FM27'nin gerçek teknik ekipleri ve scoutları; herkes kulübüne bağlanır (Sim.StaffPool.Attach).
+                // Dosya yoksa personel sistemi devre dışıdır: draft'ta personel adımı atlanır, etkiler nötr.
                 int staffN = StaffCsvLoader.LoadInto(world, staffPath);
-                GameLog.Line(staffN > 0 ? $"Personel havuzu: {staffN} kişi ({staffPath})" : $"Personel havuzu yok ({staffPath}) — personel sistemi devre dışı");
+                int staffAtClubs = 0; foreach (var sx in world.Staff) if (sx.ClubId != null) staffAtClubs++;
+                GameLog.Line(staffN > 0 ? $"Personel: {staffN} kişi ({staffPath}); kulüplerde {staffAtClubs}, havuzda {staffN - staffAtClubs}" : $"Personel dosyası yok ({staffPath}) — personel sistemi devre dışı");
+                // U18 listesi: StreamingAssets/FM27_U18.dat — gençler dünyaya girmez, giriş yıllarıyla bekler (World.Academy); her 1 Temmuz'da sırası gelen kuşak girer. Dosya yoksa genç girişi olmaz.
+                int u18N = PlayerCsvLoader.LoadAcademyInto(world, u18Path);
+                string u18Years = ""; foreach (int uy in world.AcademyYears) u18Years += (u18Years.Length > 0 ? " · " : "") + uy + ": " + world.AcademyOf(uy).Count;
+                GameLog.Line(u18N > 0 ? $"U18 listesi: {u18N} genç ({u18Path}); giriş yılına göre {u18Years}" : $"U18 dosyası yok ({u18Path}) — yıllık genç girişi olmaz");
                 _buildMs = sw.ElapsedMilliseconds;
                 return (world, report);
             });
@@ -392,7 +400,7 @@ namespace SuperLig.Game
                 }, s);
                 if (!r1.Ok) Debug.LogWarning("Kimlik reddedildi: " + r1.Message);
                 var b = seat.Budget ?? ClubBudget.Default();
-                var r2 = Send(new SetBudgetCommand { Facilities = b.Facilities, Scout = b.Scout, Coach = b.Coach, Youth = b.Youth, Staff = b.Staff }, s);
+                var r2 = Send(new SetBudgetCommand { Staff = b.Staff }, s);   // iki bütçe: personel bütçesi; transfer bütçesi toplamdan kalanıdır
                 if (!r2.Ok) Debug.LogWarning("Bütçe reddedildi: " + r2.Message);
                 var r3 = Send(new SetupDoneCommand(), s);
                 if (!r3.Ok) Debug.LogWarning("Kurulum tamam reddedildi: " + r3.Message);

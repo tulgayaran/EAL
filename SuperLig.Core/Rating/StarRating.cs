@@ -9,15 +9,18 @@ namespace SuperLig.Core.Rating
     /// <summary>
     /// OVR → yıldız (1–5, yarım adım). Menajer OVR'ı görmez, bu yıldızı görür (CA/PA). Ölçek MUTLAK (kulübe göre değil).
     /// KARAR — dörder OVR'lık eşit basamaklar, FM'in CA ölçeğine göre (OVR = 35 + 0,294 × CA):
-    ///   &lt;60 → 1 · 60 → 1½ · 64 → 2 · 68 → 2½ · 72 → 3 · 76 → 3½ · 80 → 4 · 84 → 4½ · 88+ → 5
-    /// Oyun dosyasının 17.219 oyuncusunda 5★ 12 (CA 179 ve üstü), 4½★ 42, 4★ 163 oyuncu. Hiçbir yerde ½★ yoktur, en düşük 1★.
+    ///   &lt;64 → 1 · 64 → 1½ · 68 → 2 · 72 → 2½ · 76 → 3 · 80 → 3½ · 84 → 4 · 88 → 4½ · 92+ → 5
+    /// KARAR — NİTELİKLERLE EN YÜKSEK YILDIZ 4½★'DIR (FM'in büyük kulüpten görünen ölçeği): oyun dosyasının en iyi oyuncusu OVR 91'dir, 5★ eşiğine (92) niteliklerle varan yoktur.
+    /// 5★ yalnız form yıldızıyla görülür (Sim.FormStars: 4½★ oyuncu formdayken OVR + 4 → 5★) — en iyi oyuncunun formu da ekranda okunur. Potansiyeli 92 ve üstü olan oyuncunun PA'sı
+    /// "4½ mavi + ½ beyaz" görünür (PotentialGenerator.AssignUncertainty).
+    /// Oyun dosyasının 66.217 oyuncusunda 4½★ 12 (CA 179 ve üstü), 4★ 42, 3½★ 163 oyuncu. Hiçbir yerde ½★ yoktur, en düşük 1★.
     /// </summary>
     public static class StarRating
     {
         /// <summary>En düşük yıldız (½★ yok). Aralık ve gösterim alt sınırı da bu.</summary>
         public const double Min = 1.0;
         /// <summary>Yarım yıldız eşikleri (OVR): her eşik Min'in üstüne yarım yıldız ekler.</summary>
-        public static int[] Thresholds = { 60, 64, 68, 72, 76, 80, 84, 88 };
+        public static int[] Thresholds = { 64, 68, 72, 76, 80, 84, 88, 92 };
 
         public static double FromOvr(int ovr)
         {

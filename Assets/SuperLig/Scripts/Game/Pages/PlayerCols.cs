@@ -141,7 +141,7 @@ namespace SuperLig.Game.Pages
             ["pa"] = p => Knowledge.PaRange(World, Viewer, p).high,
             ["val"] = p => Knowledge.ValueEstimate(World, Viewer, p),   // aralıkta ortası (gerçek değer sızmasın)
             ["wage"] = p => Knowledge.WageKnown(World, Viewer, p) ? p.Wage : -1,
-            ["cost"] = p => Knowledge.WageKnown(World, Viewer, p) ? Cost1Y(p) : -1,
+            ["cost"] = p => Knowledge.WageKnown(World, Viewer, p) ? CostSeen(p) : -1,   // değer aralıksa ortasıyla (gerçek değer sızmasın)
             ["club"] = p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).DisplayName : "",
             ["nat"] = p => p.Nation,
             ["kn"] = p => Knowledge.Degree(World, Viewer, p),
@@ -204,11 +204,20 @@ namespace SuperLig.Game.Pages
 
         /// <summary>Oyuncunun 1 yıllık toplam maliyeti: bonservis (VALUE) + bir yıllık maaş (WAGE P/A zaten yıllıktır = 12 aylık). Draft bütçesi de aynı toplamla ölçülür.</summary>
         public static long Cost1Y(Player p) => p.Value + p.Wage;
+        /// <summary>Menajerin gördüğü 1 yıllık maliyet: değer aralıksa aralığın ortası + maaş (sıralama, FILTER; gerçek değer sızmaz), değilse Cost1Y.</summary>
+        public static long CostSeen(Player p) => Knowledge.ValueEstimate(World, Viewer, p) + p.Wage;
+        /// <summary>1Y COST hücresi: değer aralıksa maliyet de aralıktır ("41.2M–57.3M"), değilse tek rakam.</summary>
+        public static string CostText(Player p)
+        {
+            if (!Knowledge.ValueIsRange(World, Viewer, p)) return Money.Plain(Cost1Y(p));
+            var (lo, hi) = Knowledge.ValueRange(World, Viewer, p);
+            return $"{Money.Plain(lo + p.Wage)}–{Money.Plain(hi + p.Wage)}";
+        }
 
         /// <summary>VALUE sütun genişliği: tek değer (draft, kendi kadromuz) dar; aralık çıkabilecek listelerde ("€38.5M - €52M") geniş.</summary>
-        public const float ValueColW = 96, ValueRangeColW = 140;
+        public const float ValueColW = 96, ValueRangeColW = 140, CostRangeColW = 120;
 
-        /// <summary>VALUE sütunu: FİYAT ETİKETİ (PriceTag) — tek değer ya da aralık (Knowledge.ValueRange: draft kapandıktan sonra başkasının oyuncusu aralık); € etikettedir, başlık "VALUE".
+        /// <summary>VALUE sütunu: FİYAT ETİKETİ (PriceTag) — tek değer ya da aralık (Knowledge.ValueRange: başkasının oyuncusu aralık; draft boyunca draft listemizdekiler tek değer); € etikettedir, başlık "VALUE".
         /// Sıralama aralığın ortasıyla (DefaultKeys "val"; gerçek değer sızmaz).</summary>
         public static Column ValueCol(List<Player> rows, float width = ValueColW)
         {
@@ -218,14 +227,16 @@ namespace SuperLig.Game.Pages
             return c;
         }
 
-        /// <summary>Para sütunları (draft, scouting, arama, kısa liste aynı görünüm). Draft boyunca VALUE (etiket, tek değer) · WAGE P/A · 1Y COST — bütçe kuralı bonservis + ilk yıl maaşıdır;
-        /// WAGE ve 1Y COST hücreleri € işaretsiz "2.9M" / "300K" (Money.Plain), € başlıkta. Draft kapandıktan sonra yalnız VALUE (başkasının oyuncusunda aralık): başkasının maaşı gizlidir, pazarlıkta öğrenilir.</summary>
-        public static void AddMoneyCols(Columns cols, List<Player> rows)
+        /// <summary>Para sütunları (draft, scouting, arama, kısa liste aynı görünüm). Draft boyunca VALUE (etiket) · WAGE P/A · 1Y COST — bütçe kuralı bonservis + ilk yıl maaşıdır;
+        /// WAGE ve 1Y COST hücreleri € işaretsiz "2.9M" / "300K" (Money.Plain), € başlıkta. Draft listemizde olmayanın değeri ve 1Y COST'u aralıktır (Knowledge.ValueIsRange);
+        /// <paramref name="ranges"/> false: listede yalnız draft listemizdekiler ve kendi oyuncularımız var — sütunlar dar. Draft kapandıktan sonra yalnız VALUE (başkasının oyuncusunda aralık):
+        /// başkasının maaşı gizlidir, pazarlıkta öğrenilir.</summary>
+        public static void AddMoneyCols(Columns cols, List<Player> rows, bool ranges = true)
         {
             if (!Knowledge.DraftPhase(World)) { cols.Add(ValueCol(rows, ValueRangeColW)); return; }
-            cols.Add(ValueCol(rows));
+            cols.Add(ValueCol(rows, ranges ? ValueRangeColW : ValueColW));
             cols.Add(SquadPage.TextCol(rows, "wage", "WAGE P/A €", 92, p => Money.Plain(p.Wage), p => "num", center: true));
-            cols.Add(SquadPage.TextCol(rows, "cost", "1Y COST €", 86, p => Money.Plain(Cost1Y(p)), p => "num", center: true));
+            cols.Add(SquadPage.TextCol(rows, "cost", "1Y COST €", ranges ? CostRangeColW : 86, CostText, p => "num", center: true));
         }
 
         // ---------- Aralık ölçütleri (FILTER penceresi: değer / maliyet / CA / PA; PlayerFilter) ----------
@@ -248,7 +259,7 @@ namespace SuperLig.Game.Pages
             public bool Has(double v, double scale = 1) => InRange(Min, Max, v, scale);
         }
 
-        /// <summary>Bilgi düzeyi sütunu: renkli rozet (FULL yeşil · GOOD açık yeşil · FAIR sarı · VAGUE kırmızı; scoutun tam raporladığı oyuncu da FULL) — her listede aynı görünüm (KnowledgeTag).</summary>
+        /// <summary>Bilgi düzeyi sütunu: renkli rozet (FULL yeşil · GOOD açık yeşil · FAIR sarı · NONE kırmızı; scoutun tam raporladığı oyuncu da FULL) — her listede aynı görünüm (KnowledgeTag).</summary>
         public static Column Info(List<Player> rows)
         {
             var c = new Column { name = "kn", title = "INFO", width = 84, resizable = false, sortable = false }; SquadPage.CenterHeader(c);
@@ -268,7 +279,7 @@ namespace SuperLig.Game.Pages
         {
             t.text = (label == "scouted" ? "full" : label ?? "").ToUpperInvariant();
             t.style.backgroundColor = KnowledgeColor(label);
-            t.style.color = label == "vague" ? UnityEngine.Color.white : new UnityEngine.Color(0.08f, 0.08f, 0.10f);
+            t.style.color = label == "none" ? UnityEngine.Color.white : new UnityEngine.Color(0.08f, 0.08f, 0.10f);
         }
 
         public static UnityEngine.Color KnowledgeColor(string label) => label switch

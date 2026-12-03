@@ -28,6 +28,15 @@ namespace SuperLig.Core.Model
 
         public static int Clamp(int v) => v < 0 ? 0 : (v > 99 ? 99 : v);
 
+        /// <summary>Bütün nitelikleri d iç puan kaydırılmış kopya (1–99'a kırpılır). Maç motorunun kalite kontrastı kullanır (Sim.Matches.MatchSim.QualityAttrs; GameConfig.MatchQualityContrast) —
+        /// oyuncunun kendi nitelikleri değişmez.</summary>
+        public Attributes Shifted(int d)
+        {
+            var r = new Attributes();
+            for (int i = 0; i < Count; i++) r._v[i] = Math.Max(1, Math.Min(99, _v[i] + d));
+            return r;
+        }
+
         /// <summary>FM'in ham değeri (1–100) → iç ölçek (1–99). FM ekranda en az 1, (ham + 2) / 5 gösterir (tam bölme); iç değer = ham − 2 seçilince
         /// <see cref="ToFm"/> aynı sayıyı verir (ham 73 → 71 → 15; ham 72 → 70 → 14). 0 ya da boş = nitelik yok (0).</summary>
         public static int FromFmRaw(int raw) => raw <= 0 ? 0 : Math.Max(1, Math.Min(99, raw - 2));

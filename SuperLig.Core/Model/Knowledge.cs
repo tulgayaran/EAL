@@ -7,25 +7,25 @@ namespace SuperLig.Core.Model
     /// <summary>
     /// Oyuncu bilgisi (FM'deki scouting bilgisi gibi). Her oyuncunun HERKESE AYNI görünen bir tanınırlık derecesi vardır:
     ///   - oyuncuların %KnowPublicPct'i TAM (derece 1: her şey kesin; isteğe bağlı bant A yıldızları da, KnowPublicBandA);
-    ///   - kalanlar full ile partial ARASINDA: paylar %KnowGoodPct good / %KnowFairPct fair / kalan vague; belirsizlik çarpanı
+    ///   - kalanlar full ile partial ARASINDA: paylar %KnowGoodPct good / %KnowFairPct fair / kalan none; belirsizlik çarpanı
     ///     f ∈ [KnowMinFactor, 1] bandın içinde doğrusal, oyuncu + seed ile deterministik (f küçük → dar aralık). Aynı oyuncu herkese aynı görünür.
-    /// CA aralığının genişliği DERECEDEN gelir (CaWidth: good KnowCaWidthLv1 → Lv5, fair + KnowCaWidthStep, vague + 2 × adım — seviye 3'te 1★ / 1,5★ / 2★); PA payı = f × azami pay. Nitelikler 4 genişlik sınıfında (1 = KESİN, 2 = dar %30, 3 = orta %65, 4 = azami): oyuncunun temel sınıfı
-    /// good → 2, fair → 3, vague → 4; her nitelik ondan −2…+2 sapar (%10/15/50/15/10; sınır dışı pay sınır sınıfa eklenir) — good oyuncuda niteliklerin %25'i kesin. Azami genişlik: DRAFT boyunca herkese aynı (sabit seviye KnowDraftLevel = 3: CA good 1★ · fair 1,5★ · vague 2★, PA +½★,
+    /// CA aralığının genişliği (CaWidth): good KnowCaWidthLv1 → Lv5, fair + KnowCaWidthStep, none + 2 × adım — adım 0'dır (karar): her derecede aynı, seviye 3'te 1★; PA payı = f × azami pay. Nitelikler 4 genişlik sınıfında (1 = KESİN, 2 = dar %30, 3 = orta %65, 4 = azami): oyuncunun temel sınıfı
+    /// good → 2, fair → 3, none → 4; her nitelik ondan −2…+2 sapar (%10/15/50/15/10; sınır dışı pay sınır sınıfa eklenir) — good oyuncuda niteliklerin %25'i kesin. Azami genişlik: DRAFT boyunca herkese aynı (sabit seviye KnowDraftLevel = 3: CA 1★ — her derecede —, PA +½★,
     /// nitelik 4 basamak); oyun başlayınca kulübün <see cref="Club.ScoutLevel"/> seviyesine göre (1–5): CA aralığı seviye 2'nin altında ½★ geniş, 4'ün üstünde ½★ dar; PA +1★ → 0, nitelik 5 → 3.
     /// Kulüp bilgisi: kendi kadrosu + Club.KnownPlayerIds (imzalananlar, ileride scout raporları) tam. Aralık içindeki gerçek konum
     /// oyuncu + seed ile deterministik (herkese aynı; yeniden bakınca değişmez). Tam tanımadan almak menajerin riskidir; imza açar.
     /// SEZON (karar, 2026-09-20): draft kapanınca kulübün scout listesi (Club.ScoutedPlayerIds = draft'ta sunulan 250) sabitlenir; listedekiler draft'taki
     /// derecesiyle görünür (good good kalır; genişlikler kulübün scout seviyesine göre daralır), listede OLMAYAN herkes — bant A dahil, kulüp sayfası ya da
-    /// arama fark etmez — VAGUE ve **scout bütçesinden bağımsız** sabit (draft) genişlikte (KnowDraftLevel; kamu payı sezon içinde geçmez).
+    /// arama fark etmez — NONE ve **scout bütçesinden bağımsız** sabit (draft) genişlikte (KnowDraftLevel; kamu payı sezon içinde geçmez).
     /// Scout'lar zamanla listeyi genişletir (scout raporu sistemi sonra) — bütçe farkı orada (hız/sayı), aralıkta değil.
     /// </summary>
     public static class Knowledge
     {
-        /// <summary>INFO eşikleri: çarpan &lt; GoodMax → good, &lt; FairMax → fair, üstü vague.</summary>
+        /// <summary>INFO eşikleri: çarpan &lt; GoodMax → good, &lt; FairMax → fair, üstü none.</summary>
         public const double GoodMax = 0.45, FairMax = 0.75;
 
-        /// <summary>Oyuncunun kamu belirsizlik çarpanı: 0 = herkese tam; yoksa paylara göre (KnowPublicPct full / KnowGoodPct good / KnowFairPct fair / kalan vague)
-        /// bandın içinde doğrusal: good [KnowMinFactor, GoodMax), fair [GoodMax, FairMax), vague [FairMax, 1]. Oyuncu + seed ile deterministik, herkese aynı.</summary>
+        /// <summary>Oyuncunun kamu belirsizlik çarpanı: 0 = herkese tam; yoksa paylara göre (KnowPublicPct full / KnowGoodPct good / KnowFairPct fair / kalan none)
+        /// bandın içinde doğrusal: good [KnowMinFactor, GoodMax), fair [GoodMax, FairMax), none [FairMax, 1]. Oyuncu + seed ile deterministik, herkese aynı.</summary>
         public static double PublicFactor(World world, Player p)
         {
             if (p == null) return 0;
@@ -36,7 +36,7 @@ namespace SuperLig.Core.Model
             if (c.KnowPublicBandA && p.Ovr >= c.DraftBandA && world != null)
             {
                 // BANT A (karar 2026-09-22): en ünlü KnowBandAFull (30, OVR sırasıyla) herkese tam; kalan yıldızlar deterministik karışık sırayla
-                // KnowBandAGood good / KnowBandAFair fair / gerisi vague (~65 yıldızda 30 / 15 / 10 / 10). Eskiden bandın tamamı (65–71 oyuncu) tamdı — çok fazlaydı.
+                // KnowBandAGood good / KnowBandAFair fair / gerisi none (~65 yıldızda 30 / 15 / 10 / 10). Eskiden bandın tamamı (65–71 oyuncu) tamdı — çok fazlaydı.
                 var (rank, slot) = BandAPlace(world, p);
                 if (rank < c.KnowBandAFull) return 0;
                 if (slot < c.KnowBandAGood) return min + (GoodMax - min) * u;
@@ -47,8 +47,8 @@ namespace SuperLig.Core.Model
             if (u < full) return 0;
             if (u < full + good) return min + (GoodMax - min) * (u - full) / Math.Max(1e-9, good);
             if (u < full + good + fair) return GoodMax + (FairMax - GoodMax) * (u - full - good) / Math.Max(1e-9, fair);
-            double vague = Math.Max(1e-9, 1 - full - good - fair);
-            return Math.Min(1, FairMax + (1 - FairMax) * (u - full - good - fair) / vague);
+            double none = Math.Max(1e-9, 1 - full - good - fair);
+            return Math.Min(1, FairMax + (1 - FairMax) * (u - full - good - fair) / none);
         }
         private static double Pct(double v) => Math.Max(0, Math.Min(100, v)) / 100.0;
 
@@ -74,12 +74,12 @@ namespace SuperLig.Core.Model
         /// <summary>Herkesin tam tanıdığı oyuncu (bant A ya da kamu payı).</summary>
         public static bool IsPublic(World world, Player p) => PublicFactor(world, p) <= 0;
 
-        /// <summary>Kamu bilgi etiketi (herkese aynı; draft boyunca görünen derece, günlük için): full / good / fair / vague.</summary>
+        /// <summary>Kamu bilgi etiketi (herkese aynı; draft boyunca görünen derece, günlük için): full / good / fair / none.</summary>
         public static string PublicLabel(World world, Player p) => LabelOf(PublicFactor(world, p));
         /// <summary>Çarpan → etiket.</summary>
-        public static string LabelOf(double f) => f <= 0 ? "full" : f < GoodMax ? "good" : f < FairMax ? "fair" : "vague";
-        /// <summary>Etiket sırası (full, scouted, good, fair, vague) — günlük tabloları ve filtreler için.</summary>
-        public static readonly string[] Labels = { "full", "scouted", "good", "fair", "vague" };
+        public static string LabelOf(double f) => f <= 0 ? "full" : f < GoodMax ? "good" : f < FairMax ? "fair" : "none";
+        /// <summary>Etiket sırası (full, scouted, good, fair, none) — günlük tabloları ve filtreler için.</summary>
+        public static readonly string[] Labels = { "full", "scouted", "good", "fair", "none" };
 
         // ---- Scout tahmini: tam rapor sonrası tek değer, ama scout seviyesine göre sapmalı ----
 
@@ -159,7 +159,7 @@ namespace SuperLig.Core.Model
         /// <summary>Scout listesinde mi (sezonda bilgi derecesi buna bağlı; draft'ta liste = sunulan 250, herkes kamu derecesiyle görür).</summary>
         public static bool OnScoutList(World world, Club viewer, Player p) => viewer != null && p != null && viewer.ScoutedPlayerIds.Contains(p.Id);
 
-        /// <summary>Etkin belirsizlik çarpanı bu menajer için: 0 = tam; draft'ta kamu çarpanı; sezonda scout listesindekiler kamu çarpanı, diğer herkes vague bandı;
+        /// <summary>Etkin belirsizlik çarpanı bu menajer için: 0 = tam; draft'ta kamu çarpanı; sezonda scout listesindekiler kamu çarpanı, diğer herkes none bandı;
         /// scout raporu (Club.ScoutReports: 1 fair / 2 good) varsa çarpan o bandın üstüne çıkamaz (düzey = max(liste, rapor)).</summary>
         public static double Factor(World world, Club viewer, Player p)
         {
@@ -168,6 +168,7 @@ namespace SuperLig.Core.Model
             if (DraftPhase(world) || viewer == null || !viewer.IsHuman || viewer.ScoutedPlayerIds.Contains(p.Id)) f = PublicFactor(world, p);
             else f = VagueFactor(world, p);
             if (viewer != null && !DraftPhase(world) && viewer.ScoutReports.TryGetValue(p.Id, out int rep) && rep > 0) f = Math.Min(f, BandFactor(rep, p, world));
+            if (viewer != null && !DraftPhase(world) && viewer.ScoutFactors.TryGetValue(p.Id, out double sf)) f = Math.Min(f, sf);   // bir haftalık görevlerin vardığı yer
             return f;
         }
 
@@ -180,14 +181,35 @@ namespace SuperLig.Core.Model
             return level == 2 ? min + (GoodMax - min) * u : GoodMax + (FairMax - GoodMax) * u;
         }
 
-        /// <summary>Bilgi düzeyi sayı olarak: 0 vague, 1 fair, 2 good, 3 full (scout görevi bir basamak yükseltir).</summary>
+        private static double MinFactor() => Math.Max(0.05, Math.Min(GoodMax, GameConfig.Current.KnowMinFactor));
+
+        /// <summary>Çarpan → kesirli kademe: 0 none bandının başı (çarpan 1) · 1 fair'in başı (FairMax) · 2 good'un başı (GoodMax) · 3 good'un sonu (KnowMinFactor); tam bilinen (çarpan 0) 3.
+        /// Bir haftalık scout görevi oyuncuyu bu ölçekte ilerletir (GameSession.CompleteScoutAssignments; GameConfig.ScoutWeekGain).</summary>
+        public static double LevelOf(double f)
+        {
+            if (f <= 0) return 3;
+            if (f >= FairMax) return Math.Max(0, (1 - f) / (1 - FairMax));
+            if (f >= GoodMax) return 1 + (FairMax - f) / (FairMax - GoodMax);
+            return 2 + Math.Min(1, (GoodMax - f) / Math.Max(1e-9, GoodMax - MinFactor()));
+        }
+
+        /// <summary>Kesirli kademe → çarpan (LevelOf'un tersi). Kademe sınırına varan değer bandın içine düşer (1 → fair, 2 → good): sınırdaki çarpan bir üst bandındır.</summary>
+        public static double FactorOf(double level)
+        {
+            if (level <= 0) return 1;
+            double f = level < 1 ? 1 - level * (1 - FairMax) : level < 2 ? FairMax - (level - 1) * (FairMax - GoodMax) : Math.Max(MinFactor(), GoodMax - (level - 2) * (GoodMax - MinFactor()));
+            if (level >= 2) f = Math.Min(f, GoodMax - 1e-9); else if (level >= 1) f = Math.Min(f, FairMax - 1e-9);
+            return f;
+        }
+
+        /// <summary>Bilgi düzeyi sayı olarak: 0 none, 1 fair, 2 good, 3 full.</summary>
         public static int LevelIndex(World world, Club viewer, Player p)
         {
             double f = Factor(world, viewer, p);
             return f <= 0 ? 3 : f < GoodMax ? 2 : f < FairMax ? 1 : 0;
         }
 
-        /// <summary>Vague bandında deterministik çarpan [FairMax, 1] (listede olmayan oyuncu; oyuncu + seed).</summary>
+        /// <summary>None bandında deterministik çarpan [FairMax, 1] (listede olmayan oyuncu; oyuncu + seed).</summary>
         public static double VagueFactor(World world, Player p)
         {
             double u = (Hash(p.Id, Seed(world), 9) % 10000) / 10000.0;
@@ -197,7 +219,7 @@ namespace SuperLig.Core.Model
         /// <summary>Tanınırlık derecesi 0–1 (1 = tam) — sıralama ve INFO sütunu için.</summary>
         public static double Degree(World world, Club viewer, Player p) => 1 - Factor(world, viewer, p);
 
-        /// <summary>INFO etiketi: full / good / fair / vague.</summary>
+        /// <summary>INFO etiketi: full / good / fair / none.</summary>
         public static string InfoLabel(World world, Club viewer, Player p)
         {
             if (IsScouted(world, viewer, p)) return "scouted";
@@ -221,20 +243,20 @@ namespace SuperLig.Core.Model
         private static double Lerp(double level, double a, double b) => a + (b - a) * Math.Max(0, Math.Min(1, (level - 1) / 4.0));
         private static double Half(double x) => Math.Round(x * 2) / 2.0;
 
-        // ---- CA aralığının genişliği: dereceden (0 good · 1 fair · 2 vague) — good'un genişliği seviyeye göre (KnowCaWidthLv1 → Lv5), her alt derece KnowCaWidthStep kadar geniş ----
+        // ---- CA aralığının genişliği: dereceden (0 good · 1 fair · 2 none) — good'un genişliği seviyeye göre (KnowCaWidthLv1 → Lv5), her alt derece KnowCaWidthStep kadar geniş ----
         private static int Grade(double f) => f < GoodMax ? 0 : f < FairMax ? 1 : 2;
         private static double CaWidthAt(double level, int grade) => Math.Max(0.5, Half(Lerp(level, GameConfig.Current.KnowCaWidthLv1, GameConfig.Current.KnowCaWidthLv5))) + grade * Half(Math.Max(0, GameConfig.Current.KnowCaWidthStep));
         // ---- Azami genişlikler seviyeye göre (en belirsiz oyuncu için) ----
         private static double PaExtraAt(double level) => Math.Max(0, Half(Lerp(level, GameConfig.Current.KnowPaExtraLv1, GameConfig.Current.KnowPaExtraLv5)));
         private static int AttrWidthAt(double level) => Math.Max(1, (int)Math.Round(Lerp(level, GameConfig.Current.KnowAttrWidthLv1, GameConfig.Current.KnowAttrWidthLv5)));
         // ---- Ekran açıklamaları (kulübün seviyesi) ----
-        /// <summary>Kulübün seviyesinde en geniş CA aralığı (vague).</summary>
+        /// <summary>Kulübün seviyesinde en geniş CA aralığı (none).</summary>
         public static double CaWidth(World world, Club viewer) => CaWidthAt(Level(world, viewer), 2);
         public static double PaExtra(World world, Club viewer) => PaExtraAt(Level(world, viewer));
         public static int AttrWidth(World world, Club viewer) => AttrWidthAt(Level(world, viewer));
 
         // ---- Oyuncuya özel genişlikler (oyuncunun seviyesinde): CA dereceden, PA payı ve nitelik çarpandan ----
-        /// <summary>Oyuncunun CA aralığının genişliği (yıldız): derecesinden — good / fair / vague; tam tanınan oyuncuda 0.</summary>
+        /// <summary>Oyuncunun CA aralığının genişliği (yıldız): derecesinden — good / fair / none; tam tanınan oyuncuda 0.</summary>
         public static double CaWidth(World world, Club viewer, Player p) { double f = Factor(world, viewer, p); return f <= 0 ? 0 : CaWidthAt(Level(world, viewer, p), Grade(f)); }
         public static double PaExtra(World world, Club viewer, Player p) => Math.Max(0, Half(PaExtraAt(Level(world, viewer, p)) * Factor(world, viewer, p)));
         /// <summary>Oyuncunun tipik nitelik genişliği (temel sınıfına göre; nitelik başına sapma için AttrWidth(…, a)).</summary>
@@ -287,7 +309,7 @@ namespace SuperLig.Core.Model
         /// <summary>Sınıfın genişliği, azami genişliğin payı olarak (sınıf 1 = 0 → kesin; draft'ta azami 4 → 0 / 1 / 3 / 4 basamak).</summary>
         private static readonly double[] ClassFrac = { 0.0, 0.3, 0.65, 1.0 };
 
-        /// <summary>Oyuncunun temel nitelik sınıfı: good → 2, fair → 3, vague → 4; 0 = tam tanınıyor.</summary>
+        /// <summary>Oyuncunun temel nitelik sınıfı: good → 2, fair → 3, none → 4; 0 = tam tanınıyor.</summary>
         public static int AttrClass(World world, Club viewer, Player p)
         {
             double f = Factor(world, viewer, p);
@@ -297,7 +319,7 @@ namespace SuperLig.Core.Model
 
         /// <summary>Nitelik başına sınıf: oyuncunun temel sınıfından −2…+2 sapma, dağılım KnowAttrSpread (% −2, −1, 0, +1, +2; örn. 10/15/50/15/10);
         /// 1–4 dışına düşen pay sınır sınıfa eklenir — good (2) oyuncuda %25 kesin / %50 dar / %15 orta / %10 geniş; fair (3): %10 kesin / %15 dar / %50 orta / %25 geniş;
-        /// vague (4): %10 dar / %15 orta / %75 geniş. Nitelik + oyuncu + seed ile deterministik, herkese aynı.</summary>
+        /// none (4): %10 dar / %15 orta / %75 geniş. Nitelik + oyuncu + seed ile deterministik, herkese aynı.</summary>
         public static int AttrClass(World world, Club viewer, Player p, Attr a)
         {
             int k = AttrClass(world, viewer, p);
@@ -339,11 +361,24 @@ namespace SuperLig.Core.Model
             return (low, high);
         }
 
-        // ---- Değer ve maaş görünümü (draft kapandıktan sonra başkasının oyuncusu: değer aralık, maaş gizli) ----
+        // ---- Değer ve maaş görünümü (başkasının oyuncusu: değer aralık; draft kapandıktan sonra maaş gizli) ----
 
-        /// <summary>VALUE aralık mı görünüyor: draft kapandıktan sonra insan menajere başka kulübün ya da serbest oyuncunun değeri. Draft boyunca herkes, kendi oyuncularımız (A takımı + U21) ve izleyicisiz / yapay zekâ → tek değer.</summary>
+        /// <summary>VALUE aralık mı görünüyor (karar): insan menajere başka kulübün ve serbest oyuncunun değeri her zaman aralıktır. Tek değer: kendi oyuncularımız (A takımı + U21), DRAFT BOYUNCA
+        /// draft listemizdekiler (<see cref="OnDraftList"/>: ön seçimler ve scout listesi — o fiyattan imzalanır) ve izleyicisiz / yapay zekâ.</summary>
         public static bool ValueIsRange(World world, Club viewer, Player p)
-            => viewer != null && viewer.IsHuman && p != null && p.Value > 0 && !DraftPhase(world) && !(p.ClubId.HasValue && p.ClubId.Value == viewer.Id);
+        {
+            if (viewer == null || !viewer.IsHuman || p == null || p.Value <= 0) return false;
+            if (p.ClubId.HasValue && p.ClubId.Value == viewer.Id) return false;
+            return !(DraftPhase(world) && OnDraftList(world, viewer, p));
+        }
+
+        /// <summary>Oyuncu menajerin draft listesinde mi: listesine aldıkları (Wish, PrePicks, Confirmed) ya da scout'larının sunduğu liste (Offered). Draft yoksa false.</summary>
+        public static bool OnDraftList(World world, Club viewer, Player p)
+        {
+            var d = world?.Draft; int s = viewer?.Seat ?? -1;
+            var st = d != null && d.Seats != null && s >= 0 && s < d.Seats.Length ? d.Seats[s] : null;
+            return st != null && p != null && (st.InWish(p.Id) || st.PrePicks.Contains(p.Id) || st.Confirmed.Contains(p.Id) || st.Offered.Contains(p.Id));
+        }
 
         /// <summary>VALUE (low, high): tek değerde low == high == p.Value. Aralıkta genişlik değerin %ValueRangeMinPct–%ValueRangeMaxPct'i, gerçek değerin aralıktaki yeri kenarlardan en az %ValueRangeEdgePct
         /// (ikisi de oyuncu + seed ile deterministik, herkese aynı; değer değişince aralık onunla ölçeklenir). Uçlar okunaklı adıma yuvarlanır — alt aşağı, üst yukarı (RangeStep): "€4M - €5.8M".</summary>

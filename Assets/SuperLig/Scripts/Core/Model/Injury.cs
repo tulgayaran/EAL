@@ -7,8 +7,8 @@ namespace SuperLig.Core.Model
     public enum InjurySeverity { Minor, Light, Medium, Serious }
 
     /// <summary>
-    /// Bir sakatlık. Gerçek süre (TotalDays) saklanır ama menajere hiç gösterilmez; iyileşme gün gün BİRİKİR (Progress: insan kulübünde fizyoterapistlerin tedavi hızıyla — Sim.StaffEffects.TreatmentRates,
-    /// 1,0–1,15 gün/gün; yapay zekâ ve personelsiz kayıtta 1 gün/gün), Progress ≥ TotalDays olunca oyuncu iyileşir. Ekranda yalnızca bir ARALIK vardır (Sim.Injuries.Range/Label):
+    /// Bir sakatlık. Gerçek süre (TotalDays) saklanır ama menajere hiç gösterilmez; iyileşme gün gün BİRİKİR (Progress: kulübün fizyoterapistlerinin tedavi hızıyla — Sim.StaffEffects.TreatmentRates,
+    /// 1,0–1,15 gün/gün; fizyosu olmayan kulüpte ve personelsiz oyunda 1 gün/gün), Progress ≥ TotalDays olunca oyuncu iyileşir. Ekranda yalnızca bir ARALIK vardır (Sim.Injuries.Range/Label):
     /// başta ağırlık sınıfının içinde sakatlığa özgü bir aralık ("1–2 weeks", "4–6 weeks"), gün geçtikçe daralır — kalan gün etrafında yarı genişliği kalan süreyle orantılı küçülen bir pencere
     /// (sınıf penceresiyle kesişimi), merkezi sakatlığa özgü sabit bir kaymayla gerçek günün üstüne oturmaz. Gerçek gün her zaman aralığın içindedir.
     /// </summary>

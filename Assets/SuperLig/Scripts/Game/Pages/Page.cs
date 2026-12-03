@@ -62,7 +62,7 @@ namespace SuperLig.Game.Pages
 
         /// <summary>
         /// Nitelik rengi — üç sabit sınıf (geçiş yok): 16–20 parlak yeşil, 10–15 sarı, 1–9 kırmızı.
-        /// Sayı ve değer çubuğu bu renkle boyanır (çubuk %28 saydam).
+        /// Değer çubuğu bu renkle boyanır (çubuk %28 saydam); SAYILAR aynı sınıfların parlak tonundadır (AttrNumColor).
         /// </summary>
         public static readonly UnityEngine.Color AttrHigh = new UnityEngine.Color(0.43f, 0.87f, 0.43f);   // #6EDE6E parlak yeşil
         public static readonly UnityEngine.Color AttrMid  = new UnityEngine.Color(0.992f, 0.839f, 0.451f);   // #FDD673 (karar 2026-09-21, Tulga'nın seçtiği ton; önce #EFF33B → #E7A31E → #E0C060 → #FBBB1A denendi)
@@ -70,6 +70,11 @@ namespace SuperLig.Game.Pages
         /// <summary>Vurgu rengi (USS --accent #FFB24A): grup ayırıcı çizgiler, vurgulu başlıklar.</summary>
         public static readonly UnityEngine.Color Accent = new UnityEngine.Color(1f, 0.698f, 0.29f);   // #DC4533 kırmızıya yakın (sarıyla kontrast)
         protected static UnityEngine.Color AttrColor(int fm) => fm >= 16 ? AttrHigh : fm >= 10 ? AttrMid : AttrLow;
+        /// <summary>Nitelik SAYISININ rengi (karar: FM27'deki gibi parlak — yalnız sayılar; değer çubukları AttrColor'ın tonunda kalır): 16–20 parlak yeşil, 10–15 parlak sarı,
+        /// 1–9 kırmızı (AttrLow). Oyuncu sayfası, karşılaştırma, duran top listeleri ve gelişim penceresindeki nitelik sayıları bunu kullanır.</summary>
+        public static readonly UnityEngine.Color AttrNumHigh = new UnityEngine.Color(0.298f, 0.902f, 0.235f);   // #4CE63C
+        public static readonly UnityEngine.Color AttrNumMid = new UnityEngine.Color(1f, 0.78f, 0.10f);   // #FFC71A
+        public static UnityEngine.Color AttrNumColor(int fm) => fm >= 16 ? AttrNumHigh : fm >= 10 ? AttrNumMid : AttrLow;
 
         /// <summary>
         /// 5 yıldız kutusu (yarım yıldız = yarım dolu kutu). CA sarı, PA mavi; PA'da belirsizlik: alt sınıra kadar mavi,
@@ -263,6 +268,48 @@ namespace SuperLig.Game.Pages
             }
             else { var tot = Muted($"{Money.Format(used)} of {Money.Format(budget)} transfer budget is used"); tot.style.marginTop = 2; tot.style.whiteSpace = WhiteSpace.Normal; tot.style.unityTextAlign = UnityEngine.TextAnchor.MiddleLeft; box.Add(tot); }   // sola yaslı (karar)
             return box;
+        }
+
+        /// <summary>İKİ BÜTÇENİN KAYDIRICISI (Finans §1; FINANCES › Summary, menüdeki Staff sayfası ve draft'ın Staff sayfası; görünüm SplitSlider — FM27'nin Budget Adjustment penceresi): solda yıllık personel
+        /// bütçesi, sağda transfer bütçesi, aralarında tek kaydırıcı (adım BudgetRules.Step — €1M; ‹ / › düğmeleri). Sağa kaydırdıkça transfer bütçesi artar, personel bütçesi azalır (toplam sabit);
+        /// altında kulübün personele ödediği yıllık maaş. SET BUDGETS komutu gönderir (SetBudgetCommand — personel bütçesi; fark transfer bütçesinden düşer ya da ona eklenir).
+        /// Aralık GameSession.StaffBudgetRange: alt uç personelin yıllık maaş toplamı, üst uç harcanabilir transfer parası. Oyuncu draft'ı sürerken kapalıdır
+        /// (StaffBudgetBlocked — kaydırıcı soluk, ipucunda neden). <paramref name="done"/>: komuttan sonra çağrılır (yoksa sayfa yeniden kurulur).</summary>
+        protected VisualElement BudgetSplit(Club club, Action done = null)
+        {
+            int seat = Boot.LocalSeat; long step = BudgetRules.Step;
+            string blocked = Session.StaffBudgetBlocked(seat);
+            long staff0 = club.StaffBudget, transfer0 = club.TransferBudget;
+            var (lo, hi) = Session.StaffBudgetRange(seat);
+            long draft = staff0;
+            long sMin = Math.Min(lo, staff0) / step, sMax = Math.Max(Math.Max(hi, staff0) / step, sMin);
+            // Kaydırıcının değeri: en yüksek personel bütçesinden kaç adım aşağıda (0 = sol uç = en yüksek personel bütçesi; sağ uç = en yüksek transfer bütçesi)
+            var view = new SplitSlider((int)(sMax - sMin), (int)(sMax - staff0 / step));
+            view.SetNote($"The club is currently spending {Money.Format(Session.StaffWagesCommitted(seat))} per year on staff wages.");
+            var set = new Button { text = "SET BUDGETS  ▶" }; set.AddToClassList("setup-btn"); set.style.marginLeft = 0; set.style.marginTop = 8; set.style.alignSelf = Align.FlexStart; view.Root.Add(set);
+            void Refresh()
+            {
+                view.TransferValue.text = Money.Format(transfer0 - (draft - staff0));
+                view.StaffValue.text = Money.Format(draft) + " p/a";
+                set.SetEnabled(blocked == null && draft != staff0);
+            }
+            view.Slider.RegisterValueChangedCallback(e =>
+            {
+                long v = (sMax - e.newValue) * step;
+                if (v != staff0) v = Math.Max(lo, Math.Min(hi, v));   // yerinden oynadıysa geçerli aralığa
+                int back = (int)(sMax - v / step);
+                if (back != e.newValue) view.Slider.SetValueWithoutNotify(back);
+                draft = v; Refresh();
+            });
+            set.clicked += () =>
+            {
+                var r = Boot.Send(new SetBudgetCommand { Staff = draft });
+                if (!string.IsNullOrEmpty(r.Message)) UIShell.Instance.Toast(r.Message);
+                if (done != null) done(); else UIShell.Instance.Rebuild();
+            };
+            if (blocked != null) { view.SetEnabled(false); view.Root.tooltip = blocked; }
+            Refresh();
+            return view.Root;
         }
 
         protected static VisualElement Stat(string title, string value, string cls)
@@ -486,5 +533,65 @@ namespace SuperLig.Game.Pages
         public override string Icon => _icon;
         public override IReadOnlyList<string> Tabs => _tabs;
         public override VisualElement Build(string tab) => Placeholder($"{_title}{(tab != null ? " › " + tab : "")} — not designed yet");
+    }
+
+    /// <summary>
+    /// İKİ BÜTÇE KAYDIRICISININ GÖRÜNÜMÜ (karar: FM27'nin Budget Adjustment penceresi gibi). Üstte solda "Staff Budget", sağda "Transfer Budget" (ad soluk, rakam kalın);
+    /// altında ‹ düğmesi · üzerinde noktalar olan ince ray ve yuvarlak tutamak · › düğmesi; en altta tek satır not (boşsa gizli). Kaydırıcı SAĞA gittikçe transfer bütçesi artar:
+    /// değer 0 = personel bütçesi en yüksek, en büyük değer = personel bütçesi en düşük. Rakamları ve notu çağıran yazar (kurulum: SetupFlow.ShowBudgetPage; oyun: Page.BudgetSplit).
+    /// </summary>
+    public sealed class SplitSlider
+    {
+        /// <summary>Rayın üstündeki nokta sayısı (süs; adım sayısından bağımsız, eşit aralıklı).</summary>
+        public const int Dots = 16;
+        public readonly VisualElement Root = new VisualElement();
+        public readonly Label StaffValue, TransferValue, Note;
+        public readonly SliderInt Slider;
+        public readonly Button Left, Right;
+
+        public SplitSlider(int steps, int value)
+        {
+            steps = Math.Max(0, steps);
+            Root.AddToClassList("split-box");
+            var head = new VisualElement(); head.AddToClassList("split-head");
+            StaffValue = Side(head, "Staff Budget", false);
+            TransferValue = Side(head, "Transfer Budget", true);
+            Root.Add(head);
+
+            var row = new VisualElement(); row.AddToClassList("split-row");
+            Left = new Button { text = "‹" }; Left.AddToClassList("split-arrow"); row.Add(Left);
+            Slider = new SliderInt(0, steps) { value = Math.Max(0, Math.Min(steps, value)) }; Slider.AddToClassList("split-slider"); row.Add(Slider);
+            var tracker = Slider.Q("unity-tracker");
+            if (tracker != null)
+            {
+                var dots = new VisualElement(); dots.AddToClassList("split-dots"); dots.pickingMode = PickingMode.Ignore;
+                for (int i = 0; i < Dots; i++) { var dot = new VisualElement(); dot.AddToClassList("split-dot"); dot.pickingMode = PickingMode.Ignore; dots.Add(dot); }
+                tracker.Add(dots);
+            }
+            Right = new Button { text = "›" }; Right.AddToClassList("split-arrow"); row.Add(Right);
+            Root.Add(row);
+
+            Note = new Label(); Note.AddToClassList("split-note"); Note.style.display = DisplayStyle.None; Root.Add(Note);
+            Left.clicked += () => Slider.value = Math.Max(Slider.lowValue, Slider.value - 1);
+            Right.clicked += () => Slider.value = Math.Min(Slider.highValue, Slider.value + 1);
+        }
+
+        private static Label Side(VisualElement head, string title, bool right)
+        {
+            var v = new VisualElement(); v.AddToClassList("split-side"); if (right) v.AddToClassList("right");
+            var name = new Label(title); name.AddToClassList("split-name"); v.Add(name);
+            var value = new Label(); value.AddToClassList("split-value"); v.Add(value);
+            head.Add(v);
+            return value;
+        }
+
+        /// <summary>Kaydırıcının altındaki satır (boş → gizli).</summary>
+        public void SetNote(string text)
+        {
+            Note.text = text ?? "";
+            Note.style.display = string.IsNullOrEmpty(text) ? DisplayStyle.None : DisplayStyle.Flex;
+        }
+
+        public void SetEnabled(bool on) { Slider.SetEnabled(on); Left.SetEnabled(on); Right.SetEnabled(on); }
     }
 }

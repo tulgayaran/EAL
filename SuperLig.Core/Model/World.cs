@@ -19,6 +19,9 @@ namespace SuperLig.Core.Model
         public WorldSettings Settings { get; set; } = new WorldSettings();
 
         private readonly Dictionary<int, Player> _players = new Dictionary<int, Player>();
+        private readonly Dictionary<int, Player> _retired = new Dictionary<int, Player>();
+        private readonly SortedDictionary<int, List<Player>> _academy = new SortedDictionary<int, List<Player>>();
+        private readonly SortedDictionary<int, List<Player>> _templates = new SortedDictionary<int, List<Player>>();
         private readonly Dictionary<int, Club> _clubs = new Dictionary<int, Club>();
 
         // Dolaşma sırası her zaman id sırası (ağ/kayıt determinizmi: CSV'den kurulan dünya ile anlık görüntüden kurulan dünya aynı sırada dolaşır;
@@ -126,22 +129,80 @@ namespace SuperLig.Core.Model
         public int DevStartMonth { get; set; }
         /// <summary>Verilen sezonun arşivi (sezon sayacıyla; 1 = ilk sezon); süren sezon ya da olmayan sezon için null.</summary>
         public SeasonArchive ArchiveOf(int season) { foreach (var a in History) if (a.Season == season) return a; return null; }
-        /// <summary>Teknik ekip ve scout havuzu (Staff.csv; Model.Staff): id sırasıyla; kulübü olanlar Club.StaffIds'te. Boşsa (eski kayıt, dosya yok) personel sistemi devre dışıdır — etkiler nötr, draft'ta personel adımı atlanır.</summary>
+        /// <summary>Personel (FM27_Personel.dat; Model.Staff): id sırasıyla; kulübü olanlar Club.StaffIds'te, ötekiler havuzdadır (ClubId null). Boşsa (dosya yok) personel sistemi devre dışıdır —
+        /// etkiler nötr, draft'ta personel adımı atlanır. Dünya kurulurken yüklenir ve kulüplere bağlanır (StaffCsvLoader.LoadInto → Sim.StaffPool.Attach); kayıtta taşınır.</summary>
         public List<Staff> Staff { get; } = new List<Staff>();
-        public Staff GetStaff(int id) { foreach (var s in Staff) if (s.Id == id) return s; return null; }
+        private Dictionary<int, Staff> _staffIndex; private int _staffIndexCount = -1;
+        /// <summary>Id → kişi. Dizin listeden kurulur ve liste boyu değişince yenilenir (liste dışarıdan doldurulur: yükleyici, kayıt).</summary>
+        public Staff GetStaff(int id)
+        {
+            var ix = _staffIndex;
+            if (ix == null || _staffIndexCount != Staff.Count)
+            {
+                ix = new Dictionary<int, Staff>(Staff.Count); foreach (var s in Staff) ix[s.Id] = s;
+                _staffIndex = ix; _staffIndexCount = Staff.Count;
+            }
+            return ix.TryGetValue(id, out var x) ? x : null;
+        }
         public IEnumerable<Staff> StaffOf(Club c) => c.StaffIds.Select(GetStaff).Where(s => s != null);
-        /// <summary>Bütün yarışmaların çizilmiş maçları (lig, Avrupa, kupa, hazırlık, Championship ve play-off'u); kupa ve play-off turları çekildikçe eklenir.</summary>
-        public IEnumerable<Match> AllMatches() => Fixture.Matches.AsEnumerable()
+        /// <summary>ARKA PLAN LİGLERİ (Sim.League; tasarım §2.11): kurulumda seçilen ve zorunlu ligler — Premier League ve Championship dışında. Anahtar sırasıyla. Listeyi değiştiren LeaguesChanged çağırır.</summary>
+        public List<Sim.League> Leagues { get; } = new List<Sim.League>();
+        private Dictionary<int, Sim.League> _leagueOf;
+        /// <summary>Lig listesi ya da liglerin kulüpleri değişti: kulüp → lig dizini yeniden kurulur.</summary>
+        public void LeaguesChanged() { _leagueOf = null; }
+        /// <summary>Kulübün arka plan ligi (Premier League, Championship ve ligsiz kulüpte null).</summary>
+        public Sim.League LeagueOf(int clubId)
+        {
+            var map = _leagueOf;
+            if (map == null) { map = new Dictionary<int, Sim.League>(); foreach (var l in Leagues) foreach (int id in l.ClubIds) map[id] = l; _leagueOf = map; }
+            return map.TryGetValue(clubId, out var res) ? res : null;
+        }
+        public Sim.League GetLeague(string key) { foreach (var l in Leagues) if (l.Key == key) return l; return null; }
+
+        /// <summary>Bütün yarışmaların çizilmiş maçları (lig, Avrupa, kupa, hazırlık, Championship ve play-off'u, arka plan ligleri); kupa ve play-off turları çekildikçe eklenir.
+        /// Arka plan ligleriyle on binlerce maçtır: kulübün maçları için MatchesOf, bir günün maçları için GameSession.MatchesOn kullanılır.</summary>
+        public IEnumerable<Match> AllMatches() => MainMatches().Concat(Leagues.SelectMany(l => l.Fixture.Matches));
+        /// <summary>Arka plan ligleri dışındaki bütün maçlar.</summary>
+        public IEnumerable<Match> MainMatches() => Fixture.Matches.AsEnumerable()
             .Concat(EuroCompetitions.SelectMany(c => c.AllMatches))
             .Concat(FaCup?.Rounds.SelectMany(r => r.Ties).SelectMany(t => new[] { t.First, t.Second }).Where(m => m != null) ?? Enumerable.Empty<Match>())
             .Concat(Friendlies)
             .Concat(ChampionshipFixture?.Matches ?? Enumerable.Empty<Match>())
             .Concat(ChampionshipPlayoff?.AllMatches ?? Enumerable.Empty<Match>());
-        /// <summary>Kulübün bütün maçları (lig + Avrupa + FA Cup + Championship play-off'u), tarih sırasıyla.</summary>
-        public IEnumerable<Match> MatchesOf(int clubId) => Fixture.Of(clubId).Concat(ChampionshipFixture?.Of(clubId) ?? Enumerable.Empty<Match>()).Concat(ChampionshipPlayoff?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(EuroCompetitions.SelectMany(c => c.MatchesOf(clubId))).Concat(FaCup?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(Friendlies.Where(m => m.HomeClubId == clubId || m.AwayClubId == clubId)).OrderBy(m => m.Date);
+        /// <summary>Kulübün bütün maçları (lig — Premier League, Championship ya da arka plan ligi — + Avrupa + FA Cup + Championship play-off'u + hazırlık), tarih sırasıyla.</summary>
+        public IEnumerable<Match> MatchesOf(int clubId) => Fixture.Of(clubId).Concat(LeagueOf(clubId)?.Fixture.Of(clubId) ?? Enumerable.Empty<Match>()).Concat(ChampionshipFixture?.Of(clubId) ?? Enumerable.Empty<Match>()).Concat(ChampionshipPlayoff?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(EuroCompetitions.SelectMany(c => c.MatchesOf(clubId))).Concat(FaCup?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(Friendlies.Where(m => m.HomeClubId == clubId || m.AwayClubId == clubId)).OrderBy(m => m.Date);
 
         // --- Erişim ---
-        public Player GetPlayer(int id) => _players.TryGetValue(id, out var p) ? p : null;
+        public Player GetPlayer(int id) => _players.TryGetValue(id, out var p) ? p : _retired.TryGetValue(id, out var r) ? r : null;
+        /// <summary>Futbolu bırakanlar (Sim.Retirement): Players'ta yokturlar — havuzlar, aramalar ve yapay zekâ onları görmez —, GetPlayer numarasıyla bulur (arşiv, geçmiş maçlar, mesajlar).</summary>
+        public IEnumerable<Player> RetiredPlayers => _retired.Values.OrderBy(p => p.Id);
+        public int RetiredCount => _retired.Count;
+
+        /// <summary>U18 LİSTESİ (karar; tasarım §8 "Yıllık genç girişi"; FM27_U18.dat — Data.PlayerCsvLoader.LoadAcademy): FM27'nin U18 takımlarının oyuncuları, giriş yılına göre. Dünyanın
+        /// oyuncuları arasında DEĞİLLERDİR (Players saymaz, GetPlayer bulmaz: aranmaz, görünmez, teklif almaz); her ay gelişir ve her 1 Temmuz'da bir yaş büyürler (Sim.Development,
+        /// sezon geçişi). Sırası gelen yılın kuşağı sezon geçişinde alınır (TakeAcademy → GameSession.YouthIntake). Oyuncunun ClubId'si verideki kulübüdür — kulüp dünyadaysa; kulübün
+        /// kadro listelerinde yer almaz. Kayıtta taşınır.</summary>
+        public IEnumerable<int> AcademyYears => _academy.Keys;
+        public IEnumerable<Player> AcademyPlayers { get { foreach (var kv in _academy) foreach (var p in kv.Value) yield return p; } }
+        public int AcademyCount { get { int n = 0; foreach (var kv in _academy) n += kv.Value.Count; return n; } }
+        public IReadOnlyList<Player> AcademyOf(int year) => _academy.TryGetValue(year, out var l) ? l : (IReadOnlyList<Player>)Array.Empty<Player>();
+        public void AddAcademy(Player p, int year) { if (!_academy.TryGetValue(year, out var l)) _academy[year] = l = new List<Player>(); l.Add(p); }
+        /// <summary>Verilen yılın (ve alınmamış daha eski yılların) kuşağını listeden çıkarıp numara sırasıyla verir.</summary>
+        public List<Player> TakeAcademy(int year)
+        {
+            var res = new List<Player>();
+            foreach (int y in _academy.Keys.Where(k => k <= year).ToList()) { res.AddRange(_academy[y]); _academy.Remove(y); }
+            res.Sort((a, b) => a.Id.CompareTo(b.Id));
+            return res;
+        }
+
+        /// <summary>GENÇ KALIPLARI (karar; tasarım §8 "Üretilmiş gençler"; WorldGen.YouthGen): U18 listesinin her kuşağı U21'e girerken gençlerin o günkü hâlinin kopyası, giriş yılına göre.
+        /// Liste bittikten sonra her yılın kuşağı bu kalıplardan üretilir (kuşaklar sırayla döner). Kalıp oyuncu değildir: gelişmez, yaş almaz, Players saymaz, GetPlayer bulmaz.
+        /// Kayıtta taşınır.</summary>
+        public IEnumerable<int> TemplateYears => _templates.Keys;
+        public int TemplateCount { get { int n = 0; foreach (var kv in _templates) n += kv.Value.Count; return n; } }
+        public IReadOnlyList<Player> TemplatesOf(int year) => _templates.TryGetValue(year, out var l) ? l : (IReadOnlyList<Player>)Array.Empty<Player>();
+        public void AddTemplate(Player p, int year) { if (!_templates.TryGetValue(year, out var l)) _templates[year] = l = new List<Player>(); l.Add(p); }
         public Club GetClub(int id) => _clubs.TryGetValue(id, out var c) ? c : null;
         public Club GetHumanClub(int seat) => Clubs.FirstOrDefault(c => c.IsHuman && c.Seat == seat);
         public IEnumerable<Club> SuperLigClubs => SuperLigClubIds.Select(GetClub);
@@ -155,6 +216,17 @@ namespace SuperLig.Core.Model
 
         // --- Değişiklik ---
         public void AddPlayer(Player p) { _players[p.Id] = p; _playersSorted = null; }
+        /// <summary>Kayıttan yüklenen emekli oyuncu.</summary>
+        public void AddRetired(Player p) { p.Retired = true; p.Retiring = false; p.ClubId = null; _retired[p.Id] = p; }
+        /// <summary>Oyuncu futbolu bırakır: kulübünden çıkar (kadro, U21 ve kayıt listeleri), dünyanın oyuncularından emekliler deposuna geçer. Öteki bağların (teklif, kiralık, diziliş,
+        /// scout ve kısa listeler) temizliği çağıranındır (GameSession.RetirePlayers).</summary>
+        public void Retire(Player p)
+        {
+            Detach(p);
+            p.ClearTalks(); p.ClubId = null; p.Retired = true; p.Retiring = false;
+            if (_players.Remove(p.Id)) _playersSorted = null;
+            _retired[p.Id] = p;
+        }
         public void AddClub(Club c) { _clubs[c.Id] = c; _clubsSorted = null; }
 
         public void MovePlayer(Player p, Club to)
@@ -183,7 +255,7 @@ namespace SuperLig.Core.Model
         }
 
         public int NextClubId() => _clubs.Count == 0 ? 1 : _clubs.Keys.Max() + 1;
-        public int NextPlayerId() => Math.Max(1_000_000, _players.Count == 0 ? 0 : _players.Keys.Max() + 1);
+        public int NextPlayerId() => Math.Max(1_000_000, Math.Max(_players.Count == 0 ? 0 : _players.Keys.Max() + 1, _retired.Count == 0 ? 0 : _retired.Keys.Max() + 1));
     }
 
     /// <summary>Dünya kurulum ayarları; seed ile aynı dünya yeniden üretilir (host paylaşır).</summary>
@@ -204,20 +276,21 @@ namespace SuperLig.Core.Model
         public string LeagueName { get; set; } = "Premier League";
         public string LeagueKey { get; set; } = "England - Premier League";
         public string LeagueCountry { get; set; } = "England";
-        /// <summary>Ligde yeri garanti gerçek kulüpler (veri setindeki Team adıyla). İnsan kulüpleri bunlara eklenir; 20'ye kalan yer yedek listesinden kurayla dolar.</summary>
+        /// <summary>Ligde yeri garanti gerçek kulüpler (veri setindeki Team adıyla). İnsan kulüpleri bunlara eklenir; 20'ye kalan yer yedek listesinden kurayla dolar.
+        /// Garanti 15 + yedek 5 = FM27 verisinin 2026/27 Premier League'indeki 20 kulüp (karar: yedek torbayı menajer seçti; Hull City garantidedir).</summary>
         public List<string> GuaranteedClubs { get; set; } = new List<string>
         {
-            "Arsenal", "Aston Villa", "Brighton & Hove Albion", "Chelsea", "Crystal Palace", "Everton", "Liverpool", "Manchester City",
-            "Manchester United", "Newcastle United", "Tottenham Hotspur", "Brentford", "Fulham", "West Ham United", "Wolverhampton Wanderers"
+            "Arsenal", "Manchester City", "Liverpool", "Chelsea", "Manchester United", "Tottenham Hotspur", "Aston Villa", "Brighton & Hove Albion",
+            "Newcastle United", "Crystal Palace", "Nottingham Forest", "Brentford", "Everton", "Fulham", "Hull City"
         };
         /// <summary>Championship'in takım sayısı (çift devreli, 46 tur): lige giremeyen İngiliz kulüpleri + veri setinin Championship kulüplerinden Best11'e göre en güçlüler.</summary>
         public int ChampionshipSize { get; set; } = 24;
-        /// <summary>Eski alan (kayıtta durur, kullanılmaz): ilk sezonun Avrupa katılımcıları artık EuroDraw.ChampionsLeague2025 / EuropaLeague2025 listelerinden (gerçek 2025–26 lig evreleri).</summary>
+        /// <summary>Eski alan (kayıtta durur, kullanılmaz): ilk sezonun Avrupa katılımcıları EuroDraw.ChampionsLeagueReal / EuropaLeagueReal listelerinden (gerçek 2026–27 lig evreleri).</summary>
         public List<string> ChampionsLeagueClubs { get; set; } = new List<string> { "Liverpool", "Arsenal", "Manchester City", "Chelsea", "Newcastle United", "Tottenham Hotspur" };
         /// <summary>Yedek torba: 20 − insan − garanti kadar kulüp buradan kurayla (seed) lige girer; kalanlar Championship'e (bir alt lig) düşer.</summary>
         public List<string> ReserveClubs { get; set; } = new List<string>
         {
-            "AFC Bournemouth", "Leeds United", "Nottingham Forest", "Burnley", "Leicester City", "Southampton"
+            "AFC Bournemouth", "Leeds United", "Sunderland", "Ipswich Town", "Coventry City"
         };
         /// <summary>Kadrosu bundan küçük kulüpler kuraya girmez (veri eksik; oynanamaz).</summary>
         public int MinSquadForDraw { get; set; } = 18;

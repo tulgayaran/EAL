@@ -256,6 +256,38 @@ namespace SuperLig.ConsoleApp
                 return 0;
             }
 
+            // Araç: PAKETLİ OYUN DOSYASINI AÇ — SuperLig.Console oyun-ac [paketli dosya] [çıktı.csv]
+            //   Oyunun oyuncu dosyasını (FM27_Oyun.dat: sıkıştırılmış + şifreli — Core.Data.GameDataFile) düz CSV olarak yazar (Excel'le bakmak için). Dosya verilmezse oyunun dosyası;
+            //   çıktı verilmezse çalışma dizininde FM27_Oyun_acik.csv. Çıktı oyun klasörüne (StreamingAssets) yazılmaz: derlemeye düz metin girmesin.
+            if (args.Length > 0 && args[0].Equals("oyun-ac", StringComparison.OrdinalIgnoreCase))
+            {
+                string src = args.Length > 1 ? args[1] : FindCsv();
+                if (src == null || !File.Exists(src)) { Console.Error.WriteLine("Oyun dosyası bulunamadı."); return 1; }
+                string dst = args.Length > 2 ? args[2] : Path.Combine(Directory.GetCurrentDirectory(), Path.GetFileNameWithoutExtension(src) + "_acik.csv");
+                if (Path.GetFullPath(dst).Replace('\\', '/').Contains("/StreamingAssets/")) { Console.Error.WriteLine("Çıktı oyun klasörüne (StreamingAssets) yazılmaz — başka bir yer ver."); return 1; }
+                var raw = File.ReadAllBytes(src);
+                if (!GameDataFile.IsPacked(raw)) { Console.Error.WriteLine($"{src} paketli değil (düz dosya)."); return 1; }
+                var plain = GameDataFile.Unpack(raw); File.WriteAllBytes(dst, plain);
+                Console.WriteLine($"{src} ({raw.Length / 1e6:0.0} MB, paketli) → {dst} ({plain.Length / 1e6:0.0} MB, düz CSV)");
+                return 0;
+            }
+            // Araç: DÜZ CSV'Yİ PAKETLE — SuperLig.Console oyun-paketle <girdi.csv> [çıktı.dat]
+            //   Elle düzenlenmiş düz oyun dosyasını paketler; çıktı verilmezse oyunun dosyasının üstüne yazar (Assets/StreamingAssets/FM27_Oyun.dat). Yazdığını yeniden açıp girdiyle karşılaştırır.
+            if (args.Length > 1 && args[0].Equals("oyun-paketle", StringComparison.OrdinalIgnoreCase))
+            {
+                string src = args[1];
+                if (!File.Exists(src)) { Console.Error.WriteLine($"{src} bulunamadı."); return 1; }
+                string gd = FindGameDir();
+                string dst = args.Length > 2 ? args[2] : gd != null ? Path.Combine(gd, PlayerCsvLoader.GameFileName) : null;
+                if (dst == null) { Console.Error.WriteLine("Oyun klasörü bulunamadı — çıktı yolunu ver."); return 1; }
+                var plain = File.ReadAllBytes(src);
+                if (GameDataFile.IsPacked(plain)) { Console.Error.WriteLine($"{src} zaten paketli."); return 1; }
+                GameDataFile.WritePacked(dst, plain);
+                var back = GameDataFile.Unpack(File.ReadAllBytes(dst));
+                bool same = back.Length == plain.Length; for (int i = 0; same && i < plain.Length; i++) if (back[i] != plain[i]) same = false;
+                Console.WriteLine($"{src} ({plain.Length / 1e6:0.0} MB) → {dst} ({new FileInfo(dst).Length / 1e6:0.0} MB, paketli); geri açılan içerik {(same ? "aynı" : "FARKLI")}");
+                return same ? 0 : 1;
+            }
             // Araç: bir oyuncunun mevki tablosu — SuperLig.Console mevki-bak <ad parçası> [kaynak.csv]
             //   Her mevki için: mevki puanı ve kademe, o mevkinin ağırlıklarıyla ham OVR, aşinalık cezası, yerdeki OVR ve yıldız; kanat bekler de. Yıldız neden farklı diye bakmak için.
             if (args.Length > 1 && args[0].Equals("mevki-bak", StringComparison.OrdinalIgnoreCase))
@@ -324,10 +356,11 @@ namespace SuperLig.ConsoleApp
                 var st1 = new WorldSettings { Seed = 7, HumanCount = 1 };
                 var w1 = WorldBuilder.Build(CsvReader.ReadFile(src), st1, out var rep1);
                 StaffCsvLoader.LoadInto(w1, StaffCsvLoader.PathBeside(src));
+                PlayerCsvLoader.LoadAcademyInto(w1, PlayerCsvLoader.AcademyPathBeside(src));
                 Console.WriteLine($"Tek kişilik: insan {w1.HumanCount}, Süper Lig kulüp {w1.SuperLigClubs.Count()} (gerçek {w1.SuperLigClubs.Count(c => !c.IsHuman)}); kura: {rep1.Log.First(l => l.StartsWith("Kura"))}");
                 var ses = new GameSession(w1, occupiedSeats: 1) { SetupReport = string.Join("\n", rep1.Log) };   // Unity ile aynı: kurulum raporu mesajı
                 ses.Execute(new SetManagerNameCommand { Seat = 0, ManagerName = "Tulga", ClubName = "Yeşilköy SK" });
-                ses.Execute(new SetBudgetCommand { Seat = 0, Facilities = 20_000_000, Youth = 25_000_000, Staff = 25_000_000 });
+                ses.Execute(new SetBudgetCommand { Seat = 0, Staff = 25_000_000 });
                 ses.Execute(new SetupDoneCommand { Seat = 0 });   // Unity ile aynı yol: FinishSetup → karşılama, rapor, draft (önce oyuncular, sonra personel adımı)
                 var d1 = w1.Draft.Seats[0];
                 Console.WriteLine("Ön seçim gönder: " + (ses.Execute(new DraftPicksSubmitCommand { Seat = 0 }).Message ?? "ok") + $" → liste {d1.Offered.Count}");
@@ -340,7 +373,7 @@ namespace SuperLig.ConsoleApp
                 if (w1.Draft.Stage == DraftStage.Staff)   // personel listesi: rol başına yıldız dağılımı
                     Console.WriteLine("Personel listesi: " + string.Join(" · ", Staff.AllRoles.Select(r => { var xs = w1.Draft.Seats[0].StaffList.Select(w1.GetStaff).Where(x => x != null && x.Role == r).ToList();
                         return $"{Staff.RoleShort(r).ToLowerInvariant()} {xs.Count}: " + string.Join(" ", xs.GroupBy(x => x.Stars).OrderByDescending(g => g.Key).Select(g => $"{g.Key:0.#}★×{g.Count()}")) + $" (ort {xs.Average(x => x.Stars):0.00}★, maaş ort {Money.Format((long)xs.Average(x => x.Wage))})"; })));
-                { long sp = w1.GetHumanClub(0).Budget.Staff; var ps1 = PickStaff(ses, w1, 0); Console.WriteLine($"Personel (imzalardan sonra): personel bütçesi {Money.Format(sp)}/yıl → {ps1.coaches} koç + {ps1.scouts} scout, yıllık {Money.Format(ps1.wages)} (bütçe yetmeyen {ps1.rejected}); transfer bütçesi {Money.Format(w1.GetHumanClub(0).TransferBudget)} → evre {w1.Draft.Stage}"); }
+                { long sp = w1.GetHumanClub(0).StaffBudget; var ps1 = PickStaff(ses, w1, 0); Console.WriteLine($"Personel (imzalardan sonra): personel bütçesi {Money.Format(sp)}/yıl → {ps1.coaches} koç + {ps1.scouts} scout, yıllık {Money.Format(ps1.wages)} (bütçe yetmeyen {ps1.rejected}); transfer bütçesi {Money.Format(w1.GetHumanClub(0).TransferBudget)} → evre {w1.Draft.Stage}"); }
                 Console.WriteLine("Draft bitti" + $" → evre {w1.Draft.Stage}, kadro {w1.GetHumanClub(0).PlayerIds.Count} + U21 {w1.GetHumanClub(0).YouthPlayerIds.Count}, transfer {w1.Draft.Transfers.Count}");
                 void DumpInbox(string head) { Console.WriteLine(head); for (int i = 0; i < ses.Inbox[0].Count; i++) { var m = ses.Inbox[0][i]; Console.WriteLine($"  {i + 1,2}. {m.Date:dd.MM} [{m.Kind}] {m.Title}{(m.RequiresResponse ? "  · RESPONSE" : "")}{(m.Date.Date > w1.Calendar.Today.Date ? "  · (henüz görünmüyor)" : "")}{(m.MatchKey != null ? "  · kart " + m.MatchKey : "")}"); } }
                 DumpInbox("Draft bitince gelen kutusu (eskiden yeniye):");
@@ -1291,7 +1324,7 @@ namespace SuperLig.ConsoleApp
             }
 
             string csv = args.Length > 0 ? args[0] : FindCsv();
-            if (csv == null || !File.Exists(csv)) { Console.Error.WriteLine("CSV bulunamadı. Kullanım: SuperLig.Console <FM27_Oyun.csv> [seed]  (dosyayı oyun-verisi komutu üretir)"); return 1; }
+            if (csv == null || !File.Exists(csv)) { Console.Error.WriteLine("CSV bulunamadı. Kullanım: SuperLig.Console <FM27_Oyun.dat> [seed]  (dosyayı oyun-verisi komutu üretir)"); return 1; }
             Console.WriteLine("Ayar: " + GameConfig.Load(Path.Combine(Path.GetDirectoryName(csv), GameConfig.FileName)) + " → " + GameConfig.Current);
             GameConfig.Current.TransferRumourPct = new[] { 0.0, 0.0 };   // denemede transfer söylentisi çıkmaz: gelen kutusu sayımları sabit kalır
             GameConfig.Current.TransferSigningNews = false;              // imza haberi de çıkmaz (aynı gerekçe)
@@ -1340,6 +1373,7 @@ namespace SuperLig.ConsoleApp
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var world = WorldBuilder.Build(CsvReader.ReadFile(csv), settings, out var report);
             int staffN = StaffCsvLoader.LoadInto(world, StaffCsvLoader.PathBeside(csv));
+            PlayerCsvLoader.LoadAcademyInto(world, PlayerCsvLoader.AcademyPathBeside(csv));   // U18 listesi (yıllık genç girişi)
             Console.WriteLine($"Dünya kuruldu ({sw.ElapsedMilliseconds} ms), seed {seed}; personel havuzu {staffN} kişi");
             foreach (var l in report.Log) Console.WriteLine("  " + l);
             Console.WriteLine();
@@ -1371,9 +1405,9 @@ namespace SuperLig.ConsoleApp
             // Oturum: 2 insan koltuğu (draft + açık artırma denemesi), birkaç gün ilerlet
             var session = new GameSession(world, occupiedSeats: 2);
             session.Execute(new SetManagerNameCommand { Seat = 0, ManagerName = "Tulga", ClubName = "Yeşilköy SK" });
-            session.Execute(new SetBudgetCommand { Seat = 0, Facilities = 20_000_000, Youth = 17_500_000, Staff = 25_000_000 });   // varsayılanlar (orta nokta)
+            session.Execute(new SetBudgetCommand { Seat = 0, Staff = 25_000_000 });   // varsayılanlar (orta nokta)
             session.Execute(new SetManagerNameCommand { Seat = 1, ManagerName = "Mehmet", ClubName = "Florya FK" });
-            session.Execute(new SetBudgetCommand { Seat = 1, Facilities = 30_000_000, Youth = 30_000_000, Staff = 40_000_000 });   // üst sınırlar
+            session.Execute(new SetBudgetCommand { Seat = 1, Staff = 40_000_000 });   // üst sınırlar
             // Hazır amblem: ilk seçen alır, aynı amblem ikinci koltukta reddedilir; başka amblem kabul
             var b1 = session.Execute(new SetupClubCommand { Seat = 0, ManagerName = "Tulga", ClubName = "Yeşilköy SK", ShortName = "YSK", PrimaryColor = "#C0262E", SecondaryColor = "#FFFFFF", StadiumName = "", BadgeId = "crest01" });
             var b2 = session.Execute(new SetupClubCommand { Seat = 1, ManagerName = "Mehmet", ClubName = "Florya FK", ShortName = "FLO", PrimaryColor = "#1F4FBF", SecondaryColor = "#FFFFFF", StadiumName = "", BadgeId = "crest01" });
@@ -1402,7 +1436,7 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine($"Nitelik sapması ({fp.Name}, fair, temel sınıf {Knowledge.AttrClass(world, hk, fp)}): " + string.Join(" ", new[] { Attr.Finishing, Attr.Passing, Attr.Dribbling, Attr.Tackling, Attr.Pace, Attr.Strength, Attr.Stamina, Attr.Heading, Attr.Technique, Attr.Vision }
                     .Select(a => { var (lo, hi) = Knowledge.AttrRange(world, hk, fp, a); return $"{AttrInfo.Code(a)} {lo}–{hi}"; })));
                 var allAttrs = AttrInfo.Groups.SelectMany(g => g.attrs).ToList();
-                foreach (var lbl in new[] { "good", "fair", "vague" })
+                foreach (var lbl in new[] { "good", "fair", "none" })
                 {
                     var ps = dl.Offered.Select(world.GetPlayer).Where(p => Knowledge.InfoLabel(world, hk, p) == lbl).ToList();
                     var cnt = new int[Knowledge.AttrClasses + 1];
@@ -1655,7 +1689,7 @@ namespace SuperLig.ConsoleApp
                 var over = session.Execute(new StaffCommand { Seat = 0, Op = StaffOp.Toggle, StaffId = -1 });
                 var r0 = PickStaff(session, world, 0);
                 double scoutDuring = hcA.ScoutLevel;
-                bool budget = hcA.TransferBudget == tbBefore && r0.wages <= hcA.Budget.Staff && StaffEffects.BudgetLeft(world, hcA) == hcA.Budget.Staff - r0.wages && session.DraftSpendable(0) == spendBefore && hcA.StaffIds.Count == r0.coaches + r0.scouts && r0.coaches <= c.StaffCoachMax && r0.scouts <= c.StaffScoutMax && r0.coaches + r0.scouts > 0;
+                bool budget = hcA.TransferBudget == tbBefore && r0.wages <= hcA.StaffBudget && StaffEffects.BudgetLeft(world, hcA) == hcA.StaffBudget - r0.wages && session.DraftSpendable(0) == spendBefore && hcA.StaffIds.Count == r0.coaches + r0.scouts && r0.coaches <= c.StaffCoachMax && r0.scouts <= c.StaffScoutMax && r0.coaches + r0.scouts > 0;
                 bool stillStaff = world.Draft.Stage == DraftStage.Staff;
                 var extra = session.Execute(new StaffCommand { Seat = 0, Op = StaffOp.Toggle, StaffId = s0.StaffList[0] });   // gönderdikten sonra değişmez
                 var r1 = PickStaff(session, world, 1);
@@ -1664,7 +1698,7 @@ namespace SuperLig.ConsoleApp
                 bool staffOk = atStaff && world.Draft.Resolved && world.Draft.Stage == DraftStage.Done && stillStaff && disjoint && fair && budget && scoutDuring == 3 && !over.Ok && !extra.Ok && s0.StaffList.Count == expect && s1.StaffList.Count == expect && expect == 126
                                && hcA.StaffIds.All(id => world.GetStaff(id)?.ClubId == hcA.Id) && (r0.scouts == 0 || hcA.ScoutLevel > 1) && hcA.ScoutLevel <= 5 && f0.All(f => f >= 1.0 && f <= GameConfig.Current.StaffTrainingMax) && StaffEffects.ScoutCapacity(world, hcA) == r0.scouts
                                && !world.Draft.Seats[0].StaffList.Select(world.GetStaff).Any(x => x == null);
-                Console.WriteLine($"PERSONEL ADIMI (imzalardan sonra; açıldı={atStaff}): liste {s0.StaffList.Count}/{expect} kişi (ayrık={disjoint}, elit koç {Elite(s0, StaffRole.Coach)}/{Elite(s1, StaffRole.Coach)}, elit scout {Elite(s0, StaffRole.Scout)}/{Elite(s1, StaffRole.Scout)}); koltuk 0: personel bütçesi {Money.Format(hcA.Budget.Staff)} → {r0.coaches} koç + {r0.scouts} scout, yıllık {Money.Format(r0.wages)} (bütçe yetmeyen {r0.rejected}); " +
+                Console.WriteLine($"PERSONEL ADIMI (imzalardan sonra; açıldı={atStaff}): liste {s0.StaffList.Count}/{expect} kişi (ayrık={disjoint}, elit koç {Elite(s0, StaffRole.Coach)}/{Elite(s1, StaffRole.Coach)}, elit scout {Elite(s0, StaffRole.Scout)}/{Elite(s1, StaffRole.Scout)}); koltuk 0: personel bütçesi {Money.Format(hcA.StaffBudget)} → {r0.coaches} koç + {r0.scouts} scout, yıllık {Money.Format(r0.wages)} (bütçe yetmeyen {r0.rejected}); " +
                                   $"draft'ta scout seviyesi {scoutDuring:0.0}; listede olmayan: {over.Message}; gönderim sonrası: {extra.Message}; koltuk 1: {r1.coaches}+{r1.scouts} {Money.Format(r1.wages)}; scout seviyesi {hcA.ScoutLevel:0.0} / {hcB.ScoutLevel:0.0}, antrenman çarpanları {string.Join("/", f0.Select(f => f.ToString("0.00")))}, toparlanma ×{StaffEffects.RecoveryFactor(world, hcA):0.00}, sakatlık riski ×{StaffEffects.InjuryRiskFactor(world, hcA):0.00}, tedavi ×{StaffEffects.Treatment(world, hcA).rate:0.00} ({StaffEffects.Treatment(world, hcA).patients} sakat) → evre {world.Draft.Stage} → {(staffOk ? "OK" : "HATA")}");
             }
             Console.WriteLine($"Kadro 0: {hc0.PlayerIds.Count} oyuncu, transfer bütçesi {Money.Format(hc0.TransferBudget)}; reddedenler {hc0.RefusedPlayerIds.Count}");
@@ -1673,11 +1707,11 @@ namespace SuperLig.ConsoleApp
                 var dep = hc0.Ledger.LastOrDefault(e => e.Kind == FinanceKind.StartFunds);
                 long fees = -hc0.Ledger.Where(e => e.Kind == FinanceKind.StartUp).Sum(e => e.Amount), dloan = hc0.Ledger.Where(e => e.Kind == FinanceKind.LoanTaken && !e.Cash).Sum(e => e.Amount);
                 long dwages = world.Draft.Transfers.Where(t => t.Seat == 0).Select(t => world.GetPlayer(t.PlayerId)).Where(p => p != null && p.ClubId == hc0.Id).Sum(p => p.Wage);
-                long staffLeft = Math.Max(0, hc0.Budget.Staff - StaffEffects.YearlyWages(world, hc0));   // personel bütçesi draft'ta ayrı; kapanışta kullanılmayanı transfer bütçesine katılır
-                long left = hc0.Budget.Transfer + staffLeft - fees + dloan;
+                long staffLeft = Math.Max(0, hc0.StaffBudget - StaffEffects.YearlyWages(world, hc0));   // personel bütçesi ayrı durur (Club.StaffBudget); kullanılmayanı transfer bütçesine yalnız kaydırıcıyla geçer
+                long left = hc0.Budget.Transfer - fees + dloan;
                 bool depOk = dep != null && dep.Cash && dep.Amount == GameConfig.Current.StartCash && dwages > 0 && hc0.TransferBudget == left - dwages
                              && hc0.Ledger.Where(e => e.Kind == FinanceKind.StartUp).All(e => !e.Cash) && hc0.Balance == hc0.Ledger.Where(e => e.Cash).Sum(e => e.Amount) && hc0.Balance == dep.Amount;
-                Console.WriteLine($"  draft kapanışı — açılış bakiyesi (yönetim) {Money.Format(dep?.Amount ?? 0)} = kasa {Money.Format(hc0.Balance)}; transfer bütçesi (sınır) = kuruluş {Money.Format(hc0.Budget.Transfer)} + kullanılmayan personel bütçesi {Money.Format(staffLeft)} − bonservis {Money.Format(fees)} + draft kredisi {Money.Format(dloan)} − ayrılmış maaş {Money.Format(dwages)} = {Money.Format(hc0.TransferBudget)} → {(depOk ? "OK" : "HATA")}");
+                Console.WriteLine($"  draft kapanışı — açılış bakiyesi (yönetim) {Money.Format(dep?.Amount ?? 0)} = kasa {Money.Format(hc0.Balance)}; transfer bütçesi (sınır) = kuruluş {Money.Format(hc0.Budget.Transfer)} (personel bütçesinden kullanılmayan {Money.Format(staffLeft)} ayrı durur) − bonservis {Money.Format(fees)} + draft kredisi {Money.Format(dloan)} − ayrılmış maaş {Money.Format(dwages)} = {Money.Format(hc0.TransferBudget)} → {(depOk ? "OK" : "HATA")}");
             }
             {   // DEĞER ARALIĞI ve GİZLİ MAAŞ (draft kapandıktan sonra): kendi oyuncum tek değer, maaşı açık; başka kulübün / serbest oyuncunun değeri aralık — gerçek değer içinde, genişlik
                 // %ValueRangeMinPct ile %ValueRangeMaxPct (+ yuvarlama, en çok ≈ %20) arasında, aynı oyuncu her bakışta aynı aralık; maaşı gizli
@@ -1933,7 +1967,7 @@ namespace SuperLig.ConsoleApp
                 }
                 Console.WriteLine($"  sakatlık dengesi: kulüp başına sakat {nmin}–{nmax} (eşit olmalı), ağır/çok hafif yuvalarında kulüpler arası en büyük yıldız farkı {worst:0.0}★ (≤ 1 olmalı): {(nmin == nmax && worst <= 1.0 ? "OK" : "HATA")}");
             }
-            // Sezon bilgi modeli: scout listesi (draft'ta sunulan 250) derecesiyle, diğer herkes vague
+            // Sezon bilgi modeli: scout listesi (draft'ta sunulan 250) derecesiyle, diğer herkes none
             var scoutedLabels = hc0.ScoutedPlayerIds.Select(id => Knowledge.InfoLabel(world, hc0, world.GetPlayer(id))).GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count());
             var othersLabels = world.Players.Where(p => !hc0.ScoutedPlayerIds.Contains(p.Id) && p.ClubId != hc0.Id).Select(p => Knowledge.InfoLabel(world, hc0, p)).GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count());
             Console.WriteLine($"Scout listesi ({hc0.ScoutedPlayerIds.Count}): " + string.Join(", ", scoutedLabels.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}")) + "  ·  liste dışı: " + string.Join(", ", othersLabels.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}")));
@@ -1941,7 +1975,7 @@ namespace SuperLig.ConsoleApp
             // Değer çeşitliliği: aynı değerde en çok kaç oyuncu var (TM kaba basamakları + esneme payı sonrası)
             var valGroups = world.Players.GroupBy(p => p.Value).OrderByDescending(g => g.Count()).Take(3).ToList();
             Console.WriteLine($"Değer çeşitliliği: {world.Players.Select(p => p.Value).Distinct().Count()} farklı değer / {world.Players.Count} oyuncu; en kalabalık: " + string.Join(", ", valGroups.Select(g => $"{Money.Format(g.Key)} × {g.Count()}")) + "; örnek: " + string.Join(", ", world.Players.Where(p => p.Value >= 1_300_000 && p.Value <= 1_700_000).Take(8).Select(p => Money.Format(p.Value))));
-            // Scout görevi: liste dışı üç oyuncu — 1 hafta (bir basamak), 1 hafta + 1 hafta (iki basamak → good), tam rapor (vague ~60 ± 7 gün); günler ilerleyince rapor
+            // Scout görevi: liste dışı üç oyuncu — 1 hafta (bir basamak), 1 hafta + 1 hafta (iki basamak → good), tam rapor (none ~60 ± 7 gün); günler ilerleyince rapor
             var targets = world.Players.Where(p => p.ClubId.HasValue && !hc0.ScoutedPlayerIds.Contains(p.Id) && p.ClubId != hc0.Id && world.GetClub(p.ClubId.Value).InSuperLig).OrderByDescending(p => p.Value).Take(3).ToList();
             foreach (var (t, mode) in new[] { (targets[0], ScoutMode.Week), (targets[1], ScoutMode.Week), (targets[2], ScoutMode.Full) })
             {
@@ -2407,15 +2441,15 @@ namespace SuperLig.ConsoleApp
                 var el = world.EuropaLeague; var cl = world.ChampionsLeague;
                 Console.WriteLine(el == null ? "  HATA: Avrupa Ligi kurulmamış" : $"  {el.Name}: {el.ClubIds.Count} takım, {el.League.Count} lig maçı; {cl.Name}: {cl.ClubIds.Count} takım, {cl.League.Count} maç");
                 if (el != null && cl != null)
-                {   // katılımcılar: gerçek 2025–26 lig evreleri — ŞL'nin veri setinde olan 34'ü + yerine geçen 2; AL'nin veri setinde olan 33'ü (insan sayısı kadar en zayıfı çıkmış) + yerine geçen 3 + insanlar
+                {   // katılımcılar: gerçek 2026–27 lig evreleri — ŞL'nin veri setinde olan 34'ü + yerine geçen 2; AL'nin veri setinde olan 33'ü (insan sayısı kadar en zayıfı çıkmış) + yerine geçen 3 + insanlar
                     var clNames = new System.Collections.Generic.HashSet<string>(cl.ClubIds.Select(id => world.GetClub(id).Name)); var elNames = new System.Collections.Generic.HashSet<string>(el.ClubIds.Select(id => world.GetClub(id).Name));
-                    int clReal = SuperLig.Core.WorldGen.EuroDraw.ChampionsLeague2025.Count(x => clNames.Contains(x.name)), elReal = SuperLig.Core.WorldGen.EuroDraw.EuropaLeague2025.Count(x => elNames.Contains(x.name));
-                    int clInData = SuperLig.Core.WorldGen.EuroDraw.ChampionsLeague2025.Count(x => world.Clubs.Any(c => c.Name == x.name)), elInData = SuperLig.Core.WorldGen.EuroDraw.EuropaLeague2025.Count(x => world.Clubs.Any(c => c.Name == x.name));
-                    int humansN = world.Clubs.Count(c => c.IsHuman); var subsCl = cl.ClubIds.Select(id => world.GetClub(id)).Where(c => !SuperLig.Core.WorldGen.EuroDraw.ChampionsLeague2025.Any(x => x.name == c.Name)).Select(c => c.Name).ToList();
-                    var subsEl = el.ClubIds.Select(id => world.GetClub(id)).Where(c => !c.IsHuman && !SuperLig.Core.WorldGen.EuroDraw.EuropaLeague2025.Any(x => x.name == c.Name)).Select(c => c.Name).ToList();
+                    int clReal = SuperLig.Core.WorldGen.EuroDraw.ChampionsLeagueReal.Count(x => clNames.Contains(x.name)), elReal = SuperLig.Core.WorldGen.EuroDraw.EuropaLeagueReal.Count(x => elNames.Contains(x.name));
+                    int clInData = SuperLig.Core.WorldGen.EuroDraw.ChampionsLeagueReal.Count(x => world.Clubs.Any(c => c.Name == x.name)), elInData = SuperLig.Core.WorldGen.EuroDraw.EuropaLeagueReal.Count(x => world.Clubs.Any(c => c.Name == x.name));
+                    int humansN = world.Clubs.Count(c => c.IsHuman); var subsCl = cl.ClubIds.Select(id => world.GetClub(id)).Where(c => !SuperLig.Core.WorldGen.EuroDraw.ChampionsLeagueReal.Any(x => x.name == c.Name)).Select(c => c.Name).ToList();
+                    var subsEl = el.ClubIds.Select(id => world.GetClub(id)).Where(c => !c.IsHuman && !SuperLig.Core.WorldGen.EuroDraw.EuropaLeagueReal.Any(x => x.name == c.Name)).Select(c => c.Name).ToList();
                     bool humansInEl = world.Clubs.Where(c => c.IsHuman).All(c => el.ClubIds.Contains(c.Id)) && !world.Clubs.Any(c => c.IsHuman && cl.ClubIds.Contains(c.Id));
                     bool fieldOk = clReal == clInData && clNames.Count == 36 && elNames.Count == 36 && humansInEl && !clNames.Overlaps(elNames) && elReal + subsEl.Count == 36 - humansN && clNames.Contains("Pafos") == false;
-                    Console.WriteLine($"  katılımcılar (gerçek 2025–26): ŞL {clReal}/{clInData} gerçek + yerine {string.Join(", ", subsCl)}; AL {elReal} gerçek (veri setinde {elInData} + yerine geçen 3 = 36, en zayıf {humansN} çıktı; kalan yerine geçen: {string.Join(", ", subsEl)}) + {humansN} insan; çıkanlar: {string.Join(", ", SuperLig.Core.WorldGen.EuroDraw.EuropaLeague2025.Where(x => world.Clubs.Any(c => c.Name == x.name) && !elNames.Contains(x.name)).Select(x => x.name))} → {(fieldOk ? "OK" : "HATA")}");
+                    Console.WriteLine($"  katılımcılar (gerçek 2026–27): ŞL {clReal}/{clInData} gerçek + yerine {string.Join(", ", subsCl)}; AL {elReal} gerçek (veri setinde {elInData} + yerine geçen 3 = 36, en zayıf {humansN} çıktı; kalan yerine geçen: {string.Join(", ", subsEl)}) + {humansN} insan; çıkanlar: {string.Join(", ", SuperLig.Core.WorldGen.EuroDraw.EuropaLeagueReal.Where(x => world.Clubs.Any(c => c.Name == x.name) && !elNames.Contains(x.name)).Select(x => x.name))} → {(fieldOk ? "OK" : "HATA")}");
                 }
                 if (el != null)
                 {
@@ -2463,15 +2497,15 @@ namespace SuperLig.ConsoleApp
                     foreach (var m in randomly) { m.Played = false; m.HomeGoals = m.AwayGoals = 0; }   // yalnızca rastgele oynatılanlar (motorun gerçek sonuçları kalır)
                     el.Rounds.Clear(); el.Stage = SuperLig.Core.Sim.EuroStage.LeaguePhase; el.WinnerId = null;
 
-                    // FA CUP: gerçek 2025–26 3. tur alanı (64; ligimizin kulüpleri girer, en zayıflar düşer), her tur tek maç, yarı final ve final Wembley; rastgele sonuçlarla finale kadar
+                    // FA CUP: 3. tur alanı — verinin Premier League ve Championship kulüpleri + alt liglerden kurayla 20 (64; ligimizin kulüpleri girer, en zayıflar düşer), her tur tek maç, yarı final ve final Wembley; rastgele sonuçlarla finale kadar
                     var fa = world.FaCup;
                     Console.WriteLine(fa == null ? "  HATA: FA Cup kurulmamış" : $"  {fa.Name}: {fa.ClubIds.Count} takım (Süper Lig {fa.ClubIds.Count(id => world.GetClub(id).InSuperLig)}, Championship {fa.ClubIds.Count(id => world.GetClub(id).InChampionship)}), 3. tur {fa.Rounds[0].Ties.Count} maç {fa.Rounds[0].Ties[0].First.Date:ddd dd.MM.yyyy}; yarı {fa.Dates[4]:ddd dd.MM}; final {fa.Dates[5]:ddd dd.MM.yyyy}");
                     if (fa != null)
                     {
-                        int realIn = EuroDraw.FaCup2025.Count(n => fa.ClubIds.Any(id => world.GetClub(id).Name == n)), humansIn = fa.ClubIds.Count(id => world.GetClub(id).IsHuman), leagueIn = fa.ClubIds.Count(id => world.GetClub(id).InSuperLig);
+                        int realIn = EuroDraw.FaCupReal(world, new System.Collections.Generic.HashSet<int>(), null).Count(c => fa.ClubIds.Contains(c.Id)), humansIn = fa.ClubIds.Count(id => world.GetClub(id).IsHuman), leagueIn = fa.ClubIds.Count(id => world.GetClub(id).InSuperLig);
                         bool fieldOk = fa.ClubIds.Count == 64 && leagueIn == world.SuperLigClubIds.Count && realIn >= 64 - 3 - humansIn - (world.SuperLigClubIds.Count - leagueIn) && fa.Rounds[0].Ties.All(t => t.Second == null)
                                     && fa.Dates.Length == 6 && fa.Dates[5].DayOfWeek == DayOfWeek.Saturday && fa.Dates[5] > world.Fixture.Matches.Max(m => m.Date) && fa.Dates.Take(5).All(d => d.DayOfWeek == DayOfWeek.Wednesday);
-                        Console.WriteLine($"  alan: gerçek 2025–26 katılımcısı {realIn}/{EuroDraw.FaCup2025.Length} (lig dışı 3 kulüp veri setinde yok), insan {humansIn}, ligin tamamı {leagueIn}/{world.SuperLigClubIds.Count}; hepsi tek maç; final cumartesi ligden sonra → {(fieldOk ? "OK" : "HATA")}");
+                        Console.WriteLine($"  alan: kuralın verdiği 64 kulüpten {realIn}'i alanda, insan {humansIn}, ligin tamamı {leagueIn}/{world.SuperLigClubIds.Count}; hepsi tek maç; final cumartesi ligden sonra → {(fieldOk ? "OK" : "HATA")}");
                         var ft = fa.Rounds[0].Ties.First(t => t.LowId == h0.Id || t.HighId == h0.Id);
                         Console.WriteLine($"  {h0.Name} 3. tur: {world.GetClub(ft.LowId).Name} v {world.GetClub(ft.HighId).Name}; takvimde FA Cup olayı {world.Calendar.Events.Count(e => e.Type == SuperLig.Core.Sim.CalendarEventType.CupMatchDay)}; kura mesajı {(session.Inbox[0].Any(m => m.Title.StartsWith("FA Cup third round draw")) ? "var" : "YOK")}");
                         var faLog = new System.Collections.Generic.List<string>(); var faSim = new Random(13); int g3 = 0;
@@ -2955,7 +2989,7 @@ namespace SuperLig.ConsoleApp
             return null;
         }
         /// <summary>Oyunun okuduğu dosyaların klasörü: Unity projesinin Assets/StreamingAssets klasörü (çalışma dizininden yukarı doğru aranır). Oyun dosyaları (FM27_Oyun.csv, FM27_Ligler.csv,
-        /// GameConfig.json, Staff.csv) tek kopyadır; konsol da oradan okur ve oraya yazar.</summary>
+        /// GameConfig.json, FM27_Personel.dat) tek kopyadır; konsol da oradan okur ve oraya yazar.</summary>
         private static string FindGameDir()
         {
             var dir = AppContext.BaseDirectory;

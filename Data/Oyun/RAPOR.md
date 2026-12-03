@@ -9,6 +9,7 @@ Kaynak: `FM27` · kur 1 £ = 1.214 € · yaş tarihi 2026-07-01 · U18 takımı
 | `U18.csv` | 11043 | 91 | 3.9 MB |
 | `Kulupler.csv` | 10726 | 21 | 1.3 MB |
 | `Ulkeler.csv` | 251 | 5 | 0.0 MB |
+| `Personel.csv` | 31781 | 28 | 4.7 MB |
 
 Kaynak dökümde 169896 oyuncu. Dışarıda kalan: kulüpsüz, 40 yaş ve üstü 249.
 
@@ -28,4 +29,6 @@ Para: değeri olan 106059 oyuncu, toplam 131.5 milyar €, en yüksek 330.5 M€
 Denetim: ölçek dışı nitelik 0; PA < CA olan 0; yaşı boş 0; mevkisi boş 0; yinelenen UID 0; kaynak satır = çıkan + dışarıda kalan: True.
 
 A takımlarda ana mevki: DC 15914, STC 13822, MC 11389, GK 9037, DM 7484, AML 6724, DR 6620, AMC 6475, AMR 6461, DL 6195, MR 1619, ML 1424, WBL 666, WBR 582.
+
+Personel: kaynak dökümde 46145 kişi; oyunun beş rolüne giren 31781 (Coach 17313, GkCoach 3299, FitnessCoach 3369, Physio 4781, Scout 3019); girmeyen 14364 (director 2548, performance_analyst 2179, chief_doctor 1384, doctor 1375, chairperson 1159, director_of_football 1103, sports_scientist 873, managing_director 768, technical_director 630, recruitment_analyst 535, president 474, head_performance_analyst 417, owner 393, head_of_sports_science 335, loan_manager 115, (boş) 54, unknown 22). Kulübü Kulupler.csv'de olan 30109; maaşı boş 1096; ülke adı boş 0; yinelenen UID 0.
 

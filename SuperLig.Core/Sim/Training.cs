@@ -170,7 +170,7 @@ namespace SuperLig.Core.Sim
     /// Yük ve kondisyon: Load Rest 0 · Tactical / Technical / Possession 1 · Attacking / Defending 2 · Physical / Match Practice 3; ConditionMod seans başına aralıktan kurayla (GameConfig.TrainCond*): Rest [+2, +4] · yük 1 olanlar [0, +1] · Attacking / Defending [−2, −1] · Physical [−3, −2] · Match Practice [−4, −3].
     /// Antrenman sakatlığı (GameSession.DailyCondition): maç olmayan günde her sağlıklı oyuncu için olasılık TrainingInjuryPerMille/1000 × günün yükü × yatkınlık (0,5–1,5) × (1 + max(0, 75 − kondisyon)/25);
     /// ağırlık %60 çok hafif · %25 hafif · %12 orta · %3 ağır. Şablonla kulüp başına sezonda ~2–3, dinlenmesiz ağır programla ~6–8.
-    /// Antrenör çarpanı (Sim.StaffEffects): teknik ekibin niteliklerinden alan başına ×0,7 → ×1,3 (nitelik 10 + tam kadro ×1,0; yapay zekâ ve personelsiz oyun ×1,0); takım seanslarının kazanımını (alanın koçları),
+    /// Antrenör çarpanı (Sim.StaffEffects): teknik ekibin niteliklerinden alan başına ×1,00 → ×1,30 (her kulüpte kendi ekibinden; personeli olmayan kulüp ve personelsiz oyun ×1,00); takım seanslarının kazanımını (alanın koçları),
     /// taktik aşinalığının seans kazancını (Tactic.DailyChange; Tactical) ve bireysel antrenmanın iki hızını (IndividualTraining; Technical + Mental, kalecide kaleci koçu) çarpar; erime, maçla gelen aşinalık ve
     /// Match Practice'in maç formu katkısı çarpılmaz.
     /// Match Practice: maç formu seans başına +TrainMatchPracticeSharpness (en çok TrainMatchPracticeSharpnessCap'e kadar), aşinalık +0,5 (TacticalUnits 1/3).

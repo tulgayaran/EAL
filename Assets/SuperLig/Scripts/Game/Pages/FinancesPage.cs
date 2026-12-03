@@ -231,14 +231,12 @@ namespace SuperLig.Game.Pages
             return box;
         }
 
-        /// <summary>BUDGETS: transfer bütçesi (yönetimin bonservis harcama izni; kasa ayrı — açılış bakiyesi sabit GameConfig.StartCash) ve başlangıcı, A takımı maaş yükü (yıllık, aylık — genel bakiyeden), U21 maaşları ayrı toplam, personel maaşları (STAFF WAGES: koçlar ve scoutlar, yıllık / aylık; Staff sayfasına), kuruluş yatırımları (INITIAL INVESTMENT: tesis · U21).</summary>
+        /// <summary>BUDGETS: iki bütçe ve aralarındaki kaydırıcı (Page.BudgetSplit — transfer bütçesi: yönetimin bonservis harcama izni, kasa ayrı; personel bütçesi: teknik ekip ve scoutların yıllık maaş tavanı;
+        /// para oyun boyunca ikisi arasında kaydırılır), A takımı maaş yükü (yıllık, aylık — genel bakiyeden), U21 maaşları ayrı toplam, personel maaşları (STAFF WAGES: koçlar ve scoutlar, yıllık / aylık; Staff sayfasına).</summary>
         private VisualElement BudgetsPanel(Club club)
         {
             var w = Widget("BUDGETS", out var body, 0f); w.style.marginRight = 0;
-            var b = club.Budget;
-            body.Add(Line("TRANSFER BUDGET", "tiny-title"));
-            body.Add(Line(Money.Format(club.TransferBudget), "budget-big"));
-            body.Add(Line($"Allowance at the start {Money.Format(b.Transfer)}  ·  season budget {Money.Format(b.Total)}", "muted"));
+            body.Add(BudgetSplit(club));
             body.Add(Line($"The board's limit for transfer fees. A fee is set aside here when a deal is agreed and leaves the overall balance when the player joins; player sales add {GameConfig.Current.SaleToTransferBudgetPct:0}% of the fee, loans the full amount.", "muted"));
             var squad = World.PlayersOf(club).ToList(); var youth = club.YouthPlayerIds.Select(World.GetPlayer).Where(p => p != null).ToList();
             long squadWages = squad.Sum(p => p.Wage), youthWages = youth.Sum(p => p.Wage);
@@ -252,8 +250,6 @@ namespace SuperLig.Game.Pages
             body.Add(Line("STAFF WAGES", "tiny-title"));
             body.Add(Line($"{Money.Format(staffWages)} p/a", "budget-big"));
             var sl = Line($"{nStaff} coaches and scouts  ·  {Money.Format(staffWages / 12)} a month from the overall balance", "muted"); sl.AddToClassList("link"); sl.RegisterCallback<ClickEvent>(_ => UIShell.Instance.ShowPage("staff")); body.Add(sl);
-            body.Add(Line("INITIAL INVESTMENT", "tiny-title"));
-            body.Add(Line($"Facilities {Money.Format(b.Facilities)}  ·  U21 {Money.Format(b.Youth)}", "muted"));
             var btns = new VisualElement(); btns.AddToClassList("row"); btns.style.marginTop = 8;
             var go = new Button(() => UIShell.Instance.ShowPage("finances", "Income")) { text = "INCOME  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; btns.Add(go);
             var go2 = new Button(() => UIShell.Instance.ShowPage("finances", "Expenditure")) { text = "EXPENDITURE  ▶" }; go2.AddToClassList("tool-btn"); btns.Add(go2);

@@ -258,7 +258,7 @@ namespace SuperLig.Game.Pages
             if (Spec) { SetupSpectator(); return; }
             _sess = Session;
             var today = World.Calendar.Today;
-            foreach (var m in Session.MatchesOn(today).Where(m => !m.Played))
+            foreach (var m in Session.MainMatchesOn(today).Where(m => !m.Played))
             {
                 var (h, a, seed) = Session.MatchInputs(m);
                 bool mine = m.HomeClubId == club.Id || m.AwayClubId == club.Id;
@@ -3682,8 +3682,8 @@ namespace SuperLig.Game.Pages
                 SquadPage.TextCol(rows, "pos", "POS", 96, p => PositionFormat.Fm(p.Position, p.AltPositions)),
                 SquadPage.StarCol(rows, "ca", "CA", p => Knowledge.CaRange(World, MyClub, p), false, 80),
                 PlayerCols.Pa(rows, 80),
-                SquadPage.IconCol(rows, "con", "CON", p => con.TryGetValue(p.Id, out var v) ? v : p.Condition, "Condition"),
-                SquadPage.IconCol(rows, "shp", "SHP", p => p.Sharpness, "Match sharpness"),
+                SquadPage.ConditionCol(rows, p => con.TryGetValue(p.Id, out var v) ? v : p.Condition),   // çubuklu gösterge
+                SquadPage.SharpCol(rows),
                 SquadPage.MoraleCol(rows),
                 SquadPage.Last5Col(rows, 84, "LAST 5"),
             };
@@ -3753,7 +3753,7 @@ namespace SuperLig.Game.Pages
         }
 
         private static readonly string[] FitClasses = { "fit-s1", "fit-s2", "fit-s3", "fit-s4", "fit-s5" };
-        private static string FitClass(double stars) => stars >= 4.0 ? "fit-s5" : stars >= 3.5 ? "fit-s4" : stars >= 3.0 ? "fit-s3" : stars >= 2.5 ? "fit-s2" : "fit-s1";
+        private static string FitClass(double stars) => stars >= 3.5 ? "fit-s5" : stars >= 3.0 ? "fit-s4" : stars >= 2.5 ? "fit-s3" : stars >= 2.0 ? "fit-s2" : "fit-s1";
         private static string HalfStarText(double stars) => stars - Math.Floor(stars) >= 0.5 ? $"{(int)Math.Floor(stars)}½" : ((int)Math.Floor(stars)).ToString();
         private static bool InDd(IEventHandler t) { var v = t as VisualElement; while (v != null) { if (v.ClassListContains("dd-arrow")) return true; v = v.parent; } return false; }
 
@@ -3897,7 +3897,7 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.TextCol(cands, "pos", "POS", 92, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(SquadPage.StarCol(cands, "here", $"AT {code}", p => { double st = StarsAt(p); return (st, st); }, false, 80));
             cols.Add(SquadPage.TextCol(cands, "name", "NAME", 150, p => p.Name));
-            cols.Add(SquadPage.IconCol(cands, "con", "CON", p => { var lp = live.FirstOrDefault(x => x.PlayerId == p.Id); return (int)Math.Round(lp != null && lp.OnPitch ? ShownEnergy(lp) : p.Condition); }, "Condition / energy"));
+            cols.Add(SquadPage.ConditionCol(cands, p => { var lp = live.FirstOrDefault(x => x.PlayerId == p.Id); return (int)Math.Round(lp != null && lp.OnPitch ? ShownEnergy(lp) : p.Condition); }, label: "Condition / energy"));   // çubuklu gösterge
             cols.Add(SquadPage.RatingCol(cands, "avr", "AV RAT", 58, p => p.AvgRating));
             var lv = SquadPage.MakeList(cands, cols, openOnClick: false);
             int shown = Math.Min(8, cands.Count); lv.style.height = 28 + shown * 26 + 4; lv.style.flexGrow = 0;

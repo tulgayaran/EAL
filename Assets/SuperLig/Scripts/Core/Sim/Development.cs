@@ -12,7 +12,7 @@ namespace SuperLig.Core.Sim
     /// kesirli kısım kurayla tam puana yuvarlanır (kura: dünya seed'i + oyuncu + ay — her makinede aynı). Adımın dört parçası vardır:
     ///
     /// GELİŞİM — yaşı DevGrowMaxAge ve altında, OVR'si potansiyelinin altındaki oyuncu: yılda kalan farkın DevGrowRate payı kapanır (oyuncu ve sezon başına kura)
-    ///   × Professionalism (0,8–1,2; bireysel antrenmandaki çarpan) × antrenör (StaffEffects.DevelopmentFactor: ×1,00–1,30, gençte × gençlerle çalışma ×1,00–1,15 — insan kulübünde personelinden, yapay zekâ kulübünde kulübe kurayla verilmiş kalite sayılarından)
+    ///   × Professionalism (0,8–1,2; bireysel antrenmandaki çarpan) × antrenör (StaffEffects.DevelopmentFactor: ×1,00–1,30, gençte × gençlerle çalışma ×1,00–1,15 — her kulüpte kendi teknik ekibinden)
     ///   × oynama payı (<see cref="PlayFactor"/>: hiç oynamayan → alt uç, DevPlayFullShare ve üstü oynayan → üst uç; arası doğrusal. Alt uç U21 yaşındaki oyuncuda DevPlayYoungFloor —
     ///   U21'de bekleyen genç olağan hızda gelişir —, daha büyük oyuncuda DevPlayFactor'ın alt ucu).
     ///   Oynama payı = oyuncunun bu sezonki resmî maç dakikası / (kulübünün oynadığı resmî maç × 90); kiralıkta maçlar kiralığın başından sayılır, maçları oynatılmayan kulüpteki kiralıkta
@@ -37,7 +37,7 @@ namespace SuperLig.Core.Sim
     /// (<see cref="Log"/>; dalgalanma ve anahtar olmayan niteliklerin kazancı kaydedilmez — hesaplanır). Kayıt son DevHistoryMonths ayı tutar. İlk adımın ayı World.DevStartMonth'tur: grafik bir önceki aydan (adımsız değerler) başlar.
     ///
     /// YAZ DEĞERLEMESİ (<see cref="Revalue"/>; sezon geçişinde, yaşlar arttıktan sonra): piyasa değeri, formülün bugünkü OVR ve yaşla verdiği değerin son değerlemedeki OVR ve bir önceki
-    /// yaşla verdiği değere oranıyla çarpılır (FM27 verisinden gelen değer de — oyuncunun formüle göre primi ya da iskontosu korunur). Maaşlar sözleşmeyle kalır.
+    /// yaşla verdiği değere oranıyla çarpılır (oran olduğu için oyuncunun kura payı korunur). Maaşlar sözleşmeyle kalır.
     /// </summary>
     public static class Development
     {
@@ -259,7 +259,7 @@ namespace SuperLig.Core.Sim
             int keepFrom = month - Math.Max(1, c.DevHistoryMonths);   // bundan eski (≤) kayıtlar silinir
             var played = PlayedByClub(w); var loans = ActiveLoans(w);
             var ages = c.DevDeclineAge ?? Array.Empty<int>();
-            foreach (var p in w.Players)
+            foreach (var p in w.Players.Concat(w.AcademyPlayers))   // U18 listesinin sırası gelmemiş gençleri de gelişir (World.Academy; tasarım §8)
             {
                 if (p.ValueOvr == 0) p.ValueOvr = p.Ovr;
                 if (p.DevLog.Count > 0 && MonthOf(p.DevLog[0]) <= keepFrom) p.DevLog.RemoveAll(e => MonthOf(e) <= keepFrom);
@@ -345,7 +345,7 @@ namespace SuperLig.Core.Sim
         public static (int up, int down) Revalue(World w)
         {
             int up = 0, down = 0;
-            foreach (var p in w.Players)
+            foreach (var p in w.Players.Concat(w.AcademyPlayers))   // U18 listesinin gençleri de (girişte değerleri güncel olsun)
             {
                 int now = p.Ovr, basis = p.ValueOvr > 0 ? p.ValueOvr : now;
                 if (p.Value > 0)

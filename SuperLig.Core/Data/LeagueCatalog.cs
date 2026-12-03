@@ -17,6 +17,12 @@ namespace SuperLig.Core.Data
         public int Clubs, Players, Youth;
         /// <summary>Ligin kupa kulüpleri (lig seçilmese de yüklenenler) ve oyuncuları.</summary>
         public int CupClubs, CupPlayers, CupYouth;
+        /// <summary>Lig biçimi (FM27'nin yarışma kuralından; tasarım §2.11): devre sayısı — kulüp başına maç sayısı takım sayısına uyan ligde 1–4, kuralı uymayan ya da olmayan ligde 0
+        /// (oyun Sim.LeaguePlan.Legs ile seçer); doğrudan çıkan, play-off'a giden ve düşen takım sayıları (kuralı olmayan ligde 0).</summary>
+        public int Legs, Promotion, Playoff, Relegation;
+        /// <summary>Ligin kulüpleri güç sırasıyla (en kuvvetli önce; FM27 verisinde A takımının en iyi 11 oyuncusunun CA ortalaması) — yalnız birinci kademe liglerde dolu.
+        /// Ligi seçilmeyen ülkeden Avrupa kupalarının kurasına girecek kulüpler bu sıradan yüklenir (WorldGen.EuroDraw.PoolClubKeys; tasarım §2.5).</summary>
+        public List<string> Strongest = new List<string>();
 
         public const string Required = "required", Optional = "optional", Cup = "cup";
         public bool IsRequired => Kind == Required;
@@ -31,6 +37,10 @@ namespace SuperLig.Core.Data
     {
         public const string FileName = "FM27_Ligler.csv";
         public static readonly string[] Header = { "LeagueKey", "Country", "League", "Tier", "Kind", "Clubs", "Players", "Youth", "CupClubs", "CupPlayers", "CupYouth" };
+        /// <summary>Lig biçimi sütunları: dosyada yoksa 0 okunur (bu sütunlar eklenmeden önce üretilmiş katalog da yüklenir).</summary>
+        public static readonly string[] FormatHeader = { "Legs", "Promotion", "Playoff", "Relegation" };
+        /// <summary>Güç sırası sütunu (kulüp adları ';' ile ayrılır): dosyada yoksa boş okunur.</summary>
+        public const string StrongestHeader = "Strongest";
 
         public static List<LeagueInfo> Load(IEnumerable<string[]> rows)
         {
@@ -40,9 +50,12 @@ namespace SuperLig.Core.Data
                 if (col == null) { col = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); for (int i = 0; i < r.Length; i++) col[r[i].Trim()] = i; foreach (var h in Header) if (!col.ContainsKey(h)) throw new InvalidOperationException($"{FileName}: sütun yok: {h}"); continue; }
                 if (r.Length < col.Count) continue;
                 string S(string name) => r[col[name]].Trim();
-                int N(string name) => int.TryParse(S(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : 0;
-                list.Add(new LeagueInfo { Key = S("LeagueKey"), Country = S("Country"), Name = S("League"), Tier = N("Tier"), Kind = S("Kind"), Clubs = N("Clubs"), Players = N("Players"), Youth = N("Youth"),
-                                          CupClubs = N("CupClubs"), CupPlayers = N("CupPlayers"), CupYouth = N("CupYouth") });
+                int N(string name) => col.ContainsKey(name) && int.TryParse(S(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : 0;
+                var li = new LeagueInfo { Key = S("LeagueKey"), Country = S("Country"), Name = S("League"), Tier = N("Tier"), Kind = S("Kind"), Clubs = N("Clubs"), Players = N("Players"), Youth = N("Youth"),
+                                          CupClubs = N("CupClubs"), CupPlayers = N("CupPlayers"), CupYouth = N("CupYouth"),
+                                          Legs = N("Legs"), Promotion = N("Promotion"), Playoff = N("Playoff"), Relegation = N("Relegation") };
+                if (col.ContainsKey(StrongestHeader)) foreach (var name in S(StrongestHeader).Split(';')) { var t = name.Trim(); if (t.Length > 0) li.Strongest.Add(t); }
+                list.Add(li);
             }
             return list;
         }

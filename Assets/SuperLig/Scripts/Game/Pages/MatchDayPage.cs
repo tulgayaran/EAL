@@ -23,7 +23,7 @@ namespace SuperLig.Game.Pages
         {
             var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
             var today = World.Calendar.Today; var club = MyClub;
-            var matches = Session.MatchesOn(today).Where(m => !m.Played).ToList();
+            var matches = Session.MainMatchesOn(today).Where(m => !m.Played).ToList();
             var mine = club == null ? null : matches.FirstOrDefault(m => m.HomeClubId == club.Id || m.AwayClubId == club.Id);
 
             var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;

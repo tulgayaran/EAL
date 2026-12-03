@@ -23,6 +23,8 @@ namespace SuperLig.Core.WorldGen
         public sealed class Summary
         {
             public int Replacements, Reinforcements, ReplacementsMissing, ReinforcementsMissing;
+            /// <summary>Kalecisiz kalan arka plan ligi kulüplerine gelen kaleci sayısı (KeeperFloor).</summary>
+            public int Keepers;
             /// <summary>Koltuk → (giden, gelen) çiftleri — inbox haberi için.</summary>
             public Dictionary<int, List<(Player gone, Player rep, Club club)>> BySeat = new Dictionary<int, List<(Player, Player, Club)>>();
         }
@@ -80,8 +82,34 @@ namespace SuperLig.Core.WorldGen
                 if (missing != null) { sum.ReinforcementsMissing++; GameLog.Line($"{club.Name}: {missing}"); }
                 if (added.Count > 0) GameLog.Line($"{club.Name}: {before} → {club.PlayerIds.Count}; " + string.Join(", ", added.Select(p => $"{p.Name} ({p.Position} {p.Ovr}, {p.Age})")));
             }
-            GameLog.Line($"Toplam: ikame {sum.Replacements} (bulunamayan {sum.ReplacementsMissing}), takviye {sum.Reinforcements} (bulunamayan {sum.ReinforcementsMissing})");
+            // ---- 3) Kaleci tabanı (arka plan ligleri) ----
+            var kfMissing = new List<string>();
+            var keepers = KeeperFloor(world, taken, rng, donor, number: false, kfMissing);
+            if (keepers.Count + kfMissing.Count > 0) GameLog.Sub("Kaleci tabanı (arka plan liglerinde kalecisiz kalan kulüpler)");
+            foreach (var (kc, kp) in keepers) GameLog.Line($"{kc.Name}: {kp.Name} ({kp.Position} {kp.Ovr}, {kp.Age})");
+            foreach (var l in kfMissing) GameLog.Line(l);
+            sum.Keepers = keepers.Count;
+            GameLog.Line($"Toplam: ikame {sum.Replacements} (bulunamayan {sum.ReplacementsMissing}), takviye {sum.Reinforcements} (bulunamayan {sum.ReinforcementsMissing}), kaleci tabanı {sum.Keepers}");
             return sum;
+        }
+
+        /// <summary>KALECİ TABANI (karar: kalecisiz takım olmaz): arka plan liglerinin kulüplerinden A takımında ve U21'inde toplam GameConfig.LeagueClubMinKeepers'tan az kalecisi olana yedek seviyesinde
+        /// kaleci gelir (FillToFloor; oyuncu veren kulüplerden, kaleci korumasıyla — Pool). İnsanların tek kalecisini aldığı kulüp içindir. Draft kapanışında (Run) ve sezon içinde her gün
+        /// (GameSession.AiSquadsDaily). Ligler anahtar, kulüpler numara sırasıyla. Dönüş: gelen kaleciler; missingLog: aday bulunamayan kulüpler.</summary>
+        public static List<(Club club, Player keeper)> KeeperFloor(World world, HashSet<int> taken, Random rng, Func<Club, bool> donor, bool number, List<string> missingLog = null)
+        {
+            var res = new List<(Club, Player)>(); int min = GameConfig.Current.LeagueClubMinKeepers; if (min <= 0) return res;
+            foreach (var lg in world.Leagues)
+                foreach (int id in lg.ClubIds)
+                {
+                    var club = world.GetClub(id); if (club == null || club.IsHuman) continue;
+                    int have = LeagueBuilder.Keepers(world, club); if (have >= min) continue;
+                    int inFirst = world.PlayersOf(club).Count(p => p.IsGoalkeeper);
+                    var added = FillToFloor(world, club, 0, inFirst + (min - have), taken, rng, donor, number, out string missing);
+                    foreach (var p in added) res.Add((club, p));
+                    if (missing != null) missingLog?.Add($"{club.Name}: {missing}");
+                }
+            return res;
         }
 
         /// <summary>İkame arandı, bulunamadı (DraftTransfer.ReplacementId / TransferDeal.ReplacementId): yeniden aranmaz.</summary>
@@ -121,9 +149,25 @@ namespace SuperLig.Core.WorldGen
             return added;
         }
 
-        /// <summary>Oyuncu veren kulüplerin (serbest hariç) alınmamış oyuncuları.</summary>
+        /// <summary>Oyuncu veren kulüplerin (serbest hariç) alınmamış oyuncuları. KALECİ KORUMASI (karar): A takımında GameConfig.AiSquadDonorKeepGk'den çok kalecisi olmayan kulübün A takımı kalecisi
+        /// havuza girmez — veren kulüp kalecisiz kalmaz (kulüpler arka plan liglerinde maç oynar). Sayım çağrı anındaki kadrodan: alınan kaleci hemen taşındığı için sonraki aramada düşmüştür.</summary>
         private static IEnumerable<Player> Pool(World world, HashSet<int> taken, Func<Club, bool> donor)
-            => world.Players.Where(p => p.ClubId.HasValue && !taken.Contains(p.Id) && donor(world.GetClub(p.ClubId.Value)));
+        {
+            int keepGk = GameConfig.Current.AiSquadDonorKeepGk;
+            var firstTeam = new Dictionary<int, (HashSet<int> ids, int keepers)>();
+            bool KeeperFree(Player p, Club c)
+            {
+                if (keepGk <= 0 || !p.IsGoalkeeper) return true;
+                if (!firstTeam.TryGetValue(c.Id, out var ft)) { var ids = new HashSet<int>(c.PlayerIds); int n = 0; foreach (var q in world.PlayersOf(c)) if (q.IsGoalkeeper) n++; firstTeam[c.Id] = ft = (ids, n); }
+                return !ft.ids.Contains(p.Id) || ft.keepers > keepGk;   // alt takımın kalecisi serbesttir
+            }
+            foreach (var p in world.Players)
+            {
+                if (!p.ClubId.HasValue || taken.Contains(p.Id)) continue;
+                var c = world.GetClub(p.ClubId.Value);
+                if (donor(c) && KeeperFree(p, c)) yield return p;
+            }
+        }
 
         /// <summary>Giden oyuncuya en benzer aday. ÖNCE MEVKİ (karar): ana mevkisi ya da alternatif mevkisi gidenin mevkisi olan adaylar — OVR ±3 ve yaş ±6 içinde, yoksa ±6 / ±10, yoksa sınırsız
         /// (önce ana mevki, sonra alternatif); o mevkide hiç aday yoksa aynı sınıftan (savunma / orta saha / hücum) aynı gevşetmeyle. Havuz daraldığında (yalnız yarışmasız kulüpler) orta sahanın

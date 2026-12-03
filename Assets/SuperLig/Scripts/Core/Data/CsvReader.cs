@@ -4,7 +4,7 @@ using System.Text;
 
 namespace SuperLig.Core.Data
 {
-    /// <summary>Basit RFC-4180 CSV okuyucu (tırnak içi virgül ve çift tırnak destekli). UTF-8 BOM'u atar.</summary>
+    /// <summary>Basit RFC-4180 CSV okuyucu (tırnak içi virgül ve çift tırnak destekli). UTF-8 BOM'u atar. ReadFile paketli oyun dosyasını (GameDataFile) kendiliğinden açar.</summary>
     public static class CsvReader
     {
         public static IEnumerable<string[]> ReadRows(TextReader reader)
@@ -49,7 +49,7 @@ namespace SuperLig.Core.Data
 
         public static IEnumerable<string[]> ReadFile(string path)
         {
-            using var sr = new StreamReader(path, Encoding.UTF8, true);
+            using var sr = GameDataFile.OpenText(path);   // paketli oyun dosyası (FM27_Oyun.dat) açılarak, düz CSV olduğu gibi
             foreach (var row in ReadRows(sr)) yield return row;
         }
 

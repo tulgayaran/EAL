@@ -8,7 +8,7 @@ using SuperLig.Core.Sim;
 namespace SuperLig.Core.WorldGen
 {
     /// <summary>
-    /// Yeni oyun dünyası kurar: oyun dosyası (FM27_Oyun.csv) → kurulumda seçilen liglerin, zorunlu liglerin ve kupa kulüplerinin kulüpleri/oyuncuları (A takım + alt takım = U21 kadrosu)
+    /// Yeni oyun dünyası kurar: oyun dosyası (FM27_Oyun.dat) → kurulumda seçilen liglerin, zorunlu liglerin ve kupa kulüplerinin kulüpleri/oyuncuları (A takım + alt takım = U21 kadrosu)
     /// → güç grupları → seed'li kura → insan koltukları → fikstür → takvim. Aynı seed ve aynı lig seçimi aynı dünyayı verir (host paylaşır).
     /// </summary>
     public static class WorldBuilder
@@ -22,7 +22,8 @@ namespace SuperLig.Core.WorldGen
             public List<string> Log { get; } = new List<string>();
         }
 
-        public static World Build(IEnumerable<string[]> csvRows, WorldSettings settings, out BuildReport report)
+        /// <param name="catalog">Lig kataloğu (FM27_Ligler.csv; LeagueCatalog.Load): arka plan liglerinin biçimi ve adları için — verilmezse devre sayısını LeaguePlan.Legs seçer, çıkma ve düşme sayıları 0'dır.</param>
+        public static World Build(IEnumerable<string[]> csvRows, WorldSettings settings, out BuildReport report, IEnumerable<Data.LeagueInfo> catalog = null)
         {
             report = new BuildReport();
             var world = new World { Settings = settings }; world.Reseed();   // maç tuzu: aynı dünya seed'iyle kurulan iki oyunda bile maçlar farklı akar
@@ -40,8 +41,10 @@ namespace SuperLig.Core.WorldGen
             {
                 var keys = new HashSet<string>(settings.SelectedLeagues, StringComparer.Ordinal); foreach (var k in settings.RequiredLeagues()) keys.Add(k);
                 var cupNames = EuroDraw.CupClubNames();
-                include = (key, team) => keys.Contains(key) || cupNames.Contains(team);
-                GameLog.Line($"Lig seçimi: {keys.Count} lig (zorunlu {settings.RequiredLeagues().Count} dâhil) + kupa kulüpleri ({cupNames.Count} ad): " + string.Join(", ", keys.OrderBy(k => k, StringComparer.Ordinal)));
+                // Avrupa kupalarının kura havuzu: ligi seçilmeyen ülkenin en kuvvetli kulüpleri de yüklenir (lig kataloğunun güç sırasından; tasarım §2.5)
+                var euroPool = EuroDraw.PoolClubKeys(catalog, settings.LeagueCountry);
+                include = (key, team) => keys.Contains(key) || cupNames.Contains(team) || euroPool.Contains(key + "|" + team);
+                GameLog.Line($"Lig seçimi: {keys.Count} lig (zorunlu {settings.RequiredLeagues().Count} dâhil) + kupa kulüpleri ({cupNames.Count} ad) + Avrupa kura havuzu ({euroPool.Count(k => !keys.Contains(k.Substring(0, k.IndexOf('|'))))} kulüp, ligi seçilmeyen ülkelerden): " + string.Join(", ", keys.OrderBy(k => k, StringComparer.Ordinal)));
             }
             else GameLog.Line("Lig seçimi yok: oyun dosyasının bütün ligleri yüklenir");
             report.Load = PlayerCsvLoader.Load(world, csvRows, include);
@@ -57,7 +60,7 @@ namespace SuperLig.Core.WorldGen
             Rating.PotentialGenerator.Assign(world, settings.Seed);   // potansiyel dosyadan (PA); burada gösterim belirsizliği atanır
             Rating.HiddenAttributeGenerator.Assign(world, Rating.PotentialGenerator.CsvSeed);   // gizli nitelikler dosyadan; boş olana üretilir
             { int gen = Rating.PositionRatingGen.AssignMissing(world, Rating.PotentialGenerator.CsvSeed); if (gen > 0) GameLog.Line($"Mevki puanları üretildi: {gen} oyuncu (dosyada Positions_FM boştu)"); }   // mevki puanları dosyadan (FM'in mevki yatkınlıkları); bitişiklik kuralı uygulanmaz — veri olduğu gibi kalır
-            Rating.MarketValue.Assign(world, Rating.PotentialGenerator.CsvSeed);   // piyasa değeri: dosyadaki değer ya da formül
+            Rating.MarketValue.Assign(world, Rating.PotentialGenerator.CsvSeed);   // piyasa değeri: formül (Transfermarkt ölçeği; dosyadaki FM27 değeri kullanılmaz)
             { int wn = Rating.WageModel.Assign(world, Rating.PotentialGenerator.CsvSeed); GameLog.Line($"Maaş: {wn} oyuncu FM27 maaşıyla (yıllık; €0,1M adımı, alt sınır {Money.Format(GameConfig.Current.WageMin)}), {world.Players.Count - wn} oyuncu formülle"); }
             { var (real, gen) = Data.StadiumData.Assign(world); GameLog.Line($"Stadlar: {real} kulüp gerçek stad (ad + kapasite), {gen} kulüp kadro değerinden üretilen kapasite"); }
             { var (real, gen) = Data.ClubColors.Assign(world); GameLog.Line($"Kulüp renkleri: {real} kulüp gerçek renk (ana + ikinci), {gen} kulüp forma paletinden"); }   // yapay zekâ kulüpleri; insan kulüpleri kuruluştaki renklerle   // piyasa değerinden sonra (üretilen kapasite kadro değerine bağlı)
@@ -81,7 +84,6 @@ namespace SuperLig.Core.WorldGen
             report.TopClubs = candidates.Count(c => c.Tier == Tier.Top);
             report.MidClubs = candidates.Count(c => c.Tier == Tier.Mid);
             report.LowClubs = candidates.Count(c => c.Tier == Tier.Low);
-            report.Log.Add($"Gruplar: ÜST {report.TopClubs}, ORTA {report.MidClubs}, ALT {report.LowClubs} ({candidates.Count} aday kulüp)");
 
             GameLog.Section("Güç grupları (Best11 = 1 kaleci + en iyi 10 saha oyuncusu, ortalama OVR) — Avrupa kupaları ve FA Cup havuzu, kalibrasyon");
             GameLog.Line($"{allCandidates.Count} aday kulüp, {excluded.Count} elendi → {candidates.Count} kulüp: ÜST {report.TopClubs}, ORTA {report.MidClubs}, ALT {report.LowClubs}");
@@ -115,17 +117,18 @@ namespace SuperLig.Core.WorldGen
             // Lig kulübü her zaman gruplanır: veride başka bir ligin anahtarını taşıyan (aday liglerin dışında kalmış) lig kulübüne grup burada verilir
             foreach (var c in drawn.Where(c => !c.Tier.HasValue)) { double b11 = c.Best11(world); c.Tier = b11 >= settings.TopThreshold ? Tier.Top : b11 >= settings.MidThreshold ? Tier.Mid : Tier.Low; }
             foreach (var c in drawn) { c.InSuperLig = true; world.SuperLigClubIds.Add(c.Id); }
-            // Championship (24): lige giremeyen yedekler + veri setinde ligde olup listelerde olmayanlar (örn. Sunderland) + veri setinin Championship kulüplerinden Best11'e göre en güçlüler; yapay zekâ oynar
+            // Championship (24): lige giremeyen yedekler + veri setinde ligde olup listelerde olmayanlar (FM27 verisinde yok: iki liste verinin Premier League'ini tam kapsar) + veri setinin Championship kulüplerinden Best11'e göre en güçlüler; yapay zekâ oynar
             var champ = new List<Club>(leftover);
             foreach (var c in world.Clubs.Where(c => !c.IsHuman && !c.InSuperLig && c.LeagueKey == settings.LeagueKey && !champ.Contains(c)).OrderBy(c => c.Name, StringComparer.Ordinal)) champ.Add(c);
             string champKey = settings.LeagueCountry + " - Championship";
             foreach (var c in world.Clubs.Where(c => !c.IsHuman && !c.InSuperLig && c.LeagueKey == champKey && c.PlayerIds.Count >= settings.MinSquadForDraw && !champ.Contains(c)).OrderByDescending(c => c.Best11(world)))
             { if (champ.Count >= settings.ChampionshipSize) break; champ.Add(c); }
             if (champ.Count % 2 == 1) champ.RemoveAt(champ.Count - 1);   // çift sayı (round-robin)
-            foreach (var c in champ) { c.InChampionship = true; world.ChampionshipClubIds.Add(c.Id); }
+            // Kulübün ligi (Club.LeagueKey / LeagueName) oynadığı ligi gösterir: lige giremeyen yedek Championship'te oynar, anahtarı da Championship olur (sezon geçişlerinde Sim.LeagueMoves ve GameSession.SeasonRollover günceller)
+            foreach (var c in champ) { c.InChampionship = true; world.ChampionshipClubIds.Add(c.Id); c.LeagueKey = champKey; c.LeagueName = Sim.LeagueMoves.Name(champKey); }
             GameLog.Line($"Championship ({champ.Count}; yapay zekâ, arka planda oynanır; düşme / çıkma adayları): " + string.Join(", ", champ.Select(c => $"{c.Name} ({c.Best11(world):0.0})")));
             report.Log.Add($"Lig: {settings.LeagueName} — garanti {guaranteed.Count}, yedekten {promoted.Count} ({string.Join(", ", promoted.Select(c => c.Name))}); Championship {champ.Count} ({string.Join(", ", champ.Select(c => c.Name))})");
-            report.Log.Add("Kura: " + string.Join(", ", drawn.Select(c => $"{c.Name} ({TierName(c.Tier)})")));
+            report.Log.Add("Kura: " + string.Join(", ", drawn.Select(c => c.Name)));   // karar: kulüplerin yanında güç grubu (ÜST / ORTA / ALT) yazmaz — grup yalnız günlükte
             GameLog.Sub($"Sonuç — {settings.LeagueName}'in {drawn.Count} gerçek kulübü");
             GameLog.Table(new[] { "Grup", "Kulüp", "Ülke", "Best11" },
                 drawn.OrderByDescending(c => c.Best11(world)).Select(c => new[] { TierName(c.Tier), c.Name, c.Country, c.Best11(world).ToString("0.00") }), new[] { false, false, false, true });
@@ -207,6 +210,9 @@ namespace SuperLig.Core.WorldGen
                 GameLog.Line($"Championship fikstürü: {world.ChampionshipClubIds.Count} takım, {world.ChampionshipFixture.RoundCount} tur, {world.ChampionshipFixture.Matches.Count} maç; cumartesi {sats.Count} + salı {Math.Max(0, extra)}; {cDates[0]:dd.MM.yyyy} → {cDates[Math.Min(cDates.Count, cRounds) - 1]:dd.MM.yyyy}");
                 report.Log.Add($"Championship: {world.ChampionshipClubIds.Count} takım, {world.ChampionshipFixture.RoundCount} tur");
             }
+            // Arka plan ligleri (tasarım §2.11): seçilen ve zorunlu ligler — günleri, fikstürleri; maçları gün sonunda oynanır
+            LeagueBuilder.Build(world, catalog);
+            if (world.Leagues.Count > 0) report.Log.Add($"Arka plan ligleri: {world.Leagues.Count} lig, {world.Leagues.Sum(l => l.Fixture.Matches.Count)} maç");
             var last = world.Fixture.Matches.Max(m => m.Date);
             world.Calendar.Events.Add(new CalendarEvent { Date = last.AddDays(14), Type = CalendarEventType.SeasonEnd, Text = "Season end" });   // son hafta + FA Cup finali haftası
             world.Calendar.Events.Sort((a, b) => a.Date.CompareTo(b.Date));
@@ -217,6 +223,10 @@ namespace SuperLig.Core.WorldGen
             // Yapay zekâ kulüplerinin stil başına taktik aşinalığı (kendi stili yüksek, ötekiler orta bantta; kura seed + kulüp): maçta oynanan / geçilen stilin değeri taktiğin aşinalığıdır
             int famN = AiTactics.InitStyleFamiliarity(world);
             GameLog.Line($"Yapay zekâ taktik aşinalığı: {famN} kulüp kuruldu");
+            {   // Emeklilik (karar; Sim.Retirement): ilk sezonun sonunda bırakacak oyuncular dünya kurulurken açıklar — draft listelerinde rozetle görünürler
+                var ret = Retirement.Announce(world, world.SeasonYear);
+                GameLog.Line($"Emeklilik açıklamaları (sezon sonunda bırakacak): {ret.Count} oyuncu" + (ret.Count > 0 ? $" — yaş {ret.Min(p => p.Age)}–{ret.Max(p => p.Age)}, kaleci {ret.Count(p => p.IsGoalkeeper)}, lig kulüplerinde {ret.Count(p => world.GetClub(p.ClubId.Value).InSuperLig)}" : ""));
+            }
             GameLog.Section("Oyun akışı");
             return world;
         }
@@ -229,10 +239,10 @@ namespace SuperLig.Core.WorldGen
             GameLog.Section("Kamu bilgisi — tanınırlık dereceleri (herkese aynı; oyuncu + seed ile belirlenir)");
             var stars = world.Players.Where(p => p.Ovr >= c.DraftBandA).OrderByDescending(p => p.Ovr).ThenByDescending(p => p.Value).ThenBy(p => p.Id).ToList();
             GameLog.Line(c.KnowPublicBandA
-                ? $"Bant A (OVR ≥ {c.DraftBandA}, {stars.Count} oyuncu): OVR sırasıyla (eşitlikte değer) ilk {c.KnowBandAFull} TAM; kalan {Math.Max(0, stars.Count - c.KnowBandAFull)} seed'e göre karışık sırayla {c.KnowBandAGood} good / {c.KnowBandAFair} fair / gerisi vague."
+                ? $"Bant A (OVR ≥ {c.DraftBandA}, {stars.Count} oyuncu): OVR sırasıyla (eşitlikte değer) ilk {c.KnowBandAFull} TAM; kalan {Math.Max(0, stars.Count - c.KnowBandAFull)} seed'e göre karışık sırayla {c.KnowBandAGood} good / {c.KnowBandAFair} fair / gerisi none."
                 : $"Bant A (OVR ≥ {c.DraftBandA}, {stars.Count} oyuncu): özel kural kapalı — herkes gibi paylara göre.");
-            GameLog.Line($"Diğer oyuncular: %{c.KnowPublicPct} tam / %{c.KnowGoodPct} good / %{c.KnowFairPct} fair / %{100 - c.KnowPublicPct - c.KnowGoodPct - c.KnowFairPct} vague; bandın içindeki belirsizlik çarpanı oyuncu + seed ile (good {c.KnowMinFactor:0.##}–{Knowledge.GoodMax:0.##}, fair {Knowledge.GoodMax:0.##}–{Knowledge.FairMax:0.##}, vague {Knowledge.FairMax:0.##}–1). " +
-                         "Draft boyunca herkes bu dereceyle görür (imza tam açar); sezonda scout listesindekiler bu derecede kalır, listede olmayanlar vague.");
+            GameLog.Line($"Diğer oyuncular: %{c.KnowPublicPct} tam / %{c.KnowGoodPct} good / %{c.KnowFairPct} fair / %{100 - c.KnowPublicPct - c.KnowGoodPct - c.KnowFairPct} none; bandın içindeki belirsizlik çarpanı oyuncu + seed ile (good {c.KnowMinFactor:0.##}–{Knowledge.GoodMax:0.##}, fair {Knowledge.GoodMax:0.##}–{Knowledge.FairMax:0.##}, none {Knowledge.FairMax:0.##}–1). " +
+                         "Draft boyunca herkes bu dereceyle görür (imza tam açar); sezonda scout listesindekiler bu derecede kalır, listede olmayanlar none.");
             GameLog.Sub($"Bant A yıldızları ({stars.Count}) — sıra, kamu bilgisi");
             GameLog.Table(new[] { "#", "Oyuncu", "Mev", "Yaş", "OVR", "Kulüp", "Değer", "Bilgi", "Çarpan" },
                 stars.Select((p, i) => new[]
@@ -251,7 +261,7 @@ namespace SuperLig.Core.WorldGen
                 rows.Add(PoolRow(world, bandNames[b], l));
             }
             rows.Add(PoolRow(world, "Toplam", pool));
-            GameLog.Table(new[] { "Bant", "Oyuncu", "tam", "good", "fair", "vague", "tam %", "GK", "D", "M", "F" }, rows, new[] { false, true, true, true, true, true, true, true, true, true, true });
+            GameLog.Table(new[] { "Bant", "Oyuncu", "tam", "good", "fair", "none", "tam %", "GK", "D", "M", "F" }, rows, new[] { false, true, true, true, true, true, true, true, true, true, true });
         }
 
         private static string[] PoolRow(World world, string name, List<Player> l)
@@ -260,7 +270,7 @@ namespace SuperLig.Core.WorldGen
             return new[]
             {
                 name, l.Count.ToString(), full.ToString(),
-                l.Count(p => Knowledge.PublicLabel(world, p) == "good").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "fair").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "vague").ToString(),
+                l.Count(p => Knowledge.PublicLabel(world, p) == "good").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "fair").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "none").ToString(),
                 l.Count == 0 ? "-" : (100.0 * full / l.Count).ToString("0.0"),
                 l.Count(p => p.Position.Group() == PositionGroup.Goalkeeper).ToString(), l.Count(p => p.Position.Group() == PositionGroup.Defender).ToString(),
                 l.Count(p => p.Position.Group() == PositionGroup.Midfielder).ToString(), l.Count(p => p.Position.Group() == PositionGroup.Forward).ToString()

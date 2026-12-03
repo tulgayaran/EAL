@@ -13,9 +13,11 @@ namespace SuperLig.Core.Sim.Matches
     {
         // ---------- Bileşik puanlar ----------
         /// <summary>Oyuncunun 16 bileşik puanı (1–20). Kalecide saha puanları da hesaplanır (kaleye geçen saha oyuncusu için tersine değil: GkStop sabit düşük).</summary>
-        public static double[] Compute(Player p)
+        public static double[] Compute(Player p) => Compute(p, p.Attributes);
+
+        /// <summary>Bileşik puanlar verilen niteliklerle: maç motoru kalite kontrastının kaydırılmış kopyasını verir (MatchSim.QualityAttrs); boy oyuncudan okunur.</summary>
+        public static double[] Compute(Player p, Attributes a)
         {
-            var a = p.Attributes;
             double F(Attr x) => a.Fm(x);
             var c = new double[(int)Comp.Count];
             c[(int)Comp.BuildUp] = .40 * F(Attr.Passing) + .15 * F(Attr.FirstTouch) + .15 * F(Attr.Vision) + .15 * F(Attr.Decisions) + .15 * F(Attr.Composure);

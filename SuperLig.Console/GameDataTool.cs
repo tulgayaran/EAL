@@ -14,14 +14,18 @@ namespace SuperLig.ConsoleApp
     {
         /// <summary>
         /// Araç: OYUN VERİSİ — SuperLig.Console oyun-verisi [Data klasörü] [ayarsiz]
-        /// FM27 verisinden (Data/Oyun: Oyuncular.csv, Kulupler.csv, Ligler.csv, LigUyelik.csv; tasarım §3.10) oyunun yüklediği oyuncu dosyasını (FM27_Oyun.csv) ve lig kataloğunu
-        /// (FM27_Ligler.csv) üretir, OVR kalibrasyonunu (GameConfig.OvrCalibRaw / OvrCalibOvr) GameConfig.json'a yazar ("ayarsiz" verilirse ayar dosyasına dokunmaz). Üç dosya da oyunun okuduğu
-        /// klasördedir (Assets/StreamingAssets — Data klasörünün yanındaki Unity projesi; oyun dosyaları tek kopyadır). Rapor: Data/Oyun/FM27_Oyun_Rapor.md.
+        /// FM27 verisinden (Data/Oyun: Oyuncular.csv, Kulupler.csv, Ligler.csv, LigUyelik.csv; tasarım §3.10) oyunun yüklediği oyuncu dosyasını (FM27_Oyun.dat — paketli: GameDataFile) ve lig kataloğunu
+        /// (FM27_Ligler.csv), Data/Oyun/Personel.csv'den personel dosyasını (FM27_Personel.dat — paketli; StaffCsvLoader) üretir, OVR kalibrasyonunu (GameConfig.OvrCalibRaw / OvrCalibOvr) GameConfig.json'a
+        /// yazar ("ayarsiz" verilirse ayar dosyasına dokunmaz). Dosyaların hepsi oyunun okuduğu klasördedir (Assets/StreamingAssets — Data klasörünün yanındaki Unity projesi; oyun dosyaları tek kopyadır).
+        /// Rapor: Data/Oyun/FM27_Oyun_Rapor.md.
+        ///   Personel     Personel.csv'nin herkesi (oyunun beş rolü). Kulübü oyun dosyasında olanın Team / Country / LeagueKey sütunları oyuncu dosyasındakiyle aynıdır; ötekilerde yalnız kulübün adı.
+        ///                Kalite niteliklerden hesaplanır (Staff.QualityOf). Maaş FM'in maaşı (yıllık €); kayıtta yoksa rolünün ve yıldız bandının (4–5★, 3–3½★, 2–2½★, altı) ortancası.
         ///   Kapsam       lig kataloğundaki liglerin (Ligler.csv: Type = lig) kulüpleri ve seçilebilir liglerin dışındaki kupa kulüpleri
         ///                (Data/FM27/duzeltme/kupa_kulupleri.csv): A takım oyuncuları (Squad = A) ve alt takım oyuncuları (Squad = B; U18 takımları dışında). Kiralık oyuncu oynadığı kulübün satırındadır.
         ///                Ligde oynayan alt takımlar ayrı kulüp değildir: oyuncuları üst kulübün alt takımındadır.
         ///   Lig kataloğu her lig bir satır: anahtar, ülke, ad, kademe, tür (required: her oyunda yüklenir · optional: kurulumda seçilir · cup: yalnız kupa kulübü), kulüp, A takım ve alt takım
-        ///                oyuncu sayıları; ligin kupa kulüpleri (WorldGen.EuroDraw.CupClubNames — lig seçilmese de yüklenenler) ve oyuncuları.
+        ///                oyuncu sayıları; ligin kupa kulüpleri (lig seçilmese de yüklenenler: WorldGen.EuroDraw.CupClubNames ve Avrupa kupalarının kura havuzu — EuroDraw.PoolClubKeys) ve oyuncuları;
+        ///                birinci kademe liglerde kulüplerin güç sırası (Strongest: A takımının en iyi 11 oyuncusunun CA ortalaması — Kulupler.csv'nin A_Best11CA sütunu; en kuvvetli önce).
         ///   ID           oyuncunun oyundaki numarası: Data/Oyun'un bütün oyuncuları (Oyuncular + Serbest + U18) FM numarasına göre sıralanır, sıra numarası ID olur
         ///                (kapsam değişse de oyuncunun numarası değişmez). FM'in numarası FM_UID sütununda durur.
         ///   Mevki        FM'in 15 mevkisi oyunun 12 mevkisine: GK→GK · DR→RB · DL→LB · DC, SW→CB · DM→CDM · MC→CM · AMC→CAM · MR→RM · ML→LM · AMR→RW · AML→LW · STC→ST
@@ -31,6 +35,8 @@ namespace SuperLig.ConsoleApp
         ///   Nitelikler   FM'in 47 niteliği ham ölçekte (1–100), 13 gizli nitelik 1–20 — değiştirilmeden.
         ///   Değer        FM'in kaydındaki değer (€). Kayıtta değeri yazılmamış oyuncuya tahmin (ValueSource = est): değeri yazılı oyunculardan kendisine en yakın 12'sinin
         ///                değerlerinin ortancası (yakınlık: CA, yaş, tanınırlık, mevki grubu, maaş, sözleşmenin kalan yılı, PA).
+        ///                Elle düzeltme: Data/FM27/duzeltme/oyuncu_degerleri.csv'de satırı olan oyuncunun değeri o satırdaki değerdir (€) — kayıttaki değeri açıkça yüksek kalan oyuncular;
+        ///                değerin dayanağı satırın Note sütunundadır (FM'in ekranda gösterdiği aralığın ortası ya da elle belirlenen değer). Tahmin örneğine de bu değerle girer; ValueSource = FM kalır.
         ///   Maaş         FM'in haftalık maaşının yıllık karşılığı (€); kayıtta yoksa boş (oyun formülle verir).
         ///   Sözleşme     bitiş yılı (sezon sonu): bitiş tarihi Haziran sonuna kadarsa o yıl, sonrasındaysa ertesi yıl; sezon başından önce bitiyorsa boş.
         ///   Kalibrasyon  ham mevki puanı (RatingCalculator.RawScore) → OVR tablosu, kantil eşleme: dosyadaki oyuncuların ham puan dağılımı → CA'dan çıkan OVR'ın
@@ -41,8 +47,9 @@ namespace SuperLig.ConsoleApp
             var inv = CultureInfo.InvariantCulture;
             string oyun = Path.Combine(dataDir, "Oyun");
             string pPlayers = Path.Combine(oyun, "Oyuncular.csv"), pClubs = Path.Combine(oyun, "Kulupler.csv"), pLeagues = Path.Combine(oyun, "Ligler.csv"), pMembers = Path.Combine(oyun, "LigUyelik.csv");
-            string pCup = Path.Combine(dataDir, "FM27", "duzeltme", "kupa_kulupleri.csv");
-            foreach (var need in new[] { pPlayers, pClubs, pLeagues, pMembers, pCup }) if (!File.Exists(need)) { Console.Error.WriteLine($"Bulunamadı: {need}"); return 1; }
+            string pCup = Path.Combine(dataDir, "FM27", "duzeltme", "kupa_kulupleri.csv"), pValues = Path.Combine(dataDir, "FM27", "duzeltme", "oyuncu_degerleri.csv");
+            string pStaff = Path.Combine(oyun, "Personel.csv");
+            foreach (var need in new[] { pPlayers, pClubs, pLeagues, pMembers, pCup, pValues, pStaff }) if (!File.Exists(need)) { Console.Error.WriteLine($"Bulunamadı: {need}"); return 1; }
             string cfgPath = Path.Combine(gameDir, GameConfig.FileName);
             string Shown(string path) => "Assets/StreamingAssets/" + Path.GetFileName(path);   // raporda proje içi yol
             if (!File.Exists(cfgPath) || !GameConfig.LoadJson(File.ReadAllText(cfgPath))) { Console.Error.WriteLine($"Ayar dosyası okunamadı: {cfgPath}"); return 1; }   // LoadJson dosyaya dokunmaz
@@ -57,11 +64,18 @@ namespace SuperLig.ConsoleApp
             // ---- Kapsam: lig kataloğu (fm27_ligler.py) + seçilebilir liglerin dışındaki kupa kulüpleri (elle) ----
             var leagues = new Dictionary<string, (string country, string name, int tier, string kind)>(StringComparer.Ordinal);   // lig anahtarı → ülke, ad, kademe, tür
             var required = new HashSet<string>(new WorldSettings().RequiredLeagues(), StringComparer.Ordinal);
+            // Lig biçimi (FM27'nin yarışma kuralı; Ligler.csv): kural takım sayısına uyuyorsa devre sayısı = maç / (takım − 1) ve çıkan / play-off / düşen sayıları; uymuyorsa ya da kural yoksa hepsi 0
+            var format = new Dictionary<string, (int legs, int promotion, int playoff, int relegation)>(StringComparer.Ordinal);
             {
                 var lr0 = CsvReader.ReadFile(pLeagues).ToList(); var lh = Cols(lr0[0]);
                 foreach (var r in lr0.Skip(1))
                     if (r.Length >= lr0[0].Length && r[lh["Type"]] == "lig")
+                    {
                         leagues[r[lh["LeagueKey"]]] = (r[lh["Country"]], r[lh["League"]], I(r[lh["Tier"]]), required.Contains(r[lh["LeagueKey"]]) ? LeagueInfo.Required : LeagueInfo.Optional);
+                        int teams = I(r[lh["Teams"]]), matches = I(r[lh["Matches"]]);
+                        if (r[lh["Rules"]] == "uyuyor" && teams > 1 && matches > 0)
+                            format[r[lh["LeagueKey"]]] = ((int)Math.Round(matches / (double)(teams - 1)), I(r[lh["Promotion"]]), I(r[lh["Playoff"]]), I(r[lh["Relegation"]]));
+                    }
             }
             foreach (var k in required) if (!leagues.ContainsKey(k)) { Console.Error.WriteLine($"Zorunlu lig katalogda yok: {k}"); return 1; }
             var clubLeague = new Dictionary<string, string>();   // kulüp numarası → lig anahtarı
@@ -108,6 +122,28 @@ namespace SuperLig.ConsoleApp
             int seasonYear = new WorldSettings().SeasonStart.Year;
             var sel = rows.Skip(1).Where(r => r.Length >= rows[0].Length && (r[ph["Squad"]] == PlayerCsvLoader.SquadFirst || r[ph["Squad"]] == PlayerCsvLoader.SquadYouth) && selClubs.Contains(r[ph["ClubUID"]])).ToList();
 
+            // Elle değer düzeltmesi (duzeltme/oyuncu_degerleri.csv): satırı olan oyuncunun değeri o satırdaki değerdir (€); FM numarası oyun dosyasının kapsamında olmalıdır
+            var valueFix = new Dictionary<string, long>(StringComparer.Ordinal);
+            {
+                var fixRows = CsvReader.ReadFile(pValues).ToList();
+                var fh = Cols(fixRows[0]);
+                foreach (var need in new[] { "UID", "Name", "Value" }) if (!fh.ContainsKey(need)) { Console.Error.WriteLine($"oyuncu_degerleri.csv'de sütun yok: {need}"); return 1; }
+                var selByUid = sel.ToDictionary(r => r[ph["UID"]].Trim(), r => r, StringComparer.Ordinal);
+                var lines = new List<string>();
+                foreach (var r in fixRows.Skip(1))
+                {
+                    if (r.Length < fixRows[0].Length || r[fh["UID"]].Trim().Length == 0) continue;
+                    string uid = r[fh["UID"]].Trim(); long v = L(r[fh["Value"]]);
+                    if (!selByUid.TryGetValue(uid, out var pr)) { Console.Error.WriteLine($"oyuncu_degerleri.csv: oyuncu oyun dosyasının kapsamında yok: {uid} {r[fh["Name"]]}"); return 1; }
+                    if (v <= 0) { Console.Error.WriteLine($"oyuncu_degerleri.csv: değer boş ya da sıfır: {uid} {r[fh["Name"]]}"); return 1; }
+                    if (valueFix.ContainsKey(uid)) { Console.Error.WriteLine($"oyuncu_degerleri.csv: oyuncu iki kez yazılmış: {uid} {r[fh["Name"]]}"); return 1; }
+                    valueFix[uid] = v;
+                    lines.Add($"{pr[ph["Name"]]} {Money.Format(L(pr[ph["Value"]]))} → {Money.Format(v)}");
+                }
+                Out($"Elle değer düzeltmesi (Data/FM27/duzeltme/oyuncu_degerleri.csv): {valueFix.Count} oyuncu" + (lines.Count > 0 ? " — " + string.Join("; ", lines) : "") + ".");
+            }
+            long ValueOf(string[] r) => valueFix.TryGetValue(r[ph["UID"]].Trim(), out var fixedValue) ? fixedValue : L(r[ph["Value"]]);
+
             // Değer tahmini (kayıtta değeri yazılmamış oyuncu): değeri yazılı en yakın ValueK oyuncunun değerlerinin ortancası.
             // Uzaklık = |CA farkı| / 4 + |yaş farkı| / 0,5 + |tanınırlık farkı| / 300 + (mevki grubu farklıysa 1) + |ln maaş farkı| / 0,5 + |sözleşmenin kalan yılı farkı| / 2 + |PA farkı| / 6
             const int ValueK = 12;
@@ -117,8 +153,8 @@ namespace SuperLig.ConsoleApp
                 return new[] { ca / 4.0, I(r[ph["Age"]]) / 0.5, I(r[ph["Reputation"]]) / 300.0, (double)(int)MapPos(r[ph["Position"]]).Group(), Math.Log(Math.Max(1, L(r[ph["Wage"]]))) / 0.5,
                                (end > 0 ? Math.Min(6, end - seasonYear) : 2) / 2.0, Math.Max(ca, I(r[ph["PA"]])) / 6.0 };
             }
-            var valued = sel.Where(r => L(r[ph["Value"]]) > 0).ToList();
-            var vFeat = valued.Select(Feat).ToArray(); var vLog = valued.Select(r => Math.Log(L(r[ph["Value"]]))).ToArray();
+            var valued = sel.Where(r => ValueOf(r) > 0).ToList();
+            var vFeat = valued.Select(Feat).ToArray(); var vLog = valued.Select(r => Math.Log(ValueOf(r))).ToArray();
             double Estimate(double[] x, int skip)
             {
                 var best = new List<(double d, double y)>(ValueK + 1);
@@ -145,66 +181,162 @@ namespace SuperLig.ConsoleApp
             var header = PlayerCsvLoader.Header();
             var caOf = new Dictionary<int, int>();
             int nEst = 0, nNoWage = 0, nNoEnd = 0, nNatural = 0, nCross = 0, nWb = 0, nWbMain = 0;
-            using (var w = new StreamWriter(dst, false, new UTF8Encoding(true)))
+            // Bir oyuncunun oyun dosyası satırı (oyun dosyası ve U18 listesi aynı sütunlarla yazılır). u18: sayaçlara ve kalibrasyona girmez.
+            string RowLine(string[] r, bool u18)
+            {
+                bool inGame = selClubs.Contains(r[ph["ClubUID"]]);   // U18 listesinde kulübü oyun dosyasında olmayan oyuncu da yazılır (lig alanları boş)
+                var club = inGame ? clubs[r[ph["ClubUID"]]] : null;
+                int id = idOf[long.Parse(r[ph["UID"]], inv)];
+                // Mevki puanları
+                var rat = new Dictionary<Position, int>(); int wbR = 0, wbL = 0;
+                foreach (var part in r[ph["Positions"]].Split(';'))
+                {
+                    var kv = part.Split(':'); if (kv.Length != 2) continue;
+                    int v = I(kv[1]); if (v >= PositionFit.NaturalMin) v = 20;
+                    string code = kv[0].Trim().ToUpperInvariant();
+                    if (code == PositionRatingGen.WingBackRightCode) { wbR = v; continue; }   // kanat bek puanı ayrı yazılır; bek puanına katılmaz
+                    if (code == PositionRatingGen.WingBackLeftCode) { wbL = v; continue; }
+                    var gp = MapPos(code);
+                    if (!rat.TryGetValue(gp, out var old) || v > old) rat[gp] = v;
+                }
+                string fmMain = r[ph["Position"]].Trim().ToUpperInvariant();
+                if (!u18 && (fmMain == PositionRatingGen.WingBackRightCode || fmMain == PositionRatingGen.WingBackLeftCode)) nWbMain++;
+                var main = MapPos(fmMain);
+                rat[main] = 20;
+                // Kaleci ile saha mevkileri arasında puan yazılmaz (oyunda kaleci saha oyuncusu, saha oyuncusu kaleci olmaz)
+                foreach (var k in rat.Keys.Where(k => (k == Position.GK) != (main == Position.GK)).ToList()) { rat.Remove(k); if (!u18) nCross++; }
+                if (!u18) nNatural += rat.Count(kv => kv.Value >= 20) - 1;
+                if (main == Position.GK) { wbR = 0; wbL = 0; }
+                if (!u18) { if (wbR >= 2) nWb++; if (wbL >= 2) nWb++; }
+                string posText = string.Join(";", rat.OrderByDescending(kv => kv.Key == main).ThenByDescending(kv => kv.Value).ThenBy(kv => (int)kv.Key).Select(kv => $"{kv.Key}:{kv.Value}")
+                    .Concat(new[] { (PositionRatingGen.WingBackRightCode, wbR), (PositionRatingGen.WingBackLeftCode, wbL) }.Where(x => x.Item2 >= 2).Select(x => $"{x.Item1}:{x.Item2}")));
+                long val = ValueOf(r); string src = PlayerCsvLoader.ValueFromFm;
+                if (val <= 0) { val = (long)Math.Round(Estimate(Feat(r), -1) / 1000.0) * 1000; src = PlayerCsvLoader.ValueEstimated; if (!u18) nEst++; }
+                long wage = L(r[ph["Wage"]]); if (wage <= 0 && !u18) nNoWage++;
+                int end = ContractYear(r[ph["ContractEnd"]], seasonYear); if (end <= 0 && !u18) nNoEnd++;
+                string traits = string.Join(";", r[ph["Traits"]].Split(';').Select(t => t.Trim()).Where(t => t.Length > 0).Select(TraitName));
+                int ca = I(r[ph["CA"]]); if (!u18) caOf[id] = ca;   // kalibrasyon yalnız oyun dosyasının oyuncularından
+                string lkey = inGame ? clubLeague[r[ph["ClubUID"]]] : ""; string lgName = inGame ? leagues[lkey].name : "", lgCountry = inGame ? leagues[lkey].country : "";
+                var f = new List<string>
+                {
+                    PlayerCsvLoader.FormatTag, id.ToString(inv), r[ph["UID"]], r[ph["Name"]], r[ph["BirthDate"]], r[ph["Age"]], r[ph["Nation"]], r[ph["Height"]], r[ph["LeftFoot"]], r[ph["RightFoot"]],
+                    main.ToString(), posText, inGame ? club[ch["Name"]] : r[ph["Club"]], r[ph["Squad"]], lgName, lgCountry, lkey, ca.ToString(inv), r[ph["PA"]],
+                    val.ToString(inv), src, wage > 0 ? wage.ToString(inv) : "", end > 0 ? end.ToString(inv) : "", traits
+                };
+                foreach (var a in attrs) f.Add(r[ph[AttrInfo.Name(a)]]);
+                foreach (var x in HiddenInfo.All) f.Add(r[ph[HiddenInfo.Name(x)]]);
+                return string.Join(",", f.Select(Q));
+            }
+            var plainMs = new MemoryStream();   // CSV metni bellekte kurulur, dosyaya paketli yazılır (GameDataFile: GZip + şifre)
+            using (var w = new StreamWriter(plainMs, new UTF8Encoding(true), 1 << 16, true))
             {
                 w.NewLine = "\n";
                 w.WriteLine(string.Join(",", header.Select(Q)));
-                foreach (var r in sel.OrderBy(r => idOf[long.Parse(r[ph["UID"]], inv)]))
-                {
-                    var club = clubs[r[ph["ClubUID"]]];
-                    int id = idOf[long.Parse(r[ph["UID"]], inv)];
-                    // Mevki puanları
-                    var rat = new Dictionary<Position, int>(); int wbR = 0, wbL = 0;
-                    foreach (var part in r[ph["Positions"]].Split(';'))
-                    {
-                        var kv = part.Split(':'); if (kv.Length != 2) continue;
-                        int v = I(kv[1]); if (v >= PositionFit.NaturalMin) v = 20;
-                        string code = kv[0].Trim().ToUpperInvariant();
-                        if (code == PositionRatingGen.WingBackRightCode) { wbR = v; continue; }   // kanat bek puanı ayrı yazılır; bek puanına katılmaz
-                        if (code == PositionRatingGen.WingBackLeftCode) { wbL = v; continue; }
-                        var gp = MapPos(code);
-                        if (!rat.TryGetValue(gp, out var old) || v > old) rat[gp] = v;
-                    }
-                    string fmMain = r[ph["Position"]].Trim().ToUpperInvariant();
-                    if (fmMain == PositionRatingGen.WingBackRightCode || fmMain == PositionRatingGen.WingBackLeftCode) nWbMain++;
-                    var main = MapPos(fmMain);
-                    rat[main] = 20;
-                    // Kaleci ile saha mevkileri arasında puan yazılmaz (oyunda kaleci saha oyuncusu, saha oyuncusu kaleci olmaz)
-                    foreach (var k in rat.Keys.Where(k => (k == Position.GK) != (main == Position.GK)).ToList()) { rat.Remove(k); nCross++; }
-                    nNatural += rat.Count(kv => kv.Value >= 20) - 1;
-                    if (main == Position.GK) { wbR = 0; wbL = 0; }
-                    if (wbR >= 2) nWb++; if (wbL >= 2) nWb++;
-                    string posText = string.Join(";", rat.OrderByDescending(kv => kv.Key == main).ThenByDescending(kv => kv.Value).ThenBy(kv => (int)kv.Key).Select(kv => $"{kv.Key}:{kv.Value}")
-                        .Concat(new[] { (PositionRatingGen.WingBackRightCode, wbR), (PositionRatingGen.WingBackLeftCode, wbL) }.Where(x => x.Item2 >= 2).Select(x => $"{x.Item1}:{x.Item2}")));
-                    long val = L(r[ph["Value"]]); string src = PlayerCsvLoader.ValueFromFm;
-                    if (val <= 0) { val = (long)Math.Round(Estimate(Feat(r), -1) / 1000.0) * 1000; src = PlayerCsvLoader.ValueEstimated; nEst++; }
-                    long wage = L(r[ph["Wage"]]); if (wage <= 0) nNoWage++;
-                    int end = ContractYear(r[ph["ContractEnd"]], seasonYear); if (end <= 0) nNoEnd++;
-                    string traits = string.Join(";", r[ph["Traits"]].Split(';').Select(t => t.Trim()).Where(t => t.Length > 0).Select(TraitName));
-                    int ca = I(r[ph["CA"]]); caOf[id] = ca;
-                    string lkey = clubLeague[r[ph["ClubUID"]]]; var lg = leagues[lkey];
-                    var f = new List<string>
-                    {
-                        PlayerCsvLoader.FormatTag, id.ToString(inv), r[ph["UID"]], r[ph["Name"]], r[ph["BirthDate"]], r[ph["Age"]], r[ph["Nation"]], r[ph["Height"]], r[ph["LeftFoot"]], r[ph["RightFoot"]],
-                        main.ToString(), posText, club[ch["Name"]], r[ph["Squad"]], lg.name, lg.country, lkey, ca.ToString(inv), r[ph["PA"]],
-                        val.ToString(inv), src, wage > 0 ? wage.ToString(inv) : "", end > 0 ? end.ToString(inv) : "", traits
-                    };
-                    foreach (var a in attrs) f.Add(r[ph[AttrInfo.Name(a)]]);
-                    foreach (var x in HiddenInfo.All) f.Add(r[ph[HiddenInfo.Name(x)]]);
-                    w.WriteLine(string.Join(",", f.Select(Q)));
-                }
+                foreach (var r in sel.OrderBy(r => idOf[long.Parse(r[ph["UID"]], inv)])) w.WriteLine(RowLine(r, false));
+            }
+            var plainBytes = plainMs.ToArray();
+            GameDataFile.WritePacked(dst, plainBytes);
+            {   // eski düz dosya (FM27_Oyun.csv) oyun klasöründe kalmaz: derlemeye düz metin girmesin
+                string oldPlain = Path.Combine(gameDir, Path.GetFileNameWithoutExtension(PlayerCsvLoader.GameFileName) + ".csv");
+                if (File.Exists(oldPlain)) { File.Delete(oldPlain); if (File.Exists(oldPlain + ".meta")) File.Delete(oldPlain + ".meta"); }
             }
             int nYouth = sel.Count(r => r[ph["Squad"]] == PlayerCsvLoader.SquadYouth);
-            Out($"Oyun dosyası: {Shown(dst)} — {sel.Count} oyuncu (A takım {sel.Count - nYouth}, alt takım {nYouth}), {sel.Select(r => r[ph["ClubUID"]]).Distinct().Count()} kulüp, {sel.Select(r => clubLeague[r[ph["ClubUID"]]]).Distinct().Count()} lig; {header.Length} sütun; {new FileInfo(dst).Length / 1e6:0.0} MB.");
+            Out($"Oyun dosyası: {Shown(dst)} — {sel.Count} oyuncu (A takım {sel.Count - nYouth}, alt takım {nYouth}), {sel.Select(r => r[ph["ClubUID"]]).Distinct().Count()} kulüp, {sel.Select(r => clubLeague[r[ph["ClubUID"]]]).Distinct().Count()} lig; {header.Length} sütun; düz metin {plainBytes.Length / 1e6:0.0} MB, paketli (sıkıştırılmış + şifreli) {new FileInfo(dst).Length / 1e6:0.0} MB.");
+
+            // ---- U18 listesi (yıllık genç girişi; tasarım §8): Data/Oyun/U18.csv'nin herkesi, oyun dosyasıyla aynı sütunlarla ----
+            {
+                string pU18 = Path.Combine(oyun, "U18.csv"), dstU18 = Path.Combine(gameDir, PlayerCsvLoader.AcademyFileName);
+                if (!File.Exists(pU18)) { Console.Error.WriteLine("U18.csv yok: " + pU18); return 1; }
+                var uRows = CsvReader.ReadFile(pU18).ToList();
+                if (!uRows[0].SequenceEqual(rows[0])) { Console.Error.WriteLine("U18.csv sütunları Oyuncular.csv ile aynı değil"); return 1; }
+                var uSel = uRows.Skip(1).Where(r => r.Length >= uRows[0].Length).OrderBy(r => idOf[long.Parse(r[ph["UID"]], inv)]).ToList();
+                var uMs = new MemoryStream();
+                using (var uw = new StreamWriter(uMs, new UTF8Encoding(true), 1 << 16, true))
+                {
+                    uw.NewLine = "\n";
+                    uw.WriteLine(string.Join(",", header.Select(Q)));
+                    foreach (var r in uSel) uw.WriteLine(RowLine(r, true));
+                }
+                var uBytes = uMs.ToArray();
+                GameDataFile.WritePacked(dstU18, uBytes);
+                int firstIntake = seasonYear + 1, intakeAge = GameConfig.Current.U18IntakeAge;
+                int YearOf(string[] r) { string d = r[ph["BirthDate"]].Trim(); int by = d.Length >= 4 && int.TryParse(d.Substring(0, 4), NumberStyles.Integer, inv, out int y) ? y : 0; return Math.Max(firstIntake, by > 0 ? by + intakeAge : firstIntake); }
+                Out($"U18 dosyası: {Shown(dstU18)} — {uSel.Count} genç, {uSel.Select(r => r[ph["ClubUID"]]).Distinct().Count()} kulüp; kulübü oyun dosyasında olan {uSel.Count(r => selClubs.Contains(r[ph["ClubUID"]]))} genç ({uSel.Where(r => selClubs.Contains(r[ph["ClubUID"]])).Select(r => r[ph["ClubUID"]]).Distinct().Count()} kulüp); giriş yılına göre: {string.Join(" · ", uSel.GroupBy(YearOf).OrderBy(g => g.Key).Select(g => $"{g.Key}: {g.Count()}"))}; düz metin {uBytes.Length / 1e6:0.0} MB, paketli {new FileInfo(dstU18).Length / 1e6:0.0} MB.");
+            }
+
+            // ---- Personel dosyası (teknik ekipler ve scoutlar; tasarım §7.0) ----
+            // Data/Oyun/Personel.csv'nin herkesi yazılır: kulübü oyun dosyasındaysa Team / Country / LeagueKey oyuncu dosyasındakiyle aynıdır (dünya kurulurken kulübüne bağlanır);
+            // değilse yalnız kulübünün adı yazılır (havuz). Kalite niteliklerden (Staff.QualityOf). Maaşı boş olana rolünün ve yıldız bandının ortancası verilir.
+            {
+                string dstStaff = Path.Combine(gameDir, StaffCsvLoader.FileName);
+                var sr = CsvReader.ReadFile(pStaff).ToList(); var sh = Cols(sr[0]);
+                var sAttrs = (StaffAttr[])Enum.GetValues(typeof(StaffAttr));
+                var people = new List<(string[] r, StaffRole role, int[] attr, int q, long wage)>();
+                foreach (var r in sr.Skip(1))
+                {
+                    if (r.Length < sr[0].Length) continue;
+                    if (!Enum.TryParse(r[sh["Role"]], true, out StaffRole role)) { Console.Error.WriteLine($"Personel.csv: bilinmeyen rol '{r[sh["Role"]]}' ({r[sh["Name"]]})"); return 1; }
+                    var attr = new int[Staff.AttrCount];
+                    foreach (var a in sAttrs) attr[(int)a] = Math.Max(1, Math.Min(20, I(r[sh[a.ToString()]])));
+                    people.Add((r, role, attr, Staff.QualityOf(role, attr), L(r[sh["Wage"]])));
+                }
+                people = people.OrderBy(x => long.Parse(x.r[sh["UID"]], inv)).ToList();
+                int Band(int q) { double stars = Math.Max(0.5, Math.Min(5, Math.Round(q / 40.0 * 2) / 2)); return stars >= 4 ? 0 : stars >= 3 ? 1 : stars >= 2 ? 2 : 3; }
+                var median = people.Where(x => x.wage > 0).GroupBy(x => (x.role, Band(x.q))).ToDictionary(g => g.Key, g => { var v = g.Select(x => x.wage).OrderBy(x => x).ToList(); return v[v.Count / 2]; });
+                int nFilled = 0, nInGame = 0; var sHeader = StaffCsvLoader.Header();
+                using var sMs = new MemoryStream();
+                using (var w = new StreamWriter(sMs, new UTF8Encoding(false), 1 << 16, leaveOpen: true))
+                {
+                    w.NewLine = "\n";
+                    w.WriteLine(string.Join(",", sHeader));
+                    int id = 0;
+                    foreach (var x in people)
+                    {
+                        var r = x.r; string uid = r[sh["ClubUID"]];
+                        long wage = x.wage; if (wage <= 0) { wage = median.TryGetValue((x.role, Band(x.q)), out var mv) ? mv : 0; nFilled++; }
+                        string team = r[sh["Club"]], country = "", lkey = "";
+                        if (clubLeague.TryGetValue(uid, out var ck)) { team = clubs[uid][ch["Name"]]; lkey = ck; country = leagues[ck].country; nInGame++; }
+                        var f = new List<string> { (++id).ToString(inv), r[sh["UID"]], r[sh["Name"]], r[sh["Nation"]], r[sh["BirthDate"]], r[sh["Age"]], x.role.ToString(), x.q.ToString(inv) };
+                        foreach (var a in sAttrs) f.Add(x.attr[(int)a].ToString(inv));
+                        f.Add(wage.ToString(inv)); f.Add(ContractYear(r[sh["ContractEnd"]], seasonYear).ToString(inv)); f.Add(team); f.Add(country); f.Add(lkey);
+                        w.WriteLine(string.Join(",", f.Select(Q)));
+                    }
+                }
+                var sBytes = sMs.ToArray();
+                GameDataFile.WritePacked(dstStaff, sBytes);
+                {   // üretilmiş havuzun dosyası (Staff.csv) oyun klasöründe kalmaz
+                    string oldStaff = Path.Combine(gameDir, "Staff.csv");
+                    if (File.Exists(oldStaff)) { File.Delete(oldStaff); if (File.Exists(oldStaff + ".meta")) File.Delete(oldStaff + ".meta"); }
+                }
+                var back = StaffCsvLoader.Parse(CsvReader.ReadFile(dstStaff));
+                if (back.Count != people.Count) { Console.Error.WriteLine($"Personel dosyası geri okunamadı: yazılan {people.Count}, okunan {back.Count}"); return 1; }
+                Out($"Personel dosyası: {Shown(dstStaff)} — {people.Count} kişi ({string.Join(", ", Staff.AllRoles.Select(ro => $"{Staff.RoleShort(ro).ToLowerInvariant()} {back.Count(b => b.Role == ro)}"))}); kulübü oyun dosyasında olan {nInGame}, olmayan {people.Count - nInGame} (havuz); {sHeader.Length} sütun; düz metin {sBytes.Length / 1e6:0.0} MB, paketli {new FileInfo(dstStaff).Length / 1e6:0.0} MB.");
+                Out("  Yıldız (kalite / 40; rolün işine göre — genel koçta beş alanın en iyi ikisi):  rol        5★   4½★    4★   3–3½★  2–2½★   <2★   ortanca maaş 4–5★ / 3–3½★ / 2–2½★ (€)");
+                foreach (var ro in Staff.AllRoles)
+                {
+                    var xs = back.Where(b => b.Role == ro).ToList();
+                    long Med(int band) => median.TryGetValue((ro, band), out var mv) ? mv : 0;
+                    Out($"    {Staff.RoleLabel(ro),-18} {xs.Count(b => b.Stars >= 5),5} {xs.Count(b => b.Stars == 4.5),5} {xs.Count(b => b.Stars == 4),5} {xs.Count(b => b.Stars >= 3 && b.Stars < 4),7} {xs.Count(b => b.Stars >= 2 && b.Stars < 3),6} {xs.Count(b => b.Stars < 2),5}   {Med(0),9:N0} / {Med(1),7:N0} / {Med(2),7:N0}");
+                }
+                Out($"  Maaş: FM27'deki maaş (yıllık €); kayıtta maaşı olmayan {nFilled} kişiye rolünün ve yıldız bandının ortancası. En yüksek: {string.Join(" · ", back.OrderByDescending(b => b.Wage).Take(5).Select(b => $"{b.Name} ({b.ClubName}) {Money.Format(b.Wage)}"))}.");
+            }
 
             // ---- Lig kataloğu (oyunun kurulum ekranı okur) ----
             string dstCat = Path.Combine(gameDir, LeagueCatalog.FileName);
             var perLeague = sel.GroupBy(r => clubLeague[r[ph["ClubUID"]]]).ToDictionary(g => g.Key, g => g.ToList());
-            bool IsCup(string[] r) => cupNames.Contains(clubs[r[ph["ClubUID"]]][ch["Name"]]);
+            // Güç sırası (birinci kademe ligler): kulüpler A takımının en iyi 11 oyuncusunun CA ortalamasına göre, en kuvvetli önce (eşitlikte ad)
+            double Strength(string uid) { var cs = clubs[uid][ch["A_Best11CA"]].Trim(); return cs.Length > 0 && double.TryParse(cs, NumberStyles.Float, inv, out var v) ? v : 0; }
+            var strongest = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            foreach (var kv in leagues.Where(k => k.Value.tier == 1))
+                strongest[kv.Key] = (perLeague.TryGetValue(kv.Key, out var lrows) ? lrows : new List<string[]>()).Select(r => r[ph["ClubUID"]]).Distinct()
+                    .OrderByDescending(Strength).ThenBy(uid => clubs[uid][ch["Name"]], StringComparer.Ordinal).Select(uid => clubs[uid][ch["Name"]]).ToList();
+            // Avrupa kupalarının kura havuzu: yeri olan ülkenin birinci kademe liginin en kuvvetli kulüpleri — ligi seçilmese de yüklenir (oyunla aynı liste: EuroDraw.PoolClubKeys)
+            var euroPool = SuperLig.Core.WorldGen.EuroDraw.PoolClubKeys(leagues.Select(kv => new LeagueInfo { Key = kv.Key, Country = kv.Value.country, Tier = kv.Value.tier, Strongest = strongest.TryGetValue(kv.Key, out var sl) ? sl : new List<string>() }).ToList(), new WorldSettings().LeagueCountry);
+            bool IsCup(string[] r) { string cn = clubs[r[ph["ClubUID"]]][ch["Name"]]; return cupNames.Contains(cn) || euroPool.Contains(clubLeague[r[ph["ClubUID"]]] + "|" + cn); }
             using (var w = new StreamWriter(dstCat, false, new UTF8Encoding(true)))
             {
                 w.NewLine = "\n";
-                w.WriteLine(string.Join(",", LeagueCatalog.Header.Select(Q)));
+                w.WriteLine(string.Join(",", LeagueCatalog.Header.Concat(LeagueCatalog.FormatHeader).Concat(new[] { LeagueCatalog.StrongestHeader }).Select(Q)));
                 foreach (var kv in leagues.OrderBy(k => k.Value.country, StringComparer.Ordinal).ThenBy(k => k.Value.tier).ThenBy(k => k.Key, StringComparer.Ordinal))
                 {
                     var lp = perLeague.TryGetValue(kv.Key, out var l0) ? l0 : new List<string[]>();
@@ -213,7 +345,9 @@ namespace SuperLig.ConsoleApp
                     {
                         kv.Key, kv.Value.country, kv.Value.name, kv.Value.tier.ToString(inv), kv.Value.kind,
                         lp.Select(r => r[ph["ClubUID"]]).Distinct().Count().ToString(inv), lp.Count(r => r[ph["Squad"]] == PlayerCsvLoader.SquadFirst).ToString(inv), lp.Count(r => r[ph["Squad"]] == PlayerCsvLoader.SquadYouth).ToString(inv),
-                        cup.Select(r => r[ph["ClubUID"]]).Distinct().Count().ToString(inv), cup.Count(r => r[ph["Squad"]] == PlayerCsvLoader.SquadFirst).ToString(inv), cup.Count(r => r[ph["Squad"]] == PlayerCsvLoader.SquadYouth).ToString(inv)
+                        cup.Select(r => r[ph["ClubUID"]]).Distinct().Count().ToString(inv), cup.Count(r => r[ph["Squad"]] == PlayerCsvLoader.SquadFirst).ToString(inv), cup.Count(r => r[ph["Squad"]] == PlayerCsvLoader.SquadYouth).ToString(inv),
+                        (format.TryGetValue(kv.Key, out var fm) ? fm.legs : 0).ToString(inv), fm.promotion.ToString(inv), fm.playoff.ToString(inv), fm.relegation.ToString(inv),
+                        strongest.TryGetValue(kv.Key, out var st) ? string.Join(";", st) : ""
                     }.Select(Q)));
                 }
             }
@@ -226,6 +360,8 @@ namespace SuperLig.ConsoleApp
                 var found = new HashSet<string>(sel.Select(r => clubs[r[ph["ClubUID"]]][ch["Name"]]), StringComparer.OrdinalIgnoreCase);
                 var missingCup = cupNames.Where(n => !found.Contains(n)).OrderBy(n => n, StringComparer.Ordinal).ToList();
                 Out($"  Kupa kulübü adları: {cupNames.Count}; dosyada bulunan {cupNames.Count - missingCup.Count}; bulunmayan {missingCup.Count}" + (missingCup.Count > 0 ? " (" + string.Join(", ", missingCup) + ")" : "") + ".");
+                int poolNew = euroPool.Count(k => !cupNames.Contains(k.Substring(k.IndexOf('|') + 1)));
+                Out($"  Avrupa kupalarının kura havuzu (ligi seçilmese de yüklenen en kuvvetli kulüpler; yer sayısı + {GameConfig.Current.EuroDrawPoolEl}): {euroPool.Count} kulüp, {euroPool.Select(k => leagues[k.Substring(0, k.IndexOf('|'))].country).Distinct().Count()} ülke; kupa kulübü adlarında olmayan {poolNew}.");
             }
             Out($"Değer: FM'den {sel.Count - nEst}, tahmin {nEst}. Maaşı boş {nNoWage}, sözleşme bitişi boş {nNoEnd}. Ana mevkinin yanında natural (FM 18–20) mevki: {nNatural}; yazılmayan kaleci ↔ saha puanı: {nCross}. Kanat bek puanı (WBR / WBL, 2 ve üstü): {nWb} yer; ana mevkisi FM'de kanat bek olan {nWbMain} oyuncu (oyunda ana mevkisi bek).");
 
@@ -267,7 +403,7 @@ namespace SuperLig.ConsoleApp
                 var ys = world.Clubs.Where(c => c.YouthPlayerIds.Count > 0).Select(c => c.YouthPlayerIds.Count).OrderBy(n => n).ToList(); var yp = world.Clubs.SelectMany(world.YouthOf).ToList();
                 Out($"Alt takımlar: {ys.Count} kulüpte (toplam {world.Clubs.Count}); kulüp başına ortanca {ys[ys.Count / 2]}, en çok {ys[ys.Count - 1]}; oyuncuların ortalama yaşı {yp.Average(p => (double)p.Age):0.0}, ortalama OVR {yp.Average(p => (double)p.Ovr):0.0}; {GameConfig.Current.U21MaxAge} yaşından büyük {yp.Count(p => p.Age > GameConfig.Current.U21MaxAge)}.");
             }
-            File.WriteAllText(Path.Combine(oyun, "FM27_Oyun_Rapor.md"), "# FM27_Oyun.csv — üretim raporu\n\n```\n" + rep.ToString().Replace("\r", "") + "```\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(oyun, "FM27_Oyun_Rapor.md"), "# FM27_Oyun.dat — üretim raporu\n\n```\n" + rep.ToString().Replace("\r", "") + "```\n", new UTF8Encoding(false));
             return 0;
         }
 

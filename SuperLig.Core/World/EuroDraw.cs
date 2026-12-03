@@ -9,59 +9,97 @@ namespace SuperLig.Core.WorldGen
 {
     /// <summary>
     /// Avrupa kupalarının kurası — draft kapanınca (insan kadroları belli olunca; torbalar Best11'e göre). İki kupa, 36'şar takım; bir kulüp yalnızca birinde oynar.
-    ///  · İlk sezon katılımcılar GERÇEK 2025–26 lig evresinin kulüpleridir (kadrolar FM27 verisinden): Şampiyonlar Ligi'nin 36'sı (ChampionsLeague2025; insan kulüpleri ilk sezon girmez)
-    ///    ve Avrupa Ligi'nin 36'sı (EuropaLeague2025) — Avrupa Ligi'nde insan kulübü sayısı kadar EN ZAYIF gerçek katılımcı (Best11) çıkar, yerlerine insan kulüpleri girer.
-    ///  · Veri setinde olmayan gerçek katılımcının yerine: aynı ülkeden veri setindeki en güçlü kulüp (iki kupada da değilse), yoksa 2025–26 Konferans Ligi lig evresinden veri setindeki en güçlü
-    ///    (İngiliz olmayan) kulüp (ConferenceLeague2025), o da yoksa aday liglerin en güçlü katılmayanı. Gerçek İngiliz katılımcılar ligimizde olmasa da (Championship'te) katılır.
-    ///  · Sonraki sezonlarda: Şampiyonlar Ligi ligin ilk 4'ü, Avrupa Ligi 5–6–7 + FA Cup şampiyonu (SuperLigSlots) — açık nokta.
-    ///  · FA Cup: ligin 20 kulübü + İngiltere alt liglerinden 44 (Championship, League One, League Two; lige alınmayan Premier League kulüpleri dâhil).
+    ///  · İlk sezon katılımcılar GERÇEK 2026–27 lig evresinin kulüpleridir (oyunun başladığı sezon; kadrolar FM27 verisinden): Şampiyonlar Ligi'nin 36'sı (ChampionsLeagueReal; insan kulüpleri
+    ///    ilk sezon girmez) ve Avrupa Ligi'nin 36'sı (EuropaLeagueReal) — Avrupa Ligi'nde insan kulübü sayısı kadar EN ZAYIF gerçek katılımcı (Best11) çıkar, yerlerine insan kulüpleri girer.
+    ///  · Veri setinde olmayan gerçek katılımcının yerine: aynı ülkeden veri setindeki en güçlü kulüp (iki kupada da değilse), yoksa 2026–27 Konferans Ligi lig evresinden veri setindeki en güçlü
+    ///    (İngiliz olmayan) kulüp (ConferencePool), o da yoksa aday liglerin en güçlü katılmayanı. Gerçek İngiliz katılımcılar ligimizde olmasa da (Championship'te) katılır.
+    ///  · Sonraki sezonlarda (RunSeason; karar): her ülkenin iki kupadaki yer sayısı ilk sezonun gerçek dağılımıdır ve hiç değişmez (Quota). Ligi oynanan ülkede yerler ligin bitiş
+    ///    sırasından dolar; ligi oynanmayan ülkede en kuvvetli kulüpler arasından kurayla (GameConfig.EuroDrawPoolCl / EuroDrawPoolEl). İngiltere'de Premier League'in sırası ve FA Cup şampiyonu.
+    ///  · FA Cup: 3. turdan 64 kulüp — verinin Premier League ve Championship kulüpleri (44) + League One ve League Two'dan kurayla 20 (FaCupReal); ligimizin alanda olmayan kulüpleri girer.
     /// Takvim: ŞL salı, AL perşembe (FA Cup çarşamba, lig pazar). İnsanların kupasının maç günleri takvime olay olarak girer.
     /// </summary>
     public static class EuroDraw
     {
-        /// <summary>Avrupa Ligi'ndeki Süper Lig yeri (5., 6., 7. + FA Cup şampiyonu) — sonraki sezonlar için.</summary>
-        public const int SuperLigSlots = 4;
+        /// <summary>ÜLKENİN AVRUPA YERLERİ (karar; tasarım §2.5): Champions League ve Europa League'deki yer sayısı ilk sezonun gerçek lig evrelerindeki kulüp sayısıdır
+        /// (ChampionsLeagueReal / EuropaLeagueReal) ve her sezon aynıdır — İngiltere 5 + 3, İspanya 5 + 2, Almanya 4 + 2, İtalya 4 + 2, Fransa 3 + 3 …; listelerde olmayan ülkenin yeri yoktur.</summary>
+        public static (int cl, int el) Quota(string country)
+        {
+            int cl = 0, el = 0;
+            foreach (var x in ChampionsLeagueReal) if (x.country == country) cl++;
+            foreach (var x in EuropaLeagueReal) if (x.country == country) el++;
+            return (cl, el);
+        }
 
-        /// <summary>2025–26 UEFA Şampiyonlar Ligi lig evresi (36; veri setindeki adlarla — Wikipedia "2025–26 UEFA Champions League"). (ad, ülke): ülke yerine geçecek kulüp için.</summary>
-        public static readonly (string name, string country)[] ChampionsLeague2025 =
+        /// <summary>Avrupa yeri olan ülkeler, ad sırasıyla.</summary>
+        public static List<string> QuotaCountries()
+            => ChampionsLeagueReal.Select(x => x.country).Concat(EuropaLeagueReal.Select(x => x.country)).Distinct().OrderBy(c => c, StringComparer.Ordinal).ToList();
+
+        /// <summary>Ligi oynanmayan ülkede kuraya girebilecek kulüp sayısı: Champions League yeri + Europa League yeri + GameConfig.EuroDrawPoolEl (yeri olmayan ülkede 0).</summary>
+        public static int PoolSize(string country)
         {
-            ("Arsenal", "England"), ("Liverpool", "England"), ("Manchester City", "England"), ("Chelsea", "England"), ("Newcastle United", "England"), ("Tottenham Hotspur", "England"),
-            ("Real Madrid", "Spain"), ("FC Barcelona", "Spain"), ("Atlético de Madrid", "Spain"), ("Athletic Bilbao", "Spain"), ("Villarreal CF", "Spain"),
-            ("FC Bayern München", "Germany"), ("Bayer Leverkusen", "Germany"), ("Borussia Dortmund", "Germany"), ("Eintracht Frankfurt", "Germany"),
-            ("Inter", "Italy"), ("Napoli", "Italy"), ("Atalanta", "Italy"), ("Juventus", "Italy"),
-            ("Paris Saint-Germain", "France"), ("Olympique Marseille", "France"), ("AS Monaco", "France"),
-            ("PSV Eindhoven", "Netherlands"), ("Ajax", "Netherlands"), ("Benfica", "Portugal"), ("Sporting CP", "Portugal"),
-            ("Club Brugge", "Belgium"), ("Union Saint-Gilloise", "Belgium"), ("Galatasaray", "Turkey"), ("Slavia Praha", "Czech Republic"), ("FC København", "Denmark"),
-            ("Olympiacos FC", "Greece"), ("FK Bodø/Glimt", "Norway"), ("Qarabağ FK", "Azerbaijan"), ("Pafos FC", "Cyprus"), ("Kairat", "Kazakhstan"),
+            var (cl, el) = Quota(country);
+            return cl + el == 0 ? 0 : cl + el + Math.Max(0, GameConfig.Current.EuroDrawPoolEl);
+        }
+
+        /// <summary>KURA HAVUZUNUN KULÜPLERİ — ligi kurulumda seçilmese de dünyaya yüklenenler (karar; tasarım §2.1, §2.5): Avrupa yeri olan her ülkenin birinci kademe liginin en kuvvetli
+        /// PoolSize kulübü (lig kataloğunun güç sırasından — LeagueInfo.Strongest). Ligimizin ülkesi dışında. Dönüş: "lig anahtarı|kulüp adı". Oyun dosyasını üreten araç aynı listeyle
+        /// lig kataloğundaki kupa kulübü sayılarını hesaplar.</summary>
+        public static HashSet<string> PoolClubKeys(IEnumerable<LeagueInfo> catalog, string leagueCountry)
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            if (catalog == null) return set;
+            foreach (var li in catalog)
+            {
+                if (li.Tier != 1 || li.Country == leagueCountry) continue;
+                int n = PoolSize(li.Country);
+                for (int i = 0; i < n && i < li.Strongest.Count; i++) set.Add(li.Key + "|" + li.Strongest[i]);
+            }
+            return set;
+        }
+
+        /// <summary>Gerçek alanların sezonu (oyunun başladığı sezon) — günlük ve kural metinleri için.</summary>
+        public const string RealSeason = "2026–27";
+
+        /// <summary>2026–27 UEFA Şampiyonlar Ligi lig evresi (36; veri setindeki adlarla — Wikipedia "2026–27 UEFA Champions League" ve UEFA'nın lig evresi takımları sayfası). (ad, ülke): ülke yerine geçecek kulüp için.</summary>
+        public static readonly (string name, string country)[] ChampionsLeagueReal =
+        {
+            ("Liverpool", "England"), ("Arsenal", "England"), ("Manchester City", "England"), ("Aston Villa", "England"), ("Manchester United", "England"),
+            ("Real Madrid", "Spain"), ("FC Barcelona", "Spain"), ("Atlético de Madrid", "Spain"), ("Real Betis", "Spain"), ("Villarreal CF", "Spain"),
+            ("FC Bayern München", "Germany"), ("Borussia Dortmund", "Germany"), ("VfB Stuttgart", "Germany"), ("RB Leipzig", "Germany"),
+            ("Inter", "Italy"), ("Napoli", "Italy"), ("Roma", "Italy"), ("Como", "Italy"),
+            ("Paris Saint-Germain", "France"), ("Lille", "France"), ("RC Lens", "France"),
+            ("Sporting CP", "Portugal"), ("Porto", "Portugal"), ("PSV Eindhoven", "Netherlands"), ("Feyenoord", "Netherlands"),
+            ("Club Brugge", "Belgium"), ("Galatasaray", "Turkey"), ("Fenerbahçe", "Turkey"), ("FK Bodø/Glimt", "Norway"), ("Viking FK", "Norway"), ("LASK", "Austria"),
+            ("Shakhtar Donetsk", "Ukraine"), ("AEK Athens", "Greece"), ("Slavia Praha", "Czech Republic"), ("ŠK Slovan Bratislava", "Slovakia"), ("Sabah Futbol Klubu", "Azerbaijan"),
         };
-        /// <summary>2025–26 UEFA Avrupa Ligi lig evresi (36; Wikipedia "2025–26 UEFA Europa League league phase").</summary>
-        public static readonly (string name, string country)[] EuropaLeague2025 =
+        /// <summary>2026–27 UEFA Avrupa Ligi lig evresi (36; Wikipedia "2026–27 UEFA Europa League" ve UEFA'nın lig evresi takımları sayfası).</summary>
+        public static readonly (string name, string country)[] EuropaLeagueReal =
         {
-            ("Aston Villa", "England"), ("Nottingham Forest", "England"), ("Roma", "Italy"), ("Bologna", "Italy"), ("Olympique Lyon", "France"), ("Lille", "France"), ("OGC Nice", "France"),
-            ("Real Betis", "Spain"), ("Celta Vigo", "Spain"), ("SC Freiburg", "Germany"), ("VfB Stuttgart", "Germany"), ("Porto", "Portugal"), ("Braga", "Portugal"),
-            ("Feyenoord", "Netherlands"), ("FC Utrecht", "Netherlands"), ("Go Ahead Eagles", "Netherlands"), ("KRC Genk", "Belgium"), ("Fenerbahçe", "Turkey"),
-            ("PAOK FC", "Greece"), ("Panathinaikos", "Greece"), ("Celtic", "Scotland"), ("Rangers", "Scotland"), ("SK Sturm Graz", "Austria"), ("RB Salzburg", "Austria"),
-            ("FC Basel 1893", "Switzerland"), ("BSC Young Boys", "Switzerland"), ("FC Midtjylland", "Denmark"), ("Malmö FF", "Sweden"), ("SK Brann", "Norway"),
-            ("Viktoria Plzeň", "Czech Republic"), ("Ferencvárosi TC", "Hungary"), ("Dinamo Zagreb", "Croatia"), ("FCSB", "Romania"),
-            ("FK Crvena zvezda Beograd", "Serbia"), ("Ludogorets Razgrad", "Bulgaria"), ("Maccabi Tel Aviv", "Israel"),
+            ("AFC Bournemouth", "England"), ("Crystal Palace", "England"), ("Sunderland", "England"),
+            ("Juventus", "Italy"), ("AC Milan", "Italy"), ("Olympique Lyon", "France"), ("Olympique Marseille", "France"), ("Rennes", "France"),
+            ("Real Sociedad", "Spain"), ("Celta Vigo", "Spain"), ("Bayer Leverkusen", "Germany"), ("TSG Hoffenheim", "Germany"),
+            ("Benfica", "Portugal"), ("Sport Clube União Torreense", "Portugal"), ("AZ Alkmaar", "Netherlands"), ("NEC Nijmegen", "Netherlands"),
+            ("RSC Anderlecht", "Belgium"), ("Union Saint-Gilloise", "Belgium"), ("Beşiktaş", "Turkey"), ("Olympiacos FC", "Greece"), ("OFI Crete", "Greece"),
+            ("Celtic", "Scotland"), ("RB Salzburg", "Austria"), ("SK Sturm Graz", "Austria"), ("Sparta Praha", "Czech Republic"), ("Viktoria Plzeň", "Czech Republic"),
+            ("Dinamo Zagreb", "Croatia"), ("Ferencvárosi TC", "Hungary"), ("Jagiellonia", "Poland"), ("Lech Poznań", "Poland"), ("Levski Sofia", "Bulgaria"), ("Lillestrøm SK", "Norway"),
+            ("Omonoia Nicosia", "Cyprus"), ("Ararat-Armenia Yerevan", "Armenia"), ("NK Celje", "Slovenia"), ("Hapoel Be'er-Sheva", "Israel"),
         };
-        /// <summary>Yedek havuz: 2025–26 UEFA Konferans Ligi lig evresinin veri setinde olan, İngiliz olmayan kulüpleri (Wikipedia "2025–26 UEFA Conference League league phase").</summary>
-        public static readonly string[] ConferenceLeague2025 =
+        /// <summary>Yedek havuz: 2026–27 UEFA Konferans Ligi lig evresinin veri setinde olan, İngiliz olmayan kulüpleri (UEFA'nın lig evresi takımları sayfası).</summary>
+        public static readonly string[] ConferencePool =
         {
-            "Fiorentina", "AZ Alkmaar", "Shakhtar Donetsk", "SK Rapid", "Legia Warszawa", "Sparta Praha", "Dynamo Kyiv", "Lech Poznań", "Rayo Vallecano", "Shamrock Rovers", "1. FSV Mainz 05",
-            "RC Strasbourg", "Jagiellonia", "AEK Athens", "Aberdeen", "Samsunspor", "Raków Częstochowa", "BK Häcken", "Lausanne-Sport", "Universitatea Craiova", "Shelbourne",
+            "Atalanta", "Ajax", "AS Monaco", "SC Freiburg", "Braga", "Getafe CF", "Trabzonspor", "Panathinaikos", "FC København", "FK Crvena zvezda Beograd", "FC Twente", "FC Midtjylland", "FC Lugano",
+            "FC Nordsjælland", "AGF", "SK Brann", "CSKA Sofia", "KAA Gent", "Sint-Truiden", "Universitatea Craiova", "Heart of Midlothian", "Hajduk Split", "Jablonec", "FC Thun", "Mjällby AIF", "Kuopion Palloseura",
         };
 
-        /// <summary>KUPA KULÜPLERİNİN ADLARI: iki Avrupa kupasının gerçek alanları, yerine geçecek Konferans Ligi kulüpleri ve FA Cup'ın gerçek alanı. Bu kulüpler ligleri kurulumda seçilmese de
+        /// <summary>KUPA KULÜPLERİNİN ADLARI: iki Avrupa kupasının gerçek alanları ve yerine geçecek Konferans Ligi kulüpleri (FA Cup'ın alanı zorunlu liglerin kulüpleridir). Bu kulüpler ligleri kurulumda seçilmese de
         /// A takımları ve alt takımlarıyla dünyaya yüklenir (karar; tasarım §2.1) — kupalar az lig seçilen oyunda da gerçek alanlarıyla oynanır. Oyun dosyasını üreten araç aynı listeyi kullanır
         /// (lig kataloğundaki kupa kulübü sayıları; seçilebilir liglerin dışındaki kupa kulüpleri).</summary>
         public static HashSet<string> CupClubNames()
         {
             var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var x in ChampionsLeague2025) set.Add(x.name);
-            foreach (var x in EuropaLeague2025) set.Add(x.name);
-            foreach (var n in ConferenceLeague2025) set.Add(n);
-            foreach (var n in FaCup2025) set.Add(n);
+            foreach (var x in ChampionsLeagueReal) set.Add(x.name);
+            foreach (var x in EuropaLeagueReal) set.Add(x.name);
+            foreach (var n in ConferencePool) set.Add(n);
             return set;
         }
 
@@ -77,7 +115,7 @@ namespace SuperLig.Core.WorldGen
             {
                 bool Free(Club c) => c != null && !c.IsHuman && !used.Contains(c.Id) && c.PlayerIds.Count >= 11 && c.Country != settings.LeagueCountry;
                 var pick = world.Clubs.Where(c => Free(c) && c.Country == want.country).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).FirstOrDefault()
-                        ?? ConferenceLeague2025.Select(Find).Where(Free).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).FirstOrDefault()
+                        ?? ConferencePool.Select(Find).Where(Free).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).FirstOrDefault()
                         ?? world.Clubs.Where(c => Free(c) && c.Tier.HasValue).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).FirstOrDefault();
                 subLog?.Add($"{want.name} ({want.country}) veri setinde yok → {pick?.Name ?? "—"}{(pick != null ? $" ({pick.Country}, {pick.Best11(world):0.0})" : "")}");
                 return pick;
@@ -89,8 +127,8 @@ namespace SuperLig.Core.WorldGen
                 foreach (var w in missing) { var c = Substitute(w); if (c != null && used.Add(c.Id)) res.Add(c); }
                 return res;
             }
-            var cl = Field(ChampionsLeague2025);   // önce Şampiyonlar Ligi: yerine geçenlerin en güçlüsü ona
-            var elReal = Field(EuropaLeague2025);
+            var cl = Field(ChampionsLeagueReal);   // önce Şampiyonlar Ligi: yerine geçenlerin en güçlüsü ona
+            var elReal = Field(EuropaLeagueReal);
             return (cl, elReal);
         }
 
@@ -102,7 +140,7 @@ namespace SuperLig.Core.WorldGen
             foreach (var c in world.Clubs) if (c.IsHuman || c.InSuperLig || c.InChampionship) ids.Add(c.Id);
             var (cl, elReal) = Fields(world);
             foreach (var c in cl.Concat(elReal)) ids.Add(c.Id);
-            foreach (var c in FaCupReal(world, new HashSet<int>(), new List<string>(), null)) ids.Add(c.Id);
+            foreach (var c in FaCupReal(world, new HashSet<int>(), null)) ids.Add(c.Id);
             return ids;
         }
 
@@ -110,7 +148,7 @@ namespace SuperLig.Core.WorldGen
         {
             var rng = new Random(unchecked(seed * 977 + 4242));
             var settings = world.Settings;
-            GameLog.Section("Avrupa kupaları kurası (draft kapanışı) — gerçek 2025–26 lig evreleri");
+            GameLog.Section($"Avrupa kupaları kurası (draft kapanışı) — gerçek {RealSeason} lig evreleri");
             var humans = world.Clubs.Where(c => c.IsHuman).OrderByDescending(c => c.Best11(world)).ToList();
             var subLog = new List<string>();
             var (cl, elReal) = Fields(world, subLog);   // önce Şampiyonlar Ligi: yerine geçenlerin en güçlüsü ona
@@ -119,42 +157,103 @@ namespace SuperLig.Core.WorldGen
             var dropped = elReal.OrderBy(c => c.Best11(world)).ThenBy(c => c.Id).Take(drop).ToList();
             var el = elReal.Except(dropped).Concat(humans).OrderByDescending(c => c.Best11(world)).ToList();
             foreach (var l in subLog) GameLog.Line(l);
-            GameLog.Line($"Şampiyonlar Ligi: {cl.Count} kulüp (gerçek 2025–26 lig evresi; İngiltere'den {string.Join(", ", cl.Where(c => c.Country == settings.LeagueCountry).Select(c => c.Name))})");
+            GameLog.Line($"Şampiyonlar Ligi: {cl.Count} kulüp (gerçek {RealSeason} lig evresi; İngiltere'den {string.Join(", ", cl.Where(c => c.Country == settings.LeagueCountry).Select(c => c.Name))})");
             GameLog.Line($"Avrupa Ligi: gerçek {elReal.Count} − en zayıf {drop} ({string.Join(", ", dropped.Select(c => $"{c.Name} {c.Best11(world):0.0}"))}) + {humans.Count} insan kulübü = {el.Count}; iki kupada ortak kulüp yok: {(!cl.Intersect(el).Any() ? "doğru" : "HATA")}");
             if (cl.Count != EuroCompetition.Teams || el.Count != EuroCompetition.Teams) { GameLog.Line($"UYARI: kupa takım sayısı {cl.Count} / {el.Count}, {EuroCompetition.Teams} gerekir — kura atlandı"); return; }
 
             Create(world, cl, el, rng, post);
-            GameLog.Event(world.Calendar.Today, $"Avrupa kupaları kuruldu (gerçek 2025–26 lig evreleri): {world.ChampionsLeague.Name} 36 kulüp, {world.EuropaLeague.Name} 36 kulüp ({humans.Count} insan; çıkan en zayıf gerçek katılımcılar: {string.Join(", ", dropped.Select(c => c.Name))})");
+            GameLog.Event(world.Calendar.Today, $"Avrupa kupaları kuruldu (gerçek {RealSeason} lig evreleri): {world.ChampionsLeague.Name} 36 kulüp, {world.EuropaLeague.Name} 36 kulüp ({humans.Count} insan; çıkan en zayıf gerçek katılımcılar: {string.Join(", ", dropped.Select(c => c.Name))})");
         }
 
-        /// <summary>SONRAKİ SEZONLARIN AVRUPA KUPALARI (sezon geçişi — GameSession.SeasonRollover; tasarım §2.9). İngiltere'den Şampiyonlar Ligi'ne biten sezonun ligindeki ilk dört, Avrupa Ligi'ne
-        /// 5.–7. ve FA Cup şampiyonu gider (kupa şampiyonu zaten Avrupa'ya gittiyse ya da yoksa yeri ligde sıradaki kulübe geçer); insan kulübü de yalnız lig sırasıyla ya da kupayla girer.
-        /// Kalan yerler yabancı kulüplerindir: biten sezonun iki kupasındaki yabancı kulüpler (yetmezse oynanabilir kadrosu olan öteki yabancı kulüplerin en güçlüleri) kadro gücüne (Best11)
-        /// göre dizilir — en güçlüler Şampiyonlar Ligi'ne, sonrakiler Avrupa Ligi'ne. leagueOrder: biten sezonun lig sırası (kulüpler lig değiştirmeden önce).</summary>
+        /// <summary>SONRAKİ SEZONLARIN AVRUPA KUPALARI (sezon geçişi — GameSession.SeasonRollover; karar, tasarım §2.5 ve §2.9). Her ülkenin iki kupadaki yer sayısı sabittir (Quota).
+        ///  · İNGİLTERE (ligimizin ülkesi): Champions League'e biten sezonun Premier League'indeki ilk sıralar (5), Europa League'e FA Cup şampiyonu ve ligde sıradaki kulüpler (toplam 3:
+        ///    6. ve 7.; kupa şampiyonu zaten Champions League'deyse ya da yoksa yeri ligde sıradaki kulübe geçer). İnsan kulübü de yalnız lig sırasıyla ya da kupayla girer.
+        ///  · LİGİ OYNANAN ÜLKE: yerler birinci kademe ligin biten sezonundaki bitiş sırasından dolar (arşivdeki son tablo — SeasonArchive.Leagues): üst sıralar Champions League'e,
+        ///    sonrakiler Europa League'e. Yabancı ülkelerin kupası oynanmaz: kupa yeri ligde sıradaki kulübündür.
+        ///  · LİGİ OYNANMAYAN ÜLKE: ülkenin dünyadaki kulüpleri kadro gücüne (Best11) göre dizilir. Champions League yerleri en kuvvetli (yer + GameConfig.EuroDrawPoolCl) kulüp arasından,
+        ///    Europa League yerleri en kuvvetli (iki kupanın yerleri + EuroDrawPoolEl) kulüpten Champions League'e çekilmeyenler arasından KURAYLA dolar.
+        ///  · DOLMAYAN YER (ülkenin oynanabilir kadrolu kulübü yetmez; veri setinde kulübü olmayan ülke): 2026–27 Konferans Ligi kulüplerinin (ConferencePool) en kuvvetli katılmayanına,
+        ///    o da yoksa en kuvvetli katılmayan yabancı kulübe geçer.
+        /// Oynanabilir kadro: A takımında en az 11 oyuncu. leagueOrder: biten sezonun lig sırası (kulüpler lig değiştirmeden önce). Kura dünya seed'inden ve sezondan: her kopyada aynı.</summary>
         public static void RunSeason(World world, IList<int> leagueOrder, int? cupWinnerId, Action<int, string, string, string> post, int seed)
         {
-            string country = world.Settings.LeagueCountry;
+            string country = world.Settings.LeagueCountry; var cfg = GameConfig.Current;
             var rng = new Random(unchecked(seed * 977 + 4242 + world.Calendar.Season * 7919));
+            var lots = new Random(unchecked(seed * 613 + 77 + world.Calendar.Season * 7919));   // yer kuraları (kupa kurasının sayı dizisinden ayrı)
             GameLog.Section($"Avrupa kupaları kurası — sezon {world.Calendar.Season} ({world.SeasonYear}/{(world.SeasonYear + 1) % 100:00})");
+            bool Playable(Club c) => c != null && c.PlayerIds.Count >= 11;
+
+            // ---- İngiltere: lig sırası + FA Cup şampiyonu ----
+            var (engQCl, engQEl) = Quota(country);
             var order = leagueOrder.Select(world.GetClub).Where(c => c != null).ToList();
-            var engCl = order.Take(4).ToList(); var engEl = order.Skip(4).Take(3).ToList();
+            var engCl = order.Take(engQCl).ToList();
             var cupW = cupWinnerId.HasValue ? world.GetClub(cupWinnerId.Value) : null;
-            if (cupW != null && !engCl.Contains(cupW) && !engEl.Contains(cupW)) engEl.Add(cupW);
-            else { var next = order.Skip(7).FirstOrDefault(); if (next != null) engEl.Add(next); }
-            int needCl = EuroCompetition.Teams - engCl.Count, needEl = EuroCompetition.Teams - engEl.Count;
-            bool Foreign(Club c) => c != null && !c.IsHuman && c.Country != country && c.PlayerIds.Count >= 11 && !engCl.Contains(c) && !engEl.Contains(c);
-            var pool = world.EuroCompetitions.SelectMany(e => e.ClubIds).Distinct().Select(world.GetClub).Where(Foreign).ToList();
-            int kept = pool.Count;
-            if (pool.Count < needCl + needEl)
-                foreach (var c in world.Clubs.Where(c => Foreign(c) && !pool.Contains(c)).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id)) { if (pool.Count >= needCl + needEl) break; pool.Add(c); }
-            pool = pool.OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).ToList();
-            var cl = engCl.Concat(pool.Take(needCl)).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).ToList();
-            var el = engEl.Concat(pool.Skip(needCl).Take(needEl)).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).ToList();
-            GameLog.Line($"İngiltere: Şampiyonlar Ligi {string.Join(", ", engCl.Select(c => c.Name))}; Avrupa Ligi {string.Join(", ", engEl.Select(c => c.Name))} (FA Cup şampiyonu {cupW?.Name ?? "—"})");
-            GameLog.Line($"Yabancı kulüpler: biten sezonun kupalarından {kept}, eklenen {pool.Count - kept}; Şampiyonlar Ligi'ne {needCl}, Avrupa Ligi'ne {needEl}; iki kupada ortak kulüp yok: {(!cl.Intersect(el).Any() ? "doğru" : "HATA")}");
+            var engEl = new List<Club>();
+            if (cupW != null && engQEl > 0 && !engCl.Contains(cupW)) engEl.Add(cupW);
+            foreach (var c in order.Skip(engCl.Count)) { if (engEl.Count >= engQEl) break; if (!engEl.Contains(c)) engEl.Add(c); }
+            GameLog.Line($"İngiltere ({engQCl} + {engQEl}): Şampiyonlar Ligi {string.Join(", ", engCl.Select(c => c.Name))}; Avrupa Ligi {string.Join(", ", engEl.Select(c => c.Name))} (FA Cup şampiyonu {cupW?.Name ?? "—"})");
+
+            // ---- Öteki ülkeler: ligi oynandıysa bitiş sırası, oynanmadıysa en kuvvetliler arasından kura ----
+            var cl = new List<Club>(engCl); var el = new List<Club>(engEl);
+            var used = new HashSet<int>(cl.Concat(el).Select(c => c.Id));
+            var arch = world.History.Count > 0 ? world.History[world.History.Count - 1] : null;
+            int shortCl = 0, shortEl = 0, byTable = 0, byLot = 0;
+            List<Club> Draw(List<Club> pool, int n)
+            {
+                if (n <= 0) return new List<Club>();
+                if (pool.Count <= n) return new List<Club>(pool);
+                var bag = new List<Club>(pool);
+                for (int i = bag.Count - 1; i > 0; i--) { int j = lots.Next(i + 1); var t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
+                return bag.Take(n).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).ToList();
+            }
+            foreach (var cn in QuotaCountries())
+            {
+                if (cn == country) continue;
+                var (q1, q2) = Quota(cn);
+                var ls = arch?.Leagues.Where(x => x.Country == cn && x.Tier == 1 && x.Table.Count > 0).OrderBy(x => x.Key, StringComparer.Ordinal).FirstOrDefault();
+                List<Club> c1, c2; string how;
+                if (ls != null)
+                {
+                    var table = ls.Table.Select(r => world.GetClub(r.ClubId)).Where(c => Playable(c) && !c.IsHuman && !used.Contains(c.Id)).ToList();
+                    c1 = table.Take(q1).ToList(); c2 = table.Skip(c1.Count).Take(q2).ToList(); how = $"lig sırası — {ls.Name}"; byTable++;
+                }
+                else
+                {
+                    var strong = world.Clubs.Where(c => !c.IsHuman && c.Country == cn && Playable(c) && !used.Contains(c.Id)).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).ToList();
+                    c1 = Draw(strong.Take(q1 + Math.Max(0, cfg.EuroDrawPoolCl)).ToList(), q1);
+                    c2 = Draw(strong.Take(q1 + q2 + Math.Max(0, cfg.EuroDrawPoolEl)).Where(c => !c1.Contains(c)).ToList(), q2);
+                    how = $"kura — en kuvvetli {Math.Min(strong.Count, q1 + q2 + Math.Max(0, cfg.EuroDrawPoolEl))} kulüp: {string.Join(", ", strong.Take(q1 + q2 + Math.Max(0, cfg.EuroDrawPoolEl)).Select(c => $"{c.Name} {c.Best11(world):0.0}"))}"; byLot++;
+                }
+                foreach (var c in c1) { used.Add(c.Id); cl.Add(c); }
+                foreach (var c in c2) { used.Add(c.Id); el.Add(c); }
+                shortCl += q1 - c1.Count; shortEl += q2 - c2.Count;
+                GameLog.Line($"{cn} ({q1} + {q2}; {how}): Şampiyonlar Ligi {(c1.Count == 0 ? "—" : string.Join(", ", c1.Select(c => c.Name)))}; Avrupa Ligi {(c2.Count == 0 ? "—" : string.Join(", ", c2.Select(c => c.Name)))}{(c1.Count < q1 || c2.Count < q2 ? $" — dolmayan yer {q1 - c1.Count} + {q2 - c2.Count}" : "")}");
+            }
+
+            // ---- Dolmayan yerler: Konferans Ligi kulüplerinin en kuvvetli katılmayanı, yoksa en kuvvetli katılmayan yabancı kulüp ----
+            int needCl = EuroCompetition.Teams - cl.Count, needEl = EuroCompetition.Teams - el.Count;
+            if (needCl > 0 || needEl > 0)
+            {
+                bool Spare(Club c) => c != null && !c.IsHuman && c.Country != country && Playable(c) && !used.Contains(c.Id);
+                var conf = new HashSet<string>(ConferencePool, StringComparer.OrdinalIgnoreCase);
+                var spare = world.Clubs.Where(c => Spare(c) && conf.Contains(c.Name)).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id)
+                    .Concat(world.Clubs.Where(c => Spare(c) && !conf.Contains(c.Name)).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id)).ToList();
+                var filled = new List<string>();
+                foreach (var c in spare)
+                {
+                    if (needCl > 0) { cl.Add(c); needCl--; filled.Add($"{c.Name} ({c.Country}, {c.Best11(world):0.0}) → Şampiyonlar Ligi"); }
+                    else if (needEl > 0) { el.Add(c); needEl--; filled.Add($"{c.Name} ({c.Country}, {c.Best11(world):0.0}) → Avrupa Ligi"); }
+                    else break;
+                    used.Add(c.Id);
+                }
+                GameLog.Line($"Dolmayan yer {shortCl} + {shortEl}: " + (filled.Count == 0 ? "—" : string.Join("; ", filled)));
+            }
+            cl = cl.OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).ToList();
+            el = el.OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).ToList();
+            GameLog.Line($"Yabancı ülkeler: lig sırasıyla {byTable}, kurayla {byLot}; Şampiyonlar Ligi {cl.Count}, Avrupa Ligi {el.Count} kulüp; iki kupada ortak kulüp yok: {(!cl.Intersect(el).Any() ? "doğru" : "HATA")}");
             if (cl.Count != EuroCompetition.Teams || el.Count != EuroCompetition.Teams) { GameLog.Line($"UYARI: kupa takım sayısı {cl.Count} / {el.Count}, {EuroCompetition.Teams} gerekir — kura atlandı"); world.ChampionsLeague = null; world.EuropaLeague = null; return; }
             Create(world, cl, el, rng, post);
-            GameLog.Event(world.Calendar.Today, $"Avrupa kupaları kuruldu (sezon {world.Calendar.Season}): {world.ChampionsLeague.Name} — İngiltere'den {string.Join(", ", engCl.Select(c => c.Name))}; {world.EuropaLeague.Name} — {string.Join(", ", engEl.Select(c => c.Name))}");
+            GameLog.Event(world.Calendar.Today, $"Avrupa kupaları kuruldu (sezon {world.Calendar.Season}): {world.ChampionsLeague.Name} — İngiltere'den {string.Join(", ", engCl.Select(c => c.Name))}; {world.EuropaLeague.Name} — {string.Join(", ", engEl.Select(c => c.Name))}; yabancı ülkelerde lig sırasıyla {byTable}, kurayla {byLot}");
         }
 
         /// <summary>İki kupayı kurar (36'şar kulüp, güç sırasıyla; tarihler süren sezonun yılına göre — World.SeasonYear), günlüğe torbaları ve maç günlerini yazar, insan kulübü olan her kupanın
@@ -205,52 +304,48 @@ namespace SuperLig.Core.WorldGen
             world.Calendar.Events.Sort((a, b) => a.Date.CompareTo(b.Date));
         }
 
-        /// <summary>Gerçek 2025–26 FA Cup 3. turunun 64 kulübü (kura 1 Aralık 2025; 2. tur sonuçlarıyla): 20 Premier League + 24 Championship + 2. turdan gelen 20 (League One, League Two ve lig dışı:
-        /// Boreham Wood, Weston-super-Mare, Macclesfield). Veri setinde olmayan kulübün yerine aynı ülkenin en güçlü katılmayan League Two kulübü, yoksa en güçlü katılmayan alt lig kulübü.</summary>
-        public static readonly string[] FaCup2025 =
-        {
-            "Arsenal", "Aston Villa", "AFC Bournemouth", "Brentford", "Brighton & Hove Albion", "Burnley", "Chelsea", "Crystal Palace", "Everton", "Fulham",
-            "Leeds United", "Liverpool", "Manchester City", "Manchester United", "Newcastle United", "Nottingham Forest", "Sunderland", "Tottenham Hotspur", "West Ham United", "Wolverhampton Wanderers",
-            "Birmingham City", "Blackburn Rovers", "Bristol City", "Charlton Athletic", "Coventry City", "Derby County", "Hull City", "Ipswich Town", "Leicester City", "Middlesbrough", "Millwall", "Norwich City",
-            "Oxford United", "Portsmouth", "Preston North End", "Queens Park Rangers", "Sheffield United", "Sheffield Wednesday", "Southampton", "Stoke City", "Swansea City", "Watford", "West Bromwich Albion", "Wrexham",
-            "Barnsley", "Blackpool", "Burton Albion", "Cambridge United", "Cheltenham Town", "Doncaster Rovers", "Exeter City", "Fleetwood Town", "Grimsby Town", "Mansfield Town",
-            "MK Dons", "Port Vale", "Salford City", "Shrewsbury Town", "Swindon Town", "Walsall", "Wigan Athletic", "Boreham Wood", "Weston-super-Mare", "Macclesfield FC",
-        };
-
         private static bool FaCupFree(World world, Club c, HashSet<int> used)
         {
             string country = world.Settings.LeagueCountry ?? "";
             return c != null && !c.IsHuman && !used.Contains(c.Id) && c.PlayerIds.Count >= 11 && c.LeagueKey != null && c.LeagueKey.StartsWith(country) && !c.InSuperLig;
         }
 
-        /// <summary>FA Cup'ın GERÇEK ALANI (ligimizin alanda olmayan kulüpleri eklenmeden, fazlalık düşülmeden): FaCup2025 kulüpleri adlarıyla, veri setinde olmayanın yerine en güçlü katılmayan
-        /// League Two kulübü, yoksa en zayıf katılmayan alt lig kulübü. used: alınan kulüpler, missing: veri setinde olmayan adlar (ikisi de doldurulur). Kura (RunFaCup) ve kadro korunması (Entrants).</summary>
-        public static List<Club> FaCupReal(World world, HashSet<int> used, List<string> missing, List<string> subLog)
+        /// <summary>FA Cup'ın ALANI (ligimizin alanda olmayan kulüpleri eklenmeden, fazlalık düşülmeden) — 3. turun 64 kulübü: ligi Premier League ya da Championship olan yapay zekâ kulüpleri
+        /// (Club.LeagueKey — kulübün oynadığı lig; ilk sezonda verinin 20 + 24 kulübü, sonraki sezonlarda çıkan ve düşenlerle değişir: 44 kulüp) ve 2. turdan gelen 20 kulübün yerine
+        /// League One'dan GameConfig.FaCupLeagueOne (13), League Two'dan FaCupLeagueTwo (7) kulüp, KURAYLA
+        /// (dünya seed'i + sezon: aynı dünyada her çağrıda aynı kulüpler; gerçek 2. tur oyun verisi hazırlanırken oynanmamıştı). Kadrosu 11'den az kulüp girmez; eksik kalan yer en güçlü
+        /// katılmayan alt lig kulübüyle dolar. used: alınan kulüpler (doldurulur). Kura (RunFaCup) ve kadro korunması (Entrants) aynı alanı kullanır.</summary>
+        public static List<Club> FaCupReal(World world, HashSet<int> used, List<string> subLog)
         {
-            var field = new List<Club>();
-            Club Find(string name) => world.Clubs.FirstOrDefault(c => !c.IsHuman && c.PlayerIds.Count >= 11 && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
-            bool Free(Club c) => FaCupFree(world, c, used);
-            foreach (var n in FaCup2025) { var c = Find(n); if (c != null && used.Add(c.Id)) field.Add(c); else missing.Add(n); }
-            foreach (var n in missing)
+            var field = new List<Club>(); var cfg = GameConfig.Current;
+            string country = world.Settings.LeagueCountry ?? "";
+            bool Ok(Club c) => !c.IsHuman && c.PlayerIds.Count >= 11 && c.LeagueKey != null;
+            foreach (var c in world.Clubs.Where(c => Ok(c) && (c.LeagueKey == world.Settings.LeagueKey || c.LeagueKey == country + " - Championship")).OrderBy(c => c.Id)) if (used.Add(c.Id)) field.Add(c);
+            int top = field.Count;
+            var rng = new Random(unchecked(world.Settings.Seed * 409 + 17 + (world.Calendar.Season - 1) * 7919));
+            foreach (var (suffix, want) in new[] { (" - League One", cfg.FaCupLeagueOne), (" - League Two", cfg.FaCupLeagueTwo) })
             {
-                var pick = world.Clubs.Where(c => Free(c) && c.LeagueKey.EndsWith("League Two")).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).FirstOrDefault()
-                        ?? world.Clubs.Where(Free).OrderBy(c => c.Best11(world)).ThenBy(c => c.Id).FirstOrDefault();
-                subLog?.Add($"{n} veri setinde yok → {pick?.Name ?? "—"}{(pick != null ? $" ({pick.LeagueKey}, {pick.Best11(world):0.0})" : "")}");
-                if (pick != null && used.Add(pick.Id)) field.Add(pick);
+                var pool = world.Clubs.Where(c => Ok(c) && c.LeagueKey == country + suffix && !used.Contains(c.Id)).OrderBy(c => c.Id).ToList();
+                var drawn = pool.OrderBy(_ => rng.Next()).Take(Math.Max(0, want)).OrderBy(c => c.Id).ToList();
+                foreach (var c in drawn) if (used.Add(c.Id)) field.Add(c);
+                subLog?.Add($"{country}{suffix}: {pool.Count} kulüpten kurayla {drawn.Count} — {string.Join(", ", drawn.Select(c => c.Name))}");
             }
+            if (field.Count < DomesticCup.Teams)
+                foreach (var c in world.Clubs.Where(c => FaCupFree(world, c, used)).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).ToList()) { if (field.Count >= DomesticCup.Teams) break; if (used.Add(c.Id)) field.Add(c); }
+            subLog?.Insert(0, $"Premier League ve Championship: {top} kulüp");
             return field;
         }
 
-        /// <summary>FA Cup kurulumu (draft kapanışı): gerçek 2025–26 3. tur alanı (FaCup2025, veri setinde olmayanın yerine en güçlü katılmayan League Two kulübü) + ligimizin alanda olmayan kulüpleri
+        /// <summary>FA Cup kurulumu (draft kapanışı): 3. turun alanı (FaCupReal: verinin Premier League ve Championship kulüpleri + League One ve League Two'dan kurayla 20) + ligimizin alanda olmayan kulüpleri
         /// (insan kulüpleri ve lige alınmış öteki kulüpler); 64'ü aşan kadar en zayıf (Best11) lig dışı gerçek katılımcı düşer — insan kulübü yerine zayıflardan çıkarılır. Seri başı yok: 3. tur kurası
         /// hemen çekilir, sonraki turlar bir önceki tur bitince. Tur günleri takvim olayı (herkes kupada).</summary>
         public static void RunFaCup(World world, Action<int, string, string, string> post, int seed)
         {
             var rng = new Random(unchecked(seed * 613 + 777 + (world.Calendar.Season - 1) * 7919));   // ilk sezonda tohum değişmez
-            GameLog.Section($"FA Cup kurası (sezon {world.Calendar.Season}) — gerçek 2025–26 3. tur alanı");
+            GameLog.Section($"FA Cup kurası (sezon {world.Calendar.Season}) — 3. tur alanı: Premier League, Championship ve alt liglerden kurayla 20");
             string country = world.Settings.LeagueCountry ?? "";
-            var used = new HashSet<int>(); var subLog = new List<string>(); var missing = new List<string>();
-            var field = FaCupReal(world, used, missing, subLog);
+            var used = new HashSet<int>(); var subLog = new List<string>();
+            var field = FaCupReal(world, used, subLog);
             bool Free(Club c) => FaCupFree(world, c, used);
             // Ligimizin alanda olmayan kulüpleri (insanlar; lige alınmış ama gerçek alanda olmayan kulüp) girer; fazlalık kadar en zayıf lig dışı gerçek katılımcı düşer
             var league = world.SuperLigClubs.ToList();
@@ -268,7 +363,7 @@ namespace SuperLig.Core.WorldGen
             var dates = DomesticCup.DefaultDates(world.SeasonYear, world.Fixture.Matches.Max(m => m.Date));
             world.FaCup = DomesticCup.Create(field.Select(c => c.Id).ToList(), dates, rng);
             foreach (var l in subLog) GameLog.Line(l);
-            GameLog.Line($"Katılımcılar: gerçek alan {FaCup2025.Length} ({missing.Count} yerine geçen); lige alınan ve alanda olmayan {added.Count} ({string.Join(", ", added.Select(c => c.Name))}); " +
+            GameLog.Line($"Katılımcılar: alan {field.Count - added.Count + dropped.Count}; lige alınan ve alanda olmayan {added.Count} ({string.Join(", ", added.Select(c => c.Name))}); " +
                          $"düşen en zayıf {dropped.Count} ({string.Join(", ", dropped.Select(c => $"{c.Name} {c.Best11(world):0.0}"))}); {world.Settings.LeagueName} {league.Count}, Championship {field.Count(c => c.InChampionship)}, diğer {field.Count(c => !c.InSuperLig && !c.InChampionship)}");
             GameLog.Line($"Tur günleri: 3. tur {dates[0]:dd.MM.yyyy} · 4. tur {dates[1]:dd.MM} · 5. tur {dates[2]:dd.MM} · çeyrek {dates[3]:dd.MM} · yarı {dates[4]:dd.MM} (Wembley) · final {dates[5]:dd.MM.yyyy} (Wembley, cumartesi)");
             GameLog.Sub("3. tur kurası");
@@ -283,12 +378,12 @@ namespace SuperLig.Core.WorldGen
                 var t = world.FaCup.Rounds[0].Ties.First(x => x.LowId == h.Id || x.HighId == h.Id);
                 bool home = t.LowId == h.Id; var opp = world.GetClub(home ? t.HighId : t.LowId);
                 post(h.Seat, $"{world.FaCup.Name} third round draw: {(home ? "v" : "at")} {opp.Name}",
-                    $"64 clubs enter at the third round — the real 2025–26 field: all of the Premier League, the Championship and the 20 clubs that came through the second round, the weakest making way for the clubs in our league. " +
+                    $"64 clubs enter at the third round: all of the Premier League and the Championship and 20 clubs drawn from League One and League Two, the weakest making way for the clubs in our league. " +
                     $"Every round is a single match, no replays — extra time and penalties if level. The semi-finals and the final are played at Wembley (neutral venue), the final on {dates[5]:d MMMM}.\n\n" +
                     $"Third round on **{t.First.Date:d MMMM}**: **{world.GetClub(t.LowId).Name} v {world.GetClub(t.HighId).Name}**. Each round is drawn after the previous one; the first club drawn plays at home. The winner goes into next season's Europa League.",
                     Commands.GameSession.CompBannerKey(CompetitionKind.FaCup));
             }
-            GameLog.Event(world.Calendar.Today, $"FA Cup kuruldu: 64 kulüp (gerçek 2025–26 alanı), 3. tur {dates[0]:dd.MM.yyyy}");
+            GameLog.Event(world.Calendar.Today, $"FA Cup kuruldu: 64 kulüp (Premier League, Championship ve alt liglerden kurayla 20), 3. tur {dates[0]:dd.MM.yyyy}");
         }
     }
 }

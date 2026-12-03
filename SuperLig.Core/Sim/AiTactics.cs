@@ -312,7 +312,7 @@ namespace SuperLig.Core.Sim
 
             // Rotasyon: yoğun fikstür (önceki maç 3 gün içinde) → kondisyonu 78'in altındakiler dinlenir; önemsiz maç (kupanın ilk iki turu ya da 10+ zayıf rakip) → 85'in altındakiler (ikinci 11'e şans);
             // kadro yetmezse (14'ten az oyuncu / 2'den az kaleci) eşik düşer. Cesur menajer biraz daha az dinlendirir, temkinli biraz daha çok.
-            bool congested = world.AllMatches().Any(m => m.Played && m.Date.Date < ctx.Date.Date && m.Date.Date >= ctx.Date.Date.AddDays(-3) && (m.HomeClubId == club.Id || m.AwayClubId == club.Id));
+            bool congested = world.MatchesOf(club.Id).Any(m => m.Played && m.Date.Date < ctx.Date.Date && m.Date.Date >= ctx.Date.Date.AddDays(-3) && (m.HomeClubId == club.Id || m.AwayClubId == club.Id));
             bool lowKey = (ctx.Competition == CompetitionKind.FaCup && ctx.CupRound > 0 && ctx.CupRound <= 2) || gap >= 10;
             int rest = lowKey ? 85 : congested ? 78 : 0; if (rest > 0) rest += profile == AiProfile.Cautious ? 3 : profile == AiProfile.Bold ? -3 : 0;
 

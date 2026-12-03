@@ -3,13 +3,14 @@
 """
 FM27 dökümü → oyunun veri dosyaları (tasarım §3.10).
 
-Girdi  (Data/FM27):  FM27_Oyuncular.csv, FM27_Kulupler.csv, ham/clubs.csv,
+Girdi  (Data/FM27):  FM27_Oyuncular.csv, FM27_Kulupler.csv, FM27_Personel.csv, ham/clubs.csv,
                      duzeltme/ulke_adlari.csv, duzeltme/kulup_adlari.csv, duzeltme/lig_adlari.csv
 Çıktı  (Data/Oyun):  Oyuncular.csv  kulüplü oyuncular: A takımlar ve alt takımlar (U18 takımları dışında)
                      Serbest.csv    kulüpsüz oyuncular (40 yaşından küçük)
                      U18.csv        U18 takımlarının oyuncuları (oyun yüklemez; genç girişi için saklanır)
                      Kulupler.csv   oyuncusu olan kulüpler
                      Ulkeler.csv    ülke numarası → ad
+                     Personel.csv   teknik ekipler ve scoutlar, oyunun beş rolünde (tasarım §7.0)
                      RAPOR.md       sayımlar ve denetimler
 
 Kullanım:  python fm27_oyun_verisi.py [Data/FM27] [Data/Oyun] [--kur 1.214] [--tarih 2026-07-01]
@@ -29,6 +30,11 @@ Kurallar
               duzeltme/lig_adlari.csv'deki adıdır (tür lig ya da eyalet); numara lig değilse (kupa, genç ligi) ya da yoksa boştur.
               Lig üyeliğinin kaynağı lig kataloğudur (fm27_ligler.py: Ligler.csv, LigUyelik.csv).
   Mevki       Position: en yüksek puanlı mevki (eşitlikte FM'in natural sırası). Positions: puanı 2 ve üstü olan mevkiler, "DM:20;MC:20;DC:12".
+  Personel    FM'in işleri oyunun beş rolüne bağlanır: Coach ← coach, manager, assistant_manager, head_of_youth_development, set_piece_coach · GkCoach ← goalkeeping_coach ·
+              FitnessCoach ← fitness_coach · Physio ← physio, head_physio · Scout ← scout, chief_scout. Öteki işler (doktorlar, spor bilimciler, analistler, yönetim, loan manager,
+              işi boş ya da bilinmeyenler) Personel.csv'ye girmez. 16 nitelik oyunun adlarıyla ve FM'in ekran değeriyle (1–20) yazılır: ham 1–100 olanlar en az 1, (ham + 2) // 5;
+              Adaptability, Authority (→ Discipline) ve Working with Youngsters veride 1–20'dir. Possession FM27'nin koçluk alanıdır; People Management → ManManagement.
+              Maaş €/yıl (kayıtta yoksa boş); kulüp adı oyuncularla aynı tablodan. Kişinin numarası unique_id'dir.
 """
 import csv, sys, os, json, collections, statistics, datetime
 
@@ -177,6 +183,31 @@ ALL = main_rows + free_rows + u18_rows
 pn = collections.Counter(x[hi['Nation']] for x in ALL); cn = collections.Counter(r[4] for r in kout)
 s4 = write('Ulkeler.csv', ['NationId', 'Name', 'Source', 'Players', 'Clubs'], [[r[0], r[1], r[2], pn.get(r[1], 0) if r[1] else 0, cn.get(r[1], 0) if r[1] else 0] for r in nrows])
 
+# ---- personel (teknik ekipler ve scoutlar; tasarım §7.0)
+STAFF_ROLE = {'coach': 'Coach', 'manager': 'Coach', 'assistant_manager': 'Coach', 'head_of_youth_development': 'Coach', 'set_piece_coach': 'Coach',
+              'goalkeeping_coach': 'GkCoach', 'fitness_coach': 'FitnessCoach', 'physio': 'Physio', 'head_physio': 'Physio', 'scout': 'Scout', 'chief_scout': 'Scout'}
+STAFF_ATTR = [('attacking', 'Attacking'), ('defending', 'Defending'), ('fitness', 'Fitness'), ('goalkeeping', 'Goalkeeping'), ('possession', 'Possession'), ('tactical', 'Tactical'),
+              ('technical', 'Technical'), ('working_with_youngsters', 'Youngsters'), ('people_management', 'ManManagement'), ('motivating', 'Motivating'), ('authority', 'Discipline'),
+              ('determination', 'Determination'), ('judging_player_ability', 'JudgingAbility'), ('judging_player_potential', 'JudgingPotential'), ('adaptability', 'Adaptability'),
+              ('physiotherapy', 'Physiotherapy')]            # oyunun nitelik sırası (Model.StaffAttr)
+STAFF_20 = {'adaptability', 'authority', 'working_with_youngsters'}   # veride 1–20; ötekiler ham 1–100
+SHEAD = ['UID', 'Name', 'BirthDate', 'Age', 'Nation', 'ClubUID', 'Club', 'Job', 'Role', 'Wage', 'ContractEnd', 'CA'] + [n for _, n in STAFF_ATTR]
+sth, strows = read(os.path.join(SRC, 'FM27_Personel.csv')); si = {k: i for i, k in enumerate(sth)}
+staff_out = []; staff_skip = collections.Counter()
+for r in strows:
+    g = lambda k: r[si[k]]
+    job = g('job')
+    if g('is_human_manager').strip().lower() == 'true': staff_skip['insan menajer'] += 1; continue
+    if job not in STAFF_ROLE: staff_skip[job or '(boş)'] += 1; continue
+    cu = g('club_uid')
+    def a20(k):
+        v = I(g('attributes_' + k))
+        return max(1, min(20, v if k in STAFF_20 else (v + 2) // 5))
+    staff_out.append([g('unique_id'), g('name'), g('birth_date'), age_at(g('birth_date')), N(g('nation_id')), cu, club_name(cu) or g('club_name'), job, STAFF_ROLE[job],
+                      eur_year(g('wage')) if I(g('wage')) > 0 else '', g('contract_end'), g('ability_current')] + [a20(k) for k, _ in STAFF_ATTR])
+staff_out.sort(key=lambda x: I(x[0]))
+s6 = write('Personel.csv', SHEAD, staff_out)
+
 # ---- rapor
 def pct(a, b): return f'%{100 * a / b:.1f}' if b else '—'
 A = [x for x in main_rows if x[hi['Squad']] == 'A']; B = [x for x in main_rows if x[hi['Squad']] == 'B']; F = free_rows
@@ -185,7 +216,7 @@ L = []
 L.append('# Oyun verisi — dönüştürme raporu\n')
 L.append(f'Kaynak: `{os.path.basename(os.path.normpath(SRC))}` · kur 1 £ = {KUR} € · yaş tarihi {REF.isoformat()} · U18 takımı ölçüsü: medyan yaş ≤ {U18_MEDIAN}\n')
 L.append('| Dosya | Satır | Sütun | Boyut |\n|---|---|---|---|')
-for n, rows, hd, s in [('Oyuncular.csv', main_rows, HEAD, s1), ('Serbest.csv', free_rows, HEAD, s5), ('U18.csv', u18_rows, HEAD, s2), ('Kulupler.csv', kout, KH, s3), ('Ulkeler.csv', nrows, range(5), s4)]:
+for n, rows, hd, s in [('Oyuncular.csv', main_rows, HEAD, s1), ('Serbest.csv', free_rows, HEAD, s5), ('U18.csv', u18_rows, HEAD, s2), ('Kulupler.csv', kout, KH, s3), ('Ulkeler.csv', nrows, range(5), s4), ('Personel.csv', staff_out, SHEAD, s6)]:
     L.append(f'| `{n}` | {len(rows)} | {len(hd)} | {s / 1e6:.1f} MB |')
 L.append(f'\nKaynak dökümde {len(prows)} oyuncu. Dışarıda kalan: ' + (', '.join(f'{k} {v}' for k, v in dropped.items()) or 'yok') + '.\n')
 L.append('| Kademe | Oyuncu | Yaş (medyan) | CA (ortalama) | PA (ortalama) |\n|---|---|---|---|---|')
@@ -198,5 +229,9 @@ L.append(f'Para: değeri olan {len(val)} oyuncu, toplam {sum(val) / 1e9:.1f} mil
 bad = sum(1 for x in ALL for k, n in VISIBLE if not (1 <= I(x[hi[n]]) <= 100)) + sum(1 for x in ALL for k, n in HIDDEN + PERS if not (1 <= I(x[hi[n]]) <= 20))
 L.append(f'Denetim: ölçek dışı nitelik {bad}; PA < CA olan {sum(1 for x in ALL if I(x[hi["PA"]]) < I(x[hi["CA"]]))}; yaşı boş {sum(1 for x in ALL if x[hi["Age"]] == "")}; mevkisi boş {sum(1 for x in ALL if not x[hi["Position"]])}; yinelenen UID {len(ALL) - len({x[0] for x in ALL})}; kaynak satır = çıkan + dışarıda kalan: {len(prows) == len(ALL) + sum(dropped.values())}.\n')
 mp = collections.Counter(x[hi['Position']] for x in A); L.append('A takımlarda ana mevki: ' + ', '.join(f'{k} {v}' for k, v in mp.most_common()) + '.\n')
+src_ = collections.Counter(x[8] for x in staff_out); kset = {r[0] for r in kout}
+L.append(f'Personel: kaynak dökümde {len(strows)} kişi; oyunun beş rolüne giren {len(staff_out)} (' + ', '.join(f'{k} {src_[k]}' for k in ('Coach', 'GkCoach', 'FitnessCoach', 'Physio', 'Scout')) + f'); '
+         f'girmeyen {sum(staff_skip.values())} (' + ', '.join(f'{k} {v}' for k, v in staff_skip.most_common()) + f'). Kulübü Kulupler.csv\'de olan {sum(1 for x in staff_out if x[5] in kset)}; '
+         f'maaşı boş {sum(1 for x in staff_out if x[9] == "")}; ülke adı boş {sum(1 for x in staff_out if not x[4])}; yinelenen UID {len(staff_out) - len({x[0] for x in staff_out})}.\n')
 open(os.path.join(OUT, 'RAPOR.md'), 'w', encoding='utf-8').write('\n'.join(L) + '\n')
 print('\n'.join(L))

@@ -99,7 +99,7 @@ namespace SuperLig.Game.Pages
                 rows.Clear(); rows.AddRange(signed); rows.AddRange(picked); rows.AddRange(rest);
                 string signedTxt = signed.Count > 0 ? $"{signed.Count} signed + " : "";
                 lv?.RefreshItems();
-                string knowledge = pre ? $"  Every manager sees the same information: well-known players in full, the rest as ranges — from narrow (good) to wide (vague: CA range up to {Knowledge.CaWidth(World, MyClub):0.#}★ wide, attributes ±{Knowledge.AttrWidth(World, MyClub)}) — until you sign them; buying unseen is your risk. Your scouting budget sharpens the ranges once the season starts." : "";
+                string knowledge = pre ? $"  Every manager sees the same information: well-known players in full, the rest as ranges — from narrow (GOOD) to wide (NONE: CA range up to {Knowledge.CaWidth(World, MyClub):0.#}★ wide, attributes ±{Knowledge.AttrWidth(World, MyClub)}) — until you sign them; buying unseen is your risk. Your scouting budget sharpens the ranges once the season starts." : "";
                 note.text = pre
                     ? (PlayerSearch.Tokens(_search).Sum(t => t.Length) < 2 ? $"{picked.Count} picked (top rows). Type at least 2 letters to search the whole database." : $"{picked.Count} picked (top rows) + {rest.Count} search results.") + knowledge
                     : World.Draft.ListRound >= 2
@@ -123,10 +123,10 @@ namespace SuperLig.Game.Pages
             cols.Add(PlayerCols.NameSub(rows, p => $"{p.Age}-year-old {PositionFormat.LongName(p.Position).ToLowerInvariant()}", 200));   // Scouting ile aynı satır: iki satırlı ad + mini mevki haritası
             cols.Add(PlayerCols.PosMapCol(rows));
             cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 110, p => PositionFormat.Fm(p.Position, p.AltPositions)));
-            cols.Add(SquadPage.TextCol(rows, "age", "AGE", 44, p => p.Age.ToString(), center: true));
+            cols.Add(SquadPage.AgeCol(rows, 44));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
-            PlayerCols.AddMoneyCols(cols, rows);   // VALUE · WAGE P/A · 1Y COST
+            PlayerCols.AddMoneyCols(cols, rows, pre);   // VALUE · WAGE P/A · 1Y COST — ön seçimde arama bütün dünyada (listemizde olmayan aralık), scout listesi adımında yalnız listemiz
             cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 160, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).DisplayName : "Free agent", p => "dim"));
             cols.Add(PlayerCols.Nat(rows, 120));
             bool Mine(Player p) => p.ClubId.HasValue && p.ClubId == MyClub.Id;   // draft'ta imzalandı (kadroda)
@@ -267,10 +267,10 @@ namespace SuperLig.Game.Pages
             cols.Add(PlayerCols.NameSub(rows, p => $"{p.Age}-year-old {PositionFormat.LongName(p.Position).ToLowerInvariant()}", 200));
             cols.Add(PlayerCols.PosMapCol(rows));
             cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 110, p => PositionFormat.Fm(p.Position, p.AltPositions)));
-            cols.Add(SquadPage.TextCol(rows, "age", "AGE", 44, p => p.Age.ToString(), center: true));
+            cols.Add(SquadPage.AgeCol(rows, 44));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
-            PlayerCols.AddMoneyCols(cols, rows);   // VALUE · WAGE P/A · 1Y COST
+            PlayerCols.AddMoneyCols(cols, rows, false);   // VALUE · WAGE P/A · 1Y COST — imzalananlar ve listemiz: tek değer
             cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 160, p => Signed(p) ? club.DisplayName : p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).DisplayName : "Free agent", p => "dim"));
             cols.Add(PlayerCols.Nat(rows, 120));
             cols.Add(SquadPage.TextCol(rows, "src", "SOURCE", 84, p => Signed(p) ? "✓ signed" : st.PrePicks.Contains(p.Id) ? "✱ own pick" : "✓ picked", p => Signed(p) ? "attr-high" : "attr-mid", center: true));

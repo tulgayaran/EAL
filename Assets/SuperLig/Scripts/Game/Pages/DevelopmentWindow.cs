@@ -104,7 +104,7 @@ namespace SuperLig.Game.Pages
                     var nm = new Label(AttrInfo.Name(a)) { pickingMode = PickingMode.Ignore }; nm.AddToClassList("lpw-name"); nm.style.flexGrow = 1; nm.style.marginLeft = 0; row.Add(nm);
                     var ar = new Label { pickingMode = PickingMode.Ignore }; ar.AddToClassList("dvw-arrow"); row.Add(ar);
                     int fm = Attributes.ToFm(cur[(int)a]);
-                    var vl = new Label(fm.ToString()) { pickingMode = PickingMode.Ignore }; vl.AddToClassList("dvw-val"); vl.style.color = fm >= 16 ? Page.AttrHigh : fm >= 10 ? Page.AttrMid : Page.AttrLow; row.Add(vl);
+                    var vl = new Label(fm.ToString()) { pickingMode = PickingMode.Ignore }; vl.AddToClassList("dvw-val"); vl.style.color = Page.AttrNumColor(fm); row.Add(vl);
                     var attr = a;
                     row.RegisterCallback<ClickEvent>(_ => { if (color.ContainsKey(attr)) Remove(attr); else Add(attr); Refresh(); });
                     listScroll.Add(row); rows[a] = (row, sw, ar);

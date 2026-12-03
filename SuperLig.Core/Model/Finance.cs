@@ -110,6 +110,7 @@ namespace SuperLig.Core.Model
             CompetitionKind.EuropaLeague => "UEFA Europa League",
             CompetitionKind.FaCup => "FA Cup",
             CompetitionKind.Friendly => "Friendly",
+            CompetitionKind.League => "League",
             _ => c.ToString(),
         };
 

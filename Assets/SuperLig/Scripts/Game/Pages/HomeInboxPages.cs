@@ -86,7 +86,7 @@ namespace SuperLig.Game.Pages
         private static string CompCode(CompetitionKind k) => k switch
         {
             CompetitionKind.SuperLig => "PRM", CompetitionKind.Championship => "CHA", CompetitionKind.FaCup => "FA",
-            CompetitionKind.ChampionsLeague => "UCL", CompetitionKind.EuropaLeague => "UEL", _ => "FRI"
+            CompetitionKind.ChampionsLeague => "UCL", CompetitionKind.EuropaLeague => "UEL", CompetitionKind.League => "LGE", _ => "FRI"
         };
 
         private static Label PlayerLink(Player p, string text, string cls = null)
@@ -768,14 +768,15 @@ namespace SuperLig.Game.Pages
                 selectionType = SelectionType.Single,
                 makeItem = () =>
                 {
-                    // satır: başlık ve alt satır (tarih · TÜR — türün renginde — · yanıt durumu); amblem yok (karar: listede fazla geldi — amblem açık mesajın başlığında)
+                    // satır: başlık ve alt satır (tarih · yanıt durumu, sağda TÜR etiketi — FM'deki gibi türün renginde çerçeveli kutu); amblem yok (karar: listede fazla geldi — amblem açık mesajın başlığında)
                     var v = new VisualElement(); v.AddToClassList("inbox-row");
                     var tx = new VisualElement(); tx.AddToClassList("inbox-row-text"); v.Add(tx);
                     var t = new Label(); t.AddToClassList("inbox-title"); tx.Add(t);
                     var mr = new VisualElement(); mr.AddToClassList("inbox-meta-row"); tx.Add(mr);
                     var d = new Label(); d.AddToClassList("inbox-meta"); mr.Add(d);
+                    var a = new Label(); a.AddToClassList("inbox-meta"); a.AddToClassList("answer"); mr.Add(a);
+                    var gap = new VisualElement(); gap.AddToClassList("inbox-meta-gap"); mr.Add(gap);
                     var k = new Label(); k.AddToClassList("inbox-meta"); k.AddToClassList("inbox-kind"); mr.Add(k);
-                    var a = new Label(); a.AddToClassList("inbox-meta"); mr.Add(a);
                     return v;
                 },
                 bindItem = (v, i) =>
@@ -786,9 +787,9 @@ namespace SuperLig.Game.Pages
                     var t = (Label)tx[0]; t.text = ClubNames.Shorten(World, m.Title); t.EnableInClassList("unread", unread);
                     v.EnableInClassList("unread", unread);   // okunmamış: sol başta mavi bant, beyaz kalın başlık; okunmuş: gri başlık
                     var mr = tx[1];
-                    ((Label)mr[0]).text = $"{m.Date.ToString("dd MMM yyyy", Ui)} ·";   // ayraç boşlukları USS'de (etiketin baş / son boşluğu ölçülmüyor)
-                    var k = (Label)mr[1]; k.text = KindLabel(m.Kind); foreach (var kc in KindClasses) k.RemoveFromClassList(kc); k.AddToClassList(KindClass(m.Kind));
-                    var a = (Label)mr[2]; a.text = m.Pending ? "· MUST RESPOND" : !m.RequiresResponse ? ""
+                    ((Label)mr[0]).text = m.Date.ToString("dd MMM yyyy", Ui);   // ayraç boşluğu USS'de (.inbox-meta.answer; etiketin baş boşluğu ölçülmüyor)
+                    var k = (Label)mr[3]; k.text = KindLabel(m.Kind); foreach (var kc in KindClasses) k.RemoveFromClassList(kc); k.AddToClassList(KindClass(m.Kind));
+                    var a = (Label)mr[1]; a.text = m.Pending ? "· MUST RESPOND" : !m.RequiresResponse ? ""
                                                  : m.ActionKey.StartsWith(GameSession.AskListTalk) ? (m.Answer == true ? "· off the list" : "· stays listed")
                                                  : m.ActionKey.StartsWith(GameSession.AskPlayTalk) ? (m.Answer == true ? "· promised" : "· no promise")
                                                  : m.ActionKey.StartsWith(GameSession.AskRegTalk) ? (m.Answer == true ? "· next window" : "· not in plans")
@@ -812,7 +813,7 @@ namespace SuperLig.Game.Pages
             // MatchKey'li mesaj (maç günü önizlemesi, maç sonucu): gövdenin üstünde amblemli maç kartı; önizlemenin ilk paragrafı ("**Ev v Deplasman** — …") kartın söylediğidir, atlanır
             void FillBody(VisualElement host, InboxMessage m)
             {
-                var match = m.MatchKey == null ? null : Session.AllMatches().FirstOrDefault(x => x.Key == m.MatchKey);
+                var match = m.MatchKey == null ? null : Session.World.MainMatches().FirstOrDefault(x => x.Key == m.MatchKey);
                 string b = m.Body;
                 if (match != null)
                 {
@@ -830,6 +831,7 @@ namespace SuperLig.Game.Pages
                 }
                 else InboxFormat.Fill(host, b, "inbox-para");
                 var mp = OfferPanel(m) == null ? MessagePlayer(m) : null; if (mp != null) host.Add(PlayerStrip(mp));
+                if (mp != null && m.Kind == InboxKind.Scout && MyClub != null) host.Add(PlayerPage.AttributeColumns(World, MyClub, mp));   // tek oyuncunun scout raporu: nitelikleri mesajın içinde (günün bilgisiyle)
                 if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.TrainingCardPrefix) && int.TryParse(m.MatchKey.Substring(GameSession.TrainingCardPrefix.Length), out int wd) && MyClub != null)
                     host.Add(TrainingPage.WeeksCard(MyClub, World.Settings.SeasonStart.Date.AddDays(wd), 2));   // haftalık antrenman mesajı: bu haftanın ve gelecek haftanın takvimi (salt okunur, bugünkü hâli)   // transfer mesajı: gelen / giden oyuncunun bilgi şeridi (scouting listesindeki satır) — metnin altında, yanıt düğmelerinin üstünde; teklif panelli mesajda şerit yok (panelde oyuncu kartı var)
                 if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.ScoutReportPrefix)) host.Add(ScoutReportList(m));   // scout raporu: raporlanan oyuncuların listesi (günün bilgisiyle)
@@ -1052,7 +1054,7 @@ namespace SuperLig.Game.Pages
             if (dl > 0 && World.Deals.FirstOrDefault(d => d.Id == dl) is TransferDeal deal && (deal.SellerClubId.HasValue || deal.BuyerClubId != myId)) return Other(deal.BuyerClubId, deal.SellerClubId ?? -1);
             if (m.MatchKey != null && !m.MatchKey.StartsWith(GameSession.CompBannerPrefix) && !m.MatchKey.StartsWith(GameSession.TrainingCardPrefix) && !m.MatchKey.StartsWith(GameSession.ScoutReportPrefix))   // maç anahtarı ("yarışma:tur:ayak:ev:deplasman"); kura bandı anahtarı maç değildir
             {
-                var match = Session.AllMatches().FirstOrDefault(x => x.Key == m.MatchKey);
+                var match = Session.World.MainMatches().FirstOrDefault(x => x.Key == m.MatchKey);
                 if (match != null) return Other(match.HomeClubId, match.AwayClubId);
             }
             Club mine = null;
@@ -1066,7 +1068,7 @@ namespace SuperLig.Game.Pages
             return mine;
         }
 
-        /// <summary>Listede tarihin yanındaki tür: kendi renginde, kalın (USS .inbox-kind.k-…).</summary>
+        /// <summary>Listede satırın sağındaki tür etiketi: FM'deki gibi türün renginde çerçeveli kutu, kalın yazı (USS .inbox-kind.k-…).</summary>
         private static string KindLabel(InboxKind k) => k == InboxKind.RivalManager ? "Rival Manager" : k.ToString();
         private static string KindClass(InboxKind k) => "k-" + k.ToString().ToLowerInvariant();
         private static readonly string[] KindClasses = ((InboxKind[])Enum.GetValues(typeof(InboxKind))).Select(KindClass).ToArray();
@@ -1330,38 +1332,19 @@ namespace SuperLig.Game.Pages
             return true;
         }
 
-        /// <summary>Metindeki kulüp adı: önünde amblem (ClubBadge px), ad kalın ve metinden bir tık büyük (USS .inbox-club-name), kulübün renginde (ClubInk); tıklanınca kulüp sayfası,
-        /// üstüne gelince beyaz. Tek parçadır (satır içinde bölünmez).</summary>
+        /// <summary>Metindeki kulüp adı: önünde amblem (ClubBadge px), ad BEYAZ ve kalın, metinden bir tık büyük (USS .inbox-club-name; karar: kulübün renginde değil); tıklanınca kulüp sayfası,
+        /// üstüne gelince vurgu rengi (Accent). Tek parçadır (satır içinde bölünmez).</summary>
         private static VisualElement ClubChip(Club c, string text, string linkId, bool spaceAfter)
         {
             var chip = new VisualElement(); chip.AddToClassList("inbox-club"); if (!spaceAfter) chip.AddToClassList("tight");
             var bd = ClubLogos.Badge(c, ClubBadge); bd.AddToClassList("inbox-club-badge"); chip.Add(bd);
-            var ink = ClubInk(c);
-            var nm = new Label(text) { pickingMode = PickingMode.Ignore }; nm.AddToClassList("inbox-club-name"); nm.style.color = ink; chip.Add(nm);
+            var nm = new Label(text) { pickingMode = PickingMode.Ignore }; nm.AddToClassList("inbox-club-name"); nm.style.color = Color.white; chip.Add(nm);
             NameLinks.Attach(chip, linkId);
-            chip.RegisterCallback<MouseEnterEvent>(_ => nm.style.color = Color.white);
-            chip.RegisterCallback<MouseLeaveEvent>(_ => nm.style.color = ink);
+            chip.RegisterCallback<MouseEnterEvent>(_ => nm.style.color = Page.Accent);
+            chip.RegisterCallback<MouseLeaveEvent>(_ => nm.style.color = Color.white);
             return chip;
         }
         private const float ClubBadge = 20f;
-        /// <summary>Koyu zeminde okunur yazı için en düşük göreli parlaklık (WCAG; panel zemini ≈ 0,014 — 0,16 ile karşıtlık ≈ 3,3: kalın büyük yazıda okunur).</summary>
-        private const float InkMinLum = 0.16f;
-
-        /// <summary>Kulübün yazı rengi (koyu zeminde): forma rengi (PrimaryColor); koyuysa ikinci renk doygun ve okunursa o (lacivert–sarı kulüpte sarı), değilse birinci renk okunur olana dek beyaza doğru açılır
-        /// (lacivertten açık maviye, siyahtan griye).</summary>
-        public static Color ClubInk(Club c)
-        {
-            var p = SetupFlow.ParseColor(c?.PrimaryColor, new Color(1f, 0.70f, 0.29f));
-            var s2 = SetupFlow.ParseColor(c?.SecondaryColor, Color.white);
-            static float Lin(float v) => v <= 0.04045f ? v / 12.92f : Mathf.Pow((v + 0.055f) / 1.055f, 2.4f);
-            static float Lum(Color x) => 0.2126f * Lin(x.r) + 0.7152f * Lin(x.g) + 0.0722f * Lin(x.b);
-            static float Sat(Color x) { Color.RGBToHSV(x, out _, out float sat, out _); return sat; }
-            if (Lum(p) >= InkMinLum) return p;
-            if (Lum(s2) >= InkMinLum && Sat(s2) >= 0.35f) return s2;
-            var col = p;
-            for (int i = 1; i <= 20 && Lum(col) < InkMinLum; i++) col = Color.Lerp(p, Color.white, i * 0.05f);
-            return col;
-        }
 
         /// <summary>Akıştaki bir kelime: sonrasında boşluk yoksa (noktalama, parantez) sağ aralığı sıfır ("tight").</summary>
         private static Label Word(string text, bool strong, bool spaceAfter)
@@ -1512,6 +1495,24 @@ namespace SuperLig.Game.Pages
         {
             var rows = Compute(world, myClubId, clubs, matches, live);
             if (maxRows > 0 && rows.Count > maxRows) rows = rows.Take(maxRows).ToList();
+            return BuildRows(world, rows, matches, live, compact, narrow, fill);
+        }
+
+        /// <summary>Arşivlenmiş son tablonun satırları (arka plan liginin biten sezonu — SeasonArchive.Leagues; tasarım §2.11): saklanan sırayla, maçlar olmadan.</summary>
+        public static List<Row> FromArchive(Core.Model.World world, int myClubId, IEnumerable<LeagueRow> table)
+        {
+            var list = new List<Row>();
+            foreach (var t in table)
+            {
+                var c = world.GetClub(t.ClubId);
+                list.Add(new Row { Rank = list.Count + 1, ClubId = t.ClubId, Name = c?.Name ?? "—", P = t.P, W = t.W, D = t.D, L = t.L, GF = t.GF, GA = t.GA, Pts = t.Pts, Mine = t.ClubId == myClubId, Human = c?.IsHuman == true });
+            }
+            return list;
+        }
+
+        /// <summary>Lig tablosu, hazır satırlardan (sıra satırların sırasıdır). matches null olabilir: W / D / L hücrelerinde maç kartı açılmaz (arşivlenmiş arka plan ligi).</summary>
+        public static VisualElement BuildRows(Core.Model.World world, List<Row> rows, IEnumerable<Match> matches, IEnumerable<(int home, int away, int hg, int ag)> live, bool compact, bool narrow, bool fill)
+        {
             var cols = new Columns();
             float k = narrow ? 0.67f : 1f;   // dar sürümde sayı sütunları ~2/3
             void Col(string name, string title, float w, System.Func<Row, string> f, bool center = true, char res = NoResult)

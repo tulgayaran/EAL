@@ -11,7 +11,7 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// Scouting: kulübün scout listesi (Club.ScoutedPlayerIds — draft'ta sunulan 250 + ileride scout raporlarıyla keşfedilenler). Sezon boyunca bu oyuncular
-    /// draft'taki bilgi derecesiyle (INFO: full / good / fair / vague) görünür; listede olmayan herkes vague (bkz. Knowledge). Kendi kadromuzdakiler burada değil (Squad).
+    /// draft'taki bilgi derecesiyle (INFO: full / good / fair / none) görünür; listede olmayan herkes none (bkz. Knowledge). Kendi kadromuzdakiler burada değil (Squad).
     /// Filtreler: ad arama (liste içinde) ve FILTER penceresi (PlayerFilter: mevki, yaş, durum, bilgi derecesi, değer, maliyet, CA, PA); sütun sıralaması. Draft kapanmadan liste boş.
     /// Sekmeler: Known Players (scout listesi) · Shortlist (kısa liste — Club.ShortlistIds: oyuncu sayfasındaki ADD TO SHORTLIST ya da oyuncu adının sağ tık menüsüyle eklenir; ✕ ile çıkarılır,
     /// FILTER penceresi ayrı). Başlık şeridi (scout kadrosu) iki sekmede de aynıdır.
@@ -38,7 +38,7 @@ namespace SuperLig.Game.Pages
             bool shortlist = tab == "Shortlist";
             var title = new Label(shortlist ? "SCOUTING — SHORTLIST" : "SCOUTING — KNOWN PLAYERS"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
             // Scout listesi + görevle raporlananlar + tam bilinenler (imza/tam rapor); kendi kadromuz hariç
-            var all = club.ScoutedPlayerIds.Concat(club.ScoutReports.Keys).Concat(club.KnownPlayerIds).Distinct().Select(World.GetPlayer).Where(p => p != null && p.ClubId != club.Id).ToList();
+            var all = club.ScoutedPlayerIds.Concat(club.ScoutReports.Keys).Concat(club.ScoutFactors.Keys).Concat(club.KnownPlayerIds).Distinct().Select(World.GetPlayer).Where(p => p != null && p.ClubId != club.Id).ToList();
             if (!shortlist && all.Count > 0) { var info = new Label($"{all.Count} players reported on"); info.AddToClassList("muted"); head.Add(info); }
             // Sağda scout kadrosu: sayı, seviye (StaffEffects), süren görev / sığa, görevlere harcanan; tıklanınca Staff sayfası
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); head.Add(spacer);

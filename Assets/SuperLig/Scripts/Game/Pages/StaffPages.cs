@@ -16,13 +16,16 @@ namespace SuperLig.Game.Pages
     /// </summary>
     internal static class StaffTable
     {
-        private const float PickW = 60, NameW = 200, AgeW = 48, RoleW = 136, StarsW = 112, AttrW = 46, WageW = 104, ContractW = 100;
+        private const float PickW = 60, NameW = 200, AgeW = 48, RoleW = 136, ClubW = 150, StarsW = 112, AttrW = 46, WageW = 104, ContractW = 100;
 
         /// <summary>Sıralama durumu (sayfa alanında; yeniden çizimde korunur). Varsayılan: kalite azalan.</summary>
         public sealed class Sort { public string Column = "q"; public bool Descending = true; }
 
-        /// <summary>Sıralanabilir personel listesi. picked / toggle verilirse ilk sütun HIRE / ✓ düğmesi (pickEnabled false → soluk); contract → sözleşme sütunu.</summary>
-        public static MultiColumnListView List(List<Staff> rows, bool coaches, Sort sort, Func<Staff, bool> picked = null, Action<Staff> toggle = null, bool pickEnabled = true, bool contract = false)
+        /// <summary>Sıralanabilir personel listesi. picked / toggle verilirse ilk sütun düğmedir: seçili değilken pickLabel (HIRE), seçiliyken ✓ (pickEnabled false → soluk); contract → sözleşme sütunu;
+        /// club → kişinin verideki kulübü (CLUB; draft listesinde ve işe alım sekmesinde); menu verilirse ada sağ tık o kişinin seçeneklerini açar (PlayerMenu.ShowItems; ad üstüne gelince sarı —
+        /// player-link) — kulübün kendi personelinde (Backroom Team) satır başında düğme yoktur.</summary>
+        public static MultiColumnListView List(List<Staff> rows, bool coaches, Sort sort, Func<Staff, bool> picked = null, Action<Staff> toggle = null, bool pickEnabled = true, bool contract = false, bool club = false, string pickLabel = "HIRE",
+                                               Func<Staff, List<(string text, Action act, string why)>> menu = null)
         {
             var keys = new Dictionary<string, Func<Staff, IComparable>>();
             var cols = new Columns();
@@ -36,7 +39,7 @@ namespace SuperLig.Game.Pages
                     b.clicked += () => { if (b.userData is Staff x) toggle(x); };
                     w.Add(b); return w;
                 };
-                c.bindCell = (e, i) => { var x = rows[i]; var b = (Button)e[0]; bool on = picked(x); b.userData = x; b.text = on ? "✓" : "HIRE"; b.EnableInClassList("active", on); b.SetEnabled(pickEnabled); };
+                c.bindCell = (e, i) => { var x = rows[i]; var b = (Button)e[0]; bool on = picked(x); b.userData = x; b.text = on ? "✓" : pickLabel; b.EnableInClassList("active", on); b.SetEnabled(pickEnabled); };
                 cols.Add(c); keys["pick"] = x => picked(x) ? 1 : 0;
             }
             {
@@ -46,13 +49,24 @@ namespace SuperLig.Game.Pages
                     var w = new VisualElement(); w.AddToClassList("cell"); w.AddToClassList("nat-cell");
                     var f = new VisualElement(); f.AddToClassList("flag"); w.Add(f);
                     var l = new Label(); l.AddToClassList("cell"); w.Add(l);   // ad: normal yazı rengi (nat-text soluk)
+                    if (menu != null)
+                    {   // ada sağ tık: kişinin seçenekleri (sağ tık PointerDown düğme 1 ile — ContextClickEvent çalışma zamanında gelmiyor)
+                        l.AddToClassList("player-link");
+                        l.RegisterCallback<PointerDownEvent>(ev =>
+                        {
+                            if (ev.button != 1 || !(w.userData is Staff x)) return;
+                            ev.StopImmediatePropagation();
+                            PlayerMenu.ShowItems(menu(x), ev.position);
+                        }, TrickleDown.TrickleDown);
+                    }
                     return w;
                 };
-                c.bindCell = (e, i) => { var x = rows[i]; Flags.Set(e[0], x.Nation); var l = (Label)e[1]; l.text = x.Name; l.style.unityFontStyleAndWeight = picked != null && picked(x) ? UnityEngine.FontStyle.Bold : UnityEngine.FontStyle.Normal; };
+                c.bindCell = (e, i) => { var x = rows[i]; e.userData = x; Flags.Set(e[0], x.Nation); var l = (Label)e[1]; l.text = x.Name; l.style.unityFontStyleAndWeight = picked != null && picked(x) ? UnityEngine.FontStyle.Bold : UnityEngine.FontStyle.Normal; };
                 cols.Add(c); keys["name"] = x => x.Name;
             }
             cols.Add(Text(rows, "age", "AGE", AgeW, x => x.Age.ToString(), true, _ => "dim")); keys["age"] = x => x.Age;
             cols.Add(Text(rows, "role", "ROLE", RoleW, x => Staff.RoleLabel(x.Role), false, _ => "dim")); keys["role"] = x => Array.IndexOf(Staff.AllRoles, x.Role);
+            if (club) { cols.Add(Text(rows, "club", "CLUB", ClubW, x => string.IsNullOrEmpty(x.ClubName) ? "—" : x.ClubName, false, _ => "dim")); keys["club"] = x => x.ClubName ?? ""; }
             {
                 var c = new Column { name = "q", title = "QUALITY", width = StarsW, resizable = false }; SquadPage.CenterHeader(c);
                 c.makeCell = () => { var w = new VisualElement(); w.AddToClassList("icon-cell"); return w; };
@@ -118,7 +132,7 @@ namespace SuperLig.Game.Pages
 
         private static string Short(StaffAttr a) => a switch
         {
-            StaffAttr.Attacking => "ATT", StaffAttr.Defending => "DEF", StaffAttr.Fitness => "FIT", StaffAttr.Goalkeeping => "GK", StaffAttr.Mental => "MEN", StaffAttr.Tactical => "TAC",
+            StaffAttr.Attacking => "ATT", StaffAttr.Defending => "DEF", StaffAttr.Fitness => "FIT", StaffAttr.Goalkeeping => "GK", StaffAttr.Possession => "POS", StaffAttr.Tactical => "TAC",
             StaffAttr.Technical => "TEC", StaffAttr.Youngsters => "YNG", StaffAttr.ManManagement => "MAN", StaffAttr.Motivating => "MOT", StaffAttr.Discipline => "DIS", StaffAttr.Determination => "DET",
             StaffAttr.JudgingAbility => "JA", StaffAttr.JudgingPotential => "JP", StaffAttr.Physiotherapy => "PHY", _ => "ADA",
         };
@@ -138,7 +152,7 @@ namespace SuperLig.Game.Pages
 
     /// <summary>
     /// STAFF DRAFT — draft'ın son adımı, oyuncular imzalandıktan sonra (DraftStage.Staff): koltuğa sunulan listeden koç ve scout seçimi (Sim.StaffDraft). Üstte sayaçlar (koç n/20, scout n/10, yıllık maaş,
-    /// personel bütçesi ve kalanı — Budget.Staff) ve SUBMIT STAFF; rol filtresi; iki sıralanabilir liste (koçlar, scoutlar; StaffTable) — satır başındaki düğme seçer / bırakır (HIRE / ✓; seçilenin adı kalın);
+    /// personel bütçesi ve kalanı — Club.StaffBudget; altında iki bütçenin kaydırıcısı, Page.BudgetSplit) ve SUBMIT STAFF; rol filtresi; iki sıralanabilir liste (koçlar, scoutlar; StaffTable) — satır başındaki düğme seçer / bırakır (HIRE / ✓; seçilenin adı kalın);
     /// yıllık maaşlar toplamı personel bütçesine sığmalı (StaffCommand), sayaçlar ve listeler yerinde yenilenir. Gönderince "SUBMITTED — waiting"; herkes gönderince draft kapanır. Menüde yalnız bu evrede görünür.
     /// </summary>
     public sealed class StaffDraftPage : Page
@@ -180,7 +194,7 @@ namespace SuperLig.Game.Pages
             {
                 if (rows.Count == 0) return;
                 var w = Widget($"{titleText}  ·  {rows.Count}", out var wb, rows.Count); w.style.minHeight = 180; wb.style.flexGrow = 1;
-                var lv = StaffTable.List(rows, coaches, sort, x => st.StaffPicks.Contains(x.Id), Toggle, !st.StaffDone);
+                var lv = StaffTable.List(rows, coaches, sort, x => st.StaffPicks.Contains(x.Id), Toggle, !st.StaffDone, club: true);
                 lists.Add(lv); wb.Add(lv); area.Add(w);
             }
             bool Show(StaffRole r) => _all || _filter == r;
@@ -214,7 +228,7 @@ namespace SuperLig.Game.Pages
 
             var picks = st.StaffPicks.Select(World.GetStaff).Where(x => x != null).ToList();
             var coaches = picks.Where(x => x.IsCoach).ToList(); var scouts = picks.Where(x => !x.IsCoach).ToList();
-            long wages = picks.Sum(x => x.Wage), budget = club.Budget?.Staff ?? 0; bool over = wages > budget;
+            long wages = picks.Sum(x => x.Wage), budget = club.StaffBudget; bool over = wages > budget;
             var lc = Line($"Coaches: {coaches.Count} / {c.StaffCoachMax}   (min {c.StaffCoachMin})", "hdr-strong"); if (coaches.Count < c.StaffCoachMin) lc.style.color = AttrLow; body.Add(lc);
             var ls = Line($"Scouts: {scouts.Count} / {c.StaffScoutMax}   (min {c.StaffScoutMin})", "hdr-strong"); if (scouts.Count < c.StaffScoutMin) ls.style.color = AttrLow; body.Add(ls);
 
@@ -248,6 +262,8 @@ namespace SuperLig.Game.Pages
             row[row.childCount - 1].style.marginRight = 0;
             box.Add(row);
             body.Add(box);
+            // İki bütçenin kaydırıcısı: transfer bütçesi ↔ personel bütçesi (bu adımda da açık; alt uç seçilenlerin maaş toplamı)
+            { var split = BudgetSplit(club, () => UIShell.Instance.Rebuild()); split.style.marginTop = 8; body.Add(split); }
 
             // Seçilenler: rol sırasıyla, kalite azalan — yıldız · ad · rol · maaş · −
             if (picks.Count > 0)
@@ -289,52 +305,57 @@ namespace SuperLig.Game.Pages
     }
 
     /// <summary>
-    /// STAFF (menü) — kulübün teknik ekibi ve scoutları: üstte özet (koç sayıları ve antrenman çarpanları alan alan, scout sayısı ve seviyesi, süren görevler, yıllık maaş), altında koç ve scout
-    /// tabloları (StaffTable; sözleşme bitişi sütunuyla). Sezon içi işe alım / kovma sonraki adımda. Personel sistemi yoksa (eski kayıt) bilgi satırı.
+    /// STAFF (menü; draft kapanınca) — iki sekme. BACKROOM TEAM: kulübün teknik ekibi ve scoutları — üstte özet (koç sayıları ve antrenman çarpanları alan alan, toparlanma, scout sayısı ve
+    /// seviyesi, süren görevler, yıllık maaş ve personel bütçesi), altında koç ve scout tabloları (StaffTable; sözleşme bitişi sütunuyla) — satır başında düğme yoktur; ada sağ tık seçenekleri açar
+    /// (StaffItems: Release from Contract — onay penceresi kalan sözleşmenin maaşını yazar; draft sürerken soluk). HIRE: işe alınabilecek herkes (havuz ve yapay zekâ kulüplerinin personeli; ad araması, rol filtresi, CLUB sütunu) — satır başındaki HIRE işe alır
+    /// (alınan satırda ✓). Komut: StaffCommand Hire / Fire (GameSession.StaffMarket). Personel yoksa bilgi satırı.
     /// </summary>
     public sealed class StaffPage : Page
     {
         public override string Id => "staff";
         public override string Title => "Staff";
         public override string Icon => "✎";
+        public const string TabTeam = "Backroom Team", TabHire = "Hire";
+        public override IReadOnlyList<string> Tabs => new[] { TabTeam, TabHire };
         private StaffRole? _filter; private bool _all = true;
-        private readonly StaffTable.Sort _sortCoaches = new StaffTable.Sort(), _sortScouts = new StaffTable.Sort();
+        private string _search = "";
+        private readonly StaffTable.Sort _sortCoaches = new StaffTable.Sort(), _sortScouts = new StaffTable.Sort(), _sortHireCoaches = new StaffTable.Sort(), _sortHireScouts = new StaffTable.Sort();
 
         public override VisualElement Build(string tab)
         {
-            var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
+            var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1; page.style.minHeight = 0;
             var club = MyClub; if (club == null) { page.Add(Placeholder("No club.")); return page; }
-            var title = new Label($"STAFF — {club.DisplayName.ToUpperInvariant()}"); title.AddToClassList("page-title"); page.Add(title);
-            if (World.Staff.Count == 0) { page.Add(Placeholder("This save has no staff pool — coaching and scouting run at average strength.")); return page; }
+            bool hire = tab == TabHire;
+            var title = new Label(hire ? "STAFF — HIRE" : $"STAFF — {club.DisplayName.ToUpperInvariant()}"); title.AddToClassList("page-title"); page.Add(title);
+            if (World.Staff.Count == 0) { page.Add(Placeholder("This save has no staff.")); return page; }
+            if (hire) { page.Add(HireTab(club)); return page; }
             var people = World.StaffOf(club).ToList();
             if (people.Count == 0 && World.Draft.Active && World.Draft.Stage == DraftStage.Staff) { page.Add(Placeholder("Hire your coaches and scouts on the Staff page of the draft.")); return page; }
 
-            // Özet şeridi
-            var cf = StaffEffects.CoachFactors(World, club);
-            int nCo = StaffEffects.Count(World, club, StaffRole.Coach), nGk = StaffEffects.Count(World, club, StaffRole.GkCoach), nFi = StaffEffects.Count(World, club, StaffRole.FitnessCoach), nPh = StaffEffects.Count(World, club, StaffRole.Physio), nSc = StaffEffects.Count(World, club, StaffRole.Scout);
-            var sum = new VisualElement(); sum.AddToClassList("row"); sum.AddToClassList("wrow"); sum.style.marginBottom = 8;
-            VisualElement Box(string head, string big, string sub)
-            {
-                var w = Widget(head, out var body, 1f);
-                body.Add(Line(big, "budget-big")); body.Add(Line(sub, "muted"));
-                return w;
-            }
-            sum.Add(Box("COACHES", $"{nCo + nGk + nFi + nPh}", $"{nCo} general · {nGk} goalkeeping · {nFi} fitness · {nPh} physio"));
-            sum.Add(Box("TRAINING", $"×{cf.Average():0.00}", $"attacking {cf[0]:0.00} · defending {cf[1]:0.00} · possession {cf[2]:0.00} · technical {cf[3]:0.00} · physical {cf[4]:0.00}"));
-            var tr = StaffEffects.Treatment(World, club);
-            sum.Add(Box("FITNESS", $"×{StaffEffects.RecoveryFactor(World, club):0.00}", $"recovery · injury risk ×{StaffEffects.InjuryRiskFactor(World, club):0.00} · treatment ×{tr.rate:0.00}{(tr.patients < int.MaxValue ? $" ({tr.patients} injured at a time)" : "")}"));
-            int cap = StaffEffects.ScoutCapacity(World, club);
-            sum.Add(Box("SCOUTS", $"{nSc}", $"scouting level {club.ScoutLevel:0.0} / 5 · assignments {club.ScoutAssignments.Count}{(cap < int.MaxValue ? $" / {cap}" : "")}"));
-            var wagesBox = Box("STAFF WAGES", Money.Format(StaffEffects.YearlyWages(World, club)) + " p/a", $"{Money.Format(StaffEffects.YearlyWages(World, club) / 12)} a month"); wagesBox.style.marginRight = 0; sum.Add(wagesBox);
-            page.Add(sum);
+            // Üstte yalnız iki bütçenin kaydırıcısı (personel ↔ transfer; altında personele ödenen yıllık maaş) — karar: özet kutuları yok; koç ve scout çarpanları hesapta kullanılır, sayfada gösterilmez
+            { var bw = Widget("BUDGETS", out var bbody, 0f); bw.style.marginRight = 0; bw.style.marginBottom = 8; bw.style.width = 720; bw.style.alignSelf = Align.FlexStart; bbody.Add(BudgetSplit(club)); page.Add(bw); }
 
             page.Add(StaffTable.Filter(_filter, _all, r => { _all = r == null; _filter = r; UIShell.Instance.Rebuild(); }));
             var area = new VisualElement(); area.style.flexGrow = 1; area.style.flexDirection = FlexDirection.Column;
+            bool market = !World.Draft.Active;   // kovma draft kapandıktan sonra
+            void Fire(Staff x)
+            {
+                long cost = StaffPool.PayOff(World, x);
+                UIShell.Instance.Confirm("RELEASE STAFF", $"Release {x.Name}?",
+                    cost > 0 ? $"{Money.Format(cost)} is paid for the rest of the contract (June {x.ContractUntil})." : "",
+                    () => { var r = Boot.Send(new StaffCommand { Op = StaffOp.Fire, StaffId = x.Id }); if (!string.IsNullOrEmpty(r.Message)) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); },
+                    "Release", "Cancel");
+            }
+            // ada sağ tık: kendi personelimin seçenekleri (kovma draft kapandıktan sonra)
+            List<(string text, Action act, string why)> StaffItems(Staff x) => new List<(string, Action, string)>
+            {
+                ("Release from Contract", market ? () => Fire(x) : (Action)null, market ? null : "Opens when the draft is over"),
+            };
             void Table(string titleText, bool coaches, List<Staff> rows, StaffTable.Sort sort)
             {
                 if (rows.Count == 0) return;
                 var w = Widget($"{titleText}  ·  {rows.Count}", out var body, rows.Count); w.style.marginRight = 0; w.style.minHeight = 140; body.style.flexGrow = 1;
-                body.Add(StaffTable.List(rows, coaches, sort, contract: true)); area.Add(w);
+                body.Add(StaffTable.List(rows, coaches, sort, contract: true, menu: StaffItems)); area.Add(w);
             }
             bool Show(StaffRole r) => _all || _filter == r;
             Table("COACHES", true, people.Where(x => x.IsCoach && Show(x.Role)).ToList(), _sortCoaches);
@@ -342,6 +363,67 @@ namespace SuperLig.Game.Pages
             if (people.Count == 0) area.Add(Placeholder("No staff."));
             page.Add(area);
             return page;
+        }
+
+        /// <summary>HIRE sekmesi: işe alınabilecek herkes — havuzdakiler ve yapay zekâ kulüplerinin personeli (StaffPool.Draftable; kendi personelim hariç). Üstte ad araması ve sayaç
+        /// (koç n / 20 · scout n / 10 · personel bütçesinden kalan), rol filtresi; iki sıralanabilir liste (koçlar, scoutlar; CLUB sütunuyla). HIRE komutu gönderir (StaffCommand Hire):
+        /// listeler yerinde yenilenir (kaydırma ve sıra korunur), alınan satırda ✓ kalır. Draft sürerken kapalıdır (personel draft'ın Staff sayfasından seçilir).</summary>
+        private VisualElement HireTab(Club club)
+        {
+            var root = new VisualElement(); root.style.flexGrow = 1; root.style.flexDirection = FlexDirection.Column; root.style.minHeight = 0;
+            if (World.Draft.Active) { root.Add(Placeholder("Staff can be hired here when the draft is over.")); return root; }
+            var c = GameConfig.Current;
+            var tools = new VisualElement(); tools.AddToClassList("row"); tools.AddToClassList("tools"); tools.style.alignItems = Align.Center;
+            var search = new TextField { value = _search, tooltip = "Filter the list by name" }; search.AddToClassList("draft-search");
+            tools.Add(new Label("Name") { pickingMode = PickingMode.Ignore }); tools.Add(search);
+            var info = new Label(); info.AddToClassList("muted"); info.style.marginLeft = 14; tools.Add(info);
+            root.Add(tools);
+            root.Add(StaffTable.Filter(_filter, _all, r => { _all = r == null; _filter = r; UIShell.Instance.Rebuild(); }));
+            var host = new VisualElement(); host.style.flexGrow = 1; host.style.flexBasis = 0; host.style.flexDirection = FlexDirection.Column; host.style.minHeight = 0;
+            root.Add(host);
+            var lists = new List<MultiColumnListView>();
+            void Info()
+            {
+                int nc = World.StaffOf(club).Count(x => x.IsCoach), ns = World.StaffOf(club).Count(x => !x.IsCoach);
+                info.text = $"Coaches {nc} / {c.StaffCoachMax}  ·  Scouts {ns} / {c.StaffScoutMax}  ·  Staff budget left {Money.Format(StaffEffects.BudgetLeft(World, club))}";
+            }
+            void Hire(Staff x)
+            {
+                if (x.ClubId == club.Id) return;   // az önce alındı (✓)
+                var r = Boot.Send(new StaffCommand { Op = StaffOp.Hire, StaffId = x.Id });
+                if (!string.IsNullOrEmpty(r.Message)) UIShell.Instance.Toast(r.Message);
+                if (!r.Ok) return;
+                foreach (var lv in lists) lv.RefreshItems();
+                Info();
+            }
+            bool Show(StaffRole r) => _all || _filter == r;
+            void Fill()
+            {
+                host.Clear(); lists.Clear();
+                var tokens = SuperLig.Core.Data.PlayerSearch.Tokens(_search);
+                bool Match(Staff x)
+                {
+                    if (tokens.Length == 0) return true;
+                    string n = SuperLig.Core.Data.PlayerSearch.Normalize(x.Name);
+                    foreach (var t in tokens) if (n.IndexOf(t, StringComparison.Ordinal) < 0) return false;
+                    return true;
+                }
+                var people = World.Staff.Where(x => x.ClubId != club.Id && Show(x.Role) && StaffPool.Draftable(World, x) && Match(x)).ToList();
+                void Table(string titleText, bool coaches, List<Staff> rows, StaffTable.Sort sort, float grow)
+                {
+                    if (rows.Count == 0) return;
+                    var w = Widget($"{titleText}  ·  {rows.Count:N0}", out var wb, grow); w.style.minHeight = 180; w.style.marginRight = 0; wb.style.flexGrow = 1;
+                    var lv = StaffTable.List(rows, coaches, sort, x => x.ClubId == club.Id, Hire, true, club: true);
+                    lists.Add(lv); wb.Add(lv); host.Add(w);
+                }
+                Table("COACHES", true, people.Where(x => x.IsCoach).ToList(), _sortHireCoaches, 2f);
+                Table("SCOUTS", false, people.Where(x => !x.IsCoach).ToList(), _sortHireScouts, 1f);
+                if (people.Count == 0) host.Add(Placeholder("Nobody matches."));
+                Info();
+            }
+            search.RegisterValueChangedCallback(e => { _search = e.newValue; Fill(); });
+            Fill();
+            return root;
         }
     }
 }

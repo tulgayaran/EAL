@@ -53,10 +53,10 @@ namespace SuperLig.Core.Sim
         private static long RoundUp(long v) { if (v <= 0) return 0; long s = FeeStep(v); return (v + s - 1) / s * s; }
         private static long RoundDown(long v) { if (v <= 0) return 0; long s = FeeStep(v); return v / s * s; }
 
-        /// <summary>Kulübün maçları oynatılıyor mu (Premier League ya da Championship kulübü): kiralık oyuncunun ayı gerçek maçlardan sayılır; değilse kurayla (SimPlayed).</summary>
-        public static bool Tracked(World w, Club c) => c != null && (c.InSuperLig || w.ChampionshipClubIds.Contains(c.Id));
-        /// <summary>İki kulüp resmî maçta karşılaşabilir mi (ikisinin de maçları oynatılıyor: lig ya da FA Cup) — "kendi kulübüne karşı oynayabilir" seçeneği yalnız o zaman anlam taşır.</summary>
-        public static bool Meets(World w, Club a, Club b) => Tracked(w, a) && Tracked(w, b);
+        /// <summary>Kulübün lig maçları oynatılıyor mu (Premier League, Championship ya da arka plan ligi — World.LeagueOf): kiralık oyuncunun ayı gerçek maçlardan sayılır; değilse kurayla (SimPlayed).</summary>
+        public static bool Tracked(World w, Club c) => c != null && (c.InSuperLig || w.ChampionshipClubIds.Contains(c.Id) || w.LeagueOf(c.Id) != null);
+        /// <summary>İki kulüp resmî maçta karşılaşabilir mi (ikisi de İngiltere'nin oynanan liglerinde: Premier League ya da Championship — lig ya da FA Cup) — "kendi kulübüne karşı oynayabilir" seçeneği yalnız o zaman anlam taşır.</summary>
+        public static bool Meets(World w, Club a, Club b) => a != null && b != null && (a.InSuperLig || w.ChampionshipClubIds.Contains(a.Id)) && (b.InSuperLig || w.ChampionshipClubIds.Contains(b.Id));
 
         /// <summary>Teklifin değeri, veren kulübün gözünden (€ / ay): oynadığı ve oynamadığı ayın paketlerinden düşüğü.</summary>
         public static long Value(LoanTerms t, Player p) => Math.Min(t.PlayingPackage(p.Wage), t.UnusedPackage(p.Wage));

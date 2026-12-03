@@ -45,7 +45,7 @@ namespace SuperLig.Game.Pages
             Value.Min = o.Value.Min; Value.Max = o.Value.Max; Cost.Min = o.Cost.Min; Cost.Max = o.Cost.Max; Ca.Min = o.Ca.Min; Ca.Max = o.Ca.Max; Pa.Min = o.Pa.Min; Pa.Max = o.Pa.Max;
         }
 
-        /// <summary>Bilgi derecesi sırası: vague 0 · fair 1 · good 2 · scouted 3 · full 4 (Knowledge.InfoLabel).</summary>
+        /// <summary>Bilgi derecesi sırası: none 0 · fair 1 · good 2 · scouted 3 · full 4 (Knowledge.InfoLabel).</summary>
         public static int KnowledgeRank(string label) => label switch { "full" => 4, "scouted" => 3, "good" => 2, "fair" => 1, _ => 0 };
 
         /// <summary>Oyuncu ölçütleri karşılıyor mu. CA / PA bilgiye göre aralığın üst ucuyla (sıralama anahtarıyla aynı: tanınmayan oyuncu iyimser okunur).</summary>
@@ -64,7 +64,7 @@ namespace SuperLig.Game.Pages
             }
             if (Knowledge > 0 && KnowledgeRank(Core.Model.Knowledge.InfoLabel(World, Viewer, p)) < Knowledge) return false;
             if (!Value.Has(Core.Model.Knowledge.ValueEstimate(World, Viewer, p), 1e6)) return false;   // aralıkta ortası (sıralamayla aynı; gerçek değer sızmaz)
-            if (Core.Model.Knowledge.DraftPhase(World) && !Cost.Has(PlayerCols.Cost1Y(p), 1e6)) return false;   // 1 yıllık maliyet yalnız draft'ta (sonra başkasının maaşı gizli)
+            if (Core.Model.Knowledge.DraftPhase(World) && !Cost.Has(PlayerCols.CostSeen(p), 1e6)) return false;   // 1 yıllık maliyet yalnız draft'ta (sonra başkasının maaşı gizli)
             if (!Ca.Empty && !Ca.Has(Core.Model.Knowledge.CaRange(World, Viewer, p).high)) return false;
             if (!Pa.Empty && !Pa.Has(Core.Model.Knowledge.PaRange(World, Viewer, p).high)) return false;
             return true;

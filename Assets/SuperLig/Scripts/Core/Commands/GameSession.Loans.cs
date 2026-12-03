@@ -73,6 +73,8 @@ namespace SuperLig.Core.Commands
         private string LoanBlock(Player p)
         {
             string sur = Surname(p.Name);
+            if (p.Retired) return $"{sur} has retired.";
+            if (p.Retiring) return $"{sur} is retiring at the end of the season.";   // emeklilik: kiralık verilmez, alınmaz
             var live = World.LoanLive(p.Id);
             if (live != null) return live.Status == LoanStatus.Active ? $"{sur} is on loan at {World.GetClub(live.ToClubId)?.Name} until {live.Ends:d MMMM}." : $"{sur} has already agreed to join {World.GetClub(live.ToClubId)?.Name} on loan.";
             if (World.Deals.Any(d => d.PlayerId == p.Id && (d.Status == DealStatus.Agreed || d.Sale && d.Status == DealStatus.Talks)) || World.Bids.Any(b => b.PlayerId == p.Id && b.Status == BidStatus.Accepted))
@@ -130,7 +132,7 @@ namespace SuperLig.Core.Commands
             if (seller.IsHuman)
             {
                 bid.ReplyOn = null;
-                if (!SeatHere(seller.Seat) || SeatAi[seller.Seat])
+                if (!SeatHere(seller.Seat) || SeatAway(seller.Seat))
                 {
                     bid.Response = $"{seller.Name} are not loaning anyone out while their manager is away.";
                     RejectLoanBid(bid, club, seller, p);
@@ -378,7 +380,7 @@ namespace SuperLig.Core.Commands
                     if (SeatHere(bid.BuyerSeat)) Post(bid.BuyerSeat, InboxKind.Transfer, $"{p.Name}: loan offer lapsed", $"The transfer window has closed — your loan offer for **{p.Name}** has lapsed.", playerId: p.Id);
                     continue;
                 }
-                if (bid.SellerSeat >= 0 && bid.SellerSeat < World.HumanSeats && (!SeatOccupied[bid.SellerSeat] || SeatAi[bid.SellerSeat]))
+                if (bid.SellerSeat >= 0 && bid.SellerSeat < World.HumanSeats && (!SeatOccupied[bid.SellerSeat] || SeatAway(bid.SellerSeat)))
                 {
                     if (bid.AiBuyer) { bid.Status = BidStatus.Lapsed; bid.ClosedOn = today; CloseLoanQuestion(bid); }
                     else if (bid.Status == BidStatus.Sent) { bid.Response = $"{seller.Name} are not loaning anyone out while their manager is away."; RejectLoanBid(bid, buyer, seller, p); }
@@ -397,7 +399,7 @@ namespace SuperLig.Core.Commands
             {
                 var p = World.GetPlayer(bid.PlayerId); var buyer = World.GetClub(bid.BuyerClubId); var seller = World.GetClub(bid.SellerClubId);
                 if (p == null || buyer == null || seller == null || p.ClubId != bid.SellerClubId || LoanBlock(p) != null) continue;
-                if (bid.SellerSeat >= 0 && bid.SellerSeat < World.HumanSeats && (!SeatOccupied[bid.SellerSeat] || SeatAi[bid.SellerSeat])) continue;
+                if (bid.SellerSeat >= 0 && bid.SellerSeat < World.HumanSeats && (!SeatOccupied[bid.SellerSeat] || SeatAway(bid.SellerSeat))) continue;
                 if (bid.Status == BidStatus.Sent && bid.SellerSeat < 0) AiLoanReply(bid);
                 else if (bid.Status == BidStatus.Countered && bid.AiBuyer) AiLoanBuyerReply(bid);
             }
@@ -508,7 +510,7 @@ namespace SuperLig.Core.Commands
             Dictionary<int, (double best, long value)> stats = null;
             for (int s = 0; s < World.HumanSeats; s++)
             {
-                if (!SeatOccupied[s] || SeatAi[s]) continue;
+                if (!SeatOccupied[s] || SeatAway(s)) continue;   // vekilde / tatilde kiralık ilgisi doğmaz
                 var club = World.GetHumanClub(s); if (club == null) continue;
                 var squad = World.PlayersOf(club).OrderByDescending(x => x.Ovr).ThenBy(x => x.Id).ToList();
                 double myBest = club.Best11(World);
