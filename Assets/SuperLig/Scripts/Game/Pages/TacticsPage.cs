@@ -236,7 +236,7 @@ namespace SuperLig.Game.Pages
                 var nextComp = Session.NextMatch(club.Id)?.Competition;   // ceza sıradaki maçın yarışma grubunda (Suspension)
                 var shotFor = p.Injured ? Injuries.InjectionMatch(World, p) : null; bool shot = shotFor != null && shotFor.Key == Session.NextMatch(club.Id)?.Key;   // enjeksiyonla sıradaki maçta oynayabilir
                 if (!p.AvailableFor(nextComp) && !shot) card.AddToClassList("out");
-                card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {p.Age} · {p.CurrentStars:0.0}★ · condition {p.Condition}%" + (p.Injured ? " · INJURED" + (shotFor != null ? "\n" + Injuries.InjectionHint() : "") : !p.AvailableFor(nextComp) ? " · SUSPENDED" : "") + "\nDrag onto the pitch to bring him in (swaps with the player there) · click: player page · right-click: drop from squad";
+                card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {p.Age} · {p.CurrentStars:0.0}★ · condition {SuperLig.Core.Sim.Fitness.ConditionText(p.Condition).ToLowerInvariant()}" + (p.Injured ? " · INJURED" + (shotFor != null ? "\n" + Injuries.InjectionHint() : "") : !p.AvailableFor(nextComp) ? " · SUSPENDED" : "") + "\nDrag onto the pitch to bring him in (swaps with the player there) · click: player page · right-click: drop from squad";
                 if (kits) { card.style.marginTop = BenchKit - KitOverlap; Kits.OnCard(card, Kits.Shirt(World, club, false, BenchKit, p.Number), BenchKit, KitOverlap); }
                 RightClickDrops(card, p);
                 Draggable(card, _ => p, OpenPlayer);
@@ -269,21 +269,22 @@ namespace SuperLig.Game.Pages
 
             // Aşinalık: kulübün diziliş / stil / mentalite değerlerinin birleşik puanı (%40 / %40 / %20 — GameConfig.FamWeights); yuvanın (1-2-3) kendi değeri yoktur
             var cfgF = GameConfig.Current; var famC = club.Familiarity; double famV = famC.Of(t); int formIdx = famC.IndexOf(t.Lineup);   // hazır diziliş, kulübün kayıtlı özel dizilişi ya da −1 (kayıtsız özel şekil)
-            var famLbl = VLbl("FAMILIARITY"); famLbl.tooltip = $"Made of the formation ({cfgF.FamWeights[0]:0}%), the style ({cfgF.FamWeights[1]:0}%) and the mentality ({cfgF.FamWeights[2]:0}%). The club keeps one familiarity value for every formation, style and mentality — the three tactics share them. Tactical training sessions raise what you choose for them on the Training page; every match raises what was played, by the minutes played; whatever is neither trained nor played that day fades a little, never below where it started.";
+            var famLbl = VLbl("FAMILIARITY"); famLbl.tooltip = $"Made of the formation, the style and the mentality. The club keeps one familiarity value for every formation, style and mentality — the three tactics share them. Tactical training sessions raise what you choose for them on the Training page; every match raises what was played, by the minutes played; whatever is neither trained nor played that day fades a little, never below where it started.";
             body.Add(famLbl);
             var famRow = new VisualElement(); famRow.AddToClassList("row"); famRow.style.alignItems = Align.Center;
             var bar = new VisualElement(); bar.AddToClassList("tac-fam-bar");
             var fill = new VisualElement(); fill.AddToClassList("tac-fam-fill"); fill.style.width = new Length((float)famV, LengthUnit.Percent);
             fill.style.backgroundColor = famV >= 70 ? AttrHigh : famV >= 45 ? AttrMid : AttrLow;
             bar.Add(fill); famRow.Add(bar);
-            bar.tooltip = $"{famV:0}% — formation {(formIdx >= 0 ? $"{famC.OptionName(FamArea.Formation, formIdx)} {famC.Form[formIdx]:0}" : $"not registered {cfgF.FamUnknownFormation:0}")} · style {t.StyleName} {famC.Style[(int)t.Style]:0} · mentality {t.MentalityName} {famC.Ment[(int)t.Mentality]:0}";
+            // çubuğun açıklaması: üç bileşenin kademe adı — sayı yazılmaz (gizli rakam)
+            bar.tooltip = $"Formation {(formIdx >= 0 ? $"{famC.OptionName(FamArea.Formation, formIdx)}: {TacticFamiliarity.Label(famC.Form[formIdx]).ToLowerInvariant()}" : "not registered")} · style {t.StyleName}: {TacticFamiliarity.Label(famC.Style[(int)t.Style]).ToLowerInvariant()} · mentality {t.MentalityName}: {TacticFamiliarity.Label(famC.Ment[(int)t.Mentality]).ToLowerInvariant()}";
             body.Add(famRow);   // çubuğun yanında yüzde yazılmaz (kademe adı altta yeter)
             var famName = new Label(TacticFamiliarity.Label(famV)); famName.AddToClassList("tac-fam-name"); body.Add(famName);
 
             // Stil
             body.Add(VLbl("STYLE"));
             var styles = Tactic.Styles.Select(Tactic.StyleLabel).ToList();
-            var ddStyle = new DropdownField(styles, styles.IndexOf(t.StyleName)) { tooltip = "Tactical style — the team's game plan. Each style has its own familiarity:\n" + string.Join("\n", Tactic.Styles.Select(x => $"{Tactic.StyleLabel(x)} {famC.Style[(int)x]:0}")) };
+            var ddStyle = new DropdownField(styles, styles.IndexOf(t.StyleName)) { tooltip = "Tactical style — the team's game plan. Each style has its own familiarity:\n" + string.Join("\n", Tactic.Styles.Select(x => $"{Tactic.StyleLabel(x)}: {TacticFamiliarity.Label(famC.Style[(int)x]).ToLowerInvariant()}")) };
             ddStyle.AddToClassList("years-dd"); ddStyle.AddToClassList("tac-dd");
             ddStyle.RegisterValueChangedCallback(e => { var r = Do(new TacticCommand { Op = TacticOp.SetStyle, Slot = club.ActiveTactic, Style = e.newValue }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); });
             body.Add(ddStyle);
@@ -291,7 +292,7 @@ namespace SuperLig.Game.Pages
             // Mentalite
             body.Add(VLbl("MENTALITY"));
             var ments = Tactic.Mentalities.Select(Tactic.MentalityLabel).ToList();
-            var ddMent = new DropdownField(ments, ments.IndexOf(t.MentalityName)) { tooltip = "Mentality — how much risk the team takes. Each mentality has its own familiarity:\n" + string.Join("\n", Tactic.Mentalities.Select(x => $"{Tactic.MentalityLabel(x)} {famC.Ment[(int)x]:0}")) };
+            var ddMent = new DropdownField(ments, ments.IndexOf(t.MentalityName)) { tooltip = "Mentality — how much risk the team takes. Each mentality has its own familiarity:\n" + string.Join("\n", Tactic.Mentalities.Select(x => $"{Tactic.MentalityLabel(x)}: {TacticFamiliarity.Label(famC.Ment[(int)x]).ToLowerInvariant()}")) };
             ddMent.AddToClassList("years-dd"); ddMent.AddToClassList("tac-dd");
             ddMent.RegisterValueChangedCallback(e => { var r = Do(new TacticCommand { Op = TacticOp.SetMentality, Slot = club.ActiveTactic, Mentality = e.newValue }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); });
             body.Add(ddMent);
@@ -327,7 +328,7 @@ namespace SuperLig.Game.Pages
             }
 
             // Otomatik seçim
-            var auto = new Button(() => { var r = Do(new LineupCommand { Op = LineupOp.AutoPick }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = "AUTO PICK", tooltip = "Strongest eleven for the current formation — the Squad Planner's Best XI solver (every fit player tried in every position, highest total of stars; condition below 75 marks a player down) — plus 9 substitutes by ability" };
+            var auto = new Button(() => { var r = Do(new LineupCommand { Op = LineupOp.AutoPick }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); }) { text = "AUTO PICK", tooltip = "Strongest eleven for the current formation — the Squad Planner's Best XI solver (every fit player tried in every position, highest total of stars; tired players are marked down) — plus 9 substitutes by ability" };
             auto.AddToClassList("tool-btn"); auto.AddToClassList("tac-auto"); body.Add(auto);
 
             // Maç talimatları: ayrı pencere (19 kaydırıcı karta sığmaz) — AUTO PICK'in altında INSTRUCTIONS düğmesi ve kaç talimatın varsayılandan farklı olduğu

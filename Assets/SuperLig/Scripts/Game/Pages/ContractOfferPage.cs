@@ -159,6 +159,8 @@ namespace SuperLig.Game.Pages
                     break;
                 case DealStatus.Agreed when !deal.Confirmed:   // sözleşme imzalandı, transfer onayımı bekliyor (soru gelen kutusunda)
                     kind = "counter"; tag = "AWAITING CONFIRMATION"; text = Session.ConfirmDue(deal) ? "Accept, delay or cancel the transfer in your inbox." : "Contract agreed — you will be asked to confirm the transfer.";
+                    if (Session.Deciding(deal))   // oyuncunun seçimi: başka kulüplerle de anlaştı, karar günü seçecek
+                    { tag = "PLAYER DECIDING"; text = $"{string.Join(", ", Session.ChoiceRivals(deal).Select(c => c.DisplayName))} also want him — he decides on {deal.ConfirmOn?.ToString("d MMMM", Ui)}."; }
                     break;
                 case DealStatus.Agreed: kind = "deal"; tag = "DEAL AGREED"; text = $"Joins {my?.DisplayName} on {deal.CompletesOn?.ToString("d MMMM yyyy", Ui)}."; break;
                 case DealStatus.Completed: kind = "deal"; tag = "SIGNED"; text = deal.Renewal ? $"New contract signed on {deal.CompletesOn?.ToString("d MMMM yyyy", Ui)}." : $"Joined {my?.DisplayName} on {deal.CompletesOn?.ToString("d MMMM yyyy", Ui)}."; break;

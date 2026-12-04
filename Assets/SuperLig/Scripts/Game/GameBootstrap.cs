@@ -324,11 +324,16 @@ namespace SuperLig.Game
             var catalog = LoadLeagueCatalog();   // arka plan liglerinin biçimi ve adları (ana iş parçacığında okunur: streamingAssetsPath)
             string staffPath = Path.Combine(Application.streamingAssetsPath, StaffCsvLoader.FileName);   // personel dosyasının yolu da ana iş parçacığında
             string u18Path = Path.Combine(Application.streamingAssetsPath, PlayerCsvLoader.AcademyFileName);   // U18 listesi (yıllık genç girişi)
+            string clubPath = Path.Combine(Application.streamingAssetsPath, ClubCsvLoader.FileName);   // kulüp dosyası (FM27'nin itibarı ve stad kapasitesi)
             var sw = System.Diagnostics.Stopwatch.StartNew();
             _buildTask = Task.Run(() =>
             {
                 GameLog.Start(logPath, "SuperLig günlüğü — Unity");
                 var world = WorldBuilder.Build(CsvReader.ReadFile(path), settings, out var report, catalog);
+                // Kulüp dosyası: StreamingAssets/FM27_Kulupler.dat — kulübün FM27'deki itibarı (Club.Reputation) ve stad kapasitesi (gerçek stad tablosunda olmayan kulübün stadı).
+                // Dosya yoksa itibar yerine kadro gücü kullanılır, stadlar tablodan ya da kadro değerinden gelir.
+                ClubCsvLoader.Report clubRep = ClubCsvLoader.LoadInto(world, clubPath);
+                GameLog.Line(clubRep.Rows > 0 ? $"Kulüp verisi: {clubRep} ({clubPath})" : $"Kulüp dosyası yok ({clubPath}) — itibar yerine kadro gücü; stadlar tablodan ya da kadro değerinden");
                 // Personel: StreamingAssets/FM27_Personel.dat (oyuncu dosyasının yanında) — FM27'nin gerçek teknik ekipleri ve scoutları; herkes kulübüne bağlanır (Sim.StaffPool.Attach).
                 // Dosya yoksa personel sistemi devre dışıdır: draft'ta personel adımı atlanır, etkiler nötr.
                 int staffN = StaffCsvLoader.LoadInto(world, staffPath);
@@ -604,7 +609,7 @@ namespace SuperLig.Game
             catch (System.Exception ex) { Debug.LogError("Kayıt yüklenemedi: " + ex); return false; }
         }
 
-        /// <summary>UI'dan gelen tüm komutlar buradan geçer: yerel → oturum; host → uygula + yayınla; istemci → host'a gönder, yanıtı bekle.</summary>
+        /// <summary>UI'dan gelen tüm komutlar buradan geçer: yerel → oturum; host → uygula + yayınla; istemci → host'a gönder, yanıtı bekle. Gün sonu arka planda sürerken komut geri çevrilir.</summary>
         public CommandResult Send(Command cmd) => Send(cmd, LocalSeat);
 
         /// <summary>Sonucu beklenmeyen komut (maç ilerleme bildirimi): istemcide host'un yankısı beklenmez (NetClient.Post — ekran durmaz); host'ta ve tek oyunculuda Send ile aynı (yerel, anında).</summary>
@@ -620,6 +625,9 @@ namespace SuperLig.Game
         {
             cmd.Seat = seat;
             if (HostLost) return CommandResult.Fail("Connection to the host was lost — reconnecting…");   // kopukken hiçbir komut eski oturuma işlenmez (yeniden bağlanırken Net geçici olarak Local'dir)
+            // Gün sonu arka planda oynanırken menajerden komut alınmaz (karar; ekran da kilitlidir — UIShell.SpinDayEnd): komut, maçların bitmesini beklerken host'un ekranını dondururdu.
+            // Otomatik oynatma (deneme düğmeleri) muaftır: gün sonu orada art arda sürer ve durdurma komutu geçmelidir.
+            if (Session != null && Session.DayEndPending && !Session.AutoPlay && !(cmd is AutoPlayCommand)) return CommandResult.Fail("The day is still being processed — try again in a moment.");
             CommandResult r;
             switch (Net)
             {

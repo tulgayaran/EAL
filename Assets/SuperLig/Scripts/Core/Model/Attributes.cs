@@ -17,8 +17,16 @@ namespace SuperLig.Core.Model
         public int this[Attr a]
         {
             get => _v[(int)a];
-            set => _v[(int)a] = Clamp(value);
+            set { _v[(int)a] = Clamp(value); unchecked { _version++; } }
         }
+
+        /// <summary>OYUNCU SÜRÜMÜ: bir oyuncunun OVR'ını ya da değerini değiştirebilecek her yazmada artar — nitelik yazımı (yukarıdaki atama) ve Player.Position / OvrAdjust / Value ataması
+        /// (<see cref="Touch"/>). OVR sırasına bağlı önbellekler bununla doğrulanır (Knowledge'ın bant A sırası): sürüm aynıysa hiçbir oyuncunun OVR'ı ve değeri değişmemiştir, dünyanın
+        /// taranması gerekmez. Sayaç işlem genelindedir (bütün dünyalar için tek), kayda girmez ve oyun durumunun parçası değildir; taşması zararsızdır.</summary>
+        public static int Version => System.Threading.Volatile.Read(ref _version);
+        private static int _version;
+        /// <summary>Sürümü artırır (bkz. <see cref="Version"/>).</summary>
+        public static void Touch() { unchecked { _version++; } }
 
         /// <summary>Ekran değeri, FM ölçeği 1–20.</summary>
         public int Fm(Attr a) => ToFm(_v[(int)a]);
@@ -27,6 +35,9 @@ namespace SuperLig.Core.Model
         public static int ToFm(int v) => Math.Max(1, Math.Min(FmMax, (v + 4) / 5));
 
         public static int Clamp(int v) => v < 0 ? 0 : (v > 99 ? 99 : v);
+
+        /// <summary>Niteliklerin özeti (47 değerin karması): iki özet eşitse nitelikler aynıdır — OVR önbelleği bununla doğrulanır (Sim.AiClubs.OvrCache).</summary>
+        public long Signature() { unchecked { long h = 1469598103934665603L; for (int i = 0; i < Count; i++) h = (h ^ _v[i]) * 1099511628211L; return h; } }
 
         /// <summary>Bütün nitelikleri d iç puan kaydırılmış kopya (1–99'a kırpılır). Maç motorunun kalite kontrastı kullanır (Sim.Matches.MatchSim.QualityAttrs; GameConfig.MatchQualityContrast) —
         /// oyuncunun kendi nitelikleri değişmez.</summary>

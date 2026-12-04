@@ -660,9 +660,9 @@ namespace SuperLig.Game.Pages
             foreach (var ses in TeamTraining.DisplayRows)
             {
                 double now, later; string tip;
-                if (TeamTraining.AreaOf(ses) is TrainingArea area) { int i = (int)area; now = levels[i]; later = lv7[i]; tip = $"{TeamTraining.Label(area)}: {now:0} today → {later:0} in 7 days with this calendar (neutral {TeamTraining.Neutral[i]:0})"; }
-                else if (ses == TrainingSession.Tactical) { now = famNow; later = fam7; tip = $"Tactical: active tactic ({club.Familiarity.FormationLabel(tac?.Lineup)} · {tac?.StyleName} · {tac?.MentalityName}) familiarity {now:0} today → {later:0} in 7 days"; }
-                else { now = shNow; later = sh7; tip = $"Match Practice: squad match sharpness {now:0} today → {later:0} in 7 days"; }
+                if (TeamTraining.AreaOf(ses) is TrainingArea area) { int i = (int)area; now = levels[i]; later = lv7[i]; tip = $"{TeamTraining.Label(area)}: level {(Math.Round(later) > Math.Round(now) ? "rising" : Math.Round(later) < Math.Round(now) ? "falling" : "steady")} with this calendar"; }
+                else if (ses == TrainingSession.Tactical) { now = famNow; later = fam7; tip = $"Tactical: active tactic ({club.Familiarity.FormationLabel(tac?.Lineup)} · {tac?.StyleName} · {tac?.MentalityName}) familiarity {TacticFamiliarity.Label(now).ToLowerInvariant()}"; }
+                else { now = shNow; later = sh7; tip = $"Match Practice: squad match sharpness {(Math.Round(later) > Math.Round(now) ? "rising" : Math.Round(later) < Math.Round(now) ? "falling" : "steady")}"; }
                 now = Math.Max(0, Math.Min(100, now)); later = Math.Max(0, Math.Min(100, later)); double delta = later - now;
                 var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("ht-lvl");
                 r.Add(Line(TrainingSchedule.Label(ses), "ht-lvl-name"));
@@ -797,7 +797,14 @@ namespace SuperLig.Game.Pages
                     a.EnableInClassList("ask", m.Pending);
                 }
             };
-            list.style.width = 320; list.style.marginRight = 10; list.style.flexShrink = 0; list.AddToClassList("panel");
+            list.style.flexGrow = 1; list.AddToClassList("panel");
+            // Sol sütun: üstte MARK ALL READ, altında liste. Basınca görünen okunmamış mesajların hepsi okunmuş olur (MarkRead — çevrimiçi istemcide her biri host'a bildirilir); yanıt bekleyen soru
+            // yanıtlanana kadar okunmamış görünür (mavi bant) — o yine açılıp yanıtlanmalıdır. Okunmamış yoksa düğme kapalı.
+            var left = new VisualElement(); left.style.width = 320; left.style.marginRight = 10; left.style.flexShrink = 0; left.style.flexDirection = FlexDirection.Column;
+            var readAll = new Button { text = "MARK ALL READ" }; readAll.AddToClassList("tool-btn"); readAll.style.marginLeft = 0; readAll.style.marginBottom = 6; readAll.style.alignSelf = Align.FlexStart;
+            readAll.SetEnabled(msgs.Any(m => !m.Read));
+            readAll.clicked += () => { foreach (var m in msgs.Where(x => !x.Read).ToList()) MarkRead(m); list.RefreshItems(); readAll.SetEnabled(false); };
+            left.Add(readAll); left.Add(list);
 
             var detail = Panel(null, out var detailBody); detail.style.flexGrow = 1; detailBody.style.flexGrow = 1;
             var detailScroll = new ScrollView(ScrollViewMode.Vertical); detailScroll.style.flexGrow = 1; detailBody.Add(detailScroll);   // teklif paneli mesajı uzatır: mesaj kaydırılır
@@ -988,6 +995,7 @@ namespace SuperLig.Game.Pages
                 var m = sel.OfType<InboxMessage>().FirstOrDefault();
                 if (m == null) return;
                 if (!autoSelect) MarkRead(m);   // sayfa açılırken kendiliğinden seçilen mesaj okunmuş sayılmaz; tıklanınca sayılır (menü rozeti düşer)
+                readAll.SetEnabled(msgs.Any(x => !x.Read));
                 _lastSel[seat] = m;
                 title.text = ClubNames.Shorten(World, m.Title); FillBody(text, m);
                 headBadge.Clear(); var hc = RelatedClub(m); if (hc != null) headBadge.Add(ClubLogos.Badge(hc, HeadBadge));
@@ -995,7 +1003,7 @@ namespace SuperLig.Game.Pages
                 ShowAnswer(m);
                 list.RefreshItems();
             };
-            root.Add(list); root.Add(detail);
+            root.Add(left); root.Add(detail);
             if (!_seenPending.TryGetValue(seat, out var seen)) _seenPending[seat] = seen = new HashSet<InboxMessage>();
             int newPending = msgs.FindIndex(m => m.Pending && !seen.Contains(m));   // yeni gelen yanıt bekleyen soru varsa o açılır
             foreach (var m in msgs) if (m.Pending) seen.Add(m);

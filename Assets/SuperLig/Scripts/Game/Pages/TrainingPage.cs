@@ -632,18 +632,18 @@ namespace SuperLig.Game.Pages
                         double now, later; string tip;
                         if (TeamTraining.AreaOf(ses) is TrainingArea ar)
                         {
-                            now = lvNow[(int)ar]; later = lv7[(int)ar]; double pe = Pct(ar, eff7); bool phys = ar == TrainingArea.Physical;
-                            tip = $"{TrainingSchedule.Label(ses)}: {n} session{(n == 1 ? "" : "s")} in the next 7 days. Level {now:0} today → {later:0} in 7 days (neutral {TeamTraining.Neutral[(int)ar]:0}). In a match: {What(ar)} {(phys ? (pe >= 0 ? "−" : "+") : (pe >= 0 ? "+" : "−"))}{Math.Abs(pe):0.0}% (today {(phys ? (Pct(ar, effNow) >= 0 ? "−" : "+") : (Pct(ar, effNow) >= 0 ? "+" : "−"))}{Math.Abs(Pct(ar, effNow)):0.0}%)";
+                            now = lvNow[(int)ar]; later = lv7[(int)ar];   // açıklamada seviye ve maç etkisi sayıyla yazılmaz (gizli rakam): yalnız yön
+                            tip = $"{TrainingSchedule.Label(ses)}: {n} session{(n == 1 ? "" : "s")} in the next 7 days — level {(Math.Round(later) > Math.Round(now) ? "rising" : Math.Round(later) < Math.Round(now) ? "falling" : "steady")}";
                         }
                         else if (ses == TrainingSession.Tactical)
                         {
                             now = famNow; later = fam7;
-                            tip = $"Tactical: {n} session{(n == 1 ? "" : "s")} in the next 7 days. Active tactic ({club.Familiarity.FormationLabel(actTac?.Lineup)} · {actTac?.StyleName} · {actTac?.MentalityName}): familiarity {now:0} today → {later:0} in 7 days. Each Tactical session +{c1.FamSessionGain} × coaching {coachF:0.00}, shared by its two parts; a match +{c1.FamMatchGain} by minutes played; −{c1.FamDecayPerDay} a day for whatever is neither trained nor played.";
+                            tip = $"Tactical: {n} session{(n == 1 ? "" : "s")} in the next 7 days. Active tactic ({club.Familiarity.FormationLabel(actTac?.Lineup)} · {actTac?.StyleName} · {actTac?.MentalityName}): familiarity {TacticFamiliarity.Label(now).ToLowerInvariant()}" + (TacticFamiliarity.Label(later) != TacticFamiliarity.Label(now) ? $" → {TacticFamiliarity.Label(later).ToLowerInvariant()} in 7 days" : "");
                         }
                         else
                         {
                             now = shNow; later = sh7;
-                            tip = $"Match Practice: {n} session{(n == 1 ? "" : "s")} in the next 7 days. Squad match sharpness {now:0} today → {later:0} in 7 days: +{c0.TrainMatchPracticeSharpness} per session up to {c0.TrainMatchPracticeSharpnessCap}, −{TeamTraining.SharpnessRestLoss} every {TeamTraining.SharpnessRestEveryDays} days without a match; a full match +{TeamTraining.SharpnessStarterGain}, unused subs −{TeamTraining.SharpnessBenchLoss}. Each session also adds a quarter session to the four skill areas.";
+                            tip = $"Match Practice: {n} session{(n == 1 ? "" : "s")} in the next 7 days — squad match sharpness {(Math.Round(later) > Math.Round(now) ? "rising" : Math.Round(later) < Math.Round(now) ? "falling" : "steady")}";
                         }
                         afill.style.width = Length.Percent((float)Math.Max(0, Math.Min(100, now)));
                         aproj.style.left = Length.Percent((float)Math.Max(0, Math.Min(100, later)));
@@ -655,15 +655,15 @@ namespace SuperLig.Game.Pages
                         // Maça etki: alan adı + ok (nötrün üstü ▲ yeşil yardım, altı ▼ kırmızı zarar, nötr → beyaz: normalize etki ±0,0125'ten küçük — alanın tavanından bağımsız); sayılar ipucunda
                         var parts = TeamTraining.All.Select(a => { double nv = effMatch.Get(a); bool phys = a == TrainingArea.Physical; double good = phys ? -nv : nv; return $"{What(a)} <color=#{Hex(ArrowColor(good, 0.0125))}>{Arrow(good, 0.0125)}</color>"; });
                         ttMatch.text = $"Next match {(matchIn == 0 ? "today" : matchIn == 1 ? "tomorrow" : $"in {matchIn} days")}: " + string.Join(" · ", parts);
-                        ttMatch.tooltip = string.Join("\n", TeamTraining.All.Select(a => { double pe = Pct(a, effMatch); bool phys = a == TrainingArea.Physical; return $"{What(a)} {(phys ? (pe >= 0 ? "−" : "+") : (pe >= 0 ? "+" : "−"))}{Math.Abs(pe):0.0}%"; }));
+                        ttMatch.tooltip = "";   // etki satırda oklarla; yüzdesi yazılmaz (gizli rakam)
                     }
                     else { ttMatch.text = "No match in the next 7 days."; ttMatch.tooltip = ""; }
                     double perDay = trainDays == 0 ? 0 : (double)loadSum / trainDays;
                     string lvl = perDay < 1.5 ? "Low" : perDay < 3.0 ? "Normal" : perDay < 4.5 ? "High" : "Very high";
-                    // Yük: yalnız kademe sözcüğü (Low · Normal · High turuncu · Very high kırmızı); yük / gün, sakatlık riski ve antrenör çarpanı ipucunda
+                    // Yük: yalnız kademe sözcüğü (Low · Normal · High turuncu · Very high kırmızı); yük / gün, risk çarpanı ve antrenör çarpanı hiçbir yerde yazılmaz (gizli rakam)
                     ttLoad.text = $"Training load: <color=#{Hex(perDay < 3.0 ? UnityEngine.Color.white : perDay < 4.5 ? AttrMid : AttrLow)}>{lvl}</color>";
                     if (perDay >= 3.0) ttLoad.style.color = perDay >= 4.5 ? AttrLow : AttrMid; else ttLoad.style.color = StyleKeyword.Null;
-                    ttLoad.tooltip = $"Load {perDay:0.0} per day (template ≈ 2.3) · injury risk ≈ ×{perDay / 2.3:0.0} of the template · coaching ×{coach.Average():0.00} (your coaches). Each session has a load (Rest 0 · Tactical, Technical, Possession 1 · Attacking, Defending 2 · Physical, Match Practice 3); training injuries follow the daily load, the player's proneness and low condition; Rest and match days carry no training risk.";
+                    ttLoad.tooltip = "Training injuries follow the daily load, the player's proneness and low condition; Rest and match days carry no training risk.";
                 }
             };
             return scroll;
@@ -684,9 +684,9 @@ namespace SuperLig.Game.Pages
             {
                 double v = idx >= 0 && idx < famT.Values(area).Length ? famT.Values(area)[idx] : 0;
                 fill.style.width = Length.Percent((float)Math.Max(0, Math.Min(100, v))); fill.style.backgroundColor = v >= 70 ? AttrHigh : v >= 45 ? AttrMid : AttrLow;
-                bar.tooltip = idx < 0 ? "" : $"{famT.OptionName(area, idx)}: familiarity {v:0} ({TacticFamiliarity.Label(v).ToLowerInvariant()})";
+                bar.tooltip = idx < 0 ? "" : $"{famT.OptionName(area, idx)}: {TacticFamiliarity.Label(v).ToLowerInvariant()}";
             }
-            string AllTip() => string.Join("\n", TacticFamiliarity.Areas.Select(a => TacticFamiliarity.AreaLabel(a) + ": " + string.Join(" · ", famT.Values(a).Select((v, i) => $"{famT.OptionName(a, i)} {v:0}"))));
+            string AllTip() => string.Join("\n", TacticFamiliarity.Areas.Select(a => TacticFamiliarity.AreaLabel(a) + ": " + string.Join(" · ", famT.Values(a).Select((v, i) => $"{famT.OptionName(a, i)} {TacticFamiliarity.Label(v).ToLowerInvariant()}"))));
 
             var tact = _cells.Where(IsTactical).OrderBy(c => c.Day).ThenBy(c => c.Pm).ToList();
             var sel = tact.FirstOrDefault(IsSel);

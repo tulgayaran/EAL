@@ -273,13 +273,15 @@ namespace SuperLig.Game.Pages
         /// <summary>İKİ BÜTÇENİN KAYDIRICISI (Finans §1; FINANCES › Summary, menüdeki Staff sayfası ve draft'ın Staff sayfası; görünüm SplitSlider — FM27'nin Budget Adjustment penceresi): solda yıllık personel
         /// bütçesi, sağda transfer bütçesi, aralarında tek kaydırıcı (adım BudgetRules.Step — €1M; ‹ / › düğmeleri). Sağa kaydırdıkça transfer bütçesi artar, personel bütçesi azalır (toplam sabit);
         /// altında kulübün personele ödediği yıllık maaş. SET BUDGETS komutu gönderir (SetBudgetCommand — personel bütçesi; fark transfer bütçesinden düşer ya da ona eklenir).
-        /// Aralık GameSession.StaffBudgetRange: alt uç personelin yıllık maaş toplamı, üst uç harcanabilir transfer parası. Oyuncu draft'ı sürerken kapalıdır
+        /// Aralık GameSession.StaffBudgetRange: alt uç personelin yıllık maaş toplamı, üst uç harcanabilir transfer parası. Sağdaki transfer rakamı draft sürerken harcanabilir paradır (DraftSpendable). Oyuncu draft'ı sürerken kapalıdır
         /// (StaffBudgetBlocked — kaydırıcı soluk, ipucunda neden). <paramref name="done"/>: komuttan sonra çağrılır (yoksa sayfa yeniden kurulur).</summary>
         protected VisualElement BudgetSplit(Club club, Action done = null)
         {
             int seat = Boot.LocalSeat; long step = BudgetRules.Step;
             string blocked = Session.StaffBudgetBlocked(seat);
-            long staff0 = club.StaffBudget, transfer0 = club.TransferBudget;
+            // Transfer rakamı: draft sürerken HARCANABİLİR para (GameSession.DraftSpendable — transfer bütçesi − imzalananların ayrılmış ilk yıl maaşları; draft sayfalarındaki "left to spend").
+            // Ham Club.TransferBudget draft kapanana kadar ayrılmış maaşları içinde tutar: personel adımında kaydırıcı onu gösterince bütçe olduğundan yüz milyonlarca fazla görünüyordu.
+            long staff0 = club.StaffBudget, transfer0 = club.Seat == seat ? Session.DraftSpendable(seat) : club.TransferBudget;
             var (lo, hi) = Session.StaffBudgetRange(seat);
             long draft = staff0;
             long sMin = Math.Min(lo, staff0) / step, sMax = Math.Max(Math.Max(hi, staff0) / step, sMin);

@@ -59,6 +59,8 @@
 .ready-dots { flex-direction: row; margin-right: 14px; }
 .ready-dot { width: 12px; height: 12px; border-radius: 6px; margin-left: 6px; background-color: rgb(80, 80, 95); }
 .ready-pop { position: absolute; padding: 4px 8px; border-radius: 4px; background-color: rgb(30, 32, 44); border-width: 1px; border-color: var(--line); color: var(--text); font-size: 12px; white-space: nowrap; }   /* noktanın üstüne gelince: menajer · kulüp — durum */
+/* Açıklama etiketi (UIShell.TipTick): öğelerin tooltip yazısı — imleç üstünde durunca; uzun yazı satır kırar (genişlik UIShell.TipMaxWidth ile aynı) */
+.tip-pop { position: absolute; max-width: 380px; padding: 5px 9px; border-radius: 4px; background-color: rgb(30, 32, 44); border-width: 1px; border-color: var(--line); color: var(--text); font-size: 12px; white-space: normal; }
 /* Üstüne-gelince kartı (UIShell.ShowHoverCard): puan cetvelinin W / D / L penceresi — FM düzeni. Ölçüler LeagueTable.Rc* sabitleriyle aynı (kartın boyu oradan hesaplanır): kenar 14, başlık 56, ayırıcı 21, satır 30 px */
 .hover-card { position: absolute; background-color: rgb(34, 35, 44); border-width: 1px; border-color: rgb(70, 72, 90); border-radius: 8px; padding: 14px; overflow: hidden; }
 .rc-card { flex-grow: 1; }
@@ -107,7 +109,7 @@
 .holiday-btn { height: 34px; padding: 0 16px; margin-right: 8px; background-color: rgb(38, 166, 218); color: white; -unity-font-style: bold; border-width: 0; border-radius: 4px; font-size: 13px; -unity-text-align: middle-center; }   /* HOLIDAY: draft bitince hep CONTINUE'nun solunda (Hol rozetinin rengi); tatildeyken kırmızı STOP */
 .holiday-btn:hover { background-color: rgb(70, 186, 232); }
 .holiday-btn.running { background-color: var(--red); }
-.day-spinner-wrap { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center; }   /* gün sonu arka planda sürerken ekranın ortasında dönen daire (UIShell.SpinDayEnd): tam ekran katman, fare olaylarını almaz */
+.day-spinner-wrap { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center; }   /* gün sonu arka planda sürerken ekranın ortasında dönen daire (UIShell.SpinDayEnd): tam ekran katman — gün sonu boyunca tıklamayı tutar (otomatik oynatmada tutmaz) */
 .day-spinner-box { width: 72px; height: 72px; border-radius: 36px; background-color: rgba(8, 9, 14, 0.62); align-items: center; justify-content: center; }
 .day-spinner { width: 44px; height: 44px; border-radius: 22px; border-width: 4px; border-color: rgba(255, 255, 255, 0.22); border-top-color: white; }
 /* HOLIDAY penceresi (tasarım §2.8 "Menajer tatili"): RETURN DATE — kısa yol düğmeleri (gün sayısını kutuya yazar; kutudaki sayıya eşit olan ya da INDEFINITELY vurgulu), gün kutusu + DAYS; TRANSFER OFFERS — seçim düğmeleri
@@ -250,6 +252,7 @@
 .inf-badge.loa { background-color: rgb(20, 143, 119); }                      /* kiralığa açık (Loa) yeşil */
 .inf-badge.ret { background-color: rgb(141, 85, 36); }                       /* sezon sonunda futbolu bırakacak (Ret) kahverengi */
 .cell.age-ret { color: rgb(222, 150, 96); }                                  /* AGE: bırakacağını açıklamış oyuncunun yaşı (kadro, arama ve draft listeleri) */
+.cell.ct-end { color: rgb(222, 150, 96); }                                   /* CONTRACT (Staff › Backroom Team): sözleşmesi bu sezon biten personel — yenilenebilir */
 .inf-badge.prm { background-color: rgb(142, 68, 173); }                      /* daha çok oynatma sözü verildi (Prm) mor */
 .inf-badge.onl { background-color: rgb(175, 96, 26); }                       /* kiralık gelmiş oyuncu (OnL) turuncu-kahve */
 /* INF yığını: rozetler üst üste konmuş kartlar gibi (öndeki tam, arkadaki 6 px sağa 3 px aşağı); tıklayınca yan yana açılır (open) */

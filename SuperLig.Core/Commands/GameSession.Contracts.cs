@@ -56,7 +56,7 @@ namespace SuperLig.Core.Commands
             bool pre = !renewal && PreContractOpen(p);   // sözleşmesinin son aylarındaki, kulübünün uzatmayacağı oyuncu: kulübe teklifsiz, bedelsiz ön sözleşme
             if (!renewal && DraftGenerator.StarLocked(World, p)) return CommandResult.Fail($"{sur} is a superstar — out of reach in your first season.");
             if (club.RefusedPlayerIds.Contains(p.Id)) return CommandResult.Fail($"{sur}'s agent will not talk to you again this season.");
-            var other = World.Deals.FirstOrDefault(d => d.PlayerId == p.Id && d.Seat != seat && d.Status == DealStatus.Agreed);
+            var other = World.Deals.FirstOrDefault(d => d.PlayerId == p.Id && d.Seat != seat && d.Bound);   // oyuncu başka kulübe bağlandı (seçti / onaylandı); imzalı ama seçilmemiş anlaşma engel değildir
             if (other != null) return CommandResult.Fail($"{sur} has already agreed to join {World.GetClub(other.BuyerClubId)?.Name}.");
             var deal = World.Deals.LastOrDefault(d => !d.Sale && d.Seat == seat && d.PlayerId == p.Id && d.Active);
             if (deal != null && deal.Status == DealStatus.Agreed) return CommandResult.Fail(deal.Confirmed ? "Already agreed — he joins when the window opens." : "Contract agreed — the transfer awaits your confirmation.");
@@ -81,6 +81,7 @@ namespace SuperLig.Core.Commands
                 SetOpeningTerms(deal, club, p);
                 World.Deals.Add(deal);
                 GameLog.Event(today, $"sözleşme görüşmesi açıldı ({club.Name} → {p.Name}, {(renewal ? "yenileme" : pre ? $"ön sözleşme — {World.GetClub(p.ClubId.Value)?.Name}" : "serbest")}): menajer {ContractAi.Describe(deal.Counter, false)} istiyor");
+                if (!renewal && !pre) AiRivalDraw(p, club, null, 0);   // serbest oyuncu: görüşme açılınca kurayla yapay zekâ talibi
             }
             var n = deal.Talks;
             if (cmd.Terms == null && !cmd.AcceptCounter) return CommandResult.Success(n.LastResponse);   // yalnızca aç
@@ -121,27 +122,26 @@ namespace SuperLig.Core.Commands
             }
             if (outcome != NegOutcome.Agreed) return CommandResult.Success(n.LastResponse);
             if (deal.Renewal) return CompleteRenewal(seat, club, p, deal, terms);
-            // İMZA: para ayrılmaz, oyuncu gelmez — transfer menajerin onayını bekler: TransferConfirmDays gün sonra yanıt zorunlu soru (AskTransferConfirms → ConfirmTransfer);
-            // erteleme hakkı TransferConfirmDelays aralığından, anlaşma başına kura
+            // İMZA: para ayrılmaz, oyuncu gelmez, oyuncu bağlanmaz — soru günü oyuncunun KARAR GÜNÜdür: süren yarışı varsa (yapay zekâ talibi ya da başka kulüple imzalı anlaşma) onun günü, yoksa
+            // TransferConfirmDays gün sonra. O gün oyuncu anlaştığı kulüplerden birini seçer (PlayerChoice); soru seçilen kulübün menajerine gelir (AskTransferConfirms → ConfirmTransfer).
+            // Erteleme hakkı TransferConfirmDelays aralığından, anlaşma başına kura.
             deal.Agreed = terms.Clone(); deal.Wage = terms.Wage; deal.Years = terms.Years; deal.Status = DealStatus.Agreed; deal.AgreedOn = today;
-            deal.Confirmed = false; deal.CalledOff = false; deal.CompletesOn = null;
+            deal.Confirmed = false; deal.CalledOff = false; deal.CompletesOn = null; deal.Chosen = false;
             deal.DelaysLeft = Math.Max(0, MoraleModel.Pick(GameConfig.Current.TransferConfirmDelays, MoraleModel.Salt(ConfirmSeed(deal), 1)));
-            deal.ConfirmOn = today.AddDays(Math.Max(1, MoraleModel.Pick(GameConfig.Current.TransferConfirmDays, MoraleModel.Salt(ConfirmSeed(deal), 2))));
-            if (DeadlineRush) deal.ConfirmOn = today;   // pencerenin son günü: onay sorusu hemen gelir (aşağıda)
-            LapseBids(p.Id, deal.BidId, $"{p.Name} has agreed terms elsewhere", $"**{p.Name}** has agreed to join **{club.Name}**; your offer for him is off the table.");
-            // Aynı oyuncuyla görüşen diğer insan kulüplerinin görüşmeleri düşer
-            foreach (var o in World.Deals.Where(d => d.PlayerId == p.Id && d.Seat != seat && d.Status == DealStatus.Talks))
-            {
-                o.Status = DealStatus.Cancelled;
-                if (SeatOccupied[o.Seat]) Post(o.Seat, InboxKind.Transfer, $"{p.Name} has agreed terms elsewhere", $"**{p.Name}** has agreed to join **{club.Name}**; your talks with him are over.", playerId: p.Id);
-            }
+            deal.ConfirmOn = ChoiceDay(p.Id, deal.Id) ?? today.Date.AddDays(Math.Max(1, MoraleModel.Pick(GameConfig.Current.TransferConfirmDays, MoraleModel.Salt(ConfirmSeed(deal), 2))));
+            if (DeadlineRush) deal.ConfirmOn = today;   // pencerenin son günü: oyuncu hemen karar verir, onay sorusu hemen gelir (aşağıda)
+            LapseBids(p.Id, deal.BidId, $"{p.Name} has agreed terms elsewhere", $"**{p.Name}** has agreed to join **{club.Name}**; your offer for him is off the table.", aiOnly: true);   // yapay zekâ alıcıların teklifleri (insan satıcının oyuncusu); insan kulüplerinin teklifleri ve görüşmeleri karar gününe kadar sürer
+            var rivals = ChoiceRivals(deal); string decides = deal.ConfirmOn.Value.ToString("d MMMM", GameConfig.Culture);
+            if (!DeadlineRush)
+                foreach (int s in AiHumanSeats(p))   // oyuncuyla işi süren öteki menajerler: karar gününe kadar anlaşan seçime girer
+                    if (s != seat) Post(s, InboxKind.Transfer, $"{club.Name} agree terms with {p.Name}", $"**{p.Name}** has agreed terms with **{club.Name}**. He will decide on **{decides}** between the clubs he has agreed terms with.", playerId: p.Id);
             string seller = deal.SellerClubId.HasValue ? World.GetClub(deal.SellerClubId.Value)?.Name : null;
             string money = (seller != null ? $"**{Money.Format(fee)}** to {seller}, " : "") + $"**{Money.Format(terms.Wage)}** a year to the player"
                          + (terms.SigningFee > 0 ? $", a **{Money.Format(terms.SigningFee)}** signing-on fee" : "") + (terms.AgentFee > 0 ? $", **{Money.Format(terms.AgentFee)}** to his agent" : "");
             string extras = terms.Items.Count > 0 ? " Bonuses and clauses: " + string.Join("; ", terms.Items.Select(ContractAi.Describe)) + "." : "";
-            Post(seat, InboxKind.Transfer, $"Contract agreed: {p.Name}", $"**{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age}) has agreed a **{deal.Years}-year** contract: {money}.{extras}\n\nNothing is paid yet — you will be asked to confirm the transfer.", playerId: p.Id);
-            GameLog.Event(today, $"sözleşme İMZA ({club.Name} ← {p.Name}): bonservis {Money.Format(fee)}; {ContractAi.Describe(terms, true)}; onayda ayrılacak {Money.Format(reserve)}; onay sorusu {deal.ConfirmOn:dd.MM.yyyy}, erteleme hakkı {deal.DelaysLeft}");
-            if (DeadlineRush) AskTransferConfirms();
+            Post(seat, InboxKind.Transfer, $"Contract agreed: {p.Name}", $"**{p.Name}** ({PositionFormat.Fm(p.Position, p.AltPositions)}, {p.Age}) has agreed a **{deal.Years}-year** contract: {money}.{extras}\n\nNothing is paid yet — {(rivals.Count > 0 && !DeadlineRush ? $"he will decide between you and {ClubNames(rivals)} on **{decides}**." : "you will be asked to confirm the transfer.")}", playerId: p.Id);
+            GameLog.Event(today, $"sözleşme İMZA ({club.Name} ← {p.Name}): bonservis {Money.Format(fee)}; {ContractAi.Describe(terms, true)}; onayda ayrılacak {Money.Format(reserve)}; karar ve onay sorusu {deal.ConfirmOn:dd.MM.yyyy}{(rivals.Count > 0 ? " (rakip: " + string.Join(", ", rivals.Select(c => c.Name)) + ")" : "")}, erteleme hakkı {deal.DelaysLeft}");
+            if (DeadlineRush) { PlayerChoice(p.Id); AskTransferConfirms(); }
             return CommandResult.Success(n.LastResponse);
         }
 
@@ -203,10 +203,11 @@ namespace SuperLig.Core.Commands
 
         /// <summary>Koltuğun onay bekleyen alımı (sözleşme imzalandı, menajer henüz onaylamadı); yoksa null.</summary>
         public TransferDeal PendingConfirm(int seat, int playerId) => World.Deals.LastOrDefault(d => d.Seat == seat && d.PlayerId == playerId && d.AwaitingConfirm);
-        /// <summary>Onay sorusu geldi mi (soru günü geçti): ACCEPT / DELAY / CANCEL ancak bundan sonra verilir.</summary>
-        public bool ConfirmDue(TransferDeal deal) => deal != null && deal.AwaitingConfirm && deal.ConfirmOn.HasValue && deal.ConfirmOn.Value.Date <= World.Calendar.Today.Date;
+        /// <summary>Onay sorusu geldi mi (oyuncu bu kulübü seçti ve soru günü geçti): ACCEPT / DELAY / CANCEL ancak bundan sonra verilir.</summary>
+        public bool ConfirmDue(TransferDeal deal) => deal != null && deal.AwaitingConfirm && deal.Chosen && deal.ConfirmOn.HasValue && deal.ConfirmOn.Value.Date <= World.Calendar.Today.Date;
 
-        /// <summary>Her gün: soru günü gelen, onay bekleyen alımlar için menajere yanıt zorunlu soru (yanıtlanmadan gün ilerlemez). Menajeri olmayan ya da vekildeki kulüpte soru menajer dönünce sorulur.</summary>
+        /// <summary>Her gün (oyuncuların seçiminden sonra — PlayerChoicesDaily): oyuncunun seçtiği, soru günü gelen, onay bekleyen alımlar için menajere yanıt zorunlu soru (yanıtlanmadan gün ilerlemez).
+        /// Menajeri olmayan ya da vekildeki kulüpte soru menajer dönünce sorulur.</summary>
         private void AskTransferConfirms()
         {
             foreach (var deal in World.Deals.Where(d => ConfirmDue(d)).ToList())

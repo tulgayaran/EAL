@@ -2376,7 +2376,7 @@ namespace SuperLig.Game.Pages
                 }
                 double en = lp.OnPitch || lp.Used ? lp.Energy : World.GetPlayer(lp.PlayerId)?.Condition ?? 0;
                 c.energy.style.width = new Length((float)Math.Max(0, Math.Min(100, en)), LengthUnit.Percent);
-                c.energy.style.backgroundColor = en >= 70 ? AttrHigh : en >= 45 ? AttrMid : AttrLow; c.energy.tooltip = $"Condition {en:0}%";
+                c.energy.style.backgroundColor = en >= 70 ? AttrHigh : en >= 45 ? AttrMid : AttrLow; c.energy.tooltip = "Condition: " + SuperLig.Core.Sim.Fitness.ConditionText((int)Math.Round(en));   // yalnız söz: yüzde gizli rakamdır
                 ApplyCardMarks(lp, c.marks); if (inXi) ApplyFace(lp, c.marks.parent, 20f);
             }
         }
@@ -3650,7 +3650,7 @@ namespace SuperLig.Game.Pages
             if (comingOn) rt.style.backgroundColor = new Color(0.20f, 0.45f, 0.75f); else RatingStyle(rt, rating); srow.Add(rt);
             card.Add(srow);
             var en = new VisualElement(); en.AddToClassList("mp-fenergy"); en.style.width = new Length((float)Math.Max(0, Math.Min(100, energy)), LengthUnit.Percent); en.style.backgroundColor = energy >= 70 ? AttrHigh : energy >= 45 ? AttrMid : AttrLow; card.Add(en);
-            card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {slot.Title}\n{StarRating.FromOvr(bestOvr):0.0}★ here · condition {energy:0}%\nDrag to another spot or onto a team-mate · click: player page";
+            card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {slot.Title}\n{StarRating.FromOvr(bestOvr):0.0}★ here · condition {SuperLig.Core.Sim.Fitness.ConditionText((int)Math.Round(energy)).ToLowerInvariant()}\nDrag to another spot or onto a team-mate · click: player page";
             if (kits) Kits.OnCard(card, Kits.Shirt(World, MyClub, MyTeam == 1, LineupKit, Num(p)), LineupKit, LineupKitOverlap);   // en son: üst şeridin üstünde
             DraftDraggable(card, p, slot.Code); PlayerMenu.AttachArea(card, p);
             _mTargets.Add((card, slot.Code));
@@ -3706,7 +3706,7 @@ namespace SuperLig.Game.Pages
                     if (cell is Label || cell.ClassListContains("icon-cell") || cell.ClassListContains("last5")) cell.style.flexGrow = 1;
                     h.Add(cell); row.Add(h);
                 }
-                row.tooltip = inactive ? p.Name : $"{p.Name} · condition {cond:0}%\nDrag onto a player on the pitch to bring him on · click: player page";
+                row.tooltip = inactive ? p.Name : $"{p.Name} · condition {SuperLig.Core.Sim.Fitness.ConditionText((int)Math.Round((double)cond)).ToLowerInvariant()}\nDrag onto a player on the pitch to bring him on · click: player page";
                 if (!inactive) { DraftDraggable(row, p, null); _mTargets.Add((row, "B:" + p.Id)); }
                 PlayerMenu.AttachArea(row, p);
                 box.Add(row);

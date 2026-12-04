@@ -252,7 +252,69 @@ namespace SuperLig.Core.Sim
             return list;
         }
 
-        private static string Ordinal(int n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");
+        public static string Ordinal(int n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");
+
+        // ---------- ÖDÜL PARASI (karar; Finans §4.7; GameConfig Prize*) ----------
+
+        /// <summary>Lig sırası ödülü (€): sezon sonu günü, sıra başına PrizeLeaguePerPlace — sonuncu 1 pay, şampiyon kulüp sayısı kadar pay. rank: kulübün sırası (ligde değilse 0, ödül 0).</summary>
+        public static long PrizeLeague(World w, Club club, out int rank)
+        {
+            int n = w.SuperLigClubIds.Count; rank = MoraleModel.LeagueRank(w, club.Id);
+            return rank <= 0 ? 0 : Math.Max(0, n - rank + 1) * GameConfig.Current.PrizeLeaguePerPlace;
+        }
+
+        private static long PrizeAt(long[] a, int i) => a != null && i >= 0 && i < a.Length ? Math.Max(0, a[i]) : 0;
+
+        /// <summary>Kulübün bu sezon kupalarda ve Avrupa'da KAZANDIĞI ödül kalemleri (yarışma, defter notu, bugüne kadarki tutar) — yarışmaların durumundan okunur: Avrupa lig evresinde
+        /// galibiyet ve beraberlikler ("League phase results": birikimli), kaldığı her eleme turu (o turun eşleşmesinde yer alıyorsa: "Knockout play-off", "Round of 16", "Quarter-final",
+        /// "Semi-final", "Final") ve kupa ("Winners"); FA Cup'ta kazandığı her tur ("Third round win" …, "Final win") ve elendiği yarı final / final ("Semi-final", "Runners-up").
+        /// Deftere yazılan tutar kalemin bu sezon yazılmış kısmından düşülerek bulunur (PrizeBooked): hesap her gün yinelenebilir, aynı para iki kez yazılmaz.</summary>
+        public static List<(CompetitionKind comp, string note, long amount)> PrizeItems(World w, Club club)
+        {
+            var c = GameConfig.Current; var list = new List<(CompetitionKind, string, long)>();
+            foreach (var ec in w.EuroCompetitions)
+            {
+                if (ec == null || !ec.Has(club.Id)) continue;
+                var p = ec.Kind == CompetitionKind.ChampionsLeague ? c.PrizeChampionsLeague : c.PrizeEuropaLeague;
+                int wins = 0, draws = 0;
+                foreach (var m in ec.League)
+                {
+                    if (!m.Played || m.HomeClubId != club.Id && m.AwayClubId != club.Id) continue;
+                    int gf = m.HomeClubId == club.Id ? m.HomeGoals : m.AwayGoals, ga = m.HomeClubId == club.Id ? m.AwayGoals : m.HomeGoals;
+                    if (gf > ga) wins++; else if (gf == ga) draws++;
+                }
+                long results = wins * PrizeAt(p, 0) + draws * PrizeAt(p, 1);
+                if (results > 0) list.Add((ec.Kind, "League phase results", results));
+                foreach (var r in ec.Rounds)
+                {
+                    if (!r.Ties.Any(t => t.HighId == club.Id || t.LowId == club.Id)) continue;
+                    var (i, name) = r.Stage == EuroStage.Playoffs ? (2, "Knockout play-off") : r.Stage == EuroStage.RoundOf16 ? (3, "Round of 16") : r.Stage == EuroStage.QuarterFinals ? (4, "Quarter-final")
+                                  : r.Stage == EuroStage.SemiFinals ? (5, "Semi-final") : r.Stage == EuroStage.Final ? (6, "Final") : (-1, null);
+                    if (PrizeAt(p, i) > 0) list.Add((ec.Kind, name, PrizeAt(p, i)));
+                }
+                if (ec.WinnerId == club.Id && PrizeAt(p, 7) > 0) list.Add((ec.Kind, "Winners", PrizeAt(p, 7)));
+            }
+            var fa = w.FaCup;
+            if (fa != null && fa.ClubIds.Contains(club.Id))
+                foreach (var r in fa.Rounds)
+                {
+                    var t = r.Ties.FirstOrDefault(x => x.HighId == club.Id || x.LowId == club.Id); if (t == null || !t.Decided) continue;
+                    int i = (int)r.Stage - (int)CupStage.ThirdRound; bool won = t.WinnerId == club.Id;
+                    string name = r.Stage == CupStage.ThirdRound ? "Third round" : r.Stage == CupStage.FourthRound ? "Fourth round" : r.Stage == CupStage.FifthRound ? "Fifth round"
+                                : r.Stage == CupStage.QuarterFinals ? "Quarter-final" : r.Stage == CupStage.SemiFinals ? "Semi-final" : "Final";
+                    long amount = won ? PrizeAt(c.PrizeFaCup, i) : r.Stage == CupStage.SemiFinals ? PrizeAt(c.PrizeFaCupLosers, 0) : r.Stage == CupStage.Final ? PrizeAt(c.PrizeFaCupLosers, 1) : 0;
+                    if (amount > 0) list.Add((CompetitionKind.FaCup, won ? name + " win" : r.Stage == CupStage.Final ? "Runners-up" : name, amount));
+                }
+            return list;
+        }
+
+        /// <summary>Bu sezon deftere yazılmış ödül parası (€): yarışma ve — verilmişse — nota göre.</summary>
+        public static long PrizeBooked(World w, Club club, CompetitionKind comp, string note = null)
+        {
+            var since = w.SeasonStartDate; long sum = 0;
+            foreach (var en in club.Ledger) if (en.Kind == FinanceKind.PrizeMoney && en.Competition == comp && en.Date.Date >= since && (note == null || en.Note == note)) sum += en.Amount;
+            return sum;
+        }
 
         /// <summary>Verilen günü içeren sezonun başladığı gün: kurulumdaki sezon başı tarihinin o güne kadarki son yıl dönümü (ilk sezondan geriye gitmez).</summary>
         public static DateTime SeasonStartFor(World world, DateTime day)

@@ -1,13 +1,15 @@
 using System;
 using System.Linq;
 using SuperLig.Core.Model;
+using SuperLig.Core.Rating;
 
 namespace SuperLig.Core.Sim
 {
     /// <summary>
     /// OYUNCU YENİ KULÜBE GELMEK İSTER Mİ (tasarım §9 "Oyuncunun isteği"). Kulübü satmaya razı olsa da oyuncu gitmeyebilir: bulunduğu kulüple alıcı kulübü karşılaştırır.
     /// KULÜBÜN ÇEKİCİLİĞİ (0–100; Of) = itibar × AppealWeights[0] + lig × [1] + Avrupa × [2] + FA Cup × [3] (yüzde):
-    ///  · itibar — yapay zekâ kulübünde kadro gücü (Strength: en iyi 11, AppealStrength aralığı 0–100'e); insan kulübünde AppealNewClub (yeni kulüp);
+    ///  · itibar — yapay zekâ kulübünde FM27'nin itibarı (Club.Reputation), eşdeğer Best XI gücüne çevrilip (RepOvr: GameConfig.ClubRepFm → ClubRepOvr) AppealStrength aralığından 0–100'e;
+    ///    itibar verisi olmayan kulüpte kadro gücü (Strength: en iyi 11); insan kulübünde AppealNewClub (yeni kulüp);
     ///  · lig — sezonun ortalama sırası (oynanan her haftanın sonundaki sıra; 1. = 100 · sonuncu = 0), itibarla harmanlı: sıranın ağırlığı oynanan maç ÷ AppealLeagueMatches —
     ///    bugünkü sıra tek başına sayılmaz, birkaç haftalık liderlik kulübü dev yapmaz; İngiltere'nin alt lig kulübünde kadro gücünün AppealLowerLeaguePct %'si; yabancı kulüpte
     ///    (ligi oyunda oynanmaz) kadro gücü;
@@ -22,10 +24,13 @@ namespace SuperLig.Core.Sim
     /// OLASILIK (JoinChance): fark ≤ 0 → 1; değilse taban + (1 − taban) / (1 + e^((fark − JoinCurve[0]) / JoinCurve[1])) — taban oyuncu başına JoinFloor.
     /// KARAR (Willing): oyuncu + alıcı kulüp + sezon başına tek zar olasılıkla karşılaştırılır — aynı sezonda yeniden sormak sonucu değiştirmez; kulüplerin durumu değişince olasılık,
     /// onunla yanıt değişebilir. İsteksiz gelen oyuncu maaş isteğini fark puanı başına JoinWagePremium % artırır (WagePremium). Bütün kuralar deterministiktir (dünya tohumu + oyuncu).
+    /// SEÇİM (ChoiceScore; tasarım §9 "Oyuncunun seçimi"): birden çok kulüple anlaşan oyuncu puanı en yüksek kulübü seçer — puan = −fark (Gap) + maaş puanı + kura. Maaş puanı: sözleşme paketinin
+    /// (ContractAi.PackageValue) piyasa maaşını (MarketWage: bugünkü maaşı ile maaş modelinin büyüğü — yapay zekâ kulübünün verdiği) aştığı her %10 için JoinChoiceWage puan; kura ± JoinChoiceNoise
+    /// (oyuncu + kulüp + sezon başına).
     /// </summary>
     public static class ClubAppeal
     {
-        private const int ItAmbition = 1, ItFloor = 2, ItDice = 3, ItFree = 4, ItPlay = 5, ItUnhappy = 6, ItVeteran = 7, ItPremium = 8, ItStar = 9, ItEuro = 10;
+        private const int ItAmbition = 1, ItFloor = 2, ItDice = 3, ItFree = 4, ItPlay = 5, ItUnhappy = 6, ItVeteran = 7, ItPremium = 8, ItStar = 9, ItEuro = 10, ItChoice = 11;
         /// <summary>FA Cup'ı kazanmak için geçilen tur sayısı (3. tur … final).</summary>
         private const int CupRounds = 6;
 
@@ -41,8 +46,22 @@ namespace SuperLig.Core.Sim
         /// <summary>Kadro gücü 0–100: en iyi 11'in ortalama OVR'ı, AppealStrength aralığından.</summary>
         public static double Strength(World w, Club club) => club == null ? 0 : Scale(club.Best11(w));
 
-        /// <summary>İtibar 0–100: yapay zekâ kulübünde kadro gücü, insan kulübünde yeni kulüp değeri.</summary>
-        public static double Reputation(World w, Club club) => club == null ? 0 : club.IsHuman ? GameConfig.Current.AppealNewClub : Strength(w, club);
+        /// <summary>KULÜBÜN İTİBAR GÜCÜ, Best XI ölçeğinde (OVR): FM27'nin itibarı (Club.Reputation) GameConfig.ClubRepFm → ClubRepOvr parçalı doğrusal tablosundan eşdeğer Best XI gücüne
+        /// çevrilir (uçların dışında uç değer). İtibarı olmayan kulüpte (insan kulübü; veri yok; tablo boş) kadronun Best XI'i. Kulüpleri itibara göre dizen her yer bunu kullanır.</summary>
+        public static double RepOvr(World w, Club club)
+        {
+            if (club == null) return 0;
+            var c = GameConfig.Current; double[] x = c.ClubRepFm, y = c.ClubRepOvr;
+            if (club.IsHuman || club.Reputation <= 0 || x == null || y == null || x.Length < 2 || y.Length < x.Length) return club.Best11(w);
+            double r = club.Reputation;
+            if (r <= x[0]) return y[0];
+            for (int i = 1; i < x.Length; i++)
+                if (r <= x[i]) return x[i] <= x[i - 1] ? y[i] : y[i - 1] + (y[i] - y[i - 1]) * (r - x[i - 1]) / (x[i] - x[i - 1]);
+            return y[x.Length - 1];
+        }
+
+        /// <summary>İtibar 0–100: yapay zekâ kulübünde FM27'nin itibarı (RepOvr, kadro gücü ölçeğinden), insan kulübünde yeni kulüp değeri.</summary>
+        public static double Reputation(World w, Club club) => club == null ? 0 : club.IsHuman ? GameConfig.Current.AppealNewClub : Scale(RepOvr(w, club));
 
         /// <summary>Lig payı 0–100. Lig kulübünde sezonun ortalama sırası (LeagueSeason: oynanan her haftanın sonundaki sıra, 1. = 100 · sonuncu = 0) itibarla harmanlanır:
         /// pay = (1 − k) × itibar + k × ortalama sıra puanı, k = oynadığı lig maçı ÷ AppealLeagueMatches (en çok 1) — bugünkü sıra tek başına sayılmaz, sıra sezon ilerledikçe ağırlık kazanır.</summary>
@@ -230,6 +249,21 @@ namespace SuperLig.Core.Sim
         {
             double g = Gap(w, p, buyer); if (g <= 0) return 1;
             return 1 + g * MoraleModel.PickD(GameConfig.Current.JoinWagePremium, MoraleModel.Salt(Seed(w, p), ItPremium), 1.5) / 100.0;
+        }
+
+        /// <summary>Oyuncunun piyasa maaşı (€ / yıl): bugünkü maaşı ile maaş modelinin değerinden büyüğü — yapay zekâ kulübünün verdiği maaş (GameSession.AiTransferExecute); seçim puanının ölçüsü.</summary>
+        public static long MarketWage(World w, Player p) => Math.Max(p.Wage, WageModel.Estimate(p, w.Settings.Seed));
+
+        /// <summary>SEÇİM PUANI: oyuncunun anlaştığı kulüpler arasındaki tercihi — en yüksek puanlı kulübü seçer. package: kulübün verdiği sözleşmenin yıllık maaş karşılığı (insan kulübünde
+        /// ContractAi.PackageValue; yapay zekâ kulübünde MarketWage). Parçalar ayrıca döner (günlük): gap = oyuncunun gözündeki fark (artı = kulüp daha az çekici), wagePts = maaş puanı, noise = kura.</summary>
+        public static double ChoiceScore(World w, Player p, Club club, double package, out double gap, out double wagePts, out double noise)
+        {
+            var c = GameConfig.Current;
+            gap = Gap(w, p, club);
+            double market = Math.Max(1, MarketWage(w, p));
+            wagePts = (package / market - 1) * 10 * c.JoinChoiceWage;
+            noise = (MoraleModel.Unit(MoraleModel.Salt(Seed(w, p), ItChoice, club.Id, w.Calendar.Season)) * 2 - 1) * Math.Max(0, c.JoinChoiceNoise);
+            return -gap + wagePts + noise;
         }
 
         /// <summary>Günlük ve ölçüm için: iki kulübün çekiciliği, fark ve olasılık tek satırda.</summary>

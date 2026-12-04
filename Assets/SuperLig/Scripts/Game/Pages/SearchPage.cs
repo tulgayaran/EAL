@@ -50,7 +50,10 @@ namespace SuperLig.Game.Pages
                     var badge = ClubLogos.Badge(club, 26, 8); badge.style.marginRight = 8; row.Add(badge);
                     var name = new Label(club.DisplayName); name.AddToClassList("fr-name"); row.Add(name);
                     var where = new Label($"{club.Country} · {club.LeagueName}"); where.AddToClassList("fr-where"); row.Add(where);
-                    var str = new Label($"Best XI {best:0}"); str.AddToClassList("fr-str"); str.tooltip = club.IsHuman ? $"Managed by {club.ManagerName}" : ""; row.Add(str);
+                    // güç yalnız sözle, kendi kadromuza göre (Friendlies.Strength: Much stronger … Much weaker; hazırlık maçı listesindeki etiket) — Best XI rakamı gizlidir, yazılmaz; kendi kulübümde boş
+                    var mine = MyClub; string strText = ""; int strLvl = 0;
+                    if (mine != null && club.Id != mine.Id && best > 0) (strText, strLvl) = SuperLig.Core.Sim.Friendlies.Strength(World, mine, club);
+                    var str = new Label(strText); str.AddToClassList("fr-str"); str.style.color = strLvl > 0 ? AttrHigh : strLvl == 0 ? AttrMid : AttrLow; str.tooltip = club.IsHuman ? $"Managed by {club.ManagerName}" : ""; row.Add(str);
                     row.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(club));
                     box.Add(row);
                 }
@@ -80,7 +83,7 @@ namespace SuperLig.Game.Pages
             var st = World.Draft.Seats[GameBootstrap.Instance.LocalSeat];
             string draftNote = !draft || st == null || st.Submitted ? "" : st.Phase == DraftPhase.PrePicks
                 ? $"  Draft step 1: + ADD uses one of your {GameConfig.Current.DraftPrePicks} own picks ({st.PrePicks.Count} used)."
-                : "  Draft step 2: only players on your scouting list can be added.";
+                : "";
             var note = new Label($"{(clubs.Count > 0 ? clubs.Count + (clubs.Count == 1 ? " team, " : " teams, ") : "")}{rows.Count} players (accents and case ignored; several words match anywhere in the name). INFO partial = not on your scouting list: CA and attributes appear as ranges (white = uncertain)." + draftNote);
             note.AddToClassList("muted"); note.style.marginTop = 4; page.Add(note);
             return page;

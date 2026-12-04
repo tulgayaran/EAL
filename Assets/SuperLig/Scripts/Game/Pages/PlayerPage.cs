@@ -357,7 +357,7 @@ namespace SuperLig.Game.Pages
             string joins = deal.CompletesOn.HasValue && deal.CompletesOn.Value.Date > World.Calendar.Today.Date ? $"he joins when the window opens on {deal.CompletesOn.Value.ToString("d MMMM yyyy", Ui)}" : "he is in your squad";
             return deal.Status switch
             {
-                DealStatus.Agreed when !deal.Confirmed => $"Contract agreed on {deal.AgreedOn?.ToString("d MMMM yyyy", Ui)} — {(Session.ConfirmDue(deal) ? "confirm the transfer in your inbox" : "awaiting your confirmation")}",
+                DealStatus.Agreed when !deal.Confirmed => $"Contract agreed on {deal.AgreedOn?.ToString("d MMMM yyyy", Ui)} — {(Session.ConfirmDue(deal) ? "confirm the transfer in your inbox" : Session.Deciding(deal) ? $"he decides on {deal.ConfirmOn?.ToString("d MMMM", Ui)}" : "awaiting your confirmation")}",
                 DealStatus.Agreed => $"Contract agreed on {deal.AgreedOn?.ToString("d MMMM yyyy", Ui)} — {joins}",
                 DealStatus.Completed => $"Joined on {deal.CompletesOn?.ToString("d MMMM yyyy", Ui)}",
                 DealStatus.Failed => "His agent will not talk to you again this season",
@@ -421,7 +421,7 @@ namespace SuperLig.Game.Pages
             }
             string st = deal == null ? "No offer made"
                 : deal.Status == DealStatus.Talks ? (deal.Talks.Round == 0 ? "Talks open — their terms are on the table" : $"Talks open — round {deal.Talks.Round}, patience {deal.Talks.Mood}%")
-                : deal.AwaitingConfirm ? (Session.ConfirmDue(deal) ? "Contract agreed — confirm the transfer in your inbox" : "Contract agreed — awaiting your confirmation")
+                : deal.AwaitingConfirm ? (Session.ConfirmDue(deal) ? "Contract agreed — confirm the transfer in your inbox" : Session.Deciding(deal) ? $"Contract agreed — he decides on {deal.ConfirmOn?.ToString("d MMMM", Ui)}" : "Contract agreed — awaiting your confirmation")
                 : deal.Status == DealStatus.Agreed ? $"Agreed — joins {deal.CompletesOn?.ToString("d MMMM", Ui)} for {Money.Format(deal.Fee)} + {Money.Format(deal.Wage)} p/a"
                 : deal.Status == DealStatus.Completed ? "Joined your club"
                 : deal.Status == DealStatus.Failed ? "Talks over — his agent will not talk to you this season"
@@ -646,7 +646,7 @@ namespace SuperLig.Game.Pages
                 d.AddToClassList(fam == Familiarity.Natural ? "natural" : fam == Familiarity.Accomplished ? "accomplished" : fam == Familiarity.Competent ? "competent" : fam == Familiarity.Unconvincing ? "unconvincing" : fam == Familiarity.Awkward ? "awkward" : "ineffectual");
                 d.style.position = UnityEngine.UIElements.Position.Absolute; d.style.left = Length.Percent(x); d.style.top = Length.Percent(y);
                 d.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
-                var (sLo, sHi) = SuperLig.Core.Rating.SquadCoverage.StarsRange(GameBootstrap.Instance?.World, GameBootstrap.Instance?.MyClub, p, stars); d.tooltip = $"{name} · {PositionFit.Label(fam)} ({rating}) · " + (sHi > sLo + 1e-9 ? $"{sLo:0.0}–{sHi:0.0}★ (not fully known)" : $"{sLo:0.0}★");
+                var (sLo, sHi) = SuperLig.Core.Rating.SquadCoverage.StarsRange(GameBootstrap.Instance?.World, GameBootstrap.Instance?.MyClub, p, stars); d.tooltip = $"{name} · {PositionFit.Label(fam)} · " + (sHi > sLo + 1e-9 ? $"{sLo:0.0}–{sHi:0.0}★ (not fully known)" : $"{sLo:0.0}★");
                 return d;
             }
             foreach (var kv in PosXY)
@@ -679,7 +679,7 @@ namespace SuperLig.Game.Pages
             d.style.left = Length.Percent(x); d.style.top = Length.Percent(y);
             d.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
             var (sLo, sHi) = SuperLig.Core.Rating.SquadCoverage.StarsRange(World, MyClub, _p, stars);   // tanınmayan oyuncuda yıldız aralık (gerçek CA sızmaz)
-            d.tooltip = $"{name} · {PositionFit.Label(fam)} ({rating}) · " + (sHi > sLo + 1e-9 ? $"{sLo:0.0}–{sHi:0.0}★ (not fully known)" : $"{sLo:0.0}★") + (selected ? "  (highlighted)" : "  — click to highlight");
+            d.tooltip = $"{name} · {PositionFit.Label(fam)} · " + (sHi > sLo + 1e-9 ? $"{sLo:0.0}–{sHi:0.0}★ (not fully known)" : $"{sLo:0.0}★") + (selected ? "  (highlighted)" : "  — click to highlight");
             d.RegisterCallback<ClickEvent>(_ => onClick());
             return d;
         }
@@ -707,7 +707,7 @@ namespace SuperLig.Game.Pages
             var hlLabel = new Label($"Highlight: {hlName} · {PositionFit.Label(hlFam)}"); hlLabel.AddToClassList("wline"); hlLabel.AddToClassList("hdr-strong"); hl.Add(hlLabel);
             var (hlLo, hlHi) = SuperLig.Core.Rating.SquadCoverage.StarsRange(World, MyClub, _p, hlStarVal);   // tanınmayan oyuncuda aralık: kesin kısım sarı, belirsiz beyaz
             var hlStars = MakeStars(hlLo, false, 12, hlHi > hlLo + 1e-9 ? hlHi : -1); hlStars.style.marginLeft = 10; hlStars.style.flexShrink = 0;
-            hlStars.tooltip = (hlHi > hlLo + 1e-9 ? $"{hlLo:0.0}–{hlHi:0.0}★ (not fully known)" : $"{hlLo:0.0}★") + $" at {hlName} · {PositionFit.Label(hlFam)} ({hlRating})";
+            hlStars.tooltip = (hlHi > hlLo + 1e-9 ? $"{hlLo:0.0}–{hlHi:0.0}★ (not fully known)" : $"{hlLo:0.0}★") + $" at {hlName} · {PositionFit.Label(hlFam)}";
             hl.Add(hlStars);
             body.Add(hl);   // bilgi düzeyi etiketi artık COACH SUMMARY kartında, yıldızların yanında (ScoutBadge)
 
@@ -752,7 +752,7 @@ namespace SuperLig.Game.Pages
             var c = AttrColor(range ? mid : lo);
             var row = new VisualElement(); row.AddToClassList("attr-row");
             row.userData = weight;
-            if (weight > 0) row.tooltip = $"Used in this position's rating (weight {weight:0} of 100)";
+            if (weight > 0) row.tooltip = "Used in this position's rating";   // ağırlığın sayısı yazılmaz (gizli rakam)
             var box = new VisualElement(); box.AddToClassList("attr-namebox");
             var fill = new VisualElement(); fill.AddToClassList("attr-fill");
             // Kısmen tanınan oyuncu: çubuk alt sınıra kadar dolu (belirsiz bölge çizilmez; aralık sağdaki rakamda görünür)
@@ -854,7 +854,7 @@ namespace SuperLig.Game.Pages
                 body.Add(head);
                 body.Add(OneLine($"Out for {SuperLig.Core.Sim.Injuries.Label(inj, World.Calendar.Today)} · {SuperLig.Core.Sim.Injuries.SeverityLabel(inj.Severity).ToLowerInvariant()} injury, since {inj.Start:d MMM}", "attr-lo"));   // kesin süre yok: aralık, zamanla daralır
             }
-            body.Add(Meter("Condition", _p.Condition, SuperLig.Core.Sim.Fitness.ConditionText(_p.Condition)));      // yüzde yok: söz + çubuk (yüzde ipucunda)
+            body.Add(Meter("Condition", _p.Condition, SuperLig.Core.Sim.Fitness.ConditionText(_p.Condition)));      // yüzde yok: söz + çubuk (yüzde hiçbir yerde yazılmaz — gizli rakam)
             body.Add(Meter("Match sharpness", _p.Sharpness, SuperLig.Core.Sim.Fitness.SharpnessText(_p.Sharpness)));
             if (inj == null) body.Add(Line("Injury risk: —", "muted"));   // sakatta bu satırın yerini "Out for …" alır (satır sayısı aynı)
             return w;
@@ -1013,7 +1013,6 @@ namespace SuperLig.Game.Pages
         {
             var row = new VisualElement(); row.AddToClassList("meter-row");
             var l = new Label(text != null ? $"{label}  ·  {text}" : $"{label}  {pct}%"); l.AddToClassList("wline"); row.Add(l);
-            if (text != null) row.tooltip = $"{label}: {pct}%";
             var m = new VisualElement(); m.AddToClassList("meter");
             var f = new VisualElement(); f.AddToClassList("meter-fill"); f.style.width = Length.Percent(pct);
             f.AddToClassList(pct >= 75 ? "fill-hi" : pct >= 50 ? "fill-mid" : "fill-lo");

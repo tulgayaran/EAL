@@ -106,7 +106,7 @@ namespace SuperLig.Game.Pages
 
         /// <summary>Squad › Set Pieces: yan yana PENALTIES · FREE KICKS · CORNERS pencereleri (sayfa boyunca). Her pencerede üstte VURUCU SIRASI — 1–SetPieceListMax sıra (sıra numarası, ad — tıklanır, mevki,
         /// o vuruşun nitelikleri, ▲ ▼ ×), boş sıra "—"; altında KADRO LİSTESİ — listede olmayan bütün A takımı oyuncuları aynı sütunlarla, sağda "+" (sıranın sonuna ekler; sıra doluyken kapalı), kendi içinde kayar.
-        /// Nitelikler o vuruşa girenlerdir (MatchRatings.SetPieceAttrs — penaltıda Pen · Com · Fin, frikikte FK · LSh · Com, kornerde Cro · Vis · BCt · Dec; 1–20, oyunun nitelik renkleriyle: AttrColor).
+        /// Nitelikler o vuruşa girenlerdir (MatchRatings.SetPieceAttrs — penaltıda Pen · Com · Fin, frikikte FK · LSh · Com, kornerde Cor · Cro · Vis; 1–20, oyunun nitelik renkleriyle: AttrColor).
         /// Sütun başlığına tıklayınca kadro listesi o sütuna göre sıralanır (nitelik en yüksekten, ad ve mevki baştan; ikinci tık tersine; sıralı başlık turuncu) — başlangıçta kaleciden forvete, sonra ad.
         /// Motorun bileşik vurucu puanı hiçbir yerde gösterilmez (karar: kimin iyi vurduğunu menajer niteliklerden kendisi çıkarır). Her değişiklik sıranın yeni hâlini gönderir (SetPieceCommand — ağda taşınır,
         /// kayda girer). Maçta sıradaki sahadaki ilk oyuncu vurur; sıra boşsa ya da sıradan sahada kimse yoksa motor seçer. Kadrodan ayrılan oyuncu görünmez. Açıklama metni yoktur.</summary>
@@ -378,7 +378,7 @@ namespace SuperLig.Game.Pages
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); row.Add(spacer);
             if (IsMine)
             {
-                var quick = new Button(() => { Boot.Send(new LineupCommand { Op = LineupOp.AutoPick }); UIShell.Instance.Rebuild(); }) { text = "Quick Pick", tooltip = "Strongest eleven for the current formation (the Squad Planner's Best XI solver; fit players only, condition below 75 marks a player down) + 9 substitutes by ability" };
+                var quick = new Button(() => { Boot.Send(new LineupCommand { Op = LineupOp.AutoPick }); UIShell.Instance.Rebuild(); }) { text = "Quick Pick", tooltip = "Strongest eleven for the current formation (the Squad Planner's Best XI solver; fit players only, tired players are marked down) + 9 substitutes by ability" };
                 quick.AddToClassList("tool-btn");
                 quick.SetEnabled(club.PlayerIds.Count >= 11);
                 row.Add(quick);
@@ -897,7 +897,7 @@ namespace SuperLig.Game.Pages
 
         /// <summary>SHP (karar; tasarım §11.5): FM'in maç formu işareti — renkli kare içinde koyu sembol. Uçlar: maç formu Fitness.SharpFrom (90) ve üstü yeşil kutuda ✓ (Sharp),
         /// Fitness.SharpLackingBelow'un (40) altı kırmızı kutuda — (Lacking sharpness). Arası hep ÇİFT OK: son 7 günde yükseldiyse yukarı (Gaining sharpness), düştüyse aşağı (Losing sharpness;
-        /// yön Fitness.StateOf — maç formu günlüğünden); kutunun rengi seviyeden: 75 ve üstü açık yeşil, 60 ve üstü sarı, altı turuncu. Üstüne gelince etikette (HoverCell) durum, yüzde ve son 7 günün değişimi.</summary>
+        /// yön Fitness.StateOf — maç formu günlüğünden); kutunun rengi seviyeden: 75 ve üstü açık yeşil, 60 ve üstü sarı, altı turuncu. Üstüne gelince etikette (HoverCell) yalnız durumun adı — yüzde ve değişim yazılmaz (gizli rakam).</summary>
         internal static Column SharpCol(List<Player> rows, string label = "Match sharpness")
         {
             var c = new Column { name = "shp", title = "SHP", width = 44, resizable = false }; CenterHeader(c);
@@ -914,8 +914,7 @@ namespace SuperLig.Game.Pages
                 int today = GameBootstrap.Instance.World.Calendar.DayIndex;
                 var st = Fitness.StateOf(p, today);
                 var box = e[0]; box.userData = st; box.style.backgroundColor = SharpColor(v); box.MarkDirtyRepaint();
-                int? ch = Fitness.SharpnessChange(p, today);
-                e.userData = $"{label}: {Fitness.SharpStateText(st)} ({v}%)" + (ch.HasValue ? $" · {(ch.Value > 0 ? "+" : "")}{ch.Value} in the last 7 days" : "");
+                e.userData = $"{label}: {Fitness.SharpStateText(st)}";   // yalnız durum: yüzde ve değişim gizli rakamdır, etikette yazılmaz
             };
             return c;
         }
@@ -951,7 +950,7 @@ namespace SuperLig.Game.Pages
 
         /// <summary>CON (Squad, Tactics ve maç ekranı listeleri) — FM'deki gibi ÇUBUKLU GÖSTERGE (karar): ince çerçeveli kutuda CondBars (8) dikey çubuk, hepsi aynı boy. Dolu çubuk sayısı = yuvarla(kondisyon / 12,5), en az bir;
         /// dolu çubukların HEPSİ seviyenin rengindedir (BarsColor: %90+ parlak yeşil, %75+ sarı-yeşil, %60+ sarı, %40+ turuncu, altı kırmızı)
-        /// (FM'in işareti), boş çubuklar koyudur. Sakat oyuncuda kutunun yerine artı işareti çıkar (DrawPie). Değer üstüne gelince etikette (HoverCell). SHP sembollüdür (SharpCol).
+        /// (FM'in işareti), boş çubuklar koyudur. Sakat oyuncuda kutunun yerine artı işareti çıkar (DrawPie). Üstüne gelince etikette (HoverCell) kondisyonun sözü — yüzde yazılmaz (gizli rakam). SHP sembollüdür (SharpCol).
         /// Gösterge bütün listelerde AYNI BOYDADIR (karar): kutu 48,3 × 14,7 px, sütun CondColWidth (58,8 px) — MainShell.uss .cond-box / .cond-bars.</summary>
         internal static Column ConditionCol(List<Player> rows, Func<Player, int> value, string label = "Condition")
         {
@@ -975,8 +974,8 @@ namespace SuperLig.Game.Pages
                 e[1].style.display = cross ? DisplayStyle.Flex : DisplayStyle.None;
                 var bars = e[0][0]; bars.userData = v; bars.MarkDirtyRepaint();
                 e[1].userData = cross ? (p.Injury.Severity <= InjurySeverity.Light ? (shot ? InjuredLightShot : InjuredLight) : (shot ? InjuredHeavyShot : InjuredHeavy)) : v; e[1].MarkDirtyRepaint();
-                e.userData = cross ? $"Injured — {p.Injury.Name}, {Injuries.OutFor(p.Injury, GameBootstrap.Instance.World.Calendar.Today)} · condition {Fitness.ConditionText(v).ToLowerInvariant()} ({v}%)" + (shot ? "\n" + Injuries.InjectionHint() : "")
-                                  : $"{label}: {Fitness.ConditionText(v)} ({v}%)";
+                e.userData = cross ? $"Injured — {p.Injury.Name}, {Injuries.OutFor(p.Injury, GameBootstrap.Instance.World.Calendar.Today)} · condition {Fitness.ConditionText(v).ToLowerInvariant()}" + (shot ? "\n" + Injuries.InjectionHint() : "")
+                                  : $"{label}: {Fitness.ConditionText(v)}";
             };
             return c;
         }

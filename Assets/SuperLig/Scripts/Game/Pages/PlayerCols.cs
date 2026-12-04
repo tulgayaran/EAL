@@ -49,13 +49,12 @@ namespace SuperLig.Game.Pages
                 var p = rows[i]; var b = (Button)e; b.userData = p;
                 var st = World.Draft.Seats[GameBootstrap.Instance.LocalSeat];
                 bool inWish = st != null && st.InWish(p.Id);
-                bool signed = Viewer != null && p.ClubId.HasValue && p.ClubId == Viewer.Id;   // draft'ta imzalandı (ön seçim / açık artırma): listede değil, düğme kapalı
+                bool signed = Viewer != null && p.ClubId.HasValue && p.ClubId == Viewer.Id;   // draft'ta imzalandı (açık artırma): listede değil, düğme kapalı
                 bool locked = st == null || st.Submitted || signed;
-                // 2. adımda yalnızca scout listesindekiler eklenebilir (ön seçimler 1. adımda yapıldı); 2. liste turunda onaylılar da serbest (karar: vazgeçilebilir)
-                bool notOffered = !locked && !inWish && st.Phase == DraftPhase.Scouting && !st.IsOffered(p.Id);
-                b.text = signed ? "✓ SIGNED" : locked ? (inWish ? "✓" : "") : inWish ? "− REMOVE" : notOffered ? "not on list" : "+ ADD";
-                b.tooltip = notOffered ? "Only players on your scouting list can be added in step 2" : "";
-                b.SetEnabled(!locked && !notOffered);
+                // Tek adım (karar): scout listesindeki de, arayarak bulunan liste dışı oyuncu da eklenir; 2. liste turunda onaylılar da serbest (karar: vazgeçilebilir)
+                b.text = signed ? "✓ SIGNED" : locked ? (inWish ? "✓" : "") : inWish ? "− REMOVE" : "+ ADD";
+                b.tooltip = "";
+                b.SetEnabled(!locked);
                 b.EnableInClassList("remove", inWish);
                 // Seçilenler (üst grup) ile seçilmeyenlerin sınırı: seçilmeyenlerin ilk satırının üstüne kalın turuncu çizgi (satır kabına sınıf; satırlar geri dönüşümlü, her bağlamada yeniden ayarlanır)
                 bool Top(Player x) => st != null && (st.InWish(x.Id) || (Viewer != null && x.ClubId.HasValue && x.ClubId == Viewer.Id));   // üst grup: imzalananlar + listedekiler

@@ -36,7 +36,7 @@ namespace SuperLig.Core.Model
     }
 
     /// <summary>
-    /// Bütçe kuralları — GameConfig.json'dan okunur. Toplam = transfer bütçesi (StartingBudget, €600M) + personel bütçesi (StaffBudgetDefault, €10M/yıl); kaydırıcı personel bütçesini
+    /// Bütçe kuralları — GameConfig.json'dan okunur. Toplam = transfer bütçesi (StartingBudget, €700M) + personel bütçesi (StaffBudgetDefault, €10M/yıl); kaydırıcı personel bütçesini
     /// StaffBudgetMin–StaffBudgetMax (€2M–€40M) arasında, StaffBudgetStep (€1M) adımıyla oynatır; transfer bütçesi toplamdan kalanıdır. Oyun içinde aralık duruma göre daralır (<see cref="StaffRange"/>).
     /// </summary>
     public static class BudgetRules

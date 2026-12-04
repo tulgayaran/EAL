@@ -216,8 +216,22 @@ namespace SuperLig.Core.Sim
             var used = new HashSet<int>();
             foreach (var pk in r.Picks) if (pk.Player != null) { lineup.Slots[pk.Player.Id] = pk.Slot; used.Add(pk.Player.Id); }
             foreach (var pk in r.Picks) if (pk.Player == null) lineup.Vacate(pk.Slot);   // doldurulamayan yer dizilişte boş kalır
+            if (GameConfig.Current.AutoPickFootSide) FootSides(lineup, world);
             FillBench(lineup, all, used);
             return lineup;
+        }
+
+        /// <summary>STOPER TARAFI (karar; GameConfig.AutoPickFootSide): DCL ve DCR'nin ikisi de doluysa ve yer değiştirmeleri ters tarafta oynayan stoperi azaltıyorsa ikisi yer değiştirir — ölçü ters
+        /// taraftaki stoperin eksik zayıf ayak yıldızıdır (motorun hatalı pas payıyla aynı: MatchSim.Pass, MatchFootSideRushed); yerdeki güçlerin toplamı düşecekse değişmez. Ortadaki DC'ye dokunulmaz.</summary>
+        private static void FootSides(Lineup lu, World world)
+        {
+            int? l = null, r = null; foreach (var kv in lu.Slots) { if (kv.Value == "DCL") l = kv.Key; else if (kv.Value == "DCR") r = kv.Key; }
+            var pl = l == null ? null : world.GetPlayer(l.Value); var pr = r == null ? null : world.GetPlayer(r.Value); if (pl == null || pr == null) return;
+            int Cost(Player p, bool left) => (p.PreferredFoot == Foot.Left) == left ? 0 : Math.Max(0, 5 - p.WeakFoot);
+            if (Cost(pl, false) + Cost(pr, true) >= Cost(pl, true) + Cost(pr, false)) return;
+            var sl = Slot("DCL"); var sr = Slot("DCR");
+            if (Rating.PositionFit.BestAtSlot(pl, sr).ovr + Rating.PositionFit.BestAtSlot(pr, sl).ovr < Rating.PositionFit.BestAtSlot(pl, sl).ovr + Rating.PositionFit.BestAtSlot(pr, sr).ovr) return;
+            lu.Slots[l.Value] = "DCR"; lu.Slots[r.Value] = "DCL";
         }
 
         /// <summary>VEKİL KADROSU (GameSession.MatchInputs, vekil maçı): menajerin kayıtlı kadrosu ve ŞEKLİ korunur (hazır diziliş olmasa da — oyuncuyu taşıyarak kurduğu yerler aynen); ilk 11'de yalnız

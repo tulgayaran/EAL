@@ -214,7 +214,7 @@ namespace SuperLig.Game.Pages
                 ((Label)v[2]).text = $"{c.Country} · {c.LeagueName}";
                 var (lbl, lvl) = Friendlies.Strength(World, club, c);   // bize göre: Much stronger … Much weaker
                 var str = (Label)v[3]; str.text = lbl; str.style.color = lvl > 0 ? AttrHigh : lvl == 0 ? AttrMid : AttrLow;
-                str.tooltip = $"Best XI {c.Best11(World):0} v yours {club.Best11(World):0}";
+                str.tooltip = "";   // güç yalnız sözle: Best XI rakamı gizlidir, ipucunda da yazılmaz
                 v.EnableInClassList("selected", c.Id == _frOppId);
             };
             void Fill()

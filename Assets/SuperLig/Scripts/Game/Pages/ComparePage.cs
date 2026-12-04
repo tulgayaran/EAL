@@ -243,7 +243,7 @@ namespace SuperLig.Game.Pages
                 {
                     double wt = ats.Max(a => RatingCalculator.WeightOf(_hlPos, a));
                     row.EnableInClassList("hl", s_hlOn && wt > 0);
-                    row.tooltip = s_hlOn && wt > 0 ? $"Used in the {PositionFormat.LongName(_hlPos)} rating (weight {wt:0} of 100)" : null;
+                    row.tooltip = s_hlOn && wt > 0 ? $"Used in the {PositionFormat.LongName(_hlPos)} rating" : null;
                 }
             }
             var hl = new VisualElement(); hl.AddToClassList("row"); hl.AddToClassList("hl-row"); hl.style.marginBottom = 0; hl.style.marginTop = 10;

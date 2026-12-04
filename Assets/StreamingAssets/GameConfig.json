@@ -1,5 +1,5 @@
 {
-  "StartingBudget": 600000000,
+  "StartingBudget": 700000000,
   "BudgetStep": 1000000,
   "FacilitiesDefault": 25000000,
   "LoanInterestMonthlyPct": 0.5,
@@ -10,7 +10,7 @@
     36
   ],
   "SaleToTransferBudgetPct": 100,
-  "StartCash": 5000000,
+  "StartCash": 0,
   "StaffCoachMax": 20,
   "StaffContractYears": 2,
   "StaffListCoaches": 40,
@@ -215,13 +215,13 @@
     10
   ],
   "KnowBandAFair": 10,
-  "KnowBandAFull": 30,
+  "KnowBandAFull": 999,
   "KnowBandAGood": 15,
-  "KnowFairPct": 40,
-  "KnowGoodPct": 34,
+  "KnowFairPct": 47,
+  "KnowGoodPct": 40,
   "KnowMinFactor": 0.25,
   "KnowPublicBandA": true,
-  "KnowPublicPct": 11,
+  "KnowPublicPct": 13,
   "KnowDraftLevel": 3,
   "KnowScoutExactPct": [
     25,
@@ -237,8 +237,8 @@
     20,
     0
   ],
-  "DraftListSize": 250,
-  "DraftBandA": 86,
+  "DraftListSize": 290,
+  "DraftBandA": 83,
   "DraftBandB": 75,
   "DraftBandC": 70,
   "DraftBandD": 60,
@@ -254,7 +254,8 @@
     "Erling Haaland",
     "Lamine Yamal",
     "Lionel Messi",
-    "Cristiano Ronaldo"
+    "Cristiano Ronaldo",
+    "Jude Bellingham"
   ],
   "DraftWishMax": 30,
   "DraftWishMin": 25,
@@ -2010,14 +2011,13 @@
     4
   ],
   "ScoutReportBands": [
-    2,
     3
   ],
   "ScoutReportDays": 14,
   "ScoutReportFullPct": 80,
   "ScoutReportPerScout": [
-    2,
-    3
+    1,
+    1
   ],
   "MatchDirectProgress": [
     0.256,
@@ -2236,16 +2236,16 @@
     1.5
   ],
   "U21ClassOvrMin": [
+    64,
     60,
-    56,
-    57,
-    52
+    59,
+    54
   ],
   "U21ClassOvrMax": [
+    69,
     67,
-    63,
-    63,
-    58
+    65,
+    60
   ],
   "U21ClassOvrExt": 3,
   "U21BalancePasses": 50,
@@ -2288,5 +2288,162 @@
   "U18OffPosPenalty": 6,
   "GenPotShiftMax": 8,
   "GenAttrNoise": 3,
-  "GenNameMinPool": 20
+  "GenNameMinPool": 20,
+  "AiBudgetCarryPct": 50,
+  "AiBudgetPct": [
+    10,
+    20
+  ],
+  "AiBuyAgeFrom": 29,
+  "AiBuyAgePenalty": 1,
+  "AiBuyFitHigh": 3,
+  "AiBuyMaxAge": 33,
+  "AiBuyMinGain": 1,
+  "AiBuyNoise": 3,
+  "AiBuyPotentialWeight": 0.3,
+  "AiBuyStarterGap": 2,
+  "AiBuySpendPct": [
+    40,
+    100
+  ],
+  "AiBuyTries": 12,
+  "AiBuysSummer": [
+    2,
+    3
+  ],
+  "AiBuysWinter": [
+    0,
+    2
+  ],
+  "AiContractYears": [
+    2,
+    5
+  ],
+  "AiMarketFirstSummer": true,
+  "AiMarketOn": true,
+  "AiNeedBase": 1,
+  "AiNeedDepth": 2,
+  "AiSellsSummer": [
+    2,
+    4
+  ],
+  "AiSellsWinter": [
+    0,
+    2
+  ],
+  "AiSnatchWarnDays": [
+    7,
+    10
+  ],
+  "AiSquadMax": 30,
+  "PrizeChampionsLeague": [
+    1050000,
+    350000,
+    500000,
+    5500000,
+    6250000,
+    7500000,
+    9250000,
+    3250000
+  ],
+  "PrizeEuropaLeague": [
+    225000,
+    75000,
+    150000,
+    875000,
+    1250000,
+    2250000,
+    3500000,
+    3000000
+  ],
+  "PrizeFaCup": [
+    70000,
+    75000,
+    140000,
+    280000,
+    620000,
+    1240000
+  ],
+  "PrizeFaCupLosers": [
+    310000,
+    620000
+  ],
+  "PrizeLeaguePerPlace": 1600000,
+  "StaffRenewRaisePct": [
+    5,
+    15
+  ],
+  "AiRivalPct": 35,
+  "JoinChoiceNoise": 10,
+  "JoinChoiceWage": 2.25,
+  "HoverTipDelay": 0.4,
+  "AiPoolFreeSlack": 4,
+  "AiTransferNews": true,
+  "NewsBigClubs": 6,
+  "NewsBigLeagues": [
+    "Spain - La Liga",
+    "Germany - Bundesliga",
+    "Italy - Serie A",
+    "France - Ligue 1"
+  ],
+  "PoolAllClubs": true,
+  "ClubRepFm": [
+    1,
+    1000,
+    2000,
+    3000,
+    3500,
+    4000,
+    4500,
+    5000,
+    5500,
+    6000,
+    6500,
+    7000,
+    7500,
+    8000,
+    8500,
+    9000,
+    9150
+  ],
+  "ClubRepOvr": [
+    45.3,
+    46,
+    54,
+    56.5,
+    59.4,
+    62.1,
+    64.2,
+    66.4,
+    68.5,
+    70.6,
+    72.8,
+    75.1,
+    77.4,
+    78.6,
+    81.8,
+    84.5,
+    84.6
+  ],
+  "StadiumFmMin": 1000,
+  "StadiumGenBase": 3500,
+  "StadiumGenExp": 0.435,
+  "StadiumGenRange": [
+    1000,
+    80000
+  ],
+  "StadiumGenSpread": [
+    0.7,
+    1.4
+  ],
+  "PoolMinOvr": 75,
+  "PoolYouthAge": 21,
+  "PoolYouthPotential": 80,
+  "FreeAgentMinOvr": 70,
+  "ScoutReportMinStars": 2,
+  "MatchCornerDangerRef": 12,
+  "MatchCornerDangerSlope": 0.1,
+  "AutoPickFootSide": true,
+  "MatchFootCrossXg": 0.05,
+  "MatchFootSideRushed": 0.25
 }

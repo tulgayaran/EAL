@@ -5,10 +5,9 @@ using System.Linq;
 namespace SuperLig.Core.Model
 {
     /// <summary>
-    /// Kuruluş draft'ı durumu (tasarım: "İnsan takımları — kuruluş draft'ı"). İki adım:
-    ///   1) ÖN SEÇİM (PrePicks): scout listesi gelmeden menajer tüm havuzda arama yapıp en çok DraftPrePicks oyuncuyu listesine alır, gönderir.
-    ///   2) SCOUT LİSTESİ (Scouting): scout'lar DraftListSize oyuncu sunar (ön seçimler listeden çıkarılır, yerine aynı sınıftan başkası);
-    ///      menajer yalnızca sunulandan ekleyerek listeyi DraftWishMin–Max'a tamamlar ve gönderir (Submitted).
+    /// Kuruluş draft'ı durumu (tasarım: "İnsan takımları — kuruluş draft'ı"). TEK ADIM (karar): draft açılınca scout'lar DraftListSize oyuncu sunar (Scouting);
+    ///   menajer listesini scout listesinden ve — arayarak — liste dışından eklediği oyuncularla (PrePicks: liste dışı seçimler; sayı sınırı yok) DraftWishMin–Max'a tamamlar ve gönderir (Submitted).
+    ///   Liste dışı oyuncu NONE görünür, değeri aralıktır; bütçede ve açık artırmada aralığın alt sınırı sayılır (GameSession.DraftFee).
     /// Kısıt: Σ bonservis + Σ yıllık maaş ≤ transfer bütçesi (tek kasa). Herkes gönderince çözüm (çakışanlar → açık artırma) başlar.
     /// </summary>
     public sealed class DraftState
@@ -91,7 +90,7 @@ namespace SuperLig.Core.Model
 
     /// <summary>AuctionPrep = açık artırma öncesi ara sayfa: çakışma listesi + kredi sorusu (her menajere tek tek); herkes yanıtlayınca açık artırma açılır.</summary>
     public enum DraftStage { Lists, Auction, Negotiation, Done, AuctionPrep, Staff }   // Staff: son adım — oyuncular imzalanınca teknik ekip ve scout seçimi (Sim.StaffDraft); herkes gönderince draft kapanır (Done)
-    public enum DraftPhase { PrePicks, Scouting, Submitted }
+    public enum DraftPhase { PrePicks, Scouting, Submitted }   // PrePicks: ön seçim adımı — yeni oyunda yoktur (draft Scouting'le açılır); kayıt biçimi için durur
 
     /// <summary>Açık artırmadaki bir oyuncu: ilgilenen koltuklar, pas geçenler, lider ve güncel teklif.</summary>
     public sealed class AuctionItem
@@ -136,12 +135,12 @@ namespace SuperLig.Core.Model
     public sealed class DraftSeatState
     {
         public int Seat { get; set; }
-        public DraftPhase Phase { get; set; } = DraftPhase.PrePicks;
-        /// <summary>Sunulan oyuncular (id), sıralı: bant A → D, bant içinde değere göre. Ön seçim gönderilince üretilir.</summary>
+        public DraftPhase Phase { get; set; } = DraftPhase.Scouting;
+        /// <summary>Sunulan oyuncular (id), sıralı: bant A → D, bant içinde değere göre. Draft açılınca üretilir (scout listesi).</summary>
         public List<int> Offered { get; } = new List<int>();
-        /// <summary>İstek listesi (id, ekleme sırası) — ön seçimler + scout listesinden eklenenler.</summary>
+        /// <summary>İstek listesi (id, ekleme sırası) — scout listesinden eklenenler + liste dışından (arayarak) eklenenler.</summary>
         public List<int> Wish { get; } = new List<int>();
-        /// <summary>Ön seçimle (arama) alınan oyuncular (istek listesinin alt kümesi).</summary>
+        /// <summary>LİSTE DIŞI SEÇİMLER: arayarak eklenen, scout listesinde olmayan oyuncular (istek listesinin alt kümesi). Bu menajere NONE görünürler, değerleri aralıktır.</summary>
         public HashSet<int> PrePicks { get; } = new HashSet<int>();
         /// <summary>Ön seçim gönderildi (scout listesi üretildi).</summary>
         public bool PicksSubmitted => Phase != DraftPhase.PrePicks;

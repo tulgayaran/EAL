@@ -63,8 +63,8 @@ namespace SuperLig.Game.Pages
                 if (Loan == 1 && !ll || Loan == 2 && ll) return false;
             }
             if (Knowledge > 0 && KnowledgeRank(Core.Model.Knowledge.InfoLabel(World, Viewer, p)) < Knowledge) return false;
-            if (!Value.Has(Core.Model.Knowledge.ValueEstimate(World, Viewer, p), 1e6)) return false;   // aralıkta ortası (sıralamayla aynı; gerçek değer sızmaz)
-            if (Core.Model.Knowledge.DraftPhase(World) && !Cost.Has(PlayerCols.CostSeen(p), 1e6)) return false;   // 1 yıllık maliyet yalnız draft'ta (sonra başkasının maaşı gizli)
+            if (!Value.Empty && !Value.Has(Core.Model.Knowledge.ValueEstimate(World, Viewer, p), 1e6)) return false;   // aralıkta ortası (sıralamayla aynı; gerçek değer sızmaz)
+            if (!Cost.Empty && Core.Model.Knowledge.DraftPhase(World) && !Cost.Has(PlayerCols.CostSeen(p), 1e6)) return false;   // 1 yıllık maliyet yalnız draft'ta (sonra başkasının maaşı gizli)
             if (!Ca.Empty && !Ca.Has(Core.Model.Knowledge.CaRange(World, Viewer, p).high)) return false;
             if (!Pa.Empty && !Pa.Has(Core.Model.Knowledge.PaRange(World, Viewer, p).high)) return false;
             return true;
@@ -129,7 +129,7 @@ namespace SuperLig.Game.Pages
             }
             foreach (var dot in Dots)
             {
-                string tip = dot.pos.HasValue ? $"{dot.code} — {PositionFormat.LongName(dot.pos.Value)}" : $"{dot.code} — Wing Back ({(dot.code == "WBL" ? "Left" : "Right")}): no position of its own — players whose full-back / wide-midfield blend is competent or better (60% full-back, 40% wide midfielder)";
+                string tip = dot.pos.HasValue ? $"{dot.code} — {PositionFormat.LongName(dot.pos.Value)}" : $"{dot.code} — Wing Back ({(dot.code == "WBL" ? "Left" : "Right")}): no position of its own — players whose full-back / wide-midfield blend is competent or better";
                 var e = new VisualElement { userData = dot.code, tooltip = tip }; e.AddToClassList("pf-dot"); if (!dot.pos.HasValue) e.AddToClassList("wb");
                 e.style.left = new Length(dot.x, LengthUnit.Percent); e.style.top = new Length(dot.y, LengthUnit.Percent);
                 var dd = dot; e.RegisterCallback<ClickEvent>(_ => { if (dd.pos.HasValue) { if (!d.Positions.Remove(dd.pos.Value)) d.Positions.Add(dd.pos.Value); } else if (dd.code == "WBL") d.WingBackL = !d.WingBackL; else d.WingBackR = !d.WingBackR; RefreshPos(); });

@@ -50,7 +50,7 @@ namespace SuperLig.Core.Commands
             var seller = World.GetClub(p.ClubId.Value);
             if (DraftGenerator.StarLocked(World, p)) return CommandResult.Fail($"{sur} is a superstar — out of reach in your first season.");
             if (club.RefusedPlayerIds.Contains(p.Id)) return CommandResult.Fail($"{sur} will not talk to you again this season.");   // menajeri masadan kalktı ya da transferi onay adımında iptal edildi
-            var other = World.Deals.FirstOrDefault(d => d.PlayerId == p.Id && d.Seat != seat && d.Status == DealStatus.Agreed);
+            var other = World.Deals.FirstOrDefault(d => d.PlayerId == p.Id && d.Seat != seat && d.Bound);   // oyuncu başka kulübe bağlandı (seçti / onaylandı); imzalı ama seçilmemiş anlaşma engel değildir
             if (other != null) return CommandResult.Fail($"{sur} has already agreed to join {World.GetClub(other.BuyerClubId)?.Name}.");
             var mine = World.Deals.LastOrDefault(d => !d.Sale && d.Seat == seat && d.PlayerId == p.Id && d.Active && (d.BidId != 0 || d.Status == DealStatus.Agreed));   // kulüple anlaşılmış (ya da imzalanmış) görüşme sürerken yeni teklif yok
             if (mine != null) return CommandResult.Fail(mine.Status == DealStatus.Agreed ? (mine.Confirmed ? "Already agreed — he joins when the window opens." : "Contract agreed — the transfer awaits your confirmation.") : $"You have agreed a fee with {seller.Name} — finish the contract talks with {sur}.");
@@ -281,6 +281,7 @@ namespace SuperLig.Core.Commands
                 Post(bid.SellerSeat, InboxKind.Transfer, releaseClause ? $"{p.Name}: release clause met by {buyer.Name}" : $"{p.Name}: fee agreed with {buyer.Name}",
                     releaseClause ? $"**{buyer.Name}** have met **{p.Name}**'s release clause with **{what}** — you cannot refuse the offer. The move goes through if he agrees a contract with them."
                                   : $"You have agreed **{what}** with **{buyer.Name}** for **{p.Name}**. The move goes through if he agrees a contract with them.", playerId: p.Id);
+            if (bid.BuyerSeat >= 0 && !bid.AiBuyer) AiRivalDraw(p, buyer, seller, bid.Agreed.Guaranteed);   // insan alıcı yapay zekâ kulübüyle anlaştı: kurayla yapay zekâ talibi (aynı bonservisle)
             if (DeadlineRush) OpenContractTalks(bid);   // pencerenin son günü: oyuncunun menajeri hemen gelir
             return true;
         }
@@ -387,14 +388,15 @@ namespace SuperLig.Core.Commands
             foreach (var m in Inbox[bid.SellerSeat].Where(m => m.ActionKey == key && m.Answer == null)) { m.Answer = true; m.Read = true; }
         }
 
-        /// <summary>Oyuncu bir kulüple anlaşınca (ya da kulüp değiştirince) öteki teklifler düşer; kulüple anlaşmış ama oyuncuyla görüşmesi süren teklifin görüşmesi çağıranca kapatılır.</summary>
-        private void LapseBids(int playerId, int exceptBidId, string title, string body)
+        /// <summary>Oyuncu bir kulübe bağlanınca (ya da kulüp değiştirince) öteki teklifler düşer; kulüple anlaşmış ama oyuncuyla görüşmesi süren teklifin görüşmesi çağıranca kapatılır.
+        /// aiOnly: yalnız yapay zekâ alıcıların teklifleri (imzada — insan kulüplerinin teklifleri oyuncunun karar gününe kadar sürer).</summary>
+        private void LapseBids(int playerId, int exceptBidId, string title, string body, bool aiOnly = false)
         {
-            foreach (var b in World.Bids.Where(b => b.PlayerId == playerId && b.Id != exceptBidId && (b.Open || b.Status == BidStatus.Accepted)).ToList())
+            foreach (var b in World.Bids.Where(b => b.PlayerId == playerId && b.Id != exceptBidId && (!aiOnly || b.AiBuyer) && (b.Open || b.Status == BidStatus.Accepted)).ToList())
             {
-                bool wasOpen = b.Open;
+                bool tell = b.Open || b.Status == BidStatus.Accepted && b.TalksOn.HasValue;   // açık teklif ya da kulüple anlaşılmış, oyuncunun menajeri henüz gelmemiş teklif (görüşmesi açılmış teklifin haberi görüşmeyle gider)
                 b.Status = BidStatus.Lapsed; b.ClosedOn = World.Calendar.Today; CloseBidQuestion(b);
-                if (wasOpen && b.BuyerSeat >= 0 && b.BuyerSeat < World.HumanSeats && SeatOccupied[b.BuyerSeat]) Post(b.BuyerSeat, InboxKind.Transfer, title, body, playerId: playerId);
+                if (tell && b.BuyerSeat >= 0 && b.BuyerSeat < World.HumanSeats && SeatOccupied[b.BuyerSeat]) Post(b.BuyerSeat, InboxKind.Transfer, title, body, playerId: playerId);
             }
         }
 

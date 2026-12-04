@@ -35,19 +35,28 @@ namespace SuperLig.Core.WorldGen
             GameLog.Line($"Sezon başı {settings.SeasonStart:dd.MM.yyyy}, ilk maç {settings.FirstMatchDay:dd.MM.yyyy}");
 
             GameLog.Section("Veri yükleme");
-            // Kapsam: seçilen ligler + zorunlu ligler (oynanan lig, Championship, FA Cup'ın alanını veren iki alt lig) + kupa kulüpleri (ligleri seçilmese de). Seçim yoksa (null) dosyanın hepsi.
-            Func<string, string, bool> include = null;
+            // Kapsam: seçilen ligler + zorunlu ligler (oynanan lig, Championship, FA Cup'ın alanını veren iki alt lig) + kupa kulüpleri + Avrupa kura havuzu — bu kulüpler tam kadroyla yüklenir.
+            // OYUNCU HAVUZU (karar; GameConfig.PoolAllClubs): kapsamın dışındaki kulüplerden yalnız kaliteli oyuncular yüklenir (havuz süzgeci — Club.PoolQuality); böyle kulüp havuz kulübüdür
+            // (Club.PoolOnly). Havuz kapalıyken kapsam dışı hiçbir şey yüklenmez. Seçim yoksa (null) dosyanın hepsi tam kadroyla.
+            Func<string, string, bool> include = null, scope = null, partial = null;
             if (settings.SelectedLeagues != null)
             {
                 var keys = new HashSet<string>(settings.SelectedLeagues, StringComparer.Ordinal); foreach (var k in settings.RequiredLeagues()) keys.Add(k);
                 var cupNames = EuroDraw.CupClubNames();
-                // Avrupa kupalarının kura havuzu: ligi seçilmeyen ülkenin en kuvvetli kulüpleri de yüklenir (lig kataloğunun güç sırasından; tasarım §2.5)
+                // Avrupa kupalarının kura havuzu: ligi seçilmeyen ülkenin en kuvvetli kulüpleri (lig kataloğunun güç sırasından; tasarım §2.5)
                 var euroPool = EuroDraw.PoolClubKeys(catalog, settings.LeagueCountry);
-                include = (key, team) => keys.Contains(key) || cupNames.Contains(team) || euroPool.Contains(key + "|" + team);
+                scope = (key, team) => keys.Contains(key) || cupNames.Contains(team) || euroPool.Contains(key + "|" + team);
+                if (!GameConfig.Current.PoolAllClubs) include = scope; else { var inScope = scope; partial = (key, team) => !inScope(key, team); }
                 GameLog.Line($"Lig seçimi: {keys.Count} lig (zorunlu {settings.RequiredLeagues().Count} dâhil) + kupa kulüpleri ({cupNames.Count} ad) + Avrupa kura havuzu ({euroPool.Count(k => !keys.Contains(k.Substring(0, k.IndexOf('|'))))} kulüp, ligi seçilmeyen ülkelerden): " + string.Join(", ", keys.OrderBy(k => k, StringComparer.Ordinal)));
+                GameLog.Line(GameConfig.Current.PoolAllClubs ? $"Oyuncu havuzu açık: öteki kulüplerden yalnız kaliteli oyuncular yüklenir (OVR ≥ {GameConfig.Current.PoolMinOvr} ya da yaş ≤ {GameConfig.Current.PoolYouthAge} ve potansiyel ≥ {GameConfig.Current.PoolYouthPotential}); havuz kulübü — Club.PoolOnly: maç oynamaz, draft'a girmez, satar ama almaz" : "Oyuncu havuzu kapalı: yalnız yukarıdaki kulüpler yüklenir");
             }
             else GameLog.Line("Lig seçimi yok: oyun dosyasının bütün ligleri yüklenir");
-            report.Load = PlayerCsvLoader.Load(world, csvRows, include);
+            report.Load = PlayerCsvLoader.Load(world, csvRows, include, partial);
+            if (partial != null)   // oyuncu havuzu: kapsam dışındaki kulüpler havuz kulübüdür (yükleyici işaretler: Club.PoolOnly, Club.PoolBest11)
+            {
+                var pool = world.Clubs.Where(c => c.PoolOnly).ToList();
+                GameLog.Line($"Havuz kulübü: {pool.Count} kulüp, {pool.Sum(c => c.PlayerIds.Count + c.YouthPlayerIds.Count)} oyuncu (A takım {pool.Sum(c => c.PlayerIds.Count)} + alt takım {pool.Sum(c => c.YouthPlayerIds.Count)}); süzgeci geçemeyen {report.Load.PoolFilteredRows} oyuncu yüklenmedi; gücü saklanan {pool.Count(c => c.PoolBest11 > 0)} kulüp");
+            }
             report.Log.Add("Veri: " + report.Load);
             GameLog.Line(report.Load.ToString());
             foreach (var w in report.Load.Warnings.Take(20)) GameLog.Line("uyarı: " + w);
@@ -175,7 +184,7 @@ namespace SuperLig.Core.WorldGen
             var humanIds = new HashSet<int>(world.Clubs.Where(c => c.IsHuman).Select(c => c.Id));
             world.Fixture = Fixture.Generate(world.SuperLigClubIds, rng, settings.FirstMatchDay, humanIds, settings.NoHumanClashRounds, fixtureLog);
             GameLog.Section("Fikstür (çift devreli, 38 hafta, PAZAR günleri; daire şablonu, sıra seed ile karıştırıldı)");
-            GameLog.Sub($"Kural: ilk {settings.NoHumanClashRounds} haftada insan–insan maçı yok");
+            if (settings.NoHumanClashRounds > 0) GameLog.Sub($"Kural: ilk {settings.NoHumanClashRounds} haftada insan–insan maçı yok");
             foreach (var l in fixtureLog) GameLog.Line(l);
             GameLog.Sub("İnsan–insan maçları");
             foreach (var m in world.Fixture.Matches.Where(m => humanIds.Contains(m.HomeClubId) && humanIds.Contains(m.AwayClubId)).OrderBy(m => m.Round))
@@ -251,7 +260,7 @@ namespace SuperLig.Core.WorldGen
                     Money.Format(p.Value), Knowledge.PublicLabel(world, p), Knowledge.PublicFactor(world, p).ToString("0.00")
                 }), new[] { true, false, false, true, true, false, true, false, true });
             GameLog.Line("Özet: " + WorldGen.DraftGenerator.InfoSummary(world, stars));
-            var pool = world.Players.Where(WorldGen.DraftGenerator.InPool).ToList();
+            var pool = world.Players.Where(p => WorldGen.DraftGenerator.InPool(p) && world.InDraftScope(p)).ToList();   // havuz kulüplerinin oyuncuları draft'a girmez
             GameLog.Sub($"Draft havuzu bant × kamu bilgisi ({pool.Count} oyuncu: U21'e düşenler [yaş ≤ {c.U21MaxAge} ve OVR < {c.U21MaxOvr}] ve OVR < {c.DraftBandD} hariç; lig kulüplerinin oyuncuları dahil)");
             var rows = new List<string[]>();
             var bandNames = new[] { $"A ≥{c.DraftBandA}", $"B {c.DraftBandB}–{c.DraftBandA - 1}", $"C {c.DraftBandC}–{c.DraftBandB - 1}", $"D {c.DraftBandD}–{c.DraftBandC - 1}" };

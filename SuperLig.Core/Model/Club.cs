@@ -77,6 +77,26 @@ namespace SuperLig.Core.Model
         public bool InSuperLig { get; set; }
         /// <summary>Championship'te mi (bir alt lig, 24 kulüp; lige giremeyen İngiliz kulüpleri + veri setinin Championship kulüpleri). Kayıtta World.ChampionshipClubIds listesinden kurulur.</summary>
         public bool InChampionship { get; set; }
+        /// <summary>HAVUZ KULÜBÜ (karar; tasarım §2.1 "Oyuncu havuzu"): ligi kurulumda seçilmediği, kupa kulübü ya da Avrupa kura havuzunun kulübü de olmadığı hâlde oyuncu havuzu için yüklenen kulüp
+        /// (GameConfig.PoolAllClubs; dünya kurulurken yazılır, kayıt v134). Maç oynamaz. Oyuncuları sezon içinde aranır, scout edilir ve transfer edilir; KURULUŞ DRAFT'INA GİRMEZ — scout
+        /// listelerine ve ön seçime çıkmaz, draft kapanışının ikame / takviye / U21 havuzlarına ve sezon içi kadro tabanına oyuncu vermez (yalnız pazarda işlem görür); personeli havuzdadır.</summary>
+        public bool PoolOnly { get; set; }
+        /// <summary>FM27'NİN KULÜP İTİBARI (karar; tasarım §3.3 "Kulüp dosyası"): FM'in ölçeğinde 1–10.000; dünya kurulurken kulüp dosyasından yüklenir (Data.ClubCsvLoader — FM27_Kulupler.dat)
+        /// ve kayıtta taşınır. 0 = itibar verisi yok (insan kulübü; dosyada olmayan kulüp): itibar yerine kadronun Best XI'i kullanılır (Sim.ClubAppeal.RepOvr). Sezonla değişmez.</summary>
+        public int Reputation { get; set; }
+        /// <summary>HAVUZ KULÜBÜNÜN GÜCÜ (karar; tasarım §2.1 "Oyuncu havuzu"): havuz kulübünün (PoolOnly) oyunda yalnız kaliteli oyuncuları vardır. Kulübün gücü oyun dosyasındaki TAM kadrosundan
+        /// yüklenirken hesaplanır (en iyi kaleci + en iyi 10 saha oyuncusunun OVR ortalaması — Best11 ile aynı hesap; Data.PlayerCsvLoader) ve burada saklanır. Best11 havuz kulübünde bu değeri
+        /// döndürür: satış direnci, oyuncunun isteği ve kulüp karşılaştırmaları eksik kadroya göre değil kulübün gerçek gücüne göre işler. 0 = veri yok (Best11 kadrodan hesaplanır).
+        /// Sezonla değişmez. Kayıt v136.</summary>
+        public double PoolBest11 { get; set; }
+
+        /// <summary>HAVUZ SÜZGECİ (karar; GameConfig.PoolMinOvr / PoolYouthAge / PoolYouthPotential): ligi oynanmayan kulübün oyuncusu oyuna girer mi — OVR'ı PoolMinOvr ve üstü ya da genç yetenek
+        /// (yaşı PoolYouthAge ve altı, potansiyeli PoolYouthPotential ve üstü). Dünya kurulurken (PlayerCsvLoader) ve yıllık genç girişinde (GameSession.YouthIntake) aynı ölçü.</summary>
+        public static bool PoolQuality(int ovr, int potential, int age)
+        {
+            var c = GameConfig.Current;
+            return ovr >= c.PoolMinOvr || (age <= c.PoolYouthAge && potential >= c.PoolYouthPotential);
+        }
         /// <summary>Güç grubu (Best11'e göre; insan takımları için kuruluşta null).</summary>
         public Tier? Tier { get; set; }
 
@@ -147,6 +167,13 @@ namespace SuperLig.Core.Model
         /// draft kapanışında sınır = kalan − draft'ta ayrılmış ilk yıl maaşları (kalan para kasaya girmez); sezon içi bonservis anlaşma günü sınırdan ayrılır (kasadan katılım günü çıkar), oyuncu satışının
         /// SaleToTransferBudgetPct'si ve kredi anaparası sınıra eklenir; kredi geri ödemesi sınırı değiştirmez. Teklif şartı: bonservis ≤ bu sınır.</summary>
         public long TransferBudget { get; set; }
+        /// <summary>YAPAY ZEKÂ KULÜBÜNÜN SANAL TRANSFER BÜTÇESİ (karar; Sim.AiClubs — tasarım §9 "Yapay zekâ kulüplerinin pazarı"). AiBudget (€): her sezon kadro değerinden kurulur
+        /// (AiBudgetSeason: hangi sezon için kuruldu; 0 = hiç), satış geliri eklenir, alımların bonservisi düşer; yalnız yapay zekâ kulübünde anlam taşır (kasa ve defterden bağımsızdır).
+        /// AiBuysLeft: süren pazar döneminde kalan alım hakkı; AiWindow: hakkın çekildiği pazar dönemi (kapanış yılı × 100 + ay; 0 = pazar kapalı). Kayda girer (v132).</summary>
+        public long AiBudget { get; set; }
+        public int AiBudgetSeason { get; set; }
+        public int AiBuysLeft { get; set; }
+        public int AiWindow { get; set; }
         /// <summary>Krediler (FM gibi vadeli; Finans §3): her alış ayrı kredidir (açık artırma öncesi ve FINANCES › Debt and Loans'tan; toplam kalan anapara en çok LoanMaxPct × başlangıç bütçesi).
         /// Anapara kasaya ve transfer bütçesine (sınır) girer (draft'ta yalnız sınıra; kapanışta kalanla kasaya). Her ayın 1'inde her kredinin taksidi + kalan anapara × aylık faiz kasadan çıkar
         /// (GameSession.PayLoanInstalments; gider: Loan Repayments and Interest); kalan anapara her an ödenebilir (erken kapatma — yalnız kalan anapara, ceza yok).</summary>
@@ -197,9 +224,11 @@ namespace SuperLig.Core.Model
 
     public static class ClubExtensions
     {
-        /// <summary>En iyi 11: 1 kaleci + en iyi 10 saha oyuncusu (OVR'a göre); mevki dengesine bakılmaz. Ortalama OVR döner.</summary>
+        /// <summary>En iyi 11: 1 kaleci + en iyi 10 saha oyuncusu (OVR'a göre); mevki dengesine bakılmaz. Ortalama OVR döner. Havuz kulübünde (PoolOnly — oyunda yalnız kaliteli oyuncuları vardır)
+        /// verideki tam kadrosundan saklanan güç (Club.PoolBest11).</summary>
         public static double Best11(this Club club, World world)
         {
+            if (club.PoolOnly && club.PoolBest11 > 0) return club.PoolBest11;
             var players = club.PlayerIds.Select(world.GetPlayer).Where(p => p != null).ToList();
             var gk = players.Where(p => p.IsGoalkeeper).OrderByDescending(p => p.Ovr).FirstOrDefault();
             var outfield = players.Where(p => !p.IsGoalkeeper).OrderByDescending(p => p.Ovr).Take(10).ToList();

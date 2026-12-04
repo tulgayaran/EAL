@@ -19,7 +19,7 @@ namespace SuperLig.Core.Sim
     /// </summary>
     public static class Attendance
     {
-        /// <summary>Takımın başarısı 0–1: lig sırası (0,5), son beş maçın puanı (0,3), kadro gücü sırası (0,2); oynanmış lig maçı azken (ilk beş hafta) kadro gücü ağır basar.</summary>
+        /// <summary>Takımın başarısı 0–1: lig sırası (0,5), son beş maçın puanı (0,3), itibar sırası (0,2; Reputation — insan kulübünde kadro gücü sırası); oynanmış lig maçı azken (ilk beş hafta) itibar ağır basar.</summary>
         public static double Success(World w, Club c)
         {
             if (c == null) return 0.5;
@@ -35,12 +35,15 @@ namespace SuperLig.Core.Sim
             return Math.Max(0, Math.Min(1, (1 - 0.8 * k) * rep + 0.5 * k * pos + 0.3 * k * form));
         }
 
-        /// <summary>Kadro gücü sırası (Best11) ligin kulüpleri arasında, 0–1 (1 = en güçlü). Lig dışı kulüpte Best11'e göre kaba ölçek.</summary>
+        /// <summary>Kulübün ligindeki sırası, 0–1 (1 = en üstte). Yapay zekâ kulübü İTİBAR sırasıyla ölçülür (ClubAppeal.RepOvr: FM27'nin itibarı, eşdeğer Best XI gücü; itibarı olmayan
+        /// kulüp Best XI'iyle sıraya girer); insan kulübü kadro gücü sırasıyla (herkes Best XI'iyle — insan kulübünün itibar verisi yoktur). Lig dışı kulüpte aynı ölçünün kaba ölçeği.</summary>
         public static double Reputation(World w, Club c)
         {
+            Func<Club, double> key;
+            if (c.IsHuman) key = x => x == null ? 0 : x.Best11(w); else key = x => ClubAppeal.RepOvr(w, x);
             var ids = w.SuperLigClubIds.Contains(c.Id) ? w.SuperLigClubIds : w.ChampionshipClubIds.Contains(c.Id) ? w.ChampionshipClubIds : null;
-            if (ids == null || ids.Count < 2) return Math.Max(0, Math.Min(1, (c.Best11(w) - 65) / 20.0));
-            var order = ids.Select(id => (id, b: w.GetClub(id)?.Best11(w) ?? 0)).OrderByDescending(x => x.b).ThenBy(x => x.id).Select(x => x.id).ToList();
+            if (ids == null || ids.Count < 2) return Math.Max(0, Math.Min(1, (key(c) - 65) / 20.0));
+            var order = ids.Select(id => (id, b: key(w.GetClub(id)))).OrderByDescending(x => x.b).ThenBy(x => x.id).Select(x => x.id).ToList();
             int rank = order.IndexOf(c.Id);
             return rank < 0 ? 0.5 : (double)(ids.Count - 1 - rank) / (ids.Count - 1);
         }

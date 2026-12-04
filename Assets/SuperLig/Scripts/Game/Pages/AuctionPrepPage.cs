@@ -49,14 +49,14 @@ namespace SuperLig.Game.Pages
             return page;
         }
 
-        /// <summary>İmzalananlar listesi (ana sütunun üstünde): çekişmesiz ön seçimler (✓ own pick — herkes son listesini gönderince, açık artırmadan hemen önce imzalanır) ve önceki turların açık artırma kazançları (✓ auction);
-        /// sütunlar çekişmeli listeyle aynı düzende (oyuncu, mevki, yaş, uyruk, bonservis, maaş, 1 yıllık maliyet, nasıl). Scout listesinden gelenler burada yoktur — onlar draft'ın en sonunda imza sayfasında imzalanır.</summary>
+        /// <summary>İmzalananlar listesi (ana sütunun üstünde): önceki turların açık artırma kazançları (✓ auction); sütunlar çekişmeli listeyle aynı düzende (oyuncu, mevki, yaş, uyruk, bonservis, maaş,
+        /// 1 yıllık maliyet, nasıl). Çekişmesiz oyuncular (scout listesinden ya da arayarak eklenen) burada yoktur — onlar draft'ın en sonunda imza sayfasında imzalanır.</summary>
         private VisualElement SignedList(int seat)
         {
             var d = World.Draft;
             var mine = d.Transfers.Where(t => t.Seat == seat).Select(t => (t, p: World.GetPlayer(t.PlayerId))).Where(x => x.p != null).ToList();
             var w = Widget("SIGNED SO FAR", out var body, 0f); w.style.marginBottom = 10; w.style.flexShrink = 0;
-            if (mine.Count == 0) { body.Add(Muted("None of your own picks was uncontested — nothing signed yet. Players from your scouting list are signed at the end of the draft.")); return w; }
+            if (mine.Count == 0) { body.Add(Muted("Nothing signed yet. Uncontested players are signed at the end of the draft.")); return w; }
             long fees = mine.Sum(x => x.t.Fee), wages = mine.Sum(x => x.p.Wage);
             body.Add(Line($"{mine.Count} signed · total {Money.Format(fees + wages)}", "hdr-strong"));   // toplam: bonservis + ilk yıl maaşı (ayrıntı satırlarda)
             var left = Line($"Transfer budget left: {Money.Format(Session.DraftSpendable(seat))}", "hdr-strong"); left.style.color = AttrHigh; left.style.marginBottom = 4; body.Add(left);   // kasa − imzalananların ilk yıl maaşı (bonservis kasadan zaten düştü)
@@ -74,11 +74,11 @@ namespace SuperLig.Game.Pages
                 row.Add(Cell(Money.Format(t.Fee), "auc-num"));
                 row.Add(Cell(Money.Format(p.Wage), "auc-num"));
                 row.Add(Cell(Money.Format(t.Fee + p.Wage), "auc-num"));
-                var src = Cell(t.Auction ? "✓ auction" : "✓ own pick", "auc-club"); src.style.color = AttrHigh; row.Add(src);
+                var src = Cell(t.Auction ? "✓ auction" : "✓ signed", "auc-club"); src.style.color = AttrHigh; row.Add(src);
                 scroll.Add(row);
             }
             body.Add(scroll);
-            body.Add(Muted("Uncontested own picks are signed at market value once every manager has submitted their list. Your scouting-list players are signed at the very end of the draft."));
+            body.Add(Muted("Uncontested players are signed at the very end of the draft."));
             return w;
         }
 
@@ -111,8 +111,8 @@ namespace SuperLig.Game.Pages
             }
             if (mine == 0) scroll.Add(Muted("None of the contested players is on your list — you only answer the loan question."));
             body.Add(scroll);
-            long mineValue = d.Auction.Where(a => a.Bidders.Contains(seat)).Sum(a => World.GetPlayer(a.PlayerId).Value);
-            body.Add(Muted($"{mine} of the {d.Auction.Count} contested players are on your list ({Money.Format(mineValue)} at market value); # = auction order. Bidding starts at market value; the winner pays their own bid."));
+            long mineValue = d.Auction.Where(a => a.Bidders.Contains(seat)).Sum(a => Session.AuctionOpen(a));   // açılış fiyatları: piyasa değeri; liste dışından eklenen oyuncuda değer aralığının alt sınırı
+            body.Add(Muted($"{mine} of the {d.Auction.Count} contested players are on your list ({Money.Format(mineValue)} at opening bids); # = auction order. The winner pays their own bid."));
             return w;
         }
 

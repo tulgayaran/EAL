@@ -31,7 +31,7 @@ namespace SuperLig.Core.Sim.Matches
     }
 
     /// <summary>Oyuncu bileşik puanları (1–20 ölçeği; MatchRatings.Compute). Düellolar bunlarla oynanır.</summary>
-    public enum Comp { BuildUp, Carry, Create, Cross, Finish, LongShot, Heading, Defend, Press, Aerial, Pace, GkStop, GkAerial, GkDist, FreeKick, Penalty, Count }
+    public enum Comp { BuildUp, Carry, Create, Cross, Finish, LongShot, Heading, Defend, Press, Aerial, Pace, GkStop, GkAerial, GkDist, FreeKick, Penalty, Corner, Count }
 
     /// <summary>Maç olayı: saniye, tür, takım (0 ev / 1 deplasman), koridor, evre, oyuncular, sonuç. 2D görsel ve yorum bu akıştan üretilir.</summary>
     public sealed class MatchEvent

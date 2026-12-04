@@ -1,0 +1,448 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SuperLig.Core.Model;
+using SuperLig.Core.WorldGen;
+
+namespace SuperLig.Core.Sim
+{
+    /// <summary>
+    /// YAPAY ZEKÂ KULÜPLERİNİN PAZARI (karar; tasarım §9 "Yapay zekâ kulüplerinin pazarı"; GameConfig Ai* anahtarları). Saf hesap: dünyayı yalnız EnsureSeason değiştirir (sanal bütçeyi kurar);
+    /// transferin kendisini GameSession.AiClubs yapar.
+    ///   KİM: ligi oynanan yapay zekâ kulüpleri alır ve satar (Trades: Premier League, Championship, kurulumda seçilen ligler, Avrupa kupalarının kulüpleri — dönem başına alım hakkı çekerler);
+    ///     ligi oynanmayan kulüpler satar ve yalnız AYRILANIN YERİNE alır: dönem hakları yoktur; satılan, sözleşmesi bitip bırakılan ve futbolu bırakan her A takım oyuncusu bir alım hakkı
+    ///     kazandırır (GameSession.AiTransferExecute / AiSoldToHuman / AiContractsExpire / RetirePlayers). Önce serbest oyuncular arasında arar (FindDeal freeOnly), bulamazsa kulüplerden alır.
+    ///   NE ZAMAN: transfer penceresi açıkken; kuruluş sezonunda — takvimde yaz penceresi yokken — draft kapanışından 1 Eylül'e kadar (AiMarketFirstSummer).
+    ///   BÜTÇE: Club.AiBudget — sezon başında kadro değerinin AiBudgetPct yüzdesi + önceki sezondan kalanın AiBudgetCarryPct yüzdesi; satış geliri eklenir, bonservis düşer. İnsan kulübünün
+    ///     oyuncusuna gelen teklifler de bu bütçeye bağlıdır (Available: bütçe − açık tekliflerin tavanları − bekleyen alımlar).
+    ///   ALIM: kulüp pazar dönemi başına AiBuysSummer / AiBuysWinter hak çeker, her gün kalan hak ÷ kalan gün olasılıkla pazara çıkar (FindDeal): mevki sınıfı ihtiyaca göre kurayla seçilir,
+    ///     adaylar puanlanır, en iyilerine sırayla gidilir — satan kulüp Sim.TransferAi'nin satış kararını verir, oyuncu gelmeye razı olmalıdır (ClubAppeal.Willing).
+    ///   TALİP: insan menajerin peşinde olduğu oyuncuya yapay zekâ kulübü iki yoldan talip olur — kendi pazar kurası o oyuncuya denk gelir (FindDeal) ya da menajer bonserviste anlaşınca kurayla
+    ///     yarışa girer (FindRival: oyuncu kadrosuna uyan, bonservisi karşılayan, alım hakkı olan kulüp). İkisinde de transfer beklemeye alınır (World.AiMoves) ve oyuncu karar günü seçer.
+    /// Bütün kuralar dünya seed'i + kulüp + gün + oyuncudan çekilir: her bilgisayarda aynıdır.
+    /// </summary>
+    public static class AiClubs
+    {
+        public const int ItBudget = 9101, ItQuota = 9102, ItDay = 9103, ItSlot = 9104, ItSpend = 9105, ItNoise = 9106, ItRelax = 9107, ItRefuse = 9108, ItAsk = 9109, ItFloor = 9110, ItCeil = 9111, ItYears = 9112, ItWarn = 9113, ItSells = 9114, ItRival = 9115, ItRivalPick = 9116;
+
+        /// <summary>Kadro şablonunun (SquadFiller.Slots) her sınıfında ilk tercih sayısı: kaleci 1 · stoper 2 · sağ bek 1 · sol bek 1 · ön libero 1 · merkez orta saha 2 · on numara 1 · kanat 2 · forvet 1.</summary>
+        private static readonly int[] First = { 1, 2, 1, 1, 1, 2, 1, 2, 1 };
+
+        /// <summary>Kulüp alım yapar mı: ligi oynanan yapay zekâ kulübü (Premier League, Championship, arka plan ligi) ya da Avrupa kupalarından birinin kulübü.</summary>
+        public static bool Trades(World w, Club c)
+        {
+            if (c == null || c.IsHuman) return false;
+            if (c.InSuperLig || c.InChampionship || w.LeagueOf(c.Id) != null) return true;
+            foreach (var e in w.EuroCompetitions) if (e.Has(c.Id)) return true;
+            return false;
+        }
+
+        /// <summary>Yapay zekâ kadro tabanının (GameSession.AiSquadsDaily) kulübü mü: Premier League, Championship ve Avrupa kupası kulüpleri — tabanın altına düşünce ertesi gün tamamlanırlar.</summary>
+        public static bool Floored(World w, Club c)
+        {
+            if (c == null || c.IsHuman) return false;
+            if (c.InSuperLig || c.InChampionship) return true;
+            foreach (var e in w.EuroCompetitions) if (e.Has(c.Id)) return true;
+            return false;
+        }
+
+        /// <summary>Pazarın bugünkü durumu. Id: dönemin kimliği (kapanış yılı × 100 + ay); Closes: pazarın kapalı olduğu ilk gün; Summer: yaz dönemi (kapanışı Temmuz ve sonrası).</summary>
+        public struct MarketState { public bool Open; public DateTime Closes; public int Id; public bool Summer; }
+
+        public static MarketState Market(World w)
+        {
+            var none = new MarketState();
+            if (w?.Calendar == null || w.Draft != null && !w.Draft.Resolved) return none;   // draft sürerken pazar yok
+            var today = w.Calendar.Today.Date;
+            var tw = w.Calendar.TransferWindow(today);
+            DateTime? closes = null;
+            if (tw.open) closes = tw.closes ?? today.AddDays(1);
+            else if (GameConfig.Current.AiMarketFirstSummer && w.Calendar.Season == 1)
+            {
+                var end = new DateTime(w.Settings.SeasonStart.Year, 9, 1);   // kuruluş sezonu: yaz penceresinin olağan kapanışı
+                if (today < end) closes = end;
+            }
+            if (closes == null) return none;
+            return new MarketState { Open = true, Closes = closes.Value, Id = closes.Value.Year * 100 + closes.Value.Month, Summer = closes.Value.Month >= 7 };
+        }
+
+        /// <summary>Dönemin satış hakkı (kulüp + dönem başına kura): kulüp bir pazar döneminde yapay zekâ kulüplerine en çok bu kadar oyuncu satar.</summary>
+        public static int SellQuota(World w, Club c, MarketState mk)
+            => Math.Max(0, MoraleModel.Pick(mk.Summer ? GameConfig.Current.AiSellsSummer : GameConfig.Current.AiSellsWinter, MoraleModel.Salt(w.Settings.Seed, c.Id, mk.Id, ItSells)));
+
+        /// <summary>Dönemin başladığı gün: yaz döneminde sezonun ilk günü, kış döneminde kapanış yılının 1 Ocak'ı.</summary>
+        public static DateTime MarketStart(World w, MarketState mk) => mk.Summer ? w.SeasonStartDate : new DateTime(mk.Closes.Year, 1, 1);
+
+        /// <summary>Dönemin alım hakkı (kulüp + dönem başına kura).</summary>
+        public static int Quota(World w, Club c, MarketState mk)
+            => Math.Max(0, MoraleModel.Pick(mk.Summer ? GameConfig.Current.AiBuysSummer : GameConfig.Current.AiBuysWinter, MoraleModel.Salt(w.Settings.Seed, c.Id, mk.Id, ItQuota)));
+
+        private static long Round100k(double v) => (long)Math.Round(v / 100_000.0) * 100_000;
+
+        /// <summary>Sezonun sanal bütçesini kurar: bütçesi bu sezon için kurulmamış her yapay zekâ kulübünde (yeni sezon, yeni oyun, eski kayıt). Dönüş: kurulan kulüp sayısı.</summary>
+        public static int EnsureSeason(World w)
+        {
+            if (w?.Calendar == null || w.Draft != null && !w.Draft.Resolved) return 0;   // draft: kadrolar kurulmadı
+            var cfg = GameConfig.Current; int season = w.Calendar.Season, n = 0;
+            foreach (var c in w.Clubs)
+            {
+                if (c.IsHuman || c.AiBudgetSeason == season) continue;
+                long value = 0; foreach (var p in w.PlayersOf(c)) value += p.Value;
+                double pct = MoraleModel.PickD(cfg.AiBudgetPct, MoraleModel.Salt(w.Settings.Seed, c.Id, season, ItBudget), 15);
+                long carry = c.AiBudgetSeason > 0 ? Round100k(Math.Max(0, c.AiBudget) * cfg.AiBudgetCarryPct / 100.0) : 0;
+                c.AiBudget = Round100k(value * pct / 100.0) + carry;
+                c.AiBudgetSeason = season; n++;
+            }
+            return n;
+        }
+
+        /// <summary>Bütçede ayrılmış tutar: kulübün insan kulüplerinin oyuncularına açık tekliflerinin tavanları (reddedilip geri dönecek teklif de), anlaşılmış ama tamamlanmamış alımlarının
+        /// garanti bonservisi ve bekleyen yapay zekâ alımları (World.AiMoves).</summary>
+        public static long Reserved(World w, Club c)
+        {
+            long r = 0;
+            foreach (var b in w.Bids)
+            {
+                if (b.BuyerClubId != c.Id || !b.AiBuyer) continue;
+                if (b.Open || b.Returning) r += b.Ceiling;
+                else if (b.Status == BidStatus.Accepted) r += b.Agreed != null ? b.Agreed.Guaranteed : b.Ceiling;
+            }
+            foreach (var m in w.AiMoves) if (m.BuyerClubId == c.Id) r += m.Fee;
+            return r;
+        }
+
+        /// <summary>Kullanılabilir bütçe (€): bütçe − ayrılmış tutar; eksi olmaz.</summary>
+        public static long Available(World w, Club c) => c == null ? 0 : Math.Max(0, c.AiBudget - Reserved(w, c));
+
+        /// <summary>Kulüp bu oyuncunun en düşük açılış teklifini karşılayabilir mi (insan kulübünün oyuncusu; açılış SaleOpenListed / SaleOpenUnlisted aralığının alt ucu).</summary>
+        public static bool Affords(World w, Club buyer, Player p, bool listed)
+        {
+            var r = listed ? GameConfig.Current.SaleOpenListed : GameConfig.Current.SaleOpenUnlisted;
+            double lo = r != null && r.Length > 0 ? r[0] : 60;
+            return Available(w, buyer) >= p.Value * lo / 100.0;
+        }
+
+        /// <summary>OVR önbelleği (oturum boyunca yaşar; kayda ve ağa girmez): OVR niteliklerden her soruluşta yeniden hesaplanır ve pazar günde on binlerce kez sorar. Önbellek her soruluşta
+        /// oyuncunun nitelik özeti (Attributes.Signature), mevkisi ve kişisel düzeltmesiyle doğrulanır — biri değiştiyse yeniden hesaplanır; dönen değer her zaman Player.Ovr'a eşittir.</summary>
+        public sealed class OvrCache
+        {
+            private readonly Dictionary<int, (long sig, int ovr)> _d = new Dictionary<int, (long, int)>();
+            public int Of(Player p)
+            {
+                long sig = unchecked(p.Attributes.Signature() * 31 + (int)p.Position * 1009 + p.OvrAdjust);
+                if (_d.TryGetValue(p.Id, out var v) && v.sig == sig) return v.ovr;
+                int o = p.Ovr; _d[p.Id] = (sig, o); return o;
+            }
+        }
+
+        /// <summary>Aday: oyuncu ve o günkü OVR'ı; dizin kurulurken hesaplanan satış koşulları — Spare: kulübü onu verebilir (satış hakkı, kaleci ve kadro sayısı), First11: kulübünün ilk 11'inde
+        /// (yalnız yeterince güçlü alıcıya verilir), SellerBest: kulübünün ilk 11 ortalaması. Kulübü o gün transfer yapan oyuncuda (Ctx.Dirty) koşullar taranırken yeniden hesaplanır.</summary>
+        public struct Cand { public Player P; public int Ovr; public bool Spare, First11; public double SellerBest; }
+
+        /// <summary>Bulunan alım: oyuncu, satan kulüp (serbest oyuncuda null), bonservis.</summary>
+        public sealed class Deal { public Player P; public Club Seller; public long Fee; public string Slot; public int Ovr; }
+
+        /// <summary>Günün pazar bağlamı: adayların mevkiye göre dizini (OVR bir kez hesaplanır), kulüplerin Best11'i ve alınamayan oyuncular. İlk alım denemesinde kurulur; o gün gerçekleşen
+        /// her transferden sonra Moved ile güncellenir.</summary>
+        public sealed class Ctx
+        {
+            public World W;
+            public OvrCache Cache;
+            public int OvrOf(Player p) => Cache != null ? Cache.Of(p) : p.Ovr;
+            /// <summary>Adayların dizini: [mevki][OVR] → adaylar (alıcının OVR aralığı doğrudan okunur).</summary>
+            public List<Cand>[][] ByPos;
+            public readonly Dictionary<int, double> Best = new Dictionary<int, double>();
+            /// <summary>Bugün alınamayan oyuncular: kiralığı anlaşılmış ya da süren, bir kulübe bağlanmış (insan kulübünü seçti ya da menajer transferi onayladı; satışı onaylandı), bekleyen yapay zekâ alımı olan ve bugün kulüp değiştiren.</summary>
+            public readonly HashSet<int> Blocked = new HashSet<int>();
+            /// <summary>Kulüplerin bu pazar döneminde yapay zekâ kulüplerine sattığı oyuncu sayısı (World.AiTransfers'tan; satış hakkı — AiClubs.SellQuota).</summary>
+            public readonly Dictionary<int, int> Sold = new Dictionary<int, int>();
+            public MarketState Mk; public DateTime SeasonStart;
+            public int SoldBy(Club c) => Sold.TryGetValue(c.Id, out int n) ? n : 0;
+            /// <summary>Bugün transfer yapan kulüpler: oyuncularının dizindeki satış koşulları eskidir, taranırken yeniden hesaplanır.</summary>
+            public readonly HashSet<int> Dirty = new HashSet<int>();
+
+            /// <summary>Kulübün en iyi 11 ortalaması (Club.Best11 ile aynı hesap; OVR önbellekten) — kulübün günlük özetinden.</summary>
+            public double BestOf(Club c) => Best.TryGetValue(c.Id, out double v) ? v : Info(c).Best;
+
+            /// <summary>Satan kulübün günlük özeti (aday taraması için ucuz ölçüler): A takımının OVR ve değer listeleri, kaleci sayısı, satış hakkı kaldı mı, kadro tabanı var mı.</summary>
+            public sealed class ClubInfo { public Player[] Players; public int[] Ovr; public long[] Val; public int Count, Gk; public bool CanSell, Floored, Pool; public double Best; }
+            private readonly Dictionary<int, ClubInfo> _info = new Dictionary<int, ClubInfo>();
+            public ClubInfo Info(Club c)
+            {
+                if (_info.TryGetValue(c.Id, out var i)) return i;
+                int n = c.PlayerIds.Count, k = 0, gk = 0, gkBest = -1;
+                var ps = new Player[n]; var ov = new int[n]; var val = new long[n]; var outfield = new List<int>(n);
+                foreach (int id in c.PlayerIds)
+                {
+                    var p = W.GetPlayer(id); if (p == null) continue;
+                    int o = OvrOf(p); ps[k] = p; ov[k] = o; val[k] = p.Value; k++;
+                    if (p.IsGoalkeeper) { gk++; if (o > gkBest) gkBest = o; } else outfield.Add(o);
+                }
+                if (k < n) { Array.Resize(ref ps, k); Array.Resize(ref ov, k); Array.Resize(ref val, k); }
+                double best = 0;   // Club.Best11 ile aynı hesap: en iyi kaleci + en iyi 10 saha oyuncusu; eksikse 0
+                if (gkBest >= 0 && outfield.Count >= 10) { outfield.Sort(); int sum = gkBest; for (int q = outfield.Count - 1; q >= outfield.Count - 10; q--) sum += outfield[q]; best = sum / 11.0; }
+                if (c.PoolOnly && c.PoolBest11 > 0) best = c.PoolBest11;   // havuz kulübü: gücü verideki tam kadrosundan (Club.PoolBest11) — oyundaki kadrosu eksiktir
+                Best[c.Id] = best;
+                i = new ClubInfo { Players = ps, Ovr = ov, Val = val, Count = k, Gk = gk, CanSell = SoldBy(c) < SellQuota(W, c, Mk), Floored = Floored(W, c), Pool = c.PoolOnly, Best = best };
+                return _info[c.Id] = i;
+            }
+
+            /// <summary>Oyuncunun satış koşulları (kuradan bağımsız). Spare: satan kulübün satış hakkı var; kaleciyse kulübün kalecisi AiSquadDonorKeepGk'den çok; kadro tabanı olmayan kulübün
+            /// A takımı AiSquadDonorKeep'ten kalabalık (U21 kadrosundaki oyuncuda kadroya bakılmaz; havuz kulübünde de bakılmaz — oyundaki kadrosu eksiktir, gerçek kadrosu değil). First11: A takımındaki OVR sırası ile değer sırasının iyisi ≤ 11 (U21 oyuncusunda değer sırası) —
+            /// Sim.TransferAi.StandingOf'un ölçüsü; böyle oyuncu yalnız ilk 11 ortalaması satanınkinden en az AiBuyStarterGap yüksek alıcıya verilir.</summary>
+            public Cand Conditions(Cand cd, Club seller)
+            {
+                var i = Info(seller); var p = cd.P;
+                return Conditions(cd, i, seller.PlayerIds.Contains(p.Id));
+            }
+            private static Cand Conditions(Cand cd, ClubInfo i, bool inSquad)
+            {
+                var c = GameConfig.Current; var p = cd.P;
+                cd.Spare = i.CanSell && !(inSquad && !i.Pool && (p.IsGoalkeeper && i.Gk <= c.AiSquadDonorKeepGk || !i.Floored && i.Count <= c.AiSquadDonorKeep));
+                int rank = 1, vrank = 1;
+                foreach (int o in i.Ovr) if (o > cd.Ovr) rank++;
+                foreach (long v in i.Val) if (v > p.Value) vrank++;
+                cd.First11 = (inSquad ? Math.Min(rank, vrank) : vrank) <= 11; cd.SellerBest = i.Best;
+                return cd;
+            }
+
+            public static Ctx Build(World w, MarketState mk, OvrCache cache = null)
+            {
+                var x = new Ctx { W = w, Mk = mk, SeasonStart = w.SeasonStartDate, Cache = cache }; var cfg = GameConfig.Current;
+                var from = MarketStart(w, mk);
+                foreach (var t in w.AiTransfers) if (t.FromClubId != 0 && t.Date.Date >= from) x.Sold[t.FromClubId] = (x.Sold.TryGetValue(t.FromClubId, out int sn) ? sn : 0) + 1;
+                foreach (var l in w.Loans) if (l.Live) x.Blocked.Add(l.PlayerId);
+                foreach (var d in w.Deals) if (d.Status == DealStatus.Agreed && (d.Sale ? d.CompletesOn.HasValue : d.Bound)) x.Blocked.Add(d.PlayerId);
+                foreach (var m in w.AiMoves) x.Blocked.Add(m.PlayerId);
+                int n = Enum.GetValues(typeof(Position)).Length;
+                x.ByPos = new List<Cand>[n][];
+                for (int i = 0; i < n; i++) { x.ByPos[i] = new List<Cand>[100]; for (int o = 0; o < 100; o++) x.ByPos[i][o] = new List<Cand>(); }
+                bool Eligible(Player p) => !p.Retiring && p.Age <= cfg.AiBuyMaxAge && !x.Blocked.Contains(p.Id);
+                // Kulüpler (id sırasıyla): kulübün özeti ve oyuncularının satış koşulları tek geçişte — OVR oyuncu başına bir kez okunur
+                foreach (var c in w.Clubs)
+                {
+                    if (c.IsHuman) continue;   // insan kulübünün oyuncusu: teklifle alınır (Sim.SaleAi)
+                    var info = x.Info(c);
+                    for (int k = 0; k < info.Count; k++)   // A takımı (OVR özetten)
+                    {
+                        var p = info.Players[k]; if (!Eligible(p) || p.JoinedOn.HasValue && p.JoinedOn.Value.Date >= x.SeasonStart) continue;   // bu sezon gelen oyuncu satılmaz
+                        var cd = Conditions(new Cand { P = p, Ovr = info.Ovr[k] }, info, true);
+                        x.ByPos[(int)p.Position][cd.Ovr].Add(cd);
+                    }
+                    foreach (int id in c.YouthPlayerIds)   // U21 kadrosu
+                    {
+                        var p = w.GetPlayer(id); if (p == null || !Eligible(p) || p.JoinedOn.HasValue && p.JoinedOn.Value.Date >= x.SeasonStart) continue;
+                        var cd = Conditions(new Cand { P = p, Ovr = x.OvrOf(p) }, info, false);
+                        x.ByPos[(int)p.Position][cd.Ovr].Add(cd);
+                    }
+                }
+                foreach (var p in w.Players)   // serbest oyuncular
+                    if (!p.ClubId.HasValue && Eligible(p)) { var cd = new Cand { P = p, Ovr = x.OvrOf(p), Spare = true }; x.ByPos[(int)p.Position][cd.Ovr].Add(cd); }
+                return x;
+            }
+
+            /// <summary>Transfer gerçekleşti: oyuncu bugün yeniden alınmaz; iki kulübün Best11'i ve özeti yeniden hesaplanır, oyuncularının satış koşulları taranırken yenilenir (Dirty).</summary>
+            public void Moved(Player p, Club seller, Club buyer)
+            {
+                Blocked.Add(p.Id);
+                if (seller != null) { Sold[seller.Id] = SoldBy(seller) + 1; Best.Remove(seller.Id); _info.Remove(seller.Id); Dirty.Add(seller.Id); }
+                Best.Remove(buyer.Id); _info.Remove(buyer.Id); Dirty.Add(buyer.Id);   // özet sıradaki soruluşta yeniden kurulur (Info)
+            }
+        }
+
+        private static double U(double[] r, long salt, double fallback) => MoraleModel.PickD(r, salt, fallback);
+
+        /// <summary>Satan yapay zekâ kulübünün kararı (Sim.TransferAi'nin kuralları, görüşmesiz): ilk 11 oyuncusu (vazgeçilmez / ilk 11) yalnız ilk 11 ortalaması satanınkinden en az AiBuyStarterGap
+        /// yüksek kulübe verilir; sonra oyuncunun kulüpteki yerine göre ret olasılığı (alıcı satandan güçlüyse küçülür) ve fiyat —
+        /// değer × TransferAsk* (yerin aralığı) × TransferAskFloor (pazarlığın varacağı taban). Dönüş: bonservis (€); −1 = satmıyor. why: günlük için kısa açıklama.</summary>
+        public static long SellerPrice(World w, Club seller, Player p, double buyerBest, double sellerBest, long salt, out string why, Func<Player, int> ovrOf = null)
+        {
+            var c = GameConfig.Current; why = null;
+            bool relaxed = MoraleModel.Unit(MoraleModel.Salt(salt, ItRelax)) * 100.0 < c.TransferKeyRelaxPct;
+            var st = TransferAi.StandingOf(w, seller, p, out _, relaxed, ovrOf);
+            if ((st == SquadStanding.Indispensable || st == SquadStanding.Starter) && buyerBest - sellerBest < c.AiBuyStarterGap) { why = "ilk 11 oyuncusunu dengi ya da zayıf kulübe vermez"; return -1; }
+            double[] range = st == SquadStanding.NewSigning ? c.TransferRefuseNew : st == SquadStanding.Indispensable ? c.TransferRefuseKey : st == SquadStanding.Starter ? c.TransferRefuseStarter : st == SquadStanding.Rotation ? c.TransferRefuseRotation : null;
+            if (range != null)
+            {
+                double pct = U(range, MoraleModel.Salt(salt, ItRefuse), 0);
+                if (st != SquadStanding.NewSigning && c.TransferRefuseGapCut > 0) { double gap = buyerBest - sellerBest; if (gap > 0) pct *= 1 - Math.Min(1.0, gap * c.TransferRefuseGapCut / 100.0); }
+                if (MoraleModel.Unit(MoraleModel.Salt(salt, ItRefuse, 99)) * 100.0 < pct) { why = "satmıyor (" + TransferAi.StandingLabel(st) + ")"; return -1; }
+            }
+            double[] ask = st == SquadStanding.Surplus ? c.TransferAskSurplus : st == SquadStanding.Rotation ? c.TransferAskRotation : st == SquadStanding.Starter ? c.TransferAskStarter : c.TransferAskKey;
+            double k = U(ask, MoraleModel.Salt(salt, ItAsk), 1.0) * U(c.TransferAskFloor, MoraleModel.Salt(salt, ItFloor), 0.9);
+            long fee = Money.RoundFee((long)Math.Round(p.Value * k));
+            if (p.TransferListed && p.AskingPrice > 0) fee = Math.Min(fee, p.AskingPrice);
+            return fee;
+        }
+
+        /// <summary>
+        /// Kulübün bugünkü alımı (yoksa null; log: günlük satırı). freeOnly: adaylar yalnız serbest oyuncular (ligi oynanmayan kulüp önce serbest oyuncu arar — GameSession.AiClubsDaily). decisionDay: oyuncuyla bir insan menajerin işi sürüyorsa oyuncunun karar günü (sürmüyorsa null) — dönemin kalanına sığmıyorsa o adaya gidilmez.
+        ///   1) Mevki sınıfı kurayla: ağırlık = AiNeedBase + (ilk 11 ortalaması − sınıfın ilk tercihlerinin ortalaması; eksi değilse) + eksik × AiNeedDepth.
+        ///   2) Alt sınır: sınıf doluysa (şablonun hedef sayısı) sınıfın en zayıf oyuncusu + AiBuyMinGain — gelen oyuncu kadroyu güçlendirir; sınıfta eksik varsa yedek seviyesi.
+        ///      Üst sınır: ilk 11 ortalaması + AiBuyFitHigh. Kuradan bağımsız koşulları tutmayan aday listeye girmez (Ctx.Conditions: satış hakkı, kadro, ilk 11 koruması).
+        ///   3) Harcanabilir tutar: kullanılabilir bütçe × AiBuySpendPct (kura).
+        ///   4) Adaylar puan sırasıyla (en çok AiBuyTries): satan kulüp satıyor mu (SellerPrice), bonservis harcanabilir tutarı ve kulübün tavanını (değer × SaleCeiling*) aşmıyor mu,
+        ///      oyuncu gelmeye razı mı (ClubAppeal.Willing).
+        /// </summary>
+        public static Deal FindDeal(Ctx x, Club buyer, MarketState mk, Func<Player, DateTime?> decisionDay, out string log, bool freeOnly = false)
+        {
+            var w = x.W; var c = GameConfig.Current; int day = w.Calendar.DayIndex; long seed = MoraleModel.Salt(w.Settings.Seed, buyer.Id, day, ItSlot);
+            var bi = x.Info(buyer); var squad = new List<Cand>(bi.Count); for (int k = 0; k < bi.Count; k++) squad.Add(new Cand { P = bi.Players[k], Ovr = bi.Ovr[k] });
+            if (squad.Count == 0) { log = "kadro boş"; return null; }
+            double best = bi.Best; if (best <= 0) best = squad.Average(q => (double)q.Ovr);
+            double depth;   // yedek seviyesi (SquadFiller.DepthLevel ile aynı hesap: OVR sırasında 12.–22. oyuncuların ortalaması; kadro küçükse ortalama − 2)
+            { var so = squad.Select(q => q.Ovr).OrderByDescending(o => o).ToList(); var d = so.Skip(11).Take(11).ToList(); depth = d.Count >= 3 ? d.Average() : so.Average() - 2; }
+            var slots = SquadFiller.Slots;
+
+            // 1) mevki sınıfı
+            var weights = new double[slots.Length]; var lows = new double[slots.Length]; double total = 0;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var have = squad.Where(q => slots[i].positions.Contains(q.P.Position)).OrderByDescending(q => q.Ovr).ToList();
+                int first = i < First.Length ? First[i] : 1, deficit = Math.Max(0, slots[i].target - have.Count);
+                double sum = 0; for (int k = 0; k < first; k++) sum += k < have.Count ? have[k].Ovr : depth - 5;   // ilk tercihi olmayan yer: yedek seviyesinin altı sayılır
+                double starters = sum / first;
+                weights[i] = Math.Max(0, c.AiNeedBase) + Math.Max(0, best - starters) + deficit * Math.Max(0, c.AiNeedDepth);
+                lows[i] = deficit > 0 || have.Count == 0 ? depth : have[have.Count - 1].Ovr + c.AiBuyMinGain;   // eksik: yedek seviyesi; dolu: sınıfın en zayıfından iyi
+                total += weights[i];
+            }
+            if (total <= 0) { log = "ihtiyaç yok"; return null; }
+            double pick = MoraleModel.Unit(seed) * total; int si = 0;
+            for (; si < slots.Length - 1; si++) { pick -= weights[si]; if (pick < 0) break; }
+            var slot = slots[si]; double low = lows[si] - (freeOnly ? Math.Max(0, c.AiPoolFreeSlack) : 0), high = best + c.AiBuyFitHigh;   // serbest oyuncu aramasında alt sınır gevşer
+
+            // 3) harcanabilir tutar
+            long avail = Available(w, buyer);
+            long cap = (long)Math.Round(avail * U(c.AiBuySpendPct, MoraleModel.Salt(seed, ItSpend), 100) / 100.0);
+            double minK = Lo(c.TransferAskSurplus, 0.68) * Lo(c.TransferAskFloor, 0.85);   // en ucuz satışın çarpanı: bundan pahalıya gelemeyecek oyuncu baştan elenir
+
+            // 2) + 4) adaylar
+            int seen = 0, keep = Math.Max(1, c.AiBuyTries); var top = new List<(Cand cd, double score)>(keep + 1);   // puanı en yüksek AiBuyTries aday (eşitlikte küçük oyuncu id'si)
+            int hi = Math.Min(99, (int)Math.Floor(high)), lo = Math.Max(0, (int)Math.Ceiling(low));
+            foreach (var pos in slot.positions)
+                for (int o = hi; o >= lo; o--)
+                    foreach (var cd0 in x.ByPos[(int)pos][o])
+                    {
+                        var cd = cd0; var p = cd.P;
+                        if (freeOnly && p.ClubId.HasValue) continue;   // yalnız serbest oyuncular (ligi oynanmayan kulübün ilk araması)
+                        if (p.ClubId.HasValue)
+                        {
+                            int cid = p.ClubId.Value;
+                            if (cid == buyer.Id || p.Value * minK > cap) continue;
+                            if (x.Dirty.Contains(cid)) cd = x.Conditions(cd, w.GetClub(cid));
+                            if (!cd.Spare || cd.First11 && best - cd.SellerBest < c.AiBuyStarterGap) continue;
+                        }
+                        if (x.Blocked.Contains(p.Id)) continue;
+                        double pot = Math.Max(cd.Ovr, p.Potential ?? cd.Ovr);
+                        double noise = (MoraleModel.Unit(MoraleModel.Salt(seed, ItNoise, p.Id)) * 2 - 1) * c.AiBuyNoise;
+                        double score = cd.Ovr + (pot - cd.Ovr) * c.AiBuyPotentialWeight - Math.Max(0, p.Age - c.AiBuyAgeFrom) * c.AiBuyAgePenalty + noise;
+                        seen++;
+                        if (top.Count == keep && !Better(score, p.Id, top[keep - 1])) continue;
+                        int at = top.Count; while (at > 0 && Better(score, p.Id, top[at - 1])) at--;
+                        top.Insert(at, (cd, score)); if (top.Count > keep) top.RemoveAt(keep);
+                    }
+            int tries = 0, refused = 0, dear = 0, unwilling = 0, late = 0;
+            foreach (var (cd, _) in top)
+            {
+                tries++;
+                var p = cd.P; var seller = p.ClubId.HasValue ? w.GetClub(p.ClubId.Value) : null; long fee = 0;
+                long salt = MoraleModel.Salt(seed, p.Id, seller?.Id ?? 0);
+                if (seller != null)
+                {
+                    fee = SellerPrice(w, seller, p, best, x.BestOf(seller), salt, out _, x.OvrOf);
+                    if (fee < 0) { refused++; continue; }
+                    double ceil = p.Value * U(p.TransferListed ? c.SaleCeilingListed : c.SaleCeilingUnlisted, MoraleModel.Salt(salt, ItCeil), 120) / 100.0;
+                    if (fee > cap || fee > ceil) { dear++; continue; }
+                }
+                var due = decisionDay?.Invoke(p);
+                if (due.HasValue && due.Value.Date >= mk.Closes) { late++; continue; }   // karar günü döneme sığmıyor
+                if (!ClubAppeal.Willing(w, p, buyer)) { unwilling++; continue; }
+                log = $"{slot.slot} (ağırlık {weights[si]:0.0} / {total:0.0}; OVR {low:0}–{high:0}; harcanabilir {Money.Format(cap)} / {Money.Format(avail)}); aday {seen}, denenen {tries}";
+                return new Deal { P = p, Seller = seller, Fee = fee, Slot = slot.slot, Ovr = cd.Ovr };
+            }
+            log = $"{slot.slot} (OVR {low:0}–{high:0}; harcanabilir {Money.Format(cap)} / {Money.Format(avail)}): alım yok — aday {seen}, satmayan {refused}, pahalı {dear}, gelmeyen {unwilling}{(late > 0 ? $", süresi yetmeyen {late}" : "")}";
+            return null;
+        }
+
+        private static bool Better(double score, int id, (Cand cd, double score) other) => score > other.score || score == other.score && id < other.cd.P.Id;
+
+        private static double Lo(double[] r, double fallback) => r != null && r.Length > 0 ? r[0] : fallback;
+
+        /// <summary>İnsan menajerin peşinde olduğu oyuncuda karar gününe kadar geçecek gün (AiSnatchWarnDays; alıcı + oyuncu + sezon başına kura, en az 1) — oyuncunun imzalı anlaşması yoksa.</summary>
+        public static int WarnDays(World w, Club buyer, Player p)
+            => Math.Max(1, MoraleModel.Pick(GameConfig.Current.AiSnatchWarnDays, MoraleModel.Salt(w.Settings.Seed, buyer.Id, p.Id, ItWarn + w.Calendar.Season)));
+
+        /// <summary>Oyuncu kulübün kadrosuna uyuyor mu — FindDeal'in OVR aralığı: mevkisinin sınıfı doluysa sınıfın en zayıfı + AiBuyMinGain, eksikse yedek seviyesi; üst sınır ilk 11 ortalaması + AiBuyFitHigh.</summary>
+        private static bool Fits(Ctx x, Club buyer, Player p, int ovr)
+        {
+            var c = GameConfig.Current; var bi = x.Info(buyer); if (bi.Count == 0) return false;
+            var all = new List<int>(bi.Count); for (int k = 0; k < bi.Count; k++) all.Add(bi.Ovr[k]);
+            all.Sort((a, b) => b.CompareTo(a));
+            double best = bi.Best; if (best <= 0) best = all.Average();
+            var d = all.Skip(11).Take(11).ToList(); double depth = d.Count >= 3 ? d.Average() : all.Average() - 2;
+            int hi = Math.Min(99, (int)Math.Floor(best + c.AiBuyFitHigh));
+            foreach (var slot in SquadFiller.Slots)
+            {
+                if (!slot.positions.Contains(p.Position)) continue;
+                int have = 0, weakest = int.MaxValue;
+                for (int k = 0; k < bi.Count; k++) if (slot.positions.Contains(bi.Players[k].Position)) { have++; if (bi.Ovr[k] < weakest) weakest = bi.Ovr[k]; }
+                double low = have < slot.target || have == 0 ? depth : weakest + c.AiBuyMinGain;
+                if (ovr >= Math.Max(0, (int)Math.Ceiling(low)) && ovr <= hi) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// YAPAY ZEKÂ TALİBİ (kurayla; GameSession.AiRivalDraw): insan menajerin bonserviste anlaştığı (serbest oyuncuda görüşmeye başladığı) oyuncuya talip olacak kulüp; yoksa null.
+        /// Aday kulüp: alım yapan (Trades), alım hakkı kalan, kadrosu AiSquadMax'ın altında, oyuncu kadrosuna uyan (Fits), menajerin anlaştığı bonservisi (fee) kullanılabilir bütçesinden karşılayan ve
+        /// kendi tavanını (değer × SaleCeiling*) aşmayan, oyuncunun gelmeye razı olduğu (ClubAppeal.Willing) kulüp. Satan kulüp oyuncuyu zaten satıyor: talip aynı bonservisi verir. Adaylar arasından
+        /// kurayla (salt) biri seçilir. candidates: aday sayısı (günlük).
+        /// </summary>
+        public static Club FindRival(World w, MarketState mk, OvrCache cache, Player p, Club seller, long fee, long salt, out int candidates)
+        {
+            var c = GameConfig.Current; candidates = 0;
+            if (p == null || p.Retiring || p.Age > c.AiBuyMaxAge) return null;
+            var x = new Ctx { W = w, Mk = mk, SeasonStart = w.SeasonStartDate, Cache = cache };
+            int ovr = x.OvrOf(p); var fit = new List<Club>();
+            foreach (var club in w.Clubs)
+            {
+                if (club.IsHuman || club.AiBuysLeft <= 0 || club.PlayerIds.Count >= c.AiSquadMax) continue;
+                if (seller != null && club.Id == seller.Id || p.ClubId == club.Id || !Trades(w, club)) continue;
+                if (fee > 0)
+                {
+                    if (Available(w, club) < fee) continue;
+                    double ceil = p.Value * U(p.TransferListed ? c.SaleCeilingListed : c.SaleCeilingUnlisted, MoraleModel.Salt(salt, club.Id, ItCeil), 120) / 100.0;
+                    if (fee > ceil) continue;
+                }
+                if (!Fits(x, club, p, ovr) || !ClubAppeal.Willing(w, p, club)) continue;
+                fit.Add(club);
+            }
+            candidates = fit.Count;
+            return fit.Count == 0 ? null : fit[Math.Min(fit.Count - 1, (int)(MoraleModel.Unit(MoraleModel.Salt(salt, ItRivalPick)) * fit.Count))];
+        }
+
+        /// <summary>Yeni sözleşmenin süresi (yıl; AiContractYears — alıcı + oyuncu + sezon başına kura, en az 1).</summary>
+        public static int ContractYears(World w, Club buyer, Player p)
+            => Math.Max(1, MoraleModel.Pick(GameConfig.Current.AiContractYears, MoraleModel.Salt(w.Settings.Seed, buyer.Id, p.Id, ItYears + w.Calendar.Season)));
+
+        /// <summary>Alımdan sonra transfer listesine konacak oyuncu: kadro AiSquadMax'a vardıysa ve gelen oyuncunun mevki sınıfı şablonun hedef sayısını aştıysa o sınıfın listede olmayan,
+        /// OVR'ı en düşük (eşitlikte yaşlı) oyuncusu — gelenin kendisi değil; yoksa null.</summary>
+        public static Player Surplus(World w, Club club, Player arrived)
+        {
+            if (club.PlayerIds.Count < GameConfig.Current.AiSquadMax) return null;
+            var slot = SquadFiller.Slots.FirstOrDefault(s => s.positions.Contains(arrived.Position));
+            if (slot.positions == null) return null;
+            var have = w.PlayersOf(club).Where(p => slot.positions.Contains(p.Position)).ToList();
+            if (have.Count <= slot.target) return null;
+            return have.Where(p => p.Id != arrived.Id && !p.TransferListed && !p.Retiring && w.LoanLive(p.Id) == null).OrderBy(p => p.Ovr).ThenByDescending(p => p.Age).ThenBy(p => p.Id).FirstOrDefault();
+        }
+
+        /// <summary>Dönem başında kadrosu AiSquadMax'tan kalabalık kulübün transfer listesine koyacağı fazlalar: listede olmayan, OVR'ı en düşük (eşitlikte yaşlı) saha oyuncuları — fazla sayısı kadar.</summary>
+        public static List<Player> Excess(World w, Club club)
+        {
+            int over = club.PlayerIds.Count - GameConfig.Current.AiSquadMax - w.PlayersOf(club).Count(p => p.TransferListed);
+            if (over <= 0) return new List<Player>();
+            return w.PlayersOf(club).Where(p => !p.TransferListed && !p.Retiring && !p.IsGoalkeeper && w.LoanLive(p.Id) == null).OrderBy(p => p.Ovr).ThenByDescending(p => p.Age).ThenBy(p => p.Id).Take(over).ToList();
+        }
+    }
+}

@@ -82,7 +82,7 @@ namespace SuperLig.Game.Pages
                 cols.Add(c); keys[name] = x => x[attr];
             }
             cols.Add(Text(rows, "wage", "WAGE", WageW, x => Money.Format(x.Wage) + " p/a", true)); keys["wage"] = x => x.Wage;
-            if (contract) { cols.Add(Text(rows, "contract", "CONTRACT", ContractW, x => x.ContractUntil > 0 ? $"June {x.ContractUntil}" : "—", true, _ => "dim")); keys["contract"] = x => x.ContractUntil; }
+            if (contract) { cols.Add(Text(rows, "contract", "CONTRACT", ContractW, x => x.ContractUntil > 0 ? $"June {x.ContractUntil}" : "—", true, x => StaffPool.Expiring(GameBootstrap.Instance?.World, x) ? "ct-end" : "dim")); keys["contract"] = x => x.ContractUntil; }   // bu sezon biten sözleşme turuncu (yenilenebilir)
 
             var lv = new MultiColumnListView(cols)
             {
@@ -307,8 +307,8 @@ namespace SuperLig.Game.Pages
     /// <summary>
     /// STAFF (menü; draft kapanınca) — iki sekme. BACKROOM TEAM: kulübün teknik ekibi ve scoutları — üstte özet (koç sayıları ve antrenman çarpanları alan alan, toparlanma, scout sayısı ve
     /// seviyesi, süren görevler, yıllık maaş ve personel bütçesi), altında koç ve scout tabloları (StaffTable; sözleşme bitişi sütunuyla) — satır başında düğme yoktur; ada sağ tık seçenekleri açar
-    /// (StaffItems: Release from Contract — onay penceresi kalan sözleşmenin maaşını yazar; draft sürerken soluk). HIRE: işe alınabilecek herkes (havuz ve yapay zekâ kulüplerinin personeli; ad araması, rol filtresi, CLUB sütunu) — satır başındaki HIRE işe alır
-    /// (alınan satırda ✓). Komut: StaffCommand Hire / Fire (GameSession.StaffMarket). Personel yoksa bilgi satırı.
+    /// (StaffItems: Renew Contract — sözleşmesinin son sezonundaki kişide; onay penceresi zamlı maaşı ve yeni bitişi yazar; CONTRACT sütununda bu sezon biten sözleşme turuncudur · Release from Contract — onay penceresi kalan sözleşmenin maaşını yazar; draft sürerken soluk). HIRE: işe alınabilecek herkes (havuz ve yapay zekâ kulüplerinin personeli; ad araması, rol filtresi, CLUB sütunu) — satır başındaki HIRE işe alır
+    /// (alınan satırda ✓). Komut: StaffCommand Hire / Fire / Renew (GameSession.StaffMarket). Personel yoksa bilgi satırı.
     /// </summary>
     public sealed class StaffPage : Page
     {
@@ -346,9 +346,16 @@ namespace SuperLig.Game.Pages
                     () => { var r = Boot.Send(new StaffCommand { Op = StaffOp.Fire, StaffId = x.Id }); if (!string.IsNullOrEmpty(r.Message)) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); },
                     "Release", "Cancel");
             }
-            // ada sağ tık: kendi personelimin seçenekleri (kovma draft kapandıktan sonra)
+            void Renew(Staff x)
+            {
+                UIShell.Instance.Confirm("RENEW CONTRACT", $"Renew {x.Name}?", $"{Money.Format(StaffPool.RenewWage(World, x))} a year until June {StaffPool.RenewUntil(World)} (now {Money.Format(x.Wage)}).",
+                    () => { var r = Boot.Send(new StaffCommand { Op = StaffOp.Renew, StaffId = x.Id }); if (!string.IsNullOrEmpty(r.Message)) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); },
+                    "Renew", "Cancel");
+            }
+            // ada sağ tık: kendi personelimin seçenekleri (sözleşme yenileme — son sezonunda; kovma — draft kapandıktan sonra)
             List<(string text, Action act, string why)> StaffItems(Staff x) => new List<(string, Action, string)>
             {
+                ("Renew Contract", market && StaffPool.Expiring(World, x) ? () => Renew(x) : (Action)null, !market ? "Opens when the draft is over" : StaffPool.Expiring(World, x) ? null : $"Runs until June {x.ContractUntil}"),
                 ("Release from Contract", market ? () => Fire(x) : (Action)null, market ? null : "Opens when the draft is over"),
             };
             void Table(string titleText, bool coaches, List<Staff> rows, StaffTable.Sort sort)

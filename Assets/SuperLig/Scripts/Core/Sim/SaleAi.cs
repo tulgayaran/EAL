@@ -38,11 +38,12 @@ namespace SuperLig.Core.Sim
         /// <summary>Bonservis adımına aşağı yuvarlar (en az bir adım): kulübün teklifi hedefi yuvarlamayla aşmaz.</summary>
         private static long Down(long v) { if (v <= 0) return 0; long s = Money.FeeStep(v); return Math.Max(s, v / s * s); }
 
-        /// <summary>Yapay zekâ kulüplerinin gücü ve kadro değeri (kulüp id → Best11 ortalaması, A takımı değerleri toplamı; en az 11 oyunculu kulüpler). Günlük akış bir kez kurar, bütün oyunculara aynısını verir.</summary>
+        /// <summary>Yapay zekâ kulüplerinin gücü ve kadro değeri (kulüp id → Best11 ortalaması, A takımı değerleri toplamı; en az 11 oyunculu kulüpler). Günlük akış bir kez kurar, bütün oyunculara aynısını verir.
+        /// Havuz kulübü (Club.PoolOnly) listede yoktur: oyuncu almaz, kiralamaz.</summary>
         public static Dictionary<int, (double best, long value)> ClubStats(World w)
         {
             var d = new Dictionary<int, (double best, long value)>();
-            foreach (var c in w.Clubs) if (!c.IsHuman && c.PlayerIds.Count >= 11) d[c.Id] = (c.Best11(w), w.PlayersOf(c).Sum(q => q.Value));
+            foreach (var c in w.Clubs) if (!c.IsHuman && !c.PoolOnly && c.PlayerIds.Count >= 11) d[c.Id] = (c.Best11(w), w.PlayersOf(c).Sum(q => q.Value));
             return d;
         }
 

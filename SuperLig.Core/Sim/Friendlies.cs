@@ -51,7 +51,7 @@ namespace SuperLig.Core.Sim
         public static List<Club> CandidatesFor(World world, Club mine, int seed)
         {
             var rng = new Random(seed);
-            var pool = world.Clubs.Where(c => c.Id != mine.Id && !c.InSuperLig && c.PlayerIds.Count >= 11)
+            var pool = world.Clubs.Where(c => c.Id != mine.Id && !c.InSuperLig && !c.PoolOnly && c.PlayerIds.Count >= 11)
                                   .Select(c => (club: c, s: c.Best11(world))).Where(x => x.s > 0).OrderByDescending(x => x.s).Select(x => x.club).ToList();
             var picks = new List<Club>();
             if (pool.Count == 0) return picks;
@@ -62,8 +62,8 @@ namespace SuperLig.Core.Sim
         }
 
         /// <summary>Hazırlık maçına çağrılabilir kulüp (ARRANGE FRIENDLY araması bunlarda arar): kendi kulübüm değil, insan menajerin kulübü değil (karar: öteki menajere sormadan
-        /// maç yazılmaz), 11'ini çıkarabiliyor (Best11 &gt; 0). Lig, ülke ve güç sınırı yok — Premier League kulüpleri de çağrılabilir.</summary>
-        public static bool Eligible(World world, Club mine, Club c) => c != null && mine != null && c.Id != mine.Id && !c.IsHuman && c.Best11(world) > 0;
+        /// maç yazılmaz), havuz kulübü değil (Club.PoolOnly — kadrosu oyunda eksiktir), 11'ini çıkarabiliyor (Best11 &gt; 0). Lig, ülke ve güç sınırı yok — Premier League kulüpleri de çağrılabilir.</summary>
+        public static bool Eligible(World world, Club mine, Club c) => c != null && mine != null && c.Id != mine.Id && !c.IsHuman && !c.PoolOnly && c.Best11(world) > 0;
 
         /// <summary>Rakibin bize göre gücü: Best11 farkı ≥ +5 "Much stronger", +2…+5 "Stronger", ±2 "Similar", −5…−2 "Weaker", &lt; −5 "Much weaker" (seviye −2…+2).
         /// Kendi kadromuz henüz ölçülemiyorsa (Best11 = 0) mutlak: ≥ 76 güçlü, ≥ 70 orta, altı zayıf.</summary>

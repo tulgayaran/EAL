@@ -3,7 +3,8 @@
 ```
 Elle değer düzeltmesi (Data/FM27/duzeltme/oyuncu_degerleri.csv): 3 oyuncu — Ousmane Dembélé €330.54M → €230.66M; Unai Simón €285.32M → €145.07M; Désiré Doué €304.5M → €250M.
 Değer tahmini: en yakın 12 oyuncunun ortancası (60011 oyuncu arasından). Denetim (15003 oyuncu, kendisi dışarıda): tipik hata ×1.59 (ortanca), ×4.12 (%90).
-Oyun dosyası: Assets/StreamingAssets/FM27_Oyun.dat — 66217 oyuncu (A takım 41187, alt takım 25030), 1691 kulüp, 109 lig; 84 sütun; düz metin 24.0 MB, paketli (sıkıştırılmış + şifreli) 7.3 MB.
+Oyun dosyası: Assets/StreamingAssets/FM27_Oyun.dat — 66217 oyuncu (A takım 41187, alt takım 25030), 1691 kulüp, 109 lig; 84 sütun; düz metin 24.4 MB, paketli (sıkıştırılmış + şifreli) 7.4 MB.
+Serbest oyuncular: 1294 kulüpsüz satır (Serbest.csv'nin 36802 oyuncusundan OVR ≥ 65); oyun OVR ≥ 70 olanları yükler: 145 oyuncu.
 U18 dosyası: Assets/StreamingAssets/FM27_U18.dat — 11043 genç, 797 kulüp; kulübü oyun dosyasında olan 10817 genç (690 kulüp); giriş yılına göre: 2027: 3422 · 2028: 4806 · 2029: 2815; düz metin 3.8 MB, paketli 1.1 MB.
 Personel dosyası: Assets/StreamingAssets/FM27_Personel.dat — 31781 kişi (coach 17313, gk coach 3299, fitness 3369, physio 4781, scout 3019); kulübü oyun dosyasında olan 26049, olmayan 5732 (havuz); 29 sütun; düz metin 4.9 MB, paketli 1.6 MB.
   Yıldız (kalite / 40; rolün işine göre — genel koçta beş alanın en iyi ikisi):  rol        5★   4½★    4★   3–3½★  2–2½★   <2★   ortanca maaş 4–5★ / 3–3½★ / 2–2½★ (€)
@@ -13,38 +14,39 @@ Personel dosyası: Assets/StreamingAssets/FM27_Personel.dat — 31781 kişi (coa
     Physiotherapist      226   135   692    1776   1558   394      63,128 /  44,190 /  20,958
     Scout                 13    45   399    1527    865   170     108,454 /  63,128 /  30,365
   Maaş: FM27'deki maaş (yıllık €); kayıtta maaşı olmayan 1096 kişiye rolünün ve yıldız bandının ortancası. En yüksek: Simone Inzaghi (Al Hilal) €27.1M · Diego Simeone (Atlético de Madrid) €22.9M · Oliver Glasner (Nottingham Forest) €15.8M · Xabi Alonso (Chelsea) €13.3M · Andoni Iraola (Liverpool) €12M.
+Kulüp dosyası: Assets/StreamingAssets/FM27_Kulupler.dat — 1691 kulüp; itibarı olan 1691, FM27 kapasitesi olan 804; stad: gerçek stad tablosunda 582, tabloda olmayıp FM27 kapasitesiyle 415, kapasitesi kadro değerinden üretilecek 694 (FM27 kapasitesi 1000'in altında olduğu için sayılmayan 25); 5 sütun; düz metin 97 kB, paketli 26 kB.
 Lig kataloğu: Assets/StreamingAssets/FM27_Ligler.csv — 109 satır: zorunlu 4, seçmeli 102, yalnız kupa kulübü 3; 50 ülke.
   En küçük dünya (yalnız zorunlu ligler + kupa kulüpleri): 226 kulüp, A takım 5789 + alt takım 4551 = 10340 oyuncu.
   En büyük dünya (bütün ligler): 106 lig, 1691 kulüp, A takım 41187 + alt takım 25030 = 66217 oyuncu.
   Kupa kulübü adları: 98; dosyada bulunan 96; bulunmayan 2 (Hapoel Be'er-Sheva, NK Celje).
   Avrupa kupalarının kura havuzu (ligi seçilmese de yüklenen en kuvvetli kulüpler; yer sayısı + 3): 119 kulüp, 22 ülke; kupa kulübü adlarında olmayan 46.
 Değer: FM'den 60011, tahmin 6206. Maaşı boş 2774, sözleşme bitişi boş 2742. Ana mevkinin yanında natural (FM 18–20) mevki: 17430; yazılmayan kaleci ↔ saha puanı: 45. Kanat bek puanı (WBR / WBL, 2 ve üstü): 19777 yer; ana mevkisi FM'de kanat bek olan 975 oyuncu (oyunda ana mevkisi bek).
-Kalibrasyon: 58 düğüm → Assets/StreamingAssets/GameConfig.json
+Kalibrasyon: 58 düğüm (ayar dosyasına yazılmadı).
   OvrCalibRaw=23.31,31.59,33.69,35.55,38.01,40.64,42.22,43.39,44.3,45.05,45.78,46.35,46.9,47.4,47.9,48.35,48.78,49.16,49.57,49.95,50.3,50.69,51.05,51.4,51.75,52.1,52.43,52.75,53.1,53.43,53.75,54.1,54.42,54.75,55.1,55.47,55.85,56.2,56.6,57,57.4,57.8,58.25,58.7,59.2,59.7,60.21,60.8,61.5,62.3,63.3,64.6,66.75,68.79,70.65,73.14,75.34,84.1
   OvrCalibOvr=37.4,40.9,42.4,44.1,46.8,49.7,51.2,52.1,52.6,53.5,54.1,54.1,55,55.6,55.6,56.2,56.8,57,57,57.6,57.9,58.5,58.5,59.1,59.4,60,60,60.6,60.9,61.5,61.5,62,62.6,62.9,63.2,63.5,64.1,64.4,64.7,65.3,65.9,66.2,66.5,67,67.3,67.9,68.5,69.1,69.7,70.3,71.5,72.6,74.7,76.7,78.5,80.9,82.9,91.4
-Yükleme: 66217 oyuncu (A takım 41187, alt takım 25030), 1691 kulüp, 109 lig; kapsam dışı satır 0, atlanan satır 0; değer FM'den 60011 + tahmin 6206, maaş FM'den 63443, sözleşme bitişi FM'den 63475
+Yükleme: 66362 oyuncu (A takım 41332, alt takım 25030), 1691 kulüp, 109 lig; kapsam dışı satır 0, atlanan satır 0; havuz kulübü 0 (0 oyuncu; süzgeci geçemeyen satır 0); serbest oyuncu 145 (yüklenmeyen 1149); değer FM'den 60011 + tahmin 6351, maaş FM'den 63443, sözleşme bitişi FM'den 63475
 OVR = CA'nın karşılığı (35 + 0.294 × CA). Niteliklerden hesaplanan OVR ile farkı (kişisel düzeltme): ortalama mutlak 2.06; |fark| ≤ 2: %67.5, ≤ 4: %90.9; en büyük 15.
   mevki   oyuncu  ort. fark  ort. mutlak
-  GK       7094      +0.23        1.55
-  RB       5024      +1.64        2.18
-  LB       4949      +1.53        2.12
-  CB      11491      -1.01        1.84
-  CDM      5210      -0.01        1.96
-  CM       8447      +0.24        1.99
-  CAM      4426      +0.17        2.39
-  RM        759      +0.42        2.14
+  GK       7104      +0.23        1.55
+  RB       5038      +1.64        2.18
+  LB       4958      +1.54        2.12
+  CB      11518      -1.02        1.84
+  CDM      5222      -0.01        1.96
+  CM       8471      +0.24        1.99
+  CAM      4435      +0.17        2.39
+  RM        760      +0.43        2.14
   LM        609      +0.41        2.01
-  RW       4631      -0.32        2.19
-  LW       4704      -0.28        2.13
-  ST       8873      -0.59        2.48
+  RW       4641      -0.32        2.19
+  LW       4716      -0.28        2.13
+  ST       8890      -0.59        2.48
 Yıldız dağılımı (oyun başı; CA / gerçek PA):
   5.0★  CA      0   PA      6
-  4.5★  CA     12   PA     53
-  4.0★  CA     42   PA    270
-  3.5★  CA    163   PA    939
-  3.0★  CA    842   PA   3706
-  2.5★  CA   2671   PA  10608
-  2.0★  CA   7882   PA  16483
+  4.5★  CA     12   PA     55
+  4.0★  CA     42   PA    279
+  3.5★  CA    163   PA    950
+  3.0★  CA    849   PA   3761
+  2.5★  CA   2707   PA  10670
+  2.0★  CA   7984   PA  16489
   1.5★  CA  12811   PA  17334
   1.0★  CA  41794   PA  16818
 En yüksek 15 (OVR · CA · potansiyel · değer · yıllık maaş):

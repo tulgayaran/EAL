@@ -356,6 +356,7 @@ namespace SuperLig.ConsoleApp
                 var st1 = new WorldSettings { Seed = 7, HumanCount = 1 };
                 var w1 = WorldBuilder.Build(CsvReader.ReadFile(src), st1, out var rep1);
                 StaffCsvLoader.LoadInto(w1, StaffCsvLoader.PathBeside(src));
+                ClubCsvLoader.LoadInto(w1, ClubCsvLoader.PathBeside(src));
                 PlayerCsvLoader.LoadAcademyInto(w1, PlayerCsvLoader.AcademyPathBeside(src));
                 Console.WriteLine($"Tek kişilik: insan {w1.HumanCount}, Süper Lig kulüp {w1.SuperLigClubs.Count()} (gerçek {w1.SuperLigClubs.Count(c => !c.IsHuman)}); kura: {rep1.Log.First(l => l.StartsWith("Kura"))}");
                 var ses = new GameSession(w1, occupiedSeats: 1) { SetupReport = string.Join("\n", rep1.Log) };   // Unity ile aynı: kurulum raporu mesajı
@@ -1373,6 +1374,7 @@ namespace SuperLig.ConsoleApp
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var world = WorldBuilder.Build(CsvReader.ReadFile(csv), settings, out var report);
             int staffN = StaffCsvLoader.LoadInto(world, StaffCsvLoader.PathBeside(csv));
+            ClubCsvLoader.LoadInto(world, ClubCsvLoader.PathBeside(csv));   // kulüp dosyası: FM27'nin itibarı ve stad kapasitesi
             PlayerCsvLoader.LoadAcademyInto(world, PlayerCsvLoader.AcademyPathBeside(csv));   // U18 listesi (yıllık genç girişi)
             Console.WriteLine($"Dünya kuruldu ({sw.ElapsedMilliseconds} ms), seed {seed}; personel havuzu {staffN} kişi");
             foreach (var l in report.Log) Console.WriteLine("  " + l);
@@ -1709,8 +1711,8 @@ namespace SuperLig.ConsoleApp
                 long dwages = world.Draft.Transfers.Where(t => t.Seat == 0).Select(t => world.GetPlayer(t.PlayerId)).Where(p => p != null && p.ClubId == hc0.Id).Sum(p => p.Wage);
                 long staffLeft = Math.Max(0, hc0.StaffBudget - StaffEffects.YearlyWages(world, hc0));   // personel bütçesi ayrı durur (Club.StaffBudget); kullanılmayanı transfer bütçesine yalnız kaydırıcıyla geçer
                 long left = hc0.Budget.Transfer - fees + dloan;
-                bool depOk = dep != null && dep.Cash && dep.Amount == GameConfig.Current.StartCash && dwages > 0 && hc0.TransferBudget == left - dwages
-                             && hc0.Ledger.Where(e => e.Kind == FinanceKind.StartUp).All(e => !e.Cash) && hc0.Balance == hc0.Ledger.Where(e => e.Cash).Sum(e => e.Amount) && hc0.Balance == dep.Amount;
+                bool depOk = (GameConfig.Current.StartCash == 0 ? dep == null : dep != null && dep.Cash && dep.Amount == GameConfig.Current.StartCash) && dwages > 0 && hc0.TransferBudget == left - dwages
+                             && hc0.Ledger.Where(e => e.Kind == FinanceKind.StartUp).All(e => !e.Cash) && hc0.Balance == hc0.Ledger.Where(e => e.Cash).Sum(e => e.Amount) && hc0.Balance == (dep?.Amount ?? 0);   // açılış parası 0 ise Start-up Funds satırı yazılmaz, kasa 0
                 Console.WriteLine($"  draft kapanışı — açılış bakiyesi (yönetim) {Money.Format(dep?.Amount ?? 0)} = kasa {Money.Format(hc0.Balance)}; transfer bütçesi (sınır) = kuruluş {Money.Format(hc0.Budget.Transfer)} (personel bütçesinden kullanılmayan {Money.Format(staffLeft)} ayrı durur) − bonservis {Money.Format(fees)} + draft kredisi {Money.Format(dloan)} − ayrılmış maaş {Money.Format(dwages)} = {Money.Format(hc0.TransferBudget)} → {(depOk ? "OK" : "HATA")}");
             }
             {   // DEĞER ARALIĞI ve GİZLİ MAAŞ (draft kapandıktan sonra): kendi oyuncum tek değer, maaşı açık; başka kulübün / serbest oyuncunun değeri aralık — gerçek değer içinde, genişlik
@@ -2367,7 +2369,7 @@ namespace SuperLig.ConsoleApp
                 bool humansOk = world.Clubs.Where(c => c.IsHuman).All(c => c.Stadium.Capacity == GameConfig.Current.StadiumCapacity);
                 var gc = new Club { Id = 999999, Name = "Test Generated FC", LeagueKey = "Nowhere - Test" };
                 int g1 = SuperLig.Core.Data.StadiumData.Generate(world, gc), g2 = SuperLig.Core.Data.StadiumData.Generate(world, gc);
-                bool genOk = g1 == g2 && g1 % 100 == 0 && g1 >= 3000 && g1 <= 80000;
+                bool genOk = g1 == g2 && g1 % 100 == 0 && g1 >= GameConfig.Current.StadiumGenRange[0] && g1 <= GameConfig.Current.StadiumGenRange[1];
                 var played = world.AllMatches().Where(m => m.Played && m.Attendance > 0).ToList();
                 int full = played.Count(m => m.Attendance >= (world.GetClub(m.HomeClubId)?.Stadium.Capacity ?? int.MaxValue));
                 var near = played.Select(m => (world.GetClub(m.HomeClubId)?.Stadium.Capacity ?? 0) - m.Attendance).Where(d => d > 0 && d <= 50).ToList();

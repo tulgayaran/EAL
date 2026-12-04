@@ -220,7 +220,7 @@ namespace SuperLig.Game.Pages
             var deal = s.GetDeal(seat, p.Id);
             bool talks = deal != null && deal.Talks != null && deal.Status == DealStatus.Talks && deal.Talks.Status == NegotiationStatus.Open;
             if (talks || deal != null && deal.Status == DealStatus.Agreed) return () => { UIShell.Instance.CloseModal(); UIShell.Instance.Open(new ContractOfferPage(p)); };   // menajeri geldi / anlaşıldı: sözleşme sayfası (pencere içindeyse önce kapanır)
-            bool takenElsewhere = world.Deals.Any(d => d.PlayerId == p.Id && d.Seat != seat && d.Status == DealStatus.Agreed);
+            bool takenElsewhere = world.Deals.Any(d => d.PlayerId == p.Id && d.Seat != seat && d.Bound);   // başka kulübe bağlandı (oyuncu seçti / onaylandı); imzalı ama seçilmemiş anlaşma engel değildir
             if (my.RefusedPlayerIds.Contains(p.Id)) { why = "He will not talk to you again this season"; return null; }   // menajeri masadan kalktı ya da transferi onay adımında iptal edildi
             if (!p.ClubId.HasValue)
             {

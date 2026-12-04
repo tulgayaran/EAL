@@ -50,12 +50,14 @@ namespace SuperLig.Core.Sim
         /// Sıra, A takımındaki OVR sırası ile piyasa değeri sırasından İYİ olanıdır: değeri yüksek genç, OVR'ı henüz düşük diye rotasyon ya da fazla sayılmaz
         /// (kulüp kaliteli gencini ilk 11 oyuncusu gibi korur). U21 kadrosundaki oyuncu A takımının değer sırasına göre yerleşir; en kötü rotasyondur.
         /// relaxed = sınır zarı tuttu (Relaxed): vazgeçilmezlik sınırı TransferKeyRank yerine TransferKeyRankRelaxed'dir ve yedeksizlik oyuncuyu vazgeçilmez yapmaz.</summary>
-        public static SquadStanding StandingOf(World w, Club club, Player p, out bool covered, bool relaxed = false)
+        public static SquadStanding StandingOf(World w, Club club, Player p, out bool covered, bool relaxed = false, Func<Player, int> ovrOf = null)
         {
             var c = GameConfig.Current;
-            var squad = w.PlayersOf(club).OrderByDescending(x => x.Ovr).ThenBy(x => x.Id).ToList();
+            int Ovr(Player x) => ovrOf != null ? ovrOf(x) : x.Ovr;   // ovrOf: OVR'ı önbellekten veren çağıran (Sim.AiClubs — günde binlerce kez sorulur); sonuç aynıdır
+            var squad = w.PlayersOf(club).Select(x => (p: x, ovr: Ovr(x))).OrderByDescending(x => x.ovr).ThenBy(x => x.p.Id).Select(x => x.p).ToList();
             int rank = squad.FindIndex(x => x.Id == p.Id) + 1;   // 0 = A takımında değil (U21)
-            covered = squad.Any(x => x.Id != p.Id && (x.Position == p.Position || x.AltPositions.Contains(p.Position)) && x.Ovr >= p.Ovr - c.TransferCoverGap);
+            int pOvr = Ovr(p);
+            covered = squad.Any(x => x.Id != p.Id && (x.Position == p.Position || x.AltPositions.Contains(p.Position)) && Ovr(x) >= pOvr - c.TransferCoverGap);
             if (p.JoinedOn.HasValue && (w.Calendar.Today.Date - p.JoinedOn.Value.Date).TotalDays < c.TransferNewDays) return SquadStanding.NewSigning;
             if (p.TransferListed) return SquadStanding.Surplus;
             bool youth = rank == 0;

@@ -257,6 +257,7 @@ namespace SuperLig.Game.Pages
                                          n == null || n.Round == 0 ? $"contract talks · agent wants {ContractAi.Describe(d.Counter, false)}"
                                                                    : $"contract talks · round {n.Round} · " + (d.Counter != null ? $"agent asks {ContractAi.Describe(d.Counter, false)}" : "offer rejected")),
                     DealStatus.Agreed when !d.Confirmed => Session.ConfirmDue(d) ? ("Confirm", "act", "contract agreed — accept, delay or cancel the transfer in your inbox")
+                                                         : Session.Deciding(d) ? ("Deciding", "live", $"contract agreed — he decides on {d.ConfirmOn?.ToString("d MMMM", Ui)} · {string.Join(", ", Session.ChoiceRivals(d).Select(c => c.DisplayName))} also want him")
                                                                                  : ("Contract Agreed", "live", "contract agreed — awaiting your confirmation"),
                     DealStatus.Agreed => ("Agreed", "ok", $"agreed {Money.Format(d.Fee)} + {Money.Format(d.Wage)} p/a · {d.Years} yrs · joins {d.CompletesOn?.ToString("d MMMM", Ui)}"),
                     DealStatus.Completed => ("Joined", "ok", $"joined {d.CompletesOn?.ToString("d MMMM", Ui)} · {Money.Format(d.Fee)} + {Money.Format(d.Wage)} p/a · {d.Years} yrs"),

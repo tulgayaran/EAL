@@ -8,10 +8,10 @@ namespace SuperLig.Core.Sim
     /// <summary>
     /// SCOUT RAPORU (karar): GameConfig.ScoutReportDays günde bir (14 = iki haftada bir, pazartesi) insan kulübünün scout kadrosu yeni oyuncular bildirir (GameSession.PostScoutReports;
     /// gelen kutusuna oyuncu listeli Scout mesajı). Kurallar:
-    ///   • SAYI scout sayısıyla orantılıdır: her scout raporda ScoutReportPerScout oyuncu getirir ([en az, en çok] = 2–3, scout başına kurayla).
-    ///   • OYUNCULAR scout listesinden bağımsızdır: dünyadaki bütün kulüplerin A takımı oyuncuları ve serbestler (kendi kulübü, U21 kadroları ve transferi anlaşılmış oyuncular hariç). Her seviyeden
-    ///     oyuncu gelsin diye seçimler nitelik yıldızının (Player.BaseStars) dilimlerine eşit dağıtılır (ScoutReportBands = 2,0 / 3,0: 1½★ ve altı · 2–2½★ · 3★ ve üstü); dilimin içinde kura
-    ///     eşit olasılıklıdır. Dünyadaki oyuncuların çoğu düşük yıldızlıdır (1½★ ve altı ≈ %69): dilimsiz kura raporu onlarla doldururdu.
+    ///   • SAYI scout sayısıyla orantılıdır: her scout raporda ScoutReportPerScout oyuncu getirir ([en az, en çok] = 1–1, scout başına kurayla; karar: raporda scout sayısı kadar oyuncu).
+    ///   • OYUNCULAR scout listesinden bağımsızdır: dünyadaki bütün kulüplerin A takımı oyuncuları ve serbestler (kendi kulübü, U21 kadroları ve transferi anlaşılmış oyuncular hariç). Nitelik
+    ///     yıldızı (Player.BaseStars) ScoutReportMinStars'ın (2★) altındaki oyuncu gelmez (karar: 1½★ ve altı raporu dolduruyordu — dünyadaki oyuncuların ≈ %69'u). Seçimler yıldız dilimlerine
+    ///     eşit dağıtılır (ScoutReportBands = 3,0: 2–2½★ · 3★ ve üstü); dilimin içinde kura eşit olasılıklıdır.
     ///   • BİLGİ DÜZEYİ (karar: scoutlanan oyuncuların çoğu tam görünür): oyuncu %ScoutReportFullPct (80) olasılıkla TAM (3 — scout tahmini, INFO "scouted": her değer tek sayı, isabeti kulübün
     ///     scout seviyesinden — Knowledge.EstimateDev), değilse GOOD (2) gelir. Scoutun kendi yıldızı düzeyi değiştirmez; scout kalitesi tahminin isabetinde ve scout sayısı oyuncu sayısındadır.
     ///     Kulübün o düzeyde zaten bildiği oyuncu gelmez (Knowledge.LevelIndex &lt; hedef).
@@ -64,6 +64,7 @@ namespace SuperLig.Core.Sim
                     var oc = world.GetClub(p.ClubId.Value); if (oc != null && oc.YouthPlayerIds.Contains(p.Id)) continue;   // U21 kadroları raporlanmaz
                     if (world.Leaving(p) != null) continue;
                 }
+                if (p.BaseStars < c.ScoutReportMinStars - 1e-9) continue;   // zayıf oyuncu raporlanmaz (karar: 2★ altı)
                 int lv = Knowledge.LevelIndex(world, club, p); if (lv >= 3) continue;   // tam bilinen gelmez (good bilinen yalnız tam hedefine adaydır)
                 pool[Math.Min(nb - 1, BandOf(p))].Add((p, lv));
             }

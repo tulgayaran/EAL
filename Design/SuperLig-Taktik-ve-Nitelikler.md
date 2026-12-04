@@ -587,7 +587,7 @@ LoneWide bek (kanadında önünde satır ≤ 2 oyuncu yok) kanat hücumcusu (Wid
 
 ## 8. Oyuncu nitelikleri maça nasıl yansıyor
 
-Oyuncu maça dört katmanla girer: ham nitelikler önce **on altı bileşik puana** (8.1) dönüşür; her bileşik kullanılacağı anda **etkin değere** (8.2: aşinalık, enerji, keskinlik, moral, maç günü rastgelesi, form, takım çarpanları) çevrilir; birkaç ham nitelik bileşiğe girmeden **doğrudan** okunur (8.5); maç başında oyuncu başına **sabitler** (8.3) kurulur. Aşağıda her bileşiğin hangi fonksiyonda hangi formüle girdiği verilir (8.4).
+Oyuncu maça dört katmanla girer: ham nitelikler önce **on yedi bileşik puana** (8.1) dönüşür; her bileşik kullanılacağı anda **etkin değere** (8.2: aşinalık, enerji, keskinlik, moral, maç günü rastgelesi, form, takım çarpanları) çevrilir; birkaç ham nitelik bileşiğe girmeden **doğrudan** okunur (8.5); maç başında oyuncu başına **sabitler** (8.3) kurulur. Aşağıda her bileşiğin hangi fonksiyonda hangi formüle girdiği verilir (8.4).
 
 **Kalite kontrastı** (`MatchQualityContrast` 1,75; Motor §3.6). Motor oyuncunun ham niteliklerini olduğu gibi değil, maça göre kaydırılmış okur: maç başında her oyuncunun bütün nitelikleri yuvarla(0,75 × (OVR − maçın ilk 22'sinin OVR ortalaması)) iç puan kayar (5 iç puan FM ölçeğinde 1). Aşağıdaki bileşikler (8.1) ve doğrudan okunan nitelikler (8.5) bu kaydırılmış değerlerle hesaplanır. Denk takımların maçında kayma sıfıra yakındır; güçlü takımın oyuncuları zayıf rakibe karşı niteliklerinin üstünde, zayıf takımınkiler altında oynar — Best11'de 1 OVR sezonda 5,5 puan eder (Motor §23.17).
 
@@ -608,6 +608,7 @@ Oyuncu maça dört katmanla girer: ham nitelikler önce **on altı bileşik puan
 | Pace (hız) | ,50 Acceleration + ,50 Pace (nitelik) |
 | FreeKick | ,60 FreeKickTaking + ,25 LongShots + ,15 Composure |
 | Penalty | ,60 PenaltyTaking + ,25 Composure + ,15 Finishing |
+| Corner (korner) | ,60 Corners + ,25 Crossing + ,15 Vision |
 | GkStop (kurtarış) | ,35 Reflexes + ,20 Handling + ,20 Positioning + ,15 OneOnOnes + ,10 Agility (saha oyuncusu 4) |
 | GkAerial (kaleci hava) | ,40 AerialReach + ,20 Communication + ,15 Punching + ,25 Handling + boy payı (saha oyuncusu 5) |
 | GkDist (dağıtım) | ,50 Kicking + ,30 Throwing + ,20 Composure — motorda kullanılmaz (8.9) |
@@ -657,8 +658,10 @@ Enerji maç boyunca (`Move`): adımda − koşulan metre × (1 + 0,12 × eksik a
 | Create | `ThroughBall` | ara pas yanal sapması σ = 0,5 + 1,1 × (1 − Eff/20) m |
 | Create | `ReplaceKeeper` | kaleciye geçecek oyuncu seçiminde (en düşük Defend + Create çıkar) |
 | Cross | `Decide` | orta faydasında + 0,09 × Cross/20 |
-| Cross | `Cross` | orta sapması σ = 2,0 + 3,5 × (1 − Eff/20) m (20 → 2 m, 5 → 4,6 m) |
-| Cross | `SetRestart` | korner vurucusu: 32 m içindeki en iyi Cross |
+| Cross | `Cross` | açık oyun ve serbest vuruş ortasının sapması σ = 1,2 + 2,6 × (1 − Eff/20) m (20 → 1,2 m, 10 → 2,5 m, 5 → 3,2 m) |
+| Corner | `SetRestart` | korner vurucusu: liste yoksa bayrağa 32 m içindeki en iyi Corner |
+| Corner | `Cross` | korner ortasının sapması σ = 1,2 + 2,6 × (1 − Eff/20) m |
+| Corner | `Cross`, `Xg` | korner tehlikesi: o kornerden vurulan kafanın xG'si × (1 + `MatchCornerDangerSlope` 0,10 × (bileşik − `MatchCornerDangerRef` 12)), en az 0 — statik bileşik (Eff değil); 8'de ×0,60, 16'da ×1,40, 20'de ×1,80 (Motor §16.4) |
 | Finish | `Shoot` | fin = Eff(Finish) (ceza sahası şutu, bire bir, kesme pası): q = Logistic(Logit(xG) + 0,13 (fin − 12) − 0,12 (gkv − 12) − 0,05 × baskı); gol olmayan şutun dışarı gitme olasılığı uzaklığa göre taban (5 m 0,03 … 27 m+ 0,78) − 0,012 (fin − 12) — maç motoru §14.5; boş kaleye nişan 0,55 + 0,015 (fin − 10); şut hızı 16 + 10 × fin/20 (+3 uzaktan) ± 2,5 |
 | Finish | `Cross` | yerden ortanın alıcısı: 80 m'den ilerideki en iyi Finish (+ U(0, 6)) |
 | LongShot | `Shoot` | ceza sahası dışından her vuruşta (bire bir ve serbest vuruş hariç) fin = Eff(LongShot) — gol olasılığına (0,11 lojit / puan; ceza sahası dışından ayrıca + `MatchLongShotBias` 1,40) ve dışarı gitme payına (−0,012 / puan) girer |
@@ -708,9 +711,11 @@ Ek olarak kaleci değişiminde `BestSub` ve `Lineup.AutoPick` yerdeki OVR'yi (`P
 
 **8.7 Boy** (`HeightCm`): Heading, Aerial ve GkAerial bileşiklerine boy payı clamp((boy − 181)/8, −1,5, +1,5) puan; değişiksiz kaleci kaybında kaleye geçecek saha oyuncusu seçiminde boy + Aerial.
 
+**Ayak** (`PreferredFoot`; `WeakFoot` — zayıf ayak 1–5★). Üç yerde okunur: (1) ters ayaklı kanat içeri keser — 9 m, düz ayaklı 4 m (bölüm 2); (2) ters tarafta oynayan stoperin (DCL'de sağ ayaklı, DCR'de sol ayaklı; ortadaki DC değil) aceleci pas olasılığı × (1 + `MatchFootSideRushed` 0,25 × (5 − yıldız)) — 3★ ×1,5, 2★ ×1,75 (Motor §12); (3) ters ayakla açık oyun ortasından vurulan kafanın xG'si × (1 − `MatchFootCrossXg` 0,05 × (5 − yıldız)) — 3★ −%10, 2★ −%15 (Motor §15.2). Şut ile pasın ve ortanın sapması ayağa bakmaz. AUTO PICK ve yapay zekâ kadrosu DCL / DCR'yi ayağa göre dizer (`Lineup.FootSides`).
+
 **8.8 Durum değişkenleri** (maçtan maça değişir): kondisyon → Energy (8.2–8.3; maç sonunda kondisyon = EnergyEnd); keskinlik (maçla +1 … +6, oynamayınca −1); moral (`MoraleModel`); form (son beş maçın puanı); mevki aşinalığı (bireysel antrenmanla değişir); taktik aşinalığı (Coord ve düğmeler, bölüm 1). Enerji 62 − 0,1 × (dakika − 60) altına inen saha oyuncusu `AutoSubs` ile değiştirilir (58. dakikadan sonra, 5 dakikada bir, giren çıkanın %85'inden iyiyse).
 
-**8.9 Maça yansımayan nitelikler.** Press bileşiği ve GkDist bileşiği hesaplanır ama motorun hiçbir formülünde yoktur (Press yalnız yapay zekânın stil seçiminde, bölüm 9); dolayısıyla Teamwork yalnız Press üzerinden, Kicking ve Throwing yalnız GkDist üzerinden tanımlıdır ve maça etkisizdir. FM'in 47 niteliğinden dokuzu motorun hiçbir formülünde yoktur: Corners, Long Throws, Technique, Leadership, Balance, Natural Fitness, Command of Area, Eccentricity, Rushing Out (Tasarım §3.4). Pres koşusunun hızı ve dayanıklılığı Pace, Acceleration, Stamina ve WorkRate'ten gelir; kaleci dağıtımının isabeti saha oyuncusuyla aynı pas formülünden gelir (BuildUp / Passing).
+**8.9 Maça yansımayan nitelikler.** Press bileşiği ve GkDist bileşiği hesaplanır ama motorun hiçbir formülünde yoktur (Press yalnız yapay zekânın stil seçiminde, bölüm 9); dolayısıyla Teamwork yalnız Press üzerinden, Kicking ve Throwing yalnız GkDist üzerinden tanımlıdır ve maça etkisizdir. FM'in 47 niteliğinden sekizi motorun hiçbir formülünde yoktur: Long Throws, Technique, Leadership, Balance, Natural Fitness, Command of Area, Eccentricity, Rushing Out (Tasarım §3.4). Pres koşusunun hızı ve dayanıklılığı Pace, Acceleration, Stamina ve WorkRate'ten gelir; kaleci dağıtımının isabeti saha oyuncusuyla aynı pas formülünden gelir (BuildUp / Passing).
 
 **8.10 Puan (rating).** Nitelikler puana olaylar üzerinden yansır: Rating = 6,7 + Points (3–10), canlı puan 6,7 + Points × (0,6 + 0,4 × ilerleme) + sonuç payı. Olay puanları: ikili mücadele / kesme kazanma +0,03, kaybetme −0,02; isabetli şut +0,02; büyük fırsat (q ≥ 0,20) kaçırma −0,15; fırsat yaratma +0,08; gol +0,50 (penaltı +0,30), asist +0,30, takım arkadaşlarına +0,04; yenilen golde kaleci −0,20, defans −0,12, orta saha −0,08, ileri −0,05; kurtarış +0,10 (büyük fırsatta +0,20); faul −0,02, sarı −0,10, kırmızı −0,60. Sonuç payı (sahadaki süreyle orantılı): galibiyet +0,15 (fark başına +0,03, en çok +0,24), mağlubiyet −0,15 (fark başına −0,05, en çok −0,30), gol yememiş kaleci ve defans +0,20, olay dengesi −0,12; 30 dakikadan az oynayanın puanı ×0,6. İyi bitirici daha çok gol, iyi savunmacı daha çok kazanılan mücadele ve kesme üretir; puan buradan gelir, nitelikten doğrudan değil.
 

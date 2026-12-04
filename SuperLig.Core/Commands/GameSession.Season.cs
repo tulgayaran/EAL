@@ -50,6 +50,7 @@ namespace SuperLig.Core.Commands
                         renewed++; continue;
                     }
                     foreach (var t in club.Tactics) if (t?.Lineup != null && t.Lineup.SlotOf(p.Id) != "-") { t.Lineup.Drop(p.Id); t.Lineup.RenumberBench(); }
+                    if (c.AiMarketOn && !club.PoolOnly && club.PlayerIds.Contains(p.Id) && !AiClubs.Trades(w, club)) club.AiBuysLeft++;   // ligi oynanmayan kulüp: A takımından ayrılanın yerine bir alım hakkı (tasarım §9)
                     w.MovePlayer(p, null);
                     p.ContractUntil = 0; p.TransferListed = false; p.AskingPrice = 0; p.LoanListed = false; p.OfferedOn = null; p.OfferPrice = 0; p.Number = 0;
                     freed.Add((p, club));
@@ -97,6 +98,34 @@ namespace SuperLig.Core.Commands
             }
         }
 
+        /// <summary>30 HAZİRAN'DA BİTEN TEKNİK EKİP SÖZLEŞMELERİ — insan kulüpleri (karar; tasarım §7.0): sözleşmesi bu yaz ya da daha önce biten personel havuza döner (sözleşmesiz);
+        /// menajere mesaj. Menajeri o gün yoksa (boş koltuk, vekil, tatil — tatili o sabah biten de) yardımcı sözleşmeleri kalite sırasıyla yeniler — zamlı maaş personel bütçesine sığdıkça; sığmayan ayrılır.
+        /// Yapay zekâ kulüplerinin personeline dokunulmaz.</summary>
+        private void HumanStaffContractsExpire(int year)
+        {
+            var w = World;
+            foreach (var club in w.Clubs)
+            {
+                if (!club.IsHuman) continue;
+                var due = w.StaffOf(club).Where(x => x.ContractUntil > 0 && x.ContractUntil <= year).OrderByDescending(x => x.Quality).ThenBy(x => x.Id).ToList();
+                if (due.Count == 0) continue;
+                var hol = club.MgrHoliday; var today = w.Calendar.Today.Date;
+                bool away = club.Seat < 0 || club.Seat >= World.HumanSeats || !SeatOccupied[club.Seat] || SeatAi[club.Seat] || hol.On || hol.Until.HasValue && hol.Until.Value.Date == today;   // tatili bu sabah biten menajer de yoktu
+                var gone = new List<Staff>(); int renewed = 0;
+                foreach (var x in due)
+                {
+                    long wage = StaffPool.RenewWage(w, x);
+                    if (away && wage - x.Wage <= StaffEffects.BudgetLeft(w, club)) { x.Wage = wage; x.ContractUntil = year + Math.Max(1, GameConfig.Current.StaffContractYears); renewed++; continue; }
+                    club.StaffIds.Remove(x.Id); x.ClubId = null; x.ContractUntil = 0; gone.Add(x);
+                }
+                StaffEffects.Refresh(w, club);
+                GameLog.Line($"Biten personel sözleşmeleri ({club.Name}): ayrılan {gone.Count}{(gone.Count > 0 ? " — " + string.Join(", ", gone.Select(x => $"{x.Name} ({Staff.RoleShort(x.Role).ToLowerInvariant()}, kalite {x.Quality})")) : "")}{(renewed > 0 ? $"; yardımcının yenilediği {renewed}" : "")}");
+                if (gone.Count > 0 && SeatHere(club.Seat))
+                    Post(club.Seat, InboxKind.Board, gone.Count == 1 ? $"{gone[0].Name} has left: contract over" : $"Staff contracts over: {gone.Count} have left",
+                        string.Join("\n", gone.Select(x => $"**{x.Name}** ({Staff.RoleLabel(x.Role)})")));
+            }
+        }
+
         /// <summary>SÖZLEŞME HATIRLATMALARI (karar; tasarım §9): ön sözleşme döneminin açıldığı gün (sözleşme bitiminden PreContractMonths ay önce — 6 ay: 1 Ocak) ve 1 Haziran'da her menajere
         /// sözleşmesi bu yaz biten kendi oyuncularının listesi (A takımı ve U21; yenilenmezse 30 Haziran'da serbest kalırlar). Dönemin açıldığı gün ayrıca ön sözleşmeye açık oyuncuların
         /// sayısı ve en değerli onu (yaşı ve kulübüyle) basın mesajı olarak gelir.</summary>
@@ -109,6 +138,14 @@ namespace SuperLig.Core.Commands
             for (int s = 0; s < World.HumanSeats; s++)
             {
                 if (!SeatOccupied[s]) continue; var hc = w.GetHumanClub(s); if (hc == null) continue;
+                if (june)
+                {   // teknik ekip: sözleşmesi bu sezon bitenler (karar) — Staff sayfasında yenilenir, yenilenmeyen 30 Haziran'da ayrılır
+                    var st = w.StaffOf(hc).Where(x => StaffPool.Expiring(w, x)).OrderByDescending(x => x.Quality).ThenBy(x => x.Id).ToList();
+                    if (st.Count > 0)
+                        Post(s, InboxKind.Board, st.Count == 1 ? $"Staff contract running out: {st[0].Name}" : $"Staff contracts running out: {st.Count}",
+                            $"{(st.Count == 1 ? "This contract ends" : "These contracts end")} on **30 June**. Renew on the Staff page or {(st.Count == 1 ? "he leaves" : "they leave")}:\n"
+                            + string.Join("\n", st.Select(x => $"**{x.Name}** ({Staff.RoleLabel(x.Role)}) — {Money.Format(StaffPool.RenewWage(w, x))} p/a to renew (now {Money.Format(x.Wage)})")));
+                }
                 var exp = w.PlayersOf(hc).Concat(w.YouthOf(hc)).Where(p => p.ContractUntil > 0 && p.ContractUntil <= end.Year && !(w.LoanLive(p.Id) is PlayerLoan l && l.ToClubId == hc.Id)).OrderByDescending(p => p.Ovr).ThenBy(p => p.Id).ToList();
                 if (exp.Count == 0) continue;
                 Post(s, InboxKind.Board, exp.Count == 1 ? $"Contract running out: {exp[0].Name}" : $"Contracts running out: {exp.Count} players",
@@ -166,6 +203,7 @@ namespace SuperLig.Core.Commands
                 {
                     foreach (var t in club.Tactics) if (t?.Lineup != null && t.Lineup.SlotOf(p.Id) != "-") { t.Lineup.Drop(p.Id); t.Lineup.RenumberBench(); }
                     foreach (var spl in club.SetPieceTakers) spl.Remove(p.Id);
+                    if (!club.IsHuman && !club.PoolOnly && GameConfig.Current.AiMarketOn && club.PlayerIds.Contains(p.Id) && !AiClubs.Trades(w, club)) club.AiBuysLeft++;   // ligi oynanmayan kulüp: futbolu bırakanın yerine bir alım hakkı
                 }
                 p.ContractUntil = 0; p.Clauses = new List<ContractItem>(); p.TransferListed = false; p.AskingPrice = 0; p.LoanListed = false; p.OfferedOn = null; p.OfferPrice = 0; p.Number = 0;
                 w.Retire(p);
@@ -195,6 +233,7 @@ namespace SuperLig.Core.Commands
         /// (1) İNSAN KULÜPLERİ — her birine U18ClassSize toplamı kadar (8) genç, eşit dağıtım (YouthAcademy.DistributeIntake). Havuz: kulübü hiçbir yarışmada oynamayan ya da dünyada
         ///     olmayan gençler; seviye ölçüsü o yıl ligin yapay zekâ kulüplerine giren gençlerdir.
         /// (2) YAPAY ZEKÂ KULÜPLERİ — kalan gençlerden kulübü dünyada olan kendi kulübünün U21 kadrosuna girer (gençlik sözleşmesiyle); kulübü dünyada olmayan oyuna girmez.
+        ///     Havuz kulübüne (Club.PoolOnly) yalnız havuz süzgecini geçen genç girer (Club.PoolQuality — genç yetenek); ötekiler oyuna girmez.
         /// (3) U21 BÜYÜMEZ — yapay zekâ kulübünde giren genç kadar oyuncu U21'den ayrılır: önce U21MaxAge'i geçenler, sonra potansiyeli en düşük olanlar (yeni giren genç de olabilir).
         ///     Ayrılanın OVR'ı A takımın AiRenewKeepTop'uncu (18.) oyuncusununkinden yüksekse (ya da A takım o kadar oyuncudan azsa) A takıma — güçlüden zayıfa, çıkan her oyuncu çıtayı
         ///     günceller —, değilse serbest (kulüpsüz kalan zayıf oyuncu
@@ -229,6 +268,7 @@ namespace SuperLig.Core.Commands
                 if (given.Contains(p.Id)) continue;
                 var cl = ClubOf(p);
                 if (cl == null || cl.IsHuman) { dropped++; continue; }
+                if (cl.PoolOnly && !Club.PoolQuality(p.Ovr, p.Potential ?? p.Ovr, p.Age)) { dropped++; continue; }   // havuz kulübü: yalnız kaliteli genç oyuna girer
                 w.AddPlayer(p); w.MoveToYouth(p, cl); YouthAcademy.YouthContract(w, p);
                 if (!joined.TryGetValue(cl.Id, out var l)) joined[cl.Id] = l = new List<Player>();
                 l.Add(p);
@@ -299,6 +339,7 @@ namespace SuperLig.Core.Commands
             // 0b) 30 Haziran'da biten sözleşmeler (yapay zekâ ve insan kulüpleri): yaş artmadan ve kulüpler lig değiştirmeden; bırakacak oyuncu atlanır
             AiContractsExpire(today.Year);
             HumanContractsExpire(today.Year);
+            HumanStaffContractsExpire(today.Year);   // teknik ekip: yenilenmeyen sözleşmeler
 
             // 1) Biten sezonun sonuçları: kulüpler lig değiştirmeden ve fikstür silinmeden okunur
             var leagueOrder = Promotion.LeagueOrder(w);

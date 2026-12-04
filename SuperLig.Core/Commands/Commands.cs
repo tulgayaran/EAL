@@ -203,7 +203,7 @@ namespace SuperLig.Core.Commands
         public override string Describe() => "Kurulum tamam";
     }
 
-    /// <summary>Draft istek listesine ekle / çıkar (varsa çıkarır, yoksa ekler). Ön seçim adımında herkes (en çok DraftPrePicks), scout adımında yalnızca sunulanlar.</summary>
+    /// <summary>Draft istek listesine ekle / çıkar (varsa çıkarır, yoksa ekler). Scout listesindeki de, arayarak bulunan liste dışı oyuncu da eklenir (liste dışı: NONE, değeri aralık — GameSession.DraftFee).</summary>
     public sealed class DraftToggleCommand : Command
     {
         public int PlayerId { get; set; }
@@ -211,7 +211,7 @@ namespace SuperLig.Core.Commands
         public override bool LogCommand => false;   // DraftToggle kendi satırını yazar (+ / − ad, bant, bilgi, değer)
     }
 
-    /// <summary>Draft 1. adım: ön seçimleri gönder (0–DraftPrePicks oyuncu; Σ bonservis + maaş ≤ transfer bütçesi) → scout listesi üretilir.</summary>
+    /// <summary>Ön seçim adımında kaydedilmiş oyun: ön seçimleri gönder → scout listesi üretilir. Yeni oyunda bu adım yoktur (draft scout listesiyle açılır).</summary>
     public sealed class DraftPicksSubmitCommand : Command
     {
         public override string Describe() => "Draft ön seçimleri gönderildi";
@@ -519,7 +519,7 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Gelen kutusu: mesaj {MessageIndex} okundu";
     }
 
-    public enum StaffOp { Toggle, Submit, Hire, Fire }
+    public enum StaffOp { Toggle, Submit, Hire, Fire, Renew }
 
     /// <summary>Teknik ekip ve scoutlar. DRAFT'IN SON ADIMI (oyuncular imzalandıktan sonra; DraftStage.Staff; Sim.StaffDraft): Toggle = listedeki kişiyi seç / bırak (yıllık maaşlar personel
     /// bütçesine sığmalı; koç ve scout üst sınırları), Submit = seçimi gönder (kişiler kulübe bağlanır; herkes gönderince draft kapanır). DRAFT KAPANDIKTAN SONRA, oyunun her anında
@@ -529,7 +529,7 @@ namespace SuperLig.Core.Commands
     {
         public StaffOp Op { get; set; }
         public int StaffId { get; set; }
-        public override string Describe() => Op == StaffOp.Submit ? "Personel: gönder" : Op == StaffOp.Hire ? $"Personel: işe al {StaffId}" : Op == StaffOp.Fire ? $"Personel: kov {StaffId}" : $"Personel: seç/bırak {StaffId}";
+        public override string Describe() => Op == StaffOp.Submit ? "Personel: gönder" : Op == StaffOp.Hire ? $"Personel: işe al {StaffId}" : Op == StaffOp.Fire ? $"Personel: kov {StaffId}" : Op == StaffOp.Renew ? $"Personel: sözleşme yenile {StaffId}" : $"Personel: seç/bırak {StaffId}";
     }
 
     public enum LoanOp { Take, Repay }

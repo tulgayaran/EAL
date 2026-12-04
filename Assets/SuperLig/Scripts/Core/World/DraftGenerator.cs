@@ -8,13 +8,14 @@ namespace SuperLig.Core.WorldGen
 {
     /// <summary>
     /// Her insan koltuğuna sunulacak scout listesini üretir (GameConfig: DraftListSize, bantlar, sabit B/C/D karışımı).
-    ///   • Liste, menajer ÖN SEÇİMİNİ (arama ile en çok DraftPrePicks oyuncu) gönderince üretilir; ön seçimler havuzdan çıkarılır —
-    ///     B/C/D bantlarında yerlerine aynı banttan başka oyuncu gelir; A bandı herkese tam verildiğinden A'daki ön seçimin yeri B/C/D karışımına eklenir.
-    ///   • Bant A (OVR ≥ DraftBandA) HERKESE tam verilir — en iyi oyuncular herkesin listesinde olsun (adalet).
+    ///   • Liste draft açılınca üretilir (tek adım — karar; ön seçim adımı yoktur). Menajer listenin dışından da oyuncu ekleyebilir (arama; GameSession.DraftToggle): o oyuncular
+    ///     NONE görünür ve değerleri aralıktır (Knowledge.DraftListed).
+    ///   • Bant A (OVR ≥ DraftBandA) HERKESE tam verilir — en iyi oyuncular herkesin listesinde olsun (adalet) — ve hepsi FULL tanınır (GameConfig.KnowBandAFull).
+    ///   • Listede NONE yoktur: kamu bilgisinin payları full / good / fair arasında bölünür (GameConfig.KnowPublicPct / KnowGoodPct / KnowFairPct toplamı 100).
     ///   • Kalan yerler B / C / D bantlarına SABİT oranla paylaştırılır (DraftMix, herkese aynı) — scout bütçesi listeyi değil, yalnızca
     ///     aralık belirsizliğini (CA/PA ve nitelik aralıkları, scout tahmin doğruluğu) etkiler.
     ///   • Her bantta mevki dengesi: GK %10 · D %35 · M %35 · F %20 (havuz oranı), seed'li rastgele (seed + koltuk).
-    ///   • U21 listesine düşenler (yaş ≤ 21 ve OVR &lt; 70) draft listesine girmez. Lig kulüplerinin oyuncuları girer (ikame kuralı).
+    ///   • U21 listesine düşenler (yaş ≤ 21 ve OVR &lt; 70) draft listesine girmez. Lig kulüplerinin oyuncuları girer (ikame kuralı). Havuz kulüplerinin (Club.PoolOnly) oyuncuları girmez (World.InDraftScope).
     /// </summary>
     public static class DraftGenerator
     {
@@ -27,7 +28,7 @@ namespace SuperLig.Core.WorldGen
             return p != null && !(p.Age <= c.U21MaxAge && p.Ovr < c.U21MaxOvr) && p.Ovr >= c.DraftBandD;
         }
 
-        /// <summary>Süperstar: GameConfig.DraftStars ad listesindeki oyuncu (Vinícius Júnior, Mbappé, Haaland, Yamal, Messi, Ronaldo) — ilk sezon draft listelerine girmez, ön seçimle alınamaz, transfer teklifi yapılamaz.</summary>
+        /// <summary>Süperstar: GameConfig.DraftStars ad listesindeki oyuncu (Vinícius Júnior, Mbappé, Haaland, Yamal, Messi, Ronaldo, Bellingham) — ilk sezon draft listelerine girmez, arayarak da alınamaz, transfer teklifi yapılamaz.</summary>
         public static bool Superstar(Player p)
         {
             var stars = GameConfig.Current.DraftStars;
@@ -58,7 +59,7 @@ namespace SuperLig.Core.WorldGen
             return string.Join(" / ", Knowledge.Labels.Where(k => k != "scouted").Select(k => $"{(k == "full" ? "tam" : k)} {l.Count(p => Knowledge.PublicLabel(world, p) == k)}"));
         }
 
-        /// <summary>Koltuğun scout listesini üretir (ön seçim gönderilince). Var olan istek listesi / ön seçimler korunur; sunulanlar tanınan oyunculara eklenir.
+        /// <summary>Koltuğun scout listesini üretir (draft açılınca — Start). Var olan istek listesi / liste dışı seçimler korunur.
         /// Günlüğe alt başlık: karışım, bant × bilgi tablosu, her bandın mevki kotaları ve rastgele seçilen oyuncular (bant A herkese aynı — dünya kurulumunda listelenir).</summary>
         public static void Generate(World world, int seat, int seed)
         {
@@ -68,7 +69,7 @@ namespace SuperLig.Core.WorldGen
             var rng = new Random(unchecked(seed * 7919 + seat * 131 + 17));
             st.Offered.Clear();
 
-            bool Eligible(Player p) => InPool(p) && !StarLocked(world, p) && !(p.ClubId.HasValue && world.GetClub(p.ClubId.Value).IsHuman) && !world.Draft.SoldPlayerIds.Contains(p.Id) && !st.PrePicks.Contains(p.Id);   // süperstarlar (hücum, OVR ≥ DraftStarOvr) ilk sezon listede yok   // insan kulübüne gidenler (ön seçim imzası, açık artırma) listeye girmez
+            bool Eligible(Player p) => InPool(p) && world.InDraftScope(p) && !StarLocked(world, p) && !(p.ClubId.HasValue && world.GetClub(p.ClubId.Value).IsHuman) && !world.Draft.SoldPlayerIds.Contains(p.Id) && !st.PrePicks.Contains(p.Id);   // süperstarlar (hücum, OVR ≥ DraftStarOvr) ilk sezon listede yok   // insan kulübüne gidenler (ön seçim imzası, açık artırma) listeye girmez
             var pool = world.Players.Where(Eligible).ToList();
 
             // Bant A: herkese tam (ön seçimler hariç — yerleri B/C/D'ye gider)
@@ -151,22 +152,23 @@ namespace SuperLig.Core.WorldGen
             return r;
         }
 
-        /// <summary>Draft'ı açar: her dolu koltuğa ön seçim adımı (scout listesi ön seçim gönderilince üretilir); günlüğe yazar.</summary>
+        /// <summary>Draft'ı açar: her dolu koltuğun scout listesi hemen üretilir (tek adım — karar); günlüğe yazar.</summary>
         public static void Start(World world, bool[] occupied, int seed)
         {
             var c = GameConfig.Current;
             world.Draft = new DraftState { Active = true };
             GameLog.Section("Kuruluş draft'ı");
-            GameLog.Line($"1) Ön seçim: arama ile en çok {c.DraftPrePicks} oyuncu. 2) Scout listesi {c.DraftListSize} oyuncu; bant A ≥ {c.DraftBandA} herkese tam; bilgi draft boyunca herkese eşit: %{c.KnowPublicPct} kamu tam{(c.KnowPublicBandA ? " + bant A" : "")}, gerisi full–partial arası derecede (çarpan {c.KnowMinFactor}–1 × sabit seviye {c.KnowDraftLevel}); imza açar; " +
+            GameLog.Line($"Tek adım: scout listesi {c.DraftListSize} oyuncu + arayarak liste dışından ekleme (liste dışı oyuncu NONE, değeri aralık — bütçede alt sınır); bant A ≥ {c.DraftBandA} herkese tam ve FULL; listede bilgi: %{c.KnowPublicPct} full{(c.KnowPublicBandA ? " + bant A" : "")}, %{c.KnowGoodPct} good, %{c.KnowFairPct} fair (çarpan {c.KnowMinFactor}–1 × sabit seviye {c.KnowDraftLevel}); imza açar; " +
                          $"B {c.DraftBandB}–{c.DraftBandA - 1}, C {c.DraftBandC}–{c.DraftBandB - 1}, D {c.DraftBandD}–{c.DraftBandC - 1}; karışım (B/C/D %, sabit): {Fmt(Normalize(c.DraftMix))}; " +
                          $"istek toplam {c.DraftWishMin}–{c.DraftWishMax}, en az {c.DraftMinGoalkeepers} kaleci; Σ bonservis + Σ yıllık maaş ≤ transfer bütçesi");
             for (int s = 0; s < World.HumanSeats; s++)
             {
                 if (!occupied[s]) continue;
                 var club = world.GetHumanClub(s);
-                world.Draft.Seats[s] = new DraftSeatState { Seat = s, ScoutPct = 0, Phase = DraftPhase.PrePicks };
+                world.Draft.Seats[s] = new DraftSeatState { Seat = s, ScoutPct = 0, Phase = DraftPhase.Scouting };
                 GameLog.Line($"Koltuk {s} {club?.Name}: draft açıldı");
             }
+            for (int s = 0; s < World.HumanSeats; s++) if (occupied[s] && world.Draft.Seats[s] != null) Generate(world, s, seed);   // scout listeleri hemen (ön seçim adımı yok)
             // Personel adımı (teknik ekip ve scout seçimi; Sim.StaffDraft) draft'ın SON adımıdır: oyuncular imzalanınca açılır (GameSession.OpenStaffStage)
         }
 

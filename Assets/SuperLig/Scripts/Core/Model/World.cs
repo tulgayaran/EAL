@@ -73,6 +73,9 @@ namespace SuperLig.Core.Model
         public List<TransferObligation> Obligations { get; } = new List<TransferObligation>();
         /// <summary>İnsan kulüplerinin oyuncularına teklif öncesi ilgi (Model.SaleInterest): ilgi günü doğar, teklif günü teklife döner ya da söner.</summary>
         public List<SaleInterest> Interests { get; } = new List<SaleInterest>();
+        /// <summary>Yapay zekâ kulüpleri arasındaki transferler (Model.AiTransfer; Sim.AiClubs — Transfer News) ve insan menajerin peşinde olduğu oyuncuda bekleyen yapay zekâ alımları (Model.AiMove). Kayıt v132.</summary>
+        public List<AiTransfer> AiTransfers { get; } = new List<AiTransfer>();
+        public List<AiMove> AiMoves { get; } = new List<AiMove>();
         /// <summary>Kiralık teklifleri (Model.LoanBid) ve kiralık sözleşmeleri (Model.PlayerLoan; anlaşılmış, süren ve bitmiş) — tasarım §9 "Kiralık".</summary>
         public List<LoanBid> LoanBids { get; } = new List<LoanBid>();
         public List<PlayerLoan> Loans { get; } = new List<PlayerLoan>();
@@ -210,9 +213,18 @@ namespace SuperLig.Core.Model
         public IEnumerable<Player> PlayersOf(Club c) => c.PlayerIds.Select(GetPlayer).Where(p => p != null);
         public IEnumerable<Player> YouthOf(Club c) => c.YouthPlayerIds.Select(GetPlayer).Where(p => p != null);
 
-        /// <summary>Transfer havuzu: Süper Lig dışındaki kulüplerin oyuncuları + serbestler.</summary>
+        /// <summary>Transfer havuzu (draft kapanışının bedelsiz dağıtımları — U21 dağıtımı, deneme kadrosu): Süper Lig dışındaki kulüplerin oyuncuları + serbestler. Havuz kulüplerinin
+        /// (Club.PoolOnly) oyuncuları girmez: onlar yalnız pazarda işlem görür.</summary>
         public IEnumerable<Player> TransferPool =>
-            Players.Where(p => p.ClubId == null || !GetClub(p.ClubId.Value).InSuperLig);
+            Players.Where(p => p.ClubId == null || !GetClub(p.ClubId.Value).InSuperLig && !GetClub(p.ClubId.Value).PoolOnly);
+
+        /// <summary>Oyuncu kuruluş draft'ının kapsamında mı: havuz kulübünün (Club.PoolOnly — ligi oynanmayan, yalnız oyuncu havuzu için yüklenen kulüp) oyuncusu değil.</summary>
+        public bool InDraftScope(Player p)
+        {
+            if (p == null) return false;
+            if (!p.ClubId.HasValue) return true;
+            var c = GetClub(p.ClubId.Value); return c == null || !c.PoolOnly;
+        }
 
         // --- Değişiklik ---
         public void AddPlayer(Player p) { _players[p.Id] = p; _playersSorted = null; }
@@ -296,8 +308,9 @@ namespace SuperLig.Core.Model
         public int MinSquadForDraw { get; set; } = 18;
         /// <summary>Ligdeki kulüplerin hedef kadro büyüklüğü; altında kalanlar insan kadroları belli olunca havuzdan takviye alır.</summary>
         public int TargetSquadSize { get; set; } = 25;
-        /// <summary>Fikstür kuralı: ilk N haftada insan takımları birbiriyle oynamaz.</summary>
-        public int NoHumanClashRounds { get; set; } = 3;
+        /// <summary>Fikstür kuralı: ilk N haftada insan takımları birbiriyle oynamaz. Karar: 0 — kural kapalı (insan–insan maçı ilk haftadan itibaren gelebilir). Oyunun ayarıdır, kayda girer:
+        /// yeni oyunlarda geçerli; eski kayıt kendi değeriyle sürer.</summary>
+        public int NoHumanClashRounds { get; set; } = 0;
         public DateTime SeasonStart { get; set; } = new DateTime(2026, 7, 1);
         /// <summary>İlk lig maçı günü — PAZAR (lig maçları pazar; Şampiyonlar Ligi salı, FA Cup çarşamba, Europa League perşembe).</summary>
         public DateTime FirstMatchDay { get; set; } = new DateTime(2026, 8, 16);

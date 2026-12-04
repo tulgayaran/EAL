@@ -8,8 +8,9 @@ namespace SuperLig.Core.Data
     /// <summary>
     /// Yapay zekâ kulüplerinin gerçek stadı (ad ve resmî kapasite, 2025–26; İngilizce Wikipedia lig sezonu sayfalarından — "Stadiums and locations" tabloları, gerekirse kulüp sayfası).
     /// Anahtar: LeagueKey | kulüp adı (oyuncu dosyasındaki gibi). Tablo kodun içindedir (Unity, konsol ve ağ istemcisi aynı veriyi görür; dosya yolu derdi yok).
-    /// Tabloda olmayan kulüp (veri değişirse): kapasite sezon başı kadro değerinden — 9.500 × (değer €M)^0,21 (tablodaki Avrupa kulüplerinin log-log uyumu: €10M ≈ 15.300,
-    /// €100M ≈ 24.800, €1 milyar ≈ 40.000) × 0,70–1,40 rastgele (seed + kulüp kimliğinden, deterministik), 100'ün katına yuvarlanır, 3.000–80.000 arası; adı "kulüp adı + Stadium".
+    /// Tabloda olmayan kulüp: kapasite FM27'nin kapasitesidir (kulüp dosyası — ClubCsvLoader; ApplyFm), GameConfig.StadiumFmMin'in altındaki değer sayılmaz; adı "kulüp adı + Stadium".
+    /// FM27'de de kapasitesi olmayan kulüp: kapasite sezon başı kadro değerinden üretilir — StadiumGenBase × (değer €M)^StadiumGenExp (kapasitesi bilinen kulüplerin log-log uyumu:
+    /// €1M ≈ 3.500, €10M ≈ 9.500, €100M ≈ 26.000) × StadiumGenSpread aralığında rastgele (seed + kulüp kimliğinden, deterministik), 100'ün katına yuvarlanır, StadiumGenRange içinde.
     /// İnsan kulüpleri oyun ayarındaki kapasiteyle kalır (GameConfig.StadiumCapacity).
     /// </summary>
     public static class StadiumData
@@ -48,17 +49,31 @@ namespace SuperLig.Core.Data
             name = v.name; capacity = v.cap; return true;
         }
 
-        /// <summary>Tabloda olmayan kulübün kapasitesi: kadro değerinden (log-log uyum) × 0,70–1,40 rastgele, 100'ün katı, 3.000–80.000.</summary>
+        /// <summary>Kapasitesi bilinmeyen kulübün kapasitesi: kadro değerinden (log-log uyum; GameConfig.StadiumGenBase / StadiumGenExp) × StadiumGenSpread aralığında rastgele, 100'ün katı, StadiumGenRange içinde.</summary>
         public static int Generate(World w, Club c)
         {
             double v = Math.Max(1.0, w.PlayersOf(c).Sum(p => (double)p.Value) / 1e6);
             uint h = (uint)(w.Settings.Seed * 2246822519u) ^ (uint)(c.Id * 3266489917u + 0x5AD1u); h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12;
-            double k = 0.70 + 0.70 * (h % 10007) / 10006.0;
-            int cap = (int)Math.Round(9500.0 * Math.Pow(v, 0.21) * k / 100.0) * 100;
-            return Math.Max(3000, Math.Min(80000, cap));
+            var g = GameConfig.Current;
+            double lo = g.StadiumGenSpread != null && g.StadiumGenSpread.Length > 0 ? g.StadiumGenSpread[0] : 0.70, hi = g.StadiumGenSpread != null && g.StadiumGenSpread.Length > 1 ? g.StadiumGenSpread[1] : 1.40;
+            double k = lo + (hi - lo) * (h % 10007) / 10006.0;
+            int cap = (int)Math.Round(g.StadiumGenBase * Math.Pow(v, g.StadiumGenExp) * k / 100.0) * 100;
+            int min = g.StadiumGenRange != null && g.StadiumGenRange.Length > 0 ? g.StadiumGenRange[0] : 1000, max = g.StadiumGenRange != null && g.StadiumGenRange.Length > 1 ? g.StadiumGenRange[1] : 80000;
+            return Math.Max(min, Math.Min(max, cap));
         }
 
-        /// <summary>Yapay zekâ kulüplerine stad verir (dünya kurulurken, piyasa değerleri hesaplandıktan sonra; eski kayıtta bir kez): gerçek ad ve kapasite, yoksa kadro değerinden üretilen.
+        /// <summary>FM27'nin kapasitesi (kulüp dosyasından; ClubCsvLoader): gerçek stad tablosunda olmayan yapay zekâ kulübünün stadı bu kapasiteyle kurulur (bölümler Stadium.Default şablonundan).
+        /// GameConfig.StadiumFmMin'in altındaki değer sayılmaz; insan kulübüne ve tablodaki kulübe dokunmaz. Döner: uygulandı mı.</summary>
+        public static bool ApplyFm(Club c, int fmCapacity)
+        {
+            if (c == null || c.IsHuman || fmCapacity < Math.Max(1, GameConfig.Current.StadiumFmMin) || TryGet(c, out _, out _)) return false;
+            c.Stadium = Stadium.Default(fmCapacity);
+            if (string.IsNullOrEmpty(c.StadiumName)) c.StadiumName = c.Name + " Stadium";
+            return true;
+        }
+
+        /// <summary>Yapay zekâ kulüplerine stad verir (dünya kurulurken, piyasa değerleri hesaplandıktan sonra; eski kayıtta bir kez): gerçek ad ve kapasite, yoksa kadro değerinden üretilen
+        /// (FM27'nin kapasitesi kulüp dosyası yüklenince üretilenin yerini alır — ApplyFm).
         /// Bölümler ve taban fiyatlar Stadium.Default şablonundan; insan kulüplerine dokunmaz. Döner: (tablodan, üretilen).</summary>
         public static (int real, int generated) Assign(World w)
         {

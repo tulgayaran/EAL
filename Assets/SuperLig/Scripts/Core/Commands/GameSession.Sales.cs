@@ -88,7 +88,7 @@ namespace SuperLig.Core.Commands
                         {
                             int rd = SaleAi.OfferReplyDay(World, p, x.club, p.OfferedOn.Value);
                             if ((dl ? rd < since : rd != since) || !Market(x.club) || !CanBid(x.club, p) || !ClubAppeal.Willing(World, p, x.club)) continue;   // son gün: yanıt günü gelmemiş kulüpler de bugün yanıtlar
-                            long ceiling = SaleAi.Ceiling(World, p, x.club, x.fit, x.value, listed: true);
+                            long ceiling = Math.Min(SaleAi.Ceiling(World, p, x.club, x.fit, x.value, listed: true), AiClubs.Available(World, x.club));   // tavan kulübün kullanılabilir sanal bütçesini aşmaz
                             if (ceiling >= p.OfferPrice * SaleAi.OfferTake(World, p, x.club, p.OfferedOn.Value)) OpenAiBid(x.club, club, p, ceiling, listed: true, cap: p.OfferPrice, source: "kulüplere önerme");
                             else GameLog.Event(today, $"kulüplere önerme ({club.Name}, {p.Name}): {x.club.Name} ilgilenmedi — tavan {Money.Format(ceiling)}, fiyat {Money.Format(p.OfferPrice)}");
                         }
@@ -103,7 +103,7 @@ namespace SuperLig.Core.Commands
                         if (!dl && anyMarket && !(ask > 0 && ask > p.Value * c.SaleAskMaxPct / 100.0) && SaleAi.ListedRoll(World, p))   // fahiş fiyat: kimse aramaz
                             foreach (var x in Interested())
                             {
-                                if (!Market(x.club) || !CanBid(x.club, p) || InterestOf(x.club, p) != null || !ClubAppeal.Willing(World, p, x.club)) continue;   // pazarı kapalı kulüp ve oyuncunun gitmek istemeyeceği kulüp ilgilenmez
+                                if (!Market(x.club) || !CanBid(x.club, p) || InterestOf(x.club, p) != null || !AiClubs.Affords(World, x.club, p, listed: true) || !ClubAppeal.Willing(World, p, x.club)) continue;   // pazarı kapalı kulüp, bütçesi açılış teklifine yetmeyen kulüp ve oyuncunun gitmek istemeyeceği kulüp ilgilenmez
                                 AddInterest(x.club, club, p, "transfer listesi");
                                 break;
                             }
@@ -115,7 +115,7 @@ namespace SuperLig.Core.Commands
                             if (!SaleAi.ApproachRoll(World, p, i)) continue;
                             var l = Interested(); if (i >= l.Count) continue;
                             var x = l[i];
-                            if (!Market(x.club) || x.fit < c.SaleApproachMinFit || !CanBid(x.club, p) || InterestOf(x.club, p) != null) continue;
+                            if (!Market(x.club) || x.fit < c.SaleApproachMinFit || !CanBid(x.club, p) || InterestOf(x.club, p) != null || !AiClubs.Affords(World, x.club, p, listed: false)) continue;
                             if (double.IsNaN(myAppeal)) myAppeal = ClubAppeal.Of(World, club);
                             if (ClubAppeal.Of(World, x.club) <= myAppeal || !ClubAppeal.Willing(World, p, x.club)) continue;
                             AddInterest(x.club, club, p, "liste dışı");
@@ -132,6 +132,7 @@ namespace SuperLig.Core.Commands
                         else if (!(stats ?? (stats = SaleAi.ClubStats(World))).TryGetValue(buyer.Id, out st)) why = "kulüp alıcı değil";
                         else if ((fit = p.Ovr - st.best) < c.SaleFitLow || fit > c.SaleFitHigh || st.value < p.Value * c.SaleBuyerValueRatio) why = "uyum / kadro değeri tutmuyor";
                         else if (!CanBid(buyer, p)) why = "teklif getiremez (açık teklif ya da bekleme süresi)";
+                        else if (!AiClubs.Affords(World, buyer, p, p.TransferListed)) why = "kulübün bütçesi açılış teklifine yetmiyor";
                         else if (!ClubAppeal.Willing(World, p, buyer)) why = "oyuncu gitmek istemez";
                         else if (p.TransferListed)
                         {
@@ -156,11 +157,14 @@ namespace SuperLig.Core.Commands
         private TransferBid OpenAiBid(Club buyer, Club seller, Player p, long ceiling, bool listed, long cap, string source)
         {
             var today = World.Calendar.Today;
+            long avail = AiClubs.Available(World, buyer);   // tek bütçe (karar): tavan kulübün kullanılabilir sanal bütçesini aşmaz — rakip primiyle de
+            if (ceiling > avail) ceiling = avail;
             var bid = new TransferBid { Id = World.Bids.Count + 1, PlayerId = p.Id, BuyerClubId = buyer.Id, SellerClubId = seller.Id, BuyerSeat = -1, SellerSeat = seller.Seat, Opened = today, Round = 1, Status = BidStatus.Sent, Ceiling = ceiling };
             bid.MaxRounds = SaleAi.Rounds(World, bid, p);
             bool firstBid = !World.Bids.Any(b => b.PlayerId == p.Id && b.BuyerClubId == buyer.Id && b.SellerClubId == seller.Id);   // bu kulübün bu oyuncuya ilk teklifi: sızabilir (Rumour)
             World.Bids.Add(bid);
             SaleAi.Rival(World, bid);
+            if (bid.Ceiling > avail) bid.Ceiling = avail;
             long target = SaleAi.OpenValue(World, bid, p, listed);
             if (cap > 0) target = Math.Min(target, cap);
             bid.Offer = SaleAi.BuildOffer(World, bid, p, target);

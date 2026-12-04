@@ -43,6 +43,9 @@ namespace SuperLig.Core.WorldGen
             ("F", new[] { Position.ST, Position.CF }, 3),   // sıralama: ST önce (CF yalnızca alternatif)
         };
 
+        /// <summary>Kadro şablonunun mevki sınıfları (yapay zekâ kulüplerinin pazarı — Sim.AiClubs — ihtiyacı bu sınıflarla ölçer).</summary>
+        internal static (string slot, Position[] positions, int target)[] Slots => Template;
+
         /// <summary>DRAFT KAPANIŞI: ikame + takviye. fillClubIds: doldurulan kulüpler (maç oynayan yapay zekâ kulüpleri — lig, Championship, Avrupa kupalarının gerçek alanları);
         /// protectedClubIds: oyuncu alınmayan kulüpler (EuroDraw.Entrants — yarışmalarda oynayacak bütün kulüpler).</summary>
         public static Summary Run(World world, DraftState d, HashSet<int> protectedClubIds, HashSet<int> fillClubIds)
@@ -165,6 +168,7 @@ namespace SuperLig.Core.WorldGen
             {
                 if (!p.ClubId.HasValue || taken.Contains(p.Id)) continue;
                 var c = world.GetClub(p.ClubId.Value);
+                if (c.PoolOnly) continue;   // havuz kulübü oyuncu vermez: oyuncuları yalnız pazarda işlem görür (tasarım §2.1)
                 if (donor(c) && KeeperFree(p, c)) yield return p;
             }
         }

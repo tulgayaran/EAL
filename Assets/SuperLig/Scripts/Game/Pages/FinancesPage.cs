@@ -408,9 +408,84 @@ namespace SuperLig.Game.Pages
                 sb.Add(r);
             }
             if (_draft.Any(kv => st.Section(kv.Key) != null && st.Section(kv.Key).Price != kv.Value)) sb.Add(Line("* not sent yet — select the stand and press SET PRICE.", "muted"));
+            sb.Add(Line("ATTENDANCE — HOME MATCHES THIS SEASON", "tiny-title"));
+            sb.Add(AttendanceChart(club, st.Capacity));
             row.Add(sw);
             Refresh();
             return row;
+        }
+
+        /// <summary>SEYİRCİ GRAFİĞİ (TICKETS, ALL STANDS'in altında; Painter2D): bu sezonun oynanmış ev maçları tarih sırasıyla — lig, kupalar, Avrupa, hazırlık (tarafsız saha — FA Cup yarı finali / finali,
+        /// play-off finali — hariç: seyirci bizim stadımızın değil). Dikey eksen 0 – stad kapasitesi (üst çizgi dolu stat), her maç bir nokta, altında dolu alan; altta maç günleri. Fare bir maçın
+        /// sütununa gelince noktası büyür ve altında açılır pencere: gün, yarışma, skor, seyirci ve doluluk (UIShell.ShowHover — SummaryChart'taki düzen). Seyirci maçla kayda girer (Match.Attendance):
+        /// yüklenen oyunda sezonun geçmişi görünür. Talep parametreleri (beklenen seyirci, başarı, maç önemi) yazılmaz.</summary>
+        private VisualElement AttendanceChart(Club club, int capacity)
+        {
+            const int PadL = 56, PadT = 10, PadB = 8; const float H = 150f;
+            var from = World.SeasonStartDate;
+            var games = World.MatchesOf(club.Id).Where(m => m.Played && m.HomeClubId == club.Id && m.Attendance > 0 && !DomesticCup.IsNeutral(m) && m.Date >= from).OrderBy(m => m.Date).ToList();
+            var box = new VisualElement(); box.AddToClassList("fs-chartbox"); box.style.marginTop = 4;
+            if (games.Count == 0) { box.Add(Line("No home matches yet this season.", "muted")); return box; }
+            int n = games.Count; long top = Math.Max(1, Math.Max(capacity, games.Max(m => m.Attendance)));
+            var chart = new VisualElement(); chart.AddToClassList("fs-chart"); chart.style.height = H;
+            float plotH = H - PadT - PadB;
+            float Y(long v) => PadT + plotH - (float)(plotH * v / (double)top);
+            var col = KindColor(FinanceKind.GateReceipts);
+            int hov = -1;
+            chart.generateVisualContent += ctx =>
+            {
+                var p = ctx.painter2D; var rect = ctx.visualElement.contentRect;
+                float plotW = rect.width - PadL - 8, colW = plotW / n;
+                float X(int i) => PadL + (i + 0.5f) * colW;
+                p.lineWidth = 1f;
+                for (int g = 0; g <= 4; g++) { float y = PadT + plotH * g / 4f; p.strokeColor = new UnityEngine.Color(1, 1, 1, g == 0 ? 0.30f : 0.08f); p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(PadL, y)); p.LineTo(new UnityEngine.Vector2(PadL + plotW, y)); p.Stroke(); }   // üst çizgi: kapasite
+                if (hov >= 0) { p.strokeColor = new UnityEngine.Color(1, 1, 1, 0.25f); p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(X(hov), PadT)); p.LineTo(new UnityEngine.Vector2(X(hov), PadT + plotH)); p.Stroke(); }
+                p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(X(0), Y(0)));
+                for (int i = 0; i < n; i++) p.LineTo(new UnityEngine.Vector2(X(i), Y(games[i].Attendance)));
+                p.LineTo(new UnityEngine.Vector2(X(n - 1), Y(0))); p.ClosePath();
+                p.fillColor = new UnityEngine.Color(col.r, col.g, col.b, 0.22f); p.Fill();
+                if (n > 1) { p.BeginPath(); for (int i = 0; i < n; i++) { var pt = new UnityEngine.Vector2(X(i), Y(games[i].Attendance)); if (i == 0) p.MoveTo(pt); else p.LineTo(pt); } p.strokeColor = col; p.lineWidth = 2f; p.lineJoin = LineJoin.Round; p.Stroke(); }
+                p.fillColor = col;
+                for (int i = 0; i < n; i++) { p.BeginPath(); p.Arc(new UnityEngine.Vector2(X(i), Y(games[i].Attendance)), i == hov ? 5f : 3f, 0f, 360f); p.Fill(); }
+            };
+            string Tip(int i)
+            {
+                var m = games[i]; var opp = World.GetClub(m.AwayClubId);
+                int pct = capacity > 0 ? (int)Math.Round(100.0 * m.Attendance / capacity) : 0;
+                return $"{m.Date.ToString("ddd d MMM", Ui)} — {GameSession.CompetitionLabel(m.Competition)}\n{club.DisplayName} {m.HomeGoals}-{m.AwayGoals} {opp?.DisplayName}\nAttendance {m.Attendance:N0}" + (capacity > 0 ? $" ({Math.Min(100, pct)}% full)" : "");
+            }
+            {   // maçın sütununa gelince: noktanın altında açılır pencere (ShowHover çapası noktadaki 1 px'lik görünmez işaret — konumu yerleşince pencere açılır)
+                var mark = new VisualElement { pickingMode = PickingMode.Ignore }; mark.style.position = UnityEngine.UIElements.Position.Absolute; mark.style.width = 1; mark.style.height = 1; chart.Add(mark);
+                mark.RegisterCallback<GeometryChangedEvent>(_ => { if (hov >= 0) UIShell.Instance?.ShowHover(mark, Tip(hov)); });
+                void Off() { if (hov < 0) return; hov = -1; chart.MarkDirtyRepaint(); UIShell.Instance?.HideHover(); }
+                chart.RegisterCallback<PointerMoveEvent>(e =>
+                {
+                    var lp = chart.WorldToLocal(new UnityEngine.Vector2(e.position.x, e.position.y)); float colW = (chart.contentRect.width - PadL - 8) / n;
+                    int i = lp.x < PadL || colW <= 0 ? -1 : Math.Min(n - 1, (int)((lp.x - PadL) / colW));
+                    if (i < 0) { Off(); return; }
+                    if (i == hov) return;
+                    hov = i; chart.MarkDirtyRepaint();
+                    mark.style.left = PadL + (i + 0.5f) * colW; mark.style.top = Y(games[i].Attendance) + 6;
+                });
+                chart.RegisterCallback<PointerLeaveEvent>(e => { if (e.target == chart) Off(); });
+                chart.RegisterCallback<DetachFromPanelEvent>(_ => { if (hov >= 0) UIShell.Instance?.HideHover(); });
+            }
+            for (int g = 0; g <= 4; g++)
+            {
+                long v = top - top * g / 4;
+                var l = new Label(v.ToString("N0")); l.AddToClassList("fin-axis");
+                l.style.position = UnityEngine.UIElements.Position.Absolute; l.style.left = 0; l.style.width = PadL - 8; l.style.top = PadT + plotH * g / 4f - 8;
+                chart.Add(l);
+            }
+            box.Add(chart);
+            // maç günleri: grafiğin sütunlarıyla hizalı eşit hücreler (çoksa seyreltilir)
+            var days = new VisualElement(); days.AddToClassList("row"); days.AddToClassList("fs-months");
+            var sp = new VisualElement(); sp.style.width = PadL; sp.style.flexShrink = 0; days.Add(sp);
+            int every = n <= 10 ? 1 : n <= 20 ? 2 : 3;
+            for (int i = 0; i < n; i++) { var cell = new Label(i % every == 0 ? games[i].Date.ToString("d MMM", Ui) : ""); cell.AddToClassList("fs-month"); days.Add(cell); }
+            var sp2 = new VisualElement(); sp2.style.width = 8; sp2.style.flexShrink = 0; days.Add(sp2);
+            box.Add(days);
+            return box;
         }
 
         // ---------- INCOME / EXPENDITURE (ortak düzen) ----------

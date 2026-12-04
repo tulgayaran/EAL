@@ -55,7 +55,7 @@ namespace SuperLig.Core.Model
             for (int i = 0; i < Template.Length; i++)
             {
                 var t = Template[i];
-                int cap = i == Template.Length - 1 ? left : (int)Math.Round(capacity * t.share / 100.0 / 100) * 100;   // yüzlük yuvarlama; son bölüm kalanı alır
+                int cap = i == Template.Length - 1 ? left : Math.Min(left, (int)Math.Round(capacity * t.share / 100.0 / 100) * 100);   // yüzlük yuvarlama; son bölüm kalanı alır; bölüm kalan koltuğu aşmaz (küçük stad)
                 left -= cap;
                 s.Sections.Add(new StadiumSection { Code = t.code, Name = t.name, Capacity = cap, Price = t.price, BasePrice = t.price });
             }

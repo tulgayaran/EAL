@@ -33,6 +33,8 @@ namespace SuperLig.Core.Model
             ["Eintracht Frankfurt"] = "Frankfurt", ["Atlético de Madrid"] = "Atlético", ["Olympique de Marseille"] = "Marseille", ["Olympique Lyonnais"] = "Lyon",
             ["Huddersfield Town"] = "Huddersfield", ["Blackburn Rovers"] = "Blackburn", ["Preston North End"] = "Preston", ["Wycombe Wanderers"] = "Wycombe",
             ["Amed Sportif Faaliyetler"] = "Amed", ["Çorum Futbol Kulübü A.Ş."] = "Çorumspor", ["Erzurumspor Futbol Kulübü"] = "Erzurumspor", ["İstanbul Başakşehir"] = "Başakşehir",
+            ["Bodrum Futbol Kulübü"] = "Bodrum FK", ["Manisa Futbol Kulübü"] = "Manisa FK", ["Van Spor Futbol Kulübü"] = "Vanspor", ["Iğdır Futbol Kulübü"] = "Iğdır FK",
+            ["Pendikspor Futbol A.Ş."] = "Pendikspor", ["İstanbulspor A.Ş."] = "İstanbulspor", ["Batman Petrol Spor A.Ş."] = "Batman Petrolspor", ["Muğlaspor Kulübü"] = "Muğlaspor",
         };
 
         // Shorten için dünya başına önbellek: kısa adı tam adından farklı kulüpler, en uzun ad önce ("Manchester United" "Manchester"dan önce denenir)

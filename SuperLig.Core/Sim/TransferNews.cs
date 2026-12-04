@@ -26,7 +26,7 @@ namespace SuperLig.Core.Sim
 
     /// <summary>
     /// TRANSFER HABERLERİ (Transfers › Transfer News; saf okuma — dünyayı değiştirmez): sezonun (WorldSettings.SeasonStart ve sonrası) imzalanmış transferleri, bütün kulüpler.
-    /// Kaynak World.Deals ve World.Loans: tamamlanmış transfer (DealStatus.Completed — oyuncu katıldı), onaylanmış ve pencere açılışını bekleyen transfer (Agreed; alımda Confirmed,
+    /// Kaynak World.Deals, World.Loans ve World.AiTransfers (yapay zekâ kulüpleri arasındaki transferler ve serbest oyuncu imzaları — o gün gerçekleşir, bekleyeni yoktur): tamamlanmış transfer (DealStatus.Completed — oyuncu katıldı), onaylanmış ve pencere açılışını bekleyen transfer (Agreed; alımda Confirmed,
     /// satışta CompletesOn yazılı — Pending, gün katılacağı gün), başlamış ya da bitmiş kiralık (LoanStatus.Active / Ended) ve anlaşılmış, başlangıcını bekleyen kiralık (Arranged — Pending).
     /// Süren görüşme, onaylanmamış anlaşma, düşen transfer ve başlamadan düşen kiralık girmez; kuruluş draft'ının imzaları World.Deals'te değildir (DraftState.Transfers), girmez.
     /// Bonservis: FeeOf (tekliften doğan transferde anlaşılan şartların garanti tutarı — BidTerms.Guaranteed: peşin + taksitler —, yoksa TransferDeal.Fee). Sıra: gün (yeniden eskiye — bekleyenler üstte),
@@ -42,6 +42,9 @@ namespace SuperLig.Core.Sim
             var bid = d.BidId != 0 ? w.Bids.FirstOrDefault(b => b.Id == d.BidId) : null;
             return bid?.Agreed != null ? bid.Agreed.Guaranteed : d.Fee;
         }
+
+        /// <summary>Yapay zekâ transferlerinin haber kimliği tabanı (TransferDeal ve PlayerLoan kimlikleriyle çakışmasın; yalnız aynı gün içindeki sıra için).</summary>
+        private const int AiIdBase = 10_000_000;
 
         public static List<TransferNewsItem> Season(World w)
         {
@@ -62,6 +65,12 @@ namespace SuperLig.Core.Sim
                 if (l.Status == LoanStatus.Cancelled || l.Starts.Date < since) continue;
                 var p = w.GetPlayer(l.PlayerId); var from = w.GetClub(l.FromClubId); var to = w.GetClub(l.ToClubId); if (p == null || from == null || to == null) continue;
                 list.Add(new TransferNewsItem { Player = p, From = from, To = to, Loan = true, Pending = l.Status == LoanStatus.Arranged, Date = l.Starts.Date, Id = l.Id });
+            }
+            foreach (var t in w.AiTransfers)   // yapay zekâ kulüpleri arasındaki transferler ve serbest oyuncu imzaları (Sim.AiClubs)
+            {
+                if (t.Date.Date < since) continue;
+                var p = w.GetPlayer(t.PlayerId); var to = w.GetClub(t.ToClubId); if (p == null || to == null) continue;
+                list.Add(new TransferNewsItem { Player = p, From = t.FromClubId != 0 ? w.GetClub(t.FromClubId) : null, To = to, Date = t.Date.Date, Fee = t.Fee, Id = AiIdBase + t.Id });
             }
             return list.OrderByDescending(x => x.Date).ThenBy(x => x.Loan ? 1 : 0).ThenByDescending(x => x.Id).ToList();
         }

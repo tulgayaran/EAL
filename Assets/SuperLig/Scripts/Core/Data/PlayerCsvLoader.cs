@@ -54,17 +54,24 @@ namespace SuperLig.Core.Data
             public int Players, Clubs, Leagues, SkippedRows;
             /// <summary>Alt takım oyuncuları (kulüplerin U21 kadrosuna giren; Players'ın içinde) ve kapsam dışı kaldığı için yüklenmeyen satırlar (seçilmeyen ligler).</summary>
             public int YouthPlayers, FilteredRows;
+            /// <summary>Oyuncu havuzu: havuz kulüplerinin (kapsam dışı, yalnız kaliteli oyuncusu yüklenen) sayısı, yüklenen oyuncuları ve havuz süzgecini geçemediği için yüklenmeyen satırlar.</summary>
+            public int PoolClubs, PoolPlayers, PoolFilteredRows;
+            /// <summary>Serbest oyuncular: yüklenen kulüpsüz oyuncular (Players'ın içinde) ve OVR'ı GameConfig.FreeAgentMinOvr'ın altında kaldığı için yüklenmeyen kulüpsüz satırlar.</summary>
+            public int FreeAgents, FreeFilteredRows;
             /// <summary>Değeri, maaşı ve sözleşme bitişi dosyadan gelen oyuncu sayıları (kalanlara dünya kurulurken formül / kura).</summary>
             public int ValuesLoaded, ValuesEstimated, WagesLoaded, ContractsLoaded;
             public List<string> Warnings { get; } = new List<string>();
-            public override string ToString() => $"{Players} oyuncu (A takım {Players - YouthPlayers}, alt takım {YouthPlayers}), {Clubs} kulüp, {Leagues} lig; kapsam dışı satır {FilteredRows}, atlanan satır {SkippedRows}; değer FM'den {ValuesLoaded} + tahmin {ValuesEstimated}, maaş FM'den {WagesLoaded}, sözleşme bitişi FM'den {ContractsLoaded}";
+            public override string ToString() => $"{Players} oyuncu (A takım {Players - YouthPlayers}, alt takım {YouthPlayers}), {Clubs} kulüp, {Leagues} lig; kapsam dışı satır {FilteredRows}, atlanan satır {SkippedRows}; havuz kulübü {PoolClubs} ({PoolPlayers} oyuncu; süzgeci geçemeyen satır {PoolFilteredRows}); serbest oyuncu {FreeAgents} (yüklenmeyen {FreeFilteredRows}); değer FM'den {ValuesLoaded} + tahmin {ValuesEstimated}, maaş FM'den {WagesLoaded}, sözleşme bitişi FM'den {ContractsLoaded}";
         }
 
         /// <summary>Zayıf ayağın FM puanı (1–20) → yıldız (1–5): 1–4 → 1 · 5–8 → 2 · 9–12 → 3 · 13–16 → 4 · 17–20 → 5.</summary>
         public static int WeakFootStars(int weakRating) => Math.Max(1, Math.Min(5, (weakRating + 3) / 4));
 
         /// <param name="include">Lig anahtarı + kulüp adı → kulüp yüklensin mi. null: dosyanın bütün kulüpleri.</param>
-        public static LoadReport Load(World world, IEnumerable<string[]> rows, Func<string, string, bool> include = null) => LoadCore(world, rows, include, false);
+        /// <param name="partial">OYUNCU HAVUZU (karar; tasarım §2.1): lig anahtarı + kulüp adı → kulüp havuz kulübü mü (kapsam dışı). Havuz kulübünden yalnız havuz süzgecini geçen oyuncular
+        /// yüklenir (Club.PoolQuality: OVR ya da genç yetenek); kulüp PoolOnly işaretlenir, gücü dosyadaki TAM A takımından hesaplanıp saklanır (Club.PoolBest11 — Best11 ile aynı hesap).
+        /// Süzgeci geçen oyuncusu olmayan kulüp kurulmaz. null: havuz yok.</param>
+        public static LoadReport Load(World world, IEnumerable<string[]> rows, Func<string, string, bool> include = null, Func<string, string, bool> partial = null) => LoadCore(world, rows, include, false, partial);
 
         /// <summary>U18 LİSTESİNİN DOSYASI (karar; tasarım §8 "Yıllık genç girişi"): FM27_U18.dat — oyuncu dosyasının yanında, aynı biçimde (paketli CSV, aynı sütunlar); konsolun
         /// <c>oyun-verisi</c> komutu Data/Oyun/U18.csv'den üretir. Kulübü oyun dosyasında olmayan oyuncuda lig alanları boştur.</summary>
@@ -89,7 +96,7 @@ namespace SuperLig.Core.Data
             return date.Length >= 4 && int.TryParse(date.Substring(0, 4), NumberStyles.Integer, CultureInfo.InvariantCulture, out int y) ? y : 0;
         }
 
-        private static LoadReport LoadCore(World world, IEnumerable<string[]> rows, Func<string, string, bool> include, bool academy)
+        private static LoadReport LoadCore(World world, IEnumerable<string[]> rows, Func<string, string, bool> include, bool academy, Func<string, string, bool> partial = null)
         {
             var report = new LoadReport();
             using var e = rows.GetEnumerator();
@@ -111,6 +118,8 @@ namespace SuperLig.Core.Data
             var pendingAcademy = new List<(Player p, string key, string team, string country, int year)>();
             int iBirth = academy ? Idx(ColBirth) : -1, firstIntake = world.Settings.SeasonStart.Year + 1;
             bool formatChecked = false;
+            // Oyuncu havuzu: havuz kulübünün dosyadaki tam A takımının gücü için en iyi kalecinin ve saha oyuncularının OVR'ları (süzgeçten geçmeyen satırlar da sayılır)
+            var poolSquad = new Dictionary<(string key, string team), (int gk, List<int> outfield)>();
 
             while (e.MoveNext())
             {
@@ -122,6 +131,27 @@ namespace SuperLig.Core.Data
                     formatChecked = true;
                 }
                 if (include != null && r[iTeam].Trim().Length > 0 && !include(r[iKey].Trim(), r[iTeam].Trim())) { report.FilteredRows++; continue; }
+                if (partial != null && !academy && r[iTeam].Trim().Length > 0 && partial(r[iKey].Trim(), r[iTeam].Trim()))
+                {   // havuz kulübünün satırı: kulübün gücüne sayılır (A takım), oyuncu yalnız süzgeci geçerse yüklenir
+                    try
+                    {
+                        int ca0 = Int(r[iCa]), ovr0 = Rating.RatingCalculator.OvrFromCa(ca0), pot0 = Math.Max(ovr0, Rating.RatingCalculator.OvrFromCa(Math.Max(ca0, Int(r[iPa]))));
+                        if (!string.Equals(r[iSquad].Trim(), SquadYouth, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var pk = (r[iKey].Trim(), r[iTeam].Trim());
+                            if (!poolSquad.TryGetValue(pk, out var sq)) sq = (-1, new List<int>());
+                            if (PositionExtensions.TryParse(r[iPos], out var pos0) && pos0 == Position.GK) sq.gk = Math.Max(sq.gk, ovr0); else sq.outfield.Add(ovr0);
+                            poolSquad[pk] = sq;
+                        }
+                        if (!Club.PoolQuality(ovr0, pot0, Int(r[iAge]))) { report.PoolFilteredRows++; continue; }
+                    }
+                    catch (Exception ex) { report.SkippedRows++; report.Warnings.Add($"satır atlandı ({r.ElementAtOrDefault(iName)}): {ex.Message}"); continue; }
+                }
+                if (!academy && r[iTeam].Trim().Length == 0)
+                {   // serbest oyuncu (kulüpsüz satır): yalnız OVR'ı FreeAgentMinOvr ve üstünde olan yüklenir (karar)
+                    try { if (Rating.RatingCalculator.OvrFromCa(Int(r[iCa])) < GameConfig.Current.FreeAgentMinOvr) { report.FreeFilteredRows++; continue; } }
+                    catch (Exception ex) { report.SkippedRows++; report.Warnings.Add($"satır atlandı ({r.ElementAtOrDefault(iName)}): {ex.Message}"); continue; }
+                }
                 try
                 {
                     var p = new Player { Id = Int(r[iId]), Name = r[iName].Trim(), Age = Int(r[iAge]), Nation = r[iNation].Trim(), HeightCm = Int(r[iH]) };
@@ -160,7 +190,7 @@ namespace SuperLig.Core.Data
                         pendingAcademy.Add((p, key, team, r[iCountry].Trim(), Math.Max(firstIntake, by > 0 ? by + GameConfig.Current.U18IntakeAge : firstIntake)));
                         continue;
                     }
-                    if (string.IsNullOrEmpty(team)) { p.ContractUntil = 0; world.AddPlayer(p); report.Players++; continue; }   // serbest
+                    if (string.IsNullOrEmpty(team)) { p.ContractUntil = 0; world.AddPlayer(p); report.Players++; report.FreeAgents++; continue; }   // serbest oyuncu: kulüpsüz, sözleşmesiz
                     clubKeys[(key, team)] = (r[iCountry].Trim(), r[iLeague].Trim());
                     pending.Add((p, key, team, string.Equals(r[iSquad].Trim(), SquadYouth, StringComparison.OrdinalIgnoreCase)));
                 }
@@ -198,6 +228,15 @@ namespace SuperLig.Core.Data
             foreach (var kv in clubKeys.OrderBy(k => k.Key.key, StringComparer.Ordinal).ThenBy(k => k.Key.team, StringComparer.Ordinal))
             {
                 var c = new Club { Id = id++, Name = kv.Key.team, LeagueKey = kv.Key.key, Country = kv.Value.country, LeagueName = kv.Value.league };
+                if (partial != null && partial(kv.Key.key, kv.Key.team))
+                {   // havuz kulübü: oyunda yalnız kaliteli oyuncuları var; gücü dosyadaki tam A takımından (en iyi kaleci + en iyi 10 saha oyuncusu; eksikse 0)
+                    c.PoolOnly = true; report.PoolClubs++;
+                    if (poolSquad.TryGetValue(kv.Key, out var sq) && sq.gk >= 0 && sq.outfield.Count >= 10)
+                    {
+                        sq.outfield.Sort(); int sum = sq.gk; for (int q = sq.outfield.Count - 1; q >= sq.outfield.Count - 10; q--) sum += sq.outfield[q];
+                        c.PoolBest11 = sum / 11.0;
+                    }
+                }
                 world.AddClub(c);
                 clubMap[kv.Key] = c;
             }
@@ -206,7 +245,7 @@ namespace SuperLig.Core.Data
                 world.AddPlayer(p);
                 if (youth) { world.MoveToYouth(p, clubMap[(key, team)]); report.YouthPlayers++; }
                 else world.MovePlayer(p, clubMap[(key, team)]);
-                report.Players++;
+                report.Players++; if (clubMap[(key, team)].PoolOnly) report.PoolPlayers++;
             }
             report.Clubs = clubMap.Count;
             report.Leagues = clubKeys.Keys.Select(k => k.key).Distinct().Count();

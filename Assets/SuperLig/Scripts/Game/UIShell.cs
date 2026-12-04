@@ -30,7 +30,7 @@ namespace SuperLig.Game
         private VisualElement _sidebar, _topbar;
         private Label _clubName, _managerName, _dateLabel, _brandSub, _netLabel;
         private Button _continueBtn;
-        private VisualElement _daySpinner, _daySpinnerWrap;   // gün sonu arka planda sürerken ekranın ortasında dönen daire (arka plan ligleri: onlarca maç; tasarım §2.11) ve onu ortalayan tam ekran katman
+        private VisualElement _daySpinner, _daySpinnerWrap, _daySpinnerBox;   // gün sonu arka planda sürerken ekranın ortasında dönen daire (arka plan ligleri: onlarca maç; tasarım §2.11) ve onu ortalayan tam ekran katman
         private double _dayEndSince = -1; private float _spinAngle;
         private TextField _search;
 
@@ -91,11 +91,11 @@ namespace SuperLig.Game
                 _holidayBtn.AddToClassList("holiday-btn"); _holidayBtn.style.display = DisplayStyle.None;
                 if (_continueBtn.parent != null) _continueBtn.parent.Insert(_continueBtn.parent.IndexOf(_continueBtn), _holidayBtn);
             }
-            {   // dönen daire: gün sonu maçları DayEndSpinnerDelay sn'den uzun sürerse ekranın ortasında görünür (Update) — her sayfanın, maç ekranının ve pencerelerin üstünde, fare olaylarını almaz
+            {   // dönen daire: gün sonu maçları DayEndSpinnerDelay sn'den uzun sürerse ekranın ortasında görünür (Update) — her sayfanın, maç ekranının ve pencerelerin üstünde; katman gün sonu boyunca tıklamayı tutar (SpinDayEnd)
                 root.Q<VisualElement>("day-spinner-wrap")?.RemoveFromHierarchy(); root.Q<VisualElement>("day-spinner")?.RemoveFromHierarchy();
                 _daySpinnerWrap = new VisualElement { name = "day-spinner-wrap", pickingMode = PickingMode.Ignore }; _daySpinnerWrap.AddToClassList("day-spinner-wrap"); _daySpinnerWrap.style.display = DisplayStyle.None;
-                var box = new VisualElement { pickingMode = PickingMode.Ignore }; box.AddToClassList("day-spinner-box"); _daySpinnerWrap.Add(box);
-                _daySpinner = new VisualElement { name = "day-spinner", pickingMode = PickingMode.Ignore }; _daySpinner.AddToClassList("day-spinner"); box.Add(_daySpinner);
+                _daySpinnerBox = new VisualElement { pickingMode = PickingMode.Ignore }; _daySpinnerBox.AddToClassList("day-spinner-box"); _daySpinnerWrap.Add(_daySpinnerBox);
+                _daySpinner = new VisualElement { name = "day-spinner", pickingMode = PickingMode.Ignore }; _daySpinner.AddToClassList("day-spinner"); _daySpinnerBox.Add(_daySpinner);
                 root.Add(_daySpinnerWrap);
             }
             _instantBtn = root.Q<Button>("instant-btn"); _seasonBtn = root.Q<Button>("season-btn");   // geçici deneme düğmeleri (otomatik oynatma)
@@ -127,6 +127,7 @@ namespace SuperLig.Game
             BlockNonKeyboardNavigation(root);
             ApplyStylesToPanelRoot(root);
             HookDropdownMenus(root);
+            SetupTips(root);
             if (debugPointer) SetupPointerDebug(root);
         }
 
@@ -321,23 +322,32 @@ namespace SuperLig.Game
             if (_holidayRun) HolidayTick();
             AskAiForMissing();
             SpinDayEnd();
+            TipTick();
         }
 
-        /// <summary>Gün sonu arka planda oynanırken (GameSession.DayEndPending) bekleme GameConfig.DayEndSpinnerDelay saniyeyi geçerse ekranın ortasında dönen daire görünür (en önde); gün ilerleyince kaybolur.
-        /// Her bilgisayar gün sonunu kendi kopyasında hesaplar: çevrimiçi oyunda daire her menajerin ekranında, o an hangi sayfada olursa olsun (maç ekranı dâhil) çıkar.</summary>
+        /// <summary>Gün sonu arka planda oynanırken (GameSession.DayEndPending) EKRAN KİLİTLİDİR (karar): tam ekran katman ilk kareden gün ilerleyene kadar tıklamayı ve tekerleği tutar —
+        /// hiçbir menajer komut gönderemez, herkes bekler (gelen komut maçların bitmesini beklerken host'un ekranını dondururdu; komutlar ayrıca GameBootstrap.Send'de geri çevrilir). Bekleme
+        /// GameConfig.DayEndSpinnerDelay saniyeyi geçerse ekranın ortasında dönen daire görünür (en önde); gün ilerleyince katman kalkar. Çevrimiçi oyunda her menajerin ekranında, o an hangi
+        /// sayfada olursa olsun (maç ekranı dâhil) böyledir. Otomatik oynatmada (deneme düğmeleri; GameSession.AutoPlay) ekran kilitlenmez — gün sonu orada art arda sürer, STOP düğmesi çalışmalıdır.</summary>
         private void SpinDayEnd()
         {
-            if (_daySpinner == null || _daySpinnerWrap == null) return;
+            if (_daySpinner == null || _daySpinnerWrap == null || _daySpinnerBox == null) return;
             var ses = GameBootstrap.Instance != null ? GameBootstrap.Instance.Session : null;
             if (ses == null || !ses.DayEndPending)
             {
-                if (_dayEndSince >= 0) { _dayEndSince = -1; _daySpinnerWrap.style.display = DisplayStyle.None; }
+                if (_dayEndSince >= 0) { _dayEndSince = -1; _daySpinnerWrap.style.display = DisplayStyle.None; _daySpinnerWrap.pickingMode = PickingMode.Ignore; }
                 return;
             }
             double now = Time.realtimeSinceStartupAsDouble;
-            if (_dayEndSince < 0) _dayEndSince = now;
-            if (now - _dayEndSince < GameConfig.Current.DayEndSpinnerDelay) return;
+            bool first = _dayEndSince < 0; if (first) _dayEndSince = now;
+            bool block = !ses.AutoPlay && _autoRun == 0;   // ekran kilidi (otomatik oynatmada yok)
+            bool show = now - _dayEndSince >= GameConfig.Current.DayEndSpinnerDelay;   // daire
+            _daySpinnerWrap.pickingMode = block ? PickingMode.Position : PickingMode.Ignore;
+            if (first && block) { HideHover(); _doc.rootVisualElement.focusController?.focusedElement?.Blur(); }   // üstüne-gelince etiketi kapanır; klavye odağı bırakılır (odaklı düğme Enter / Space ile tetiklenmesin)
+            if (!block && !show) { if (_daySpinnerWrap.style.display != DisplayStyle.None) _daySpinnerWrap.style.display = DisplayStyle.None; return; }
             if (_daySpinnerWrap.style.display != DisplayStyle.Flex) { _daySpinnerWrap.style.display = DisplayStyle.Flex; _daySpinnerWrap.BringToFront(); }
+            _daySpinnerBox.style.visibility = show ? Visibility.Visible : Visibility.Hidden;
+            if (!show) return;
             _spinAngle = (_spinAngle + 360f * Time.unscaledDeltaTime) % 360f;
             _daySpinner.style.rotate = new Rotate(_spinAngle);
         }
@@ -1387,6 +1397,7 @@ namespace SuperLig.Game
         public void ShowHover(VisualElement anchor, string text)
         {
             if (string.IsNullOrEmpty(text)) { HideDotPop(); return; }
+            SuppressTip();   // sayfanın kendi etiketi açılıyor: aynı öğenin açıklama etiketi üstüne binmesin
             if (_dotPop == null) { _dotPop = new Label { pickingMode = PickingMode.Ignore }; _dotPop.AddToClassList("ready-pop"); _doc.rootVisualElement.Add(_dotPop); }
             _dotPop.text = text; _dotPop.style.display = DisplayStyle.Flex; _dotPop.BringToFront();
             var r = anchor.worldBound; float rw = _doc.rootVisualElement.resolvedStyle.width, rh = _doc.rootVisualElement.resolvedStyle.height;
@@ -1402,12 +1413,107 @@ namespace SuperLig.Game
         }
         public void HideHover() { HideDotPop(); if (_hoverCard != null) _hoverCard.style.display = DisplayStyle.None; }
 
+        // ---------- Açıklama etiketi: öğelerin tooltip yazısı ----------
+        // Unity'nin ipucu balonu yalnız editörde çıkar; derlenmiş oyunda öğelere yazılan tooltip görünmez. Kabuk imleci izler ve açıklamayı kendi etiketiyle gösterir: sayfalar
+        // yalnız tooltip yazar (düğme, sütun başlığı, hücre, kart — metin gösterilirken okunur, bağlamada değişen yazı da geçerlidir).
+        private Label _tipPop; private VisualElement _tipOwner, _tipOver; private Vector2 _tipPos; private float _tipSince; private bool _tipDone, _tipShown;
+        /// <summary>Etiketin en çok genişliği (USS .tip-pop max-width ile aynı) ve imlecin yanında açılacağı öğe boyu: bundan büyük öğede (kart, saha, tablo) etiket öğenin altında değil imlecin yanında açılır.</summary>
+        private const float TipMaxWidth = 380f, TipAnchorMaxW = 360f, TipAnchorMaxH = 48f;
+
+        /// <summary>İmleç izleme: imlecin altındaki öğenin (ya da onu saran ilk öğenin) açıklaması varsa GameConfig.HoverTipDelay saniye sonra etiket açılır (TipTick); imleç başka öğeye
+        /// geçince, tıklayınca, tekerlek çevrilince ya da pencereden çıkınca kapanır.</summary>
+        private void SetupTips(VisualElement root)
+        {
+            root.RegisterCallback<PointerMoveEvent>(e => TipTrack(root, e.position), TrickleDown.TrickleDown);
+            root.RegisterCallback<PointerDownEvent>(_ => SuppressTip(), TrickleDown.TrickleDown);
+            root.RegisterCallback<WheelEvent>(_ => SuppressTip(), TrickleDown.TrickleDown);   // liste kayıyor: imlecin altındaki satır değişir
+            root.RegisterCallback<MouseLeaveEvent>(_ => { HideTip(); _tipOwner = null; });
+        }
+
+        /// <summary>İmlecin altındaki açıklamalı öğe: önce tıklamayı almayan alt öğeler (PickingMode.Ignore — maç ekranının olay simgeleri gibi; panelin seçtiği öğenin içinde aranır), sonra
+        /// seçilen öğeden köke doğru açıklaması olan ilk öğe. Öğe değiştiyse bekleme yeniden başlar.</summary>
+        private void TipTrack(VisualElement root, Vector2 pos)
+        {
+            _tipPos = pos;
+            VisualElement over = root.panel?.Pick(pos), owner = null;
+            if (over != null)
+            {
+                owner = TipBelow(over, pos, 0);
+                for (var v = over; owner == null && v != null; v = v.parent) if (!string.IsNullOrEmpty(v.tooltip)) owner = v;
+            }
+            _tipOver = over;
+            if (owner == _tipOwner) return;
+            HideTip(); _tipOwner = owner; _tipSince = Time.unscaledTime; _tipDone = false;
+        }
+
+        private static VisualElement TipBelow(VisualElement v, Vector2 pos, int depth)
+        {
+            if (depth > 8) return null;
+            for (int i = v.childCount - 1; i >= 0; i--)   // üstte çizilen önce
+            {
+                var c = v[i];
+                if (c.resolvedStyle.display == DisplayStyle.None || !c.worldBound.Contains(pos)) continue;
+                var d = TipBelow(c, pos, depth + 1);
+                if (d != null) return d;
+                if (!string.IsNullOrEmpty(c.tooltip)) return c;
+            }
+            return null;
+        }
+
+        /// <summary>Her karede (Update): bekleme dolduysa etiketi açar; açık etiketin öğesi panelden çıktıysa ya da imlecin altından kaydıysa (sayfa yeniden kuruldu, liste kaydırıldı) kapatır.
+        /// Bir sayfanın kendi etiketi ya da kartı açıkken (ShowHover / ShowHoverCard) açıklama etiketi açılmaz.</summary>
+        private void TipTick()
+        {
+            if (_tipOwner == null) return;
+            // öğe panelden çıktı ya da imlecin altından kaydı (imleç öğenin taşan bir alt öğesindeyse o alt öğe yerindedir)
+            bool gone = _tipOwner.panel == null || !_tipOwner.worldBound.Contains(_tipPos) && (_tipOver == null || _tipOver.panel == null || !_tipOver.worldBound.Contains(_tipPos));
+            if (_tipShown) { if (gone) { HideTip(); _tipOwner = null; } return; }
+            if (_tipDone) return;
+            if (Time.unscaledTime - _tipSince < GameConfig.Current.HoverTipDelay) return;
+            _tipDone = true;
+            if (gone) { _tipOwner = null; return; }
+            if (_dotPop != null && _dotPop.resolvedStyle.display == DisplayStyle.Flex || _hoverCard != null && _hoverCard.resolvedStyle.display == DisplayStyle.Flex) return;
+            string text = _tipOwner.tooltip; if (string.IsNullOrEmpty(text)) return;
+            if (_tipPop == null)
+            {
+                _tipPop = new Label { pickingMode = PickingMode.Ignore }; _tipPop.AddToClassList("tip-pop"); _doc.rootVisualElement.Add(_tipPop);
+                _tipPop.RegisterCallback<GeometryChangedEvent>(_ => PlaceTip());   // gerçek boyut yerleşince konum düzeltilir
+            }
+            _tipPop.text = text; _tipPop.style.display = DisplayStyle.Flex; _tipPop.BringToFront(); _tipShown = true;
+            PlaceTip();
+        }
+
+        /// <summary>Etiketin yeri: küçük öğede öğenin altında, sola yaslı; büyük öğede imlecin sağ altında. Sağa ve alta taşmaz — alta sığmıyorsa üstte açılır. Boyut yerleşmeden önce
+        /// yazıdan tahmin edilir (satır başına 15 px, harf başına 6,6 px), yerleşince gerçek boyutla yeniden konur.</summary>
+        private void PlaceTip()
+        {
+            if (!_tipShown || _tipPop == null || _tipOwner == null) return;
+            var root = _doc.rootVisualElement; float rw = root.resolvedStyle.width, rh = root.resolvedStyle.height;
+            float w = _tipPop.resolvedStyle.width, h = _tipPop.resolvedStyle.height;
+            if (float.IsNaN(w) || w <= 1 || float.IsNaN(h) || h <= 1)
+            {
+                int lines = 0, longest = 0; string shown = _tipPop.text ?? "";
+                foreach (string line in shown.Split('\n')) { lines += Math.Max(1, (int)Math.Ceiling(line.Length / 54.0)); longest = Math.Max(longest, line.Length); }
+                w = Math.Min(TipMaxWidth, 20 + longest * 6.6f); h = 12 + lines * 15f;
+            }
+            var r = _tipOwner.worldBound; bool small = r.width <= TipAnchorMaxW && r.height <= TipAnchorMaxH;
+            float left = small ? r.xMin : _tipPos.x + 12, top = small ? r.yMax + 4 : _tipPos.y + 18, above = (small ? r.yMin : _tipPos.y) - 4 - h;
+            if (!float.IsNaN(rw) && rw > 0 && left + w > rw - 4) left = Math.Max(4, rw - 4 - w);
+            if (!float.IsNaN(rh) && rh > 0 && top + h > rh - 4) top = above >= 4 ? above : Math.Max(4, rh - 4 - h);
+            _tipPop.style.left = left; _tipPop.style.top = top;
+        }
+
+        private void HideTip() { if (_tipPop != null) _tipPop.style.display = DisplayStyle.None; _tipShown = false; }
+        /// <summary>Açık açıklama etiketini kapatır ve imleç başka öğeye geçene kadar yeniden açmaz (tıklama; sayfanın kendi etiketi açıldı).</summary>
+        private void SuppressTip() { HideTip(); _tipDone = true; }
+
         private VisualElement _hoverCard;
         /// <summary>Üstüne-gelince KARTI (puan cetvelinin W / D / L penceresi — LeagueTable.ResultsCard): hazır kurulmuş içerik, eni ve boyu çağırandan (içerik sabit boylu satırlardan oluşur; yerleşim
         /// beklenmeden yer hesaplanır). Çapanın altında, sola yaslı; alta sığmıyorsa üstünde; ikisine de sığmıyorsa çapanın sağında, ekrana sığacak yükseklikte. Sağa ve alta taşmaz, hep en önde,
         /// fare olaylarını almaz (imleç altındaki hücrede kalır). HideHover kapatır.</summary>
         public void ShowHoverCard(VisualElement anchor, VisualElement content, float width, float height)
         {
+            SuppressTip();
             HideDotPop();
             if (_hoverCard == null) { _hoverCard = new VisualElement { pickingMode = PickingMode.Ignore }; _hoverCard.AddToClassList("hover-card"); _doc.rootVisualElement.Add(_hoverCard); }
             _hoverCard.Clear(); _hoverCard.Add(content);

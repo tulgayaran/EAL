@@ -15,7 +15,8 @@ namespace SuperLig.Core.Model
         public string Name { get; set; }
         public int Age { get; set; }
         public string Nation { get; set; }
-        public Position Position { get; set; }
+        public Position Position { get => _position; set { _position = value; Attributes.Touch(); } }   // ana mevki OVR'ı belirler: atama oyuncu sürümünü artırır (Attributes.Version)
+        private Position _position;
         /// <summary>İkincil mevkiler = mevki puanı ≥ 15 olanlar (accomplished); listelerdeki "D (RLC), DM" yazımı bunlardan kurulur. PositionRatings ile eşzamanlı tutulur (SetPosRating).</summary>
         public List<Position> AltPositions { get; } = new List<Position>();
         /// <summary>Mevki puanları 1–20 (FM'in mevki yeteneği; kademeler Rating.PositionFit: 18–20 natural · 15–17 accomplished · 12–14 competent · 9–11 unconvincing · 5–8 awkward · 1–4 ineffectual): ana mevki 20; puanı olmayan mevki 2.
@@ -74,13 +75,15 @@ namespace SuperLig.Core.Model
         /// Yükleme anında (CA'nın OVR'ı − hesaplanan) olarak sabitlenir; sonra nitelikler değişse de aynı kalır,
         /// böylece başlangıçta OVR tam olarak CA'nın karşılığıdır, gelişim/gerileme ise niteliklerden gelir.
         /// </summary>
-        public int OvrAdjust { get; set; }
+        public int OvrAdjust { get => _ovrAdjust; set { _ovrAdjust = value; Attributes.Touch(); } }   // atama oyuncu sürümünü artırır (Attributes.Version)
+        private int _ovrAdjust;
 
         /// <summary>Gizli potansiyel (OVR ölçeğinde): FM'in PA'sının karşılığı (RatingCalculator.OvrFromCa). null = henüz belirlenmedi.</summary>
         public int? Potential { get; set; }
 
         /// <summary>Piyasa değeri / bonservis (€). Formülden (MarketValue.Estimate — Transfermarkt ölçeği; karar: FM27'nin değeri kullanılmaz); dünya kurulurken belirlenir.</summary>
-        public long Value { get; set; }
+        public long Value { get => _value; set { _value = value; Attributes.Touch(); } }   // atama oyuncu sürümünü artırır (Attributes.Version: bant A sırası değere de bakar)
+        private long _value;
         /// <summary>Oyun dosyasında FM27'nin kendi değeri var mıydı (dosyanın ValueSource sütunu). Değer formülden geldiği için oyunda kullanılmaz; kayıt biçiminde durur.</summary>
         public bool ValueFromData { get; set; }
         /// <summary>Değerin ölçüsü: değerin son belirlendiği andaki OVR (0 = henüz yazılmadı — ilk aylık gelişim adımı o günkü OVR'yi yazar). Yaz değerlemesi (Sim.Development.Revalue)

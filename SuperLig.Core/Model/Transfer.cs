@@ -17,8 +17,10 @@ namespace SuperLig.Core.Model
     /// o gün küçük olasılıkla anlaşamaz (SaleTalksFailPct) — satış düşer, oyuncu kalır; anlaşırsa (AgreedOn yazılır) satan menajere aynı yanıt zorunlu soru gelir (SaleAwaitingConfirm; ACCEPT / DELAY / CANCEL;
     /// GameSession.ConfirmSale). ACCEPT: Confirmed, CompletesOn yazılır — oyuncu ilk açık transfer gününde (pencere açıksa o gün) gider, bonservis o gün kasaya girer. DELAY: soru ertelenir (DelaysLeft; alımla aynı
     /// haklar ve süre). CANCEL: satış düşer (Cancelled + CalledOff), oyuncu kalır.
-    /// Pazarlık kuralları draft'takiyle aynı (Sim.Negotiator, Talks). Aynı oyuncu için başka bir insan kulübü önce anlaşırsa
-    /// öteki görüşmeler iptal olur; menajer masadan kalkarsa oyuncu o sezon bu kulüple bir daha görüşmez (Club.RefusedPlayerIds).
+    /// OYUNCUNUN SEÇİMİ (GameSession.PlayerChoice; tasarım §9 "Oyuncunun seçimi"): imza oyuncuyu bağlamaz — soru gününe (karar günü) kadar başka insan kulüpleri de onunla anlaşabilir, yapay zekâ
+    /// kulübü de talip olabilir (World.AiMoves). Karar günü oyuncu anlaştığı kulüplerden birini seçer (Chosen; rakip yoksa kendiliğinden); soru yalnız seçilen kulübün menajerine gelir, ötekilerin
+    /// anlaşması, teklifi ve görüşmesi düşer.
+    /// Pazarlık kuralları draft'takiyle aynı (Sim.Negotiator, Talks). Menajer masadan kalkarsa oyuncu o sezon bu kulüple bir daha görüşmez (Club.RefusedPlayerIds).
     /// </summary>
     public sealed class TransferDeal
     {
@@ -46,6 +48,10 @@ namespace SuperLig.Core.Model
         public int DelaysLeft { get; set; }
         /// <summary>Menajer transferi onay adımında iptal etti (Status = Cancelled).</summary>
         public bool CalledOff { get; set; }
+        /// <summary>Alım: karar günü oyuncu bu kulübü seçti (rakip yoksa kendiliğinden) — onay sorusu bundan sonra gelir. İmzadan karar gününe kadar boştur: başka kulüpler de oyuncuyla anlaşabilir (kayıt v133).</summary>
+        public bool Chosen { get; set; }
+        /// <summary>Oyuncu bu kulübe bağlandı: satış anlaşması; alımda oyuncu bu kulübü seçti ya da menajer transferi onayladı. Bağlı oyuncuya başka kulüp teklif veremez, onunla görüşemez.</summary>
+        public bool Bound => Status == DealStatus.Agreed && (Sale || Confirmed || Chosen);
         /// <summary>Alım: sözleşme imzalandı, menajerin onayı bekleniyor.</summary>
         public bool AwaitingConfirm => !Sale && Status == DealStatus.Agreed && !Confirmed;
         /// <summary>Satış: yapay zekâ kulübünün (BuyerClubId) insan kulübünün (SellerClubId, Seat) oyuncusunu alması — Agreed = bonservis anlaşıldı (SalePending: onaylanmadı; onaylanınca CompletesOn günü gider),
@@ -84,5 +90,30 @@ namespace SuperLig.Core.Model
         public int YearsPush { get; set; }
         public int YearsDrops { get; set; }
         public bool Active => Status == DealStatus.Talks || Status == DealStatus.Agreed;
+    }
+
+    /// <summary>YAPAY ZEKÂ KULÜPLERİ ARASINDAKİ TRANSFER (Sim.AiClubs; World.AiTransfers — Transfer News'in kaynağı): oyuncu, geldiği kulüp (0 = serbest oyuncu), gittiği kulüp,
+    /// bonservis ve gün. Görüşme ve onay adımı yoktur: karar günü oyuncu geçer. Süren ve bir önceki sezonun kayıtları tutulur.</summary>
+    public sealed class AiTransfer
+    {
+        public int Id { get; set; }
+        public int PlayerId { get; set; }
+        public int FromClubId { get; set; }
+        public int ToClubId { get; set; }
+        public long Fee { get; set; }
+        public DateTime Date { get; set; }
+    }
+
+    /// <summary>BEKLEYEN YAPAY ZEKÂ ALIMI — YAPAY ZEKÂ TALİBİ (World.AiMoves): kulüpler anlaştı ama oyuncuyla bir insan menajerin teklifi ya da görüşmesi sürüyor — menajere haber gider; oyuncu
+    /// DueOn günü (karar günü) anlaştığı kulüpler arasında seçer (GameSession.PlayerChoice): bu kulübü seçerse transfer o gün gerçekleşir, insan kulübünü seçerse ya da oyuncu kulüp değiştirirse düşer.
+    /// SellerClubId 0 = serbest oyuncu. Bonservis alıcının sanal bütçesinde ayrılmış sayılır.</summary>
+    public sealed class AiMove
+    {
+        public int PlayerId { get; set; }
+        public int BuyerClubId { get; set; }
+        public int SellerClubId { get; set; }
+        public long Fee { get; set; }
+        public DateTime Since { get; set; }
+        public DateTime DueOn { get; set; }
     }
 }

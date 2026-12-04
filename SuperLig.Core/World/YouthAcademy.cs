@@ -10,7 +10,7 @@ namespace SuperLig.Core.WorldGen
     /// U21 kadroları (altyapı; bkz. tasarım "Kuruluş draft'ı › Kapanış › U21"). Gençler kulübün YouthPlayerIds listesine girer: A takımından ayrı (Best11, kadro sayısı ve maaş faturasına
     /// girmez; maaşları U21'in aylık işletme payıdır). Oyuncular gerçek havuzdan gelir: hiçbir yarışmada oynamayan kulüplerin (EuroDraw.Entrants dışındakilerin) yaş ≤ U21MaxAge oyuncuları; serbestler hariç.
     /// • İNSAN KULÜPLERİ — <see cref="Distribute"/> (karar): draft kapanışında bütün insan kulüplerine BİRLİKTE dağıtılır. Her kulübe aynı kalıp: dört sınıf [A, B, C, D], sınıf başına
-    ///   U21ClassSize (4 · 6 · 8 · 12 = 30) genç, her sınıfta aynı mevkiler (<see cref="ClassTemplate"/>). Seviye Premier League'in yapay zekâ kulüplerinin alt takım ORTALAMASINA göredir (karar).
+    ///   U21ClassSize (4 · 6 · 8 · 12 = 30) genç, her sınıfta aynı mevkiler (<see cref="ClassTemplate"/>). Sınıf büyüklükleri Premier League'in yapay zekâ kulüplerinin alt takım ortalamasındandır; CA aralıkları bir kademe üstündedir (karar).
     ///   Sınıf GERÇEK potansiyele ve CA'ya göredir: A — PA ≥ 3★ · B — PA 2½★ · C — PA 2★ · D — PA 1½★; her sınıfın CA aralığı OVR olarak (U21ClassPaStar, U21ClassOvrMin / Max).
     ///   Her yuva (sınıf + mevki) için havuzdan birbirine denk bir grup seçilir (rastgele bir oyuncu + ona OVR, potansiyel, yaş, PA yıldızı ve değerle en yakın olanlar; kulüp başına bir oyuncu)
     ///   ve kulüplere rastgele verilir; sonra AYNI YUVANIN oyuncuları kulüpler arasında takas edilerek sınıf sınıf ve toplamda OVR, potansiyel, yaş, PA yıldızı ve DEĞER toplamları eşitlenir

@@ -12,7 +12,7 @@ namespace SuperLig.Core.Sim.Matches
     public static class MatchRatings
     {
         // ---------- Bileşik puanlar ----------
-        /// <summary>Oyuncunun 16 bileşik puanı (1–20). Kalecide saha puanları da hesaplanır (kaleye geçen saha oyuncusu için tersine değil: GkStop sabit düşük).</summary>
+        /// <summary>Oyuncunun 17 bileşik puanı (1–20). Kalecide saha puanları da hesaplanır (kaleye geçen saha oyuncusu için tersine değil: GkStop sabit düşük).</summary>
         public static double[] Compute(Player p) => Compute(p, p.Attributes);
 
         /// <summary>Bileşik puanlar verilen niteliklerle: maç motoru kalite kontrastının kaydırılmış kopyasını verir (MatchSim.QualityAttrs); boy oyuncudan okunur.</summary>
@@ -34,6 +34,7 @@ namespace SuperLig.Core.Sim.Matches
             c[(int)Comp.Pace] = .50 * F(Attr.Acceleration) + .50 * F(Attr.Pace);
             c[(int)Comp.FreeKick] = .60 * F(Attr.FreeKickTaking) + .25 * F(Attr.LongShots) + .15 * F(Attr.Composure);
             c[(int)Comp.Penalty] = .60 * F(Attr.PenaltyTaking) + .25 * F(Attr.Composure) + .15 * F(Attr.Finishing);
+            c[(int)Comp.Corner] = .60 * F(Attr.Corners) + .25 * F(Attr.Crossing) + .15 * F(Attr.Vision);   // korner vuruşu: ortanın isabeti ve korner tehlikesi (MatchSim.Cross)
             if (p.IsGoalkeeper)
             {
                 c[(int)Comp.GkStop] = .35 * F(Attr.Reflexes) + .20 * F(Attr.Handling) + .20 * F(Attr.Positioning) + .15 * F(Attr.OneOnOnes) + .10 * F(Attr.Agility);
@@ -45,13 +46,13 @@ namespace SuperLig.Core.Sim.Matches
             return c;
         }
 
-        /// <summary>Duran top vurucusunun bileşiğine giren nitelikler, ağırlık sırasıyla (Compute'taki Penalty / FreeKick / Cross ile aynı liste — bileşik değişirse burası da): Squad › Set Pieces'ın
+        /// <summary>Duran top vurucusunun bileşiğine giren nitelikler, ağırlık sırasıyla (Compute'taki Penalty / FreeKick / Corner ile aynı liste — bileşik değişirse burası da): Squad › Set Pieces'ın
         /// listeleri her oyuncunun satırında bunları gösterir (sütun olarak, renkli; bileşik puanın kendisi gösterilmez).</summary>
         public static Attr[] SetPieceAttrs(SetPieceKind kind) => kind switch
         {
             SetPieceKind.Penalty => new[] { Attr.PenaltyTaking, Attr.Composure, Attr.Finishing },
             SetPieceKind.FreeKick => new[] { Attr.FreeKickTaking, Attr.LongShots, Attr.Composure },
-            _ => new[] { Attr.Crossing, Attr.Vision, Attr.FirstTouch, Attr.Decisions },
+            _ => new[] { Attr.Corners, Attr.Crossing, Attr.Vision },
         };
 
         /// <summary>Mevki aşinalığı çarpanı (yerinde oynamayan oyuncu bileşiklerinden kaybeder): natural 1,00 · accomplished 0,96 · competent 0,90 · unconvincing 0,82 · awkward ve ineffectual 0,72

@@ -35,6 +35,7 @@ namespace SuperLig.ConsoleApp
             var st = new WorldSettings { Seed = 7, HumanCount = 3 };
             var w = WorldBuilder.Build(CsvReader.ReadFile(src), st, out var rep);
             StaffCsvLoader.LoadInto(w, StaffCsvLoader.PathBeside(src));
+            ClubCsvLoader.LoadInto(w, ClubCsvLoader.PathBeside(src));
             PlayerCsvLoader.LoadAcademyInto(w, PlayerCsvLoader.AcademyPathBeside(src));
             var ses = new GameSession(w, occupiedSeats: 3) { Online = true };
             string[] managers = { "Tulga", "Mehmet", "Ali" }, clubs = { "Yeşilköy SK", "Florya FK", "Kadıköy Gücü" };

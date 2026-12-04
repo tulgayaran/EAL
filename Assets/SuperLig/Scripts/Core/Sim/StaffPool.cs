@@ -34,7 +34,7 @@ namespace SuperLig.Core.Sim
             foreach (var c in world.Clubs)
             {
                 c.StaffIds.Clear();
-                if (c.IsHuman) continue;
+                if (c.IsHuman || c.PoolOnly) continue;   // havuz kulübünün (Club.PoolOnly) personeli havuzdadır: personel havuzu oyuncu havuzundan etkilenmez
                 byKey[(c.LeagueKey ?? "") + "|" + c.Name] = c;
                 string nk = (c.Country ?? "") + "|" + c.Name;
                 if (!byName.TryGetValue(nk, out var same)) byName[nk] = same = new List<Club>();
@@ -87,6 +87,23 @@ namespace SuperLig.Core.Sim
             var c = world.GetClub(x.ClubId.Value);
             return c == null || !c.IsHuman;
         }
+
+        /// <summary>Sözleşmesi bu sezon biten insan kulübü personeli mi (ContractUntil ≤ sezonun bittiği yıl): yenilenebilir; yenilenmezse 30 Haziran'da havuza döner.</summary>
+        public static bool Expiring(World world, Staff x)
+        {
+            if (world == null || x == null || x.ClubId == null || x.ContractUntil <= 0 || x.ContractUntil > world.SeasonYear + 1) return false;
+            var c = world.GetClub(x.ClubId.Value); return c != null && c.IsHuman;
+        }
+
+        /// <summary>Yenilemede istenen yıllık maaş (€): maaş × (1 + StaffRenewRaisePct %; kişi + biten sözleşme başına kura — aynı kişi aynı sözleşmede hep aynı zammı ister), adıma yuvarlı.</summary>
+        public static long RenewWage(World world, Staff x)
+        {
+            double pct = MoraleModel.PickD(GameConfig.Current.StaffRenewRaisePct, MoraleModel.Salt(world.Settings.Seed, x.Id, x.ContractUntil, 9201), 10);
+            return Staff.RoundWage((long)Math.Round(x.Wage * (1 + Math.Max(0, pct) / 100.0)));
+        }
+
+        /// <summary>Yenilenen sözleşmenin bitiş yılı (Haziran): bu sezonun bitişinden StaffContractYears sezon sonrası.</summary>
+        public static int RenewUntil(World world) => world.SeasonYear + 1 + Math.Max(1, GameConfig.Current.StaffContractYears);
 
         /// <summary>KOVMA BEDELİ (karar): kalan sözleşmenin maaşı — bugünden sözleşmenin bittiği Haziran'a kadar ödenecek aylık maaşların toplamı (yıllık maaş / 12 × kalan ay; içinde bulunulan
         /// ay dâhil, çünkü maaş ay sonunda ödenir), maaşlardaki adıma YUKARI yuvarlanır (Staff.RoundWage: €1M'nin altında €1K, üstünde €0,1M — karar: küsuratsız). Sözleşmesi yoksa ya da dolmuşsa 0.</summary>

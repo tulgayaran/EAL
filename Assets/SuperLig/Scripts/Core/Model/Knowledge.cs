@@ -52,23 +52,33 @@ namespace SuperLig.Core.Model
         }
         private static double Pct(double v) => Math.Max(0, Math.Min(100, v)) / 100.0;
 
-        // Bant A sıralaması (önbellek): rank = OVR ↓, değer ↓, id sırası; slot = tam olmayanların seed'e göre karışık sırası (kotalar için)
-        private static World _bandAWorld; private static int _bandASeed, _bandACount, _bandAThreshold;
-        private static Dictionary<int, (int rank, int slot)> _bandA;
+        // Bant A sıralaması (önbellek): rank = OVR ↓, değer ↓, id sırası; slot = tam olmayanların seed'e göre karışık sırası (kotalar için).
+        // Sıra dünyanın bütün oyuncularının OVR'ına bakar (66 bin oyuncuda bir tarama pahalıdır): yalnız girdileri değişince yeniden kurulur — dünyanın oyuncu listesi (üye girip çıkınca
+        // World.Players yeni liste nesnesidir), oyuncu sürümü (Attributes.Version: nitelik, ana mevki, kişisel düzeltme ya da değer yazılınca artar), ayar nesnesi, eşik ve tam sayısı, seed.
+        // Girdiler aynıyken sonuç doğrudan hesapla aynıdır; önbellek tek nesnedir ve tek atamayla değişir (arayüz ile gün sonu iş parçacığı aynı anda sorabilir).
+        private sealed class BandACache
+        {
+            public object Players; public GameConfig Config; public int Seed, Threshold, Full, Version;
+            public Dictionary<int, (int rank, int slot)> Map;
+        }
+        private static BandACache _bandACache;
         private static (int rank, int slot) BandAPlace(World world, Player p)
         {
             var c = GameConfig.Current; int seed = world.Settings?.Seed ?? 0;
-            var stars = world.Players.Where(x => x.Ovr >= c.DraftBandA).ToList();
-            if (_bandA == null || !ReferenceEquals(_bandAWorld, world) || _bandASeed != seed || _bandACount != stars.Count || _bandAThreshold != c.DraftBandA)
+            var players = world.Players;
+            int version = Attributes.Version;   // taramadan önce okunur: tarama sürerken yazılan nitelik sürümü ilerletir, sıradaki soru yeniden kurar
+            var k = _bandACache;
+            if (k == null || !ReferenceEquals(k.Players, players) || !ReferenceEquals(k.Config, c) || k.Seed != seed || k.Threshold != c.DraftBandA || k.Full != c.KnowBandAFull || k.Version != version)
             {
-                var ordered = stars.OrderByDescending(x => x.Ovr).ThenByDescending(x => x.Value).ThenBy(x => x.Id).ToList();
+                var ordered = players.Where(x => x.Ovr >= c.DraftBandA).OrderByDescending(x => x.Ovr).ThenByDescending(x => x.Value).ThenBy(x => x.Id).ToList();
                 var map = new Dictionary<int, (int, int)>();
                 for (int i = 0; i < ordered.Count; i++) map[ordered[i].Id] = (i, int.MaxValue);
                 var rest = ordered.Skip(c.KnowBandAFull).OrderBy(x => Hash(x.Id, seed, 13)).ThenBy(x => x.Id).ToList();
                 for (int i = 0; i < rest.Count; i++) map[rest[i].Id] = (map[rest[i].Id].Item1, i);
-                _bandA = map; _bandAWorld = world; _bandASeed = seed; _bandACount = stars.Count; _bandAThreshold = c.DraftBandA;
+                k = new BandACache { Players = players, Config = c, Seed = seed, Threshold = c.DraftBandA, Full = c.KnowBandAFull, Version = version, Map = map };
+                _bandACache = k;
             }
-            return _bandA.TryGetValue(p.Id, out var v) ? v : (int.MaxValue, int.MaxValue);
+            return k.Map.TryGetValue(p.Id, out var v) ? v : (int.MaxValue, int.MaxValue);
         }
 
         /// <summary>Herkesin tam tanıdığı oyuncu (bant A ya da kamu payı).</summary>
@@ -153,7 +163,7 @@ namespace SuperLig.Core.Model
             if (viewer == null || p == null) return true;
             if (p.ClubId.HasValue && p.ClubId.Value == viewer.Id) return true;
             if (!DraftPhase(world) && viewer.KnownPlayerIds.Contains(p.Id)) return true;   // draft'ta kulüp bilgisi yok (imzalananlar zaten kadroda)
-            return IsPublic(world, p) && (DraftPhase(world) || !viewer.IsHuman || viewer.ScoutedPlayerIds.Contains(p.Id));
+            return IsPublic(world, p) && (DraftPhase(world) ? DraftListed(world, viewer, p) : (!viewer.IsHuman || viewer.ScoutedPlayerIds.Contains(p.Id)));
         }
 
         /// <summary>Scout listesinde mi (sezonda bilgi derecesi buna bağlı; draft'ta liste = sunulan 250, herkes kamu derecesiyle görür).</summary>
@@ -165,8 +175,9 @@ namespace SuperLig.Core.Model
         {
             if (IsKnown(world, viewer, p)) return 0;
             double f;
-            if (DraftPhase(world) || viewer == null || !viewer.IsHuman || viewer.ScoutedPlayerIds.Contains(p.Id)) f = PublicFactor(world, p);
-            else f = VagueFactor(world, p);
+            // Draft'ta scout listesindeki oyuncu kamu derecesiyle, liste dışındaki (arayarak bulunan) oyuncu none bandında; sezonda scout listesindekiler kamu derecesiyle, ötekiler none
+            bool listed = DraftPhase(world) ? DraftListed(world, viewer, p) : (viewer == null || !viewer.IsHuman || viewer.ScoutedPlayerIds.Contains(p.Id));
+            f = listed ? PublicFactor(world, p) : VagueFactor(world, p);
             if (viewer != null && !DraftPhase(world) && viewer.ScoutReports.TryGetValue(p.Id, out int rep) && rep > 0) f = Math.Min(f, BandFactor(rep, p, world));
             if (viewer != null && !DraftPhase(world) && viewer.ScoutFactors.TryGetValue(p.Id, out double sf)) f = Math.Min(f, sf);   // bir haftalık görevlerin vardığı yer
             return f;
@@ -364,20 +375,23 @@ namespace SuperLig.Core.Model
         // ---- Değer ve maaş görünümü (başkasının oyuncusu: değer aralık; draft kapandıktan sonra maaş gizli) ----
 
         /// <summary>VALUE aralık mı görünüyor (karar): insan menajere başka kulübün ve serbest oyuncunun değeri her zaman aralıktır. Tek değer: kendi oyuncularımız (A takımı + U21), DRAFT BOYUNCA
-        /// draft listemizdekiler (<see cref="OnDraftList"/>: ön seçimler ve scout listesi — o fiyattan imzalanır) ve izleyicisiz / yapay zekâ.</summary>
+        /// scout listemizdekiler (<see cref="DraftListed"/> — o fiyattan imzalanır; liste dışından eklediğimiz oyuncunun değeri aralıktır) ve izleyicisiz / yapay zekâ.</summary>
         public static bool ValueIsRange(World world, Club viewer, Player p)
         {
             if (viewer == null || !viewer.IsHuman || p == null || p.Value <= 0) return false;
             if (p.ClubId.HasValue && p.ClubId.Value == viewer.Id) return false;
-            return !(DraftPhase(world) && OnDraftList(world, viewer, p));
+            return !(DraftPhase(world) && DraftListed(world, viewer, p));
         }
 
-        /// <summary>Oyuncu menajerin draft listesinde mi: listesine aldıkları (Wish, PrePicks, Confirmed) ya da scout'larının sunduğu liste (Offered). Draft yoksa false.</summary>
-        public static bool OnDraftList(World world, Club viewer, Player p)
+        /// <summary>DRAFT'TA SCOUT LİSTESİ (karar): oyuncu bu menajerin scout'larının sunduğu listede mi (DraftSeatState.Offered). İzleyici yoksa ya da yapay zekâysa true (kamu bilgisi).
+        /// Draft boyunca bilgi ve fiyat buna bağlıdır: listedeki oyuncu kamu derecesiyle görünür (full / good / fair — listede none yoktur) ve değeri tek rakamdır; liste dışındaki —
+        /// arayarak bulunan — oyuncu NONE görünür ve değeri aralıktır (listeye alınsa da; GameSession.DraftFee: bütçede ve açık artırmada aralığın alt sınırı).</summary>
+        public static bool DraftListed(World world, Club viewer, Player p)
         {
+            if (viewer == null || !viewer.IsHuman || p == null) return true;
             var d = world?.Draft; int s = viewer?.Seat ?? -1;
             var st = d != null && d.Seats != null && s >= 0 && s < d.Seats.Length ? d.Seats[s] : null;
-            return st != null && p != null && (st.InWish(p.Id) || st.PrePicks.Contains(p.Id) || st.Confirmed.Contains(p.Id) || st.Offered.Contains(p.Id));
+            return st != null && st.Offered.Contains(p.Id);
         }
 
         /// <summary>VALUE (low, high): tek değerde low == high == p.Value. Aralıkta genişlik değerin %ValueRangeMinPct–%ValueRangeMaxPct'i, gerçek değerin aralıktaki yeri kenarlardan en az %ValueRangeEdgePct
@@ -386,6 +400,13 @@ namespace SuperLig.Core.Model
         {
             if (p == null) return (0, 0);
             if (!ValueIsRange(world, viewer, p)) return (p.Value, p.Value);
+            return RangeOf(world, p);
+        }
+
+        /// <summary>Oyuncunun değer aralığı, kime göründüğüne bakılmadan (ValueRange'in aralık hesabı; herkese aynı). Draft'ta liste dışı oyuncunun bonservisi bunun alt sınırıdır (GameSession.DraftFee).</summary>
+        public static (long low, long high) RangeOf(World world, Player p)
+        {
+            if (p == null) return (0, 0);
             var c = GameConfig.Current;
             double u1 = (Hash(p.Id, Seed(world), 211) % 10000) / 10000.0, u2 = (Hash(p.Id, Seed(world), 937) % 10000) / 10000.0;
             double wMin = Math.Max(0, c.ValueRangeMinPct), wMax = Math.Max(wMin, c.ValueRangeMaxPct);

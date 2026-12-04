@@ -110,10 +110,10 @@ namespace SuperLig.Core.WorldGen
         {
             var settings = world.Settings;
             var used = new HashSet<int>();
-            Club Find(string name) => world.Clubs.FirstOrDefault(c => !c.IsHuman && c.PlayerIds.Count >= 11 && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+            Club Find(string name) => world.Clubs.FirstOrDefault(c => !c.IsHuman && !c.PoolOnly && c.PlayerIds.Count >= 11 && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));   // havuz kulübü (eksik kadro) yarışmaya girmez
             Club Substitute((string name, string country) want)
             {
-                bool Free(Club c) => c != null && !c.IsHuman && !used.Contains(c.Id) && c.PlayerIds.Count >= 11 && c.Country != settings.LeagueCountry;
+                bool Free(Club c) => c != null && !c.IsHuman && !c.PoolOnly && !used.Contains(c.Id) && c.PlayerIds.Count >= 11 && c.Country != settings.LeagueCountry;
                 var pick = world.Clubs.Where(c => Free(c) && c.Country == want.country).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).FirstOrDefault()
                         ?? ConferencePool.Select(Find).Where(Free).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).FirstOrDefault()
                         ?? world.Clubs.Where(c => Free(c) && c.Tier.HasValue).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).FirstOrDefault();
@@ -181,7 +181,7 @@ namespace SuperLig.Core.WorldGen
             var rng = new Random(unchecked(seed * 977 + 4242 + world.Calendar.Season * 7919));
             var lots = new Random(unchecked(seed * 613 + 77 + world.Calendar.Season * 7919));   // yer kuraları (kupa kurasının sayı dizisinden ayrı)
             GameLog.Section($"Avrupa kupaları kurası — sezon {world.Calendar.Season} ({world.SeasonYear}/{(world.SeasonYear + 1) % 100:00})");
-            bool Playable(Club c) => c != null && c.PlayerIds.Count >= 11;
+            bool Playable(Club c) => c != null && !c.PoolOnly && c.PlayerIds.Count >= 11;   // havuz kulübü (eksik kadro) yarışmaya girmez
 
             // ---- İngiltere: lig sırası + FA Cup şampiyonu ----
             var (engQCl, engQEl) = Quota(country);
@@ -307,7 +307,7 @@ namespace SuperLig.Core.WorldGen
         private static bool FaCupFree(World world, Club c, HashSet<int> used)
         {
             string country = world.Settings.LeagueCountry ?? "";
-            return c != null && !c.IsHuman && !used.Contains(c.Id) && c.PlayerIds.Count >= 11 && c.LeagueKey != null && c.LeagueKey.StartsWith(country) && !c.InSuperLig;
+            return c != null && !c.IsHuman && !c.PoolOnly && !used.Contains(c.Id) && c.PlayerIds.Count >= 11 && c.LeagueKey != null && c.LeagueKey.StartsWith(country) && !c.InSuperLig;
         }
 
         /// <summary>FA Cup'ın ALANI (ligimizin alanda olmayan kulüpleri eklenmeden, fazlalık düşülmeden) — 3. turun 64 kulübü: ligi Premier League ya da Championship olan yapay zekâ kulüpleri
@@ -319,7 +319,7 @@ namespace SuperLig.Core.WorldGen
         {
             var field = new List<Club>(); var cfg = GameConfig.Current;
             string country = world.Settings.LeagueCountry ?? "";
-            bool Ok(Club c) => !c.IsHuman && c.PlayerIds.Count >= 11 && c.LeagueKey != null;
+            bool Ok(Club c) => !c.IsHuman && !c.PoolOnly && c.PlayerIds.Count >= 11 && c.LeagueKey != null;
             foreach (var c in world.Clubs.Where(c => Ok(c) && (c.LeagueKey == world.Settings.LeagueKey || c.LeagueKey == country + " - Championship")).OrderBy(c => c.Id)) if (used.Add(c.Id)) field.Add(c);
             int top = field.Count;
             var rng = new Random(unchecked(world.Settings.Seed * 409 + 17 + (world.Calendar.Season - 1) * 7919));
