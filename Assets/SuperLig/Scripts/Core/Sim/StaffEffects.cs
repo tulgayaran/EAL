@@ -225,9 +225,9 @@ namespace SuperLig.Core.Sim
             return (TreatmentRate(physios.Max(s => s[StaffAttr.Physiotherapy])), physios.Count * PhysioPatients);
         }
 
-        /// <summary>ÖN SCOUTLAMA (draft kapanışında bir kez): scoutlar kaliteye göre iyiden kötüye sıralanır; her scout kulübün scout listesinden (draft'ın 250'si) henüz tam bilinmeyen en DEĞERLİ
+        /// <summary>ÖN SCOUTLAMA (draft kapanışında bir kez): scoutlar kaliteye göre iyiden kötüye sıralanır; her scout kulübün scout listesinden (draft'ta sunulan liste) henüz tam bilinmeyen en DEĞERLİ
         /// PreScoutPerScout oyuncuyu alır (en iyi scout en değerlileri) ve derecesini yükseltir: yıldızı ≥ PreScoutGoodStars olan scout GOOD'a (2), altı FAIR'e (1) çıkarır (Club.ScoutReports; düzey =
-        /// max(liste, rapor), tam bilgi yalnız imza / tam görevle). Zayıf scout zaten fair olan oyuncuya bir şey katmaz, o yüzden yalnız none oyuncu alır. Sayı → kaç oyuncu, kalite → ne kadar net.
+        /// max(liste, rapor), tam bilgi yalnız imza / tam görevle). Zayıf scout zaten fair olan oyuncuya bir şey katmaz, o yüzden yalnız poor oyuncu alır. Sayı → kaç oyuncu, kalite → ne kadar net.
         /// Dönüş: (bakılan, good'a çıkan, fair'e çıkan). Sistem kapalı → (0, 0, 0).</summary>
         public static (int looked, int good, int fair) PreScout(World world, Club club)
         {
@@ -243,6 +243,7 @@ namespace SuperLig.Core.Sim
                 foreach (var p in mine)
                 {
                     club.ScoutReports[p.Id] = Math.Max(club.ScoutReports.TryGetValue(p.Id, out int old) ? old : 0, target);
+                    RecordView(club, p.Id, s);   // oyuncunun değerleri bu scoutun inandığı sayılara göre görünür
                     pool.Remove(p); looked++; if (target == 2) good++; else fair++;
                 }
             }
@@ -254,6 +255,25 @@ namespace SuperLig.Core.Sim
         public static double ScoutLevel(World world, Club club)
             => ScoutingActive(world, club) && !(world.Draft != null && world.Draft.Active)
                 ? 1 + 4 * Coverage(Of(world, club, StaffRole.Scout).Select(s => Avg(s, StaffAttr.JudgingAbility, StaffAttr.JudgingPotential)), NeedScouts, 1) : 3;
+
+        /// <summary>SCOUT GÖRÜŞÜNÜ YAZAR (karar): oyuncuya SON rapor veren scout — kulübün o oyuncuda gördüğü değerler onun inandığı sayılardır (Knowledge.Viewed; Club.ScoutViews). Scoutun Judging
+        /// nitelikleri raporu verdiği andaki değerleriyle saklanır. Görev raporu, iki haftalık rapor ve ön scoutlama çağırır; scout yoksa (null) kayıt değişmez.</summary>
+        public static void RecordView(Club club, int playerId, Staff scout)
+        {
+            if (club == null || scout == null) return;
+            club.ScoutViews[playerId] = new ScoutView { ScoutId = scout.Id, Ability = scout[StaffAttr.JudgingAbility], Potential = scout[StaffAttr.JudgingPotential] };
+        }
+
+        /// <summary>Kulübün scoutları, görev sırasıyla: kalite (iyi önce), sonra id — otomatik atama boştakilerin ilkini alır.</summary>
+        public static List<Staff> Scouts(World world, Club club)
+            => world == null || club == null ? new List<Staff>() : Of(world, club, StaffRole.Scout).OrderByDescending(s => s.Quality).ThenBy(s => s.Id).ToList();
+
+        /// <summary>Boştaki scoutlar (süren bir görevi olmayanlar), görev sırasıyla.</summary>
+        public static List<Staff> FreeScouts(World world, Club club)
+        {
+            var busy = new HashSet<int>(); if (club != null) foreach (var a in club.ScoutAssignments) if (a.ScoutId != 0) busy.Add(a.ScoutId);
+            return Scouts(world, club).Where(s => !busy.Contains(s.Id)).ToList();
+        }
 
         /// <summary>Aynı anda sürdürülebilecek scout görevi sayısı = scout sayısı (sistem kapalıysa sınırsız).</summary>
         public static int ScoutCapacity(World world, Club club) => ScoutingActive(world, club) ? Of(world, club, StaffRole.Scout).Count() : int.MaxValue;

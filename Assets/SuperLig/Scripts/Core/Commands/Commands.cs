@@ -612,11 +612,13 @@ namespace SuperLig.Core.Commands
     /// <summary>İki seçenek (karar: "1 ay" kaldırıldı — üç düğme oyuncu sayfasında yıldızları boğuyordu): Week → 1 hafta (bir basamak), Full → tam rapor.</summary>
     public enum ScoutMode { Week, Full }
 
-    /// <summary>Oyuncu sayfasından scout görevi: Week → 1 hafta (bir basamak, en çok good), Full → tam rapor (ücret ve süre kalan bilinmezliğe göre: none ~2 ay / fair ~1 ay / good ~2 hafta, ±1 hafta). Ücret kasadan düşer.</summary>
+    /// <summary>Oyuncu sayfasından scout görevi: Week → 1 hafta (bir basamak, en çok good), Full → tam rapor (ücret ve süre kalan bilinmezliğe göre: none ~2 ay / fair ~1 ay / good ~2 hafta, ±1 hafta). Ücret kasadan düşer.
+    /// ScoutId: görevi yapacak scout (World.Staff id; kulübün boştaki bir scoutu olmalı); 0 = otomatik — boştaki en iyi scout (kalite, sonra id).</summary>
     public sealed class ScoutPlayerCommand : Command
     {
         public int PlayerId { get; set; }
         public ScoutMode Mode { get; set; }
+        public int ScoutId { get; set; }
         public override string Describe() => $"Scout görevi {PlayerId} ({Mode})";
         public override string Describe(World world) => $"Scout görevi {PlayerName(world, PlayerId)} ({Mode})";
     }

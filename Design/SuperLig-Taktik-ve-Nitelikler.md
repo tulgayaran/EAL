@@ -659,7 +659,7 @@ Enerji maç boyunca (`Move`): adımda − koşulan metre × (1 + 0,12 × eksik a
 | Create | `ReplaceKeeper` | kaleciye geçecek oyuncu seçiminde (en düşük Defend + Create çıkar) |
 | Cross | `Decide` | orta faydasında + 0,09 × Cross/20 |
 | Cross | `Cross` | açık oyun ve serbest vuruş ortasının sapması σ = 1,2 + 2,6 × (1 − Eff/20) m (20 → 1,2 m, 10 → 2,5 m, 5 → 3,2 m) |
-| Corner | `SetRestart` | korner vurucusu: liste yoksa bayrağa 32 m içindeki en iyi Corner |
+| Corner | `SetRestart` | korner vurucusu: liste yoksa sahadaki en iyi Corner (uzaklığa bakılmaz) |
 | Corner | `Cross` | korner ortasının sapması σ = 1,2 + 2,6 × (1 − Eff/20) m |
 | Corner | `Cross`, `Xg` | korner tehlikesi: o kornerden vurulan kafanın xG'si × (1 + `MatchCornerDangerSlope` 0,10 × (bileşik − `MatchCornerDangerRef` 12)), en az 0 — statik bileşik (Eff değil); 8'de ×0,60, 16'da ×1,40, 20'de ×1,80 (Motor §16.4) |
 | Finish | `Shoot` | fin = Eff(Finish) (ceza sahası şutu, bire bir, kesme pası): q = Logistic(Logit(xG) + 0,13 (fin − 12) − 0,12 (gkv − 12) − 0,05 × baskı); gol olmayan şutun dışarı gitme olasılığı uzaklığa göre taban (5 m 0,03 … 27 m+ 0,78) − 0,012 (fin − 12) — maç motoru §14.5; boş kaleye nişan 0,55 + 0,015 (fin − 10); şut hızı 16 + 10 × fin/20 (+3 uzaktan) ± 2,5 |

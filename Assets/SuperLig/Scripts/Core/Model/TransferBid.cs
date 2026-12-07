@@ -18,6 +18,9 @@ namespace SuperLig.Core.Model
         NextProfitPct = 7,      // Pct: sonraki satışın kârından (bonservis − bu transferin garanti bonservisi) pay
         BuyBack = 8,            // Amount: satan kulüp bu bedelle geri alabilir
         WageContribution = 9,   // Pct, Months: satan kulüp maaşın yüzdesini öder
+        // takas (karar; GameSession.Exchange.cs)
+        ExchangePlayer = 10,    // N = oyuncu kimliği: ALICI kulübün bu oyuncusu anlaşmanın parçası olarak satan kulübe geçer (teklif başına en çok GameConfig.TransferExchangeMax)
+        ExchangeFor = 11,       // N = ana teklifin kimliği: bu teklif bir takasın bacağıdır — takas oyuncusunun satan kulübe geçişi, bonservisi 0 (oyun kurar; komutla gönderilemez)
     }
 
     /// <summary>Bonus After Competition Achievement kaleminin başarısı (alan kulübün sezon sonu durumu).</summary>
@@ -42,6 +45,9 @@ namespace SuperLig.Core.Model
         public List<BidItem> Items { get; } = new List<BidItem>();
         public BidTerms Clone() { var t = new BidTerms { Fee = Fee }; foreach (var i in Items) t.Items.Add(i.Clone()); return t; }
         public BidItem Find(BidItemKind k) => Items.FirstOrDefault(i => i.Kind == k);
+        /// <summary>Takas oyuncuları (ExchangePlayer kalemlerinin oyuncu kimlikleri, sırayla).</summary>
+        public IEnumerable<int> ExchangeIds => Items.Where(i => i.Kind == BidItemKind.ExchangePlayer).Select(i => i.N);
+        public bool HasExchange => Items.Any(i => i.Kind == BidItemKind.ExchangePlayer);
         /// <summary>Garanti bonservis: peşin + taksitlerin toplamı (transfer bütçesinden ayrılan tutar).</summary>
         public long Guaranteed => Fee + Items.Where(i => i.Kind == BidItemKind.Instalments).Sum(i => i.Amount);
         /// <summary>Koşullu ödemelerin en çok tutarı (hepsi gerçekleşirse).</summary>

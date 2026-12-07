@@ -20,6 +20,9 @@ namespace SuperLig.Core.Sim
         public DateTime Date { get; set; }
         /// <summary>Garanti bonservis (peşin + taksitler); kiralıkta ve serbest oyuncuda 0.</summary>
         public long Fee { get; set; }
+        /// <summary>Takasın parçası: karşılığında oyuncu verilen transfer ya da takasla giden oyuncu (insan kulübünün takası — teklifin ExchangePlayer / ExchangeFor kalemi; yapay zekâ kulüpleri
+        /// arasında — aynı gün, karşı yönde, ardışık iki kayıt: TransferNews.ExchangePartner). Bonservisi olmayan takas satırında FEE sütunu "Exchange" yazar.</summary>
+        public bool Exchange { get; set; }
         /// <summary>Kaynağın kimliği (TransferDeal.Id ya da PlayerLoan.Id) — aynı gün içinde sabit sıra.</summary>
         public int Id { get; set; }
     }
@@ -43,6 +46,18 @@ namespace SuperLig.Core.Sim
             return bid?.Agreed != null ? bid.Agreed.Guaranteed : d.Fee;
         }
 
+        /// <summary>Yapay zekâ kulüpleri arasındaki TAKASTA öteki oyuncunun kaydı (takas değilse null). Kayıtta ayrı işaret yoktur: takas oyuncusu bedelsiz yazılır ve asıl oyuncudan HEMEN ÖNCE
+        /// işlenir (GameSession.AiClubsDaily) — aynı gün, karşı yönde, ardışık iki kayıt. list: World.AiTransfers (kimlik sırasıyla), i: kaydın sırası.</summary>
+        public static AiTransfer ExchangePartner(IList<AiTransfer> list, int i)
+        {
+            if (list == null || i < 0 || i >= list.Count) return null;
+            var t = list[i]; if (t.FromClubId == 0) return null;
+            if (t.Fee == 0 && i + 1 < list.Count && Opposite(t, list[i + 1])) return list[i + 1];   // takas oyuncusu → asıl oyuncu
+            if (i > 0 && list[i - 1].Fee == 0 && Opposite(list[i - 1], t)) return list[i - 1];   // asıl oyuncu → takas oyuncusu
+            return null;
+        }
+        private static bool Opposite(AiTransfer a, AiTransfer b) => a.FromClubId != 0 && b.FromClubId != 0 && a.Date.Date == b.Date.Date && a.FromClubId == b.ToClubId && a.ToClubId == b.FromClubId;
+
         /// <summary>Yapay zekâ transferlerinin haber kimliği tabanı (TransferDeal ve PlayerLoan kimlikleriyle çakışmasın; yalnız aynı gün içindeki sıra için).</summary>
         private const int AiIdBase = 10_000_000;
 
@@ -58,7 +73,9 @@ namespace SuperLig.Core.Sim
                 if (!done && !pending) continue;
                 var date = (d.CompletesOn ?? d.AgreedOn ?? d.Opened).Date; if (date < since) continue;
                 var p = w.GetPlayer(d.PlayerId); var to = w.GetClub(d.BuyerClubId); if (p == null || to == null) continue;
-                list.Add(new TransferNewsItem { Player = p, From = d.SellerClubId.HasValue ? w.GetClub(d.SellerClubId.Value) : null, To = to, Pending = pending, Date = date, Fee = FeeOf(w, d), Id = d.Id });
+                var bid = d.BidId != 0 ? w.Bids.FirstOrDefault(b => b.Id == d.BidId) : null;
+                bool swap = bid != null && (bid.Agreed != null && bid.Agreed.HasExchange || (bid.Agreed ?? bid.Offer)?.Find(BidItemKind.ExchangeFor) != null);   // takaslı anlaşma ya da takasın bacağı
+                list.Add(new TransferNewsItem { Player = p, From = d.SellerClubId.HasValue ? w.GetClub(d.SellerClubId.Value) : null, To = to, Pending = pending, Date = date, Fee = FeeOf(w, d), Exchange = swap, Id = d.Id });
             }
             foreach (var l in w.Loans)
             {
@@ -66,11 +83,12 @@ namespace SuperLig.Core.Sim
                 var p = w.GetPlayer(l.PlayerId); var from = w.GetClub(l.FromClubId); var to = w.GetClub(l.ToClubId); if (p == null || from == null || to == null) continue;
                 list.Add(new TransferNewsItem { Player = p, From = from, To = to, Loan = true, Pending = l.Status == LoanStatus.Arranged, Date = l.Starts.Date, Id = l.Id });
             }
-            foreach (var t in w.AiTransfers)   // yapay zekâ kulüpleri arasındaki transferler ve serbest oyuncu imzaları (Sim.AiClubs)
+            for (int i = 0; i < w.AiTransfers.Count; i++)   // yapay zekâ kulüpleri arasındaki transferler ve serbest oyuncu imzaları (Sim.AiClubs)
             {
+                var t = w.AiTransfers[i];
                 if (t.Date.Date < since) continue;
                 var p = w.GetPlayer(t.PlayerId); var to = w.GetClub(t.ToClubId); if (p == null || to == null) continue;
-                list.Add(new TransferNewsItem { Player = p, From = t.FromClubId != 0 ? w.GetClub(t.FromClubId) : null, To = to, Date = t.Date.Date, Fee = t.Fee, Id = AiIdBase + t.Id });
+                list.Add(new TransferNewsItem { Player = p, From = t.FromClubId != 0 ? w.GetClub(t.FromClubId) : null, To = to, Date = t.Date.Date, Fee = t.Fee, Exchange = ExchangePartner(w.AiTransfers, i) != null, Id = AiIdBase + t.Id });
             }
             return list.OrderByDescending(x => x.Date).ThenBy(x => x.Loan ? 1 : 0).ThenByDescending(x => x.Id).ToList();
         }

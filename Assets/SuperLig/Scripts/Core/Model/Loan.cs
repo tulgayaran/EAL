@@ -105,6 +105,7 @@ namespace SuperLig.Core.Model
     /// Ends günü geri döner (FromYouth: U21 kadrosundan gittiyse oraya). Ay sayaçları her ay başında kapanır (LoansMonthly): alan kulübün o ayki resmî maçları (Matches), oyuncunun oynadıkları (Apps)
     /// ve ilk 11'de başladıkları (Starts) — söz tutulduysa ay "oynadı", tutulmadıysa "oynamadı" (Missed üst üste tutulmayan ay sayısı; GameConfig.LoanMissedMonths'a varınca veren kulüp geri çağırabilir).
     /// Maçları oynanmayan kulüpte (lig ve kupalarımızın dışında) ay kurayla belirlenir (Sim.LoanAi.SimPlayed).
+    /// Yapay zekâ kulüpleri arasındaki kiralıkta (GameSession.AiLoansDaily) teklif kaydı yoktur (BidId 0) ve para akmaz.
     /// </summary>
     public sealed class PlayerLoan
     {

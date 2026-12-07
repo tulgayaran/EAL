@@ -158,9 +158,50 @@ namespace SuperLig.Core.Sim
                     case BidItemKind.NextProfitPct: v += p.Value * it.Pct / 100.0 * U(c.TransferProfitWorth, MoraleModel.Salt(s, ItProfitWorth), 0.17); break;
                     case BidItemKind.BuyBack: v += Math.Max(0, p.Value * c.TransferBuyBackGrowth - it.Amount) * U(c.TransferBuyBackWorth, MoraleModel.Salt(s, ItBuyBackWorth), 0.3); break;
                     case BidItemKind.WageContribution: v -= p.Wage * it.Pct / 100.0 * Math.Max(0, it.Months) / 12.0; break;
+                    case BidItemKind.ExchangePlayer:   // takas oyuncusu: satan kulübün ona biçtiği değer; yapay zekâ alıcıda kendi oyuncusunu vermenin maliyeti
+                    {
+                        var x = w.GetPlayer(it.N); if (x == null) break;
+                        v += buyer ? ExchangeCost(w, w.GetClub(bid.BuyerClubId), x) : ExchangeCredit(w, w.GetClub(bid.SellerClubId), x);
+                        break;
+                    }
                 }
             }
             return (long)Math.Round(v);
+        }
+
+        /// <summary>TAKAS — yapay zekâ SATICININ takas oyuncusuna biçtiği değer (€): piyasa değerinin GameConfig.ExchangeCreditPct yüzdesi — oyuncu kulübün A takımında ilk 11'e girerse [0],
+        /// rotasyona girerse (TransferRotationRank. sıraya kadar) [1], ikisine de girmezse [2] (0 = kulüp onu istemez: karşı teklifte çıkarır). Yer, OVR sırası ile değer sırasının iyisidir
+        /// (değerli genç OVR'ı düşük diye istenmeyen sayılmaz).</summary>
+        public static long ExchangeCredit(World w, Club club, Player x)
+        {
+            if (club == null || x == null) return 0;
+            var c = GameConfig.Current; int ovr = 1, val = 1;
+            foreach (var q in w.PlayersOf(club)) { if (q.Id == x.Id) continue; if (q.Ovr > x.Ovr) ovr++; if (q.Value > x.Value) val++; }
+            return ExchangeCreditAt(x.Value, Math.Min(ovr, val));
+        }
+
+        /// <summary>Takas oyuncusuna, satıcının A takımındaki yerine göre biçilen değer (place: OVR sırası ile değer sırasının iyisi — ExchangeCredit'in ölçüsü; Sim.AiClubs kulüp özetinden hesaplar).</summary>
+        public static long ExchangeCreditAt(long value, int place)
+        {
+            var c = GameConfig.Current; int k = place <= 11 ? 0 : place <= c.TransferRotationRank ? 1 : 2;
+            double pct = c.ExchangeCreditPct != null && k < c.ExchangeCreditPct.Length ? c.ExchangeCreditPct[k] : 0;
+            return (long)Math.Round(value * Math.Max(0, pct) / 100.0);
+        }
+
+        /// <summary>TAKAS — yapay zekâ ALICININ kendi oyuncusunu takasa vermesinin maliyeti (€): piyasa değerinin GameConfig.ExchangeOwnCostPct yüzdesi, oyuncunun kulüpteki yerine göre
+        /// (StandingOf: yeni transfer / vazgeçilmez [0] · ilk 11 [1] · rotasyon [2] · fazlalık [3]) — vazgeçilmezini vermek kulübe değerinin katlarına mal olur, fazlalığı değerinin altına.</summary>
+        public static long ExchangeCost(World w, Club club, Player x)
+        {
+            if (club == null || x == null) return 0;
+            return ExchangeCostAt(x.Value, StandingOf(w, club, x, out _));
+        }
+
+        /// <summary>Kulübün kendi oyuncusunu takasa vermesinin maliyeti, oyuncunun kulüpteki yerine göre (ExchangeCost'un ölçüsü; yeri bilen çağıran için).</summary>
+        public static long ExchangeCostAt(long value, SquadStanding st)
+        {
+            int k = st <= SquadStanding.Indispensable ? 0 : st == SquadStanding.Starter ? 1 : st == SquadStanding.Rotation ? 2 : 3;
+            var a = GameConfig.Current.ExchangeOwnCostPct; double pct = a != null && k < a.Length ? a[k] : 100;
+            return (long)Math.Round(value * Math.Max(0, pct) / 100.0);
         }
 
         /// <summary>Yanıt süresi (gün; 0 = aynı gün): teklif ve tur başına kura.</summary>
@@ -230,22 +271,25 @@ namespace SuperLig.Core.Sim
             }
             bid.Talked = true;   // kulüp görüşmeye girdi: bundan sonra bu alıcıya "satılık değil" demez, kuraları (istediği fiyat) değişmez
 
+            // takas: kulübün istemediği takas oyuncusu (değeri 0) olan teklif olduğu gibi kabul edilmez — kulüp onu çıkarıp karşı teklif verir (son teklifini bildirdiyse reddeder)
+            var unwanted = offer.ExchangeIds.Select(w.GetPlayer).Where(x => x == null || ExchangeCredit(w, seller, x) <= 0).ToList();
+            string noThanks = unwanted.Count == 0 ? "" : $"{who} are not interested in {string.Join(" or ", unwanted.Select(x => x == null ? "that player" : x.Name))}. ";
             // 3) fiyat
-            if (v >= bid.Ask) { bid.Response = $"{who} accept your offer for {sur}."; return BidReply.Accept; }
+            if (unwanted.Count == 0 && v >= bid.Ask) { bid.Response = $"{who} accept your offer for {sur}."; return BidReply.Accept; }
             double near = U(c.TransferNearAccept, MoraleModel.Salt(seed, bid.Round, ItNear), 0.94);
-            if (v >= bid.Ask * near && MoraleModel.Unit(MoraleModel.Salt(seed, bid.Round, ItNearPct, 99)) * 100.0 < U(c.TransferNearAcceptPct, MoraleModel.Salt(seed, bid.Round, ItNearPct), 50))
+            if (unwanted.Count == 0 && v >= bid.Ask * near && MoraleModel.Unit(MoraleModel.Salt(seed, bid.Round, ItNearPct, 99)) * 100.0 < U(c.TransferNearAcceptPct, MoraleModel.Salt(seed, bid.Round, ItNearPct), 50))
             { bid.Response = $"{who} accept your offer for {sur}."; return BidReply.Accept; }
             double insult = U(c.TransferInsult, MoraleModel.Salt(seed, bid.Round, ItInsult), 0.35);
             if (v < bid.Ask * insult) { bid.Response = $"{who} dismiss your offer for {sur} as derisory."; return BidReply.Reject; }
-            if (bid.Final) { bid.Response = $"{who} had made their final offer for {sur} — the talks are over."; return BidReply.Reject; }
+            if (bid.Final) { bid.Response = noThanks + $"{who} had made their final offer for {sur} — the talks are over."; return BidReply.Reject; }
 
             // 4) karşı teklif
             var ct = BuildCounter(w, bid, p, offer, st);
             bid.Final = bid.Round >= bid.MaxRounds;   // son teklif: alıcı kabul eder ya da çekilir (yeni teklif gönderilmez)
             bid.Counter = ct;
             bid.AddStep(w.Calendar.Today, bid.SellerClubId, ct, bid.Final);   // teklif geçmişi: satıcının karşı teklifi
-            bid.Response = bid.Final ? $"{who} make their final offer for {sur}: {Describe(ct)}. Take it or leave it."
-                : $"{who} want more for {sur}: {Describe(ct)}.";
+            bid.Response = noThanks + (bid.Final ? $"{who} make their final offer for {sur}: {Describe(ct)}. Take it or leave it."
+                : v >= bid.Ask ? $"{who} would accept {Describe(ct)} for {sur}." : $"{who} want more for {sur}: {Describe(ct)}.");
             return BidReply.Counter;
         }
 
@@ -268,6 +312,7 @@ namespace SuperLig.Core.Sim
                 foreach (var it in ct.Items)
                     if (it.Kind == BidItemKind.AfterApps || it.Kind == BidItemKind.AfterGoals || it.Kind == BidItemKind.CompetitionBonus || it.Kind == BidItemKind.PerApp)
                         it.Amount = Math.Max(Money.FeeStep(it.Amount), Money.RoundFee((long)Math.Round(it.Amount * c.TransferCondCut)));
+            { var sellerClub = w.GetClub(bid.SellerClubId); ct.Items.RemoveAll(i => i.Kind == BidItemKind.ExchangePlayer && (w.GetPlayer(i.N) == null || ExchangeCredit(w, sellerClub, w.GetPlayer(i.N)) <= 0)); }   // takas: kulübün istemediği oyuncu karşı teklifte yok
             long need = bid.Ask - ValueOf(w, bid, p, ct);
             if (need <= 0) return ct;
             long fee = Money.RoundFee(ct.Fee + need); if (fee < ct.Fee + need) fee += Money.FeeStep(fee);
@@ -279,6 +324,10 @@ namespace SuperLig.Core.Sim
         {
             BidAchievement.LeagueTitle => "winning the league", BidAchievement.TopFour => "a top-four finish", BidAchievement.FaCup => "winning the FA Cup", _ => "winning a European trophy"
         };
+
+        /// <summary>Oyuncu adı çözücüsü (takas kalemlerinin metni için; GameSession kurulurken bağlanır — dünya aynı veriyse her oturumda aynı adı verir).</summary>
+        public static Func<int, string> PlayerName;
+        public static string NameOf(int playerId) => PlayerName?.Invoke(playerId) ?? "player #" + playerId;
 
         /// <summary>Kalemin tek satırlık metni (mesajlar ve teklif sayfası).</summary>
         public static string Describe(BidItem it) => it.Kind switch
@@ -292,12 +341,15 @@ namespace SuperLig.Core.Sim
             BidItemKind.NextProfitPct => $"{it.Pct}% of the profit from the next sale",
             BidItemKind.BuyBack => $"buy-back at {Money.Format(it.Amount)}",
             BidItemKind.WageContribution => $"{it.Pct}% of his wage paid by the selling club for {it.Months} months",
+            BidItemKind.ExchangePlayer => $"{NameOf(it.N)} in exchange",
+            BidItemKind.ExchangeFor => "part of an exchange deal",
             _ => it.Kind.ToString()
         };
 
         public static string Describe(BidTerms t)
         {
-            var parts = new List<string> { Money.Format(t.Fee) + " up front" };
+            var parts = new List<string>();
+            if (t.Fee > 0 || !t.Items.Any(i => i.Kind == BidItemKind.ExchangePlayer || i.Kind == BidItemKind.ExchangeFor)) parts.Add(Money.Format(t.Fee) + " up front");   // bonservissiz takasta "€0 up front" yazılmaz
             foreach (var it in t.Items) parts.Add(Describe(it));
             return string.Join(", ", parts);
         }
@@ -338,10 +390,17 @@ namespace SuperLig.Core.Sim
             if (t == null) return "invalid offer";
             if (t.Fee < 0) return "invalid fee";
             t.Fee = Money.RoundOffer(t.Fee);
-            var seen = new HashSet<BidItemKind>();
+            var seen = new HashSet<BidItemKind>(); var swapped = new HashSet<int>();
             foreach (var it in t.Items)
             {
-                if (!Enum.IsDefined(typeof(BidItemKind), it.Kind)) return "unknown clause";
+                if (!Enum.IsDefined(typeof(BidItemKind), it.Kind) || it.Kind == BidItemKind.ExchangeFor) return "unknown clause";
+                if (it.Kind == BidItemKind.ExchangePlayer)   // takas oyuncusu: aynı oyuncu bir kez, en çok TransferExchangeMax (oyuncunun uygunluğunu komut denetler — GameSession.ExchangeCheck)
+                {
+                    it.Amount = 0; it.Pct = 0; it.Months = 0; it.Achievement = 0;
+                    if (!swapped.Add(it.N)) return "The same player cannot be added twice.";
+                    if (swapped.Count > Math.Max(0, GameConfig.Current.TransferExchangeMax)) return $"No more than {Math.Max(0, GameConfig.Current.TransferExchangeMax)} players can be exchanged in one deal.";
+                    continue;
+                }
                 if (!seen.Add(it.Kind)) return "Each fee or clause can be added only once.";
                 switch (it.Kind)
                 {

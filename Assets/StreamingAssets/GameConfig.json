@@ -200,9 +200,6 @@
     82.9,
     91.4
   ],
-  "KnowCaWidthLv1": 1.5,
-  "KnowCaWidthLv5": 0.5,
-  "KnowCaWidthStep": 0,
   "KnowPaExtraLv1": 1,
   "KnowPaExtraLv5": 0,
   "KnowAttrWidthLv1": 5,
@@ -217,27 +214,19 @@
   "KnowBandAFair": 10,
   "KnowBandAFull": 999,
   "KnowBandAGood": 15,
-  "KnowFairPct": 47,
-  "KnowGoodPct": 40,
+  "KnowFairPct": 35,
+  "KnowGoodPct": 25,
   "KnowMinFactor": 0.25,
   "KnowPublicBandA": true,
-  "KnowPublicPct": 13,
+  "KnowPublicPct": 10,
   "KnowDraftLevel": 3,
   "KnowScoutExactPct": [
     25,
     40,
     60,
     80,
-    100
+    95
   ],
-  "KnowScoutOnePct": [
-    50,
-    45,
-    35,
-    20,
-    0
-  ],
-  "DraftListSize": 290,
   "DraftBandA": 83,
   "DraftBandB": 75,
   "DraftBandC": 70,
@@ -2180,7 +2169,6 @@
     1.5
   ],
   "DevGkAgeShift": 3,
-  "DevGrowMaxAge": 26,
   "DevGrowRate": [
     0.15,
     0.25
@@ -2445,5 +2433,70 @@
   "MatchCornerDangerSlope": 0.1,
   "AutoPickFootSide": true,
   "MatchFootCrossXg": 0.05,
-  "MatchFootSideRushed": 0.25
+  "MatchFootSideRushed": 0.25,
+  "ExchangeCreditPct": [
+    100,
+    75,
+    0
+  ],
+  "ExchangeOwnCostPct": [
+    300,
+    150,
+    100,
+    70
+  ],
+  "SaleExchangePct": 20,
+  "SaleExchangeShare": [
+    0.15,
+    0.6
+  ],
+  "TransferExchangeMax": 2,
+  "AiLoanMaxOut": 4,
+  "AiLoanOn": true,
+  "AiLoanPotentialWeight": 1,
+  "AiLoansSummer": [
+    0,
+    2
+  ],
+  "AiLoansWinter": [
+    0,
+    1
+  ],
+  "AiExchangePct": 20,
+  "DevGrowFullAge": 23,
+  "DevGrowTaper": [
+    0.85,
+    0.7,
+    0.55,
+    0.4,
+    0.25,
+    0.1
+  ],
+  "DevMentalMinAge": 27,
+  "PaCertainAge": 27,
+  "DraftListOthers": 150,
+  "KnowAttrScatter": 0.25,
+  "KnowCaMaxWidth": [
+    0.5,
+    1,
+    1.5,
+    1.5
+  ],
+  "KnowAttrClassFrac": [
+    0,
+    0.3,
+    0.65,
+    1,
+    1.25,
+    1.5
+  ],
+  "KnowAttrSpreadNone": [
+    10,
+    15,
+    50,
+    15,
+    10
+  ],
+  "KnowNoneBlankMax": 8,
+  "KnowNoneBlankMin": 4
 }

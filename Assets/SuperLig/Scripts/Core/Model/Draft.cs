@@ -5,9 +5,9 @@ using System.Linq;
 namespace SuperLig.Core.Model
 {
     /// <summary>
-    /// Kuruluş draft'ı durumu (tasarım: "İnsan takımları — kuruluş draft'ı"). TEK ADIM (karar): draft açılınca scout'lar DraftListSize oyuncu sunar (Scouting);
-    ///   menajer listesini scout listesinden ve — arayarak — liste dışından eklediği oyuncularla (PrePicks: liste dışı seçimler; sayı sınırı yok) DraftWishMin–Max'a tamamlar ve gönderir (Submitted).
-    ///   Liste dışı oyuncu NONE görünür, değeri aralıktır; bütçede ve açık artırmada aralığın alt sınırı sayılır (GameSession.DraftFee).
+    /// Kuruluş draft'ı durumu (tasarım: "İnsan takımları — kuruluş draft'ı"). TEK ADIM, TEK ORTAK PLAYER DATABASE (karar): menajere özel liste yoktur — herkes draft'ın bütün oyuncularından seçer.
+    ///   Bilinen oyuncular (bant A'nın tamamı + DraftListOthers; FULL / GOOD / FAIR / POOR) herkese aynıdır (Offered: her koltukta aynı küme); öteki herkes NONE görünür, değeri aralıktır;
+    ///   bütçede ve açık artırmada aralığın alt sınırı sayılır (GameSession.DraftFee). Menajer listesini DraftWishMin–Max'a tamamlar ve gönderir (Submitted; PrePicks: bilinmeyen — NONE — seçimler).
     /// Kısıt: Σ bonservis + Σ yıllık maaş ≤ transfer bütçesi (tek kasa). Herkes gönderince çözüm (çakışanlar → açık artırma) başlar.
     /// </summary>
     public sealed class DraftState
@@ -136,11 +136,11 @@ namespace SuperLig.Core.Model
     {
         public int Seat { get; set; }
         public DraftPhase Phase { get; set; } = DraftPhase.Scouting;
-        /// <summary>Sunulan oyuncular (id), sıralı: bant A → D, bant içinde değere göre. Draft açılınca üretilir (scout listesi).</summary>
+        /// <summary>Bilinen oyuncular (id), sıralı: bant A → D, bant içinde değere göre. Draft açılınca üretilir; her koltukta aynı kümedir (tek ortak veritabanı). Draft kapanınca kulübün scout listesi olur.</summary>
         public List<int> Offered { get; } = new List<int>();
-        /// <summary>İstek listesi (id, ekleme sırası) — scout listesinden eklenenler + liste dışından (arayarak) eklenenler.</summary>
+        /// <summary>İstek listesi (id, ekleme sırası) — veritabanından eklenenler (bilinen ve NONE oyuncular birlikte).</summary>
         public List<int> Wish { get; } = new List<int>();
-        /// <summary>LİSTE DIŞI SEÇİMLER: arayarak eklenen, scout listesinde olmayan oyuncular (istek listesinin alt kümesi). Bu menajere NONE görünürler, değerleri aralıktır.</summary>
+        /// <summary>BİLİNMEYEN SEÇİMLER: bilinen oyuncular arasında olmayan (NONE) seçimler (istek listesinin alt kümesi); değerleri aralıktır.</summary>
         public HashSet<int> PrePicks { get; } = new HashSet<int>();
         /// <summary>Ön seçim gönderildi (scout listesi üretildi).</summary>
         public bool PicksSubmitted => Phase != DraftPhase.PrePicks;

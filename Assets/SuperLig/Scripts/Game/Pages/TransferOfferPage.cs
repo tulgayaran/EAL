@@ -167,7 +167,7 @@ namespace SuperLig.Game.Pages
             if (terms == null) ob.Add(Muted("No offer on the table."));
             else
             {
-                ob.Add(TermsView(terms, editable, compare, market, refresh));
+                ob.Add(TermsView(terms, editable, compare, market, refresh, buyer));
 
                 // Özet: koşullu ödemelerin en çoğu (maç, gol, başarı) · katılım günü
                 var sum = new VisualElement(); sum.AddToClassList("row"); sum.AddToClassList("bid-sum");
@@ -384,9 +384,9 @@ namespace SuperLig.Game.Pages
 
         // ---------- Şartlar ----------
 
-        /// <summary>Şartların gövdesi: TRANSFER FEE satırı, ADDITIONAL FEES ve ADDITIONAL CLAUSES bölümleri. editable: kutular ve "+ ADD" listeleri açık;
-        /// compare: önceki teklifim — karşı teklifte değişen kalem vurgulanır.</summary>
-        private VisualElement TermsView(BidTerms t, bool editable, BidTerms compare, long market, Action changed)
+        /// <summary>Şartların gövdesi: TRANSFER FEE satırı, ADDITIONAL FEES, ADDITIONAL CLAUSES ve PLAYERS TO EXCHANGE bölümleri. editable: kutular ve "+ ADD" listeleri açık;
+        /// compare: önceki teklifim — karşı teklifte değişen kalem vurgulanır. exFrom: takas oyuncularını veren kulüp (teklifin alıcısı) — düzenlemede "+ ADD PLAYER" listesi onun kadrosudur.</summary>
+        private VisualElement TermsView(BidTerms t, bool editable, BidTerms compare, long market, Action changed, Club exFrom = null)
         {
             var box = new VisualElement(); box.AddToClassList("bid-terms");
             var d = GameConfig.Current.TransferOfferDefaults;
@@ -434,7 +434,55 @@ namespace SuperLig.Game.Pages
                     box.Add(row);
                 }
             }
+            // PLAYERS TO EXCHANGE (takas; karar): alıcı kulübün teklife eklenen oyuncuları — satırda ad, mevki ve yaş, VIEW oyuncu sayfasını açar; düzenlemede ✕ ve "+ ADD PLAYER" (en çok TransferExchangeMax)
+            {
+                int max = Math.Max(0, GameConfig.Current.TransferExchangeMax);
+                var ex = t.Items.Where(i => i.Kind == BidItemKind.ExchangePlayer).ToList();
+                bool canAdd = editable && exFrom != null && max > 0;
+                if (canAdd || ex.Count > 0)
+                {
+                    box.Add(Section("PLAYERS TO EXCHANGE", canAdd ? ExchangeMenu(t, exFrom, max) : null));
+                    if (ex.Count == 0) { var none = Muted("None"); none.AddToClassList("bid-none"); box.Add(none); }
+                    foreach (var it in ex)
+                    {
+                        var x = World.GetPlayer(it.N);
+                        bool was = compare == null || compare.Items.Any(i => i.Kind == BidItemKind.ExchangePlayer && i.N == it.N);
+                        var row = ItemRow(x?.Name ?? "—", was ? null : "Added by them");
+                        var v = new Label(x == null ? "" : $"{PositionFormat.Fm(x.Position, x.AltPositions)}, {x.Age}"); v.AddToClassList("bid-val"); row.Add(v);
+                        if (x != null) { var px = x; var view = new Button(() => OpenPlayer(px)) { text = "VIEW" }; view.AddToClassList("tool-btn"); view.style.marginLeft = 8; row.Add(view); }
+                        if (editable)
+                        {
+                            row.Add(Grow());
+                            var item = it;
+                            var rm = new Button(() => { t.Items.Remove(item); Redraw(); }) { text = "✕", tooltip = "Remove" }; rm.AddToClassList("tool-btn"); rm.AddToClassList("bid-step"); row.Add(rm);
+                        }
+                        box.Add(row);
+                    }
+                    if (compare != null)
+                        foreach (var gone in compare.Items.Where(i => i.Kind == BidItemKind.ExchangePlayer && !ex.Any(e => e.N == i.N)))
+                        { var m = Muted($"{World.GetPlayer(gone.N)?.Name ?? "—"} — taken out by them"); m.AddToClassList("bid-none"); box.Add(m); }
+                }
+            }
             return box;
+        }
+
+        /// <summary>"+ ADD PLAYER" listesi (takas): veren kulübün A takımı ve U21 oyuncuları — teklifin oyuncusu, eklenmişler, kiralık işi olan ve futbolu bırakan hariç —, mevki ve ad sırasıyla
+        /// (güce göre sıralanmaz: başka kulübün kadrosunda gizli bilgi sızmaz). Sınır dolunca kapalı. Seçilen oyuncu teklife eklenir; uygunluğunu komut denetler.</summary>
+        private VisualElement ExchangeMenu(BidTerms t, Club from, int max)
+        {
+            var have = new HashSet<int>(t.ExchangeIds);
+            var pool = World.PlayersOf(from).Concat(World.YouthOf(from)).Where(x => x.Id != _p.Id && !have.Contains(x.Id) && !x.Retiring && !x.Retired && World.LoanLive(x.Id) == null)
+                .GroupBy(x => x.Id).Select(g => g.First()).OrderBy(x => (int)x.Position).ThenBy(x => x.Name).ToList();
+            var choices = new List<string> { "+ ADD PLAYER" }; choices.AddRange(pool.Select(x => $"{x.Name} ({PositionFormat.Fm(x.Position, x.AltPositions)}, {x.Age})"));
+            var dd = new DropdownField(choices, 0); dd.AddToClassList("years-dd"); dd.AddToClassList("bid-add");
+            dd.SetEnabled(have.Count < max && pool.Count > 0);
+            dd.RegisterValueChangedCallback(e =>
+            {
+                int i = dd.index - 1; if (i < 0 || i >= pool.Count) return;
+                t.Items.Add(new BidItem { Kind = BidItemKind.ExchangePlayer, N = pool[i].Id });
+                Redraw();
+            });
+            return dd;
         }
 
         private static int Def(int[] d, int i, int fallback) => d != null && i < d.Length ? d[i] : fallback;

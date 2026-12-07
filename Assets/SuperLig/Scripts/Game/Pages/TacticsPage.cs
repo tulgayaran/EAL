@@ -201,7 +201,27 @@ namespace SuperLig.Game.Pages
             }
             body.Add(pitch);
             body.Add(BenchStrip(club, lu));
+            body.style.flexGrow = 1;   // panelin en altı: sahadaki on birin ortalamaları (aradaki boşluk itilir)
+            var push = new VisualElement { pickingMode = PickingMode.Ignore }; push.style.flexGrow = 1; body.Add(push);
+            body.Add(XiAverages(lu));
             return w;
+        }
+
+        /// <summary>LINEUP panelinin en altı: sahadaki oyuncuların ortalama yıldızı (kartlarındaki o yerdeki yıldız — StarRating.FromOvr(BestAtSlot)) ve ortalama yaşı.
+        /// Kadro her değişince sayfa yeniden kurulur, değerler de; sahada kimse yoksa "–".</summary>
+        private VisualElement XiAverages(Lineup lu)
+        {
+            var xi = new List<(Player p, PitchSlot slot)>();
+            foreach (var slot in Lineup.Pitch) { var id = lu.PlayerAt(slot.Code); var p = id.HasValue ? World.GetPlayer(id.Value) : null; if (p != null) xi.Add((p, slot)); }
+            double stars = xi.Count > 0 ? xi.Average(t => StarRating.FromOvr(PositionFit.BestAtSlot(t.p, t.slot).ovr)) : 0;
+            double age = xi.Count > 0 ? xi.Average(t => (double)t.p.Age) : 0;
+            var row = new VisualElement { pickingMode = PickingMode.Ignore }; row.AddToClassList("tac-xi-avg");
+            var l1 = new Label("AVERAGE") { pickingMode = PickingMode.Ignore }; l1.AddToClassList("tac-xi-avg-lbl"); row.Add(l1);
+            var st = MakeStars(stars, false, 11); st.pickingMode = PickingMode.Ignore; row.Add(st);
+            var v1 = new Label(xi.Count > 0 ? stars.ToString("0.0") : "–") { pickingMode = PickingMode.Ignore }; v1.AddToClassList("tac-xi-avg-val"); row.Add(v1);
+            var l2 = new Label("AVERAGE AGE") { pickingMode = PickingMode.Ignore }; l2.AddToClassList("tac-xi-avg-lbl"); l2.AddToClassList("second"); row.Add(l2);
+            var v2 = new Label(xi.Count > 0 ? age.ToString("0.0") : "–") { pickingMode = PickingMode.Ignore }; v2.AddToClassList("tac-xi-avg-val"); row.Add(v2);
+            return row;
         }
 
         /// <summary>Sahanın altındaki YEDEKLER şeridi: **sıradaki maçın** yedek sınırı kadar yer (Session.BenchLimit — Avrupa maçı 12, lig / FA Cup / hazırlık 9; ayrı "UEFA" sırası yok), beşerli sıralarda kart — dolu yer: kart (sol üstte yer kodu, sağ üstte mevki, altta ad; mevki grubunun rengi), boş yer: kesik çerçeveli "S7".
@@ -633,7 +653,7 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>Gri forma dokusu (boş yerin forması): düz forma, gri zemin ve koyu gri yaka (Kits.Texture önbelleğinde).</summary>
-        private static Texture2D VacantKit() => Kits.Texture(KitStyle.Plain, new Color(0.56f, 0.58f, 0.62f), new Color(0.40f, 0.42f, 0.46f));
+        internal static Texture2D VacantKit() => Kits.Texture(KitStyle.Plain, new Color(0.56f, 0.58f, 0.62f), new Color(0.40f, 0.42f, 0.46f));
 
         /// <summary>Dizilişin BOŞ YERİ (Lineup.Vacant — ilk 11'den çıkarılan oyuncunun yeri): oyuncu kartının ölçüsünde gri kart — üstte yer kodu ve ▾ (o yere oyuncu seç), adın yerinde "–", üstünde numarasız gri forma.
         /// Bırakma hedefidir: üstüne bırakılan oyuncu o yere geçer. Sürüklenmez, sağ tıkı yoktur.</summary>

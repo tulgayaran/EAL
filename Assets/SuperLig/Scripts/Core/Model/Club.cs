@@ -123,7 +123,11 @@ namespace SuperLig.Core.Model
         /// <summary>Bir haftalık scout görevlerinin vardığı yer (oyuncu id → belirsizlik çarpanının tavanı; karar — tasarım §5.4): görev oyuncuyu kesirli kademe olarak ilerletir (GameConfig.ScoutWeekGain),
         /// varılan yer çarpan olarak burada tutulur; Knowledge.Factor bunun üstüne çıkamaz. Kayıt v131.</summary>
         public Dictionary<int, double> ScoutFactors { get; } = new Dictionary<int, double>();
-        /// <summary>Süren scout görevleri (oyuncu sayfasından verilen; gün ilerledikçe biter, rapor yazılır).</summary>
+        /// <summary>SCOUT GÖRÜŞLERİ (karar — tasarım §5.4): oyuncu id → ona SON rapor veren scout (görev, iki haftalık rapor, ön scoutlama). Oyuncunun bu kulübe görünen değerleri o scoutun
+        /// inandığı değerlerdir: her nitelikte kura — scoutun Judging niteliğine göre doğru sayıya ya da gerçeğin 1 altına / üstüne gider (Knowledge.Viewed / BeliefDev). Başka bir scout sonra
+        /// rapor verirse onun görüşü geçer. Kaydı olmayan raporlu oyuncuda (v138 öncesi kayıt) kulübün scout seviyesi kullanılır. Kayıt v138.</summary>
+        public Dictionary<int, ScoutView> ScoutViews { get; } = new Dictionary<int, ScoutView>();
+        /// <summary>Süren scout görevleri (oyuncu sayfasından verilen; gün ilerledikçe biter, rapor yazılır). Her görev bir scoutundur (ScoutAssignment.ScoutId); scout aynı anda tek görev yapar.</summary>
         public List<ScoutAssignment> ScoutAssignments { get; } = new List<ScoutAssignment>();
         /// <summary>Scout görevlerine ödenen toplam ücret (€) — finans defteri gelince gider kalemi.</summary>
         public long ScoutingSpent { get; set; }
@@ -211,10 +215,20 @@ namespace SuperLig.Core.Model
         public override string ToString() => $"{Name} [{Country}]";
     }
 
-    /// <summary>Oyuncu sayfasından verilen scout görevi: bitiş gününde rapor gelir (Full=true → tam bilgi; değilse Steps basamak, en çok good).</summary>
+    /// <summary>Bir oyuncuya rapor veren scoutun kaydı: kim (ScoutId) ve raporu verdiği andaki Judging Player Ability / Judging Player Potential (1–20) — scout sonra ayrılsa da görüşü aynı kalır.</summary>
+    public sealed class ScoutView
+    {
+        public int ScoutId { get; set; }
+        public int Ability { get; set; }
+        public int Potential { get; set; }
+    }
+
+    /// <summary>Oyuncu sayfasından verilen scout görevi: bitiş gününde rapor gelir (Full=true → tam bilgi; değilse Steps basamak, en çok good). ScoutId: görevi yapan scout (World.Staff id;
+    /// 0 = belirsiz — v138 öncesi kayıttan gelen görev ya da scout kadrosu sistemi kapalı).</summary>
     public sealed class ScoutAssignment
     {
         public int PlayerId { get; set; }
+        public int ScoutId { get; set; }
         public DateTime Start { get; set; }
         public DateTime Due { get; set; }
         public bool Full { get; set; }

@@ -64,9 +64,9 @@ namespace SuperLig.Game.Pages
                 else if (youth.Count == 0) root.Add(Placeholder(IsMine ? "The U21 academy is formed when the draft closes — 25 youngsters across every position, their level set by your U21 budget share." : "No U21 squad."));
                 else
                 {
-                    var note = Muted($"{youth.Count} players aged {youth.Min(p => p.Age)}–{youth.Max(p => p.Age)} · trained by the club, not part of the first-team squad or wage bill" + (IsMine ? " · FIRST TEAM ▲ promotes a player (his wage joins the bill); first-team players aged 21 or under can be sent down from All Players" : ""));
+                    var note = Muted($"{youth.Count} players aged {youth.Min(p => p.Age)}–{youth.Max(p => p.Age)} · trained by the club, not part of the first-team squad or wage bill");
                     note.style.marginBottom = 6; root.Add(note);
-                    root.Add(AllPlayersTable(youth, null, IsMine ? SquadMoveCol(youth, false) : null));
+                    root.Add(AllPlayersTable(youth));   // A takımına alma: sağ tık menüsü (PlayerMenu — Promote to First Team) ve oyuncu sayfası; satırda düğme yok
                 }
                 return root;
             }
@@ -85,7 +85,7 @@ namespace SuperLig.Game.Pages
             if (rows.Count == 0 && tab != "Squad Planner") { root.Add(Placeholder("No player matches the filter.")); return root; }
             switch (tab)
             {
-                case "All Players": root.Add(AllPlayersTable(rows, club.Lineup, IsMine ? SquadMoveCol(rows, true) : null)); break;
+                case "All Players": root.Add(AllPlayersTable(rows, club.Lineup, IsMine ? SquadMoveCol(rows) : null)); break;
                 case "Squad Planner": root.Add(PlannerTab(players)); break;
                 case "Registration": root.Add(IsMine ? RegistrationTab(club, rows) : Placeholder("No registration for other clubs.")); break;   // FILTER penceresi burada da süzer
                 default: root.Add(SelectionInfoTable(rows, club.Lineup)); break;
@@ -598,8 +598,9 @@ namespace SuperLig.Game.Pages
 
         private static string Ordinal(int n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");
 
-        /// <summary>A takımı ↔ U21 düğme sütunu: U21 listesinde "FIRST TEAM ▲" (yükselt), A takımı listesinde "U21 ▼" (yalnız yaşı U21MaxAge ve altındakilerde; diğerlerinde boş). SquadMoveCommand ile çekirdeğe gider.</summary>
-        private static Column SquadMoveCol(List<Player> rows, bool toYouth)
+        /// <summary>A takımı listesinin "U21 ▼" düğme sütunu (yalnız yaşı U21MaxAge ve altındakilerde; diğerlerinde boş): oyuncuyu U21'e indirir, SquadMoveCommand ile çekirdeğe gider.
+        /// U21 listesinde düğme sütunu yoktur — A takımına alma sağ tık menüsünde (PlayerMenu: Promote to First Team) ve oyuncu sayfasındadır.</summary>
+        private static Column SquadMoveCol(List<Player> rows)
         {
             var c = new Column { name = "move", title = "", width = 104, resizable = false }; LeftHeader(c);
             c.makeCell = () =>
@@ -609,7 +610,7 @@ namespace SuperLig.Game.Pages
                 {
                     if (b.userData is Player p)
                     {
-                        var r = GameBootstrap.Instance.Send(new SquadMoveCommand { PlayerId = p.Id, ToYouth = toYouth });
+                        var r = GameBootstrap.Instance.Send(new SquadMoveCommand { PlayerId = p.Id, ToYouth = true });
                         UIShell.Instance.Toast(r.Message);
                         if (r.Ok) UIShell.Instance.Rebuild();
                     }
@@ -619,9 +620,8 @@ namespace SuperLig.Game.Pages
             c.bindCell = (e, i) =>
             {
                 var p = rows[i]; var b = (Button)e; b.userData = p;
-                bool show = !toYouth || p.Age <= GameConfig.Current.U21MaxAge;
-                b.text = toYouth ? "U21 ▼" : "FIRST TEAM ▲"; b.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-                b.tooltip = toYouth ? "Send to the U21 squad — leaves every tactic's line-up and the first-team wage bill" : "Promote to the first team — his wage joins the bill";
+                b.text = "U21 ▼"; b.style.display = p.Age <= GameConfig.Current.U21MaxAge ? DisplayStyle.Flex : DisplayStyle.None;
+                b.tooltip = "Send to the U21 squad — leaves every tactic's line-up and the first-team wage bill";
             };
             return c;
         }

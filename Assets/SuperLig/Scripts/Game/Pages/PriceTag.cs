@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using SuperLig.Core.Model;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -44,11 +46,21 @@ namespace SuperLig.Game.Pages
         /// <summary>Yeni etiket: oyuncunun değeriyle.</summary>
         public static PriceTag For(World world, Club viewer, Player p) { var t = new PriceTag(); t.Set(world, viewer, p); return t; }
 
-        /// <summary>Satır tablolarının (açık artırma, pazarlık listeleri: .auc-row) sabit genişlikli VALUE hücresi (.auc-num genişliği).</summary>
-        public static VisualElement RowCell(World world, Club viewer, Player p)
+        /// <summary>Satır tablolarında (.auc-row) aralık sığdıran geniş VALUE sütunu: başlık hücresine ve her satırın hücresine eklenir (.auc-num.auc-val-wide — PlayerCols.ValueRangeColW).</summary>
+        public const string WideClass = "auc-val-wide";
+
+        /// <summary>Tabloda aralık görünen oyuncu var mı (Knowledge.ValueIsRange): varsa VALUE sütunu geniştir (draft'ta arayarak listeye eklenen oyuncunun değeri aralıktır).</summary>
+        public static bool AnyRange(World world, Club viewer, IEnumerable<Player> players) => players != null && players.Any(p => p != null && Knowledge.ValueIsRange(world, viewer, p));
+
+        /// <summary>Satır tablolarının (açık artırma, pazarlık listeleri: .auc-row) sabit genişlikli VALUE hücresi: .auc-num genişliği; wide (tabloda aralık var — AnyRange) → WideClass.
+        /// Etiket hücreyi doldurur: aynı sütundaki etiketler eşit boydadır.</summary>
+        public static VisualElement RowCell(World world, Club viewer, Player p, bool wide = false)
         {
-            var c = new VisualElement(); c.AddToClassList("auc-num"); c.AddToClassList("price-cell"); c.Add(For(world, viewer, p)); return c;
+            var c = new VisualElement(); c.AddToClassList("auc-num"); c.AddToClassList("price-cell"); if (wide) c.AddToClassList(WideClass); c.Add(For(world, viewer, p)); return c;
         }
+
+        /// <summary>Satır tablosunun VALUE başlık hücresine geniş sütun sınıfını ekler (wide ise) ve hücreyi döndürür.</summary>
+        public static VisualElement Wide(VisualElement headerCell, bool wide) { if (wide) headerCell.AddToClassList(WideClass); return headerCell; }
 
         private void Draw(MeshGenerationContext mgc)
         {

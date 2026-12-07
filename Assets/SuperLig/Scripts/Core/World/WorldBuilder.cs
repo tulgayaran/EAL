@@ -27,6 +27,7 @@ namespace SuperLig.Core.WorldGen
         {
             report = new BuildReport();
             var world = new World { Settings = settings }; world.Reseed();   // maç tuzu: aynı dünya seed'iyle kurulan iki oyunda bile maçlar farklı akar
+            { var kc = GameConfig.Current; settings.KnowShares = new[] { kc.KnowPublicPct, kc.KnowGoodPct, kc.KnowFairPct }; }   // bilgi payları oyunun ayarı olur (kayda girer; ayar dosyası sonradan değişse de bu oyun bu paylarla sürer)
 
             GameLog.Section("Dünya kurulumu — ayarlar");
             GameLog.Line($"Seed: {settings.Seed}   (aynı seed → aynı kura, aynı fikstür)");
@@ -270,7 +271,7 @@ namespace SuperLig.Core.WorldGen
                 rows.Add(PoolRow(world, bandNames[b], l));
             }
             rows.Add(PoolRow(world, "Toplam", pool));
-            GameLog.Table(new[] { "Bant", "Oyuncu", "tam", "good", "fair", "none", "tam %", "GK", "D", "M", "F" }, rows, new[] { false, true, true, true, true, true, true, true, true, true, true });
+            GameLog.Table(new[] { "Bant", "Oyuncu", "tam", "good", "fair", "poor", "tam %", "GK", "D", "M", "F" }, rows, new[] { false, true, true, true, true, true, true, true, true, true, true });
         }
 
         private static string[] PoolRow(World world, string name, List<Player> l)
@@ -279,7 +280,7 @@ namespace SuperLig.Core.WorldGen
             return new[]
             {
                 name, l.Count.ToString(), full.ToString(),
-                l.Count(p => Knowledge.PublicLabel(world, p) == "good").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "fair").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "none").ToString(),
+                l.Count(p => Knowledge.PublicLabel(world, p) == "good").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "fair").ToString(), l.Count(p => Knowledge.PublicLabel(world, p) == "poor").ToString(),
                 l.Count == 0 ? "-" : (100.0 * full / l.Count).ToString("0.0"),
                 l.Count(p => p.Position.Group() == PositionGroup.Goalkeeper).ToString(), l.Count(p => p.Position.Group() == PositionGroup.Defender).ToString(),
                 l.Count(p => p.Position.Group() == PositionGroup.Midfielder).ToString(), l.Count(p => p.Position.Group() == PositionGroup.Forward).ToString()

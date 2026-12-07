@@ -29,7 +29,7 @@ namespace SuperLig.Core.Sim
     {
         // kura kalemleri (tuzun ayırıcısı)
         private const int ItOrder = 1, ItCount = 2, ItCeil = 3, ItNeed = 4, ItOpen = 5, ItRival = 6, ItRaise = 7, ItRounds = 8, ItDelay = 9, ItMix = 10, ItUpFront = 11, ItMonths = 12, ItBonus = 13, ItApps = 14,
-            ItSellOn = 15, ItSellOnPct = 16, ItType = 17, ItLead = 18, ItRoll = 19, ItOtcDay = 20, ItOtcTake = 21, ItListRoll = 22, ItInterest = 23, ItReturn = 24, ItRejRaise = 25, ItFade = 26;
+            ItSellOn = 15, ItSellOnPct = 16, ItType = 17, ItLead = 18, ItRoll = 19, ItOtcDay = 20, ItOtcTake = 21, ItListRoll = 22, ItInterest = 23, ItReturn = 24, ItRejRaise = 25, ItFade = 26, ItExch = 27;
 
         /// <summary>Tohum: oyuncu + sezon (ilgi listesi, liste dışı yuvaları); kulüp eklenince o kulübün bu oyuncuya bakışı (tavan, yanıt günü).</summary>
         private static long Seed(World w, Player p) => MoraleModel.Salt(w.Settings.Seed, 0x5A1E, p.Id, w.Calendar.Season);
@@ -136,6 +136,25 @@ namespace SuperLig.Core.Sim
             return t;
         }
 
+        /// <summary>TAKASLI TEKLİF (karar): kulüp teklifine kendi oyuncusunu ekler mi — teklif başına kura (GameConfig.SaleExchangePct %). Aday: kulübün rotasyon ya da fazlalık oyuncusu
+        /// (TransferAi.StandingOf), değeri hedefin SaleExchangeShare payları arasında, kiralıkta değil, futbolu bırakmıyor, başka bir işi yok (uygun: çağıranın süzgeci — GameSession.OpenAiBid)
+        /// ve satan kulübe gitmeye razı (ClubAppeal.Willing). Önce satılan oyuncuyla aynı mevkidekiler, sonra değeri yüksek olan. Kalemi döndürür; yoksa null.</summary>
+        public static BidItem ExchangeOffer(World w, TransferBid bid, Player p, Club seller, long target, Func<Player, bool> free)
+        {
+            var c = GameConfig.Current; var buyer = w.GetClub(bid.BuyerClubId); if (buyer == null || seller == null || c.TransferExchangeMax <= 0) return null;
+            if (MoraleModel.Unit(MoraleModel.Salt(Seed(w, p, bid.BuyerClubId), ItExch, bid.Id)) * 100.0 >= c.SaleExchangePct) return null;
+            double lo = target * At(c.SaleExchangeShare, 0, 0.15), hi = target * At(c.SaleExchangeShare, 1, 0.60);
+            Player best = null;
+            foreach (var y in w.PlayersOf(buyer).OrderByDescending(q => q.Position == p.Position ? 1 : 0).ThenByDescending(q => q.Value).ThenBy(q => q.Id))
+            {
+                if (y.Value < lo || y.Value > hi || y.Retiring || y.Retired || w.LoanLive(y.Id) != null || (free != null && !free(y))) continue;
+                if (TransferAi.StandingOf(w, buyer, y, out _) < SquadStanding.Rotation) continue;
+                if (!ClubAppeal.Willing(w, y, seller)) continue;
+                best = y; break;
+            }
+            return best == null ? null : new BidItem { Kind = BidItemKind.ExchangePlayer, N = best.Id };
+        }
+
         private static bool IsMoney(BidItemKind k) => k == BidItemKind.Instalments || k == BidItemKind.AfterApps || k == BidItemKind.PerApp || k == BidItemKind.AfterGoals || k == BidItemKind.CompetitionBonus;
 
         /// <summary>Satıcının karşı teklifini hedef maliyete indirir: yapısı (kalemler, sayılar, süreler) korunur; peşin bonservis ve ek ödemeler aynı oranda küçülür.
@@ -218,7 +237,8 @@ namespace SuperLig.Core.Sim
             BidTerms next = null;
             for (int i = 0; i < 6; i++)   // yuvarlama payı: yeni teklif eskisini geçene kadar hedef bir adım büyür (üst sınırı aşmaz)
             {
-                next = bid.Counter != null ? FitTo(w, bid, p, bid.Counter, target) : BuildOffer(w, bid, p, target);
+                if (bid.Counter == null && bid.Offer.HasExchange) { next = bid.Offer.Clone(); next.Fee = Down(Math.Max(next.Fee + step, next.Fee + (target - cur))); }   // takaslı teklif: yapı korunur, peşin bonservis yükselir
+                else next = bid.Counter != null ? FitTo(w, bid, p, bid.Counter, target) : BuildOffer(w, bid, p, target);
                 if (TransferAi.CostOf(w, bid, p, next) > cur || target >= top) break;
                 target = Math.Min(top, target + step);
             }

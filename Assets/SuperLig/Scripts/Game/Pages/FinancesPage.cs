@@ -27,6 +27,7 @@ namespace SuperLig.Game.Pages
         private string _take = "", _repay = ""; private int _term;   // kredi vadesi (ay; 0 = varsayılan)
         private string _section = "NL";                                            // TICKETS: stad planında seçili bölüm
         private readonly Dictionary<string, int> _draft = new Dictionary<string, int>();   // bölüm → henüz gönderilmemiş fiyat (kaydırıcı)
+        private int _attSeason;                                                    // TICKETS: seyirci grafiğinin sezonu — 0 = süren sezon; > 0 = biten sezonun sayacı (SeasonArchive.Season)
         private int _stDiscount = -1;   // kombine indirimi taslağı (kaydırıcı; −1 = varsayılan)
         private VisualElement _root;     // sayfanın kökü: Income / Expenditure grafiğinin ay dökümü penceresi burada, her şeyin üstünde (sayfayla birlikte silinir)
 
@@ -408,22 +409,47 @@ namespace SuperLig.Game.Pages
                 sb.Add(r);
             }
             if (_draft.Any(kv => st.Section(kv.Key) != null && st.Section(kv.Key).Price != kv.Value)) sb.Add(Line("* not sent yet — select the stand and press SET PRICE.", "muted"));
-            sb.Add(Line("ATTENDANCE — HOME MATCHES THIS SEASON", "tiny-title"));
+            {   // başlık + SEASON seçicisi: süren sezon başta, ardından kulübün seyircili ev maçı olan biten sezonlar (yeniden eskiye); biten sezon yoksa seçici çıkmaz
+                var seasons = new List<(string label, int season)> { (World.SeasonLabel, 0) };
+                for (int i = World.History.Count - 1; i >= 0; i--) if (AttendanceGames(club, World.History[i].Season).Count > 0) seasons.Add((World.History[i].Label, World.History[i].Season));
+                if (seasons.FindIndex(x => x.season == _attSeason) < 0) _attSeason = 0;   // arşivde olmayan sezon (başka kayıt yüklendi): süren sezon
+                var ah = new VisualElement(); ah.AddToClassList("row"); ah.style.alignItems = Align.Center;
+                ah.Add(Line(seasons.Count > 1 ? "ATTENDANCE — HOME MATCHES" : "ATTENDANCE — HOME MATCHES THIS SEASON", "tiny-title"));
+                if (seasons.Count > 1)
+                {
+                    var asp = new VisualElement(); asp.AddToClassList("grow"); ah.Add(asp);
+                    var labels = seasons.Select(x => x.label).ToList();
+                    var sdd = new DropdownField(labels, Math.Max(0, seasons.FindIndex(x => x.season == _attSeason))) { tooltip = "Season" };
+                    sdd.AddToClassList("years-dd"); sdd.style.width = 110;
+                    sdd.RegisterValueChangedCallback(e => { int i = labels.IndexOf(e.newValue); if (i < 0) return; _attSeason = seasons[i].season; UIShell.Instance.Rebuild(); });
+                    ah.Add(sdd);
+                }
+                sb.Add(ah);
+            }
             sb.Add(AttendanceChart(club, st.Capacity));
             row.Add(sw);
             Refresh();
             return row;
         }
 
-        /// <summary>SEYİRCİ GRAFİĞİ (TICKETS, ALL STANDS'in altında; Painter2D): bu sezonun oynanmış ev maçları tarih sırasıyla — lig, kupalar, Avrupa, hazırlık (tarafsız saha — FA Cup yarı finali / finali,
+        /// <summary>Seyirci grafiğinin maçları: kulübün oynanmış, seyircili ev maçları tarih sırasıyla (tarafsız saha hariç). season 0 = süren sezon (dünyadan; hazırlık maçları dahil),
+        /// > 0 = biten sezon (arşivden — World.ArchiveOf: lig, Championship ve play-off'u, Avrupa kupaları, FA Cup; hazırlık maçları arşive girmez).</summary>
+        private List<Match> AttendanceGames(Club club, int season)
+        {
+            IEnumerable<Match> src;
+            if (season > 0) { var arch = World.ArchiveOf(season); src = arch == null ? Enumerable.Empty<Match>() : arch.AllMatches(); }
+            else { var from = World.SeasonStartDate; src = World.MatchesOf(club.Id).Where(m => m.Date >= from); }
+            return src.Where(m => m.Played && m.HomeClubId == club.Id && m.Attendance > 0 && !DomesticCup.IsNeutral(m)).OrderBy(m => m.Date).ToList();
+        }
+
+        /// <summary>SEYİRCİ GRAFİĞİ (TICKETS, ALL STANDS'in altında; Painter2D): seçili sezonun (_attSeason — başlıktaki SEASON seçicisi; AttendanceGames) oynanmış ev maçları tarih sırasıyla — lig, kupalar, Avrupa, hazırlık (tarafsız saha — FA Cup yarı finali / finali,
         /// play-off finali — hariç: seyirci bizim stadımızın değil). Dikey eksen 0 – stad kapasitesi (üst çizgi dolu stat), her maç bir nokta, altında dolu alan; altta maç günleri. Fare bir maçın
         /// sütununa gelince noktası büyür ve altında açılır pencere: gün, yarışma, skor, seyirci ve doluluk (UIShell.ShowHover — SummaryChart'taki düzen). Seyirci maçla kayda girer (Match.Attendance):
         /// yüklenen oyunda sezonun geçmişi görünür. Talep parametreleri (beklenen seyirci, başarı, maç önemi) yazılmaz.</summary>
         private VisualElement AttendanceChart(Club club, int capacity)
         {
             const int PadL = 56, PadT = 10, PadB = 8; const float H = 150f;
-            var from = World.SeasonStartDate;
-            var games = World.MatchesOf(club.Id).Where(m => m.Played && m.HomeClubId == club.Id && m.Attendance > 0 && !DomesticCup.IsNeutral(m) && m.Date >= from).OrderBy(m => m.Date).ToList();
+            var games = AttendanceGames(club, _attSeason);
             var box = new VisualElement(); box.AddToClassList("fs-chartbox"); box.style.marginTop = 4;
             if (games.Count == 0) { box.Add(Line("No home matches yet this season.", "muted")); return box; }
             int n = games.Count; long top = Math.Max(1, Math.Max(capacity, games.Max(m => m.Attendance)));
@@ -452,7 +478,7 @@ namespace SuperLig.Game.Pages
             {
                 var m = games[i]; var opp = World.GetClub(m.AwayClubId);
                 int pct = capacity > 0 ? (int)Math.Round(100.0 * m.Attendance / capacity) : 0;
-                return $"{m.Date.ToString("ddd d MMM", Ui)} — {GameSession.CompetitionLabel(m.Competition)}\n{club.DisplayName} {m.HomeGoals}-{m.AwayGoals} {opp?.DisplayName}\nAttendance {m.Attendance:N0}" + (capacity > 0 ? $" ({Math.Min(100, pct)}% full)" : "");
+                return $"{m.Date.ToString(_attSeason > 0 ? "ddd d MMM yyyy" : "ddd d MMM", Ui)} — {GameSession.CompetitionLabel(m.Competition)}\n{club.DisplayName} {m.HomeGoals}-{m.AwayGoals} {opp?.DisplayName}\nAttendance {m.Attendance:N0}" + (capacity > 0 ? $" ({Math.Min(100, pct)}% full)" : "");
             }
             {   // maçın sütununa gelince: noktanın altında açılır pencere (ShowHover çapası noktadaki 1 px'lik görünmez işaret — konumu yerleşince pencere açılır)
                 var mark = new VisualElement { pickingMode = PickingMode.Ignore }; mark.style.position = UnityEngine.UIElements.Position.Absolute; mark.style.width = 1; mark.style.height = 1; chart.Add(mark);

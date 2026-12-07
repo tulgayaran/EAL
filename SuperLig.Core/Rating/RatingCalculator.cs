@@ -68,9 +68,13 @@ namespace SuperLig.Core.Rating
         private static double Slope(double[] xs, double[] ys, int i) => xs[i + 1] > xs[i] ? (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]) : 0;
 
         /// <summary>Yalnızca niteliklerden hesaplanan ham OVR (kişisel düzeltme yok): kalibre(ham puan).</summary>
-        public static int RawOvr(Attributes at, Position pos, bool isGoalkeeper)
+        public static int RawOvr(Attributes at, Position pos, bool isGoalkeeper) => OvrOfRaw(RawScore(at, pos), pos, isGoalkeeper);
+
+        /// <summary>Ham puandan (RawScore ölçeği) ham OVR: kalibrasyon + kaleci uyumsuzluğu cezası + yuvarlama. Nitelik aralığının uçlarından OVR hesaplarken de bu kullanılır (Knowledge.CaRange) —
+        /// uçlar gerçek değere eşitken sonuç RawOvr ile birebir aynıdır.</summary>
+        public static int OvrOfRaw(double raw, Position pos, bool isGoalkeeper)
         {
-            double ovr = Calibrate(RawScore(at, pos));
+            double ovr = Calibrate(raw);
             // Kaleci dışı bir mevkiye kaleci yazılırsa (veya tersi) ağır ceza — CanPlay kontrolü UI'da yapılır
             if (pos == Position.GK != isGoalkeeper) ovr -= 25;
             return Attributes.Clamp((int)Math.Round(ovr));

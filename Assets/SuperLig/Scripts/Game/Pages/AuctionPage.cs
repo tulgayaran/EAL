@@ -177,7 +177,8 @@ namespace SuperLig.Game.Pages
             var w = Widget("AUCTION ORDER", out var body, 1f); w.style.marginTop = 10;
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1;
             var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("auc-row"); hdr.AddToClassList("auc-hdr");
-            hdr.Add(Cell("#", "auc-age")); hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("NAT", "auc-nat")); hdr.Add(Cell("VALUE", "auc-num")); hdr.Add(Cell("1Y COST", "auc-num")); hdr.Add(Cell("BIDDERS", "auc-club")); hdr.Add(Cell("RESULT", "auc-club"));
+            bool wide = PriceTag.AnyRange(World, MyClub, d.Auction.Select(a => World.GetPlayer(a.PlayerId)));   // aralık varsa VALUE sütunu geniş
+            hdr.Add(Cell("#", "auc-age")); hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("NAT", "auc-nat")); hdr.Add(PriceTag.Wide(Cell("VALUE", "auc-num"), wide)); hdr.Add(Cell("1Y COST", "auc-num")); hdr.Add(Cell("BIDDERS", "auc-club")); hdr.Add(Cell("RESULT", "auc-club"));
             scroll.Add(hdr);
             for (int i = 0; i < d.Auction.Count; i++)
             {
@@ -188,7 +189,7 @@ namespace SuperLig.Game.Pages
                 var n = Cell(p.Name + (a.Bidders.Contains(seat) ? "  ★" : ""), "auc-name"); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n); PlayerMenu.AttachArea(row, p);
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
                 var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);
-                row.Add(PriceTag.RowCell(World, MyClub, p));
+                row.Add(PriceTag.RowCell(World, MyClub, p, wide));
                 row.Add(Cell(Money.Format(Session.AuctionOpen(a) + p.Wage), "auc-num"));   // 1Y COST: açılış fiyatı + ilk yıl maaşı (teklif yükseldikçe artar)
                 row.Add(Cell(string.Join(", ", a.Bidders.Select(s => World.GetHumanClub(s)?.ShortName ?? $"S{s + 1}")), "auc-club"));
                 string res = i == d.AuctionIndex ? "under the hammer" : a.Sold ? $"{World.GetHumanClub(a.LeaderSeat)?.ShortName} {Money.Format(a.Bid)}" : a.Dropped ? "dropped (no bids)" : "waiting";

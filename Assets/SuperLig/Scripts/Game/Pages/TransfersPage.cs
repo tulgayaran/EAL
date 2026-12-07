@@ -452,7 +452,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Transfer News: sezonun imzalanmış transferleri (Sim.TransferNews.Season — bütün kulüpler; tamamlananlar ve onaylanıp pencere açılışını bekleyenler). **Kiralıklar yazılmaz** (karar:
         /// yalnız transferler). Öteki listeler gibi sütunlu liste (MultiColumnListView), **her sütun başlığa tıklanınca sıralanır** (ilk tık azalan, ikinci artan; eşitlikte tarih yeniden eskiye):
         /// DATE (katılım günü; bekleyende "Joins <gün>", turuncu) · PLAYER (tıklanır → oyuncu sayfası) · POS · AGE · FROM · TO (amblem ve ad, tıklanınca kulüp; serbest oyuncuda "Free agent") ·
-        /// FEE (garanti bonservis; serbestte "Free"). Satıra tıklayınca oyuncu sayfası; satırın her yerinde sağ tık oyuncu menüsü.</summary>
+        /// FEE (garanti bonservis; serbestte "Free"; takasın bonservissiz satırında "Exchange" — TransferNewsItem.Exchange). Satıra tıklayınca oyuncu sayfası; satırın her yerinde sağ tık oyuncu menüsü.</summary>
         private VisualElement NewsTab()
         {
             var page = new VisualElement(); page.AddToClassList("page");
@@ -514,7 +514,7 @@ namespace SuperLig.Game.Pages
             cols.Add(Text("age", "AGE", 50, x => x.Player.Age.ToString(), (l, x) => l.AddToClassList("dim"), true));
             cols.Add(ClubCol("from", "FROM", x => x.From));
             cols.Add(ClubCol("to", "TO", x => x.To));
-            cols.Add(Text("fee", "FEE", 120, x => x.Fee > 0 ? Money.Format(x.Fee) : "Free", (l, x) => l.AddToClassList("tn-fee-cell"), true));
+            cols.Add(Text("fee", "FEE", 120, x => x.Fee > 0 ? Money.Format(x.Fee) : x.Exchange ? "Exchange" : "Free", (l, x) => l.AddToClassList("tn-fee-cell"), true));   // takasla giden oyuncu: bonservis yok, "Exchange"
 
             void Apply()
             {

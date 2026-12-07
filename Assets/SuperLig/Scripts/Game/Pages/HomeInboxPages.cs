@@ -475,7 +475,9 @@ namespace SuperLig.Game.Pages
             }
             void Num(string name, string title, float width, string headTip, Func<ManagerRanking.Row, int> f, Func<ManagerRanking.Row, string> tip, bool total = false)
             {
-                var c = new Column { name = name, title = title, width = width };
+                // Sütun eni en uzun değere göre (karar: "-100" gibi değerler kesilmeden sığar): rakam başına 9 px + 10 px pay; taban en verilen en
+                int maxLen = rows.Count > 0 ? rows.Max(r => f(r).ToString(Ui).Length) : 1;
+                var c = new Column { name = name, title = title, width = Math.Max(width, 10 + 9 * maxLen) };
                 Head(c, true, headTip);
                 c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); l.AddToClassList("num"); if (total) l.AddToClassList("mr-total"); return l; };
                 c.bindCell = (e, i) =>
@@ -885,7 +887,7 @@ namespace SuperLig.Game.Pages
                 offerHost.EnableInClassList("inbox-offer", op != null);
                 if (op != null) { offerHost.Add(op.Embed()); return; }   // teklif mesajı: panel mesajın altında (yanıt ve geçmiş orada)
                 if (m.MatchKey != null && (m.MatchKey.StartsWith(GameSession.BidLinkPrefix) || m.MatchKey.StartsWith(GameSession.LoanLinkPrefix))) return;
-                if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.ScoutReportPrefix))   // scout raporu: yanıt yok, oyuncular Scouting › Known Players'ta
+                if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.ScoutReportPrefix))   // scout raporu: yanıt yok, oyuncular Scouting › Player Database'te ("Scouted players only")
                 {
                     var go = new Button(() => UIShell.Instance.ShowPage("scouting")) { text = "GO TO SCOUTING  ▶" }; go.AddToClassList("tool-btn"); go.style.marginLeft = 0; answer.Add(go);
                     return;
@@ -1110,8 +1112,8 @@ namespace SuperLig.Game.Pages
         /// <summary>Liste mesaj alanının içinde kendi kaydırması olmadan durur: tekerlek mesaj alanını kaydırır (bu kadar piksel × tekerlek adımı).</summary>
         private const float ScoutWheelStep = 18f;
 
-        /// <summary>Scout raporu mesajının oyuncu listesi (GameSession.ScoutReportPrefix; metnin altında) — **Scouting › Known Players listesinin aynısı** (karar; SquadPage.MakeList, PlayerCols):
-        /// NAME (iki satır: ad + "yaş-year-old mevki"; tıklanır → oyuncu sayfası) · mevki haritası · POSITION · AGE · CA · PA · VALUE · WAGE P/A · 1Y COST · CLUB · NAT · INFO (tam raporlanan FULL),
+        /// <summary>Scout raporu mesajının oyuncu listesi (GameSession.ScoutReportPrefix; metnin altında) — **Scouting › Player Database listesinin satır düzeni** (karar; SquadPage.MakeList, PlayerCols):
+        /// NAME (iki satır: ad + "yaş-year-old mevki"; tıklanır → oyuncu sayfası) · mevki haritası · POSITION · AGE · CA · PA · VALUE · WAGE P/A · 1Y COST · CLUB · NAT · SCOUT (oyuncuyu scout eden: ona son rapor veren scout — Club.ScoutViews) · INFO (tam raporlanan FULL),
         /// 64 px satır; **her sütun başlığa tıklanınca sıralanır** (mevki haritası hariç; ilk tık azalan, ikinci artan — PlayerCols.EnableSorting;
         /// seçim yokken tahmini değere göre), satırın her yerinde sağ tık oyuncu menüsü (teklif, kısa liste, scout…). Liste bütün satırları gösterecek boydadır (kendi dikey kaydırması yok):
         /// fare tekerleği mesaj alanını kaydırır. Hücreler günün bilgisini gösterir (oyuncu sonradan tam tanınırsa satırı da öyle görünür).</summary>
@@ -1120,9 +1122,12 @@ namespace SuperLig.Game.Pages
             var box = new VisualElement(); box.AddToClassList("inbox-scout");
             if (MyClub == null || !GameSession.ParseScoutReport(m.MatchKey, out var ids)) return box;
             var rows = ids.Select(World.GetPlayer).Where(p => p != null).OrderByDescending(p => Knowledge.ValueEstimate(World, MyClub, p)).ThenBy(p => p.Id).ToList();
+            // Oyuncuyu scout eden: ona son rapor veren scout (Club.ScoutViews) — değerler onun inandığı sayılardır
+            string ScoutOf(Player x) => MyClub.ScoutViews.TryGetValue(x.Id, out var sv) && sv != null ? World.GetStaff(sv.ScoutId)?.Name ?? "" : "";
             var keys = PlayerCols.DefaultKeys();
+            keys["scout"] = p => ScoutOf(p);
             PlayerCols.Apply(rows, keys, _scoutSort);
-            var cols = new Columns();   // ScoutingPage (Known Players) ile aynı sütunlar
+            var cols = new Columns();   // ScoutingPage (Player Database) ile aynı sütunlar + SCOUT
             cols.Add(PlayerCols.NameSub(rows, x => $"{x.Age}-year-old {PositionFormat.LongName(x.Position).ToLowerInvariant()}", 210));   // iki satır: ad + yaş / mevki
             cols.Add(PlayerCols.PosMapCol(rows));   // mini mevki haritası
             cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 120, x => PositionFormat.Fm(x.Position, x.AltPositions)));
@@ -1130,8 +1135,9 @@ namespace SuperLig.Game.Pages
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
             PlayerCols.AddMoneyCols(cols, rows);   // VALUE · WAGE P/A · 1Y COST
-            cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 180, x => x.ClubId.HasValue ? World.GetClub(x.ClubId.Value)?.DisplayName ?? "Free agent" : "Free agent", x => "dim"));
+            cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 150, x => x.ClubId.HasValue ? World.GetClub(x.ClubId.Value)?.DisplayName ?? "Free agent" : "Free agent", x => "dim"));
             cols.Add(PlayerCols.Nat(rows, 130));
+            cols.Add(SquadPage.TextCol(rows, "scout", "SCOUT", 150, ScoutOf));
             cols.Add(PlayerCols.Info(rows));
             const float rowH = PlayerCols.MapRowHeight;   // mevki haritası ve iki satırlı ad için uzun satır (64 px)
             var lv = SquadPage.MakeList(rows, cols, openOnClick: false, rowHeight: rowH);   // sağ tık menüsü satırın her yerinde (PlayerMenu.AttachList); ad hücresi tıklanınca oyuncu sayfası

@@ -11,7 +11,8 @@ namespace SuperLig.Core.Sim
     /// (<see cref="MonthlyStep"/>; GameSession.MonthlyDevelopment — 1 Temmuz'da sezon geçişinden önce: biten sezonun dakikaları ve yaşıyla). Aylık adım yıllık değişimin 1/12'sidir;
     /// kesirli kısım kurayla tam puana yuvarlanır (kura: dünya seed'i + oyuncu + ay — her makinede aynı). Adımın dört parçası vardır:
     ///
-    /// GELİŞİM — yaşı DevGrowMaxAge ve altında, OVR'si potansiyelinin altındaki oyuncu: yılda kalan farkın DevGrowRate payı kapanır (oyuncu ve sezon başına kura)
+    /// GELİŞİM — OVR'si potansiyelinin altındaki oyuncu: yılda kalan farkın DevGrowRate payı kapanır (oyuncu ve sezon başına kura)
+    ///   × YAŞ ÇARPANI (<see cref="AgeFactor(int)"/> — karar: kademeli): gelişim yaşı DevGrowFullAge ve altında 1, sonraki her yaşta DevGrowTaper'ın sıradaki değeri, dizi bitince 0 (gelişim biter)
     ///   × Professionalism (0,8–1,2; bireysel antrenmandaki çarpan) × antrenör (StaffEffects.DevelopmentFactor: ×1,00–1,30, gençte × gençlerle çalışma ×1,00–1,15 — her kulüpte kendi teknik ekibinden)
     ///   × oynama payı (<see cref="PlayFactor"/>: hiç oynamayan → alt uç, DevPlayFullShare ve üstü oynayan → üst uç; arası doğrusal. Alt uç U21 yaşındaki oyuncuda DevPlayYoungFloor —
     ///   U21'de bekleyen genç olağan hızda gelişir —, daha büyük oyuncuda DevPlayFactor'ın alt ucu).
@@ -24,7 +25,7 @@ namespace SuperLig.Core.Sim
     ///   kazancı kayda tek bir işaretle yazılır (<see cref="GrowMark"/>), öteki niteliklerin kazancı ondan yeniden hesaplanır (<see cref="OtherGain"/>).
     /// GERİLEME — DevDeclineAge'in üç yaş basamağında fizik nitelikler yılda DevDeclinePhysical, teknik nitelikler DevDeclineTechnical iç puan düşer (basamağın aralığından oyuncu ve
     ///   sezon başına kura; nitelik başına ayrı kurayla). Nitelik 1'in altına inmez.
-    /// ZİHİNSEL ARTIŞ — DevGrowMaxAge'den büyük, DevMentalMaxAge ve altındaki oyuncuda zihinsel nitelikler yılda DevMentalGain iç puan artar.
+    /// ZİHİNSEL ARTIŞ — gelişim yaşı DevMentalMinAge ile DevMentalMaxAge arasındaki oyuncuda zihinsel nitelikler yılda DevMentalGain iç puan artar.
     /// DALGALANMA — her niteliğin kalıcı değerinin üstüne geçici bir sapma biner (<see cref="WaveOffset"/>): oyuncu ve nitelik başına DevWaveMonths ay süren dönemler; her dönemde
     ///   DevWaveChance olasılıkla sapma vardır — yarı yarıya aşağı ya da yukarı, 1 … DevWaveAmp iç puan —, yoksa nitelik kalıcı değerindedir. Aylık adım niteliğe sapmanın bu ayki değeri ile
     ///   geçen ayki değeri arasındaki farkı uygular: nitelik bir ay bir iki puan düşer, dönem bitince geri gelir; sapma birikmez (en çok ±DevWaveAmp). Sapma yalnız dünya seed'ine, oyuncuya,
@@ -136,14 +137,27 @@ namespace SuperLig.Core.Sim
             return lo + (hi - lo) * Math.Max(0, Math.Min(1, share / full));
         }
 
-        /// <summary>Yıllık gelişim payı (kalan farkın kesri), çarpanlarıyla: DevGrowRate kurası × Professionalism × antrenör × oynama payı. Gelişmeyen oyuncuda 0.</summary>
+        /// <summary>GELİŞİMİN YAŞ ÇARPANI (karar: kademeli): gelişim yaşı (DevAge — kalecide kaydırılmış) DevGrowFullAge ve altında 1; sonraki her yaşta DevGrowTaper'ın sıradaki değeri
+        /// (DevGrowFullAge + 1 → [0], + 2 → [1], …); dizi bitince 0 — potansiyele doğru gelişim biter.</summary>
+        public static double AgeFactor(int devAge)
+        {
+            var c = GameConfig.Current; int i = devAge - c.DevGrowFullAge - 1;
+            if (i < 0) return 1.0;
+            var t = c.DevGrowTaper;
+            return t != null && i < t.Length ? Math.Max(0.0, t[i]) : 0.0;
+        }
+        /// <summary>Oyuncunun bugünkü yaş çarpanı (0 = potansiyele doğru gelişimi bitmiş).</summary>
+        public static double AgeFactor(Player p) => p == null ? 0.0 : AgeFactor(DevAge(p));
+
+        /// <summary>Yıllık gelişim payı (kalan farkın kesri), çarpanlarıyla: DevGrowRate kurası × yaş çarpanı × Professionalism × antrenör × oynama payı. Gelişmeyen oyuncuda 0.</summary>
         public static double GrowShare(World w, Player p, Dictionary<int, int> played, Dictionary<int, PlayerLoan> loans)
         {
             var c = GameConfig.Current;
-            if (DevAge(p) > c.DevGrowMaxAge || !p.Potential.HasValue || p.Potential.Value <= p.Ovr) return 0;
+            double af = AgeFactor(DevAge(p));
+            if (af <= 0 || !p.Potential.HasValue || p.Potential.Value <= p.Ovr) return 0;
             double rate = Range(c.DevGrowRate, MoraleModel.Unit(MoraleModel.Salt(w.Settings.Seed, p.Id, w.SeasonYear, ItRate)));
             var club = p.ClubId.HasValue ? w.GetClub(p.ClubId.Value) : null;
-            return rate * ProfFactor(p) * StaffEffects.DevelopmentFactor(w, club, p) * PlayFactor(w, p, played, loans);
+            return rate * af * ProfFactor(p) * StaffEffects.DevelopmentFactor(w, club, p) * PlayFactor(w, p, played, loans);
         }
 
         /// <summary>OVR'nin ham puana göre eğimi (kalibrasyon eğrisi basamaklıdır: ±3 ham puanlık pencerede; en az 0,4).</summary>
@@ -307,8 +321,8 @@ namespace SuperLig.Core.Sim
                     foreach (var a in gk ? GkTechnical : Technical) down += Drop(p, month, a, Draw(tech, MoraleModel.Salt(seed, p.Id, month, ItTech * 1000L + (int)a)));
                 }
 
-                // 3) Zihinsel artış: gelişim yaşını geçmiş, DevMentalMaxAge'i aşmamış oyuncu
-                if (age > c.DevGrowMaxAge && age <= c.DevMentalMaxAge)
+                // 3) Zihinsel artış: gelişim yaşı DevMentalMinAge … DevMentalMaxAge
+                if (age >= c.DevMentalMinAge && age <= c.DevMentalMaxAge)
                 {
                     double ment = Range(c.DevMentalGain, MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, year, ItMent))) / 12.0;
                     foreach (var a in gk ? GkMental : Mental)

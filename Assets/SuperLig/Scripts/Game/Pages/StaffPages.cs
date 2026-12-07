@@ -333,7 +333,7 @@ namespace SuperLig.Game.Pages
             if (people.Count == 0 && World.Draft.Active && World.Draft.Stage == DraftStage.Staff) { page.Add(Placeholder("Hire your coaches and scouts on the Staff page of the draft.")); return page; }
 
             // Üstte yalnız iki bütçenin kaydırıcısı (personel ↔ transfer; altında personele ödenen yıllık maaş) — karar: özet kutuları yok; koç ve scout çarpanları hesapta kullanılır, sayfada gösterilmez
-            { var bw = Widget("BUDGETS", out var bbody, 0f); bw.style.marginRight = 0; bw.style.marginBottom = 8; bw.style.width = 720; bw.style.alignSelf = Align.FlexStart; bbody.Add(BudgetSplit(club)); page.Add(bw); }
+            { var bw = Widget("BUDGETS", out var bbody, 0f); bw.style.marginRight = 0; bw.style.marginBottom = 8; bw.style.width = 504; bw.style.alignSelf = Align.FlexStart; bbody.Add(BudgetSplit(club, null, compact: true)); page.Add(bw); }   // 0,7 ölçek (karar: kaydırıcı az yer kaplasın)
 
             page.Add(StaffTable.Filter(_filter, _all, r => { _all = r == null; _filter = r; UIShell.Instance.Rebuild(); }));
             var area = new VisualElement(); area.style.flexGrow = 1; area.style.flexDirection = FlexDirection.Column;

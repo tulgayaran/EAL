@@ -255,10 +255,11 @@ namespace SuperLig.Game.Pages
             var w = Widget("MY TARGETS", out var body, 1f); w.style.marginTop = 8; w.style.minHeight = 140;
             body.style.flexGrow = 1; body.style.minHeight = 0;
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.minHeight = 0;
-            var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("auc-row"); hdr.AddToClassList("auc-hdr");
-            hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("AGE", "auc-age")); hdr.Add(Cell("NAT", "auc-nat")); hdr.Add(Cell("VALUE", "auc-num")); hdr.Add(Cell("EXP. WAGE", "auc-num")); hdr.Add(Cell("CLUB", "auc-club")); hdr.Add(Cell("STATUS", "auc-act"));
-            scroll.Add(hdr);
             var ids = st.Wish.Concat(st.Negotiations.Values.Where(n => n.Status != NegotiationStatus.Open).Select(n => n.PlayerId).Where(id => !st.InWish(id))).Distinct().ToList();
+            bool wide = PriceTag.AnyRange(World, MyClub, ids.Select(id => World.GetPlayer(id)));   // aralık varsa VALUE sütunu geniş
+            var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("auc-row"); hdr.AddToClassList("auc-hdr");
+            hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("AGE", "auc-age")); hdr.Add(Cell("NAT", "auc-nat")); hdr.Add(PriceTag.Wide(Cell("VALUE", "auc-num"), wide)); hdr.Add(Cell("EXP. WAGE", "auc-num")); hdr.Add(Cell("CLUB", "auc-club")); hdr.Add(Cell("STATUS", "auc-act"));
+            scroll.Add(hdr);
             if (ids.Count == 0) scroll.Add(Muted("Nothing left on your list."));
             foreach (var id in ids)
             {
@@ -271,7 +272,7 @@ namespace SuperLig.Game.Pages
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
                 row.Add(Cell(p.Age.ToString(), "auc-age"));
                 row.Add(NatCell(p.Nation));
-                row.Add(PriceTag.RowCell(World, MyClub, p));
+                row.Add(PriceTag.RowCell(World, MyClub, p, wide));
                 row.Add(Cell(Money.Format(Core.Rating.WageModel.Estimate(p)), "auc-num"));
                 row.Add(Cell(p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).DisplayName : "Free agent", "auc-club"));
                 string status = n == null ? "not contacted" : n.Round == 0 ? $"their terms: {Money.Format(n.CounterFee)} + {Money.Format(n.CounterWage)} p/a" : n.Status switch

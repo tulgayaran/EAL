@@ -9,9 +9,9 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// WORLD (sol menünün son satırı; tasarım §11.15): öteki ülkelerin ligleri — arka plan ligleri (World.Leagues; §2.11). İki sekme:
-    /// • OVERVIEW — sayfa 3 sütun × 2 satır, altı lig paneli (FM'in ülke panelleri gibi): Bundesliga · Serie A · Ligue 1 · La Liga · Eredivisie · Süper Lig (<see cref="FeaturedKeys"/>).
+    /// • OVERVIEW — sayfa 3 sütun × 2 satır, altı lig paneli (FM'in ülke panelleri gibi): Süper Lig · Bundesliga · Serie A · Ligue 1 · La Liga · Eredivisie (<see cref="FeaturedKeys"/>).
     ///   Kurulumda seçilmediği için oynanmayan ligin yerine oynanan başka bir lig gelir (karar): önce öteki 1. ligler, sonra alt ligler — kulüplerinin ortalama Best11'ine göre güçlüden zayıfa (<see cref="Featured"/>).
-    ///   Panelde başlık (bayrak, lig adı, yayımlanmış tur), solda LEAGUE TABLE (POS · TEAM · P · GD · PTS; tablo kendi içinde kayar), sağda oyuncu istatistiklerinin ilk üçü üst üste —
+    ///   Panelde başlık (bayrak, lig adı, yayımlanmış tur), solda LEAGUE TABLE (POS · TEAM · P · GD · PTS; satır boyu 18 takım sığacak biçimde — <see cref="FitRows"/>; fazlası kendi içinde kayar), sağda oyuncu istatistiklerinin ilk üçü üst üste —
     ///   GOALS · AVERAGE RATING · ASSISTS (LeagueStats). Başlıklara tıklanınca ligin sayfası (CompetitionPage); tablodaki takıma tıklanınca kulübün sayfası, istatistik satırına tıklanınca oyuncunun sayfası.
     ///   Tablo haftada bir yayımlanır (League.Published).
     /// • ALL LEAGUES — oynanan bütün arka plan ligleri listesi, SEASON seçicisiyle (eskiden Competitions › Leagues sekmesiydi).
@@ -24,8 +24,11 @@ namespace SuperLig.Game.Pages
         private const string OverviewTab = "Overview", AllTab = "All Leagues";
         private int _leagueSeason;   // All Leagues sekmesinin SEASON seçicisi: 0 = süren sezon; > 0 = biten sezonun sayacı (SeasonArchive.Season)
 
-        /// <summary>OVERVIEW'un panelleri, sırayla (karar): Almanya, İtalya, Fransa, İspanya, Hollanda, Türkiye'nin 1. ligleri (lig kataloğunun anahtarları).</summary>
-        public static readonly string[] FeaturedKeys = { "Germany - Bundesliga", "Italy - Serie A", "France - Ligue 1", "Spain - La Liga", "Netherlands - Eredivisie", "Turkey - Süper Lig" };
+        /// <summary>OVERVIEW'un panelleri, sırayla (karar): Türkiye (sol üst), Almanya, İtalya, Fransa, İspanya, Hollanda'nın 1. ligleri (lig kataloğunun anahtarları).</summary>
+        public static readonly string[] FeaturedKeys = { "Turkey - Süper Lig", "Germany - Bundesliga", "Italy - Serie A", "France - Ligue 1", "Spain - La Liga", "Netherlands - Eredivisie" };
+        /// <summary>Panel tablosunun satır boyu (karar): 18 takım kaydırmadan sığsın — satır boyu tablonun panel içindeki yüksekliğinden hesaplanır (en çok RowMax, en az RowMin);
+        /// ligin takımı 18'den azsa o sayıya göre, 20 takımlı lig 18'ini gösterip kayar. TableHeadH: başlık satırı 28 px + 6 px pay (LeagueTable.BuildRows).</summary>
+        private const int FitRows = 18; private const float RowMax = 27f, RowMin = 22f, TableHeadH = 34f;
         /// <summary>Panel ızgarası: sütun ve satır sayısı (3 × 2 = 6 panel).</summary>
         public const int GridColumns = 3, GridRows = 2;
 
@@ -94,6 +97,17 @@ namespace SuperLig.Game.Pages
             left.Add(SubTitle("LEAGUE TABLE", Open));
             var table = LeagueTable.Build(World, MyClub.Id, true, lg.ClubIds.Select(World.GetClub).Where(c => c != null), pub, 0, narrow: true, fill: true);
             table.style.height = StyleKeyword.Auto; table.style.flexGrow = 1; table.style.flexShrink = 1; table.style.minHeight = 0;
+            if (table is MultiColumnListView mlv)
+            {   // satır boyu: tablonun yüksekliğine 18 takım (ya da ligin takım sayısı) sığsın
+                int fit = Math.Max(1, Math.Min(FitRows, lg.ClubIds.Count));
+                mlv.RegisterCallback<GeometryChangedEvent>(ev =>
+                {
+                    float h = ev.newRect.height - TableHeadH; if (float.IsNaN(h) || h <= 0) return;
+                    float rowH = (float)Math.Max(RowMin, Math.Min(RowMax, Math.Floor(h / fit)));
+                    if (Math.Abs(mlv.fixedItemHeight - rowH) < 0.5f) return;
+                    mlv.fixedItemHeight = rowH; mlv.RefreshItems();
+                });
+            }
             left.Add(table);
             body.Add(left);
             // Sağ: oyuncu istatistiklerinin ilk üçü, üst üste

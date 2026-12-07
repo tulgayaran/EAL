@@ -26,7 +26,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Draft listesi değişince sayfanın yerinde yenilenmesi (Draft sayfası atar; null → tüm sayfa yeniden çizilir, liste başa kayar).</summary>
         public static Action DraftChanged;
 
-        /// <summary>Draft istek listesi düğmesi (draft açıkken; 1. adımda herkes eklenebilir, 2. adımda yalnızca sunulanlar; liste gönderildiyse yalnızca ✓).</summary>
+        /// <summary>Draft istek listesi düğmesi (draft açıkken; veritabanındaki herkes eklenebilir; liste gönderildiyse yalnızca ✓).</summary>
         public static Column DraftAction(List<Player> rows)
         {
             var c = new Column { name = "act", title = "", width = 82, resizable = false }; SquadPage.LeftHeader(c);
@@ -51,7 +51,7 @@ namespace SuperLig.Game.Pages
                 bool inWish = st != null && st.InWish(p.Id);
                 bool signed = Viewer != null && p.ClubId.HasValue && p.ClubId == Viewer.Id;   // draft'ta imzalandı (açık artırma): listede değil, düğme kapalı
                 bool locked = st == null || st.Submitted || signed;
-                // Tek adım (karar): scout listesindeki de, arayarak bulunan liste dışı oyuncu da eklenir; 2. liste turunda onaylılar da serbest (karar: vazgeçilebilir)
+                // Tek adım, tek ortak veritabanı (karar): bilinen oyuncu da NONE oyuncu da eklenir; 2. liste turunda onaylılar da serbest (karar: vazgeçilebilir)
                 b.text = signed ? "✓ SIGNED" : locked ? (inWish ? "✓" : "") : inWish ? "− REMOVE" : "+ ADD";
                 b.tooltip = "";
                 b.SetEnabled(!locked);
@@ -101,6 +101,51 @@ namespace SuperLig.Game.Pages
         /// <summary>Sıralama durumu (sayfa alanında tutulur ki yeniden çizimde korunsun).</summary>
         public sealed class SortState { public string Column; public bool Descending; }
 
+        /// <summary>Uzun oyuncu listesinin sayısı ve grup seçimi (Draft ve Scouting › Player Database), araç şeridinde: süzgece uyan oyuncu sayısı ("66,362 players"; süzülmüşse "218 of 66,362 players")
+        /// ve "Showing" açılır listesi — Size satırlık gruplar (1–10,000 · 10,001–20,000 · …; liste tek gruba sığıyorsa görünmez). Seçili grup sayfa alanında tutulur (yeniden çizimde korunur).
+        /// Gruplar listenin TABAN sırasının dilimleridir (tahmini değer; aramada isabet): sütun sıralaması yalnız gösterilen grubu dizer, grubu değiştirmez.</summary>
+        public sealed class Pager
+        {
+            public const int Size = 10000;   // bir grupta gösterilen satır — yalnız arayüz
+            public int Page;                 // seçili grup (0 tabanlı)
+            private Label _count; private VisualElement _box; private DropdownField _dd;
+
+            /// <summary>Sayı etiketini ve grup seçimini araç şeridine ekler; menajer başka grup seçince onChanged (liste yerinde yenilenir).</summary>
+            public void AddTo(VisualElement tools, Action onChanged)
+            {
+                _count = new Label { pickingMode = PickingMode.Ignore }; _count.AddToClassList("muted"); _count.style.marginLeft = 14;
+                tools.Add(_count);
+                _box = new VisualElement(); _box.AddToClassList("row"); _box.style.alignItems = Align.Center; _box.style.flexShrink = 0; _box.style.marginLeft = 14;
+                _box.Add(new Label("Showing") { pickingMode = PickingMode.Ignore });
+                _dd = new DropdownField(new List<string> { "" }, 0); _dd.AddToClassList("years-dd"); _dd.AddToClassList("tac-dd"); _dd.style.width = 150; _dd.style.flexShrink = 0; _dd.style.marginLeft = 6;
+                _dd.RegisterValueChangedCallback(e =>
+                {
+                    int i = _dd.choices.IndexOf(e.newValue);
+                    if (i < 0 || i == Page) return;
+                    Page = i; onChanged?.Invoke();
+                });
+                _box.Add(_dd);
+                tools.Add(_box);
+            }
+
+            /// <summary>Listenin seçili grubu — KOPYA (sayfa onu sütuna göre dizer; listenin taban sırası bozulmaz). Sayı etiketi ve açılır liste güncellenir.
+            /// list: süzgece uyan oyuncular (taban sırada), total: veritabanının tamamı.</summary>
+            public List<Player> Slice(List<Player> list, int total)
+            {
+                int pages = Math.Max(1, (list.Count + Size - 1) / Size);
+                Page = Math.Max(0, Math.Min(pages - 1, Page));   // liste kısaldıysa son gruba
+                if (_count != null) _count.text = list.Count == total ? $"{total:N0} players" : $"{list.Count:N0} of {total:N0} players";
+                if (_dd != null)
+                {
+                    var names = new List<string>(pages);
+                    for (int i = 0; i < pages; i++) names.Add($"{i * Size + 1:N0}–{Math.Min((i + 1) * Size, list.Count):N0}");
+                    _dd.choices = names; _dd.SetValueWithoutNotify(names[Page]);
+                    _box.style.display = pages > 1 ? DisplayStyle.Flex : DisplayStyle.None;
+                }
+                return list.GetRange(Page * Size, Math.Min(Size, list.Count - Page * Size));
+            }
+        }
+
         /// <summary>Sütun başlığına tıklayınca sırala: anahtarlar sütun adına göre; ilk tık azalan (değer/yıldız için doğal), ikinci tık artan.</summary>
         public static void EnableSorting(MultiColumnListView lv, List<Player> rows, Dictionary<string, Func<Player, IComparable>> keys, SortState state, Action onSort = null)
         {
@@ -143,8 +188,7 @@ namespace SuperLig.Game.Pages
             ["cost"] = p => Knowledge.WageKnown(World, Viewer, p) ? CostSeen(p) : -1,   // değer aralıksa ortasıyla (gerçek değer sızmasın)
             ["club"] = p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).DisplayName : "",
             ["nat"] = p => p.Nation,
-            ["kn"] = p => Knowledge.Degree(World, Viewer, p),
-            ["src"] = p => World.Draft.Seats[GameBootstrap.Instance.LocalSeat]?.IsOffered(p.Id) == true ? 1 : 0,
+            ["kn"] = p => Knowledge.InfoRank(World, Viewer, p),   // scoutlanmamış (NONE) aynı banttaki POOR'un altında
         };
 
         /// <summary>Mini mevki haritası (FM'in position map'i): koyu plaka üstünde 6 satır × 3 sütun nokta — ST · AML AMC AMR · ML MC MR · WBL DM WBR · DL DC DR · GK (SquadCoverage.Roles);
@@ -258,7 +302,7 @@ namespace SuperLig.Game.Pages
             public bool Has(double v, double scale = 1) => InRange(Min, Max, v, scale);
         }
 
-        /// <summary>Bilgi düzeyi sütunu: renkli rozet (FULL yeşil · GOOD açık yeşil · FAIR sarı · NONE kırmızı; scoutun tam raporladığı oyuncu da FULL) — her listede aynı görünüm (KnowledgeTag).</summary>
+        /// <summary>Bilgi düzeyi sütunu: renkli rozet (FULL yeşil · GOOD açık yeşil · FAIR sarı · POOR turuncu · NONE kırmızı; scoutun tam raporladığı oyuncu da FULL) — her listede aynı görünüm (KnowledgeTag).</summary>
         public static Column Info(List<Player> rows)
         {
             var c = new Column { name = "kn", title = "INFO", width = 84, resizable = false, sortable = false }; SquadPage.CenterHeader(c);
@@ -287,6 +331,7 @@ namespace SuperLig.Game.Pages
             "scouted" => new UnityEngine.Color(0.22f, 0.95f, 0.42f),   // FULL'un rengi (rozette FULL yazar)
             "good" => new UnityEngine.Color(0.70f, 0.85f, 0.32f),      // limon yeşili
             "fair" => Page.AttrMid,
+            "poor" => new UnityEngine.Color(0.94f, 0.56f, 0.20f),      // turuncu: FAIR'in sarısı ile NONE'ın kırmızısı arasında
             _ => Page.AttrLow
         };
     }

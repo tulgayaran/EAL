@@ -129,7 +129,7 @@ namespace SuperLig.Core.Net
                 case SignSubmitCommand _: w.Write((byte)Tag.SignSubmit); w.Write(c.Seat); break;
                 case LineupCommand x: w.Write((byte)Tag.Lineup); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.PlayerId); w.Write(x.OtherId); Str(w, x.Slot); Str(w, x.Formation); break;
                 case TacticCommand x: w.Write((byte)Tag.Tactic); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.Slot); Str(w, x.Style); Str(w, x.Mentality); w.Write(x.Instr); w.Write(x.Level); break;
-                case ScoutPlayerCommand x: w.Write((byte)Tag.ScoutPlayer); w.Write(c.Seat); w.Write(x.PlayerId); w.Write((int)x.Mode); break;
+                case ScoutPlayerCommand x: w.Write((byte)Tag.ScoutPlayer); w.Write(c.Seat); w.Write(x.PlayerId); w.Write((int)x.Mode); w.Write(x.ScoutId); break;
                 case LoanCommand x: w.Write((byte)Tag.Loan); w.Write(c.Seat); w.Write((int)x.Op); w.Write(x.Amount); w.Write(x.Term); w.Write(x.LoanId); break;
                 case InboxReplyCommand x: w.Write((byte)Tag.InboxReply); w.Write(c.Seat); w.Write(x.MessageIndex); w.Write(x.Yes); break;
                 case FriendlyCommand x: w.Write((byte)Tag.Friendly); w.Write(c.Seat); w.Write(x.OpponentClubId); w.Write(x.Day); w.Write(x.Home); w.Write(x.Cancel); break;
@@ -203,7 +203,7 @@ namespace SuperLig.Core.Net
                 case Tag.SignSubmit: c = new SignSubmitCommand(); break;
                 case Tag.Lineup: c = new LineupCommand { Op = (LineupOp)r.ReadInt32(), PlayerId = r.ReadInt32(), OtherId = r.ReadInt32(), Slot = r.ReadString(), Formation = r.ReadString() }; break;
                 case Tag.Tactic: c = new TacticCommand { Op = (TacticOp)r.ReadInt32(), Slot = r.ReadInt32(), Style = r.ReadString(), Mentality = r.ReadString(), Instr = r.ReadInt32(), Level = r.ReadInt32() }; break;
-                case Tag.ScoutPlayer: c = new ScoutPlayerCommand { PlayerId = r.ReadInt32(), Mode = (ScoutMode)r.ReadInt32() }; break;
+                case Tag.ScoutPlayer: c = new ScoutPlayerCommand { PlayerId = r.ReadInt32(), Mode = (ScoutMode)r.ReadInt32(), ScoutId = r.ReadInt32() }; break;
                 case Tag.Loan: c = new LoanCommand { Op = (LoanOp)r.ReadInt32(), Amount = r.ReadInt64(), Term = r.ReadInt32(), LoanId = r.ReadInt32() }; break;
                 case Tag.InboxReply: c = new InboxReplyCommand { MessageIndex = r.ReadInt32(), Yes = r.ReadBoolean() }; break;
                 case Tag.Friendly: c = new FriendlyCommand { OpponentClubId = r.ReadInt32(), Day = r.ReadInt32(), Home = r.ReadBoolean(), Cancel = r.ReadBoolean() }; break;

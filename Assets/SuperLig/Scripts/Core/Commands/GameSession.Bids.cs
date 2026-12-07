@@ -63,11 +63,13 @@ namespace SuperLig.Core.Commands
             if (cmd.AcceptCounter)
             {
                 if (bid == null || bid.Status != BidStatus.Countered || bid.Counter == null) return CommandResult.Fail("There is no counter-offer to accept.");
+                { string xe = ExchangeCheck(club, seller, bid.Counter, p, bid.Id); if (xe != null) return CommandResult.Fail(xe); }   // takas: karşı teklifteki oyuncularım hâlâ uygun mu
                 BidAgreed(bid, bid.Counter);   // kurul bakar; sonuç (kulüple anlaşma ya da kurul engeli) gelen kutusuna mesaj olarak gelir
                 return CommandResult.Success($"You accepted {seller.Name}'s terms for {sur}.");
             }
 
             string err = TransferAi.Normalize(cmd.Terms); if (err != null) return CommandResult.Fail(err);
+            err = ExchangeCheck(club, seller, cmd.Terms, p, bid?.Id ?? 0); if (err != null) return CommandResult.Fail(err);   // takas oyuncuları: benim oyuncularım, uygun, başka işte değil
             var terms = cmd.Terms.Clone();
             if (bid == null)
             {
@@ -140,6 +142,15 @@ namespace SuperLig.Core.Commands
             var today = World.Calendar.Today.Date; long fee = TransferNews.FeeOf(World, deal);
             string from = seller != null ? $" from **{seller.Name}**" : "";
             string price = fee > 0 ? $" for **{Money.Format(fee)}**" : seller != null ? " on a free transfer" : " as a free agent";
+            {   // takas: bacakta "… takasının parçası", ana teklifte bonservise ek olarak verilen oyuncular
+                var sb = deal.BidId != 0 ? GetBid(deal.BidId) : null; int parent = ExchangeParentId(sb);
+                if (parent != 0) price = $" as part of the exchange for **{World.GetPlayer(GetBid(parent)?.PlayerId ?? 0)?.Name}**";
+                else if (sb?.Agreed != null && sb.Agreed.HasExchange)
+                {
+                    string given = string.Join(" and ", sb.Agreed.ExchangeIds.Select(i => "**" + World.GetPlayer(i)?.Name + "**"));
+                    price = fee > 0 ? $" for **{Money.Format(fee)}** plus {given}" : $" in exchange for {given}";
+                }
+            }
             string joins = deal.Status != DealStatus.Completed && deal.CompletesOn.HasValue && deal.CompletesOn.Value.Date > today ? $" He joins on {deal.CompletesOn.Value.ToString("d MMMM", GameConfig.Culture)}." : "";
             string body = $"**{buyer.Name}** have signed **{p.Name}**{from}{price}.{joins}";
             for (int seat = 0; seat < World.HumanSeats; seat++) if (SeatOccupied[seat]) PostOn(seat, today.AddDays(1), InboxKind.Press, $"{buyer.Name} sign {p.Name}", body, playerId: p.Id);
@@ -241,7 +252,9 @@ namespace SuperLig.Core.Commands
                          + World.Bids.Where(b => b.SellerClubId == buyer.Id && b.Status == BidStatus.Accepted && b.Agreed != null && World.Deals.Any(d => !d.Sale && d.BidId == b.Id && d.Status == DealStatus.Agreed && d.Confirmed)).Sum(b => b.Agreed.Fee);
             double cash = Math.Max(0, buyer.Balance) * MoraleModel.PickD(c.TransferBoardCashPct, MoraleModel.Salt(seed, 3), 10) / 100.0;
             double fundsLimit = (buyer.TransferBudget + pending + cash) * MoraleModel.PickD(c.TransferBoardFundsMultiple, MoraleModel.Salt(seed, 4), 4.0);
-            int verdict = total > floor && total > valueLimit ? 1 : total > fundsLimit ? 2 : 0;
+            long swap = terms.ExchangeIds.Select(World.GetPlayer).Where(x => x != null).Sum(x => x.Value);   // takas oyuncularının değeri: "değerinin çok üstünde" denetimine girer, para denetimine girmez
+            int verdict = total + swap > floor && total + swap > valueLimit ? 1 : total > fundsLimit ? 2 : 0;
+            if (verdict == 1) total += swap;
             GameLog.Event(World.Calendar.Today, $"kurul denetimi ({buyer.Name}, {p.Name}): tutar {Money.Format(total)} · değer sınırı {Money.Format((long)valueLimit)} (değer {Money.Format(value)}; {Money.Format((long)floor)} altına bakılmaz) · para sınırı {Money.Format((long)fundsLimit)} (bütçe {Money.Format(buyer.TransferBudget)} + bekleyen satış {Money.Format(pending)} + kasadan {Money.Format((long)cash)}) → {(verdict == 0 ? "onay" : verdict == 1 ? "ENGEL (değer)" : "ENGEL (para)")}");
             return verdict;
         }
@@ -265,6 +278,17 @@ namespace SuperLig.Core.Commands
                     Post(bid.SellerSeat, InboxKind.Transfer, $"{p.Name} stays: {buyer.Name}'s board blocks the deal", $"**{buyer.Name}**'s board has blocked their transfer of **{p.Name}** — he stays.", playerId: p.Id);
                 return false;
             }
+            string exWhy = ExchangeBlocker(bid, terms);   // takas: takas oyuncusu artık yok ya da satan kulübe gitmek istemiyor — anlaşma kurulmaz
+            if (exWhy != null)
+            {
+                bid.Status = BidStatus.Refused; bid.ClosedOn = today; CloseBidQuestion(bid);
+                bid.Response = exWhy + " The exchange is off.";
+                if (bid.BuyerSeat >= 0 && bid.BuyerSeat < World.HumanSeats && SeatOccupied[bid.BuyerSeat])
+                    Post(bid.BuyerSeat, InboxKind.Transfer, $"Exchange deal off: {p.Name}", $"**{seller.Name}** accepted your offer for **{p.Name}**, but {exWhy} The exchange is off.", BidLinkKey(bid), playerId: p.Id);
+                if (bid.SellerSeat >= 0 && bid.SellerSeat < World.HumanSeats && SeatOccupied[bid.SellerSeat])
+                    Post(bid.SellerSeat, InboxKind.Transfer, $"Exchange deal off: {p.Name}", $"The exchange with **{buyer.Name}** for **{p.Name}** is off: {exWhy}", playerId: p.Id);
+                return false;
+            }
             if (bid.Counter == null) RumourTalks(bid, p, buyer, seller);   // karşı teklifsiz kabul: kulüp oyuncuyla görüşmeye geçiyor (karşı teklif olduysa söylenti o an değerlendirildi)
             bid.Status = BidStatus.Accepted; bid.Agreed = terms.Clone(); bid.ClosedOn = today;
             CloseBidQuestion(bid);
@@ -273,6 +297,7 @@ namespace SuperLig.Core.Commands
             // oyuncunun menajeri TransferContractDelayDays gün sonra gelir: o gün sözleşme görüşmesi açılır ve yanıt zorunlu mesaj düşer (OpenContractTalks)
             int delay = Math.Max(1, MoraleModel.Pick(GameConfig.Current.TransferContractDelayDays, MoraleModel.Salt(World.Settings.Seed, 0xC0DE, bid.Id)));
             bid.TalksOn = today.AddDays(delay);
+            ExchangeCreate(bid);   // takas: her takas oyuncusu için bacak — oyuncu satan kulüple sözleşme görüşür (GameSession.Exchange.cs)
             GameLog.Event(today, $"transfer — kulüple ANLAŞMA ({buyer.Name} ← {seller.Name}, {p.Name}): {what}; sözleşme görüşmesi {bid.TalksOn:dd.MM.yyyy}");
             if (bid.BuyerSeat >= 0 && bid.BuyerSeat < World.HumanSeats && SeatOccupied[bid.BuyerSeat])
                 Post(bid.BuyerSeat, InboxKind.Transfer, $"{seller.Name} accept your offer for {p.Name}",
@@ -281,7 +306,7 @@ namespace SuperLig.Core.Commands
                 Post(bid.SellerSeat, InboxKind.Transfer, releaseClause ? $"{p.Name}: release clause met by {buyer.Name}" : $"{p.Name}: fee agreed with {buyer.Name}",
                     releaseClause ? $"**{buyer.Name}** have met **{p.Name}**'s release clause with **{what}** — you cannot refuse the offer. The move goes through if he agrees a contract with them."
                                   : $"You have agreed **{what}** with **{buyer.Name}** for **{p.Name}**. The move goes through if he agrees a contract with them.", playerId: p.Id);
-            if (bid.BuyerSeat >= 0 && !bid.AiBuyer) AiRivalDraw(p, buyer, seller, bid.Agreed.Guaranteed);   // insan alıcı yapay zekâ kulübüyle anlaştı: kurayla yapay zekâ talibi (aynı bonservisle)
+            if (bid.BuyerSeat >= 0 && !bid.AiBuyer && !bid.Agreed.HasExchange) AiRivalDraw(p, buyer, seller, bid.Agreed.Guaranteed);   // insan alıcı yapay zekâ kulübüyle anlaştı: kurayla yapay zekâ talibi (aynı bonservisle)
             if (DeadlineRush) OpenContractTalks(bid);   // pencerenin son günü: oyuncunun menajeri hemen gelir
             return true;
         }
@@ -299,7 +324,7 @@ namespace SuperLig.Core.Commands
             {
                 case 1:
                     GameLog.Event(World.Calendar.Today, $"transfer teklifine yanıt ({seller.Name} → {buyer.Name}, {p.Name}): KABUL (menajer)");
-                    if (!BidAgreed(bid, bid.Offer)) return CommandResult.Success($"Accepted — but {buyer.Name}'s board has blocked the transfer. {sur} stays.");
+                    if (!BidAgreed(bid, bid.Offer)) return CommandResult.Success(bid.Status == BidStatus.Refused ? $"Accepted — but the deal is off: {bid.Response}" : $"Accepted — but {buyer.Name}'s board has blocked the transfer. {sur} stays.");
                     return CommandResult.Success($"Accepted — {buyer.Name} will now talk to {sur} about a contract.");
                 case 2:
                     GameLog.Event(World.Calendar.Today, $"transfer teklifine yanıt ({seller.Name} → {buyer.Name}, {p.Name}): RET (menajer)");
@@ -309,6 +334,7 @@ namespace SuperLig.Core.Commands
                 case 3:
                 {
                     string err = TransferAi.Normalize(cmd.Terms); if (err != null) return CommandResult.Fail(err);
+                    err = ExchangeCheck(buyer, seller, cmd.Terms, p, bid.Id); if (err != null) return CommandResult.Fail(err);   // takas: alıcının oyuncuları istenebilir
                     var ct = cmd.Terms.Clone();
                     bid.Previous = bid.Offer; bid.Counter = ct; bid.Status = BidStatus.Countered;
                     bid.AddStep(World.Calendar.Today, seller.Id, ct);   // teklif geçmişi: satıcının karşı teklifi
@@ -512,6 +538,7 @@ namespace SuperLig.Core.Commands
             var today = World.Calendar.Today;
             foreach (var it in bid.Agreed.Items)
             {
+                if (it.Kind == BidItemKind.ExchangePlayer || it.Kind == BidItemKind.ExchangeFor) continue;   // takas kalemi yükümlülük değildir
                 var o = new TransferObligation { Id = World.Obligations.Count + 1, Kind = it.Kind, PlayerId = p.Id, PayerClubId = buyer.Id, PayeeClubId = seller.Id, Amount = it.Amount, N = it.N, Pct = it.Pct, Achievement = it.Achievement, BaseFee = bid.Agreed.Guaranteed, Start = today };
                 if (it.Kind == BidItemKind.Instalments) { o.MonthsLeft = Math.Max(1, it.Months); o.NextDue = today.AddMonths(1); }
                 if (it.Kind == BidItemKind.WageContribution) { o.PayerClubId = seller.Id; o.PayeeClubId = buyer.Id; o.MonthsLeft = Math.Max(1, it.Months); o.NextDue = today.AddMonths(1); }

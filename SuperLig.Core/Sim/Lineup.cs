@@ -204,7 +204,7 @@ namespace SuperLig.Core.Sim
             // yapay zekâ kulübünde oynayabilen A takımı oyuncusu maç kadrosunu (11 + BenchSize yedek) dolduramıyorsa ya da kaleci 2'den azsa U21'in oynayabilenleri de havuza girer — sakatlık / ceza
             // krizinde forvete kaleci yazılmaz, altyapıdan çağrılır; yedek yerleri boş kalmaz (çözücü en iyiyi seçer: U21 oyuncusu ancak boşluğu doldurur — yerdeki OVR'ı yorgun A takımı oyuncusundan
             // yüksekse ilk 11'e de girer). Dinlenme süzgecinden SONRA eklenir: U21 hep dinçtir (oynamaz), süzgeçten önce eklenince dinç havuzu U21'le doluyor ve yorgun A takımı yerine 9 U21 ilk 11'e
-            // yazılıyordu. İnsan kulübünde yok (U21 → A takımı menajerin kararı, FIRST TEAM ▲).
+            // yazılıyordu. İnsan kulübünde yok (U21 → A takımı menajerin kararı: sağ tık menüsünde Promote to First Team).
             if (!club.IsHuman && (pool.Count < 11 + BenchSize || pool.Count(p => p.IsGoalkeeper) < 2))
             {
                 var youth = world.YouthOf(club).Where(p => p.AvailableFor(comp)).ToList();

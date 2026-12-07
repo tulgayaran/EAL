@@ -183,7 +183,7 @@ namespace SuperLig.Game.Pages
             body.Add(DraftBudgetBar(Boot.LocalSeat, fees, wages, "Selected"));   // imzalananlar (açık artırma, ön seçim) soluk dilimde
             // "Selected: fees + wages = …" satırı yok: FEES / WAGES kutuları ve çubuğun altındaki hesap dökümü (Selected → Left after that) aynı bilgiyi verir
             body.Add(PositionTiles(World.PlayersOf(club).Concat(picked)));
-            body.Add(CoverageBox("POSITION COVERAGE", () => World.PlayersOf(club).Concat(picked), 320, World, club, club));   // kadro + seçilenlerle; sağ üstte görünüm: ortalama kapsama / Best XI   // kadro + seçilenlerle mevki planı
+            body.Add(CoverageBox("POSITION COVERAGE", () => World.PlayersOf(club).Concat(picked), 360, World, club, club));   // kadro + seçilenlerle; sağ üstte görünüm: ortalama kapsama / Best XI   // kadro + seçilenlerle mevki planı
 
             if (st.NegotiationDone)
             {

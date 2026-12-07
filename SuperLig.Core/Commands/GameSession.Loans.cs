@@ -19,6 +19,7 @@ namespace SuperLig.Core.Commands
     /// LoanAi.SimPlayed); aylık ücret alan kulüpten verene (Loan Fees / Loan Fees Received), maaş payları iki kulübe (Player Wages; U21'den giden oyuncuda verenin payı Youth Setup, kasayı oynatmaz).
     /// Ay ortasında başlayan / biten kiralıkta tutarlar gün sayısıyla orantılanır. Söz üst üste LoanMissedMonths ay tutulmazsa veren kulüp geri çağırabilir (yapay zekâ LoanRecallPct olasılıkla çağırır).
     /// Kiralık oyuncu: satılamaz, listelenemez, U21'e indirilemez; ona transfer ya da kiralık teklifi yapılamaz; alan kulübün aylık maaş toplamına girmez (payı ayrı satırdır).
+    /// Yapay zekâ kulüpleri kendi aralarında da kiralar (GameSession.AiLoansDaily — AiClubs.cs; teklifsiz, PlayerLoan.BidId 0): o kiralıkta para akmaz, ay hesabı günlüğe tek satırda toplanır.
     /// </summary>
     public sealed partial class GameSession
     {
@@ -443,6 +444,8 @@ namespace SuperLig.Core.Commands
             long fee = (long)Math.Round((played ? t.PlayingFee : t.UnusedFee) * frac);
             int pct = played ? t.PlayingWagePct : t.UnusedWagePct;
             long monthly = (long)Math.Round(p.Wage / 12.0 * frac), toShare = monthly * pct / 100, fromShare = monthly - toShare;
+            bool aiOnly = !from.IsHuman && !to.IsHuman;   // yapay zekâ kulüpleri arasında kiralık (GameSession.AiLoansDaily): para akmaz, deftere yazılmaz
+            if (aiOnly) { fee = 0; toShare = 0; fromShare = 0; }
             string month = monthEnd.ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture);
             if (fee > 0)
             {
@@ -458,13 +461,15 @@ namespace SuperLig.Core.Commands
             bool promise = t.PlayingTime != LoanPlayingTime.None;
             if (played) { loan.MonthsPlayed++; loan.Missed = 0; } else { loan.MonthsUnused++; if (promise) loan.Missed++; }
             loan.Matches = loan.Apps = loan.Starts11 = 0;
-            GameLog.Event(World.Calendar.Today, $"kiralık ay hesabı ({p.Name}, {from.Name} → {to.Name}; {month}, {days} gün): {(played ? "OYNADI" : "oynamadı")}{(tracked ? $" ({apps} maç, {starts} ilk 11 / kulübün {matches} maçı)" : $" (kura; {apps} maç)")}; ücret {Money.Format(fee)}, maaş payı alan %{pct} = {Money.Format(toShare)}, veren {Money.Format(fromShare)}{(promise ? $"; söz tutulmayan ay {loan.Missed}" : "")}");
+            if (!aiOnly) GameLog.Event(World.Calendar.Today, $"kiralık ay hesabı ({p.Name}, {from.Name} → {to.Name}; {month}, {days} gün): {(played ? "OYNADI" : "oynamadı")}{(tracked ? $" ({apps} maç, {starts} ilk 11 / kulübün {matches} maçı)" : $" (kura; {apps} maç)")}; ücret {Money.Format(fee)}, maaş payı alan %{pct} = {Money.Format(toShare)}, veren {Money.Format(fromShare)}{(promise ? $"; söz tutulmayan ay {loan.Missed}" : "")}");
             if (report == null) return;
             string use = tracked ? (matches > 0 ? $"started {starts}, played {apps} of {matches} match{(matches == 1 ? "" : "es")}" : "no matches") : (played ? $"played ({apps} match{(apps == 1 ? "" : "es")})" : "did not play");
             string kept = !promise ? "" : played ? " — playing time as agreed" : $" — **below the agreed playing time** ({LoanAi.PlayingTimeLabel(t.PlayingTime)}; {loan.Missed} month{(loan.Missed == 1 ? "" : "s")} running)";
             if (from.IsHuman && SeatHere(from.Seat)) Line(report, from.Seat, $"- **{p.Name}** at {to.Name}: {use}{kept}; {Money.Format(fee)} fee received, they pay {pct}% of his wages.{(CanRecall(loan) && !t.Recall ? " You may **recall** him." : "")}");
             if (to.IsHuman && SeatHere(to.Seat)) Line(report, to.Seat, $"- **{p.Name}** from {from.Name}: {use}{kept}; {Money.Format(fee)} fee and {pct}% of his wages paid ({Money.Format(toShare)}).{(promise && !played && loan.Missed >= GameConfig.Current.LoanMissedMonths ? $" {from.Name} may now **recall** him." : "")}");
         }
+        /// <summary>Yapay zekâ kulüpleri arasındaki kiralık mı (iki kulüp de insan değil).</summary>
+        private bool AiOnlyLoan(PlayerLoan l) { var a = World.GetClub(l.FromClubId); var b = World.GetClub(l.ToClubId); return a != null && b != null && !a.IsHuman && !b.IsHuman; }
         private static void Line(Dictionary<int, List<string>> report, int seat, string line) { if (!report.TryGetValue(seat, out var l)) report[seat] = l = new List<string>(); l.Add(line); }
 
         /// <summary>Ayın 1'i: süren bütün kiralıkların biten ay hesabı; insan kulüplerine tek mesajda aylık kiralık raporu; sözü üst üste tutulmayan kiralıkta veren yapay zekâ kulübü oyuncuyu
@@ -473,7 +478,14 @@ namespace SuperLig.Core.Commands
         {
             var active = World.Loans.Where(l => l.Status == LoanStatus.Active).ToList(); if (active.Count == 0) return;
             var report = new Dictionary<int, List<string>>();
-            foreach (var l in active) LoanSettle(l, monthEnd, closing: false, report: report);
+            int aiN = 0, aiPlayed = 0, aiUnused = 0, aiRecalled = 0;   // yapay zekâ kulüpleri arasındaki kiralıklar: günlüğe tek satır
+            foreach (var l in active)
+            {
+                int played = l.MonthsPlayed, unused = l.MonthsUnused;
+                LoanSettle(l, monthEnd, closing: false, report: report);
+                if (!AiOnlyLoan(l)) continue;
+                aiN++; if (l.MonthsPlayed > played) aiPlayed++; else if (l.MonthsUnused > unused) aiUnused++;
+            }
             string month = monthEnd.ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture);
             foreach (var kv in report.OrderBy(k => k.Key)) Post(kv.Key, InboxKind.Transfer, $"Loan report: {month}", string.Join("\n", kv.Value));
             int limit = GameConfig.Current.LoanMissedMonths;
@@ -481,8 +493,9 @@ namespace SuperLig.Core.Commands
             {
                 if (l.Status != LoanStatus.Active || l.Terms.PlayingTime == LoanPlayingTime.None || l.Missed < limit) continue;
                 var from = World.GetClub(l.FromClubId); if (from == null || from.IsHuman) continue;   // insan veren kulüp kendisi karar verir (raporda "You may recall him")
-                if (LoanAi.RecallRoll(World, l, monthEnd)) EndLoan(l, "recalled");
+                if (LoanAi.RecallRoll(World, l, monthEnd)) { if (AiOnlyLoan(l)) aiRecalled++; EndLoan(l, "recalled"); }
             }
+            if (aiN > 0) GameLog.Event(World.Calendar.Today, $"kiralık ay hesabı — yapay zekâ kulüpleri arasında {aiN} kiralık ({month}): oynadı {aiPlayed}, oynamadı {aiUnused}, geri çağrılan {aiRecalled}");
         }
 
         // =====================================================================

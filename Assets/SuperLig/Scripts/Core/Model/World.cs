@@ -311,6 +311,9 @@ namespace SuperLig.Core.Model
         /// <summary>Fikstür kuralı: ilk N haftada insan takımları birbiriyle oynamaz. Karar: 0 — kural kapalı (insan–insan maçı ilk haftadan itibaren gelebilir). Oyunun ayarıdır, kayda girer:
         /// yeni oyunlarda geçerli; eski kayıt kendi değeriyle sürer.</summary>
         public int NoHumanClashRounds { get; set; } = 0;
+        /// <summary>Scout listesindeki bilgi payları (%): full, good, fair — kalan poor (Knowledge.Shares). Oyunun ayarıdır, kayda girer (v137): yeni oyun kurulurken GameConfig.KnowPublicPct /
+        /// KnowGoodPct / KnowFairPct yazılır (WorldBuilder); eski kayıt kendi paylarıyla sürer (13 / 40 / 47). null: GameConfig'ten okunur (kayıtsız kurulan dünya — araçlar).</summary>
+        public double[] KnowShares { get; set; }
         public DateTime SeasonStart { get; set; } = new DateTime(2026, 7, 1);
         /// <summary>İlk lig maçı günü — PAZAR (lig maçları pazar; Şampiyonlar Ligi salı, FA Cup çarşamba, Europa League perşembe).</summary>
         public DateTime FirstMatchDay { get; set; } = new DateTime(2026, 8, 16);

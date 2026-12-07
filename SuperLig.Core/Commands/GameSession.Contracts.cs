@@ -254,6 +254,11 @@ namespace SuperLig.Core.Commands
                     deal.CompletesOn = deal.PreContract && PreContractOpen(p) ? World.SeasonStartDate.AddYears(1) : TransferJoinDate();   // pencere açıksa bugün, değilse sıradaki açılış; ön sözleşmede oyuncunun sözleşmesi bitince (sıradaki sezonun ilk günü)
                     CloseConfirmQuestion(deal);
                     GameLog.Event(today, $"transfer ONAY ({club.Name} ← {p.Name}): bütçeden ayrılan {Money.Format(cost)} (kalan {Money.Format(club.TransferBudget)}); katılım {deal.CompletesOn:dd.MM.yyyy}");
+                    if (ExchangeLeg(deal))   // takas: tek başına tamamlanmaz — bütün bacaklar hazır olunca birlikte (ExchangeSweep, bu komutun ardından); katılım gününü o yazar
+                    {
+                        deal.CompletesOn = null;
+                        return CommandResult.Success($"Confirmed — {sur} moves as soon as every part of the exchange is ready.");
+                    }
                     if (deal.CompletesOn.Value.Date <= today.Date) { CompleteDeal(deal); SigningNews(deal); return CommandResult.Success($"Confirmed — {sur} has joined {club.Name}."); }
                     SigningNews(deal);   // imza haberi: ertesi gün herkese
                     Post(seat, InboxKind.Transfer, $"Transfer confirmed: {p.Name}", $"{(cost > 0 ? $"**{Money.Format(cost)}** is set aside from your transfer budget ({Money.Format(club.TransferBudget)} left) and leaves the overall balance when he joins. " : "")}**{p.Name}** joins when the transfer window opens on **{deal.CompletesOn.Value:d MMMM}**.", playerId: p.Id);

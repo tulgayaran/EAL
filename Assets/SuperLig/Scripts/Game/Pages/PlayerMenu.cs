@@ -239,24 +239,36 @@ namespace SuperLig.Game.Pages
             return () => { UIShell.Instance.CloseModal(); UIShell.Instance.Open(new TransferOfferPage(p)); };
         }
 
-        /// <summary>Scout görevi onayı (FM'deki "Scout Player" penceresi): soru + ücret, kasa, ne zaman ne gelir; Yes → ScoutPlayerCommand. Oyuncu sayfasındaki düğmeler de bunu açar.</summary>
+        /// <summary>Scout görevi onayı (FM'deki "Scout Player" penceresi): soru + ücret, kasa, ne zaman ne gelir, görevi yapacak scout (boştaki scoutlar — en iyisi seçili; karar: otomatik atama,
+        /// istenirse başka scout); Yes → ScoutPlayerCommand. Oyuncu sayfasındaki düğmeler de bunu açar.</summary>
         public static void ConfirmScout(Player p, ScoutMode mode)
         {
             var world = Boot.World; var my = Boot.MyClub; if (world == null || my == null) return;
-            int level = Knowledge.LevelIndex(world, my, p);   // 0 none · 1 fair · 2 good
+            int level = Knowledge.LevelIndex(world, my, p);   // 0 poor / none · 1 fair · 2 good
             var (fee, days, _) = GameSession.ScoutTerms(mode, level);
             string what = mode == ScoutMode.Full ? "until he is fully scouted" : "for a week";
-            string effect = mode == ScoutMode.Full ? $"Full report in {GameSession.ApproxDuration(days)} (give or take a week): every attribute exact."
+            string effect = mode == ScoutMode.Full ? $"Full report in {GameSession.ApproxDuration(days)} (give or take a week): a single value for every attribute."
                                                    : $"Report in {days} days.";
+            // Görevi yapacak scout: boştakiler, en iyisi başta ve seçili (çekirdeğin otomatik seçimiyle aynı sıra — StaffEffects.FreeScouts)
+            var free = StaffEffects.FreeScouts(world, my); int pick = 0; VisualElement chooser = null;
+            if (free.Count > 0)
+            {
+                chooser = new VisualElement(); chooser.AddToClassList("row"); chooser.style.alignItems = Align.Center; chooser.style.marginTop = 12;
+                var cl = new Label("Scout"); cl.AddToClassList("modal-body"); cl.style.marginTop = 0; cl.style.marginRight = 10; chooser.Add(cl);
+                var dd = new DropdownField(free.Select(x => $"{x.Name} — {x.Stars:0.#}★").ToList(), 0) { tooltip = "Who takes the assignment: your best free scout unless you pick another" };
+                dd.AddToClassList("years-dd"); dd.style.minWidth = 240;
+                dd.RegisterValueChangedCallback(_ => pick = Math.Max(0, Math.Min(free.Count - 1, dd.index)));
+                chooser.Add(dd);
+            }
             UIShell.Instance.Confirm("Scout Player",
                 $"Ask the scouting pool to scout {p.Name} {what}?",
                 $"Costs {Money.Format(fee)} from your overall balance (now {Money.Format(my.Balance)}). " + effect,
                 () =>
                 {
-                    var r = Boot.Send(new ScoutPlayerCommand { PlayerId = p.Id, Mode = mode });
+                    var r = Boot.Send(new ScoutPlayerCommand { PlayerId = p.Id, Mode = mode, ScoutId = free.Count > 0 ? free[pick].Id : 0 });
                     UIShell.Instance.Toast(r.Message);
                     if (r.Ok) { Refresh(); UIShell.Instance.RefreshTopbarPublic(); }
-                });
+                }, extra: chooser);
         }
     }
 }

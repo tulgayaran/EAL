@@ -176,21 +176,18 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 64)] public int FaCupLeagueOne = 13, FaCupLeagueTwo = 7;
 
         // ---- Scout seviyesi ve bilgi belirsizliği (bkz. Knowledge, Club.ScoutLevel) ----
-        /// <summary>Scout seviyesi 1–5: scout kadrosunun kalitesinden (Sim.StaffEffects.ScoutLevel; personel yokken 3). Tanınmayan oyuncuda aralık genişlikleri seviyeye göre:</summary>
-        [DataMember(Order = 35)] public double KnowCaWidthLv1 = 1.5, KnowCaWidthLv5 = 0.5;      // GOOD derecesinin CA yıldız aralığı genişliği, seviye 1 → 5 (yarım yıldıza yuvarlanır: seviye 2'nin altı 1,5★ · 2–4 arası 1★ · 4'ün üstü 0,5★)
-        /// <summary>Her alt derecede CA aralığı bu kadar genişler: fair = good + adım, none = good + 2 × adım; yarım yıldızın katı olmalı. 0 (karar): her derecede aynı genişlik — seviye 3'te (draft,
-        /// scout listesinde olmayan oyuncu) good · fair · none 1★. Geniş CA bandı (none 2★) oyuncunun potansiyelini içine alıyor, PA yıldızları CA'nın aynısı görünüyordu; dereceler nitelik
-        /// belirsizliğinde ve PA payında ayrışır.</summary>
-        [DataMember(Order = 35)] public double KnowCaWidthStep = 0;
+        /// <summary>Scout seviyesi 1–5: scout kadrosunun kalitesinden (Sim.StaffEffects.ScoutLevel; personel yokken 3). Tanınmayan oyuncuda aralık genişlikleri seviyeye göre. CA aralığının ayrı bir
+        /// genişlik ayarı yoktur: gösterilen nitelik aralıklarının uçlarından hesaplanır (Knowledge.CaRange) — nitelik genişlikleri (KnowAttrWidthLv1 / Lv5, KnowAttrSpread) onu da belirler.</summary>
         [DataMember(Order = 36)] public double KnowPaExtraLv1 = 1.0, KnowPaExtraLv5 = 0.0;      // PA aralığına eklenen pay (her iki uca)
         [DataMember(Order = 37)] public double KnowAttrWidthLv1 = 5, KnowAttrWidthLv5 = 3;      // nitelik aralığı genişliği (1–20); karar: seviye 5'te bile none 3 basamak kalsın (eski 6→2 ile sezonda her sınıf ±1 görünüyordu); draft (seviye 3) = 4
         /// <summary>Kamu bilgisi (herkese eşit, bütçeden bağımsız): oyuncuların %KnowPublicPct'i (isteğe bağlı bant A yıldızları da: KnowPublicBandA)
         /// herkesçe tam; gerisi full ile partial ARASINDA — belirsizlik çarpanı [KnowMinFactor, 1] oyuncu + seed ile deterministik (herkese aynı),
-        /// PA payı ve nitelik sınıfı çarpandan, CA aralığının genişliği dereceden (KnowCaWidthLv1 / Lv5 + KnowCaWidthStep). INFO: full / good (çarpan &lt;0,45) / fair (&lt;0,75) / none; paylar KnowPublicPct / KnowGoodPct / KnowFairPct / kalan.
-        /// Karar: scout listesinde NONE yoktur — üç pay 100 eder (13 / 40 / 47); none yalnız liste dışı oyuncudadır (Knowledge.DraftListed, VagueFactor).</summary>
-        [DataMember(Order = 38)] public double KnowPublicPct = 13;    // bant A'nın tamamı + bant dışının %13'ü full; kalan good / fair
-        /// <summary>Kısmi tanınan payları (%): good (dar aralık) / fair (orta); kalan none (en geniş). full + good + fair ≤ 100.</summary>
-        [DataMember(Order = 38)] public double KnowGoodPct = 40, KnowFairPct = 47;   // none payı 0 (full + good + fair = 100)
+        /// PA payı ve nitelik sınıfı çarpandan, CA aralığı nitelik aralıklarından (Knowledge.CaRange). INFO: full / good (çarpan &lt;0,45) / fair (&lt;0,75) / poor; paylar KnowPublicPct / KnowGoodPct / KnowFairPct / kalan.
+        /// Karar: beş seviye — scout listesinde FULL / GOOD / FAIR / POOR (10 / 25 / 35 / 30); NONE yalnız liste dışı (scoutlanmamış) oyuncudadır (Knowledge.Unscouted, VagueFactor).
+        /// Paylar yeni oyun kurulurken oyunun ayarına yazılır (WorldSettings.KnowShares, kayda girer): süren oyun kendi paylarıyla sürer.</summary>
+        [DataMember(Order = 38)] public double KnowPublicPct = 10;    // bant A'nın tamamı + bant dışının %10'u full; kalan good / fair / poor
+        /// <summary>Kısmi tanınan payları (%): good (dar aralık) / fair (orta); kalan poor (en geniş). full + good + fair ≤ 100.</summary>
+        [DataMember(Order = 38)] public double KnowGoodPct = 25, KnowFairPct = 35;   // poor payı 30 (100 − full − good − fair)
         [DataMember(Order = 38)] public bool KnowPublicBandA = true;    // bant A yıldızları (OVR ≥ DraftBandA) özel kural (aşağıda); false → herkes gibi paylara göre
         /// <summary>Bant A: en ünlü KnowBandAFull yıldız (OVR sırasıyla) herkese TAM; kalanlar seed'e göre karışık sırayla KnowBandAGood good, KnowBandAFair fair, gerisi none.
         /// Karar: bütün ünlüler FULL — KnowBandAFull bandın büyüklüğünü aşar (999), kalan kotalar boşta kalır.</summary>
@@ -199,17 +196,16 @@ namespace SuperLig.Core.Model
         /// <summary>Nitelik başına sınıf sapması (%): oyuncunun temel genişlik sınıfından (good 2 / fair 3 / none 4) −2, −1, 0, +1, +2 sınıf; 1–4 dışına düşen pay
         /// sınır sınıfa eklenir. Sınıf 1 = KESİN, 2 = dar (azaminin %30'u), 3 = orta (%65), 4 = azami. Good oyuncuda %25 kesin / %50 dar / %15 orta / %10 geniş.</summary>
         [DataMember(Order = 38)] public double[] KnowAttrSpread = { 10, 15, 50, 15, 10 };
-        /// <summary>Draft boyunca herkes aynı belirsizlikle görür: sabit scout seviyesi (3 → CA aralığı good 1★ · fair 1,5★ · none 2★, PA +½★, nitelik 4 basamak). Oyun başlayınca kulübün ScoutLevel'ı geçer.</summary>
+        /// <summary>Draft boyunca herkes aynı belirsizlikle görür: sabit scout seviyesi (3 → PA +½★, nitelik 4 basamak; CA aralığı niteliklerden). Oyun başlayınca kulübün ScoutLevel'ı geçer.</summary>
         [DataMember(Order = 39)] public double KnowDraftLevel = 3;
-        /// <summary>Scout tahmini (tam rapor sonrası): nitelik tek sayı gösterilir ama gerçek değerden sapabilir; scout seviyesi 1…5 için (dizinin 5 girişi) niteliğin
-        /// TAM çıkma yüzdesi ve ±1 sapma yüzdesi (kalan ±2). Seviye 5'te her şey tam; 1'de %25 tam / %50 ±1 / %25 ±2. PA: (100 − tam%) olasılıkla ±½★.
-        /// Sapma (kulüp, oyuncu, nitelik) için seed'den deterministik — iki kulüp aynı oyuncuyu farklı görebilir. Oyuncu imzalanınca gerçek değerler açılır.</summary>
-        [DataMember(Order = 39)] public double[] KnowScoutExactPct = { 25, 40, 60, 80, 100 };
-        [DataMember(Order = 39)] public double[] KnowScoutOnePct = { 50, 45, 35, 20, 0 };
+        /// <summary>SCOUTUN DOĞRU SAYIYA GİTME OLASILIĞI (%; karar — Knowledge.CorrectPct, BeliefDev; tasarım §5.4): oyuncuyu scout eden kişinin her nitelikte çektiği kuranın doğru çıkma yüzdesi,
+        /// scoutun seviyesi 1…5 için (dizinin 5 girişi; ara seviyede doğrusal). Seviye = Judging niteliği / 4 — scoutun yıldızıyla aynı ölçek (nitelikler için Judging Player Ability, PA için
+        /// Judging Player Potential): 1★ %25 · 2★ %40 · 3★ %60 · 4★ %80 · 5★ %95. Kura yanlış çıkarsa scout gerçeğin 1 altına ya da 1 üstüne gider (en çok 1 basamak); daralan aralık o sayıya
+        /// yaklaşır, tam raporda tek değer odur. PA: yanlış kurada potansiyel aralığı ±½★ kayar. Kura (scout, oyuncu, nitelik) için seed'den deterministik — iki scout aynı oyuncuyu farklı
+        /// görebilir. Oyuncu imzalanınca gerçek değerler açılır.</summary>
+        [DataMember(Order = 39)] public double[] KnowScoutExactPct = { 25, 40, 60, 80, 95 };
 
         // ---- Kuruluş draft'ı (bkz. DraftGenerator) ----
-        /// <summary>Her menajere sunulan liste büyüklüğü.</summary>
-        [DataMember(Order = 40)] public int DraftListSize = 290;   // karar: bant A (ünlüler, 68) herkese ortak; kalan 222 yer menajere özel
         /// <summary>Bant alt sınırları (OVR): A herkese tam; B, C, D sabit karışımla. Karar: ünlüler (bant A) OVR 83 ve üstüdür — herkesin listesinde ortak ve FULL (varsayılan dünyada 68 oyuncu, süperstarlar hariç).</summary>
         [DataMember(Order = 41)] public int DraftBandA = 83, DraftBandB = 75, DraftBandC = 70, DraftBandD = 60;
         /// <summary>B/C/D karışımı (%), herkese aynı — scout bütçesinden bağımsız (bütçe yalnızca aralık belirsizliğini etkiler).</summary>
@@ -595,7 +591,7 @@ namespace SuperLig.Core.Model
         /// oyuncu satan kulüp bir hak daha kazanır. Kulüp her gün kalan hak ÷ dönemin kalan günü olasılıkla pazara çıkar. MEVKİ: kadro şablonunun (SquadFiller) her sınıfı için ağırlık =
         /// AiNeedBase + (ilk 11 ortalaması − sınıfın ilk tercihlerinin ortalaması, eksi değilse) + eksik oyuncu sayısı × AiNeedDepth; sınıf bu ağırlıklarla kurayla seçilir. ADAY: ana mevkisi o sınıftan,
         /// OVR'ı sınıfın en zayıf oyuncusundan en az AiBuyMinGain yüksek (sınıfta eksik varsa yedek seviyesi yeter) ve kulübün ilk 11 ortalamasını en çok AiBuyFitHigh aşan, yaşı en çok AiBuyMaxAge.
-        /// Sıra: OVR + (potansiyel − OVR) × AiBuyPotentialWeight − (yaş − AiBuyAgeFrom, eksi değilse) × AiBuyAgePenalty ± AiBuyNoise (kura);
+        /// Sıra: OVR + (potansiyel − OVR) × gelişimin yaş çarpanı (Development.AgeFactor) × AiBuyPotentialWeight − (yaş − AiBuyAgeFrom, eksi değilse) × AiBuyAgePenalty ± AiBuyNoise (kura);
         /// en iyi AiBuyTries adaya sırayla gidilir. HARCAMA: o alımda harcanabilir tutar = kullanılabilir bütçenin AiBuySpendPct yüzdesi (alım başına kura); bonservis ayrıca oyuncunun değerinin
         /// SaleCeilingListed / SaleCeilingUnlisted yüzdesini aşmaz. Satan kulüp Sim.TransferAi'nin satış kararını verir (yer, ret olasılığı, güç farkı; fiyat = değer × TransferAsk* × TransferAskFloor);
         /// ilk 11 oyuncusunu (vazgeçilmez / ilk 11) yalnız ilk 11 ortalaması kendisininkinden en az AiBuyStarterGap yüksek kulübe verir; bu sezon gelen oyuncusunu satmaz. SATIŞ HAKKI: kulüp pazar dönemi
@@ -608,6 +604,54 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 296)] public double AiBudgetCarryPct = 50, AiBuyMinGain = 1, AiBuyFitHigh = 3, AiBuyStarterGap = 2, AiNeedBase = 1, AiNeedDepth = 2, AiBuyPotentialWeight = 0.3, AiBuyAgePenalty = 1, AiBuyNoise = 3;
         [DataMember(Order = 296)] public int[] AiBuysSummer = { 2, 3 }, AiBuysWinter = { 0, 2 }, AiSellsSummer = { 2, 4 }, AiSellsWinter = { 0, 2 }, AiContractYears = { 2, 5 }, AiSnatchWarnDays = { 7, 10 };
         [DataMember(Order = 296)] public int AiBuyAgeFrom = 29, AiBuyMaxAge = 33, AiBuyTries = 12, AiSquadMax = 30;
+        /// <summary>YAPAY ZEKÂ KULÜPLERİ ARASINDA KİRALIK (karar; Sim.AiClubs.FindLoan, GameSession.AiLoansDaily — tasarım §9 "Yapay zekâ kulüpleri arasında kiralık"). AiLoanOn: açık mı.
+        /// KİRALAYAN: ligi oynanan yapay zekâ kulübü (AiClubs.Borrows) pazar dönemi başına kurayla AiLoansSummer / AiLoansWinter ([en az, en çok]) oyuncu kiralar; her gün kalan hak ÷ dönemin kalan günü
+        /// olasılıkla dener; aynı anda en çok LoanMaxIn kiralık oyuncusu olur, A takımı AiSquadMax'a vardıysa kiralamaz. VEREN: ilk 11 ortalaması kiralayanınkinden en az LoanLowerGap yüksek yapay zekâ kulübü
+        /// (havuz kulübü değil); aynı anda en çok AiLoanMaxOut oyuncusu kiralıkta olur; A takımından verdiği oyuncu kadrosunu tabanın (AiSquadMin / AiSquadMinGk; tabanı olmayan kulüpte AiSquadDonorKeep /
+        /// AiSquadDonorKeepGk) altına düşürmez. OYUNCU: U21 kadrosundaki genç (U21MaxAge ve altı) ya da A takımında rotasyonun dışında kalan oyuncu (OVR sırasıyla TransferRotationRank. sıradan sonra;
+        /// rotasyondaki genç de verilmez); kulübüne son TransferNewDays günde gelmiş, futbolu bırakacak, yaşı AiBuyMaxAge'i aşan ve bir insan menajerin peşinde olduğu oyuncu verilmez. MEVKİ: alımdaki ihtiyaç
+        /// kurası (AiNeedBase / AiNeedDepth); oyuncunun OVR'ı o sınıfta kiralayanın ilk tercihlerinin en zayıfından en az AiBuyMinGain yüksek (oynayacak), ilk 11 ortalamasını en çok AiBuyFitHigh aşar.
+        /// SIRA: OVR + (potansiyel − OVR) × gelişimin yaş çarpanı (Development.AgeFactor) × AiLoanPotentialWeight ± AiBuyNoise (kura) — puanı en yüksek aday kiralanır. ŞARTLAR: sezon sonuna kadar; uyum (OVR − ilk 11 ortalaması) ≥ LoanStarterFit ise
+        /// Regular Starter, değilse Squad Player sözü; para akmaz. Söz üst üste LoanMissedMonths ay tutulmazsa veren kulüp LoanRecallPct olasılıkla geri çağırır (kiralığın olağan kuralı).</summary>
+        [DataMember(Order = 309)] public bool AiLoanOn = true;
+        [DataMember(Order = 309)] public int[] AiLoansSummer = { 0, 2 }, AiLoansWinter = { 0, 1 };
+        [DataMember(Order = 309)] public int AiLoanMaxOut = 4;
+        [DataMember(Order = 309)] public double AiLoanPotentialWeight = 1.0;
+        /// <summary>YAPAY ZEKÂ KULÜPLERİ ARASINDA TAKAS (karar; Sim.AiClubs.FindDeal → ExchangePick — tasarım §9 "Yapay zekâ kulüplerinin pazarı", Takas satırı): kulüp başka yapay zekâ kulübünden
+        /// oyuncu alırken bonservis o alımda harcanabilir tutarı aşıyorsa her zaman, aşmıyorsa AiExchangePct olasılıkla (%; alım başına kura) kendi oyuncusunu takasa koyar; 0: takas yok.
+        /// Aday ve değer biçme insan takasının ayarlarıyladır: değer aralığı SaleExchangeShare, satıcının biçtiği değer ExchangeCreditPct, alıcıya maliyeti ExchangeOwnCostPct.</summary>
+        [DataMember(Order = 310)] public double AiExchangePct = 20;
+        /// <summary>GELİŞİMİN YAŞ ÇARPANI (karar: kademeli; Sim.Development.AgeFactor — tasarım §9.4). Gelişim yaşı (kalecide DevGkAgeShift yıl geç) DevGrowFullAge ve altında yıllık gelişim payı tamdır;
+        /// sonraki her yaşta DevGrowTaper'ın sıradaki çarpanıyla çarpılır (DevGrowFullAge + 1 → [0], + 2 → [1], …); dizi bitince çarpan 0'dır — potansiyele doğru gelişim biter.
+        /// Yapay zekâ kulübünün alım ve kiralık puanında potansiyel farkı da bu çarpanla sayılır (gelişemeyecek oyuncunun potansiyeli puan getirmez).
+        /// DevMentalMinAge: zihinsel artışın başladığı gelişim yaşı (DevMentalMaxAge'e kadar sürer).
+        /// PaCertainAge: bu gelişim yaşından itibaren ekranda potansiyel = mevcut yetenek (PA = CA, aralık yok; Player.PaCertain) — oyuncu arka planda yaş çarpanıyla gelişmeyi sürdürür,
+        /// yıldızı yükselirse potansiyeli de onunla yükselir.</summary>
+        [DataMember(Order = 311)] public int DevGrowFullAge = 23, DevMentalMinAge = 27, PaCertainAge = 27;
+        [DataMember(Order = 311)] public double[] DevGrowTaper = { 0.85, 0.70, 0.55, 0.40, 0.25, 0.10 };
+        /// <summary>SCOUT LİSTESİNİN ÜNLÜLERDEN SONRAKİ BÜYÜKLÜĞÜ (karar; World.DraftGenerator — tasarım §7.2): draft'ın bilinen oyuncuları bant A'nın tamamı (ünlüler; FULL) + herkese aynı
+        /// DraftListOthers oyuncudur — tek ortak Player Database (B / C / D karışımı DraftMix; dereceleri FULL / GOOD / FAIR / POOR — KnowPublicPct / KnowGoodPct / KnowFairPct / kalan). Listede olmayan herkes NONE'dır.</summary>
+        [DataMember(Order = 312)] public int DraftListOthers = 150;
+        /// <summary>NİTELİK SAÇILMASI (karar; Knowledge.Lean / Below — tasarım §5.2): tam tanınmayan oyuncuda gerçek değerin aralıktaki yeri oyuncunun gizli eğiliminden gelir (0 = aralıkların alt ucu,
+        /// 1 = üst ucu; oyuncu başına tek sayı). Her nitelik o eğilimden en çok ± bu kadar sapar (0–1 ölçeğinde; 0 = bütün nitelikler aynı oranda). Büyüdükçe nitelikler bağımsızlaşır ve gerçek CA
+        /// aralığın ortasına yığılır; küçüldükçe bir oyuncunun bütün gerçek değerleri aralıklarının aynı yerinde durur.</summary>
+        [DataMember(Order = 313)] public double KnowAttrScatter = 0.25;
+        /// <summary>CA ARALIĞININ TAVANI (yıldız; karar — Knowledge.CaCap / CapRange / CaCapped; tasarım §5.2): CA yıldız aralığı gösterilen nitelik aralıklarının uçlarından çıkar, ama bilgi
+        /// kademesine göre en çok bu kadar geniş olur — sırayla GOOD, FAIR, POOR, NONE. Tavana takılan oyuncuda ekranda nitelik aralıklarından çıkan aralığın içinden tavan genişliğinde bir dilim
+        /// görünür (yeri oyuncunun eğiliminden; gerçek CA'yı içerir; kademe ilerledikçe öncekinin içinde daralır). Gerekçe: NONE oyuncuda niteliklerin çoğu 4 basamak geniştir ve "hepsi alt uçta" ile
+        /// "hepsi üst uçta" arası 2–2,5★ eder — sarı yıldızlar çoğu oyuncuda 1★'a iniyordu. Yarım yıldızın katı olmalı; 0 = o kademede tavan yok.</summary>
+        [DataMember(Order = 314)] public double[] KnowCaMaxWidth = { 0.5, 1.0, 1.5, 1.5 };
+        /// <summary>NİTELİK SINIFININ GENİŞLİĞİ (Knowledge.ClassFracOf / ClassWidth; tasarım §5.2): sınıf 1…6'nın genişliği, seviyenin azami nitelik genişliğinin (KnowAttrWidthLv1 / Lv5; draft'ta 4) payı
+        /// olarak, en yakın tam basamağa (sınıf 2 ve üstü en az 1): draft seviyesinde 0 / 1 / 3 / 4 / 5 / 6 basamak. Sınıf 1 kesin, 2 dar, 3 orta, 4 geniş; 5 ve 6 yalnız NONE oyuncudadır.</summary>
+        [DataMember(Order = 315)] public double[] KnowAttrClassFrac = { 0, 0.3, 0.65, 1.0, 1.25, 1.5 };
+        /// <summary>NONE'DA NİTELİK SINIFLARI (karar — Knowledge.AttrClassOf; tasarım §5.2): scoutlanmamış oyuncu POOR'dan bir tık belirsizdir. Niteliklerinin sınıf 2, 3, 4, 5, 6 payları (%):
+        /// %10 dar · %15 orta · %50 geniş (4 basamak) · %15 beş basamak · %10 altı basamak — POOR'da son üçü 4 basamaktır (%75). Kura POOR'la aynıdır (nitelik + oyuncu + seed): POOR'da "en belirsiz"
+        /// çıkan nitelikler NONE'da 5 ve 6'ya açılır; scout ilk bakınca 4'e iner. Bir nitelik NONE'da POOR'daki sınıfından dar olamaz (paylar öyle seçilse de).</summary>
+        [DataMember(Order = 315)] public double[] KnowAttrSpreadNone = { 10, 15, 50, 15, 10 };
+        /// <summary>NONE'DA ÇİZGİLİ NİTELİK SAYISI (karar — Knowledge.BlankCut / AttrHidden; tasarım §5.2): scoutlanmamış oyuncunun bazı nitelikleri ekranda "-" görünür (hiç fikir yok). Oyuncu başına sayı
+        /// 0 ile bir üst sınır arasında kurayla, üst sınır da Min ile Max arasında kurayla seçilir: kura(0 … kura(4 … 8)). Çizgili nitelikler oyuncunun gösterilen nitelikleri arasından rastgeledir
+        /// (oyuncu + seed; herkese aynı). CA yıldız aralığı bu nitelikleri gizlice POOR aralığıyla hesaplar (sarı yıldızlar alt ucundan, beyazlar üst ucundan). İkisi de 0 → çizgi yok.</summary>
+        [DataMember(Order = 316)] public int KnowNoneBlankMin = 4, KnowNoneBlankMax = 8;
         /// <summary>ÖDÜL PARASI (karar; Finans §4.7; Sim.Finance.PrizeItems / PrizeLeague, GameSession.PrizeMoneyDaily). Gerçek dağıtımın oyundaki karşılığı: lig sırası payı gerçek
         /// Premier League'deki orana göre (şampiyonun toplam geliri sonuncununkinin ≈ 1,65 katı), kupa ve Avrupa ödülleri gerçek tutarların yarısı. PrizeLeaguePerPlace: sezon sonu günü lig
         /// sırasına göre pay başına tutar — sonuncu 1 pay, şampiyon kulüp sayısı kadar pay. PrizeChampionsLeague / PrizeEuropaLeague: [lig evresinde galibiyet, beraberlik, play-off'a kalma,
@@ -674,18 +718,18 @@ namespace SuperLig.Core.Model
         /// sözleşmenin son PreContractMonths ayında kulübe teklif yapmadan, bedelsiz anlaşılır; oyuncu sıradaki sezonun ilk günü katılır. 0: ön sözleşme yok.</summary>
         [DataMember(Order = 285)] public int PreContractMonths = 6;
         /// <summary>OYUNCU GELİŞİMİ VE YAŞLANMA (karar; Sim.Development — tasarım §9 "Gelişim ve yaşlanma"). Her ayın 1'inde bütün oyunculara yıllık değişimin 1/12'si uygulanır.
-        /// Gelişim: yaşı DevGrowMaxAge ve altında, OVR'si potansiyelinin altındaki oyuncu yılda kalan farkın DevGrowRate payını kapatır ([en az, en çok]; oyuncu ve sezon başına kura)
+        /// Gelişim: OVR'si potansiyelinin altındaki oyuncu yılda kalan farkın DevGrowRate payını kapatır ([en az, en çok]; oyuncu ve sezon başına kura) × gelişimin yaş çarpanı (DevGrowFullAge / DevGrowTaper — aşağıda)
         /// × Professionalism 0,8–1,2 × antrenör (StaffEffects.DevelopmentFactor — her kulüpte kendi teknik ekibinden) × oynama payı çarpanı DevPlayFactor ([hiç oynamayan, DevPlayFullShare ve üstü oynayan]; pay =
         /// oyuncunun resmî maç dakikası / (kulübünün oynadığı resmî maç × 90); kulübü DevPlayMinMatches'ten az maç oynadıysa çarpan 1, kulüpsüz oyuncuda alt uç).
         /// Gerileme: DevDeclineAge'in üç yaş basamağında ([a1, a2, a3]) fizik nitelikler yılda DevDeclinePhysical, teknik nitelikler DevDeclineTechnical iç puan (1–99) düşer
-        /// (diziler basamak başına [en az, en çok]: altı sayı). Zihinsel artış: DevGrowMaxAge'den büyük, DevMentalMaxAge ve altındaki oyuncuda zihinsel nitelikler yılda DevMentalGain iç puan artar.
+        /// (diziler basamak başına [en az, en çok]: altı sayı). Zihinsel artış: gelişim yaşı DevMentalMinAge ile DevMentalMaxAge arasındaki oyuncuda zihinsel nitelikler yılda DevMentalGain iç puan artar.
         /// Kalecide bütün yaş eşikleri DevGkAgeShift yıl geç işler.
         /// DevPlayYoungFloor: U21 yaşındaki oyuncuda (yaş ≤ U21MaxAge) oynama payı çarpanının alt ucu — U21'de bekleyen genç bu hızla gelişir, A takımında ya da kiralıkta oynadıkça DevPlayFactor'ın üst ucuna çıkar.
         /// DevOtherShare: mevkinin anahtarı olmayan niteliklerin gelişim payı — her biri, o ay bir anahtar niteliğin beklenen kazancının bu kadarını kazanır ([en az, en çok]; oyuncu ve ay başına kura).
         /// Dalgalanma: her niteliğin kalıcı değerinin üstünde geçici sapma — oyuncu ve nitelik başına DevWaveMonths ay ([en az, en çok]) süren dönemler; dönemde DevWaveChance olasılıkla
         /// sapma vardır (yarı yarıya aşağı / yukarı, 1 … DevWaveAmp iç puan), yoksa nitelik kalıcı değerindedir. DevWaveAmp 0: dalgalanma yok.
         /// DevHistoryMonths: gelişim kaydının (Player.DevLog) ve oyuncu sayfasındaki DEVELOPMENT grafiğinin tuttuğu ay sayısı.</summary>
-        [DataMember(Order = 286)] public int DevGrowMaxAge = 26, DevPlayMinMatches = 5, DevMentalMaxAge = 32, DevGkAgeShift = 3;
+        [DataMember(Order = 286)] public int DevPlayMinMatches = 5, DevMentalMaxAge = 32, DevGkAgeShift = 3;
         [DataMember(Order = 286)] public double DevPlayFullShare = 0.6;
         [DataMember(Order = 286)] public double[] DevGrowRate = { 0.15, 0.25 }, DevPlayFactor = { 0.7, 1.2 }, DevMentalGain = { 0.2, 0.5 };
         [DataMember(Order = 286)] public int[] DevDeclineAge = { 30, 33, 35 };
@@ -948,8 +992,8 @@ namespace SuperLig.Core.Model
         /// her top düelloya gider; korner tehlikesi bu iki değerle ayarlanır.</summary>
         [DataMember(Order = 216)] public double MatchCornerAerialBias = -0.2, MatchCornerHeaderXg = 1.1;
         /// <summary>KORNER TEHLİKESİ (MatchSim.Cross / Xg; karar): korneri atanın korner bileşiği (MatchRatings — Corners %60 · Crossing %25 · Vision %15) o kornerden vurulan kafanın xG'sini çarpar:
-        /// çarpan = 1 + MatchCornerDangerSlope × (bileşik − MatchCornerDangerRef), en az 0. MatchCornerDangerRef ligdeki ortalama kornercinin bileşiğidir — ortalama kornerde çarpan 1'dir, lig gol ortalaması
-        /// değişmez (ölçü: ligin korner kafalarında korneri atanın bileşiği ortalama 12). Çarpan bileşik 8'de 0,60 · 12'de 1,00 · 16'da 1,40 · 20'de 1,80. MatchCornerDangerSlope 0: kural kapalı.</summary>
+        /// çarpan = 1 + MatchCornerDangerSlope × (bileşik − MatchCornerDangerRef), en az 0. MatchCornerDangerRef orta seviye kornercinin bileşiğidir (çarpan 1). Listesiz takımda korneri sahadaki
+        /// en iyi korner bileşiği atar (ölçü: ligin korner kafalarında korneri atanın bileşiği ortalama 14,2 — çarpan ≈ 1,22). Çarpan bileşik 8'de 0,60 · 12'de 1,00 · 16'da 1,40 · 20'de 1,80. MatchCornerDangerSlope 0: kural kapalı.</summary>
         [DataMember(Order = 306)] public double MatchCornerDangerRef = 12, MatchCornerDangerSlope = 0.10;
         /// <summary>AYAK (karar). MatchFootSideRushed: ters tarafta oynayan stoperin (DCL'de sağ ayaklı, DCR'de sol ayaklı; ortadaki DC değil) aceleci (hatalı) pas olasılığına eksik zayıf ayak yıldızı başına
         /// eklenen pay — olasılık × (1 + pay × (5 − zayıf ayak yıldızı)): 4★ ×1,25 · 3★ ×1,5 · 2★ ×1,75 · 1★ ×2 (MatchSim.Pass). MatchFootCrossXg: açık oyunda kanadın ters ayağıyla (sol kanatta sağ ayaklı)
@@ -958,6 +1002,14 @@ namespace SuperLig.Core.Model
         /// 0 / false: kural kapalı.</summary>
         [DataMember(Order = 307)] public double MatchFootCrossXg = 0.05, MatchFootSideRushed = 0.25;
         [DataMember(Order = 307)] public bool AutoPickFootSide = true;
+        /// <summary>TAKAS (karar; tasarım §9 "Takas"; GameSession.Exchange.cs). TransferExchangeMax: bir teklife eklenebilecek takas oyuncusu sayısı (0 = takas kapalı).
+        /// ExchangeCreditPct: yapay zekâ SATICININ takas oyuncusuna biçtiği değer, piyasa değerinin yüzdesi — [kendi A takımında ilk 11'e girer · rotasyona girer · ikisine de girmez]
+        /// (TransferAi.ExchangeCredit; 0 = istemez, karşı teklifte çıkarır). ExchangeOwnCostPct: yapay zekâ ALICININ kendi oyuncusunu takasa vermesinin maliyeti, değerinin yüzdesi —
+        /// [yeni transfer / vazgeçilmez · ilk 11 · rotasyon · fazlalık] (TransferAi.ExchangeCost). SaleExchangePct: yapay zekâ kulübünün insan kulübüne teklifine kendi oyuncusunu ekleme
+        /// olasılığı (%; teklif başına kura); SaleExchangeShare: o oyuncunun değeri teklif hedefinin bu payları arasında olmalı [en az, en çok] (SaleAi.ExchangeOffer).</summary>
+        [DataMember(Order = 308)] public int TransferExchangeMax = 2;
+        [DataMember(Order = 308)] public double[] ExchangeCreditPct = { 100, 75, 0 }, ExchangeOwnCostPct = { 300, 150, 100, 70 }, SaleExchangeShare = { 0.15, 0.60 };
+        [DataMember(Order = 308)] public double SaleExchangePct = 20;
         /// <summary>BARAJ (serbest vuruş): kişi sayısı yere göre — doğrudan vuruş menzilinde (kaleye 30 m, orta çizgiden 18 m içinde) ortada ve yakında (25 m, ±10 m) MatchWallCentral, menzilin kalanında MatchWallShot;
         /// ortanın açılacağı yerlerde (kenar ya da 30–38 m) MatchWallWide; 38–46 m'de MatchWallFar; daha uzakta baraj yok.
         /// DURAN TOP SAVUNMASI (korner ve kale çizgisine 30 m içindeki serbest vuruş): ileride en ilerideki MatchSetPieceStayUp oyuncu kalır, barajda olmayan herkes adam tutar — kale çizgisine MatchSetPieceMarkDepth m

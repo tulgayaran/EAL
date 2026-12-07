@@ -243,15 +243,17 @@ namespace SuperLig.Core.Model
         /// </summary>
         public double PaLow { get; set; } = -1;
         public double PaHigh { get; set; } = -1;
-        /// <summary>Bu yaştan itibaren potansiyel kesindir ve mevcut yeteneğe eşittir (PA = CA; belirsizlik aralığı yok) — 30+ oyuncunun "gelişme payı" kalmamıştır.</summary>
-        public const int PaCertainAge = 30;
-        /// <summary>Gösterilen potansiyel aralığı — iki değişmez kuralla: PA'nın alt sınırı CA'dan küçük olamaz (CA antrenmanla yükselse de aralık onun altında kalmaz) ve 30+ yaşta PA = CA (aralık yok).</summary>
+        /// <summary>Potansiyel ekranda kesindir ve mevcut yeteneğe eşittir (PA = CA; belirsizlik aralığı yok): gelişim yaşı (kalecide DevGkAgeShift yıl geç) GameConfig.PaCertainAge ve üstünde —
+        /// saha oyuncusunda 27, kalecide 30 yaşından itibaren. O yaştaki oyuncu gelişimin yaş çarpanıyla (Sim.Development.AgeFactor) yalnız az gelişir: görünen potansiyele çıkamaz;
+        /// yıldızı yükselirse potansiyeli de onunla yükselir.</summary>
+        public bool PaCertain { get { var c = GameConfig.Current; return Age - (IsGoalkeeper ? c.DevGkAgeShift : 0) >= c.PaCertainAge; } }
+        /// <summary>Gösterilen potansiyel aralığı — iki değişmez kuralla: PA'nın alt sınırı CA'dan küçük olamaz (CA antrenmanla yükselse de aralık onun altında kalmaz) ve PaCertain yaşında PA = CA (aralık yok).</summary>
         public (double low, double high) PotentialRange
         {
             get
             {
                 double ca = CurrentStars;
-                if (Age >= PaCertainAge) return (ca, ca);
+                if (PaCertain) return (ca, ca);
                 if (PaLow < 0) { double t = Math.Max(PotentialStars, ca); return (t, t); }
                 double low = Math.Max(PaLow, ca), high = Math.Max(PaHigh, low);
                 return (low, high);

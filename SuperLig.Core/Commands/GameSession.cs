@@ -62,6 +62,7 @@ namespace SuperLig.Core.Commands
         public GameSession(World world, int occupiedSeats = 1)
         {
             World = world;
+            TransferAi.PlayerName = id => World?.GetPlayer(id)?.Name;   // takas kalemlerinin metninde oyuncu adı (TransferAi.Describe)
             for (int s = 0; s < World.HumanSeats; s++) SeatOccupied[s] = s < occupiedSeats;
         }
 
@@ -333,6 +334,7 @@ namespace SuperLig.Core.Commands
                 return CommandResult.Fail("geçersiz koltuk");
             if (cmd.LogCommand) GameLog.Event(World.Calendar.Today, $"komut (koltuk {cmd.Seat}): {cmd.Describe(World)}");
             var result = ExecuteCore(cmd);
+            ExchangeSweep();   // takas: bir bacağı düşen takas düşer, bütün bacakları hazır olan birlikte tamamlanır (GameSession.Exchange.cs)
             if (!result.Ok && cmd.LogCommand) GameLog.Event(World.Calendar.Today, $"   → REDDEDİLDİ: {result.Message}");
             return result;
         }
@@ -783,7 +785,7 @@ namespace SuperLig.Core.Commands
             }
         }
 
-        // ---- Kuruluş draft'ı (tek adım: scout listesi + arayarak liste dışından ekleme) ----
+        // ---- Kuruluş draft'ı (tek adım, tek ortak Player Database: bilinen oyuncular herkese aynı, öteki herkes NONE) ----
         /// <summary>Bulunduğu adımda gönderme engeli; null = gönderilebilir. Ön seçim adımında bütçe; scout adımında sayı (en az 25, gevşeme yok), kaleci ve bütçe (liste harcanabilir parayı aşamaz).</summary>
         public string DraftProblem(int seat) => DraftProblems(seat).FirstOrDefault();
 
@@ -921,7 +923,8 @@ namespace SuperLig.Core.Commands
         private (int count, int gk, long cost) CheapestFit(int seat, List<Player> cands, long cash, int gkNeed, int cap, Func<Player, int> tier = null)
         {
             int n = 0, gk = 0; long cost = 0; var used = new HashSet<int>(); var t = tier ?? (_ => 0);
-            long MarketCost(Player x) => DraftCost(seat, x);   // bu koltuğa maliyet: liste dışı oyuncuda aralığın alt sınırı + maaş
+            var stc = World.Draft?.Seats[seat];
+            long MarketCost(Player x) => stc != null && !stc.InWish(x.Id) ? DraftCostIfListed(seat, x) : DraftCost(seat, x);   // bu koltuğa maliyet: bilinmeyen (NONE) oyuncuda aralığın alt sınırı + maaş; listede olmayan aday listeye alınırsa sayılacak maliyetle
             foreach (var p in cands.Where(x => x.IsGoalkeeper).OrderBy(t).ThenBy(MarketCost).ThenBy(x => x.Id)) { if (gk >= gkNeed || n >= cap) break; long c = MarketCost(p); if (cost + c > cash) break; cost += c; n++; gk++; used.Add(p.Id); }
             foreach (var p in cands.Where(x => !used.Contains(x.Id)).OrderBy(t).ThenBy(MarketCost).ThenBy(x => x.Id)) { if (n >= cap) break; long c = MarketCost(p); if (cost + c > cash) break; cost += c; n++; if (p.IsGoalkeeper) gk++; used.Add(p.Id); }
             return (n, gk, cost);
@@ -947,11 +950,26 @@ namespace SuperLig.Core.Commands
         /// <summary>Bu listeyle bütçe içinde ulaşılabilen kadro (bkz. DraftOutlookInfo).</summary>
         public DraftOutlookInfo DraftOutlook(int seat) => Outlook(seat, DraftListCandidates(seat), DraftSpendable(seat), 0, 0);
 
-        /// <summary>Listeye eklenebilecek scout oyuncularıyla birlikte ulaşılabilecek en iyi kadro (engelin üst sınırı: listenin yapamayacağını istemeyiz). onlyUnclaimed: başka menajerin listesindekiler hariç (tamamlama turu).</summary>
+        /// <summary>Oyuncu bu koltuğun listesine alınırsa sayılacak bir yıllık maliyet (bonservis + ilk yıl maaşı): bilinen oyuncuda piyasa değeri, bilinmeyen (NONE) oyuncuda değer aralığının
+        /// alt sınırı. Listedeki oyuncuda DraftCost ile aynıdır.</summary>
+        private long DraftCostIfListed(int seat, Player p)
+        {
+            if (p == null) return 0;
+            var st = World.Draft?.Seats[seat];
+            long fee = p.Value > 0 && st != null && !st.IsOffered(p.Id) ? Math.Min(p.Value, Knowledge.RangeOf(World, p).low) : p.Value;
+            return fee + p.Wage;
+        }
+
+        /// <summary>Veritabanından eklenebilecek oyuncularla birlikte ulaşılabilecek en iyi kadro (engelin üst sınırı: listenin yapamayacağını istemeyiz). onlyUnclaimed: başka menajerin listesindekiler hariç (tamamlama turu).
+        /// Aday: Player Database'in tamamı (karar: menajere özel liste yok) — listede olmayan, eklenebilir (DraftAvailable), süperstar olmayan oyuncular. Ulaşılabilir kadro en ucuzlardan kurulduğundan (CheapestFit)
+        /// adaylardan yalnız en ucuz DraftSignMin oyuncu ve en ucuz DraftMinGoalkeepers kaleci alınır.</summary>
         private DraftOutlookInfo DraftBestOutlook(int seat, bool onlyUnclaimed)
         {
-            var st = World.Draft.Seats[seat];
-            var extra = st.Offered.Where(id => !st.InWish(id) && DraftAvailable(id) && !(onlyUnclaimed && ClaimedByOther(seat, id))).Select(World.GetPlayer).Where(p => p != null && !DraftGenerator.StarLocked(World, p));
+            var st = World.Draft.Seats[seat]; var c = GameConfig.Current; var wish = new HashSet<int>(st.Wish);
+            var pool = World.Players.Where(p => !wish.Contains(p.Id) && DraftAvailable(p.Id) && !DraftGenerator.StarLocked(World, p) && !(onlyUnclaimed && ClaimedByOther(seat, p.Id)))
+                .Select(p => (p, cost: DraftCostIfListed(seat, p))).ToList();
+            var extra = pool.OrderBy(x => x.cost).ThenBy(x => x.p.Id).Take(Math.Max(0, c.DraftSignMin)).Select(x => x.p)
+                .Concat(pool.Where(x => x.p.IsGoalkeeper).OrderBy(x => x.cost).ThenBy(x => x.p.Id).Take(Math.Max(0, c.DraftMinGoalkeepers)).Select(x => x.p));
             return Outlook(seat, DraftListCandidates(seat).Concat(extra).Distinct().ToList(), DraftSpendable(seat), 0, 0);
         }
 
@@ -966,7 +984,7 @@ namespace SuperLig.Core.Commands
         /// <summary>Tamamlama turu: en çok liste turundan (DraftListRoundsMax) sonra açılan ek tur — yalnız kadrosu 25'e yetmeyen menajerler listesini düzeltir, yalnız kimsenin listesinde olmayan oyuncuları ekleyebilir (açık artırma çıkmaz).</summary>
         public bool DraftCompletionRound => World.Draft != null && World.Draft.ListRound > GameConfig.Current.DraftListRoundsMax;
 
-        /// <summary>Bu koltuğun listesi kadroyu tamamlayamıyor ama scout listesinden (başkasının listesinde olmayan) oyuncularla düzelebilir mi.</summary>
+        /// <summary>Bu koltuğun listesi kadroyu tamamlayamıyor ama veritabanından (başkasının listesinde olmayan) oyuncularla düzelebilir mi.</summary>
         private bool DraftNeedsCompletion(int seat)
         {
             var o = DraftOutlook(seat); if (o.Ok) return false;
@@ -1012,12 +1030,12 @@ namespace SuperLig.Core.Commands
         {
             var d = World.Draft; var c = GameConfig.Current;
             if (hadConflicts && d.ListRound < c.DraftListRoundsMax) { StartListRound(d.ListRound + 1); return; }
-            // Son liste turundan sonra kadrosu bütçe içinde 25'e yetmeyen ve scout listesinden düzelebilecek menajer varsa: tamamlama turu (yalnız o menajerler; yalnız kimsenin listesinde olmayan oyuncular — açık artırma çıkmaz)
+            // Son liste turundan sonra kadrosu bütçe içinde 25'e yetmeyen ve veritabanından düzelebilecek menajer varsa: tamamlama turu (yalnız o menajerler; yalnız kimsenin listesinde olmayan oyuncular — açık artırma çıkmaz)
             if (!DraftCompletionRound && Enumerable.Range(0, World.HumanSeats).Any(s => SeatOccupied[s] && d.Seats[s] != null && DraftNeedsCompletion(s))) { StartListRound(Math.Max(d.ListRound, c.DraftListRoundsMax) + 1); return; }
             StartNegotiation();
         }
 
-        /// <summary>Yeni liste turu (toplantı kararı 2026-09-21): herkesin listesi yeniden açılır — önceki turdan kalanlar onaylı ama serbest (karar: vazgeçilebilir, add/remove), scout listesinden
+        /// <summary>Yeni liste turu (toplantı kararı 2026-09-21): herkesin listesi yeniden açılır — önceki turdan kalanlar onaylı ama serbest (karar: vazgeçilebilir, add/remove), veritabanından
         /// (açık artırmada satılanlar ve insan kulübüne gidenler hariç) yeniden eklenebilir; herkes gönderince çakışanlar yine açık artırmaya, sonra yine liste — çakışma olmayan tura kadar.</summary>
         private void StartListRound(int round)
         {
@@ -1044,21 +1062,19 @@ namespace SuperLig.Core.Commands
                         continue;
                     }
                     st.Phase = DraftPhase.Scouting;
-                    int free = st.Offered.Count(id => !st.InWish(id) && DraftAvailable(id) && !ClaimedByOther(s, id));
                     DraftNote(s, InboxKind.Transfer, "Draft: completion round — complete your squad",
                         $"The list rounds are over, but your list cannot complete a squad of **{c.DraftSignMin}** within budget: you have **{o.Squad}** signed and money for **{o.Affordable}** more of the players on your list (cheapest first; you have {Money.Format(o.Cash)} left to spend)" +
                         (o.GkHave + o.GkGot < o.GkTarget ? $", and only {o.GkHave + o.GkGot} of the {o.GkTarget} goalkeepers you need" : "") + ".\n\n" +
-                        $"Swap expensive players for cheaper ones from your scouting list (**{free} available** — only players no other manager has on his list; there is no auction). After this round you sign.");
-                    GameLog.Line($"Koltuk {s} {club?.Name}: TAMAMLAMA — ulaşılabilir {o.Reachable}/{o.Target}, kaleci {o.GkHave + o.GkGot}/{o.GkTarget}, kasa {Money.Format(o.Cash)}, eklenebilir {free}");
+                        "Swap expensive players for cheaper ones from the player database — only players no other manager has on his list; there is no auction. After this round you sign.");
+                    GameLog.Line($"Koltuk {s} {club?.Name}: TAMAMLAMA — ulaşılabilir {o.Reachable}/{o.Target}, kaleci {o.GkHave + o.GkGot}/{o.GkTarget}, kasa {Money.Format(o.Cash)}");
                     continue;
                 }
                 st.Phase = DraftPhase.Scouting;
-                int avail = st.Offered.Count(id => !st.InWish(id) && DraftAvailable(id));
                 DraftNote(s, InboxKind.Transfer, $"Draft: round {round} — add more players",
                     $"Your list is open again. **{st.Confirmed.Count} players** from the first round are confirmed (nobody else wanted them — keep or remove them as you like) and **{club.PlayerIds.Count}** are already in your squad from the auction. " +
-                    $"Add more from your scouting list (**{avail} still available** — players sold at auction are gone) or remove anyone, up to {c.DraftWishMax} on the list, at least {c.DraftWishMin} in total, and within your transfer budget.\n\n" +
+                    $"Add more from the player database (players sold at auction are gone) or remove anyone, up to {c.DraftWishMax} on the list, at least {c.DraftWishMin} in total, and within your transfer budget.\n\n" +
                     "When every manager has submitted, players wanted by more than one club go to auction again and the list opens once more; a round with no contested players ends the draft and you sign. Submitting your list unchanged is fine.");
-                GameLog.Line($"Koltuk {s} {club?.Name}: onaylı {st.Confirmed.Count}, kadro {club?.PlayerIds.Count}, eklenebilir {avail}");
+                GameLog.Line($"Koltuk {s} {club?.Name}: onaylı {st.Confirmed.Count}, kadro {club?.PlayerIds.Count}");
             }
         }
 
@@ -1119,9 +1135,9 @@ namespace SuperLig.Core.Commands
             {
                 if (!SeatOccupied[s]) continue;
                 var st = World.Draft.Seats[s];
-                DraftNote(s, InboxKind.Scout, "Draft: your scouting list is ready",
-                    $"Your scouts offer **{st?.Offered.Count ?? 0} players**. Build a list of **{c.DraftWishMin}–{c.DraftWishMax} players** with at least **{c.DraftMinGoalkeepers} goalkeepers**; the whole list (fees + first-year wages) must fit your transfer budget.\n\n" +
-                    $"You can also **search** for any other player and add him. Your scouts have no report on such a player: his attributes stay hidden and his price is shown as a range — the lower end is what your budget counts, and where the bidding opens if he goes to auction.\n\n" +
+                DraftNote(s, InboxKind.Scout, "Draft: the player database is open",
+                    $"Every manager picks from the same **player database**. Build a list of **{c.DraftWishMin}–{c.DraftWishMax} players** with at least **{c.DraftMinGoalkeepers} goalkeepers**; the whole list (fees + first-year wages) must fit your transfer budget.\n\n" +
+                    $"**{st?.Offered.Count ?? 0} players** are scouted — the same ones for everybody: their information is FULL, GOOD, FAIR or POOR and their price is exact. Everyone else is **NONE**: his attributes stay vague and his price is shown as a range — the lower end is what your budget counts, and where the bidding opens if he goes to auction.\n\n" +
                     $"Players on more than one manager's list go to auction. Your coaches and scouts are hired after the signings, within your staff budget ({Money.Format(World.GetHumanClub(s).StaffBudget)} a year).");
             }
             GameLog.Event(World.Calendar.Today, "draft: liste adımı açıldı");
@@ -1164,6 +1180,8 @@ namespace SuperLig.Core.Commands
                                                                                     if (pl != null && (pl.RegTalkDay != 0 || pl.RegPromised || pl.RegUpset)) { Mix(3, id); Mix(3, pl.RegTalkDay * 10L + pl.RegPromiseCloses); Mix(3, (long)Math.Round(pl.RegUpsetDrop * 100)); Mix(3, (long)Math.Round(pl.RegUpsetDays * 100)); } }   // kayıt konuşması, sözü, küskünlüğü   // liste ve oynama süresi konuşmaları, küskünlükler, söz; form yıldızı
                         if (c.ScoutReports.Count > 0) { long sr = 0; foreach (var kv in c.ScoutReports) sr += kv.Key * 7L + kv.Value; Mix(3, c.ScoutReports.Count); Mix(3, sr); }
                         if (c.ScoutFactors.Count > 0) { long sf = 0; foreach (var kv in c.ScoutFactors) sf += kv.Key * 11L + BitConverter.DoubleToInt64Bits(kv.Value) % 1000003L; Mix(3, c.ScoutFactors.Count); Mix(3, sf); }   // bir haftalık görevlerin vardığı yer   // scout raporları (kulübün bildiği düzeyler; sıra bağımsız toplam)
+                        if (c.ScoutViews.Count > 0) { long sv = 0; foreach (var kv in c.ScoutViews) sv += kv.Key * 17L + kv.Value.ScoutId * 3L + kv.Value.Ability * 101L + kv.Value.Potential; Mix(3, c.ScoutViews.Count); Mix(3, sv); }   // scout görüşleri (oyuncuya son rapor veren scout)
+                        { long sa = 0; foreach (var a in c.ScoutAssignments) sa += a.PlayerId * 5L + a.ScoutId; if (sa != 0) Mix(3, sa); }   // süren görevler ve scoutları
                         if (c.KnownPlayerIds.Count > 0) { long kn = 0; foreach (var id in c.KnownPlayerIds) kn += id; Mix(3, c.KnownPlayerIds.Count); Mix(3, kn); }   // tam bilinen oyuncular (imza, tam görev, scout raporu)
                         foreach (var fa in TacticFamiliarity.Areas) foreach (var fv in c.Familiarity.Values(fa)) Mix(4, (long)Math.Round(fv * 100));
                         foreach (var cf in c.Familiarity.Customs) { long nh = cf.Mask; foreach (var ch in cf.Name) nh = nh * 31 + ch; Mix(4, nh); }   // kayıtlı özel dizilişler (yerler + ad)   // kulübün taktik aşinalığı (diziliş / stil / mentalite değerleri)
@@ -1347,7 +1365,7 @@ namespace SuperLig.Core.Commands
             {   // LİSTE DIŞI (karar): arayarak bulunan oyuncu da eklenir, sayı sınırı yok — bu menajere NONE görünür, değeri aralıktır; bütçede aralığın alt sınırı sayılır (DraftFee)
                 st.Wish.Add(playerId); st.PrePicks.Add(playerId);
                 GameLog.Event(World.Calendar.Today, $"draft istek ({club?.Name}): + {who} [liste dışı; bütçede {Money.Format(DraftFee(seat, p))}] → liste {st.Wish.Count}");
-                return CommandResult.Success("added (not on your scouting list)");
+                return CommandResult.Success("added (not scouted)");
             }
             st.Wish.Add(playerId);
             GameLog.Event(World.Calendar.Today, $"draft istek ({club?.Name}): + {who} → liste {st.Wish.Count}");
@@ -1524,6 +1542,7 @@ namespace SuperLig.Core.Commands
             }
             if (x.IsCoach && coaches - 1 < c.StaffCoachMin) return CommandResult.Fail($"You need at least {c.StaffCoachMin} coaches — hire a replacement first");
             if (!x.IsCoach && scouts - 1 < c.StaffScoutMin) return CommandResult.Fail($"You need at least {c.StaffScoutMin} scouts — hire a replacement first");
+            if (!x.IsCoach && club.ScoutAssignments.Any(a => a.ScoutId == x.Id)) return CommandResult.Fail($"{x.Name} is on a scouting assignment — wait for his report first");
             if (!x.IsCoach && club.ScoutAssignments.Count > scouts - 1) return CommandResult.Fail("All your scouts are busy — wait for an assignment to finish first");
             long cost = StaffPool.PayOff(World, x);
             if (cost > 0) Finance.Book(club, World.Calendar.Today, FinanceKind.StaffWages, -cost, null, $"pay-off: {x.Name}");
@@ -3034,8 +3053,9 @@ namespace SuperLig.Core.Commands
             long saleFee = bid?.Agreed != null ? bid.Agreed.Guaranteed : deal.Fee;   // garanti bonservis (peşin + taksitler): önceki transferin ve sözleşmenin satış payları bunun üzerinden
             World.MovePlayer(p, buyer); p.JoinedOn = World.Calendar.Today; p.Clauses = new List<ContractItem>();
             p.TransferListed = false; p.AskingPrice = 0; p.LoanListed = false; p.OfferedOn = null; p.OfferPrice = 0; p.Number = 0;
-            Finance.BookTransfer(club, World.Calendar.Today, FinanceKind.PlayersSold, deal.Fee, p.Name + " to " + buyer.Name);   // satış kasaya tam, transfer bütçesine (sınır) SaleToTransferBudgetPct kadar
-            Finance.Book(buyer, World.Calendar.Today, FinanceKind.TransferFees, -deal.Fee, null, p.Name + " from " + club.Name);   // alan yapay zekâ kulübünün kasasından
+            bool swapLeg = ExchangeParentId(bid) != 0;   // takas bacağı: bonservis yok — defter satırı yazılmaz, mesaj "satıldı" demez
+            if (!swapLeg) Finance.BookTransfer(club, World.Calendar.Today, FinanceKind.PlayersSold, deal.Fee, p.Name + " to " + buyer.Name);   // satış kasaya tam, transfer bütçesine (sınır) SaleToTransferBudgetPct kadar
+            if (!swapLeg) Finance.Book(buyer, World.Calendar.Today, FinanceKind.TransferFees, -deal.Fee, null, p.Name + " from " + club.Name);   // alan yapay zekâ kulübünün kasasından
             ObligationsOnSale(p, club, saleFee);   // önceki transferinin satış payı / kâr payı (TransferObligation)
             ContractSellOn(p, club, saleFee, oldClauses);   // sözleşmesindeki satış payı oyuncuya
             if (bid?.Agreed != null) { CreateObligations(bid, p, buyer, club); bid.Status = BidStatus.Completed; }   // teklifin ek kalemleri: alan kulüp öder
@@ -3043,7 +3063,8 @@ namespace SuperLig.Core.Commands
             SquadNumbers.AssignOne(World, buyer, p);
             deal.Status = DealStatus.Completed;
             if (deal.Seat >= 0 && deal.Seat < World.HumanSeats && SeatOccupied[deal.Seat])
-                Post(deal.Seat, InboxKind.Transfer, $"{p.Name} sold to {buyer.Name}", $"**{p.Name}** completed his move to **{buyer.Name}** today: **{Money.Format(deal.Fee)}** received{(bid?.Agreed != null && bid.Agreed.Items.Count > 0 ? " up front (" + TransferAi.Describe(bid.Agreed) + ")" : "")} — overall balance now {Money.Format(club.Balance)}, transfer budget {Money.Format(club.TransferBudget)}; his wage of {Money.Format(p.Wage)} a year leaves the bill from next month.", playerId: p.Id);
+                if (swapLeg) Post(deal.Seat, InboxKind.Transfer, $"{p.Name} joins {buyer.Name}", $"**{p.Name}** completed his move to **{buyer.Name}** today as part of the exchange for **{World.GetPlayer(GetBid(ExchangeParentId(bid))?.PlayerId ?? 0)?.Name}**.", playerId: p.Id);
+                else Post(deal.Seat, InboxKind.Transfer, $"{p.Name} sold to {buyer.Name}", $"**{p.Name}** completed his move to **{buyer.Name}** today: **{Money.Format(deal.Fee)}** received{(bid?.Agreed != null && bid.Agreed.Items.Count > 0 ? " up front (" + TransferAi.Describe(bid.Agreed) + ")" : "")} — overall balance now {Money.Format(club.Balance)}, transfer budget {Money.Format(club.TransferBudget)}; his wage of {Money.Format(p.Wage)} a year leaves the bill from next month.", playerId: p.Id);
             GameLog.Event(World.Calendar.Today, $"satış TAMAMLANDI ({club.Name} → {buyer.Name}): {p.Name} {Money.Format(deal.Fee)}; kasa {Money.Format(club.Balance)}, transfer bütçesi {Money.Format(club.TransferBudget)}");
         }
 
@@ -3086,7 +3107,8 @@ namespace SuperLig.Core.Commands
             SquadNumbers.AssignOne(World, club, p);
             deal.Status = DealStatus.Completed;
             if (from != null && from.IsHuman && from.Seat >= 0 && from.Seat < World.HumanSeats && SeatOccupied[from.Seat])
-                Post(from.Seat, InboxKind.Transfer, $"{p.Name} sold to {club.Name}", $"**{p.Name}** completed his move to **{club.Name}** today: **{Money.Format(deal.Fee)}** received{(bid?.Agreed != null && bid.Agreed.Items.Count > 0 ? " up front (" + TransferAi.Describe(bid.Agreed) + ")" : "")} — overall balance now {Money.Format(from.Balance)}, transfer budget {Money.Format(from.TransferBudget)}.", playerId: p.Id);
+                if (ExchangeParentId(bid) != 0) Post(from.Seat, InboxKind.Transfer, $"{p.Name} joins {club.Name}", $"**{p.Name}** completed his move to **{club.Name}** today as part of the exchange for **{World.GetPlayer(GetBid(ExchangeParentId(bid))?.PlayerId ?? 0)?.Name}**.", playerId: p.Id);
+                else Post(from.Seat, InboxKind.Transfer, $"{p.Name} sold to {club.Name}", $"**{p.Name}** completed his move to **{club.Name}** today: **{Money.Format(deal.Fee)}** received{(bid?.Agreed != null && bid.Agreed.Items.Count > 0 ? " up front (" + TransferAi.Describe(bid.Agreed) + ")" : "")} — overall balance now {Money.Format(from.Balance)}, transfer budget {Money.Format(from.TransferBudget)}.", playerId: p.Id);
             if (deal.Seat >= 0 && deal.Seat < World.HumanSeats && SeatOccupied[deal.Seat])
                 Post(deal.Seat, InboxKind.Transfer, $"{p.Name} has joined {club.Name}", $"**{p.Name}** completed his move from {from?.Name ?? "free agency"} today: **{Money.Format(deal.Fee + (deal.Agreed?.OnSigning ?? 0))}** paid{(deal.Agreed != null && deal.Agreed.OnSigning > 0 ? $" ({Money.Format(deal.Fee)} fee, {Money.Format(deal.Agreed.SigningFee)} signing-on fee, {Money.Format(deal.Agreed.AgentFee)} agent fee)" : "")}, contract to **June {p.ContractUntil}** at **{Money.Format(deal.Wage)}** a year. He is available for selection — pick him on the Squad page.", playerId: p.Id);
             GameLog.Event(World.Calendar.Today, $"transfer TAMAMLANDI ({club.Name} ← {p.Name}, {from?.Name ?? "serbest"}): {Money.Format(deal.Fee)}");
@@ -3116,7 +3138,7 @@ namespace SuperLig.Core.Commands
         private void CompleteDueDeals()
         {
             if (!World.Calendar.TransferWindow(World.Calendar.Today).open) return;   // pencere kapalıyken hiçbir transfer gerçekleşmez: onaylanan iş sıradaki açılışı bekler
-            foreach (var deal in World.Deals.Where(d => d.Status == DealStatus.Agreed && d.CompletesOn.HasValue && d.CompletesOn.Value.Date <= World.Calendar.Today.Date).ToList()) { if (deal.Sale) CompleteSale(deal); else CompleteDeal(deal); }
+            foreach (var deal in World.Deals.Where(d => d.Status == DealStatus.Agreed && d.CompletesOn.HasValue && d.CompletesOn.Value.Date <= World.Calendar.Today.Date).ToList()) { if (ExchangeHold(deal)) continue; if (deal.Sale) CompleteSale(deal); else CompleteDeal(deal); }   // takasın bacağı tek başına tamamlanmaz
         }
 
         // ---------- Maç günü (§9.2): günün maçları, sonuçların işlenmesi, maç içi komut kayıtları ----------
@@ -3882,7 +3904,8 @@ namespace SuperLig.Core.Commands
         }
 
         /// <summary>SCOUT RAPORU (Sim.ScoutReport; karar): rapor günü (iki haftada bir pazartesi — ScoutReport.Due) her insan kulübünün scout kadrosu scout listesinden bağımsız yeni oyuncular bildirir.
-        /// Raporlanan oyuncuların bilgi düzeyi kulübe yazılır (tam → Club.KnownPlayerIds, good → Club.ScoutReports — oyuncu Scouting › Known Players'a girer) ve koltuğa oyuncu listeli Scout mesajı düşer. Kuruluş draft'ı
+        /// Raporlanan oyuncuların bilgi düzeyi kulübe yazılır (tam → Club.KnownPlayerIds, good → Club.ScoutReports — oyuncu Scouting › Player Database'in "Scouted players only" listesine girer), oyuncuyu getiren scout
+        /// görüş olarak kaydedilir (Club.ScoutViews) ve koltuğa oyuncu listeli Scout mesajı düşer. Kuruluş draft'ı
         /// bitmeden rapor yok; koltuk vekildeyken ve otomatik oynatmada da gelir (bilgi kulübündür). Kura dünya seed'i + kulüp + günden.</summary>
         public void PostScoutReports()
         {
@@ -3899,6 +3922,7 @@ namespace SuperLig.Core.Commands
                 {   // tam rapor: scout tahminiyle tek değer (KnownPlayerIds — tam görevin sonucuyla aynı); good: aralık daralır (ScoutReports)
                     if (it.Level >= 3) club.KnownPlayerIds.Add(it.PlayerId);
                     else club.ScoutReports[it.PlayerId] = Math.Max(club.ScoutReports.TryGetValue(it.PlayerId, out int old) ? old : 0, it.Level);
+                    StaffEffects.RecordView(club, it.PlayerId, World.GetStaff(it.ScoutId));   // oyuncuyu getiren scoutun görüşü (Knowledge.Viewed)
                 }
                 int full = items.Count(x => x.Level >= 3), good = items.Count - full, scouts = items.Select(x => x.ScoutId).Distinct().Count();
                 Post(s, InboxKind.Scout, $"Scouting report — {items.Count} players",
@@ -4108,9 +4132,18 @@ namespace SuperLig.Core.Commands
             int cap = StaffEffects.ScoutCapacity(World, club);
             if (cap <= 0) return CommandResult.Fail("You have no scouts");
             if (club.ScoutAssignments.Count >= cap) return CommandResult.Fail($"All your scouts are busy ({cap} assignment{(cap > 1 ? "s" : "")} at a time) — wait for a report");
-            int level = Knowledge.LevelIndex(World, club, p);                       // 0 none · 1 fair · 2 good
+            int level = Knowledge.LevelIndex(World, club, p);                       // 0 poor / none · 1 fair · 2 good
             bool full = cmd.Mode == ScoutMode.Full;
             if (!full && level >= 2) return CommandResult.Fail($"{Surname(p.Name)} is already known as good — only a full assignment can reveal more");
+            // GÖREVİ YAPAN SCOUT (karar): istenen scout (kulübün boştaki bir scoutu) ya da otomatik — boştaki en iyi scout. Oyuncunun değerleri onun inandığı sayılara göre görünecek (Knowledge.Viewed)
+            var freeScouts = StaffEffects.FreeScouts(World, club); Staff scout = null;
+            if (cmd.ScoutId != 0)
+            {
+                scout = StaffEffects.Scouts(World, club).FirstOrDefault(x => x.Id == cmd.ScoutId);
+                if (scout == null) return CommandResult.Fail("That scout is not on your staff");
+                if (!freeScouts.Contains(scout)) return CommandResult.Fail($"{scout.Name} is already on an assignment");
+            }
+            else scout = freeScouts.FirstOrDefault();
             var (fee, days, steps) = ScoutTerms(cmd.Mode, level);
             club.Balance -= fee; club.ScoutingSpent += fee; Finance.Log(club, World.Calendar.Today, FinanceKind.Scouting, -fee, null, p.Name);   // işletme gideri: genel bakiyeden (eksiye düşebilir)
             // Tam raporun gerçek süresi ± jitter (karar: "yaklaşık süre versin, ±1 hafta") — oyuncu + gün + seed ile deterministik; ekranda yalnızca yaklaşık süre görünür
@@ -4120,11 +4153,12 @@ namespace SuperLig.Core.Commands
                 days = Math.Max(1, days + jr.Next(-c.ScoutFullDaysJitter, c.ScoutFullDaysJitter + 1));
             }
             var due = World.Calendar.Today.AddDays(days);
-            club.ScoutAssignments.Add(new ScoutAssignment { PlayerId = p.Id, Start = World.Calendar.Today, Due = due, Full = full, Steps = steps, Fee = fee });
-            GameLog.Event(World.Calendar.Today, $"scout görevi ({club.Name} → {p.Name}): {cmd.Mode} ({(full ? "tam rapor" : steps + " basamak")}), ücret {Money.Format(fee)}, rapor {due:dd.MM.yyyy} ({days} gün)");
+            club.ScoutAssignments.Add(new ScoutAssignment { PlayerId = p.Id, ScoutId = scout?.Id ?? 0, Start = World.Calendar.Today, Due = due, Full = full, Steps = steps, Fee = fee });
+            GameLog.Event(World.Calendar.Today, $"scout görevi ({club.Name} → {p.Name}): {cmd.Mode} ({(full ? "tam rapor" : steps + " basamak")}), scout {(scout == null ? "—" : $"{scout.Name} ({scout.Stars:0.#}★{(cmd.ScoutId != 0 ? ", elle" : ", otomatik")})")}, ücret {Money.Format(fee)}, rapor {due:dd.MM.yyyy} ({days} gün)");
+            string who = scout == null ? "A scout" : scout.Name;
             return CommandResult.Success(full
-                ? $"A scout is on {Surname(p.Name)} — full report in {ApproxDuration(ScoutTerms(cmd.Mode, level).days)}, give or take a week ({Money.Format(fee)} paid)."
-                : $"A scout is on {Surname(p.Name)} — report due {due:d MMM} ({Money.Format(fee)} paid).");
+                ? $"{who} is on {Surname(p.Name)} — full report in {ApproxDuration(ScoutTerms(cmd.Mode, level).days)}, give or take a week ({Money.Format(fee)} paid)."
+                : $"{who} is on {Surname(p.Name)} — report due {due:d MMM} ({Money.Format(fee)} paid).");
         }
 
         /// <summary>Görev şartları: (ücret, nominal gün, basamak). Week 1 basamak (en çok good); Full: kalan basamak = 3 − düzey → ücret Base + PerStep × kalan,
@@ -4172,12 +4206,16 @@ namespace SuperLig.Core.Commands
                         double f = Knowledge.FactorOf(Math.Min(2.999, Knowledge.LevelOf(Knowledge.Factor(World, club, p)) + gain));
                         club.ScoutFactors[p.Id] = club.ScoutFactors.TryGetValue(p.Id, out double oldF) ? Math.Min(oldF, f) : f;
                     }
+                    // Raporu veren scout (karar): oyuncunun değerleri artık ONUN inandığı sayılara göre görünür — başka scoutun eski görüşünün yerini alır (Club.ScoutViews)
+                    var scout = a.ScoutId != 0 ? World.GetStaff(a.ScoutId) : null;
+                    StaffEffects.RecordView(club, p.Id, scout);
                     int after = Knowledge.LevelIndex(World, club, p);
                     string lbl = Knowledge.InfoLabel(World, club, p);
                     Post(s, InboxKind.Scout, $"Scout report: {p.Name}",
-                        $"**{p.Name}** ({PositionFormat.Fm(p.Position, System.Array.Empty<Position>())}, {p.Age}, {(p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "free agent")}) is known as **{lbl.ToUpperInvariant()}**" +
-                        (a.Full ? " — the values are your scouts' estimate (how close they are to the truth depends on your scouting budget; signing him reveals the real values)." : "."), null, p.Id);
-                    GameLog.Event(World.Calendar.Today, $"scout raporu ({club.Name} ← {p.Name}): {before} → {after} ({lbl}{(a.Full ? "" : $"; +{gain:0.00} kademe")})");
+                        $"**{p.Name}** ({PositionFormat.Fm(p.Position, System.Array.Empty<Position>())}, {p.Age}, {(p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "free agent")}) is known as **{(lbl == "scouted" ? "FULL" : lbl.ToUpperInvariant())}**" +   // tam rapor: rozetteki ad (FULL)
+                        (scout != null ? $" — report by **{scout.Name}**" : "") +
+                        (a.Full ? $"{(scout != null ? "; " : " — ")}the values are {(scout != null ? "his" : "your scouts'")} estimate (signing the player reveals the real values)." : "."), null, p.Id);
+                    GameLog.Event(World.Calendar.Today, $"scout raporu ({club.Name} ← {p.Name}): {before} → {after} ({lbl}{(a.Full ? "" : $"; +{gain:0.00} kademe")}){(scout != null ? $" · scout {scout.Name} ({scout.Stars:0.#}★, JA {scout[StaffAttr.JudgingAbility]} / JP {scout[StaffAttr.JudgingPotential]})" : "")}");
                 }
             }
         }
@@ -4222,6 +4260,7 @@ namespace SuperLig.Core.Commands
             PlayerChoicesDaily();   // oyuncunun seçimi: karar günü gelen oyuncu anlaştığı kulüplerden birini seçer (onay sorularından önce)
             AskTransferConfirms();
             SaleConfirmsDaily();   // satış: sözleşme görüşmesinin sonucu, satan menajere onay sorusu
+            ExchangeSweep();   // takas: düşen bacak takası düşürür, hazır takas birlikte tamamlanır
             ListTalksDaily();   // listeye konan mutlu oyuncu menajere gelir; liste küskünlüğü söner
             FormStarsDaily();   // form yıldızı: uzun süredir puanlı resmî maçı olmayan olağana döner
             ObligationsDaily();

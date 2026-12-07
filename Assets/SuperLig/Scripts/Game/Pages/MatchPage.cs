@@ -31,6 +31,8 @@ namespace SuperLig.Game.Pages
         {
             public Match Match; public MatchSim Engine; public MatchTeamInput Home, Away; public int Seed; public HashSet<int> Applied = new HashSet<int>();   // uygulanmış komutlar KAYIT SIRASIYLA (bu maçın kaçıncı komutu; GameSession.MatchCommandsIndexed): ağdan yeni anlık görüntü gelince kayıt nesneleri değişir ama sıra aynıdır — aynı komut ikinci kez uygulanmaz, aynı değerli tekrar komut (stil A → B → A) atlanmaz
             public bool Mine;
+            /// <summary>Taktik penceresinin dizilişi (benim takımım): dolu + boş yerler — başlama vuruşunda ilk 11'in yerleri, her CONFIRM'de taslağın dizilişi. Oyuncu eksilince (kırmızı kart, sakatlık, TAKE OFF, kaleye geçen) yeri boş kalır.</summary>
+            public HashSet<string> Shape;
             public readonly Dictionary<int, double> AppliedAt = new Dictionary<int, double>();   // komutun motora uygulandığı motor saniyesi (kayıt sırası → saniye): bekleyen değişikliğim ekranda o ana gelene kadar bekliyor sayılır (PendingMine)
             public readonly HashSet<int> Failed = new HashSet<int>();                         // motorun reddettiği değişiklik / sakat çıkışı (kayıt sırası): bekleyen sayılmaz
             public readonly List<int> Follow = new List<int>();   // çevrimiçi: bu maçı oynayan DİĞER insan koltukları — motor onların bildirdiği sahipliğin ötesine geçmez (komutları gelmeden ilerlenmez)
@@ -266,7 +268,7 @@ namespace SuperLig.Game.Pages
                 if (Boot.Networked) for (int sIdx = 0; sIdx < World.HumanSeats; sIdx++) { if (sIdx == Boot.LocalSeat) continue; var hc = World.GetHumanClub(sIdx); if (hc != null && (hc.Id == m.HomeClubId || hc.Id == m.AwayClubId)) r.Follow.Add(sIdx); }
                 r.Engine.Begin(h, a, seed);
                 _runners.Add(r);
-                if (r.Mine) _my = r;
+                if (r.Mine) { _my = r; r.Shape = new HashSet<string>(r.Engine.Live(m.HomeClubId == club.Id ? 0 : 1).Where(p => p.OnPitch).Select(p => p.Slot)); }   // başlama vuruşundaki yerler (ResumeMine'dan önce)
             }
             _clock = 0; _seenMax = 0; _paused = true; _status = null; _skipping = false; _hlEnd = 8; _hlChain = null;   // başlama vuruşu ve birkaç pas, sonra boş saha
             NoteInjections();
@@ -3355,22 +3357,61 @@ namespace SuperLig.Game.Pages
         private int DraftSubCount => _draftSubs.Count(sb => sb.inId != WithdrawMark);
         private TacticStyle _draftStyle; private Mentality _draftMent;
         private int _draftPreset = -1;                               // taslak: bu pencerede seçilen hazır taktik (kulübün yuvası 0–2; −1: seçilmedi)
+        private List<string> _draftVacant = new List<string>();      // taslak: dizilişin oyuncusuz yerleri (gri boş forma) — dolu + boş yer 11'i aşmaz
         /// <summary>Taslağın geri alma yığını (pencere açıldığından beri): her yeniden kuruluşta taslak bir öncekinden farklıysa önceki hal yığına girer (yer / yedek / diziliş / stil / mentalite / hazır taktik hamlesi); UNDO sondan başa geri alır.</summary>
-        private readonly List<(string key, Dictionary<int, string> slots, List<(int, int)> subs, TacticStyle style, Mentality ment, int preset)> _draftUndo = new List<(string, Dictionary<int, string>, List<(int, int)>, TacticStyle, Mentality, int)>();
-        private (string key, Dictionary<int, string> slots, List<(int, int)> subs, TacticStyle style, Mentality ment, int preset)? _draftLast;
-        private (string key, Dictionary<int, string> slots, List<(int, int)> subs, TacticStyle style, Mentality ment, int preset) DraftSnap()
-            => (string.Join(",", _draftSlot.OrderBy(kv => kv.Key).Select(kv => kv.Key + ":" + kv.Value)) + "|" + string.Join(",", _draftSubs.Select(sb => sb.outId + ">" + sb.inId)) + "|" + (int)_draftStyle + "|" + (int)_draftMent + "|" + _draftPreset,
-                new Dictionary<int, string>(_draftSlot), new List<(int, int)>(_draftSubs), _draftStyle, _draftMent, _draftPreset);
+        private readonly List<(string key, Dictionary<int, string> slots, List<(int, int)> subs, List<string> vacant, TacticStyle style, Mentality ment, int preset)> _draftUndo = new List<(string, Dictionary<int, string>, List<(int, int)>, List<string>, TacticStyle, Mentality, int)>();
+        private (string key, Dictionary<int, string> slots, List<(int, int)> subs, List<string> vacant, TacticStyle style, Mentality ment, int preset)? _draftLast;
+        private (string key, Dictionary<int, string> slots, List<(int, int)> subs, List<string> vacant, TacticStyle style, Mentality ment, int preset) DraftSnap()
+            => (string.Join(",", _draftSlot.OrderBy(kv => kv.Key).Select(kv => kv.Key + ":" + kv.Value)) + "|" + string.Join(",", _draftSubs.Select(sb => sb.outId + ">" + sb.inId)) + "|" + string.Join(",", _draftVacant.OrderBy(c => c, StringComparer.Ordinal)) + "|" + (int)_draftStyle + "|" + (int)_draftMent + "|" + _draftPreset,
+                new Dictionary<int, string>(_draftSlot), new List<(int, int)>(_draftSubs), new List<string>(_draftVacant), _draftStyle, _draftMent, _draftPreset);
         private void DraftUndo()
         {
             if (_draftUndo.Count == 0) return;
             var s = _draftUndo[_draftUndo.Count - 1]; _draftUndo.RemoveAt(_draftUndo.Count - 1);
-            _draftSlot = new Dictionary<int, string>(s.slots); _draftSubs = new List<(int outId, int inId)>(s.subs); _draftStyle = s.style; _draftMent = s.ment; _draftPreset = s.preset;
+            _draftSlot = new Dictionary<int, string>(s.slots); _draftSubs = new List<(int outId, int inId)>(s.subs); _draftVacant = new List<string>(s.vacant); _draftStyle = s.style; _draftMent = s.ment; _draftPreset = s.preset;
             _draftLast = s;   // geri alınan hal yığına yeniden girmesin
             _mRoot?.schedule.Execute(() => { UIShell.Instance.CloseModal(); ShowTacticsModal(); });
         }
         private readonly List<(VisualElement el, string code)> _mTargets = new List<(VisualElement, string)>();   // bırakma hedefleri: saha yerleri ("DCR"), yedek satırları ("B:<id>")
         private VisualElement _mRoot, _mPitch, _mGhost; private int _mDragId = -1; private bool _mDragging; private Vector2 _mDownPos;
+        /// <summary>Taslağın boş yerleri dizilişten (Runner.Shape): dizilişin oyuncusuz yerleri boş kalır, kartlar kaymaz. Diziliş bilinmiyorsa sahadakilerin, sakatlıkla boşalan yerlerin ve kırmızı kartla çıkanların yerlerinden kurulur.
+        /// Dizilişin dışındaki yerde oynayan varsa (dolu + boş yer 11'i aşarsa) ona en yakın boş yer düşer.</summary>
+        private void DraftVacantFromShape()
+        {
+            var e = _my.Engine; int team = MyTeam;
+            if (_my.Shape == null)
+            {
+                var s = new HashSet<string>(_draftSlot.Values);
+                foreach (var g in e.Gaps(team)) s.Add(g.slot);
+                foreach (var lp in e.Live(team)) if (lp.Used && !lp.OnPitch && lp.Rec != null && lp.Rec.Red && !lp.Gk) s.Add(lp.Slot);
+                _my.Shape = s;
+            }
+            var occ = new HashSet<string>(_draftSlot.Values);
+            _draftVacant = _my.Shape.Where(c => Lineup.IsPitchCode(c) && !occ.Contains(c)).OrderBy(c => Lineup.Order(c)).ToList();
+            DraftTrimVacant(occ.FirstOrDefault(c => !_my.Shape.Contains(c)));
+        }
+
+        /// <summary>Dolu yerleri boş yer listesinden düşürür; dolu + boş yer 11'i aşıyorsa near yerine en yakın (aynı hat önce, sonra sütun) boş yerler düşer — Tactics sayfasındaki kadronun kuralı (Lineup.TrimVacant).</summary>
+        private void DraftTrimVacant(string near)
+        {
+            var occ = new HashSet<string>(_draftSlot.Values);
+            _draftVacant = _draftVacant.Where(v => Lineup.IsPitchCode(v) && !occ.Contains(v)).Distinct().ToList();
+            var n = Lineup.Slot(near);
+            while (_draftVacant.Count > 0 && occ.Count + _draftVacant.Count > 11)
+            {
+                string drop = _draftVacant[0]; int best = int.MaxValue;
+                foreach (var v in _draftVacant) { var sv = Lineup.Slot(v); int d = n == null || sv == null ? Lineup.Order(v) : Math.Abs(sv.Row - n.Row) * 10 + Math.Abs(sv.Col - n.Col); if (d < best) { best = d; drop = v; } }
+                _draftVacant.Remove(drop);
+            }
+        }
+
+        /// <summary>Doldurulmamış sakatlık boşlukları (taslakta ve onaylı, motora henüz uygulanmamış değişikliğimle doldurulanlar hariç): yedek ancak bunlardan biri varsa boş yere girer.</summary>
+        private List<(int playerId, string slot, bool gk)> OpenGaps()
+        {
+            var pendOut = new HashSet<int>(PendingMine(true).Where(c => c.Kind == GameSession.MatchCmdSub).Select(c => c.A));
+            return _my.Engine.Gaps(MyTeam).Where(g => !_draftSubs.Any(sb => sb.outId == g.playerId) && !pendOut.Contains(g.playerId)).ToList();
+        }
+
         /// <summary>Taktik penceresinin sahası Tactics sayfasınınkiyle aynı (karar): 604 × 720 (tac-pitch-lg), satırlar %11 … %93 (en üst satırın forması sahada kalsın), kartlar 108 px (tac-card-lg).</summary>
         private static readonly float[] TColX = { 10f, 30f, 50f, 70f, 90f }, TRowY = { 11f, 27.5f, 44f, 60.5f, 77f, 93f };
 
@@ -3382,6 +3423,7 @@ namespace SuperLig.Game.Pages
             var e = _my.Engine; int team = MyTeam;
             _draftSlot = BaseSlots();   // motorun 11'i + onayladığım ama motora henüz uygulanmamış değişiklikler (pencere yeniden açılınca onaylanan kadro görünür — motorun kadrosu tek başına bekleyen değişikliği göstermez)
             _draftSubs = new List<(int, int)>();
+            DraftVacantFromShape();   // oyuncu eksilince (kırmızı kart, sakatlık) dizilişi bozulmaz: yeri gri boş formayla kalır
             var tac = e.TacticOf(team) ?? (MyHome ? _my.Home.Tactic : _my.Away.Tactic); var pend = PendingTactic();   // bekleyen (sonraki sahiplikte uygulanacak) seçim varsa taslak ondan başlar
             _draftStyle = pend != null ? (TacticStyle)pend.A : tac.Style; _draftMent = pend != null ? (Mentality)pend.B : tac.Mentality;
             _draftPreset = -1;
@@ -3453,7 +3495,8 @@ namespace SuperLig.Game.Pages
             var pitch = new VisualElement(); pitch.AddToClassList("tac-pitch"); pitch.AddToClassList("tac-pitch-lg"); _mPitch = pitch;
             foreach (var cls in new[] { "tac-half", "tac-circle", "tac-box-top", "tac-box-bottom", "tac-six-top", "tac-six-bottom" }) { var l = new VisualElement(); l.AddToClassList(cls); l.pickingMode = PickingMode.Ignore; pitch.Add(l); }
             var bySlot = SlotMap(_draftSlot);
-            var xs = DraftCardPositions(bySlot.Keys);
+            var vac = new HashSet<string>(_draftVacant);
+            var xs = DraftCardPositions(bySlot.Keys.Concat(vac));   // boş yerler de sayılır: kartlar yerinde kalır
             var gapSlots = new HashSet<string>(e.Gaps(team).Where(g => !_draftSubs.Any(sb => sb.outId == g.playerId) && !pendOut.Contains(g.playerId)).Select(g => g.slot));   // sakatlıkla boşalan yerler: sürüklemeden de görünür, turuncu halka
             foreach (var slot in Lineup.Pitch)
             {
@@ -3463,9 +3506,10 @@ namespace SuperLig.Game.Pages
                     var p = World.GetPlayer(pid); var lp = live.FirstOrDefault(x => x.PlayerId == pid);
                     el = DraftCard(p, slot, lp, _draftSubs.Any(sb => sb.inId == pid) || pendIn.Contains(pid));
                 }
+                else if (vac.Contains(slot.Code)) el = DraftVacant(slot, gapSlots.Contains(slot.Code));   // dizilişin boş yeri: Tactics sayfasındaki gri boş forma
                 else { el = DraftEmpty(slot); if (gapSlots.Contains(slot.Code)) { el.AddToClassList("gap"); el.tooltip = "Vacant after an injury — drop a substitute here"; } }
                 el.style.position = UnityEngine.UIElements.Position.Absolute;
-                el.style.left = new Length(bySlot.ContainsKey(slot.Code) && xs.TryGetValue(slot.Code, out var px) ? px : TColX[slot.Col], LengthUnit.Percent);
+                el.style.left = new Length((bySlot.ContainsKey(slot.Code) || vac.Contains(slot.Code)) && xs.TryGetValue(slot.Code, out var px) ? px : TColX[slot.Col], LengthUnit.Percent);
                 el.style.top = new Length(TRowY[slot.Row], LengthUnit.Percent);
                 el.style.translate = new Translate(new Length(-50, LengthUnit.Percent), new Length(-50, LengthUnit.Percent));
                 pitch.Add(el);
@@ -3513,7 +3557,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Taslaktaki sahanın diziliş adı (yer kümesi hazır dizilişlerden birine eşitse; değilse null = Custom).</summary>
         private string DraftFormationName()
         {
-            var occ = new HashSet<string>(_draftSlot.Values);
+            var occ = new HashSet<string>(_draftSlot.Values.Concat(_draftVacant));   // dolu + boş yerler (eksik adamla da diziliş adı korunur)
             foreach (var (name, slots) in MyFormations) if (occ.Count == slots.Length && slots.All(occ.Contains)) return name;
             return null;
         }
@@ -3530,6 +3574,7 @@ namespace SuperLig.Game.Pages
             pairs.Sort((a, b) => b.fit != a.fit ? b.fit.CompareTo(a.fit) : a.id != b.id ? a.id.CompareTo(b.id) : string.CompareOrdinal(a.code, b.code));
             var usedId = new HashSet<int>(); var usedSlot = new HashSet<string>();
             foreach (var pr in pairs) { if (usedId.Contains(pr.id) || usedSlot.Contains(pr.code)) continue; _draftSlot[pr.id] = pr.code; usedId.Add(pr.id); usedSlot.Add(pr.code); }
+            _draftVacant = preset.slots.Where(Lineup.IsPitchCode).ToList(); DraftTrimVacant(null);   // dizilişin oyuncusuz kalan yerleri gri boş forma
         }
 
         /// <summary>Taslağı hazır taktiğe (kulübün k. yuvası) geçirir: stil ve mentalite yuvanınki; sahadaki oyuncular yuvanın dizilişine oturur — yuvada kendi yeri olan (ve sahada olan) oyuncu o yere,
@@ -3555,6 +3600,7 @@ namespace SuperLig.Game.Pages
                 next[id] = cur; usedSlot.Add(cur);
             }
             foreach (var kv in next) _draftSlot[kv.Key] = kv.Value;
+            _draftVacant = lu.ShapeCodes.Where(Lineup.IsPitchCode).ToList(); DraftTrimVacant(null);   // yuvanın dizilişinin oyuncusuz kalan yerleri gri boş forma
             return true;
         }
 
@@ -3622,6 +3668,7 @@ namespace SuperLig.Game.Pages
                 var r = Boot.Send(new MatchTacticCommand { MatchKey = _my.Match.Key, Chain = stamp, Style = (int)_draftStyle, Mentality = (int)_draftMent });
                 if (!r.Ok) UIShell.Instance.Toast(r.Message); else ApplyNewCommands(_my);
             }
+            _my.Shape = new HashSet<string>(_draftSlot.Values.Concat(_draftVacant));   // sonraki açılışta boş yerler bu dizilişten
             RefreshLists(); RefreshBench(); RefreshBarLabels(); _scene.Update(_clock, 0); ApplyScene();
             int nSub = DraftSubCount, nOff = _draftSubs.Count - nSub;
             UIShell.Instance.Toast((prT != null ? $"Tactic {toPreset + 1} · " : "") + $"{nSub} substitution{(nSub == 1 ? "" : "s")}, " + (nOff > 0 ? $"{nOff} off injured, " : "") + $"{moves} position change{(moves == 1 ? "" : "s")} — {(HalfHold ? "for the second half" : "from the next possession")}");
@@ -3653,6 +3700,22 @@ namespace SuperLig.Game.Pages
             card.tooltip = $"{p.Name} · {PositionFormat.Fm(p.Position, p.AltPositions)} · {slot.Title}\n{StarRating.FromOvr(bestOvr):0.0}★ here · condition {SuperLig.Core.Sim.Fitness.ConditionText((int)Math.Round(energy)).ToLowerInvariant()}\nDrag to another spot or onto a team-mate · click: player page";
             if (kits) Kits.OnCard(card, Kits.Shirt(World, MyClub, MyTeam == 1, LineupKit, Num(p)), LineupKit, LineupKitOverlap);   // en son: üst şeridin üstünde
             DraftDraggable(card, p, slot.Code); PlayerMenu.AttachArea(card, p);
+            _mTargets.Add((card, slot.Code));
+            return card;
+        }
+
+        /// <summary>Dizilişin boş yeri: Tactics sayfasındaki gri boş forma kartı (yer kodu, ▾, "–"; oyuncu kartıyla aynı boy). Sahadaki oyuncu buraya taşınınca eski yeri boş kalır; sakatlık boşluğu açıksa yedek buraya girer.</summary>
+        private VisualElement DraftVacant(PitchSlot slot, bool gap)
+        {
+            var card = new VisualElement(); card.AddToClassList("tac-card"); card.AddToClassList("tac-card-lg"); card.AddToClassList("vacant");
+            var head = new VisualElement(); head.AddToClassList("tac-card-head");
+            var code = new Label(slot.Code); code.AddToClassList("tac-card-code"); head.Add(code);
+            head.Add(DraftDdButton(slot.Code));
+            card.Add(head);
+            var name = new Label("–") { pickingMode = PickingMode.Ignore }; name.AddToClassList("tac-card-name"); card.Add(name);
+            var pad = new VisualElement { pickingMode = PickingMode.Ignore }; pad.AddToClassList("mp-vacant-pad"); card.Add(pad);   // yıldız / puan satırı ve enerji çizgisinin yeri: kart oyuncu kartıyla aynı boyda
+            if (Kits.Available) { var tex = TacticsPage.VacantKit(); if (tex != null) Kits.OnCard(card, Kits.Image(tex, LineupKit), LineupKit, LineupKitOverlap); }
+            card.tooltip = gap ? $"{slot.Title} — empty after an injury\nDrop a substitute here, or move a player here" : $"{slot.Title} — empty\nDrag a player here, or pick one with ▾";
             _mTargets.Add((card, slot.Code));
             return card;
         }
@@ -3781,7 +3844,7 @@ namespace SuperLig.Game.Pages
             if (_mGhost != null) { _mGhost.RemoveFromHierarchy(); _mGhost = null; }
             _mPitch?.RemoveFromClassList("dragging");
             DraftClearFit();
-            var xs = DraftCardPositions(_draftSlot.Values);
+            var xs = DraftCardPositions(_draftSlot.Values.Concat(_draftVacant));
             foreach (var kv in _mTargets) if (!kv.code.StartsWith("B:") && xs.TryGetValue(kv.code, out var px)) kv.el.style.left = new Length(px, LengthUnit.Percent);
             foreach (var (tg, _) in _mTargets) tg.EnableInClassList("drop-hover", false);
         }
@@ -3817,7 +3880,7 @@ namespace SuperLig.Game.Pages
                 list.Add(item);
             }
             var curDef = allForms.FirstOrDefault(f => f.name == cur);
-            Show(curDef.name != null ? curDef.name : "Custom", curDef.slots != null ? curDef.slots : _draftSlot.Values.ToArray());
+            Show(curDef.name != null ? curDef.name : "Custom", curDef.slots != null ? curDef.slots : _draftSlot.Values.Concat(_draftVacant).ToArray());
             layer.Add(pop);
             const float W = 340f; float H = 8 + allForms.Count * 30 + 8;
             var a = layer.WorldToLocal(new Vector2(anchor.worldBound.xMin, anchor.worldBound.yMax));
@@ -3858,13 +3921,14 @@ namespace SuperLig.Game.Pages
             var bySlot = _draftSlot.ToDictionary(kv => kv.Value, kv => kv.Key);
             int occupant = bySlot.TryGetValue(code, out var oc) ? oc : -1;
             var inIds = new HashSet<int>(_draftSubs.Select(sb => sb.inId)); var offIds = new HashSet<int>(_draftSubs.Select(sb => sb.outId));
+            bool benchIn = occupant >= 0 || OpenGaps().Count > 0;   // boş yere yedek ancak sakatlık boşluğu açıksa girer (kırmızı kartın yerine giremez)
             double StarsAt(Player p) => PositionFit.StarsAtSlot(p, code);
             var cands = new List<Player>();
             foreach (var lp in live)
             {
                 if (lp.PlayerId == occupant || offIds.Contains(lp.PlayerId)) continue;
                 bool onPitch = _draftSlot.ContainsKey(lp.PlayerId);
-                if (!onPitch && (lp.Used || inIds.Contains(lp.PlayerId))) continue;   // oynamış yedek giremez; bu taslakta zaten giren sahadadır
+                if (!onPitch && (!benchIn || lp.Used || inIds.Contains(lp.PlayerId))) continue;   // oynamış yedek giremez; bu taslakta zaten giren sahadadır
                 var p = World.GetPlayer(lp.PlayerId); if (p == null || PositionFit.FamiliarityAtSlot(p, slot) == Familiarity.Ineffectual) continue;
                 cands.Add(p);
             }
@@ -3883,7 +3947,7 @@ namespace SuperLig.Game.Pages
                 var off = new Button(() =>
                 {
                     CloseDraftSlotMenu();
-                    _draftSubs.Add((occupant, WithdrawMark)); _draftSlot.Remove(occupant);
+                    _draftSubs.Add((occupant, WithdrawMark)); _draftSlot.Remove(occupant); if (!_draftVacant.Contains(code)) _draftVacant.Add(code);   // yeri dizilişte boş kalır
                     layer.schedule.Execute(() => { UIShell.Instance.CloseModal(); ShowTacticsModal(); });
                 }) { text = "TAKE OFF", tooltip = room ? "Take him off without a replacement" : $"A team cannot play with fewer than {MatchSim.MinMen} players" };
                 off.AddToClassList("tool-btn"); off.style.height = 22; off.style.fontSize = 11; off.style.marginRight = 6; off.style.flexShrink = 0; off.SetEnabled(room);
@@ -3950,14 +4014,14 @@ namespace SuperLig.Game.Pages
                 if (occupant == 0)
                 {
                     // Boş yer: yalnız sakatlanıp çıkan oyuncunun boşluğu doldurulur (insan takımında motor değişiklik yapmaz, takım eksik oynar) — yedek "sakatın yerine" girer, sonra istenirse taşınır
-                    var pendOut = new HashSet<int>(PendingMine(true).Where(c => c.Kind == GameSession.MatchCmdSub).Select(c => c.A));   // onaylı (motora henüz uygulanmamış) değişikliğimle doldurulan boşluk
-                    var gaps = e.Gaps(team).Where(g => !_draftSubs.Any(sb => sb.outId == g.playerId) && !pendOut.Contains(g.playerId)).ToList();
+                    var gaps = OpenGaps();   // onaylı (motora henüz uygulanmamış) değişikliğimle doldurulan boşluk sayılmaz
                     if (gaps.Count == 0) return "Drop a substitute onto a player on the pitch.";
                     if (slot.IsGk != p.IsGoalkeeper) return slot.IsGk ? "Only a goalkeeper can go in goal." : "The goalkeeper stays in goal.";
                     if (SubsLeftNow <= 0) return "No substitutions left.";
                     if (!StopAvailable) return "No substitution opportunities left.";
                     int gi = gaps.FindIndex(g => g.slot == code); var gap = gi >= 0 ? gaps[gi] : gaps[0];
                     _draftSubs.Add((gap.playerId, id)); _draftSlot[id] = code;
+                    DraftTrimVacant(code);   // boş yere girdi; dizilişin dışındaki yere girdiyse dolu + boş yer 11'i aşmasın diye en yakın boş yer düşer
                     return null;
                 }
                 return DraftSub(occupant, id, live);
@@ -3969,6 +4033,11 @@ namespace SuperLig.Game.Pages
                 var o = World.GetPlayer(occupant); var oSlot = Lineup.Slot(_draftSlot[id]);
                 if (o != null && oSlot != null && oSlot.IsGk != o.IsGoalkeeper) return "The goalkeeper stays in goal.";
                 _draftSlot[occupant] = _draftSlot[id];
+            }
+            else
+            {   // boş yere taşıma: dizilişin boş yerine geçenin eski yeri boş kalır (diziliş değişmez); dizilişin dışındaki yere geçenin eski yeri dizilişten çıkar (diziliş değişir)
+                string old = _draftSlot[id];
+                if (_draftVacant.Remove(code) && !_draftVacant.Contains(old)) _draftVacant.Add(old);
             }
             _draftSlot[id] = code;
             return null;

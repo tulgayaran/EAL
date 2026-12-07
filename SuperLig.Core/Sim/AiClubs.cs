@@ -19,11 +19,15 @@ namespace SuperLig.Core.Sim
     ///     adaylar puanlanır, en iyilerine sırayla gidilir — satan kulüp Sim.TransferAi'nin satış kararını verir, oyuncu gelmeye razı olmalıdır (ClubAppeal.Willing).
     ///   TALİP: insan menajerin peşinde olduğu oyuncuya yapay zekâ kulübü iki yoldan talip olur — kendi pazar kurası o oyuncuya denk gelir (FindDeal) ya da menajer bonserviste anlaşınca kurayla
     ///     yarışa girer (FindRival: oyuncu kadrosuna uyan, bonservisi karşılayan, alım hakkı olan kulüp). İkisinde de transfer beklemeye alınır (World.AiMoves) ve oyuncu karar günü seçer.
+    ///   TAKAS: kulüp başka yapay zekâ kulübünden alırken bonservisin bir kısmını kendi oyuncusuyla öder (FindDeal → ExchangePick) — bonservis harcanabilir tutarı aşıyorsa her zaman,
+    ///     aşmıyorsa AiExchangePct olasılıkla dener; satıcı oyuncuya insan takasındaki değeri biçer (TransferAi.ExchangeCreditAt), iki oyuncu aynı gün geçer.
+    ///   KİRALIK: ligi oynanan yapay zekâ kulübü (Borrows) dönem başına AiLoansSummer / AiLoansWinter oyuncu kiralar (LoanQuota; FindLoan) — kendisinden güçlü yapay zekâ kulübünün U21 kadrosundaki
+    ///     genci ya da A takımında rotasyonun dışında kalan oyuncusu, sezon sonuna kadar, görüşmesiz ve parasız; kiralığı GameSession.AiLoansDaily kurar (Model.PlayerLoan — ay hesabı, söz ve geri çağırma kiralığın olağan kurallarıdır).
     /// Bütün kuralar dünya seed'i + kulüp + gün + oyuncudan çekilir: her bilgisayarda aynıdır.
     /// </summary>
     public static class AiClubs
     {
-        public const int ItBudget = 9101, ItQuota = 9102, ItDay = 9103, ItSlot = 9104, ItSpend = 9105, ItNoise = 9106, ItRelax = 9107, ItRefuse = 9108, ItAsk = 9109, ItFloor = 9110, ItCeil = 9111, ItYears = 9112, ItWarn = 9113, ItSells = 9114, ItRival = 9115, ItRivalPick = 9116;
+        public const int ItBudget = 9101, ItQuota = 9102, ItDay = 9103, ItSlot = 9104, ItSpend = 9105, ItNoise = 9106, ItRelax = 9107, ItRefuse = 9108, ItAsk = 9109, ItFloor = 9110, ItCeil = 9111, ItYears = 9112, ItWarn = 9113, ItSells = 9114, ItRival = 9115, ItRivalPick = 9116, ItLoanQuota = 9117, ItLoanDay = 9118, ItLoanSlot = 9119, ItLoanNoise = 9120, ItExchange = 9121;
 
         /// <summary>Kadro şablonunun (SquadFiller.Slots) her sınıfında ilk tercih sayısı: kaleci 1 · stoper 2 · sağ bek 1 · sol bek 1 · ön libero 1 · merkez orta saha 2 · on numara 1 · kanat 2 · forvet 1.</summary>
         private static readonly int[] First = { 1, 2, 1, 1, 1, 2, 1, 2, 1 };
@@ -76,6 +80,13 @@ namespace SuperLig.Core.Sim
         /// <summary>Dönemin alım hakkı (kulüp + dönem başına kura).</summary>
         public static int Quota(World w, Club c, MarketState mk)
             => Math.Max(0, MoraleModel.Pick(mk.Summer ? GameConfig.Current.AiBuysSummer : GameConfig.Current.AiBuysWinter, MoraleModel.Salt(w.Settings.Seed, c.Id, mk.Id, ItQuota)));
+
+        /// <summary>Kulüp yapay zekâ kulüplerinden oyuncu kiralar mı: ligi oynanan yapay zekâ kulübü (LoanAi.Tracked — kiralık oyuncunun ayı gerçek maçlardan sayılır); havuz kulübü kiralamaz.</summary>
+        public static bool Borrows(World w, Club c) => c != null && !c.IsHuman && !c.PoolOnly && LoanAi.Tracked(w, c);
+
+        /// <summary>Dönemin kiralama hakkı (kulüp + dönem başına kura; AiLoansSummer / AiLoansWinter).</summary>
+        public static int LoanQuota(World w, Club c, MarketState mk)
+            => Math.Max(0, MoraleModel.Pick(mk.Summer ? GameConfig.Current.AiLoansSummer : GameConfig.Current.AiLoansWinter, MoraleModel.Salt(w.Settings.Seed, c.Id, mk.Id, ItLoanQuota)));
 
         private static long Round100k(double v) => (long)Math.Round(v / 100_000.0) * 100_000;
 
@@ -139,8 +150,9 @@ namespace SuperLig.Core.Sim
         /// (yalnız yeterince güçlü alıcıya verilir), SellerBest: kulübünün ilk 11 ortalaması. Kulübü o gün transfer yapan oyuncuda (Ctx.Dirty) koşullar taranırken yeniden hesaplanır.</summary>
         public struct Cand { public Player P; public int Ovr; public bool Spare, First11; public double SellerBest; }
 
-        /// <summary>Bulunan alım: oyuncu, satan kulüp (serbest oyuncuda null), bonservis.</summary>
-        public sealed class Deal { public Player P; public Club Seller; public long Fee; public string Slot; public int Ovr; }
+        /// <summary>Bulunan alım: oyuncu, satan kulüp (serbest oyuncuda null), ödenecek bonservis (Fee). Takaslı alımda Exchange alıcının verdiği oyuncu, Credit satıcının ona biçtiği değer,
+        /// Price satıcının istediği bedeldir (Fee = Price − Credit); takassız alımda Price = Fee.</summary>
+        public sealed class Deal { public Player P; public Club Seller; public long Fee; public string Slot; public int Ovr; public Player Exchange; public long Credit, Price; }
 
         /// <summary>Günün pazar bağlamı: adayların mevkiye göre dizini (OVR bir kez hesaplanır), kulüplerin Best11'i ve alınamayan oyuncular. İlk alım denemesinde kurulur; o gün gerçekleşen
         /// her transferden sonra Moved ile güncellenir.</summary>
@@ -248,6 +260,14 @@ namespace SuperLig.Core.Sim
                 if (seller != null) { Sold[seller.Id] = SoldBy(seller) + 1; Best.Remove(seller.Id); _info.Remove(seller.Id); Dirty.Add(seller.Id); }
                 Best.Remove(buyer.Id); _info.Remove(buyer.Id); Dirty.Add(buyer.Id);   // özet sıradaki soruluşta yeniden kurulur (Info)
             }
+
+            /// <summary>Kiralık gerçekleşti: oyuncu bugün alınmaz ve yeniden kiralanmaz; iki kulübün özeti yeniden kurulur. Satış hakkından düşmez.</summary>
+            public void Loaned(Player p, Club from, Club to)
+            {
+                Blocked.Add(p.Id);
+                Best.Remove(from.Id); _info.Remove(from.Id); Dirty.Add(from.Id);
+                Best.Remove(to.Id); _info.Remove(to.Id); Dirty.Add(to.Id);
+            }
         }
 
         private static double U(double[] r, long salt, double fallback) => MoraleModel.PickD(r, salt, fallback);
@@ -335,7 +355,7 @@ namespace SuperLig.Core.Sim
                         if (x.Blocked.Contains(p.Id)) continue;
                         double pot = Math.Max(cd.Ovr, p.Potential ?? cd.Ovr);
                         double noise = (MoraleModel.Unit(MoraleModel.Salt(seed, ItNoise, p.Id)) * 2 - 1) * c.AiBuyNoise;
-                        double score = cd.Ovr + (pot - cd.Ovr) * c.AiBuyPotentialWeight - Math.Max(0, p.Age - c.AiBuyAgeFrom) * c.AiBuyAgePenalty + noise;
+                        double score = cd.Ovr + (pot - cd.Ovr) * Development.AgeFactor(p) * c.AiBuyPotentialWeight - Math.Max(0, p.Age - c.AiBuyAgeFrom) * c.AiBuyAgePenalty + noise;   // potansiyel, gelişimin yaş çarpanı kadar sayılır
                         seen++;
                         if (top.Count == keep && !Better(score, p.Id, top[keep - 1])) continue;
                         int at = top.Count; while (at > 0 && Better(score, p.Id, top[at - 1])) at--;
@@ -347,18 +367,26 @@ namespace SuperLig.Core.Sim
                 tries++;
                 var p = cd.P; var seller = p.ClubId.HasValue ? w.GetClub(p.ClubId.Value) : null; long fee = 0;
                 long salt = MoraleModel.Salt(seed, p.Id, seller?.Id ?? 0);
+                var due = decisionDay?.Invoke(p);
+                Player ex = null; long credit = 0, price = 0;
                 if (seller != null)
                 {
                     fee = SellerPrice(w, seller, p, best, x.BestOf(seller), salt, out _, x.OvrOf);
                     if (fee < 0) { refused++; continue; }
                     double ceil = p.Value * U(p.TransferListed ? c.SaleCeilingListed : c.SaleCeilingUnlisted, MoraleModel.Salt(salt, ItCeil), 120) / 100.0;
-                    if (fee > cap || fee > ceil) { dear++; continue; }
+                    if (fee > ceil) { dear++; continue; }
+                    // TAKAS: bonservis harcanabilir tutarı aşıyorsa her zaman, aşmıyorsa AiExchangePct olasılıkla alıcı kendi oyuncusunu verir (insan menajerin işi süren oyuncuda takas yok)
+                    price = fee;
+                    if (!due.HasValue && c.AiExchangePct > 0 && (fee > cap || MoraleModel.Unit(MoraleModel.Salt(salt, ItExchange)) * 100.0 < c.AiExchangePct))
+                        ex = ExchangePick(x, buyer, seller, p, fee, decisionDay, out credit);
+                    if (fee - credit > cap) { dear++; continue; }
+                    fee -= credit;
                 }
-                var due = decisionDay?.Invoke(p);
                 if (due.HasValue && due.Value.Date >= mk.Closes) { late++; continue; }   // karar günü döneme sığmıyor
                 if (!ClubAppeal.Willing(w, p, buyer)) { unwilling++; continue; }
                 log = $"{slot.slot} (ağırlık {weights[si]:0.0} / {total:0.0}; OVR {low:0}–{high:0}; harcanabilir {Money.Format(cap)} / {Money.Format(avail)}); aday {seen}, denenen {tries}";
-                return new Deal { P = p, Seller = seller, Fee = fee, Slot = slot.slot, Ovr = cd.Ovr };
+                if (ex != null) log += $"; TAKAS {ex.Name} ({ex.Position} {x.OvrOf(ex)}, {ex.Age}; değer {Money.Format(ex.Value)}, sayılan {Money.Format(credit)}) — istenen {Money.Format(price)}, nakit {Money.Format(fee)}";
+                return new Deal { P = p, Seller = seller, Fee = fee, Slot = slot.slot, Ovr = cd.Ovr, Exchange = ex, Credit = credit, Price = price };
             }
             log = $"{slot.slot} (OVR {low:0}–{high:0}; harcanabilir {Money.Format(cap)} / {Money.Format(avail)}): alım yok — aday {seen}, satmayan {refused}, pahalı {dear}, gelmeyen {unwilling}{(late > 0 ? $", süresi yetmeyen {late}" : "")}";
             return null;
@@ -366,7 +394,131 @@ namespace SuperLig.Core.Sim
 
         private static bool Better(double score, int id, (Cand cd, double score) other) => score > other.score || score == other.score && id < other.cd.P.Id;
 
+        /// <summary>
+        /// TAKAS — yapay zekâ kulüpleri arasında (karar; tasarım §9 "Yapay zekâ kulüplerinin pazarı", Takas satırı): alıcının bonservise karşılık vereceği oyuncusu ve satıcının ona biçtiği değer
+        /// (credit, €); yoksa null. Aday alıcının A takımındadır ve
+        ///   · alıcının rotasyon ya da fazlalık oyuncusudur (TransferAi.StandingOf), bu sezon gelmemiştir, futbolu bırakmıyordur, yaşı AiBuyMaxAge'i aşmaz, kiralığı / transferi kesinleşmemiştir (Ctx.Blocked),
+        ///     bir insan menajerin onunla işi yoktur (decisionDay); alıcının satış hakkı kalmıştır; kaleci yalnız kaleci karşılığında verilir;
+        ///   · değeri bonservisin SaleExchangeShare payları arasındadır (insan kulübüne gelen takaslı teklifle aynı aralık);
+        ///   · satıcı onu ister: A takımındaki yeri (OVR sırası ile değer sırasının iyisi) ilk 11 ya da rotasyon — biçilen değer piyasa değerinin ExchangeCreditPct yüzdesi (TransferAi.ExchangeCreditAt);
+        ///   · alıcıya maliyeti (ExchangeOwnCostPct — TransferAi.ExchangeCostAt) biçilen değeri aşmaz;
+        ///   · satan kulübe gitmeye razıdır (ClubAppeal.Willing).
+        /// Biçilen değeri en yüksek aday seçilir (eşitlikte küçük oyuncu kimliği). Havuz kulübü takas oyuncusu almaz.
+        /// </summary>
+        public static Player ExchangePick(Ctx x, Club buyer, Club seller, Player target, long fee, Func<Player, DateTime?> decisionDay, out long credit)
+        {
+            credit = 0; var w = x.W; var c = GameConfig.Current;
+            if (buyer == null || seller == null || target == null || fee <= 0 || seller.PoolOnly || seller.IsHuman) return null;
+            var bi = x.Info(buyer); var si = x.Info(seller);
+            if (!bi.CanSell) return null;
+            var share = c.SaleExchangeShare;
+            double lo = fee * (share != null && share.Length > 0 ? share[0] : 0.15), hi = fee * (share != null && share.Length > 1 ? share[1] : 0.60);
+            var list = new List<(Player y, long cr)>();
+            for (int k = 0; k < bi.Count; k++)
+            {
+                var y = bi.Players[k];
+                if (y.Value < lo || y.Value > hi || y.Retiring || y.Age > c.AiBuyMaxAge || x.Blocked.Contains(y.Id)) continue;
+                if (y.IsGoalkeeper && !target.IsGoalkeeper) continue;
+                if (y.JoinedOn.HasValue && y.JoinedOn.Value.Date >= x.SeasonStart) continue;
+                int oy = bi.Ovr[k], ovr = 1, val = 1;
+                for (int q = 0; q < si.Count; q++) { if (si.Ovr[q] > oy) ovr++; if (si.Val[q] > y.Value) val++; }
+                long cr = TransferAi.ExchangeCreditAt(y.Value, Math.Min(ovr, val)); if (cr <= 0) continue;   // satıcı onu istemiyor
+                var st = TransferAi.StandingOf(w, buyer, y, out _, false, x.OvrOf);
+                if (st < SquadStanding.Rotation || TransferAi.ExchangeCostAt(y.Value, st) > cr) continue;
+                if (decisionDay != null && decisionDay(y).HasValue) continue;
+                list.Add((y, cr));
+            }
+            foreach (var (y, cr) in list.OrderByDescending(e => e.cr).ThenBy(e => e.y.Id))
+            {
+                if (!ClubAppeal.Willing(w, y, seller)) continue;
+                credit = Math.Min(cr, fee);
+                return y;
+            }
+            return null;
+        }
+
         private static double Lo(double[] r, double fallback) => r != null && r.Length > 0 ? r[0] : fallback;
+
+        /// <summary>Bulunan kiralık: oyuncu, veren kulüp, oyuncunun OVR'ı ve kiralayan kulübe uyumu (OVR − ilk 11 ortalaması).</summary>
+        public sealed class LoanPick { public Player P; public Club From; public int Ovr; public double Fit; public string Slot; }
+
+        /// <summary>
+        /// Kulübün bugünkü kiralığı (yoksa null; log: günlük satırı) — yapay zekâ kulüpleri arasında, görüşmesiz (GameSession.AiLoansDaily).
+        ///   1) Mevki sınıfı alımdaki ihtiyaç kurasıyla (FindDeal'in ağırlıkları; kendi tohumuyla).
+        ///   2) OVR aralığı: alt sınır sınıfın ilk tercihlerinin en zayıfı + AiBuyMinGain (gelen oyuncu oynayacak; ilk tercihi eksik sınıfta yedek seviyesi), üst sınır ilk 11 ortalaması + AiBuyFitHigh
+        ///      (alımdaki sınır: oyuncu kendi düzeyine yakın kulübe gider).
+        ///   3) Aday: başka yapay zekâ kulübünün (havuz kulübü değil; ilk 11 ortalaması kiralayanınkinden en az LoanLowerGap yüksek; kiralıktaki oyuncusu AiLoanMaxOut'tan az) kiralığa verebileceği oyuncusu —
+        ///      U21 kadrosundaki genç (U21MaxAge ve altı) ya da A takımında rotasyonun dışında kalan oyuncu (OVR sırasıyla TransferRotationRank. sıradan sonra; rotasyondaki genç de verilmez). A takımından giden
+        ///      oyuncu veren kulübü kadro tabanının altına düşürmez (tabanı olan kulüpte AiSquadMin / AiSquadMinGk, olmayanda AiSquadDonorKeep / AiSquadDonorKeepGk). Kulübüne son TransferNewDays günde
+        ///      gelmiş oyuncu ve bir insan menajerin peşinde olduğu oyuncu (chased) verilmez; dizin futbolu bırakacak, yaşı AiBuyMaxAge'i aşan, kiralığı / transferi kesinleşmiş oyuncuyu zaten taşımaz.
+        ///   4) Puanı en yüksek aday kiralanır: OVR + (potansiyel − OVR) × AiLoanPotentialWeight ± AiBuyNoise (kura; eşitlikte küçük oyuncu kimliği) — potansiyel farkı gelişimin yaş çarpanı
+        ///      (Development.AgeFactor) kadar sayılır.
+        /// loansOut: kulübün süren ya da anlaşılmış kiralıkta olan oyuncu sayısı.
+        /// </summary>
+        public static LoanPick FindLoan(Ctx x, Club buyer, Func<Club, int> loansOut, Func<Player, bool> chased, out string log)
+        {
+            var w = x.W; var c = GameConfig.Current; int day = w.Calendar.DayIndex; long seed = MoraleModel.Salt(w.Settings.Seed, buyer.Id, day, ItLoanSlot);
+            var today = w.Calendar.Today.Date;
+            var bi = x.Info(buyer);
+            if (bi.Count == 0) { log = "kadro boş"; return null; }
+            var all = new List<int>(bi.Count); for (int k = 0; k < bi.Count; k++) all.Add(bi.Ovr[k]);
+            all.Sort((a, b) => b.CompareTo(a));
+            double best = bi.Best; if (best <= 0) best = all.Average();
+            var bench = all.Skip(11).Take(11).ToList(); double depth = bench.Count >= 3 ? bench.Average() : all.Average() - 2;   // yedek seviyesi (FindDeal ile aynı hesap)
+            var slots = SquadFiller.Slots;
+
+            // 1) mevki sınıfı ve 2) alt sınır
+            var weights = new double[slots.Length]; var lows = new double[slots.Length]; double total = 0;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var have = new List<int>();
+                for (int k = 0; k < bi.Count; k++) if (slots[i].positions.Contains(bi.Players[k].Position)) have.Add(bi.Ovr[k]);
+                have.Sort((a, b) => b.CompareTo(a));
+                int first = i < First.Length ? First[i] : 1, deficit = Math.Max(0, slots[i].target - have.Count);
+                double sum = 0; for (int k = 0; k < first; k++) sum += k < have.Count ? have[k] : depth - 5;   // ilk tercihi olmayan yer: yedek seviyesinin altı sayılır
+                weights[i] = Math.Max(0, c.AiNeedBase) + Math.Max(0, best - sum / first) + deficit * Math.Max(0, c.AiNeedDepth);
+                lows[i] = have.Count >= first ? have[first - 1] + c.AiBuyMinGain : depth;   // ilk tercihlerin en zayıfından iyi: oynayacak
+                total += weights[i];
+            }
+            if (total <= 0) { log = "ihtiyaç yok"; return null; }
+            double pick = MoraleModel.Unit(seed) * total; int si = 0;
+            for (; si < slots.Length - 1; si++) { pick -= weights[si]; if (pick < 0) break; }
+            var slot = slots[si]; double low = lows[si], high = best + c.AiBuyFitHigh;
+
+            // 3) + 4) adaylar
+            int seen = 0, weak = 0, kept = 0, wanted = 0; Cand top = default; Club topFrom = null; double topScore = 0;
+            int hi = Math.Min(99, (int)Math.Floor(high)), lo = Math.Max(0, (int)Math.Ceiling(low));
+            foreach (var pos in slot.positions)
+                for (int o = hi; o >= lo; o--)
+                    foreach (var cd in x.ByPos[(int)pos][o])
+                    {
+                        var p = cd.P;
+                        if (!p.ClubId.HasValue || p.ClubId.Value == buyer.Id || x.Blocked.Contains(p.Id)) continue;
+                        var from = w.GetClub(p.ClubId.Value); if (from == null || from.IsHuman || from.PoolOnly) continue;
+                        var fi = x.Info(from);
+                        if (fi.Best < best + c.LoanLowerGap) { weak++; continue; }   // veren kulüp kiralayandan güçlü olmalı
+                        if (p.JoinedOn.HasValue && (today - p.JoinedOn.Value.Date).TotalDays < c.TransferNewDays) continue;   // yeni transfer
+                        if (from.PlayerIds.Contains(p.Id))
+                        {
+                            int rank = 1; foreach (int v in fi.Ovr) if (v > cd.Ovr) rank++;
+                            if (rank <= Math.Max(11, c.TransferRotationRank)) continue;   // ilk 11 ve rotasyon oyuncusu verilmez (genç de olsa)
+                            int keep = fi.Floored ? Math.Max(c.AiSquadMin, c.AiSquadDonorKeep) : c.AiSquadDonorKeep, keepGk = fi.Floored ? Math.Max(c.AiSquadMinGk, c.AiSquadDonorKeepGk) : c.AiSquadDonorKeepGk;
+                            if (fi.Count <= keep || p.IsGoalkeeper && fi.Gk <= keepGk) { kept++; continue; }   // kadro tabanı
+                        }
+                        else if (p.Age > c.U21MaxAge) continue;   // U21 kadrosundan yalnız genç
+                        if (loansOut != null && loansOut(from) >= c.AiLoanMaxOut) { kept++; continue; }
+                        if (chased != null && chased(p)) { wanted++; continue; }
+                        seen++;
+                        double pot = cd.Ovr + (Math.Max(cd.Ovr, p.Potential ?? cd.Ovr) - cd.Ovr) * Development.AgeFactor(p);   // potansiyel, gelişimin yaş çarpanı kadar sayılır
+                        double noise = (MoraleModel.Unit(MoraleModel.Salt(seed, ItLoanNoise, p.Id)) * 2 - 1) * c.AiBuyNoise;
+                        double score = cd.Ovr + (pot - cd.Ovr) * c.AiLoanPotentialWeight + noise;
+                        if (topFrom == null || score > topScore || score == topScore && p.Id < top.P.Id) { top = cd; topFrom = from; topScore = score; }
+                    }
+            string range = $"{slot.slot} (ağırlık {weights[si]:0.0} / {total:0.0}; OVR {low:0}–{high:0})";
+            if (topFrom == null) { log = $"{range}: kiralık yok — zayıf kulübün oyuncusu {weak}, kadro sınırı {kept}, insan menajerin peşinde {wanted}"; return null; }
+            log = $"{range}; aday {seen}";
+            return new LoanPick { P = top.P, From = topFrom, Ovr = top.Ovr, Fit = top.Ovr - best, Slot = slot.slot };
+        }
 
         /// <summary>İnsan menajerin peşinde olduğu oyuncuda karar gününe kadar geçecek gün (AiSnatchWarnDays; alıcı + oyuncu + sezon başına kura, en az 1) — oyuncunun imzalı anlaşması yoksa.</summary>
         public static int WarnDays(World w, Club buyer, Player p)

@@ -10,9 +10,9 @@ using Position = SuperLig.Core.Model.Position;
 namespace SuperLig.Game.Pages
 {
     /// <summary>
-    /// Kuruluş draft'ı (oyun başı), tek adım, tek tablo: üstte seçilenler (istek listesi; sabit), altında scout listesinin kalanı (FILTER, sıralama).
-    /// Arama kutusuna en az 2 harf yazılınca alt grup BÜTÜN draft oyuncularında aranır: scout listesindekiler (SOURCE scouts) ve liste dışındakiler (SOURCE search) — liste dışı oyuncu da
-    /// + ADD ile eklenir; INFO'su NONE, değeri aralıktır, bütçe çubuğunda aralığın alt sınırı sayılır (GameSession.DraftFee). Sağ panelde özet (sayı, bütçe, mevki dağılımı) ve SUBMIT;
+    /// Kuruluş draft'ı (oyun başı), tek adım, tek tablo — PLAYER DATABASE (karar: menajere özel liste yok, herkes aynı veritabanından seçer): üstte seçilenler (istek listesi; sabit),
+    /// altında draft'ın BÜTÜN oyuncuları (ad araması, "Scouted players only" kutusu, FILTER, sıralama; sıra seçilmemişken tahmini değere göre). Bilinen oyuncular herkese aynıdır (INFO FULL / GOOD / FAIR / POOR, tek değer);
+    /// öteki herkes NONE'dır, değeri aralıktır, bütçe çubuğunda aralığın alt sınırı sayılır (GameSession.DraftFee). + ADD / − REMOVE listeyi yerinde yeniler. Sağ panelde özet (sayı, bütçe, mevki dağılımı) ve SUBMIT;
     /// gönderilince salt okunur. Kurallar GameConfig'te (DraftWishMin/Max, DraftMinGoalkeepers); doğrulama GameSession.DraftProblem.
     /// Ön seçim adımında kaydedilmiş oyunda o adımın görünümü açılır (pre).
     /// </summary>
@@ -26,6 +26,8 @@ namespace SuperLig.Game.Pages
         private const long SearchDelayMs = 200;   // arama kutusu: son tuştan sonra bekleme (ms) — yalnız arayüz
         private readonly PlayerFilter _filter = new PlayerFilter();   // FILTER penceresi: mevki, yaş, durum, bilgi, değer, maliyet, CA, PA (sayfa yeniden çizilince korunur)
         private readonly PlayerCols.SortState _sort = new PlayerCols.SortState();   // seçilenler ve kalanlar kendi içinde sıralanır
+        private readonly PlayerCols.Pager _pager = new PlayerCols.Pager();   // araç şeridindeki oyuncu sayısı ve veritabanının seçili grubu (1–10,000 · 10,001–20,000 · …)
+        private bool _scoutedOnly;   // "Scouted players only" kutusu: yalnız hakkında bilgi olan oyuncular (draft'ın bilinen 218 oyuncusu); draft'ta işaretsiz açılır (veritabanının tamamı)
 
         public override VisualElement Build(string tab)
         {
@@ -39,7 +41,7 @@ namespace SuperLig.Game.Pages
             // Başlık
             var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
             int round = World.Draft.ListRound;
-            var title = new Label(pre ? "DRAFT — STEP 1: YOUR OWN PICKS" : Session.DraftCompletionRound ? "DRAFT — COMPLETION ROUND: COMPLETE YOUR SQUAD" : round >= 2 ? $"DRAFT — ROUND {round}: ADD MORE PLAYERS" : "DRAFT — SCOUTING LIST"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
+            var title = new Label(pre ? "DRAFT — STEP 1: YOUR OWN PICKS" : Session.DraftCompletionRound ? "DRAFT — COMPLETION ROUND: COMPLETE YOUR SQUAD" : round >= 2 ? $"DRAFT — ROUND {round}: ADD MORE PLAYERS" : "DRAFT — PLAYER DATABASE"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
             var signedNow = Session.DraftSigned(Boot.LocalSeat);   // imzalananlar: bonservis kasadan düştü, maaş ayrıldı — başlıktaki bütçe draft boyunca aynı kalır
             string infoText = $"Transfer budget {Money.Format(club.TransferBudget + signedNow.fees)}  (fees + first-year wages)" + (signedNow.count > 0 ? $"  ·  left to spend {Money.Format(Session.DraftSpendable(Boot.LocalSeat))}" : "");   // uzun açıklama yok (karar): yalnızca bütçe
             var info = new Label(infoText); info.AddToClassList("muted"); head.Add(info);
@@ -64,7 +66,7 @@ namespace SuperLig.Game.Pages
             return page;
         }
 
-        // ---------- Sol: tek tablo — üstte seçilenler (sabit), altında arama sonuçları (1. adım) / scout listesi (2. adım) ----------
+        // ---------- Sol: tek tablo — üstte imzalananlar ve seçilenler (sabit), altında Player Database: draft'ın bütün oyuncuları ----------
         private VisualElement TablePanel(DraftSeatState st, out Action fill, out VisualElement toolsOut)
         {
             var c = GameConfig.Current;
@@ -76,64 +78,79 @@ namespace SuperLig.Game.Pages
             var note = new Label(); note.AddToClassList("muted"); note.style.marginTop = 4; note.style.whiteSpace = WhiteSpace.Normal;
             MultiColumnListView lv = null;
 
-            bool Filter(Player p) => _filter.Match(p);   // FILTER penceresi (PlayerFilter)
-            void Fill()   // arama kutusu yeniden çizilmeden liste yerinde yenilenir (odak kaybolmasın)
+            bool Filter(Player p) => _filter.Match(p) && (!_scoutedOnly || !Knowledge.Unscouted(World, MyClub, p));   // FILTER penceresi (PlayerFilter) + "Scouted players only" kutusu
+            List<Player> scouted = null;   // bilinen oyuncular (INFO'su NONE olmayanlar): kutu ilk işaretlendiğinde bir kez toplanır
+            // Veritabanı: draft'ın bütün oyuncuları (açık artırmada satılanlar ve insan kulübüne gidenler hariç) — sayfa kurulurken bir kez toplanır
+            var all = pre ? new List<Player>() : World.Players.Where(p => World.InDraftScope(p) && !World.Draft.SoldPlayerIds.Contains(p.Id) && !(p.ClubId.HasValue && World.GetClub(p.ClubId.Value).IsHuman)).ToList();
+            List<Player> cached = null;   // süzülmüş veritabanı, taban sırada (tahmini değer; aramada isabet): arama / kutu / FILTER değişince yeniden kurulur
+            List<Player> shown = null;    // seçili grup (PlayerCols.Pager), sütun sırasına dizilmiş: grup ya da sıra değişince yeniden kurulur; + ADD / − REMOVE yalnız üst satırları ayırır (her tıkta sıralanmaz)
+            void Fill(bool recompute, bool regroup = false)   // arama kutusu yeniden çizilmeden liste yerinde yenilenir (odak kaybolmasın)
             {
                 var signed = World.PlayersOf(MyClub).Where(Filter).ToList();                 // en üstte: draft'ta imzalananlar (açık artırma) — listeden çıktılar ama görünür kalır
-                bool searching = PlayerSearch.Tokens(_search).Sum(t => t.Length) >= 2;
-                var picked = st.Wish.Select(World.GetPlayer).Where(Filter).ToList();        // sabit üst grup
+                var tk = PlayerSearch.Tokens(_search); bool searching = tk.Sum(t => t.Length) >= 2;
+                var picked = st.Wish.Select(World.GetPlayer).Where(p => p != null).Where(Filter).ToList();        // sabit üst grup
                 List<Player> rest;
                 if (pre)
                 {
-                    var tk = PlayerSearch.Tokens(_search);
                     var pool = World.Players.Where(p => PlayerSearch.Matches(p, tk) && !st.InWish(p.Id) && World.InDraftScope(p) && !(p.ClubId.HasValue && World.GetClub(p.ClubId.Value).IsHuman)).Where(Filter);   // havuz kulüplerinin oyuncuları draft'ta aranmaz (yalnız sezon içi)
                     rest = PlayerSearch.Find(pool, _search, 300);
                 }
                 else
                 {
-                    // ARAMA (karar): en az 2 harfte üst gruplar ada göre süzülür, alt grup BÜTÜN draft oyuncularında aranır — scout listesi + liste dışı (liste dışı: NONE, değeri aralık); kutu boşsa scout listesi.
-                    // Havuzda ÖNCE AD bakılır (ucuz: adlar önbellekli), kapsam ve FILTER yalnız adı tutanlarda çalışır — on bin oyuncunun hepsinde FILTER (değer aralığı, sayı çözümleme) yenilemeyi ağırlaştırıyordu.
-                    if (searching)
+                    if (recompute || cached == null)
                     {
-                        signed = PlayerSearch.Find(signed, _search, 500); picked = PlayerSearch.Find(picked, _search, 500);
-                        var tk = PlayerSearch.Tokens(_search);
-                        var pool = World.Players.Where(p => PlayerSearch.Matches(p, tk) && !st.InWish(p.Id) && World.InDraftScope(p) && !World.Draft.SoldPlayerIds.Contains(p.Id) && !(p.ClubId.HasValue && World.GetClub(p.ClubId.Value).IsHuman) && Filter(p));
-                        rest = PlayerSearch.Find(pool, _search, 300);
+                        // Önce kutu ve AD (ucuz: adlar önbellekli), FILTER yalnız kalanlarda; taban sıra tahmini değere göre (gerçek değer sızmaz), aramada isabete göre
+                        if (_scoutedOnly && scouted == null) scouted = all.Where(p => !Knowledge.Unscouted(World, MyClub, p)).ToList();
+                        var source = _scoutedOnly ? scouted : all;
+                        IEnumerable<Player> q = searching ? source.Where(p => PlayerSearch.Matches(p, tk)) : source;
+                        var list = q.Where(p => _filter.Match(p)).ToList();
+                        list = searching ? PlayerSearch.Find(list, _search, int.MaxValue) : list.OrderByDescending(p => Knowledge.ValueEstimate(World, MyClub, p)).ThenBy(p => p.Name).ToList();   // eşleşmelerin hepsi: uzun liste gruplara bölünür (PlayerCols.Pager)
+                        if (cached != null) _pager.Page = 0;   // arama / kutu / FILTER değişti: ilk grup (sayfa ilk kurulurken seçili grup korunur)
+                        cached = list; shown = null;
                     }
-                    else rest = st.Offered.Where(id => !st.InWish(id) && Session.DraftAvailable(id)).Select(World.GetPlayer).Where(Filter).ToList();   // 2. turda satılanlar / insan kulübüne gidenler yok
+                    if (regroup || shown == null) { shown = _pager.Slice(cached, all.Count); PlayerCols.Apply(shown, keys, _sort); }   // sütun sıralaması yalnız gösterilen grubu dizer (grup değişmez)
+                    if (searching) { signed = PlayerSearch.Find(signed, _search, 500); picked = PlayerSearch.Find(picked, _search, 500); }
+                    var wish = new HashSet<int>(st.Wish);
+                    rest = shown.Where(p => !wish.Contains(p.Id)).ToList();   // seçili grubun listemde olmayanları (listemdekiler üst satırlarda)
                 }
                 PlayerCols.Apply(signed, keys, _sort);
                 PlayerCols.Apply(picked, keys, _sort);
-                PlayerCols.Apply(rest, keys, _sort);
+                if (pre) PlayerCols.Apply(rest, keys, _sort);
                 rows.Clear(); rows.AddRange(signed); rows.AddRange(picked); rows.AddRange(rest);
                 string signedTxt = signed.Count > 0 ? $"{signed.Count} signed + " : "";
                 lv?.RefreshItems();
-                string knowledge = pre ? $"  Every manager sees the same information: well-known players in full, the rest as ranges — from narrow (GOOD) to wide (NONE: CA range up to {Knowledge.CaWidth(World, MyClub):0.#}★ wide, attributes ±{Knowledge.AttrWidth(World, MyClub)}) — until you sign them; buying unseen is your risk. Your scouting budget sharpens the ranges once the season starts." : "";
+                string knowledge = pre ? $"  Every manager sees the same information: well-known players in full, the rest as ranges — from narrow (GOOD) to wide (NONE) — until you sign them; buying unseen is your risk. Your scouting budget sharpens the ranges once the season starts." : "";
                 note.text = pre
                     ? (PlayerSearch.Tokens(_search).Sum(t => t.Length) < 2 ? $"{picked.Count} picked (top rows). Type at least 2 letters to search the whole database." : $"{picked.Count} picked (top rows) + {rest.Count} search results.") + knowledge
-                    : searching
-                    ? $"{signedTxt}{picked.Count} on your list (top rows) + {rest.Count} search results."
-                    : World.Draft.ListRound >= 2
-                    ? $"{signedTxt}{picked.Count} on your list (top rows; {st.Confirmed.Count} confirmed from round 1) + {rest.Count} still available from your scouts. Click a column header to sort, a name for details."
-                    : $"{signedTxt}{picked.Count} on your list (top rows) + {rest.Count} more offered by your scouts. Click a column header to sort, a name for details.";
+                    : signed.Count + picked.Count > 0 ? $"{signedTxt}{picked.Count} on your list (top rows)." : "";   // veritabanının sayısı üst şeritte (PlayerCols.Pager)
+                note.style.display = note.text.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             }
+            void Fill0() => Fill(true);
+            void Regroup() => Fill(false, true);   // grup ya da sütun sırası değişti: veritabanı yeniden süzülmez, gösterilen grup yeniden kurulur
 
-            // Araçlar: arama kutusu (en az 2 harf: bütün draft oyuncuları — scout listesi + liste dışı); yanında FILTER (ayrı pencere: mevki, yaş, durum, bilgi, değer, maliyet, CA, PA)
+            // Araçlar: ad araması (en az 2 harf; veritabanını ada göre süzer); yanında FILTER (ayrı pencere: mevki, yaş, durum, bilgi, değer, maliyet, CA, PA), süzgece uyan oyuncu sayısı ve "Showing" grup seçimi (PlayerCols.Pager)
             var tools = new VisualElement(); tools.AddToClassList("row"); tools.AddToClassList("tools"); tools.style.flexWrap = Wrap.Wrap;
             {
-                var search = new TextField { value = _search, tooltip = "Search the whole database (at least 2 letters)" }; search.AddToClassList("draft-search");
+                var search = new TextField { value = _search, tooltip = "Filter the database by name (at least 2 letters)" }; search.AddToClassList("draft-search");
                 // Yazarken her harfte değil, son tuştan SearchDelayMs sonra BİR KEZ yenilenir (her harfte bütün listeyi yeniden kurmak yazmayı takıyordu — üst şerit araması gibi akıcı)
                 IVisualElementScheduledItem pending = null;
                 search.RegisterValueChangedCallback(e =>
                 {
                     _search = e.newValue;
-                    if (pending == null) pending = search.schedule.Execute(Fill);
+                    if (pending == null) pending = search.schedule.Execute(Fill0);
                     pending.ExecuteLater(SearchDelayMs);
                 });
-                tools.Add(new Label("Search all players") { pickingMode = PickingMode.Ignore });
+                tools.Add(new Label("Name") { pickingMode = PickingMode.Ignore });
                 tools.Add(search);
+                if (!pre)
+                {   // "Scouted players only" (Scouting › Player Database'teki kutunun aynısı): yalnız INFO'su NONE olmayanlar
+                    var only = new Toggle { text = "Scouted players only", value = _scoutedOnly }; only.AddToClassList("setup-toggle"); only.AddToClassList("tc-hide"); only.style.marginLeft = 12;
+                    only.RegisterValueChangedCallback(e => { _scoutedOnly = e.newValue; Fill0(); });
+                    tools.Add(only);
+                }
             }
-            tools.Add(_filter.MakeButton(Fill));   // OK → liste yerinde yenilenir
+            tools.Add(_filter.MakeButton(Fill0));   // OK → liste yerinde yenilenir
+            if (!pre) _pager.AddTo(tools, () => { Regroup(); lv.schedule.Execute(() => { if (rows.Count > 0) lv.ScrollToItem(0); }); });   // oyuncu sayısı + "Showing" grubu; grup değişince liste başa döner
             toolsOut = tools;   // sayfa üstüne, tam genişlik
 
             var cols = new Columns();
@@ -144,20 +161,16 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.AgeCol(rows, 44));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
-            PlayerCols.AddMoneyCols(cols, rows, true);   // VALUE · WAGE P/A · 1Y COST — scout listemizdeki tek değer, liste dışı (arama) aralık
+            PlayerCols.AddMoneyCols(cols, rows, true);   // VALUE · WAGE P/A · 1Y COST — bilinen oyuncuda tek değer, NONE oyuncuda aralık
             cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 160, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).DisplayName : "Free agent", p => "dim"));
             cols.Add(PlayerCols.Nat(rows, 120));
-            bool Mine(Player p) => p.ClubId.HasValue && p.ClubId == MyClub.Id;   // draft'ta imzalandı (kadroda)
-            bool Outside(Player p) => !st.IsOffered(p.Id);   // scout listesinde değil: arayarak bulundu
-            cols.Add(SquadPage.TextCol(rows, "src", "SOURCE", 84, p => Mine(p) ? "✓ signed" : st.InWish(p.Id) ? (Outside(p) ? "✱ search" : "✓ picked") : Outside(p) ? "search" : "scouts",
-                                       p => Mine(p) ? "attr-high" : st.InWish(p.Id) ? "attr-mid" : "dim", center: true));
             cols.Add(PlayerCols.Info(rows));
             lv = SquadPage.MakeList(rows, cols, openOnClick: false, rowHeight: PlayerCols.MapRowHeight);
-            PlayerCols.EnableSorting(lv, rows, keys, _sort, Fill);
+            PlayerCols.EnableSorting(lv, rows, keys, _sort, Regroup);   // sıra: yalnız gösterilen grup dizilir
             panel.Add(lv);
             panel.Add(note);
-            Fill();
-            fill = Fill;
+            Fill(true);
+            fill = () => Fill(false);   // + ADD / − REMOVE: veritabanı yeniden süzülmez / sıralanmaz, üst satırlar yeniden ayrılır
             return panel;
         }
 
@@ -193,17 +206,14 @@ namespace SuperLig.Game.Pages
             }
             else
             {
-                // Alt alta (karar): scout listesinden seçilenler, arayarak eklenen liste dışı oyuncular, en sonda toplam
-                int own = wish.Count(p => !st.IsOffered(p.Id));
+                // Tek ortak veritabanı (karar): kaynak ayrımı yok — yalnız toplam
                 if (club.PlayerIds.Count > 0) body.Add(Line($"Signed: {club.PlayerIds.Count}", "muted"));
-                body.Add(Line($"Scout list: {wish.Count - own}", "muted"));
-                body.Add(Line($"From search: {own}", "muted"));
                 body.Add(Line($"Total: {wish.Count + club.PlayerIds.Count} / {c.DraftWishMin}   (max {c.DraftWishMax})", "hdr-strong"));
             }
             body.Add(DraftBudgetBar(Boot.LocalSeat, total, wages));   // imzalananlar soluk dilimde: imzalanınca LEFT artmaz, maliyetleri kaybolmaz
             if (Session.DraftCompletionRound && !st.Submitted) { var cn = Line("Completion round: you can only add players no other manager has on his list — there is no auction. Signing follows.", "muted"); cn.style.whiteSpace = WhiteSpace.Normal; cn.style.color = AttrLow; body.Add(cn); }
             body.Add(PositionTiles(squad.Concat(wish)));
-            body.Add(CoverageBox("POSITION COVERAGE", () => squad.Concat(wish), 320, World, club, club));   // imzalananlar + listedekilerle mevki planı; sağ üstte görünüm: ortalama kapsama / Best XI; tanınmayanların yıldızı aralık
+            body.Add(CoverageBox("POSITION COVERAGE", () => squad.Concat(wish), 360, World, club, club));   // imzalananlar + listedekilerle mevki planı; sağ üstte görünüm: ortalama kapsama / Best XI; tanınmayanların yıldızı aralık
 
             var problems = Session.DraftProblems(Boot.LocalSeat);
             string problem = problems.Count > 0 ? problems[0] : null;
@@ -223,7 +233,7 @@ namespace SuperLig.Game.Pages
                 {
                     var r = Boot.Send(pre ? (Command)new DraftPicksSubmitCommand() : new DraftSubmitCommand());
                     if (!r.Ok) UIShell.Instance.Toast(r.Message);
-                    else if (pre) UIShell.Instance.Toast("Your scouting list is ready");
+                    else if (pre) UIShell.Instance.Toast("The player database is open");
                     _search = "";
                     if (r.Ok && !pre) UIShell.Instance.AfterListSubmitted();   // son liste geldiyse evre ilerledi: sıradaki koltuğa devir perdesi (açık artırma atlanınca 1. menajer)
                     else { UIShell.Instance.Rebuild(); UIShell.Instance.RefreshTopbarPublic(); }
@@ -237,7 +247,7 @@ namespace SuperLig.Game.Pages
 
     /// <summary>
     /// MY LIST (açık artırma sırasında; AuctionPage sağ paneldeki SEE YOUR LIST ▶ açar, ‹ geri götürür — menüde yok): o andaki listem, pick sayfasının tablosuyla aynı sütunlar (ad + yaş/mevki satırı,
-    /// mevki haritası, POSITION, AGE, CA, PA, VALUE · WAGE P/A · 1Y COST, CLUB, NAT, SOURCE, INFO). En üstte draft'ta imzalananlar (açık artırma), kalın turuncu çizgiyle ayrılmış altta listemdeki
+    /// mevki haritası, POSITION, AGE, CA, PA, VALUE · WAGE P/A · 1Y COST, CLUB, NAT, INFO). En üstte draft'ta imzalananlar (açık artırma), kalın turuncu çizgiyle ayrılmış altta listemdeki
     /// (pick edilmiş) oyuncular; AUCTION sütunu çekişmeli olanların durumunu yazar (now · to come · leading). Salt okunur (liste gönderildi); başlığa tıklayarak sıralanır (iki grup kendi içinde), ada tıklanınca oyuncu.
     /// Sağda pick sayfasının özeti: sayılar, mevki kutuları, kapsama planı (imzalananlar + liste).
     /// </summary>
@@ -289,10 +299,9 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.AgeCol(rows, 44));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
-            PlayerCols.AddMoneyCols(cols, rows, true);   // VALUE · WAGE P/A · 1Y COST — imzalananlar ve scout listemizdekiler tek değer, arayarak eklenenler aralık
+            PlayerCols.AddMoneyCols(cols, rows, true);   // VALUE · WAGE P/A · 1Y COST — imzalananlar ve bilinen oyuncular tek değer, NONE oyuncular aralık
             cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 160, p => Signed(p) ? club.DisplayName : p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).DisplayName : "Free agent", p => "dim"));
             cols.Add(PlayerCols.Nat(rows, 120));
-            cols.Add(SquadPage.TextCol(rows, "src", "SOURCE", 84, p => Signed(p) ? "✓ signed" : !st.IsOffered(p.Id) ? "✱ search" : "✓ picked", p => Signed(p) ? "attr-high" : "attr-mid", center: true));
             cols.Add(SquadPage.TextCol(rows, "auc", "AUCTION", 100, AuctionState, p => AuctionState(p).StartsWith("now") ? "attr-mid" : AuctionState(p).Contains("leading") ? "attr-high" : "dim", center: true));
             cols.Add(PlayerCols.Info(rows));
             lv = SquadPage.MakeList(rows, cols, openOnClick: true, rowHeight: PlayerCols.MapRowHeight);
@@ -310,7 +319,7 @@ namespace SuperLig.Game.Pages
             sb.Add(Line($"Total: {signedAll.Count + wishAll.Count} / {c.DraftSignMin}", "hdr-strong"));
             sb.Add(DraftBudgetBar(seat, wishAll.Sum(p => Session.DraftFee(seat, p)), wishAll.Sum(p => p.Wage)));   // liste dışı oyuncuda değer aralığının alt sınırı
             sb.Add(PositionTiles(signedAll.Concat(wishAll)));
-            sb.Add(CoverageBox("POSITION COVERAGE", () => World.PlayersOf(club).Concat(st.Wish.Select(World.GetPlayer).Where(p => p != null)), 320, World, club, club));
+            sb.Add(CoverageBox("POSITION COVERAGE", () => World.PlayersOf(club).Concat(st.Wish.Select(World.GetPlayer).Where(p => p != null)), 360, World, club, club));
             body.Add(w);
             page.Add(body);
             return page;

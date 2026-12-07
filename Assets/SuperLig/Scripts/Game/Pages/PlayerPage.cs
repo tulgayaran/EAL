@@ -500,6 +500,12 @@ namespace SuperLig.Game.Pages
             var txt = new Label(SummaryText(club)); txt.AddToClassList("hdr-strong"); txt.style.marginLeft = 10; row.Add(txt);
             // Sağda bilgi düzeyi rozeti (renkli): FULL yeşil · GOOD açık yeşil · FAIR sarı · NONE kırmızı — yıldızların yanında, nitelik başlığında ayrıca yazmaz
             var sp = new VisualElement(); sp.style.flexGrow = 1; row.Add(sp);
+            // Oyuncuyu scout eden (karar): ona son rapor veren scout (Club.ScoutViews) — rozetin solunda; kendi oyuncumuzda ve kamuca tam bilinen oyuncuda yazmaz
+            if (MyClub != null && MyClub.ScoutViews.TryGetValue(_p.Id, out var scoutView) && scoutView != null && Knowledge.InfoLabel(World, MyClub, _p) != "full")
+            {
+                string scoutName = World.GetStaff(scoutView.ScoutId)?.Name;
+                if (!string.IsNullOrEmpty(scoutName)) { var by = Muted($"Scouted by {scoutName}"); by.style.fontSize = 11; by.style.marginRight = 8; row.Add(by); }
+            }
             row.Add(ScoutBadge());
             body.Add(row);
             var (paLo, paHi) = Knowledge.PaRange(World, MyClub, _p);
@@ -518,11 +524,12 @@ namespace SuperLig.Game.Pages
                 {
                     int left = Math.Max(0, (active.Due - World.Calendar.Today).Days);
                     string when = !active.Full ? $"in {left} day{(left == 1 ? "" : "s")}" : left <= 5 ? "due any day now" : $"in {GameSession.ApproxDuration(left)}";
-                    var l = Muted($"Scouting… · {(active.Full ? "full report" : "report")} {when}"); l.style.fontSize = 11; paRow.Add(l);
+                    var onIt = active.ScoutId != 0 ? World.GetStaff(active.ScoutId) : null;   // görevi yapan scout
+                    var l = Muted($"Scouting…{(onIt != null ? $" ({onIt.Name})" : "")} · {(active.Full ? "full report" : "report")} {when}"); l.style.fontSize = 11; paRow.Add(l);
                 }
                 else
                 {
-                    int level = Knowledge.LevelIndex(World, my, _p);   // 0 none · 1 fair · 2 good
+                    int level = Knowledge.LevelIndex(World, my, _p);   // 0 poor / none · 1 fair · 2 good
                     Button Btn(string text, ScoutMode mode, string tip)
                     {
                         var b = new Button(() => PlayerMenu.ConfirmScout(_p, mode)) { text = text, tooltip = tip };   // FM'deki gibi onay penceresi (ücret ve süre düğmede değil, pencerede); oyuncu adının sağ tık menüsüyle ortak
@@ -531,14 +538,14 @@ namespace SuperLig.Game.Pages
                     }
                     if (level < 2)   // good'a ulaşmış oyuncuda kısa görev bir şey vermez; yalnızca tam görev
                         paRow.Add(Btn("SCOUT 1 WEEK", ScoutMode.Week, $"A scout follows him for a week. {Money.Format(GameSession.ScoutTerms(ScoutMode.Week, level).fee)} from your cash — you confirm first."));
-                    paRow.Add(Btn("SCOUT UNTIL FULL", ScoutMode.Full, $"A scout stays on him until every attribute is exact: {Money.Format(GameSession.ScoutTerms(ScoutMode.Full, level).fee)}, {GameSession.ApproxDuration(GameSession.ScoutTerms(ScoutMode.Full, level).days)} give or take a week (the less is known, the longer and dearer) — you confirm first."));
+                    paRow.Add(Btn("SCOUT UNTIL FULL", ScoutMode.Full, $"A scout stays on him until he reports a single value for every attribute: {Money.Format(GameSession.ScoutTerms(ScoutMode.Full, level).fee)}, {GameSession.ApproxDuration(GameSession.ScoutTerms(ScoutMode.Full, level).days)} give or take a week (the less is known, the longer and dearer) — you confirm first."));
                 }
             }
             body.Add(paRow);
             return w;
         }
 
-        /// <summary>Bilgi düzeyi rozeti: "SCOUTING · GOOD" gibi, düzeye göre renkli (full yeşil, good açık yeşil, fair sarı, none kırmızı).</summary>
+        /// <summary>Bilgi düzeyi rozeti: "SCOUTING · GOOD" gibi, düzeye göre renkli (full yeşil, good açık yeşil, fair sarı, poor turuncu, none kırmızı).</summary>
         private VisualElement ScoutBadge()
         {
             string lbl = Knowledge.InfoLabel(World, MyClub, _p);
@@ -549,14 +556,19 @@ namespace SuperLig.Game.Pages
                 int left = Math.Max(0, (active.Due - World.Calendar.Today).Days);
                 string known = lbl == "none" ? "not scouted yet" : "currently known as " + lbl;
                 var sb = new Label("SCOUTING…"); sb.AddToClassList("know-tag"); sb.AddToClassList("wide"); sb.style.backgroundColor = new UnityEngine.Color(0.22f, 0.52f, 0.86f); sb.style.color = UnityEngine.Color.white;
-                sb.tooltip = active.Full ? $"A scout is on him — the full report should be back {(left <= 5 ? "any day now" : "in " + GameSession.ApproxDuration(left))} ({known})."
-                                         : $"A scout is on him — report in {left} day{(left == 1 ? "" : "s")} ({known}).";
+                string who = (active.ScoutId != 0 ? World.GetStaff(active.ScoutId)?.Name : null) ?? "A scout";
+                sb.tooltip = active.Full ? $"{who} is on him — the full report should be back {(left <= 5 ? "any day now" : "in " + GameSession.ApproxDuration(left))} ({known})."
+                                         : $"{who} is on him — report in {left} day{(left == 1 ? "" : "s")} ({known}).";
                 return sb;
             }
             var b = PlayerCols.KnowledgeTag(lbl);   // listelerdeki rozetle aynı
+            double caWide = Knowledge.CaWidth(World, MyClub, _p);   // CA aralığı nitelik aralıklarından çıkar: dar nitelikli oyuncuda tek değer olabilir
+            string ranges = caWide > 0 ? $"current ability and attributes are shown as ranges (CA range {caWide:0.#}★ wide)" : "attributes are shown as ranges";
+            // Oyuncuya son rapor veren scout (Club.ScoutViews): değerler onun inandığı sayılardır — ipucunda adı; yanılıp yanılmadığı ekrandan anlaşılmaz
+            string by = MyClub != null && MyClub.ScoutViews.TryGetValue(_p.Id, out var view) && view != null ? World.GetStaff(view.ScoutId)?.Name : null;
             b.tooltip = lbl == "full" ? "Fully known: every value is exact."
-                      : lbl == "scouted" ? $"Fully scouted: the values are your scouts' estimates, not exact figures — with a scouting level of {MyClub.ScoutLevel:0.0} some attributes may be a point or two off. Signing the player reveals the real values."
-                      : $"{(lbl == "none" ? "Not scouted" : "Known as " + lbl)}: current ability and attributes are shown as ranges (CA range {Knowledge.CaWidth(World, MyClub, _p):0.#}★ wide). Signing the player reveals everything.";
+                      : lbl == "scouted" ? $"Fully scouted{(by != null ? " by " + by : "")}: the values are {(by != null ? "his" : "your scouts'")} estimates, not exact figures — some attributes may be a point off. Signing the player reveals the real values."
+                      : $"{(lbl == "none" ? "Not scouted" : "Known as " + lbl)}{(by != null && lbl != "none" ? $" (scouted by {by})" : "")}: {ranges}. Signing the player reveals everything.";
             return b;
         }
 
@@ -720,11 +732,12 @@ namespace SuperLig.Game.Pages
                 var col = new VisualElement(); col.AddToClassList("attr-col"); col.AddToClassList("pp-col");   // pp-col: sayılar sütun kenarından içeride, sütunlar arasında düşey beyaz çizgi
                 col.Add(Line(gname.ToUpperInvariant(), "attr-title"));
                 // Satırlar ada göre sıralı
-                var rows = attrs.Select(a => { var (lo, hi) = Knowledge.AttrRange(World, MyClub, _p, a); return (name: AttrInfo.Name(a), code: AttrInfo.Code(a), lo, hi, w: RatingCalculator.WeightOf(_hlPos, a)); }).ToList();
+                // blank: NONE oyuncuda hakkında hiç fikir olmayan nitelik — sayı yerine "-" (Knowledge.AttrHidden)
+                var rows = attrs.Select(a => { var (lo, hi) = Knowledge.AttrRange(World, MyClub, _p, a); return (name: AttrInfo.Name(a), code: AttrInfo.Code(a), lo, hi, w: RatingCalculator.WeightOf(_hlPos, a), blank: Knowledge.AttrHidden(World, MyClub, _p, a)); }).ToList();
                 if (gname == "Goalkeeping")   // kaleci sütununda First Touch ve Passing de (FM'in kaleci profili)
-                    rows.AddRange(AttrInfo.GkExtra.Select(a => { var (lo, hi) = Knowledge.AttrRange(World, MyClub, _p, a); return (name: AttrInfo.Name(a), code: AttrInfo.Code(a), lo, hi, w: RatingCalculator.WeightOf(_hlPos, a)); }));
+                    rows.AddRange(AttrInfo.GkExtra.Select(a => { var (lo, hi) = Knowledge.AttrRange(World, MyClub, _p, a); return (name: AttrInfo.Name(a), code: AttrInfo.Code(a), lo, hi, w: RatingCalculator.WeightOf(_hlPos, a), blank: Knowledge.AttrHidden(World, MyClub, _p, a)); }));
                 // Satır zemini iki tonlu (bir koyu gri, bir açık gri — .attr-row / .attr-row.alt): çubuktan kalan yerde satırlar birbirinden ayrılır
-                foreach (var r in rows.OrderBy(x => x.name, StringComparer.Ordinal)) { var row = AttrRow(r.name, r.code, r.lo, r.hi, r.w); if (r.w > 0) hlRows.Add(row); if (col.childCount % 2 == 0) row.AddToClassList("alt"); col.Add(row); }
+                foreach (var r in rows.OrderBy(x => x.name, StringComparer.Ordinal)) { var row = AttrRow(r.name, r.code, r.lo, r.hi, r.w, r.blank); if (r.w > 0) hlRows.Add(row); if (col.childCount % 2 == 0) row.AddToClassList("alt"); col.Add(row); }
                 if (gname == "Physical") { var hr = PlainRow("Height", _p.HeightCm + " cm"); if (col.childCount % 2 == 0) hr.AddToClassList("alt"); col.Add(hr); }
                 cols.Add(col);
             }
@@ -745,8 +758,9 @@ namespace SuperLig.Game.Pages
             row.EnableInClassList("hl", on && w > 0);
         }
 
-        private static VisualElement AttrRow(string attrName, string code, int lo, int hi, double weight = 0)
+        private static VisualElement AttrRow(string attrName, string code, int lo, int hi, double weight = 0, bool blank = false)
         {
+            if (blank) { lo = 0; hi = 0; }   // "-": hiç fikir yok — çubuk boş, sayı yerine çizgi
             bool range = hi > lo;
             int mid = (lo + hi + 1) / 2;
             var c = AttrColor(range ? mid : lo);
@@ -762,7 +776,8 @@ namespace SuperLig.Game.Pages
             var name = new Label(attrName); name.AddToClassList("attr-name"); name.tooltip = code;
             box.Add(name);
             if (weight > 0 && s_hlOn) ApplyHighlight(row, true);
-            var val = new Label(range ? $"{lo}–{hi}" : lo.ToString()); val.AddToClassList("attr-val"); val.style.color = AttrNumColor(range ? mid : lo);   // sayı parlak ton; çubuk c (soluk ton)
+            var val = new Label(blank ? "-" : range ? $"{lo}–{hi}" : lo.ToString()); val.AddToClassList("attr-val");
+            if (blank) val.AddToClassList("dim"); else val.style.color = AttrNumColor(range ? mid : lo);   // sayı parlak ton; çubuk c (soluk ton); çizgi soluk
             if (range) val.AddToClassList("range");                       // aynı font boyu ve kalınlık; yalnızca daha geniş kutu
             row.Add(box); row.Add(val);
             // Highlight çerçevesi ayrı katman (satırın üstüne çizilir): değer çubuğu satırı üstten alta doldurur, satırın kendi çerçevesi yok (USS .attr-col.pp-col > .attr-row)
@@ -795,7 +810,7 @@ namespace SuperLig.Game.Pages
                 foreach (var a in list.OrderBy(x => AttrInfo.Name(x), StringComparer.Ordinal))
                 {
                     var (lo, hi) = Knowledge.AttrRange(world, viewer, p, a);
-                    var row = AttrRow(AttrInfo.Name(a), AttrInfo.Code(a), lo, hi); if (col.childCount % 2 == 0) row.AddToClassList("alt"); col.Add(row);
+                    var row = AttrRow(AttrInfo.Name(a), AttrInfo.Code(a), lo, hi, 0, Knowledge.AttrHidden(world, viewer, p, a)); if (col.childCount % 2 == 0) row.AddToClassList("alt"); col.Add(row);
                 }
                 if (gname == "Physical") { var hr = PlainRow("Height", p.HeightCm + " cm"); if (col.childCount % 2 == 0) hr.AddToClassList("alt"); col.Add(hr); }
                 cols.Add(col);
@@ -814,12 +829,39 @@ namespace SuperLig.Game.Pages
             return row;
         }
 
+        /// <summary>AYAK (FM'deki gibi; karar): ayağın adı, altında gücünün sözle derecesi, altında altı parçalı çubuk — derece kadar parça yanar. Dereceler: Very Weak 1 · Weak 2 · Reasonable 3 ·
+        /// Fairly Strong 4 · Strong 5 · Very Strong 6. Tercih edilen ayak Very Strong'dur (verideki bütün oyuncularda güçlü ayak 20); öteki ayak zayıf ayak yıldızından (Player.WeakFoot 1–5 → derece 1–5).
+        /// Renk oyunun nitelik renkleriyle (AttrNumColor): 1–2 kırmızı, 3–4 sarı, 5–6 yeşil. Sayı yazılmaz.</summary>
+        private static readonly string[] FootWords = { "Very Weak", "Weak", "Reasonable", "Fairly Strong", "Strong", "Very Strong" };
+        private VisualElement FootBar(string title, int level)
+        {
+            level = Math.Max(1, Math.Min(6, level));
+            var col = new VisualElement(); col.style.flexGrow = 1; col.style.flexBasis = 0;
+            col.Add(Line(title, "tiny-title"));
+            col.Add(Line(FootWords[level - 1], null));
+            var bar = new VisualElement(); bar.AddToClassList("row"); bar.style.marginTop = 3; bar.style.marginBottom = 2;
+            var on = AttrNumColor(level <= 2 ? 5 : level <= 4 ? 12 : 18);
+            for (int i = 0; i < 6; i++)
+            {
+                var seg = new VisualElement(); seg.style.width = 11; seg.style.height = 4; seg.style.marginRight = 3;
+                seg.style.borderTopLeftRadius = seg.style.borderTopRightRadius = seg.style.borderBottomLeftRadius = seg.style.borderBottomRightRadius = 2;
+                seg.style.backgroundColor = i < level ? on : new UnityEngine.Color(1f, 1f, 1f, 0.16f);
+                bar.Add(seg);
+            }
+            col.Add(bar);
+            return col;
+        }
+
         private VisualElement InfoPanel()
         {
             var w = Widget(null, out var body, 0f);
             w.style.width = 210; w.style.flexShrink = 0;
-            body.Add(Line("PREFERRED FOOT", "tiny-title"));
-            body.Add(Line((_p.PreferredFoot == Foot.Left ? "Left" : "Right") + $"  ·  weak foot {new string('★', _p.WeakFoot)}", null));
+            {   // LEFT FOOT · RIGHT FOOT: yan yana iki sütun (FootBar)
+                bool leftPref = _p.PreferredFoot == Foot.Left; int weak = Math.Max(1, Math.Min(5, _p.WeakFoot));
+                var feet = new VisualElement(); feet.AddToClassList("row");
+                feet.Add(FootBar("LEFT FOOT", leftPref ? 6 : weak)); feet.Add(FootBar("RIGHT FOOT", leftPref ? weak : 6));
+                body.Add(feet);
+            }
             body.Add(Line("REPUTATION", "tiny-title"));
             body.Add(Line("— (reputation system later)", "muted"));
             body.Add(Line("PERSONALITY", "tiny-title"));

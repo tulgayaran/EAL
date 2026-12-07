@@ -1438,7 +1438,7 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine($"Nitelik sapması ({fp.Name}, fair, temel sınıf {Knowledge.AttrClass(world, hk, fp)}): " + string.Join(" ", new[] { Attr.Finishing, Attr.Passing, Attr.Dribbling, Attr.Tackling, Attr.Pace, Attr.Strength, Attr.Stamina, Attr.Heading, Attr.Technique, Attr.Vision }
                     .Select(a => { var (lo, hi) = Knowledge.AttrRange(world, hk, fp, a); return $"{AttrInfo.Code(a)} {lo}–{hi}"; })));
                 var allAttrs = AttrInfo.Groups.SelectMany(g => g.attrs).ToList();
-                foreach (var lbl in new[] { "good", "fair", "none" })
+                foreach (var lbl in new[] { "good", "fair", "poor" })
                 {
                     var ps = dl.Offered.Select(world.GetPlayer).Where(p => Knowledge.InfoLabel(world, hk, p) == lbl).ToList();
                     var cnt = new int[Knowledge.AttrClasses + 1];
@@ -1969,7 +1969,7 @@ namespace SuperLig.ConsoleApp
                 }
                 Console.WriteLine($"  sakatlık dengesi: kulüp başına sakat {nmin}–{nmax} (eşit olmalı), ağır/çok hafif yuvalarında kulüpler arası en büyük yıldız farkı {worst:0.0}★ (≤ 1 olmalı): {(nmin == nmax && worst <= 1.0 ? "OK" : "HATA")}");
             }
-            // Sezon bilgi modeli: scout listesi (draft'ta sunulan 250) derecesiyle, diğer herkes none
+            // Sezon bilgi modeli: scout listesi (draft'ta sunulan liste) derecesiyle, diğer herkes none
             var scoutedLabels = hc0.ScoutedPlayerIds.Select(id => Knowledge.InfoLabel(world, hc0, world.GetPlayer(id))).GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count());
             var othersLabels = world.Players.Where(p => !hc0.ScoutedPlayerIds.Contains(p.Id) && p.ClubId != hc0.Id).Select(p => Knowledge.InfoLabel(world, hc0, p)).GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count());
             Console.WriteLine($"Scout listesi ({hc0.ScoutedPlayerIds.Count}): " + string.Join(", ", scoutedLabels.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}")) + "  ·  liste dışı: " + string.Join(", ", othersLabels.OrderBy(k => k.Key).Select(k => $"{k.Key} {k.Value}")));

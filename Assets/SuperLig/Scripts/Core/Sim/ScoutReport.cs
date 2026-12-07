@@ -12,10 +12,11 @@ namespace SuperLig.Core.Sim
     ///   • OYUNCULAR scout listesinden bağımsızdır: dünyadaki bütün kulüplerin A takımı oyuncuları ve serbestler (kendi kulübü, U21 kadroları ve transferi anlaşılmış oyuncular hariç). Nitelik
     ///     yıldızı (Player.BaseStars) ScoutReportMinStars'ın (2★) altındaki oyuncu gelmez (karar: 1½★ ve altı raporu dolduruyordu — dünyadaki oyuncuların ≈ %69'u). Seçimler yıldız dilimlerine
     ///     eşit dağıtılır (ScoutReportBands = 3,0: 2–2½★ · 3★ ve üstü); dilimin içinde kura eşit olasılıklıdır.
-    ///   • BİLGİ DÜZEYİ (karar: scoutlanan oyuncuların çoğu tam görünür): oyuncu %ScoutReportFullPct (80) olasılıkla TAM (3 — scout tahmini, INFO "scouted": her değer tek sayı, isabeti kulübün
-    ///     scout seviyesinden — Knowledge.EstimateDev), değilse GOOD (2) gelir. Scoutun kendi yıldızı düzeyi değiştirmez; scout kalitesi tahminin isabetinde ve scout sayısı oyuncu sayısındadır.
+    ///   • BİLGİ DÜZEYİ (karar: scoutlanan oyuncuların çoğu tam görünür): oyuncu %ScoutReportFullPct (80) olasılıkla TAM (3 — scout tahmini, INFO "scouted": her değer tek sayı, isabeti oyuncuyu
+    ///     getiren scoutun Judging niteliklerinden — Knowledge.Viewed / BeliefDev; Club.ScoutViews), değilse GOOD (2) gelir. Scoutun kendi yıldızı düzeyi değiştirmez; scout kalitesi tahminin
+    ///     isabetinde ve scout sayısı oyuncu sayısındadır.
     ///     Kulübün o düzeyde zaten bildiği oyuncu gelmez (Knowledge.LevelIndex &lt; hedef).
-    /// Düzeyi kulübe GameSession yazar: tam → Club.KnownPlayerIds, good → Club.ScoutReports (görünen düzey = max(liste, rapor)); oyuncu Scouting › Known Players listesine girer. Kuralar
+    /// Düzeyi kulübe GameSession yazar: tam → Club.KnownPlayerIds, good → Club.ScoutReports (görünen düzey = max(liste, rapor)) ve oyuncuyu getiren scoutu görüş olarak kaydeder; oyuncu Scouting › Player Database'in "Scouted players only" listesine girer. Kuralar
     /// dünya seed'i + kulüp + günden (MoraleModel.Salt): aynı gün aynı rapor.
     /// </summary>
     public static class ScoutReport

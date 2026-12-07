@@ -505,7 +505,9 @@ namespace SuperLig.Game
         }
 
         /// <summary>HOLIDAY PENCERESİ (karar; tasarım §2.8 "Menajer tatili" — FM27'deki gibi): üstte dönüş günü, altta seçenekler. RETURN DATE: kısa yollar 1 WEEK (7 gün) · 1 MONTH (bir takvim ayı) ·
-        /// UNTIL 1 JUL (yeni sezonun ilk günü) · INDEFINITELY (STOP'a kadar) ve gün kutusu + DAYS — kısa yol gün sayısını kutuya yazar, kutudaki sayıya eşit kısa yol (ya da INDEFINITELY) vurguludur.
+        /// PICK A DATE (takvim: düğmenin altında ay görünümü açılır — ‹ ay yıl ›, pazartesiden başlayan hafta; bugün ve öncesi seçilemez, bugün çerçeveli, kulübün maç günlerinde nokta (ipucu rakip ve
+        /// iç saha / deplasman); güne tıklayınca dönüş o gün olur, takvim kapanır, düğmede "UNTIL 14 MAR" yazar) · INDEFINITELY (STOP'a kadar) ve gün kutusu + DAYS — kısa yol ve takvim gün sayısını
+        /// kutuya yazar, kutudaki sayıya eşit kısa yol (ya da seçilen tarih, ya da INDEFINITELY) vurguludur; açık takvim kutudaki sayının gününü vurgular.
         /// TRANSFER OFFERS: Accept all offers · Only accept offers matching asking price · Reject all offers (biri seçili, vurgulu) ve Only sell transfer listed players (Reject all'da sönük).
         /// TACTICS AND TEAM SELECTION: Use current match tactics · Use team selection where possible (taktik kullanılmıyorsa sönük). Seçenekler kulüpte hatırlanır (Club.MgrHoliday).
         /// Dönüş seçilince CONFIRM HOLIDAY SARI yanar (WIN BONUS'taki düzen); CONFIRM HOLIDAY ya da Enter HolidayCommand gönderir; Esc / dışarı tık / CANCEL kapatır. Bu yaz sözleşmesi bitip serbest kalacak
@@ -520,7 +522,6 @@ namespace SuperLig.Game
             var t = new Label("HOLIDAY"); t.AddToClassList("modal-title"); card.Add(t);
             int exp = ExpiringContracts();
             if (exp > 0) { var wl = new Label($"{exp} contract{(exp == 1 ? " ends" : "s end")} on {ends.AddDays(-1).ToString("d MMMM", UiCulture)}"); wl.AddToClassList("holiday-warn"); card.Add(wl); }
-            int toEnd = Math.Max(1, (ends - today).Days);   // yeni sezonun ilk gününe kalan gün
             void Sec(string text) { var l = new Label(text); l.AddToClassList("holiday-sec"); card.Add(l); }
 
             // denetimler (önce kurulur; durum Mark'ta)
@@ -528,6 +529,17 @@ namespace SuperLig.Game
             var field = new TextField { value = "", maxLength = 4 }; field.AddToClassList("draft-search"); field.AddToClassList("holiday-days");
             var quick = new List<(Button b, int days)>();
             var indef = new Button { text = "INDEFINITELY" }; indef.AddToClassList("tool-btn"); indef.AddToClassList("holiday-opt");
+            DateTime? picked = null; var calMonth = new DateTime(today.Year, today.Month, 1);   // takvimden seçilen dönüş günü; takvimin gösterdiği ay
+            var calBtn = new Button { text = "PICK A DATE" }; calBtn.AddToClassList("tool-btn"); calBtn.AddToClassList("holiday-opt");
+            var cal = new VisualElement(); cal.AddToClassList("holiday-cal"); cal.style.display = DisplayStyle.None;
+            var matchDays = new Dictionary<DateTime, string>();   // kulübün maç günleri → ipucu (rakip, iç saha / deplasman)
+            foreach (var m in w.MatchesOf(club.Id))
+            {
+                if (m.Date.Date <= today || matchDays.ContainsKey(m.Date.Date)) continue;
+                bool home = m.HomeClubId == club.Id; var opp = w.GetClub(home ? m.AwayClubId : m.HomeClubId);
+                matchDays[m.Date.Date] = $"{opp?.DisplayName ?? "?"} ({(home ? "H" : "A")})";
+            }
+            string DateText(DateTime d) => d.ToString(d.Year == today.Year ? "d MMM" : "d MMM yyyy", UiCulture).ToUpperInvariant();
             var radios = new List<(Button b, HolidayOffers o)>();
             var listed = new Toggle { text = "Only sell transfer listed players", value = mh.ListedOnly }; listed.AddToClassList("setup-toggle"); listed.AddToClassList("holiday-check");
             var tac = new Toggle { text = "Use current match tactics", value = mh.UseTactics }; tac.AddToClassList("setup-toggle"); tac.AddToClassList("holiday-check");
@@ -538,8 +550,12 @@ namespace SuperLig.Game
             {
                 bool days = int.TryParse(field.value, out int n) && n >= 1;
                 if (days) indefinite = false;
+                if (picked.HasValue && (!days || (picked.Value - today).Days != n)) picked = null;   // kutuya başka sayı yazıldı: takvim seçimi düşer
+                calBtn.text = picked.HasValue ? "UNTIL " + DateText(picked.Value) : "PICK A DATE";
+                calBtn.EnableInClassList("active", picked.HasValue);
+                if (cal.style.display == DisplayStyle.Flex) Cal();
                 go.EnableInClassList("pending", days || indefinite);
-                foreach (var (b, d) in quick) b.EnableInClassList("active", days && n == d);
+                foreach (var (b, d) in quick) b.EnableInClassList("active", days && n == d && !picked.HasValue);
                 indef.EnableInClassList("active", indefinite);
                 foreach (var (b, o) in radios) b.EnableInClassList("active", offers == o);
                 listed.SetEnabled(offers != HolidayOffers.RejectAll);
@@ -557,11 +573,54 @@ namespace SuperLig.Game
             // RETURN DATE
             Sec("RETURN DATE");
             var opts = new VisualElement(); opts.AddToClassList("row"); opts.AddToClassList("holiday-opts");
-            void Opt(string text, int days) { var b = new Button(() => { indefinite = false; field.value = days.ToString(); field.Focus(); }) { text = text }; b.AddToClassList("tool-btn"); b.AddToClassList("holiday-opt"); opts.Add(b); quick.Add((b, days)); }
-            Opt("1 WEEK", 7); Opt("1 MONTH", (today.AddMonths(1) - today).Days); Opt($"UNTIL {ends.ToString("d MMM", UiCulture).ToUpperInvariant()}", toEnd);
-            indef.clicked += () => { indefinite = true; field.SetValueWithoutNotify(""); Mark(); };
+            void Opt(string text, int days) { var b = new Button(() => { indefinite = false; picked = null; field.value = days.ToString(); field.Focus(); }) { text = text }; b.AddToClassList("tool-btn"); b.AddToClassList("holiday-opt"); opts.Add(b); quick.Add((b, days)); }
+            Opt("1 WEEK", 7); Opt("1 MONTH", (today.AddMonths(1) - today).Days);
+            opts.Add(calBtn);
+            indef.clicked += () => { indefinite = true; picked = null; field.SetValueWithoutNotify(""); Mark(); };
             opts.Add(indef);
             card.Add(opts);
+            // TAKVİM (PICK A DATE): ay görünümü — ‹ ay yıl ›, pazartesiden başlayan haftalar; bugün ve öncesi seçilemez
+            void Cal()
+            {
+                cal.Clear();
+                bool okDays = int.TryParse(field.value, out int nd) && nd >= 1;
+                DateTime? chosen = picked ?? (okDays ? today.AddDays(nd) : (DateTime?)null);
+                var first = new DateTime(today.Year, today.Month, 1);
+                var head = new VisualElement(); head.AddToClassList("holiday-cal-head");
+                var prev = new Button(() => { calMonth = calMonth.AddMonths(-1); Cal(); }) { text = "‹" }; prev.AddToClassList("tool-btn"); prev.AddToClassList("holiday-cal-nav"); prev.SetEnabled(calMonth > first); head.Add(prev);
+                var title = new Label(calMonth.ToString("MMMM yyyy", UiCulture).ToUpperInvariant()); title.AddToClassList("holiday-cal-title"); head.Add(title);
+                var next = new Button(() => { calMonth = calMonth.AddMonths(1); Cal(); }) { text = "›" }; next.AddToClassList("tool-btn"); next.AddToClassList("holiday-cal-nav"); head.Add(next);
+                cal.Add(head);
+                var dow = new VisualElement(); dow.AddToClassList("holiday-cal-row");
+                foreach (var dn in new[] { "MO", "TU", "WE", "TH", "FR", "SA", "SU" }) { var l = new Label(dn); l.AddToClassList("holiday-cal-dow"); dow.Add(l); }
+                cal.Add(dow);
+                int lead = ((int)calMonth.DayOfWeek + 6) % 7, dim = DateTime.DaysInMonth(calMonth.Year, calMonth.Month);
+                VisualElement row = null;
+                for (int i = 0; i < lead + dim; i++)
+                {
+                    if (i % 7 == 0) { row = new VisualElement(); row.AddToClassList("holiday-cal-row"); cal.Add(row); }
+                    if (i < lead) { var blank = new VisualElement(); blank.AddToClassList("holiday-cal-blank"); row.Add(blank); continue; }
+                    var d = calMonth.AddDays(i - lead); var dd = d;
+                    var b = new Button(() => { picked = dd; indefinite = false; field.SetValueWithoutNotify((dd - today).Days.ToString()); cal.style.display = DisplayStyle.None; Mark(); }) { text = d.Day.ToString() };
+                    b.AddToClassList("holiday-cal-day");
+                    b.EnableInClassList("today", d == today); b.EnableInClassList("active", chosen.HasValue && d == chosen.Value.Date);
+                    if (d <= today) b.SetEnabled(false);
+                    if (matchDays.TryGetValue(d, out var opp)) { var dot = new VisualElement { pickingMode = PickingMode.Ignore }; dot.AddToClassList("holiday-cal-dot"); b.Add(dot); b.tooltip = opp; }
+                    row.Add(b);
+                }
+                while (row != null && row.childCount < 7) { var blank = new VisualElement(); blank.AddToClassList("holiday-cal-blank"); row.Add(blank); }
+            }
+            calBtn.clicked += () =>
+            {
+                bool show = cal.style.display != DisplayStyle.Flex;
+                if (show)
+                {
+                    var at = picked ?? (int.TryParse(field.value, out int cd) && cd >= 1 ? today.AddDays(cd) : today.AddDays(1));
+                    calMonth = new DateTime(at.Year, at.Month, 1); Cal();
+                }
+                cal.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            };
+            card.Add(cal);
             var drow = new VisualElement(); drow.AddToClassList("row"); drow.AddToClassList("holiday-opts");
             drow.Add(field);
             var dl = new Label("DAYS"); dl.AddToClassList("holiday-days-label"); drow.Add(dl);
@@ -988,9 +1047,9 @@ namespace SuperLig.Game
 
         private void HideHandover() { _handover?.RemoveFromHierarchy(); _handover = null; }
 
-        // --- Onay penceresi (FM'deki "Scout Player" gibi): başlık, soru, açıklama, YES / NO; Esc = No ---
+        // --- Onay penceresi (FM'deki "Scout Player" gibi): başlık, soru, açıklama, YES / NO; Esc = No. extra: açıklama ile düğmeler arasına konan öğe (scout seçimi gibi) ---
         private VisualElement _modal;
-        public void Confirm(string title, string question, string body, Action onYes, string yes = "Yes", string no = "No", Action onNo = null)
+        public void Confirm(string title, string question, string body, Action onYes, string yes = "Yes", string no = "No", Action onNo = null, VisualElement extra = null)
         {
             _modal?.RemoveFromHierarchy();
             void No() { HideModal(); onNo?.Invoke(); }
@@ -1000,6 +1059,7 @@ namespace SuperLig.Game
             var w = GameBootstrap.Instance?.World;   // çekirdeğin yazısı tam kulüp adı taşıyabilir: kısa adla
             var q = new Label(ClubNames.Shorten(w, question)); q.AddToClassList("modal-question"); card.Add(q);
             if (!string.IsNullOrEmpty(body)) { var b = new Label(ClubNames.Shorten(w, body)); b.AddToClassList("modal-body"); card.Add(b); }
+            if (extra != null) card.Add(extra);
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("modal-actions");
             var yb = new Button(() => { HideModal(); onYes?.Invoke(); }) { text = yes }; yb.AddToClassList("setup-btn"); yb.AddToClassList("compact"); row.Add(yb);
             // no == null: tek düğmeli pencere (gün kilidi — iş yapılmadan geçilemez: "sonra" seçeneği yok); Esc ve dışarı tık yine pencereyi kapatır

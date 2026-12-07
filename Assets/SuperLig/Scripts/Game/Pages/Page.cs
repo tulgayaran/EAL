@@ -274,8 +274,9 @@ namespace SuperLig.Game.Pages
         /// bütçesi, sağda transfer bütçesi, aralarında tek kaydırıcı (adım BudgetRules.Step — €1M; ‹ / › düğmeleri). Sağa kaydırdıkça transfer bütçesi artar, personel bütçesi azalır (toplam sabit);
         /// altında kulübün personele ödediği yıllık maaş. SET BUDGETS komutu gönderir (SetBudgetCommand — personel bütçesi; fark transfer bütçesinden düşer ya da ona eklenir).
         /// Aralık GameSession.StaffBudgetRange: alt uç personelin yıllık maaş toplamı, üst uç harcanabilir transfer parası. Sağdaki transfer rakamı draft sürerken harcanabilir paradır (DraftSpendable). Oyuncu draft'ı sürerken kapalıdır
-        /// (StaffBudgetBlocked — kaydırıcı soluk, ipucunda neden). <paramref name="done"/>: komuttan sonra çağrılır (yoksa sayfa yeniden kurulur).</summary>
-        protected VisualElement BudgetSplit(Club club, Action done = null)
+        /// (StaffBudgetBlocked — kaydırıcı soluk, ipucunda neden). <paramref name="done"/>: komuttan sonra çağrılır (yoksa sayfa yeniden kurulur).
+        /// <paramref name="compact"/>: 0,7 ölçek (.split-box.compact — yazılar, düğmeler, ray ve tutamak; menüdeki Staff sayfası).</summary>
+        protected VisualElement BudgetSplit(Club club, Action done = null, bool compact = false)
         {
             int seat = Boot.LocalSeat; long step = BudgetRules.Step;
             string blocked = Session.StaffBudgetBlocked(seat);
@@ -288,7 +289,8 @@ namespace SuperLig.Game.Pages
             // Kaydırıcının değeri: en yüksek personel bütçesinden kaç adım aşağıda (0 = sol uç = en yüksek personel bütçesi; sağ uç = en yüksek transfer bütçesi)
             var view = new SplitSlider((int)(sMax - sMin), (int)(sMax - staff0 / step));
             view.SetNote($"The club is currently spending {Money.Format(Session.StaffWagesCommitted(seat))} per year on staff wages.");
-            var set = new Button { text = "SET BUDGETS  ▶" }; set.AddToClassList("setup-btn"); set.style.marginLeft = 0; set.style.marginTop = 8; set.style.alignSelf = Align.FlexStart; view.Root.Add(set);
+            var set = new Button { text = "SET BUDGETS  ▶" }; set.AddToClassList("setup-btn"); set.style.marginLeft = 0; set.style.marginTop = compact ? 6 : 8; set.style.alignSelf = Align.FlexStart; view.Root.Add(set);
+            if (compact) view.Root.AddToClassList("compact");
             void Refresh()
             {
                 view.TransferValue.text = Money.Format(transfer0 - (draft - staff0));
@@ -393,7 +395,8 @@ namespace SuperLig.Game.Pages
         protected static readonly string[] CoverageModes = { "Average", "Best XI" };
 
         /// <summary>Kutu başlığı (widget başlığı gibi: sarı daire + sarı başlık; title null = başlık yok — widget'ın kendi başlığı var), altında iki sekme (solda Average, sağda Best XI; açılır liste değil),
-        /// altında plan; sekme değişince yalnız plan yeniden kurulur (sayfa değil — draft'ta liste kayması olmasın). scale: plan içeriğinin boy çarpanı (Squad Planner 1,3 — kutu 480 × 575 px; draft 1).</summary>
+        /// altında plan; sekme değişince yalnız plan yeniden kurulur (sayfa değil — draft'ta liste kayması olmasın). scale: plan içeriğinin boy çarpanı (Squad Planner 1,3 — kutu 480 × 575 px; draft 1).
+        /// Küçük kutuda (scale 1) sekmelerin sağında büyüt düğmesi: aynı plan Squad Planner ölçüsünde pencerede (CoverageWindow).</summary>
         protected static VisualElement CoverageBox(string title, Func<IEnumerable<Player>> players, float height, World world, Club viewer, Club club, float scale = 1f)
         {
             var box = new VisualElement();
@@ -420,13 +423,46 @@ namespace SuperLig.Game.Pages
                     tooltip = mode == "Best XI" ? "The strongest eleven these players can field in your tactic's formation (Squad Planner logic)" : "How many players can play each position and their average stars there" };
                 b.AddToClassList("cov-tab"); tabs.Add(b); btns.Add(b);
             }
+            if (scale == 1f)
+            {   // büyüt: aynı plan büyük pencerede (Squad Planner ölçüsü) — küçük kutularda (draft, imza); kapanınca bu kutu seçilen sekme ve dizilişle yeniden çizilir
+                var zoom = new Button(() => CoverageWindow(title ?? "POSITION COVERAGE", players, world, viewer, club, Fill)) { tooltip = "Enlarge" };
+                zoom.AddToClassList("cov-zoom");
+                var ic = new VisualElement { pickingMode = PickingMode.Ignore }; ic.AddToClassList("cov-zoom-icon"); ic.generateVisualContent += ZoomIcon; zoom.Add(ic);
+                zoom.RegisterCallback<PointerEnterEvent>(_ => ic.MarkDirtyRepaint()); zoom.RegisterCallback<PointerLeaveEvent>(_ => ic.MarkDirtyRepaint());   // ikon rengi düğmenin rengini izler
+                tabs.Add(zoom);
+            }
             Fill();
             return box;
         }
 
+        /// <summary>Büyüt düğmesinin ikonu: dört köşe (Painter2D; renk düğmenin yazı rengi).</summary>
+        private static void ZoomIcon(MeshGenerationContext mgc)
+        {
+            var ve = mgc.visualElement; var r = ve.contentRect; float w = r.width, h = r.height; if (w < 4 || h < 4) return;
+            float k = Math.Min(w, h) * 0.38f, e = 0.8f;
+            var p = mgc.painter2D; p.strokeColor = ve.resolvedStyle.color; p.lineWidth = 1.6f; p.lineCap = LineCap.Butt; p.lineJoin = LineJoin.Miter;
+            void L(float ax, float ay, float bx, float by, float cx, float cy) { p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(ax, ay)); p.LineTo(new UnityEngine.Vector2(bx, by)); p.LineTo(new UnityEngine.Vector2(cx, cy)); p.Stroke(); }
+            L(e, k, e, e, k, e); L(w - k, e, w - e, e, w - e, k); L(w - e, h - k, w - e, h - e, w - k, h - e); L(k, h - e, e, h - e, e, h - k);
+        }
+
+        /// <summary>Mevki planı büyük pencerede (küçük kutunun büyüt düğmesi): Squad Planner ölçüsü (480 × 575 px, scale 1,3), aynı iki sekme ve diziliş seçimi (bütün sayfalarda ortak);
+        /// CLOSE, Esc ya da dışarı tık kapatır; kapanınca küçük kutu yeniden çizilir (refill — sayfa değil: draft listesi kaymasın).</summary>
+        private static void CoverageWindow(string title, Func<IEnumerable<Player>> players, World world, Club viewer, Club club, Action refill)
+        {
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("cov-window");
+            var t = new Label(title); t.AddToClassList("modal-title"); card.Add(t);
+            var box = CoverageBox(null, players, 575, world, viewer, club, 1.3f); box.style.alignSelf = Align.Stretch; card.Add(box);
+            var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 12; actions.style.alignSelf = Align.Stretch; actions.style.justifyContent = Justify.FlexEnd;
+            var close = new Button(() => UIShell.Instance.CloseModal()) { text = "CLOSE" }; close.AddToClassList("tool-btn"); close.style.height = 32; close.style.paddingLeft = 18; close.style.paddingRight = 18; actions.Add(close);
+            card.Add(actions);
+            card.RegisterCallback<DetachFromPanelEvent>(_ => refill?.Invoke());
+            UIShell.Instance.ShowModal(card);
+        }
+
         /// <summary>Küçük Best XI sahası (POSITION COVERAGE'ın yerinde): seçili diziliş (varsayılan etkin taktiğinki), 11 yerde daire (yer kodu; renk yerdeki yıldıza göre, CoveragePlan ile aynı ölçek),
         /// altında soyad ve o yerdeki yıldız (tanınmayanlarda aralık); boş yer gri "—". Altta özet: toplam · oyuncu başına. İpucu: oyuncu, yer, kademe, "o olmazsa".
-        /// scale: daire scale katı; soyad ve yıldız scale'den fazla büyür (Squad Planner 1,3: daire 36 px, soyad 14 px, yıldız 14 px, özet 15 px — draft 1: 28 · 10 · 9 · 12).</summary>
+        /// scale: daire scale katı; soyad ve yıldız scale'den fazla büyür (Squad Planner 1,3: daire 36 px, soyad 14 px, yıldız 14 px, özet 15 px — draft 1: 28 · 12 · 11 · 12; draft sahası 360 px,
+        /// en ~280 px: dörtlü defansta komşu hücrelerin merkezleri ~61 px aralıklı — soyad ve yıldız bundan büyük olamaz; daha büyüğü kutunun büyüt düğmesiyle, CoverageWindow).</summary>
         protected static VisualElement BestXiPlan(IEnumerable<Player> players, float height, World world, Club viewer, Club club, Action refill = null, float scale = 1f)
         {
             int Px(float b) => (int)Math.Round(b * scale);
@@ -469,10 +505,10 @@ namespace SuperLig.Game.Pages
                 var dot = new Label(slot.Code); dot.AddToClassList("cov-dot"); dot.style.width = Px(28); dot.style.height = Px(28); dot.style.fontSize = big ? Px(8.5f) : 8;
                 if (big) dot.style.borderTopLeftRadius = dot.style.borderTopRightRadius = dot.style.borderBottomLeftRadius = dot.style.borderBottomRightRadius = Px(14);
                 dot.AddToClassList(p == null ? "none" : lo >= 4.0 ? "s5" : lo >= 3.5 ? "s4" : lo >= 3.0 ? "s3" : lo >= 2.5 ? "s2" : "s1"); dw.Add(dot); cell.Add(dw);
-                var nm = new Label(Sur(p)); nm.AddToClassList("cov-pct"); nm.style.fontSize = big ? 14 : 10; nm.style.height = big ? 18 : 13; cell.Add(nm);
+                var nm = new Label(Sur(p)); nm.AddToClassList("cov-pct"); nm.style.fontSize = big ? 14 : 12; nm.style.height = big ? 18 : 15; cell.Add(nm);
                 if (p == null) { cell.tooltip = $"{slot.Title}: nobody left for this position"; pitch.Add(cell); continue; }
-                // adın altında o yerdeki yıldızı (küçük, 9 px; tanınmayan oyuncuda aralığın üst kısmı beyaz — draft'ta scout listesinde olmayanlar)
-                var st = MakeStars(lo, false, 0, hi > lo + 1e-9 ? hi : -1, big ? 14 : 9); st.AddToClassList("cov-stars"); st.style.height = big ? 15 : 10; st.style.marginTop = 0; cell.Add(st);
+                // adın altında o yerdeki yıldızı (küçük sahada 11 px; tanınmayan oyuncuda aralığın üst kısmı beyaz — draft'ta scout listesinde olmayanlar)
+                var st = MakeStars(lo, false, 0, hi > lo + 1e-9 ? hi : -1, big ? 14 : 11); st.AddToClassList("cov-stars"); st.style.height = big ? 15 : 12; st.style.marginTop = 0; cell.Add(st);
                 string ifOut = "nobody";
                 if (pk.IfOut.Count > 0)
                 {

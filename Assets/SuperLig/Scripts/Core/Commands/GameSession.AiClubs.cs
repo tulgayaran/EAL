@@ -76,7 +76,7 @@ namespace SuperLig.Core.Commands
             PlayerChoicesDaily();   // karar günü gelen oyuncular (gün ilerleyişinde onay sorularından önce de çağrılır; ikinci çağrı boş geçer)
             var mk = AiClubs.Market(w);
             if (!cfg.AiMarketOn) return;
-            AiClubs.Ctx ctx = null; int tried = 0, done = 0, waiting = 0;
+            AiClubs.Ctx ctx = null; int tried = 0, done = 0, waiting = 0, swaps = 0;
             foreach (var club in w.Clubs)
             {
                 if (club.IsHuman || club.PoolOnly) continue;   // havuz kulübü (oyunda yalnız kaliteli oyuncuları olan kulüp) oyuncu almaz, fazla listelemez
@@ -116,10 +116,16 @@ namespace SuperLig.Core.Commands
                     ctx.Blocked.Add(deal.P.Id); waiting++;
                     continue;
                 }
-                AiTransferExecute(deal.P, deal.Seller, club, deal.Fee, log);
+                if (deal.Exchange != null)
+                {   // TAKAS: önce alıcının oyuncusu satan kulübe geçer (bedelsiz), sonra asıl oyuncu gelir — iki kulübün kadro sayısı değişmez
+                    AiTransferExecute(deal.Exchange, club, deal.Seller, 0, $"takas: {deal.P.Name} karşılığı (sayılan {Money.Format(deal.Credit)})", exchange: true, listSurplus: false);
+                    ctx.Moved(deal.Exchange, club, deal.Seller); swaps++;
+                }
+                AiTransferExecute(deal.P, deal.Seller, club, deal.Fee, log, exchange: deal.Exchange != null);
                 ctx.Moved(deal.P, deal.Seller, club); done++;
             }
-            if (tried > 0) GameLog.Event(today, $"yapay zekâ pazarı: pazara çıkan {tried} kulüp, transfer {done}, bekleyen {waiting}");
+            if (tried > 0) GameLog.Event(today, $"yapay zekâ pazarı: pazara çıkan {tried} kulüp, transfer {done}{(swaps > 0 ? $" ({swaps} takaslı)" : "")}, bekleyen {waiting}");
+            AiLoansDaily(mk, ref ctx);   // yapay zekâ kulüpleri arasında kiralık (alımlardan sonra: bugün kulüp değiştiren oyuncu kiralanmaz)
             AiTransferNewsDaily();
         }
 
@@ -136,6 +142,7 @@ namespace SuperLig.Core.Commands
 
         /// <summary>TRANSFER HABERİ (karar; GameConfig.AiTransferNews): yapay zekâ kulüplerinin BUGÜNKÜ transferlerinden haber değeri olanlar — ALAN kulüp Premier League kulübü ya da
         /// büyük liglerin büyük kulüplerinden biri (NewsClubIds); satışları haber olmaz — oturan bütün menajerlerin gelen kutusuna tek mesajda düşer (bonservis sırasıyla; tek transferde başlık imza haberininki gibidir).
+        /// Takasta iki oyuncu tek satırda yazılır ("… for €X plus Y" / "… in exchange for Y").
         /// Öteki transferler gelen kutusuna gelmez; hepsi Transfers › Transfer News sekmesindedir.</summary>
         private void AiTransferNewsDaily()
         {
@@ -145,11 +152,21 @@ namespace SuperLig.Core.Commands
             var big = NewsClubIds();
             var news = todays.Where(t => big.Contains(t.ToClubId)).OrderByDescending(t => t.Fee).ThenBy(t => t.Id).ToList();   // yalnız alımlar (karar): büyük kulübün satışı haber olmaz
             if (news.Count == 0) return;
-            var lines = new List<string>(); string title = null; int onlyPlayer = 0;
+            var lines = new List<string>(); string title = null; int onlyPlayer = 0; var told = new HashSet<int>();
             foreach (var t in news)
             {
+                if (told.Contains(t.Id)) continue;   // takasın öteki oyuncusu: aynı satırda yazıldı
                 var p = w.GetPlayer(t.PlayerId); var to = w.GetClub(t.ToClubId); var from = t.FromClubId != 0 ? w.GetClub(t.FromClubId) : null; if (p == null || to == null) continue;
-                lines.Add($"**{to.Name}** have signed **{p.Name}**{(from != null ? $" from {from.Name}" : "")}{(t.Fee > 0 ? $" for {Money.Format(t.Fee)}" : from != null ? " on a free transfer" : " as a free agent")}.");
+                var other = from == null ? null : TransferNews.ExchangePartner(w.AiTransfers, w.AiTransfers.IndexOf(t));   // takas: karşı yöne geçen oyuncu (ardışık kayıt)
+                var op = other != null ? w.GetPlayer(other.PlayerId) : null;
+                if (op != null)
+                {
+                    told.Add(other.Id);
+                    lines.Add(t.Fee > 0 ? $"**{to.Name}** have signed **{p.Name}** from {from.Name} for {Money.Format(t.Fee)} plus **{op.Name}**."
+                            : other.Fee > 0 ? $"**{to.Name}** have signed **{p.Name}** from {from.Name} in part-exchange for **{op.Name}**."
+                            : $"**{to.Name}** have signed **{p.Name}** from {from.Name} in exchange for **{op.Name}**.");
+                }
+                else lines.Add($"**{to.Name}** have signed **{p.Name}**{(from != null ? $" from {from.Name}" : "")}{(t.Fee > 0 ? $" for {Money.Format(t.Fee)}" : from != null ? " on a free transfer" : " as a free agent")}.");
                 if (title == null) { title = $"{to.Name} sign {p.Name}"; onlyPlayer = p.Id; }
             }
             if (lines.Count == 0) return;
@@ -157,6 +174,76 @@ namespace SuperLig.Core.Commands
             string body = string.Join("\n", lines);
             for (int seat = 0; seat < World.HumanSeats; seat++) if (SeatOccupied[seat]) Post(seat, InboxKind.Press, title, body, playerId: onlyPlayer);
             GameLog.Event(today, $"transfer haberi: bugünkü {todays.Count} yapay zekâ transferinden {lines.Count} tanesi gelen kutusuna (haber kulübü {big.Count})");
+        }
+
+        // ---------- Yapay zekâ kulüpleri arasında kiralık ----------
+
+        /// <summary>İnsan menajerlerin peşinde olduğu oyuncular: açık ya da kulüple anlaşılmış transfer teklifi, açık ya da anlaşılmış kiralık teklifi, süren sözleşme görüşmesi ya da anlaşma, kısa liste.
+        /// Yapay zekâ kulüpleri bu oyuncuları birbirine kiralamaz (karar: kiralıktaki oyuncuya teklif yapılamaz — menajerin peşindeki oyuncu sezon boyu kapanmasın).</summary>
+        private HashSet<int> HumanChased()
+        {
+            var set = new HashSet<int>();
+            foreach (var b in World.Bids) if (b.BuyerSeat >= 0 && (b.Open || b.Status == BidStatus.Accepted)) set.Add(b.PlayerId);
+            foreach (var b in World.LoanBids) if (b.BuyerSeat >= 0 && (b.Open || b.Status == BidStatus.Accepted)) set.Add(b.PlayerId);
+            foreach (var d in World.Deals) if (!d.Sale && !d.Renewal && d.Active) set.Add(d.PlayerId);
+            foreach (var hc in World.Clubs) if (hc.IsHuman) set.UnionWith(hc.ShortlistIds);
+            return set;
+        }
+
+        /// <summary>
+        /// YAPAY ZEKÂ KULÜPLERİ ARASINDA KİRALIK — her gün, pazar açıkken (karar; tasarım §9 "Yapay zekâ kulüpleri arasında kiralık"; GameConfig.AiLoanOn). Ligi oynanan yapay zekâ kulübü
+        /// (AiClubs.Borrows) dönemin kiralama hakkından (AiClubs.LoanQuota; bu dönemde kiraladıkları düşülür) kalanı varsa, A takımı AiSquadMax'ın ve kiralık oyuncusu LoanMaxIn'in altındaysa
+        /// her gün kalan hak ÷ dönemin kalan günü olasılıkla dener (dönemin son günü kalan hakkıyla dener): AiClubs.FindLoan oyuncuyu bulursa kiralık o gün başlar (AiLoanExecute).
+        /// Sayaçlar World.Loans'tan kurulur — kayda yeni alan girmez.
+        /// </summary>
+        private void AiLoansDaily(AiClubs.MarketState mk, ref AiClubs.Ctx ctx)
+        {
+            var w = World; var cfg = GameConfig.Current;
+            if (!cfg.AiLoanOn || !mk.Open) return;
+            var today = w.Calendar.Today.Date; int day = w.Calendar.DayIndex, daysLeft = Math.Max(1, (int)(mk.Closes - today).TotalDays);
+            var since = AiClubs.MarketStart(w, mk);
+            var liveIn = new Dictionary<int, int>(); var liveOut = new Dictionary<int, int>(); var taken = new Dictionary<int, int>();
+            void Inc(Dictionary<int, int> d, int id) { d[id] = (d.TryGetValue(id, out int n) ? n : 0) + 1; }
+            int Get(Dictionary<int, int> d, int id) => d.TryGetValue(id, out int n) ? n : 0;
+            foreach (var l in w.Loans)
+            {
+                if (l.Live) { Inc(liveIn, l.ToClubId); Inc(liveOut, l.FromClubId); }
+                if (l.Status != LoanStatus.Cancelled && l.AgreedOn.Date >= since) Inc(taken, l.ToClubId);   // bu dönemde kiraladıkları (insan kulübünden kiraladığı da sayılır)
+            }
+            HashSet<int> chased = null; int tried = 0, done = 0;
+            foreach (var club in w.Clubs)
+            {
+                if (!AiClubs.Borrows(w, club)) continue;
+                int left = AiClubs.LoanQuota(w, club, mk) - Get(taken, club.Id);
+                if (left <= 0 || club.PlayerIds.Count >= cfg.AiSquadMax || Get(liveIn, club.Id) >= cfg.LoanMaxIn) continue;
+                if (MoraleModel.Unit(MoraleModel.Salt(w.Settings.Seed, club.Id, day, AiClubs.ItLoanDay)) * daysLeft >= left) continue;   // bugün denemiyor
+                if (ctx == null) ctx = AiClubs.Ctx.Build(w, mk, _aiOvr);
+                if (chased == null) chased = HumanChased();
+                tried++;
+                var pick = AiClubs.FindLoan(ctx, club, c => Get(liveOut, c.Id), p => chased.Contains(p.Id), out string log);
+                if (pick == null) { GameLog.Event(today, $"yapay zekâ kiralığı — {club.Name}: {log}"); continue; }
+                if (!AiLoanExecute(pick, club, log)) continue;
+                ctx.Loaned(pick.P, pick.From, club);
+                Inc(liveIn, club.Id); Inc(liveOut, pick.From.Id); Inc(taken, club.Id); done++;
+            }
+            if (tried > 0) GameLog.Event(today, $"yapay zekâ kiralığı: deneyen {tried} kulüp, kiralık {done}");
+        }
+
+        /// <summary>Yapay zekâ kulüpleri arasındaki kiralığı kurar ve başlatır: teklif kaydı yoktur (PlayerLoan.BidId 0), para akmaz (LoanSettle). Şartlar: sezon sonuna kadar; uyum ≥ LoanStarterFit ise
+        /// Regular Starter, değilse Squad Player sözü; kupa maçında oynar, sahibine karşı oynamaz; geri çağırma hakkı yoktur — söz üst üste tutulmazsa veren kulüp kurayla çağırır (LoansMonthly).
+        /// Oyuncu bugün kiralayan kulübün A takımına geçer (StartLoan); kiralık Transfer News'e World.Loans'tan girer.</summary>
+        private bool AiLoanExecute(AiClubs.LoanPick pick, Club to, string note)
+        {
+            var w = World; var today = w.Calendar.Today.Date; var c = GameConfig.Current; var p = pick.P; var from = pick.From;
+            bool youth = from.YouthPlayerIds.Contains(p.Id);
+            var terms = new LoanTerms { PlayingWagePct = 100, UnusedWagePct = 100, Duration = LoanDuration.EndOfSeason, CupMatches = true, AgainstOwnTeam = false,
+                                        PlayingTime = pick.Fit >= c.LoanStarterFit ? LoanPlayingTime.RegularStarter : LoanPlayingTime.SquadPlayer };
+            var loan = new PlayerLoan { Id = w.Loans.Count + 1, PlayerId = p.Id, FromClubId = from.Id, ToClubId = to.Id, Terms = terms, Status = LoanStatus.Arranged, AgreedOn = today, Starts = today, Ends = LoanEndDate(terms.Duration, today) };
+            w.Loans.Add(loan);
+            StartLoan(loan);
+            if (loan.Status != LoanStatus.Active) return false;
+            GameLog.Event(today, $"yapay zekâ kiralığı — KİRALIK ({to.Name} ← {p.Name}, {from.Name}{(youth ? " U21" : "")}): {p.Position} {pick.Ovr}, {p.Age} yaş, potansiyel {p.Potential ?? pick.Ovr}; uyum {pick.Fit:+0.0;-0.0;0.0}, söz {LoanAi.PlayingTimeLabel(terms.PlayingTime)}; dönüş {loan.Ends:dd.MM.yyyy}; kadro {to.PlayerIds.Count} — {note}");
+            return true;
         }
 
         // ---------- Oyuncunun seçimi ----------
@@ -326,8 +413,9 @@ namespace SuperLig.Core.Commands
         /// <summary>Yapay zekâ kulüpleri arasındaki transferi (ya da serbest oyuncu imzasını) gerçekleştirir: insan menajerlerin bu oyuncudaki teklifleri, görüşmeleri, onaylanmamış anlaşmaları ve kiralık teklifleri düşer (mesajla);
         /// bonservis alıcının sanal bütçesinden çıkar, SaleToTransferBudgetPct'si satanınkine girer; satan kulübün bu oyuncudaki sonraki satış payı borcu ödenir (ObligationsOnSale); oyuncu kadroya
         /// geçer (bütün dizilişlerden çıkar, ligde forma numarası alır), yeni sözleşmesi AiContractYears yıl, maaşı en az maaş modelinin değeridir; kayıt World.AiTransfers'a yazılır. Kadrosu
-        /// AiSquadMax'a varan alıcı, gelen oyuncunun mevki sınıfı şablonun hedef sayısını aştıysa o sınıfın en zayıf oyuncusunu transfer listesine koyar (AiClubs.Surplus).</summary>
-        private void AiTransferExecute(Player p, Club seller, Club buyer, long fee, string note)
+        /// AiSquadMax'a varan alıcı, gelen oyuncunun mevki sınıfı şablonun hedef sayısını aştıysa o sınıfın en zayıf oyuncusunu transfer listesine koyar (AiClubs.Surplus).
+        /// exchange: transfer bir TAKASIN parçası (AiClubs.Deal.Exchange — iki oyuncu karşılıklı geçer): ligi oynanmayan satan kulüp yerine alım hakkı kazanmaz; listSurplus false ise fazla listelenmez.</summary>
+        private void AiTransferExecute(Player p, Club seller, Club buyer, long fee, string note, bool exchange = false, bool listSurplus = true)
         {
             var w = World; var today = w.Calendar.Today.Date;
             string moved = $"**{p.Name}** has joined **{buyer.Name}**{(seller != null ? $" from {seller.Name}" : "")}{(fee > 0 ? $" for {Money.Format(fee)}" : "")}";
@@ -349,14 +437,14 @@ namespace SuperLig.Core.Commands
             }
             buyer.AiBudget -= fee;
             if (seller != null) { seller.AiBudget += Finance.SaleToBudget(fee); ObligationsOnSale(p, seller, fee); }
-            if (seller != null && GameConfig.Current.AiMarketOn && !seller.PoolOnly && !AiClubs.Trades(w, seller)) seller.AiBuysLeft++;   // ligi oynanmayan kulüp: sattığının yerine bir alım hakkı (dönem hakkı yoktur)
+            if (!exchange && seller != null && GameConfig.Current.AiMarketOn && !seller.PoolOnly && !AiClubs.Trades(w, seller)) seller.AiBuysLeft++;   // ligi oynanmayan kulüp: sattığının yerine bir alım hakkı (dönem hakkı yoktur; takasta yerine oyuncu aldı — hak yok)
             int ovr = p.Ovr, age = p.Age; long value = p.Value;
             SquadFiller.Move(w, p, buyer, number: true);
             p.Clauses = new List<ContractItem>();
             p.ContractUntil = w.SeasonYear + AiClubs.ContractYears(w, buyer, p);
             p.Wage = Math.Max(p.Wage, WageModel.Estimate(p, w.Settings.Seed));
             w.AiTransfers.Add(new AiTransfer { Id = w.AiTransfers.Count == 0 ? 1 : w.AiTransfers[w.AiTransfers.Count - 1].Id + 1, PlayerId = p.Id, FromClubId = seller?.Id ?? 0, ToClubId = buyer.Id, Fee = fee, Date = today });
-            var listed = AiClubs.Surplus(w, buyer, p);
+            var listed = listSurplus ? AiClubs.Surplus(w, buyer, p) : null;   // takasın ilk adımında bakılmaz: alan kulübün kadrosu asıl oyuncu gidince eski sayısına döner
             if (listed != null) listed.TransferListed = true;
             GameLog.Event(today, $"yapay zekâ pazarı — TRANSFER ({buyer.Name} ← {p.Name}, {seller?.Name ?? "serbest"}): {p.Position} {ovr}, {age} yaş, değer {Money.Format(value)}, bonservis {Money.Format(fee)}; sözleşme {p.ContractUntil}; bütçe {Money.Format(buyer.AiBudget)}" +
                                  $"{(seller != null ? $", satanın bütçesi {Money.Format(seller.AiBudget)}" : "")}; kadro {buyer.PlayerIds.Count}{(listed != null ? $"; transfer listesine {listed.Name} ({listed.Position} {listed.Ovr})" : "")} — {note}");

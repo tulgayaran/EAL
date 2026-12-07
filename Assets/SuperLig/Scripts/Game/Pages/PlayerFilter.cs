@@ -45,8 +45,8 @@ namespace SuperLig.Game.Pages
             Value.Min = o.Value.Min; Value.Max = o.Value.Max; Cost.Min = o.Cost.Min; Cost.Max = o.Cost.Max; Ca.Min = o.Ca.Min; Ca.Max = o.Ca.Max; Pa.Min = o.Pa.Min; Pa.Max = o.Pa.Max;
         }
 
-        /// <summary>Bilgi derecesi sırası: none 0 · fair 1 · good 2 · scouted 3 · full 4 (Knowledge.InfoLabel).</summary>
-        public static int KnowledgeRank(string label) => label switch { "full" => 4, "scouted" => 3, "good" => 2, "fair" => 1, _ => 0 };
+        /// <summary>Bilgi derecesi sırası: none 0 · poor 1 · fair 2 · good 3 · scouted 4 · full 5 (Knowledge.InfoLabel). FILTER seçeneğinin sırası (KnowledgeLabels) eşiğin kendisidir: 1 → en az poor … 4 → FULL rozeti.</summary>
+        public static int KnowledgeRank(string label) => label switch { "full" => 5, "scouted" => 4, "good" => 3, "fair" => 2, "poor" => 1, _ => 0 };
 
         /// <summary>Oyuncu ölçütleri karşılıyor mu. CA / PA bilgiye göre aralığın üst ucuyla (sıralama anahtarıyla aynı: tanınmayan oyuncu iyimser okunur).</summary>
         public bool Match(Player p)
@@ -103,7 +103,7 @@ namespace SuperLig.Game.Pages
         };
         private static bool DotOn(PlayerFilter d, (Position? pos, string code, float x, float y) dot) => dot.pos.HasValue ? d.Positions.Contains(dot.pos.Value) : dot.code == "WBL" ? d.WingBackL : d.WingBackR;
         private static readonly string[] StatusLabels = { "Any", "Listed", "Not Listed" };
-        private static readonly string[] KnowledgeLabels = { "Any", "At least fair", "At least good", "Full" };   // Full: rozeti FULL olan (gerçek değerlerle ya da scout tahminiyle tam bilinen — KnowledgeRank ≥ 3)
+        private static readonly string[] KnowledgeLabels = { "Any", "At least poor", "At least fair", "At least good", "Full" };   // Full: rozeti FULL olan (gerçek değerlerle ya da scout tahminiyle tam bilinen — KnowledgeRank ≥ 4)
         private static readonly string[] StarLabels = { "Any", "0.5★", "1★", "1.5★", "2★", "2.5★", "3★", "3.5★", "4★", "4.5★", "5★" };
 
         /// <summary>Filtre penceresi: taslak üstünde çalışır; ✓ OK taslağı uygular, CANCEL / Esc atar, CLEAR taslağı boşaltır.</summary>

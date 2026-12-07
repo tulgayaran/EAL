@@ -88,7 +88,8 @@ namespace SuperLig.Game.Pages
             var d = World.Draft;
             var w = Widget("CONTESTED PLAYERS ON YOUR LIST", out var body, 1f); w.style.minHeight = 160;
             var hdr = new VisualElement(); hdr.AddToClassList("row"); hdr.AddToClassList("auc-row"); hdr.AddToClassList("auc-hdr");
-            hdr.Add(Cell("#", "auc-age")); hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("AGE", "auc-age")); hdr.Add(Cell("NAT", "auc-nat")); hdr.Add(Cell("VALUE", "auc-num")); hdr.Add(Cell("WAGE P/A", "auc-num")); hdr.Add(Cell("WANTED BY", "auc-club"));
+            bool wide = PriceTag.AnyRange(World, MyClub, d.Auction.Where(a => a.Bidders.Contains(seat)).Select(a => World.GetPlayer(a.PlayerId)));   // aralık varsa VALUE sütunu geniş
+            hdr.Add(Cell("#", "auc-age")); hdr.Add(Cell("PLAYER", "auc-name")); hdr.Add(Cell("POS", "auc-pos")); hdr.Add(Cell("AGE", "auc-age")); hdr.Add(Cell("NAT", "auc-nat")); hdr.Add(PriceTag.Wide(Cell("VALUE", "auc-num"), wide)); hdr.Add(Cell("WAGE P/A", "auc-num")); hdr.Add(Cell("WANTED BY", "auc-club"));
             body.Add(hdr);   // başlık kaymaz, satırlar kayar
             var scroll = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden }; scroll.style.flexGrow = 1; scroll.style.minHeight = 0;
             int mine = 0;
@@ -104,7 +105,7 @@ namespace SuperLig.Game.Pages
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
                 row.Add(Cell(p.Age.ToString(), "auc-age"));
                 var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);
-                row.Add(PriceTag.RowCell(World, MyClub, p));
+                row.Add(PriceTag.RowCell(World, MyClub, p, wide));
                 row.Add(Cell(Money.Format(p.Wage), "auc-num"));
                 row.Add(Cell(string.Join(", ", a.Bidders.Select(s => World.GetHumanClub(s)?.ShortName ?? $"S{s + 1}")), "auc-club"));
                 scroll.Add(row);

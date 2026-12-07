@@ -124,10 +124,11 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- Değerler (bilgi düzeyiyle) ----------
-        private (int lo, int hi, double mid, bool exact) Val(Player p, Attr a)
+        /// <summary>blank: NONE oyuncuda hakkında hiç fikir olmayan nitelik — "-" görünür, fark çubuğu ve örümcek ortalaması onu saymaz (Knowledge.AttrHidden).</summary>
+        private (int lo, int hi, double mid, bool exact, bool blank) Val(Player p, Attr a)
         {
             var (lo, hi) = Knowledge.AttrRange(World, MyClub, p, a);
-            return (lo, hi, (lo + hi) / 2.0, hi <= lo);
+            return (lo, hi, (lo + hi) / 2.0, hi <= lo, Knowledge.AttrHidden(World, MyClub, p, a));
         }
         private bool Exact(Player p) => Knowledge.IsKnown(World, MyClub, p);
 
@@ -155,7 +156,11 @@ namespace SuperLig.Game.Pages
             ("Speed", new[] { Attr.Acceleration, Attr.Pace }),
         };
 
-        private int AxisValue(Player p, Attr[] attrs) => (int)Math.Round(attrs.Average(a => Val(p, a).mid));
+        private int AxisValue(Player p, Attr[] attrs)
+        {
+            var known = attrs.Select(a => Val(p, a)).Where(v => !v.blank).ToList();   // çizgili nitelik ortalamaya girmez; hepsi çizgiliyse eksen boş (0)
+            return known.Count == 0 ? 0 : (int)Math.Round(known.Average(v => v.mid));
+        }
 
         private const float RadarW = 560f, RadarH = 440f, RadarR = 150f;
 
@@ -263,14 +268,15 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>Satır: ad · A değeri (yeşil; aralıksa "9–13") · fark çubuğu (ortadan: A üstünse sola yeşil, B üstünse sağa mavi; tam genişlik = 10 puan) · B değeri (mavi).</summary>
-        private static VisualElement CmpRow(string name, (int lo, int hi, double mid, bool exact) a, (int lo, int hi, double mid, bool exact) b)
+        private static VisualElement CmpRow(string name, (int lo, int hi, double mid, bool exact, bool blank) a, (int lo, int hi, double mid, bool exact, bool blank) b)
         {
             var row = new VisualElement(); row.AddToClassList("attr-row"); row.AddToClassList("cmp-row");
             var nm = new Label(name); nm.AddToClassList("attr-name"); nm.style.flexGrow = 1; row.Add(nm);
-            var la = new Label(a.exact ? ((int)Math.Round(a.mid)).ToString() : $"{a.lo}–{a.hi}"); la.AddToClassList("cmp-val"); la.AddToClassList("a"); la.style.color = AttrNumColor((int)Math.Round(a.mid)); row.Add(la);
+            var la = new Label(a.blank ? "-" : a.exact ? ((int)Math.Round(a.mid)).ToString() : $"{a.lo}–{a.hi}"); la.AddToClassList("cmp-val"); la.AddToClassList("a"); if (a.blank) la.AddToClassList("dim"); else la.style.color = AttrNumColor((int)Math.Round(a.mid)); row.Add(la);
             var bar = new VisualElement(); bar.AddToClassList("cmp-bar");
             var mark = new VisualElement(); mark.AddToClassList("cmp-bar-mid"); bar.Add(mark);
-            double diff = a.mid - b.mid; float half = (float)Math.Min(50, Math.Abs(diff) * 5);   // 10 puan fark = yarım çubuk
+            bool cmp = !a.blank && !b.blank;   // biri çizgiliyse fark çizilmez
+            double diff = cmp ? a.mid - b.mid : 0; float half = (float)Math.Min(50, Math.Abs(diff) * 5);   // 10 puan fark = yarım çubuk
             if (Math.Abs(diff) >= 0.5)
             {
                 var fill = new VisualElement(); fill.AddToClassList("cmp-bar-fill"); fill.AddToClassList(diff > 0 ? "a" : "b");
@@ -278,9 +284,9 @@ namespace SuperLig.Game.Pages
                 if (diff > 0) fill.style.right = Length.Percent(50); else fill.style.left = Length.Percent(50);
                 bar.Add(fill);
             }
-            bar.tooltip = $"{name}: {(diff > 0 ? "+" : "")}{diff:0.#} for {(diff >= 0 ? "the left" : "the right")} player";
+            if (cmp) bar.tooltip = $"{name}: {(diff > 0 ? "+" : "")}{diff:0.#} for {(diff >= 0 ? "the left" : "the right")} player";
             row.Add(bar);
-            var lb = new Label(b.exact ? ((int)Math.Round(b.mid)).ToString() : $"{b.lo}–{b.hi}"); lb.AddToClassList("cmp-val"); lb.AddToClassList("b"); lb.style.color = AttrNumColor((int)Math.Round(b.mid)); row.Add(lb);
+            var lb = new Label(b.blank ? "-" : b.exact ? ((int)Math.Round(b.mid)).ToString() : $"{b.lo}–{b.hi}"); lb.AddToClassList("cmp-val"); lb.AddToClassList("b"); if (b.blank) lb.AddToClassList("dim"); else lb.style.color = AttrNumColor((int)Math.Round(b.mid)); row.Add(lb);
             return row;
         }
 
