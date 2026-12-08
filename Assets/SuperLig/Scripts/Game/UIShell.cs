@@ -707,6 +707,14 @@ namespace SuperLig.Game
             if (_continueBtn != null) _continueBtn.clicked -= OnContinue;
         }
 
+        /// <summary>Draft sayfasındaki LOAD PREP LIST düğmesi: offline hazırlık listesini yükler (GameBootstrap.LoadPrepList), sonucu bildirir, sayfayı yeniler.</summary>
+        public void LoadPrepList()
+        {
+            string msg = GameBootstrap.Instance.LoadPrepList();
+            if (msg != null) Toast(msg);
+            Rebuild(); RefreshTopbarPublic();
+        }
+
         private void OnGameReady()
         {
             var boot = GameBootstrap.Instance; var s = boot.Session;
@@ -721,14 +729,17 @@ namespace SuperLig.Game
             boot.NetDisconnected -= OnNetDisconnected; boot.NetDisconnected += OnNetDisconnected;
             boot.NetNotice -= Toast; boot.NetNotice += Toast;   // host bildirimi (kayıt: "Saving game…" / "Game saved")
             var saveBtn = _doc.rootVisualElement.Q<Button>("save-btn"); var loadBtn = _doc.rootVisualElement.Q<Button>("load-btn");
-            if (saveBtn != null) { saveBtn.SetEnabled(boot.CanSave); saveBtn.tooltip = boot.CanSave ? "Save the game — over its current save file, without asking" : "Only the host can save"; }
-            if (loadBtn != null) { loadBtn.SetEnabled(boot.CanSave && boot.HasSave); loadBtn.tooltip = boot.Net == GameBootstrap.NetMode.Client ? "Only the host can load" : "Load a saved game"; }
-            if (_autosaveToggle != null) { _autosaveToggle.SetEnabled(boot.CanSave); _autosaveToggle.tooltip = boot.CanSave ? "Every Monday the game is saved over the current save file, without asking" : "Only the host can save"; }
+            if (saveBtn != null) { saveBtn.SetEnabled(boot.CanSave); saveBtn.tooltip = boot.CanSave ? "Save the game — over its current save file, without asking" : boot.PrepMode ? Core.Data.PrepFile.Blocked : "Only the host can save"; }
+            if (loadBtn != null) { loadBtn.SetEnabled(boot.CanSave && boot.HasSave); loadBtn.tooltip = boot.PrepMode ? Core.Data.PrepFile.Blocked : boot.Net == GameBootstrap.NetMode.Client ? "Only the host can load" : "Load a saved game"; }
+            if (_autosaveToggle != null) { _autosaveToggle.SetEnabled(boot.CanSave); _autosaveToggle.tooltip = boot.CanSave ? "Every Monday the game is saved over the current save file, without asking" : boot.PrepMode ? Core.Data.PrepFile.Blocked : "Only the host can save"; }
             _lastStage = s.World.Draft.Stage; _lastTurn = s.World.Draft.AuctionTurnSeat;
+            string prepMsg = boot.AutoLoadPrepList();   // offline hazırlık listesi (tasarım §7.10): draft açıkken, bu oyunda bir kez, sayfa çizilmeden önce
             BuildMenu();
             RefreshTopbar();
             Show(StartPage());
+            if (prepMsg != null) Toast(prepMsg);
             IntroScreen.FadeOutMusic(this);   // açılış müziği kurulum boyunca çaldı; oyun başlayınca söner
+            if (boot.PrepMode && boot.PrepNotice != null) { Toast(boot.PrepNotice); boot.PrepNotice = null; }   // offline hazırlık: dosya başka veriyle hazırlanmış ya da oyuncu atlanmış
             if (boot.HotSeat) ShowHandover(boot.LocalSeat);
         }
 
@@ -1346,7 +1357,8 @@ namespace SuperLig.Game
             bool prePicks = listPending && draft.Seats[boot.LocalSeat].Phase == DraftPhase.PrePicks;
             bool staffPending = draftOn && draft.Stage == DraftStage.Staff && !(draft.Seats[boot.LocalSeat]?.StaffDone ?? true);
             string text; bool dim;
-            if (staffPending) { text = "DRAFT: SUBMIT YOUR STAFF"; dim = true; }
+            if (boot.PrepMode) { text = "DRAFT PREP"; dim = true; }   // offline hazırlık: gün ilerlemez, liste gönderilmez (düğme yalnız kipi gösterir)
+            else if (staffPending) { text = "DRAFT: SUBMIT YOUR STAFF"; dim = true; }
             else if (draftOn && draft.Stage == DraftStage.Staff) { int nx = NextStaffSeat(); text = HandOver(nx); dim = nx < 0 || !boot.HotSeat; }
             else if (prePicks) { text = "DRAFT: SUBMIT YOUR PICKS"; dim = true; }
             else if (listPending) { text = "SUBMIT YOUR DRAFT LIST"; dim = true; }
@@ -1385,7 +1397,7 @@ namespace SuperLig.Game
             _continueBtn.text = text;
             _continueBtn.EnableInClassList("waiting", dim);
             _continueBtn.EnableInClassList("response", !draftOn && boot.Session.PendingResponse(boot.LocalSeat));
-            _continueBtn.tooltip = draftOn ? "The season starts when the draft is resolved" : "";
+            _continueBtn.tooltip = boot.PrepMode ? "Offline preparation — your list is saved on this PC" : draftOn ? "The season starts when the draft is resolved" : "";
             RefreshHolidayButton();
         }
 
@@ -1848,8 +1860,9 @@ namespace SuperLig.Game
         private void OnContinue()
         {
             var boot = GameBootstrap.Instance; var s = boot.Session; var d = boot.World.Draft;
+            if (boot.PrepMode) return;   // offline hazırlık: düğme iş görmez
             // Günlüğe: düğmenin neden günü ilerletmediği (ağ sorunlarını log'dan bulmak için — "herkes takıldı" derken sebep görünsün)
-            void Blocked(string why) => Core.Data.GameLog.Event(boot.World.Calendar.Today, $"continue engellendi (koltuk {boot.LocalSeat}): {why}");
+            void Blocked(string why) { string line = $"continue engellendi (koltuk {boot.LocalSeat}): {why}"; Core.Data.GameLog.Event(boot.World.Calendar.Today, line); Debug.Log(line); }   // Player.log'a da: build'de oyun günlüğü tutulmaz
             if (s.DayEndPending) { Blocked("gün sonu maçları arka planda sürüyor"); return; }   // gün sonu arka planda oynanırken ikinci tıklama bir sonraki günü de ilerletmesin
             if (!(d.Active && !d.Resolved) && s.PendingResponse(boot.LocalSeat)) { Blocked("gelen kutusunda yanıt bekleyen mesaj"); InboxPage.FocusOldestPending(boot.LocalSeat); ShowPage("inbox"); Toast("Answer the question in your inbox first"); return; }   // MUST RESPOND: Inbox en eski tarihli yanıt bekleyen mesajla açılır
             if (d.Active && !d.Resolved)

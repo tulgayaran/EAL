@@ -76,7 +76,7 @@ namespace SuperLig.Game
         public NetClient Client { get; private set; }
         public bool Networked => Net != NetMode.Local;
         /// <summary>Sıcak koltuk: ağ yok ama birden çok menajer → aynı ekranda sırayla (devir perdesi).</summary>
-        public bool HotSeat => !Networked && Session != null && Session.OccupiedCount > 1;
+        public bool HotSeat => !Networked && !PrepMode && Session != null && Session.OccupiedCount > 1;   // hazırlık kipinde (PrepMode) öteki koltuklar yalnız dünyayı tamamlar: sırayla oynanmaz
         public int NetPort { get; private set; } = NetProtocol.DefaultPort;
         /// <summary>Uzaktan (başka koltuktan) bir komut uygulandı: arayüz yenilensin (seat, komut).</summary>
         public event System.Action<int, Command> RemoteApplied;
@@ -139,7 +139,7 @@ namespace SuperLig.Game
             if (colon > 0 && int.TryParse(host.Substring(colon + 1), out var pp)) { port = pp; host = host.Substring(0, colon); }
             if (string.IsNullOrEmpty(host)) { onResult?.Invoke("Enter the host's address"); return; }
             if (Session == null) Debug.Log("GameConfig: " + GameConfig.Load(Path.Combine(Application.streamingAssetsPath, GameConfig.FileName)));
-            if (Session == null) GameLog.Start(GameLogPath, "SuperLig günlüğü — Unity (istemci)");
+            if (Session == null && DevLogs) GameLog.Start(GameLogPath, "SuperLig günlüğü — Unity (istemci)");
             _connectName = string.IsNullOrWhiteSpace(managerName) ? "Manager" : managerName.Trim();
             _connectResult = onResult; NetPort = port;
             NetStatus = $"Connecting to {host}:{port}…";
@@ -265,6 +265,7 @@ namespace SuperLig.Game
             Application.runInBackground = true;   // ağ: pencere arkadayken de Ping / Pong sürsün — yoksa alt-tab yapan menajer NetTimeoutSeconds sonra kopmuş sayılır, maçını yapay zekâ devralırdı
             StartUnityLogMirror();   // Unity'nin Player.log'u (AppData\LocalLow) Belgeler\SuperLig\Player.log'a da yazılır — istisnalar dâhil; arkadaşlardan tek klasör istenir
             Debug.Log("Data folder: " + DataDir);
+            if (!DevLogs) PurgeDevLogs();   // build: önceki sürümlerden kalan düz metin günlükler ve maç kayıtları silinir (karar)
             MigrateOldSaves();
             BackupMissing();   // yedeği olmayan (ya da yedeğinden yeni) kayıtların yedeği alınır
         }
@@ -302,7 +303,8 @@ namespace SuperLig.Game
         }
 
         /// <param name="leagues">Kurulumda seçilen ligler (lig anahtarları). Zorunlu ligler ve kupa kulüpleri seçimden bağımsız yüklenir; null: oyun dosyasının bütün ligleri.</param>
-        public void BuildWorldAsync(int humanCount, bool online = false, List<string> leagues = null)
+        /// <param name="codeSeed">Oyun kodunun tohumu (Core.Data.GameCode; kurulum ekranı verir): 0'dan büyükse dünya bu tohumla kurulur — aynı kod, aynı dünya. 0: Inspector'daki seed, o da 0 ise yeni tohum.</param>
+        public void BuildWorldAsync(int humanCount, bool online = false, List<string> leagues = null, int codeSeed = 0)
         {
             if (_buildTask != null || Session != null) return;
             Online = online;
@@ -315,11 +317,12 @@ namespace SuperLig.Game
                 Debug.LogError($"CSV bulunamadı: {path}");
                 return;
             }
-            int useSeed = seed != 0 ? seed : (System.Environment.TickCount & 0x7fffffff);
+            int useSeed = codeSeed > 0 ? codeSeed : seed != 0 ? seed : GameCode.NewSeed();
             // Günlük: editörde proje kökü, build'de Belgeler\SuperLig → SuperLig.log (her Play'de sıfırlanır)
             string logPath = GameLogPath;
-            Debug.Log("Günlük: " + logPath);
+            if (DevLogs) Debug.Log("Günlük: " + logPath);
             _pendingSettings = new WorldSettings { Seed = useSeed, HumanCount = humanCount, SelectedLeagues = leagues };
+            bool keepLog = DevLogs && !PrepMode;   // oyun günlüğü yalnız Unity Editor'de (DevLogs); offline hazırlıkta orada da tutulmaz
             var settings = _pendingSettings;
             var catalog = LoadLeagueCatalog();   // arka plan liglerinin biçimi ve adları (ana iş parçacığında okunur: streamingAssetsPath)
             string staffPath = Path.Combine(Application.streamingAssetsPath, StaffCsvLoader.FileName);   // personel dosyasının yolu da ana iş parçacığında
@@ -328,7 +331,7 @@ namespace SuperLig.Game
             var sw = System.Diagnostics.Stopwatch.StartNew();
             _buildTask = Task.Run(() =>
             {
-                GameLog.Start(logPath, "SuperLig günlüğü — Unity");
+                if (keepLog) GameLog.Start(logPath, "SuperLig günlüğü — Unity");
                 var world = WorldBuilder.Build(CsvReader.ReadFile(path), settings, out var report, catalog);
                 // Kulüp dosyası: StreamingAssets/FM27_Kulupler.dat — kulübün FM27'deki itibarı (Club.Reputation) ve stad kapasitesi (gerçek stad tablosunda olmayan kulübün stadı).
                 // Dosya yoksa itibar yerine kadro gücü kullanılır, stadlar tablodan ya da kadro değerinden gelir.
@@ -418,6 +421,7 @@ namespace SuperLig.Game
             }
             for (int s = 0; s < Core.Model.World.HumanSeats && s < data.Seats.Length; s++) Apply(s, data.Seats[s]);
             LocalSeat = 0;
+            if (PrepMode) LoadPrep();   // draft açıldı: bu kodla daha önce hazırlanan liste geri gelir
         }
 
         /// <summary>skipSetup: koltuklar varsayılan ad/renk/bütçeyle (Manager n / Team n).</summary>
@@ -436,7 +440,8 @@ namespace SuperLig.Game
 
         // ---------- Kullanıcı veri klasörü: Belgeler\SuperLig ----------
         /// <summary>Oyunun kullanıcı verisi klasörü — her PC'de aynı, gizli olmayan yer: Belgeler\SuperLig (Windows: C:\Users\&lt;kullanıcı&gt;\Documents\SuperLig).
-        /// Altında Saves\ (kayıtlar), MatchLogs\ (maç kayıtları) ve build'de SuperLig.log (oyun günlüğü); test eden arkadaş bu klasörü olduğu gibi gönderir.
+        /// Altında Saves\ (kayıtlar), Prep\ (offline draft hazırlıkları) ve build'de Player.log (Unity günlüğünün aynası); test eden arkadaş bu klasörü olduğu gibi gönderir.
+        /// Oyun günlüğü (SuperLig.log) ve maç kayıtları (MatchLogs\) yalnız Unity Editor'de tutulur (DevLogs).
         /// Belgeler klasörü yoksa ya da yazılamıyorsa Unity'nin persistentDataPath'i (AppData\LocalLow\&lt;şirket&gt;\&lt;oyun&gt;) kullanılır.</summary>
         public static string DataDir { get { if (s_dataDir == null) s_dataDir = ResolveDataDir(); return s_dataDir; } }
 
@@ -483,10 +488,43 @@ namespace SuperLig.Game
             catch (System.Exception ex) { Debug.LogWarning("Documents\\SuperLig unavailable, using persistentDataPath: " + ex.Message); }
             return Application.persistentDataPath;
         }
-        /// <summary>Maç kayıtları (MatchPage akış kaydı): DataDir\MatchLogs.</summary>
+        /// <summary>GELİŞTİRİCİ GÜNLÜKLERİ — karar: oyun günlüğü (SuperLig.log ve yanındaki takım / aşinalık / yapay zekâ günlükleri — Core.Data.GameLog) ile maç kaydı (MatchLogs — MatchPage.LogOpen)
+        /// oyunun iç verisini DÜZ METİN yazar: oyuncuların gerçek OVR'ı ve değeri, draft'ın bant listeleri, yapay zekânın ve rakip menajerin kararları. Bu dosyalar yalnız Unity Editor'de tutulur;
+        /// build'de hiçbir bilgisayarda yazılmaz (host dâhil) — menajer veritabanını ve rakibinin hamlelerini dosyadan okuyamaz. Build'de sorun izi Player.log'dur (Unity günlüğünün aynası:
+        /// ağ olayları, reddedilen komutlar, istisnalar; gizli veri taşımaz).</summary>
+        public static readonly bool DevLogs =
+#if UNITY_EDITOR
+            true;
+#else
+            false;
+#endif
+
+        /// <summary>Maç kayıtları (MatchPage akış kaydı; yalnız Unity Editor'de yazılır — DevLogs): DataDir\MatchLogs.</summary>
         public static string MatchLogsDir => Path.Combine(DataDir, "MatchLogs");
         /// <summary>Oyun günlüğü: editörde proje kökü (SuperLig.log), build'de DataDir\SuperLig.log (exe'nin yanı yazılamayabilir; test eden tek klasörü gönderir). Her Play'de sıfırlanır.</summary>
         public static string GameLogPath => Application.isEditor ? Path.GetFullPath(Path.Combine(Application.dataPath, "..", "SuperLig.log")) : Path.Combine(DataDir, "SuperLig.log");
+
+        /// <summary>ESKİ GELİŞTİRİCİ GÜNLÜKLERİNİ SİLER — karar (yalnız build'de, her açılışta): kullanıcı verisi klasöründe önceki sürümlerden kalan oyun günlükleri (SuperLig.log ve
+        /// SuperLig-*.log: önceki günlük, takım, yapay zekâ ve aşinalık günlükleri) ile maç kayıtları (MatchLogs\*.txt; boşalan klasörle birlikte) silinir — bu dosyalar oyunun iç verisini
+        /// düz metin taşır (DevLogs). Yalnız klasörün kendi düzeyindeki bu adlara bakılır: kayıtlara (Saves, Backups), hazırlık dosyalarına (Prep) ve Player.log'a dokunulmaz.
+        /// Silinemeyen dosya atlanır; silinen dosya sayısı Player.log'a yazılır.</summary>
+        private static void PurgeDevLogs()
+        {
+            int n = 0;
+            try
+            {
+                string dir = DataDir;
+                if (!Directory.Exists(dir)) return;
+                var files = new List<string>();
+                files.AddRange(Directory.GetFiles(dir, "SuperLig.log")); files.AddRange(Directory.GetFiles(dir, "SuperLig-*.log"));
+                string ml = MatchLogsDir; bool hasMl = Directory.Exists(ml);
+                if (hasMl) files.AddRange(Directory.GetFiles(ml, "*.txt"));
+                foreach (var f in files) { try { File.Delete(f); n++; } catch (System.Exception) { } }
+                if (hasMl && Directory.GetFileSystemEntries(ml).Length == 0) { try { Directory.Delete(ml); } catch (System.Exception) { } }
+            }
+            catch (System.Exception ex) { Debug.LogWarning("Eski günlükler silinemedi: " + ex.Message); }
+            if (n > 0) Debug.Log($"Old log files removed: {n}");
+        }
 
         /// <summary>Eski kayıt yeri (AppData\LocalLow\&lt;şirket&gt;\&lt;oyun&gt;\saves) → Belgeler\SuperLig\Saves: yeni klasörde olmayan dosyalar bir kez kopyalanır (eskiler silinmez).</summary>
         private void MigrateOldSaves()
@@ -563,7 +601,7 @@ namespace SuperLig.Game
         public string DefaultSaveName() => !string.IsNullOrEmpty(CurrentSaveName) ? CurrentSaveName : $"{MyClub?.Name ?? "SuperLig"} – {World?.Calendar.Today.ToString("d MMM yyyy", UIShell.UiCulture)}";
 
         /// <summary>Kaydetme yalnızca host'ta (ya da ağsız): istemcinin kopyası host'unkiyle aynı olsa da oyunun sahibi host'tur.</summary>
-        public bool CanSave => Session != null && Net != NetMode.Client;
+        public bool CanSave => Session != null && Net != NetMode.Client && !PrepMode;   // hazırlık kipi oyun olarak kaydedilmez (kayıt yüklenip draft sürdürülürse imza gerçek değerleri açardı)
 
         /// <summary>Oyunu adlı dosyaya yazar: dünya, oyuncular, kulüpler, fikstür, draft, gelen kutuları, kurulum/hazır bayrakları — her şey (CSV/seed gerekmez).</summary>
         public string SaveGameToFile(string name)
@@ -589,7 +627,7 @@ namespace SuperLig.Game
             try
             {
                 if (Session == null) Debug.Log("GameConfig: " + GameConfig.Load(Path.Combine(Application.streamingAssetsPath, GameConfig.FileName)));
-                if (Session == null) GameLog.Start(GameLogPath, "SuperLig günlüğü — Unity (kayıttan)");
+                if (Session == null && DevLogs) GameLog.Start(GameLogPath, "SuperLig günlüğü — Unity (kayıttan)");
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var session = SaveGame.ReadFile(path, out int seat);
                 session.World.Reseed();   // diskten yükleme: maç tuzu yenilenir (aynı maç yeniden oynanınca aynı skor çıkmasın); ağ anlık görüntüsü (NetClient) yenilemez
@@ -624,6 +662,7 @@ namespace SuperLig.Game
         private CommandResult Send(Command cmd, int seat)
         {
             cmd.Seat = seat;
+            if (PrepMode && !PrepFile.Allows(cmd)) return CommandResult.Fail(PrepFile.Blocked);   // hazırlık kipi: yalnız kurulum, liste ve kısa liste (gönderme, açık artırma, imza, gün ilerletme yok)
             if (HostLost) return CommandResult.Fail("Connection to the host was lost — reconnecting…");   // kopukken hiçbir komut eski oturuma işlenmez (yeniden bağlanırken Net geçici olarak Local'dir)
             // Gün sonu arka planda oynanırken menajerden komut alınmaz (karar; ekran da kilitlidir — UIShell.SpinDayEnd): komut, maçların bitmesini beklerken host'un ekranını dondururdu.
             // Otomatik oynatma (deneme düğmeleri) muaftır: gün sonu orada art arda sürer ve durdurma komutu geçmelidir.
@@ -636,7 +675,122 @@ namespace SuperLig.Game
                 default: r = Session.Execute(cmd); break;
             }
             if (!r.Ok) Debug.LogWarning($"Komut reddedildi: {cmd.Describe()} → {r.Message}");
+            if (r.Ok && PrepMode && !_prepLoading && Session.SetupComplete && (cmd is DraftToggleCommand || cmd is ShortlistCommand || cmd is SetBudgetCommand)) SavePrep();   // hazırlık: her değişiklikte dosyaya
             return r;
         }
+
+        // ---------- OFFLINE DRAFT HAZIRLIĞI (DRAFT PREP; tasarım §7.10) ----------
+        /// <summary>Hazırlık kipi: oyun koduyla (Core.Data.GameCode) kurulan dünyada tek başına draft listesi ve kısa liste hazırlanır. Yerel oturumdur; bütün koltuklar varsayılan kurulumla açılır
+        /// (dünya çevrimiçi oyundakiyle aynı olsun), menajer koltuk 0'dır. Yalnız PrepFile.Allows komutları çalışır; oyun kaydedilmez, günlük tutulmaz.</summary>
+        public bool PrepMode { get; private set; }
+        /// <summary>Hazırlığın oyun kodu (dosya adı ve Draft sayfasının başlığı).</summary>
+        public string PrepCode { get; private set; } = "";
+        /// <summary>Açılışta gösterilecek uyarı (dosya başka veriyle hazırlanmış, listeden oyuncu atlanmış); yoksa null. Kabuk bir kez gösterir.</summary>
+        public string PrepNotice { get; set; }
+        private bool _prepLoading; private string _prepView;
+        /// <summary>Bu bilgisayarda en son açılan hazırlığın kodu (DRAFT PREP ekranı bununla açılır — PlayerPrefs).</summary>
+        public static string LastPrepCode { get => PlayerPrefs.GetString("SuperLig.PrepCode", ""); set { PlayerPrefs.SetString("SuperLig.PrepCode", value ?? ""); PlayerPrefs.Save(); } }
+        /// <summary>Hazırlık dosyaları: DataDir\Prep\&lt;kod&gt;.slprep.</summary>
+        public static string PrepDir => Path.Combine(DataDir, PrepFile.Folder);
+        public static string PrepPath(string code) => Path.Combine(PrepDir, PrepFile.FileName(code));
+        /// <summary>Kodun hazırlık dosyası (yoksa ya da okunamıyorsa null).</summary>
+        public static PrepFile ReadPrep(string code)
+        {
+            try { string p = PrepPath(code); return File.Exists(p) ? PrepFile.Parse(File.ReadAllText(p)) : null; }
+            catch (System.Exception ex) { Debug.LogWarning("Hazırlık dosyası okunamadı: " + ex.Message); return null; }
+        }
+
+        /// <summary>Hazırlığı başlatır: dünya kodun tohumu, menajer sayısı ve ligleriyle arka planda kurulur (kurulum ekranı bu sırada bütçeyi sorar).</summary>
+        public void StartPrep(string code, int codeSeed, int humanCount, List<string> leagues)
+        {
+            if (_buildTask != null || Session != null) return;
+            PrepMode = true; PrepCode = code ?? ""; PrepNotice = null; LastPrepCode = PrepCode;
+            BuildWorldAsync(humanCount, false, leagues, codeSeed);
+        }
+
+        /// <summary>Draft açılınca (FinishSetup): kodun dosyası varsa istek listesi ve kısa liste oturuma geri yazılır; alınamayan oyuncu atlanır (PrepNotice). Sonra dosya yeniden yazılır.</summary>
+        private void LoadPrep()
+        {
+            _prepView = PrepFile.ViewOf(World, LocalSeat);
+            var f = ReadPrep(PrepCode);
+            if (f != null)
+            {
+                int skipped = 0;
+                _prepLoading = true;
+                try
+                {
+                    var st = World.Draft.Seats[LocalSeat];
+                    foreach (int id in f.Wish) if (st == null || (!st.InWish(id) && !Send(new DraftToggleCommand { PlayerId = id }, LocalSeat).Ok)) skipped++;
+                    foreach (int id in f.Shortlist) if (!Send(new ShortlistCommand { PlayerId = id, Add = true }, LocalSeat).Ok) skipped++;
+                }
+                finally { _prepLoading = false; }
+                if (!string.IsNullOrEmpty(f.View) && f.View != _prepView) PrepNotice = "Your saved list was made with different game data — check it";
+                else if (skipped > 0) PrepNotice = $"{skipped} saved player{(skipped == 1 ? "" : "s")} could not be restored";
+            }
+            SavePrep();
+        }
+
+        /// <summary>Hazırlığı dosyaya yazar (istek listesi, kısa liste, personel bütçesi, görünen bilginin izi). Önce geçici dosya, sonra yer değiştirme: yarım dosya kalmaz.</summary>
+        private void SavePrep()
+        {
+            try
+            {
+                var f = PrepFile.Capture(World, LocalSeat, PrepCode); f.View = _prepView ?? "";
+                Directory.CreateDirectory(PrepDir);
+                string path = PrepPath(PrepCode), tmp = path + ".tmp";
+                File.WriteAllText(tmp, f.ToText(), new System.Text.UTF8Encoding(false));
+                if (File.Exists(path)) File.Delete(path);
+                File.Move(tmp, path);
+            }
+            catch (System.Exception ex) { Debug.LogWarning("Hazırlık dosyası yazılamadı: " + ex.Message); }
+        }
+
+        // ---------- Hazırlık listesinin oyunda yüklenmesi (tasarım §7.10) ----------
+        private World _codeWorld; private string _codeOfWorld = "";
+        /// <summary>Kurulu oyunun kodu (bu bilgisayarın lig kataloğuyla; dünya başına bir kez hesaplanır).</summary>
+        public string CurrentGameCode
+        {
+            get
+            {
+                var w = World; if (w == null) return "";
+                if (!ReferenceEquals(w, _codeWorld)) { _codeWorld = w; _codeOfWorld = GameCode.Of(w.Settings, LoadLeagueCatalog()); }
+                return _codeOfWorld;
+            }
+        }
+        /// <summary>Bu oyunun koduyla bu bilgisayarda hazırlanmış liste (yoksa null; hazırlık kipinde ve sıcak koltukta yok — sıcak koltukta dosyanın hangi menajerin olduğu belli değil).</summary>
+        public PrepFile PrepForGame() => PrepMode || HotSeat || World == null ? null : ReadPrep(CurrentGameCode);
+
+        /// <summary>Hazırlık listesi şimdi yüklenebilir mi: liste adımı açık, listem gönderilmemiş ve boş, bu oyunun dosyası var ve içinde oyuncu var. Liste boş değilken dosyaya bakılmaz.</summary>
+        public bool CanLoadPrepList(out PrepFile file)
+        {
+            file = null;
+            var d = World?.Draft; var st = d?.Seats[LocalSeat];
+            if (PrepMode || HotSeat || d == null || !d.Active || d.Resolved || d.Stage != DraftStage.Lists || st == null || st.Submitted || st.Wish.Count > 0) return false;
+            file = PrepForGame();
+            return file != null && (file.Wish.Count > 0 || file.Shortlist.Count > 0);
+        }
+
+        /// <summary>Hazırlık listesini yükler: istek listesi ve kısa liste tek komutla (DraftImportCommand) — çevrimiçi oyunda host'a gider, her uçta aynı sırayla uygulanır.
+        /// Döner: bildirim yazısı ("Prep list loaded — 27 players, 2 skipped · shortlist 6"); yüklenecek liste yoksa null. Dosyanın izi (PrepFile.ViewOf) bu dünyanınkini tutmuyorsa
+        /// yazıya uyarı eklenir; iz yalnız draft'ın ilk hâlinde karşılaştırılır (satış ve imza kapsamı değiştirir).</summary>
+        public string LoadPrepList()
+        {
+            if (!CanLoadPrepList(out var f)) return null;
+            var d = World.Draft;
+            bool pristine = d.ListRound <= 1 && d.SoldPlayerIds.Count == 0;
+            bool mismatch = pristine && !string.IsNullOrEmpty(f.View) && f.View != PrepFile.ViewOf(World, LocalSeat);
+            var r = Send(new DraftImportCommand { Wish = f.Wish.ToArray(), Shortlist = f.Shortlist.ToArray() });
+            if (!r.Ok) return r.Message;
+            PlayerPrefs.SetString("SuperLig.PrepLoaded", GameKey); PlayerPrefs.Save();
+            return mismatch ? r.Message + " — made with different game data, check it" : r.Message;
+        }
+
+        /// <summary>Draft açılınca kendiliğinden yükleme (kabuk açılırken): bu oyunda — kod + maç tuzu — bir kez; sonrası Draft sayfasındaki LOAD PREP LIST düğmesiyle (liste boşken görünür).</summary>
+        public string AutoLoadPrepList()
+        {
+            if (World == null || PrepMode || PlayerPrefs.GetString("SuperLig.PrepLoaded", "") == GameKey) return null;
+            return LoadPrepList();
+        }
+        private string GameKey => CurrentGameCode + "|" + World.MatchSalt.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 }

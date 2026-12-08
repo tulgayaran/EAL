@@ -81,12 +81,23 @@ namespace SuperLig.Core.Sim
             return (b + (100 - p.Condition) * pct / 100.0) * staffRecover * AgeRecovery(p);
         }
         /// <summary>Maçsız günün kondisyon kazanımı (GameSession.DailyCondition): toparlanma + sabah ve öğleden sonra seansının etkisi (TeamTraining.ConditionMod — GameConfig.TrainCond* aralığından
-        /// oyuncu başına her gün kurayla; kalemler 103 / 104); toplam tek kez yuvarlanır. Seans etkisini kondisyon koçu ve yaş çarpmaz.</summary>
-        public static int DailyGain(Player p, double staffRecover, int dayIndex, int seed, TrainingSession am, TrainingSession pm)
+        /// oyuncu başına her gün kurayla; kalemler 103 / 104) + bireysel antrenmanın etkisi (individual: IndividualMod); toplam tek kez yuvarlanır. Seans ve bireysel antrenman etkisini kondisyon koçu ve yaş çarpmaz.</summary>
+        public static int DailyGain(Player p, double staffRecover, int dayIndex, int seed, TrainingSession am, TrainingSession pm, bool individual = false)
         {
             double modAm = TeamTraining.ConditionMod(am, MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, dayIndex, ItSessionAm)));
             double modPm = TeamTraining.ConditionMod(pm, MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, dayIndex, ItSessionPm)));
-            return (int)Math.Round(Recovery(p, staffRecover, dayIndex, seed) + modAm + modPm);
+            double modInd = individual ? IndividualMod(p, dayIndex, seed) : 0;   // bireysel antrenmanı süren oyuncu biraz daha az toparlanır
+            return (int)Math.Round(Recovery(p, staffRecover, dayIndex, seed) + modAm + modPm + modInd);
+        }
+        /// <summary>BİREYSEL ANTRENMANIN KONDİSYON ETKİSİ (maçsız gün; çağıran bireysel antrenmanın o gün ilerlediği kulüplerde ister — insan kulübü, tatilde değil): oyuncunun süren çalışması
+        /// (yeni mevki, ek odak) varsa GameConfig.TrainCondIndividual aralığından oyuncu başına her gün kurayla (kalem 105); ikisi birden varsa × TrainCondIndividualBoth. Çalışması yoksa 0.</summary>
+        public static double IndividualMod(Player p, int dayIndex, int seed)
+        {
+            int n = (p.LearningPosition != null ? 1 : 0) + (p.FocusAttr != null ? 1 : 0);
+            if (n == 0) return 0;
+            var c = GameConfig.Current;
+            double m = Between(c.TrainCondIndividual, MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, dayIndex, ItIndividual)));
+            return n >= 2 ? m * c.TrainCondIndividualBoth : m;
         }
         /// <summary>Aynı formül, aralıkların ORTASIYLA (kurasız) — ekran / konsol özetleri için beklenen kazanım.</summary>
         public static int ExpectedRecovery(Player p, double staffRecover)
@@ -95,7 +106,9 @@ namespace SuperLig.Core.Sim
             return (int)Math.Round((Between(c.ConditionRecoverBase, 0.5) + (100 - p.Condition) * Between(c.ConditionRecoverPct, 0.5) / 100.0) * staffRecover * AgeRecovery(p));
         }
         // kuranın kalem numaraları (MoraleModel'in kalemleriyle çakışmaz)
-        private const int ItRecoverBase = 101, ItRecoverPct = 102, ItSessionAm = 103, ItSessionPm = 104;
+        private const int ItRecoverBase = 101, ItRecoverPct = 102, ItSessionAm = 103, ItSessionPm = 104, ItIndividual = 105;
+        /// <summary>Bireysel antrenmanın AUTO PICK kurasının kalemi (IndividualTraining.AutoFocus).</summary>
+        internal const int ItAutoFocus = 106;
         /// <summary>[en az, en çok] aralığından u ∈ [0, 1) ile değer (tek değerli dizi o değer; boş dizi 0).</summary>
         internal static double Between(double[] r, double u)
         {

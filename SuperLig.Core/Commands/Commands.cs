@@ -211,6 +211,17 @@ namespace SuperLig.Core.Commands
         public override bool LogCommand => false;   // DraftToggle kendi satırını yazar (+ / − ad, bant, bilgi, değer)
     }
 
+    /// <summary>Offline hazırlık listesini yükle (tasarım §7.10; hazırlık dosyası Data.PrepFile): draft istek listesi ve kısa liste tek komutla. İstek listesindeki her oyuncu DraftToggle'ın
+    /// ekleme kurallarıyla eklenir (zaten listedeki atlanır; alınamayan sayılır, ötekiler yine eklenir); kısa listedekiler kısa listeye girer. Liste adımı açık ve liste gönderilmemiş olmalı.</summary>
+    public sealed class DraftImportCommand : Command
+    {
+        public int[] Wish { get; set; } = new int[0];
+        public int[] Shortlist { get; set; } = new int[0];
+        /// <summary>Ağ kodlamasının sınırları (bozuk ya da kötü niyetli komut bellek ve süre yemesin): fazlası gönderilmez, fazlasını taşıyan komut okunmaz.</summary>
+        public const int MaxWish = 100, MaxShortlist = 1000;
+        public override string Describe() => $"Draft hazırlık listesi: {Wish?.Length ?? 0} oyuncu, kısa liste {Shortlist?.Length ?? 0}";
+    }
+
     /// <summary>Ön seçim adımında kaydedilmiş oyun: ön seçimleri gönder → scout listesi üretilir. Yeni oyunda bu adım yoktur (draft scout listesiyle açılır).</summary>
     public sealed class DraftPicksSubmitCommand : Command
     {
@@ -471,6 +482,16 @@ namespace SuperLig.Core.Commands
         public override string Describe() => Target == IndividualTarget.Attribute
             ? $"Bireysel antrenman (odak): oyuncu {PlayerId} → {(FocusAttr.HasValue ? FocusAttr.Value.ToString() : "yok")}"
             : $"Bireysel antrenman (mevki): oyuncu {PlayerId} → {(NewPosition.HasValue ? NewPosition.Value.ToString() : "yok")}";
+    }
+
+    /// <summary>Bireysel antrenman — AUTO PICK (TRAINING › Individual): verilen oyuncuların BOŞ hücreleri doldurulur — yeni mevki (Sim.IndividualTraining.AutoPosition) ve ek odak (AutoFocus; kura
+    /// çekirdekte, her uçta aynı). Süren çalışmaya dokunulmaz (değiştirmek ilerlemeyi sıfırlar). Kulübün olmayan oyuncu atlanır.</summary>
+    public sealed class IndividualAutoCommand : Command
+    {
+        public int[] PlayerIds { get; set; } = new int[0];
+        /// <summary>Ağ kodlamasının sınırı (A takımı + U21 en çok bu kadar oyuncu).</summary>
+        public const int MaxPlayers = 200;
+        public override string Describe() => $"Bireysel antrenman (auto pick): {PlayerIds?.Length ?? 0} oyuncu";
     }
 
     /// <summary>A takımı ↔ U21 kadrosu: ToYouth=true oyuncuyu U21'e indirir (yaş ≤ U21MaxAge; bütün taktik yuvalarının kadrosundan çıkar), false A takımına yükseltir.</summary>

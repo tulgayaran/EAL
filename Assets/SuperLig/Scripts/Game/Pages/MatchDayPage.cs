@@ -9,7 +9,7 @@ using UnityEngine.UIElements;
 namespace SuperLig.Game.Pages
 {
     /// <summary>
-    /// Maç günü (§11.15): günün bütün maçları FM'in Fixtures & Results düzeninde — saat, lig sıraları, amblemler, "v" kutusu; yarışmaya göre gruplu (önce kendi maçımın yarışması), insan kulüpleri vurgulu, adlar tıklanır, her maçın seyircisi (sabah kesinleşir) — ve sağda ilgili ligin puan tablosu
+    /// Maç günü (§11.15): günün bütün maçları FM'in Fixtures & Results düzeninde — saat, lig sıraları, amblemler, "v" kutusu; yarışmaya göre gruplu (önce kendi maçımın yarışması; grupta önce kendi maçım, sonra insan menajerlerin maçları), insan kulüpleri vurgulu, adlar tıklanır, her maçın seyircisi (sabah kesinleşir) — ve sağda ilgili ligin puan tablosu
     /// (kendi maçım lig / Championship ise o lig; değilse Premier League). Maç günü akışı: CONTINUE → bu sayfa → CONTINUE → Tactics (maç kadrosu ve WIN BONUS — maçtan önceki son ekran; başlığındaki ‹ MATCH DAY düğmesi
     /// buraya döndürür, akış adımı değişmez) → GO TO MATCH (çevrimiçi oyunda herkes basınca maç ekranları birlikte açılır). Menüde yalnızca maç olan günlerde görünür.
     /// </summary>
@@ -49,7 +49,7 @@ namespace SuperLig.Game.Pages
             if (mine != null) { order.Remove(mine.Competition); order.Insert(0, mine.Competition); }
             foreach (var kind in order)
             {
-                var list = matches.Where(m => m.Competition == kind).OrderBy(m => mine != null && m == mine ? 0 : 1).ThenBy(m => World.GetClub(m.HomeClubId)?.DisplayName).ToList();
+                var list = matches.Where(m => m.Competition == kind).OrderBy(m => mine != null && m == mine ? 0 : 1).ThenBy(m => LatestScoresPage.ListRank(World, m)).ThenBy(m => World.GetClub(m.HomeClubId)?.DisplayName).ToList();   // kendi maçım, insan menajerlerin maçları (her yarışmada), sonra ev sahibinin adına göre
                 if (list.Count == 0) continue;
                 var w = Widget($"{GameSession.CompetitionLabel(kind).ToUpperInvariant()}  ·  {list.Count} {(list.Count == 1 ? "MATCH" : "MATCHES")}", out var wb, 0f); w.style.marginRight = 0;
                 foreach (var m in list)

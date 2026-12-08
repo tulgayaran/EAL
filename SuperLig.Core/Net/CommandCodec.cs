@@ -15,7 +15,21 @@ namespace SuperLig.Core.Net
         {
             Continue = 1, CancelContinue, SetManagerName, SetupClub, SetBudget, SetupDone, DraftToggle, DraftPicksSubmit, DraftSubmit, AuctionBid,
             NegotiateOffer, NegotiateDrop, NegotiationDone, LoanDecide, SignToggle, SignYears, SignSubmit, Lineup, Tactic, ScoutPlayer, Loan, Training, IndividualTraining, Friendly, InboxReply, Shortlist, ContractOffer, TransferWithdraw, MatchSub, MatchTactic, MatchInstructions, MatchMove, TrainingPlan, MatchReady, TicketPrice, MatchBonus, MatchProgress, SquadMove, MatchShout, AutoPlay, SeasonTicket, TransferList, Registration, Staff, MatchTakeover, SeatAi, TrainingPlanRepeat, RegisterFormation, MatchWatch, TransferBid, TransferBidRespond, TransferBidWithdraw, OfferToClubs, TransferConfirm,
-            LoanBid, LoanBidRespond, LoanBidWithdraw, LoanEnd, Kit, SetPiece, InboxRead, MatchWithdraw, Holiday
+            LoanBid, LoanBidRespond, LoanBidWithdraw, LoanEnd, Kit, SetPiece, InboxRead, MatchWithdraw, Holiday, DraftImport, IndividualAuto
+        }
+
+        /// <summary>Kimlik listesi (sayı + kimlikler): en çok max kimlik yazılır; okurken sınırı aşan sayı bozuk veri sayılır.</summary>
+        private static void WriteIds(BinaryWriter w, int[] ids, int max)
+        {
+            int n = Math.Min(max, ids?.Length ?? 0);
+            w.Write(n); for (int i = 0; i < n; i++) w.Write(ids[i]);
+        }
+        private static int[] ReadIds(BinaryReader r, int max)
+        {
+            int n = r.ReadInt32();
+            if (n < 0 || n > max) throw new InvalidDataException("kimlik listesi sınırı aşıyor: " + n);
+            var ids = new int[n]; for (int i = 0; i < n; i++) ids[i] = r.ReadInt32();
+            return ids;
         }
 
         /// <summary>Teklif şartları (Model.BidTerms; kayıt ve ağ aynı biçimi kullanır): var mı, bonservis, kalemler (tür, tutar, sayı, yüzde, ay, başarı).
@@ -117,6 +131,8 @@ namespace SuperLig.Core.Net
                 case SetBudgetCommand x: w.Write((byte)Tag.SetBudget); w.Write(c.Seat); w.Write(x.Staff); break;
                 case SetupDoneCommand _: w.Write((byte)Tag.SetupDone); w.Write(c.Seat); break;
                 case DraftToggleCommand x: w.Write((byte)Tag.DraftToggle); w.Write(c.Seat); w.Write(x.PlayerId); break;
+                case IndividualAutoCommand x: w.Write((byte)Tag.IndividualAuto); w.Write(c.Seat); WriteIds(w, x.PlayerIds, IndividualAutoCommand.MaxPlayers); break;
+                case DraftImportCommand x: w.Write((byte)Tag.DraftImport); w.Write(c.Seat); WriteIds(w, x.Wish, DraftImportCommand.MaxWish); WriteIds(w, x.Shortlist, DraftImportCommand.MaxShortlist); break;
                 case DraftPicksSubmitCommand _: w.Write((byte)Tag.DraftPicksSubmit); w.Write(c.Seat); break;
                 case DraftSubmitCommand _: w.Write((byte)Tag.DraftSubmit); w.Write(c.Seat); break;
                 case AuctionBidCommand x: w.Write((byte)Tag.AuctionBid); w.Write(c.Seat); w.Write(x.Amount); w.Write(x.Pass); break;
@@ -191,6 +207,8 @@ namespace SuperLig.Core.Net
                 case Tag.SetBudget: c = new SetBudgetCommand { Staff = r.ReadInt64() }; break;
                 case Tag.SetupDone: c = new SetupDoneCommand(); break;
                 case Tag.DraftToggle: c = new DraftToggleCommand { PlayerId = r.ReadInt32() }; break;
+                case Tag.IndividualAuto: c = new IndividualAutoCommand { PlayerIds = ReadIds(r, IndividualAutoCommand.MaxPlayers) }; break;
+                case Tag.DraftImport: c = new DraftImportCommand { Wish = ReadIds(r, DraftImportCommand.MaxWish), Shortlist = ReadIds(r, DraftImportCommand.MaxShortlist) }; break;
                 case Tag.DraftPicksSubmit: c = new DraftPicksSubmitCommand(); break;
                 case Tag.DraftSubmit: c = new DraftSubmitCommand(); break;
                 case Tag.AuctionBid: c = new AuctionBidCommand { Amount = r.ReadInt64(), Pass = r.ReadBoolean() }; break;

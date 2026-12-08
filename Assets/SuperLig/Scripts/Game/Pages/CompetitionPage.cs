@@ -395,7 +395,8 @@ namespace SuperLig.Game.Pages
             var next = new Button(() => { _matchday = idx + 2; UIShell.Instance.Rebuild(); }) { text = "›" }; next.AddToClassList("tool-btn"); next.SetEnabled(idx < days.Count - 1); nav.Add(next);
             b.Add(nav);
             b.Add(Muted($"{day.title.ToUpperInvariant()} — KICK OFF {(IsLeagueKind ? "15:00" : "20:00")}"));
-            foreach (var m in day.matches.OrderBy(m => World.GetClub(m.HomeClubId)?.DisplayName))
+            var myClub = MyClub;
+            foreach (var m in day.matches.OrderBy(m => myClub != null && (m.HomeClubId == myClub.Id || m.AwayClubId == myClub.Id) ? 0 : 1).ThenBy(m => LatestScoresPage.ListRank(World, m)).ThenBy(m => World.GetClub(m.HomeClubId)?.DisplayName))   // kendi maçım, insan menajerlerin maçları (her yarışmada), sonra ev sahibinin adına göre
             {
                 var h = World.GetClub(m.HomeClubId); var a = World.GetClub(m.AwayClubId);
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fx-row");

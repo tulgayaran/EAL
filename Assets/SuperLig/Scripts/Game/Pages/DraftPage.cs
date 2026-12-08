@@ -41,9 +41,9 @@ namespace SuperLig.Game.Pages
             // Başlık
             var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
             int round = World.Draft.ListRound;
-            var title = new Label(pre ? "DRAFT — STEP 1: YOUR OWN PICKS" : Session.DraftCompletionRound ? "DRAFT — COMPLETION ROUND: COMPLETE YOUR SQUAD" : round >= 2 ? $"DRAFT — ROUND {round}: ADD MORE PLAYERS" : "DRAFT — PLAYER DATABASE"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
+            var title = new Label(Boot.PrepMode ? "DRAFT PREP — PLAYER DATABASE" : pre ? "DRAFT — STEP 1: YOUR OWN PICKS" : Session.DraftCompletionRound ? "DRAFT — COMPLETION ROUND: COMPLETE YOUR SQUAD" : round >= 2 ? $"DRAFT — ROUND {round}: ADD MORE PLAYERS" : "DRAFT — PLAYER DATABASE"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
             var signedNow = Session.DraftSigned(Boot.LocalSeat);   // imzalananlar: bonservis kasadan düştü, maaş ayrıldı — başlıktaki bütçe draft boyunca aynı kalır
-            string infoText = $"Transfer budget {Money.Format(club.TransferBudget + signedNow.fees)}  (fees + first-year wages)" + (signedNow.count > 0 ? $"  ·  left to spend {Money.Format(Session.DraftSpendable(Boot.LocalSeat))}" : "");   // uzun açıklama yok (karar): yalnızca bütçe
+            string infoText = $"Transfer budget {Money.Format(club.TransferBudget + signedNow.fees)}  (fees + first-year wages)" + (signedNow.count > 0 ? $"  ·  left to spend {Money.Format(Session.DraftSpendable(Boot.LocalSeat))}" : "") + (Boot.PrepMode ? $"  ·  game code {Boot.PrepCode}" : "");   // uzun açıklama yok (karar): yalnızca bütçe; offline hazırlıkta oyun kodu
             var info = new Label(infoText); info.AddToClassList("muted"); head.Add(info);
             page.Add(head);
 
@@ -217,7 +217,13 @@ namespace SuperLig.Game.Pages
 
             var problems = Session.DraftProblems(Boot.LocalSeat);
             string problem = problems.Count > 0 ? problems[0] : null;
-            if (st.Submitted)
+            if (Boot.PrepMode)
+            {   // offline hazırlık: liste gönderilmez — her değişiklikte bu bilgisayardaki dosyaya yazılır (GameBootstrap.SavePrep), çevrimiçi draft açılınca oradan yüklenir
+                bool first = true;
+                foreach (var pr in problems) { if (pr.StartsWith("Over budget")) continue; var msg = Line(pr, "muted"); msg.style.marginTop = first ? 8 : 2; msg.style.whiteSpace = WhiteSpace.Normal; msg.style.color = AttrLow; foot.Add(msg); first = false; }
+                var saved = Line("✓ SAVED ON THIS PC", "hdr-strong"); saved.style.color = AttrHigh; saved.style.marginTop = 8; foot.Add(saved);
+            }
+            else if (st.Submitted)
             {
                 var ok = Line(Session.DraftCompletionRound ? "✓ YOUR SQUAD IS COMPLETE WITHIN BUDGET — waiting for the managers in the completion round. Press CONTINUE." : "✓ LIST SUBMITTED — waiting for the other managers. Press CONTINUE.", "hdr-strong"); ok.style.color = AttrHigh; ok.style.marginTop = 10; ok.style.whiteSpace = WhiteSpace.Normal; foot.Add(ok);
             }
@@ -228,6 +234,11 @@ namespace SuperLig.Game.Pages
                     // bütçe aşımı satırı yazılmaz: bütçe çubuğu OVER BY'ı kırmızı gösterir; yalnız sayı / kaleci eksikleri yazılır (gönderme düğmesi yine kapalı)
                     bool first = true;
                     foreach (var pr in problems) { if (pr.StartsWith("Over budget")) continue; var msg = Line(pr, "muted"); msg.style.marginTop = first ? 8 : 2; msg.style.whiteSpace = WhiteSpace.Normal; msg.style.color = AttrLow; foot.Add(msg); first = false; }
+                }
+                if (!pre && Boot.CanLoadPrepList(out var prepFile))
+                {   // offline hazırlık listesi (tasarım §7.10): draft açılınca kendiliğinden yüklenir; liste boşken bu düğmeyle de yüklenir
+                    var load = new Button(() => UIShell.Instance.LoadPrepList()) { text = $"LOAD PREP LIST ({prepFile.Wish.Count})", tooltip = "Load the list you prepared offline in DRAFT PREP" };
+                    load.AddToClassList("setup-btn"); load.AddToClassList("secondary"); load.style.marginTop = 8; foot.Add(load);
                 }
                 var submit = new Button(() =>
                 {

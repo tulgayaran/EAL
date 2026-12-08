@@ -71,13 +71,12 @@ namespace SuperLig.Game.Pages
             var table = LeagueTable.Compute(world, -1, world.SuperLigClubs, world.Fixture.Matches.Where(m => m.Date.Date < day.Date));
             return table.Count > 0 && table[0].P > 0 ? table[0].ClubId : -1;
         }
-        /// <summary>LATEST SCORES sırası (karar; bu sayfa ve maç ekranındaki kutu): Premier League maçlarında önce insan menajer kulüplerinin maçları (0), hemen ardından maça lider çıkan kulübün maçı (1),
-        /// sonra ötekiler (2). Öteki yarışmalarda hepsi 2 (sıra değişmez).</summary>
-        internal static int PremierRank(SuperLig.Core.Model.World world, Match m, int leaderId)
+        /// <summary>MAÇ LİSTELERİNİN SIRASI — karar (bu sayfa, maç ekranındaki kutu, MATCH DAY, yarışma sayfasının maç günü listesi, gelen kutusundaki sonuç listesi): BÜTÜN yarışmalarda önce insan menajer
+        /// kulüplerinin maçları (0); Premier League'de hemen ardından maça lider çıkan kulübün maçı (1; leaderId &lt; 0: lider kuralı yok); sonra ötekiler (2).</summary>
+        internal static int ListRank(SuperLig.Core.Model.World world, Match m, int leaderId = -1)
         {
-            if (m.Competition != CompetitionKind.SuperLig) return 2;
             if (world.GetClub(m.HomeClubId)?.IsHuman == true || world.GetClub(m.AwayClubId)?.IsHuman == true) return 0;
-            return leaderId >= 0 && (m.HomeClubId == leaderId || m.AwayClubId == leaderId) ? 1 : 2;
+            return m.Competition == CompetitionKind.SuperLig && leaderId >= 0 && (m.HomeClubId == leaderId || m.AwayClubId == leaderId) ? 1 : 2;
         }
 
         private List<Row> Rows()
@@ -131,7 +130,7 @@ namespace SuperLig.Game.Pages
                 var list = rows.Where(r => r.M.Competition == kind).ToList();
                 if (list.Count == 0) continue;
                 int leader = kind == CompetitionKind.SuperLig ? LeaderBefore(World, list[0].M.Date) : -1;   // maça lider çıkan (günün maçları sayılmadan)
-                list = list.OrderBy(r => r.Mine ? 0 : 1).ThenBy(r => PremierRank(World, r.M, leader)).ThenBy(r => World.GetClub(r.M.HomeClubId)?.DisplayName).ToList();   // kendi maçım, insan menajerlerin maçları, liderin maçı, sonra ev sahibinin adına göre
+                list = list.OrderBy(r => r.Mine ? 0 : 1).ThenBy(r => ListRank(World, r.M, leader)).ThenBy(r => World.GetClub(r.M.HomeClubId)?.DisplayName).ToList();   // kendi maçım, insan menajerlerin maçları (her yarışmada), Premier League'de liderin maçı, sonra ev sahibinin adına göre
                 var w = Widget($"{GameSession.CompetitionLabel(kind).ToUpperInvariant()}  ·  {list.Count} {(list.Count == 1 ? "MATCH" : "MATCHES")}", out var wb, 0f); w.style.marginRight = 0;
                 foreach (var r in list)
                 {

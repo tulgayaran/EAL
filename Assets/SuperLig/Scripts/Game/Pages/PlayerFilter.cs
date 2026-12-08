@@ -10,7 +10,7 @@ namespace SuperLig.Game.Pages
     /// <summary>
     /// Oyuncu listesi filtresi (FM'in NEW PLAYER SEARCH penceresinin sadeleştirilmişi): her oyuncu listesinde (draft, scouting, arama, kadro, imza, kısa liste, bireysel antrenman) araç şeridinde tek bir
     /// **FILTER** düğmesi vardır; tıklayınca ayrı pencere açılır — solda mevki krokisi (noktalar çoklu seçilir), yaş aralığı (− / + ve liste), transfer ve kiralık listesi durumu (Any / Listed / Not Listed; gidişi anlaşılmış,
-    /// pencere açılışını bekleyen oyuncu listede sayılmaz), sağda scout bilgi derecesi (en az …), değer, 1 yıllık maliyet, CA ve PA aralıkları. CLEAR hepsini temizler, CANCEL taslağı atar, ✓ OK uygular; düğme etkin ölçüt sayısını yazar
+    /// pencere açılışını bekleyen oyuncu listede sayılmaz), sağda ad ve soyad başlangıcı (Name / Surname), scout bilgi derecesi (en az …), değer, 1 yıllık maliyet, CA ve PA aralıkları. CLEAR hepsini temizler, CANCEL taslağı atar, ✓ OK uygular; düğme etkin ölçüt sayısını yazar
     /// ("FILTER · 3"). Filtre sayfa nesnesinde durur: sekme / sayfa yeniden çizilince korunur. Rol, scout tavsiyesi ve nitelik seçici yoktur.
     /// </summary>
     internal sealed class PlayerFilter
@@ -22,6 +22,10 @@ namespace SuperLig.Game.Pages
         public int Transfer, Loan;        // 0 any · 1 listed · 2 not listed
         public int Knowledge;             // 0 any · 1 en az fair · 2 en az good · 3 full (scout tahminiyle tam bilinen de — rozette ikisi de FULL)
         public readonly PlayerCols.NumRange Value = new PlayerCols.NumRange(), Cost = new PlayerCols.NumRange(), Ca = new PlayerCols.NumRange(), Pa = new PlayerCols.NumRange();   // €M / €M / yıldız / yıldız
+        // Ad ve soyad BAŞLANGICI (Name / Surname kutuları): tek harf yeter, boş = sınırsız; aksan ve büyük-küçük harf duyarsız (Core.Data.PlayerSearch.NameStarts). Parçalar yazıldıkça bir kez çıkarılır.
+        private string _firstName = "", _surname = ""; private string[] _firstQ = new string[0], _surQ = new string[0];
+        public string FirstName { get => _firstName; set { _firstName = value ?? ""; _firstQ = Core.Data.PlayerSearch.Tokens(_firstName); } }
+        public string Surname { get => _surname; set { _surname = value ?? ""; _surQ = Core.Data.PlayerSearch.Tokens(_surname); } }
 
         private static World World => GameBootstrap.Instance.World;
         private static Club Viewer => GameBootstrap.Instance.MyClub;
@@ -29,13 +33,14 @@ namespace SuperLig.Game.Pages
         public bool AgeActive => AgeMin > AgeLo || AgeMax < AgeHi;
         /// <summary>Etkin ölçüt sayısı (düğmede yazılır).</summary>
         public bool PositionsActive => Positions.Count > 0 || WingBackL || WingBackR;
-        public int Count => (PositionsActive ? 1 : 0) + (AgeActive ? 1 : 0) + (Transfer != 0 ? 1 : 0) + (Loan != 0 ? 1 : 0) + (Knowledge != 0 ? 1 : 0) + (Value.Empty ? 0 : 1) + (Cost.Empty || !Core.Model.Knowledge.DraftPhase(World) ? 0 : 1) + (Ca.Empty ? 0 : 1) + (Pa.Empty ? 0 : 1);
+        public int Count => (PositionsActive ? 1 : 0) + (AgeActive ? 1 : 0) + (Transfer != 0 ? 1 : 0) + (Loan != 0 ? 1 : 0) + (Knowledge != 0 ? 1 : 0) + (Value.Empty ? 0 : 1) + (Cost.Empty || !Core.Model.Knowledge.DraftPhase(World) ? 0 : 1) + (Ca.Empty ? 0 : 1) + (Pa.Empty ? 0 : 1) + (_firstQ.Length > 0 ? 1 : 0) + (_surQ.Length > 0 ? 1 : 0);
         public bool Active => Count > 0;
 
         public void Clear()
         {
             Positions.Clear(); WingBackL = WingBackR = false; AgeMin = AgeLo; AgeMax = AgeHi; Transfer = Loan = Knowledge = 0;
             Value.Min = Value.Max = Cost.Min = Cost.Max = Ca.Min = Ca.Max = Pa.Min = Pa.Max = "";
+            FirstName = ""; Surname = "";
         }
 
         public void CopyFrom(PlayerFilter o)
@@ -43,6 +48,7 @@ namespace SuperLig.Game.Pages
             Positions.Clear(); foreach (var p in o.Positions) Positions.Add(p); WingBackL = o.WingBackL; WingBackR = o.WingBackR;
             AgeMin = o.AgeMin; AgeMax = o.AgeMax; Transfer = o.Transfer; Loan = o.Loan; Knowledge = o.Knowledge;
             Value.Min = o.Value.Min; Value.Max = o.Value.Max; Cost.Min = o.Cost.Min; Cost.Max = o.Cost.Max; Ca.Min = o.Ca.Min; Ca.Max = o.Ca.Max; Pa.Min = o.Pa.Min; Pa.Max = o.Pa.Max;
+            FirstName = o.FirstName; Surname = o.Surname;
         }
 
         /// <summary>Bilgi derecesi sırası: none 0 · poor 1 · fair 2 · good 3 · scouted 4 · full 5 (Knowledge.InfoLabel). FILTER seçeneğinin sırası (KnowledgeLabels) eşiğin kendisidir: 1 → en az poor … 4 → FULL rozeti.</summary>
@@ -52,6 +58,7 @@ namespace SuperLig.Game.Pages
         public bool Match(Player p)
         {
             if (p == null) return false;
+            if ((_firstQ.Length > 0 || _surQ.Length > 0) && !Core.Data.PlayerSearch.NameStarts(p, _firstQ, _surQ)) return false;   // ad / soyad başlangıcı (ucuz: adların kelimeleri önbellekli)
             if (PositionsActive && !Positions.Contains(p.Position) && !p.AltPositions.Any(Positions.Contains) && !(Positions.Contains(Position.ST) && (p.Position == Position.CF || p.AltPositions.Contains(Position.CF)))   // ST seçimi CF'yi de kapsar (kapsama planıyla aynı: ST = ST / CF)
                 && !(WingBackL && Core.Rating.PositionFit.WingBackRating(p, false) >= Core.Rating.SquadCoverage.MinRating) && !(WingBackR && Core.Rating.PositionFit.WingBackRating(p, true) >= Core.Rating.SquadCoverage.MinRating)) return false;
             if (p.Age < AgeMin || p.Age > AgeMax) return false;
@@ -78,7 +85,7 @@ namespace SuperLig.Game.Pages
         // =====================================================================
         /// <summary>Araç şeridindeki FILTER düğmesi ve yanındaki CLEAR: FILTER etkin ölçüt sayısını yazar ("FILTER · 2", turuncu kenar), tıklayınca pencere; CLEAR pencereyi açmadan bütün ölçütleri
         /// sıfırlar (filtre boşken kapalı). İkisinde de onApplied (sayfa listeyi yeniler). Döner: iki düğmeyi taşıyan satır.</summary>
-        public VisualElement MakeButton(Action onApplied, string tooltip = "Filter the list — positions, age, status, knowledge, value, cost, ability")
+        public VisualElement MakeButton(Action onApplied, string tooltip = "Filter the list — positions, age, status, name, knowledge, value, cost, ability")
         {
             var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.flexShrink = 0;
             var b = new Button { tooltip = tooltip }; b.AddToClassList("tool-btn"); b.AddToClassList("pf-btn");
@@ -160,6 +167,9 @@ namespace SuperLig.Game.Pages
 
             // ---- Sağ sütun: scout bilgisi, değer, maliyet, CA, PA ----
             var right = new VisualElement(); right.AddToClassList("pf-col"); right.AddToClassList("pf-right"); body.Add(right);
+            right.Add(Cap("NAME STARTS WITH"));
+            right.Add(NameRow("Name", d.FirstName, v => d.FirstName = v, "First name starts with — any number of letters; empty = any"));
+            right.Add(NameRow("Surname", d.Surname, v => d.Surname = v, "Surname starts with — any number of letters; empty = any"));
             right.Add(Cap("SCOUT KNOWLEDGE"));
             {
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("pf-age-row");
@@ -196,6 +206,17 @@ namespace SuperLig.Game.Pages
                 int v = i; var b = new Button(() => { set(v); for (int k = 0; k < btns.Count; k++) btns[k].EnableInClassList("on", k == v); }) { text = labels[i] };
                 b.AddToClassList("pf-seg"); b.EnableInClassList("on", get() == i); btns.Add(b); row.Add(b);
             }
+            return row;
+        }
+
+        /// <summary>Ad / soyad başlangıcı kutusu: solda etiket (Name / Surname), sağda yazı kutusu; boş = sınırsız.</summary>
+        private static VisualElement NameRow(string label, string value, Action<string> set, string tooltip)
+        {
+            var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("pf-age-row");
+            var l = new Label(label); l.AddToClassList("pf-lbl"); l.style.width = 70; row.Add(l);
+            var tf = new TextField { value = value ?? "", maxLength = 40, tooltip = tooltip }; tf.AddToClassList("draft-search"); tf.style.width = 200; tf.style.marginLeft = 0; tf.style.marginRight = 0;
+            tf.RegisterValueChangedCallback(e => set(e.newValue));
+            row.Add(tf);
             return row;
         }
 

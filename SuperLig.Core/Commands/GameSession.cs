@@ -513,6 +513,9 @@ namespace SuperLig.Core.Commands
                 case DraftToggleCommand dt:
                     return DraftToggle(cmd.Seat, dt.PlayerId);
 
+                case DraftImportCommand di:
+                    return DraftImport(cmd.Seat, di);
+
                 case LineupCommand lc:
                     if (_matchReady[cmd.Seat]) return CommandResult.Fail(MatchLockedMessage);   // GO TO MATCH'ten sonra kadro / taktik yalnız maç ekranından (gün sonu yeniden oynatması canlı maçla aynı girdiyi kullanmalı)
                     { var lr = LineupMove(cmd.Seat, lc); if (lr.Ok) ResolveTactics(cmd.Seat); return lr; }   // ilk taktik kurulunca "Set your tactics" kapanır
@@ -678,6 +681,33 @@ namespace SuperLig.Core.Commands
                     p.LearningPosition = target; p.LearningProgress = 0;
                     GameLog.Event(World.Calendar.Today, $"bireysel antrenman ({hc.Name}): {p.Name} → {target} (puan {p.PosRating(target)} → {Sim.IndividualTraining.TargetRating(p, target)})");
                     return CommandResult.Success($"{p.Name} starts working on {Sim.IndividualTraining.Label(target)} ({Rating.PositionRatingGen.Level(p.PosRating(target)).ToLowerInvariant()} → {Rating.PositionRatingGen.Level(Sim.IndividualTraining.TargetRating(p, target)).ToLowerInvariant()}) — about {Sim.IndividualTraining.DaysLeft(p, Sim.TeamTraining.CoachFactor(hc))} days.");
+                }
+
+                case IndividualAutoCommand ia:
+                {
+                    // AUTO PICK: yalnız boş hücreler; yeni mevki bölgeye bitişik en güçlü aday (eşik: IndAutoPosMaxGap), ek odak ana mevkinin en ağırlıklı niteliklerinden kurayla (seed + oyuncu + gün)
+                    var hc = World.GetHumanClub(cmd.Seat);
+                    if (hc == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
+                    int nPos = 0, nFocus = 0; var seenIds = new HashSet<int>();
+                    foreach (int id in ia.PlayerIds ?? new int[0])
+                    {
+                        if (!seenIds.Add(id)) continue;
+                        var p = World.GetPlayer(id);
+                        if (p == null || p.ClubId != hc.Id || p.Retired) continue;
+                        if (p.LearningPosition == null)
+                        {
+                            var pos = Sim.IndividualTraining.AutoPosition(p);
+                            if (pos.HasValue && Sim.IndividualTraining.CanLearn(p, pos.Value)) { p.LearningPosition = pos; p.LearningProgress = 0; nPos++; }
+                        }
+                        if (p.FocusAttr == null)
+                        {
+                            var fa = Sim.IndividualTraining.AutoFocus(p, World.Settings.Seed, World.Calendar.DayIndex);
+                            if (fa.HasValue && Sim.IndividualTraining.CanFocus(p, fa.Value)) { p.FocusAttr = fa; p.FocusProgress = 0; nFocus++; }
+                        }
+                    }
+                    GameLog.Event(World.Calendar.Today, $"bireysel antrenman, auto pick ({hc.Name}): {seenIds.Count} oyuncu → yeni mevki {nPos}, ek odak {nFocus}");
+                    if (nPos + nFocus == 0) return CommandResult.Success("Nothing to pick — no empty cells");
+                    return CommandResult.Success($"Auto pick — {nPos} new position{(nPos == 1 ? "" : "s")}, {nFocus} additional focus{(nFocus == 1 ? "" : "es")}");
                 }
 
                 case TrainingPlanCommand tp2:
@@ -1372,6 +1402,33 @@ namespace SuperLig.Core.Commands
             return CommandResult.Success("added");
         }
 
+        /// <summary>OFFLINE HAZIRLIK LİSTESİNİ YÜKLE (DraftImportCommand; tasarım §7.10): istek listesindeki oyuncular sırayla, DraftToggle'ın ekleme kurallarıyla eklenir — zaten listedeki ve
+        /// yinelenen atlanır (çıkarılmaz), alınamayan (liste dolu, satılmış, süper yıldız, kapsam dışı…) sayılır ve geçilir; kısa listedekiler kısa listeye girer (emekli ve kendi oyuncum hariç).
+        /// Liste adımı açık ve liste gönderilmemiş olmalı. Yanıt: "Prep list loaded — 27 players, 2 skipped · shortlist 6".</summary>
+        private CommandResult DraftImport(int seat, DraftImportCommand di)
+        {
+            var d = World.Draft; var st = d.Seats[seat]; var hc = World.GetHumanClub(seat);
+            if (!d.Active || d.Resolved || st == null || hc == null) return CommandResult.Fail("The draft is not open");
+            if (d.Stage != DraftStage.Lists) return CommandResult.Fail("The draft list is not open");
+            if (st.Submitted) return CommandResult.Fail("Your list is already submitted");
+            int added = 0, skipped = 0, shortlisted = 0;
+            var seen = new HashSet<int>();
+            foreach (int id in di.Wish ?? new int[0])
+            {
+                if (!seen.Add(id) || st.InWish(id)) continue;
+                if (DraftToggle(seat, id).Ok && st.InWish(id)) added++; else skipped++;
+            }
+            foreach (int id in di.Shortlist ?? new int[0])
+            {
+                var p = World.GetPlayer(id);
+                if (p == null || p.Retired || p.ClubId == hc.Id) continue;
+                if (hc.ShortlistIds.Add(id)) shortlisted++;
+            }
+            GameLog.Event(World.Calendar.Today, $"draft hazırlık listesi ({hc.Name}): {added} eklendi, {skipped} atlandı → liste {st.Wish.Count}; kısa listeye {shortlisted}");
+            if (added + skipped + shortlisted == 0) return CommandResult.Success("Nothing to load");
+            return CommandResult.Success($"Prep list loaded — {added} player{(added == 1 ? "" : "s")}" + (skipped > 0 ? $", {skipped} skipped" : "") + (shortlisted > 0 ? $" · shortlist {shortlisted}" : ""));
+        }
+
         /// <summary>ÖN SEÇİM ADIMINDA KAYDEDİLMİŞ OYUN: ön seçimleri gönder → scout listesi üretilir. Yeni oyunda bu adım yoktur (draft scout listesiyle açılır); seçimler listede liste dışı oyuncu olarak kalır.</summary>
         private CommandResult DraftPicksSubmit(int seat)
         {
@@ -1812,14 +1869,15 @@ namespace SuperLig.Core.Commands
         }
 
         /// <summary>ŞAMPİYONLAR LİGİ SONUÇLARI (karar): maç gününün ertesi sabahı (gün ilerleyince; maçlar salı, mesaj çarşamba) dünkü bütün maçların sonuçları her menajerin gelen kutusuna düşer —
-        /// yarışmada insan kulübü olmasa da. Tür Match, üstte yarışmanın bandı (CompBannerKey); gövde: maç başına bir satır "Ev sahibi **2-1** Deplasman" (lig evresinde ev sahibi adına göre, eleme turunda
-        /// eşleşme sırasıyla); rövanşta toplam skor (o maçın ev–deplasman sırasıyla) ve penaltıyla geçen, finalde penaltıyla kazanan ve şampiyon.</summary>
+        /// yarışmada insan kulübü olmasa da. Tür Match, üstte yarışmanın bandı (CompBannerKey); gövde: maç başına bir satır "Ev sahibi **2-1** Deplasman" (insan menajerlerin maçları üstte; sonra lig evresinde ev sahibi adına göre,
+        /// eleme turunda eşleşme sırasıyla); rövanşta toplam skor (o maçın ev–deplasman sırasıyla) ve penaltıyla geçen, finalde penaltıyla kazanan ve şampiyon.</summary>
         private void PostEuroResults(EuroCompetition comp)
         {
             var day = World.Calendar.Today.AddDays(-1).Date;
             var played = comp.AllMatches.Where(m => m.Played && m.Date.Date == day).ToList();
             if (played.Count == 0) return;
             if (played[0].Leg == 0) played = played.OrderBy(m => World.GetClub(m.HomeClubId)?.Name).ToList();
+            played = played.OrderBy(m => World.GetClub(m.HomeClubId)?.IsHuman == true || World.GetClub(m.AwayClubId)?.IsHuman == true ? 0 : 1).ToList();   // insan menajerlerin maçları üstte (kararlı sıralama: gerisi aynı sırada)
             var ties = comp.Rounds.SelectMany(r => r.Ties).ToList();
             var sb = new System.Text.StringBuilder(); string champion = null;
             foreach (var m in played)
@@ -3791,6 +3849,7 @@ namespace SuperLig.Core.Commands
             {
                 bool md = IsMatchDay(club.Id, dayDone);
                 var (am, pm) = SessionsOf(club, dayDone, dowDone);   // yapay zekâ ve vekil: ayarsız gün fikstüre bakan planla (TrainingSchedule.PlanFor)
+                bool indOn = club.IsHuman && !Holiday.On(World, club.Id);   // bireysel antrenmanın ilerlediği kulüp (insan, tatilde değil): süren çalışma toparlanmayı biraz azaltır (Fitness.IndividualMod)
                 int load = md ? 0 : TeamTraining.Load(am) + TeamTraining.Load(pm);
                 int practice = md ? 0 : (am == TrainingSession.MatchPractice ? 1 : 0) + (pm == TrainingSession.MatchPractice ? 1 : 0);
                 bool tlog = club.IsHuman && GameLog.TeamWanted(club.Seat);   // takım günlüğü (insan kulüpleri; ağ istemcisinde yalnız kendi kulübü): günün hesabı adım adım toplanır, gün sonunda yazılır (TeamLogFlush)
@@ -3820,7 +3879,7 @@ namespace SuperLig.Core.Commands
                         }
                     }
                     // toparlanma eksikle orantılı, taban ve yüzde oyuncu başına her gün aralıktan kurayla (GameConfig.ConditionRecoverBase / ConditionRecoverPct); seansların etkisi de aralıktan kurayla (GameConfig.TrainCond*)
-                    int gain = md ? 0 : Fitness.DailyGain(p, recover, dayDone, World.Settings.Seed, am, pm);   // (taban + açığın yüzdesi) × kondisyon koçları × yaş çarpanı (30 üstü yıl başına −%6: veteran maçtan sonra geç toparlanır)
+                    int gain = md ? 0 : Fitness.DailyGain(p, recover, dayDone, World.Settings.Seed, am, pm, indOn);   // (taban + açığın yüzdesi) × kondisyon koçları × yaş çarpanı (30 üstü yıl başına −%6: veteran maçtan sonra geç toparlanır)
                     if (!md) p.Condition = Math.Max(1, Math.Min(100, p.Condition + gain));
                     if (!md) p.Sharpness = TeamTraining.SharpnessAfterRestDay(p.Sharpness, dayDone, practice);   // iki günde −1, idman maçı seans başına +2 (tavan 80) — kurallar TeamTraining'de (ekranların projeksiyonu aynı adımlar)
                 }
@@ -4249,6 +4308,7 @@ namespace SuperLig.Core.Commands
             HolidayReturns();   // dönüş günü gelen menajerler tatilden döner (günün sorularından ve maç kilidinden önce)
             ContractReminders();   // ön sözleşme döneminin açıldığı gün ve 1 Haziran: sözleşmesi bu yaz biten oyuncular
             MonthlyDevelopment();   // ayın 1'i: oyuncu gelişimi ve yaşlanmanın aylık adımı (1 Temmuz'da sezon geçişinden önce — biten sezonun dakikaları ve yaşıyla)
+            ManagerOfTheMonth();   // ayın 1'i: biten ayın menajeri mesajı (sezon geçişinden önce — biten sezonun fikstürüyle)
             if (SeasonRolloverDue) SeasonRollover();   // 1 Temmuz: yeni sezon günün öteki işlerinden önce kurulur (yaz penceresi bugün açılır — bekleyen transferler aşağıda gerçekleşir)
             DeadlinePullForward();   // pencerenin son günü sabahı: bekleyen bütün yanıt, görüşme ve onay günleri bugüne çekilir
             PruneInbox();
@@ -4522,6 +4582,16 @@ namespace SuperLig.Core.Commands
             PostOn(seat, date, InboxKind.Calendar, $"{CompetitionLabel(CompetitionKind.SuperLig)} fixtures released",
                 $"The fixtures for the **{World.SeasonYear}/{(World.SeasonYear + 1) % 100:00} {CompetitionLabel(CompetitionKind.SuperLig)}** are out: {ms.Count} matches, starting {(first.HomeClubId == club.Id ? "at home to" : "away at")} **{Opp(first)}** on **{first.Date.ToString("dddd d MMMM", inv)}**.\n\n" +
                 $"Opening matches:\n{lines}\n\nThe full season is on the **Schedule** page.", first.Key);
+        }
+
+        /// <summary>AYIN MENAJERİ — karar (Sim.ManagerOfMonth): ayın 1'inde, biten ayın lig maçlarına göre insan menajerlerin birincisi ve (adaysa) ikincisi bütün menajerlere aynı mesajla
+        /// bildirilir; eşiği (GameConfig.ManagerMonthMinPct, ManagerMonthMinMatches) geçen yoksa "No Manager of the Month" mesajı gider, o ay lig maçı yoksa mesaj yoktur. Yalnız mesaj.</summary>
+        private void ManagerOfTheMonth()
+        {
+            var today = World.Calendar.Today.Date;
+            if (today.Day != 1 || World.Settings.SeasonStart.Date >= today) return;
+            if (!ManagerOfMonth.TryMessage(World, today.AddMonths(-1), out var title, out var body)) return;
+            Broadcast(InboxKind.Press, title, body);
         }
 
         public void Broadcast(InboxKind kind, string title, string body = null)

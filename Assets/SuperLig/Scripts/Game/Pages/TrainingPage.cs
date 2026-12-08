@@ -29,7 +29,7 @@ namespace SuperLig.Game.Pages
         public override string Id => "training";
         public override string Title => "Training";
         public override string Icon => "⚑";
-        public override IReadOnlyList<string> Tabs => new[] { "Calendar", "Individual" };
+        public override IReadOnlyList<string> Tabs => new[] { "Calendar", "Individual", "U21" };   // Individual: A takımının bireysel antrenmanı; U21: gençlerinki (ayrı sekme — karar)
 
         private const int CellH = 30, HeadH = 20, Gap = 2, MaxWeeks = 60;
         private static readonly Color PastGrey = new Color(0.27f, 0.28f, 0.32f);
@@ -82,7 +82,8 @@ namespace SuperLig.Game.Pages
             var club = MyClub;
             var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
             if (club == null) { page.Add(Placeholder("No club.")); return page; }
-            if (tab == "Individual") { page.Add(IndividualPanel(club)); return page; }
+            if (tab == "Individual") { page.Add(IndividualPanel(club, false)); return page; }
+            if (tab == "U21") { page.Add(IndividualPanel(club, true)); return page; }
             _club = club; _today = World.Calendar.Today.Date;
             _edits.Clear(); _strokePointer = -1;
             _cells.Clear(); _cellOf.Clear(); _brushBtns.Clear();
@@ -415,35 +416,43 @@ namespace SuperLig.Game.Pages
             _refreshSide?.Invoke();
         }
 
-        // ---------- INDIVIDUAL: oyuncu listesi + iki bireysel antrenman sütunu (NEW POSITION · ADDITIONAL FOCUS) ----------
-        private readonly PlayerFilter _indFilter = new PlayerFilter();   // FILTER penceresi
-        private readonly PlayerCols.SortState _indSort = new PlayerCols.SortState();   // sütun sıralaması (başlığa tık; yeniden çizimde korunur)
-        private VisualElement IndividualPanel(Club club)
+        // ---------- INDIVIDUAL · U21: oyuncu listesi + iki bireysel antrenman sütunu (NEW POSITION · ADDITIONAL FOCUS). A takımı Individual sekmesinde, U21 kendi sekmesinde (karar);
+        // iki sekme aynı tablodur, her birinin FILTER'ı ve sıralaması ayrıdır (birindeki süzme ötekinin listesini gizlemez). ----------
+        private readonly PlayerFilter _indFilter = new PlayerFilter(), _indFilterU21 = new PlayerFilter();   // FILTER penceresi (sekme başına)
+        private readonly PlayerCols.SortState _indSort = new PlayerCols.SortState(), _indSortU21 = new PlayerCols.SortState();   // sütun sıralaması (başlığa tık; yeniden çizimde korunur; sekme başına)
+        private VisualElement IndividualPanel(Club club, bool youth)
         {
+            var filter = youth ? _indFilterU21 : _indFilter; var sort = youth ? _indSortU21 : _indSort;
             var root = new VisualElement(); root.style.flexGrow = 1;
             var head = new VisualElement(); head.AddToClassList("row"); head.AddToClassList("tools"); head.style.alignItems = Align.Center;
-            var title = new Label("INDIVIDUAL TRAINING"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
+            var title = new Label(youth ? "U21 INDIVIDUAL TRAINING" : "INDIVIDUAL TRAINING"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
             var hsp = new VisualElement(); hsp.AddToClassList("grow"); head.Add(hsp);
-            head.Add(_indFilter.MakeButton(() => UIShell.Instance.Rebuild()));   // FILTER penceresi (ilk takım + U21 listesi)
+            head.Add(filter.MakeButton(() => UIShell.Instance.Rebuild()));   // FILTER penceresi (bu sekmenin listesi)
             root.Add(head);
 
-            var rows = _indFilter.Apply(World.PlayersOf(club).OrderBy(p => p.Position).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name));
-            var youth = _indFilter.Apply(World.YouthOf(club).OrderBy(p => p.Position).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name));
-            var youthIds = new HashSet<int>(youth.Select(p => p.Id));
-            rows.AddRange(youth);
+            IEnumerable<Player> squad; if (youth) squad = World.YouthOf(club); else squad = World.PlayersOf(club);
+            var rows = filter.Apply(squad.OrderBy(p => p.Position).ThenByDescending(p => p.Ovr).ThenBy(p => p.Name));
+            // AUTO PICK (karar): listede görünen oyuncuların BOŞ hücreleri tek komutla dolar (IndividualAutoCommand) — yeni mevki: oynadığı bölgeye bitişik, eğitim bitince en güçlü oynayacağı mevki;
+            // ek odak: ana mevkisinin en ağırlıklı niteliklerinden kurayla. Süren çalışmaya dokunulmaz (değiştirmek ilerlemeyi sıfırlar).
+            var auto = new Button(() =>
+            {
+                var r = Boot.Send(new IndividualAutoCommand { PlayerIds = rows.Select(p => p.Id).ToArray() });
+                UIShell.Instance.Toast(r.Message);
+                if (r.Ok) UIShell.Instance.Rebuild();
+            }) { text = "AUTO PICK", tooltip = "Fills empty cells only" };
+            auto.AddToClassList("tool-btn"); auto.style.marginLeft = 8;   // araç şeridi düğmesi (FILTER / CLEAR ile aynı boy)
+            head.Add(auto);
 
-            // Sıralama anahtarları (sütun adı → anahtar): ortak anahtarlar (ad, yaş, mevki, CA) + SQUAD (önce A takımı), NEW POSITION ve ADDITIONAL FOCUS (seçilmemiş "None" bir uçta; seçilen mevki / nitelik adına göre),
-            // iki PROGRESS (seçilmemiş bir uçta; ilerleme yüzdesine göre). Sıralama yokken liste mevki ve OVR sırasıyla, U21 sonda.
+            // Sıralama anahtarları (sütun adı → anahtar): ortak anahtarlar (ad, yaş, mevki, CA) + NEW POSITION ve ADDITIONAL FOCUS (seçilmemiş "None" bir uçta; seçilen mevki / nitelik adına göre),
+            // iki PROGRESS (seçilmemiş bir uçta; ilerleme yüzdesine göre). Sıralama yokken liste mevki ve OVR sırasıyla.
             var keys = PlayerCols.DefaultKeys();
-            keys["sq"] = p => youthIds.Contains(p.Id) ? 1 : 0;
             keys["newpos"] = p => p.LearningPosition == null ? "" : IndividualTraining.Label(p.LearningPosition.Value);
             keys["prog"] = p => p.LearningPosition == null ? -1.0 : p.LearningProgress;
             keys["focus"] = p => p.FocusAttr == null ? "" : AttrInfo.Name(p.FocusAttr.Value);
             keys["fprog"] = p => p.FocusAttr == null ? -1.0 : IndividualTraining.FocusStepPercent(p);
-            PlayerCols.Apply(rows, keys, _indSort);
+            PlayerCols.Apply(rows, keys, sort);
 
             var cols = new Columns();
-            cols.Add(SquadPage.TextCol(rows, "sq", "SQUAD", 56, p => youthIds.Contains(p.Id) ? "U21" : "First", p => youthIds.Contains(p.Id) ? "dim" : null, center: true));
             cols.Add(PlayerCols.Name(rows, 190));
             cols.Add(SquadPage.TextCol(rows, "age", "AGE", 46, p => p.Age.ToString(), center: true));
             cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 120, p => PositionFormat.Fm(p.Position, p.AltPositions)));
@@ -453,7 +462,7 @@ namespace SuperLig.Game.Pages
             cols.Add(FocusCol(rows));
             cols.Add(SquadPage.TextCol(rows, "fprog", "PROGRESS", 170, FocusProgressText, p => p.FocusAttr == null ? "dim" : "attr-hi", center: true));
             var lv = SquadPage.MakeList(rows, cols, openOnClick: false);
-            PlayerCols.EnableSorting(lv, rows, keys, _indSort);
+            PlayerCols.EnableSorting(lv, rows, keys, sort);
             root.Add(lv);
             return root;
         }

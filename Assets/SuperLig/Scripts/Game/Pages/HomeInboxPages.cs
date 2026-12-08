@@ -850,8 +850,8 @@ namespace SuperLig.Game.Pages
                 else if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.CompBannerPrefix) && int.TryParse(m.MatchKey.Substring(GameSession.CompBannerPrefix.Length), out int ck))
                 { var banner = CompetitionBanner((CompetitionKind)ck); banner.style.marginBottom = 14; host.Insert(0, banner); }   // kura / tur mesajı: yarışmanın renkli bandı (ad → turnuva sayfası, RULES)
             }
-            // Yarışmanın sonuç mesajı (GameSession.PostEuroResults / PostPlayoffResults — tür Match, anahtar yarışma bandı): mesajın gününden bir gün önce oynanan maçlar, mesajdaki sırayla (lig evresi
-            // ev sahibi adına göre, eleme turu eşleşme sırasıyla); not sütununda rövanşın toplam skoru (o maçın ev–deplasman sırasıyla) ve penaltıyla geçen. Bant Championship ise maçlar play-off'tandır
+            // Yarışmanın sonuç mesajı (GameSession.PostEuroResults / PostPlayoffResults — tür Match, anahtar yarışma bandı): mesajın gününden bir gün önce oynanan maçlar, mesajdaki sırayla (insan menajerlerin
+            // maçları üstte — burada önce kendi maçım —, sonra lig evresi ev sahibi adına göre, eleme turu eşleşme sırasıyla); not sütununda rövanşın toplam skoru (o maçın ev–deplasman sırasıyla) ve penaltıyla geçen. Bant Championship ise maçlar play-off'tandır
             // (World.ChampionshipPlayoff). Öyle mesaj değilse ya da maç bulunamazsa null (gövde yazı olarak çizilir).
             VisualElement CompResults(InboxMessage m)
             {
@@ -870,6 +870,8 @@ namespace SuperLig.Game.Pages
                 }
                 if (played.Count == 0) return null;
                 if (played[0].Leg == 0) played = played.OrderBy(x => World.GetClub(x.HomeClubId)?.Name).ToList();
+                var myClub = MyClub;   // kendi maçım, sonra insan menajerlerin maçları üstte (kararlı sıralama: gerisi mesajdaki sırada)
+                played = played.OrderBy(x => myClub != null && (x.HomeClubId == myClub.Id || x.AwayClubId == myClub.Id) ? 0 : 1).ThenBy(x => LatestScoresPage.ListRank(World, x)).ToList();
                 string Note(Match x)
                 {
                     if (x.Leg == 0) return "";

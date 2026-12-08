@@ -18,7 +18,7 @@ namespace SuperLig.Core.Model
 
         /// <summary>Herkese eşit başlangıç TRANSFER BÜTÇESİ (€). Kurulumda iki bütçe verilir: bu ve yıllık personel bütçesi (StaffBudgetDefault); toplamları sabittir ve aralarında tek
         /// kaydırıcıyla para kaydırılır (Model.BudgetRules; Finans §1). Kredi sınırının tabanıdır (LoanMaxPct).</summary>
-        [DataMember(Order = 1)] public long StartingBudget = 700_000_000;   // karar: €700M — formül değerleriyle (Transfermarkt ölçeği) ortanca fiyattan OVR 78 kadro (bonservis + ilk yıl maaşı)
+        [DataMember(Order = 1)] public long StartingBudget = 800_000_000;   // karar: €800M — formül değerleriyle (Transfermarkt ölçeği) ortanca fiyattan OVR 78 kadroyu (bonservis + ilk yıl maaşı ≈ €673M) kurar, €127M artar
 
         /// <summary>Para adımı (€): kredi tutarları ve kısa yolları bu adıma yuvarlanır (Model.Money.Step / RoundStep).</summary>
         [DataMember(Order = 2)] public long BudgetStep = 1_000_000;
@@ -61,7 +61,7 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 16)] public long StartCash = 0;
         /// <summary>Oyuncu satışında bonservisin transfer bütçesine (sınıra) eklenen yüzdesi (FM'in "% of transfer revenue made available" ayarı); para kasaya tam girer.</summary>
         [DataMember(Order = 16)] public double SaleToTransferBudgetPct = 100;
-        /// <summary>KREDİ (FM gibi vadeli; Finans §3): her menajer toplam başlangıç bütçesinin en çok %LoanMaxPct'i (€700M → €70M) kadar kredi alabilir — oyunun her anında FINANCES › Debt and Loans'tan
+        /// <summary>KREDİ (FM gibi vadeli; Finans §3): her menajer toplam başlangıç bütçesinin en çok %LoanMaxPct'i (€800M → €80M) kadar kredi alabilir — oyunun her anında FINANCES › Debt and Loans'tan
         /// (LoanCommand) ve ayrıca her açık artırmadan önce sorulan soruda (LoanDecideCommand); ikisi aynı limiti kullanır. Her alışta vade LoanTermMonths'tan seçilir (varsayılan ortadaki);
         /// her ayın 1'inde anapara taksidi (tutar / vade) + kalan anapara × %LoanInterestMonthlyPct (0,5) faiz kasadan düşer (GameSession.PayLoanInstalments; gider "Loan Repayments and Interest"),
         /// gelen kutusuna yazılır. Kalan anapara her an ödenebilir (erken kapatma, ceza yok; kısmi ödeme vadeyi kısaltır).</summary>
@@ -797,7 +797,10 @@ namespace SuperLig.Core.Model
         /// (uzatma büyür: zaman geçirmenin kazancı bu kadar azalır). Ölçü: SuperLig.Console zaman.</summary>
         [DataMember(Order = 188)] public double MatchTimeWasteRestart = 3.0, MatchTimeWasteKeeperSec = 6.0, MatchTimeWasteHold = 1.0, MatchTimeWasteAddedPct = 35;
         /// <summary>Zaman geçirme ekranda (MatchPage): duran topun ve kalecinin elinde tutmanın zaman geçirmeyle uzayan kısmı (SimFrame.Waste) seçili hızın bu katıyla sarılır — süre motorda yanar (rakibe daha az dakika,
-        /// uzatma), izleyen beklemez; oyuncular yerinde, saat hızlı akar.</summary>
+        /// uzatma), izleyen beklemez; saat hızlı akar. Duran topun gerçek süresi (MatchDead*) de böyle sarılır.
+        /// KES — karar (MatchScene.CutAt; yalnız görüntü): motorda oyuncular bu sürede yer değiştirir (duran topta takım topun yeni yerine kayar, diziliş kurulur — tek maçta hızlı sarılan bölümde en çok yer
+        /// değiştiren oyuncu taçta ortanca 13 m). Kareler hızlı oynatılınca herkes fırlıyor (görünen hız ortanca 32 m/sn), yumuşak geçişle ya da sabit tempoyla çizilince de duran toptan önce herkes birlikte
+        /// hareketleniyordu. Hızlı sarma başladığı anda sahne VURUŞ ANINA geçer: oyuncular o andaki yerlerinde belirir ve vuruşa kadar kıpırdamaz; saat bu katla akar. Öncesindeki kurulum gerçek hareketiyle çizilir.</summary>
         [DataMember(Order = 243)] public double MatchWasteScreenSpeed = 8;
         /// <summary>Kale vuruşu (MatchSim): top noktaya konup vurucu kaleci başına geldikten sonra vuruştan önceki hazırlık (sn, motor saati; kura) — kaleci hemen vurmaz. Ekranda ÷ MatchPlayRate (3,7–4,9 → ≈ 3–4 sn).
         /// Zaman geçirmenin fazlası bundan sonra gelir (ekranda hızlı sarılır).</summary>
@@ -939,6 +942,20 @@ namespace SuperLig.Core.Model
         /// gün + seans; her makinede aynı). Rest · sakin seanslar (Tactical / Technical / Possession) · Attacking / Defending · Physical · Match Practice. Maçtan 58'le çıkan 28 yaşındaki oyuncu ortalamayla
         /// aynı programla 7 günde: Rest+Rest 74 → 87 → 98 → 100 · Tactical+Tactical 69 → 78 → 86 → 92 → 97 → 100 · Attacking+Attacking 65 → … → 88 · Physical+Physical 63 → … → 79 · Physical+Match Practice 62 → … → 74.</summary>
         [DataMember(Order = 210)] public double[] TrainCondRest = { 2, 4 }, TrainCondCalm = { 0, 1 }, TrainCondAttDef = { -2, -1 }, TrainCondPhysical = { -3, -2 }, TrainCondMatchPractice = { -4, -3 };
+        /// <summary>BİREYSEL ANTRENMANIN KONDİSYON ETKİSİ — karar (Fitness.IndividualMod; GameSession.DailyCondition → Fitness.DailyGain): bireysel çalışması (yeni mevki ya da ek odak) olan insan kulübü
+        /// oyuncusu maçsız günde biraz daha az toparlanır — seans etkisi gibi günlük kazanıma eklenir; kondisyon koçu ve yaş çarpmaz. ARALIKTIR [en az, en çok]: oyuncu her gün kendi kurasını çeker
+        /// ([−0,5, −0,1] → ortalama −0,3). İki çalışma birden varsa etki TrainCondIndividualBoth ile çarpılır (1,5 → ortalama −0,45: süre bölündüğünden iki katı değil). Kondisyonu 80 olan oyuncu iki
+        /// Attacking / Defending seansı olan günde ortalama +3,2 toparlanır; tek çalışmayla +2,9, ikisiyle +2,75. Tatilde ve yapay zekâ kulüplerinde bireysel antrenman yoktur: etki de yoktur.</summary>
+        [DataMember(Order = 317)] public double[] TrainCondIndividual = { -0.5, -0.1 };
+        [DataMember(Order = 317)] public double TrainCondIndividualBoth = 1.5;
+        /// <summary>BİREYSEL ANTRENMAN — AUTO PICK (Sim.IndividualTraining.AutoPosition / AutoFocus; IndividualAutoCommand): boş hücreler doldurulur. Ek odak, oyuncunun ana mevkisinin en ağırlıklı
+        /// IndAutoFocusTop niteliğinden geliştirilebilir olanlar arasından kurayla seçilir. Yeni mevki, oynadığı bölgeye bitişik mevkilerden, eğitim bitince en yüksek OVR'la oynayacağı mevkidir; o OVR
+        /// ana mevkisindekinden IndAutoPosMaxGap'ten fazla düşükse mevki seçilmez.</summary>
+        [DataMember(Order = 317)] public int IndAutoFocusTop = 5, IndAutoPosMaxGap = 6;
+        /// <summary>AYIN MENAJERİ — karar (Sim.ManagerOfMonth; GameSession.ManagerOfTheMonth: her ayın 1'inde biten ayın mesajı bütün insan menajerlere). Başarı oranı = ayın lig maçlarında
+        /// alınan puan / alınabilecek puan. Ödüle aday olmak için o ay en az ManagerMonthMinMatches lig maçı oynamış ve oranı en az %ManagerMonthMinPct olmalı (%60: 3 maçta 6, 4 maçta 8,
+        /// 5 maçta 9 puan). Birinci ödülü alır, ikinci de adaysa mesajda yazılır; aday yoksa "No Manager of the Month" mesajı gider.</summary>
+        [DataMember(Order = 318)] public int ManagerMonthMinPct = 60, ManagerMonthMinMatches = 3;
         /// <summary>KART CEZALARI (GameSession.ApplyResult; yarışma grubunda ayrı — Sim.Suspension): grubun sarı kart sayacı SuspensionYellowLimit'e ulaşınca o grupta 1 maç ceza; kırmızı kart ikinci sarıdan
         /// SuspensionSecondYellow, doğrudan SuspensionStraightRed maç. Karar: 4 sarı (ligler gibi; eskiden 5) — bir sarı daha görse ceza alacak oyuncu INF sütununda "Yel" (Suspension.OneYellowFromBan).</summary>
         [DataMember(Order = 211)] public int SuspensionYellowLimit = 4, SuspensionSecondYellow = 1, SuspensionStraightRed = 2;

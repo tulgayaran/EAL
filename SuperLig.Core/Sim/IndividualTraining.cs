@@ -169,5 +169,57 @@ namespace SuperLig.Core.Sim
         }
 
         public static string FocusLabel(Attr a) => AttrInfo.Name(a);
+
+        // ---------- AUTO PICK (IndividualAutoCommand): boş hücrelere öneri ----------
+
+        /// <summary>Eğitim bitince oyuncunun mevkide oynayacağı OVR: mevkinin nitelik ağırlıklarıyla OVR'ı (natural olmayacaksa doğal tavanla sınırlı — PositionFit.NaturalCeiling) eksi ulaşılacak
+        /// puanın (16 ya da 20) aşinalık cezası. Form sayılmaz (geçici).</summary>
+        public static int OvrAfter(Player p, Position pos)
+        {
+            int target = TargetRating(p, pos);
+            int raw = p.OvrAt(pos);
+            if (target < Rating.PositionFit.NaturalMin) raw = Math.Min(raw, Rating.PositionFit.NaturalCeiling(p));
+            return raw - Rating.PositionFit.Penalty(target);
+        }
+
+        /// <summary>AUTO PICK — YENİ MEVKİ: oyuncunun oynadığı BÖLGEYE (ana mevkisi + accomplished ve üstü mevkileri) ait ya da mevki haritasında bitişik (aynalar dâhil — PositionFit.AreMapNeighbours)
+        /// öğrenilebilir mevkilerden, eğitim bitince en yüksek OVR'la oynayacağı (OvrAfter; eşitlikte mevki sırası). O OVR ana mevkisindekinden GameConfig.IndAutoPosMaxGap'ten fazla düşükse,
+        /// aday yoksa ya da oyuncu kaleciyse null. Kura yoktur.</summary>
+        public static Position? AutoPosition(Player p)
+        {
+            if (p == null || p.Position == Position.GK) return null;
+            var region = new List<Position> { p.Position };
+            foreach (Position pos in Enum.GetValues(typeof(Position)))
+                if (pos != Position.GK && pos != p.Position && p.PosRating(pos) >= Rating.PositionFit.AccomplishedMin) region.Add(pos);
+            Position? best = null; int bestOvr = int.MinValue;
+            foreach (var pos in Options(p))
+            {
+                bool near = false;
+                foreach (var r in region) if (Rating.PositionFit.AreMapNeighbours(r, pos)) { near = true; break; }
+                if (!near) continue;
+                int o = OvrAfter(p, pos);
+                if (o > bestOvr) { bestOvr = o; best = pos; }
+            }
+            if (best == null || p.Ovr - bestOvr > GameConfig.Current.IndAutoPosMaxGap) return null;
+            return best;
+        }
+
+        /// <summary>AUTO PICK — EK ODAK: oyuncunun ana mevkisinin OVR ağırlığı en yüksek GameConfig.IndAutoFocusTop niteliğinden (eşitlikte nitelik sırası) geliştirilebilir olanlar (CanFocus)
+        /// arasından kurayla biri — kura dünya seed'i + oyuncu + gün (her makinede aynı; kalem Fitness.ItAutoFocus). İlk IndAutoFocusTop'un hiçbiri geliştirilemiyorsa ağırlık sırasında
+        /// geliştirilebilir ilk nitelik; o da yoksa null.</summary>
+        public static Attr? AutoFocus(Player p, int seed, int dayIndex)
+        {
+            if (p == null) return null;
+            var ordered = Rating.RatingCalculator.WeightsOf(p.Position).Where(x => x.w > 0).OrderByDescending(x => x.w).ThenBy(x => (int)x.a).Select(x => x.a).ToList();
+            var open = new HashSet<Attr>(FocusOptions(p));
+            var top = ordered.Take(Math.Max(1, GameConfig.Current.IndAutoFocusTop)).Where(open.Contains).ToList();
+            if (top.Count == 0)
+            {
+                foreach (var a in ordered) if (open.Contains(a)) return a;
+                return null;
+            }
+            int k = (int)(MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, dayIndex, Fitness.ItAutoFocus)) * top.Count);
+            return top[Math.Max(0, Math.Min(top.Count - 1, k))];
+        }
     }
 }

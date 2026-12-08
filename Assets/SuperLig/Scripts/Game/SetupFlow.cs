@@ -12,9 +12,10 @@ namespace SuperLig.Game
     /// Oyun başı kurulum ekranları (açılıştan sonra, kabuktan önce; tam ekran katman):
     ///   Ağlı sıra: kimlik → lobi (herkes bağlanana kadar) → bütçe → lobi (herkes hazır olana kadar) → oyun. Bütçe herkes bağlanmadan sorulmaz (host dahil).
     ///   0) Ana menü: LOAD GAME (adlı kayıt dosyaları) · START OFFLINE GAME (tek menajer, 19 gerçek kulüp) · START ONLINE GAME (host: 2–5 menajer; HOT SEAT anahtarı = aynı ekranda sırayla) · JOIN ONLINE GAME (istemci)
-    ///   1) Host: kaç menajer? (2–5; "hot seat" işaretlenirse herkes bu ekranda sırayla)
+    ///      · DRAFT PREP (offline draft hazırlığı: oyun koduyla aynı dünya, yalnız liste — ShowPrepPage; OPEN: yazılan kod, NEW CODE: menajer sayısı → LEAGUES → kod üretilir; sonra bütçe → Draft sayfası)
+    ///   1) Host: kaç menajer? (2–5; "hot seat" işaretlenirse herkes bu ekranda sırayla) — ya da GAME CODE: önceden paylaşılan oyun koduyla (Core.Data.GameCode) aynı dünya; sayı ve ligler koddan gelir
     ///   1a) LEAGUES: dünyaya alınacak ligler (ülke ülke işaret kutuları; zorunlu ligler kilitli; toplam lig, kulüp ve oyuncu sayısı) → dünya arka planda kurulmaya başlar (gerçek kulüp sayısı 20 − N).
-    ///       Çevrimiçi oyunda ligleri host seçer; istemci dünyayı host'tan alır.
+    ///       Çevrimiçi oyunda ligleri host seçer; istemci dünyayı host'tan alır. Altta kurulacak oyunun kodu (GAME CODE + COPY): tohum + menajer sayısı + lig seçimi.
     ///   2) Kimlik (menajer adı, kulüp adı, kısa ad, renkler, stad) → bütçe dağılımı. Yerel/sıcak koltukta her menajer sırayla; host ve istemci yalnızca kendi koltuğunu girer
     ///   3) Yerel: kurulum uygulanır, kabuk açılır. Host: port dinlenir, kendi kurulumu gönderilir, LOBİ (adresler, katılanlar). İstemci: host'a bağlanır, dünya gelir, kendi kurulumunu gönderir, LOBİ.
     ///      Bütün menajerler kurulumu bitirince çekirdek draft'ı açar (SetupCompleted) → kabuk.
@@ -23,6 +24,10 @@ namespace SuperLig.Game
     {
         private enum Mode { Local, Host, Client }
         private Mode _mode = Mode.Local;
+        /// <summary>DRAFT PREP akışı (offline hazırlık): sayı ve lig ekranları kod üretir, bütçe ekranından sonra hazırlık açılır (GameBootstrap.StartPrep).</summary>
+        private bool _prep;
+        /// <summary>Bütçe ekranı bu oyunun hazırlık dosyasındaki personel bütçesiyle bir kez açılır (GameBootstrap.PrepForGame; tasarım §7.10).</summary>
+        private bool _prepBudgetTried;
 
         public sealed class SeatSetup
         {
@@ -87,6 +92,7 @@ namespace SuperLig.Game
         // ---------- 0) Ana menü ----------
         private void ShowMainMenu()
         {
+            _prep = false;
             _card.Clear();
             _card.Add(Title("SÜPER LİG"));
             _card.Add(Note("Load a saved game, or start a new one — offline (you against 19 real clubs) or online (2–5 managers, each on their own PC)."));
@@ -96,6 +102,7 @@ namespace SuperLig.Game
             var off = new Button(() => OnCountChosen(1, false, false)) { text = "START OFFLINE GAME", tooltip = "One manager — Team 1 against 19 real clubs" }; off.AddToClassList("setup-menubtn"); col.Add(off);
             var on = new Button(() => ShowCountPage(true)) { text = "START ONLINE GAME", tooltip = "You host: 2–5 managers; friends join with JOIN ONLINE GAME" }; on.AddToClassList("setup-menubtn"); col.Add(on);
             var join = new Button(ShowJoinPage) { text = "JOIN ONLINE GAME", tooltip = "Connect to a friend's game (their address)" }; join.AddToClassList("setup-menubtn"); col.Add(join);
+            var prep = new Button(ShowPrepPage) { text = "DRAFT PREP", tooltip = "Prepare your draft list offline with a game code — it loads when the online draft opens" }; prep.AddToClassList("setup-menubtn"); col.Add(prep);
             _card.Add(col);
         }
 
@@ -114,22 +121,94 @@ namespace SuperLig.Game
         {
             _card.Clear();
             _card.Add(Title("HOW MANY MANAGERS?"));
-            _card.Add(Note(online ? $"2–{MaxOnline} managers. You are the host (seat 1); the others join from their own PCs with JOIN ONLINE GAME and your address. The game starts when everyone has finished setup."
+            _card.Add(Note(_prep ? $"2–{MaxOnline} managers in the online game you are preparing for."
+                           : online ? $"2–{MaxOnline} managers. You are the host (seat 1); the others join from their own PCs with JOIN ONLINE GAME and your address. The game starts when everyone has finished setup."
                                   : $"1–{MaxOnline} managers on this screen, in turn (hot seat, no network). Each manager sets up his club one after another; the day advances when everyone has pressed Continue."));
             var row = new VisualElement(); row.AddToClassList("setup-row"); row.style.justifyContent = Justify.Center; row.style.marginTop = 24;
             var hot = new Toggle { text = "HOT SEAT — everyone plays in turn on this screen (no network)", value = false }; hot.AddToClassList("setup-toggle");
             for (int n = online ? 2 : 1; n <= MaxOnline; n++)
             {
                 int count = n;
-                var b = new Button(() => OnCountChosen(count, online, online && hot.value)) { text = count.ToString(), tooltip = $"{count} manager{(count == 1 ? "" : "s")}, {20 - count} real clubs" };
+                var b = new Button(() => OnCountChosen(count, online && !_prep, online && !_prep && hot.value)) { text = count.ToString(), tooltip = $"{count} manager{(count == 1 ? "" : "s")}, {20 - count} real clubs" };
                 b.AddToClassList("setup-bigbtn");
                 row.Add(b);
             }
             _card.Add(row);
             hot.style.marginTop = 18; hot.style.alignSelf = Align.Center;
-            if (online) _card.Add(hot);
-            var back = new Button(ShowMainMenu) { text = "‹  BACK" }; back.AddToClassList("setup-btn"); back.AddToClassList("secondary"); back.style.marginTop = 24; back.style.alignSelf = Align.FlexStart;
+            if (online && !_prep) _card.Add(hot);
+            if (online && !_prep)
+            {   // GAME CODE: önceden paylaşılan kodla aynı dünya — tohum, menajer sayısı ve ligler koddan gelir (LEAGUES ekranı atlanır); HOT SEAT anahtarı kodla da geçerlidir
+                var catalog = GameBootstrap.Instance.LoadLeagueCatalog();
+                string code = "";
+                var crow = new VisualElement(); crow.AddToClassList("setup-row"); crow.style.justifyContent = Justify.Center; crow.style.marginTop = 26;
+                var cl = new Label("GAME CODE") { pickingMode = PickingMode.Ignore }; cl.AddToClassList("league-sum"); cl.style.marginRight = 10; crow.Add(cl);
+                var tf = new TextField { value = "", maxLength = 64, tooltip = "Start the game from a shared game code — the same world for everyone who prepared with it" }; tf.AddToClassList("setup-input"); tf.style.width = 360; crow.Add(tf);
+                var status = Note(""); status.AddToClassList("setup-status"); status.style.alignSelf = Align.Center;
+                Button start = null;
+                bool Read(out int seed, out int count, out List<string> leagues, out string err)
+                {
+                    if (!Core.Data.GameCode.TryDecode(code, catalog, out seed, out count, out leagues, out err)) return false;
+                    if (count < 2) { err = "This code is for a one-manager game"; return false; }
+                    return true;
+                }
+                start = new Button(() => { if (Read(out int seed, out int count, out var leagues, out _)) OnCodeChosen(seed, count, leagues, hot.value); }) { text = "START  ›" };
+                start.AddToClassList("setup-btn"); start.AddToClassList("compact"); start.style.marginLeft = 10; start.SetEnabled(false); crow.Add(start);
+                tf.RegisterValueChangedCallback(e =>
+                {
+                    code = e.newValue ?? "";
+                    bool ok = Read(out _, out _, out _, out string err);
+                    start.SetEnabled(ok); status.text = ok || string.IsNullOrWhiteSpace(code) ? "" : err;
+                });
+                _card.Add(crow); _card.Add(status);
+            }
+            var back = new Button(() => { if (_prep) ShowPrepPage(); else ShowMainMenu(); }) { text = "‹  BACK" }; back.AddToClassList("setup-btn"); back.AddToClassList("secondary"); back.style.marginTop = 24; back.style.alignSelf = Align.FlexStart;
             _card.Add(back);
+        }
+
+        // ---------- 0c) DRAFT PREP: offline draft hazırlığı ----------
+        /// <summary>DRAFT PREP ekranı: GAME CODE kutusu (bu bilgisayarda en son açılan hazırlığın koduyla gelir) ve OPEN — kodun dünyası kurulur, bütçe sorulur, Draft sayfası açılır;
+        /// NEW CODE — menajer sayısı ve LEAGUES ekranlarından yeni kod üretilir (host). Tutmayan kodun nedeni kutunun altında yazar.</summary>
+        private void ShowPrepPage()
+        {
+            _prep = true;
+            var catalog = GameBootstrap.Instance.LoadLeagueCatalog();
+            _card.Clear();
+            _card.Add(Title("DRAFT PREP"));
+            _card.Add(Note("Build your draft list and shortlist offline. It is saved on this PC and loads when the online draft opens."));
+            string code = GameBootstrap.LastPrepCode;
+            var status = Note(""); status.AddToClassList("setup-status");
+            Button open = null;
+            bool Read(out int seed, out int count, out List<string> leagues, out string err)
+            {
+                if (!Core.Data.GameCode.TryDecode(code, catalog, out seed, out count, out leagues, out err)) return false;
+                if (count < 2) { err = "This code is for a one-manager game"; return false; }
+                return true;
+            }
+            void Check() { bool ok = Read(out _, out _, out _, out string err); open?.SetEnabled(ok); status.text = ok || string.IsNullOrWhiteSpace(code) ? "" : err; }
+            _card.Add(Field("Game code", code, v => { code = v ?? ""; Check(); }, maxLength: 64));
+            _card.Add(status);
+            var buttons = new VisualElement(); buttons.AddToClassList("setup-row"); buttons.style.marginTop = 18;
+            var back = new Button(ShowMainMenu) { text = "‹  BACK" }; back.AddToClassList("setup-btn"); back.AddToClassList("secondary"); buttons.Add(back);
+            var fresh = new Button(() => ShowCountPage(true)) { text = "NEW CODE", tooltip = "Make a new game code: number of managers and leagues" }; fresh.AddToClassList("setup-btn"); fresh.AddToClassList("secondary"); fresh.style.marginLeft = 8; buttons.Add(fresh);
+            var spacer = new VisualElement(); spacer.style.flexGrow = 1; buttons.Add(spacer);
+            open = new Button(() => { if (Read(out int seed, out int count, out var leagues, out _)) BeginPrep(Core.Data.GameCode.Encode(seed, count, leagues, catalog), seed, count, leagues); }) { text = "OPEN  ›" };
+            open.AddToClassList("setup-btn"); buttons.Add(open);
+            _card.Add(buttons);
+            Check();
+        }
+
+        /// <summary>Hazırlığı başlatır: koltuklar varsayılan kimlikle (dünya çevrimiçi oyundakiyle aynı sayıda insan kulübüyle kurulur), dünya arka planda kurulurken koltuk 0'ın bütçesi sorulur
+        /// (kodun dosyası varsa oradaki personel bütçesiyle açılır); CONFIRM → Finish → GameBootstrap.FinishSetup → draft açılır.</summary>
+        private void BeginPrep(string code, int seed, int count, List<string> leagues)
+        {
+            InitSeats(count, false, true);
+            _prep = true;
+            if (!string.IsNullOrEmpty(GameBootstrap.LastManagerName)) _data.Seats[0].ManagerName = GameBootstrap.LastManagerName;
+            var saved = GameBootstrap.ReadPrep(code);
+            if (saved != null && saved.Staff >= 0) _data.Seats[0].Budget.Staff = saved.Staff;
+            GameBootstrap.Instance.StartPrep(code, seed, count, leagues);
+            _seat = 0;
+            ShowBudgetPage();
         }
 
         /// <summary>Kurulumu iptal eder (kayıt yüklendi): ekranı kaldırır, geri çağrı yapılmaz.</summary>
@@ -142,17 +221,33 @@ namespace SuperLig.Game
 
         private void OnCountChosen(int count, bool online, bool hotSeat)
         {
+            InitSeats(count, online, hotSeat);
+            ShowLeaguePage();
+        }
+
+        /// <summary>Oyun koduyla başlama (çevrimiçi; HOW MANY MANAGERS? ekranındaki GAME CODE kutusu): menajer sayısı, ligler ve tohum koddan — dünya hemen kurulmaya başlar, kimlik ekranı açılır.</summary>
+        private void OnCodeChosen(int seed, int count, List<string> leagues, bool hotSeat)
+        {
+            InitSeats(count, true, hotSeat);
+            if (leagues != null) GameBootstrap.LastLeagues = leagues;
+            GameBootstrap.Instance.BuildWorldAsync(count, true, leagues, seed);
+            _seat = 0;
+            ShowIdentityPage();
+        }
+
+        private void InitSeats(int count, bool online, bool hotSeat)
+        {
             _mode = online && !hotSeat ? Mode.Host : Mode.Local;
             _data = new SetupData { Count = count, Seats = new SeatSetup[count], Online = online };
             for (int s = 0; s < count; s++) _data.Seats[s] = DefaultSeat(s);
             if (_mode == Mode.Host && !string.IsNullOrEmpty(GameBootstrap.LastManagerName)) _data.Seats[0].ManagerName = GameBootstrap.LastManagerName;
-            ShowLeaguePage();
         }
 
         // ---------- 1a) LEAGUES: dünyaya alınacak ligler ----------
         /// <summary>Lig seçimi: katalogdaki (FM27_Ligler.csv) seçmeli ligler ülke ülke, üç sütunda; zorunlu ligler işaretli ve kilitli. Ülke başlığındaki kutu ülkenin bütün liglerini açar / kapatır.
         /// Üstte toplam: lig, kulüp, oyuncu (seçilen ve zorunlu ligler + öteki liglerin kupa kulüpleri — LeagueCatalog.Totals). Ekran son oyunun seçimiyle açılır (GameBootstrap.LastLeagues).
-        /// CONTINUE: seçim WorldSettings.SelectedLeagues olarak dünya kurulumuna gider; kurulum arka planda başlar, kimlik ekranı açılır.</summary>
+        /// CONTINUE: seçim WorldSettings.SelectedLeagues olarak dünya kurulumuna gider; kurulum arka planda başlar, kimlik ekranı açılır.
+        /// Altta GAME CODE: kurulacak oyunun kodu (Core.Data.GameCode — bu sayfa açılırken çekilen tohum + menajer sayısı + işaretli ligler; her işarette yenilenir) ve COPY (panoya).</summary>
         private void ShowLeaguePage()
         {
             var boot = GameBootstrap.Instance;
@@ -160,6 +255,8 @@ namespace SuperLig.Game
             var listed = catalog.Where(x => x.IsRequired || x.IsSelectable).ToList();
             var valid = new HashSet<string>(listed.Where(x => x.IsSelectable).Select(x => x.Key));
             var selected = new HashSet<string>(GameBootstrap.LastLeagues.Where(valid.Contains));
+            int pageSeed = boot.seed != 0 ? boot.seed : Core.Data.GameCode.NewSeed();   // kurulacak oyunun tohumu (oyun kodunda yazar; CONTINUE dünyayı bu tohumla kurar)
+            var codeLabel = new Label { tooltip = "Game code — everyone who enters it gets this same world" }; codeLabel.AddToClassList("league-sum");
             _card.Clear();
             _card.style.width = 1000;   // üç sütunlu liste: bu sayfada kart geniş; sayfadan çıkarken stil dosyasındaki genişliğe döner (Leave)
             void Leave() { _card.style.width = StyleKeyword.Null; }
@@ -176,6 +273,7 @@ namespace SuperLig.Game
                 var t = Core.Data.LeagueCatalog.Totals(catalog, selected);
                 var inv = System.Globalization.CultureInfo.InvariantCulture;
                 sum.text = $"{t.leagues} LEAGUES   ·   {t.clubs.ToString("N0", inv)} CLUBS   ·   {(t.players + t.youth).ToString("N0", inv)} PLAYERS";
+                codeLabel.text = Core.Data.GameCode.Encode(pageSeed, _data.Count, selected, catalog);
                 busy = true;
                 foreach (var (country, ct) in countryToggles)
                 {
@@ -236,15 +334,22 @@ namespace SuperLig.Game
                 busy = false; Refresh();
             }
             var foot = new VisualElement(); foot.AddToClassList("setup-row"); foot.style.marginTop = 16;
-            var back = new Button(() => { Leave(); ShowMainMenu(); }) { text = "‹  BACK" }; back.AddToClassList("setup-btn"); back.AddToClassList("secondary"); foot.Add(back);
+            var back = new Button(() => { Leave(); if (_prep) ShowPrepPage(); else ShowMainMenu(); }) { text = "‹  BACK" }; back.AddToClassList("setup-btn"); back.AddToClassList("secondary"); foot.Add(back);
             var all = new Button(() => SetAll(true)) { text = "ALL" }; all.AddToClassList("setup-btn"); all.AddToClassList("secondary"); all.style.marginLeft = 8; foot.Add(all);
             var none = new Button(() => SetAll(false)) { text = "NONE" }; none.AddToClassList("setup-btn"); none.AddToClassList("secondary"); none.style.marginLeft = 8; foot.Add(none);
+            // GAME CODE: kurulacak oyunun kodu + COPY (panoya)
+            var cl = new Label("GAME CODE") { pickingMode = PickingMode.Ignore }; cl.AddToClassList("setup-note"); cl.style.marginLeft = 28; cl.style.marginRight = 8; cl.style.marginBottom = 0; foot.Add(cl);
+            foot.Add(codeLabel);
+            Button copy = null;
+            copy = new Button(() => { GUIUtility.systemCopyBuffer = codeLabel.text; copy.text = "COPIED"; copy.schedule.Execute(() => copy.text = "COPY").ExecuteLater(1500); }) { text = "COPY", tooltip = "Copy the game code" };
+            copy.AddToClassList("setup-btn"); copy.AddToClassList("secondary"); copy.AddToClassList("compact"); copy.style.marginLeft = 10; foot.Add(copy);
             var spacer = new VisualElement(); spacer.style.flexGrow = 1; foot.Add(spacer);
             var go = new Button(() =>
             {
                 var picked = listed.Where(x => x.IsSelectable && selected.Contains(x.Key)).Select(x => x.Key).ToList();
                 GameBootstrap.LastLeagues = picked;
-                boot.BuildWorldAsync(_data.Count, _data.Online, picked);   // dünya arka planda kurulurken kimlik/bütçe girilir
+                if (_prep) { Leave(); BeginPrep(Core.Data.GameCode.Encode(pageSeed, _data.Count, picked, catalog), pageSeed, _data.Count, picked); return; }   // DRAFT PREP › NEW CODE: bu kodla hazırlık açılır
+                boot.BuildWorldAsync(_data.Count, _data.Online, picked, pageSeed);   // dünya arka planda kurulurken kimlik/bütçe girilir; tohum sayfada yazan oyun kodununki
                 _seat = 0;
                 Leave();
                 ShowIdentityPage();
@@ -552,8 +657,14 @@ namespace SuperLig.Game
         {
             var d = _data.Seats[_seat];
             var b = d.Budget;
+            if (!_prep && !b.Allocated && !_prepBudgetTried && GameBootstrap.Instance.World != null)
+            {   // bu oyunun koduyla offline hazırlık yapılmışsa: orada seçilen personel bütçesiyle açılır (menajer yine değiştirebilir)
+                _prepBudgetTried = true;
+                var pf = GameBootstrap.Instance.PrepForGame();
+                if (pf != null && pf.Staff >= 0) b.Staff = pf.Staff;
+            }
             _card.Clear();
-            _card.Add(Title($"BUDGET — {d.ClubName.ToUpperInvariant()}"));
+            _card.Add(Title(_prep ? "BUDGET — DRAFT PREP" : $"BUDGET — {d.ClubName.ToUpperInvariant()}"));
 
             long total = b.Total, min = BudgetRules.StaffMin, max = Math.Min(BudgetRules.StaffMax, total), step = BudgetRules.Step;
             b.Staff = Math.Max(min, Math.Min(max, BudgetRules.RoundStep(b.Staff)));
@@ -584,6 +695,7 @@ namespace SuperLig.Game
             {
                 if (!BudgetRules.Validate(b, out var err)) { error.text = err; return; }
                 b.Allocated = true;
+                if (_prep) { Finish(); return; }   // hazırlık: yalnız koltuk 0 sorulur; öteki koltuklar varsayılanla
                 if (_mode != Mode.Local)
                 {
                     // Ağ: kimlik + bütçe + tamam host'a gider, lobide diğerleri beklenir
@@ -594,8 +706,9 @@ namespace SuperLig.Game
                 }
                 _seat++;
                 if (_seat < _data.Count) ShowIdentityPage(); else Finish();
-            }) { text = _mode != Mode.Local ? "CONFIRM — READY  ▶" : _seat + 1 < _data.Count ? "CONFIRM — NEXT MANAGER  ▶" : "CONFIRM — START THE GAME  ▶" };
+            }) { text = _prep ? "CONFIRM — OPEN THE DATABASE  ▶" : _mode != Mode.Local ? "CONFIRM — READY  ▶" : _seat + 1 < _data.Count ? "CONFIRM — NEXT MANAGER  ▶" : "CONFIRM — START THE GAME  ▶" };
             confirm.AddToClassList("setup-btn");
+            if (_prep) { back.style.visibility = Visibility.Hidden; back.SetEnabled(false); }   // dünya kurulmaya başladı: geri dönülmez
             buttons.Add(back); buttons.Add(confirm);
             _card.Add(buttons);
         }

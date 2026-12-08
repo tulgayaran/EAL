@@ -877,9 +877,13 @@ namespace SuperLig.Game.Pages
             bool follow = false; double fPos = 0, fRate = 0; int waitSeat = -1;
             if (Spec) { RefreshOffline(); follow = SpecFollow(now, out fPos, out fRate, out waitSeat); }
             double k = follow ? 1 : SyncFactor(now);   // iki insanın maçı: rakibin önündeysem beklerim (0), gerisindeysem biraz hızlanırım — ekranlar aynı anı gösterir
-            // zaman geçirmenin fazlası (duran topun / kalecinin elinde tutmanın uzayan kısmı; SimFrame.Waste): süre motorda yanar, ekran MatchWasteScreenSpeed kat hızlı sarar — izleyen beklemez, saat hızlı akar
-            var wf = e.FrameAt(_clock, out _); if (wf != null && wf.Waste) k *= Math.Max(1.0, GameConfig.Current.MatchWasteScreenSpeed);
+            // hızlı sarılan süre (duran topun gerçek süresi, zaman geçirmenin fazlası; SimFrame.Waste): süre motorda yanar, ekran MatchWasteScreenSpeed kat hızlı sarar — izleyen beklemez, saat hızlı akar.
+            // KES: hızlı sarma başladığı anda sahne vuruş anına geçer (oyuncular o andaki yerlerinde belirir, vuruşa kadar kıpırdamaz — MatchScene.CutAt; ApplyScene geçişsiz yerleştirir)
+            var wf = e.FrameAt(_clock, out _); double wk = wf != null && wf.Waste ? (_scene != null ? _scene.WasteSpeed(_clock) : Math.Max(1.0, GameConfig.Current.MatchWasteScreenSpeed)) : 1.0;
+            k *= wk;
             double step = dt * Speeds[_speedIdx] * PlayRate * k;
+            // hızlı sarma, hızlı sarılan karelerin bittiği anda biter: adımın o anı aşan kısmı olağan hızda sayılır (yoksa bölümün son karesinde saat bir kare boyunca fazladan ilerliyor, oyuncular küçük bir sıçrama yapıyordu)
+            if (wk > 1 && _scene != null) { double wEnd = _scene.WasteEnd(_clock); if (_clock + step > wEnd) step = (wEnd - _clock) + (_clock + step - wEnd) / wk; }
             if (follow)
             {
                 _clock = Math.Max(before, Math.Min(fPos, before + dt * SkipSpeed * 1.5));   // geri gitmez; geride kaldıysa (takılma, başka sayfadan dönüş) hızla yetişir
@@ -1865,9 +1869,10 @@ namespace SuperLig.Game.Pages
         private static string F1(double v) => v.ToString("0.0", Inv);
         private string LogWho(int id) => id < 0 || !_logName.ContainsKey(id) ? "-" : $"{(_logTeam[id] == 0 ? "E" : "D")}{_logNum[id]} {_logName[id]}";
 
-        /// <summary>Kaydı açar (bir kez): Belgeler\SuperLig\MatchLogs (GameBootstrap.MatchLogsDir, her PC'de); editörde proje altındaki Design\MatchLogs'a da aynı akış yazılır. Başlık, ilk 11 karşılaştırması, kadrolar.</summary>
+        /// <summary>Kaydı açar (bir kez; yalnız Unity Editor'de — GameBootstrap.DevLogs, build'de kayıt tutulmaz): Belgeler\SuperLig\MatchLogs (GameBootstrap.MatchLogsDir); proje altındaki Design\MatchLogs'a da aynı akış yazılır. Başlık, ilk 11 karşılaştırması, kadrolar.</summary>
         private void LogOpen()
         {
+            if (!GameBootstrap.DevLogs) return;   // maç kaydı yalnız Unity Editor'de (karar): kayıt iki takımın oyuncularının yerindeki OVR'ını ve rakibin taktik hamlelerini düz metin taşır
             if (_log != null || _finished || _my == null || _my.Engine == null) return;   // bitmiş maça dönüşte yeni dosya açılmaz
             try
             {
@@ -2541,7 +2546,7 @@ namespace SuperLig.Game.Pages
             var sb = new System.Text.StringBuilder();
             var rows = new List<(Runner r, int hg, int ag, List<ScoreItem> goals)>();
             int leader = ScoresLeader();
-            foreach (var r in _runners.OrderByDescending(x => x == _my).ThenByDescending(x => x.Mine).ThenBy(x => LatestScoresPage.PremierRank(World, x.Match, leader)))   // kendi maçım (seyirde: izlenen maç, sonra kendi maçım) üstte; Premier League'de sonra insan menajerlerin maçları, ardından maça lider çıkanın maçı (LATEST SCORES sayfasıyla aynı sıra)
+            foreach (var r in _runners.OrderByDescending(x => x == _my).ThenByDescending(x => x.Mine).ThenBy(x => LatestScoresPage.ListRank(World, x.Match, leader)))   // kendi maçım (seyirde: izlenen maç, sonra kendi maçım) üstte; sonra insan menajerlerin maçları (her yarışmada), Premier League'de ardından maça lider çıkanın maçı (LATEST SCORES sayfasıyla aynı sıra)
             {
                 var goals = r.Engine.ScoreItems(RevealTime(r));   // goller (penaltı ayrı), kaçan penaltılar, kırmızı kartlar, sakatlanıp çıkanlar — gösterim saatine kadar (ShownGoals ile aynı sınır: skor da buradan)
                 int hg = goals.Count(g => g.IsGoal && g.Team == 0), ag = goals.Count(g => g.IsGoal && g.Team == 1);
@@ -3273,6 +3278,7 @@ namespace SuperLig.Game.Pages
         private void ApplyScene()
         {
             if (_pitch == null || _scene == null) return;
+            if (_scene.Cut) { _scene.Cut = false; _snap = true; }   // KES (hızlı sarma başladı): sahne vuruş anına geçti — daireler ve top yeni yerlerine kaymadan yerleşir (MatchScene.CutAt)
             _skipClock.style.display = _skipping ? DisplayStyle.Flex : DisplayStyle.None;
             float ratio = PitchArt.Ratio;
             bool halfHide = AtHalfTime;   // devre arası: oyuncular sahada değil (soyunma odasında) — ▶ ile ikinci yarının dizilişinde, değişiklikler yapılmış olarak belirirler
