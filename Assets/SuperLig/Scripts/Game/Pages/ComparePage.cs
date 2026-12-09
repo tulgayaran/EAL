@@ -95,6 +95,7 @@ namespace SuperLig.Game.Pages
             row.Add(MakeStars(caLo, false, 13, caHi));
             var txt = new Label(Summary(p, club)); txt.AddToClassList("hdr-strong"); txt.style.marginLeft = 8; txt.style.whiteSpace = WhiteSpace.Normal; row.Add(txt);
             body.Add(row);
+            { var retL = PlayerCols.RetNote(p); if (retL != null) { retL.style.marginLeft = 0; retL.style.marginTop = 4; body.Add(retL); } }   // rapor: bırakacağını açıklamış oyuncu
             body.Add(Line("SEASON STATS", "tiny-title"));
             body.Add(Line($"Apps {p.Apps} ({p.SubApps})  ·  Gls {p.Goals}  ·  Asts {p.Assists}  ·  Av R {(p.AvgRating > 0 ? p.AvgRating.ToString("0.00") : "—")}", null));
             body.Add(Line(p.Injury != null ? $"Injured — {p.Injury.Name}, {SuperLig.Core.Sim.Injuries.OutFor(p.Injury, World.Calendar.Today)}" : SuperLig.Core.Sim.Fitness.Headline(p.Condition, p.Sharpness), p.Injury != null ? "attr-lo" : "muted"));

@@ -396,10 +396,10 @@
   "TrainMatchPracticeSharpness": 2,
   "TrainMatchPracticeSharpnessCap": 80,
   "TrainingInjuryPerMille": 0.45,
-  "MatchShotXgMin": 0.22,
+  "MatchShotXgMin": 0.17,
   "MatchPressedPassErr": 1.25,
   "MatchPressedRushed": 1.6,
-  "MatchFinishBias": -0.16,
+  "MatchFinishBias": -0.12,
   "MatchCpHoldRange": 25,
   "MatchCpMarkRange": 0,
   "MatchCpPress2": 3,
@@ -468,7 +468,7 @@
   "MatchStarMarkPri": 2,
   "MatchStarMarkReach": 0.06,
   "MatchStarMarkTight": 0.08,
-  "MatchDribbleBias": 0,
+  "MatchDribbleBias": -0.405,
   "MatchDribbleWinMax": 0.7,
   "MatchStarGoalBrake": 0.5,
   "MatchStarShotBrake": 0.15,
@@ -547,7 +547,7 @@
   "MatchFreeKickWall": 0.28,
   "MatchLongShotUrge": 1,
   "MatchLongShotXg": 1,
-  "MatchLongShotXgMin": 0.038,
+  "MatchLongShotXgMin": 0.035,
   "MatchShotBlockBase": 0.55,
   "MatchShotBlockFree": 0.2,
   "MatchShotBlockMax": 0.85,
@@ -719,16 +719,16 @@
   "MoraleLossStreakFrom": 3,
   "MoraleMinMinutes": 20,
   "MoraleMoodMax": [
-    -0.24,
-    -0.1,
+    -0.01,
+    0,
     0.05,
     0.1,
     0.2,
     0.36
   ],
   "MoraleMoodMin": [
-    -0.36,
-    -0.2,
+    -0.13,
+    -0.1,
     -0.05,
     0,
     0.1,
@@ -916,8 +916,8 @@
     14
   ],
   "MatchSaveTipShare": [
-    0.357,
-    0.65
+    0.3,
+    0.4
   ],
   "MatchTackleKeep": [
     0.75,
@@ -2507,5 +2507,56 @@
   ],
   "TrainCondIndividualBoth": 1.5,
   "ManagerMonthMinMatches": 3,
-  "ManagerMonthMinPct": 60
+  "ManagerMonthMinPct": 60,
+  "MatchCrossBlockCorner": [
+    0.9,
+    0.2
+  ],
+  "MatchCrossBlockCornerDist": [
+    8,
+    30
+  ],
+  "MatchCarryAfterBeat": 0.6,
+  "MatchCarryTightK": 0.45,
+  "MatchCarryTightSpace": 0.6,
+  "MatchDribbleChain": 0.7,
+  "MatchPassedNear": 3,
+  "MatchTackleInPath": 0.8,
+  "MatchTackleInPathCos": 0.5,
+  "MatchClearBehind": [
+    0.36,
+    0.14
+  ],
+  "MatchOneTwoBeyond": 5,
+  "MatchOneTwoFrom": 35,
+  "MatchOneTwoPass": 0.8,
+  "MatchReqRunCd": [
+    6,
+    9
+  ],
+  "MatchReqRunChance": 0.35,
+  "MatchReqRunFrom": 30,
+  "MatchReqRunGap": 2,
+  "MatchReqRunLen": [
+    8,
+    12
+  ],
+  "MatchReqRunPass": 0.8,
+  "MatchReqRunRoom": 4,
+  "MatchRunLead": 1,
+  "MatchIntroAttDelay": 1,
+  "MatchIntroCardStep": 1.2,
+  "MatchIntroIconDelay": 2,
+  "MatchIntroIconExit": 6,
+  "MatchIntroIconFade": 2.5,
+  "MatchIntroIconFrom": 0.02,
+  "MatchIntroIconGrow": 4.5,
+  "MatchIntroIconHold": 1.5,
+  "MatchIntroIconSize": 0.95,
+  "MatchReplayWipe": 1,
+  "MatchIntroSubStep": 0.75,
+  "SeasonPreviewDaysBefore": 1,
+  "SeasonPreviewMaxOdds": 5000,
+  "SeasonPreviewPointsPerOvr": 5.5,
+  "SeasonPreviewSigma": 12
 }

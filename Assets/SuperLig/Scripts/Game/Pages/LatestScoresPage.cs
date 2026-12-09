@@ -50,6 +50,7 @@ namespace SuperLig.Game.Pages
             var right = new VisualElement(); right.style.width = LeagueTable.PanelWidth; right.style.flexShrink = 0; right.style.alignSelf = Align.Stretch;   // tam tablo sığar (520'de yatay kayıyordu); skor listesi kalan eni alır
             string ttl; (ttl, _euro, _tClubs, _tMatches) = LeagueTable.ForDay(World, mine);   // Avrupa günü: o kupanın lig evresi (eskiden hep Premier League)
             var tw = Widget(ttl, out var twBody, 0f); tw.style.marginRight = 0; tw.style.flexShrink = 1; tw.style.maxHeight = Length.Percent(100); _tableSig = null;
+            CompLogos.WidgetIcon(tw, _euro != null ? _euro.Kind : mine != null && mine.Competition == CompetitionKind.Championship ? CompetitionKind.Championship : CompetitionKind.SuperLig);   // tablonun yarışmasının logosu (LeagueTable.ForDay ile aynı seçim)
             var tsv = new ScrollView(ScrollViewMode.Vertical); tsv.style.flexShrink = 1; twBody.Add(tsv); twBody.style.flexShrink = 1;   // Avrupa lig evresi 36 satır: kayar
             _tableBox = tsv;
             right.Add(tw);
@@ -131,7 +132,7 @@ namespace SuperLig.Game.Pages
                 if (list.Count == 0) continue;
                 int leader = kind == CompetitionKind.SuperLig ? LeaderBefore(World, list[0].M.Date) : -1;   // maça lider çıkan (günün maçları sayılmadan)
                 list = list.OrderBy(r => r.Mine ? 0 : 1).ThenBy(r => ListRank(World, r.M, leader)).ThenBy(r => World.GetClub(r.M.HomeClubId)?.DisplayName).ToList();   // kendi maçım, insan menajerlerin maçları (her yarışmada), Premier League'de liderin maçı, sonra ev sahibinin adına göre
-                var w = Widget($"{GameSession.CompetitionLabel(kind).ToUpperInvariant()}  ·  {list.Count} {(list.Count == 1 ? "MATCH" : "MATCHES")}", out var wb, 0f); w.style.marginRight = 0;
+                var w = Widget($"{GameSession.CompetitionLabel(kind).ToUpperInvariant()}  ·  {list.Count} {(list.Count == 1 ? "MATCH" : "MATCHES")}", out var wb, 0f); w.style.marginRight = 0; CompLogos.WidgetIcon(w, kind);   // başlıkta yarışmanın logosu
                 foreach (var r in list)
                 {
                     var h = World.GetClub(r.M.HomeClubId); var a = World.GetClub(r.M.AwayClubId);

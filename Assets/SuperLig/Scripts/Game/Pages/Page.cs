@@ -188,14 +188,19 @@ namespace SuperLig.Game.Pages
 
         /// <summary>Yarışma bandı (Schedule'ın başlık kartı): yarışmanın renginde şerit — Premier League / Championship açık zemin lacivert yazı, Şampiyonlar Ligi mavi, Avrupa Ligi turuncu, FA Cup yeşil —
         /// ad + "›" (tıklayınca turnuva sayfası), sağda RULES. Schedule sütunlarının başında ve kura / tur mesajlarının üstünde (Inbox, MatchKey "comp:&lt;kind&gt;").
-        /// season > 0: biten bir sezonun bandı (Competitions › Past Seasons) — tıklayınca turnuva sayfası o sezonla açılır, RULES yok.</summary>
-        public static VisualElement CompetitionBanner(CompetitionKind kind, string title = null, int season = 0)
+        /// season > 0: biten bir sezonun bandı (Competitions › Past Seasons) — tıklayınca turnuva sayfası o sezonla açılır, RULES yok.
+        /// Yarışmanın logosu adın solunda (CompLogos; Championship'te yok): big — Competitions sayfasının sütun başı, 90 px'lik bant ve yazılı tam logo; değilse 54 px'lik bant ve yazısız ikon.
+        /// Logo zemine göre: Premier League'in açık bandında kendi renginde, öbür bantlarda (mavi, turuncu, yeşil) beyaz.</summary>
+        public static VisualElement CompetitionBanner(CompetitionKind kind, string title = null, int season = 0, bool big = false)
         {
             var world = GameBootstrap.Instance?.World;
             string color = kind == CompetitionKind.ChampionsLeague ? "ucl" : kind == CompetitionKind.EuropaLeague ? "uel" : kind == CompetitionKind.FaCup ? "fac" : kind == CompetitionKind.Championship ? "efl" : "pl";
             title ??= GameSession.CompetitionLabel(kind).ToUpperInvariant();
-            var card = new VisualElement(); card.AddToClassList("comp-card"); card.AddToClassList(color);
+            var card = new VisualElement(); card.AddToClassList("comp-card"); card.AddToClassList(color); if (big) card.AddToClassList("big");
             card.tooltip = "Open the competition page — table, fixtures by matchday, stages, player stats";
+            bool white = color != "pl" && color != "efl";   // açık zeminde logonun kendi rengi
+            var logo = big ? CompLogos.Full(kind, 70, white) : CompLogos.Icon(kind, 32, white);
+            if (logo != null) { logo.AddToClassList("comp-card-logo"); card.Add(logo); }
             var t = new Label(title + "  ›") { pickingMode = PickingMode.Ignore }; t.AddToClassList("comp-card-title"); card.Add(t);
             card.RegisterCallback<ClickEvent>(e => { if (!(e.target is Button)) UIShell.Instance.Open(new CompetitionPage(kind, season)); });
             if (season > 0) return card;

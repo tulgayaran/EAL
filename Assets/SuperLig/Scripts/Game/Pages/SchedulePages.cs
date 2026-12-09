@@ -40,7 +40,9 @@ namespace SuperLig.Game.Pages
         {
             var today = world.Calendar.Today.Date;
             // lig + Avrupa + FA Cup, tarih sırasıyla; arka plan liginde son yayımdan sonra oynanmış maç oynanmamış görünür (League.Shown — yerine oynanmamış kopyası)
-            var matches = world.MatchesOf(club.Id).Select(m => !m.Played || League.Shown(m, today) ? m : new Match { Round = m.Round, Leg = m.Leg, Date = m.Date, HomeClubId = m.HomeClubId, AwayClubId = m.AwayClubId, Competition = m.Competition }).ToList();
+            // lig fikstürü açıklanmadıysa (draft sürüyor ya da "fixtures released" haberi gelmedi — GameSession.FixturesOut) lig maçları listede yoktur: liste haberle dolar
+            var gbs = GameBootstrap.Instance; var shown = gbs?.Session != null ? gbs.Session.ShownMatchesOf(gbs.LocalSeat, club.Id) : world.MatchesOf(club.Id);
+            var matches = shown.Select(m => !m.Played || League.Shown(m, today) ? m : new Match { Round = m.Round, Leg = m.Leg, Date = m.Date, HomeClubId = m.HomeClubId, AwayClubId = m.AwayClubId, Competition = m.Competition }).ToList();
             if (matches.Count == 0 && arrangeFriendly == null) { root.Add(Placeholder("No fixtures.")); return; }   // başka kulüp (kendi sayfamda boş liste de ARRANGE FRIENDLY ile çizilir)
             // Ay başlıkları
             var rows = new List<FxRow>();
@@ -110,7 +112,31 @@ namespace SuperLig.Game.Pages
                 int my = m.HomeClubId == club.Id ? m.HomeGoals : m.AwayGoals, opp = m.HomeClubId == club.Id ? m.AwayGoals : m.HomeGoals;
                 l.AddToClassList(my > opp ? "win" : my == opp ? "draw" : "loss");
             });
-            Col("comp", "COMPETITION", 150, m => EuroCompetition.KindName(m.Competition).ToUpperInvariant(), true, (l, m) => l.AddToClassList("comp"));
+            {
+                // Yarışma: yazısız logo (16 px, beyaz — satır zemini yarışmanın renginde) + ad; logosu olmayan yarışmada (Championship, hazırlık maçı) yalnız ad
+                var c = new Column { name = "comp", title = "COMPETITION", width = 170 };
+                SquadPage.Header(c, true);
+                c.makeCell = () =>
+                {
+                    var e = new VisualElement(); e.AddToClassList("cell"); e.AddToClassList("fx-cell"); e.AddToClassList("fx-comp-cell");
+                    var ic = new Image { scaleMode = UnityEngine.ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore }; ic.AddToClassList("fx-comp-logo"); e.Add(ic);
+                    var l = new Label { pickingMode = PickingMode.Ignore }; l.AddToClassList("fx-comp-text"); e.Add(l);
+                    e.RegisterCallback<ClickEvent>(_ => { if (e.userData is Match mm && mm.Played) openSummary?.Invoke(mm); });   // oynanmış maç: maç özeti paneli
+                    return e;
+                };
+                c.bindCell = (e, i) =>
+                {
+                    var r = rows[i]; var ic = (Image)e[0]; var l = (Label)e[1];
+                    foreach (var k in Classes) e.RemoveFromClassList(k);
+                    e.userData = r.M;
+                    if (r.Header != null) { e.AddToClassList("fx-month"); l.text = ""; ic.image = null; ic.style.display = DisplayStyle.None; return; }
+                    var m = r.M; l.text = EuroCompetition.KindName(m.Competition).ToUpperInvariant();
+                    var tex = CompLogos.Tex(m.Competition, false, true); ic.image = tex; ic.style.display = tex != null ? DisplayStyle.Flex : DisplayStyle.None;
+                    e.AddToClassList("comp"); e.AddToClassList(CompClass(m));
+                    if (m.Date.Date < today) e.AddToClassList("past"); else if (m.Date.Date == today) e.AddToClassList("today");
+                };
+                cols.Add(c);
+            }
             Col("round", "ROUND", 220, m => EuroCompetition.MatchLabel(m));
             var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 30, showAlternatingRowBackgrounds = AlternatingRowBackground.None };
             SquadPage.FixHeader(lv);
@@ -131,7 +157,9 @@ namespace SuperLig.Game.Pages
             foreach (var (kind, txt, cls) in new[] { (CompetitionKind.SuperLig, "PREMIER LEAGUE", "fx-sl"), (CompetitionKind.Championship, "CHAMPIONSHIP", "fx-ch"), (CompetitionKind.League, (world.LeagueOf(club.Id)?.Name ?? "League").ToUpperInvariant(), "fx-ch"), (CompetitionKind.EuropaLeague, "EUROPA LEAGUE", "fx-el"), (CompetitionKind.ChampionsLeague, "CHAMPIONS LEAGUE", "fx-cl"), (CompetitionKind.FaCup, "FA CUP", "fx-fa"), (CompetitionKind.Friendly, "FRIENDLY", "fx-fr") })
             {
                 if (mine ? kind == CompetitionKind.Championship : !matches.Any(m => m.Competition == kind)) continue;
-                var b = new Label(txt); b.AddToClassList("fx-legend"); b.AddToClassList(cls); legend.Add(b);
+                var lic = CompLogos.Icon(kind, 13);   // lejant: yarışmanın logosu (beyaz) + adı; logosuz yarışmada yalnız ad
+                if (lic == null) { var b = new Label(txt); b.AddToClassList("fx-legend"); b.AddToClassList(cls); legend.Add(b); }
+                else { var bx = new VisualElement(); bx.AddToClassList("fx-legend"); bx.AddToClassList(cls); bx.AddToClassList("fx-legend-logo"); lic.style.marginRight = 5; bx.Add(lic); var bl = new Label(txt); bl.AddToClassList("fx-legend-text"); bx.Add(bl); legend.Add(bx); }
             }
             if (mine)
             {
@@ -474,7 +502,7 @@ namespace SuperLig.Game.Pages
         private VisualElement MakeColumn(string title, CompetitionKind kind, string color, out VisualElement status, out ScrollView body)
         {
             var col = new VisualElement(); col.AddToClassList("comp-col");
-            col.Add(Card(title, kind, color));
+            col.Add(Card(title, kind, color, true));   // sütun başı: 90 px'lik bant, yazılı tam logo
             status = new VisualElement(); status.AddToClassList("comp-status"); col.Add(status);
             body = new ScrollView(ScrollViewMode.Vertical); body.AddToClassList("comp-body"); col.Add(body);
             return col;
@@ -487,8 +515,8 @@ namespace SuperLig.Game.Pages
             return col;
         }
 
-        /// <summary>Başlık kartı: turnuvanın renginde bant, ad + "›" (tıklayınca turnuva sayfası), sağda RULES (Page.CompetitionBanner; rengi yarışmadan).</summary>
-        private VisualElement Card(string title, CompetitionKind kind, string color) => CompetitionBanner(kind, title);
+        /// <summary>Başlık kartı: turnuvanın renginde bant, yazılı tam logo + ad + "›" (tıklayınca turnuva sayfası), sağda RULES (Page.CompetitionBanner; rengi yarışmadan). big: sütun başı (90 px).</summary>
+        private VisualElement Card(string title, CompetitionKind kind, string color, bool big = false) => CompetitionBanner(kind, title, 0, big);
 
         private static string Ordinal(int n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th");
 

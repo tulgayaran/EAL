@@ -45,7 +45,7 @@ namespace SuperLig.Game.Pages
             if (club != null) { var badge = ClubLogos.Badge(club, 72, 21); badge.style.marginRight = 14; badge.style.alignSelf = Align.Center; head.Add(badge); }
             var titles = new VisualElement();
             var name = new Label(_p.Name); name.AddToClassList("player-name"); titles.Add(name);
-            var sub = new Label($"{PositionFormat.Fm(_p.Position, _p.AltPositions)}  ·  {club?.DisplayName ?? (_p.Retired ? "Retired" : "Free agent")}  ·  {_p.Age} years old  ·  {_p.Nation}{(_p.Retiring ? "  ·  Retiring" : "")}"); sub.AddToClassList("player-sub"); if (_p.Retiring) sub.tooltip = SquadPage.RetiringTip; titles.Add(sub);
+            var sub = new Label($"{PositionFormat.Fm(_p.Position, _p.AltPositions)}  ·  {club?.DisplayName ?? (_p.Retired ? "Retired" : "Free agent")}  ·  {_p.Age} years old  ·  {_p.Nation}{PlayerCols.RetInline(_p)}"); sub.AddToClassList("player-sub"); titles.Add(sub);   // bırakacağını açıklamış oyuncu: başlık satırında tam cümle, emeklilik renginde
             head.Add(titles);
             root.Add(head);
 
@@ -978,10 +978,10 @@ namespace SuperLig.Game.Pages
             {
                 var c = _p.StatsIn((int)kind); if (c == null || c.Played == 0) continue; n++;
                 string kname = kind == CompetitionKind.League ? (_p.ClubId.HasValue ? World.LeagueOf(_p.ClubId.Value)?.Name : null) ?? "League" : EuroCompetition.KindName(kind);   // arka plan ligi: ligin kendi adı
-                body.Add(StatRow(kname, AppsText(c), c.Goals.ToString(), c.Assists.ToString(), RatingText(c), false));
+                body.Add(StatRow(kname, AppsText(c), c.Goals.ToString(), c.Assists.ToString(), RatingText(c), false, kind));
             }
             if (n == 0) body.Add(Line("No matches played yet", "muted"));
-            else if (n > 1) { var t = SeasonTotal(_p.StatsIn); body.Add(StatRow("Total", AppsText(t), t.Goals.ToString(), t.Assists.ToString(), RatingText(t), false)); }
+            else if (n > 1) { var t = SeasonTotal(_p.StatsIn); body.Add(StatRow("Total", AppsText(t), t.Goals.ToString(), t.Assists.ToString(), RatingText(t), false, CompetitionKind.Friendly)); }   // Total: logosuz boş yuva (adlar hizalı)
             return w;
         }
 
@@ -1042,10 +1042,15 @@ namespace SuperLig.Game.Pages
             return row;
         }
 
-        private static VisualElement StatRow(string a, string b, string c, string d, string e, bool header)
+        /// <param name="kind">Yarışma satırı: adın solunda 16 px'lik logo yuvası (yarışmanın logosu, beyaz; logosuz yarışmada boş — adlar hizalı kalır). null: başlık satırı (yuvasız).</param>
+        private static VisualElement StatRow(string a, string b, string c, string d, string e, bool header, CompetitionKind? kind = null)
         {
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("stat-row"); if (header) row.AddToClassList("head");
             Label L(string t, float wdt, bool num) { var l = new Label(t); l.AddToClassList("stat-cell"); if (num) l.AddToClassList("num"); if (wdt > 0) l.style.width = wdt; else l.style.flexGrow = 1; return l; }
+            if (kind.HasValue)
+            {
+                var slot = new VisualElement(); slot.AddToClassList("stat-logo"); var ic = CompLogos.Icon(kind.Value, 16); if (ic != null) slot.Add(ic); row.Add(slot);
+            }
             row.Add(L(a, 0, false)); row.Add(L(b, 56, true)); row.Add(L(c, 44, true)); row.Add(L(d, 44, true)); row.Add(L(e, 60, true));
             return row;
         }

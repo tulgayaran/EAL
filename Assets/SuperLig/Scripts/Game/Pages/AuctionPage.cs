@@ -65,6 +65,7 @@ namespace SuperLig.Game.Pages
             var name = new Label(p.Name); name.AddToClassList("auc-big-name"); name.AddToClassList("link"); name.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); PlayerMenu.Attach(name, p); top.Add(name);
             var pos = new Label(p.Position.ToString()); pos.AddToClassList("auc-pos"); pos.AddToClassList(PosClass(p.Position)); pos.style.marginLeft = 12; top.Add(pos);
             var meta = Muted($"  {p.Age} yrs · "); top.Add(meta); var fl = Flags.Icon(p.Nation); top.Add(fl); top.Add(Muted($" {p.Nation} · {from?.DisplayName ?? "Free agent"}"));
+            { var retL = PlayerCols.RetNote(p); if (retL != null) top.Add(retL); }   // bırakacağını açıklamış oyuncu: alan yalnız bu sezon için aldığını bilsin (tam cümle)
             body.Add(top);
 
             var stats = new VisualElement(); stats.AddToClassList("row"); stats.style.marginTop = 4; stats.style.alignItems = Align.Center;
@@ -186,7 +187,7 @@ namespace SuperLig.Game.Pages
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
                 if (i == d.AuctionIndex) row.AddToClassList("lead"); else if (a.Closed) row.AddToClassList("closed");
                 row.Add(Cell((i + 1).ToString(), "auc-age"));
-                var n = Cell(p.Name + (a.Bidders.Contains(seat) ? "  ★" : ""), "auc-name"); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n); PlayerMenu.AttachArea(row, p);
+                var n = Cell(PlayerCols.NameRet(p) + (a.Bidders.Contains(seat) ? "  ★" : ""), "auc-name"); PlayerCols.MarkRet(n, null, p); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n); PlayerMenu.AttachArea(row, p);
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
                 var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);
                 row.Add(PriceTag.RowCell(World, MyClub, p, wide));

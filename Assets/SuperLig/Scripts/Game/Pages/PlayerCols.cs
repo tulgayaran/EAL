@@ -241,9 +241,37 @@ namespace SuperLig.Game.Pages
                 var s = new Label(); s.AddToClassList("name-sub-line"); w.Add(s);
                 return w;
             };
-            c.bindCell = (e, i) => { var p = rows[i]; var l = (Label)e[0]; l.text = p.Name; l.userData = p; l.EnableInClassList("offer", OfferPending(p)); ((Label)e[1]).text = sub(p); };   // süren teklifim: ad sarı
+            c.bindCell = (e, i) =>
+            {
+                var p = rows[i]; var l = (Label)e[0]; l.text = p.Name; l.userData = p; l.EnableInClassList("offer", OfferPending(p));   // süren teklifim: ad sarı
+                var s = (Label)e[1]; s.text = p.Retiring ? RetiringNote : sub(p); s.EnableInClassList("ret", p.Retiring);   // bırakacağını açıklamış oyuncu: alt satırda emeklilik notu (yaş ve mevki kendi sütunlarında)
+            };
             return c;
         }
+
+        // ---------- Emeklilik notu ----------
+        /// <summary>EMEKLİLİK NOTU — karar (tasarım §2.9 Emeklilik): bırakacağını açıklamış oyuncu (Player.Retiring) alınabildiği ve raporlandığı her yerde YAZIYLA belli edilir (yalnız renk ya da rozet değil) —
+        /// onu alan menajer yalnız bu sezon için aldığını bilir. Metin her yerde aynıdır (SquadPage.RetiringTip); renk AGE sütunundaki emeklilik rengidir (.age-ret).</summary>
+        public const string RetiringNote = SquadPage.RetiringTip;
+        /// <summary>Zengin metinde emeklilik rengi (.age-ret ile aynı) — yalnız arayüz.</summary>
+        public const string RetHex = "DE9660";
+        /// <summary>Tek satırlı ad hücresi (açık artırma ve pazarlık tabloları): bırakacak oyuncunun adının yanında renkli "· retiring" (zengin metin); tam cümle ipucunda (MarkRet).</summary>
+        public static string NameRet(Player p) => p.Retiring ? $"{p.Name}  <color=#{RetHex}>· retiring</color>" : p.Name;
+        /// <summary>Aynı tabloların ad ve yaş hücresi: bırakacak oyuncuda ipucu tam cümledir; yaş hücresi emeklilik renginde.</summary>
+        public static void MarkRet(Label name, Label age, Player p)
+        {
+            if (p == null || !p.Retiring) return;
+            if (name != null) name.tooltip = RetiringNote;
+            if (age != null) { age.AddToClassList("age-ret"); age.tooltip = RetiringNote; }
+        }
+        /// <summary>Tam cümlelik renkli not etiketi (kürsüdeki oyuncu, pazarlık kartı, karşılaştırma raporu); bırakmayacak oyuncuda null.</summary>
+        public static Label RetNote(Player p)
+        {
+            if (p == null || !p.Retiring) return null;
+            var l = new Label(RetiringNote); l.AddToClassList("ret-note"); return l;
+        }
+        /// <summary>Satır içi not (oyuncu sayfasının başlık satırı): "  ·  Retiring at the end of the season" emeklilik renginde; bırakmayacak oyuncuda boş.</summary>
+        public static string RetInline(Player p) => p != null && p.Retiring ? $"  ·  <color=#{RetHex}>{RetiringNote}</color>" : "";
 
         /// <summary>Oyuncunun 1 yıllık toplam maliyeti: bonservis (VALUE) + bir yıllık maaş (WAGE P/A zaten yıllıktır = 12 aylık). Draft bütçesi de aynı toplamla ölçülür.</summary>
         public static long Cost1Y(Player p) => p.Value + p.Wage;

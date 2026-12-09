@@ -115,6 +115,7 @@ namespace SuperLig.Game.Pages
             top.Add(name);
             var pos = new Label(p.Position.ToString()); pos.AddToClassList("auc-pos"); pos.AddToClassList(PosClass(p.Position)); pos.style.marginLeft = 12; top.Add(pos);
             top.Add(Muted($"  {p.Age} yrs · ")); top.Add(Flags.Icon(p.Nation)); top.Add(Muted($" {p.Nation} · {from?.DisplayName ?? "Free agent"}"));
+            { var retL = PlayerCols.RetNote(p); if (retL != null) top.Add(retL); }   // bırakacağını açıklamış oyuncu: tam cümle
             var spacer = new VisualElement(); spacer.style.flexGrow = 1; top.Add(spacer);
             top.Add(PatienceBar(n));                                   // sağda: temsilcinin sabrı (yeşil → turuncu → kırmızı)
             body.Add(top);
@@ -268,9 +269,9 @@ namespace SuperLig.Game.Pages
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
                 if (id == _selected) row.AddToClassList("lead"); else if (n != null && n.Status != NegotiationStatus.Open) row.AddToClassList("closed");
                 int pid = id; row.RegisterCallback<ClickEvent>(_ => { _selected = pid; UIShell.Instance.Rebuild(); });
-                var nm = Cell(p.Name, "auc-name"); nm.AddToClassList("link"); row.Add(nm);
+                var nm = Cell(PlayerCols.NameRet(p), "auc-name"); PlayerCols.MarkRet(nm, null, p); nm.AddToClassList("link"); row.Add(nm);
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
-                row.Add(Cell(p.Age.ToString(), "auc-age"));
+                { var ag = Cell(p.Age.ToString(), "auc-age"); PlayerCols.MarkRet(null, ag, p); row.Add(ag); }
                 row.Add(NatCell(p.Nation));
                 row.Add(PriceTag.RowCell(World, MyClub, p, wide));
                 row.Add(Cell(Money.Format(Core.Rating.WageModel.Estimate(p)), "auc-num"));

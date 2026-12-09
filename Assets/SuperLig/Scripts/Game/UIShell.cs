@@ -533,7 +533,7 @@ namespace SuperLig.Game
             var calBtn = new Button { text = "PICK A DATE" }; calBtn.AddToClassList("tool-btn"); calBtn.AddToClassList("holiday-opt");
             var cal = new VisualElement(); cal.AddToClassList("holiday-cal"); cal.style.display = DisplayStyle.None;
             var matchDays = new Dictionary<DateTime, string>();   // kulübün maç günleri → ipucu (rakip, iç saha / deplasman)
-            foreach (var m in w.MatchesOf(club.Id))
+            foreach (var m in boot.Session?.ShownMatchesOf(boot.LocalSeat, club.Id) ?? w.MatchesOf(club.Id))   // lig fikstürü açıklanmadıysa lig maçları yok (GameSession.FixturesOut)
             {
                 if (m.Date.Date <= today || matchDays.ContainsKey(m.Date.Date)) continue;
                 bool home = m.HomeClubId == club.Id; var opp = w.GetClub(home ? m.AwayClubId : m.HomeClubId);
@@ -1425,7 +1425,7 @@ namespace SuperLig.Game
                 _topbar.Insert(titles != null && titles.parent == _topbar ? _topbar.IndexOf(titles) + 1 : 0, _nextBox);   // kulüp ve menajer adının hemen sağı
             }
             var s = boot.Session; var w = boot.World;
-            var m = club != null && s != null && w != null ? s.NextMatch(club.Id) : null;
+            var m = club != null && s != null && w != null ? s.NextShownMatch(boot.LocalSeat, club.Id) : null;   // lig fikstürü açıklanmadıysa lig maçı sayılmaz (GameSession.FixturesOut): gösterilecek maç yoksa kutu gizlenir
             _nextOpp = m == null ? null : w.GetClub(m.HomeClubId == club.Id ? m.AwayClubId : m.HomeClubId);
             _nextBox.style.display = _nextOpp == null ? DisplayStyle.None : DisplayStyle.Flex;
             if (_nextOpp == null) return;

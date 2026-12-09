@@ -39,6 +39,8 @@ namespace SuperLig.Core.Model
         /// <summary>Ligin bu sezonki kaydı (o sezon oynanmadıysa null).</summary>
         public LeagueSeason LeagueOf(string key) { foreach (var l in Leagues) if (l.Key == key) return l; return null; }
 
+        /// <summary>Sezonun önizlemesi (Model.SeasonPreview; tasarım §2.13 — sezon başındaki tahmini sıra ve şampiyonluk oranları); o sezon yayımlanmadıysa null. Kayda girer (v139).</summary>
+        public SeasonPreview Preview { get; set; }
         public Fixture Fixture { get; set; } = new Fixture();
         public Fixture ChampionshipFixture { get; set; }
         public ChampionshipPlayoff ChampionshipPlayoff { get; set; }
@@ -98,7 +100,7 @@ namespace SuperLig.Core.Model
         {
             var a = new SeasonArchive
             {
-                Season = w.Calendar.Season, Year = w.SeasonYear,
+                Season = w.Calendar.Season, Year = w.SeasonYear, Preview = w.SeasonPreview,
                 Fixture = w.Fixture, ChampionshipFixture = w.ChampionshipFixture, ChampionshipPlayoff = w.ChampionshipPlayoff,
                 ChampionsLeague = w.ChampionsLeague, EuropaLeague = w.EuropaLeague, FaCup = w.FaCup,
             };

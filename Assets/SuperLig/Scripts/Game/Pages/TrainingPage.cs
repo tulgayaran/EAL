@@ -87,7 +87,7 @@ namespace SuperLig.Game.Pages
             _club = club; _today = World.Calendar.Today.Date;
             _edits.Clear(); _strokePointer = -1;
             _cells.Clear(); _cellOf.Clear(); _brushBtns.Clear();
-            var matches = World.MatchesOf(club.Id).ToList();
+            var matches = Session.ShownMatchesOf(Boot.LocalSeat, club.Id).ToList();   // lig fikstürü açıklanmadıysa lig maçları takvimde yok (GameSession.FixturesOut)
             _matchDays = new HashSet<int>(matches.Select(m => DayIndexOf(m.Date)));
             var matchByDay = new Dictionary<int, Match>(); foreach (var m in matches) if (!matchByDay.ContainsKey(DayIndexOf(m.Date))) matchByDay[DayIndexOf(m.Date)] = m;
 
@@ -102,7 +102,7 @@ namespace SuperLig.Game.Pages
                 int days = (next.Date.Date - _today).Days;
                 nextText = $"Next match: {next.Date.ToString("ddd d MMM", Ui)} — {(home ? "v" : "at")} {opp?.DisplayName} · {EuroCompetition.KindName(next.Competition)}  ({(days <= 0 ? "today" : days == 1 ? "tomorrow" : days + " days")})";
             }
-            head.Add(Muted(nextText));
+            head.Add(next != null ? CompLogos.Prefix(next.Competition, Muted(nextText), 16) : Muted(nextText));   // başta sıradaki maçın yarışmasının logosu
             // Sağ üstte teknik ekip: koç sayıları ve alan çarpanları (StaffEffects; tıklanınca Staff sayfası)
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); head.Add(spacer);
             var bud = new VisualElement(); bud.AddToClassList("row"); bud.style.alignItems = Align.Center; bud.AddToClassList("link"); bud.RegisterCallback<ClickEvent>(_ => UIShell.Instance.ShowPage("staff"));
@@ -238,7 +238,7 @@ namespace SuperLig.Game.Pages
             // Turnuva adı + tur: "SÜPER LİG · MATCHDAY 5", "EUROPA LEAGUE · MATCHDAY 1", "CHAMPIONS LEAGUE · PLAY-OFF · 1ST LEG", "FA CUP · FIRST ROUND"
             string round = m.Competition == CompetitionKind.SuperLig ? $"Matchday {m.Round}" : m.Competition == CompetitionKind.FaCup ? DomesticCup.MatchLabel(m) : EuroCompetition.MatchLabel(m).Replace("League phase · ", "");
             string label = (m.Competition == CompetitionKind.Friendly ? "FRIENDLY" : $"{EuroCompetition.KindName(m.Competition)} · {round}").ToUpperInvariant();
-            var comp = new Label(label); comp.AddToClassList("trn-mcomp"); el.Add(comp);
+            var comp = new Label(label); comp.AddToClassList("trn-mcomp"); el.Add(TrnComp(m.Competition, comp));
             var who = new Label($"{(home ? "v" : "at")} {opp?.DisplayName ?? "?"}"); who.AddToClassList("trn-mopp"); el.Add(who);
             string note = m.Played ? $"{(home ? m.HomeGoals : m.AwayGoals)}–{(home ? m.AwayGoals : m.HomeGoals)}  {(m.HomeGoals == m.AwayGoals ? "D" : (m.HomeGoals > m.AwayGoals) == home ? "W" : "L")}" : home ? "HOME · no training" : "AWAY · no training";
             var n = new Label(note); n.AddToClassList("trn-mnote"); el.Add(n);
@@ -259,7 +259,7 @@ namespace SuperLig.Game.Pages
         {
             var boot = GameBootstrap.Instance; var world = boot.World; var today = world.Calendar.Today.Date; int todayIdx = world.Calendar.DayIndex;
             int Idx(DateTime d) => (d.Date - world.Settings.SeasonStart.Date).Days;
-            var matchByDay = new Dictionary<int, Match>(); foreach (var m in world.MatchesOf(club.Id)) { int k = Idx(m.Date); if (!matchByDay.ContainsKey(k)) matchByDay[k] = m; }
+            var matchByDay = new Dictionary<int, Match>(); foreach (var m in boot.Session.ShownMatchesOf(boot.LocalSeat, club.Id)) { int k = Idx(m.Date); if (!matchByDay.ContainsKey(k)) matchByDay[k] = m; }
             var card = new VisualElement(); card.AddToClassList("tw-card");
             for (int wk = 0; wk < weeks; wk++)
             {
@@ -307,6 +307,14 @@ namespace SuperLig.Game.Pages
             return el;
         }
 
+        /// <summary>Maç hücresinin yarışma satırı: yarışmanın logosu (12 px, beyaz) + "PREMIER LEAGUE · MATCHDAY 5", ortalı; yazı sığmazsa "…" ile kesilir. Logosuz yarışmada yalnız yazı.</summary>
+        private static VisualElement TrnComp(CompetitionKind kind, Label comp)
+        {
+            var row = CompLogos.Prefix(kind, comp, 12, Justify.Center); if (row == comp) return comp;
+            row.style.alignSelf = Align.Stretch; comp.style.alignSelf = Align.Auto; comp.style.flexShrink = 1; comp.style.minWidth = 0;
+            return row;
+        }
+
         private static VisualElement WeeksMatchCell(World world, Club club, Match m)
         {
             var el = new VisualElement(); el.AddToClassList("trn-cell"); el.AddToClassList("match"); el.style.backgroundColor = MatchColor;
@@ -314,7 +322,7 @@ namespace SuperLig.Game.Pages
             var logo = ClubLogos.Logo(opp, 26);
             if (logo != null) { logo.style.position = UnityEngine.UIElements.Position.Absolute; logo.style.left = 4; logo.style.top = 18; el.Add(logo); el.style.paddingLeft = 30; }
             string comp = m.Competition == CompetitionKind.Friendly ? "FRIENDLY" : EuroCompetition.KindName(m.Competition).ToUpperInvariant();
-            var c = new Label(comp); c.AddToClassList("trn-mcomp"); el.Add(c);
+            var c = new Label(comp); c.AddToClassList("trn-mcomp"); el.Add(TrnComp(m.Competition, c));
             var who = new Label($"{(home ? "v" : "at")} {opp?.DisplayName ?? "?"}"); who.AddToClassList("trn-mopp"); el.Add(who);
             var n = new Label(m.Played ? $"{(home ? m.HomeGoals : m.AwayGoals)}–{(home ? m.AwayGoals : m.HomeGoals)}" : home ? "HOME" : "AWAY"); n.AddToClassList("trn-mnote"); el.Add(n);
             var oc = opp; if (oc != null) el.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(oc));

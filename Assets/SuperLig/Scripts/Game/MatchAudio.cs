@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using SuperLig.Core.Sim;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -75,8 +76,93 @@ namespace SuperLig.Game
         }
 
         /// <summary>Sahaya çıkış müziği (StreamingAssets/Audio/walkout.mp3): seremoni başında çalar, bitince 1,5 sn'de söner. Tribün bu sırada kısık (SetQuiet).</summary>
-        public void PlayWalkout() { if (_walkout == null || _music == null) return; _music.clip = _walkout; _music.volume = 0.9f * Volume; _music.time = 0f; _music.Play(); }
-        public void StopWalkout(float fade = 1.5f) { if (_music != null && _music.isPlaying) StartCoroutine(FadeOutMusic(fade)); }
+        public void PlayWalkout() { PlayMusic(_walkout); }
+        private void PlayMusic(AudioClip clip) { if (clip == null || _music == null) return; _music.clip = clip; _music.volume = 0.9f * Volume; _music.time = 0f; _music.Play(); }
+        /// <summary>Seremoni müziğinin DUYULMAYA başladığı an (Time.unscaledTime): çalmaya başladığı an + parçanın başındaki sessizlik / yavaş giriş (LeadIn); henüz başlamadıysa −1 — MatchPage ikonu buna göre
+        /// çıkarır. IntroMissing: yarışmanın müzik dosyası yok (ikon beklemez).</summary>
+        public float IntroStartedAt { get; private set; } = -1f;
+        public bool IntroMissing { get; private set; }
+        private const float AudibleLevel = 0.15f;   // "müzik başladı" sayılan ilk tepe genliği (yalnız arayüz); Premier League.mp3 yavaş giriyor: 1,0 sn'ye kadar sessiz, bu düzeye ~1,7 sn'de varıyor
+        private readonly Dictionary<string, float> _introLead = new Dictionary<string, float>();
+        /// <summary>Parçanın başındaki sessizlik / yavaş giriş (sn): genliği AudibleLevel'i ilk aşan örneğe kadar; ilk 10 sn taranır. Okunamazsa 0.</summary>
+        private static float LeadIn(AudioClip clip)
+        {
+            try
+            {
+                int ch = Math.Max(1, clip.channels), n = Math.Min(clip.samples, clip.frequency * 10); if (n <= 0) return 0f;
+                var buf = new float[n * ch]; if (!clip.GetData(buf, 0)) return 0f;
+                for (int i = 0; i < buf.Length; i++) if (buf[i] > AudibleLevel || buf[i] < -AudibleLevel) return (i / ch) / (float)clip.frequency;
+                return 0f;
+            }
+            catch (Exception) { return 0f; }
+        }
+        private float Lead(string name) => _introLead.TryGetValue(name, out float l) ? l : 0f;
+        public void StopWalkout(float fade = 1.5f) { _introWant = null; if (_music != null && _music.isPlaying) StartCoroutine(FadeOutMusic(fade)); }
+
+        /// <summary>YARIŞMA SEREMONİSİ (maç öncesi; MatchPage.StartIntro): yarışmanın adı = ikon dosyası StreamingAssets/&lt;ad&gt;.png (.jpg da olur). null: seremoni yok (hazırlık maçı, Championship —
+        /// ilk 11 kartı hemen açılır, çıkış müziği çalar). Yarışmanın ne ikonu ne müziği varsa da seremoni yoktur (MatchPage).</summary>
+        public static string IntroName(CompetitionKind kind) => kind switch
+        {
+            CompetitionKind.SuperLig => "Premier League",
+            CompetitionKind.ChampionsLeague => "Champions League",
+            CompetitionKind.EuropaLeague => "Europa League",
+            CompetitionKind.FaCup => "FA Cup",
+            _ => null
+        };
+        /// <summary>Seremoninin müzik dosyası (StreamingAssets/&lt;ad&gt;.mp3, .ogg / .wav da olur): Champions League start.mp3 (oyunun açılış müziğiyle aynı dosya), Europa League Europa.mp3, öbürleri yarışmanın adıyla.</summary>
+        public static string IntroMusicName(CompetitionKind kind) => kind switch
+        {
+            CompetitionKind.ChampionsLeague => "start",
+            CompetitionKind.EuropaLeague => "Europa",
+            _ => IntroName(kind)
+        };
+        /// <summary>Müzik dosyası var mı (StreamingAssets kökünde .mp3 / .ogg / .wav).</summary>
+        public static bool IntroMusicExists(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            foreach (var ext in new[] { ".mp3", ".ogg", ".wav" }) if (File.Exists(Path.Combine(Application.streamingAssetsPath, name + ext))) return true;
+            return false;
+        }
+        /// <summary>Günün maçının seremoni müziği önceden yüklenir (MatchDayPage açılırken): maç ekranında gecikmeden çalar. Başka yarışmanın bellekteki müziği bırakılır (uzun parçalar açılmış hâlde yer tutar); çalan parçaya dokunulmaz.</summary>
+        public void PreloadIntro(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+            foreach (var k in new List<string>(_introClips.Keys))
+            {
+                if (k == name) continue;
+                var c = _introClips[k]; if (c != null && _music != null && _music.clip == c) { if (_music.isPlaying) continue; _music.clip = null; }
+                if (c != null) Destroy(c);
+                _introClips.Remove(k);
+            }
+            if (!_introClips.ContainsKey(name)) StartCoroutine(LoadIntro(name));
+        }
+        private readonly Dictionary<string, AudioClip> _introClips = new Dictionary<string, AudioClip>(); private readonly HashSet<string> _introLoading = new HashSet<string>(); private string _introWant;
+        /// <summary>Yarışmanın maç öncesi müziği: ilk kullanımda yüklenir (sonra bellekte); dosya yoksa çıkış müziği (walkout). StopWalkout ile söner.</summary>
+        public void PlayIntro(string name)
+        {
+            IntroStartedAt = -1f; IntroMissing = false;
+            if (string.IsNullOrEmpty(name)) { IntroMissing = true; PlayWalkout(); return; }
+            _introWant = name;
+            if (_introClips.TryGetValue(name, out var clip)) { if (clip != null) { PlayMusic(clip); IntroStartedAt = Time.unscaledTime + Lead(name); } else { IntroMissing = true; PlayWalkout(); } return; }
+            StartCoroutine(LoadIntro(name));
+        }
+        private IEnumerator LoadIntro(string name)
+        {
+            if (!_introLoading.Add(name)) yield break;   // zaten yükleniyor: biten yükleme istenen müziği kendisi başlatır
+            AudioClip got = null;
+            foreach (var ext in new[] { ".mp3", ".ogg", ".wav" })
+            {
+                string path = Path.Combine(Application.streamingAssetsPath, name + ext);
+                if (!File.Exists(path)) continue;
+                yield return LoadClip(path, c => got = c);
+                if (got != null) break;
+            }
+            _introClips[name] = got; _introLoading.Remove(name);   // yoksa null saklanır: yeniden aranmaz
+            _introLead[name] = got != null ? LeadIn(got) : 0f;
+            Debug.Log($"MatchAudio: intro {name} = {(got != null)} lead {Lead(name):0.00}s");
+            if (_introWant != name) yield break;   // bu arada seremoni bitti
+            if (got != null) { PlayMusic(got); IntroStartedAt = Time.unscaledTime + Lead(name); } else { IntroMissing = true; PlayWalkout(); }
+        }
         private IEnumerator FadeOutMusic(float fade)
         {
             float v0 = _music.volume, t0 = Time.time;

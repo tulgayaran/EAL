@@ -21,17 +21,19 @@ namespace SuperLig.Game.Pages
 
         public override VisualElement Build(string tab)
         {
+            var audio = MatchAudio.Ensure();   // maç sesleri ve yarışma müziği maç günü sayfası açılırken yüklenmeye başlar: maç ekranı açıldığında müzik gecikmeden çalar
             var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1;
             var today = World.Calendar.Today; var club = MyClub;
             var matches = Session.MainMatchesOn(today).Where(m => !m.Played).ToList();
             var mine = club == null ? null : matches.FirstOrDefault(m => m.HomeClubId == club.Id || m.AwayClubId == club.Id);
+            if (mine != null) audio?.PreloadIntro(MatchAudio.IntroMusicName(mine.Competition));   // günün maçının seremoni müziği (yarışmaya göre)
 
             var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
             var title = new Label($"MATCH DAY — {today.ToString("dddd d MMMM yyyy", Ui).ToUpperInvariant()}"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
             if (mine != null)
             {
                 var opp = World.GetClub(mine.HomeClubId == club.Id ? mine.AwayClubId : mine.HomeClubId);
-                var info = new Label($"{GameSession.CompetitionLabel(mine.Competition)}  ·  {(mine.HomeClubId == club.Id ? "v" : "at")} {opp?.DisplayName}  ·  {(mine.HomeClubId == club.Id ? "HOME" : "AWAY")}" + (mine.Attendance > 0 ? $"  ·  Attendance {mine.Attendance:N0}" : "")); info.AddToClassList("muted"); head.Add(info);   // seyirci sabah kesinleşir (Sim.Attendance)
+                var info = new Label($"{GameSession.CompetitionLabel(mine.Competition)}  ·  {(mine.HomeClubId == club.Id ? "v" : "at")} {opp?.DisplayName}  ·  {(mine.HomeClubId == club.Id ? "HOME" : "AWAY")}" + (mine.Attendance > 0 ? $"  ·  Attendance {mine.Attendance:N0}" : "")); info.AddToClassList("muted"); head.Add(CompLogos.Prefix(mine.Competition, info, 18));   // seyirci sabah kesinleşir (Sim.Attendance); başta yarışmanın logosu
             }
             page.Add(head);
             if (matches.Count == 0) { page.Add(Placeholder("No matches today.")); return page; }
@@ -51,7 +53,7 @@ namespace SuperLig.Game.Pages
             {
                 var list = matches.Where(m => m.Competition == kind).OrderBy(m => mine != null && m == mine ? 0 : 1).ThenBy(m => LatestScoresPage.ListRank(World, m)).ThenBy(m => World.GetClub(m.HomeClubId)?.DisplayName).ToList();   // kendi maçım, insan menajerlerin maçları (her yarışmada), sonra ev sahibinin adına göre
                 if (list.Count == 0) continue;
-                var w = Widget($"{GameSession.CompetitionLabel(kind).ToUpperInvariant()}  ·  {list.Count} {(list.Count == 1 ? "MATCH" : "MATCHES")}", out var wb, 0f); w.style.marginRight = 0;
+                var w = Widget($"{GameSession.CompetitionLabel(kind).ToUpperInvariant()}  ·  {list.Count} {(list.Count == 1 ? "MATCH" : "MATCHES")}", out var wb, 0f); w.style.marginRight = 0; CompLogos.WidgetIcon(w, kind);   // başlıkta yarışmanın logosu
                 foreach (var m in list)
                 {
                     var h = World.GetClub(m.HomeClubId); var a = World.GetClub(m.AwayClubId);
@@ -76,6 +78,7 @@ namespace SuperLig.Game.Pages
             right.style.alignSelf = Align.Stretch;
             var (ttl, euro, tClubs, tMatches) = LeagueTable.ForDay(World, mine);   // kendi maçımın yarışması: lig, Championship ya da Avrupa kupasının lig evresi (eskiden Avrupa günü de Premier League)
             var tw = Widget(ttl, out var tb, 0f); tw.style.marginRight = 0; tw.style.flexShrink = 1; tw.style.maxHeight = Length.Percent(100); tb.style.flexShrink = 1;
+            CompLogos.WidgetIcon(tw, euro != null ? euro.Kind : mine != null && mine.Competition == CompetitionKind.Championship ? CompetitionKind.Championship : CompetitionKind.SuperLig);   // tablonun yarışmasının logosu
             var tsv = new ScrollView(ScrollViewMode.Vertical); tsv.style.flexShrink = 1; tb.Add(tsv);   // Avrupa lig evresi 36 satır: kayar
             tsv.Add(euro != null ? EuroTable.Build(World, euro, club?.Id ?? -1, false, null, fill: true) : LeagueTable.Build(World, club?.Id ?? -1, false, tClubs, tMatches, 0, fill: true));
             right.Add(tw);

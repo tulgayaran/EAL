@@ -436,7 +436,7 @@ namespace SuperLig.Game.Pages
             var row = new VisualElement(); row.AddToClassList("row"); row.style.flexGrow = 1; row.style.minHeight = 0; row.style.alignItems = Align.Stretch;
             var w = Widget("LAST MATCH", out var body, 0f); w.AddToClassList("ct-last"); w.style.flexShrink = 0;
             var form = new Label(lu.FormationName); form.AddToClassList("ct-formation"); body.Add(form);
-            var info = new Label($"v {opp?.DisplayName ?? "?"} ({(side == 0 ? "H" : "A")}) · {gf}–{ga} · {m.Date.ToString("d MMMM yyyy", Ui)} · {GameSession.CompetitionLabel(m.Competition)}"); info.AddToClassList("ct-match"); body.Add(info);
+            var info = new Label($"v {opp?.DisplayName ?? "?"} ({(side == 0 ? "H" : "A")}) · {gf}–{ga} · {m.Date.ToString("d MMMM yyyy", Ui)} · {GameSession.CompetitionLabel(m.Competition)}"); info.AddToClassList("ct-match"); body.Add(CompLogos.Prefix(m.Competition, info, 16));   // başta maçın yarışmasının logosu
             body.Add(LastMatchPitch(lu));
             row.Add(w);
 

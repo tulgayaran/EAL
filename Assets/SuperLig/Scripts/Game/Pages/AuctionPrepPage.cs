@@ -67,9 +67,9 @@ namespace SuperLig.Game.Pages
             foreach (var (t, p) in mine.OrderByDescending(x => x.t.Fee + x.p.Wage))
             {
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
-                var n = Cell(p.Name, "auc-name"); n.AddToClassList("link"); var pp = p; n.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); row.Add(n); PlayerMenu.AttachArea(row, pp);
+                var n = Cell(PlayerCols.NameRet(p), "auc-name"); PlayerCols.MarkRet(n, null, p); n.AddToClassList("link"); var pp = p; n.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); row.Add(n); PlayerMenu.AttachArea(row, pp);
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
-                row.Add(Cell(p.Age.ToString(), "auc-age"));
+                { var ag = Cell(p.Age.ToString(), "auc-age"); PlayerCols.MarkRet(null, ag, p); row.Add(ag); }   // bırakacak oyuncunun yaşı emeklilik renginde
                 var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);
                 row.Add(Cell(Money.Format(t.Fee), "auc-num"));
                 row.Add(Cell(Money.Format(p.Wage), "auc-num"));
@@ -101,9 +101,9 @@ namespace SuperLig.Game.Pages
                 var p = World.GetPlayer(a.PlayerId);
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("auc-row");
                 row.Add(Cell((i + 1).ToString(), "auc-age"));   // açık artırma sırası (tüm çakışanlar içinde)
-                var n = Cell(p.Name, "auc-name"); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n); PlayerMenu.AttachArea(row, p);
+                var n = Cell(PlayerCols.NameRet(p), "auc-name"); PlayerCols.MarkRet(n, null, p); n.AddToClassList("link"); n.RegisterCallback<ClickEvent>(_ => OpenPlayer(p)); row.Add(n); PlayerMenu.AttachArea(row, p);
                 var pos = Cell(p.Position.ToString(), "auc-pos"); pos.AddToClassList(PosClass(p.Position)); row.Add(pos);
-                row.Add(Cell(p.Age.ToString(), "auc-age"));
+                { var ag = Cell(p.Age.ToString(), "auc-age"); PlayerCols.MarkRet(null, ag, p); row.Add(ag); }   // bırakacak oyuncunun yaşı emeklilik renginde
                 var nat = Flags.WithName(p.Nation, "auc-cell"); nat.AddToClassList("auc-nat"); row.Add(nat);
                 row.Add(PriceTag.RowCell(World, MyClub, p, wide));
                 row.Add(Cell(Money.Format(p.Wage), "auc-num"));

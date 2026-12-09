@@ -81,7 +81,7 @@ namespace SuperLig.Game.Pages
             cols.Add(PlayerCols.NameSub(rows, p => $"{p.Age}-year-old {PositionFormat.LongName(p.Position).ToLowerInvariant()}", 200));   // Scouting ile aynı satır
             cols.Add(PlayerCols.PosMapCol(rows));
             cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 110, p => PositionFormat.Fm(p.Position, p.AltPositions)));
-            cols.Add(SquadPage.TextCol(rows, "age", "AGE", 44, p => p.Age.ToString(), center: true));
+            cols.Add(SquadPage.AgeCol(rows, 44));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PlayerCols.Pa(rows));
             cols.Add(SquadPage.TextCol(rows, "fee", "FEE €", 82, p => Money.Plain(Session.SigningTerms(Boot.LocalSeat, p.Id).fee), p => "num", center: true));   // € yalnız başlıkta

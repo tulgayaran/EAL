@@ -37,6 +37,29 @@ namespace SuperLig.Game.Pages
         public override string Title => _league != null ? _league.Name : EuroCompetition.KindName(_kind);
         public override string Icon => "🏆";
 
+        // SEASON PREVIEW sekmesi (Premier League; tasarım §2.13, §11.10): seçili sezonun önizlemesi varsa sayfa iki sekmelidir — Overview (sayfanın kendisi) · Season Preview (sezon başındaki tahmin:
+        // tahmini sıra, kulüp, şampiyonluk oranı, yanında o anki / son lig sırası). Önizlemesi olmayan sezonda (yayımlanmadan önce; eski kayıt) sayfa sekmesizdir.
+        private const string OverviewTab = "Overview", PreviewTab = "Season Preview";
+        private string _tab;   // gösterilen sekme (Build'de yazılır): SEASON seçimi değişince korunur
+        /// <summary>Seçili sezonun önizlemesi (süren sezonda World.SeasonPreview, biten sezonda arşivdeki); Premier League dışında ve yayımlanmadıysa null.</summary>
+        private SeasonPreview PreviewData
+        {
+            get
+            {
+                if (_kind != CompetitionKind.SuperLig || _league != null || Boot?.World == null) return null;
+                if (_season > 0) return World.ArchiveOf(_season)?.Preview;
+                var p = World.SeasonPreview; return p != null && p.Year == World.SeasonYear ? p : null;
+            }
+        }
+        public override IReadOnlyList<string> Tabs => PreviewData != null ? new[] { OverviewTab, PreviewTab } : null;
+        /// <summary>SEASON seçimi değişti: Premier League'de sekme çubuğu seçilen sezona göre yenilenir (UIShell.Show — önizlemesi olan sezonda Season Preview sekmesi çıkar, olmayanda kalkar);
+        /// öbür yarışmalarda sayfa yerinde yeniden kurulur.</summary>
+        private void SeasonChanged()
+        {
+            if (_kind == CompetitionKind.SuperLig && _league == null) UIShell.Instance.Show(this, PreviewData != null ? _tab : null);
+            else UIShell.Instance.Rebuild();
+        }
+
         /// <summary>Seçili sezonun arşivi (World.History; tasarım §2.10). Süren sezonda null: veriler dünyadan okunur.</summary>
         private SeasonArchive Arch => _season > 0 && _league == null ? World.ArchiveOf(_season) : null;
         /// <summary>Arka plan liginin seçili biten sezonu (SeasonArchive.Leagues). Süren sezonda ve ligin o sezon kaydı yoksa null.</summary>
@@ -64,6 +87,7 @@ namespace SuperLig.Game.Pages
         {
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.AddToClassList("page"); scroll.style.flexGrow = 1;
             var root = scroll.contentContainer;
+            _tab = tab;
             if (_season > 0 && World.ArchiveOf(_season) == null) _season = 0;   // arşivde olmayan sezon (başka kayıt yüklendi): süren sezon
             if (_season > 0 && _league != null && LeagueArch == null) _season = 0;   // lig o sezon oynanmadı: süren sezon
             _view = null;
@@ -102,6 +126,7 @@ namespace SuperLig.Game.Pages
                 : _kind == CompetitionKind.FaCup ? (cup == null ? "Draw after the draft" : $"{who}  ·  Final {cup.Dates[cup.Dates.Length - 1].ToString("d MMMM yyyy", Ui)} at Wembley  ·  64 clubs from the third round, single matches, no replays")
                 : comp == null ? "Draw after the draft" : $"{who}  ·  Final {comp.Dates.Final.ToString("d MMMM yyyy", Ui)}  ·  36 clubs, Swiss-style league phase";
             var subL = new Label(sub); subL.AddToClassList("player-sub"); titles.Add(subL);
+            if (_league == null) { var fl = CompLogos.Full(_kind, 96); if (fl != null) { fl.AddToClassList("comp-page-logo"); head.Add(fl); } }   // yarışmanın yazılı tam logosu (beyaz; FA Cup'ta ikon), adın solunda
             head.Add(titles);
             var hsp = new VisualElement(); hsp.AddToClassList("grow"); head.Add(hsp);
             // SEASON seçicisi (ilk sezon bitince çıkar): süren sezon başta, ardından biten sezonlar (yeniden eskiye); arka plan liginde yalnız ligin kaydı olan sezonlar
@@ -112,11 +137,13 @@ namespace SuperLig.Game.Pages
                 var labels = seasons.Select(x => x.label).ToList();
                 var sdd = new DropdownField(labels, Math.Max(0, seasons.FindIndex(x => x.season == _season))) { tooltip = "Season" };
                 sdd.AddToClassList("years-dd"); sdd.AddToClassList("tac-dd"); sdd.style.width = 120; sdd.style.alignSelf = Align.Center; sdd.style.marginRight = 10;
-                sdd.RegisterValueChangedCallback(e => { int i = labels.IndexOf(e.newValue); if (i < 0) return; _season = seasons[i].season; _matchday = 0; _stage = -1; UIShell.Instance.Rebuild(); });
+                sdd.RegisterValueChangedCallback(e => { int i = labels.IndexOf(e.newValue); if (i < 0) return; _season = seasons[i].season; _matchday = 0; _stage = -1; SeasonChanged(); });
                 head.Add(sdd);
             }
             if (_league == null) { var rules = new Button(() => CompetitionRules.Show(_kind, World)) { text = "RULES", tooltip = "Format, qualification and what the winner gets" }; rules.AddToClassList("tool-btn"); rules.style.alignSelf = Align.Center; head.Add(rules); }
             root.Add(head);
+
+            { var pvw = PreviewData; if (tab == PreviewTab && pvw != null) { root.Add(PreviewPanel(pvw)); return scroll; } }   // Season Preview sekmesi (Premier League)
 
             if (_kind == CompetitionKind.League && lf == null && la == null) { root.Add(Placeholder("This league is not played in this save.")); return scroll; }
             if (IsLeagueKind && lf == null && la == null) { root.Add(Placeholder(arch != null ? $"No Championship in {arch.Label}." : "The Championship is not set up in this save.")); return scroll; }
@@ -139,6 +166,55 @@ namespace SuperLig.Game.Pages
             body.Add(right);
             root.Add(body);
             return scroll;
+        }
+
+        // ---------- SEASON PREVIEW sekmesi (Premier League) ----------
+        /// <summary>Sezon başındaki tahmin (Model.SeasonPreview): yayım günü ve önizleme tablosu — tahmini sıra, kulüp, şampiyonluk oranı; son sütunda kulübün o anki lig sırası (NOW; henüz maç
+        /// oynamadıysa "–"), biten sezonda son sırası (FINISHED) — tahminin üstündeyse yeşil, altındaysa kırmızı.</summary>
+        private VisualElement PreviewPanel(SeasonPreview pv)
+        {
+            var p = Panel("SEASON PREVIEW", out var b); p.style.width = 600; p.style.alignSelf = Align.FlexStart;
+            var date = Muted(pv.Date.ToString("d MMMM yyyy", Ui)); date.style.marginBottom = 6; b.Add(date);
+            var lf = LeagueFixture; var actual = new Dictionary<int, int>();
+            if (lf != null) foreach (var r in LeagueTable.Compute(World, MyClub?.Id ?? -1, LeagueClubs, lf.Matches)) actual[r.ClubId] = r.P > 0 ? r.Rank : 0;
+            b.Add(PreviewTable(World, pv, MyClub?.Id ?? -1, actual, Arch != null ? "FINISHED" : "NOW"));
+            return p;
+        }
+
+        /// <summary>Önizleme tablosu (Season Preview sekmesi ve gelen kutusundaki sezon önizlemesi mesajı): başlık satırı + kulüp başına satır — tahmini sıra, amblem + ad (tıklanınca kulüp sayfası; insan
+        /// kulübü mor, kendi kulübüm kalın ve satırı vurgulu), şampiyonluk oranı; actual verilirse son sütunda kulübün lig sırası (0 = henüz maç oynamadı: "–"; tahminden iyi yeşil, kötü kırmızı).
+        /// Yalnız sıra ve oran yazar — güç ya da olasılık sayısı yazmaz.</summary>
+        internal static VisualElement PreviewTable(World world, SeasonPreview pv, int myClubId, IDictionary<int, int> actual = null, string actualTitle = null)
+        {
+            Label Cell(string t, string cls) { var l = new Label(t) { pickingMode = PickingMode.Ignore }; l.AddToClassList("spv-cell"); l.AddToClassList(cls); return l; }
+            var box = new VisualElement(); box.AddToClassList("spv-table");
+            var head = new VisualElement(); head.AddToClassList("spv-row"); head.AddToClassList("head");
+            head.Add(Cell("PRED", "spv-pos")); head.Add(Cell("CLUB", "spv-club-head")); head.Add(Cell("TITLE ODDS", "spv-odds")); if (actual != null) head.Add(Cell(actualTitle ?? "NOW", "spv-now"));
+            box.Add(head);
+            for (int i = 0; i < pv.Rows.Count; i++)
+            {
+                var r = pv.Rows[i]; var club = world.GetClub(r.ClubId);
+                var row = new VisualElement(); row.AddToClassList("spv-row"); if (r.ClubId == myClubId) row.AddToClassList("mine");
+                row.Add(Cell((i + 1).ToString(), "spv-pos"));
+                var cc = new VisualElement(); cc.AddToClassList("spv-club");
+                if (club != null) { var bd = ClubLogos.Badge(club, 20); bd.style.flexShrink = 0; bd.style.marginRight = 8; cc.Add(bd); }
+                var n = new Label(club?.DisplayName ?? "—"); n.AddToClassList("spv-name");
+                if (club != null)
+                {
+                    n.EnableInClassList("human", club.IsHuman); n.EnableInClassList("mine", club.Id == myClubId);
+                    var c0 = club; n.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(c0));
+                }
+                cc.Add(n); row.Add(cc);
+                row.Add(Cell(r.Odds, "spv-odds"));
+                if (actual != null)
+                {
+                    int a = actual.TryGetValue(r.ClubId, out int av) ? av : 0;
+                    var now = Cell(a > 0 ? a.ToString() : "–", "spv-now"); if (a > 0 && a < i + 1) now.AddToClassList("up"); else if (a > i + 1) now.AddToClassList("down");
+                    row.Add(now);
+                }
+                box.Add(row);
+            }
+            return box;
         }
 
         // ---------- Sol: lig tablosu; Premier League'de altında insan menajerlerin sıra grafiği ----------
@@ -366,7 +442,10 @@ namespace SuperLig.Game.Pages
             var days = new List<(string title, DateTime date, List<Match> matches)>();
             if (IsLeagueKind)
             {
-                for (int r = 1; r <= LeagueFixture.RoundCount; r++) { var ms = LeagueFixture.Round(r).ToList(); days.Add(($"Matchday {r}", ms[0].Date, ms)); }
+                // Lig fikstürü açıklanmadıysa (draft sürüyor ya da "fixtures released" haberi gelmedi — GameSession.FixturesOut) süren sezonun maç günleri gösterilmez: panel "No fixtures."
+                bool hidden = Arch == null && (_kind == CompetitionKind.SuperLig || _kind == CompetitionKind.Championship) && !Session.FixturesOut(Boot.LocalSeat);
+                int rounds = hidden ? 0 : LeagueFixture.RoundCount;
+                for (int r = 1; r <= rounds; r++) { var ms = LeagueFixture.Round(r).ToList(); days.Add(($"Matchday {r}", ms[0].Date, ms)); }
                 // Championship: lig maçlarının ardından play-off günleri (kurulduysa) — her ayak ayrı gün, final tek maç
                 var po = Playoff;
                 if (_kind == CompetitionKind.Championship && po != null)

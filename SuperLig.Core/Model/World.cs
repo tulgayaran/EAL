@@ -130,6 +130,9 @@ namespace SuperLig.Core.Model
         public List<SeasonArchive> History { get; } = new List<SeasonArchive>();
         /// <summary>Aylık gelişim adımının (Sim.Development.MonthlyStep) ilk atıldığı ay (ay sayacı: yıl × 12 + ay − 1; 0 = henüz atılmadı): gelişim grafiği bir önceki aydan başlar. Kayda girer (v119).</summary>
         public int DevStartMonth { get; set; }
+        /// <summary>Süren sezonun önizlemesi (Model.SeasonPreview; tasarım §2.13): Premier League'in ilk maçından önce yayımlanır (GameSession.SeasonPreviewDaily), o güne kadar null;
+        /// sezon geçişinde arşive geçer (SeasonArchive.Preview). Kayda girer (v139).</summary>
+        public SeasonPreview SeasonPreview { get; set; }
         /// <summary>Verilen sezonun arşivi (sezon sayacıyla; 1 = ilk sezon); süren sezon ya da olmayan sezon için null.</summary>
         public SeasonArchive ArchiveOf(int season) { foreach (var a in History) if (a.Season == season) return a; return null; }
         /// <summary>Personel (FM27_Personel.dat; Model.Staff): id sırasıyla; kulübü olanlar Club.StaffIds'te, ötekiler havuzdadır (ClubId null). Boşsa (dosya yok) personel sistemi devre dışıdır —

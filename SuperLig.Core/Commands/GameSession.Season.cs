@@ -354,6 +354,7 @@ namespace SuperLig.Core.Commands
             // 1b) Arşiv (tasarım §2.10): biten sezonun kulüpleri, sıraları, fikstürleri, kupaları ve oyuncu istatistikleri — kulüpler lig değiştirmeden, sayaçlar sıfırlanmadan ve yeni fikstürler kurulmadan
             var archive = SeasonArchive.Capture(w, down, up, seasonClubs, moves);
             w.History.Add(archive);
+            w.SeasonPreview = null;   // biten sezonun önizlemesi arşive geçti (Capture); yenisi ilk lig maçından önce yayımlanır
             GameLog.Line($"Arşiv: sezon {archive.Season} ({archive.Label}) — {archive.AllMatches().Count()} maç ({archive.AllMatches().Count(m => m.Summary != null)} özetli), {archive.Players.Count} oyuncunun istatistiği, {archive.Leagues.Count} arka plan liginin son tablosu");
 
             // 1c) Emeklilik: bırakanlar dünyadan çıkar (istatistikleri arşive girdi; numaralarıyla bulunurlar)

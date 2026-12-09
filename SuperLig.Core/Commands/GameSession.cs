@@ -4273,7 +4273,8 @@ namespace SuperLig.Core.Commands
                     Post(s, InboxKind.Scout, $"Scout report: {p.Name}",
                         $"**{p.Name}** ({PositionFormat.Fm(p.Position, System.Array.Empty<Position>())}, {p.Age}, {(p.ClubId.HasValue ? World.GetClub(p.ClubId.Value).Name : "free agent")}) is known as **{(lbl == "scouted" ? "FULL" : lbl.ToUpperInvariant())}**" +   // tam rapor: rozetteki ad (FULL)
                         (scout != null ? $" — report by **{scout.Name}**" : "") +
-                        (a.Full ? $"{(scout != null ? "; " : " — ")}the values are {(scout != null ? "his" : "your scouts'")} estimate (signing the player reveals the real values)." : "."), null, p.Id);
+                        (a.Full ? $"{(scout != null ? "; " : " — ")}the values are {(scout != null ? "his" : "your scouts'")} estimate (signing the player reveals the real values)." : ".") +
+                        (p.Retiring ? " He is **retiring at the end of the season**." : ""), null, p.Id);   // emeklilik: rapor bırakacağını açıklamış oyuncuyu yazıyla söyler
                     GameLog.Event(World.Calendar.Today, $"scout raporu ({club.Name} ← {p.Name}): {before} → {after} ({lbl}{(a.Full ? "" : $"; +{gain:0.00} kademe")}){(scout != null ? $" · scout {scout.Name} ({scout.Stars:0.#}★, JA {scout[StaffAttr.JudgingAbility]} / JP {scout[StaffAttr.JudgingPotential]})" : "")}");
                 }
             }
@@ -4327,6 +4328,7 @@ namespace SuperLig.Core.Commands
             AiClubsDaily();   // yapay zekâ kulüplerinin pazarı: sanal bütçe, bekleyen alımlar, kulüpler arası transferler ve serbest oyuncu imzaları (insan oyuncusuna tekliflerden önce — bütçe güncel)
             AiSaleOffers();
             AiLoanOffers();   // yapay zekâ kulüplerinin kiralık ilgisi ve teklifi
+            SeasonPreviewDaily();   // sezon önizlemesi: ilk lig maçından SeasonPreviewDaysBefore gün önce (günün transferlerinden sonra — o günkü kadrolarla)
             PayLoanInstalments();
             foreach (var m in MatchesOn(World.Calendar.Today)) Attendance.Settle(World, m);   // günün maçlarının seyircisi ve bilet geliri kesinleşir (bugünkü fiyat değişikliği sonraki ev maçına kalır)
             foreach (var club in World.Clubs) if (club.InSuperLig) Finance.Daily(World, club, World.Calendar.Today);   // gelirler (kasa + defter), kulüp id sırası
@@ -4544,13 +4546,44 @@ namespace SuperLig.Core.Commands
         public static string CompBannerKey(CompetitionKind k) => CompBannerPrefix + (int)k;
         public const string ClubCardPrefix = "club:";
         public static string ClubCardKey(Club club) => club == null ? null : ClubCardPrefix + club.Id;
+        /// <summary>Sezon önizlemesi anahtarı ("preview:&lt;sezonun yılı&gt;"): arayüz gövdenin üstüne Premier League bandını, altına önizleme tablosunu çizer (tahmini sıra, kulüp, şampiyonluk oranı).</summary>
+        public const string PreviewPrefix = "preview:";
+        public static string PreviewKey(int year) => PreviewPrefix + year;
+
+        /// <summary>SEZON ÖNİZLEMESİ — karar (Sim.SeasonPreviewModel; tasarım §2.13): Premier League'in ilk maçından GameConfig.SeasonPreviewDaysBefore gün önce (geç kalındıysa ilk maç gününe kadar ilk fırsatta;
+        /// lig maçı oynandıysa o sezon yayımlanmaz) kulüplerin o günkü kadrolarından sezon tahmini çıkarılır — tahmini bitiş sırası ve şampiyonluk oranları —, World.SeasonPreview'a yazılır ve bütün
+        /// menajerlere basın mesajı olarak gider (favori ve iki takipçisi; menajerin kendi kulübünün tahmini sırası ve oranı; tablo arayüzde, anahtar PreviewKey). Sezonda bir kez. Zar yok.</summary>
+        private void SeasonPreviewDaily()
+        {
+            var w = World;
+            if (w.Draft == null || !w.Draft.Resolved || w.Fixture == null || w.Fixture.Matches.Count == 0) return;
+            if (w.SeasonPreview != null && w.SeasonPreview.Year == w.SeasonYear) return;
+            if (w.Fixture.Matches.Any(m => m.Played)) return;
+            DateTime first = w.Fixture.Matches.Min(m => m.Date).Date, today = w.Calendar.Today.Date;
+            if (today < first.AddDays(-Math.Max(0, GameConfig.Current.SeasonPreviewDaysBefore)) || today > first) return;
+            var pv = SeasonPreviewModel.Build(w); if (pv == null || pv.Rows.Count == 0) return;
+            w.SeasonPreview = pv;
+            string league = CompetitionLabel(CompetitionKind.SuperLig), season = w.SeasonLabel;
+            string Nm(PreviewRow r) => w.GetClub(r.ClubId)?.Name ?? "?";
+            var fav = pv.Rows[0];
+            string chasers = pv.Rows.Count > 2 ? $", ahead of {Nm(pv.Rows[1])} ({pv.Rows[1].Odds}) and {Nm(pv.Rows[2])} ({pv.Rows[2].Odds})" : pv.Rows.Count > 1 ? $", ahead of {Nm(pv.Rows[1])} ({pv.Rows[1].Odds})" : "";
+            string lead = $"**{Nm(fav)}** are the bookmakers' favourites for the {season} {league} title at **{fav.Odds}**{chasers}.";
+            GameLog.Line($"Sezon önizlemesi {season} yayımlandı ({pv.Rows.Count} kulüp)");   // günlüğe yalnız olay yazılır (sıra ve oranlar oyunun içinde)
+            for (int s = 0; s < World.HumanSeats; s++)
+            {
+                if (!SeatOccupied[s]) continue;
+                var club = w.GetHumanClub(s); int rank = club == null ? 0 : pv.RankOf(club.Id);
+                string mine = rank > 1 ? $"\n\n**{club.Name}** are tipped to finish **{Finance.Ordinal(rank)}** — {pv.Rows[rank - 1].Odds} for the title." : "";
+                Post(s, InboxKind.Press, $"{league} season preview", lead + mine, PreviewKey(pv.Year));
+            }
+        }
 
         /// <summary>Draft kapanışı: kurulumdaki Welcome mesajının gövdesi sezon başı özetiyle yenilenir ve okunmamış olur (kulüp kartı aynı kalır) — ayrı "Draft complete" mesajı yoktur.</summary>
         private void RewriteWelcome(int seat, Club club, int signed, int squad, long openingBalance)
         {
             var c = GameConfig.Current; var inv = System.Globalization.CultureInfo.GetCultureInfo("en-GB");
             var first = World.Fixture?.Of(club.Id).OrderBy(m => m.Date).FirstOrDefault();
-            string firstLine = first == null ? "" : $" The first league match is on **{first.Date.ToString("dddd d MMMM", inv)}**: {(first.HomeClubId == club.Id ? "at home to" : "away at")} **{World.GetClub(first.HomeClubId == club.Id ? first.AwayClubId : first.HomeClubId)?.Name}**.";
+            string firstLine = first == null ? "" : $" The first league match is on **{first.Date.ToString("dddd d MMMM", inv)}**.";   // yalnız gün — rakip ertesi günün fikstür haberiyle açıklanır (FixturesOut)
             int nStaff = club.StaffIds.Count; long staffW = StaffEffects.YearlyWages(World, club);
             string body = $"The board has appointed you as manager of **{club.Name}** and welcomes you to **{World.Settings.SeasonStart.Year}/{(World.Settings.SeasonStart.Year + 1) % 100:00}**.{firstLine}\n\n" +
                           $"Squad: **{squad} players** from the draft ({signed} signed), plus {club.YouthPlayerIds.Count} in the U21 squad" + (nStaff > 0 ? $"; backroom team of **{nStaff}** ({Money.Format(staffW)} a year)" : "") + ".\n\n" +
@@ -4571,7 +4604,37 @@ namespace SuperLig.Core.Commands
                 Inbox[s].RemoveAll(m => !m.Pending && (m.Title == "World setup report (log summary)" || IsDraftMessage(m)));   // draft mesajları zaten gelmez (DraftNote); kurulum raporu burada kalkar
         }
 
-        /// <summary>Lig fikstürü haberi (draft kapanışının ertesi günü görünür): sezonun ilk maçı (amblemli maç kartı) ve ilk beş lig maçı; tamamı Schedule'da.</summary>
+        // ---------- Lig fikstürünün açıklanması (tasarım §2.3) ----------
+        /// <summary>Fikstür haberinin başlığının sonu ("Premier League fixtures released"): haberi yazan (PostFixturesNews) ve tanıyan (IsFixturesNews) aynı metni kullanır.</summary>
+        private const string FixturesNewsTitle = "fixtures released";
+        /// <summary>Lig fikstürü haberi mi (PostFixturesNews'in mesajı): takvim haberi, başlığı "… fixtures released".</summary>
+        public static bool IsFixturesNews(InboxMessage m) => m != null && m.Kind == InboxKind.Calendar && m.Title != null && m.Title.EndsWith(FixturesNewsTitle, StringComparison.Ordinal);
+        /// <summary>LİG FİKSTÜRÜ AÇIKLANDI MI (koltuğun gözünden; karar). Fikstür dünya kurulurken ve sezon geçişinde çekilir (arka plan liglerinin günleri, takvim olayları ve kupa tarihleri ona dayanır)
+        /// ama menajere "fixtures released" haberi gelene kadar GÖSTERİLMEZ: draft sürerken ve haberin günü gelene kadar (draft kapanışının / sezon geçişinin ertesi günü — PostFixturesNews, ileri tarihli mesaj) hayır.
+        /// Ayrı durum tutulmaz: ölçü gelen kutusundaki haberin kendisidir — tarihi gelmemiş fikstür haberi varsa fikstür kapalıdır (haber görününce açılır; VisibleInbox ile aynı gün ölçüsü);
+        /// haberi olmayan koltukta (boş koltuk, izleyici) draft bitince açıktır. Yalnız GÖSTERİM kuralıdır: oyun mantığı (NextMatch, AutoPick, IsMatchDay, antrenman, hazırlık maçı günleri) fikstürün tamamını görür.</summary>
+        public bool FixturesOut(int seat)
+        {
+            var d = World.Draft; if (d != null && d.Active && !d.Resolved) return false;
+            if (seat < 0 || seat >= Inbox.Length) return true;
+            var today = World.Calendar.Today.Date; var box = Inbox[seat];
+            for (int i = box.Count - 1; i >= 0; i--) if (box[i].Date.Date > today && IsFixturesNews(box[i])) return false;
+            return true;
+        }
+        /// <summary>Fikstürü haberle açıklanan yarışma mı: Premier League ve Championship (iki ligin fikstürü birlikte açıklanır). Kupalar, hazırlık maçları ve arka plan ligleri bu kuralın dışındadır.</summary>
+        public static bool ReleasedWithFixtures(CompetitionKind k) => k == CompetitionKind.SuperLig || k == CompetitionKind.Championship;
+        /// <summary>Koltuğa GÖSTERİLEN maçlar (arayüz: Schedule, Home, üst şerit, Training takvimi, tatil takvimi, başka kulübün Fixtures sekmesi): kulübün bütün maçları (World.MatchesOf, aynı sıra);
+        /// lig fikstürü açıklanmadıysa oynanmamış lig maçları yoktur.</summary>
+        public IEnumerable<Match> ShownMatchesOf(int seat, int clubId)
+        {
+            var all = World.MatchesOf(clubId);
+            return FixturesOut(seat) ? all : all.Where(m => m.Played || !ReleasedWithFixtures(m.Competition));
+        }
+        /// <summary>Koltuğa gösterilen sıradaki maç (üst şerit): NextMatch'in gösterim karşılığı — lig fikstürü açıklanmadıysa sıradaki lig maçı sayılmaz.</summary>
+        public Match NextShownMatch(int seat, int clubId) => ShownMatchesOf(seat, clubId).Where(m => !m.Played && m.Date.Date >= World.Calendar.Today.Date).OrderBy(m => m.Date).ThenBy(m => (int)m.Competition).FirstOrDefault();
+
+        /// <summary>Lig fikstürü haberi (draft kapanışının / sezon geçişinin ertesi günü görünür): sezonun ilk maçı (amblemli maç kartı) ve ilk beş lig maçı; tamamı Schedule'da.
+        /// Haber görünene kadar lig fikstürü hiçbir ekranda gösterilmez (FixturesOut).</summary>
         private void PostFixturesNews(int seat, DateTime date)
         {
             var club = World.GetHumanClub(seat); if (club == null) return;
@@ -4579,7 +4642,7 @@ namespace SuperLig.Core.Commands
             var inv = System.Globalization.CultureInfo.GetCultureInfo("en-GB"); var first = ms[0];
             string Opp(Match m) => World.GetClub(m.HomeClubId == club.Id ? m.AwayClubId : m.HomeClubId)?.Name ?? "?";
             string lines = string.Join("\n", ms.Take(5).Select(m => $"{m.Date.ToString("ddd d MMM", inv)} — {(m.HomeClubId == club.Id ? "v" : "at")} **{Opp(m)}**"));
-            PostOn(seat, date, InboxKind.Calendar, $"{CompetitionLabel(CompetitionKind.SuperLig)} fixtures released",
+            PostOn(seat, date, InboxKind.Calendar, $"{CompetitionLabel(CompetitionKind.SuperLig)} {FixturesNewsTitle}",
                 $"The fixtures for the **{World.SeasonYear}/{(World.SeasonYear + 1) % 100:00} {CompetitionLabel(CompetitionKind.SuperLig)}** are out: {ms.Count} matches, starting {(first.HomeClubId == club.Id ? "at home to" : "away at")} **{Opp(first)}** on **{first.Date.ToString("dddd d MMMM", inv)}**.\n\n" +
                 $"Opening matches:\n{lines}\n\nThe full season is on the **Schedule** page.", first.Key);
         }

@@ -160,7 +160,7 @@ namespace SuperLig.Game.Pages
                     var badge = ClubLogos.Badge(opp, 28); badge.style.flexShrink = 0; badge.style.marginRight = 8; row.Add(badge);
                     var who = new Label($"{(home ? "v" : "at")} {opp.DisplayName}"); who.AddToClassList("tac-opp"); who.AddToClassList("link");
                     var oc = opp; who.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(oc)); row.Add(who);
-                    var comp = new Label(GameSession.CompetitionLabel(md.Competition)); comp.AddToClassList("muted"); comp.style.marginRight = 14; row.Add(comp);
+                    var comp = new Label(GameSession.CompetitionLabel(md.Competition)); comp.AddToClassList("muted"); comp.style.marginRight = 14; row.Add(CompLogos.Prefix(md.Competition, comp, 16));   // yarışmanın logosu adın solunda
                 }
             }
 

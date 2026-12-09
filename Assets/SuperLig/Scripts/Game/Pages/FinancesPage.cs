@@ -593,7 +593,7 @@ namespace SuperLig.Game.Pages
                 {
                     var comp = c;
                     long sub = Abs(FinanceInfo.Sum(club.Ledger, e => e.Kind == kind && e.Competition == comp, ss, to));
-                    body.Add(IncomeRow(FinanceInfo.Label(c), sub, KindColor(k), On(k) && On(k, c), true, v =>
+                    body.Add(IncomeRow(FinanceInfo.Label(c), sub, KindColor(k), On(k) && On(k, c), true, comp, v =>
                     {
                         if (v) { s_incomeOff.Remove(Key(kind, comp)); s_incomeOff.Remove(Key(kind)); }
                         else { s_incomeOff.Add(Key(kind, comp)); if (FinanceInfo.Competitions(kind).All(x => s_incomeOff.Contains(Key(kind, x)))) s_incomeOff.Add(Key(kind)); }
@@ -609,12 +609,15 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
-        private static VisualElement IncomeRow(string name, long amount, UnityEngine.Color color, bool on, bool sub, Action<bool> set)
+        private static VisualElement IncomeRow(string name, long amount, UnityEngine.Color color, bool on, bool sub, Action<bool> set) => IncomeRow(name, amount, color, on, sub, null, set);
+        /// <param name="comp">Yarışma alt satırı (TV Revenue / Prize Money altında): noktanın yanında yarışmanın logosu (14 px, beyaz; logosuz yarışmada yok).</param>
+        private static VisualElement IncomeRow(string name, long amount, UnityEngine.Color color, bool on, bool sub, CompetitionKind? comp, Action<bool> set)
         {
             var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("fin-row"); if (sub) r.AddToClassList("sub");
             var t = new Toggle { value = on }; t.AddToClassList("setup-toggle"); t.AddToClassList("fin-toggle");
             t.RegisterValueChangedCallback(e => set(e.newValue)); r.Add(t);
             var dot = new VisualElement(); dot.AddToClassList("fin-dot"); dot.style.backgroundColor = sub ? new UnityEngine.Color(color.r, color.g, color.b, 0.45f) : color; r.Add(dot);
+            var cl = comp.HasValue ? CompLogos.Icon(comp.Value, 14) : null; if (cl != null) { cl.AddToClassList("fin-comp-logo"); r.Add(cl); }
             var n = new Label(name); n.AddToClassList("fin-name"); if (!on) n.AddToClassList("off"); r.Add(n);
             var a = new Label(Money.Format(amount)); a.AddToClassList("fin-amt"); if (!on) a.AddToClassList("off"); r.Add(a);
             r.RegisterCallback<ClickEvent>(e => { if (e.target == r || e.target == n || e.target == a || e.target == dot) set(!on); });
@@ -734,7 +737,7 @@ namespace SuperLig.Game.Pages
                     foreach (var c in FinanceInfo.Competitions(k))
                     {
                         var comp = c;
-                        pb.Add(IncomeRow(FinanceInfo.Label(c), Abs(FinanceInfo.Sum(club.Ledger, e => e.Kind == kind && e.Competition == comp, from, to)), KindColor(k), On(k) && On(k, c), true, _ => { }));
+                        pb.Add(IncomeRow(FinanceInfo.Label(c), Abs(FinanceInfo.Sum(club.Ledger, e => e.Kind == kind && e.Competition == comp, from, to)), KindColor(k), On(k) && On(k, c), true, comp, _ => { }));
                     }
                 }
                 long all = Abs(FinanceInfo.Sum(club.Ledger, e => income ? FinanceInfo.IsIncome(e.Kind) : FinanceInfo.IsExpense(e.Kind), from, to));
