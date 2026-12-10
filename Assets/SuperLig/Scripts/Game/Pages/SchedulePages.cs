@@ -19,7 +19,8 @@ namespace SuperLig.Game.Pages
         public override VisualElement Build(string tab) => tab == "Calendar" ? Calendar() : Fixtures();
 
         /// <summary>Fikstür: lig + Avrupa + FA Cup tarih sırasıyla tek liste, AYA GÖRE bölümlü (ay başlığı satırı). Turnuva rozeti renkli (SL mavi, EL turuncu, CL lacivert,
-        /// FA Cup yeşil, Championship gül) yalnızca alttaki lejantta; satırlar turnuvanın renginde hafifçe tonlu, turnuva sütunu dolgusuz, açık renkli kalın yazı; H yeşil / A kırmızı; sonuç G/B/M yeşil / sarı / kırmızı; geçmiş maçlar soluk, bugün ▶.</summary>
+        /// FA Cup yeşil, Championship gül) yalnızca alttaki lejantta; oynanmamış maçın satırı turnuvanın renginde tonlu, OYNANMIŞ MAÇIN SATIRI DOLGUSUZ (yazı sayfanın koyu zemininde — karar: renkli satırlar sıradaki maçtan başlar, sezonun neresinde olunduğu görülür);
+        /// turnuva sütunu dolgusuz, açık renkli kalın yazı; H yeşil / A kırmızı; sonuç G/B/M yeşil / sarı / kırmızı; bugün ▶.</summary>
         private sealed class FxRow { public Match M; public string Header; }
         private static readonly string[] Classes = { "fx-sl", "fx-el", "fx-cl", "fx-fa", "fx-fr", "fx-ch", "past", "today", "win", "draw", "loss", "home", "away", "comp", "fx-month", "human" };
 
@@ -55,6 +56,7 @@ namespace SuperLig.Game.Pages
             }
             var cols = new Columns();
             Action<Match> openSummary = null;   // oynanmış maçın satırına (rakip hücresi dışında herhangi bir yere) tıklanınca: maç özeti paneli (aşağıda kurulur)
+            bool Done(Match m) => m.Played || m.Date.Date < today;   // oynanmış (ya da günü geçmiş) maç: satırın turnuva rengi kalkar (.fx-cell.past)
             string CompClass(Match m) => m.Competition == CompetitionKind.SuperLig ? "fx-sl" : m.Competition == CompetitionKind.Championship || m.Competition == CompetitionKind.League ? "fx-ch" : m.Competition == CompetitionKind.EuropaLeague ? "fx-el" : m.Competition == CompetitionKind.ChampionsLeague ? "fx-cl" : m.Competition == CompetitionKind.Friendly ? "fx-fr" : "fx-fa";
             void Col(string name, string title, float w, Func<Match, string> f, bool center = false, Action<Label, Match> style = null, bool headerText = false)
             {
@@ -74,7 +76,7 @@ namespace SuperLig.Game.Pages
                     if (r.Header != null) { l.text = headerText ? r.Header : ""; l.AddToClassList("fx-month"); return; }
                     var m = r.M; l.text = f(m);
                     l.AddToClassList(CompClass(m));
-                    if (m.Date.Date < today) l.AddToClassList("past"); else if (m.Date.Date == today) l.AddToClassList("today");
+                    if (Done(m)) l.AddToClassList("past"); if (m.Date.Date == today) l.AddToClassList("today");
                     style?.Invoke(l, m);
                 };
                 cols.Add(c);
@@ -100,7 +102,7 @@ namespace SuperLig.Game.Pages
                     var m = r.M; var opp = world.GetClub(m.HomeClubId == club.Id ? m.AwayClubId : m.HomeClubId);
                     ClubLogos.Bind(e, opp); e.userData = opp;
                     e.AddToClassList(CompClass(m));
-                    if (m.Date.Date < today) e.AddToClassList("past"); else if (m.Date.Date == today) e.AddToClassList("today");
+                    if (Done(m)) e.AddToClassList("past"); if (m.Date.Date == today) e.AddToClassList("today");
                     if (opp?.IsHuman == true) e.AddToClassList("human");
                 };
                 cols.Add(c);
@@ -133,7 +135,7 @@ namespace SuperLig.Game.Pages
                     var m = r.M; l.text = EuroCompetition.KindName(m.Competition).ToUpperInvariant();
                     var tex = CompLogos.Tex(m.Competition, false, true); ic.image = tex; ic.style.display = tex != null ? DisplayStyle.Flex : DisplayStyle.None;
                     e.AddToClassList("comp"); e.AddToClassList(CompClass(m));
-                    if (m.Date.Date < today) e.AddToClassList("past"); else if (m.Date.Date == today) e.AddToClassList("today");
+                    if (Done(m)) e.AddToClassList("past"); if (m.Date.Date == today) e.AddToClassList("today");
                 };
                 cols.Add(c);
             }

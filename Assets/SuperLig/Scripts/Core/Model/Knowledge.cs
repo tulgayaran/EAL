@@ -25,7 +25,8 @@ namespace SuperLig.Core.Model
     /// Kulüp bilgisi: kendi kadrosu + Club.KnownPlayerIds (imzalananlar, tam scout raporları) tam. Aralık içindeki gerçek konum
     /// oyuncu + seed ile deterministik (herkese aynı; yeniden bakınca değişmez). Tam tanımadan almak menajerin riskidir; imza açar.
     /// SEZON (karar, 2026-09-20): draft kapanınca kulübün scout listesi (Club.ScoutedPlayerIds = draft'ta sunulan liste) sabitlenir; listedekiler draft'taki
-    /// derecesiyle görünür (good good kalır; genişlikler kulübün scout seviyesine göre daralır), listede OLMAYAN herkes — bant A dahil, kulüp sayfası ya da
+    /// derecesiyle görünür (genişlikler kulübün scout seviyesine göre daralır) — liste de bir scout raporudur ve eskir (Decay; Sim.ScoutAge: derece 7–9 ayda bir kademe iner, herkese tam
+    /// görünen ünlü yıldızlar hariç — Famous), listede OLMAYAN herkes — bant A dahil, kulüp sayfası ya da
     /// arama fark etmez — NONE ve **scout bütçesinden bağımsız** sabit (draft) genişlikte (KnowDraftLevel; kamu payı sezon içinde geçmez).
     /// Scout'lar zamanla listeyi genişletir (scout raporu sistemi sonra) — bütçe farkı orada (hız/sayı), aralıkta değil.
     /// </summary>
@@ -249,13 +250,57 @@ namespace SuperLig.Core.Model
         public static double Factor(World world, Club viewer, Player p)
         {
             if (IsKnown(world, viewer, p)) return 0;
-            double f;
-            // Draft'ta scout listesindeki oyuncu kamu derecesiyle, liste dışındaki oyuncu en alt bantta (none); sezonda scout listesindekiler kamu derecesiyle, ötekiler en alt bantta (none)
-            bool listed = DraftPhase(world) ? DraftListed(world, viewer, p) : (viewer == null || !viewer.IsHuman || viewer.ScoutedPlayerIds.Contains(p.Id));
-            f = listed ? PublicFactor(world, p) : VagueFactor(world, p);
+            double f = BaseFactor(world, viewer, p);
             if (viewer != null && !DraftPhase(world) && viewer.ScoutReports.TryGetValue(p.Id, out int rep) && rep > 0) f = Math.Min(f, BandFactor(rep, p, world));
             if (viewer != null && !DraftPhase(world) && viewer.ScoutFactors.TryGetValue(p.Id, out double sf)) f = Math.Min(f, sf);   // bir haftalık görevlerin vardığı yer
             return f;
+        }
+
+        /// <summary>KAMU BİLGİSİNİN ÇARPANI — menajerin kendi scout bilgisi olmadan oyuncunun görüneceği yer (Factor'ın tabanı): draft'ta scout listesindeki oyuncu kamu derecesiyle, liste dışındaki
+        /// oyuncu en alt bantta (none); sezonda scout listesindekiler kamu derecesiyle, ötekiler en alt bantta (none).</summary>
+        public static double BaseFactor(World world, Club viewer, Player p)
+        {
+            bool listed = DraftPhase(world) ? DraftListed(world, viewer, p) : (viewer == null || !viewer.IsHuman || viewer.ScoutedPlayerIds.Contains(p.Id));
+            return listed ? PublicFactor(world, p) : VagueFactor(world, p);
+        }
+
+        /// <summary>Çarpan → bant: 3 full · 2 good · 1 fair · 0 en alt bant (poor / none).</summary>
+        private static int BandOf(double f) => f <= 0 ? 3 : f < GoodMax ? 2 : f < FairMax ? 1 : 0;
+
+        /// <summary>ÜNLÜ YILDIZ (karar): herkese tam görünen bant A oyuncusu — OVR ≥ DraftBandA ve bandın en ünlü KnowBandAFull'ü içinde (PublicFactor'ın bant A dalıyla aynı ölçü). Scout listesindeki
+        /// ünlü yıldızın bilgisi eskimez (CanDecay). Ölçü oyuncunun o günkü OVR'sine bağlıdır: yıldızlıktan düşen oyuncu olağan kurala döner.</summary>
+        public static bool Famous(World world, Player p)
+        {
+            var c = GameConfig.Current;
+            if (world == null || p == null || !c.KnowPublicBandA || p.Ovr < c.DraftBandA) return false;
+            return BandAPlace(world, p).rank < c.KnowBandAFull;
+        }
+
+        /// <summary>İnecek kademe var mı (Decay bir şey değiştirir mi): oyuncu en alt bandın üstünde görünüyor. Kendi oyuncusunda, kulübün scout listesindeki ünlü yıldızda (Famous — herkese tam,
+        /// eskimez), draft'ta ve yapay zekâda false.</summary>
+        public static bool CanDecay(World world, Club viewer, Player p)
+        {
+            if (world == null || viewer == null || p == null || !viewer.IsHuman || DraftPhase(world)) return false;
+            if (p.ClubId.HasValue && p.ClubId.Value == viewer.Id) return false;
+            if (viewer.ScoutedPlayerIds.Contains(p.Id) && Famous(world, p)) return false;
+            return BandOf(Factor(world, viewer, p)) > 0;
+        }
+
+        /// <summary>BİLGİ BİR KADEME İNER (rapor eskidi — Sim.ScoutAge; karar, tasarım §5.4 "Raporun eskimesi"): menajerin oyuncudaki bilgisi bir bant düşer — FULL → GOOD → FAIR → POOR.
+        /// Tam bilinen oyuncu good bandındaki yerine (BandFactor), ötekiler bir kademe aşağıya iner (bandın içindeki yer korunur). Varılan yer Club.ScoutFactors'a yazılır; tam rapor (KnownPlayerIds)
+        /// ve rapor düzeyi (ScoutReports) kalkar. SCOUT LİSTESİ DE ESKİR (karar: draft'ın bilinen oyuncuları ilk rapordur): listedeki oyuncunun kamu derecesi varılan yerden iyiyse oyuncu listeden
+        /// çıkar (Club.ScoutedPlayerIds) — artık kulübün kendi, eskiyen bilgisiyle görünür; liste dışındaki her raporlu oyuncu gibi. Scout görüşü (Club.ScoutViews) kalır. En alt bantta (POOR)
+        /// değişiklik yoktur. Kendi oyuncusunda, ünlü yıldızda, draft'ta ve yapay zekâda çalışmaz. Dönen: bilgi indi mi.</summary>
+        public static bool Decay(World world, Club viewer, Player p)
+        {
+            if (!CanDecay(world, viewer, p)) return false;
+            double before = Factor(world, viewer, p);
+            double level = before <= 0 ? LevelOf(BandFactor(2, p, world)) : LevelOf(before) - 1;
+            double f = FactorOf(Math.Max(0, level));
+            viewer.KnownPlayerIds.Remove(p.Id); viewer.ScoutReports.Remove(p.Id);
+            if (viewer.ScoutedPlayerIds.Contains(p.Id) && BandOf(PublicFactor(world, p)) > BandOf(f)) viewer.ScoutedPlayerIds.Remove(p.Id);   // liste bilgisi eskidi: kamu derecesi artık geçmez
+            viewer.ScoutFactors[p.Id] = f;
+            return true;
         }
 
         /// <summary>Rapor düzeyi → bandın içinde deterministik çarpan: 1 fair [GoodMax, FairMax), 2 good [KnowMinFactor, GoodMax); 3+ → 0 (tam).</summary>

@@ -67,28 +67,25 @@ namespace SuperLig.Core.Sim
         public IEnumerable<(int day, TrainingSession am, TrainingSession pm)> Entries => _days.OrderBy(kv => kv.Key).Select(kv => (kv.Key, kv.Value.am, kv.Value.pm));
         public int Count => _days.Count;
 
-        /// <summary>Haftanın gününe göre varsayılan (lig pazar): Pzt fizik/hücum · Sal taktik/savunma · Çar pas/teknik · Per hücum/taktik · Cum maç pratiği/savunma · Cmt maç pratiği/pas · Paz dinlenme.
-        /// Haftada 12 seans: Attacking 2, Defending 2, Possession 2, Tactical 2, Technical 1, Physical 1, Match Practice 2 (+ pazar dinlenme) — nötr planın (TeamTraining.NeutralPlan: Physical 1, Match Practice 2, beş alan 1,8'er)
-        /// tam sayılı yaklaşığı. Yakınında maç olmayan günlerde yapay zekâ bununla çalışır (PlanFor); insan kulübünde DEFAULTS düğmesi bununla doldurur.</summary>
-        public static (TrainingSession am, TrainingSession pm) DefaultFor(DayOfWeek dow) => dow switch
+        /// <summary>VARSAYILAN HAFTA (karar; GameConfig.TrainDefaultWeek — pazartesiden pazara, gün başına sabah ve öğleden sonra seans kodu; lig pazar oynanır): Pzt Rest / Attacking · Sal Tactical / Physical ·
+        /// Çar Defending / Technical · Per Attacking / Tactical · Cum Match Practice / Defending · Cmt Technical / Possession · Paz Rest / Rest. Haftada 11 seans: Physical 1, Attacking 2, Defending 2,
+        /// Possession 1, Technical 2, Tactical 2, Match Practice 1 — maçın ertesi sabahı dinlenme, Physical salı öğleden sonra, maçtan önceki gün yalnız sakin seanslar. NÖTR PLAN BU HAFTADIR
+        /// (TeamTraining.NeutralPlan: alan seviyelerinin nötr noktası bu haftanın dengesi). Yakınında maç olmayan günlerde yapay zekâ bununla çalışır (PlanFor); insan kulübünde COPY DEFAULTS TO
+        /// seçilen haftayı bununla doldurur. Dizi eksikse gün Rest / Rest.</summary>
+        public static (TrainingSession am, TrainingSession pm) DefaultFor(DayOfWeek dow)
         {
-            DayOfWeek.Monday => (TrainingSession.Physical, TrainingSession.Attacking),
-            DayOfWeek.Tuesday => (TrainingSession.Tactical, TrainingSession.Defending),
-            DayOfWeek.Wednesday => (TrainingSession.Possession, TrainingSession.Technical),
-            DayOfWeek.Thursday => (TrainingSession.Attacking, TrainingSession.Tactical),
-            DayOfWeek.Friday => (TrainingSession.MatchPractice, TrainingSession.Defending),
-            DayOfWeek.Saturday => (TrainingSession.MatchPractice, TrainingSession.Possession),
-            _ => (TrainingSession.Rest, TrainingSession.Rest)
-        };
+            var w = GameConfig.Current.TrainDefaultWeek; int i = (((int)dow + 6) % 7) * 2;   // pazartesi 0 … pazar 6
+            return w != null && i + 1 < w.Length ? (Coded(w[i]), Coded(w[i + 1])) : (TrainingSession.Rest, TrainingSession.Rest);
+        }
 
         /// <summary>Yakında maç yok (PlanFor'un sinceLast / toNext girdisi).</summary>
         public const int NoMatch = 999;
 
         /// <summary>FİKSTÜRE BAKAN PLAN (karar) — yapay zekâ kulüpleri ve, vekil / otomatik oynatmada, menajerin seçmediği günler. sinceLast = kulübün son maçından bu yana geçen gün, toNext = sıradaki maçına kalan gün
         /// (yoksa NoMatch). Sıra: (1) maçtan sonraki GameConfig.AiTrainRestAfter gün → AiTrainAfter (Rest / Rest); seat = insan kulübü (vekil / otomatik oynatma) → AiTrainSeatAfter (Tactical / Rest: aşinalık çalışılır).
-        /// (2) Maça AiTrainPlan'ın kapsadığı kadar gün kaldıysa o günün çifti — maça 1 gün: Possession / Technical · 2: Attacking / Defending · 3: Possession / Defending · 4: Match Practice / Attacking ·
-        /// 5: Match Practice / Physical (ağır seanslar — Physical, Match Practice — maça en uzak iki günde; maça 2 gün kala Attacking / Defending: sık maçta da iki alan çalışılır; maçtan önceki gün yalnız sakin seanslar). (3) Yakında maç yoksa hafta içi şablonu (DefaultFor). Maçlar 7 gün arayla oynanırken haftanın içeriği şablonla aynıdır
-        /// (Attacking 2, Defending 2, Possession 2, Technical 1, Physical 1, Match Practice 2), yalnız iki Tactical'ın yerinde iki Rest vardır ve sıra maça göredir; sık maçta gün azaldıkça önce ağır seanslar düşer.</summary>
+        /// (2) Maça AiTrainPlan'ın kapsadığı kadar gün kaldıysa o günün çifti — maça 1 gün: Technical / Possession · 2: Attacking / Defending · 3: Technical / Defending · 4: Match Practice / Attacking ·
+        /// 5: Rest / Physical (ağır seanslar — Physical, Match Practice — maça en uzak iki günde; maça 2 gün kala Attacking / Defending: sık maçta da iki alan çalışılır; maçtan önceki gün yalnız sakin seanslar). (3) Yakında maç yoksa varsayılan hafta (DefaultFor). Maçlar 7 gün arayla oynanırken haftanın içeriği varsayılan haftayla aynıdır
+        /// (Attacking 2, Defending 2, Possession 1, Technical 2, Physical 1, Match Practice 1), yalnız iki Tactical'ın yerinde Rest vardır ve sıra maça göredir; sık maçta gün azaldıkça önce ağır seanslar düşer.</summary>
         public static (TrainingSession am, TrainingSession pm) PlanFor(DayOfWeek dow, int sinceLast, int toNext, bool seat = false)
         {
             var c = GameConfig.Current;
@@ -160,8 +157,8 @@ namespace SuperLig.Core.Sim
     /// (kazanım × (1 − seviye/100) × antrenör çarpanı; kazanım beceri alanlarında TrainSessionGain, Physical'da TrainPhysicalSessionGain — Gain), her alan her gün biraz erir (yarı ömür: dört beceri alanı TrainHalfLifeDays = 10 gün, Physical TrainPhysicalHalfLifeDays = 42 gün — beceri alanlarında seviye son bir ayın çalışmasını gösterir: bütün haftası tek alana verilen çalışmanın etkisi 30 gün sonra ≈ %1'e iner; hafta başındaki seans hafta sonu maçında hâlâ sayılır).
     /// Match Practice dört beceri alanına çeyrek seans ekler. Maç günü seans yok (yalnız erime).
     ///
-    /// NÖTR NOKTA = NÖTR PLANIN DENGESİ (Neutral, NeutralPlan): 7 günün 1'i dinlenme, kalan 6 gün × 2 = 12 yuva; 2 yuva Match Practice, 1 yuva Physical, kalan 9 yuva beş alana (Attacking, Defending,
-    /// Possession, Technical, Tactical) eşit — 1,8'er (GameConfig.TrainNeutral*). Bu haftalık paylarla (seans / 7 gün gün, Match Practice'in çeyrek payları dâhil, antrenör ×1) ulaşılan denge seviyesi "etkisiz" (%0) sayılır; motor bu seviyelerde
+    /// NÖTR NOKTA = NÖTR PLANIN DENGESİ (Neutral, NeutralPlan). NÖTR PLAN VARSAYILAN HAFTADIR (karar; TrainingSchedule.DefaultFor, GameConfig.TrainDefaultWeek): haftada Physical 1, Attacking 2, Defending 2,
+    /// Possession 1, Technical 2, Tactical 2, Match Practice 1. Bu haftalık sayılarla (seans / 7 gün gün, Match Practice'in çeyrek payları dâhil, antrenör ×1) ulaşılan denge seviyesi "etkisiz" (%0) sayılır; motor bu seviyelerde
     /// antrenmansız kalibrasyonla aynı oynar. Normalize değer (Normalized): seviye ≥ nötr → (seviye − nötr) / (100 − nötr) ∈ [0, 1]; altında → (seviye − nötr) / nötr × 0,5 ∈ [−0,5, 0] — hiç çalışılmayan alan
     /// en çok tavan etkinin yarısı kadar eksi verir. Maça etki (TrainingEffect; motorda takımın bileşiklerine ve birkaç takım çarpanına): Attacking → Finish / LongShot / Heading / Penalty ×(1 + TrainAttackPct% × a),
     /// Create ×(1 + ½); Defending → Defend ×(1 + TrainDefendPct% × d), Aerial ×(1 + ¾), Press ×(1 + ½); Possession → BuildUp ×(1 + TrainPossessionPct% × p), Create ×(1 + ½), pas sapması ×(1 − TrainPassErrPct% × p),
@@ -293,17 +290,16 @@ namespace SuperLig.Core.Sim
             }
         }
 
-        private static double[] _neutral; private static (double, double, double, double, int, int, int) _neutralKey;
+        private static double[] _neutral; private static (double, double, double, double, long) _neutralKey;
 
-        /// <summary>Nötr planın haftalık seans payı: Rest / None 0 (dinlenme günleri yuva dışı), Match Practice TrainNeutralMatchPractice, Physical TrainNeutralPhysical, beş alan (Attacking, Defending, Possession,
-        /// Technical, Tactical) kalan yuvaları eşit paylaşır: ((7 − TrainNeutralRestDays) × 2 − MP − Physical) / 5 → 1,8.</summary>
+        /// <summary>Nötr planın haftalık seans sayısı = VARSAYILAN HAFTADAKİ seans sayısı (TrainingSchedule.DefaultFor; GameConfig.TrainDefaultWeek): Physical 1, Attacking 2, Defending 2, Possession 1,
+        /// Technical 2, Tactical 2, Match Practice 1; Rest / None 0.</summary>
         public static double NeutralPlan(TrainingSession s)
         {
-            var c = GameConfig.Current;
-            double slots = Math.Max(0, 7 - c.TrainNeutralRestDays) * 2.0;
-            double mp = Math.Min(slots, Math.Max(0, c.TrainNeutralMatchPractice)), ph = Math.Min(slots - mp, Math.Max(0, c.TrainNeutralPhysical));
-            double each = Math.Max(0, slots - mp - ph) / 5.0;
-            return s switch { TrainingSession.MatchPractice => mp, TrainingSession.Physical => ph, TrainingSession.Rest => 0, TrainingSession.None => 0, _ => each };
+            if (s == TrainingSession.Rest || s == TrainingSession.None) return 0;
+            int n = 0;
+            for (int d = 0; d < 7; d++) { var (am, pm) = TrainingSchedule.DefaultFor((DayOfWeek)d); if (am == s) n++; if (pm == s) n++; }
+            return n;
         }
 
         /// <summary>Nötr planın dengesi (nötr nokta): haftalık paylar günlere eşit yayılır (seans / 7 kesirli kazanım; Match Practice dört beceri alanına çeyrek), 60 hafta döndürülür, antrenör çarpanı 1. Ayarlar değişirse yeniden hesaplanır.</summary>
@@ -311,7 +307,8 @@ namespace SuperLig.Core.Sim
         {
             get
             {
-                var c = GameConfig.Current; var key = (c.TrainSessionGain, c.TrainPhysicalSessionGain, c.TrainHalfLifeDays, c.TrainPhysicalHalfLifeDays, c.TrainNeutralRestDays, c.TrainNeutralMatchPractice, c.TrainNeutralPhysical);
+                var c = GameConfig.Current; long wk = 0; if (c.TrainDefaultWeek != null) foreach (int v in c.TrainDefaultWeek) wk = unchecked(wk * 11 + v + 1);   // varsayılan haftanın izi
+                var key = (c.TrainSessionGain, c.TrainPhysicalSessionGain, c.TrainHalfLifeDays, c.TrainPhysicalHalfLifeDays, wk);
                 if (_neutral != null && _neutralKey.Equals(key)) return _neutral;
                 var perDay = new double[Areas];   // alan başına günlük seans eşdeğeri
                 foreach (TrainingSession s in Enum.GetValues(typeof(TrainingSession)))

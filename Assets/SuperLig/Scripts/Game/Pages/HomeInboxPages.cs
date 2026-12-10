@@ -712,19 +712,19 @@ namespace SuperLig.Game.Pages
         // yalnız YENİ gelen yanıt bekleyen soru öne geçer
         private static readonly Dictionary<int, InboxMessage> _lastSel = new Dictionary<int, InboxMessage>();
         private static readonly Dictionary<int, HashSet<InboxMessage>> _seenPending = new Dictionary<int, HashSet<InboxMessage>>();
-        // CONTINUE sonrası yeni mesaj (UIShell.GoToNewMail): koltuğun CONTINUE anında görünen mesajları — sayfa bir kez bu kümede olmayanlardan birini açar
-        private static readonly Dictionary<int, HashSet<InboxMessage>> _focusSeen = new Dictionary<int, HashSet<InboxMessage>>();
-        /// <summary>Bir sonraki kurulumda yeni mesajlardan (CONTINUE anında görünmeyenler: yeni yazılan ya da tarihi gelen zamanlanmış haber) yanıt bekleyen soru, yoksa en yenisi seçilir, okunmuş sayılır ve
-        /// görünür yere kaydırılır.</summary>
-        public static void FocusNew(int seat, HashSet<InboxMessage> seen) => _focusSeen[seat] = seen;
+        // En eski okunmamış mesaj (UIShell: gün ilerleyince yeni mesaj geldiyse — GoToNewMail — ve üst şeritteki MESSAGES ▶▶): sayfa bir kez onu açar
+        private static readonly HashSet<int> _focusOldestUnread = new HashSet<int>();
+        /// <summary>Bir sonraki kurulumda EN ESKİ OKUNMAMIŞ mesaj seçilir (en eski tarihli; aynı günde önce gelen), okunmuş sayılır ve görünür yere kaydırılır — karar: mesajlar eskiden yeniye, listede aşağıdan
+        /// yukarı okunur. Yanıt bekleyen soru da sırası gelince açılır; okunmuş sayılır ama yanıtlanana kadar listede okunmamış görünür (MUST RESPOND).</summary>
+        public static void FocusOldestUnread(int seat) => _focusOldestUnread.Add(seat);
         // Draft kapanışı (son personel gönderimi): sayfa bir kez Welcome (kulüp kartlı) mesajını açar — yanıt bekleyen sorular öne geçmez, okunmuş sayılır
         private static readonly HashSet<int> _focusWelcome = new HashSet<int>();
         /// <summary>Bir sonraki kurulumda Welcome mesajı seçilir (kulüp kartı; UIShell draft kapanınca çağırır).</summary>
         public static void FocusWelcome(int seat) => _focusWelcome.Add(seat);
         // Üst şeritteki MUST RESPOND düğmesi (UIShell.OnContinue): sayfa bir kez EN ESKİ TARİHLİ yanıt bekleyen mesajı açar
         private static readonly HashSet<int> _focusOldestPending = new HashSet<int>();
-        /// <summary>Bir sonraki kurulumda en eski tarihli yanıt bekleyen mesaj seçilir (aynı günün mesajlarından önce geleni), okunmuş sayılır ve görünür yere kaydırılır; CONTINUE sonrası
-        /// yeni mesaj odağının (FocusNew) yerine geçer.</summary>
+        /// <summary>Bir sonraki kurulumda en eski tarihli yanıt bekleyen mesaj seçilir (aynı günün mesajlarından önce geleni), okunmuş sayılır ve görünür yere kaydırılır; en eski okunmamış mesaj
+        /// odağının (FocusOldestUnread) yerine geçer.</summary>
         public static void FocusOldestPending(int seat) => _focusOldestPending.Add(seat);
 
         // Teklif mesajının paneli (TransferOfferPage gömülü kipi): seçili mesaj için bir örnek — sayfa yeniden kurulunca (yanıt, ağdan komut) aynı örnek kullanılır, taslak ve geçmiş adımı korunur
@@ -1023,11 +1023,11 @@ namespace SuperLig.Game.Pages
             foreach (var m in msgs) if (m.Pending) seen.Add(m);
             int remembered = _lastSel.TryGetValue(seat, out var lm) ? msgs.IndexOf(lm) : -1;   // son okunan mesaj (varsa) yerinde kalır
             int firstPending = msgs.FindIndex(m => m.Pending);
-            // CONTINUE sonrası yeni mesaj: doğrudan o açılır (yeni soru varsa o, yoksa en yeni) ve okunmuş sayılır
+            // Gün ilerleyince yeni mesaj geldiyse ya da MESSAGES ▶▶: en eski okunmamış mesaj açılır ve okunmuş sayılır
             int focus = -1;
             if (_focusOldestPending.Remove(seat))
             {
-                _focusSeen.Remove(seat);   // MUST RESPOND tıklandı: yeni mesaj odağı kullanılmış sayılır (soru yanıtlanıp sayfa yeniden kurulunca başka mesaja atlamasın)
+                _focusOldestUnread.Remove(seat);   // MUST RESPOND tıklandı: okunmamış odağı kullanılmış sayılır (soru yanıtlanıp sayfa yeniden kurulunca başka mesaja atlamasın)
                 int op = msgs.FindLastIndex(m => m.Pending);   // liste en yeniden en eskiye: sondaki yanıt bekleyen = en eski tarihli (aynı günde önce gelen)
                 if (op >= 0) { focus = op; MarkRead(msgs[op]); }
             }
@@ -1037,12 +1037,10 @@ namespace SuperLig.Game.Pages
                 var wel = msgs.FirstOrDefault(m => m.MatchKey != null && m.MatchKey.StartsWith(GameSession.ClubCardPrefix)) ?? msgs.FirstOrDefault(m => m.Title == "Welcome");
                 if (wel != null) { focus = msgs.IndexOf(wel); MarkRead(wel); }
             }
-            else if (_focusSeen.TryGetValue(seat, out var seenAtContinue))
+            else if (_focusOldestUnread.Remove(seat))
             {
-                _focusSeen.Remove(seat);
-                var fresh = new HashSet<InboxMessage>(msgs.Where(m => !seenAtContinue.Contains(m)));
-                var pick = msgs.FirstOrDefault(m => fresh.Contains(m) && m.Pending) ?? msgs.FirstOrDefault(fresh.Contains);
-                if (pick != null) { focus = msgs.IndexOf(pick); MarkRead(pick); }
+                int ou = msgs.FindLastIndex(m => !m.Read);   // liste en yeniden en eskiye: sondaki okunmamış = en eski (aynı günde önce gelen)
+                if (ou >= 0) { focus = ou; MarkRead(msgs[ou]); }
             }
             int sel = focus >= 0 ? focus : newPending >= 0 ? newPending : remembered >= 0 ? remembered : firstPending >= 0 ? firstPending : 0;
             if (msgs.Count > 0) { autoSelect = true; list.SetSelection(sel); autoSelect = false; if (focus >= 0 || newPending >= 0) list.RegisterCallbackOnce<GeometryChangedEvent>(_ => list.ScrollToItem(sel)); }   // yeni mesaj / soru görünür yere kaydırılır; diğer durumda kaydırma yerinde kalır (UIShell.Rebuild geri yazar)

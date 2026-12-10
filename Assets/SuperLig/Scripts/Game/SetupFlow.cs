@@ -383,6 +383,7 @@ namespace SuperLig.Game
                 if (string.IsNullOrWhiteSpace(addr)) { status.text = "Enter the host's address"; return; }
                 connect.SetEnabled(false); back.SetEnabled(false);
                 status.text = "Connecting…";
+                GameBootstrap.UpdateDeclined = false;   // elle bağlanma: reddedilen güncelleme yeniden sorulur
                 GameBootstrap.Instance.JoinAsync(addr, name, err =>
                 {
                     if (err != null) { status.text = err; connect.SetEnabled(true); back.SetEnabled(true); return; }

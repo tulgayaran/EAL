@@ -466,7 +466,9 @@ namespace SuperLig.Core.Commands
     public sealed class TrainingPlanRepeatCommand : Command
     {
         public int WeekStart { get; set; }
-        public override string Describe() => $"Tactical çalışmaları: {WeekStart}. günün haftası sonraki haftaya kopyalanır";
+        /// <summary>Hedef haftanın pazartesisi (gün sayısı; Training sayfasındaki COPY Wn TO Wm). int.MinValue = kaynak haftadan sonraki hafta.</summary>
+        public int To { get; set; } = int.MinValue;
+        public override string Describe() => $"Tactical çalışmaları: {WeekStart}. günün haftası {(To == int.MinValue ? "sonraki haftaya" : To + ". günün haftasına")} kopyalanır";
     }
 
     /// <summary>Bireysel antrenman sütunu: yeni mevki ya da ek odak (nitelik).</summary>
@@ -590,7 +592,7 @@ namespace SuperLig.Core.Commands
 
     // ---- Kadro / diziliş (Tactics sayfası) ----
     public enum LineupOp { AutoPick, SetFormation, Swap, MoveTo, Drop, Restore }
-    /// <summary>Kadro hamlesi: AutoPick (Formation: diziliş adı, boş = mevcut/varsayılan) · SetFormation (Formation) · Swap (PlayerId ↔ OtherId) · MoveTo (PlayerId → Slot: yer kodu ya da S1…S12) · Drop (PlayerId kadro dışı; sahadaysa yeri dizilişte boş kalır) ·
+    /// <summary>Kadro hamlesi: AutoPick (Formation: diziliş adı, boş = mevcut/varsayılan) · SetFormation (Formation; ilk 11 ve yedekler aynı kalır, oyuncular yeni şeklin en uygun yerlerine kayar) · Swap (PlayerId ↔ OtherId) · MoveTo (PlayerId → Slot: yer kodu ya da S1…S12) · Drop (PlayerId kadro dışı; sahadaysa yeri dizilişte boş kalır) ·
     /// Restore (Slot: "id:yer;id:yer;…;v:yer" — kadronun tamamı verilen hale döner, "v:yer" dizilişin boş yeridir; Tactics sayfasındaki UNDO).</summary>
     public sealed class LineupCommand : Command
     {
@@ -612,7 +614,7 @@ namespace SuperLig.Core.Commands
     }
 
     public enum TacticOp { Select, SetStyle, SetMentality, SetInstruction }
-    /// <summary>Taktik yuvası hamlesi: Select (Slot 0–2 etkin olur; boşsa etkin taktiğin kadrosu kopyalanır) · SetStyle (Slot, Style etiketi/adı) · SetMentality (Slot, Mentality) · SetInstruction (Slot, Instr 0–7, Level −2 … +2).</summary>
+    /// <summary>Taktik yuvası hamlesi: Select (Slot 0–2 etkin olur; kadro tektir — ayrılınan yuvanın ilk 11'i ve yedekleri kurulu öteki yuvalara taşınır, kurulmamış yuva boş kalır) · SetStyle (Slot, Style etiketi/adı) · SetMentality (Slot, Mentality) · SetInstruction (Slot, Instr 0–7, Level −2 … +2).</summary>
     public sealed class TacticCommand : Command
     {
         public TacticOp Op { get; set; }

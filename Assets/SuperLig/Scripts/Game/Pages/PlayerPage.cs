@@ -14,7 +14,7 @@ namespace SuperLig.Game.Pages
     /// Oyuncu sayfası (FM "Player › Overview" düzeni, bkz. Şema 12). Herhangi bir listede oyuncuya tıklayınca açılır; "‹" ile geri.
     /// Üst: kimlik kartı · sözleşme kartı · antrenör özeti (CA / PA yıldızı).
     /// Orta: mevki haritası + rol/görev · nitelikler (Teknik / Zihinsel / Fizik; kaleciye Kaleci; FM ölçeği 1–20) · bilgi paneli.
-    /// Alt widget'lar: FITNESS · DEVELOPMENT (niteliklerin değişimi; tıklayınca grafik penceresi — DevelopmentWindow) · CONTRACT · BANS · FORM · SEASON STATS · TRANSFER STATUS (bizim teklif
+    /// Alt widget'lar: FITNESS · DEVELOPMENT (niteliklerin değişimi; başlığı "DEVELOPMENT ›" tıklanınca grafik penceresi — DevelopmentWindow) · CONTRACT · BANS · FORM · SEASON STATS · TRANSFER STATUS (bizim teklif
     /// görüşmemizin durumu); ilk sezon bitince en altta CAREER (sezon sezon toplamlar).
     /// Alınmayanlar (karar 2026-09-12): Dynamics, Biography, Playing Time Pathway, Plans.
     /// Elimizde olmayan veriler yer tutucu (soluk metin) — ilgili sistem gelince dolacak.
@@ -917,7 +917,7 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>DEVELOPMENT (karar; tasarım §11.6): niteliklerin ekran değerindeki (1–20) değişim — iki satır: "Last month" ve "12 months", her birinde artan nitelik sayısı (yeşil ▲ n)
-        /// ve düşen nitelik sayısı (kırmızı ▼ n). Veri Sim.Development.History (gelişim kaydı + dalgalanma). Kutuya tıklanınca grafik penceresi açılır (DevelopmentWindow).
+        /// ve düşen nitelik sayısı (kırmızı ▼ n). Veri Sim.Development.History (gelişim kaydı + dalgalanma). Yalnız başlık ("DEVELOPMENT ›") tıklanır: grafik penceresi açılır (DevelopmentWindow); kutunun gövdesi tıklanmaz, üstüne gelince yanmaz.
         /// Nitelikleri tam bilinmeyen oyuncuda (Knowledge.IsKnown değil) "Not fully known" yazar ve pencere açılmaz — geçmiş kesin değerleri gösterirdi. İlk aylık adımdan önce satırlar "—"
         /// (pencere yine açılır: bugünkü değerler tek noktayla).</summary>
         private VisualElement DevelopmentWidget()
@@ -939,9 +939,12 @@ namespace SuperLig.Game.Pages
             }
             body.Add(DevRow("Last month", 1));
             body.Add(DevRow("12 months", 12));
-            var head = w.Q<Label>(className: "widget-title"); if (head != null) head.text = "DEVELOPMENT  ›";
-            w.AddToClassList("dev-widget"); w.tooltip = "Attribute changes month by month";
-            w.RegisterCallback<ClickEvent>(_ => DevelopmentWindow.Show(World, _p));
+            var head = w.Q<Label>(className: "widget-title");
+            if (head != null)
+            {   // yalnız başlık tıklanır (öteki kutuların "BAŞLIK ›" düzeni): turuncu, üstüne gelince beyaz
+                head.text = "DEVELOPMENT  ›"; head.AddToClassList("link"); head.tooltip = "Attribute changes month by month";
+                head.RegisterCallback<ClickEvent>(_ => DevelopmentWindow.Show(World, _p));
+            }
             return w;
         }
 

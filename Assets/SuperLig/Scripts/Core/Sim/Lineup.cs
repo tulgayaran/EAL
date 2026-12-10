@@ -289,23 +289,93 @@ namespace SuperLig.Core.Sim
             return Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
         }
 
-        /// <summary>Dizilişi değiştirir: önce mevcut ilk 11 yeni yerlere en uygun biçimde dağıtılır (kalanlar yedeğe), boş kalan yerler kadrodan doldurulur.</summary>
-        public void SetFormation(World world, Club club, string formation, CompetitionKind? comp = null) => SetFormation(world, club, FormationSlots(formation), comp);
-        /// <summary>Verilen 11 yere (hazır diziliş ya da kulübün kayıtlı özel dizilişi) geçiş. comp: sıradaki maçın yarışması — yalnız o grupta cezalı olan oynayamaz (yoksa herhangi bir ceza).</summary>
-        public void SetFormation(World world, Club club, string[] slots, CompetitionKind? comp = null)
+        /// <summary>Dizilişi değiştirir — İLK 11 DEĞİŞMEZ (karar: kadro tektir): sahadaki oyuncular yeni yerlere en uygun biçimde dağılır (Refit), yedekler olduğu gibi kalır; kadrodan oyuncu girmez,
+        /// sahadan oyuncu çıkmaz. Sahada 11'den az oyuncu varsa kalan yerler dizilişte boş kalır.</summary>
+        public void SetFormation(World world, string formation) => SetFormation(world, FormationSlots(formation));
+        /// <summary>Verilen 11 yere (hazır diziliş ya da kulübün kayıtlı özel dizilişi) geçiş; ilk 11 ve yedekler aynı kalır.</summary>
+        public void SetFormation(World world, string[] slots) => Place(world, PitchPlayers(this), BenchOrder(this), slots, null);
+
+        /// <summary>KADRO TEKTİR (karar; tasarım §11.7): bu taktik kendi şeklini korur, ilk 11'i ve yedekleri src'den alır — burada daha önce yeri olan oyuncu yerine, yeni gelenler en uygun boş yere (Refit).
+        /// Taktik yuvası değişirken ayrılınan yuvanın kadrosu kurulu öteki yuvalara böyle taşınır (GameSession.TacticMove).</summary>
+        public void TakeSquad(World world, Lineup src)
         {
-            var pool = world.PlayersOf(club).Where(p => p.AvailableFor(comp)).ToList();
-            var starters = pool.Where(p => IsStarter(p.Id)).ToList();
-            var bench = Slots.Where(kv => IsBenchCode(kv.Value)).OrderBy(kv => Order(kv.Value)).Select(kv => kv.Key).ToList();
+            if (src == null || ReferenceEquals(src, this)) return;
+            var own = new Dictionary<int, string>(Slots);
+            Place(world, PitchPlayers(src), BenchOrder(src), ShapeCodes.ToList(), id => own.TryGetValue(id, out var c) ? c : null);
+        }
+
+        /// <summary>Kadronun kopyası (yeni taktik yuvası aynı ilk 11 ve yedeklerle kurulur).</summary>
+        public Lineup Copy()
+        {
+            var lu = new Lineup();
+            foreach (var kv in Slots.OrderBy(kv => Order(kv.Value)).ThenBy(kv => kv.Key)) lu.Slots[kv.Key] = kv.Value;
+            foreach (var v in Vacant.OrderBy(Order)) lu.Vacant.Add(v);
+            return lu;
+        }
+
+        private static List<KeyValuePair<int, string>> PitchPlayers(Lineup lu) => lu.Slots.Where(kv => IsPitchCode(kv.Value)).OrderBy(kv => kv.Key).ToList();
+        private static List<int> BenchOrder(Lineup lu) => lu.Slots.Where(kv => IsBenchCode(kv.Value)).OrderBy(kv => Order(kv.Value)).ThenBy(kv => kv.Key).Select(kv => kv.Key).ToList();
+
+        /// <summary>Kadroyu yeniden yazar: verilen saha oyuncuları verilen şekle oturur (Refit), yedekler verilen sırayla; şeklin oyuncusuz kalan yerleri boş yer olur. Sözlük hep aynı sırayla dolar (yer sırası).</summary>
+        private void Place(World world, List<KeyValuePair<int, string>> starters, List<int> bench, IEnumerable<string> shape, Func<int, string> own)
+        {
+            var codes = shape.Where(IsPitchCode).Distinct().OrderBy(Order).ToList();
+            var next = Refit(world, starters, codes, own);
             Slots.Clear(); Vacant.Clear();
-            var used = new HashSet<int>();
-            Fill(this, slots, starters, used, true);     // önce eski ilk 11 içinden, yalnızca mevkisi tutan yere
-            Fill(this, slots, pool, used, true);         // boş kalanlar kadrodan (mevkisi tutan)
-            Fill(this, slots, pool, used, false);        // hâlâ boş varsa en yakın (mevki dışı)
+            foreach (var kv in next.OrderBy(kv => Order(kv.Value)).ThenBy(kv => kv.Key)) Slots[kv.Key] = kv.Value;
             int n = 0;
-            foreach (var id in bench.Concat(starters.Select(p => p.Id)).Distinct()) if (!used.Contains(id) && n < BenchSize && pool.Any(p => p.Id == id)) { Slots[id] = "S" + (++n); used.Add(id); }
-            FillBench(this, pool, used);
-            foreach (var code in slots) Vacate(code);   // doldurulamayan yer dizilişte boş kalır (seçilen diziliş korunur)
+            foreach (int id in bench) if (!Slots.ContainsKey(id) && n < BenchSize) Slots[id] = "S" + (++n);
+            foreach (var code in codes) Vacate(code);   // oyuncusuz kalan yer dizilişte boş kalır (şekil korunur)
+        }
+
+        /// <summary>İLK 11 DEĞİŞMEDEN YERLEŞTİRME (karar: taktik ya da diziliş değişince oyuncu değişmez, en uygun yere kayar — Tactics sayfası ve maç ekranı aynı hesabı kullanır): verilen oyuncular
+        /// (kimlik → şimdiki yer) verilen şeklin yerlerine dağıtılır; oyuncu eklenmez, çıkarılmaz. Sıra: (1) şimdi kalede olan kalede kalır; (2) own verilmişse (hedef taktiğin eski yerleşimi) orada yeri olan
+        /// oyuncu o yere; (3) kalanlar kalan saha yerlerine YERDEKİ GÜÇ TOPLAMI en büyük olacak biçimde (PositionFit.BestAtSlot; tam çözüm — yer alt kümeleri üzerinde dinamik programlama; toplam eşitse şimdiki
+        /// yerinde kalan çok olan); kaleye saha oyuncusu konmaz; (4) yeri kalmayan oyuncu şeklin boş yerine, o da yoksa şeklin dışındaki en uygun boş saha yerine. Tamsayı hesap; girdiler kimlik ve yer sırasına
+        /// dizilir — sözlük sırasına bağlı değildir, her bilgisayarda aynı sonuç (kilit-adım).</summary>
+        public static Dictionary<int, string> Refit(World world, IEnumerable<KeyValuePair<int, string>> players, IEnumerable<string> shape, Func<int, string> own = null)
+        {
+            var ps = players.GroupBy(kv => kv.Key).Select(g => g.First()).OrderBy(kv => kv.Key).ToList();
+            var codes = shape.Where(IsPitchCode).Distinct().OrderBy(Order).ToList();
+            var res = new Dictionary<int, string>(); var used = new HashSet<string>();
+            if (codes.Contains("GK")) foreach (var kv in ps) if (kv.Value == "GK") { res[kv.Key] = "GK"; used.Add("GK"); break; }   // (1) kaleci
+            if (own != null)                                                                                                          // (2) hedef taktikteki kendi yeri
+                foreach (var kv in ps) { if (res.ContainsKey(kv.Key)) continue; string c = own(kv.Key); if (c != null && codes.Contains(c) && used.Add(c)) res[kv.Key] = c; }
+            var rest = ps.Where(kv => !res.ContainsKey(kv.Key)).ToList();
+            var free = codes.Where(c => c != "GK" && !used.Contains(c)).ToList();
+            int n = rest.Count, m = free.Count, cols = Math.Max(n, m);
+            int Fit(int id, PitchSlot sl) { var p = world?.GetPlayer(id); return p == null || sl == null ? 0 : Rating.PositionFit.BestAtSlot(p, sl).ovr; }
+            if (n > 0 && m > 0 && cols <= 16)
+            {   // (3) tam çözüm: best[maske] = ilk popcount(maske) oyuncunun maskedeki yerlere en iyi dağılımı; oyuncu yerden çoksa fazlası boş sütuna düşer (puan 0)
+                var sc = new int[n, cols];
+                for (int i = 0; i < n; i++) for (int j = 0; j < m; j++) sc[i, j] = (Fit(rest[i].Key, Slot(free[j])) + 100) * 32 + (rest[i].Value == free[j] ? 1 : 0);
+                int full = 1 << cols; var best = new int[full]; var pick = new int[full]; var cnt = new int[full];
+                for (int k = 1; k < full; k++) { best[k] = int.MinValue; cnt[k] = cnt[k >> 1] + (k & 1); }
+                for (int mask = 0; mask < full; mask++)
+                {
+                    if (best[mask] == int.MinValue) continue;
+                    int i = cnt[mask]; if (i >= n) continue;
+                    for (int j = 0; j < cols; j++)
+                    {
+                        int bit = 1 << j; if ((mask & bit) != 0) continue;
+                        int v = best[mask] + sc[i, j];
+                        if (v > best[mask | bit]) { best[mask | bit] = v; pick[mask | bit] = j; }
+                    }
+                }
+                int end = -1;
+                for (int mask = 0; mask < full; mask++) if (cnt[mask] == n && best[mask] != int.MinValue && (end < 0 || best[mask] > best[end])) end = mask;
+                for (int i = n - 1, mask = end; i >= 0 && mask > 0; i--) { int j = pick[mask]; if (j < m) { res[rest[i].Key] = free[j]; used.Add(free[j]); } mask &= ~(1 << j); }
+            }
+            foreach (var kv in ps)
+            {   // (4) yeri kalmayan: şeklin boş yeri, yoksa şeklin dışındaki en uygun boş saha yeri (kale hariç)
+                if (res.ContainsKey(kv.Key)) continue;
+                var cand = codes.Where(c => c != "GK" && !used.Contains(c)).Select(Slot).ToList();
+                if (cand.Count == 0) cand = Pitch.Where(sl => !sl.IsGk && !used.Contains(sl.Code)).ToList();
+                var pickSlot = cand.OrderByDescending(sl => Fit(kv.Key, sl)).ThenBy(sl => Order(sl.Code)).FirstOrDefault();
+                if (pickSlot == null) continue;
+                res[kv.Key] = pickSlot.Code; used.Add(pickSlot.Code);
+            }
+            return res;
         }
 
         public static string[] FormationSlots(string formation)

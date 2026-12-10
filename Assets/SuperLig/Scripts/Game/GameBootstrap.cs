@@ -86,6 +86,16 @@ namespace SuperLig.Game
         public event System.Action SessionReplaced;
         /// <summary>İstemci: host bağlantısı koptu.</summary>
         public event System.Action NetDisconnected;
+
+        /// <summary>BU KURULUM (güncellemeyi host verir — NetUpdate; tasarım §10.6): build'de oyunun dosya listesi (Windows: SuperLig.exe'nin klasörü · Mac: SuperLig.app paketi), açılışta arka planda
+        /// hesaplanır (özetler persistentDataPath'teki önbellekte). Host bunu kaynak olarak verir (NetHost.UpdateSources), istemci parmak izini ve platformunu Hello'ya ekler (NetClient.Local). Editörde null: güncelleme yok.</summary>
+        public static NetUpdate.Source LocalBuild { get; private set; }
+        /// <summary>Windows host'un Mac kopyası: build klasörünün yanındaki "&lt;klasör&gt;_Mac" klasöründeki .app (NetUpdate.MacRoot; D:\EAL → D:\EAL_Mac) — Mac'teki menajere bu verilir. Host olurken yeniden okunur.</summary>
+        public static NetUpdate.Source MacBuild { get; private set; }
+        /// <summary>Bu kopya güncellenemiyorsa nedeni (Mac: macOS oyunu geçici bir yerden çalıştırıyor — App Translocation); null = güncellenebilir.</summary>
+        public static string UpdateBlocked { get; private set; }
+        /// <summary>Menajer zorunlu güncellemeyi reddetti (UpdatePrompt): otomatik yeniden bağlanma durur — host her seferinde yeniden sorardı. JOIN ONLINE GAME ile elle bağlanınca kalkar.</summary>
+        public static bool UpdateDeclined { get; set; }
         /// <summary>İstemci: host'tan kısa bildirim (kayıt sırasında "Saving game…") — kabuk bildirim olarak gösterir.</summary>
         public event System.Action<string> NetNotice;
         public string NetStatus { get; private set; } = "";
@@ -113,7 +123,14 @@ namespace SuperLig.Game
             try
             {
                 var t = TcpTransport.Host(port);
-                Host = new NetHost(Session, t, hostName);
+                Host = new NetHost(Session, t, hostName) { BuildVersion = Application.version };   // Mac kopyasının Info.plist sürümü bununla karşılaştırılır (ikisi de bundleVersion)
+                if (LocalBuild != null) Host.UpdateSources.Add(LocalBuild);   // güncellemeyi host verir: farklı kurulumla katılana bu klasörün dosyaları
+                if (LocalBuild != null && LocalBuild.Platform == NetUpdate.PlatformWindows)   // Mac'teki menajere build'in yanındaki _Mac klasöründeki .app (o an okunur: oyun açıkken alınan Mac build'i de görülür)
+                {
+                    var mac = NetUpdate.MacRoot(LocalBuild.Root);
+                    MacBuild = mac != null ? new NetUpdate.Source(mac, Path.Combine(Application.persistentDataPath, "update-manifest-mac.cache"), NetUpdate.PlatformMac) : null;
+                    if (MacBuild != null) { Host.UpdateSources.Add(MacBuild); Debug.Log("[net] Mac update source: " + mac); }
+                }
                 Host.Log += m => { Debug.Log("[net host] " + m); GameLog.Event(World.Calendar.Today, "ağ: " + m); };
                 Host.Applied += (seat, cmd) => RemoteApplied?.Invoke(seat, cmd);
                 Host.LobbyChanged += () => LobbyChanged?.Invoke();
@@ -143,7 +160,8 @@ namespace SuperLig.Game
             _connectName = string.IsNullOrWhiteSpace(managerName) ? "Manager" : managerName.Trim();
             _connectResult = onResult; NetPort = port;
             NetStatus = $"Connecting to {host}:{port}…";
-            _connectTask = Task.Run(() => TcpTransport.Connect(host, port, 6000));
+            var build = LocalBuild;
+            _connectTask = Task.Run(() => { build?.Wait(120000); return TcpTransport.Connect(host, port, 6000); });   // önce bu kurulumun dosya listesi (parmak izi Hello'ya gider; ilk açılışta birkaç saniye)
             LastHostAddress = address; LastManagerName = _connectName;
         }
 
@@ -158,7 +176,8 @@ namespace SuperLig.Game
                 cb?.Invoke(NetStatus); return;
             }
             var t = task.Result;
-            Client = new NetClient(t, _connectName, NetToken);
+            Client = new NetClient(t, _connectName, NetToken, LocalBuild);
+            { var c = Client; Client.UpdateOffered += o => UpdatePrompt.Show(c, o); }   // host'un kurulumu farklı: güncelleme önerisi
             Client.Log += m => { Debug.Log("[net client] " + m); try { if (World != null) GameLog.Event(World.Calendar.Today, "ağ: " + m); } catch { } };   // yeniden eşitleme nedeni ve kopma oyun günlüğüne de
             Client.Refused += reason => { NetStatus = "Refused: " + reason; };
             Client.Disconnected += () => { NetStatus = "Connection to the host was lost"; HostLost = true; NetDisconnected?.Invoke(); };
@@ -213,6 +232,7 @@ namespace SuperLig.Game
         public void Reconnect(System.Action<string> onResult)
         {
             if (Net != NetMode.Client && !HostLost) { onResult?.Invoke("Not a client"); return; }   // başarısız denemeden sonra Net geçici olarak Local kalır: kopukken (HostLost) yeniden denenebilir
+            if (UpdateDeclined) { onResult?.Invoke("You declined the host's update — quit and join again to update"); return; }   // host her denemede yeniden sorardı
             try { Client?.Dispose(); } catch { }
             Client = null;
             string addr = LastHostAddress; string name = LastManagerName;
@@ -268,6 +288,50 @@ namespace SuperLig.Game
             if (!DevLogs) PurgeDevLogs();   // build: önceki sürümlerden kalan düz metin günlükler ve maç kayıtları silinir (karar)
             MigrateOldSaves();
             BackupMissing();   // yedeği olmayan (ya da yedeğinden yeni) kayıtların yedeği alınır
+            bool win = Application.platform == RuntimePlatform.WindowsPlayer, mac = Application.platform == RuntimePlatform.OSXPlayer;
+            if (!Application.isEditor && (win || mac) && LocalBuild == null)   // güncelleme: oyunun dosya listesi (arka planda) — Windows exe'nin klasörü, Mac .app paketi (dataPath = SuperLig.app/Contents)
+            {
+                try { LocalBuild = new NetUpdate.Source(Directory.GetParent(Application.dataPath).FullName, Path.Combine(Application.persistentDataPath, "update-manifest.cache"), mac ? NetUpdate.PlatformMac : NetUpdate.PlatformWindows); }
+                catch (System.Exception ex) { Debug.LogWarning("Update manifest unavailable: " + ex.Message); }
+                if (mac && Application.dataPath.Contains("/AppTranslocation/"))   // indirilmiş, yeri değiştirilmemiş uygulamayı macOS salt okunur geçici bir kopyadan çalıştırır: oraya yazılamaz
+                    UpdateBlocked = "macOS is running this copy of SuperLig from a temporary place, so it cannot update itself. Move SuperLig to the Applications folder, open it from there and join again.";
+            }
+        }
+
+        /// <summary>GÜNCELLEMEYİ BİTİR (UpdatePrompt; dosyalar indi ve doğrulandı): kurulum klasörüne komut dosyasını yazar (Windows NetUpdate.Script · Mac NetUpdate.MacScript — bu süreç kapanınca
+        /// _update'teki dosyaları yerine koyar, oyunu yeniden açar, kendini siler), onu başlatır (Windows ayrı pencerede, Mac /bin/sh ile arka planda) ve oyunu kapatır. Başarısızsa hata metni döner (oyun açık kalır).</summary>
+        public string RunUpdateAndQuit()
+        {
+            var src = LocalBuild; if (src == null) return "This copy of the game cannot update itself.";
+            try
+            {
+                int pid = System.Diagnostics.Process.GetCurrentProcess().Id;
+                if (src.Platform == NetUpdate.PlatformMac)
+                {
+                    string script = Path.Combine(src.Root, NetUpdate.MacScriptName);
+                    File.WriteAllText(script, NetUpdate.MacScript(pid), new System.Text.UTF8Encoding(false));
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = "/bin/sh", Arguments = "\"" + script + "\"", WorkingDirectory = src.Root, UseShellExecute = false });
+                }
+                else
+                {
+                    string script = Path.Combine(src.Root, NetUpdate.ScriptName);
+                    File.WriteAllText(script, NetUpdate.Script(pid, ExeName()), new System.Text.UTF8Encoding(false));
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = script, WorkingDirectory = src.Root, UseShellExecute = true });
+                }
+            }
+            catch (System.Exception ex) { return "Could not start the update: " + ex.Message; }
+            Debug.Log("[net] güncelleme: oyun kapanıyor, dosyalar yerine konacak");
+            StopNetwork();
+            Application.Quit();
+            return null;
+        }
+
+        /// <summary>Oyunun exe adı (komut dosyası yeniden açar): sürecin kendi dosyası, olmazsa "&lt;Data klasörü adı − _Data&gt;.exe".</summary>
+        private static string ExeName()
+        {
+            try { var f = System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName; if (!string.IsNullOrEmpty(f)) return Path.GetFileName(f); } catch { }
+            var data = new DirectoryInfo(Application.dataPath).Name;
+            return (data.EndsWith("_Data") ? data.Substring(0, data.Length - 5) : "SuperLig") + ".exe";
         }
 
         private void Start()

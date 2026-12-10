@@ -10,11 +10,13 @@ using UnityEngine.UIElements;
 namespace SuperLig.Game.Pages
 {
     /// <summary>
-    /// Scouting: iki sekme. Başlık şeridi (scout kadrosu) iki sekmede de aynıdır.
+    /// Scouting: üç sekme — Player Database · Scout Reports · Shortlist. Başlık şeridi (scout kadrosu) her sekmede aynıdır.
     /// • Player Database (<see cref="DatabaseTab"/>) — havuzdaki BÜTÜN oyuncular tek listede: sezonda kendi kadromuz dışındaki herkes; draft sürerken draft'ın bütün oyuncuları (Draft sayfasının
     ///   tablosuyla aynı veritabanı, herkese aynı; + ADD / − REMOVE ile istek listesine alınır). Üstte "Scouted players only" kutusu (karar: ayrı Known Players sekmesi yok; işaretsiz açılır): işaretliyken yalnız
     ///   hakkında bilgi olan oyuncular — INFO'su NONE olmayanlar (Knowledge.Unscouted değil): draft'ta bilinen 218 oyuncu; sezonda kulübün scout listesi, scout raporlarıyla ve görevlerle öğrenilenler,
     ///   tam bilinenler. Ad araması, FILTER penceresi (PlayerFilter: mevki, yaş, durum, bilgi derecesi, değer, maliyet, CA, PA) ve sütun sıralaması.
+    /// • Scout Reports (<see cref="ReportsTab"/>) — hakkında rapor olan bütün oyuncular, raporun tarihiyle (Club.ScoutStamps: kulübün scout listesi — draft'ın bilinen oyuncuları — ve scoutların raporları; en yeni üstte). Rapor eskidikçe bilgi kademe kademe iner
+    ///   (Sim.ScoutAge; tasarım §5.4): eskiyen raporun tarihi sarı, kademesi düşmüş raporunki kırmızıdır, yanında uyarı işareti durur.
     /// • Shortlist — kısa liste (Club.ShortlistIds: oyuncu sayfasındaki ADD TO SHORTLIST ya da oyuncu adının sağ tık menüsüyle eklenir; ✕ ile çıkarılır, FILTER penceresi ayrı).
     /// </summary>
     public sealed class ScoutingPage : Page
@@ -22,10 +24,12 @@ namespace SuperLig.Game.Pages
         public override string Id => "scouting";
         public override string Title => "Scouting";
         public override string Icon => "⌕";
-        private const string ShortlistTabName = "Shortlist", DatabaseTabName = "Player Database";
-        public override IReadOnlyList<string> Tabs => new[] { DatabaseTabName, ShortlistTabName };
+        private const string ShortlistTabName = "Shortlist", DatabaseTabName = "Player Database", ReportsTabName = "Scout Reports";
+        public override IReadOnlyList<string> Tabs => new[] { DatabaseTabName, ReportsTabName, ShortlistTabName };
 
         private readonly PlayerFilter _slFilter = new PlayerFilter();   // kısa listenin FILTER penceresi
+        private readonly PlayerFilter _srFilter = new PlayerFilter();   // Scout Reports: FILTER penceresi ve sütun sırası (seçim yokken en yeni rapor üstte)
+        private readonly PlayerCols.SortState _srSort = new PlayerCols.SortState();
         private string _dbSearch = "";                                    // Player Database: ad araması, FILTER ve sıralama (sekmenin kendi durumu)
         private readonly PlayerFilter _dbFilter = new PlayerFilter();
         private readonly PlayerCols.SortState _dbSort = new PlayerCols.SortState();
@@ -41,8 +45,8 @@ namespace SuperLig.Game.Pages
             PlayerCols.DraftChanged = null;
 
             var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
-            bool shortlist = tab == ShortlistTabName;   // öteki her sekme adı: Player Database
-            var title = new Label(shortlist ? "SCOUTING — SHORTLIST" : "SCOUTING — PLAYER DATABASE"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
+            bool shortlist = tab == ShortlistTabName, reports = tab == ReportsTabName;   // öteki her sekme adı: Player Database
+            var title = new Label(shortlist ? "SCOUTING — SHORTLIST" : reports ? "SCOUTING — SCOUT REPORTS" : "SCOUTING — PLAYER DATABASE"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
             // Sağda scout kadrosu: sayı, seviye (StaffEffects), süren görev / sığa, görevlere harcanan; tıklanınca Staff sayfası
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); head.Add(spacer);
             var bud = new VisualElement(); bud.AddToClassList("row"); bud.style.alignItems = Align.Center; bud.AddToClassList("link"); bud.RegisterCallback<ClickEvent>(_ => UIShell.Instance.ShowPage("staff"));
@@ -52,7 +56,7 @@ namespace SuperLig.Game.Pages
             var bp = new Label($"scouting level {club.ScoutLevel:0.0} / 5  ·  assignments {club.ScoutAssignments.Count}{(cap < int.MaxValue ? $" / {cap}" : "")}" + (club.ScoutingSpent > 0 ? $"  ·  spent {Money.Format(club.ScoutingSpent)}" : "")); bp.AddToClassList("muted"); bp.style.marginLeft = 8; bud.Add(bp);
             head.Add(bud);
             page.Add(head);
-            if (shortlist) page.Add(ShortlistTab(club)); else DatabaseTab(page, club);
+            if (shortlist) page.Add(ShortlistTab(club)); else if (reports) page.Add(ReportsTab(club)); else DatabaseTab(page, club);
             return page;
         }
 
@@ -149,6 +153,65 @@ namespace SuperLig.Game.Pages
                 Fill(false);   // veritabanı yeniden süzülmez / sıralanmaz: istek listesindekiler üste alınır
                 UIShell.Instance.RefreshTopbarPublic();
             };
+        }
+
+        /// <summary>SCOUT REPORTS sekmesi (karar — tasarım §5.4 "Raporun eskimesi", §11.11): hakkında rapor olan bütün oyuncular (Club.ScoutStamps: kulübün scout listesi — draft'ın bilinen
+        /// oyuncuları, ilk rapor —, iki haftalık raporlar, scout görevleri, ön scoutlama; kendi oyuncularım ve futbolu bırakanlar hariç). Player Database'in satır düzeni + SCOUTED (raporun tarihi — <see cref="DateCol"/>) + SCOUT (oyuncuya son rapor veren scout).
+        /// En yeni rapor üstte (aynı günde tahmini değere göre); her sütun başlığa tıklanınca sıralanır (seçim sayfa yeniden çizilince korunur); FILTER penceresi ayrıdır, düğmesi araç şeridinin solunda (Player Database'teki gibi), yanında oyuncu sayısı.</summary>
+        private VisualElement ReportsTab(Club club)
+        {
+            var box = new VisualElement(); box.style.flexGrow = 1;
+            var all = club == null ? new List<Player>() : club.ScoutStamps.Keys.Select(World.GetPlayer).Where(p => p != null && !p.Retired && p.ClubId != club.Id).ToList();
+            if (all.Count == 0) { box.Add(Muted("No scout reports yet")); return box; }
+            DateTime DateOf(Player p) => club.ScoutStamps.TryGetValue(p.Id, out var st) && st != null ? st.Date : DateTime.MinValue;
+            string ScoutOf(Player p) => club.ScoutViews.TryGetValue(p.Id, out var sv) && sv != null ? World.GetStaff(sv.ScoutId)?.Name ?? "" : "";
+            var rows = _srFilter.Apply(all).OrderByDescending(DateOf).ThenByDescending(p => Knowledge.ValueEstimate(World, club, p)).ThenBy(p => p.Name).ToList();
+            var ft = new VisualElement(); ft.AddToClassList("row"); ft.AddToClassList("tools");
+            ft.Add(_srFilter.MakeButton(() => UIShell.Instance.Rebuild()));   // FILTER solda (Player Database'teki gibi), yanında süzgece uyan oyuncu sayısı
+            var cnt = Muted($"{rows.Count} of {all.Count}"); cnt.style.marginLeft = 12; ft.Add(cnt); box.Add(ft);
+            if (rows.Count == 0) { box.Add(Muted("No scouted player matches the filter.")); return box; }
+            var keys = PlayerCols.DefaultKeys();
+            keys["date"] = p => DateOf(p); keys["scout"] = p => ScoutOf(p);
+            PlayerCols.Apply(rows, keys, _srSort);
+            var cols = new Columns();
+            cols.Add(PlayerCols.NameSub(rows, p => $"{p.Age}-year-old {PositionFormat.LongName(p.Position).ToLowerInvariant()}", 210));
+            cols.Add(PlayerCols.PosMapCol(rows));
+            cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 120, p => PositionFormat.Fm(p.Position, p.AltPositions)));
+            cols.Add(SquadPage.AgeCol(rows, 44));
+            cols.Add(PlayerCols.Ca(rows));
+            cols.Add(PlayerCols.Pa(rows));
+            PlayerCols.AddMoneyCols(cols, rows);   // VALUE € · WAGE P/A € · 1Y COST €
+            cols.Add(SquadPage.TextCol(rows, "club", "CLUB", 160, p => p.ClubId.HasValue ? World.GetClub(p.ClubId.Value)?.DisplayName ?? "Free agent" : "Free agent", p => "dim"));
+            cols.Add(DateCol(rows, club));
+            cols.Add(SquadPage.TextCol(rows, "scout", "SCOUT", 150, ScoutOf));
+            cols.Add(PlayerCols.Info(rows));
+            var lv = SquadPage.MakeList(rows, cols, openOnClick: false, rowHeight: PlayerCols.MapRowHeight);
+            PlayerCols.EnableSorting(lv, rows, keys, _srSort);
+            lv.style.flexGrow = 1;
+            box.Add(lv);
+            return box;
+        }
+
+        /// <summary>SCOUTED sütunu: raporun tarihi ("8 Nov 2026") ve uyarısı (ScoutAge.Warn) — eskiyen raporda tarih sarı, kademesi düşmüş raporda kırmızıdır; yanında aynı renkte "!" rozeti.
+        /// İpucu yalnız sözdür (ömür ve kalan süre yazmaz).</summary>
+        private Column DateCol(List<Player> rows, Club club)
+        {
+            var c = new Column { name = "date", title = "SCOUTED", width = 140, resizable = true, sortable = false }; SquadPage.Header(c, false);
+            c.makeCell = () =>
+            {
+                var e = new VisualElement(); e.AddToClassList("cell"); e.AddToClassList("sr-cell");
+                var d = new Label { pickingMode = PickingMode.Ignore }; d.AddToClassList("sr-date"); e.Add(d);
+                var w = new Label("!") { pickingMode = PickingMode.Ignore }; w.AddToClassList("sr-warn"); e.Add(w);
+                return e;
+            };
+            c.bindCell = (e, i) =>
+            {
+                var p = rows[i]; int warn = ScoutAge.Warn(World, club, p.Id);
+                ((Label)e[0]).text = club.ScoutStamps.TryGetValue(p.Id, out var st) && st != null ? st.Date.ToString("d MMM yyyy", Ui) : "";
+                e.EnableInClassList("sr-old", warn == 1); e.EnableInClassList("sr-out", warn == 2);
+                e.tooltip = warn == 1 ? "Report getting old" : warn == 2 ? "Report out of date" : null;
+            };
+            return c;
         }
 
         /// <summary>SHORTLIST sekmesi: kısa listedeki oyuncular (değere göre) — ✕ (listeden çıkar), ad, mevki haritası, mevki, yaş, CA, PA, değer, maaş, 1 yıllık maliyet, kulüp, INFO.</summary>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using SuperLig.Core.Commands;
 using SuperLig.Core.Data;
 using SuperLig.Core.Model;
@@ -28,6 +29,9 @@ namespace SuperLig.Core.Net
     ///    başka biri bağlıysa RET (başka koltuğa kaydırılmaz); 4) hiçbiri değilse: tek boş koltuk kaldıysa o, birden çok boş koltuk varsa RET — mesaj boş koltukların menajer adlarını sayar.
     /// Koltukta aynı kimliğin eski bağlantısı hâlâ açık görünüyorsa (host kopmayı henüz fark etmedi) eskisi kapatılır, yenisi oturur.
     /// Oyun başlamamışsa (kurulum lobisi): aynı kimlikle oturulmuş koltuk, yoksa boş ilk koltuk (önce vekilde olmayanlar). Oturulan koltuğun kimliği kaydedilir; bir kimlik tek koltuğa bağlıdır.
+    /// GÜNCELLEME (karar; NetUpdate, tasarım §10.6): UpdateSources'ta katılanın platformunun kaynağı varsa (host oyunu build'inden açtı; Mac kopyası build'in yanındaki _Mac klasöründe) ve katılanın kurulumunun
+    /// parmak izi o kaynağınkinden farklıysa Hello'ya katılım yerine UpdateOffer döner (protokol farklıysa zorunlu, aynıysa isteğe bağlı); istenen dosyalar arka plan iş parçacığında gönderilir (SendFiles).
+    /// Sürümü host'unkinden farklı Mac kopyası verilmez (eski Mac build'i). Katılanın protokolü host'unkinden yeniyse güncelleme önerilmez — reddedilir.
     /// </summary>
     public sealed class NetHost
     {
@@ -37,11 +41,20 @@ namespace SuperLig.Core.Net
         public int HostSeat => 0;
         public string HostName { get; }
 
-        private sealed class SeatInfo { public string Name; public string Token; public int Peer = -1; public double OfflineSince = -1; }   // OfflineSince: kopma anı (saniye, _clock); bağlıyken −1
+        private sealed class SeatInfo { public string Name; public string Token; public int Peer = -1; public double OfflineSince = -1; public string Version; }   // Version: menajerin oyun sürümü (Hello eki; MANAGERS penceresi)   // OfflineSince: kopma anı (saniye, _clock); bağlıyken −1
         private readonly SeatInfo[] _seats = new SeatInfo[World.HumanSeats];
         private readonly Dictionary<int, int> _peerSeat = new Dictionary<int, int>();
         private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
         private double Now => _clock.Elapsed.TotalSeconds;
+
+        /// <summary>GÜNCELLEME KAYNAĞI: host'un kendi kurulumu (Unity build'i; editörde ve konsolda null — o zaman güncelleme önerilmez). NetUpdate.</summary>
+        /// <summary>Güncelleme kaynakları — platform başına bir kurulum (host'un kendi build'i; Windows host'ta varsa Mac kopyası).</summary>
+        public List<NetUpdate.Source> UpdateSources { get; } = new List<NetUpdate.Source>();
+        /// <summary>Host'un build sürümü (Unity'de Application.version = bundleVersion; Mac kopyasının Info.plist sürümü bununla karşılaştırılır). Boşsa NetProtocol.GameVersion.</summary>
+        public string BuildVersion { get; set; }
+        private readonly Dictionary<int, NetUpdate.Source> _offered = new Dictionary<int, NetUpdate.Source>();   // eş → önerilen kaynak (UpdateGet o kaynaktan verilir)
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, CancellationTokenSource> _sending = new System.Collections.Concurrent.ConcurrentDictionary<int, CancellationTokenSource>();
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _bgLog = new System.Collections.Concurrent.ConcurrentQueue<string>();   // arka plan gönderiminin günlük satırları (Poll ana iş parçacığında yazar)
 
         /// <summary>Uzaktan gelen bir komut uygulandı (arayüz yenilensin).</summary>
         public event Action<int, Command> Applied;
@@ -61,6 +74,7 @@ namespace SuperLig.Core.Net
         public void Poll()
         {
             Transport.Poll();
+            while (_bgLog.TryDequeue(out var line)) Log?.Invoke(line);
             TakeoverCheck();
         }
 
@@ -160,6 +174,14 @@ namespace SuperLig.Core.Net
             LobbyChanged?.Invoke();
         }
 
+        /// <summary>Koltuktaki menajerin oyun sürümü (host'ta MANAGERS penceresi): host'un kendisi NetProtocol.GameVersion, bağlı menajer Hello'da bildirdiği sürüm; bağlı değilse null.</summary>
+        public string SeatVersion(int seat)
+        {
+            if (seat == HostSeat) return NetProtocol.GameVersion;
+            var info = seat >= 0 && seat < _seats.Length ? _seats[seat] : null;
+            return info != null && info.Peer >= 0 ? info.Version : null;
+        }
+
         public List<NetProtocol.LobbySeat> Lobby()
         {
             var list = new List<NetProtocol.LobbySeat>();
@@ -230,6 +252,8 @@ namespace SuperLig.Core.Net
 
         private void OnPeerDisconnected(int peer)
         {
+            if (_sending.TryRemove(peer, out var cts)) cts.Cancel();   // güncelleme gönderimi sürüyorduysa durur
+            _offered.Remove(peer);
             if (_peerSeat.TryGetValue(peer, out int seat))
             {
                 _peerSeat.Remove(peer);
@@ -250,6 +274,7 @@ namespace SuperLig.Core.Net
                 switch (type)
                 {
                     case NetProtocol.Msg.Hello: HandleHello(peer, r); break;
+                    case NetProtocol.Msg.UpdateGet: HandleUpdateGet(peer, r); break;
                     case NetProtocol.Msg.Cmd: HandleCmd(peer, r); break;
                     case NetProtocol.Msg.Resync: if (_peerSeat.TryGetValue(peer, out int s)) { Log?.Invoke($"koltuk {s} yeniden eşitleme istedi (sıra {Seq})"); SendWelcome(peer, s); } break;
                     case NetProtocol.Msg.Ping: Transport.Send(peer, NetProtocol.Pack(NetProtocol.Msg.Pong, null)); break;
@@ -262,7 +287,32 @@ namespace SuperLig.Core.Net
         private void HandleHello(int peer, BinaryReader r)
         {
             int ver = r.ReadInt32(); string name = r.ReadString(); string token = r.ReadString();
-            if (ver != NetProtocol.Version) { Refuse(peer, $"Version mismatch — the host runs game version {NetProtocol.GameVersion} (protocol {NetProtocol.Version}, yours {ver}). Everyone must use the same build."); return; }
+            // Güncelleme ekleri (eski istemcide yok; yalnız sona eklenerek büyür): 1 oyun sürümü + kurulumun parmak izi (boş = güncelleme önerme) · 2 + platform (yoksa Windows)
+            int updater = 0; string theirVersion = null, theirPrint = "", platform = NetUpdate.PlatformWindows;
+            if (r.BaseStream.Position < r.BaseStream.Length) { updater = r.ReadInt32(); theirVersion = r.ReadString(); theirPrint = r.ReadString(); }
+            if (updater >= 2 && r.BaseStream.Position < r.BaseStream.Length) platform = r.ReadString();
+            if (ver > NetProtocol.Version) { Refuse(peer, $"Version mismatch — your game ({(theirVersion != null ? theirVersion + ", " : "")}protocol {ver}) is newer than the host's ({NetProtocol.GameVersion}, protocol {NetProtocol.Version}). The host must update first."); return; }
+            var src = UpdateSources.FirstOrDefault(x => x != null && x.Platform == platform);
+            bool stale = src != null && src.Ready && src.Version != null && src.Version != (string.IsNullOrEmpty(BuildVersion) ? NetProtocol.GameVersion : BuildVersion);   // host'un Mac kopyası başka sürümün build'i
+            if (updater >= 1 && !string.IsNullOrEmpty(theirPrint) && src != null && src.Ready && !stale && theirPrint != src.Fingerprint)
+            {   // kurulumlar farklı: katılım yerine güncelleme önerisi (protokol farklıysa zorunlu)
+                bool required = ver != NetProtocol.Version;
+                _offered[peer] = src;
+                Transport.Send(peer, NetProtocol.Pack(NetProtocol.Msg.UpdateOffer, w => { w.Write(NetProtocol.GameVersion); w.Write(NetProtocol.Version); w.Write(required); NetUpdate.Write(w, src.Manifest); }));
+                Log?.Invoke($"eş {peer} ({name}, {theirVersion}, {NetUpdate.PlatformName(platform)}) — kurulumu farklı: güncelleme önerildi{(required ? " (zorunlu)" : "")}");
+                return;
+            }
+            if (ver != NetProtocol.Version)
+            {
+                string pn = NetUpdate.PlatformName(platform);
+                string why = updater < 1 ? " Everyone must use the same build."
+                    : src == null ? $" The host has no {pn} copy of this version to send."
+                    : !src.Ready ? " The host is still preparing the update — try again in a few seconds."
+                    : stale ? $" The host's {pn} copy is out of date ({src.Version})."
+                    : " Everyone must use the same build.";
+                if (updater >= 1 && (src == null || stale)) Log?.Invoke($"eş {peer} ({name}, {pn}): host'ta bu sürümün {pn} kopyası yok{(stale ? $" — {src.Root} {src.Version} sürümü" : "")}");
+                Refuse(peer, $"Version mismatch — the host runs game version {NetProtocol.GameVersion} (protocol {NetProtocol.Version}, yours {ver}).{why}"); return;
+            }
             int seat = -1;
             bool Free(int s) => Session.SeatOccupied[s] && (_seats[s] == null || _seats[s].Peer < 0);
             // 1) AD (oyun başlamışsa): yazılan ad tek bir kulübün menajer adına uyuyor mu — katılım sırası ne olursa olsun herkes kendi kulübüne
@@ -329,7 +379,7 @@ namespace SuperLig.Core.Net
                     if (Session.SeatTokens[s] == token) Session.SeatTokens[s] = null;
                 }
             Session.SeatTokens[seat] = string.IsNullOrEmpty(token) ? null : token;
-            _seats[seat] = new SeatInfo { Name = string.IsNullOrWhiteSpace(name) ? $"Manager {seat + 1}" : name.Trim(), Token = token, Peer = peer, OfflineSince = -1 };
+            _seats[seat] = new SeatInfo { Name = string.IsNullOrWhiteSpace(name) ? $"Manager {seat + 1}" : name.Trim(), Token = token, Peer = peer, OfflineSince = -1, Version = theirVersion };
             _peerSeat[peer] = seat;
             Log?.Invoke($"{_seats[seat].Name} → koltuk {seat}");
             SendWelcome(peer, seat);
@@ -380,13 +430,58 @@ namespace SuperLig.Core.Net
             Log?.Invoke($"koltuk {seat}'a anlık görüntü gönderildi ({snapshot.Length / 1024} KB, sıra {Seq})");
         }
 
+        /// <summary>GÜNCELLEME İSTEĞİ (UpdateGet: istenen göreli yollar): yalnız host'un listesindeki dosyalar gönderilir — arka plan iş parçacığında, ChunkSize'lık UpdateFile çerçeveleriyle (yol, konum, boy, baytlar),
+        /// bitince UpdateDone. Eş koparsa gönderim durur. Koltuğa oturmuş eşe gönderilmez.</summary>
+        private void HandleUpdateGet(int peer, BinaryReader r)
+        {
+            if (!_offered.TryGetValue(peer, out var src) || src == null || !src.Ready || _peerSeat.ContainsKey(peer)) return;
+            int n = r.ReadInt32(); if (n < 0 || n > src.Manifest.Count) return;
+            var byPath = src.Manifest.ToDictionary(e => e.Path, StringComparer.Ordinal);
+            var files = new List<NetUpdate.Entry>();
+            for (int i = 0; i < n; i++) { string p = r.ReadString(); if (byPath.TryGetValue(p, out var e)) files.Add(e); }
+            var cts = new CancellationTokenSource();
+            if (_sending.TryRemove(peer, out var old)) old.Cancel();
+            _sending[peer] = cts;
+            long total = files.Sum(e => e.Size);
+            Log?.Invoke($"eş {peer}'e güncelleme gönderiliyor: {files.Count} dosya, {NetUpdate.Size(total)}");
+            var t = new Thread(() => SendFiles(peer, src.Root, files, cts.Token)) { IsBackground = true, Name = "SuperLig.Update" + peer };
+            t.Start();
+        }
+
+        private void SendFiles(int peer, string root, List<NetUpdate.Entry> files, CancellationToken ct)
+        {
+            try
+            {
+                var buf = new byte[NetUpdate.ChunkSize];
+                foreach (var e in files)
+                {
+                    using var fs = new FileStream(e.Local ?? Path.Combine(root, e.Path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    long off = 0;
+                    do
+                    {
+                        if (ct.IsCancellationRequested) { _bgLog.Enqueue($"eş {peer}: güncelleme gönderimi kesildi"); return; }
+                        int k = fs.Read(buf, 0, buf.Length);
+                        var chunk = new byte[k]; Array.Copy(buf, chunk, k);
+                        long at = off;
+                        Transport.Send(peer, NetProtocol.Pack(NetProtocol.Msg.UpdateFile, w => { w.Write(e.Path); w.Write(at); w.Write(e.Size); NetProtocol.WriteBytes(w, chunk); }));
+                        off += k;
+                        if (k == 0) break;
+                    } while (off < e.Size);
+                }
+                Transport.Send(peer, NetProtocol.Pack(NetProtocol.Msg.UpdateDone, null));
+                _bgLog.Enqueue($"eş {peer}: güncelleme gönderildi ({files.Count} dosya)");
+            }
+            catch (Exception ex) { _bgLog.Enqueue($"eş {peer}: güncelleme gönderilemedi — {ex.Message}"); Transport.Disconnect(peer); }
+            finally { _sending.TryRemove(peer, out _); }
+        }
+
         private void Refuse(int peer, string reason)
         {
             Transport.Send(peer, NetProtocol.Pack(NetProtocol.Msg.Refuse, w => w.Write(reason)));
             Log?.Invoke($"eş {peer} reddedildi: {reason}");
         }
 
-        public void Dispose() => Transport.Dispose();
+        public void Dispose() { foreach (var c in _sending.Values) c.Cancel(); Transport.Dispose(); }
     }
 
     /// <summary>

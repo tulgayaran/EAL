@@ -369,21 +369,36 @@ namespace SuperLig.Game.Pages
         /// SET düğmesi SARI yanar; SET (ya da Enter) vadeder, vadedilen tutar kutuda KALIN KIRMIZI yazar. Kilitli değildir: başka bir tutar yazılınca (kutudaki tutar vadedilenden farklıysa) SET yine sarı yanar,
         /// yazı kırmızılığını kaybeder. Kutudaki tutara eşit kısa yol vurgulu. NONE vadedilen primi hemen kaldırır.
         /// Primsiz maça çıkılırken GO TO MATCH onay sorar (UIShell.OnContinue).
-        /// Altında yönetimin üst sınırı (GameSession.BonusCap). GO TO MATCH'ten sonra kilitlenir (kutu ve düğmeler kapalı). Kazanılırsa maç sonunda Bonuses kalemiyle kasadan düşer; motordaki etkisi gösterilmez.</summary>
+        /// Altında yönetimin üst sınırı (GameSession.BonusCap). GO TO MATCH'ten sonra kilitlenir (kutu ve düğmeler kapalı). Kazanılırsa maç sonunda Bonuses kalemiyle kasadan düşer; motordaki etkisi gösterilmez.
+        /// Kutuda ek yoksa BİN sayılır (ParseBonus: "200" → €200K, "200,000" → €200K); kutudan çıkılınca yazı düzgün biçime döner ("€200K").</summary>
+        private const double BonusEuroFrom = 10_000;   // eksiz yazılan sayı bundan büyükse euro olarak yazılmıştır ("200000"), küçükse bin ("200"); yalnız arayüz
+        /// <summary>WIN BONUS kutusunu okur: ek yoksa BİN ("200" → €200K, "1500" → €1,5M); tam yazılmış tutar da olur — binlik ayraçlı ("200,000" · "200.000") ya da BonusEuroFrom ve üstü ("200000") → €200K;
+        /// ekli yazım olağan ("500K", "1.5M", "€2M" — Page.ParseMoney). 10K'ya yuvarlanır. Geçersiz → 0.</summary>
+        private static long ParseBonus(string text)
+        {
+            string t = (text ?? "").Trim().Replace("€", "").Replace(" ", "");
+            if (t.Length == 0) return 0;
+            char last = char.ToUpperInvariant(t[t.Length - 1]);
+            if (last == 'K' || last == 'M' || last == 'B') return ParseMoney(t);
+            if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d{1,3}([.,]\d{3})+$")) t = t.Replace(".", "").Replace(",", "");   // binlik ayraçlı tam sayı
+            if (!double.TryParse(t.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) || d < 0) return 0;
+            return (long)Math.Round((d >= BonusEuroFrom ? d : d * 1000) / 10_000) * 10_000;
+        }
         private VisualElement BonusWidget(Club club, Match m)
         {
             var w = Widget("WIN BONUS", out var body, 0f); w.style.width = LeftW; w.style.flexShrink = 0; w.style.marginRight = 0;
             long cur = m.HomeClubId == club.Id ? m.HomeBonus : m.AwayBonus; long cap = Session.BonusCap(club);
             bool locked = Session.MatchReady(Boot.LocalSeat);
             w.tooltip = "Paid to the squad from the transfer budget if they win this match — nothing on a draw or a defeat";
-            var tf = new TextField { value = cur > 0 ? Money.Format(cur) : "" }; tf.AddToClassList("draft-search"); tf.AddToClassList("bonus-box"); tf.tooltip = "Total bonus for this match, e.g. 500K or 1.5M — SET or Enter";
+            var tf = new TextField { value = cur > 0 ? Money.Format(cur) : "" }; tf.AddToClassList("draft-search"); tf.AddToClassList("bonus-box"); tf.tooltip = "Total bonus for this match in thousands, e.g. 200 = €200K — SET or Enter";
             void Send(long v)
             {
                 var r = Boot.Send(new MatchBonusCommand { Amount = v });
                 if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }   // reddedilen tutar kutuda kalır (düzeltilsin)
                 UIShell.Instance.Rebuild();   // kutu vadedilen tutarı gösterir
             }
-            void Apply() { long v = ParseMoney(tf.value); if (v <= 0 && (tf.value ?? "").Trim().Length > 0) { UIShell.Instance.Toast("Enter an amount, e.g. 500K or 1.5M"); return; } Send(Math.Max(0, v)); }
+            void Apply() { long v = ParseBonus(tf.value); if (v <= 0 && (tf.value ?? "").Trim().Length > 0) { UIShell.Instance.Toast("Enter an amount, e.g. 200 or 1.5M"); return; } Send(Math.Max(0, v)); }
+            tf.RegisterCallback<FocusOutEvent>(_ => { long v = ParseBonus(tf.value); if (v > 0) tf.value = Money.Format(v); });   // kutudan çıkınca düzgün biçim: "200" · "200,000" → "€200K" (SET'e basılırken de)
             tf.RegisterCallback<KeyDownEvent>(e => { if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) { Apply(); e.StopPropagation(); } }, TrickleDown.TrickleDown);
             var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center;
             row.Add(tf);
@@ -404,7 +419,7 @@ namespace SuperLig.Game.Pages
             // Durum: kutudaki tutar vadedilenden farklıysa SET sarı (bekleyen); vadedilen tutar kutudaysa yazı kalın kırmızı; kutudaki tutara eşit kısa yol vurgulu
             void Mark()
             {
-                bool empty = (tf.value ?? "").Trim().Length == 0; long v = empty ? 0 : ParseMoney(tf.value);
+                bool empty = (tf.value ?? "").Trim().Length == 0; long v = empty ? 0 : ParseBonus(tf.value);
                 set.EnableInClassList("pending", !locked && v != cur && (v > 0 || empty));
                 tf.EnableInClassList("committed", cur > 0 && v == cur);
                 foreach (var (b, qv) in quick) b.EnableInClassList("active", v == qv);

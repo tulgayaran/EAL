@@ -721,6 +721,38 @@ namespace SuperLig.Game.Pages
             return c;
         }
 
+        /// <summary>İlerleme çubuğu sütunu (Training · Individual / U21'in iki PROGRESS sütunu): dolgu yüzde kadar, rengi ilerledikçe kırmızıdan sarıya, sarıdan parlak yeşile (ProgressColor);
+        /// değer yoksa (null) soluk "—". Üstüne gelince tip metni (yüzde, kalan gün).</summary>
+        internal static Column ProgressCol(List<Player> rows, string name, string title, float width, Func<Player, double?> percent, Func<Player, string> tip)
+        {
+            var c = new Column { name = name, title = title, width = width, resizable = true, sortable = false };
+            Header(c, true);
+            c.makeCell = () =>
+            {
+                var w = new VisualElement(); w.AddToClassList("icon-cell");
+                var track = new VisualElement(); track.AddToClassList("prog-track");
+                var fill = new VisualElement(); fill.AddToClassList("prog-fill"); track.Add(fill); w.Add(track);
+                var none = new Label("—"); none.AddToClassList("cell"); none.AddToClassList("num"); none.AddToClassList("dim"); w.Add(none);
+                HoverCell(w);
+                return w;
+            };
+            c.bindCell = (e, i) =>
+            {
+                var p = rows[i]; double? v = percent(p);
+                e[0].style.display = v.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
+                e[1].style.display = v.HasValue ? DisplayStyle.None : DisplayStyle.Flex;
+                if (v.HasValue)
+                {
+                    float t = UnityEngine.Mathf.Clamp01((float)v.Value / 100f); var f = e[0][0];
+                    f.style.width = new Length(t * 100f, LengthUnit.Percent); f.style.backgroundColor = ProgressColor(t);
+                }
+                e.userData = v.HasValue ? tip?.Invoke(p) : null;
+            };
+            return c;
+        }
+        /// <summary>İlerleme rengi (0–1): kırmızı → sarı → parlak yeşil (nitelik renkleri AttrLow · AttrMid · AttrHigh arasında).</summary>
+        internal static UnityEngine.Color ProgressColor(float t) => t < 0.5f ? UnityEngine.Color.Lerp(AttrLow, AttrMid, t * 2f) : UnityEngine.Color.Lerp(AttrMid, AttrHigh, (t - 0.5f) * 2f);   // dosyada "using UnityEngine" yok: tam ad
+
         /// <summary>PKD: kadro slotu (GK, DR, DCR… / S1…S12 / -). İlk 11 mevki rengiyle, yedek soluk. FM'de dropdown (mevki değiştirme) — bizde yalnızca etiket (karar 2026-09-12); dizilişi Tactics yönetecek.</summary>
         /// <summary>PKD sütunu: sıradaki maçın kağıdındaki yer (MatchSlot — benchLimit'i aşan yedek yeri kadro dışı "–"); ilk 11 ile yedeklerin sınırında kalın turuncu çizgi.</summary>
         internal static Column SlotCol(List<Player> rows, Lineup lu, int benchLimit = Lineup.BenchSize)

@@ -10,8 +10,9 @@ namespace SuperLig.Game.Pages
     /// <summary>
     /// Turnuva sayfası (FM "Competition › Overview" düzeni): Competitions'ta bir kupaya tıklayınca açılır, ‹ ile geri. Başlıkta ad, kupa sahibi ve final tarihi.
     /// Solda EVRE seçici (lig evresi / play-off / son 16 …) ve tablo — POS · INF (Q1–Q8 son 16, PI play-off) · TEAM · P W D L GD PTS, bölgeler yazı rengiyle (1–8 yeşil, 9–24 sarı, 25–36 soluk; Competitions sütunuyla aynı)
-    /// (1–8 yeşil, 9–24 mavi); eleme evresi seçilince eşleşmeler. Sağda FIXTURES / RESULTS: maç günü gezgini (‹ ›) ile o günün bütün maçları; altında PLAYER STATS
-    /// (gol, ortalama not, asist, maçın adamı, gol yemeden, sarı kart; ilk üç, kulübüyle — kutu başlığı tıklanınca o türün tam listesi) — maç motoruyla dolar. Süper Lig için de aynı sayfa (38 hafta; tablonun altında LEAGUE POSITIONS — yalnız insan kulüplerinin sıra grafiği); FA Cup için tek geniş panel: tur seçici + seçili turun
+    /// (1–8 yeşil, 9–24 mavi); eleme evresi seçilince eşleşmeler. Sağda FIXTURES / RESULTS: maç günü gezgini (‹ ›) ile o günün bütün maçları; altında STATS
+    /// (oyuncu kutuları: gol, ortalama not, asist, maçın adamı, gol yemeden, sarı kart, kırmızı kart; ilk üç, kulübüyle — kutu başlığı tıklanınca o türün tam listesi; takım kutuları: top ortalaması,
+    /// pas isabeti, maç başına şut, maç başına xG, maç başına rakibin xG'si — süren sezonun maç sonu özetlerinden) — maç motoruyla dolar. Süper Lig için de aynı sayfa (38 hafta; tablonun altında LEAGUE POSITIONS — yalnız insan kulüplerinin sıra grafiği); FA Cup için tek geniş panel: tur seçici + seçili turun
     /// eşleşmeleri iki sütunda (kura sırası), sağda MY CUP RUN (tur tur rakip, tarih, sonuç), altta istatistikler
     /// (tek maç; yarı final rövanşlı) ve kulübün durumu (kupada / elendi).
     /// SEASON seçicisi (başlıkta, RULES'un solunda; ilk sezon bitince çıkar): süren sezon ya da biten bir sezon — biten sezonda tablo, fikstür, evreler, play-off ve PLAYER STATS o sezonun arşivinden
@@ -488,17 +489,69 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- Sağ alt: oyuncu istatistikleri (maç motoruyla) ----------
-        /// <summary>İstatistik türü: başlık, tam listedeki sütun başlığı, değer, biçim, en az puanlanmış maç (ortalama puan için 3).</summary>
+        /// <summary>İstatistik türü: başlık, tam listedeki sütun başlığı, değer, biçim, en az puanlanmış maç (ortalama puan için 3); Total: tam listenin sonunda yarışmanın toplamı yazar (kartlar).</summary>
         private sealed class StatCat
         {
-            public string Title, Col, Fmt; public Func<CompStats, double> F; public int MinRated;
-            public StatCat(string title, string col, Func<CompStats, double> f, string fmt, int minRated) { Title = title; Col = col; F = f; Fmt = fmt; MinRated = minRated; }
+            public string Title, Col, Fmt; public Func<CompStats, double> F; public int MinRated; public bool Total;
+            public StatCat(string title, string col, Func<CompStats, double> f, string fmt, int minRated, bool total = false) { Title = title; Col = col; F = f; Fmt = fmt; MinRated = minRated; Total = total; }
         }
         private static readonly StatCat[] Cats =
         {
             new StatCat("GOALS", "GLS", c => c.Goals, "0", 0), new StatCat("AVERAGE RATING", "AV RAT", c => c.AvgRating, "0.00", 3), new StatCat("ASSISTS", "AST", c => c.Assists, "0", 0),
-            new StatCat("PLAYER OF THE MATCH", "POM", c => c.MotM, "0", 0), new StatCat("CLEAN SHEETS", "CS", c => c.CleanSheets, "0", 0), new StatCat("YELLOW CARDS", "YEL", c => c.Yellows, "0", 0),
+            new StatCat("PLAYER OF THE MATCH", "POM", c => c.MotM, "0", 0), new StatCat("CLEAN SHEETS", "CS", c => c.CleanSheets, "0", 0), new StatCat("YELLOW CARDS", "YEL", c => c.Yellows, "0", 0, true),
+            new StatCat("RED CARDS", "RED", c => c.Reds, "0", 0, true),
         };
+
+        /// <summary>Kulübün bu yarışmadaki sezon toplamları (takım kutularının kaynağı — TeamTotalsNow): sayılan maç, şut, maç başına top yüzdelerinin toplamı, pas ve isabetli pas, kendi xG'si ve rakiplerinin ona karşı xG'si.</summary>
+        private sealed class TeamTotals { public Core.Model.Club Club; public int P, Shots, Poss, Passes, PassesOk; public double Xg, XgA; }
+        /// <summary>Takım istatistiği türü: başlık, tam listedeki sütun başlığı, değer (kulübün sezon toplamlarından), biçim ve sonek ("%").</summary>
+        private sealed class TeamCat
+        {
+            public string Title, Col, Fmt, Suffix; public Func<TeamTotals, double> F;
+            public TeamCat(string title, string col, Func<TeamTotals, double> f, string fmt, string suffix) { Title = title; Col = col; F = f; Fmt = fmt; Suffix = suffix; }
+        }
+        /// <summary>Takım kutuları (FM'in takım istatistikleri), oyuncu kutularının ardından: top ortalaması · pas isabeti · maç başına şut · maç başına xG · maç başına rakiplerin xG'si (karar: xG'ler maç başınadır — sezon toplamı büyük ve maç sayısına bağlı görünüyordu).</summary>
+        private static readonly TeamCat[] TeamCats =
+        {
+            new TeamCat("AVERAGE POSSESSION", "POSS", t => t.P == 0 ? 0 : (double)t.Poss / t.P, "0", "%"), new TeamCat("PASS COMPLETION", "PASS %", t => t.Passes == 0 ? 0 : 100.0 * t.PassesOk / t.Passes, "0", "%"),
+            new TeamCat("SHOTS PER GAME", "SH/G", t => t.P == 0 ? 0 : (double)t.Shots / t.P, "0.00", ""), new TeamCat("xG PER GAME", "xG/G", t => t.P == 0 ? 0 : t.Xg / t.P, "0.00", ""), new TeamCat("xG AGAINST PER GAME", "xGA/G", t => t.P == 0 ? 0 : t.XgA / t.P, "0.00", ""),
+        };
+        private static string TeamText(TeamCat cat, TeamTotals t) => cat.F(t).ToString(cat.Fmt, Ui) + cat.Suffix;
+
+        /// <summary>Bu yarışmanın kulüplerinin sezon toplamları — yarışmanın oynanmış maçlarının MAÇ SONU ÖZETLERİNDEN (Match.Summary; oyuncu istatistikleriyle aynı maçlar: maçın yarışması bu yarışma).
+        /// null = takım kutusu yok: arka plan liginde maç sonu özeti tutulmaz; biten sezonun arşivinde özet yalnız insan kulüplerinin maçlarında kalır (SeasonArchive.Capture).</summary>
+        private List<TeamTotals> TeamTotalsNow()
+        {
+            if (_season > 0 || _kind == CompetitionKind.League) return null;
+            var by = new Dictionary<int, TeamTotals>();
+            foreach (var m in World.MainMatches())
+            {
+                if (m.Competition != _kind || !m.Played || m.Summary == null) continue;
+                for (int side = 0; side < 2; side++)
+                {
+                    int id = side == 0 ? m.HomeClubId : m.AwayClubId;
+                    if (!by.TryGetValue(id, out var t)) { var c = World.GetClub(id); if (c == null) continue; by[id] = t = new TeamTotals { Club = c }; }
+                    var own = m.Summary.Teams[side]; var opp = m.Summary.Teams[1 - side];
+                    t.P++; t.Shots += own.Shots; t.Poss += own.Possession; t.Passes += own.Passes; t.PassesOk += own.PassesOk; t.Xg += own.Xg; t.XgA += opp.Xg;
+                }
+            }
+            return by.Values.ToList();
+        }
+
+        /// <summary>Türün kulüp sırası: değer çoktan aza (xG AGAINST PER GAME'de de — en çok pozisyon veren üstte), eşitlikte ad. Sıra numarası yazılan değer eşitse paylaşılır (=2nd).</summary>
+        private List<(TeamTotals t, int rank, bool tied)> RankedTeams(TeamCat cat, List<TeamTotals> totals)
+        {
+            var list = totals.Where(t => t.P > 0).OrderByDescending(t => cat.F(t)).ThenBy(t => t.Club.DisplayName, StringComparer.Ordinal).ToList();
+            var res = new List<(TeamTotals, int, bool)>(list.Count);
+            for (int i = 0, rank = 1; i < list.Count; i++)
+            {
+                string v = TeamText(cat, list[i]);
+                if (i > 0 && v != TeamText(cat, list[i - 1])) rank = i + 1;
+                bool tied = (i > 0 && v == TeamText(cat, list[i - 1])) || (i + 1 < list.Count && v == TeamText(cat, list[i + 1]));
+                res.Add((list[i], rank, tied));
+            }
+            return res;
+        }
 
         /// <summary>Bu yarışmada türün değeri olan bütün oyuncular, sıralı: değer (çoktan aza), eşitlikte daha az dakika, sonra ad. Sıra numarası eşit değerde paylaşılır (=3rd).
         /// Oyuncunun bugünkü kulübü gösterilir (sezon içinde kulüp değiştirdiyse yeni kulübü). Biten sezonda kaynak o sezonun arşividir (SeasonArchive.Players), kulüp sezonun son günündeki kulübü (StatClub).</summary>
@@ -531,19 +584,27 @@ namespace SuperLig.Game.Pages
             var ps = a.Of(pl.Id); return ps != null && ps.ClubId >= 0 ? World.GetClub(ps.ClubId) : null;
         }
 
-        /// <summary>PLAYER STATS: bu yarışmanın sezon ilk üçleri (oyuncu başına yarışma kaydı, Player.CompStats): gol, puan ortalaması (en az 3 puanlanmış maç), asist, maçın oyuncusu,
-        /// gol yemeden biten maç, sarı kart — sıra · ad · kulüp (amblem + ad) · değer; satır tıklanınca oyuncu sayfası, kulüp adı tıklanınca kulüp sayfası.
-        /// Kutunun başlığı tıklanınca o türün tam listesi açılır (ShowStatList).</summary>
+        /// <summary>STATS: üçer üçer dizilen kutular — önce OYUNCU kutuları, ardından TAKIM kutuları (on iki kutu, dört satır).
+        /// Oyuncu kutuları: bu yarışmanın sezon ilk üçleri (oyuncu başına yarışma kaydı, Player.CompStats): gol, puan ortalaması (en az 3 puanlanmış maç), asist, maçın oyuncusu,
+        /// gol yemeden biten maç, sarı kart, kırmızı kart — sıra · ad · kulüp (amblem + ad) · değer; satır tıklanınca oyuncu sayfası, kulüp adı tıklanınca kulüp sayfası.
+        /// Takım kutuları (TeamCats; süren sezonda, arka plan ligi dışında — TeamTotalsNow): kulüplerin ilk üçü — sıra · amblem · kulüp · değer; satır tıklanınca kulüp sayfası.
+        /// Kutunun başlığı tıklanınca o türün tam listesi açılır (ShowStatList / ShowTeamList).</summary>
         private VisualElement StatsPanel()
         {
-            var p = Panel("PLAYER STATS", out var b);
+            var p = Panel("STATS", out var b);
             var grid = new VisualElement(); grid.AddToClassList("row"); grid.style.flexWrap = Wrap.Wrap;
             bool any = false;
+            void Box(string title, string tip, Action open, out VisualElement body)
+            {
+                var w = Widget(title, out body, 0f); w.style.width = Length.Percent(32); w.style.marginRight = 6; w.style.marginBottom = 6;
+                var head = w.Q<Label>(className: "widget-title");
+                if (head != null) { head.text = title + "  ›"; head.AddToClassList("link"); head.tooltip = tip; head.RegisterCallback<ClickEvent>(_ => open()); }
+                grid.Add(w);
+            }
             foreach (var cat in Cats)
             {
-                var w = Widget(cat.Title, out var body, 0f); w.style.width = Length.Percent(32); w.style.marginRight = 6; w.style.marginBottom = 6;
-                var head = w.Q<Label>(className: "widget-title");
-                if (head != null) { head.text = cat.Title + "  ›"; head.AddToClassList("link"); head.tooltip = $"All players — {cat.Title.ToLowerInvariant()} in the {Title}"; var cc = cat; head.RegisterCallback<ClickEvent>(_ => ShowStatList(cc)); }
+                var cc = cat;
+                Box(cat.Title, $"All players — {cat.Title.ToLowerInvariant()} in the {Title}", () => ShowStatList(cc), out var body);
                 var top = Ranked(cat).Take(3).ToList(); any |= top.Count > 0;
                 for (int i = 0; i < 3; i++)
                 {
@@ -551,8 +612,21 @@ namespace SuperLig.Game.Pages
                     var (pl, st, rank, tied) = top[i];
                     body.Add(StatRow(pl, (tied ? "=" : "") + Ordinal(rank), cat.F(st).ToString(cat.Fmt)));
                 }
-                grid.Add(w);
             }
+            var totals = TeamTotalsNow();
+            if (totals != null)
+                foreach (var cat in TeamCats)
+                {
+                    var cc = cat;
+                    Box(cat.Title, $"All clubs — {cat.Title.ToLowerInvariant()} in the {Title}", () => ShowTeamList(cc, totals), out var body);
+                    var top = RankedTeams(cat, totals).Take(3).ToList(); any |= top.Count > 0;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        if (i >= top.Count) { body.Add(Line($"{Ordinal(i + 1)}   —", "muted")); continue; }
+                        var (tt, rank, tied) = top[i];
+                        body.Add(TeamRow(tt, (tied ? "=" : "") + Ordinal(rank), TeamText(cat, tt)));
+                    }
+                }
             b.Add(grid);
             if (!any && Arch == null && LeagueArch == null) b.Add(Muted("Statistics fill in as matches are played."));
             return p;
@@ -576,12 +650,97 @@ namespace SuperLig.Game.Pages
             return row;
         }
 
+        /// <summary>Takım kutusunun satırı: sıra · kulüp amblemi · kulüp adı (kısalır) · değer; tıklanınca kulübün sayfası. İnsan kulüpleri mor, kendi kulübüm kalın.</summary>
+        private VisualElement TeamRow(TeamTotals t, string rank, string val)
+        {
+            var club = t.Club;
+            var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("cs-row");
+            var rk = new Label(rank); rk.AddToClassList("cs-rank"); row.Add(rk);
+            var bd = ClubLogos.Badge(club, 16); bd.style.flexShrink = 0; bd.style.marginRight = 6; row.Add(bd);
+            var nm = new Label(club.DisplayName) { tooltip = club.DisplayName }; nm.AddToClassList("cs-name"); nm.EnableInClassList("human", club.IsHuman); nm.EnableInClassList("mine", club.Id == MyClub.Id); row.Add(nm);
+            var v = new Label(val); v.AddToClassList("cs-val"); row.Add(v);
+            row.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(club));
+            return row;
+        }
+
+        /// <summary>Tam takım listesinin satırı: sıra (değer sırasıyla, eşitlikte paylaşılır) ve özgün yeri (sıralama kaldırılınca geri döner).</summary>
+        private sealed class TeamRowData { public TeamTotals T; public int Rank; public bool Tied; public int Idx; }
+        /// <summary>Takım listesi penceresinin eni ve listenin en çok boyu (yalnız arayüz): POS 56 + CLUB (esner) + P 56 + değer 90; 24 kulüp kaydırmadan sığar.</summary>
+        private const float TeamCardW = 560f, TeamListMaxH = 700f;
+
+        /// <summary>Tam takım listesi penceresi (takım kutusunun başlığı tıklanınca): bu yarışmada maçı sayılan bütün kulüpler — POS (eşitlikte paylaşılır) · CLUB (amblem + ad) · P (sayılan maç) · değer.
+        /// Sütun başlığına tıklayınca o sütuna göre sıralanır (sıra numarası kulüpte kalır); satır tıklanınca pencere kapanır, kulübün sayfası açılır. Esc / dışarı tık / CLOSE kapatır.</summary>
+        private void ShowTeamList(TeamCat cat, List<TeamTotals> totals)
+        {
+            var rows = RankedTeams(cat, totals).Select((r, i) => new TeamRowData { T = r.t, Rank = r.rank, Tied = r.tied, Idx = i }).ToList();
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("cs-card"); card.style.width = TeamCardW;
+            var t = new Label($"{cat.Title} — {Title.ToUpperInvariant()}"); t.AddToClassList("modal-title"); t.style.alignSelf = Align.Center; card.Add(t);
+            var sub = new Label(rows.Count == 0 ? "Nobody yet — statistics fill in as matches are played." : $"{rows.Count} club{(rows.Count == 1 ? "" : "s")} this season · click a column to sort · click a club for its page");
+            sub.AddToClassList("cs-sub"); card.Add(sub);
+            if (rows.Count > 0)
+            {
+                var cols = new Columns();
+                void Col(string cname, string title, float w, Func<TeamRowData, string> f, bool bold = false)
+                {
+                    var c = new Column { name = cname, title = title, width = w, sortable = true };
+                    SquadPage.Header(c, true);
+                    c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); l.AddToClassList("num"); if (bold) l.style.unityFontStyleAndWeight = UnityEngine.FontStyle.Bold; return l; };
+                    c.bindCell = (e, i) => { ((Label)e).text = f(rows[i]); };
+                    cols.Add(c);
+                }
+                Col("pos", "POS", 56, r => (r.Tied ? "=" : "") + Ordinal(r.Rank));
+                {
+                    var c = new Column { name = "club", title = "CLUB", width = 280, sortable = true, stretchable = true };
+                    SquadPage.Header(c, false);
+                    c.makeCell = ClubLogos.TeamCell;
+                    c.bindCell = (e, i) =>
+                    {
+                        var club = rows[i].T.Club; ClubLogos.Bind(e, club, club.DisplayName);
+                        e.EnableInClassList("human", club.IsHuman); e.EnableInClassList("mine", club.Id == MyClub.Id);
+                    };
+                    cols.Add(c);
+                }
+                Col("p", "P", 56, r => r.T.P.ToString());
+                Col("val", cat.Col, 90, r => TeamText(cat, r.T), true);
+                // Sıralama anahtarları (sütun adı → anahtar); eşitlikte özgün sıra
+                var keys = new Dictionary<string, Func<TeamRowData, IComparable>>
+                {
+                    ["pos"] = r => r.Idx,
+                    ["club"] = r => r.T.Club.DisplayName,
+                    ["p"] = r => r.T.P,
+                    ["val"] = r => cat.F(r.T),
+                };
+                var lv = new MultiColumnListView(cols) { itemsSource = rows, fixedItemHeight = 27, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly, selectionType = SelectionType.Single, sortingMode = ColumnSortingMode.Custom };
+                lv.columnSortingChanged += () =>
+                {
+                    var d = lv.sortedColumns.FirstOrDefault();
+                    List<TeamRowData> sorted;
+                    if (d == null || !keys.TryGetValue(d.columnName, out var key)) sorted = rows.OrderBy(r => r.Idx).ToList();   // sıralama kaldırıldı → değer sırası
+                    else sorted = d.direction == SortDirection.Descending ? rows.OrderByDescending(key).ThenBy(r => r.Idx).ToList() : rows.OrderBy(key).ThenBy(r => r.Idx).ToList();
+                    rows.Clear(); rows.AddRange(sorted); lv.ClearSelection(); lv.RefreshItems();
+                };
+                SquadPage.FixHeader(lv);
+                lv.style.height = Math.Min(TeamListMaxH, 27 * rows.Count + 28 + 6);
+                lv.selectionChanged += objs =>
+                {
+                    if (lv.selectedIndex < 0 || lv.selectedIndex >= rows.Count) return;
+                    var club = rows[lv.selectedIndex].T.Club;
+                    lv.schedule.Execute(() => { UIShell.Instance.CloseModal(); UIShell.Instance.OpenClub(club); });
+                };
+                card.Add(lv);
+            }
+            var act = new VisualElement(); act.AddToClassList("row"); act.AddToClassList("modal-actions"); act.style.marginTop = 14;
+            var cb = new Button(() => UIShell.Instance.CloseModal()) { text = "CLOSE" }; cb.AddToClassList("setup-btn"); cb.AddToClassList("compact"); act.Add(cb);
+            card.Add(act);
+            UIShell.Instance.ShowModal(card);
+        }
+
         /// <summary>Tam listenin satırı: sıra (değer sırasıyla, eşitlikte paylaşılır) ve özgün yeri (sıralama kaldırılınca geri döner).</summary>
         private sealed class StatRowData { public Player P; public CompStats S; public int Rank; public bool Tied; public int Idx; }
         private const int StatListMax = 100;
 
         /// <summary>Tam liste penceresi (özet kutusunun başlığı tıklanınca): bu yarışmada türün değeri olan oyuncuların ilk 100'ü — POS (eşitlikte paylaşılır, "=3rd") · PLAYER · CLUB (amblem + ad) ·
-        /// APPS (ilk 11 (yedekten)) · gol listesinde MIN/G (gol başına dakika) · değer. Sütun başlığına tıklayınca o sütuna göre sıralanır (ilk tık / ikinci tık yön değiştirir; sıra numarası oyuncuda kalır);
+        /// APPS (ilk 11 (yedekten)) · gol listesinde MIN/G (gol başına dakika) · değer; sarı ve kırmızı kart listesinin sonunda TOTAL (yarışmanın toplamı). Sütun başlığına tıklayınca o sütuna göre sıralanır (ilk tık / ikinci tık yön değiştirir; sıra numarası oyuncuda kalır);
         /// satır tıklanınca pencere kapanır, oyuncu sayfası açılır. Esc / dışarı tık / CLOSE kapatır.</summary>
         private void ShowStatList(StatCat cat)
         {
@@ -657,6 +816,14 @@ namespace SuperLig.Game.Pages
                     lv.schedule.Execute(() => { if (UIShell.Instance.PopupOpen) { lv.ClearSelection(); return; } UIShell.Instance.CloseModal(); OpenPlayer(pl); });   // ada sağ tıkta menü açık kalır
                 };
                 card.Add(lv);
+                if (cat.Total)
+                {   // kartlar: listenin sonunda yarışmanın toplamı (listede görünmeyenler dâhil bütün oyuncular) — değer sütununun hizasında
+                    var tr = new VisualElement(); tr.AddToClassList("cs-list-total");
+                    var tl = new Label("TOTAL"); tl.AddToClassList("cs-total"); tr.Add(tl);
+                    var tv = new Label(all.Sum(x => cat.F(x.s)).ToString(cat.Fmt)); tv.AddToClassList("cs-total-val"); tr.Add(tv);
+                    if (27 * rows.Count + 34 > 540) tr.style.paddingRight = 12;   // liste kayıyorsa kaydırma çubuğu payı (yalnız arayüz)
+                    card.Add(tr);
+                }
             }
             var act = new VisualElement(); act.AddToClassList("row"); act.AddToClassList("modal-actions"); act.style.marginTop = 14;
             var cb = new Button(() => UIShell.Instance.CloseModal()) { text = "CLOSE" }; cb.AddToClassList("setup-btn"); cb.AddToClassList("compact"); act.Add(cb);

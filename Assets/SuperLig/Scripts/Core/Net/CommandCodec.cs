@@ -164,7 +164,7 @@ namespace SuperLig.Core.Net
                 case AutoPlayCommand x: w.Write((byte)Tag.AutoPlay); w.Write(c.Seat); w.Write(x.On); break;
                 case MatchWatchCommand x: w.Write((byte)Tag.MatchWatch); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); break;
                 case RegisterFormationCommand x: w.Write((byte)Tag.RegisterFormation); w.Write(c.Seat); w.Write(x.Name ?? ""); break;
-                case TrainingPlanRepeatCommand x: w.Write((byte)Tag.TrainingPlanRepeat); w.Write(c.Seat); w.Write(x.WeekStart); break;
+                case TrainingPlanRepeatCommand x: w.Write((byte)Tag.TrainingPlanRepeat); w.Write(c.Seat); w.Write(x.WeekStart); w.Write(x.To); break;
                 case TrainingPlanCommand x: w.Write((byte)Tag.TrainingPlan); w.Write(c.Seat); w.Write(x.Day); w.Write((byte)x.Half); w.Write((byte)x.Work); w.Write((sbyte)x.Form); w.Write((sbyte)x.Style); w.Write((sbyte)x.Ment); w.Write((sbyte)x.Src); break;
                 case MatchReadyCommand _: w.Write((byte)Tag.MatchReady); w.Write(c.Seat); break;
                 case TicketPriceCommand x: w.Write((byte)Tag.TicketPrice); w.Write(c.Seat); Str(w, x.Section); w.Write(x.Price); break;
@@ -240,7 +240,7 @@ namespace SuperLig.Core.Net
                 case Tag.AutoPlay: c = new AutoPlayCommand { On = r.ReadBoolean() }; break;
                 case Tag.MatchWatch: c = new MatchWatchCommand { MatchKey = r.ReadString() }; break;
                 case Tag.RegisterFormation: c = new RegisterFormationCommand { Name = r.ReadString() }; break;
-                case Tag.TrainingPlanRepeat: c = new TrainingPlanRepeatCommand { WeekStart = r.ReadInt32() }; break;
+                case Tag.TrainingPlanRepeat: c = new TrainingPlanRepeatCommand { WeekStart = r.ReadInt32(), To = r.ReadInt32() }; break;
                 case Tag.TrainingPlan: c = new TrainingPlanCommand { Day = r.ReadInt32(), Half = r.ReadByte(), Work = r.ReadByte(), Form = r.ReadSByte(), Style = r.ReadSByte(), Ment = r.ReadSByte(), Src = r.ReadSByte() }; break;
                 case Tag.MatchReady: c = new MatchReadyCommand(); break;
                 case Tag.TicketPrice: c = new TicketPriceCommand { Section = r.ReadString(), Price = r.ReadInt32() }; break;

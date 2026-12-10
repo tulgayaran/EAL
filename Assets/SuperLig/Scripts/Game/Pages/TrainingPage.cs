@@ -17,12 +17,14 @@ namespace SuperLig.Game.Pages
     /// (oyun başında hepsi böyledir; pazartesi hafta dolmadan gün ilerlemez). Maç günü iki hücrenin yerini tek maç hücresi alır (hepsi Süper Lig mavisi; turnuva adı yazıda; rakip amblemi, H/A, sonuç) ve boyanamaz.
     /// Geçmiş günler soluk ve kilitli, bugün başlığı turuncu. Boyama: paletten fırça seç, hücreye tıkla ya da basılı tutup sürükle; sağ tık = Rest.
     /// Onay yoktur: her fırça darbesi (tıklama ya da sürükleme) bırakılınca boyanan günler tek TrainingCommand ile hemen çekirdeğe gider (sürükleme sırasında
-    /// işaretçi takvime kilitlenir, altındaki hücre panel.Pick ile bulunur). » = o haftanın düzenini sezon sonuna kadar tekrarla; DEFAULTS = gelecek günleri hafta içi
-    /// şablonuna döndür — ikisi de hemen uygulanır. Sağda önümüzdeki 7 gün özeti, takım antrenmanı seviyeleri ve TACTIC FAMILIARITY kutusu.
+    /// işaretçi takvime kilitlenir, altındaki hücre panel.Pick ile bulunur). KOPYALAMA (karar; araç şeridinde, hemen uygulanır): COPY DEFAULTS TO [Wn] — varsayılan haftayı
+    /// (TrainingSchedule.DefaultFor) seçilen haftaya yazar, liste gelecek haftayla açılır ve her kopyadan sonra bir sonraki haftaya geçer; COPY [Wn] TO [Wm] — bir haftanın düzenini ve Tactical
+    /// ayarlarını başka haftaya kopyalar, her kopyadan sonra iki liste de bir sonraki haftaya geçer. Gelecek haftaların satır başında, hafta numarasının yanında kırmızı ✕ o haftayı boşaltır (ClearWeek).
+    /// Sağda önümüzdeki 7 gün özeti, takım antrenmanı seviyeleri ve TACTIC FAMILIARITY kutusu.
     /// TACTICAL SEANSI: her Tactical hücresinde tek çalışma vardır — diziliş, stil ve mentalite (TrainingPlanCommand). Ayarı eksik hücre GRİDİR ve altında "select tactic" yazar; Tactical hücreye ilk tık
     /// onu SEÇER (beyaz çerçeve; ayarı sağ alttaki TACTIC FAMILIARITY kutusunda açılır — kaynak düğmeleri 1 · 2 · 3 · CUSTOM ve COPY FROM PREV. TRAINING, altında üç satır: seçenek + aşinalık çubuğu), seçili hücreye
     /// ikinci tık fırçayla boyar. Tactical fırçasıyla boyanan hücre kendiliğinden seçilir. Varsayılan seçim yoktur; günü gelene kadar değiştirilebilir (kazanç o andaki ayarla işlenir), bugünün ayarsız
-    /// seansı gün kilididir. » düğmesi haftanın takvimiyle birlikte Tactical ayarlarını yalnız bir sonraki haftaya kopyalar (TrainingPlanRepeatCommand).
+    /// seansı gün kilididir. COPY [Wn] TO [Wm] haftanın takvimiyle birlikte Tactical ayarlarını yalnız hedef haftaya kopyalar (TrainingPlanRepeatCommand).
     /// </summary>
     public sealed class TrainingPage : Page
     {
@@ -39,11 +41,12 @@ namespace SuperLig.Game.Pages
         private TrainingSession _brush = TrainingSession.Tactical;
         private TrainingSession _strokeBrush; private int _strokePointer = -1;
 
-        private sealed class Cell { public int Day; public DayOfWeek Dow; public bool Pm; public bool Past; public VisualElement El; public Label Txt; }
+        private sealed class Cell { public int Day; public DayOfWeek Dow; public bool Pm; public bool Past; public VisualElement El; public Label Txt, Badge; }
         public static readonly Color UnsetGrey = new Color(0.37f, 0.38f, 0.44f);   // ayarı seçilmemiş Tactical seansı: gri, altında "select tactic"
         private int _selDay = int.MinValue; private bool _selPm;   // seçili Tactical seansı (ayarı TACTIC FAMILIARITY kutusunda)
         private Action _refreshPlan;
         private readonly List<Cell> _cells = new List<Cell>();
+        private readonly Dictionary<int, (DayOfWeek dow, VisualElement fill)> _loadOf = new Dictionary<int, (DayOfWeek, VisualElement)>();   // maçsız günün yük çubuğu (boyadıkça yenilenir — RefreshLoad)
         private readonly Dictionary<VisualElement, Cell> _cellOf = new Dictionary<VisualElement, Cell>();
         private readonly Dictionary<TrainingSession, Button> _brushBtns = new Dictionary<TrainingSession, Button>();
         private Label _status;
@@ -57,6 +60,12 @@ namespace SuperLig.Game.Pages
             _refreshPlan?.Invoke();
         }
         private Club _club; private DateTime _today; private HashSet<int> _matchDays;
+        private DateTime _firstMonday;   // takvimin ilk haftasının pazartesisi (W1; CalendarPanel kurar — kopyalama araçları hafta numarasından güne bununla gider)
+        /// <summary>Kopyalama listelerinin seçili haftaları (0 tabanlı; -1 = seçilmedi): COPY DEFAULTS TO'nun hedefi (_defTo → gelecek hafta), COPY [Wn] TO [Wm]'in kaynağı ve hedefi (→ bu hafta, gelecek hafta).
+        /// Her kopyadan sonra o düğmenin listeleri bir artar; gün değişince hepsi başa döner (_copyDay).</summary>
+        private int _defTo = -1, _copyFrom = -1, _copyTo = -1, _copyDay = int.MinValue;
+        private const float WeekDdWidth = 72f;   // hafta listelerinin eni — yalnız arayüz
+        private const float CopyGap = 72f;       // COPY DEFAULTS TO [Wn] ile COPY [Wn] TO [Wm] gruplarının arası — yalnız arayüz
 
         public static Color SessionColor(TrainingSession s) => s switch
         {
@@ -86,7 +95,7 @@ namespace SuperLig.Game.Pages
             if (tab == "U21") { page.Add(IndividualPanel(club, true)); return page; }
             _club = club; _today = World.Calendar.Today.Date;
             _edits.Clear(); _strokePointer = -1;
-            _cells.Clear(); _cellOf.Clear(); _brushBtns.Clear();
+            _cells.Clear(); _cellOf.Clear(); _brushBtns.Clear(); _loadOf.Clear();
             var matches = Session.ShownMatchesOf(Boot.LocalSeat, club.Id).ToList();   // lig fikstürü açıklanmadıysa lig maçları takvimde yok (GameSession.FixturesOut)
             _matchDays = new HashSet<int>(matches.Select(m => DayIndexOf(m.Date)));
             var matchByDay = new Dictionary<int, Match>(); foreach (var m in matches) if (!matchByDay.ContainsKey(DayIndexOf(m.Date))) matchByDay[DayIndexOf(m.Date)] = m;
@@ -140,33 +149,73 @@ namespace SuperLig.Game.Pages
                 b.RegisterCallback<MouseLeaveEvent>(_ => UIShell.Instance?.HideHover());
             }
             var sp = new VisualElement(); sp.AddToClassList("grow"); tools.Add(sp);
-            var defaults = new Button(SetDefaults) { text = "DEFAULTS", tooltip = "Put every future day back on the weekday template" }; defaults.AddToClassList("tool-btn"); defaults.style.marginTop = 2; defaults.style.marginBottom = 2; tools.Add(defaults);
-            var clear = new Button(ClearNextWeek) { text = "CLEAR NEXT WEEK", tooltip = "Empty every session of next week (Monday to Sunday)" }; clear.AddToClassList("tool-btn"); clear.style.marginTop = 2; clear.style.marginBottom = 2; clear.style.marginLeft = 6; tools.Add(clear);
-            body.Add(tools);
-
             // Haftalar: sezon başının pazartesisinden sezon sonuna (son maç haftası) kadar — geçmiş haftalar silinmez, gri kalır; açılışta bugünün haftasına kayar
-            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.flexShrink = 1;
-            HookPainting(scroll);
             var seasonStart = _today.AddDays(-World.Calendar.DayIndex);
             var monday = seasonStart.AddDays(-(((int)seasonStart.DayOfWeek + 6) % 7));
-            VisualElement thisWeekRow = null;
             var lastMatch = matchByDay.Count > 0 ? matchByDay.Values.Max(m => m.Date.Date) : _today.AddDays(7 * 12);
             int weeks = Mathf.Clamp((lastMatch - monday).Days / 7 + 1, 4, MaxWeeks);
             int todayIdx = World.Calendar.DayIndex;
+            _firstMonday = monday;
+
+            // KOPYALAMA ARAÇLARI (karar): hafta listeleri satır başındaki numaralarla (W1, W2 …). Hedef listelerinde yalnız bu hafta ve sonrası vardır (geçmiş haftaya yazılmaz).
+            int thisWk = Mathf.Clamp((_today - monday).Days / 7, 0, weeks - 1), nextWk = Math.Min(weeks - 1, thisWk + 1);
+            var allWeeks = Enumerable.Range(0, weeks).Select(i => $"W{i + 1}").ToList();
+            var futureWeeks = allWeeks.Skip(thisWk).ToList();
+            DropdownField WeekDd(List<string> choices, int index, string tip)
+            {
+                var dd = new DropdownField(choices, Mathf.Clamp(index, 0, choices.Count - 1)) { tooltip = tip };
+                dd.AddToClassList("years-dd"); dd.AddToClassList("trn-wk-dd"); dd.style.width = WeekDdWidth; dd.style.flexShrink = 0;
+                return dd;
+            }
+            // Seçili haftalar: gün değiştiyse ya da seçim geçersizse başa (COPY DEFAULTS TO → gelecek hafta; COPY → bu hafta, gelecek hafta)
+            bool newDay = _copyDay != todayIdx; _copyDay = todayIdx;
+            if (newDay || _defTo < thisWk || _defTo >= weeks) _defTo = nextWk;
+            if (newDay || _copyFrom < 0 || _copyFrom >= weeks || _copyTo < thisWk || _copyTo >= weeks) { _copyFrom = thisWk; _copyTo = nextWk; }
+            // COPY DEFAULTS TO [Wn]: varsayılan hafta seçilen haftaya; her kopyadan sonra liste bir sonraki haftaya geçer
+            var defDd = WeekDd(futureWeeks, _defTo - thisWk, "Week to fill");
+            defDd.RegisterValueChangedCallback(e => { int i = futureWeeks.IndexOf(e.newValue); if (i >= 0) _defTo = thisWk + i; });
+            var defaults = new Button(() =>
+            {
+                CopyDefaults(_defTo);
+                _defTo = Math.Min(weeks - 1, _defTo + 1);
+                defDd.SetValueWithoutNotify(futureWeeks[_defTo - thisWk]);
+            }) { text = "COPY DEFAULTS TO", tooltip = "Fill the chosen week with the default week" };
+            defaults.AddToClassList("tool-btn"); defaults.style.marginTop = 2; defaults.style.marginBottom = 2; tools.Add(defaults); tools.Add(defDd);
+            // COPY [Wn] TO [Wm]: bir haftanın düzeni ve Tactical ayarları başka haftaya; her kopyadan sonra iki liste de bir sonraki haftaya geçer
+            var fromDd = WeekDd(allWeeks, _copyFrom, "Week to copy from"); var toDd = WeekDd(futureWeeks, _copyTo - thisWk, "Week to copy to");
+            fromDd.RegisterValueChangedCallback(e => { int i = allWeeks.IndexOf(e.newValue); if (i >= 0) _copyFrom = i; });
+            toDd.RegisterValueChangedCallback(e => { int i = futureWeeks.IndexOf(e.newValue); if (i >= 0) _copyTo = thisWk + i; });
+            var copy = new Button(() =>
+            {
+                if (!CopyWeek(_copyFrom, _copyTo)) return;
+                _copyFrom = Math.Min(weeks - 1, _copyFrom + 1); _copyTo = Math.Min(weeks - 1, _copyTo + 1);
+                fromDd.SetValueWithoutNotify(allWeeks[_copyFrom]); toDd.SetValueWithoutNotify(futureWeeks[_copyTo - thisWk]);
+            }) { text = "COPY", tooltip = "Copy one week's sessions and Tactical settings to another week (match days skipped)" };
+            copy.AddToClassList("tool-btn"); copy.style.marginTop = 2; copy.style.marginBottom = 2; copy.style.marginLeft = CopyGap; tools.Add(copy); tools.Add(fromDd);
+            var toLbl = Line("TO", "tiny-title"); toLbl.style.marginTop = 0; toLbl.style.marginBottom = 0; toLbl.style.marginLeft = 6; toLbl.style.marginRight = 2; tools.Add(toLbl); tools.Add(toDd);
+            body.Add(tools);
+
+            var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.flexShrink = 1;
+            HookPainting(scroll);
+            VisualElement thisWeekRow = null;
             for (int wk = 0; wk < weeks; wk++)
             {
                 var weekStart = monday.AddDays(7 * wk);
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("trn-week");
                 if (_today >= weekStart && _today < weekStart.AddDays(7)) thisWeekRow = row; else if (weekStart.AddDays(7) <= _today) row.AddToClassList("past");
-                // Sol: hafta no + tekrar düğmesi + AM/PM etiketleri
+                // Sol: hafta no (kopyalama listelerindeki ad) + gelecek haftada kırmızı ✕ (haftayı boşalt) + AM/PM etiketleri
                 var left = new VisualElement(); left.AddToClassList("trn-wk");
                 var top = new VisualElement(); top.AddToClassList("row"); top.style.alignItems = Align.Center; top.style.height = HeadH;
                 var no = new Label($"W{wk + 1}"); no.AddToClassList("trn-wkno"); top.Add(no);
-                var ws = weekStart;
-                var rep = new Button(() => RepeatWeek(ws)) { text = "»", tooltip = "Copy this week's pattern and Tactical settings to next week (match days skipped)" }; rep.AddToClassList("trn-rep"); top.Add(rep);
+                if (weekStart > _today)
+                {   // yalnız gelecek haftalar: bu haftayı boşaltmak günleri seanssız geçirirdi (haftanın doluluğu pazartesi sorulur — GameSession.AskTrainingWeeks)
+                    int wn = wk; var ws = weekStart;
+                    var clr = new Button(() => ClearWeek(ws, wn)) { text = "✕", tooltip = "Clear this week" }; clr.AddToClassList("trn-clr"); top.Add(clr);
+                }
                 left.Add(top);
                 var am = new Label("AM"); am.AddToClassList("trn-half"); left.Add(am);
                 var pm = new Label("PM"); pm.AddToClassList("trn-half"); left.Add(pm);
+                var ll = new Label("LOAD"); ll.AddToClassList("trn-half"); ll.AddToClassList("tw-loadlbl"); left.Add(ll);   // günün yük çubuğu (gelen kutusundaki takvimdeki gibi — LoadBar)
                 row.Add(left);
                 for (int d = 0; d < 7; d++)
                 {
@@ -175,8 +224,11 @@ namespace SuperLig.Game.Pages
                     var hd = new Label(date.ToString("ddd d MMM", Ui)); hd.AddToClassList("trn-day");
                     if (date == _today) hd.AddToClassList("today"); else if (past) hd.AddToClassList("past");
                     col.Add(hd);
-                    if (matchByDay.TryGetValue(idx, out var m)) col.Add(MatchCell(club, m, past));
+                    bool matchDay = matchByDay.TryGetValue(idx, out var m);
+                    if (matchDay) col.Add(MatchCell(club, m, past));
                     else { col.Add(MakeCell(idx, date.DayOfWeek, false, past)); col.Add(MakeCell(idx, date.DayOfWeek, true, past)); }
+                    var (track, fill) = LoadBar(6, matchDay); if (past) track.AddToClassList("past"); col.Add(track);
+                    if (!matchDay) { _loadOf[idx] = (date.DayOfWeek, fill); RefreshLoad(idx); }
                     row.Add(col);
                 }
                 scroll.Add(row);
@@ -192,7 +244,8 @@ namespace SuperLig.Game.Pages
             var el = new VisualElement(); el.AddToClassList("trn-cell"); if (past) el.AddToClassList("past");
             var txt = new Label(); txt.AddToClassList("trn-cell-txt"); txt.pickingMode = PickingMode.Ignore; el.Add(txt);
             var sub = new Label("select tactic"); sub.AddToClassList("trn-cell-sub"); sub.pickingMode = PickingMode.Ignore; el.Add(sub);   // yalnız ayarı eksik Tactical hücrede görünür (.unset)
-            var c = new Cell { Day = day, Dow = dow, Pm = pm, Past = past, El = el, Txt = txt };
+            var badge = new Label { pickingMode = PickingMode.Ignore }; badge.AddToClassList("trn-badge"); el.Add(badge);   // ayarlı Tactical hücrede sağda kaynak rozeti: 1 · 2 · 3 ya da CS (RefreshCell)
+            var c = new Cell { Day = day, Dow = dow, Pm = pm, Past = past, El = el, Txt = txt, Badge = badge };
             _cells.Add(c); _cellOf[el] = c;
             return el;
         }
@@ -285,15 +338,33 @@ namespace SuperLig.Game.Pages
                         col.Add(WeeksSessionCell(club, idx, 0, v.am, past)); col.Add(WeeksSessionCell(club, idx, 1, v.pm, past));
                         load = TeamTraining.Load(v.am) + TeamTraining.Load(v.pm);
                     }
-                    var track = new VisualElement(); track.AddToClassList("tw-load");
-                    var fill = new VisualElement(); fill.AddToClassList("tw-load-fill"); fill.style.width = new Length(Mathf.Clamp01(load / 6f) * 100f, LengthUnit.Percent);
-                    fill.style.backgroundColor = matchDay || load >= LoadHeavy ? AttrLow : load >= LoadMid ? AttrMid : AttrHigh;
-                    track.Add(fill); col.Add(track);
+                    col.Add(LoadBar(load, matchDay).track);
                     row.Add(col);
                 }
                 card.Add(row);
             }
             return card;
+        }
+
+        /// <summary>Günün yük çubuğu (0–6, TeamTraining.Load): 0–2 yeşil, 3–4 sarı, 5–6 ve maç günü (dolu) kırmızı — Training sayfası ve gelen kutusundaki takvim.</summary>
+        private static (VisualElement track, VisualElement fill) LoadBar(int load, bool matchDay)
+        {
+            var track = new VisualElement(); track.AddToClassList("tw-load");
+            var fill = new VisualElement(); fill.AddToClassList("tw-load-fill"); track.Add(fill);
+            SetLoad(fill, load, matchDay);
+            return (track, fill);
+        }
+        private static void SetLoad(VisualElement fill, int load, bool matchDay)
+        {
+            if (matchDay) load = 6;
+            fill.style.width = new Length(Mathf.Clamp01(load / 6f) * 100f, LengthUnit.Percent);
+            fill.style.backgroundColor = matchDay || load >= LoadHeavy ? AttrLow : load >= LoadMid ? AttrMid : AttrHigh;
+        }
+        /// <summary>Training sayfasında maçsız günün yük çubuğu: gösterilen (boyanmış, henüz gönderilmemiş dahil) iki seansın yükü.</summary>
+        private void RefreshLoad(int day)
+        {
+            if (!_loadOf.TryGetValue(day, out var l)) return;
+            var v = Shown(day, l.dow); SetLoad(l.fill, TeamTraining.Load(v.am) + TeamTraining.Load(v.pm), false);
         }
 
         private static VisualElement WeeksSessionCell(Club club, int day, int half, TrainingSession s, bool past)
@@ -304,6 +375,8 @@ namespace SuperLig.Game.Pages
             el.EnableInClassList("none", s == TrainingSession.None); el.EnableInClassList("unset", unset);
             var txt = new Label(TrainingSchedule.Label(s)); txt.AddToClassList("trn-cell-txt"); el.Add(txt);
             var sub = new Label("select tactic"); sub.AddToClassList("trn-cell-sub"); el.Add(sub);
+            var plan = s == TrainingSession.Tactical && !unset ? club.Training.Plan(day, half) : null;   // ayarlı Tactical: sağda kaynak rozeti (Training sayfasındaki gibi — SrcBadge)
+            if (plan != null && plan[0].Complete) { var badge = new Label(SrcBadge(club, plan[0])) { pickingMode = PickingMode.Ignore }; badge.AddToClassList("trn-badge"); badge.style.display = DisplayStyle.Flex; el.Add(badge); }
             return el;
         }
 
@@ -337,6 +410,7 @@ namespace SuperLig.Game.Pages
             if (nv == cur) return;
             SetDay(c.Day, c.Dow, nv);
             foreach (var x in _cells) if (x.Day == c.Day) RefreshCell(x);
+            RefreshLoad(c.Day);
             _refreshSide?.Invoke();
         }
 
@@ -357,41 +431,47 @@ namespace SuperLig.Game.Pages
             RefreshAll();
         }
 
-        private void SetDefaults()
+        /// <summary>COPY DEFAULTS TO [Wn]: varsayılan haftayı (TrainingSchedule.DefaultFor) wk haftasının gelecek, maçsız günlerine yazar — öteki haftalara dokunmaz. Tactical seanslarının ayarı seçilmez.</summary>
+        private void CopyDefaults(int wk)
         {
-            foreach (var c in _cells.Where(x => !x.Pm && x.Day >= World.Calendar.DayIndex)) SetDay(c.Day, c.Dow, TrainingSchedule.DefaultFor(c.Dow));
+            int first = DayIndexOf(_firstMonday.AddDays(7 * wk));
+            foreach (var c in _cells.Where(x => !x.Pm && !x.Past && x.Day >= first && x.Day < first + 7)) SetDay(c.Day, c.Dow, TrainingSchedule.DefaultFor(c.Dow));
             Flush();
+            UIShell.Instance.Toast($"Defaults copied to W{wk + 1}");
         }
 
-        /// <summary>Gelecek haftayı (bugünden sonraki ilk pazartesiden pazara) boşaltır: maçsız günlerin iki seansı da silinir. O pazartesi hafta doldurulmadan gün ilerlemez (AskTrainingWeeks).</summary>
-        private void ClearNextWeek()
+        /// <summary>Hafta satırının ✕'i: monday haftasını (pazartesiden pazara; yalnız gelecek hafta) boşaltır — maçsız günlerin iki seansı da silinir, Tactical ayarlarıyla. O pazartesi hafta doldurulmadan gün ilerlemez (AskTrainingWeeks).</summary>
+        private void ClearWeek(DateTime monday, int wk)
         {
-            var monday = _today.AddDays(7 - (((int)_today.DayOfWeek + 6) % 7));
             int first = DayIndexOf(monday), last = first + 6;
-            foreach (var c in _cells.Where(x => !x.Pm && x.Day >= first && x.Day <= last && !_matchDays.Contains(x.Day))) SetDay(c.Day, c.Dow, (TrainingSession.None, TrainingSession.None));
+            foreach (var c in _cells.Where(x => !x.Pm && !x.Past && x.Day >= first && x.Day <= last && !_matchDays.Contains(x.Day))) SetDay(c.Day, c.Dow, (TrainingSession.None, TrainingSession.None));
             Flush();
-            UIShell.Instance.Toast($"Week of {monday.ToString("d MMM", Ui)} cleared");
+            UIShell.Instance.Toast($"W{wk + 1} cleared");
         }
 
-        /// <summary>weekStart haftasının düzenini (haftanın gününe göre; o hafta maç günüyse şablon) YALNIZ bir sonraki haftanın gelecek, maçsız günlerine kopyalar — sonraki haftalara dokunmaz.</summary>
-        private void RepeatWeek(DateTime weekStart)
+        /// <summary>COPY [Wn] TO [Wm]: from haftasının düzenini (haftanın gününe göre; o hafta maç günüyse varsayılan hafta) YALNIZ to haftasının gelecek, maçsız günlerine kopyalar — öteki haftalara dokunmaz;
+        /// boş gün kopyalanmaz. Haftanın Tactical ayarları da hedef haftanın Tactical seanslarına gider (TrainingPlanRepeatCommand; ayarsız seans: son ayar). Aynı hafta seçildiyse kopyalanmaz (false).</summary>
+        private bool CopyWeek(int from, int to)
         {
+            if (from == to) { UIShell.Instance.Toast("Pick two different weeks"); return false; }
+            var src = _firstMonday.AddDays(7 * from); var dst = _firstMonday.AddDays(7 * to);
             var pattern = new Dictionary<DayOfWeek, (TrainingSession am, TrainingSession pm)>();
             for (int d = 0; d < 7; d++)
             {
-                var date = weekStart.AddDays(d); int idx = DayIndexOf(date);
-                pattern[date.DayOfWeek] = _matchDays.Contains(idx) ? TrainingSchedule.DefaultFor(date.DayOfWeek) : Shown(idx, date.DayOfWeek);   // kaynak haftada maç günüyse şablon
+                var date = src.AddDays(d); int idx = DayIndexOf(date);
+                pattern[date.DayOfWeek] = _matchDays.Contains(idx) ? TrainingSchedule.DefaultFor(date.DayOfWeek) : Shown(idx, date.DayOfWeek);   // kaynak haftada maç günüyse varsayılan hafta
             }
-            int firstNext = DayIndexOf(weekStart.AddDays(7));
-            foreach (var c in _cells.Where(x => !x.Pm && x.Day >= firstNext && x.Day < firstNext + 7 && x.Day >= World.Calendar.DayIndex))
+            int first = DayIndexOf(dst);
+            foreach (var c in _cells.Where(x => !x.Pm && !x.Past && x.Day >= first && x.Day < first + 7))
                 if (pattern[c.Dow].am != TrainingSession.None && pattern[c.Dow].pm != TrainingSession.None) SetDay(c.Day, c.Dow, pattern[c.Dow]);   // boş gün kopyalanmaz
             Flush();
-            Boot.Send(new TrainingPlanRepeatCommand { WeekStart = DayIndexOf(weekStart) });   // haftanın Tactical ayarları da sonraki haftanın Tactical seanslarına (ayarsız seans: son ayar)
+            Boot.Send(new TrainingPlanRepeatCommand { WeekStart = DayIndexOf(src), To = first });
             RefreshAll();
-            UIShell.Instance.Toast($"Week of {weekStart.ToString("d MMM", Ui)} copied to the week of {weekStart.AddDays(7).ToString("d MMM", Ui)}");
+            UIShell.Instance.Toast($"W{from + 1} copied to W{to + 1}");
+            return true;
         }
 
-        private void RefreshAll() { foreach (var c in _cells) RefreshCell(c); RefreshBrushes(); RefreshStatus(); _refreshPlan?.Invoke(); }
+        private void RefreshAll() { foreach (var c in _cells) RefreshCell(c); foreach (int d in _loadOf.Keys) RefreshLoad(d); RefreshBrushes(); RefreshStatus(); _refreshPlan?.Invoke(); }
 
         private void RefreshCell(Cell c)
         {
@@ -404,6 +484,23 @@ namespace SuperLig.Game.Pages
             c.Txt.text = TrainingSchedule.Label(s);
             var plan = tac ? _club.Training.Plan(c.Day, half) : null;
             c.El.tooltip = plan == null ? "" : WorkText(plan[0]);
+            bool badge = plan != null && !unset && plan[0].Complete;
+            c.Badge.text = badge ? SrcBadge(_club, plan[0]) : ""; c.Badge.style.display = badge ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        /// <summary>Ayarlı Tactical hücrenin sağındaki rozet — seansın kaynağı (TacticalWork.Src): taktik yuvasından seçildiyse yuvanın numarası ("1" · "2" · "3"), elle seçildiyse "CS" (custom);
+        /// önceki seanstan kopyalandıysa çalışılan diziliş + stil + mentalite bugünkü yuvalardan birinin aynısıysa o yuvanın numarası, değilse "CS". Rozet Tactics sayfasının seçili yuva düğmesi gibi
+        /// sarı üstüne siyah (.trn-badge); Training sayfasında ve gelen kutusundaki haftalık takvimde (WeeksSessionCell) aynı.</summary>
+        private static string SrcBadge(Club club, TacticalWork w)
+        {
+            if (w.Src >= 1 && w.Src <= club.Tactics.Length) return w.Src.ToString();
+            if (w.Src == TacticalWork.SrcPrev)
+                for (int k = 0; k < club.Tactics.Length; k++)
+                {
+                    var t = club.Tactics[k];
+                    if (t.Lineup != null && club.Familiarity.IndexOf(t.Lineup) == w.Form && (int)t.Style == w.Style && (int)t.Mentality == w.Ment) return (k + 1).ToString();
+                }
+            return "CS";
         }
 
         /// <summary>Fırça etiketi: başlık, altında satır satır ok + ne (TrainingSchedule.Effects); iyi yöndeki ok yeşil, kötü yöndeki kırmızı. Rakam yok.</summary>
@@ -419,8 +516,8 @@ namespace SuperLig.Game.Pages
         {
             bool filled = Session.TrainingWeekFilled(_club);
             if (Holiday.On(World, _club.Id)) { _status.text = $"On holiday until {Holiday.Ends(World).ToString("d MMMM", UIShell.UiCulture)} — no training."; _refreshSide?.Invoke(); return; }   // tatil: seanslar işlemez, takvim sorulmaz
-            _status.text = filled ? "This week is complete. Every week must be filled by Monday — the day will not advance until it is. DEFAULTS fills every future day with the weekday template."
-                                  : "Choose a session for every empty cell this week — the day will not advance on Monday until the week is complete. DEFAULTS fills every future day with the weekday template.";
+            _status.text = filled ? "This week is complete. Every week must be filled by Monday — the day will not advance until it is."
+                                  : "Choose a session for every empty cell this week — the day will not advance on Monday until the week is complete.";
             _refreshSide?.Invoke();
         }
 
@@ -466,15 +563,17 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 120, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PositionCol(rows));
-            cols.Add(SquadPage.TextCol(rows, "prog", "PROGRESS", 140, p => p.LearningPosition == null ? "—" : $"{p.LearningProgress:0}%  ·  ~{IndividualTraining.DaysLeft(p, StaffEffects.IndividualFactor(World, MyClub, p))} days", p => p.LearningPosition == null ? "dim" : "attr-hi", center: true));   // antrenör çarpanı hızı çarpar
+            // iki PROGRESS sütunu çubuktur (kırmızıdan parlak yeşile — SquadPage.ProgressCol); yüzde ve kalan gün üstüne gelince
+            cols.Add(SquadPage.ProgressCol(rows, "prog", "PROGRESS", ProgW, p => p.LearningPosition == null ? (double?)null : p.LearningProgress, p => $"{p.LearningProgress:0}%  ·  ~{IndividualTraining.DaysLeft(p, StaffEffects.IndividualFactor(World, MyClub, p))} days"));   // antrenör çarpanı hızı çarpar
             cols.Add(FocusCol(rows));
-            cols.Add(SquadPage.TextCol(rows, "fprog", "PROGRESS", 170, FocusProgressText, p => p.FocusAttr == null ? "dim" : "attr-hi", center: true));
+            cols.Add(SquadPage.ProgressCol(rows, "fprog", "PROGRESS", ProgW, p => p.FocusAttr == null ? (double?)null : IndividualTraining.FocusStepPercent(p), FocusProgressText));
             var lv = SquadPage.MakeList(rows, cols, openOnClick: false);
             PlayerCols.EnableSorting(lv, rows, keys, sort);
             root.Add(lv);
             return root;
         }
 
+        private const float ProgW = 130;   // PROGRESS sütunlarının eni (yalnız arayüz)
         private string FocusProgressText(Player p)
         {
             if (p.FocusAttr == null) return "—";

@@ -732,12 +732,14 @@ namespace SuperLig.Core.Commands
 
                 case TrainingPlanRepeatCommand tpr:
                 {
-                    // "»" (haftayı sonraki haftaya kopyala): kaynak haftanın Tactical ayarları YALNIZ bir sonraki haftanın aynı gün / aynı yarıdaki Tactical seanslarına (takvim önce TrainingCommand ile kopyalandı).
+                    // COPY Wn TO Wm (haftayı başka haftaya kopyala): kaynak haftanın Tactical ayarları YALNIZ hedef haftanın (To; verilmediyse bir sonraki hafta) aynı gün / aynı yarıdaki Tactical seanslarına (takvim önce TrainingCommand ile kopyalandı).
                     // Kaynak seansın ayarı yoksa (ayarlanmamış ya da kaynak günü maç günü) ondan önce en son ayarlanmış Tactical seansının ayarı alınır — önce haftanın aynı günü ve aynı yarısı,
                     // yoksa herhangi biri; bu ayar kaynak haftanın ayarsız (gelecek) Tactical seanslarına da yazılır: hangi haftada basılırsa basılsın kopyalanan haftada Tactical seansı boş kalmaz.
                     var hc = World.GetHumanClub(cmd.Seat);
                     if (hc == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
                     int todayR = World.Calendar.DayIndex, copied = 0, filled = 0;
+                    int toR = tpr.To == int.MinValue ? tpr.WeekStart + 7 : tpr.To, shiftR = toR - tpr.WeekStart;   // hedef haftanın pazartesisi ve kaynakla arasındaki gün
+                    if (shiftR == 0 || shiftR % 7 != 0) return CommandResult.Fail("invalid week");
                     var known = hc.Training.PlanEntries.ToList();   // kopyalamadan önceki ayarlar (gün × yarı sırasıyla)
                     DayOfWeek Dow(int d) => World.Settings.SeasonStart.AddDays(d).DayOfWeek;
                     TacticalWork[] Source(int src, int half)
@@ -766,8 +768,8 @@ namespace SuperLig.Core.Commands
                     }
                     foreach (var (day, am, pm) in hc.Training.Entries.ToList())
                     {
-                        if (day < todayR || day < tpr.WeekStart + 7 || day >= tpr.WeekStart + 14 || IsMatchDay(hc.Id, day)) continue;   // yalnız bir sonraki hafta
-                        int src = day - 7;
+                        if (day < todayR || day < toR || day >= toR + 7 || IsMatchDay(hc.Id, day)) continue;   // yalnız hedef hafta
+                        int src = day - shiftR;
                         for (int half = 0; half < 2; half++)
                         {
                             if ((half == 0 ? am : pm) != TrainingSession.Tactical) continue;
@@ -775,7 +777,7 @@ namespace SuperLig.Core.Commands
                             Copy(day, half, plan); copied++;
                         }
                     }
-                    GameLog.Event(World.Calendar.Today, $"Tactical çalışmaları ({hc.Name}): {tpr.WeekStart}. günün haftasından sonraki haftanın {copied} seansına kopyalandı{(filled > 0 ? $"; haftanın ayarsız {filled} seansı son ayardan dolduruldu" : "")}");
+                    GameLog.Event(World.Calendar.Today, $"Tactical çalışmaları ({hc.Name}): {tpr.WeekStart}. günün haftasından {toR}. günün haftasının {copied} seansına kopyalandı{(filled > 0 ? $"; haftanın ayarsız {filled} seansı son ayardan dolduruldu" : "")}");
                     return CommandResult.Success();
                 }
 
@@ -1212,6 +1214,7 @@ namespace SuperLig.Core.Commands
                         if (c.ScoutFactors.Count > 0) { long sf = 0; foreach (var kv in c.ScoutFactors) sf += kv.Key * 11L + BitConverter.DoubleToInt64Bits(kv.Value) % 1000003L; Mix(3, c.ScoutFactors.Count); Mix(3, sf); }   // bir haftalık görevlerin vardığı yer   // scout raporları (kulübün bildiği düzeyler; sıra bağımsız toplam)
                         if (c.ScoutViews.Count > 0) { long sv = 0; foreach (var kv in c.ScoutViews) sv += kv.Key * 17L + kv.Value.ScoutId * 3L + kv.Value.Ability * 101L + kv.Value.Potential; Mix(3, c.ScoutViews.Count); Mix(3, sv); }   // scout görüşleri (oyuncuya son rapor veren scout)
                         { long sa = 0; foreach (var a in c.ScoutAssignments) sa += a.PlayerId * 5L + a.ScoutId; if (sa != 0) Mix(3, sa); }   // süren görevler ve scoutları
+                        if (c.ScoutStamps.Count > 0) { long ss = 0; foreach (var kv in c.ScoutStamps) ss += kv.Key * 13L + kv.Value.Date.Ticks / TimeSpan.TicksPerDay * 3L + (kv.Value.Decay == DateTime.MaxValue ? 7L : kv.Value.Decay.Ticks / TimeSpan.TicksPerDay) + kv.Value.Drops * 1009L; Mix(3, c.ScoutStamps.Count); Mix(3, ss); }   // scout raporlarının tarihi ve eskimesi
                         if (c.KnownPlayerIds.Count > 0) { long kn = 0; foreach (var id in c.KnownPlayerIds) kn += id; Mix(3, c.KnownPlayerIds.Count); Mix(3, kn); }   // tam bilinen oyuncular (imza, tam görev, scout raporu)
                         foreach (var fa in TacticFamiliarity.Areas) foreach (var fv in c.Familiarity.Values(fa)) Mix(4, (long)Math.Round(fv * 100));
                         foreach (var cf in c.Familiarity.Customs) { long nh = cf.Mask; foreach (var ch in cf.Name) nh = nh * 31 + ch; Mix(4, nh); }   // kayıtlı özel dizilişler (yerler + ad)   // kulübün taktik aşinalığı (diziliş / stil / mentalite değerleri)
@@ -1257,7 +1260,7 @@ namespace SuperLig.Core.Commands
             unchecked { long h = 1469598103934665603L; foreach (var p in StateHashParts()) h = (h ^ p) * 1099511628211L; return h; }
         }
 
-        /// <summary>Taktik yuvası hamlesi: yuva seçimi (kurulmamış yuva boş kalır; ilk kadro hamlesi kurar), stil, mentalite. Aşinalığı DEĞİŞTİRMEZ: yuvanın aşinalığı
+        /// <summary>Taktik yuvası hamlesi: yuva seçimi (kadro tektir — ayrılınan yuvanın ilk 11'i ve yedekleri kurulu öteki yuvalara taşınır; kurulmamış yuva boş kalır, ilk kadro hamlesi kurar), stil, mentalite. Aşinalığı DEĞİŞTİRMEZ: yuvanın aşinalığı
         /// kulübün o diziliş / stil / mentalitedeki değerlerinden okunur (Club.Familiarity.Of) — seçenekleri gezmek hiçbir değeri silmez.</summary>
         private CommandResult TacticMove(int seat, TacticCommand c)
         {
@@ -1268,7 +1271,14 @@ namespace SuperLig.Core.Commands
             switch (c.Op)
             {
                 case TacticOp.Select:
-                    club.ActiveTactic = c.Slot;   // kurulmamış yuva ("+") boş kalır: kadro kopyalanmaz — diziliş seçilince (ya da AUTO PICK / oyuncu sürükleme) kurulur
+                    // KADRO TEKTİR (karar): ayrılınan yuvanın ilk 11'i ve yedekleri kurulu öteki yuvalara taşınır — her yuva kendi şeklini ve oyuncuların o şekildeki yerlerini korur, yeni gelen en uygun
+                    // boş yere oturur (Lineup.TakeSquad). Taktik değişince oyuncu değişmez.
+                    if (c.Slot != club.ActiveTactic && club.Lineup != null)
+                    {
+                        var squad = club.Lineup;
+                        for (int k = 0; k < club.Tactics.Length; k++) if (k != club.ActiveTactic) club.Tactics[k].Lineup?.TakeSquad(World, squad);
+                    }
+                    club.ActiveTactic = c.Slot;   // kurulmamış yuva ("+") boş kalır: diziliş seçilince (ya da AUTO PICK / oyuncu sürükleme) kurulur
                     break;
                 case TacticOp.SetStyle:
                     if (!Sim.Tactic.TryParseStyle(c.Style, out var st)) return CommandResult.Fail("unknown style");
@@ -1288,18 +1298,22 @@ namespace SuperLig.Core.Commands
             return CommandResult.Success();
         }
 
-        /// <summary>Kadro/diziliş hamlesi (Tactics): kulübün Lineup'ı yoksa kurulur; Swap/MoveTo/Drop yalnızca kendi oyuncularıyla; yedekler yeniden numaralanır. Diziliş değişince yuvanın aşinalığı yeni dizilişin değeriyle okunur (Club.Familiarity.Of); hiçbir değer değişmez.</summary>
+        /// <summary>Kadro/diziliş hamlesi (Tactics): kulübün Lineup'ı yoksa kurulur (kurulu başka yuva varsa onun kadrosuyla); Swap/MoveTo/Drop yalnızca kendi oyuncularıyla; yedekler yeniden numaralanır. Diziliş değişince ilk 11 değişmez (oyuncular yeni şekle oturur); yuvanın aşinalığı yeni dizilişin değeriyle okunur (Club.Familiarity.Of); hiçbir değer değişmez.</summary>
         private CommandResult LineupMove(int seat, LineupCommand c)
         {
             var club = World.GetHumanClub(seat);
             if (club == null) return CommandResult.Fail("koltuğa bağlı kulüp yok");
             if (club.PlayerIds.Count == 0) return CommandResult.Fail("Your squad is empty");
             if (club.Lineup == null)
-            {   // kurulmamış yuva ("+"): ilk hamle kurar — diziliş seçilince o dizilişle, öteki hamlelerde en güçlü dizilişle AUTO PICK; boş geri alma ("+"a dönüş) bir şey yapmaz
+            {   // kurulmamış yuva ("+"): ilk hamle kurar; boş geri alma ("+"a dönüş) bir şey yapmaz. KADRO TEKTİR (karar): kurulu başka yuva varsa yeni yuva onun ilk 11'i ve yedekleriyle kurulur
+                // (yuva değişirken kurulu yuvaların kadrosu eşitlenir — TacticMove) — diziliş seçildiyse oyuncular aşağıda o şekle oturur, öteki hamleler kopyanın üstüne işler. Kurulu yuva yoksa ya da hamle
+                // AUTO PICK ise en güçlü kadro seçilir (diziliş seçilince o dizilişle, öteki hamlelerde en güçlü dizilişle).
                 if (c.Op == LineupOp.Restore && string.IsNullOrEmpty(c.Slot)) return CommandResult.Success();
                 var newSlots = c.Op == LineupOp.SetFormation ? club.Familiarity.CustomSlots(c.Formation) : null;   // kulübün kayıtlı özel dizilişi (adıyla)
                 if (c.Op == LineupOp.SetFormation && newSlots == null && !Sim.Lineup.Formations.Any(f => f.name == c.Formation)) return CommandResult.Fail("unknown formation");
-                { var nm = NextMatch(club.Id); club.Lineup = Sim.Lineup.AutoPick(World, club, c.Op == LineupOp.SetFormation && newSlots == null ? c.Formation : null, comp: nm?.Competition, customSlots: newSlots, oppClubId: nm == null ? 0 : nm.HomeClubId == club.Id ? nm.AwayClubId : nm.HomeClubId); }
+                var seed = c.Op == LineupOp.AutoPick ? null : club.Tactics.Select(x => x.Lineup).FirstOrDefault(x => x != null);
+                if (seed != null) club.Lineup = seed.Copy();
+                else { var nm = NextMatch(club.Id); club.Lineup = Sim.Lineup.AutoPick(World, club, c.Op == LineupOp.SetFormation && newSlots == null ? c.Formation : null, comp: nm?.Competition, customSlots: newSlots, oppClubId: nm == null ? 0 : nm.HomeClubId == club.Id ? nm.AwayClubId : nm.HomeClubId); }
                 club.Tactic.Set(Sim.Instruction.TimeWasting, Sim.Tactic.AutoTimeWasting(club.Tactic.Mentality));   // yeni kurulan yuva: zaman geçirme mentaliteden
             }
             var lu = club.Lineup;
@@ -1317,11 +1331,10 @@ namespace SuperLig.Core.Commands
                 }
                 case LineupOp.SetFormation:
                 {
-                    var cs = club.Familiarity.CustomSlots(c.Formation);
-                    var nextComp = NextMatch(club.Id)?.Competition;   // sıradaki maçın yarışması: o grupta cezalı olan şekle girmez
-                    if (cs != null) { lu.SetFormation(World, club, cs, nextComp); break; }
+                    var cs = club.Familiarity.CustomSlots(c.Formation);   // ilk 11 ve yedekler aynı kalır; oyuncular yeni şeklin en uygun yerlerine kayar (Lineup.SetFormation)
+                    if (cs != null) { lu.SetFormation(World, cs); break; }
                     if (!Sim.Lineup.Formations.Any(f => f.name == c.Formation)) return CommandResult.Fail("unknown formation");
-                    lu.SetFormation(World, club, c.Formation, nextComp);
+                    lu.SetFormation(World, c.Formation);
                     break;
                 }
                 case LineupOp.Swap:
@@ -2507,7 +2520,7 @@ namespace SuperLig.Core.Commands
             StaffEffects.RefreshAll(World);   // scout seviyesi draft boyunca 3'tü: artık seçilen scoutlardan
             // Scout listesi sabitlenir: draft'ta sunulan 250 sezon boyunca aynı bilgi derecesiyle görünür; listede olmayan herkes none (bkz. Knowledge)
             for (int s = 0; s < World.HumanSeats; s++)
-                if (SeatOccupied[s] && d.Seats[s] != null) { var hc = World.GetHumanClub(s); foreach (var id in d.Seats[s].Offered) hc.ScoutedPlayerIds.Add(id); }
+                if (SeatOccupied[s] && d.Seats[s] != null) { var hc = World.GetHumanClub(s); foreach (var id in d.Seats[s].Offered) hc.ScoutedPlayerIds.Add(id); ScoutAge.StampList(World, hc); }   // liste ilk rapordur: tarihi bugün (eskime — Sim.ScoutAge)
             for (int s = 0; s < World.HumanSeats; s++)
             {
                 if (!SeatOccupied[s]) continue;
@@ -3982,6 +3995,7 @@ namespace SuperLig.Core.Commands
                     if (it.Level >= 3) club.KnownPlayerIds.Add(it.PlayerId);
                     else club.ScoutReports[it.PlayerId] = Math.Max(club.ScoutReports.TryGetValue(it.PlayerId, out int old) ? old : 0, it.Level);
                     StaffEffects.RecordView(club, it.PlayerId, World.GetStaff(it.ScoutId));   // oyuncuyu getiren scoutun görüşü (Knowledge.Viewed)
+                    ScoutAge.Stamp(World, club, it.PlayerId);   // raporun tarihi: bugün (eskime — Sim.ScoutAge)
                 }
                 int full = items.Count(x => x.Level >= 3), good = items.Count - full, scouts = items.Select(x => x.ScoutId).Distinct().Count();
                 Post(s, InboxKind.Scout, $"Scouting report — {items.Count} players",
@@ -4240,6 +4254,14 @@ namespace SuperLig.Core.Commands
             return w == 1 ? "about a week" : $"about {w} weeks";
         }
 
+        /// <summary>Gün ilerledi: scout raporları eskir (Sim.ScoutAge.Process; karar — tasarım §5.4 "Raporun eskimesi"): ömrü dolan raporun oyuncusunda bilgi bir kademe iner, yeni ömür çekilir.
+        /// Bütün insan kulüplerinde (koltuk boş, vekilde ya da tatilde olsa da); mesaj yazılmaz — durum Scouting › Scout Reports sekmesinde tarihin yanında görünür.</summary>
+        private void AgeScoutReports()
+        {
+            var today = World.Calendar.Today.Date;
+            for (int s = 0; s < World.HumanSeats; s++) { var club = World.GetHumanClub(s); if (club != null) ScoutAge.Process(World, club, today); }
+        }
+
         /// <summary>Gün ilerledi: vadesi gelen scout görevleri rapora dönüşür (1 hafta → kesirli kademe ScoutWeekGain kadar ilerler, en çok good; tam görev → full), gelen kutusuna rapor:
         /// mesaj oyuncuya bağlıdır (InboxMessage.PlayerId) — arayüz oyuncunun şeridini ve niteliklerini mesajın içinde çizer. Scouting sayfası raporluları da listeler.</summary>
         private void CompleteScoutAssignments()
@@ -4268,6 +4290,7 @@ namespace SuperLig.Core.Commands
                     // Raporu veren scout (karar): oyuncunun değerleri artık ONUN inandığı sayılara göre görünür — başka scoutun eski görüşünün yerini alır (Club.ScoutViews)
                     var scout = a.ScoutId != 0 ? World.GetStaff(a.ScoutId) : null;
                     StaffEffects.RecordView(club, p.Id, scout);
+                    ScoutAge.Stamp(World, club, p.Id);   // raporun tarihi: bugün (eskime — Sim.ScoutAge)
                     int after = Knowledge.LevelIndex(World, club, p);
                     string lbl = Knowledge.InfoLabel(World, club, p);
                     Post(s, InboxKind.Scout, $"Scout report: {p.Name}",
@@ -4314,6 +4337,7 @@ namespace SuperLig.Core.Commands
             DeadlinePullForward();   // pencerenin son günü sabahı: bekleyen bütün yanıt, görüşme ve onay günleri bugüne çekilir
             PruneInbox();
             AiSquadsDaily();   // yapay zekâ kadroları: dün giden oyuncunun ikamesi, tabanın altına düşen kadronun takviyesi (bugünün gelişlerinden önce — "ertesi gün")
+            AgeScoutReports();   // scout raporları eskir: ömrü dolan raporun oyuncusu bir kademe iner (bugün gelen rapordan önce — yeni rapor tarihi yeniler)
             CompleteScoutAssignments();
             CompleteDueDeals();
             ProcessBids();

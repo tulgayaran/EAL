@@ -26,7 +26,7 @@ namespace SuperLig.Game.Pages
 
         /// <summary>OVERVIEW'un panelleri, sırayla (karar): Türkiye (sol üst), Almanya, İtalya, Fransa, İspanya, Hollanda'nın 1. ligleri (lig kataloğunun anahtarları).</summary>
         public static readonly string[] FeaturedKeys = { "Turkey - Süper Lig", "Germany - Bundesliga", "Italy - Serie A", "France - Ligue 1", "Spain - La Liga", "Netherlands - Eredivisie" };
-        /// <summary>Panel tablosunun satır boyu (karar): 18 takım kaydırmadan sığsın — satır boyu tablonun panel içindeki yüksekliğinden hesaplanır (en çok RowMax, en az RowMin);
+        /// <summary>Panel tablosunun satır boyu (karar; yalnız arayüz): 18 takım kaydırmadan sığsın — satır boyu tablonun paneldeki yerinin yüksekliğinden hesaplanır (<see cref="RowHeight"/>; en çok RowMax, en az RowMin);
         /// ligin takımı 18'den azsa o sayıya göre, 20 takımlı lig 18'ini gösterip kayar. TableHeadH: başlık satırı 28 px + 6 px pay (LeagueTable.BuildRows).</summary>
         private const int FitRows = 18; private const float RowMax = 27f, RowMin = 22f, TableHeadH = 34f;
         /// <summary>Panel ızgarası: sütun ve satır sayısı (3 × 2 = 6 panel).</summary>
@@ -95,25 +95,41 @@ namespace SuperLig.Game.Pages
             // Sol: puan tablosu (yayımlanmış maçlardan; kendi içinde kayar)
             var left = new VisualElement(); left.AddToClassList("wl-table");
             left.Add(SubTitle("LEAGUE TABLE", Open));
-            var table = LeagueTable.Build(World, MyClub.Id, true, lg.ClubIds.Select(World.GetClub).Where(c => c != null), pub, 0, narrow: true, fill: true);
-            table.style.height = StyleKeyword.Auto; table.style.flexGrow = 1; table.style.flexShrink = 1; table.style.minHeight = 0;
-            if (table is MultiColumnListView mlv)
-            {   // satır boyu: tablonun yüksekliğine 18 takım (ya da ligin takım sayısı) sığsın
-                int fit = Math.Max(1, Math.Min(FitRows, lg.ClubIds.Count));
-                mlv.RegisterCallback<GeometryChangedEvent>(ev =>
-                {
-                    float h = ev.newRect.height - TableHeadH; if (float.IsNaN(h) || h <= 0) return;
-                    float rowH = (float)Math.Max(RowMin, Math.Min(RowMax, Math.Floor(h / fit)));
-                    if (Math.Abs(mlv.fixedItemHeight - rowH) < 0.5f) return;
-                    mlv.fixedItemHeight = rowH; mlv.RefreshItems();
-                });
-            }
-            left.Add(table);
+            var rows = LeagueTable.Compute(World, MyClub.Id, lg.ClubIds.Select(World.GetClub).Where(c => c != null), pub);
+            // Tablonun yeri (alt başlığın altında kalan boy). Tablo, yerin boyu belli olunca O BOYA GÖRE HESAPLANAN satır boyuyla kurulur; boy değişirse (pencere) yeniden kurulur.
+            // Kurulmuş listenin satır boyu sonradan değiştirilmez: Unity içeriğin boyunu yeni değere çeker ama çizilmiş satırlar eski boyda kalır — 18 × 24 px'lik içeriğe 27 px'lik 16 satır sığıyor, son ikisi kesiliyordu.
+            var slot = new VisualElement(); slot.AddToClassList("wl-table-slot");
+            int fit = Math.Max(1, Math.Min(FitRows, rows.Count));
+            float built = 0f;   // kurulu tablonun satır boyu (0 = tablo yok)
+            slot.RegisterCallback<GeometryChangedEvent>(ev =>
+            {
+                float rowH = RowHeight(ev.newRect.height, fit);
+                if (rowH <= 0f || Math.Abs(rowH - built) < 0.01f) return;
+                built = rowH;
+                slot.Clear();
+                var table = LeagueTable.BuildRows(World, rows, pub, null, true, true, true);   // dar tablo: POS · TEAM · P · GD · PTS, TEAM esner
+                table.style.height = StyleKeyword.Auto; table.style.flexGrow = 1; table.style.flexShrink = 1; table.style.minHeight = 0;
+                if (table is MultiColumnListView mlv) mlv.fixedItemHeight = rowH;   // panele eklenmeden: satırlar bu boyla doğar
+                slot.Add(table);
+            });
+            left.Add(slot);
             body.Add(left);
             // Sağ: oyuncu istatistiklerinin ilk üçü, üst üste
             body.Add(LeagueStats(lg, Open));
             box.Add(body);
             return box;
+        }
+
+        /// <summary>Panel tablosunun satır boyu: tablonun yerine (slotH) başlık satırıyla birlikte fit satır sığdıran en büyük boy, RowMin–RowMax arasında. Boy EKRAN PİKSELİNE hizalıdır
+        /// (Unity sabit satır boyunu ekran pikseline yuvarlar; yukarı yuvarlanan 18 satır yeri taşırır, kaydırma çubuğu çıkardı): ekran pikseli = mantıksal px × arayüz ölçeği (GameBootstrap.EffectiveUiScale).
+        /// Yer başlığa bile yetmiyorsa 0 (tablo kurulmaz).</summary>
+        private static float RowHeight(float slotH, int fit)
+        {
+            if (float.IsNaN(slotH) || slotH <= TableHeadH) return 0f;
+            float k = GameBootstrap.Instance != null ? GameBootstrap.Instance.EffectiveUiScale : 1f; if (k <= 0f) k = 1f;
+            double px = Math.Floor((slotH - TableHeadH) * k / fit);   // ekran pikseliyle satır boyu
+            px = Math.Max(Math.Ceiling(RowMin * k), Math.Min(Math.Floor(RowMax * k), px));
+            return (float)(px / k);
         }
 
         /// <summary>Panel içi alt başlık ("LEAGUE TABLE ›", "GOALS ›" …): tıklanınca ligin sayfası.</summary>

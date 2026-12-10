@@ -127,6 +127,10 @@ namespace SuperLig.Core.Model
         /// inandığı değerlerdir: her nitelikte kura — scoutun Judging niteliğine göre doğru sayıya ya da gerçeğin 1 altına / üstüne gider (Knowledge.Viewed / BeliefDev). Başka bir scout sonra
         /// rapor verirse onun görüşü geçer. Kaydı olmayan raporlu oyuncuda (v138 öncesi kayıt) kulübün scout seviyesi kullanılır. Kayıt v138.</summary>
         public Dictionary<int, ScoutView> ScoutViews { get; } = new Dictionary<int, ScoutView>();
+        /// <summary>SCOUT RAPORLARININ TARİHİ VE ESKİMESİ (karar — tasarım §5.4 "Raporun eskimesi"; Sim.ScoutAge): oyuncu id → ona verilen SON scout raporunun günü, sıradaki kademe düşüşünün günü ve
+        /// bu rapordan beri düşen kademe sayısı. Scoutların getirdiği her rapor yazar (iki haftalık rapor, scout görevi, ön scoutlama); oyuncu kulübe katılınca ya da futbolu bırakınca kayıt silinir.
+        /// Scouting › Scout Reports sekmesi bu kayıtları listeler. Kayıt v140.</summary>
+        public Dictionary<int, ScoutStamp> ScoutStamps { get; } = new Dictionary<int, ScoutStamp>();
         /// <summary>Süren scout görevleri (oyuncu sayfasından verilen; gün ilerledikçe biter, rapor yazılır). Her görev bir scoutundur (ScoutAssignment.ScoutId); scout aynı anda tek görev yapar.</summary>
         public List<ScoutAssignment> ScoutAssignments { get; } = new List<ScoutAssignment>();
         /// <summary>Scout görevlerine ödenen toplam ücret (€) — finans defteri gelince gider kalemi.</summary>
@@ -221,6 +225,15 @@ namespace SuperLig.Core.Model
         public int ScoutId { get; set; }
         public int Ability { get; set; }
         public int Potential { get; set; }
+    }
+
+    /// <summary>Bir oyuncunun scout raporunun tarihi (Club.ScoutStamps): Date — son raporun günü; Decay — bilginin bir kademe ineceği gün (rapordan GameConfig.ScoutReportLife ay sonra, kurayla;
+    /// her düşüşte yeniden çekilir; DateTime.MaxValue = inecek kademe kalmadı ya da eskime kapalı); Drops — bu rapordan beri düşen kademe sayısı (yeni rapor sıfırlar).</summary>
+    public sealed class ScoutStamp
+    {
+        public DateTime Date { get; set; }
+        public DateTime Decay { get; set; }
+        public int Drops { get; set; }
     }
 
     /// <summary>Oyuncu sayfasından verilen scout görevi: bitiş gününde rapor gelir (Full=true → tam bilgi; değilse Steps basamak, en çok good). ScoutId: görevi yapan scout (World.Staff id;

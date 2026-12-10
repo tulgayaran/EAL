@@ -6,7 +6,7 @@ namespace SuperLig.Game
 {
     /// <summary>
     /// Maç ekranı kart işaretleri (Painter2D ile çizilir — yazı tipinde ⚽ gibi semboller yoktu, kartta boş kutu / hiçbir şey görünüyordu):
-    /// gol = beyaz top (siyah orta beşgen, beş dikiş), asist = krampon (yandan görünüş, açık gövde, koyu kontur, üç çivi).
+    /// gol = beyaz top (siyah orta beşgen, beş dikiş), asist = krampon (yandan görünüş, açık gövde, koyu kontur, üç çivi), oyuna giren = yeşil yukarı + kırmızı aşağı ok.
     /// İkisi de kare kutuya çizilir; boyut çağırandan.
     /// </summary>
     public static class MatchIcons
@@ -14,6 +14,7 @@ namespace SuperLig.Game
         private static readonly Color Dark = new Color(0.08f, 0.09f, 0.11f);
         private static readonly Color BallWhite = new Color(0.97f, 0.97f, 0.97f);
         private static readonly Color BootBody = new Color(0.98f, 0.80f, 0.25f);   // altın sarısı krampon: topla karışmaz, koyu kartta okunur
+        private static readonly Color SubIn = new Color(0.30f, 0.82f, 0.36f), SubOut = new Color(0.92f, 0.30f, 0.28f);   // oyuna giriş (yeşil, yukarı) / çıkış (kırmızı, aşağı)
 
         /// <summary>Gol işareti: top.</summary>
         public static VisualElement Ball(float size)
@@ -106,6 +107,29 @@ namespace SuperLig.Game
                 else if (state == -1) { float my = c.y + s * 0.22f; p.BeginPath(); p.MoveTo(new Vector2(c.x - s * 0.24f, my)); p.BezierCurveTo(new Vector2(c.x - s * 0.10f, my - s * 0.10f), new Vector2(c.x + s * 0.10f, my + s * 0.10f), new Vector2(c.x + s * 0.24f, my)); p.Stroke(); }   // dalgalı (gergin)
                 else if (state == -2) { p.BeginPath(); p.Arc(new Vector2(c.x, c.y + s * 0.42f), mr, 215f, 325f); p.Stroke(); }
                 else { p.BeginPath(); p.Arc(new Vector2(c.x, c.y + s * 0.50f), mr * 1.1f, 222f, 318f); p.Stroke(); }   // derin somurtuk
+            };
+            return el;
+        }
+
+        /// <summary>Oyuncu değişikliği işareti (oyuna sonradan giren oyuncunun kartında): yan yana iki ok — solda yeşil yukarı (giriş), sağda kırmızı aşağı (çıkış); koyu kontur (yeşil sahada da okunur).</summary>
+        public static VisualElement SubArrows(float size)
+        {
+            var el = Box(size, "Substitute");
+            el.generateVisualContent += ctx =>
+            {
+                var p = ctx.painter2D; var r = ctx.visualElement.contentRect;
+                float w = r.width, h = r.height; if (w <= 2 || h <= 2) return;
+                void Arrow(float cx, bool up, Color col)
+                {
+                    float hw = w * 0.22f, sw = w * 0.085f, top = h * 0.06f, bot = h * 0.94f, neck = up ? h * 0.50f : h * 0.50f;
+                    float tip = up ? top : bot, tail = up ? bot : top;
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(cx, tip)); p.LineTo(new Vector2(cx + hw, neck)); p.LineTo(new Vector2(cx + sw, neck)); p.LineTo(new Vector2(cx + sw, tail));
+                    p.LineTo(new Vector2(cx - sw, tail)); p.LineTo(new Vector2(cx - sw, neck)); p.LineTo(new Vector2(cx - hw, neck)); p.ClosePath();
+                    p.fillColor = col; p.Fill();
+                    p.strokeColor = Dark; p.lineWidth = Mathf.Max(0.6f, w * 0.05f); p.lineJoin = LineJoin.Round; p.Stroke();
+                }
+                Arrow(w * 0.27f, true, SubIn); Arrow(w * 0.73f, false, SubOut);
             };
             return el;
         }

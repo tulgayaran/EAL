@@ -211,7 +211,7 @@ namespace SuperLig.Core.Commands
             foreach (var c in w.Clubs)
             {
                 c.KnownPlayerIds.ExceptWith(ids); c.ScoutedPlayerIds.ExceptWith(ids); c.ShortlistIds.ExceptWith(ids); c.RefusedPlayerIds.ExceptWith(ids);
-                foreach (int id in ids) { c.ScoutReports.Remove(id); c.ScoutViews.Remove(id); }
+                foreach (int id in ids) { c.ScoutReports.Remove(id); c.ScoutViews.Remove(id); c.ScoutStamps.Remove(id); }
                 c.ScoutAssignments.RemoveAll(a => ids.Contains(a.PlayerId));
             }
             GameLog.Line($"Emeklilik (30 Haziran {today.Year}): bırakan {list.Count} oyuncu — kulüplü {from.Count} ({byClub.Count} kulüpten), kulüpsüz {list.Count - from.Count}; yaş {list.Min(p => p.Age)}–{list.Max(p => p.Age)}, kaleci {list.Count(p => p.IsGoalkeeper)}; lig ve Championship kulüplerinden {from.Values.Count(c => c.InSuperLig || c.InChampionship)}");

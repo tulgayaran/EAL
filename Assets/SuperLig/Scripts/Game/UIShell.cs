@@ -1227,6 +1227,18 @@ namespace SuperLig.Game
             int n = s == null || boot.LocalSeat < 0 || boot.LocalSeat >= s.Inbox.Length ? 0 : s.VisibleInbox(boot.LocalSeat).Count(m => !m.Read);   // tarihi gelmemiş (zamanlanmış) haberler sayılmaz
             badge.text = n > 99 ? "99+" : n.ToString();
             badge.style.display = n > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            if ((n > 0) != _hadUnread) { _hadUnread = n > 0; RefreshContinueButton(); }   // MESSAGES ↔ CONTINUE: son okunmamış okununca (ya da yeni mesaj gelince) düğme hemen değişir
+        }
+        private bool _hadUnread;
+
+        /// <summary>Düğme MESSAGES mı: draft sürmüyor, gün sonu arka planda oynanmıyor, CONTINUE denmemiş (WAITING… değil) ve gelen kutusunda okunmamış mesaj var (tarihi gelmemiş zamanlanmış haber sayılmaz).</summary>
+        private bool ShowMessages()
+        {
+            var boot = GameBootstrap.Instance; var s = boot?.Session; var w = boot?.World;
+            if (s == null || w == null || boot.PrepMode || s.DayEndPending || boot.LocalSeat < 0 || boot.LocalSeat >= s.Inbox.Length) return false;
+            if (w.Draft != null && w.Draft.Active && !w.Draft.Resolved) return false;
+            if (s.SeatOccupied[boot.LocalSeat] && s.IsReady(boot.LocalSeat)) return false;
+            return s.VisibleInbox(boot.LocalSeat).Any(m => !m.Read);
         }
 
         public void Show(Page page, string tab = null)
@@ -1349,6 +1361,13 @@ namespace SuperLig.Game
                 _netLabel.EnableInClassList("ok", cls == "ok"); _netLabel.EnableInClassList("warn", cls == "warn"); _netLabel.EnableInClassList("bad", cls == "bad");
                 _netLabel.EnableInClassList("clickable", boot.Net == GameBootstrap.NetMode.Host);
             }
+            RefreshContinueButton();
+        }
+
+        /// <summary>Üst şeritteki ana düğmenin yazısı ve durumu (CONTINUE / MESSAGES / MUST RESPOND / maç akışı / draft adımları). RefreshTopbar sonunda ve okunmamış sayısı değişince (RefreshInboxBadge) çağrılır.</summary>
+        private void RefreshContinueButton()
+        {
+            var boot = GameBootstrap.Instance; var w = boot?.World; if (_continueBtn == null || w == null || boot.Session == null) return;
             string HandOver(int nx) => nx < 0 ? "WAITING…" : boot.HotSeat ? $"HAND OVER TO {w.GetHumanClub(nx)?.ShortName}  ▶" : "WAITING…";   // çevrimiçi: kimin beklendiği noktalardan okunur (ad yazılmaz)
             bool waiting = boot.Session.IsReady(boot.LocalSeat) && boot.Session.SeatOccupied[boot.LocalSeat];
             var draft = w.Draft;
@@ -1381,6 +1400,7 @@ namespace SuperLig.Game
                 text = !done ? (DealPageId == "signing" ? "SIGNING: SUBMIT FIRST" : "NEGOTIATIONS: FINISH FIRST") : HandOver(nx); dim = !done || nx < 0 || !boot.HotSeat;
             }
             else if (boot.Session.DayEndPending) { text = "CONTINUE  ▶▶"; dim = true; }   // gün sonu maçları arka planda oynanıyor (kısa sürer): düğme sönük — tıklama işe yaramaz, ileti yok; bitince gün ilerler, düğme yanar
+            else if (ShowMessages()) { text = "MESSAGES  ▶▶"; dim = false; }   // okunmamış mesaj var: düğme sıradakini (en eski okunmamış) açar — hepsi okununca CONTINUE / MUST RESPOND / maç akışı
             else if (boot.Session.PendingResponse(boot.LocalSeat)) { text = "MUST RESPOND"; dim = false; }   // gelen kutusunda yanıtsız soru: gün ilerlemez
             else if (!waiting && MatchPending())
             {
@@ -1396,7 +1416,7 @@ namespace SuperLig.Game
             else { text = waiting ? "WAITING…" : "CONTINUE  ▶▶"; dim = waiting; }
             _continueBtn.text = text;
             _continueBtn.EnableInClassList("waiting", dim);
-            _continueBtn.EnableInClassList("response", !draftOn && boot.Session.PendingResponse(boot.LocalSeat));
+            _continueBtn.EnableInClassList("response", text == "MUST RESPOND");
             _continueBtn.tooltip = boot.PrepMode ? "Offline preparation — your list is saved on this PC" : draftOn ? "The season starts when the draft is resolved" : "";
             RefreshHolidayButton();
         }
@@ -1864,6 +1884,7 @@ namespace SuperLig.Game
             // Günlüğe: düğmenin neden günü ilerletmediği (ağ sorunlarını log'dan bulmak için — "herkes takıldı" derken sebep görünsün)
             void Blocked(string why) { string line = $"continue engellendi (koltuk {boot.LocalSeat}): {why}"; Core.Data.GameLog.Event(boot.World.Calendar.Today, line); Debug.Log(line); }   // Player.log'a da: build'de oyun günlüğü tutulmaz
             if (s.DayEndPending) { Blocked("gün sonu maçları arka planda sürüyor"); return; }   // gün sonu arka planda oynanırken ikinci tıklama bir sonraki günü de ilerletmesin
+            if (ShowMessages()) { InboxPage.FocusOldestUnread(boot.LocalSeat); ShowPage("inbox"); return; }   // MESSAGES ▶▶: sıradaki okunmamış mesaj (en eski) açılır, okunmuş sayılır — liste aşağıdan yukarı okunur
             if (!(d.Active && !d.Resolved) && s.PendingResponse(boot.LocalSeat)) { Blocked("gelen kutusunda yanıt bekleyen mesaj"); InboxPage.FocusOldestPending(boot.LocalSeat); ShowPage("inbox"); Toast("Answer the question in your inbox first"); return; }   // MUST RESPOND: Inbox en eski tarihli yanıt bekleyen mesajla açılır
             if (d.Active && !d.Resolved)
             {
@@ -2007,7 +2028,8 @@ namespace SuperLig.Game
         }
 
         private Action _managersRefresh;
-        /// <summary>MANAGERS penceresi (host; üst şeritte HOST · n/m etiketine tıklanınca, kayıtlı çevrimiçi oyun host edilince kendiliğinden): adres, koltuklar (menajer, kulüp, durum: connected / not connected / AI in charge),
+        /// <summary>MANAGERS penceresi (host; üst şeritte HOST · n/m etiketine tıklanınca, kayıtlı çevrimiçi oyun host edilince kendiliğinden): adres, koltuklar (menajer, kulüp, bağlıysa oyun sürümü — NetHost.SeatVersion,
+        /// durum: connected / not connected / AI in charge),
         /// AI TAKES OVER FOR MISSING MANAGERS (bağlı olmayan bütün koltuklar vekile — NetHost.AiForMissing; draft sürerken kapalı) ve WAIT FOR THEM AGAIN (vekildekiler geri verilir). Liste açıkken kendini yeniler.</summary>
         public void ShowManagers()
         {
@@ -2029,7 +2051,7 @@ namespace SuperLig.Game
                 if (boot.Host == null || boot.Session == null) return;
                 var rows = boot.Lobby(); var ses = boot.Session; var d = boot.World.Draft;
                 bool season = ses.SetupComplete && d != null && d.Resolved;   // vekil yalnız draft bittikten sonra
-                string key = string.Join("|", rows.Select(r => $"{r.Seat}{r.Name}{r.Club}{r.Connected}{ses.SeatAi[r.Seat]}{ses.OnHoliday(r.Seat)}")) + season;
+                string key = string.Join("|", rows.Select(r => $"{r.Seat}{r.Name}{r.Club}{r.Connected}{ses.SeatAi[r.Seat]}{ses.OnHoliday(r.Seat)}{boot.Host.SeatVersion(r.Seat)}")) + season;
                 if (key == last) return;
                 last = key;
                 list.Clear();
@@ -2043,6 +2065,7 @@ namespace SuperLig.Game
                     string name = !string.IsNullOrEmpty(hcl?.ManagerName) ? hcl.ManagerName : string.IsNullOrEmpty(r.Name) ? "—" : r.Name;
                     var who = new Label(name); who.AddToClassList("lobby-name"); line.Add(who);
                     var club = new Label(r.Club ?? ""); club.AddToClassList("lobby-club"); line.Add(club);
+                    var ver = new Label(r.Connected ? boot.Host.SeatVersion(r.Seat) ?? "" : ""); ver.AddToClassList("lobby-ver"); line.Add(ver);   // oyun sürümü (bağlıysa)
                     bool hol = ses.OnHoliday(r.Seat);   // menajer tatilde: kulübü yardımcı yönetir, beklenmez
                     var stL = new Label(hol ? "on holiday" : r.Connected ? "connected" : ai ? "AI in charge" : "not connected"); stL.AddToClassList("lobby-status"); ai |= hol;
                     stL.EnableInClassList("ok", r.Connected); stL.EnableInClassList("ai", !r.Connected && ai); stL.EnableInClassList("off", !r.Connected && !ai); line.Add(stL);
@@ -2189,19 +2212,19 @@ namespace SuperLig.Game
             else { _history.Clear(); ShowPage("home"); }   // yeni mesaj yoksa Home (karar: her gün ilerleyişinde ya Inbox ya Home — eskiden sayfa yerinde kalıyordu)
         }
 
-        // --- Gün ilerleyince: koltuğun CONTINUE anında GÖRÜNEN mesajları saklanır; görünür olup o kümede olmayan mesaj varsa (yeni yazılan ya da tarihi gelen zamanlanmış haber) Inbox açılır (yeni mesaj seçili),
-        //     yoksa Home ---
+        // --- Gün ilerleyince: koltuğun CONTINUE anında GÖRÜNEN mesajları saklanır; görünür olup o kümede olmayan mesaj varsa (yeni yazılan ya da tarihi gelen zamanlanmış haber) Inbox açılır (en eski okunmamış
+        //     mesaj seçili), yoksa Home ---
         private readonly Dictionary<int, HashSet<Core.Commands.InboxMessage>> _inboxAtContinue = new Dictionary<int, HashSet<Core.Commands.InboxMessage>>();
         private bool NewMailSinceContinue(int seat)
         {
             var s = GameBootstrap.Instance?.Session; if (s == null || seat < 0 || seat >= s.Inbox.Length) return false;
             return _inboxAtContinue.TryGetValue(seat, out var seen) && s.VisibleInbox(seat).Any(m => !seen.Contains(m));
         }
-        /// <summary>Yeni mesaj geldi: Inbox açılır ve doğrudan YENİ mesaj seçilir (yanıt bekleyen soru varsa o, yoksa en yenisi; okunmuş sayılır, liste ona kaydırılır) — Inbox zaten açıksa da
-        /// yeniden kurulur (Show; eski kaydırma geri yazılmaz). Bir sonraki CONTINUE'ya kadar yeni mesaj başka sayfadan dönülünce yeniden seçilmez (InboxPage.FocusNew bir kez kullanılır).</summary>
+        /// <summary>Yeni mesaj geldi: Inbox açılır ve EN ESKİ OKUNMAMIŞ mesaj seçilir (karar: mesajlar eskiden yeniye okunur; okunmuş sayılır, liste ona kaydırılır) — Inbox zaten açıksa da yeniden kurulur
+        /// (Show; eski kaydırma geri yazılmaz). Sonrakileri üst şeritteki MESSAGES ▶▶ birer birer açar (InboxPage.FocusOldestUnread bir kez kullanılır).</summary>
         private void GoToNewMail(int seat)
         {
-            if (_inboxAtContinue.TryGetValue(seat, out var seen)) InboxPage.FocusNew(seat, seen);
+            InboxPage.FocusOldestUnread(seat);
             ShowPage("inbox");
         }
     }

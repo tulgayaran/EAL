@@ -244,6 +244,7 @@ namespace SuperLig.Core.Sim
                 {
                     club.ScoutReports[p.Id] = Math.Max(club.ScoutReports.TryGetValue(p.Id, out int old) ? old : 0, target);
                     RecordView(club, p.Id, s);   // oyuncunun değerleri bu scoutun inandığı sayılara göre görünür
+                    ScoutAge.Stamp(world, club, p.Id);   // raporun tarihi (eskime — Sim.ScoutAge)
                     pool.Remove(p); looked++; if (target == 2) good++; else fair++;
                 }
             }
