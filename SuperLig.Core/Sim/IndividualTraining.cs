@@ -137,15 +137,16 @@ namespace SuperLig.Core.Sim
             return (int)Math.Ceiling(pts / r);
         }
 
-        /// <summary>Bir sonraki ekran basamağının yüzdesi (5 iç puanlık bandın dolan kısmı).</summary>
+        /// <summary>EK ODAĞIN İLERLEMESİ (PROGRESS çubuğu; karar: çubuk odak seçilince 0'dan başlar): odağın başladığı — ya da niteliğin son ekran basamağını atladığı — değerden (Player.FocusFrom) bir sonraki ekran
+        /// basamağına giden yolun yüzdesi. Verideki nitelik bandının ortasında durur (ekran 16 = iç 78; basamak 81'de): bandın dolan kısmı gösterilseydi her yeni odak %40'tan başlardı.
+        /// Başlangıcı yazılmamış odakta (FocusFrom 0) ve nitelik başlangıcın altına indiyse bugünkü değerden sayılır.</summary>
         public static double FocusStepPercent(Player p)
         {
             if (p.FocusAttr == null) return 0;
             int v = p.Attributes[p.FocusAttr.Value];
-            int fm = Attributes.ToFm(v);
-            int bandStart = 5 * (fm - 1) + 1;
-            double done = (v - bandStart) * 100 + p.FocusProgress;
-            return Math.Max(0, Math.Min(100, done / 5.0));
+            int from = p.FocusFrom > 0 ? Math.Min(p.FocusFrom, v) : v, next = v + PointsToNextStep(p);
+            double total = (next - from) * 100.0, done = (v - from) * 100.0 + p.FocusProgress;
+            return total <= 0 ? 0 : Math.Max(0, Math.Min(100, 100.0 * done / total));
         }
 
         /// <summary>Ek odak, biten gün. Dönüş: ekran değeri arttıysa yeni ekran değeri (1–20), nitelik 99'a varıp odak bittiyse −1, yoksa 0.</summary>
@@ -153,6 +154,7 @@ namespace SuperLig.Core.Sim
         {
             if (p.FocusAttr == null || matchDay) return 0;
             var a = p.FocusAttr.Value;
+            if (p.FocusFrom <= 0) p.FocusFrom = p.Attributes[a];   // başlangıcı yazılmamış odak: bugünkü değerden (FocusStepPercent)
             int before = p.Attributes.Fm(a);
             p.FocusProgress += FocusDailyRate(p, coach);
             bool stepped = false;
@@ -162,9 +164,10 @@ namespace SuperLig.Core.Sim
                 p.Attributes.Add(a, 1);
                 stepped = true;
             }
-            if (p.Attributes[a] >= FocusMaxInternal) { p.FocusAttr = null; p.FocusProgress = 0; return -1; }
+            if (p.Attributes[a] >= FocusMaxInternal) { p.FocusAttr = null; p.FocusProgress = 0; p.FocusFrom = 0; return -1; }
             if (!stepped) return 0;
             int after = p.Attributes.Fm(a);
+            if (after > before) p.FocusFrom = p.Attributes[a];   // yeni ekran basamağı: çubuk baştan başlar
             return after > before ? after : 0;
         }
 

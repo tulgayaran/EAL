@@ -25,6 +25,49 @@ namespace SuperLig.Core.Sim
             public override string ToString() => $"{People} kişi: {Attached} kişi {Clubs} kulübe bağlandı, {Surplus} kişi sınırın üstünde kaldığı için havuzda, {NoClub} kişinin kulübü dünyada değil (havuz)";
         }
 
+        /// <summary>PERSONEL MAAŞI KALİTEDEN (karar; GameConfig.StaffWageFromQuality — dünya kurulurken, StaffCsvLoader.LoadInto, bağlamadan önce): rol başına eğri verideki maaşa oturtulur —
+        /// yarım yıldız dilimlerinde (en az StaffWageFitMin kişi) maaşın logaritmasının ortancası, dilimin kalite ortancasına karşı, kişi sayısıyla ağırlıklı en küçük kareler: ln maaş = a + b × kalite
+        /// (b en az 0) —, eğrinin seviyesi rolün TOPLAM maaşını korur (verideki maaşların toplamı = eğrinin aynı kişilerdeki toplamı; eğri ortancalardan geçtiği için tek başına toplamın
+        /// yarısı kadar kalırdı); kişinin maaşı = e^(a + b × kalite) × (1 ± StaffWageSpreadPct %; dünya seed'i + kişiden kura) × StaffWageUplift (0,5★ → 5★ doğrusal), adıma yukarı yuvarlı
+        /// (Staff.RoundWage) — toplam para verideki kadar + %20–40. YILDIZ PRİMİ: StaffWagePremiumFrom (4★) ve üstünde ek çarpan, yarım yıldız başına StaffWagePremium (4★ ×1,2 · 4,5★ ×1,5 · 5★ ×2).
+        /// Eğri kurulamayan rolde (iki dilimden az) maaş verideki gibi kalır. Deterministik. Kayıttaki dünyaya uygulanmaz (yalnız yeni dünya).</summary>
+        public static void ModelWages(World world)
+        {
+            var c = GameConfig.Current; if (world == null || !c.StaffWageFromQuality) return;
+            int seed = world.Settings?.Seed ?? 0;
+            double Median(IEnumerable<double> v) { var a = v.OrderBy(x => x).ToList(); int n = a.Count; return n == 0 ? 0 : n % 2 == 1 ? a[n / 2] : (a[n / 2 - 1] + a[n / 2]) / 2; }
+            double up0 = c.StaffWageUplift != null && c.StaffWageUplift.Length > 0 ? c.StaffWageUplift[0] : 1, up1 = c.StaffWageUplift != null && c.StaffWageUplift.Length > 1 ? c.StaffWageUplift[1] : up0;
+            foreach (var grp in world.Staff.GroupBy(s => s.Role).OrderBy(g => g.Key))
+            {
+                var pts = grp.Where(s => s.Wage > 0).GroupBy(s => s.Stars).Where(g => g.Count() >= c.StaffWageFitMin)
+                    .Select(g => (q: Median(g.Select(s => (double)s.Quality)), lw: Median(g.Select(s => Math.Log(s.Wage))), n: (double)g.Count())).ToList();
+                if (pts.Count < 2) continue;
+                double sw = pts.Sum(p => p.n), mq = pts.Sum(p => p.n * p.q) / sw, ml = pts.Sum(p => p.n * p.lw) / sw;
+                double sxx = pts.Sum(p => p.n * (p.q - mq) * (p.q - mq)), sxy = pts.Sum(p => p.n * (p.q - mq) * (p.lw - ml));
+                double b = sxx > 0 ? Math.Max(0, sxy / sxx) : 0, a = ml - b * mq;
+                var paid = grp.Where(s => s.Wage > 0).ToList();
+                double sumOld = paid.Sum(s => (double)s.Wage), sumFit = paid.Sum(s => Math.Exp(a + b * s.Quality));
+                if (sumOld > 0 && sumFit > 0) a += Math.Log(sumOld / sumFit);   // seviye: rolün toplam maaşı korunur
+                foreach (var s in grp)
+                {
+                    double u = MoraleModel.Unit(MoraleModel.Salt(seed, s.Id, 0, ItWage));
+                    double spread = 1 + c.StaffWageSpreadPct / 100.0 * (2 * u - 1);
+                    double t = Math.Max(0, Math.Min(1, (s.Stars - 0.5) / 4.5));
+                    s.Wage = Staff.RoundWage((long)Math.Round(Math.Exp(a + b * s.Quality) * spread * (up0 + (up1 - up0) * t) * StarPremium(s.Stars)));
+                }
+            }
+        }
+        private const int ItWage = 9301;   // maaş oynamasının kura kalemi
+
+        /// <summary>Yıldız primi: StaffWagePremiumFrom'un altında 1; üstünde yarım yıldız başına StaffWagePremium'un sıradaki değeri (dizi bitince son değer).</summary>
+        public static double StarPremium(double stars)
+        {
+            var c = GameConfig.Current; var p = c.StaffWagePremium;
+            if (p == null || p.Length == 0 || stars < c.StaffWagePremiumFrom) return 1;
+            int i = (int)Math.Round((stars - c.StaffWagePremiumFrom) * 2);
+            return Math.Max(0, p[Math.Max(0, Math.Min(p.Length - 1, i))]);
+        }
+
         /// <summary>Herkesi verideki kulübüne bağlar (bkz. sınıf özeti). Önceki bağlar silinir. Kulüpler ve kişiler numara sırasıyla işlenir: sonuç deterministiktir.</summary>
         public static Report Attach(World world)
         {

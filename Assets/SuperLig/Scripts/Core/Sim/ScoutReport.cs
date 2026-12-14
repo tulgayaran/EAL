@@ -8,7 +8,8 @@ namespace SuperLig.Core.Sim
     /// <summary>
     /// SCOUT RAPORU (karar): GameConfig.ScoutReportDays günde bir (14 = iki haftada bir, pazartesi) insan kulübünün scout kadrosu yeni oyuncular bildirir (GameSession.PostScoutReports;
     /// gelen kutusuna oyuncu listeli Scout mesajı). Kurallar:
-    ///   • SAYI scout sayısıyla orantılıdır: her scout raporda ScoutReportPerScout oyuncu getirir ([en az, en çok] = 1–1, scout başına kurayla; karar: raporda scout sayısı kadar oyuncu).
+    ///   • SAYI scout sayısıyla orantılıdır: GENEL TARAMADAKİ her scout (ScoutJobs — oyuncu izleme, talimatlı arama ve rakip analizindekiler getirmez) raporda ScoutReportPerScout oyuncu getirir
+    ///     ([en az, en çok] = 1–1, scout başına kurayla; karar: raporda scout sayısı kadar oyuncu).
     ///   • OYUNCULAR scout listesinden bağımsızdır: dünyadaki bütün kulüplerin A takımı oyuncuları ve serbestler (kendi kulübü, U21 kadroları ve transferi anlaşılmış oyuncular hariç). Nitelik
     ///     yıldızı (Player.BaseStars) ScoutReportMinStars'ın (2★) altındaki oyuncu gelmez (karar: 1½★ ve altı raporu dolduruyordu — dünyadaki oyuncuların ≈ %69'u). Seçimler yıldız dilimlerine
     ///     eşit dağıtılır (ScoutReportBands = 3,0: 2–2½★ · 3★ ve üstü); dilimin içinde kura eşit olasılıklıdır.
@@ -53,7 +54,7 @@ namespace SuperLig.Core.Sim
         {
             var res = new List<Item>(); if (world == null || club == null) return res;
             var c = GameConfig.Current;
-            var scouts = world.StaffOf(club).Where(s => s.Role == StaffRole.Scout).OrderByDescending(s => s.Quality).ThenBy(s => s.Id).ToList();
+            var scouts = world.StaffOf(club).Where(s => s.Role == StaffRole.Scout && ScoutJobs.IsGeneral(club, s.Id)).OrderByDescending(s => s.Quality).ThenBy(s => s.Id).ToList();   // yalnız genel taramadaki scoutlar (ScoutJobs)
             if (scouts.Count == 0) return res;
             int nb = (c.ScoutReportBands?.Length ?? 0) + 1;
             var pool = new List<(Player p, int lv)>[nb]; for (int i = 0; i < nb; i++) pool[i] = new List<(Player, int)>();

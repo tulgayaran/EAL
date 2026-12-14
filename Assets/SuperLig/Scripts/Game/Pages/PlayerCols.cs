@@ -102,11 +102,11 @@ namespace SuperLig.Game.Pages
         public sealed class SortState { public string Column; public bool Descending; }
 
         /// <summary>Uzun oyuncu listesinin sayısı ve grup seçimi (Draft ve Scouting › Player Database), araç şeridinde: süzgece uyan oyuncu sayısı ("66,362 players"; süzülmüşse "218 of 66,362 players")
-        /// ve "Showing" açılır listesi — Size satırlık gruplar (1–10,000 · 10,001–20,000 · …; liste tek gruba sığıyorsa görünmez). Seçili grup sayfa alanında tutulur (yeniden çizimde korunur).
+        /// ve "Showing" açılır listesi — Size satırlık gruplar (1–5,000 · 5,001–10,000 · …; liste tek gruba sığıyorsa görünmez). Seçili grup sayfa alanında tutulur (yeniden çizimde korunur).
         /// Gruplar listenin TABAN sırasının dilimleridir (tahmini değer; aramada isabet): sütun sıralaması yalnız gösterilen grubu dizer, grubu değiştirmez.</summary>
         public sealed class Pager
         {
-            public const int Size = 10000;   // bir grupta gösterilen satır — yalnız arayüz
+            public const int Size = 5000;   // bir grupta gösterilen satır — yalnız arayüz (kısa grup: kaydırma çubuğunun tutamacı büyür)
             public int Page;                 // seçili grup (0 tabanlı)
             private Label _count; private VisualElement _box; private DropdownField _dd;
 
@@ -244,7 +244,8 @@ namespace SuperLig.Game.Pages
             c.bindCell = (e, i) =>
             {
                 var p = rows[i]; var l = (Label)e[0]; l.text = p.Name; l.userData = p; l.EnableInClassList("offer", OfferPending(p));   // süren teklifim: ad sarı
-                var s = (Label)e[1]; s.text = p.Retiring ? RetiringNote : sub(p); s.EnableInClassList("ret", p.Retiring);   // bırakacağını açıklamış oyuncu: alt satırda emeklilik notu (yaş ve mevki kendi sütunlarında)
+                var s = (Label)e[1]; string think = ThinkingNote(p);
+                s.text = p.Retiring ? RetiringNote : think ?? sub(p); s.EnableInClassList("ret", p.Retiring); s.EnableInClassList("ret-think", think != null);   // bırakacağını açıklamış ya da düşünen oyuncu: alt satırda emeklilik notu (yaş ve mevki kendi sütunlarında)
             };
             return c;
         }
@@ -255,6 +256,16 @@ namespace SuperLig.Game.Pages
         public const string RetiringNote = SquadPage.RetiringTip;
         /// <summary>Zengin metinde emeklilik rengi (.age-ret ile aynı) — yalnız arayüz.</summary>
         public const string RetHex = "DE9660";
+        /// <summary>Zengin metinde "bırakmayı düşünüyor" rengi (.ret-think ile aynı; emeklilik renginin soluğu) — yalnız arayüz.</summary>
+        public const string ThinkHex = "B4A08C";
+        /// <summary>BIRAKMAYI DÜŞÜNEN OYUNCU — karar (tasarım §2.9 Emeklilik): emeklilik kurası çekilmiş (34 yaş ve üstü; Player.RetireAge), henüz açıklamamış oyuncu herkese — scout
+        /// gerekmeden — "Thinking of retiring in N years" (Retirement.YearsLeft); kurası yoksa ya da açıkladıysa null.</summary>
+        public static string ThinkingNote(Player p)
+        {
+            if (p == null || p.Retiring) return null;
+            int n = Retirement.YearsLeft(p);
+            return n >= 2 ? $"Thinking of retiring in {n} years" : null;
+        }
         /// <summary>Tek satırlı ad hücresi (açık artırma ve pazarlık tabloları): bırakacak oyuncunun adının yanında renkli "· retiring" (zengin metin); tam cümle ipucunda (MarkRet).</summary>
         public static string NameRet(Player p) => p.Retiring ? $"{p.Name}  <color=#{RetHex}>· retiring</color>" : p.Name;
         /// <summary>Aynı tabloların ad ve yaş hücresi: bırakacak oyuncuda ipucu tam cümledir; yaş hücresi emeklilik renginde.</summary>
@@ -264,17 +275,24 @@ namespace SuperLig.Game.Pages
             if (name != null) name.tooltip = RetiringNote;
             if (age != null) { age.AddToClassList("age-ret"); age.tooltip = RetiringNote; }
         }
-        /// <summary>Tam cümlelik renkli not etiketi (kürsüdeki oyuncu, pazarlık kartı, karşılaştırma raporu); bırakmayacak oyuncuda null.</summary>
+        /// <summary>Tam cümlelik renkli not etiketi (kürsüdeki oyuncu, pazarlık kartı, karşılaştırma raporu): bırakacak oyuncuda emeklilik notu, bırakmayı düşünende soluk "Thinking of retiring in N years"; ötekilerde null.</summary>
         public static Label RetNote(Player p)
         {
-            if (p == null || !p.Retiring) return null;
-            var l = new Label(RetiringNote); l.AddToClassList("ret-note"); return l;
+            if (p == null) return null;
+            if (p.Retiring) { var l = new Label(RetiringNote); l.AddToClassList("ret-note"); return l; }
+            string think = ThinkingNote(p); if (think == null) return null;
+            var t = new Label(think); t.AddToClassList("ret-note"); t.AddToClassList("think"); return t;   // bırakmayı düşünen oyuncu: soluk renk
         }
-        /// <summary>Satır içi not (oyuncu sayfasının başlık satırı): "  ·  Retiring at the end of the season" emeklilik renginde; bırakmayacak oyuncuda boş.</summary>
-        public static string RetInline(Player p) => p != null && p.Retiring ? $"  ·  <color=#{RetHex}>{RetiringNote}</color>" : "";
+        /// <summary>Satır içi not (oyuncu sayfasının başlık satırı): "  ·  Retiring at the end of the season" emeklilik renginde, bırakmayı düşünende "  ·  Thinking of retiring in N years" soluk renkte; ötekilerde boş.</summary>
+        public static string RetInline(Player p)
+        {
+            if (p != null && p.Retiring) return $"  ·  <color=#{RetHex}>{RetiringNote}</color>";
+            string think = ThinkingNote(p);
+            return think != null ? $"  ·  <color=#{ThinkHex}>{think}</color>" : "";   // bırakmayı düşünen oyuncu: soluk renkle
+        }
 
         /// <summary>Oyuncunun 1 yıllık toplam maliyeti: bonservis (VALUE) + bir yıllık maaş (WAGE P/A zaten yıllıktır = 12 aylık). Draft bütçesi de aynı toplamla ölçülür.</summary>
-        public static long Cost1Y(Player p) => p.Value + p.Wage;
+        public static long Cost1Y(Player p) => Knowledge.ValueRange(World, Viewer, p).low + p.Wage;   // tek değer: piyasa değeri; draft'ta serbest oyuncu bonservissiz (yalnız maaş)
         /// <summary>Menajerin gördüğü 1 yıllık maliyet: değer aralıksa aralığın ortası + maaş (sıralama, FILTER; gerçek değer sızmaz), değilse Cost1Y.</summary>
         public static long CostSeen(Player p) => Knowledge.ValueEstimate(World, Viewer, p) + p.Wage;
         /// <summary>1Y COST hücresi: değer aralıksa maliyet de aralıktır ("41.2M–57.3M"), değilse tek rakam.</summary>

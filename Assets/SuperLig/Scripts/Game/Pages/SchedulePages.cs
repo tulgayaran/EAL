@@ -22,7 +22,7 @@ namespace SuperLig.Game.Pages
         /// FA Cup yeşil, Championship gül) yalnızca alttaki lejantta; oynanmamış maçın satırı turnuvanın renginde tonlu, OYNANMIŞ MAÇIN SATIRI DOLGUSUZ (yazı sayfanın koyu zemininde — karar: renkli satırlar sıradaki maçtan başlar, sezonun neresinde olunduğu görülür);
         /// turnuva sütunu dolgusuz, açık renkli kalın yazı; H yeşil / A kırmızı; sonuç G/B/M yeşil / sarı / kırmızı; bugün ▶.</summary>
         private sealed class FxRow { public Match M; public string Header; }
-        private static readonly string[] Classes = { "fx-sl", "fx-el", "fx-cl", "fx-fa", "fx-fr", "fx-ch", "past", "today", "win", "draw", "loss", "home", "away", "comp", "fx-month", "human" };
+        private static readonly string[] Classes = { "fx-sl", "fx-el", "fx-cl", "fx-fa", "fx-lc", "fx-cs", "fx-fr", "fx-ch", "past", "today", "win", "draw", "loss", "home", "away", "comp", "fx-month", "human" };
 
         private VisualElement Fixtures()
         {
@@ -57,7 +57,7 @@ namespace SuperLig.Game.Pages
             var cols = new Columns();
             Action<Match> openSummary = null;   // oynanmış maçın satırına (rakip hücresi dışında herhangi bir yere) tıklanınca: maç özeti paneli (aşağıda kurulur)
             bool Done(Match m) => m.Played || m.Date.Date < today;   // oynanmış (ya da günü geçmiş) maç: satırın turnuva rengi kalkar (.fx-cell.past)
-            string CompClass(Match m) => m.Competition == CompetitionKind.SuperLig ? "fx-sl" : m.Competition == CompetitionKind.Championship || m.Competition == CompetitionKind.League ? "fx-ch" : m.Competition == CompetitionKind.EuropaLeague ? "fx-el" : m.Competition == CompetitionKind.ChampionsLeague ? "fx-cl" : m.Competition == CompetitionKind.Friendly ? "fx-fr" : "fx-fa";
+            string CompClass(Match m) => m.Competition == CompetitionKind.SuperLig ? "fx-sl" : m.Competition == CompetitionKind.Championship || m.Competition == CompetitionKind.League ? "fx-ch" : m.Competition == CompetitionKind.EuropaLeague ? "fx-el" : m.Competition == CompetitionKind.ChampionsLeague ? "fx-cl" : m.Competition == CompetitionKind.Friendly ? "fx-fr" : m.Competition == CompetitionKind.LeagueCup ? "fx-lc" : m.Competition == CompetitionKind.CommunityShield ? "fx-cs" : "fx-fa";
             void Col(string name, string title, float w, Func<Match, string> f, bool center = false, Action<Label, Match> style = null, bool headerText = false)
             {
                 var c = new Column { name = name, title = title, width = w };
@@ -108,16 +108,17 @@ namespace SuperLig.Game.Pages
                 cols.Add(c);
             }
             Col("venue", "VENUE", 56, m => m.HomeClubId == club.Id ? "H" : "A", true, (l, m) => l.AddToClassList(m.HomeClubId == club.Id ? "home" : "away"));
-            Col("res", "RESULT", 80, m => m.Played ? $"{m.HomeGoals} - {m.AwayGoals}" : "", true, (l, m) =>
+            Col("res", "RESULT", 110, m => m.Played ? $"{m.HomeGoals} - {m.AwayGoals}{m.ResultNote}" : "", true, (l, m) =>   // uzatma " aet", atışlar " (4-3 p)"
             {
                 if (!m.Played) return;
                 int my = m.HomeClubId == club.Id ? m.HomeGoals : m.AwayGoals, opp = m.HomeClubId == club.Id ? m.AwayGoals : m.HomeGoals;
                 l.AddToClassList(my > opp ? "win" : my == opp ? "draw" : "loss");
             });
             {
-                // Yarışma: yazısız logo (16 px, beyaz — satır zemini yarışmanın renginde) + ad; logosu olmayan yarışmada (Championship, hazırlık maçı) yalnız ad
+                // Yarışma: yazısız logo (16 px, beyaz — satır zemini yarışmanın renginde) + ad, SOLA YASLI: bütün yarışmalarda (kupalar dâhil) logo ve ad aynı yerden başlar; logosu olmayan yarışmada
+                // (Championship, hazırlık maçı) logo yuvası boş kalır — adlar hizalı
                 var c = new Column { name = "comp", title = "COMPETITION", width = 170 };
-                SquadPage.Header(c, true);
+                SquadPage.Header(c, false);
                 c.makeCell = () =>
                 {
                     var e = new VisualElement(); e.AddToClassList("cell"); e.AddToClassList("fx-cell"); e.AddToClassList("fx-comp-cell");
@@ -131,9 +132,9 @@ namespace SuperLig.Game.Pages
                     var r = rows[i]; var ic = (Image)e[0]; var l = (Label)e[1];
                     foreach (var k in Classes) e.RemoveFromClassList(k);
                     e.userData = r.M;
-                    if (r.Header != null) { e.AddToClassList("fx-month"); l.text = ""; ic.image = null; ic.style.display = DisplayStyle.None; return; }
+                    if (r.Header != null) { e.AddToClassList("fx-month"); l.text = ""; ic.image = null; ic.style.display = DisplayStyle.None; return; }   // ay başlığı satırı: yuva da yok
                     var m = r.M; l.text = EuroCompetition.KindName(m.Competition).ToUpperInvariant();
-                    var tex = CompLogos.Tex(m.Competition, false, true); ic.image = tex; ic.style.display = tex != null ? DisplayStyle.Flex : DisplayStyle.None;
+                    var tex = CompLogos.Tex(m.Competition, false, true); ic.image = tex; ic.style.display = DisplayStyle.Flex; ic.style.visibility = tex != null ? Visibility.Visible : Visibility.Hidden;   // logo yuvası hep yerinde (logosuzda görünmez): ad hep aynı x'ten başlar
                     e.AddToClassList("comp"); e.AddToClassList(CompClass(m));
                     if (Done(m)) e.AddToClassList("past"); if (m.Date.Date == today) e.AddToClassList("today");
                 };
@@ -153,12 +154,12 @@ namespace SuperLig.Game.Pages
             var side = new VisualElement(); side.AddToClassList("fx-side-host"); side.style.display = DisplayStyle.None; body.Add(side);
             openSummary = m => { side.Clear(); side.Add(MatchPage.BuildSummaryPanel(world, m, () => { side.Clear(); side.style.display = DisplayStyle.None; })); side.style.display = DisplayStyle.Flex; };
             root.Add(body);
-            // Lejant: kendi sayfamda sabit (Premier League · Europa League · Champions League · FA Cup · Friendly); başka kulüpte yalnız o kulübün oynadığı turnuvalar (Championship kulübünde CHAMPIONSHIP)
+            // Lejant: kendi sayfamda sabit (Premier League · Europa League · Champions League · FA Cup · Carabao Cup · Friendly; Community Shield yalnız oynuyorsam); başka kulüpte yalnız o kulübün oynadığı turnuvalar (Championship kulübünde CHAMPIONSHIP)
             bool mine = arrangeFriendly != null;
             var legend = new VisualElement(); legend.AddToClassList("row"); legend.style.marginTop = 6; legend.style.alignItems = Align.Center;
-            foreach (var (kind, txt, cls) in new[] { (CompetitionKind.SuperLig, "PREMIER LEAGUE", "fx-sl"), (CompetitionKind.Championship, "CHAMPIONSHIP", "fx-ch"), (CompetitionKind.League, (world.LeagueOf(club.Id)?.Name ?? "League").ToUpperInvariant(), "fx-ch"), (CompetitionKind.EuropaLeague, "EUROPA LEAGUE", "fx-el"), (CompetitionKind.ChampionsLeague, "CHAMPIONS LEAGUE", "fx-cl"), (CompetitionKind.FaCup, "FA CUP", "fx-fa"), (CompetitionKind.Friendly, "FRIENDLY", "fx-fr") })
+            foreach (var (kind, txt, cls) in new[] { (CompetitionKind.SuperLig, "PREMIER LEAGUE", "fx-sl"), (CompetitionKind.Championship, "CHAMPIONSHIP", "fx-ch"), (CompetitionKind.League, (world.LeagueOf(club.Id)?.Name ?? "League").ToUpperInvariant(), "fx-ch"), (CompetitionKind.EuropaLeague, "EUROPA LEAGUE", "fx-el"), (CompetitionKind.ChampionsLeague, "CHAMPIONS LEAGUE", "fx-cl"), (CompetitionKind.FaCup, "FA CUP", "fx-fa"), (CompetitionKind.LeagueCup, "CARABAO CUP", "fx-lc"), (CompetitionKind.CommunityShield, "COMMUNITY SHIELD", "fx-cs"), (CompetitionKind.Friendly, "FRIENDLY", "fx-fr") })
             {
-                if (mine ? kind == CompetitionKind.Championship : !matches.Any(m => m.Competition == kind)) continue;
+                if (mine && kind != CompetitionKind.CommunityShield ? kind == CompetitionKind.Championship : !matches.Any(m => m.Competition == kind)) continue;   // Community Shield: kendi sayfamda da yalnız oynuyorsam
                 var lic = CompLogos.Icon(kind, 13);   // lejant: yarışmanın logosu (beyaz) + adı; logosuz yarışmada yalnız ad
                 if (lic == null) { var b = new Label(txt); b.AddToClassList("fx-legend"); b.AddToClassList(cls); legend.Add(b); }
                 else { var bx = new VisualElement(); bx.AddToClassList("fx-legend"); bx.AddToClassList(cls); bx.AddToClassList("fx-legend-logo"); lic.style.marginRight = 5; bx.Add(lic); var bl = new Label(txt); bl.AddToClassList("fx-legend-text"); bx.Add(bl); legend.Add(bx); }
@@ -371,12 +372,17 @@ namespace SuperLig.Game.Pages
             }
         }
 
+        /// <summary>THIS SEASON'DA MAÇ SONUCU YOKTUR (karar): sütunlar durumu, puan tablolarını ve oynanacak eşleşmeleri gösterir. Skor hiçbir yerde yazmaz — biten eşleşme listelenmez,
+        /// elenme satırında ve "Winners" satırında skor / penaltı notu yoktur, puan tablolarında W / D / L kartı açılmaz (results: false). Sonuçlar turnuva sayfasındadır (başlık kartına tıklayınca).</summary>
+        private static bool Open(Tie t) => t?.First != null && !t.Complete;
+
         public override VisualElement Build(string tab)
         {
             if (tab == PastTab && World.History.Count > 0) return PastSeasons();
             var root = new VisualElement(); root.AddToClassList("page"); root.AddToClassList("row"); root.style.alignItems = Align.Stretch;
             // Sütun sırası: kulübün oynadığı Avrupa kupası ikinci sütun, FA Cup üçüncü, öbür Avrupa kupası dördüncü (Champions League'de: PL · CL · FA Cup · EL; Europa League'de: PL · EL · FA Cup · CL);
             // Avrupa'da değilse FA Cup ikinci, sonra Champions League ve Europa League (PL · FA Cup · CL · EL). Kura öncesi (kupalar yok) aynı sıra boş sütunlarla.
+            // FA Cup sütunu ikiye bölünür: üst yarı FA Cup, alt yarı CARABAO CUP; en sağdaki sütun da: üst yarı Avrupa kupası, alt yarı COMMUNITY SHIELD (Split).
             const string drawNote = "The draw is made when the draft closes (36 clubs, Swiss-style league phase).";
             VisualElement Euro(CompetitionKind kind)
             {
@@ -388,9 +394,9 @@ namespace SuperLig.Game.Pages
             if (mine != null)
             {
                 var otherKind = mine.Kind == CompetitionKind.ChampionsLeague ? CompetitionKind.EuropaLeague : CompetitionKind.ChampionsLeague;
-                cols.Add(EuroColumn(mine)); cols.Add(CupColumn(World.FaCup)); cols.Add(Euro(otherKind));
+                cols.Add(EuroColumn(mine)); cols.Add(Split(CupColumn(World.FaCup), LeagueCupColumn(World.LeagueCup))); cols.Add(Split(Euro(otherKind), ShieldColumn(World.CommunityShield)));
             }
-            else { cols.Add(CupColumn(World.FaCup)); cols.Add(Euro(CompetitionKind.ChampionsLeague)); cols.Add(Euro(CompetitionKind.EuropaLeague)); }
+            else { cols.Add(Split(CupColumn(World.FaCup), LeagueCupColumn(World.LeagueCup))); cols.Add(Euro(CompetitionKind.ChampionsLeague)); cols.Add(Split(Euro(CompetitionKind.EuropaLeague), ShieldColumn(World.CommunityShield))); }
             cols[cols.Count - 1].style.marginRight = 0;
             foreach (var c in cols) root.Add(c);
             return root;
@@ -400,7 +406,8 @@ namespace SuperLig.Game.Pages
         /// <summary>PAST SEASONS (tasarım §11.10): biten her sezon için bir panel, yeniden eskiye (World.History). Panelde beş sütun — PREMIER LEAGUE · CHAMPIONSHIP · FA CUP · CHAMPIONS LEAGUE · EUROPA LEAGUE;
         /// sütunun başında yarışmanın bandı (tıklayınca o sezonun yarışma sayfası — CompetitionPage, SEASON seçicisi o sezonda), altında sonuç satırları: ligde şampiyon (puanıyla) ve düşenler,
         /// Championship'te şampiyon, çıkanlar ve düşenler (League One'a; tasarım §2.11), kupalarda kazanan ve finalist; ardından insan menajerlerin kulüpleri (kendi kulübüm başta) — ligde sıra ve puan, kupalarda vardığı tur
-        /// (FA Cup: elendiği tur; Avrupa: son oynadığı eleme turu ya da lig evresi sırası). Kulüp adı tıklanınca kulüp sayfası.</summary>
+        /// (FA Cup: elendiği tur; Avrupa: son oynadığı eleme turu ya da lig evresi sırası). FA CUP sütununun altında CARABAO CUP (kazanan, finalist, insan kulüplerinin elendiği tur), son sütunun altında
+        /// COMMUNITY SHIELD (kazanan, kaybeden) — o sezon oynandıysa. Kulüp adı tıklanınca kulüp sayfası.</summary>
         private VisualElement PastSeasons()
         {
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.AddToClassList("page"); scroll.style.flexGrow = 1;
@@ -456,6 +463,19 @@ namespace SuperLig.Game.Pages
                         fa.Add(PastRow(null, hc, a.FaCup.WinnerId == hc.Id ? "Winners" : ko == null ? "—" : ko.Value.round.Stage == CupStage.Final ? "Runners-up" : ko.Value.round.Name));
                     }
                 }
+                // Carabao Cup (FA Cup sütununun altında): kazanan, finalist; insan kulüplerinin elendiği tur
+                if (a.LeagueCup != null)
+                {
+                    var lb = CompetitionBanner(CompetitionKind.LeagueCup, "CARABAO CUP", a.Season); lb.style.marginTop = 12; fa.Add(lb);
+                    fa.Add(PastRow("Winners", C(a.WinnerOf(CompetitionKind.LeagueCup)), null));
+                    fa.Add(PastRow("Runners-up", C(a.RunnerUpOf(CompetitionKind.LeagueCup)), null));
+                    fa[fa.childCount - 1].style.marginBottom = 8;
+                    foreach (var hc in humans.Where(c => a.LeagueCup.Has(c.Id)))
+                    {
+                        var ko = a.LeagueCup.KnockedOut(hc.Id);
+                        fa.Add(PastRow(null, hc, a.LeagueCup.WinnerId == hc.Id ? "Winners" : ko == null ? "—" : ko.Value.round.Stage == LeagueCupStage.Final ? "Runners-up" : ko.Value.round.Name));
+                    }
+                }
 
                 // Avrupa kupaları: kazanan, finalist; insan kulüplerinin vardığı tur (elemeye kalmadıysa lig evresi sırası)
                 foreach (var kind in new[] { CompetitionKind.ChampionsLeague, CompetitionKind.EuropaLeague })
@@ -473,6 +493,14 @@ namespace SuperLig.Game.Pages
                             if (comp.Rounds[k].Ties.Any(t => t.HighId == hc.Id || t.LowId == hc.Id)) reach = comp.Rounds[k].Stage == EuroStage.Final ? "Runners-up" : comp.Rounds[k].Name;
                         col.Add(PastRow(null, hc, reach ?? $"League phase  ·  {Ordinal(comp.RankOf(hc.Id))}"));
                     }
+                }
+                // Community Shield (son sütunun altında): kazanan, kaybeden
+                if (a.CommunityShield != null)
+                {
+                    var last = row[row.childCount - 1];
+                    var sb = CompetitionBanner(CompetitionKind.CommunityShield, "COMMUNITY SHIELD", a.Season); sb.style.marginTop = 12; last.Add(sb);
+                    last.Add(PastRow("Winners", C(a.WinnerOf(CompetitionKind.CommunityShield)), null));
+                    last.Add(PastRow("Runners-up", C(a.RunnerUpOf(CompetitionKind.CommunityShield)), null));
                 }
                 row[row.childCount - 1].style.marginRight = 0;
                 b.Add(row);
@@ -500,11 +528,11 @@ namespace SuperLig.Game.Pages
         }
 
         // ---------- Sütun iskeleti ----------
-        /// <summary>Sütun: eşit en (flex 1), başlık kartı + durum (sabit) + kayan gövde.</summary>
-        private VisualElement MakeColumn(string title, CompetitionKind kind, string color, out VisualElement status, out ScrollView body)
+        /// <summary>Sütun: eşit en (flex 1), başlık kartı + durum (sabit) + kayan gövde. big: sütun başı 90 px'lik bant ve yazılı tam logo; false: yarım sütunun alt yarısı (54 px'lik bant, ikon).</summary>
+        private VisualElement MakeColumn(string title, CompetitionKind kind, string color, out VisualElement status, out ScrollView body, bool big = true)
         {
             var col = new VisualElement(); col.AddToClassList("comp-col");
-            col.Add(Card(title, kind, color, true));   // sütun başı: 90 px'lik bant, yazılı tam logo
+            col.Add(Card(title, kind, color, big));   // sütun başı: 90 px'lik bant, yazılı tam logo
             status = new VisualElement(); status.AddToClassList("comp-status"); col.Add(status);
             body = new ScrollView(ScrollViewMode.Vertical); body.AddToClassList("comp-body"); col.Add(body);
             return col;
@@ -538,15 +566,15 @@ namespace SuperLig.Game.Pages
                 int gf = m.HomeClubId == MyClub.Id ? m.HomeGoals : m.AwayGoals, ga = m.HomeClubId == MyClub.Id ? m.AwayGoals : m.HomeGoals;
                 var opp = World.GetClub(m.HomeClubId == MyClub.Id ? m.AwayClubId : m.HomeClubId);
                 var chip = new Label(gf > ga ? "W" : gf == ga ? "D" : "L"); chip.AddToClassList("form-chip"); chip.AddToClassList(gf > ga ? "w" : gf == ga ? "d" : "l");
-                chip.tooltip = $"{(m.HomeClubId == MyClub.Id ? "v" : "at")} {opp?.DisplayName}  {gf}-{ga}"; line.Add(chip);
+                chip.tooltip = $"{(m.HomeClubId == MyClub.Id ? "v" : "at")} {opp?.DisplayName}"; line.Add(chip);   // skor yazmaz (bu sayfada maç sonucu yok)
             }
             st.Add(line);
-            body.Add(LeagueTable.Build(World, MyClub.Id, false, World.SuperLigClubs, World.Fixture.Matches, 0, narrow: true));
+            body.Add(LeagueTable.Build(World, MyClub.Id, false, World.SuperLigClubs, World.Fixture.Matches, 0, narrow: true, results: false));   // W / D / L kartı açılmaz
             // Championship (bir alt lig; yapay zekâ): başlık bandı + ilk 6 — tam tablo ve maçlar banda tıklayınca
             if (World.ChampionshipFixture != null)
             {
                 var ch = Card("CHAMPIONSHIP", CompetitionKind.Championship, "efl"); ch.AddToClassList("comp-card-sub"); body.Add(ch);   // öbür turnuvalar gibi başlık bandı (Premier League gibi açık zemin, lacivert yazı): tıklayınca turnuva sayfası, RULES'ta biçim
-                body.Add(LeagueTable.Build(World, MyClub.Id, false, World.ChampionshipClubs, World.ChampionshipFixture.Matches, 6, narrow: true));
+                body.Add(LeagueTable.Build(World, MyClub.Id, false, World.ChampionshipClubs, World.ChampionshipFixture.Matches, 6, narrow: true, results: false));
             }
             return col;
         }
@@ -566,12 +594,13 @@ namespace SuperLig.Game.Pages
                 var (qc, qe) = Core.WorldGen.EuroDraw.Quota(World.Settings.LeagueCountry);
                 var ne = Line($"Not in Europe this season — qualify through the league (1st–{Ordinal(qc)} Champions League, {(qe - 1 > 1 ? $"{Ordinal(qc + 1)}–{Ordinal(qc + qe - 1)}" : Ordinal(qc + 1))} Europa League) or by winning the FA Cup.", "muted"); ne.style.whiteSpace = WhiteSpace.Normal; st.Add(ne); }
 
-            body.Add(EuroTable.Build(World, comp, MyClub.Id, narrow: true));
-            // Eleme turları — son tur en üstte
+            body.Add(EuroTable.Build(World, comp, MyClub.Id, narrow: true, results: false));   // W / D / L kartı açılmaz
+            // Eleme turları — son tur en üstte; yalnız oynanacak maçı kalan eşleşmeler (biten eşleşme ve skor turnuva sayfasında)
             foreach (var rd in comp.Rounds.AsEnumerable().Reverse())
             {
+                var open = rd.Ties.Where(Open).ToList(); if (open.Count == 0) continue;
                 var h = Line(rd.Name.ToUpperInvariant(), "tiny-title"); h.style.marginTop = 10; body.Add(h);
-                foreach (var t in rd.Ties) body.Add(TieRow(t));
+                foreach (var t in open) body.Add(TieRow(t));
             }
             // Kendi lig evresi maçları burada listelenmez (MY LEAGUE PHASE kalktı: fikstür Schedule'da, turnuva sayfasında da maç günü gezgini var; sütun boşuna kayıyordu)
             return col;
@@ -587,28 +616,83 @@ namespace SuperLig.Game.Pages
             else { var r = new Label(cup.CurrentRound.Name); r.AddToClassList("comp-big"); st.Add(r); }
             if (ko != null)
             {
-                var l = Line($"Knocked out in the {ko.Value.round.Name.ToLowerInvariant()} by {World.GetClub(ko.Value.tie.WinnerId.Value)?.DisplayName} ({ko.Value.tie.Aggregate}{(ko.Value.tie.PenaltyWinnerId.HasValue ? ", pens" : "")})", "muted");
+                var l = Line($"Knocked out in the {ko.Value.round.Name.ToLowerInvariant()} by {World.GetClub(ko.Value.tie.WinnerId.Value)?.DisplayName}", "muted");   // skor yazmaz
                 l.style.color = AttrLow; l.style.whiteSpace = WhiteSpace.Normal; st.Add(l);
             }
             else if (cup.Stage != CupStage.Finished)
             {
                 var t = cup.CurrentRound.Ties.FirstOrDefault(x => x.HighId == MyClub.Id || x.LowId == MyClub.Id);
-                if (t != null) st.Add(Matchup(t.First, t.LowId, t.HighId));   // sıradaki maç: iki büyük amblem (FM gibi)
+                if (Open(t)) st.Add(Matchup(t.First, t.LowId, t.HighId));   // sıradaki maç: iki büyük amblem (FM gibi); oynandıysa gösterilmez
             }
-            // Turlar: son tur en üstte, başlıkta turun günü, eşleşmeler kısa adla (oynanmamış maçta ortada "v" — tarih başlıkta)
+            // Turlar: son tur en üstte, başlıkta turun günü, eşleşmeler kısa adla (ortada "v" — tarih başlıkta); yalnız oynanacak eşleşmeler
             foreach (var rd in cup.Rounds.AsEnumerable().Reverse())
             {
+                var open = rd.Ties.Where(Open).ToList(); if (open.Count == 0) continue;
                 var h = Line($"{rd.Name.ToUpperInvariant()}  ·  {rd.Ties[0].First.Date.ToString("d MMM", Ui).ToUpperInvariant()}", "tiny-title"); h.style.marginTop = 8; body.Add(h);
-                foreach (var t in rd.Ties) body.Add(TieRow(t, cup: true));
+                foreach (var t in open) body.Add(TieRow(t, cup: true));
             }
             return col;
         }
 
-        /// <summary>Sıradaki kupa maçı: tarih satırı, altında iki büyük amblem ve adları, ortada "v" (oynandıysa skor).</summary>
+        /// <summary>İki yarıya bölünmüş sütun (eşit yükseklik): üstte top, altta bottom — FA Cup / Carabao Cup ve en sağdaki Avrupa kupası / Community Shield.</summary>
+        private static VisualElement Split(VisualElement top, VisualElement bottom)
+        {
+            var box = new VisualElement(); box.AddToClassList("comp-split");
+            top.AddToClassList("comp-half-top"); box.Add(top); box.Add(bottom);
+            return box;
+        }
+
+        /// <summary>Kupası kurulmamış sezonun yazısı: draft kapanmadıysa kura bekleniyor; kapandıysa (eski kayıt) kupa gelecek sezon başlar.</summary>
+        private string NoCupText() => World.Draft != null && World.Draft.Resolved ? "Not played this season — it starts next season." : "The draw is made when the draft closes.";
+
+        // ---------- CARABAO CUP (FA Cup sütununun alt yarısı) ----------
+        private VisualElement LeagueCupColumn(LeagueCup cup)
+        {
+            var col = MakeColumn("CARABAO CUP", CompetitionKind.LeagueCup, "lc", out var st, out var body, big: false);
+            if (cup == null) { var m = Muted(NoCupText()); m.style.whiteSpace = WhiteSpace.Normal; st.Add(m); return col; }
+            var ko = cup.KnockedOut(MyClub.Id);
+            if (cup.Stage == LeagueCupStage.Finished) { var w = new Label($"Winners: {LeagueTable.Short(World.GetClub(cup.WinnerId ?? 0)?.DisplayName)}"); w.AddToClassList("comp-big"); st.Add(w); }
+            else { var r = new Label(cup.CurrentRound.Name); r.AddToClassList("comp-big"); st.Add(r); }
+            if (ko != null)
+            {
+                var l = Line($"Knocked out in the {ko.Value.round.Name.ToLowerInvariant()} by {World.GetClub(ko.Value.tie.WinnerId.Value)?.DisplayName}", "muted");   // skor yazmaz
+                l.style.color = AttrLow; l.style.whiteSpace = WhiteSpace.Normal; st.Add(l);
+            }
+            else if (cup.Stage != LeagueCupStage.Finished && cup.Has(MyClub.Id))
+            {
+                var t = cup.TieOf(cup.CurrentRound, MyClub.Id);
+                if (t != null) { var next = t.First.Played && t.Second != null ? t.Second : t.First; if (!next.Played) st.Add(Matchup(next, next.HomeClubId, next.AwayClubId)); }   // sıradaki maç (yarı finalde sıradaki ayak); oynandıysa gösterilmez
+                else if ((int)cup.Stage < (int)cup.EntersAt(MyClub.Id)) { var l = Line($"{MyClub.DisplayName} enter in the {LeagueCup.StageName(cup.EntersAt(MyClub.Id)).ToLowerInvariant()} — {cup.DateOf(cup.EntersAt(MyClub.Id)).ToString("d MMM", Ui)}", "muted"); l.style.whiteSpace = WhiteSpace.Normal; st.Add(l); }
+            }
+            // Turlar: son tur en üstte, başlıkta turun günü (yarı finalde iki ayağın günleri); bay geçenler turun altında; yalnız oynanacak maçı kalan eşleşmeler (eşleşmeleri biten tur listelenmez)
+            foreach (var rd in cup.Rounds.AsEnumerable().Reverse())
+            {
+                var open = rd.Ties.Where(Open).ToList(); if (open.Count == 0) continue;
+                string when = rd.Ties.Count == 0 ? "" : "  ·  " + (rd.Ties[0].Second != null ? $"{rd.Ties[0].First.Date.ToString("d MMM", Ui)} / {rd.Ties[0].Second.Date.ToString("d MMM", Ui)}" : rd.Ties[0].First.Date.ToString("d MMM", Ui)).ToUpperInvariant();
+                var h = Line($"{rd.Name.ToUpperInvariant()}{when}", "tiny-title"); h.style.marginTop = 8; body.Add(h);
+                foreach (var t in open) body.Add(TieRow(t, cup: true));
+                if (rd.Byes.Count > 0) { var by = Muted("Byes: " + string.Join(", ", rd.Byes.Select(id => LeagueTable.Short(World.GetClub(id)?.DisplayName)))); by.style.whiteSpace = WhiteSpace.Normal; body.Add(by); }
+            }
+            return col;
+        }
+
+        // ---------- COMMUNITY SHIELD (en sağdaki sütunun alt yarısı) ----------
+        private VisualElement ShieldColumn(CommunityShield sh)
+        {
+            var col = MakeColumn("COMMUNITY SHIELD", CompetitionKind.CommunityShield, "cs", out var st, out var body, big: false);
+            if (sh == null) { var m = Muted(NoCupText()); m.style.whiteSpace = WhiteSpace.Normal; st.Add(m); return col; }
+            var t = sh.Tie;
+            if (sh.Finished) { var w = new Label($"Winners: {LeagueTable.Short(World.GetClub(sh.WinnerId ?? 0)?.DisplayName)}"); w.AddToClassList("comp-big"); st.Add(w); }
+            if (Open(t)) st.Add(Matchup(t.First, t.LowId, t.HighId));   // oynandıysa yalnız kazanan (skor ve penaltı notu yok)
+            var note = Muted("League champions v FA Cup winners."); note.style.whiteSpace = WhiteSpace.Normal; body.Add(note);
+            return col;
+        }
+
+        /// <summary>Sıradaki kupa maçı (yalnız oynanmamış maç için çağrılır — bu sayfada maç sonucu yok): tarih satırı, altında iki büyük amblem ve adları, ortada "v".</summary>
         private VisualElement Matchup(Match m, int homeId, int awayId)
         {
             var box = new VisualElement(); box.AddToClassList("comp-matchup");
-            var d = Line(m.Played ? "Played" : $"{m.Date.ToString("ddd d MMM", Ui)}{(DomesticCup.IsNeutral(m) ? " · " + DomesticCup.NeutralVenue : "")}", "muted"); d.style.alignSelf = Align.Center; box.Add(d);
+            var d = Line($"{m.Date.ToString("ddd d MMM", Ui)}{(DomesticCup.IsNeutral(m) ? " · " + DomesticCup.NeutralVenue : "")}", "muted"); d.style.alignSelf = Align.Center; box.Add(d);
             var row = new VisualElement(); row.AddToClassList("row"); row.style.alignItems = Align.Center; row.style.justifyContent = Justify.Center;
             VisualElement Side(Club c)
             {
@@ -619,34 +703,31 @@ namespace SuperLig.Game.Pages
                 return v;
             }
             row.Add(Side(World.GetClub(homeId)));
-            var mid = new Label(m.Played ? $"{m.HomeGoals} - {m.AwayGoals}" : "v"); mid.AddToClassList("comp-vs"); row.Add(mid);
+            var mid = new Label("v"); mid.AddToClassList("comp-vs"); row.Add(mid);
             row.Add(Side(World.GetClub(awayId)));
             box.Add(row);
             return box;
         }
 
-        /// <summary>Eşleşme satırı (dar): ev sahibi sağa dayalı (amblem 20), ortada skor ya da tarih (FA Cup'ta tarih tur başlığındadır, oynanmamış maçta "v"), deplasman solda; penaltılarla geçende kazananın adının yanında "(p)"; kaybeden soluk, kendi kulübümüz kalın, insan kulüpleri mor, adlar tıklanır.</summary>
+        /// <summary>Eşleşme satırı (dar), yalnız oynanacak maçı kalan eşleşme için (Open — bu sayfada maç sonucu yok): soldaki kulüp (LowId) sağa dayalı (amblem 20), ortada sıradaki maçın günü
+        /// (çift maçta ilk ayak oynandıysa rövanşın günü; kupada gün tur başlığındadır, ortada "v"), sağda öbürü (HighId); skor yazmaz. Kendi kulübümüz kalın, insan kulüpleri mor, adlar tıklanır.</summary>
         private VisualElement TieRow(Tie t, bool cup = false)
         {
             var hi = World.GetClub(t.HighId); var lo = World.GetClub(t.LowId);
             var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fx-row"); row.AddToClassList("comp-tie");
-            // Penaltılarla geçen: "(p)" KAZANANIN adının yanında (ortadaki skora eklenen "p" kimin kazandığını söylemiyordu, sağdaki kulübünmüş gibi okunuyordu)
-            bool pens = t.PenaltyWinnerId.HasValue && t.Decided;
-            var a = ClubLogos.NameWithLogo(lo, LeagueTable.Short(lo?.DisplayName) + (pens && t.WinnerId == t.LowId ? " (p)" : ""), 20, true, "fx-home"); MarkClub(a.Q<Label>(), lo, t); row.Add(a);
-            // skor her zaman soldaki (LowId) – sağdaki (HighId) kulübe göre: tek maçlı finalde ev sahibi HighId'dir, ev–deplasman sırası yazılınca skor ters görünüyordu
-            string mid = t.First.Played ? $"{t.GoalsOf(t.LowId)} - {t.GoalsOf(t.HighId)}" : cup ? "v" : t.First.Date.ToString("d MMM", Ui);
-            var m = new Label(mid); m.AddToClassList("fx-score"); m.AddToClassList("comp-score"); if (!t.First.Played) m.AddToClassList("muted"); row.Add(m);
-            var bl = ClubLogos.NameWithLogo(hi, LeagueTable.Short(hi?.DisplayName) + (pens && t.WinnerId == t.HighId ? " (p)" : ""), 20, false, "fx-away"); MarkClub(bl.Q<Label>(), hi, t); row.Add(bl);
+            var a = ClubLogos.NameWithLogo(lo, LeagueTable.Short(lo?.DisplayName), 20, true, "fx-home"); MarkClub(a.Q<Label>(), lo); row.Add(a);
+            var next = t.First.Played && t.Second != null ? t.Second : t.First;   // sıradaki maç (çift maçta ilk ayak oynandıysa rövanş)
+            var m = new Label(cup ? "v" : next.Date.ToString("d MMM", Ui)); m.AddToClassList("fx-score"); m.AddToClassList("comp-score"); m.AddToClassList("muted"); row.Add(m);
+            var bl = ClubLogos.NameWithLogo(hi, LeagueTable.Short(hi?.DisplayName), 20, false, "fx-away"); MarkClub(bl.Q<Label>(), hi); row.Add(bl);
             return row;
         }
 
-        /// <summary>Ad etiketi: insan kulübü mor, kendi kulübümüz kalın, elenen soluk; tıklanınca kulüp sayfası.</summary>
-        private void MarkClub(Label l, Club c, Tie t)
+        /// <summary>Ad etiketi: insan kulübü mor, kendi kulübümüz kalın; tıklanınca kulüp sayfası.</summary>
+        private void MarkClub(Label l, Club c)
         {
             if (l == null || c == null) return;
             if (c.IsHuman) l.AddToClassList("human");
             if (c.Id == MyClub.Id) l.AddToClassList("mine");
-            if (t != null && t.Decided && t.WinnerId != c.Id) l.AddToClassList("out");
             l.AddToClassList("link"); l.pickingMode = PickingMode.Position; var cc = c; l.RegisterCallback<ClickEvent>(_ => UIShell.Instance.OpenClub(cc));
         }
     }
@@ -656,7 +737,8 @@ namespace SuperLig.Game.Pages
     {
         /// <param name="narrow">Competitions sütunu için dar sürüm (~320 px): sayı sütunları ~2/3, TEAM kısa adla ve esner.</param>
         /// <param name="live">Canlı skorlar (LATEST SCORES): lig evresinin günün maçları o anki skorlarıyla (EuroCompetition.Standings). fill: TEAM sütunu paneli doldurur (LeagueTable.PanelWidth'li sağ sütun).</param>
-        public static VisualElement Build(Core.Model.World world, EuroCompetition comp, int myClubId, bool narrow = false, IEnumerable<(int home, int away, int hg, int ag)> live = null, bool fill = false)
+        /// <param name="results">false: W / D / L hücrelerinde maç kartı açılmaz (Competitions sayfası — orada maç sonucu yok).</param>
+        public static VisualElement Build(Core.Model.World world, EuroCompetition comp, int myClubId, bool narrow = false, IEnumerable<(int home, int away, int hg, int ag)> live = null, bool fill = false, bool results = true)
         {
             var rows = comp.Standings(null, live);
             var cols = new Columns();
@@ -665,7 +747,7 @@ namespace SuperLig.Game.Pages
             {
                 var c = new Column { name = name, title = title, width = (float)Math.Round(w * k) };
                 SquadPage.Header(c, center);
-                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); if (res != LeagueTable.NoResult) LeagueTable.ResultsHover(l, res, world, comp.League, live); return l; };
+                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); if (center) l.AddToClassList("num"); if (results && res != LeagueTable.NoResult) LeagueTable.ResultsHover(l, res, world, comp.League, live); return l; };
                 c.bindCell = (e, i) =>
                 {
                     var l = (Label)e; var r = rows[i]; l.text = f(r); l.userData = r.ClubId;

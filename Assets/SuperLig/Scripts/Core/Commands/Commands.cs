@@ -269,6 +269,15 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Maç sakat çıkışı {MatchKey} @{Chain}: {PlayerId}";
         public override string Describe(World world) => $"Maç sakat çıkışı @{Chain}: {PlayerName(world, PlayerId)}";
     }
+    /// <summary>Penaltı atışlarının atıcı sırası (maç ekranı › PENALTY TAKERS penceresi): menajer sahadakilerin hepsini sıralar (en çok MaxPlayers). Her oyuncu bir maç komutu kaydı olur
+    /// (GameSession.MatchCmdShootoutOrder; B = sıra) — atışların sahiplik numarasıyla (MatchSim.ShootoutChain), sahne kurulmadan uygulanır. Sıralanmayan sahadakiler motorun otomatik sırasıyla ardından gelir.</summary>
+    public sealed class MatchShootoutOrderCommand : Command
+    {
+        public const int MaxPlayers = 11;
+        public string MatchKey { get; set; } = ""; public int Chain { get; set; } public int[] PlayerIds { get; set; } = new int[0];
+        public override string Describe() => $"Maç atıcı sırası {MatchKey} @{Chain}: {string.Join(",", PlayerIds ?? new int[0])}";
+        public override string Describe(World world) => $"Maç atıcı sırası @{Chain}: {string.Join(", ", System.Linq.Enumerable.Select(PlayerIds ?? new int[0], id => PlayerName(world, id)))}";
+    }
     /// <summary>Maç içi taktik değişikliği (stil, mentalite). Preset ≥ 0: HAZIR TAKTİĞE geçiş — kulübün o taktik yuvası (0–2): stil ve mentalite yuvanınki olur, aşinalık yuvanın kendi (çalışılmış)
     /// aşinalığıdır (elle stil değişiminde de yarılanma yoktur: oynanan taktiğin o stildeki değeri geçerli olur), talimatları olağan kuralla 3–5 dakikada yerleşir; Style / Mentality okunmaz. Diziliş ayrıca mevki komutlarıyla gider.</summary>
     public sealed class MatchTacticCommand : Command
@@ -471,17 +480,20 @@ namespace SuperLig.Core.Commands
         public override string Describe() => $"Tactical çalışmaları: {WeekStart}. günün haftası {(To == int.MinValue ? "sonraki haftaya" : To + ". günün haftasına")} kopyalanır";
     }
 
-    /// <summary>Bireysel antrenman sütunu: yeni mevki ya da ek odak (nitelik).</summary>
-    public enum IndividualTarget : byte { Position, Attribute }
+    /// <summary>Bireysel antrenman sütunu: yeni mevki, ek odak (nitelik) ya da dinlenme (REST — takım antrenmanından izin).</summary>
+    public enum IndividualTarget : byte { Position, Attribute, Rest }
 
-    /// <summary>Bireysel antrenman (TRAINING › Individual): Target=Position → oyuncuya yeni mevki hedefi (NewPosition null = iptal); Target=Attribute → ek odak niteliği (FocusAttr null = iptal).</summary>
+    /// <summary>Bireysel antrenman (TRAINING › Individual): Target=Position → oyuncuya yeni mevki hedefi (NewPosition null = iptal); Target=Attribute → ek odak niteliği (FocusAttr null = iptal);
+    /// Target=Rest → OYUNCU BAŞINA DİNLENME: A takımı oyuncusu bugünden başlayarak RestDays gün (1 … GameConfig.PlayerRestMaxDays; 0 = iptal) takım antrenmanına çıkmaz (Player.RestUntilDay).</summary>
     public sealed class IndividualTrainingCommand : Command
     {
         public int PlayerId { get; set; }
         public IndividualTarget Target { get; set; } = IndividualTarget.Position;
         public Model.Position? NewPosition { get; set; }
         public Model.Attr? FocusAttr { get; set; }
-        public override string Describe() => Target == IndividualTarget.Attribute
+        /// <summary>Target = Rest: dinlenilecek gün sayısı (bugün dâhil); 0 = dinlenmeyi kaldır.</summary>
+        public int RestDays { get; set; }
+        public override string Describe() => Target == IndividualTarget.Rest ? $"Dinlenme: oyuncu {PlayerId} → {(RestDays > 0 ? RestDays + " gün" : "yok")}" : Target == IndividualTarget.Attribute
             ? $"Bireysel antrenman (odak): oyuncu {PlayerId} → {(FocusAttr.HasValue ? FocusAttr.Value.ToString() : "yok")}"
             : $"Bireysel antrenman (mevki): oyuncu {PlayerId} → {(NewPosition.HasValue ? NewPosition.Value.ToString() : "yok")}";
     }
@@ -636,14 +648,57 @@ namespace SuperLig.Core.Commands
     public enum ScoutMode { Week, Full }
 
     /// <summary>Oyuncu sayfasından scout görevi: Week → 1 hafta (bir basamak, en çok good), Full → tam rapor (ücret ve süre kalan bilinmezliğe göre: none ~2 ay / fair ~1 ay / good ~2 hafta, ±1 hafta). Ücret kasadan düşer.
-    /// ScoutId: görevi yapacak scout (World.Staff id; kulübün boştaki bir scoutu olmalı); 0 = otomatik — boştaki en iyi scout (kalite, sonra id).</summary>
+    /// ScoutId: görevi yapacak scout (World.Staff id); 0 = otomatik — genel taramadaki en iyi scout (kalite, sonra id). Başka işi olan scout yalnız Replace ile alınır: eski işi biter
+    /// (GameSession.EndScoutJob — talimatlı aramanın bulduğu oyuncular gelir, başlamamış haftaların ücreti geri gelir).</summary>
     public sealed class ScoutPlayerCommand : Command
     {
         public int PlayerId { get; set; }
         public ScoutMode Mode { get; set; }
         public int ScoutId { get; set; }
+        public bool Replace { get; set; }
         public override string Describe() => $"Scout görevi {PlayerId} ({Mode})";
         public override string Describe(World world) => $"Scout görevi {PlayerName(world, PlayerId)} ({Mode})";
+    }
+
+    /// <summary>Koç işi komutunun türü: bir koçun bir işini aç / kapa · oyun dağıtsın (Ask Assistant to Assign) · bütün atamaları kaldır.</summary>
+    public enum CoachJobOp { Set, Auto }
+
+    /// <summary>KOÇ İŞLERİ (Staff › Coaching; Sim.CoachJobs): Set — StaffId'deki koçun Job işini On'a göre açar ya da kapatır (rolünün alabildiği iş: genel koç altı genel iş, kondisyon koçu
+    /// Physical, kaleci koçu Goalkeeping; birden çok işi olan koçun emeği bölünür; koçun son işi kapatılamaz — Youth da iş sayılır); Auto — oyun koçları işlere dengeli dağıtır.</summary>
+    public sealed class CoachJobCommand : Command
+    {
+        public CoachJobOp Op { get; set; }
+        public int StaffId { get; set; }
+        public int Job { get; set; }
+        public bool On { get; set; }
+        public override string Describe() => Op == CoachJobOp.Set ? $"Koç işi {StaffId}: {(Sim.CoachJob)Job} {(On ? "+" : "−")}" : "Koç işleri: otomatik dağıt";
+    }
+
+    /// <summary>Scout işi komutunun türü: genel taramaya al (ya da işini bitir) · rakip analizine ata · talimatlı arama başlat.</summary>
+    public enum ScoutJobAction { General, Opposition, Search }
+
+    /// <summary>SCOUT İŞİ (Scouting › Assignments; Sim.ScoutJobs): ScoutId'deki scouta iş verir. General: işini bitirip genel taramaya alır. Opposition: rakip analizine atar (öncekisi genel taramaya
+    /// döner). Search: talimatlı arama — ölçütler (Positions boşsa hepsi, AgeMin–AgeMax, Ability, Potential, MaxFee 0 = sınırsız, Contract), bölge (Region + RegionKey: kıta / ülke / lig anahtarı)
+    /// ve süre (Weeks, ScoutSearchWeeks'ten); ücret (haftalık ücret × hafta) kasadan düşer. Scoutun başka işi varsa (oyuncu izleme, arama, rakip analizi) Replace olmadan reddedilir.</summary>
+    public sealed class ScoutJobCommand : Command
+    {
+        public ScoutJobAction Job { get; set; }
+        public int ScoutId { get; set; }
+        public bool Replace { get; set; }
+        public int Weeks { get; set; }
+        public int[] Positions { get; set; } = new int[0];
+        public int AgeMin { get; set; } = 16;
+        public int AgeMax { get; set; } = 40;
+        /// <summary>Yetenek ve potansiyel yıldız aralığı, yarım yıldız biriminde (2 = 1★ … 10 = 5★; 0 = sınırsız).</summary>
+        public int CaMin { get; set; }
+        public int CaMax { get; set; }
+        public int PaMin { get; set; }
+        public int PaMax { get; set; }
+        public long MaxFee { get; set; }
+        public int Contract { get; set; }
+        public int Region { get; set; }
+        public string RegionKey { get; set; } = "";
+        public override string Describe() => $"Scout işi {ScoutId}: {Job}{(Job == ScoutJobAction.Search ? $" ({Weeks} hafta, bölge {(Model.ScoutSearchRegion)Region} {RegionKey})" : "")}";
     }
 
     /// <summary>Komut sonucu: başarı/hata + kullanıcıya mesaj.</summary>

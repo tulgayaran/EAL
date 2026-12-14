@@ -39,6 +39,7 @@ namespace SuperLig.Core.Data
             if (world == null || string.IsNullOrEmpty(path) || !File.Exists(path)) return 0;
             var list = Parse(CsvReader.ReadFile(path));
             world.Staff.Clear(); world.Staff.AddRange(list.OrderBy(s => s.Id));
+            Sim.StaffPool.ModelWages(world);   // maaş kaliteden (GameConfig.StaffWageFromQuality): verideki maaş kulübün zenginliğini yansıtıyordu
             foreach (var c in world.Clubs) c.StaffIds.Clear();
             Sim.StaffPool.Attach(world);
             return world.Staff.Count;

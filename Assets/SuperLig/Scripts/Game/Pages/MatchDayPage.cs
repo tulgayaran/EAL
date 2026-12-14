@@ -47,7 +47,7 @@ namespace SuperLig.Game.Pages
             var chTable = World.ChampionshipFixture != null ? LeagueTable.Compute(World, club?.Id ?? -1, World.ChampionshipClubs, World.ChampionshipFixture.Matches) : null;
             string PosOf(int id) { var r = plTable.FirstOrDefault(x => x.ClubId == id) ?? chTable?.FirstOrDefault(x => x.ClubId == id); return r == null ? "" : Ordinal(r.Rank); }
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1;
-            var order = new List<CompetitionKind> { CompetitionKind.SuperLig, CompetitionKind.ChampionsLeague, CompetitionKind.EuropaLeague, CompetitionKind.FaCup, CompetitionKind.Championship, CompetitionKind.Friendly };
+            var order = new List<CompetitionKind> { CompetitionKind.SuperLig, CompetitionKind.ChampionsLeague, CompetitionKind.EuropaLeague, CompetitionKind.FaCup, CompetitionKind.LeagueCup, CompetitionKind.CommunityShield, CompetitionKind.Championship, CompetitionKind.Friendly };
             if (mine != null) { order.Remove(mine.Competition); order.Insert(0, mine.Competition); }
             foreach (var kind in order)
             {

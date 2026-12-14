@@ -181,7 +181,10 @@ namespace SuperLig.Core.Sim
         /// kendi stili erimez (her hafta oynanıyor). Sezon stili değişen kulüp (yeni sezon, kadro değişimi) yeni stilini bulunduğu değerden yukarı çalışır, eski stili haftada bir erir.
         /// Çalışma LİG KULÜPLERİNDE işler (Premier League ve Championship); öteki kulüpler (kupa ve Avrupa rakipleri) kurulum değerlerinde kalır — yüzlerce kulübün sezon stilini her hafta
         /// yeniden hesaplamak pazartesi günü ilerleyişini yavaşlatır. Kura dünya seed'i, kulüp ve günden: her makinede aynı. Kurulmamış kulüp atlanır.</summary>
-        public static void WeeklyStyleTraining(World world)
+        public static void WeeklyStyleTraining(World world) => WeeklyStyleTraining(world, null);
+        /// <summary>tacticalSessions: kulübün geçen haftaki Tactical seans sayısı (GameSession.AiTacticalSessions — antrenman programından, Sim.AiTraining). Kazanç seans sayısıyla orantılıdır:
+        /// AiStyleFamWeeklyGain × seans / AiStyleFamGainSessions (2 seans = tam kazanç, 1 = yarısı, 3 = bir buçuk katı; seanssız hafta kazanç yok). null → tam kazanç.</summary>
+        public static void WeeklyStyleTraining(World world, Func<Club, int> tacticalSessions)
         {
             var c = GameConfig.Current; double lo = c.AiStyleFamOther != null && c.AiStyleFamOther.Length > 0 ? c.AiStyleFamOther[0] : 50, hi = c.AiStyleFamOther != null && c.AiStyleFamOther.Length > 1 ? c.AiStyleFamOther[1] : 80;
             var league = new HashSet<int>(world.SuperLigClubIds); foreach (int id in world.ChampionshipClubIds) league.Add(id);
@@ -192,9 +195,10 @@ namespace SuperLig.Core.Sim
                 var f = club.AiStyleFam; int own = (int)BaseStyle(world, club), pick;
                 if (f[own] < 100 && rng.NextDouble() * 100 < c.AiStyleFamTrainOwnPct) pick = own;
                 else { pick = rng.Next(f.Length - 1); if (pick >= own) pick++; }
+                double gain = c.AiStyleFamWeeklyGain * (tacticalSessions == null ? 1.0 : Math.Max(0, tacticalSessions(club)) / Math.Max(1.0, c.AiStyleFamGainSessions));   // kazanç geçen haftanın Tactical seans sayısıyla orantılı
                 for (int i = 0; i < f.Length; i++)
                 {
-                    if (i == pick) f[i] = Math.Min(i == own ? 100 : Math.Max(hi, f[i]), f[i] + c.AiStyleFamWeeklyGain);   // öteki stil bandın üstünü aşmaz (zaten üstündeyse — eski kendi stili — olduğu yerde kalır)
+                    if (i == pick) f[i] = Math.Min(i == own ? 100 : Math.Max(hi, f[i]), f[i] + gain);   // öteki stil bandın üstünü aşmaz (zaten üstündeyse — eski kendi stili — olduğu yerde kalır)
                     else if (i != own) f[i] = f[i] <= lo ? f[i] : Math.Max(lo, f[i] - c.AiStyleFamWeeklyDecay);
                 }
             }
@@ -313,7 +317,7 @@ namespace SuperLig.Core.Sim
             // Rotasyon: yoğun fikstür (önceki maç 3 gün içinde) → kondisyonu 78'in altındakiler dinlenir; önemsiz maç (kupanın ilk iki turu ya da 10+ zayıf rakip) → 85'in altındakiler (ikinci 11'e şans);
             // kadro yetmezse (14'ten az oyuncu / 2'den az kaleci) eşik düşer. Cesur menajer biraz daha az dinlendirir, temkinli biraz daha çok.
             bool congested = world.MatchesOf(club.Id).Any(m => m.Played && m.Date.Date < ctx.Date.Date && m.Date.Date >= ctx.Date.Date.AddDays(-3) && (m.HomeClubId == club.Id || m.AwayClubId == club.Id));
-            bool lowKey = (ctx.Competition == CompetitionKind.FaCup && ctx.CupRound > 0 && ctx.CupRound <= 2) || gap >= 10;
+            bool lowKey = (ctx.Competition == CompetitionKind.FaCup && ctx.CupRound > 0 && ctx.CupRound <= 2) || (ctx.Competition == CompetitionKind.LeagueCup && ctx.CupRound > 0 && ctx.CupRound <= (int)LeagueCupStage.FourthRound) || gap >= 10;   // kupanın ilk turları: FA Cup 3.–4. tur, Carabao Cup 1.–4. tur
             int rest = lowKey ? 85 : congested ? 78 : 0; if (rest > 0) rest += profile == AiProfile.Cautious ? 3 : profile == AiProfile.Bold ? -3 : 0;
 
             // Menajer hatası: her maçta yeniden çekilen isabet %80–95 (seed + tarih + kulüp + rakip; deterministik — canlı ekran ve gün sonu tekrarı aynı) → her oyuncunun her yerdeki OVR'ına σ = (1 − isabet) × 20 (1–4 OVR) Gauss sapması:

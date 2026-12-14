@@ -555,6 +555,7 @@ namespace SuperLig.Game.Pages
             keys["prog"] = p => p.LearningPosition == null ? -1.0 : p.LearningProgress;
             keys["focus"] = p => p.FocusAttr == null ? "" : AttrInfo.Name(p.FocusAttr.Value);
             keys["fprog"] = p => p.FocusAttr == null ? -1.0 : IndividualTraining.FocusStepPercent(p);
+            keys["con"] = p => p.Condition; keys["rest"] = p => TeamTraining.RestDaysLeft(World, p);   // A takımı: kondisyon ve kalan dinlenme günü
             PlayerCols.Apply(rows, keys, sort);
 
             var cols = new Columns();
@@ -563,10 +564,11 @@ namespace SuperLig.Game.Pages
             cols.Add(SquadPage.TextCol(rows, "pos", "POSITION", 120, p => PositionFormat.Fm(p.Position, p.AltPositions)));
             cols.Add(PlayerCols.Ca(rows));
             cols.Add(PositionCol(rows));
-            // iki PROGRESS sütunu çubuktur (kırmızıdan parlak yeşile — SquadPage.ProgressCol); yüzde ve kalan gün üstüne gelince
-            cols.Add(SquadPage.ProgressCol(rows, "prog", "PROGRESS", ProgW, p => p.LearningPosition == null ? (double?)null : p.LearningProgress, p => $"{p.LearningProgress:0}%  ·  ~{IndividualTraining.DaysLeft(p, StaffEffects.IndividualFactor(World, MyClub, p))} days"));   // antrenör çarpanı hızı çarpar
+            // iki PROGRESS sütunu çubuktur (kırmızıdan parlak yeşile — SquadPage.ProgressCol); üstüne gelince yalnız söz: ne kadar ilerledi, ne kadar kaldı (karar: rakam ve yüzde yazılmaz)
+            cols.Add(SquadPage.ProgressCol(rows, "prog", "PROGRESS", ProgW, p => p.LearningPosition == null ? (double?)null : p.LearningProgress, p => ProgressWords(p.LearningProgress, IndividualTraining.DaysLeft(p, StaffEffects.IndividualFactor(World, MyClub, p)))));   // antrenör çarpanı hızı çarpar
             cols.Add(FocusCol(rows));
             cols.Add(SquadPage.ProgressCol(rows, "fprog", "PROGRESS", ProgW, p => p.FocusAttr == null ? (double?)null : IndividualTraining.FocusStepPercent(p), FocusProgressText));
+            if (!youth) { cols.Add(SquadPage.ConditionCol(rows, p => p.Condition)); cols.Add(RestCol(rows)); }   // A takımı: CON + REST (oyuncu başına dinlenme; U21 takım antrenmanında değil)
             var lv = SquadPage.MakeList(rows, cols, openOnClick: false);
             PlayerCols.EnableSorting(lv, rows, keys, sort);
             root.Add(lv);
@@ -577,9 +579,52 @@ namespace SuperLig.Game.Pages
         private string FocusProgressText(Player p)
         {
             if (p.FocusAttr == null) return "—";
-            int fm = p.Attributes.Fm(p.FocusAttr.Value);
-            return $"{fm} → {fm + 1}  ·  {IndividualTraining.FocusStepPercent(p):0}%  ·  ~{IndividualTraining.FocusDaysToNextStep(p, StaffEffects.IndividualFactor(World, MyClub, p))} days";   // antrenör çarpanı (teknik ekip; kaleciye kaleci koçu) hızı çarpar
+            return ProgressWords(IndividualTraining.FocusStepPercent(p), IndividualTraining.FocusDaysToNextStep(p, StaffEffects.IndividualFactor(World, MyClub, p)));   // antrenör çarpanı (teknik ekip; kaleciye kaleci koçu) hızı çarpar
         }
+        /// <summary>PROGRESS çubuğunun açıklaması — yalnız söz (karar: açıklamada rakam ve yüzde yok): ilerlemenin kademesi + kalan sürenin kabası. Eşikler yalnız arayüz.</summary>
+        private static string ProgressWords(double percent, int daysLeft)
+        {
+            string done = percent < 10 ? "Just started" : percent < 35 ? "Early days" : percent < 65 ? "About halfway" : percent < 90 ? "Well on the way" : "Nearly there";
+            string left = daysLeft <= 0 ? "" : daysLeft <= 4 ? "a few days to go" : daysLeft <= 10 ? "about a week to go" : daysLeft <= 24 ? "a few weeks to go" : daysLeft <= 45 ? "about a month to go" : daysLeft <= 120 ? "a few months to go" : "a long way to go";
+            return left.Length == 0 ? done : done + " — " + left;
+        }
+
+        /// <summary>REST sütunu (A takımı; karar — oyuncu başına dinlenme): "None" + 1 … GameConfig.PlayerRestMaxDays gün; seçim hemen IndividualTrainingCommand (Target = Rest) ile gider. Dinlenen oyuncuda
+        /// kalan gün seçili görünür (gün geçtikçe azalır). Sakat oyuncuda kapalı.</summary>
+        private Column RestCol(List<Player> rows)
+        {
+            var c = new Column { name = "rest", title = "REST", width = RestW, resizable = true, sortable = false };
+            SquadPage.LeftHeader(c);
+            c.makeCell = () =>
+            {
+                var cell = new VisualElement(); cell.AddToClassList("cell"); cell.style.paddingLeft = 4; cell.style.justifyContent = Justify.Center;
+                var dd = new DropdownField(new List<string> { "None" }, 0); dd.AddToClassList("years-dd"); dd.AddToClassList("ind-dd"); dd.style.width = RestW - 14;
+                dd.RegisterValueChangedCallback(ev =>
+                {
+                    if (!(dd.userData is Player p)) return;
+                    int days = 0, max = Math.Max(1, GameConfig.Current.PlayerRestMaxDays);
+                    for (int d = 1; d <= max; d++) if (RestChoice(d) == ev.newValue) { days = d; break; }
+                    var r = Boot.Send(new IndividualTrainingCommand { PlayerId = p.Id, Target = IndividualTarget.Rest, RestDays = days });
+                    UIShell.Instance.Toast(r.Message);
+                    UIShell.Instance.Rebuild();
+                });
+                cell.Add(dd);
+                return cell;
+            };
+            c.bindCell = (e, i) =>
+            {
+                var p = rows[i]; var dd = e.Q<DropdownField>();
+                int max = Math.Max(1, GameConfig.Current.PlayerRestMaxDays), left = Math.Min(max, TeamTraining.RestDaysLeft(World, p));
+                var choices = new List<string> { "None" }; for (int d = 1; d <= max; d++) choices.Add(RestChoice(d));
+                dd.choices = choices; dd.userData = p;
+                dd.SetValueWithoutNotify(left > 0 ? RestChoice(left) : "None");
+                dd.SetEnabled(!p.Injured);
+                dd.tooltip = p.Injured ? "Injured" : "Days off team training";
+            };
+            return c;
+        }
+        private const float RestW = 110;   // REST sütununun eni (yalnız arayüz)
+        private static string RestChoice(int days) => days == 1 ? "1 day" : $"{days} days";
 
         /// <summary>NEW POSITION sütunu: "None" + öğrenilebilecek mevkiler; seçim hemen IndividualTrainingCommand (Target=Position) ile gider.</summary>
         private Column PositionCol(List<Player> rows)
@@ -720,7 +765,7 @@ namespace SuperLig.Game.Pages
                         var date = _today.AddDays(d); int idx = DayIndexOf(date); bool mdx = _matchDays.Contains(idx);
                         if (mdx && lvMatch == null) { lvMatch = (double[])lv7.Clone(); matchIn = d; }
                         var (a, p) = mdx ? (TrainingSession.None, TrainingSession.None) : Shown(idx, date.DayOfWeek);
-                        TeamTraining.DayTick(lv7, a, p, mdx, coach);
+                        TeamTraining.DayTick(lv7, a, p, mdx, TeamTraining.DayFactors(World, club, idx, coach));   // × katılım payı (dinlenen oyuncular)
                         if (!mdx) { loadSum += TeamTraining.Load(a) + TeamTraining.Load(p); trainDays++; }
                     }
                     var effNow = TeamTraining.EffectOf(lvNow); var eff7 = TeamTraining.EffectOf(lv7); var effMatch = lvMatch != null ? TeamTraining.EffectOf(lvMatch) : null;

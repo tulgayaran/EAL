@@ -26,8 +26,19 @@ namespace SuperLig.Game.Pages
         private const long SearchDelayMs = 200;   // arama kutusu: son tuştan sonra bekleme (ms) — yalnız arayüz
         private readonly PlayerFilter _filter = new PlayerFilter();   // FILTER penceresi: mevki, yaş, durum, bilgi, değer, maliyet, CA, PA (sayfa yeniden çizilince korunur)
         private readonly PlayerCols.SortState _sort = new PlayerCols.SortState();   // seçilenler ve kalanlar kendi içinde sıralanır
-        private readonly PlayerCols.Pager _pager = new PlayerCols.Pager();   // araç şeridindeki oyuncu sayısı ve veritabanının seçili grubu (1–10,000 · 10,001–20,000 · …)
+        private readonly PlayerCols.Pager _pager = new PlayerCols.Pager();   // araç şeridindeki oyuncu sayısı ve veritabanının seçili grubu (1–5,000 · 5,001–10,000 · …)
         private bool _scoutedOnly;   // "Scouted players only" kutusu: yalnız hakkında bilgi olan oyuncular (draft'ın bilinen 218 oyuncusu); draft'ta işaretsiz açılır (veritabanının tamamı)
+
+        /// <summary>Sağ panelin (MY DRAFT LIST) eni ve içindeki mevki planının boyu — pick sayfası ve My List sayfası aynı (yalnız arayüz): tablonun sağında boş kalan yer panele verildi.</summary>
+        internal const float PanelW = 400, PitchH = 470;
+
+        /// <summary>Sağ panelde mevki planının altındaki SQUAD PLANNER düğmesi: imzalananlar + o anki listeyle Squad Planner şeması pencerede (SquadPage.PlannerWindow).</summary>
+        internal static VisualElement PlannerButton(Func<IEnumerable<Player>> players, Club club)
+        {
+            var b = new Button(() => SquadPage.PlannerWindow(players, GameBootstrap.Instance.World, club)) { text = "SQUAD PLANNER", tooltip = "Every position with your signed and listed players" };
+            b.AddToClassList("tool-btn"); b.AddToClassList("draft-planner-btn");
+            return b;
+        }
 
         public override VisualElement Build(string tab)
         {
@@ -180,7 +191,7 @@ namespace SuperLig.Game.Pages
             var c = GameConfig.Current; var club = MyClub;
             bool pre = st.Phase == DraftPhase.PrePicks;
             var w = Widget(pre ? "MY OWN PICKS" : "MY DRAFT LIST", out var wbody, 0f);
-            w.style.width = 300; w.style.flexShrink = 0; w.style.flexGrow = 1; w.style.minHeight = 0;   // tablo kadar uzasın
+            w.style.width = PanelW; w.style.flexShrink = 0; w.style.flexGrow = 1; w.style.minHeight = 0;   // tablo kadar uzasın
             // Gövde: üstte kaydırılabilir içerik (özet, bütçe, mevki planı), altta hep görünen gönder düğmesi — kısa ekranda (1512 × 982 Mac: mantıksal 1000 px) düğme ekran dışına taşıyordu
             wbody.style.flexGrow = 1; wbody.style.minHeight = 0; wbody.style.flexDirection = FlexDirection.Column;
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.minHeight = 0; wbody.Add(scroll);
@@ -213,7 +224,8 @@ namespace SuperLig.Game.Pages
             body.Add(DraftBudgetBar(Boot.LocalSeat, total, wages));   // imzalananlar soluk dilimde: imzalanınca LEFT artmaz, maliyetleri kaybolmaz
             if (Session.DraftCompletionRound && !st.Submitted) { var cn = Line("Completion round: you can only add players no other manager has on his list — there is no auction. Signing follows.", "muted"); cn.style.whiteSpace = WhiteSpace.Normal; cn.style.color = AttrLow; body.Add(cn); }
             body.Add(PositionTiles(squad.Concat(wish)));
-            body.Add(CoverageBox("POSITION COVERAGE", () => squad.Concat(wish), 360, World, club, club));   // imzalananlar + listedekilerle mevki planı; sağ üstte görünüm: ortalama kapsama / Best XI; tanınmayanların yıldızı aralık
+            body.Add(CoverageBox("POSITION COVERAGE", () => squad.Concat(wish), PitchH, World, club, club));   // imzalananlar + listedekilerle mevki planı; sağ üstte görünüm: ortalama kapsama / Best XI; tanınmayanların yıldızı aralık
+            body.Add(PlannerButton(() => squad.Concat(wish), club));   // Squad Planner şeması pencerede: imzalananlar + o anki liste
 
             var problems = Session.DraftProblems(Boot.LocalSeat);
             string problem = problems.Count > 0 ? problems[0] : null;
@@ -322,7 +334,7 @@ namespace SuperLig.Game.Pages
             body.Add(panel);
 
             // Sağ: pick sayfasının özeti (gönderme yok)
-            var w = Widget("MY DRAFT LIST", out var wbody, 0f); w.style.width = 300; w.style.flexShrink = 0; w.style.flexGrow = 1; w.style.minHeight = 0;
+            var w = Widget("MY DRAFT LIST", out var wbody, 0f); w.style.width = DraftPage.PanelW; w.style.flexShrink = 0; w.style.flexGrow = 1; w.style.minHeight = 0;
             wbody.style.flexGrow = 1; wbody.style.minHeight = 0;
             var scroll = new ScrollView(ScrollViewMode.Vertical); scroll.style.flexGrow = 1; scroll.style.minHeight = 0; wbody.Add(scroll); var sb = scroll.contentContainer;
             sb.Add(Line($"Signed: {signedAll.Count}", "muted"));
@@ -330,7 +342,8 @@ namespace SuperLig.Game.Pages
             sb.Add(Line($"Total: {signedAll.Count + wishAll.Count} / {c.DraftSignMin}", "hdr-strong"));
             sb.Add(DraftBudgetBar(seat, wishAll.Sum(p => Session.DraftFee(seat, p)), wishAll.Sum(p => p.Wage)));   // liste dışı oyuncuda değer aralığının alt sınırı
             sb.Add(PositionTiles(signedAll.Concat(wishAll)));
-            sb.Add(CoverageBox("POSITION COVERAGE", () => World.PlayersOf(club).Concat(st.Wish.Select(World.GetPlayer).Where(p => p != null)), 360, World, club, club));
+            sb.Add(CoverageBox("POSITION COVERAGE", () => World.PlayersOf(club).Concat(st.Wish.Select(World.GetPlayer).Where(p => p != null)), DraftPage.PitchH, World, club, club));
+            sb.Add(DraftPage.PlannerButton(() => World.PlayersOf(club).Concat(st.Wish.Select(World.GetPlayer).Where(p => p != null)), club));   // Squad Planner şeması pencerede
             body.Add(w);
             page.Add(body);
             return page;

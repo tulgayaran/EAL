@@ -94,6 +94,68 @@ namespace SuperLig.Core.Sim
             if (plan != null && toNext >= 1 && toNext * 2 <= plan.Length) return (Coded(plan[toNext * 2 - 2]), Coded(plan[toNext * 2 - 1]));
             return DefaultFor(dow);
         }
+        /// <summary>YAPAY ZEKÂNIN ANTRENMAN KALIBI (GameConfig.AiTrainPatterns'ın bir satırı; seçim Sim.AiTraining): haftanın türü (Mode: 0 normal · 1 defansif · 2 hücum), maçın ertesi gününün çifti (After)
+        /// ve maça kalan güne göre çiftler (Day[1] maçtan önceki gün … Day[5] maça beş gün kala). Tactical: kalıptaki Tactical seans sayısı (kulübün alışkanlığıyla eşleşir).</summary>
+        public sealed class AiPattern
+        {
+            public int Mode, Tactical; public string Text;
+            public (TrainingSession am, TrainingSession pm) After;
+            public readonly (TrainingSession am, TrainingSession pm)[] Day = new (TrainingSession, TrainingSession)[AiPatternDays + 1];
+        }
+        /// <summary>Bir kalıbın kapsadığı maç öncesi gün sayısı (maça 1 … 5 gün; daha uzakta varsayılan hafta).</summary>
+        public const int AiPatternDays = 5;
+        private static string[] _aiPatSrc; private static List<AiPattern> _aiPat = new List<AiPattern>();
+        /// <summary>Ayar dosyasındaki kalıplar, çözülmüş (dizi değişince yeniden). Satır biçimi: "tür: ertesi-gün  5-gün  4-gün  3-gün  2-gün  1-gün", her gün "sabah-öğleden sonra" —
+        /// ör. "normal: Rest-Tactical Physical-Attacking MatchPractice-Defending Technical-Tactical Attacking-Defending Technical-Possession". Tür: normal / defensive / attacking (ilk harf yeter).
+        /// Seans adları ilk harflerinden tanınır (büyük / küçük harf fark etmez): Phy · Att · Def · Tac · Pos · Rest · Tec · MP (MatchPractice). Bozuk satır (gün sayısı yanlış, tanınmayan ad) atlanır;
+        /// geçerli kalıp kalmazsa yapay zekâ eski tek planla çalışır (PlanFor — AiTrainAfter + AiTrainPlan).</summary>
+        public static List<AiPattern> AiPatterns()
+        {
+            var src = GameConfig.Current.AiTrainPatterns;
+            if (ReferenceEquals(src, _aiPatSrc)) return _aiPat;
+            var list = new List<AiPattern>();
+            if (src != null) foreach (var line in src) { var p = ParsePattern(line); if (p != null) list.Add(p); }
+            _aiPat = list; _aiPatSrc = src;
+            return list;
+        }
+        private static AiPattern ParsePattern(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) return null;
+            int k = line.IndexOf(':'); if (k <= 0) return null;
+            string kind = line.Substring(0, k).Trim().ToLowerInvariant(); if (kind.Length == 0) return null;
+            int mode = kind[0] == 'd' ? AiTraining.Defensive : kind[0] == 'a' ? AiTraining.Attacking : kind[0] == 'n' ? AiTraining.Normal : -1; if (mode < 0) return null;
+            var days = line.Substring(k + 1).Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            if (days.Length != AiPatternDays + 1) return null;
+            var p = new AiPattern { Mode = mode, Text = line.Trim() };
+            for (int i = 0; i < days.Length; i++)
+            {
+                var half = days[i].Split('-'); if (half.Length != 2) return null;
+                var am = Named(half[0]); var pm = Named(half[1]); if (am == TrainingSession.None || pm == TrainingSession.None) return null;
+                if (i == 0) p.After = (am, pm); else p.Day[AiPatternDays + 1 - i] = (am, pm);   // satırda sıra: ertesi gün, 5 gün kala … 1 gün kala
+                if (am == TrainingSession.Tactical) p.Tactical++; if (pm == TrainingSession.Tactical) p.Tactical++;
+            }
+            return p;
+        }
+        /// <summary>Kalıp satırındaki seans adı (ilk harflerinden); tanınmazsa None.</summary>
+        private static TrainingSession Named(string s)
+        {
+            s = (s ?? "").Trim().ToLowerInvariant();
+            if (s.StartsWith("phy")) return TrainingSession.Physical; if (s.StartsWith("att")) return TrainingSession.Attacking; if (s.StartsWith("def")) return TrainingSession.Defending;
+            if (s.StartsWith("tac")) return TrainingSession.Tactical; if (s.StartsWith("pos")) return TrainingSession.Possession; if (s.StartsWith("res")) return TrainingSession.Rest;
+            if (s.StartsWith("tec")) return TrainingSession.Technical; if (s.StartsWith("mp") || s.StartsWith("mat")) return TrainingSession.MatchPractice;
+            return TrainingSession.None;
+        }
+        /// <summary>KALIPLI PLAN (yapay zekâ kulübü): maçtan sonraki GameConfig.AiTrainRestAfter gün kalıbın ertesi gün çifti; maça AiPatternDays gün ve daha az kaldıysa o günün çifti; daha uzakta varsayılan hafta.
+        /// Kalıp yoksa (null) eski tek plan.</summary>
+        public static (TrainingSession am, TrainingSession pm) PlanFor(DayOfWeek dow, int sinceLast, int toNext, AiPattern pattern)
+        {
+            if (pattern == null) return PlanFor(dow, sinceLast, toNext, false);
+            if (sinceLast >= 1 && sinceLast <= GameConfig.Current.AiTrainRestAfter) return pattern.After;
+            if (toNext >= 1 && toNext <= AiPatternDays) return pattern.Day[toNext];
+            return DefaultFor(dow);
+        }
+        /// <summary>Kulübün o güne elle yazılmış seansı var mı (menajerin takvimi).</summary>
+        public bool TryGet(int day, out (TrainingSession am, TrainingSession pm) v) => _days.TryGetValue(day, out v);
         /// <summary>Ayar dosyasındaki seans kodu (TrainingSession sırası: 0 Physical · 1 Attacking · 2 Defending · 3 Tactical · 4 Possession · 5 Rest · 6 Technical · 7 Match Practice); geçersiz kod Rest.</summary>
         private static TrainingSession Coded(int v) => v >= 0 && v < (int)TrainingSession.None ? (TrainingSession)v : TrainingSession.Rest;
 
@@ -147,6 +209,90 @@ namespace SuperLig.Core.Sim
             if (load > 0) l.Add(("Injury risk", load, false));
             return l;
         }
+    }
+
+    /// <summary>
+    /// YAPAY ZEKÂ KULÜPLERİNİN ANTRENMAN PROGRAMI (karar) — kulübe ve rakibe göre kalıp seçimi (kalıplar GameConfig.AiTrainPatterns; günlere dağıtım TrainingSchedule.PlanFor).
+    /// (1) TACTICAL ALIŞKANLIĞI (TacticalHabit): her kulüp haftada 1, 2 ya da 3 Tactical seans yapar — kulübe sabit, dünya seed'i + kulüpten kurayla (paylar GameConfig.AiTrainTacticalShare).
+    /// İnsan menajer gibi yapay zekâ da slotlarının bir kısmını aşinalığa harcar (eskiden o slotlar Rest'ti); seans sayısı haftalık stil aşinalığı kazancını çarpar (AiTactics.WeeklyStyleTraining).
+    /// (2) HAFTANIN TÜRÜ (WeekMode) sıradaki maça göre: kadro gücü farkı (Best11) ve ev / deplasman — rakip belirgin güçlüyse DEFANSİF hafta (deplasmanda GameConfig.AiTrainGapEasy, evde AiTrainGapHard puan fark yeter),
+    /// rakip belirgin zayıfsa HÜCUM haftası (evde AiTrainGapEasy, deplasmanda AiTrainGapHard); tarafsız sahada ikisinin ortası. Temkinli menajer defansife AiTrainGapProfile puan daha kolay, hücuma o kadar zor geçer;
+    /// cesur menajer tersi. BİLGİ KURALI: rakibin stiline, mentalitesine, talimatlarına bakılmaz — yalnız kadro gücü ve saha.
+    /// Denge kuralı (Balanced): ihmal edilen alan (defansif haftada Attacking, hücum haftasında Defending) nötrün AiTrainNeglect kadar altına indiyse o gün normal kalıp.
+    /// (3) KALIP (PatternFor): türü ve Tactical sayısı tutan kalıplardan biri, maç başına kurayla (seed + kulüp + maç günü) — aynı kulüp haftadan haftaya değişir. Tutan yoksa o türde Tactical sayısı en yakın olanlar.
+    /// Hepsi dünyanın o anki halinden hesaplanır (saklanmaz): her makinede aynı. Vekil / otomatik oynatmadaki insan kulübü bu programı kullanmaz (eski tek plan — TrainingSchedule.PlanFor, seat).
+    /// </summary>
+    public static class AiTraining
+    {
+        public const int Normal = 0, Defensive = 1, Attacking = 2;
+        private const int ItHabit = 201, ItPick = 202;   // kuranın kalemleri (MoraleModel / Fitness kalemleriyle çakışmaz)
+
+        /// <summary>Kulübün haftalık Tactical seans alışkanlığı (1–3): paylar GameConfig.AiTrainTacticalShare (1 seans · 2 seans · 3 seans yüzdeleri).</summary>
+        public static int TacticalHabit(World world, Club club)
+        {
+            var sh = GameConfig.Current.AiTrainTacticalShare; if (club == null || sh == null || sh.Length == 0) return 2;
+            double sum = 0; foreach (var v in sh) sum += Math.Max(0, v); if (sum <= 0) return 2;
+            double u = MoraleModel.Unit(MoraleModel.Salt(world.Settings.Seed, club.Id, 0, ItHabit)) * sum, acc = 0;
+            for (int i = 0; i < sh.Length; i++) { acc += Math.Max(0, sh[i]); if (u < acc) return i + 1; }
+            return sh.Length;
+        }
+
+        /// <summary>Kadro gücü farkı (kulüp − rakip, Best11 puanı) ve saha: (fark, ev sahibi mi, tarafsız mı); maç ya da güç bilinmiyorsa null.</summary>
+        public static (double gap, bool home, bool neutral)? Context(World world, Club club, Match next)
+        {
+            if (club == null || next == null) return null;
+            bool home = next.HomeClubId == club.Id; var opp = world.GetClub(home ? next.AwayClubId : next.HomeClubId); if (opp == null) return null;
+            double mine = club.Best11(world), theirs = opp.Best11(world); if (mine <= 0 || theirs <= 0) return null;
+            return (mine - theirs, home, DomesticCup.IsNeutral(next));
+        }
+
+        /// <summary>Sıradaki maça hazırlık haftasının türü: Normal · Defensive · Attacking — güç farkı ve sahadan (ModeFor), sonra denge kuralı (Balanced).</summary>
+        public static int WeekMode(World world, Club club, Match next)
+        {
+            var x = Context(world, club, next); if (x == null) return Normal;
+            return Balanced(ModeFor(x.Value.gap, x.Value.home, x.Value.neutral, AiTactics.ProfileOf(world, club)), club.TrainingLevels);
+        }
+        /// <summary>Güç farkı (kulüp − rakip), saha ve menajer karakterinden haftanın türü (eşikler GameConfig.AiTrainGapEasy / AiTrainGapHard / AiTrainGapProfile).</summary>
+        public static int ModeFor(double gap, bool home, bool neutral, AiProfile prof)
+        {
+            var c = GameConfig.Current;
+            double easy = c.AiTrainGapEasy, hard = c.AiTrainGapHard, mid = (easy + hard) / 2;
+            double defAt = neutral ? mid : home ? hard : easy, attAt = neutral ? mid : home ? easy : hard;
+            if (prof == AiProfile.Cautious) { defAt -= c.AiTrainGapProfile; attAt += c.AiTrainGapProfile; } else if (prof == AiProfile.Bold) { defAt += c.AiTrainGapProfile; attAt -= c.AiTrainGapProfile; }
+            defAt = Math.Max(0.5, defAt); attAt = Math.Max(0.5, attAt);
+            return -gap >= defAt ? Defensive : gap >= attAt ? Attacking : Normal;
+        }
+        /// <summary>DENGE KURALI: tek yönlü hafta öteki alanı ihmal eder (defansif hafta Attacking'i, hücum haftası Defending'i). İhmal edilen alanın seviyesi nötrün GameConfig.AiTrainNeglect kadar altına
+        /// indiyse (normalize değer ≤ −AiTrainNeglect) o gün normal kalıpla çalışılır: her hafta güçlü rakiple oynayan kulüp hücumunu, her hafta zayıf rakiple oynayan kulüp savunmasını eritmez.
+        /// levels yoksa (kurulmamış kulüp) nötr sayılır.</summary>
+        public static int Balanced(int mode, double[] levels)
+        {
+            if (mode == Normal || levels == null || levels.Length < TeamTraining.Areas) return mode;
+            var area = mode == Defensive ? TrainingArea.Attacking : TrainingArea.Defending;
+            return TeamTraining.Normalized(levels[(int)area], area) <= -GameConfig.Current.AiTrainNeglect ? Normal : mode;
+        }
+
+        /// <summary>Sıradaki maça hazırlığın kalıbı (yoksa null: eski tek plan). Maç yoksa (sezon sonu) normal tür.</summary>
+        public static TrainingSchedule.AiPattern PatternFor(World world, Club club, Match next)
+        {
+            var all = TrainingSchedule.AiPatterns(); if (all.Count == 0 || club == null) return null;
+            int mode = WeekMode(world, club, next), habit = TacticalHabit(world, club);
+            var cand = new List<TrainingSchedule.AiPattern>();
+            foreach (var p in all) if (p.Mode == mode && p.Tactical == habit) cand.Add(p);
+            if (cand.Count == 0)
+            {   // türü tutan, Tactical sayısı en yakın olanlar (o türde hiç kalıp yoksa normal tür, o da yoksa hepsi)
+                var pool = all.Where(p => p.Mode == mode).ToList(); if (pool.Count == 0) pool = all.Where(p => p.Mode == Normal).ToList(); if (pool.Count == 0) pool = all;
+                int best = pool.Min(p => Math.Abs(p.Tactical - habit));
+                cand = pool.Where(p => Math.Abs(p.Tactical - habit) == best).ToList();
+            }
+            int key = next == null ? 0 : (next.Date.Date - world.Settings.SeasonStart.Date).Days;
+            int i = (int)(MoraleModel.Unit(MoraleModel.Salt(world.Settings.Seed, club.Id, key, ItPick)) * cand.Count);
+            return cand[Math.Max(0, Math.Min(cand.Count - 1, i))];
+        }
+
+        /// <summary>Yapay zekâ kulübünün o günkü iki seansı: sıradaki maçın kalıbından, maça kalan güne göre.</summary>
+        public static (TrainingSession am, TrainingSession pm) SessionsFor(World world, Club club, DayOfWeek dow, int sinceLast, int toNext, Match next)
+            => TrainingSchedule.PlanFor(dow, sinceLast, toNext, PatternFor(world, club, next));
     }
 
     /// <summary>Beş alan seviyesi (0–100) ve maça yansıması.</summary>
@@ -358,6 +504,29 @@ namespace SuperLig.Core.Sim
             return sharpness;
         }
 
+        // ---------- OYUNCU BAŞINA DİNLENME (karar; Player.RestUntilDay — TRAINING › Individual › REST) ----------
+        /// <summary>Oyuncu o gün dinleniyor mu (takım antrenmanına çıkmıyor). Yalnız insan kulübünün A takımında sayılır (çağıran kulübe bakar).</summary>
+        public static bool Resting(Player p, int dayIndex) => p != null && p.RestUntilDay >= dayIndex;
+        /// <summary>Kalan dinlenme günü (bugün dâhil; dinlenmiyorsa 0).</summary>
+        public static int RestDaysLeft(World world, Player p) => world == null || p == null ? 0 : Math.Max(0, p.RestUntilDay - world.Calendar.DayIndex + 1);
+        /// <summary>ANTRENMANA KATILIM PAYI: insan kulübünün sağlam (sakat olmayan) A takımı oyuncularından o gün dinlenmeyenlerin oranı (sağlam oyuncu yoksa ve yapay zekâ kulübünde 1).
+        /// Takımın ortak kazançlarını çarpar — beş alan seviyesi (DayFactors → DayTick) ve Tactical seansının aşinalık kazancı: herkesi dinlendirip takım seviyesini yükseltmek olmaz.</summary>
+        public static double Participation(World world, Club club, int dayIndex)
+        {
+            if (world == null || club == null || !club.IsHuman) return 1.0;
+            int fit = 0, train = 0;
+            foreach (var pid in club.PlayerIds) { var p = world.GetPlayer(pid); if (p == null || p.Injured) continue; fit++; if (!Resting(p, dayIndex)) train++; }
+            return fit == 0 ? 1.0 : (double)train / fit;
+        }
+        /// <summary>Günün alan çarpanları: antrenör çarpanı × katılım payı (DayTick'e verilir; ekranların projeksiyonu aynı çağrıyı kullanır). Kimse dinlenmiyorsa verilen dizi aynen döner.</summary>
+        public static double[] DayFactors(World world, Club club, int dayIndex, double[] coachByArea)
+        {
+            double part = Participation(world, club, dayIndex);
+            if (part >= 1.0 || coachByArea == null) return coachByArea;
+            var f = new double[coachByArea.Length]; for (int i = 0; i < f.Length; i++) f[i] = coachByArea[i] * part;
+            return f;
+        }
+
         /// <summary>Kadronun ortalama maç formu (sakat olmayan oyuncular; kimse yoksa 0).</summary>
         public static double SquadSharpness(World world, Club club)
         {
@@ -367,12 +536,13 @@ namespace SuperLig.Core.Sim
         }
 
         /// <summary>Kadro ortalama maç formunun projeksiyonu: günler sırayla (gün indeksi, maç günü mü, o gün kaç Match Practice seansı). Maç günü etkin taktiğin dizilişi okunur — ilk 11 tam maç oynamış sayılır (+SharpnessStarterGain),
-        /// yedekler oynamamış (−SharpnessBenchLoss), dizilişte olmayanlar değişmez; diziliş yoksa kimse değişmez. Maçsız günler SharpnessAfterRestDay. Sakatlar bugünkü değerleriyle kalır (ortalamaya girer, değişmez).</summary>
+        /// yedekler oynamamış (−SharpnessBenchLoss), dizilişte olmayanlar değişmez; diziliş yoksa kimse değişmez. Maçsız günler SharpnessAfterRestDay — o gün dinlenen oyuncu (Resting; insan kulübü) idman maçına çıkmaz.
+        /// Sakatlar bugünkü değerleriyle kalır (ortalamaya girer, değişmez).</summary>
         public static double ProjectSharpness(World world, Club club, IEnumerable<(int dayIndex, bool matchDay, int practice)> days)
         {
             var lineup = club.Tactics != null && club.ActiveTactic >= 0 && club.ActiveTactic < club.Tactics.Length ? club.Tactics[club.ActiveTactic]?.Lineup : null;
-            var vals = new List<(int id, int s)>();
-            foreach (var pid in club.PlayerIds) { var p = world.GetPlayer(pid); if (p == null || p.Injured) continue; vals.Add((p.Id, p.Sharpness)); }
+            var vals = new List<(int id, int s)>(); var restUntil = new List<int>();
+            foreach (var pid in club.PlayerIds) { var p = world.GetPlayer(pid); if (p == null || p.Injured) continue; vals.Add((p.Id, p.Sharpness)); restUntil.Add(club.IsHuman ? p.RestUntilDay : -1); }
             if (vals.Count == 0) return 0;
             foreach (var (dayIndex, matchDay, practice) in days)
                 for (int i = 0; i < vals.Count; i++)
@@ -384,7 +554,7 @@ namespace SuperLig.Core.Sim
                         if (lineup.IsStarter(id)) s = SharpnessAfterMatch(s, SharpnessFullMinutes);
                         else if (lineup.Slots.ContainsKey(id)) s = SharpnessAfterBench(s);
                     }
-                    else s = SharpnessAfterRestDay(s, dayIndex, practice);
+                    else s = SharpnessAfterRestDay(s, dayIndex, restUntil[i] >= dayIndex ? 0 : practice);
                     vals[i] = (id, s);
                 }
             return vals.Average(v => v.s);

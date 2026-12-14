@@ -69,8 +69,8 @@ namespace SuperLig.Core.Model
         /// <summary>Yarışmaya göre alt kırılımı olan kalemler ve alt satır sırası.</summary>
         public static bool HasCompetitions(FinanceKind k) => k == FinanceKind.TvRevenue || k == FinanceKind.PrizeMoney;
         public static CompetitionKind[] Competitions(FinanceKind k) => k == FinanceKind.TvRevenue
-            ? new[] { CompetitionKind.SuperLig, CompetitionKind.ChampionsLeague, CompetitionKind.EuropaLeague, CompetitionKind.FaCup, CompetitionKind.Friendly }
-            : k == FinanceKind.PrizeMoney ? new[] { CompetitionKind.SuperLig, CompetitionKind.ChampionsLeague, CompetitionKind.EuropaLeague, CompetitionKind.FaCup }
+            ? new[] { CompetitionKind.SuperLig, CompetitionKind.ChampionsLeague, CompetitionKind.EuropaLeague, CompetitionKind.FaCup, CompetitionKind.LeagueCup, CompetitionKind.CommunityShield, CompetitionKind.Friendly }
+            : k == FinanceKind.PrizeMoney ? new[] { CompetitionKind.SuperLig, CompetitionKind.ChampionsLeague, CompetitionKind.EuropaLeague, CompetitionKind.FaCup, CompetitionKind.LeagueCup }
             : Array.Empty<CompetitionKind>();
 
         public static string Label(FinanceKind k) => k switch
@@ -109,6 +109,8 @@ namespace SuperLig.Core.Model
             CompetitionKind.ChampionsLeague => "UEFA Champions League",
             CompetitionKind.EuropaLeague => "UEFA Europa League",
             CompetitionKind.FaCup => "FA Cup",
+            CompetitionKind.LeagueCup => LeagueCup.DefaultName,
+            CompetitionKind.CommunityShield => CommunityShield.DefaultName,
             CompetitionKind.Friendly => "Friendly",
             CompetitionKind.League => "League",
             _ => c.ToString(),

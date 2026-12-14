@@ -65,7 +65,7 @@ namespace SuperLig.Game.Pages
                 cols.Add(c); keys["name"] = x => x.Name;
             }
             cols.Add(Text(rows, "age", "AGE", AgeW, x => x.Age.ToString(), true, _ => "dim")); keys["age"] = x => x.Age;
-            cols.Add(Text(rows, "role", "ROLE", RoleW, x => Staff.RoleLabel(x.Role), false, _ => "dim")); keys["role"] = x => Array.IndexOf(Staff.AllRoles, x.Role);
+            cols.Add(Text(rows, "role", "ROLE", RoleW, x => CoachJobs.TypeLabel(x), false, _ => "dim")); keys["role"] = x => CoachJobs.TypeOrder(x);   // koçun türü: genel koç en güçlü niteliğiyle (Attacking Coach … Youth Coach)
             if (club) { cols.Add(Text(rows, "club", "CLUB", ClubW, x => string.IsNullOrEmpty(x.ClubName) ? "—" : x.ClubName, false, _ => "dim")); keys["club"] = x => x.ClubName ?? ""; }
             {
                 var c = new Column { name = "q", title = "QUALITY", width = StarsW, resizable = false }; SquadPage.CenterHeader(c);
@@ -270,14 +270,14 @@ namespace SuperLig.Game.Pages
             {
                 var hd = Line("HIRED", "tiny-title"); hd.style.marginTop = 10; body.Add(hd);
                 StaffRole? lastRole = null;
-                foreach (var x in picks.OrderBy(x => Array.IndexOf(Staff.AllRoles, x.Role)).ThenByDescending(x => x.Quality).ThenBy(x => x.Name))
+                foreach (var x in picks.OrderBy(x => CoachJobs.TypeOrder(x)).ThenByDescending(x => x.Quality).ThenBy(x => x.Name))
                 {
                     if (lastRole != null && lastRole != x.Role) { var sep = new VisualElement(); sep.style.height = 2; sep.style.backgroundColor = Accent; sep.style.marginTop = 4; sep.style.marginBottom = 4; body.Add(sep); }   // rol grupları arasında turuncu çizgi
                     lastRole = x.Role;
                     var r = new VisualElement(); r.AddToClassList("row"); r.AddToClassList("st-row"); r.style.alignItems = Align.Center; r.style.paddingLeft = 0; r.style.paddingRight = 0;
                     var stars = Page.StarsOf(x.Stars, 8); stars.style.flexShrink = 0; stars.style.marginRight = 6; r.Add(stars);
-                    var name = new Label(x.Name.Length <= 18 || x.Name.IndexOf(' ') < 0 ? x.Name : x.Name.Substring(0, 1) + ". " + x.Name.Substring(x.Name.IndexOf(' ') + 1)); name.AddToClassList("cell"); name.style.paddingLeft = 0; name.style.flexGrow = 1; name.style.flexShrink = 1; name.tooltip = $"{x.Name} · {Staff.RoleLabel(x.Role)} · {x.Age}"; r.Add(name);
-                    var role = new Label(Staff.RoleShort(x.Role)); role.AddToClassList("cell"); role.AddToClassList("dim"); role.style.flexGrow = 0; role.style.flexShrink = 0; role.style.width = 58; role.style.fontSize = 10; r.Add(role);
+                    var name = new Label(x.Name.Length <= 18 || x.Name.IndexOf(' ') < 0 ? x.Name : x.Name.Substring(0, 1) + ". " + x.Name.Substring(x.Name.IndexOf(' ') + 1)); name.AddToClassList("cell"); name.style.paddingLeft = 0; name.style.flexGrow = 1; name.style.flexShrink = 1; name.tooltip = $"{x.Name} · {CoachJobs.TypeLabel(x)} · {x.Age}"; r.Add(name);
+                    var role = new Label(CoachJobs.TypeShort(x)); role.AddToClassList("cell"); role.AddToClassList("dim"); role.style.flexGrow = 0; role.style.flexShrink = 0; role.style.width = 58; role.style.fontSize = 10; r.Add(role);
                     var wage = new Label(Money.Format(x.Wage)); wage.AddToClassList("cell"); wage.style.flexGrow = 0; wage.style.flexShrink = 0; wage.style.width = 56; wage.style.unityTextAlign = UnityEngine.TextAnchor.MiddleRight; wage.style.paddingLeft = 0; r.Add(wage);
                     if (!st.StaffDone)
                     {
@@ -305,8 +305,8 @@ namespace SuperLig.Game.Pages
     }
 
     /// <summary>
-    /// STAFF (menü; draft kapanınca) — iki sekme. BACKROOM TEAM: kulübün teknik ekibi ve scoutları — üstte özet (koç sayıları ve antrenman çarpanları alan alan, toparlanma, scout sayısı ve
-    /// seviyesi, süren görevler, yıllık maaş ve personel bütçesi), altında koç ve scout tabloları (StaffTable; sözleşme bitişi sütunuyla) — satır başında düğme yoktur; ada sağ tık seçenekleri açar
+    /// STAFF (menü; draft kapanınca) — üç sekme; COACHING: koç işleri tablosu (CoachingPanel — koçlar × sekiz iş, yük ve yıldız). BACKROOM TEAM: kulübün teknik ekibi ve scoutları — sayfa başlığının satırında bütçe satırı (StaffBudgetLine: personele ödenen yıllık maaş
+    /// ve personel bütçesi; ADJUST BUDGET düğmesi FINANCES › Summary'deki kaydırıcıya götürür), altında koç ve scout tabloları (StaffTable; sözleşme bitişi sütunuyla) — satır başında düğme yoktur; ada sağ tık seçenekleri açar
     /// (StaffItems: Renew Contract — sözleşmesinin son sezonundaki kişide; onay penceresi zamlı maaşı ve yeni bitişi yazar; CONTRACT sütununda bu sezon biten sözleşme turuncudur · Release from Contract — onay penceresi kalan sözleşmenin maaşını yazar; draft sürerken soluk). HIRE: işe alınabilecek herkes (havuz ve yapay zekâ kulüplerinin personeli; ad araması, rol filtresi, CLUB sütunu) — satır başındaki HIRE işe alır
     /// (alınan satırda ✓). Komut: StaffCommand Hire / Fire / Renew (GameSession.StaffMarket). Personel yoksa bilgi satırı.
     /// </summary>
@@ -315,8 +315,8 @@ namespace SuperLig.Game.Pages
         public override string Id => "staff";
         public override string Title => "Staff";
         public override string Icon => "✎";
-        public const string TabTeam = "Backroom Team", TabHire = "Hire";
-        public override IReadOnlyList<string> Tabs => new[] { TabTeam, TabHire };
+        public const string TabTeam = "Backroom Team", TabCoaching = "Coaching", TabHire = "Hire";
+        public override IReadOnlyList<string> Tabs => new[] { TabTeam, TabCoaching, TabHire };
         private StaffRole? _filter; private bool _all = true;
         private string _search = "";
         private readonly StaffTable.Sort _sortCoaches = new StaffTable.Sort(), _sortScouts = new StaffTable.Sort(), _sortHireCoaches = new StaffTable.Sort(), _sortHireScouts = new StaffTable.Sort();
@@ -325,15 +325,16 @@ namespace SuperLig.Game.Pages
         {
             var page = new VisualElement(); page.AddToClassList("page"); page.style.flexGrow = 1; page.style.minHeight = 0;
             var club = MyClub; if (club == null) { page.Add(Placeholder("No club.")); return page; }
-            bool hire = tab == TabHire;
-            var title = new Label(hire ? "STAFF — HIRE" : $"STAFF — {club.DisplayName.ToUpperInvariant()}"); title.AddToClassList("page-title"); page.Add(title);
+            bool hire = tab == TabHire, coaching = tab == TabCoaching;
+            var title = new Label(hire ? "STAFF — HIRE" : coaching ? "STAFF — COACHING" : $"STAFF — {club.DisplayName.ToUpperInvariant()}"); title.AddToClassList("page-title"); page.Add(title);
             if (World.Staff.Count == 0) { page.Add(Placeholder("This save has no staff.")); return page; }
             if (hire) { page.Add(HireTab(club)); return page; }
+            if (coaching) { page.Add(CoachingPanel.Build(club)); return page; }   // koç işleri tablosu (CoachingPanel)
             var people = World.StaffOf(club).ToList();
             if (people.Count == 0 && World.Draft.Active && World.Draft.Stage == DraftStage.Staff) { page.Add(Placeholder("Hire your coaches and scouts on the Staff page of the draft.")); return page; }
 
-            // Üstte yalnız iki bütçenin kaydırıcısı (personel ↔ transfer; altında personele ödenen yıllık maaş) — karar: özet kutuları yok; koç ve scout çarpanları hesapta kullanılır, sayfada gösterilmez
-            { var bw = Widget("BUDGETS", out var bbody, 0f); bw.style.marginRight = 0; bw.style.marginBottom = 8; bw.style.width = 504; bw.style.alignSelf = Align.FlexStart; bbody.Add(BudgetSplit(club, null, compact: true)); page.Add(bw); }   // 0,7 ölçek (karar: kaydırıcı az yer kaplasın)
+            // Başlığın satırında bütçe satırı (karar: kutu yok): personele ödenen yıllık maaş, personel bütçesi, ADJUST BUDGET — kaydırıcı FINANCES › Summary'dedir; özet kutuları yok (koç ve scout çarpanları hesapta kullanılır, sayfada gösterilmez)
+            { var top = new VisualElement(); top.AddToClassList("row"); top.AddToClassList("sb-top"); int ti = page.IndexOf(title); title.RemoveFromHierarchy(); top.Add(title); top.Add(StaffBudgetLine(club)); page.Insert(Math.Max(0, ti), top); }
 
             page.Add(StaffTable.Filter(_filter, _all, r => { _all = r == null; _filter = r; UIShell.Instance.Rebuild(); }));
             var area = new VisualElement(); area.style.flexGrow = 1; area.style.flexDirection = FlexDirection.Column;
@@ -375,6 +376,23 @@ namespace SuperLig.Game.Pages
         /// <summary>HIRE sekmesi: işe alınabilecek herkes — havuzdakiler ve yapay zekâ kulüplerinin personeli (StaffPool.Draftable; kendi personelim hariç). Üstte ad araması ve sayaç
         /// (koç n / 20 · scout n / 10 · personel bütçesinden kalan), rol filtresi; iki sıralanabilir liste (koçlar, scoutlar; CLUB sütunuyla). HIRE komutu gönderir (StaffCommand Hire):
         /// listeler yerinde yenilenir (kaydırma ve sıra korunur), alınan satırda ✓ kalır. Draft sürerken kapalıdır (personel draft'ın Staff sayfasından seçilir).</summary>
+        /// <summary>BÜTÇE SATIRI (karar: kutu yok, az yer kaplasın): sayfa başlığının sağında tek satır — personele ödenen yıllık maaş (Staff Wages — GameSession.StaffWagesCommitted),
+        /// personel bütçesi (Staff Budget — maaş tavanı, Club.StaffBudget) ve ADJUST BUDGET düğmesi (FINANCES › Summary'ye götürür; iki bütçenin kaydırıcısı orada — Page.BudgetSplit).</summary>
+        private VisualElement StaffBudgetLine(Club club)
+        {
+            var line = new VisualElement(); line.AddToClassList("row"); line.AddToClassList("sb-line");
+            void Pair(string title, string value)
+            {
+                var n = new Label(title); n.AddToClassList("sb-name"); line.Add(n);
+                var v = new Label(value); v.AddToClassList("sb-value"); line.Add(v);
+            }
+            Pair("Staff Wages", Money.Format(Session.StaffWagesCommitted(Boot.LocalSeat)) + " p/a");
+            Pair("Staff Budget", Money.Format(club.StaffBudget) + " p/a");
+            var go = new Button(() => UIShell.Instance.ShowPage("finances", "Summary")) { text = "ADJUST BUDGET  ▶" };
+            go.AddToClassList("setup-btn"); go.AddToClassList("compact"); go.AddToClassList("sb-btn"); line.Add(go);
+            return line;
+        }
+
         private VisualElement HireTab(Club club)
         {
             var root = new VisualElement(); root.style.flexGrow = 1; root.style.flexDirection = FlexDirection.Column; root.style.minHeight = 0;

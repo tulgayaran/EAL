@@ -12,7 +12,7 @@ namespace SuperLig.Core.WorldGen
     ///     küme bir kez seçilir (koltuktan bağımsız kura) ve her koltuğa aynen yazılır (DraftSeatState.Offered — Knowledge.DraftListed bunu okur; draft kapanınca kulübün scout listesi olur).
     ///     Veritabanındaki öteki herkes NONE görünür ve değeri aralıktır; o da listeye eklenir (GameSession.DraftToggle).
     ///   • Bant A (OVR ≥ DraftBandA) bilinenlerin içindedir ve hepsi FULL tanınır (GameConfig.KnowBandAFull).
-    ///   • Ünlülerden sonraki DraftListOthers yer DÖRT BİLGİ SEVİYESİNE oyunun paylarıyla TAM dağıtılır (karar; Knowledge.Shares — full / good / fair / kalan poor: 150 yerde 15 / 38 / 52 / 45):
+    ///   • Ünlülerden sonraki DraftListOthers yer BİLGİ SEVİYELERİNE oyunun paylarıyla TAM dağıtılır (karar; Knowledge.Shares — full / good / fair / kalan poor: 150 yerde 21 / 54 / 75 / 0 — POOR payı yok):
     ///     oyuncunun derecesi kuradır (Knowledge.PublicLabel); sayıyı SEÇİM tutturur. Bilinenlerde NONE yoktur.
     ///   • Aynı yerler B / C / D bantlarına SABİT oranla paylaştırılır (DraftMix, herkese aynı) — scout bütçesi listeyi değil, yalnızca
     ///     aralık belirsizliğini (CA/PA ve nitelik aralıkları, scout tahmin doğruluğu) etkiler. Seviye × bant tablosu satır ve sütun toplamları korunarak tam sayıya yuvarlanır (Cells).
@@ -90,7 +90,7 @@ namespace SuperLig.Core.WorldGen
             int[] bandQuota = Apportion(remaining, new[] { mix[0], mix[1], mix[2] });
             var (shFull, shGood, shFair) = Knowledge.Shares(world);
             double[] levelShare = { Math.Max(0, shFull), Math.Max(0, shGood), Math.Max(0, shFair), Math.Max(0, 100 - shFull - shGood - shFair) };
-            int[] levelQuota = Apportion(remaining, levelShare);            // full / good / fair / poor (150 yerde 15 / 38 / 52 / 45)
+            int[] levelQuota = Apportion(remaining, levelShare);            // full / good / fair / poor (150 yerde 21 / 54 / 75 / 0)
             int[,] cell = Cells(levelQuota, bandQuota);                    // [seviye, bant]: satır toplamı seviye kotası, sütun toplamı bant kotası
             var pickedByBand = new List<Player>[3];
             var quotaLog = new string[3];

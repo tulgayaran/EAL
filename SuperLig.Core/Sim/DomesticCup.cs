@@ -18,9 +18,10 @@ namespace SuperLig.Core.Sim
 
     /// <summary>
     /// Yerli kupa (FA Cup), gerçek FA Cup biçimi: 64 takım 3. turdan (3. tur 64→32, 4. tur 32→16, 5. tur 16→8, çeyrek 8→4, yarı 4→2, final), HER TUR TEK MAÇ — tekrar maçı yok,
-    /// beraberlik → uzatma/penaltı (maç motoru; yoksa yazı-tura). Yarı finaller ve final TARAFSIZ sahada (Wembley, 90.000; ev sahibi avantajı yok, hasılat ikiye bölünür).
+    /// beraberlik → uzatma, sonra penaltı atışları (maç motoru; Knockouts). Yarı finaller ve final TARAFSIZ sahada (Wembley, 90.000; ev sahibi avantajı yok, hasılat ikiye bölünür).
     /// Her turun kurası bir önceki tur bitince çekilir, seri başı yok, ilk çekilen ev sahibi. Katılımcılar: verinin Premier League ve Championship kulüpleri + League One ve League Two'dan kurayla 20 (bkz. EuroDraw.FaCupReal, RunFaCup).
-    /// Turlar gerçek FA Cup hafta sonlarını izleyen ÇARŞAMBA (lig pazar, Championship cumartesi oynar), final son lig haftasından sonraki cumartesi. Şampiyon bir sonraki sezon Avrupa Ligi'ne gider.
+    /// Turlar ÇARŞAMBA, Avrupa maçı olmayan haftalarda (RoundDates — gerçek FA Cup hafta sonlarının yakınında; lig pazar, Championship cumartesi oynar), final son lig haftasından sonraki cumartesi.
+    /// Şampiyon bir sonraki sezon Avrupa Ligi'ne gider.
     /// </summary>
     public sealed class DomesticCup
     {
@@ -39,8 +40,8 @@ namespace SuperLig.Core.Sim
         public const int NeutralCapacity = 90000;
         private static Model.Stadium _neutral;
         public static Model.Stadium NeutralStadium => _neutral ??= Model.Stadium.Default(NeutralCapacity);
-        /// <summary>Maç tarafsız sahada mı (FA Cup yarı final ve final, Championship play-off finali): ev sahibi avantajı yok, seyirci Wembley'e göre, hasılat iki kulübe yarı yarıya.</summary>
-        public static bool IsNeutral(Match m) => m != null && (m.Competition == CompetitionKind.FaCup && m.Round >= (int)CupStage.SemiFinals || ChampionshipPlayoff.IsFinal(m));
+        /// <summary>Maç tarafsız sahada mı (FA Cup yarı final ve final, Championship play-off finali, Carabao Cup finali, Community Shield): ev sahibi avantajı yok, seyirci Wembley'e göre, hasılat iki kulübe yarı yarıya.</summary>
+        public static bool IsNeutral(Match m) => m != null && (m.Competition == CompetitionKind.FaCup && m.Round >= (int)CupStage.SemiFinals || ChampionshipPlayoff.IsFinal(m) || LeagueCup.IsNeutral(m) || CommunityShield.IsNeutral(m));
 
         public CupRound CurrentRound => Rounds.LastOrDefault();
         public IEnumerable<Match> AllMatches => Rounds.SelectMany(r => r.Ties).SelectMany(t => new[] { t.First, t.Second }).Where(m => m != null);
@@ -74,15 +75,24 @@ namespace SuperLig.Core.Sim
             return stage == CupStage.QuarterFinals ? "Quarter-final" : StageName(stage);
         }
 
+        /// <summary>3. turdan yarı finale tur günleri (DefaultDates'in ilk beş tarihi; çarşamba). KARAR: hiçbir kulüp iki gün üst üste oynamaz — tur, haftasında Avrupa kupası maçı (salı / perşembe)
+        /// OLMAYAN bir çarşambadadır: 3. tur Avrupa lig evresinin 7. haftasından, 4. tur play-off'tan, 5. tur son 16'dan, çeyrek final Avrupa çeyrek finalinden, yarı final Avrupa yarı finalinden
+        /// önceki son boş çarşamba (gerçek FA Cup hafta sonlarının — 9 Ocak, 13 Şubat, 6 Mart, 3 Nisan, 24 Nisan 2027 — birkaç gün yakını). 2026–27: 13 Ocak · 10 Şubat · 3 Mart · 31 Mart · 21 Nisan.
+        /// Carabao Cup takvimi bu günlere düşmez (LeagueCup.DefaultDates).</summary>
+        public static DateTime[] RoundDates(int seasonStartYear)
+        {
+            var e = EuroDates.For(seasonStartYear, LeaguePlan.ChampionsLeagueDay);   // salı; Europa League aynı haftanın perşembesi
+            DateTime Monday(DateTime t) => t.Date.AddDays(-(((int)t.DayOfWeek + 6) % 7));
+            var euroWeeks = new HashSet<DateTime>(e.League.Concat(e.Playoff).Concat(e.R16).Concat(e.QF).Concat(e.SF).Append(e.Final).Select(Monday));
+            DateTime Before(DateTime euroTuesday) { var t = euroTuesday.Date.AddDays(-6); while (euroWeeks.Contains(Monday(t))) t = t.AddDays(-7); return t; }   // önceki haftanın çarşambası; o hafta da Avrupa haftasıysa daha geri
+            return new[] { Before(e.League[6]), Before(e.Playoff[0]), Before(e.R16[0]), Before(e.QF[0]), Before(e.SF[0]) };
+        }
+
         public static DateTime[] DefaultDates(int seasonStartYear, DateTime leagueLastMatch)
         {
-            DateTime Snap(int y, int mo, int d, DayOfWeek day) { var t = new DateTime(y, mo, d); while (t.DayOfWeek != day) t = t.AddDays(1); return t; }
-            int y1 = seasonStartYear + 1;
-            // Gerçek FA Cup takvimi (2026–27: 3. tur 9 Ocak, 4. tur 13 Şubat, 5. tur 6 Mart, çeyrek 3 Nisan, yarı 24 Nisan cumartesileri) — oyunda o hafta sonunu izleyen ÇARŞAMBA
-            // (lig pazar, Championship cumartesi oynar; Avrupa salı/perşembe); final son lig haftasından sonraki CUMARTESİ (Wembley)
-            var d = DayOfWeek.Wednesday;
-            var final = leagueLastMatch.AddDays(1); while (final.DayOfWeek != DayOfWeek.Saturday) final = final.AddDays(1);
-            return new[] { Snap(y1, 1, 9, d), Snap(y1, 2, 13, d), Snap(y1, 3, 6, d), Snap(y1, 4, 3, d), Snap(y1, 4, 24, d), final };
+            var r = RoundDates(seasonStartYear);
+            var final = leagueLastMatch.AddDays(1); while (final.DayOfWeek != DayOfWeek.Saturday) final = final.AddDays(1);   // final son lig haftasından sonraki CUMARTESİ (Wembley)
+            return new[] { r[0], r[1], r[2], r[3], r[4], final };
         }
 
         /// <summary>64 kulüple kurar ve 3. tur kurasını çeker.</summary>
@@ -132,7 +142,7 @@ namespace SuperLig.Core.Sim
         {
             int gl = t.GoalsOf(t.LowId), gh = t.GoalsOf(t.HighId);
             if (gl != gh) { t.WinnerId = gl > gh ? t.LowId : t.HighId; return; }
-            if (!t.PenaltyWinnerId.HasValue) t.PenaltyWinnerId = rng.Next(2) == 0 ? t.LowId : t.HighId;
+            if (!t.PenaltyWinnerId.HasValue) t.PenaltyWinnerId = Knockouts.ShootoutWinner(t) ?? (rng.Next(2) == 0 ? t.LowId : t.HighId);   // atışları kazanan (motor — Knockouts); atışı olmayan berabere eşleşme yalnız eski kayıtta (152 öncesi oynanmış maç) kalır: onda kura
             t.WinnerId = t.PenaltyWinnerId;
         }
     }

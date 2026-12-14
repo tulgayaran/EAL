@@ -107,6 +107,8 @@ namespace SuperLig.Game
             CompetitionKind.ChampionsLeague => "Champions League",
             CompetitionKind.EuropaLeague => "Europa League",
             CompetitionKind.FaCup => "FA Cup",
+            CompetitionKind.LeagueCup => "Carabao Cup",
+            CompetitionKind.CommunityShield => "Community Shield",
             _ => null
         };
         /// <summary>Seremoninin müzik dosyası (StreamingAssets/&lt;ad&gt;.mp3, .ogg / .wav da olur): Champions League start.mp3 (oyunun açılış müziğiyle aynı dosya), Europa League Europa.mp3, öbürleri yarışmanın adıyla.</summary>
@@ -114,6 +116,7 @@ namespace SuperLig.Game
         {
             CompetitionKind.ChampionsLeague => "start",
             CompetitionKind.EuropaLeague => "Europa",
+            CompetitionKind.LeagueCup => "FA Cup", CompetitionKind.CommunityShield => "FA Cup",   // Carabao Cup ve Community Shield: FA Cup'ın müziği
             _ => IntroName(kind)
         };
         /// <summary>Müzik dosyası var mı (StreamingAssets kökünde .mp3 / .ogg / .wav).</summary>

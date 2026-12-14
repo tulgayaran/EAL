@@ -365,6 +365,9 @@ namespace SuperLig.Core.Model
 
         /// <summary>Draft sürüyor mu: o zaman azami genişlik herkes için sabit.</summary>
         public static bool DraftPhase(World world) => world?.Draft != null && world.Draft.Active;
+        /// <summary>DRAFT'TA SERBEST OYUNCU (karar): kulübü olmayan oyuncunun draft'ta bonservisi yoktur — değeri herkese €0 görünür (VALUE, 1Y COST = yalnız ilk yıl maaşı, sıralama, süzgeç: ValueRange)
+        /// ve bütçeye bonservissiz girer (GameSession.DraftFee; açık artırması €0'dan açılır). Draft kapanınca piyasa değeri yine görünür.</summary>
+        public static bool DraftFreeAgent(World world, Player p) => p != null && !p.ClubId.HasValue && DraftPhase(world);
 
         /// <summary>Etkin scout seviyesi (1–5): draft boyunca sabit KnowDraftLevel, sonra kulübün ScoutLevel'ı (AI / yok → 3).</summary>
         public static double Level(World world, Club viewer) => DraftPhase(world) ? GameConfig.Current.KnowDraftLevel : viewer?.ScoutLevel ?? 3;
@@ -723,7 +726,7 @@ namespace SuperLig.Core.Model
         /// scout listemizdekiler (<see cref="DraftListed"/> — o fiyattan imzalanır; liste dışından eklediğimiz oyuncunun değeri aralıktır) ve izleyicisiz / yapay zekâ.</summary>
         public static bool ValueIsRange(World world, Club viewer, Player p)
         {
-            if (viewer == null || !viewer.IsHuman || p == null || p.Value <= 0) return false;
+            if (viewer == null || !viewer.IsHuman || p == null || p.Value <= 0 || DraftFreeAgent(world, p)) return false;
             if (p.ClubId.HasValue && p.ClubId.Value == viewer.Id) return false;
             return !(DraftPhase(world) && DraftListed(world, viewer, p));
         }
@@ -744,7 +747,7 @@ namespace SuperLig.Core.Model
         /// (ikisi de oyuncu + seed ile deterministik, herkese aynı; değer değişince aralık onunla ölçeklenir). Uçlar okunaklı adıma yuvarlanır — alt aşağı, üst yukarı (RangeStep): "€4M - €5.8M".</summary>
         public static (long low, long high) ValueRange(World world, Club viewer, Player p)
         {
-            if (p == null) return (0, 0);
+            if (p == null || DraftFreeAgent(world, p)) return (0, 0);   // draft'ta serbest oyuncu bonservissiz: €0
             if (!ValueIsRange(world, viewer, p)) return (p.Value, p.Value);
             return RangeOf(world, p);
         }

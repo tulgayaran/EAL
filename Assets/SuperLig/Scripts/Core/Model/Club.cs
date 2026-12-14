@@ -135,6 +135,19 @@ namespace SuperLig.Core.Model
         public List<ScoutAssignment> ScoutAssignments { get; } = new List<ScoutAssignment>();
         /// <summary>Scout görevlerine ödenen toplam ücret (€) — finans defteri gelince gider kalemi.</summary>
         public long ScoutingSpent { get; set; }
+        /// <summary>SCOUT İŞLERİ (karar; tasarım §5.4 "Scout işleri"; Sim.ScoutJobs): talimatlı aramalar (ScoutSearch — her biri bir scoutun), rakip analizindeki scout (0 = yok; rakip
+        /// raporunu hazırlayan) ve oyun başı atamasının yapılıp yapılmadığı. Öbür scoutlar genel taramadadır (ya da oyuncu izlemede — ScoutAssignments). Kayıt v147.</summary>
+        public List<ScoutSearch> ScoutSearches { get; } = new List<ScoutSearch>();
+        public int OppositionScoutId { get; set; }
+        public bool ScoutDefaultsDone { get; set; }
+        /// <summary>Talimatlı aramaların sıra numarası (ScoutSearch.Id).</summary>
+        public int ScoutSearchSeq { get; set; }
+
+        /// <summary>KOÇ İŞLERİ (karar; Sim.CoachJobs; tasarım §7.0 "Koç işleri"; yalnız insan kulübünde saklanır — yapay zekâ kulübünde atama her zaman otomatiktir): koç (World.Staff id) →
+        /// işlerinin bit maskesi (CoachJob sırası: Attacking, Defending, Possession, Technical, Tactical, Youth, Physical, Goalkeeping). Birden çok işi olan koçun emeği bölünür. Kayıt v149.</summary>
+        public Dictionary<int, int> CoachJobs { get; } = new Dictionary<int, int>();
+        /// <summary>Koç işleri tablosu kuruldu mu: ilk otomatik dağıtım yapıldı (bir kez; draft kapanınca, eski kayıtta yüklemede — CoachJobs.Sync). Kurulmamışken etkiler otomatik dağıtımla hesaplanır.</summary>
+        public bool CoachJobsSet { get; set; }
 
         /// <summary>Üç taktik yuvası (FM gibi): stil + mentalite + diziliş/kadro + talimatlar — hazır kombinasyonlar. Biri etkindir (ActiveTactic); maçta o oynanır. Aşinalık yuvada değil kulüptedir (Familiarity).</summary>
         public Sim.Tactic[] Tactics { get; } = { new Sim.Tactic(), new Sim.Tactic(), new Sim.Tactic() };
@@ -247,6 +260,39 @@ namespace SuperLig.Core.Model
         public bool Full { get; set; }
         public int Steps { get; set; } = 1;
         public long Fee { get; set; }
+    }
+
+    /// <summary>Talimatlı aramada sözleşme durumu: hepsi · sözleşmesi bu sezon biten · serbest · transfer listesindeki.</summary>
+    public enum ScoutSearchContract { Any, Expiring, FreeAgent, Listed }
+    /// <summary>Talimatlı aramanın bölgesi: bütün dünya · kıta (federasyon — Sim.ScoutJobs.Continent) · ülke · lig. Oyuncunun yeri kulübünün ülkesi / ligidir (serbest oyuncuda uyruğu).</summary>
+    public enum ScoutSearchRegion { World, Continent, Country, League }
+
+    /// <summary>TALİMATLI ARAMA (karar; Sim.ScoutJobs): scoutun ölçütleri (mevkiler — boşsa hepsi, yaş aralığı, yetenek ve potansiyel
+    /// YILDIZ ARALIĞI — CaMin / CaMax / PaMin / PaMax yarım yıldız biriminde: 2 = 1★ … 10 = 5★, 0 = sınırsız; en çok bonservis — kulübün tahmini değeri, sözleşme durumu),
+    /// bölgesi ve süresi (hafta). Ücret başta ödenir (WeekFee × Weeks). Her haftanın sonunda scout bulduklarını Found'a ekler (oyuncu, bilgi düzeyi 2 good / 3 tam); süre bitince ya da iş yarıda
+    /// bırakılınca liste menajere gelir. WeeksDone: tamamlanan hafta.</summary>
+    public sealed class ScoutSearch
+    {
+        public int Id { get; set; }
+        public int ScoutId { get; set; }
+        public DateTime Start { get; set; }
+        public int Weeks { get; set; } = 4;
+        public long WeekFee { get; set; }
+        public List<Position> Positions { get; } = new List<Position>();
+        public int AgeMin { get; set; } = 16;
+        public int AgeMax { get; set; } = 40;
+        public int CaMin { get; set; }
+        public int CaMax { get; set; }
+        public int PaMin { get; set; }
+        public int PaMax { get; set; }
+        public long MaxFee { get; set; }
+        public ScoutSearchContract Contract { get; set; }
+        public ScoutSearchRegion Region { get; set; }
+        public string RegionKey { get; set; } = "";
+        public int WeeksDone { get; set; }
+        public List<(int playerId, int level)> Found { get; } = new List<(int, int)>();
+        public DateTime Due => Start.Date.AddDays(7 * Math.Max(1, Weeks));
+        public long Fee => WeekFee * Math.Max(1, Weeks);
     }
 
     public static class ClubExtensions

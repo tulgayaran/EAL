@@ -186,7 +186,8 @@ namespace SuperLig.Game.Pages
             return w;
         }
 
-        /// <summary>Yarışma bandı (Schedule'ın başlık kartı): yarışmanın renginde şerit — Premier League / Championship açık zemin lacivert yazı, Şampiyonlar Ligi mavi, Avrupa Ligi turuncu, FA Cup yeşil —
+        /// <summary>Yarışma bandı (Schedule'ın başlık kartı): yarışmanın renginde şerit — Premier League / Championship açık zemin lacivert yazı, Şampiyonlar Ligi mavi, Avrupa Ligi turuncu, FA Cup yeşil,
+        /// Carabao Cup zeytin yeşili, Community Shield altın —
         /// ad + "›" (tıklayınca turnuva sayfası), sağda RULES. Schedule sütunlarının başında ve kura / tur mesajlarının üstünde (Inbox, MatchKey "comp:&lt;kind&gt;").
         /// season > 0: biten bir sezonun bandı (Competitions › Past Seasons) — tıklayınca turnuva sayfası o sezonla açılır, RULES yok.
         /// Yarışmanın logosu adın solunda (CompLogos; Championship'te yok): big — Competitions sayfasının sütun başı, 90 px'lik bant ve yazılı tam logo; değilse 54 px'lik bant ve yazısız ikon.
@@ -194,7 +195,7 @@ namespace SuperLig.Game.Pages
         public static VisualElement CompetitionBanner(CompetitionKind kind, string title = null, int season = 0, bool big = false)
         {
             var world = GameBootstrap.Instance?.World;
-            string color = kind == CompetitionKind.ChampionsLeague ? "ucl" : kind == CompetitionKind.EuropaLeague ? "uel" : kind == CompetitionKind.FaCup ? "fac" : kind == CompetitionKind.Championship ? "efl" : "pl";
+            string color = kind == CompetitionKind.ChampionsLeague ? "ucl" : kind == CompetitionKind.EuropaLeague ? "uel" : kind == CompetitionKind.FaCup ? "fac" : kind == CompetitionKind.LeagueCup ? "lc" : kind == CompetitionKind.CommunityShield ? "cs" : kind == CompetitionKind.Championship ? "efl" : "pl";
             title ??= GameSession.CompetitionLabel(kind).ToUpperInvariant();
             var card = new VisualElement(); card.AddToClassList("comp-card"); card.AddToClassList(color); if (big) card.AddToClassList("big");
             card.tooltip = "Open the competition page — table, fixtures by matchday, stages, player stats";
@@ -275,13 +276,12 @@ namespace SuperLig.Game.Pages
             return box;
         }
 
-        /// <summary>İKİ BÜTÇENİN KAYDIRICISI (Finans §1; FINANCES › Summary, menüdeki Staff sayfası ve draft'ın Staff sayfası; görünüm SplitSlider — FM27'nin Budget Adjustment penceresi): solda yıllık personel
+        /// <summary>İKİ BÜTÇENİN KAYDIRICISI (Finans §1; FINANCES › Summary ve draft'ın Staff sayfası — menüdeki Staff sayfasının ADJUST BUDGET düğmesi Summary'ye götürür; görünüm SplitSlider — FM27'nin Budget Adjustment penceresi): solda yıllık personel
         /// bütçesi, sağda transfer bütçesi, aralarında tek kaydırıcı (adım BudgetRules.Step — €1M; ‹ / › düğmeleri). Sağa kaydırdıkça transfer bütçesi artar, personel bütçesi azalır (toplam sabit);
         /// altında kulübün personele ödediği yıllık maaş. SET BUDGETS komutu gönderir (SetBudgetCommand — personel bütçesi; fark transfer bütçesinden düşer ya da ona eklenir).
         /// Aralık GameSession.StaffBudgetRange: alt uç personelin yıllık maaş toplamı, üst uç harcanabilir transfer parası. Sağdaki transfer rakamı draft sürerken harcanabilir paradır (DraftSpendable). Oyuncu draft'ı sürerken kapalıdır
-        /// (StaffBudgetBlocked — kaydırıcı soluk, ipucunda neden). <paramref name="done"/>: komuttan sonra çağrılır (yoksa sayfa yeniden kurulur).
-        /// <paramref name="compact"/>: 0,7 ölçek (.split-box.compact — yazılar, düğmeler, ray ve tutamak; menüdeki Staff sayfası).</summary>
-        protected VisualElement BudgetSplit(Club club, Action done = null, bool compact = false)
+        /// (StaffBudgetBlocked — kaydırıcı soluk, ipucunda neden). <paramref name="done"/>: komuttan sonra çağrılır (yoksa sayfa yeniden kurulur).</summary>
+        protected VisualElement BudgetSplit(Club club, Action done = null)
         {
             int seat = Boot.LocalSeat; long step = BudgetRules.Step;
             string blocked = Session.StaffBudgetBlocked(seat);
@@ -294,8 +294,7 @@ namespace SuperLig.Game.Pages
             // Kaydırıcının değeri: en yüksek personel bütçesinden kaç adım aşağıda (0 = sol uç = en yüksek personel bütçesi; sağ uç = en yüksek transfer bütçesi)
             var view = new SplitSlider((int)(sMax - sMin), (int)(sMax - staff0 / step));
             view.SetNote($"The club is currently spending {Money.Format(Session.StaffWagesCommitted(seat))} per year on staff wages.");
-            var set = new Button { text = "SET BUDGETS  ▶" }; set.AddToClassList("setup-btn"); set.style.marginLeft = 0; set.style.marginTop = compact ? 6 : 8; set.style.alignSelf = Align.FlexStart; view.Root.Add(set);
-            if (compact) view.Root.AddToClassList("compact");
+            var set = new Button { text = "SET BUDGETS  ▶" }; set.AddToClassList("setup-btn"); set.style.marginLeft = 0; set.style.marginTop = 8; set.style.alignSelf = Align.FlexStart; view.Root.Add(set);
             void Refresh()
             {
                 view.TransferValue.text = Money.Format(transfer0 - (draft - staff0));
@@ -482,7 +481,7 @@ namespace SuperLig.Game.Pages
             var frow = new VisualElement(); frow.AddToClassList("row"); frow.style.alignItems = Align.Center; frow.style.marginTop = 6;
             var fl = Muted("Formation"); fl.style.marginRight = 6; if (big) fl.style.fontSize = 14; frow.Add(fl);
             var dd = new DropdownField(names, names.IndexOf(formation)) { tooltip = $"Formation for the Best XI (your active tactic plays {tacticFormation})" };
-            dd.AddToClassList("years-dd"); dd.AddToClassList("tac-dd"); dd.style.minWidth = 110;
+            dd.AddToClassList("years-dd"); dd.AddToClassList("tac-dd"); dd.style.minWidth = 110; dd.style.width = StyleKeyword.Auto; dd.style.flexGrow = 1; dd.style.flexShrink = 1;   // satırın kalanı (tac-dd %100 eni "Formation" etiketiyle birlikte kutudan taşıyordu)
             dd.RegisterValueChangedCallback(e => { CoverageFormation = e.newValue; refill?.Invoke(); });
             frow.Add(dd); wrap.Add(frow);
             var pitch = new VisualElement { pickingMode = PickingMode.Ignore }; pitch.AddToClassList("cov-pitch"); pitch.style.height = height;

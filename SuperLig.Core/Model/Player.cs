@@ -108,6 +108,9 @@ namespace SuperLig.Core.Model
         /// <summary>EMEKLİLİK (karar; Sim.Retirement; tasarım §2.9): oyuncu futbolu bırakacağını açıkladı — içinde bulunulan sezonun sonunda (30 Haziran) bırakır. Herkese görünür
         /// (kadro listesinde INF rozeti "Ret"). Sözleşmesi uzatılamaz, yapay zekâ kulüpleri teklif getirmez, kiralık verilemez.</summary>
         public bool Retiring { get; set; }
+        /// <summary>EMEKLİLİK KURASI (karar; Sim.Retirement; tasarım §2.9): son sezonunun yaşı — RetireDrawAge yaşına girince bir kez çekilir (saha 35–38, kaleci 37–40); 0 = çekilmedi.
+        /// Yaşı buna varınca sezon başında açıklar (Retiring); o güne kadar herkese "Thinking of retiring in N years" görünür (Retirement.YearsLeft). Kayıt v148.</summary>
+        public int RetireAge { get; set; }
         /// <summary>Futbolu bıraktı: dünyanın oyuncuları arasında değildir (World.Players saymaz; aranmaz, teklif almaz), numarasıyla bulunur (World.GetPlayer — arşiv, geçmiş maçlar, mesajlar).</summary>
         public bool Retired { get; set; }
         /// <summary>Kulüplere önerme (menajer, OfferToClubsCommand): son önerme günü ve istenen fiyat (€). İlgilenen kulüpler birkaç gün içinde yanıtlar (GameSession.AiSaleOffers);
@@ -172,6 +175,13 @@ namespace SuperLig.Core.Model
         public int Sharpness { get; set; } = 50;         // % maç formu
         /// <summary>Maç formu günlüğü (SHP'nin yönü — Sim.Fitness.SharpState): son Fitness.SharpLogDays (8) günün gün sonu değeri, halka (gün indeksi % 8); yazılmamış gün Fitness.SharpUnset. Kayıt v129.</summary>
         public byte[] SharpLog { get; } = Sim.Fitness.NewSharpLog();
+        /// <summary>OYUNCU BAŞINA DİNLENME (karar; TRAINING › Individual › REST — IndividualTrainingCommand, Target = Rest): oyuncunun takım antrenmanına çıkmadığı SON günün indeksi (GameCalendar.DayIndex;
+        /// o gün dâhil); −1 = dinlenmiyor. İnsan kulübünün A takımında işler (Sim.TeamTraining.Resting; GameSession.DailyCondition): o günlerde iki seans da onun için Rest sayılır, antrenman sakatlığı,
+        /// idman maçının maç formu ve bireysel antrenman yoktur; takım kazançları antrenmana çıkanların payıyla çarpılır (TeamTraining.Participation). Kayda girer (v142).</summary>
+        public int RestUntilDay { get; set; } = -1;
+        /// <summary>EK ODAĞIN BAŞLANGICI (Sim.IndividualTraining.FocusStepPercent — TRAINING › Individual'ın PROGRESS çubuğu): odak seçildiğinde, ya da nitelik son ekran basamağını atladığında, niteliğin iç değeri
+        /// (1–99); 0 = yazılmamış (odak yok, ya da alan eklenmeden önce başlamış odak — ilk antrenman gününde bugünkü değeri alır). Çubuk bu değerden bir sonraki basamağa giden yolu gösterir: 0'dan başlar. Kayda girer (v143).</summary>
+        public int FocusFrom { get; set; }
         public Morale Morale { get; set; } = Morale.Good;   // kademe; MoralePts'ten türer (Sim.MoraleModel)
         public int MoralePts { get; set; } = 65;             // gizli moral puanı 0–100 (Sim.MoraleModel: sonuçlar, tablo, kişisel maç, kadro dışı kalma; 3 günde 1 puan 62'ye gevşer)
         public int BenchRun { get; set; }                    // üst üste 20 dk'dan az oynadığı resmî maç sayısı (oynama süresi mutluluğu ve moral)

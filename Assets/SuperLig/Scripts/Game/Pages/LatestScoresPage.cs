@@ -64,7 +64,7 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>Bir maçın gösterilecek durumu: canlı motor varsa ondan, yoksa dünyadan (oynanmışsa son skor, değilse "v").</summary>
-        private new sealed class Row { public Match M; public bool Mine, Played, Watch; public string Status; public int H, A; public List<ScoreItem> Items = new List<ScoreItem>(); }   // takım adlarının altındakiler: gol · penaltı golü · kaçan penaltı · kırmızı kart · sakatlanıp çıkan
+        private new sealed class Row { public Match M; public bool Mine, Played, Watch; public string Status, Pens; public int H, A; public List<ScoreItem> Items = new List<ScoreItem>(); }   // takım adlarının altındakiler: gol · penaltı golü · kaçan penaltı · kırmızı kart · sakatlanıp çıkan
 
         /// <summary>Premier League'in o güne kadarki lideri (o günün maçları sayılmadan): günün maçlarına lider çıkan kulüp. Henüz lig maçı oynanmadıysa −1 (lider yok).</summary>
         internal static int LeaderBefore(SuperLig.Core.Model.World world, DateTime day)
@@ -88,13 +88,13 @@ namespace SuperLig.Game.Pages
             if (live != null)
                 foreach (var ls in live)
                 {
-                    rows.Add(new Row { M = ls.Match, Mine = ls.Mine, Played = ls.Done, Watch = ls.Watch, Status = ls.Clock, H = ls.Home, A = ls.Away, Items = ls.Items });
+                    rows.Add(new Row { M = ls.Match, Mine = ls.Mine, Played = ls.Done, Watch = ls.Watch, Status = ls.Clock, Pens = ls.Pens, H = ls.Home, A = ls.Away, Items = ls.Items });
                     seen.Add(ls.Match.Key);
                 }
             foreach (var m in Session.MainMatchesOn(World.Calendar.Today))
             {
                 if (seen.Contains(m.Key)) continue;
-                var r = new Row { M = m, Mine = club != null && (m.HomeClubId == club.Id || m.AwayClubId == club.Id), Played = m.Played, Status = m.Played ? "FT" : "v", H = m.HomeGoals, A = m.AwayGoals };
+                var r = new Row { M = m, Mine = club != null && (m.HomeClubId == club.Id || m.AwayClubId == club.Id), Played = m.Played, Status = m.Played ? (m.HasShootout ? "PEN" : m.ExtraTime ? "AET" : "FT") : "v", Pens = m.HasShootout ? $"{m.PensHome}-{m.PensAway}" : null, H = m.HomeGoals, A = m.AwayGoals };   // uzatma / penaltı atışları
                 if (m.Played) foreach (var g in m.Goals) r.Items.Add(new ScoreItem { Team = g.ClubId == m.HomeClubId ? 0 : 1, PlayerId = g.PlayerId, Minute = g.MinuteText, Kind = g.Penalty ? ScoreItemKind.PenaltyGoal : ScoreItemKind.Goal });   // dünyadaki sonuç: goller (kart ve sakatlık maç kaydında tutulmaz)
                 rows.Add(r);
             }
@@ -124,7 +124,7 @@ namespace SuperLig.Game.Pages
             _list.Clear();
             if (rows.Count == 0) { _list.Add(Placeholder("No matches today.")); return; }
             var mine = rows.FirstOrDefault(r => r.Mine);
-            var order = new List<CompetitionKind> { CompetitionKind.SuperLig, CompetitionKind.ChampionsLeague, CompetitionKind.EuropaLeague, CompetitionKind.FaCup, CompetitionKind.Championship, CompetitionKind.Friendly };
+            var order = new List<CompetitionKind> { CompetitionKind.SuperLig, CompetitionKind.ChampionsLeague, CompetitionKind.EuropaLeague, CompetitionKind.FaCup, CompetitionKind.LeagueCup, CompetitionKind.CommunityShield, CompetitionKind.Championship, CompetitionKind.Friendly };
             if (mine != null) { order.Remove(mine.M.Competition); order.Insert(0, mine.M.Competition); }
             foreach (var kind in order)
             {
@@ -139,7 +139,7 @@ namespace SuperLig.Game.Pages
                     var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fx-row"); row.AddToClassList("md-row"); if (r.Mine) row.AddToClassList("md-mine");
                     var st = new Label(r.Status); st.AddToClassList("md-time"); st.AddToClassList("ls-status"); st.EnableInClassList("live", !r.Played && r.Status != "v"); row.Add(st);
                     var hl = ClubLogos.NameWithLogo(h, h?.DisplayName, 26, true, "fx-home"); Mark(hl.Q<Label>(), h); row.Add(hl);
-                    var sc = new Label(r.Status == "v" ? "v" : $"{r.H} - {r.A}"); sc.AddToClassList(r.Status == "v" ? "md-v" : "fx-score"); if (r.Status != "v") sc.AddToClassList("ls-score"); row.Add(sc);
+                    var sc = new Label(r.Status == "v" ? "v" : $"{r.H} - {r.A}" + (r.Pens != null ? $" ({r.Pens} p)" : "")); sc.AddToClassList(r.Status == "v" ? "md-v" : "fx-score"); if (r.Status != "v") sc.AddToClassList("ls-score"); row.Add(sc);
                     var al = ClubLogos.NameWithLogo(a, a?.DisplayName, 26, false, "fx-away"); Mark(al.Q<Label>(), a); row.Add(al);
                     if (r.Watch)
                     {   // süren insan maçı: not sütununda WATCH ▶ — maçın içine girilir (seyirci: aynı maç ekranı, komut yok)
@@ -196,9 +196,9 @@ namespace SuperLig.Game.Pages
                 var h = world.GetClub(m.HomeClubId); var a = world.GetClub(m.AwayClubId);
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("fx-row"); row.AddToClassList("md-row");
                 if (my != null && (m.HomeClubId == my.Id || m.AwayClubId == my.Id)) row.AddToClassList("md-mine");
-                var st = new Label("FT"); st.AddToClassList("md-time"); st.AddToClassList("ls-status"); row.Add(st);
+                var st = new Label(m.HasShootout ? "PEN" : m.ExtraTime ? "AET" : "FT"); st.AddToClassList("md-time"); st.AddToClassList("ls-status"); row.Add(st);
                 var hl = ClubLogos.NameWithLogo(h, h?.DisplayName, 26, true, "fx-home"); MarkClub(hl.Q<Label>(), h); row.Add(hl);
-                var sc = new Label($"{m.HomeGoals} - {m.AwayGoals}"); sc.AddToClassList("fx-score"); sc.AddToClassList("ls-score"); row.Add(sc);
+                var sc = new Label($"{m.HomeGoals} - {m.AwayGoals}" + (m.HasShootout ? $" ({m.PensHome}-{m.PensAway} p)" : "")); sc.AddToClassList("fx-score"); sc.AddToClassList("ls-score"); row.Add(sc);
                 var al = ClubLogos.NameWithLogo(a, a?.DisplayName, 26, false, "fx-away"); MarkClub(al.Q<Label>(), a); row.Add(al);
                 string nt = note?.Invoke(m) ?? ""; var nl = new Label(nt) { tooltip = nt }; nl.AddToClassList("fx-note"); row.Add(nl);
                 box.Add(row);

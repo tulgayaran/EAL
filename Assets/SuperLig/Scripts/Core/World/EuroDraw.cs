@@ -132,8 +132,8 @@ namespace SuperLig.Core.WorldGen
             return (cl, elReal);
         }
 
-        /// <summary>İLK SEZONUN YARIŞMALARINDA OYNAYACAK KULÜPLER (kura çekilmeden bilinir): insan kulüpleri, lig, Championship, iki Avrupa kupasının gerçek alanları (Fields) ve FA Cup'ın gerçek alanı
-        /// (FaCupReal). Draft kapanışının ikame / takviye havuzu ve U21 kadroları bu kulüplerden oyuncu almaz (SquadFiller, YouthAcademy — karar: maç oynayan kulüp oyuncu havuzu değildir).</summary>
+        /// <summary>İLK SEZONUN YARIŞMALARINDA OYNAYACAK KULÜPLER (kura çekilmeden bilinir): insan kulüpleri, lig, Championship, iki Avrupa kupasının gerçek alanları (Fields), FA Cup'ın gerçek alanı
+        /// (FaCupReal) ve Carabao Cup'ın alanı (LeagueCupReal: League One ve League Two'nun bütün kulüpleri). Draft kapanışının ikame / takviye havuzu ve U21 kadroları bu kulüplerden oyuncu almaz (SquadFiller, YouthAcademy — karar: maç oynayan kulüp oyuncu havuzu değildir).</summary>
         public static HashSet<int> Entrants(World world)
         {
             var ids = new HashSet<int>();
@@ -141,6 +141,7 @@ namespace SuperLig.Core.WorldGen
             var (cl, elReal) = Fields(world);
             foreach (var c in cl.Concat(elReal)) ids.Add(c.Id);
             foreach (var c in FaCupReal(world, new HashSet<int>(), null)) ids.Add(c.Id);
+            foreach (var c in LeagueCupReal(world)) ids.Add(c.Id);
             return ids;
         }
 
@@ -384,6 +385,102 @@ namespace SuperLig.Core.WorldGen
                     Commands.GameSession.CompBannerKey(CompetitionKind.FaCup));
             }
             GameLog.Event(world.Calendar.Today, $"FA Cup kuruldu: 64 kulüp (Premier League, Championship ve alt liglerden kurayla 20), 3. tur {dates[0]:dd.MM.yyyy}");
+        }
+
+        /// <summary>CARABAO CUP'IN ALANI (Sim.LeagueCup): insan kulüpleri ve ligi Premier League, Championship, League One ya da League Two olan oynanabilir yapay zekâ kulüpleri (Club.LeagueKey;
+        /// kadrosu 11'den az kulüp ve havuz kulübü girmez). Kura (RunLeagueCup) ve kadro korunması (Entrants) aynı alanı kullanır.</summary>
+        public static List<Club> LeagueCupReal(World world)
+        {
+            string country = world.Settings.LeagueCountry ?? "";
+            string l1 = country + " - League One", l2 = country + " - League Two";
+            return world.Clubs.Where(c => c.IsHuman || !c.PoolOnly && c.PlayerIds.Count >= 11 && (c.InSuperLig || c.InChampionship || c.LeagueKey == l1 || c.LeagueKey == l2)).OrderBy(c => c.Id).ToList();
+        }
+
+        /// <summary>
+        /// CARABAO CUP KURULUMU (karar; tasarım §2.5): draft kapanışında ve her sezon geçişinde, Avrupa kupaları ve FA Cup kurulduktan sonra. Alan LeagueCupReal; giriş turları:
+        /// 3. tur — insan kulüpleri ve Avrupa kupasında oynayanlar; 2. tur — öteki Premier League kulüpleri ve Premier League'den düşenlerden ligi en iyi bitiren GameConfig.LeagueCupRelegatedByes kulüp
+        /// (relegated: lig sırasıyla, üstteki önce; null = ilk sezon → Championship'in kadro gücü en yüksek kulüpleri); 1. tur — kalanlar (Championship, League One, League Two).
+        /// 3. tur 32 kulübe denkleşir: 1. turda fazla kulüp varsa kadro gücü en zayıf olanlar kupaya alınmaz. Tur günleri takvim olayıdır (insan kulüplerinin girdiği 3. turdan itibaren);
+        /// her insan menajere girdiği tur ve günleri yazılır. Kura dünya seed'i + sezondan: her kopyada aynı.
+        /// </summary>
+        public static void RunLeagueCup(World world, IList<int> relegated, Action<int, string, string, string> post, int seed)
+        {
+            var cfg = GameConfig.Current;
+            var rng = new Random(unchecked(seed * 467 + 31 + (world.Calendar.Season - 1) * 7919));
+            world.LeagueCup = null;
+            var dates = LeagueCup.DefaultDates(world.SeasonYear);
+            GameLog.Section($"{LeagueCup.DefaultName} kurası (sezon {world.Calendar.Season})");
+            if (dates[0].Date <= world.Calendar.Today.Date) { GameLog.Line($"UYARI: 1. tur günü ({dates[0]:dd.MM.yyyy}) geçti — kupa bu sezon kurulmadı"); return; }
+            var field = LeagueCupReal(world);
+            var euro = new HashSet<int>(world.EuroCompetitions.SelectMany(e => e.ClubIds));
+            var third = field.Where(c => c.IsHuman || euro.Contains(c.Id)).ToList();
+            var rest = field.Where(c => !third.Contains(c)).ToList();
+            int nb = Math.Max(0, cfg.LeagueCupRelegatedByes);
+            var byes = relegated != null
+                ? relegated.Select(world.GetClub).Where(c => c != null && c.InChampionship && rest.Contains(c)).Take(nb).ToList()
+                : rest.Where(c => c.InChampionship).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).Take(nb).ToList();
+            var second = rest.Where(c => c.InSuperLig).Concat(byes).ToList();
+            var first = rest.Where(c => !c.InSuperLig && !byes.Contains(c)).ToList();
+            int target1 = LeagueCup.FirstRoundTarget(second.Count, third.Count);
+            var cut = new List<Club>();
+            if (first.Count > 2 * target1) { cut = first.OrderBy(c => c.Best11(world)).ThenBy(c => c.Id).Take(first.Count - 2 * target1).ToList(); first = first.Where(c => !cut.Contains(c)).ToList(); }
+            world.LeagueCup = LeagueCup.Create(first.Select(c => c.Id).ToList(), second.Select(c => c.Id).ToList(), third.Select(c => c.Id).ToList(), dates, rng);
+            var cup = world.LeagueCup; var r1 = cup.Rounds[0];
+            GameLog.Line($"Alan {field.Count} kulüp; 1. tur {first.Count} (Championship {first.Count(c => c.InChampionship)}, alt ligler {first.Count(c => !c.InChampionship)}; {r1.Ties.Count} maç, {r1.Byes.Count} bay), 2. turda giren {second.Count} (düşen {string.Join(", ", byes.Select(c => c.Name))}), 3. turda giren {third.Count}; katılmayan {cut.Count}{(cut.Count > 0 ? " (" + string.Join(", ", cut.Select(c => c.Name)) + ")" : "")}");
+            GameLog.Line($"Tur günleri: 1. tur {dates[0]:dd.MM.yyyy} · 2. tur {dates[1]:dd.MM} · 3. tur {dates[2]:dd.MM} · 4. tur {dates[3]:dd.MM} · çeyrek {dates[4]:dd.MM} · yarı {dates[5]:dd.MM} / {dates[6]:dd.MM} · final {dates[7]:dd.MM.yyyy} (Wembley)");
+            // Takvim: insan kulüplerinin girdiği 3. turdan itibaren
+            string n = cup.Name;
+            void Ev(DateTime d, string t) => world.Calendar.Events.Add(new CalendarEvent { Date = d, Type = CalendarEventType.CupMatchDay, Text = $"{n} — {t}" });
+            Ev(dates[2], "Third round"); Ev(dates[3], "Fourth round"); Ev(dates[4], "Quarter-finals"); Ev(dates[5], "Semi-finals, 1st leg"); Ev(dates[6], "Semi-finals, 2nd leg"); Ev(dates[7], "Final (Wembley)");
+            world.Calendar.Events.Sort((a, b) => a.Date.CompareTo(b.Date));
+            foreach (var h in world.Clubs.Where(c => c.IsHuman && cup.Has(c.Id)))
+                post(h.Seat, $"{n}: you enter in the third round",
+                    $"The {n} starts on **{dates[0]:d MMMM}** with the Championship, League One and League Two clubs; the other Premier League clubs join in the second round. " +
+                    $"**{h.Name}** enter in the **third round** on **{dates[2]:d MMMM}**, drawn after the second round.\n\n" +
+                    $"Every round is a single match, penalties if level; the semi-finals are over two legs. The final is at Wembley on **{dates[7]:d MMMM}**.",
+                    Commands.GameSession.CompBannerKey(CompetitionKind.LeagueCup));
+            GameLog.Event(world.Calendar.Today, $"{n} kuruldu: {cup.ClubIds.Count} kulüp, 1. tur {dates[0]:dd.MM.yyyy}, final {dates[7]:dd.MM.yyyy}");
+        }
+
+        /// <summary>
+        /// COMMUNITY SHIELD KURULUMU (karar; tasarım §2.5): Carabao Cup'la aynı anda. Premier League şampiyonu – FA Cup şampiyonu (kupayı da şampiyon aldıysa ya da kupa bitmediyse ligin ikincisi);
+        /// leagueOrder: biten sezonun lig sırası (null = ilk sezon → gerçek 2026 eşleşmesi Arsenal – Manchester City; kulüp ligde yoksa ligin kadro gücü en yüksek yapay zekâ kulübü).
+        /// Gün: sezonun ilk lig maçından önceki pazar; Wembley. Takvim olayı herkese, mesaj yalnız oynayan insan kulübüne.
+        /// </summary>
+        public static void RunCommunityShield(World world, IList<int> leagueOrder, int? cupWinnerId, Action<int, string, string, string> post)
+        {
+            world.CommunityShield = null;
+            if (world.Fixture == null || world.Fixture.Matches.Count == 0) return;
+            var date = world.Fixture.Matches.Min(m => m.Date).Date.AddDays(-1); while (date.DayOfWeek != DayOfWeek.Sunday) date = date.AddDays(-1);
+            GameLog.Section($"{CommunityShield.DefaultName} (sezon {world.Calendar.Season})");
+            if (date <= world.Calendar.Today.Date) { GameLog.Line($"UYARI: gün ({date:dd.MM.yyyy}) geçti — bu sezon oynanmaz"); return; }
+            bool Ok(Club c) => c != null && (c.IsHuman || !c.PoolOnly && c.PlayerIds.Count >= 11);
+            Club champ, other;
+            if (leagueOrder == null)
+            {
+                Club Find(string name) => world.Clubs.FirstOrDefault(c => !c.IsHuman && c.InSuperLig && Ok(c) && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+                Club Strongest(Club not) => world.SuperLigClubs.Where(c => !c.IsHuman && Ok(c) && c != not).OrderByDescending(c => c.Best11(world)).ThenBy(c => c.Id).FirstOrDefault();
+                champ = Find("Arsenal"); other = Find("Manchester City");
+                champ ??= Strongest(other); other ??= Strongest(champ);
+            }
+            else
+            {
+                champ = leagueOrder.Count > 0 ? world.GetClub(leagueOrder[0]) : null;
+                var cw = cupWinnerId.HasValue ? world.GetClub(cupWinnerId.Value) : null;
+                other = cw != null && cw != champ && Ok(cw) ? cw : leagueOrder.Count > 1 ? world.GetClub(leagueOrder[1]) : null;
+            }
+            if (!Ok(champ) || !Ok(other) || champ == other) { GameLog.Line("UYARI: iki kulüp bulunamadı — bu sezon oynanmaz"); return; }
+            var sh = world.CommunityShield = CommunityShield.Create(champ.Id, other.Id, date);
+            GameLog.Line($"{champ.Name} – {other.Name}, {date:dd.MM.yyyy} (Wembley)");
+            world.Calendar.Events.Add(new CalendarEvent { Date = date, Type = CalendarEventType.CupMatchDay, Text = $"{sh.Name} (Wembley)" });
+            world.Calendar.Events.Sort((a, b) => a.Date.CompareTo(b.Date));
+            foreach (var h in new[] { champ, other }.Where(c => c.IsHuman))
+            {
+                var opp = h == champ ? other : champ;
+                post(h.Seat, $"{sh.Name}: v {opp.Name}",
+                    $"**{champ.Name} v {other.Name}** at Wembley on **{date:d MMMM}**, the Sunday before the league starts: the league champions against the FA Cup winners. Penalties if level.",
+                    Commands.GameSession.CompBannerKey(CompetitionKind.CommunityShield));
+            }
         }
     }
 }

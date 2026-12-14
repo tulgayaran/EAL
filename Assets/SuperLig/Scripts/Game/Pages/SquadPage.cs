@@ -414,6 +414,7 @@ namespace SuperLig.Game.Pages
             foreach (var m in w.MatchesOf(c.Id))
             {
                 if (!m.Played || m.Summary == null || best != null && m.Date <= best.Date) continue;
+                if (!League.Shown(m, w.Calendar.Today)) continue;   // arka plan liginde yayımlanmamış maç (hafta içinde oynanmış): ekranda oynanmamış görünür — dizilişi de gösterilmez
                 int side = m.HomeClubId == c.Id ? 0 : 1;
                 if (m.Summary.Players.Any(x => x.Team == side && x.Started)) best = m;
             }
@@ -523,12 +524,25 @@ namespace SuperLig.Game.Pages
             // "+N more" ile seçilen rol: saha yerine o rolün tam listesi, üstte ‹ BACK TO PLAN
             var sel = _plannerRole == null ? null : entries.FirstOrDefault(x => x.Role.Code == _plannerRole);
             if (sel != null) { right.Add(RoleList(sel)); root.Add(right); return root; }
-            var pitch = new VisualElement(); pitch.AddToClassList("sp-pitch");   // 1060 px en; boy: sayfanın kalanı (flex-grow), en az 820 px — Best XI soldaki POSITION COVERAGE'ın BEST XI sekmesinde
+            var pitch = PlannerPitch(entries, en => { _plannerRole = en.Role.Code; UIShell.Instance.Rebuild(); }, OpenPlayer);   // "+N more": saha yerine rol listesi (aynı alanda)
+            right.Add(pitch);
+            root.Add(right);
+            return root;
+        }
+
+        /// <summary>Squad Planner sahası (1060 px en; boy: bulunduğu alanın kalanı, en az 820 px — USS .sp-pitch): 14 rol kartı yerlerinde, her kartta o rolü oynayabilenler yıldıza göre (en çok dört satır).
+        /// Dörtten çok oyuncu varsa "+N more": onMore verildiyse ona bırakılır (Squad sayfası: saha yerine rol listesi), verilmediyse kart yerinde açılır / kapanır ("show less"; açılan kart öne gelir — pencere).
+        /// onPlayer: ada tıklanınca. Squad › Squad Planner ve draft'taki pencere (PlannerWindow) aynı sahayı kullanır.</summary>
+        internal static VisualElement PlannerPitch(List<SuperLig.Core.Rating.SquadCoverage.Entry> entries, Action<SuperLig.Core.Rating.SquadCoverage.Entry> onMore, Action<Player> onPlayer)
+        {
+            var pitch = new VisualElement(); pitch.AddToClassList("sp-pitch");
             foreach (var cls in new[] { "tac-half", "tac-circle", "tac-box-top", "tac-box-bottom", "tac-six-top", "tac-six-bottom" }) { var l = new VisualElement { pickingMode = PickingMode.Ignore }; l.AddToClassList(cls); pitch.Add(l); }
-            float[] rowY = { 8.5f, 25.1f, 41.7f, 58.3f, 74.9f, 91.5f };   // ST · AM · M · WB/DM · D · GK (kale altta — küçük plan ve Tactics ile aynı yön); saha sayfanın kalan boyunu alır
+            float[] rowY = { 8.5f, 25.1f, 41.7f, 58.3f, 74.9f, 91.5f };   // ST · AM · M · WB/DM · D · GK (kale altta — küçük plan ve Tactics ile aynı yön)
             float[] colX = { 16f, 50f, 84f };                     // sol · orta · sağ (saha 1060 px: kartlar 300 px — 26 harflik ad sığar, aralarında ~60 px, kenarda ~20 px)
-            foreach (var e in entries)
+            const int MaxRows = 4;   // 5 satır sıkışık görünüyordu
+            foreach (var e0 in entries)
             {
+                var e = e0;
                 var card = new VisualElement(); card.AddToClassList("sp-card");
                 card.style.position = UnityEngine.UIElements.Position.Absolute;
                 card.style.left = new Length(colX[e.Role.Col], LengthUnit.Percent); card.style.top = new Length(rowY[e.Role.Row], LengthUnit.Percent);
@@ -539,32 +553,50 @@ namespace SuperLig.Game.Pages
                 var sp = new VisualElement(); sp.AddToClassList("grow"); head.Add(sp);
                 var badge = new Label(e.Count.ToString()); badge.AddToClassList("sp-badge"); badge.AddToClassList(e.Count == 0 ? "none" : e.Count == 1 ? "lo" : e.Count == 2 ? "mid" : "hi"); badge.tooltip = $"{e.Count} natural or accomplished here ({e.Natural} natural, {e.Accomplished} accomplished)" + (e.Competent > 0 ? $"; {e.Competent} more competent (not counted)" : ""); head.Add(badge);
                 card.Add(head);
-                if (e.Count == 0) { var none = new Label("nobody"); none.AddToClassList("sp-none"); card.Add(none); }
-                const int MaxRows = 4; int shown = 0;   // 5 satır sıkışık görünüyordu
-                foreach (var x in e.Players)
+                var list = new VisualElement(); card.Add(list);
+                void FillRows(bool all)
                 {
-                    if (shown >= MaxRows) break;
-                    var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("sp-row");
-                    var ord = new Label(Ordinal(shown + 1)); ord.AddToClassList("sp-ord"); row.Add(ord);
-                    var name = new Label(x.player.Name); name.AddToClassList("sp-name"); name.AddToClassList("link"); var pp = x.player; name.RegisterCallback<ClickEvent>(_ => OpenPlayer(pp)); PlayerMenu.Attach(name, pp); row.Add(name);
-                    var fam = new Label(x.rating >= SuperLig.Core.Rating.PositionFit.NaturalMin ? "N" : x.rating >= SuperLig.Core.Rating.PositionFit.AccomplishedMin ? "A" : "C"); fam.AddToClassList("sp-fam"); fam.tooltip = x.rating >= SuperLig.Core.Rating.PositionFit.NaturalMin ? "natural" : x.rating >= SuperLig.Core.Rating.PositionFit.AccomplishedMin ? "accomplished" : "competent"; row.Add(fam);
-                    var st = MakeStars(x.stars, false, 8, x.starsHigh > x.stars + 1e-9 ? x.starsHigh : -1); st.AddToClassList("sp-stars"); row.Add(st);   // 12 px yıldız (8 × 1,45)
-                    card.Add(row); shown++;
+                    list.Clear();
+                    if (e.Count == 0) { var none = new Label("nobody"); none.AddToClassList("sp-none"); list.Add(none); }
+                    int shown = 0;
+                    foreach (var x in e.Players)
+                    {
+                        if (!all && shown >= MaxRows) break;
+                        var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("sp-row");
+                        var ord = new Label(Ordinal(shown + 1)); ord.AddToClassList("sp-ord"); row.Add(ord);
+                        var name = new Label(x.player.Name); name.AddToClassList("sp-name"); name.AddToClassList("link"); var pp = x.player; name.RegisterCallback<ClickEvent>(_ => onPlayer?.Invoke(pp)); PlayerMenu.Attach(name, pp); row.Add(name);
+                        var fam = new Label(x.rating >= SuperLig.Core.Rating.PositionFit.NaturalMin ? "N" : x.rating >= SuperLig.Core.Rating.PositionFit.AccomplishedMin ? "A" : "C"); fam.AddToClassList("sp-fam"); fam.tooltip = x.rating >= SuperLig.Core.Rating.PositionFit.NaturalMin ? "natural" : x.rating >= SuperLig.Core.Rating.PositionFit.AccomplishedMin ? "accomplished" : "competent"; row.Add(fam);
+                        var st = MakeStars(x.stars, false, 8, x.starsHigh > x.stars + 1e-9 ? x.starsHigh : -1); st.AddToClassList("sp-stars"); row.Add(st);   // 12 px yıldız (8 × 1,45)
+                        list.Add(row); shown++;
+                    }
+                    if (e.Players.Count > MaxRows)
+                    {
+                        // "+N more": üstüne gelince altı çizili; tıklayınca o roldeki herkes (Squad sayfasında rol listesi, pencerede kart yerinde açılır)
+                        string moreTxt = all ? "show less" : $"+{e.Players.Count - MaxRows} more";
+                        var more = new Label(moreTxt); more.AddToClassList("sp-more"); more.AddToClassList("link"); more.tooltip = all ? "" : "Everyone who can play here";
+                        more.RegisterCallback<MouseEnterEvent>(_ => more.text = $"<u>{moreTxt}</u>"); more.RegisterCallback<MouseLeaveEvent>(_ => more.text = moreTxt);
+                        more.RegisterCallback<ClickEvent>(_ => { if (onMore != null) { onMore(e); return; } bool open = !all; FillRows(open); if (open) card.BringToFront(); });
+                        list.Add(more);
+                    }
                 }
-                if (e.Players.Count > MaxRows)
-                {
-                    // "+N more": üstüne gelince altı çizili, tıklayınca o roldeki herkesin listesi (ROLE penceresi)
-                    string moreTxt = $"+{e.Players.Count - MaxRows} more"; var ee = e;
-                    var more = new Label(moreTxt); more.AddToClassList("sp-more"); more.AddToClassList("link"); more.tooltip = "Everyone who can play here";
-                    more.RegisterCallback<MouseEnterEvent>(_ => more.text = $"<u>{moreTxt}</u>"); more.RegisterCallback<MouseLeaveEvent>(_ => more.text = moreTxt);
-                    more.RegisterCallback<ClickEvent>(_ => { _plannerRole = ee.Role.Code; UIShell.Instance.Rebuild(); });   // saha yerine rol listesi (aynı alanda)
-                    card.Add(more);
-                }
+                FillRows(false);
                 pitch.Add(card);
             }
-            right.Add(pitch);
-            root.Add(right);
-            return root;
+            return pitch;
+        }
+
+        /// <summary>Squad Planner şeması pencerede (draft: sağ paneldeki SQUAD PLANNER düğmesi — DraftPage.PlannerButton): verilen oyuncularla (imzalananlar + o anki liste) 14 rol kartı; world + viewer verilirse
+        /// tanınmayan oyuncuların yıldızı aralık. "+N more" kartı yerinde açar; ada tıklanınca pencere kapanır, oyuncu sayfası açılır. CLOSE, Esc ya da dışarı tık kapatır.</summary>
+        internal static void PlannerWindow(Func<IEnumerable<Player>> players, World world, Club viewer)
+        {
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("sp-window");
+            var t = new Label("SQUAD PLANNER"); t.AddToClassList("modal-title"); card.Add(t);
+            var entries = SuperLig.Core.Rating.SquadCoverage.Compute(players(), world, viewer);
+            card.Add(PlannerPitch(entries, null, p => { UIShell.Instance.CloseModal(); OpenPlayer(p); }));
+            var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 12; actions.style.alignSelf = Align.Stretch; actions.style.justifyContent = Justify.FlexEnd;
+            var close = new Button(() => UIShell.Instance.CloseModal()) { text = "CLOSE" }; close.AddToClassList("tool-btn"); close.style.height = 32; close.style.paddingLeft = 18; close.style.paddingRight = 18; actions.Add(close);
+            card.Add(actions);
+            UIShell.Instance.ShowModal(card);
         }
 
         private string _plannerRole;   // Squad Planner'da "+N more" ile açılan rol (null = saha)
@@ -722,7 +754,7 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>İlerleme çubuğu sütunu (Training · Individual / U21'in iki PROGRESS sütunu): dolgu yüzde kadar, rengi ilerledikçe kırmızıdan sarıya, sarıdan parlak yeşile (ProgressColor);
-        /// değer yoksa (null) soluk "—". Üstüne gelince tip metni (yüzde, kalan gün).</summary>
+        /// değer yoksa (null) soluk "—". Yeni başlayan çalışma küçük kırmızı bir uçla görünür (ProgressMinFill). Üstüne gelince tip metni (söz; rakam ve yüzde yok).</summary>
         internal static Column ProgressCol(List<Player> rows, string name, string title, float width, Func<Player, double?> percent, Func<Player, string> tip)
         {
             var c = new Column { name = name, title = title, width = width, resizable = true, sortable = false };
@@ -744,12 +776,13 @@ namespace SuperLig.Game.Pages
                 if (v.HasValue)
                 {
                     float t = UnityEngine.Mathf.Clamp01((float)v.Value / 100f); var f = e[0][0];
-                    f.style.width = new Length(t * 100f, LengthUnit.Percent); f.style.backgroundColor = ProgressColor(t);
+                    f.style.width = new Length(UnityEngine.Mathf.Max(ProgressMinFill, t) * 100f, LengthUnit.Percent); f.style.backgroundColor = ProgressColor(t);   // yeni başlayan: küçük kırmızı uç
                 }
                 e.userData = v.HasValue ? tip?.Invoke(p) : null;
             };
             return c;
         }
+        private const float ProgressMinFill = 0.06f;   // ilerleme çubuğunun en kısa dolgusu (yalnız arayüz): sıfırdaki çalışma da görünür
         /// <summary>İlerleme rengi (0–1): kırmızı → sarı → parlak yeşil (nitelik renkleri AttrLow · AttrMid · AttrHigh arasında).</summary>
         internal static UnityEngine.Color ProgressColor(float t) => t < 0.5f ? UnityEngine.Color.Lerp(AttrLow, AttrMid, t * 2f) : UnityEngine.Color.Lerp(AttrMid, AttrHigh, (t - 0.5f) * 2f);   // dosyada "using UnityEngine" yok: tam ad
 
@@ -860,8 +893,22 @@ namespace SuperLig.Game.Pages
                 if (Suspension.OneYellowFromBan(p, cg)) items.Add(("Yel", "yel", Suspension.YellowText(cg)));   // bir sarı daha görse ceza alır (grubun sayacı sınır − 1)
                 var unr = UnregisteredFor(p); if (unr != null) items.Add(("Unr", "unr", $"Not registered for the {unr}"));
                 var wd = GameBootstrap.Instance.World; var mine = GameBootstrap.Instance.MyClub;
-                if (mine != null && p.ClubId == mine.Id && p.Promised)   // daha çok oynatma sözü verdim (oynama süresi konuşması): söz bitene kadar
-                    items.Add(("Prm", "prm", $"Promised more games — {p.PromiseNeed} more in the next {p.PromiseLeft} {(p.PromiseLeft == 1 ? "match" : "matches")}"));
+                if (mine != null && p.ClubId == mine.Id && (p.Promised || p.RegPromised))
+                {   // söz verdiğim oyuncu (tek Prm rozeti, mor; iki söz birden varsa açıklamada iki satır): daha çok oynatma (oynama süresi konuşması) ve kadro listesine kayıt (kayıt konuşması, NEXT WINDOW) — söz tutulana ya da bozulana kadar
+                    var tips = new List<string>();
+                    if (p.Promised) tips.Add($"Promised more games — {p.PromiseNeed} more in the next {p.PromiseLeft} {(p.PromiseLeft == 1 ? "match" : "matches")}");
+                    if (p.RegPromised)
+                    {   // vade: sözün kalan pencere kapanışı (RegPromiseCloses) — pencere açıkken 1 = bu pencerenin sonu, 2 = sıradaki pencerenin sonu; kapalıyken 1 = sıradaki pencerenin sonu
+                        bool open = wd != null && wd.Calendar.TransferWindow(wd.Calendar.Today).open;
+                        tips.Add($"Promised a place on the squad list — by the end of {(open && p.RegPromiseCloses <= 1 ? "this" : "the next")} transfer window");
+                    }
+                    items.Add(("Prm", "prm", string.Join("\n", tips)));
+                }
+                if (wd != null && mine != null && p.ClubId == mine.Id)
+                {   // dinlenen oyuncum (Res; TRAINING › Individual › REST): takım antrenmanına çıkmıyor — kalan gün açıklamada
+                    int restLeft = TeamTraining.RestDaysLeft(wd, p);
+                    if (restLeft > 0) items.Add(("Res", "rst", restLeft == 1 ? "Resting today" : $"Resting — {restLeft} days left"));
+                }
                 if (wd != null && mine != null && p.ClubId == mine.Id)
                 {   // kendi oyuncum: onayladığım satış, pencere açılışını bekliyor → Trn; ilgilenen kulüpler (teklif öncesi ilgi + açık teklifler + bonservisi anlaşılmış, onaylamadığım satışın alıcısı) → Wnt, kulüp başına bir satır
                     var lv = wd.Leaving(p);

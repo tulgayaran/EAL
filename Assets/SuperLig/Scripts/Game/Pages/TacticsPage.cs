@@ -213,6 +213,11 @@ namespace SuperLig.Game.Pages
         {
             var xi = new List<(Player p, PitchSlot slot)>();
             foreach (var slot in Lineup.Pitch) { var id = lu.PlayerAt(slot.Code); var p = id.HasValue ? World.GetPlayer(id.Value) : null; if (p != null) xi.Add((p, slot)); }
+            return XiAveragesRow(xi);
+        }
+        /// <summary>Ortalama satırı (AVERAGE yıldız · AVERAGE AGE): Tactics sayfasının LINEUP paneli ve maç içi taktik penceresinin sahası (MatchPage — taslaktaki on bir) aynı satırı kullanır.</summary>
+        internal static VisualElement XiAveragesRow(List<(Player p, PitchSlot slot)> xi)
+        {
             double stars = xi.Count > 0 ? xi.Average(t => StarRating.FromOvr(PositionFit.BestAtSlot(t.p, t.slot).ovr)) : 0;
             double age = xi.Count > 0 ? xi.Average(t => (double)t.p.Age) : 0;
             var row = new VisualElement { pickingMode = PickingMode.Ignore }; row.AddToClassList("tac-xi-avg");

@@ -29,6 +29,7 @@ namespace SuperLig.Core.Sim
             if (!any) return false;
             foreach (var e in w.EuroCompetitions) if (e.Stage != EuroStage.Finished && e.Alive(clubId)) return false;
             if (w.FaCup != null && w.FaCup.Stage != CupStage.Finished && w.FaCup.Alive(clubId)) return false;
+            if (w.LeagueCup != null && w.LeagueCup.Stage != LeagueCupStage.Finished && w.LeagueCup.Alive(clubId)) return false;
             var po = w.ChampionshipPlayoff;
             if (po != null && po.Stage != PlayoffStage.Finished && po.Alive(clubId)) return false;
             return true;

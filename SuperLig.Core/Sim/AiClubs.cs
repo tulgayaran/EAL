@@ -17,6 +17,8 @@ namespace SuperLig.Core.Sim
     ///     oyuncusuna gelen teklifler de bu bütçeye bağlıdır (Available: bütçe − açık tekliflerin tavanları − bekleyen alımlar).
     ///   ALIM: kulüp pazar dönemi başına AiBuysSummer / AiBuysWinter hak çeker, her gün kalan hak ÷ kalan gün olasılıkla pazara çıkar (FindDeal): mevki sınıfı ihtiyaca göre kurayla seçilir,
     ///     adaylar puanlanır, en iyilerine sırayla gidilir — satan kulüp Sim.TransferAi'nin satış kararını verir, oyuncu gelmeye razı olmalıdır (ClubAppeal.Willing).
+    ///     GEREKSİZ ALIM YOK (karar; SlotNeed): gelen oyuncu her durumda en az kulübün yedek seviyesindedir; mevki sınıfı doluysa kulüp o sınıf için yalnız ilk tercihleri ilk 11 ortalamasının
+    ///     altındaysa pazara çıkar ve gelen, şablon sayısındaki son oyuncudan iyi olmalıdır. Uygun aday yoksa alım olmaz (bütçe sonraki döneme kalır).
     ///   TALİP: insan menajerin peşinde olduğu oyuncuya yapay zekâ kulübü iki yoldan talip olur — kendi pazar kurası o oyuncuya denk gelir (FindDeal) ya da menajer bonserviste anlaşınca kurayla
     ///     yarışa girer (FindRival: oyuncu kadrosuna uyan, bonservisi karşılayan, alım hakkı olan kulüp). İkisinde de transfer beklemeye alınır (World.AiMoves) ve oyuncu karar günü seçer.
     ///   TAKAS: kulüp başka yapay zekâ kulübünden alırken bonservisin bir kısmını kendi oyuncusuyla öder (FindDeal → ExchangePick) — bonservis harcanabilir tutarı aşıyorsa her zaman,
@@ -297,8 +299,9 @@ namespace SuperLig.Core.Sim
 
         /// <summary>
         /// Kulübün bugünkü alımı (yoksa null; log: günlük satırı). freeOnly: adaylar yalnız serbest oyuncular (ligi oynanmayan kulüp önce serbest oyuncu arar — GameSession.AiClubsDaily). decisionDay: oyuncuyla bir insan menajerin işi sürüyorsa oyuncunun karar günü (sürmüyorsa null) — dönemin kalanına sığmıyorsa o adaya gidilmez.
-        ///   1) Mevki sınıfı kurayla: ağırlık = AiNeedBase + (ilk 11 ortalaması − sınıfın ilk tercihlerinin ortalaması; eksi değilse) + eksik × AiNeedDepth.
-        ///   2) Alt sınır: sınıf doluysa (şablonun hedef sayısı) sınıfın en zayıf oyuncusu + AiBuyMinGain — gelen oyuncu kadroyu güçlendirir; sınıfta eksik varsa yedek seviyesi.
+        ///   1) Mevki sınıfı kurayla (SlotNeed): sınıfta eksik varsa ağırlık = AiNeedBase + eksik × AiNeedDepth + (ilk 11 ortalaması − sınıfın ilk tercihlerinin ortalaması; eksi değilse);
+        ///      sınıf doluysa yalnız son terim — ilk tercihleri ilk 11 ortalamasından zayıf olmayan dolu sınıf kuraya girmez.
+        ///   2) Alt sınır (SlotNeed): her durumda en az yedek seviyesi; sınıf doluysa (şablonun hedef sayısı) ayrıca şablon sayısındaki son oyuncu + AiBuyMinGain — gelen oyuncu kadroyu güçlendirir.
         ///      Üst sınır: ilk 11 ortalaması + AiBuyFitHigh. Kuradan bağımsız koşulları tutmayan aday listeye girmez (Ctx.Conditions: satış hakkı, kadro, ilk 11 koruması).
         ///   3) Harcanabilir tutar: kullanılabilir bütçe × AiBuySpendPct (kura).
         ///   4) Adaylar puan sırasıyla (en çok AiBuyTries): satan kulüp satıyor mu (SellerPrice), bonservis harcanabilir tutarı ve kulübün tavanını (değer × SaleCeiling*) aşmıyor mu,
@@ -318,12 +321,8 @@ namespace SuperLig.Core.Sim
             var weights = new double[slots.Length]; var lows = new double[slots.Length]; double total = 0;
             for (int i = 0; i < slots.Length; i++)
             {
-                var have = squad.Where(q => slots[i].positions.Contains(q.P.Position)).OrderByDescending(q => q.Ovr).ToList();
-                int first = i < First.Length ? First[i] : 1, deficit = Math.Max(0, slots[i].target - have.Count);
-                double sum = 0; for (int k = 0; k < first; k++) sum += k < have.Count ? have[k].Ovr : depth - 5;   // ilk tercihi olmayan yer: yedek seviyesinin altı sayılır
-                double starters = sum / first;
-                weights[i] = Math.Max(0, c.AiNeedBase) + Math.Max(0, best - starters) + deficit * Math.Max(0, c.AiNeedDepth);
-                lows[i] = deficit > 0 || have.Count == 0 ? depth : have[have.Count - 1].Ovr + c.AiBuyMinGain;   // eksik: yedek seviyesi; dolu: sınıfın en zayıfından iyi
+                var have = squad.Where(q => slots[i].positions.Contains(q.P.Position)).Select(q => q.Ovr).OrderByDescending(o => o).ToList();
+                SlotNeed(have, i < First.Length ? First[i] : 1, slots[i].target, best, depth, out weights[i], out lows[i]);   // dolu ve ilk tercihleri güçlü sınıf: ağırlık 0 (kuraya girmez)
                 total += weights[i];
             }
             if (total <= 0) { log = "ihtiyaç yok"; return null; }
@@ -393,6 +392,21 @@ namespace SuperLig.Core.Sim
         }
 
         private static bool Better(double score, int id, (Cand cd, double score) other) => score > other.score || score == other.score && id < other.cd.P.Id;
+
+        /// <summary>MEVKİ SINIFININ ALIM ÖLÇÜLERİ — GEREKSİZ ALIM YOK (karar; FindDeal ve Fits aynı kuralı kullanır). ovrs: kulübün o sınıftaki oyuncularının OVR'ları, büyükten küçüğe;
+        /// first: sınıfın ilk tercih sayısı (First); target: şablonun hedef sayısı; best: ilk 11 ortalaması; depth: yedek seviyesi.
+        ///   need — pazara çıkma ağırlığı. Sınıfta EKSİK varsa AiNeedBase + eksik × AiNeedDepth + (ilk 11 ortalaması − ilk tercihlerin ortalaması; eksi değilse). SINIF DOLUYSA yalnız son terim:
+        ///          ilk tercihleri ilk 11 ortalamasından zayıf değilse 0 — kulüp dolu mevki için pazara çıkmaz.
+        ///   low  — gelenin en düşük OVR'ı. Her durumda en az kulübün YEDEK SEVİYESİ; sınıf doluysa ayrıca şablon sayısındaki son oyuncudan AiBuyMinGain yüksek (sınıfın en zayıfından değil:
+        ///          fazla dolu sınıftaki genç ya da üçüncü kaleci çıtayı düşürmez).</summary>
+        private static void SlotNeed(List<int> ovrs, int first, int target, double best, double depth, out double need, out double low)
+        {
+            var c = GameConfig.Current; first = Math.Max(1, first); int deficit = Math.Max(0, target - ovrs.Count);
+            double sum = 0; for (int k = 0; k < first; k++) sum += k < ovrs.Count ? ovrs[k] : depth - 5;   // ilk tercihi olmayan yer: yedek seviyesinin altı sayılır
+            double gap = Math.Max(0, best - sum / first);
+            need = deficit > 0 ? Math.Max(0, c.AiNeedBase) + deficit * Math.Max(0, c.AiNeedDepth) + gap : gap;
+            low = deficit > 0 || target <= 0 || ovrs.Count == 0 ? depth : Math.Max(depth, ovrs[target - 1] + c.AiBuyMinGain);
+        }
 
         /// <summary>
         /// TAKAS — yapay zekâ kulüpleri arasında (karar; tasarım §9 "Yapay zekâ kulüplerinin pazarı", Takas satırı): alıcının bonservise karşılık vereceği oyuncusu ve satıcının ona biçtiği değer
@@ -524,7 +538,8 @@ namespace SuperLig.Core.Sim
         public static int WarnDays(World w, Club buyer, Player p)
             => Math.Max(1, MoraleModel.Pick(GameConfig.Current.AiSnatchWarnDays, MoraleModel.Salt(w.Settings.Seed, buyer.Id, p.Id, ItWarn + w.Calendar.Season)));
 
-        /// <summary>Oyuncu kulübün kadrosuna uyuyor mu — FindDeal'in OVR aralığı: mevkisinin sınıfı doluysa sınıfın en zayıfı + AiBuyMinGain, eksikse yedek seviyesi; üst sınır ilk 11 ortalaması + AiBuyFitHigh.</summary>
+        /// <summary>Oyuncu kulübün kadrosuna uyuyor mu — FindDeal'in kuralı (SlotNeed): kulüp o mevki sınıfı için pazara çıkar mı (dolu sınıfta yalnız ilk tercihleri ilk 11 ortalamasının altındaysa)
+        /// ve OVR aralığı: alt sınır en az yedek seviyesi, sınıf doluysa ayrıca şablon sayısındaki son oyuncu + AiBuyMinGain; üst sınır ilk 11 ortalaması + AiBuyFitHigh.</summary>
         private static bool Fits(Ctx x, Club buyer, Player p, int ovr)
         {
             var c = GameConfig.Current; var bi = x.Info(buyer); if (bi.Count == 0) return false;
@@ -533,13 +548,15 @@ namespace SuperLig.Core.Sim
             double best = bi.Best; if (best <= 0) best = all.Average();
             var d = all.Skip(11).Take(11).ToList(); double depth = d.Count >= 3 ? d.Average() : all.Average() - 2;
             int hi = Math.Min(99, (int)Math.Floor(best + c.AiBuyFitHigh));
-            foreach (var slot in SquadFiller.Slots)
+            var slots = SquadFiller.Slots;
+            for (int i = 0; i < slots.Length; i++)
             {
-                if (!slot.positions.Contains(p.Position)) continue;
-                int have = 0, weakest = int.MaxValue;
-                for (int k = 0; k < bi.Count; k++) if (slot.positions.Contains(bi.Players[k].Position)) { have++; if (bi.Ovr[k] < weakest) weakest = bi.Ovr[k]; }
-                double low = have < slot.target || have == 0 ? depth : weakest + c.AiBuyMinGain;
-                if (ovr >= Math.Max(0, (int)Math.Ceiling(low)) && ovr <= hi) return true;
+                var slot = slots[i]; if (!slot.positions.Contains(p.Position)) continue;
+                var have = new List<int>();
+                for (int k = 0; k < bi.Count; k++) if (slot.positions.Contains(bi.Players[k].Position)) have.Add(bi.Ovr[k]);
+                have.Sort((a, b) => b.CompareTo(a));
+                SlotNeed(have, i < First.Length ? First[i] : 1, slot.target, best, depth, out double need, out double low);
+                if (need > 0 && ovr >= Math.Max(0, (int)Math.Ceiling(low)) && ovr <= hi) return true;   // kulübün pazara çıkmayacağı (dolu, ilk tercihleri güçlü) sınıfın oyuncusuna talip de olmaz
             }
             return false;
         }

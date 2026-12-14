@@ -90,6 +90,7 @@ namespace SuperLig.Core.Sim.Matches
         {
             public MatchTeamInput In; public int Index; public List<PS> All = new List<PS>(); public List<PS> Bench = new List<PS>();
             public MatchRatings.Dials D, BaseD; public int Missing;   /* BaseD: taktikten gelen düğmeler; D = BaseD + eksik adam düzeltmesi (RefreshMenDials); Missing: 11'den eksik oyuncu */ public double DayForm, Boost, Coord = 1.0; public int SubsLeft = 5, WindowsLeft = 3; public double WindowAt = -1e9;   /* değişiklik hakkı ve oyun içi duraklama hakkı (IFAB Kural 3: 5 değişiklik, 3 duraklama — devre arası sayılmaz); WindowAt: açık duraklamanın anı */ public TeamStats Stats; public double LastSubCheck = -1e9, LostAt = -1e9, LastSwitchAt = -1e9;   // LastSwitchAt: takımın son kanat değişimi (uzun yanal hava topu) — 40 sn içinde yenisi seçilmez
+            public readonly Dictionary<int, int> PenRank = new Dictionary<int, int>();   // menajerin penaltı atışı sırası (oyuncu → sıra; MatchCmdShootoutOrder)
             public int Preset = -1;   // oynanan hazır taktik (kulübün yuvası; −1: yok / stil elle değiştirildi) — ApplyPreset, PresetOf
             public int FormMask = -1, FormIdx = -1;   // sahadaki yerlerin bit maskesi ve hazır dizilişin sırası (Lineup.Formations; −1: hazır dizilişlerin dışında bir şekil) — TrackTactics
             public long PendingInstr = -1; public double PendingInstrAt;   // maç içi talimat değişikliği: yerleşeceği an (3–5 dk sonra)   // LostAt: topun bu takımdan çıktığı an (geçiş gecikmesi)
@@ -97,6 +98,7 @@ namespace SuperLig.Core.Sim.Matches
             public double ShoutAt = -1e9, ShoutCd;   // son bağırışın anı ve bekleme süresi (15–20 dk, motor kurası): ShoutAt + ShoutCd'den önce yeni bağırış dinlenmez; devre arası sıfırlar
             public double ShTempo, ShPress, ShRisk, ShLine, ShTackle, ShForward, ShFoulK, ShErrK, ShEffK; public double ShUntil = -1e9;   // bağırışın takım payları (düğmelere eklenir; faul / pas hatası / nitelik çarpanı katsayıları) ve bitişi — son 5 dk doğrusal söner (RefreshMenDials)
             public double ShFoul = 1.0, ShErr = 1.0, ShEff = 1.0;   // o anki (sönmüş) çarpanlar: faul olasılığı, pas hatası, bütün nitelikler
+            public bool Coast;   // farkta vites düşürme: GameConfig.MatchCoastLead ve üstü farkla önde (RefreshMenDials — düğme payları; Tw — zaman geçirme)
             /// <summary>Takım antrenmanının takım çarpanları (TeamTraining; nötr 1): pas sapması, aceleci pas olasılığı, kontrol hatası, enerji kaybı. Bileşik çarpanları Build'de oyunculara yazılır.</summary>
             public double TrPassErr = 1.0, TrRushed = 1.0, TrCtrlErr = 1.0, TrEnergy = 1.0;
             public double BerateAt = -1e9, BerateK;   // Berate'in gecikmeli tepkisi (10 dk sonra: kararlı oyuncu toparlanır, kararsızı daha da düşer) ve şiddeti
@@ -162,6 +164,16 @@ namespace SuperLig.Core.Sim.Matches
         /// komutlar bu numarayla damgalanır ve ikinci yarı başlamadan uygulanır (canlı ekran motoru bu adımda bekletir, izleyenler menajerin bildirimini bekler, gün sonu tekrarı aynı adımda uygular).
         /// Bu aralıkta değişiklik / mevki komutu gelince başlama vuruşu dizilişi yeni kadroyla yeniden kurulur (HalfKickReshape): ikinci yarıya değişiklik yapılmış kadro çıkar.</summary>
         private bool _halfKick; private int _halfChain;
+        /// <summary>UZATMA VE PENALTI ATIŞLARI: eleme kuralı (MatchTeamInput.Knockout — ev sahibinin girdisi; null = berabere biten maç berabere kalır), oynanan bölüm (0 ilk yarı · 1 ikinci yarı ·
+        /// 2 uzatmanın ilk yarısı · 3 ikinci yarısı · 4 penaltı atışları), oyunun bittiği bölüm (_lastPlay), uzatma yarılarının süresi (sn, ek süreyle), uzatmanın ilk yarısının bitişi, son devre / ara
+        /// düdüğünün anı (sonraki MatchSubHalfGrace saniyedeki değişiklik duraklama sayılmaz), uzatma arasının ve atışların sahiplik numarası (boş numara: o aranın komutları bununla damgalanır).</summary>
+        private KnockoutRule _ko; private int _period, _lastPlay, _etLen1, _etLen2, _etChain, _penChain; private double _etEnd1, _breakAt = -1;
+        // Penaltı atışlarının sahnesi (ShootoutStep): bölüm (0 kurulmadı · 1 atıcı noktaya yürür · 2 topu koyar, gerilir, bekler · 3 koşar ve vurur · 4 top yolda · 5 atış sonrası), bölümün başladığı an,
+        // ilk atan takım, kale sağda mı (motor çerçevesi), atış sayısı / gol / sıradaki atıcının sırası (takım başına), takımların atıcı sırası (eşitlenmiş), atıcı, önceki atıcı, kaleci, atışın sonucu ve görüntüsü
+        private int _soPhase, _soFirst, _soKick; private double _soAt, _soWait; private bool _soRight, _soGoal, _soMust;
+        private readonly int[] _soTaken = new int[2], _soGoals = new int[2], _soNext = new int[2];
+        private readonly List<PS>[] _soOrder = { new List<PS>(), new List<PS>() };
+        private PS _soTaker, _soPrev, _soKeeper; private ShotOutcome _soOut; private double _soBx, _soBy, _soBz, _soKy, _soRunY, _soRunBack;
         private MatchChain _chain; private int _chainNo;
         private List<MatchCommandRecord> _cmds = new List<MatchCommandRecord>();
         private Restart _restart; private int _restartTeam; private double _restartX, _restartY, _restartAt; private PS _taker;
@@ -190,6 +202,8 @@ namespace SuperLig.Core.Sim.Matches
         private static void DbgP(PS p, int k) { var a = DbgPlayer.GetOrAdd(p.P.Id, _ => new long[16]); System.Threading.Interlocked.Increment(ref a[k]); }
         /// <summary>Ayıklama (Diag): pas kesmenin kaynağı — 0 gövdeye çarpan · 1 uzanarak (1,6 m) · 2 son uzanış · 3 varışta ayağına · 4 varışta en yakın rakip · 5 uzanma denemesi · 6 pası okuyanın denemesi · 7 pası okuyanın kestiği.</summary>
         public static long[] DbgIcpt = new long[8];
+        /// <summary>Ölçüm (Diag): uçuşta kesilen topun, kesildiği andaki yeri ile kesen savunmacının görünen yeri arasındaki uzaklık — [0] kesme sayısı, [1] uzaklık toplamı (cm), [2] 3 m'den uzak, [3] 5 m'den uzak.</summary>
+        public static long[] DbgCut = new long[4];
         public static long[] DbgFoot = new long[14];   // ayıklama — ayak: [0–1] stoper kendi tarafında pas / tamamlanan · [2–3] ters tarafta · [4–7] kendi ayağıyla açık oyun ortası: deneme / arkadaşa ulaşan / kafa vuruşu / xG×1000 · [8–11] ters ayakla · [12–13] stoperin aceleci pası: kendi / ters tarafta
         public static long DbgDriftOn, DbgDriftAll; public static long[] DbgShot = new long[16]; public static long[] DbgShot2 = new long[12]; public static long[] DbgWing = new long[64]; public static long[] DbgMood = new long[9]; /* DbgMood: 30 sn'de bir örneklenen ruh hali durumu (dizin = durum + 3; sezon aracı) */ private double _lastShotTm = -1e9, _lastCrossTm = -1e9; public static double[] DbgOne = new double[14];   // ölçüm (gol-dagilim): bire bir dökümü ve ofsayt kontrolleri   // ayıklama: serbest hareketin uygulandığı oyuncu-adım sayısı / tüm saha oyuncu-adımları
         public MatchReport Report => _r;
@@ -205,13 +219,23 @@ namespace SuperLig.Core.Sim.Matches
         public bool HalfBreakPending => _halfKick;
         /// <summary>Devre arasının sahiplik numarası (boş numara; ilk yarı bitmediyse 0): ekranı ikinci yarıya geçen menajer en az bunu bildirir (izleyenler devre arasını onunla geçer).</summary>
         public int HalfChain => _halfChain;
+        /// <summary>Oynanan bölüm: 0 ilk yarı · 1 ikinci yarı · 2 uzatmanın ilk yarısı · 3 ikinci yarısı · 4 penaltı atışları.</summary>
+        public int Period => _period;
+        public KnockoutRule Knockout => _ko;
+        /// <summary>Uzatma arası (90 dakika bitti, uzatmanın başlama vuruşu henüz yapılmadı): canlı ekran devre arası gibi bekler; bu sırada verilen komut CurrentChain ile damgalanır (ExtraTimeChain).</summary>
+        public bool ExtraTimeBreakPending => _period == 2 && _halfKick;
+        public int ExtraTimeChain => _etChain;
+        /// <summary>Penaltı atışları başladı, sahne henüz kurulmadı: canlı ekran atıcı sırası penceresini açar ve motoru bekletir; sıra komutları (GameSession.MatchCmdShootoutOrder) CurrentChain
+        /// (ShootoutChain) ile damgalanır, kurulumdan önce uygulanır.</summary>
+        public bool ShootoutPending => _period == 4 && _soPhase == 0;
+        public int ShootoutChain => _penChain;
         public int SubsLeft(int team) => _t[team].SubsLeft;
         /// <summary>Kalan oyun içi değişiklik duraklaması (devre arası ve açık duraklama sayılmaz).</summary>
         public int SubWindowsLeft(int team) => _t[team].WindowsLeft;
         /// <summary>Şu an değişiklik yapılabilir mi: hak var ve (devre arası, açık duraklama ya da kalan duraklama).</summary>
         public bool CanSubNow(int team) => CanSub(_t[team]);
         /// <summary>Devre arası değişiklikleri duraklama saymaz: ikinci yarının ilk MatchSubHalfGrace saniyesinde yapılan değişiklik devre arası sayılır (menajerin devre arası komutu motorun önde koşması ve sahiplik sınırı yüzünden birkaç saniye sonra uygulanır).</summary>
-        private bool HalfBreak => _halfTime && _tm - _r.FirstHalfSeconds < _c.MatchSubHalfGrace;
+        private bool HalfBreak => _breakAt >= 0 && _tm - _breakAt < _c.MatchSubHalfGrace;   // devre arası, uzatma arası ve uzatmanın devre arası
         /// <summary>Açık duraklama: son değişiklikten bu yana MatchSubWindowGap saniyeden az geçti — aynı duraklamada yapılan değişiklikler tek duraklama sayılır.</summary>
         private bool InWindow(TS t) => _tm - t.WindowAt <= _c.MatchSubWindowGap;
         private bool CanSub(TS t) => t.SubsLeft > 0 && (HalfBreak || InWindow(t) || t.WindowsLeft > 0);
@@ -343,6 +367,8 @@ namespace SuperLig.Core.Sim.Matches
             _cardFrom = 60 * (_c.MatchCardFromMin + _rng.NextDouble() * Math.Max(0, _c.MatchCardFromMax - _c.MatchCardFromMin));
             _injuryBoost = _injuryFrom > 0 ? _c.MatchEarlyBoost : 1.0; _cardBoost = _cardFrom > 0 ? _c.MatchEarlyBoost : 1.0;
             _r.FirstHalfSeconds = _half1; _r.TotalSeconds = _half1 + _half2;
+            _ko = home.Knockout; _period = _lastPlay = 0; _etLen1 = _etLen2 = _etChain = _penChain = 0; _etEnd1 = 0; _breakAt = -1;
+            _soPhase = _soFirst = _soKick = 0; _soAt = _soWait = 0; _soTaker = _soPrev = _soKeeper = null; for (int i = 0; i < 2; i++) { _soTaken[i] = _soGoals[i] = _soNext[i] = 0; _soOrder[i].Clear(); }
             Emit(MatchEventType.KickOff, 0, text: $"Kick-off: {_r.HomeName} v {_r.AwayName}");
             SetKickOff(0);
             Record();
@@ -359,8 +385,9 @@ namespace SuperLig.Core.Sim.Matches
                 var c = _cmds[0]; _cmds.RemoveAt(0);
                 int team = _t[0].In.Club != null && _t[0].In.Club.Id == c.ClubId ? 0 : _t[1].In.Club != null && _t[1].In.Club.Id == c.ClubId ? 1 : -1;
                 if (team < 0) continue;
-                if (c.Kind == 0) ApplySub(team, c.A, c.B, out _); else if (c.Kind == 7) ApplyWithdraw(team, c.A, out _); else if (c.Kind == 2) ApplyInstructions(team, c.A, c.B); else if (c.Kind == 3) ApplyMove(team, c.A, c.B < Lineup.Pitch.Length ? Lineup.Pitch[c.B].Code : null); else if (c.Kind == 4) ApplyShout(team, (Shout)c.A); else if (c.Kind == 5) ApplyTakeover(team); else if (c.Kind == 6) ApplyPreset(team, c.A); else if (c.Kind == 1) ApplyTactic(team, (TacticStyle)c.A, (Mentality)c.B);   // türler: GameSession.MatchCmd*
+                if (c.Kind == 0) ApplySub(team, c.A, c.B, out _); else if (c.Kind == 7) ApplyWithdraw(team, c.A, out _); else if (c.Kind == 2) ApplyInstructions(team, c.A, c.B); else if (c.Kind == 3) ApplyMove(team, c.A, c.B < Lineup.Pitch.Length ? Lineup.Pitch[c.B].Code : null); else if (c.Kind == 4) ApplyShout(team, (Shout)c.A); else if (c.Kind == 5) ApplyTakeover(team); else if (c.Kind == 6) ApplyPreset(team, c.A); else if (c.Kind == 1) ApplyTactic(team, (TacticStyle)c.A, (Mentality)c.B); else if (c.Kind == 8) ApplyShootoutOrder(team, c.A, c.B);   // türler: GameSession.MatchCmd*
             }
+            if (_period == 4) { _tm += Dt; ShootoutStep(); Record(); return !Done; }   // penaltı atışları: oyun yok — sahne atış atış kurulur
             foreach (var t in _t) if (t.Men > 0 && t.Gk == null) ReplaceKeeper(t);   // komutlardan sonra kale boş kaldıysa (kaleci sahaya alındı, yerine kimse geçmedi) biri kaleye geçer
             foreach (var t in _t) if (t.PendingInstr >= 0 && _tm >= t.PendingInstrAt) SettleInstructions(t);   // talimat değişikliği yerleşir
             TrackTactics(true);   // oynanan diziliş / stil / mentalite süreleri; diziliş değiştiyse insan kulübünün birleşik aşinalığı yeniden
@@ -368,26 +395,39 @@ namespace SuperLig.Core.Sim.Matches
             MoodTick();
             // Uzatma tabelası (dördüncü hakem): 45. / 90. dakikadan MatchAddedBoardLead dakika önce o anki uzatma, tam dakikaya aşağı yuvarlı (en az uzatma; sonradan oyalanmayla uzayabilir) — zar çekmez
             double boardAt = 45 * 60 - 60 * _c.MatchAddedBoardLead;
-            if (!_halfTime && _r.AddedFirst == 0 && _tm >= boardAt) _r.AddedFirst = Math.Max(1, (_half1 - 45 * 60) / 60);
-            if (_halfTime && _r.AddedSecond == 0 && _tm >= _r.FirstHalfSeconds + boardAt) _r.AddedSecond = Math.Max(1, (_r.TotalSeconds - _r.FirstHalfSeconds - 45 * 60) / 60);
+            if (_period == 0 && _r.AddedFirst == 0 && _tm >= boardAt) _r.AddedFirst = Math.Max(1, (_half1 - 45 * 60) / 60);
+            double etHalf = 60 * Math.Max(1, _c.ExtraTimeHalfMinutes), etBoardAt = etHalf - 60 * _c.MatchAddedBoardLead;   // uzatmanın yarıları: tabela yarının sonundan aynı süre önce
+            if (_period == 2 && _r.AddedEt1 == 0 && _tm >= _r.EtStartSeconds + etBoardAt) _r.AddedEt1 = Math.Max(1, (int)(_etEnd1 - _r.EtStartSeconds - etHalf) / 60);
+            if (_period == 3 && _r.AddedEt2 == 0 && _tm >= _r.EtHalfSeconds + etBoardAt) _r.AddedEt2 = Math.Max(1, (int)(_r.TotalSeconds - _r.EtHalfSeconds - etHalf) / 60);
+            if (_period == 1 && _r.AddedSecond == 0 && _tm >= _r.FirstHalfSeconds + boardAt) _r.AddedSecond = Math.Max(1, (_r.TotalSeconds - _r.FirstHalfSeconds - 45 * 60) / 60);
             bool shotFlying = _b.State == BallState.Flight && _b.IsShot || PenaltyPending;   // verilmiş penaltı kullanılmadan devre / maç bitmez (kurulum ≈ 15 sn sürer): süre penaltı vuruluncaya kadar uzar
-            if (!_halfTime && _tm >= _half1 && !shotFlying)
+            if (_period == 0 && _tm >= _half1 && !shotFlying)
             {
                 _halfTime = true; _r.FirstHalfSeconds = (int)_tm; _r.TotalSeconds = (int)_tm + _half2;
                 Emit(MatchEventType.HalfTime, -1, text: $"Half-time: {_r.HomeName} {_r.HomeGoals}-{_r.AwayGoals} {_r.AwayName}");
+                _period = 1; _breakAt = _r.FirstHalfSeconds;
                 foreach (var t in _t) { foreach (var p in t.All) if (p.OnPitch) { p.Energy = Math.Min(p.Base, p.Energy + 5); LogEnergy(p); } t.ShoutAt = -1e9; }   // devre arası: bağırış sayacı sıfırlanır (soyunma odasında yeniden konuşulur)
                 EndChain();
                 _halfChain = ++_chainNo; _halfKick = true;   // devre arası: boş sahiplik numarası (komut sınırı) — devre arası komutları bu numarayla, ikinci yarı başlamadan
                 SetKickOff(1);
                 _b.X = L / 2; _b.Y = W / 2; _deadPath.Clear();   // top santra noktasında bekler (ilk yarının bittiği yerden taşınmaz)
             }
-            if (_tm >= _r.TotalSeconds && !shotFlying)
+            if (_period == 2 && _tm >= _etEnd1 && !shotFlying) EtHalfTime();   // uzatmanın devre arası (bekleme yok: takımlar yer değiştirir, deplasman başlar)
+            if ((_period == 1 || _period == 3) && _tm >= _r.TotalSeconds && !shotFlying)
             {
                 // Süre dolarken havada olan şutun bitmesini beklediysek saati geri sarma.
                 _r.TotalSeconds = (int)Math.Ceiling(_tm); _tm = _r.TotalSeconds; EndChain();
-                Emit(MatchEventType.FullTime, -1, text: $"Full-time: {_r.HomeName} {_r.HomeGoals}-{_r.AwayGoals} {_r.AwayName}");
-                Finish(); Done = true; Record();
-                return false;
+                if (_ko != null && Level())
+                {   // eleme berabere bitti (rövanşta iki maçın toplamı): 90 dakikanın sonunda kural uzatmalıysa uzatma, değilse (ya da uzatmadan sonra) penaltı atışları
+                    if (_period == 1 && _ko.ExtraTime) StartExtraTime();
+                    else { StartShootout(); Record(); return true; }
+                }
+                else
+                {
+                    Emit(MatchEventType.FullTime, -1, text: $"Full-time: {_r.HomeName} {_r.HomeGoals}-{_r.AwayGoals} {_r.AwayName}" + (_period == 3 ? " (after extra time)" : ""));
+                    Finish(); Done = true; Record();
+                    return false;
+                }
             }
             int lastBefore = _b.LastTeam;
             UpdateBall();
@@ -440,6 +480,7 @@ namespace SuperLig.Core.Sim.Matches
         public bool ApplySub(int team, int outId, int inId, out string error)
         {
             error = null; var t = _t[team];
+            if (_period == 4) { error = "The match is over."; return false; }   // oyun bitti: atışlarda değişiklik yok
             var outP = t.All.FirstOrDefault(p => p.P.Id == outId && p.OnPitch);
             var inP = t.All.FirstOrDefault(p => p.P.Id == inId && !p.OnPitch && p.Rec.OnSecond < 0);
             if (inP == null) { error = "That player is not available on the bench."; return false; }
@@ -578,6 +619,7 @@ namespace SuperLig.Core.Sim.Matches
             {
                 int mask = 0, n = 0;
                 foreach (var p in t.Pitch) if (p.Slot != null && SlotBit.TryGetValue(p.Slot, out int b)) { mask |= 1 << b; n++; }
+                if (n >= 11) { var sl = _r.Usage[t.Index].ShapeLog; if (sl.Count == 0 || sl[sl.Count - 1].mask != mask) sl.Add(((int)_tm, mask)); }   // şekil günlüğü (rakip raporu): on bir adamlı şekil değişince; zar çekmez, oyunu etkilemez
                 if (mask != t.FormMask)
                 {
                     int was = t.FormIdx; t.FormMask = mask; t.FormIdx = FormationOfMask(mask, n, was, t.In.Fam);
@@ -1229,6 +1271,10 @@ namespace SuperLig.Core.Sim.Matches
                     {
                         if (Diag) { DbgIcpt[body ? 0 : dd < 1.6 ? 1 : 2]++; if (_t[d.Team].Antic.ContainsKey(d)) DbgIcpt[7]++; }
                         d.Rec.DuelsWon++; d.Rec.Points += 0.03; _t[d.Team].Stats.Interceptions++; if (_b.Passer != null) { _b.Passer.Rec.DuelsLost++; _b.Passer.Rec.Points -= 0.02; }
+                        // TOP DEĞDİĞİ YERDEN SEKER (karar — Motor §6.2): kesme, topun bu adımda geçtiği parçanın savunmacıya en yakın noktasında olur; top oraya alınır — sekme, uzaklaştırma ve kapma oradan başlar.
+                        // Adım sonundaki yerinde bırakılırsa (top adımda ≈ 9 m gider) top savunmacının metrelerce ilerisinde, boşlukta yön değiştirir. Zar çekmez.
+                        _b.X = px0 + svx * tp2; _b.Y = py0 + svy * tp2;
+                        if (Diag) { double cd = Dist(_b.X, _b.Y, d.X, d.Y); System.Threading.Interlocked.Increment(ref DbgCut[0]); System.Threading.Interlocked.Add(ref DbgCut[1], (long)(cd * 100)); if (cd > 3) System.Threading.Interlocked.Increment(ref DbgCut[2]); if (cd > 5) System.Threading.Interlocked.Increment(ref DbgCut[3]); }
                         _intercept = d.P.Id; FlightEnd(3, -1, dd);
                         Emit(MatchEventType.Interception, att.Index, lane: LaneOf(att.Index, _b.Y), phase: PhaseOf(att.Index, _b.X), player: _b.Passer?.P.Id ?? -1, other: d.P.Id, success: false, text: _chain != null && _chain.Highlight >= 1 ? $"Intercepted by {Surname(d.P.Name)}" : "");
                         if (body) DefenderWon(d, 0.35, (d.Team == 0 ? 1 : -1) * 2.5 + Gauss() * 2.0, Gauss() * 3.0, 1);   /* gövdeye çarpan top rastgele seker */
@@ -1523,8 +1569,9 @@ namespace SuperLig.Core.Sim.Matches
             _wasteDebt += seconds * _c.MatchTimeWasteAddedPct / 100.0;
             int add = (int)_wasteDebt; if (add <= 0) return;
             _wasteDebt -= add;
-            if (!_halfTime) { _half1 += add; _r.FirstHalfSeconds = _half1; _r.TotalSeconds = _half1 + _half2; }
-            else _r.TotalSeconds += add;
+            if (_period == 0) { _half1 += add; _r.FirstHalfSeconds = _half1; _r.TotalSeconds = _half1 + _half2; }
+            else if (_period == 2) { _etEnd1 += add; _r.TotalSeconds += add; }   // uzatmanın ilk yarısı: o yarı uzar (maçın sonu da)
+            else if (_period != 4) _r.TotalSeconds += add;
         }
 
         /// <summary>Duran topun gerçek süresi (sn, motor saati): kurulum beklemesinden sonra maç saatinden yenen ek süre — taç, kale vuruşu, serbest vuruş, korner (GameConfig.MatchDead*). Ekranda hızlı sarılır (SimFrame.Waste),
@@ -1894,6 +1941,7 @@ namespace SuperLig.Core.Sim.Matches
                 int diff = ti == 0 ? _r.HomeGoals - _r.AwayGoals : _r.AwayGoals - _r.HomeGoals;
                 if (diff > 0 && lvl == 0) tw = Math.Max(tw, 0.75); else if (diff < 0) tw = lvl < 0 ? 0.0 : Math.Min(tw, 0.3);
             }
+            if (t.Coast && lvl == 0) tw = Math.Max(tw, _c.MatchCoastTimeWaste);   // farkta vites düşürme: saati öldürür (Never'da oyalanmaz)
             return tw;
         }
 
@@ -4389,6 +4437,12 @@ namespace SuperLig.Core.Sim.Matches
                 if (f > 0) { d.Tempo = Clamp(d.Tempo + t.ShTempo * f, 0, 1); d.Press = Clamp(d.Press + t.ShPress * f, 0, 1); d.Risk = Clamp(d.Risk + t.ShRisk * f, 0, 1); d.Line = Clamp(d.Line + t.ShLine * f, 0, 1); d.Tackle = Clamp(d.Tackle + t.ShTackle * f, 0, 1); d.Forward = Clamp(d.Forward + t.ShForward * f, 0, 1); }
                 else if (t.ShUntil > -1e8) t.ShUntil = -1e9;
                 t.ShFoul = 1 + t.ShFoulK * f; t.ShErr = 1 + t.ShErrK * f; t.ShEff = 1 + t.ShEffK * f;
+                // FARKTA VİTES DÜŞÜRME (karar; GameConfig.MatchCoastLead / MatchCoastDials / MatchCoastTimeWaste — Motor §19.7): MatchCoastLead (3) ve üstü farkla öndeki takım maçı yönetir — tempo, pres, risk ve ileri çıkan
+                // düğmeleri MatchCoastDials kadar kayar (hücum isteği iner; pres ve nitelikler değişmez: savunması zayıflamaz), zaman geçirmesi en az MatchCoastTimeWaste (Tw). Fark eşiğin altına inince kalkar. Her golde yeniden
+                // kurulur; zar çekmez.
+                int lead = _r == null ? 0 : (i == 0 ? _r.HomeGoals - _r.AwayGoals : _r.AwayGoals - _r.HomeGoals);
+                t.Coast = _c.MatchCoastLead > 0 && lead >= _c.MatchCoastLead;
+                if (t.Coast && _c.MatchCoastDials != null && _c.MatchCoastDials.Length >= 4) { var cd = _c.MatchCoastDials; d.Tempo = Clamp(d.Tempo + cd[0], 0, 1); d.Press = Clamp(d.Press + cd[1], 0, 1); d.Risk = Clamp(d.Risk + cd[2], 0, 1); d.Forward = Clamp(d.Forward + cd[3], 0, 1); }
                 t.D = d;
             }
         }
@@ -4719,10 +4773,11 @@ namespace SuperLig.Core.Sim.Matches
                 // GOL OLMAYAN ŞUTUN SONU, uzaklığa göre (GameConfig.MatchShotMiss* / MatchShotBlock*): önce "dışarı mı?" — yakından nadir (altıpastan dışarı giden şut gerçek dışı duruyordu), uzaktan çoğu;
                 // sonra önünde adam varsa blok; kalan kaleyi bulur ve kurtarılır. Eskiden uzaklıktan bağımsız üçte biri kurtarılıyor, kalanın çoğu dışarı gidiyordu (her bölgede %35–40 dışarı, isabet %44).
                 bool setPiece = type == ChanceType.Penalty || type == ChanceType.FreeKick;
-                var blocker = setPiece ? null : Nearest(def.Index, shooter.X, shooter.Y, 2.5); int nb = setPiece ? 0 : Blockers(shooter);
+                // blokçu SAHA OYUNCUSUDUR (karar): vurucunun dibindeki kaleci blokçu sayılmaz — onun durdurduğu şut kurtarıştır (isabetli şut ve kurtarış yazılır; eskiden dibine girmiş kalecinin durdurduğu şutların çoğu "blok" yazılıyordu)
+                var blocker = setPiece ? null : NearestOutfield(def.Index, shooter.X, shooter.Y, 2.5); int nb = setPiece ? 0 : Blockers(shooter);
                 double pMiss = type == ChanceType.Penalty ? 0.10 : Clamp((ShotMissBase(dg) - _c.MatchShotMissSkill * (fin - 12) + (type == ChanceType.Header || type == ChanceType.Corner ? _c.MatchShotMissHeader : 0)) * (type == ChanceType.OneOnOne ? _c.MatchOneOnOneMiss : 1), 0.02, 0.90);   // bire birde dışarı atma daha seyrek (× MatchOneOnOneMiss): kaçan bire birin çoğu kaleci kurtarışı
                 double pBlock = type == ChanceType.Penalty ? 0 : type == ChanceType.FreeKick ? _c.MatchFreeKickWall
-                    : blocker != null || nb > 0 ? Math.Min(_c.MatchShotBlockMax, _c.MatchShotBlockBase + _c.MatchShotBlockPer * nb + (blocker != null ? _c.MatchShotBlockNear : 0)) : _c.MatchShotBlockFree;
+                    : blocker != null || nb > 0 ? Math.Min(_c.MatchShotBlockMax, _c.MatchShotBlockBase + _c.MatchShotBlockPer * nb + (blocker != null ? _c.MatchShotBlockNear : 0)) : gkClose ? 0 : _c.MatchShotBlockFree;   // önünde saha oyuncusu yokken dibindeki kaleciye giden şut bloklanmaz: kurtarılır
                 if (goalRoll && goalWindow && gkOut) outcome = ShotOutcome.Post;   // boş kaleye giden top gol aralığında direğe çarpar (kurtarış yok)
                 else if (goalRoll && goalWindow && gk != null) { outcome = ShotOutcome.Saved; gk.Rec.Saves++; gk.Rec.Points += 0.20; att.Stats.OnTarget++; shooter.Rec.OnTarget++; shooter.Rec.Points += 0.02; }   // gol olacak şut gol aralığında: büyük kurtarış
                 else if (Rnd() < pMiss) outcome = Rnd() < 0.12 ? ShotOutcome.Post : ShotOutcome.Missed;   // dışarı giden şutların %12'si direğe çarpar
@@ -4749,6 +4804,7 @@ namespace SuperLig.Core.Sim.Matches
             {
                 att.Stats.OnTarget++; att.Stats.Goals++; shooter.Rec.OnTarget++;
                 if (att.Index == 0) _r.HomeGoals++; else _r.AwayGoals++;
+                if (_c.MatchCoastLead > 0 && (_t[0].Coast || _t[1].Coast || Math.Abs(_r.HomeGoals - _r.AwayGoals) >= _c.MatchCoastLead)) RefreshMenDials();   // farkta vites düşürme: fark eşiğe ulaştı ya da altına indi
                 shooter.Rec.Goals++; shooter.Rec.Points += type == ChanceType.Penalty ? 0.30 : 0.50;
                 _lastGoalTm = _tm; _goalGap = 180 + Rnd() * 180; _lastGoalTeam = att.Index;   // sonraki gol en erken 3–6 dk sonra
                 if (assist != null) { assist.Rec.Assists++; assist.Rec.Points += 0.30; }
@@ -5390,6 +5446,251 @@ namespace SuperLig.Core.Sim.Matches
             }
         }
 
+        // =====================================================================
+        // Uzatma ve penaltı atışları (eleme berabere bitince; kural MatchTeamInput.Knockout)
+        // =====================================================================
+        /// <summary>Eleme berabere mi: bu maçın skoru + ilk ayağın golleri (tek maçta 0) iki takımda eşit (deplasman golü kuralı yok).</summary>
+        private bool Level() => _r.HomeGoals + _ko.HomeCarry == _r.AwayGoals + _ko.AwayCarry;
+        private int RangeInt(int[] r) => r == null || r.Length == 0 ? 0 : r.Length == 1 ? r[0] : r[0] + _rng.Next(Math.Max(0, r[1] - r[0]) + 1);
+
+        /// <summary>90 dakika berabere bitti, kural uzatmalı: ara düdüğü (oyunun 90+ dakikasına yazılır), ExtraTimeHalfMinutes dakikalık iki yarı + yarı başına ek süre (kura), sahadakilere ExtraTimeRest enerji,
+        /// takımlara ExtraTimeSubs ek değişiklik ve ExtraTimeWindows ek duraklama (kullanılmamış haklar devreder; aradaki değişiklik duraklama sayılmaz). Ara bir SAHİPLİK SINIRIDIR (ExtraTimeChain —
+        /// devre arası gibi: canlı ekran burada bekler, aranın komutları uzatma başlamadan uygulanır). Uzatmanın ilk yarısını ev sahibi başlatır (ekran aynalamaz: ev sahibi yine sağa hücum eder).</summary>
+        private void StartExtraTime()
+        {
+            Emit(MatchEventType.ExtraTime, -1, text: $"End of normal time: {_r.HomeName} {_r.HomeGoals}-{_r.AwayGoals} {_r.AwayName}" + AggText() + " — extra time to follow");
+            _period = 2; _r.EtStartSeconds = (int)_tm; _breakAt = _tm;
+            int half = 60 * Math.Max(1, _c.ExtraTimeHalfMinutes);
+            _etLen1 = half + 60 * RangeInt(_c.ExtraTimeAddedFirst); _etLen2 = half + 60 * RangeInt(_c.ExtraTimeAddedSecond);
+            _etEnd1 = _tm + _etLen1; _r.TotalSeconds = (int)_tm + _etLen1 + _etLen2;
+            foreach (var t in _t)
+            {
+                t.SubsLeft += Math.Max(0, _c.ExtraTimeSubs); t.WindowsLeft += Math.Max(0, _c.ExtraTimeWindows);
+                foreach (var p in t.All) if (p.OnPitch) { p.Energy = Math.Min(p.Base, p.Energy + _c.ExtraTimeRest); LogEnergy(p); }
+                t.ShoutAt = -1e9;   // arada yeniden konuşulur
+            }
+            _etChain = ++_chainNo; _halfKick = true;
+            SetKickOff(0);
+            _b.X = L / 2; _b.Y = W / 2; _deadPath.Clear();
+        }
+
+        /// <summary>Uzatmanın devre arası (bekleme yok): düdük, ikinci yarı ExtraTimeHalfMinutes + ek süre; deplasman başlatır, ekran aynalanır (takımlar yer değiştirir).</summary>
+        private void EtHalfTime()
+        {
+            Emit(MatchEventType.EtHalfTime, -1, text: $"Half-time in extra time: {_r.HomeName} {_r.HomeGoals}-{_r.AwayGoals} {_r.AwayName}");
+            _period = 3; _r.EtHalfSeconds = (int)_tm; _breakAt = _tm; _r.TotalSeconds = (int)_tm + _etLen2;
+            EndChain(); _halfKick = true;
+            SetKickOff(1);
+            _b.X = L / 2; _b.Y = W / 2; _deadPath.Clear();
+        }
+
+        /// <summary>Rövanşta iki maçın toplamı (yorum satırı için): " (3-3 on aggregate)"; tek maçta boş.</summary>
+        private string AggText() => _ko != null && _ko.SecondLeg ? $" ({_r.HomeGoals + _ko.HomeCarry}-{_r.AwayGoals + _ko.AwayCarry} on aggregate)" : "";
+
+        /// <summary>Oyun bitti, eleme berabere: düdük, oyunun süreleri ve puanları kesinleşir (Finish — atışlar istatistiğe ve puana girmez), atışların sahiplik numarası açılır (ShootoutChain: menajerlerin
+        /// atıcı sırası bununla damgalanır). Sahne bir sonraki adımda kurulur (ShootoutStep: önce sıra komutları uygulanır). Hangi kaleye atılacağı ve ilk atan takım kurayla.</summary>
+        private void StartShootout()
+        {
+            Emit(MatchEventType.PenaltiesStart, -1, text: $"{(_period == 3 ? "End of extra time" : "Full-time")}: {_r.HomeName} {_r.HomeGoals}-{_r.AwayGoals} {_r.AwayName}" + AggText() + " — it goes to penalties");
+            _lastPlay = _period; _period = 4; _r.ShootoutSeconds = (int)_tm; _chain = null; _halfKick = false;
+            Finish();
+            _penChain = ++_chainNo; _soPhase = 0;
+            _restart = Restart.None; _taker = null; _wasteFrom = _wasteUntil = -1; _offP = null; _lateP = null; _offGoal = false;
+            _b.State = BallState.Dead; _b.Holder = _b.Receiver = null; _b.IsShot = _b.IsCross = _b.Lofted = _b.Chip = false; _b.Z = _b.VX = _b.VY = 0; _deadPath.Clear();
+            _soRight = _rng.Next(2) == 0; _soFirst = _rng.Next(2);
+            _r.ShootoutFirst = _soFirst; _r.PensHome = _r.PensAway = 0;
+        }
+
+        /// <summary>Menajerin atıcı sırası (GameSession.MatchCmdShootoutOrder; A = oyuncu, B = sıra 0…): sonraki komut aynı sırayı ya da aynı oyuncuyu ezer.</summary>
+        public void ApplyShootoutOrder(int team, int playerId, int rank)
+        {
+            if (rank < 0 || rank > 30) return;
+            var t = _t[team];
+            foreach (var k in t.PenRank.Where(kv => kv.Value == rank).Select(kv => kv.Key).ToList()) t.PenRank.Remove(k);
+            t.PenRank[playerId] = rank;
+        }
+
+        /// <summary>Otomatik atıcı sırası (yapay zekâ ve sıra vermeyen menajer; atıcı penceresinin başlangıç sırası): sahadakiler — önce duran top listesindeki penaltıcılar listedeki sırayla, sonra penaltı
+        /// bileşiği (o anki enerjiyle) + soğukkanlılığın beşte biri büyük olandan; kaleci en sonda.</summary>
+        public List<int> AutoShootoutOrder(int team) => AutoOrder(_t[team]).Select(p => p.P.Id).ToList();
+        private List<PS> AutoOrder(TS t)
+        {
+            var listed = t.In.SetPieces != null && t.In.SetPieces.Length > (int)SetPieceKind.Penalty ? t.In.SetPieces[(int)SetPieceKind.Penalty] : null;
+            int Li(PS p) { if (listed == null) return int.MaxValue; int i = Array.IndexOf(listed, p.P.Id); return i < 0 ? int.MaxValue : i; }
+            return t.Pitch.OrderBy(p => p.Gk ? 1 : 0).ThenBy(Li).ThenByDescending(p => Eff(p, p.Comp[(int)Comp.Penalty]) + 0.2 * p.A.Fm(Attr.Composure)).ThenBy(p => p.P.Id).ToList();
+        }
+        /// <summary>Takımın atış sırası: menajerin sıraladıkları (sahada olanlar, sıra numarasıyla), sonra kalanlar otomatik sırayla.</summary>
+        private List<PS> ShootoutOrder(TS t)
+        {
+            var mine = t.Pitch.Where(p => t.PenRank.ContainsKey(p.P.Id)).OrderBy(p => t.PenRank[p.P.Id]).ToList();
+            mine.AddRange(AutoOrder(t).Where(p => !mine.Contains(p)));
+            return mine;
+        }
+
+        private double GoalX => _soRight ? L : 0;
+        private double Toward => _soRight ? 1 : -1;
+        private double SpotX => GoalX - Toward * 11;
+        private int SoTeam(int kick) => kick % 2 == 0 ? _soFirst : 1 - _soFirst;
+        /// <summary>Atışlar bitti mi (IFAB Kural 10): ShootoutKicks'er atıştan önce öteki takım kalan atışlarıyla yetişemiyorsa; ikisi de ShootoutKicks atınca gol farkı varsa; sonra eşit sayıda atışta fark varsa.</summary>
+        private bool SoDecided(int[] taken, int[] goals)
+        {
+            int n = Math.Max(1, _c.ShootoutKicks);
+            if (taken[0] <= n && taken[1] <= n)
+            {
+                if (goals[0] + (n - taken[0]) < goals[1] || goals[1] + (n - taken[1]) < goals[0]) return true;
+                return taken[0] == n && taken[1] == n && goals[0] != goals[1];
+            }
+            return taken[0] == taken[1] && goals[0] != goals[1];
+        }
+        /// <summary>Bekleme yeri: atmayanlar orta çizginin kale tarafında yan yana (ev sahibi bir yanda, deplasman öbür yanda); atan takımın kalecisi kale çizgisiyle ceza sahası çizgisinin kesiştiği yerde.</summary>
+        private (double x, double y) SoHome(PS p)
+        {
+            int ti = p.Team; var t = _t[ti];
+            if (p.Gk && p == t.Gk) return (GoalX - Toward * 0.6, W / 2 + (ti == 0 ? -1 : 1) * 21.0);
+            int k = _soOrder[ti].IndexOf(p); if (k < 0) k = 11 + t.Pitch.IndexOf(p);
+            return (L / 2 + Toward * 1.5, W / 2 + (ti == 0 ? -1 : 1) * (1.0 + 1.1 * k));
+        }
+        /// <summary>Oyuncuyu hedefe doğru hızla yürütür (adımda en çok hız × Dt; varınca durur).</summary>
+        private bool SoMove(PS p, double tx, double ty, double speed)
+        {
+            double d = Dist(p.X, p.Y, tx, ty), s = speed * Dt; p.TX = tx; p.TY = ty;
+            if (d <= s || d < 1e-6) { p.VX = d < 1e-6 ? 0 : (tx - p.X) / Dt; p.VY = d < 1e-6 ? 0 : (ty - p.Y) / Dt; p.X = tx; p.Y = ty; return true; }
+            p.VX = (tx - p.X) / d * speed; p.VY = (ty - p.Y) / d * speed; p.X += p.VX * Dt; p.Y += p.VY * Dt; return false;
+        }
+
+        /// <summary>
+        /// PENALTI ATIŞLARI — sahne ve sonuç (adım adım; yalnız insan gözü için yürür, sonuç atış anında çekilir). Kurulum: iki takımın sırası (ShootoutOrder), sahadaki sayılar eşit değilse kalabalık takım
+        /// sırasının sonundaki saha oyuncularını çıkarır; herkes atmadan kimse ikinci kez atmaz (sıra baştan döner). Atış: atıcı bekleme yerinden noktaya yürür (ShootoutWalkSpeed), topu koyar, gerilir
+        /// (MatchPenaltyRunUp) ve bekler (ShootoutSetSeconds + MatchPenaltyPause), koşup vurur; kaleci çizgide. Gol olasılığı maç içi penaltının hesabıdır, baskı soğukkanlılıkla ölçeklenir
+        /// (GameConfig.ShootoutPressure / ShootoutMustScorePressure / ShootoutComposureSlope); kaçan atış kurtarış, direk ya da dışarı. Atıştan sonra ShootoutAfterSeconds sn sahne durur; sonuç olayı
+        /// (MatchEventType.Shootout) top yerine varınca yazılır. Bitince atış skoru rapora, düdük (FullTime) ve maç biter.
+        /// </summary>
+        private void ShootoutStep()
+        {
+            if (_soPhase == 0)
+            {
+                for (int ti = 0; ti < 2; ti++) _soOrder[ti].Clear();
+                for (int ti = 0; ti < 2; ti++) _soOrder[ti].AddRange(ShootoutOrder(_t[ti]));
+                int n = Math.Min(_soOrder[0].Count, _soOrder[1].Count);
+                for (int ti = 0; ti < 2; ti++)
+                    while (_soOrder[ti].Count > n) { int i = _soOrder[ti].FindLastIndex(p => !p.Gk); _soOrder[ti].RemoveAt(i >= 0 ? i : _soOrder[ti].Count - 1); }
+                _soKick = 0; _soPhase = 1; _soAt = _tm; _soPrev = null; SoNextTaker();
+            }
+            double walk = Math.Max(1.0, _c.ShootoutWalkSpeed);
+            var keeper = _soKeeper; var taker = _soTaker; double sy = W / 2;
+            // atmayanlar bekleme yerlerinde (atış sırasında yürüyenler dışında), kaleci çizgide
+            foreach (var t in _t) foreach (var p in t.Pitch)
+            {
+                if (p == taker || p == keeper) continue;
+                var (hx, hy) = SoHome(p); SoMove(p, hx, hy, p == _soPrev || p.Gk ? walk : walk * 0.8);
+            }
+            double since = _tm - _soAt;
+            switch (_soPhase)
+            {
+                case 1:   // atıcı noktaya yürür (top ayağında), kaleci çizgiye
+                {
+                    bool kIn = keeper == null || SoMove(keeper, GoalX - Toward * 0.4, sy, walk * 1.4);   // kaleci öbür kaleden gelebilir: hafif koşu
+                    bool tIn = SoMove(taker, SpotX - Toward * 0.6, sy, walk);
+                    _b.X = taker.X + Toward * 0.6; _b.Y = taker.Y; _b.Z = 0; _b.State = BallState.Dead;
+                    if (tIn && kIn || since > 25) { _soPhase = 2; _soAt = _tm; _soRunY = sy + (_rng.Next(2) == 0 ? -1.2 : 1.2); _soRunBack = Between(_c.MatchPenaltyRunUp); _soWait = Math.Max(0.5, _c.ShootoutSetSeconds) + Between(_c.MatchPenaltyPause); }
+                    break;
+                }
+                case 2:   // top noktada; atıcı gerilir ve bekler
+                {
+                    _b.X = SpotX; _b.Y = sy; _b.Z = 0; _b.State = BallState.Dead;
+                    if (keeper != null) SoMove(keeper, GoalX - Toward * 0.4, sy, walk);
+                    bool back = SoMove(taker, SpotX - Toward * _soRunBack, _soRunY, 1.6);
+                    if (back && since >= _soWait) { _soPhase = 3; _soAt = _tm; }
+                    break;
+                }
+                case 3:   // koşu ve vuruş
+                {
+                    if (keeper != null) SoMove(keeper, GoalX - Toward * 0.4, sy, walk);
+                    if (SoMove(taker, SpotX - Toward * 0.4, sy, 5.0) || since > 3) SoKick();
+                    break;
+                }
+                case 4:   // top yolda: kaleye / kalecide / dışarıda — sonuç yazılır
+                {
+                    _b.X = _soBx; _b.Y = _soBy; _b.Z = _soBz; _b.State = BallState.Dead; _b.IsShot = false; _b.Lofted = false;
+                    if (keeper != null) SoMove(keeper, GoalX - Toward * (_soOut == ShotOutcome.Saved ? 1.0 : 0.4), _soKy, 12.0);
+                    SoResult(); _soPhase = 5; _soAt = _tm;
+                    break;
+                }
+                default:   // atıştan sonra sahne durur; sonra sıradaki atış ya da son
+                {
+                    _b.Z = 0;   // top yere iner (ağda / dışarıda)
+                    if (since < Math.Max(0.5, _c.ShootoutAfterSeconds)) break;
+                    if (SoDecided(_soTaken, _soGoals)) { SoEnd(); return; }
+                    _soKick++; _soPrev = taker; SoNextTaker(); _soPhase = 1; _soAt = _tm;
+                    break;
+                }
+            }
+        }
+
+        private void SoNextTaker()
+        {
+            int ti = SoTeam(_soKick); var ord = _soOrder[ti];
+            _soTaker = ord.Count == 0 ? _t[ti].Pitch.FirstOrDefault() : ord[_soNext[ti] % ord.Count]; _soNext[ti]++;
+            _soKeeper = _t[1 - ti].Gk ?? _t[1 - ti].Pitch.FirstOrDefault();
+        }
+
+        /// <summary>Vuruş anı: sonuç çekilir (gol / kurtarış / direk / dışarı), topun ve kalecinin gideceği yer görüntü için seçilir; top bir adım uçar (SimFrame: vuruş, şut).</summary>
+        private void SoKick()
+        {
+            var taker = _soTaker; var keeper = _soKeeper; int ti = taker.Team;
+            var att = _t[ti]; double fin = Eff(taker, taker.Comp[(int)Comp.Penalty]); double finC = fin > 15 ? 15 + (fin - 15) * 0.5 : fin;
+            double gkv = keeper == null ? 3 : Eff(keeper, keeper.Comp[(int)Comp.GkStop]);
+            // kaçırırsa takım elenir mi (bu atış "atmak zorunda"): kaçmış sayıp bakılır — kaçan atış ancak atanın aleyhine bitirebilir
+            var tk = (int[])_soTaken.Clone(); tk[ti]++;
+            _soMust = SoDecided(tk, _soGoals);
+            double compo = taker.A.Fm(Attr.Composure);
+            double press = (_c.ShootoutPressure + (_soMust ? _c.ShootoutMustScorePressure : 0)) * Clamp(1 + _c.ShootoutComposureSlope * (10 - compo) / 10.0, 0.1, 2.0);
+            double q = MatchRatings.Logistic(MatchRatings.Logit(_c.MatchXg[(int)ChanceType.Penalty]) + _c.MatchFinishSlope * (finC - 12) - _c.MatchKeeperSlope * (gkv - 12) - press);
+            q = Clamp(q, 0.30, 0.95);
+            _soGoal = Rnd() < q;
+            _soOut = _soGoal ? ShotOutcome.Goal : Rnd() < Clamp(_c.ShootoutSaveShare + 0.02 * (gkv - 12), 0.3, 0.85) ? ShotOutcome.Saved : Rnd() < 0.3 ? ShotOutcome.Post : ShotOutcome.Missed;
+            // görüntü: köşe (sol / orta / sağ), yükseklik; kalecinin atladığı yan
+            int side = Rnd() < 0.16 ? 0 : Rnd() < 0.5 ? -1 : 1; double gy = W / 2;
+            double ty = gy + side * (1.6 + 1.5 * Rnd()), tz = 0.15 + 1.9 * Rnd();
+            int dive = _soOut == ShotOutcome.Saved ? side : (Rnd() < 0.62 ? (side == 0 ? (Rnd() < 0.5 ? -1 : 1) : -side) : side);
+            _soKy = gy + dive * 2.4;
+            switch (_soOut)
+            {
+                case ShotOutcome.Goal: _soBx = GoalX + Toward * 1.2; _soBy = ty; _soBz = Math.Min(tz, 2.0); break;
+                case ShotOutcome.Saved: _soBx = GoalX - Toward * (2.5 + 3.0 * Rnd()); _soBy = gy + side * (2.0 + 2.0 * Rnd()); _soBz = 0; if (side == 0) _soKy = gy; break;
+                case ShotOutcome.Post: _soBx = GoalX - Toward * (4.0 + 4.0 * Rnd()); _soBy = gy + (side == 0 ? 1 : side) * (2.5 + 3.0 * Rnd()); _soBz = 0; break;
+                default: { bool over = Rnd() < 0.45; _soBx = GoalX + Toward * 3.0; _soBy = over ? ty : gy + (side == 0 ? 1 : side) * (4.3 + 1.5 * Rnd()); _soBz = over ? 3.0 + Rnd() : tz; break; }
+            }
+            _b.X = SpotX; _b.Y = W / 2; _b.Z = 0; _b.State = BallState.Flight; _b.IsShot = true; _b.Lofted = _soBz > 1.0; _b.Passer = taker; _b.Receiver = null; _kick = true;
+            _soPhase = 4; _soAt = _tm;
+        }
+
+        /// <summary>Atışın sonucu: sayaçlar, rapordaki atış skoru (ev – deplasman) ve olay.</summary>
+        private void SoResult()
+        {
+            var taker = _soTaker; int ti = taker.Team;
+            _soTaken[ti]++; if (_soGoal) _soGoals[ti]++;
+            _r.PensHome = _soGoals[0]; _r.PensAway = _soGoals[1];
+            string sc = $" ({_soGoals[0]}-{_soGoals[1]})", who = Surname(taker.P.Name), gk = _soKeeper != null ? Surname(_soKeeper.P.Name) : "the keeper";
+            string text = _soOut switch
+            {
+                ShotOutcome.Goal => $"{who} scores" + sc,
+                ShotOutcome.Saved => $"{who}'s penalty is saved by {gk}" + sc,
+                ShotOutcome.Post => $"{who} hits the post" + sc,
+                _ => (_soBz > 2.5 ? $"{who} blazes it over" : $"{who} puts it wide") + sc,
+            };
+            Emit(MatchEventType.Shootout, ti, lane: Lane.Centre, phase: MatchPhase.Shot, player: taker.P.Id, other: _soKeeper?.P.Id ?? -1, success: _soGoal, chance: ChanceType.Penalty, outcome: _soOut, text: text);
+        }
+
+        /// <summary>Atışlar bitti: kazanan, son düdük, maç biter.</summary>
+        private void SoEnd()
+        {
+            _r.PensHome = _soGoals[0]; _r.PensAway = _soGoals[1]; _r.ShootoutEndSeconds = (int)Math.Ceiling(_tm);
+            int w = _soGoals[0] > _soGoals[1] ? 0 : 1;
+            Emit(MatchEventType.FullTime, -1, text: $"{(w == 0 ? _r.HomeName : _r.AwayName)} win {Math.Max(_soGoals[0], _soGoals[1])}-{Math.Min(_soGoals[0], _soGoals[1])} on penalties");
+            Done = true;
+        }
+
         private void Finish()
         {
             RefreshResultPts();
@@ -5415,8 +5716,7 @@ namespace SuperLig.Core.Sim.Matches
         /// <summary>Taktik kaydı satırı (MatchReport.TacticLog): kim = insan takımında "manager", değilse "AI" (otomatik oynatmada insan kulübü de).</summary>
         private void TacLog(int team, string kind, string text)
         {
-            int sec = Math.Min((int)_tm, Math.Max(1, _r.TotalSeconds)); bool second = _halfTime;
-            int minute = second ? 45 + (sec - _r.FirstHalfSeconds) / 60 + 1 : sec / 60 + 1, cap = second ? 90 : 45, added = Math.Max(0, minute - cap); if (added > 0) minute = cap;
+            int sec = _period == 4 ? (int)_tm : Math.Min((int)_tm, Math.Max(1, _r.TotalSeconds)); var (minute, added) = _r.MinuteOf(sec, _period == 4 ? _lastPlay : _period);
             _r.TacticLog.Add(new TacticLogEntry { At = _tm, Minute = added > 0 ? $"{minute}+{added}" : minute.ToString(), Team = team, Kind = kind, Who = _t[team].In.Human ? "manager" : "AI", Text = text });
         }
         private static string Fd(double v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
@@ -5434,12 +5734,11 @@ namespace SuperLig.Core.Sim.Matches
 
         private void Emit(MatchEventType type, int team, Lane lane = Lane.Centre, MatchPhase phase = MatchPhase.BuildUp, int player = -1, int other = -1, bool success = false, ChanceType chance = ChanceType.BoxShot, double xg = 0, ShotOutcome outcome = ShotOutcome.Missed, string text = "", bool secret = false)
         {
-            int sec = Math.Min((int)_tm, _r.TotalSeconds);
-            // Gösterim dakikası: süren dakika; ikinci yarıda 45 + ikinci yarının saniyesi (ilk yarının uzatması atılır — devre düdüğü ilk yarıya yazılır); 45 / 90'ı aşan kısım uzatma
-            bool second = _halfTime && type != MatchEventType.HalfTime;
-            int minute = second ? 45 + (sec - _r.FirstHalfSeconds) / 60 + 1 : sec / 60 + 1, cap = second ? 90 : 45, added = Math.Max(0, minute - cap);
-            if (added > 0) minute = cap;
-            var e = new MatchEvent { Second = sec, At = Math.Min(_tm, _r.TotalSeconds), Minute = minute, Added = added, Type = type, Team = team, Lane = lane, Phase = phase, PlayerId = player, OtherId = other, Success = success, Chance = chance, Xg = xg, Outcome = outcome, Chain = _chain?.Index ?? 0, Text = text, HomeGoals = _r.HomeGoals, AwayGoals = _r.AwayGoals , Secret = secret };
+            int sec = _period == 4 ? (int)_tm : Math.Min((int)_tm, _r.TotalSeconds);   // atışlar oyunun bitişinden sonradır (saat sınırı yok)
+            // Gösterim dakikası (MatchReport.MinuteOf): süren dakika; bölümün başlangıcından geçen süre bölümün taban dakikasına eklenir (ilk yarının ek süresi atılır), tavanı aşan kısım ek süre.
+            // Devre / ara düdüğü bittiği bölüme yazılır (bölüm düdükten sonra değişir); atışların olayları oyunun son bölümünün dakikasıyla.
+            var (minute, added) = _r.MinuteOf(sec, _period == 4 ? _lastPlay : _period);
+            var e = new MatchEvent { Second = sec, At = _period == 4 ? _tm : Math.Min(_tm, _r.TotalSeconds), Minute = minute, Added = added, Type = type, Team = team, Lane = lane, Phase = phase, PlayerId = player, OtherId = other, Success = success, Chance = chance, Xg = xg, Outcome = outcome, Chain = _chain?.Index ?? 0, Text = text, HomeGoals = _r.HomeGoals, AwayGoals = _r.AwayGoals , Secret = secret };
             _r.Events.Add(e);
             if (_chain != null && type != MatchEventType.KickOff && type != MatchEventType.HalfTime && type != MatchEventType.FullTime) _chain.Events.Add(e);
         }

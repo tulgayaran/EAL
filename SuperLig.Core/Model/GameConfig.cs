@@ -56,6 +56,17 @@ namespace SuperLig.Core.Model
         /// <summary>PERSONEL MAAŞININ ADIMI (karar: maaşlar küsuratsızdır ve YUKARI yuvarlanır — dünya kurulurken, Model.Staff.RoundWage / StaffCsvLoader): StaffWageHighFrom'un (€1M) altındaki
         /// maaş StaffWageStep'in (€1K), ondan büyüğü StaffWageStepHigh'ın (€0,1M) katına yukarı yuvarlanır — listede "€227K p/a", "€1.3M p/a". Maaşı olmayan kişi 0 kalır.</summary>
         [DataMember(Order = 176)] public long StaffWageStep = 1_000, StaffWageStepHigh = 100_000, StaffWageHighFrom = 1_000_000;
+        /// <summary>PERSONEL MAAŞI KALİTEDEN (karar; Sim.StaffPool.ModelWages — dünya kurulurken, StaffCsvLoader.LoadInto): FM27'deki maaş kişinin kulübünün zenginliğini yansıtır, kaliteyle zayıf
+        /// ilişkilidir (aynı yıldızda 10–20 kat fark). StaffWageFromQuality açıkken maaş kaliteden hesaplanır: rol başına eğri verideki maaşa oturtulur — yarım yıldız dilimlerinde (en az StaffWageFitMin
+        /// kişi) maaşın logaritmasının ortancası, dilimin kalite ortancasına karşı, kişi sayısıyla ağırlıklı doğru (ln maaş = a + b × kalite) —, seviyesi rolün toplam maaşını korur; kişiye
+        /// ± StaffWageSpreadPct % oynama (kişi başına kura) ve yıldızla büyüyen çarpan: StaffWageUplift [0,5★'da, 5★'da] (arası doğrusal) — toplam para verideki kadar + %20–40. Daha iyi olan hep daha pahalıdır (aynı kalitede ± oynama kadar fark). Kapalıyken verideki maaş aynen.</summary>
+        [DataMember(Order = 176)] public bool StaffWageFromQuality = true;
+        [DataMember(Order = 176)] public double StaffWageSpreadPct = 15, StaffWageFitMin = 10;
+        [DataMember(Order = 176)] public double[] StaffWageUplift = { 1.2, 1.4 };
+        /// <summary>YILDIZ PRİMİ (karar; StaffPool.ModelWages): StaffWagePremiumFrom (4★) ve üstünde maaşa ek çarpan, yarım yıldız başına StaffWagePremium'un sıradaki değeri — 4★ ×1,2 · 4,5★ ×1,5 · 5★ ×2
+        /// (dizi bitince son değer). Üst yıldızlar doğrusaldan hızlı pahalanır; listenin en iyi 30'u €10M personel bütçesini bazı listelerde aşar (seçim gerekir).</summary>
+        [DataMember(Order = 176)] public double StaffWagePremiumFrom = 4;
+        [DataMember(Order = 176)] public double[] StaffWagePremium = { 1.2, 1.5, 2.0 };
         /// <summary>AÇILIŞ BAKİYESİ (Finans §2): draft kapanışında her insan kulübünün kasasına yönetimin koyduğu sabit para (Start-up Funds, €). Kalan transfer bütçesi kasaya GİRMEZ — FM gibi yönetimin bonservis harcama izni
         /// olarak durur. Maaşlar ve işletme giderleri her ay bu kasadan düşer; gelirler buraya girer; kasa eksiye düşebilir. Karar: 0 — açılış parası yok, kasa 0'dan başlar (defterde Start-up Funds satırı yazılmaz).</summary>
         [DataMember(Order = 16)] public long StartCash = 0;
@@ -235,6 +246,9 @@ namespace SuperLig.Core.Model
         /// <summary>FA Cup'ın 3. tur alanında Premier League ve Championship kulüplerinin (44) yanına alt liglerden KURAYLA giren kulüp sayısı (gerçekte 2. turdan gelen 20 kulüp):
         /// League One'dan ve League Two'dan (WorldGen.EuroDraw.FaCupReal; dünya seed'i + sezon).</summary>
         [DataMember(Order = 64)] public int FaCupLeagueOne = 13, FaCupLeagueTwo = 7;
+        /// <summary>CARABAO CUP (Sim.LeagueCup; WorldGen.EuroDraw.RunLeagueCup): 1. turu atlayıp 2. turda giren düşen kulüp sayısı — biten sezonda Premier League'den düşenlerden ligi en iyi
+        /// bitirenler (gerçek kural: 18. ve 19.); ilk sezon Championship'in kadro gücü en yüksek kulüpleri.</summary>
+        [DataMember(Order = 64)] public int LeagueCupRelegatedByes = 2;
 
         // ---- Scout seviyesi ve bilgi belirsizliği (bkz. Knowledge, Club.ScoutLevel) ----
         /// <summary>Scout seviyesi 1–5: scout kadrosunun kalitesinden (Sim.StaffEffects.ScoutLevel; personel yokken 3). Tanınmayan oyuncuda aralık genişlikleri seviyeye göre. CA aralığının ayrı bir
@@ -244,11 +258,12 @@ namespace SuperLig.Core.Model
         /// <summary>Kamu bilgisi (herkese eşit, bütçeden bağımsız): oyuncuların %KnowPublicPct'i (isteğe bağlı bant A yıldızları da: KnowPublicBandA)
         /// herkesçe tam; gerisi full ile partial ARASINDA — belirsizlik çarpanı [KnowMinFactor, 1] oyuncu + seed ile deterministik (herkese aynı),
         /// PA payı ve nitelik sınıfı çarpandan, CA aralığı nitelik aralıklarından (Knowledge.CaRange). INFO: full / good (çarpan &lt;0,45) / fair (&lt;0,75) / poor; paylar KnowPublicPct / KnowGoodPct / KnowFairPct / kalan.
-        /// Karar: beş seviye — scout listesinde FULL / GOOD / FAIR / POOR (10 / 25 / 35 / 30); NONE yalnız liste dışı (scoutlanmamış) oyuncudadır (Knowledge.Unscouted, VagueFactor).
+        /// Karar: scout listesinde FULL / GOOD / FAIR (14 / 36 / 50) — POOR YOKTUR (paylar 100'ü doldurur; POOR NONE'a çok yakındır, listede bir artısı olmaz). POOR yalnız sezonda görülür: eskiyen
+        /// raporun indiği son kademe (Sim.ScoutAge) ve bir haftalık görevden sonra en alt bantta kalan oyuncu. NONE yalnız liste dışı (scoutlanmamış) oyuncudadır (Knowledge.Unscouted, VagueFactor).
         /// Paylar yeni oyun kurulurken oyunun ayarına yazılır (WorldSettings.KnowShares, kayda girer): süren oyun kendi paylarıyla sürer.</summary>
-        [DataMember(Order = 38)] public double KnowPublicPct = 10;    // bant A'nın tamamı + bant dışının %10'u full; kalan good / fair / poor
+        [DataMember(Order = 38)] public double KnowPublicPct = 14;    // bant A'nın tamamı + bant dışının %14'ü full; kalan good / fair
         /// <summary>Kısmi tanınan payları (%): good (dar aralık) / fair (orta); kalan poor (en geniş). full + good + fair ≤ 100.</summary>
-        [DataMember(Order = 38)] public double KnowGoodPct = 25, KnowFairPct = 35;   // poor payı 30 (100 − full − good − fair)
+        [DataMember(Order = 38)] public double KnowGoodPct = 36, KnowFairPct = 50;   // poor payı 0 (100 − full − good − fair): scout listesinde POOR yok
         [DataMember(Order = 38)] public bool KnowPublicBandA = true;    // bant A yıldızları (OVR ≥ DraftBandA) özel kural (aşağıda); false → herkes gibi paylara göre
         /// <summary>Bant A: en ünlü KnowBandAFull yıldız (OVR sırasıyla) herkese TAM; kalanlar seed'e göre karışık sırayla KnowBandAGood good, KnowBandAFair fair, gerisi none.
         /// Karar: bütün ünlüler FULL — KnowBandAFull bandın büyüklüğünü aşar (999), kalan kotalar boşta kalır.</summary>
@@ -341,8 +356,9 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 78)] public int SeasonTicketDiscountMax = 50, SeasonTicketAiDiscountPct = 15, SeasonTicketDefaultDiscountPct = 15;
         /// <summary>Her ay sonu (biten ayın son günü tarihiyle): sponsorluk (reklam). Forma / ürün satışı Merch* ayarlarındadır (Sim.Finance.Merchandising).</summary>
         [DataMember(Order = 71)] public long IncomeSponsorshipMonthly = 4_000_000;
-        /// <summary>Maç başına TV geliri (ev ya da deplasman), CompetitionKind sırasıyla: Süper Lig, Champions League, Europa League, FA Cup, hazırlık.</summary>
-        [DataMember(Order = 72)] public long[] IncomeTvPerMatch = { 1_200_000, 3_500_000, 1_800_000, 400_000, 50_000 };
+        /// <summary>Maç başına TV geliri (ev ya da deplasman), CompetitionKind sırasıyla: Süper Lig, Champions League, Europa League, FA Cup, hazırlık, Championship (0), arka plan ligi (0),
+        /// Carabao Cup, Community Shield (karar: ikisi FA Cup kadar). Dizide yeri olmayan tür 0'dır.</summary>
+        [DataMember(Order = 72)] public long[] IncomeTvPerMatch = { 1_200_000, 3_500_000, 1_800_000, 400_000, 50_000, 0, 0, 400_000, 400_000 };
         /// <summary>Stad kapasitesi (oyun başında her kulübe; sekiz bölüme sabit paylarla bölünür) ve bilet fiyatı sınırları (€, bölüm başına). Bilet geliri (Gate Receipts) = seyirci × fiyat (Sim.Attendance).</summary>
         [DataMember(Order = 73)] public int StadiumCapacity = 50_000, TicketMin = 5, TicketMax = 300;
         /// <summary>Seyirci modeli: taban doluluk = AttendanceBaseFill + AttendanceSuccessFill × başarı (0–1); maç günü rastgelesi ± yüzde (standart sapma).</summary>
@@ -350,8 +366,9 @@ namespace SuperLig.Core.Model
         /// <summary>Maç günü geliri (yiyecek, içecek, otopark): seyirci başına € (kombineli seyirci de harcar — bilet gelirinin yüzdesi değil).</summary>
         [DataMember(Order = 74)] public double IncomeMatchDayPerHead = 13;
         // ---- Giderler (§6.5): A takımı maaşları her ay sonu yıllık toplamın 1/12'si (ayar yok) ----
-        /// <summary>Deplasman maçı başına yol gideri, CompetitionKind sırasıyla.</summary>
-        [DataMember(Order = 75)] public long[] ExpenseTravelPerAwayMatch = { 40_000, 150_000, 150_000, 40_000, 20_000 };
+        /// <summary>Deplasman maçı başına yol gideri, CompetitionKind sırasıyla (IncomeTvPerMatch ile aynı sıra: … hazırlık, Championship 0, arka plan ligi 0, Carabao Cup, Community Shield —
+        /// ikisi FA Cup kadar). Tarafsız sahada iki kulüp de öder.</summary>
+        [DataMember(Order = 75)] public long[] ExpenseTravelPerAwayMatch = { 40_000, 150_000, 150_000, 40_000, 20_000, 0, 0, 40_000, 40_000 };
         /// <summary>Ev maçı gideri (güvenlik, temizlik, personel): seyirci başına €.</summary>
         [DataMember(Order = 76)] public double ExpenseMatchDayPerHead = 6.5;
 
@@ -368,8 +385,10 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 84)] public double MatchHomeBoost = 0.03, MatchHomeBoostMin = 0.008, MatchDayFormSd = 0.04;
         /// <summary>KALİTE KONTRASTI (maç motoru; karar — Motor §3.6, §23.17): maçta oyuncular arası kalite farkının çarpanı k. Maç başında her oyuncunun bütün nitelikleri
         /// yuvarla((k − 1) × (OVR − maçın ilk 22'sinin OVR ortalaması)) iç puan kayar (Sim.Matches.MatchSim.QualityAttrs); denk takımların maçı değişmez. 1 = kapalı.
-        /// Ölçü (Premier League'in 19 yapay zekâ kulübü, 3 sezon): 1,75 → şampiyon 84–98, sonuncu 20–23 puan, Best11'de 1 OVR sezonda 5,5 puan; 1 → 72–77, 28–35, 2,4 puan.</summary>
-        [DataMember(Order = 84)] public double MatchQualityContrast = 1.75;
+        /// Ölçü (Premier League'in 19 yapay zekâ kulübü, 3 sezon): 1,75 → şampiyon 84–98, sonuncu 20–23 puan, Best11'de 1 OVR sezonda 5,5 puan; 1 → 72–77, 28–35, 2,4 puan.
+        /// Oyunun değeri 1,4 (karar: güçlü takımların puanı ve averajı daha düşük, lig gerçeğinden sıkışık — Motor §23.17, §23.21). Ölçü (§23.22 — kayıttaki lig, 19 kulüp, 36 maç, dört sezon): şampiyon 69–82 puan
+        /// (38 maça ≈ 73–87), ilk üç ort. 70–72 puan, sonuncu ≈ 23 puan, puan sapması 16,0–16,8; 1 OVR sezonda ≈ 4 puan (hesap).</summary>
+        [DataMember(Order = 84)] public double MatchQualityContrast = 1.4;
         /// <summary>Galibiyet priminin motordaki canlandırması: bir aylık maaş yükü kadar primde bu kadar (karekökle; MatchTeamInput.BonusRatio).</summary>
         [DataMember(Order = 84)] public double MatchBonusBoost = 0.02;
         /// <summary>Galibiyet primi için yönetimin üst sınırı (GameSession.BonusCap): kasanın (artıysa) %BonusCapCashPct'i + bu sezonun net kârının (artıysa) %BonusCapProfitPct'i, en az BonusCapFloor (zararda bile),
@@ -377,9 +396,10 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 85)] public long BonusCapFloor = 250_000;
         [DataMember(Order = 85)] public double BonusCapCashPct = 1.0, BonusCapProfitPct = 5.0, BonusCapWageMonths = 1.0;
         /// <summary>Faul yüzdesi (müdahale başına; ceza sahası dışında × 0,30, içinde × MatchBoxFoulK), sarı kart yüzdesi (faul başına), doğrudan kırmızı yüzdesi (faul başına).
-        /// Faul, kırmızı kart ve penaltı Premier League düzeyindedir, sarı kart maç başına 2,5'tir (karar: Premier League'in 4,1'i oyunda fazla). Ölçü (200 maç, yapay zekâ): maç başına 22,6 faul, sarı 2,59
-        /// (dokuz faulden biri), kırmızı 0,145 (üçte ikisi ikinci sarıdan — MatchYellowBookedK), penaltı 0,28 (MatchBoxFoulK); Premier League: ≈ 22 faul, 4,1 sarı, 0,14 kırmızı, 0,23–0,28 penaltı.</summary>
-        [DataMember(Order = 85)] public double MatchFoulPct = 66.5, MatchYellowPct = 12.2, MatchRedPct = 0.42;
+        /// Faul Premier League düzeyindedir; KARTLAR VE PENALTI ONUN ALTINDADIR (karar: gerçek ligin sayıları oyunda fazla geliyor) — sarı kart maç başına 2,0, kırmızı ≈ 0,09, penaltı ≈ 0,23.
+        /// Ölçü (200 maç, yapay zekâ): maç başına 24,6 faul, sarı 2,01 (on iki faulden biri), kırmızı 0,11 (olasılık toplamı 0,090: doğrudan 0,052 + ikinci sarı 0,038 — MatchYellowBookedK),
+        /// penaltı 0,25 (MatchBoxFoulK); Premier League: ≈ 22 faul, 4,1 sarı, 0,14 kırmızı, 0,23–0,28 penaltı.</summary>
+        [DataMember(Order = 85)] public double MatchFoulPct = 66.5, MatchYellowPct = 9.0, MatchRedPct = 0.28;
         /// <summary>Maç sakatlığı: takım başına 45 sn'de bir binde olasılık (adıma ölçekli): 3,0 → ~0,39 sakatlık / takım / maç (gerçek ~0,4). Ağırlık payları MatchInjury*Pct.</summary>
         [DataMember(Order = 86)] public double MatchInjuryPerMille = 3.0;
         /// <summary>Maç sakatlığının ağırlık payları (%): çok hafif (Minor), hafif (Moderate), orta (Serious); kalanı ağır (Major) — 38 / 38 / 19 → ağır %5. Sınıf süreleriyle (InjuryDays*)
@@ -389,6 +409,17 @@ namespace SuperLig.Core.Model
         /// MatchSubWindowGap saniye içindeki değişiklikler aynı duraklama; ikinci yarının ilk MatchSubHalfGrace saniyesindeki değişiklik devre arası sayılır.</summary>
         [DataMember(Order = 158)] public int MatchSubs = 5, MatchSubWindows = 3;
         [DataMember(Order = 159)] public double MatchSubWindowGap = 10, MatchSubHalfGrace = 90;
+        /// <summary>UZATMA (eleme berabere bitince; Sim.Knockouts kuralı, MatchSim.StartExtraTime): ExtraTimeHalfMinutes dakikalık iki yarı; ek süre yarı başına ExtraTimeAddedFirst / ExtraTimeAddedSecond
+        /// aralığından (dakika, iki uç dâhil, maç kurası). Uzatma arasında sahadakilerin enerjisine ExtraTimeRest eklenir (en çok başlangıç enerjisi). Uzatmada ExtraTimeSubs ek değişiklik ve ExtraTimeWindows
+        /// ek oyun içi duraklama gelir (IFAB Kural 3; kullanılmamış haklar devreder); uzatma arasındaki ve uzatmanın devre arasındaki değişiklik duraklama sayılmaz (MatchSubHalfGrace).
+        /// PENALTI ATIŞLARI (MatchSim.ShootoutStep): sırayla ShootoutKicks'er atış, sonra tek tek. Gol olasılığı maç içi penaltının hesabıdır (MatchXg[Penalty], vurucunun penaltı bileşiği, kalecinin kurtarışı,
+        /// enerji ve ruh hali) eksi baskı: ShootoutPressure logit, kaçırırsa takımın elendiği atışta + ShootoutMustScorePressure; baskı soğukkanlılıkla ölçeklenir — çarpan 1 + ShootoutComposureSlope ×
+        /// (10 − Composure) / 10 (20'de 1 − eğim, 1'de 1 + 0,9 × eğim). Kaçan atışın kurtarış payı ShootoutSaveShare + kalecinin kurtarış bileşiğinin 12'den her puanı için 0,02; kalanı direk ya da dışarı.
+        /// Sahne (yalnız görüntünün süresi): atıcı orta çizgiden noktaya ShootoutWalkSpeed m/sn yürür, işarette ShootoutSetSeconds bekler, atıştan sonra ShootoutAfterSeconds sn sahne durur.</summary>
+        [DataMember(Order = 336)] public int ExtraTimeHalfMinutes = 15, ExtraTimeSubs = 1, ExtraTimeWindows = 1, ShootoutKicks = 5;
+        [DataMember(Order = 336)] public int[] ExtraTimeAddedFirst = { 1, 2 }, ExtraTimeAddedSecond = { 1, 3 };
+        [DataMember(Order = 336)] public double ExtraTimeRest = 3, ShootoutPressure = 0.15, ShootoutMustScorePressure = 0.35, ShootoutComposureSlope = 0.6, ShootoutSaveShare = 0.65;
+        [DataMember(Order = 336)] public double ShootoutWalkSpeed = 4.5, ShootoutSetSeconds = 1.5, ShootoutAfterSeconds = 3;
         /// <summary>Yapay zekâ yorgunluk değişikliğinde iki duraklama arası en az (sn): 3 duraklama 58'–85' arasına yayılır (10 dk).</summary>
         [DataMember(Order = 160)] public double MatchSubAiGap = 600;
         /// <summary>Sponsorluk ve başarı (Sim.Finance.SeasonSuccess): ilk sezon herkese IncomeSponsorshipMonthly; sonraki sezonun aylık sponsorluğu = taban × (SponsorFloorPct + (SponsorCeilPct − SponsorFloorPct) × S) / 100,
@@ -520,6 +551,32 @@ namespace SuperLig.Core.Model
         /// Cum Match Practice / Defending · Cmt Technical / Possession · Paz Rest / Rest: haftada Physical 1, Attacking 2, Defending 2, Possession 1, Technical 2, Tactical 2, Match Practice 1. Training sayfasındaki COPY DEFAULTS TO
         /// haftayı bununla doldurur; yakınında maç olmayan yapay zekâ kulübü bununla çalışır. NÖTR PLAN BU HAFTADIR: alan seviyelerinin nötr noktası (Training sayfasındaki beyaz çizgiler; maçta "etkisiz" seviye) bu haftanın dengesidir.</summary>
         [DataMember(Order = 329)] public int[] TrainDefaultWeek = { 5, 1, 3, 0, 2, 6, 1, 3, 7, 2, 6, 4, 5, 5 };
+        /// <summary>FARKTA VİTES DÜŞÜRME (karar; Sim.Matches.MatchSim.RefreshMenDials, Tw — Motor §19.7): MatchCoastLead (3) ve üstü farkla öndeki takım maçı yönetir — düğmeleri MatchCoastDials kadar kayar
+        /// [tempo, pres, risk, ileri çıkan] (hücum isteği iner; pres 0: savunması zayıflamaz), zaman geçirmesi en az MatchCoastTimeWaste (Time wasting Never'da oyalanmaz). Nitelikler değişmez. Fark eşiğin altına inince
+        /// kalkar. İnsan ve yapay zekâ takımlarında aynı işler. Ölçü (iki sezon, 684 maç, aynı tohumlar): 5+ farklı skor %3,8 → %2,3, 3+ öndeyken atılan gol −%26, ilk üçün averajı −3, puanlar aynı. Nitelik düşürmek
+        /// (denendi: × 0,97) 3-0'dan 3-3'e dönen maçları %3'e çıkarıyordu. MatchCoastLead 0 = kapalı.</summary>
+        [DataMember(Order = 330)] public int MatchCoastLead = 3;
+        [DataMember(Order = 330)] public double MatchCoastTimeWaste = 0.75;
+        [DataMember(Order = 330)] public double[] MatchCoastDials = { -0.15, 0, -0.20, -0.20 };
+        /// <summary>OYUNCU BAŞINA DİNLENME (karar; TRAINING › Individual › REST — IndividualTrainingCommand Target = Rest; Player.RestUntilDay): bir oyuncunun tek seferde alabileceği en uzun dinlenme (gün, bugün dâhil).
+        /// Dinlenen oyuncunun kondisyonu iki Rest seansıyla toparlanır (TrainCondRest), o gün antrenman sakatlığı, idman maçının maç formu ve bireysel antrenmanı yoktur; takımın alan seviyeleri ve Tactical
+        /// kazancı antrenmana çıkan sağlam oyuncuların payıyla çarpılır (Sim.TeamTraining.Participation).</summary>
+        [DataMember(Order = 331)] public int PlayerRestMaxDays = 7;
+        /// <summary>SCOUT İŞLERİ (karar; tasarım §5.4 "Scout işleri"; Sim.ScoutJobs, GameSession.Scouting). TALİMATLI ARAMA: haftalık ücret ScoutSearchWeekFee [ülke ya da lig, kıta, bütün dünya] (€;
+        /// görev başında WeekFee × hafta ödenir, iş yarıda bırakılınca başlamamış haftaların ücreti geri gelir); süre seçenekleri ScoutSearchWeeks (hafta). Scout her haftanın sonunda ölçütlere
+        /// uyan, henüz tam bilinmeyen oyunculardan ortalama ScoutSearchPerWeek × (0,5 + q) × bölge bilgisi oyuncu bulur (q = scoutun Judging Ability ve Potential ortalaması / 20; kesirli kısım kura;
+        /// aranan havuzla sınırlı). BÖLGE BİLGİSİ ScoutSearchKnow [kendi ülkesi, kendi kıtası, başka yer, bütün dünya] — uyruğuna göre; Adaptability (1–20) eksiğin ScoutSearchAdaptShare'ini
+        /// kapatır. Bulunan oyuncu %ScoutSearchFullPct [q = 0, q = 1] olasılıkla TAM, değilse GOOD gelir. Scout şimdiki seviyeyi ve potansiyeli kendi gözüyle ölçer: Judging kurası (KnowScoutExactPct)
+        /// yanlış çıkarsa 1–ScoutSearchJudgeDev OVR sapar (zayıf scout ölçüte uymayanı getirebilir). Yetenek ve potansiyel yıldız aralığıyla aranır (StarRating — mutlak yıldız).
+        /// Rakip analizinin ayarı yoktur (rakip raporunu hazırlayan scout: kalitesi raporu değiştirmez).</summary>
+        [DataMember(Order = 332)] public long[] ScoutSearchWeekFee = { 10_000, 15_000, 20_000 };
+        [DataMember(Order = 332)] public int[] ScoutSearchWeeks = { 1, 2, 4, 8, 12 };
+        [DataMember(Order = 332)] public double ScoutSearchPerWeek = 1.5, ScoutSearchAdaptShare = 0.5;
+        [DataMember(Order = 332)] public double[] ScoutSearchKnow = { 1.0, 0.75, 0.5, 0.8 }, ScoutSearchFullPct = { 50, 90 };
+        [DataMember(Order = 332)] public int ScoutSearchJudgeDev = 3;
+        /// <summary>KOÇ İŞLERİ (karar; Sim.CoachJobs; tasarım §7.0 "Koç işleri"): bir işte TAM ETKİ için gereken tam zamanlı koç sayısı — [genel iş (Attacking, Defending, Possession, Technical,
+        /// Tactical, Youth), Physical, Goalkeeping]. Tam zamanlı koç işin oyuncularının 1 / gereken kadarına yetişir; birden çok işe bakan koçun emeği işlerine eşit bölünür.</summary>
+        [DataMember(Order = 333)] public int[] CoachJobNeed = { 2, 2, 1 };
         /// <summary>AĞ KALP ATIŞI (Net.NetHost / NetClient): host her NetPingSeconds saniyede Ping yollar; NetTimeoutSeconds boyunca hiç paket gelmeyen koltuk kopmuş sayılır (lobi herkese gider, nokta kırmızı) — istemci de host'tan
         /// bu süre paket görmezse kopmuş sayar (Reconnect penceresi). Yalnız TCP kapanışına güvenilmez: WiFi kopması / uyku / çökme "sessiz" kopmadır, dakikalarca bağlı görünürdü.
         /// NetTimeoutSeconds 20: kısa kesintide (birkaç saniyelik internet takılması) kimse düşürülmez — TCP eksik paketi kendisi yeniden yollar.
@@ -590,6 +647,38 @@ namespace SuperLig.Core.Model
         /// Seans kodları TrainingSession sırası: 0 Physical · 1 Attacking · 2 Defending · 3 Tactical · 4 Possession · 5 Rest · 6 Technical · 7 Match Practice.</summary>
         [DataMember(Order = 277)] public int AiTrainRestAfter = 1;
         [DataMember(Order = 277)] public int[] AiTrainAfter = { 5, 5 }, AiTrainSeatAfter = { 3, 5 }, AiTrainPlan = { 6, 4, 1, 2, 6, 2, 7, 1, 5, 0 };
+        /// <summary>YAPAY ZEKÂNIN ANTRENMAN KALIPLARI (karar; Sim.AiTraining, TrainingSchedule.AiPatterns): yapay zekâ kulüpleri tek planla değil, kulübe ve rakibe göre seçilen kalıpla çalışır; insan menajer gibi
+        /// slotlarının bir kısmını Tactical'a harcar (eskiden o slotlar Rest'ti). Her satır bir kalıp: "tür: ertesi-gün 5-gün 4-gün 3-gün 2-gün 1-gün" — tür normal / defensive / attacking; günler maçın ertesi günü,
+        /// sonra maça 5, 4, 3, 2, 1 gün kala; her gün "sabah-öğleden sonra". Seans adları: Physical · Attacking · Defending · Tactical · Possession · Rest · Technical · MatchPractice (ilk üç harf yeter).
+        /// Kalıptaki Tactical sayısı kulübün alışkanlığıyla eşleşir: AiTrainTacticalShare = haftada 1 · 2 · 3 Tactical seans yapan kulüplerin payı (%; kulübe sabit, kurayla).
+        /// Haftanın türü sıradaki maçın kadro gücü farkından (Best11 puanı): rakip güçlüyse defansif hafta — deplasmanda fark ≥ AiTrainGapEasy, evde ≥ AiTrainGapHard; rakip zayıfsa hücum haftası —
+        /// evde fark ≥ AiTrainGapEasy, deplasmanda ≥ AiTrainGapHard; tarafsız sahada ikisinin ortası. Temkinli menajer defansife AiTrainGapProfile puan daha kolay, hücuma o kadar zor geçer; cesur menajer tersi.
+        /// Denge kuralı: tek yönlü haftanın ihmal ettiği alan (defansif haftada Attacking, hücum haftasında Defending) nötrün AiTrainNeglect (normalize) kadar altına indiyse o gün normal kalıpla çalışılır.
+        /// Eşikler Premier League kulüplerinde haftaların yaklaşık dörtte biri defansif, dörtte biri hücum olacak biçimde ayarlıdır (kayıttan sayım: %21 defansif · %28 hücum · %50 normal; Championship'te güç farkları küçüktür, oran düşer). Maça 5 günden uzak günlerde varsayılan hafta (TrainDefaultWeek); geçerli kalıp yoksa eski tek plan
+        /// (AiTrainAfter + AiTrainPlan). Vekil / otomatik oynatmadaki insan kulübü kalıp kullanmaz (AiTrainSeatAfter + AiTrainPlan).</summary>
+        [DataMember(Order = 277)] public string[] AiTrainPatterns =
+        {
+            "normal: Rest-Tactical Physical-Attacking MatchPractice-Defending Technical-Tactical Attacking-Defending Technical-Possession",
+            "normal: Rest-Rest Physical-Attacking MatchPractice-Defending Technical-Tactical Attacking-Defending Technical-Possession",
+            "normal: Rest-Tactical Physical-Tactical MatchPractice-Attacking Defending-Technical Attacking-Defending Tactical-Possession",
+            "normal: Rest-Tactical Physical-Attacking Physical-Defending Technical-Tactical Attacking-Defending Technical-Possession",
+            "normal: Rest-Rest Physical-Possession MatchPractice-Technical Attacking-Defending Technical-Possession Tactical-Technical",
+            "normal: Rest-Tactical Physical-Attacking MatchPractice-Defending Tactical-Technical Defending-Possession Tactical-Technical",
+            "defensive: Rest-Tactical Physical-Defending MatchPractice-Defending Technical-Tactical Defending-Possession Technical-Possession",
+            "defensive: Rest-Rest Physical-Defending MatchPractice-Attacking Defending-Technical Defending-Possession Tactical-Technical",
+            "defensive: Rest-Tactical Physical-Defending MatchPractice-Tactical Defending-Technical Defending-Possession Tactical-Technical",
+            "defensive: Rest-Rest Physical-Defending MatchPractice-Attacking Defending-Tactical Attacking-Defending Technical-Possession",
+            "defensive: Rest-Tactical Physical-Defending Defending-Technical Defending-Tactical Defending-Possession Technical-Possession",
+            "defensive: Rest-Tactical Physical-Defending MatchPractice-Attacking Defending-Tactical Defending-Technical Tactical-Possession",
+            "attacking: Rest-Tactical Physical-Attacking MatchPractice-Attacking Technical-Tactical Attacking-Possession Technical-Possession",
+            "attacking: Rest-Rest Physical-Attacking MatchPractice-Defending Attacking-Technical Attacking-Possession Tactical-Technical",
+            "attacking: Rest-Tactical Physical-Attacking MatchPractice-Tactical Attacking-Technical Attacking-Possession Tactical-Technical",
+            "attacking: Rest-Rest Physical-Attacking MatchPractice-Technical Attacking-Tactical Attacking-Possession Technical-Possession",
+            "attacking: Rest-Tactical Physical-Attacking Attacking-Technical Attacking-Tactical Attacking-Possession Technical-Possession",
+            "attacking: Rest-Tactical Physical-Attacking MatchPractice-Defending Attacking-Tactical Attacking-Technical Tactical-Possession",
+        };
+        [DataMember(Order = 277)] public double[] AiTrainTacticalShare = { 30, 45, 25 };
+        [DataMember(Order = 277)] public double AiTrainGapEasy = 2, AiTrainGapHard = 4, AiTrainGapProfile = 0.5, AiTrainNeglect = 0.12;
         /// <summary>PAZAR TAKVİMİ (karar; Sim.SaleAi.MarketOpen / MarketStart): bir transfer penceresi kapandıktan sonra yapay zekâ kulüpleri insan kulüplerinin oyuncularına ilgi göstermez, teklif getirmez.
         /// Kış penceresi kapandıktan sonra her kulüp yaz hazırlığına kendi gününde başlar: TransferSummerStart aralığından (ay, gün – ay, gün: 1 Nisan – 31 Mayıs) kulüp ve sezon başına kurayla. Yaz penceresinden
         /// sonra kış hazırlığı açılıştan SaleApproachLeadDays gün önce başlar.</summary>
@@ -632,15 +721,11 @@ namespace SuperLig.Core.Model
         /// ilk AiRenewKeepTop içindeyse ya da yaşı AiRenewMaxAge'in altındaysa AiRenewYears yıl ([en az, en çok]; oyuncu başına kura) uzar; ötekiler — yaşı AiRenewMaxAge ve üstü, ilk AiRenewKeepTop
         /// dışında — serbest kalır. AiRenewKeepTop 0 ve AiRenewMaxAge 0: sözleşmesi biten herkes serbest; AiRenewMaxAge 99: kimse serbest kalmaz.</summary>
         [DataMember(Order = 284)] public int AiRenewKeepTop = 18, AiRenewMaxAge = 30;
-        /// <summary>EMEKLİLİK (karar; Sim.Retirement; tasarım §2.9). Kulübü olan oyuncu sezon başında (1 Temmuz; ilk sezonda dünya kurulurken) kurayla bırakacağını açıklar ve sezon sonunda (30 Haziran)
-        /// bırakır. Olasılık yaşa göredir — FM27 verisinin yaş dağılımından (bir üst yaşta kalmayanların oranı): RetirePct[i], yaş = RetireFromAge + i için % (33 → 20 … 42 → 80; dizi biterse son
-        /// değer); RetireCertainAge ve üstü kesin. Kalecide yaş RetireGkAgeShift yıl geç sayılır (36'dan başlar). KULÜPSÜZ oyuncu açıklamaz: 30 Haziran'da RetireFreeFromAge yaşından itibaren
-        /// aynı tablonun olasılığı + RetireFreeBonusPct puanla hemen bırakır (kalecide de yaş kaydırmasıyla). OVR'ı RetireFreeLowOvr'ın altındaki kulüpsüz oyuncu yaşına bakılmadan bırakır
-        /// (karar: bir sezon kulüp bulamayan zayıf oyuncu — çoğu U21'den çıkarılmış genç — havuzda birikmesin; 64 = CA 1★'ın üst sınırı).</summary>
-        [DataMember(Order = 293)] public int RetireFromAge = 33, RetireCertainAge = 45, RetireGkAgeShift = 3, RetireFreeFromAge = 31;
-        [DataMember(Order = 293)] public double[] RetirePct = { 20, 28, 32, 38, 42, 46, 55, 60, 70, 80 };
-        [DataMember(Order = 293)] public double RetireFreeBonusPct = 40;
-        [DataMember(Order = 293)] public int RetireFreeLowOvr = 64;
+        /// <summary>EMEKLİLİK (karar; Sim.Retirement; tasarım §2.9). Oyuncu RetireDrawAge yaşına girdiği sezonun başında (1 Temmuz, yaşlar arttıktan sonra; dünya kurulurken o yaşta ve üstündeki
+        /// herkes) son sezonunun yaşını çeker (Player.RetireAge): saha oyuncusu RetireAgeOutfield, kaleci RetireAgeGk [en az, en çok], eşit olasılıkla. Yaşı buna varınca sezon başında bırakacağını
+        /// açıklar (Player.Retiring) ve sezon sonunda (30 Haziran) bırakır; o güne kadar herkese — scout gerekmeden — "Thinking of retiring in N years" görünür. Kulüpsüz oyuncu da yalnız bu yaşla bırakır.</summary>
+        [DataMember(Order = 293)] public int RetireDrawAge = 34;
+        [DataMember(Order = 293)] public int[] RetireAgeOutfield = { 35, 38 }, RetireAgeGk = { 37, 40 };
         /// <summary>YILLIK GENÇ GİRİŞİ (karar; tasarım §8; World.Academy, GameSession.YouthIntake, WorldGen.YouthAcademy.Intake). U18 listesinin oyuncusu U18IntakeAge yaşına girdiği yılın
         /// 1 Temmuz'unda kulübünün U21 kadrosuna girer (19: 2008 doğumlu 2027'de; daha yaşlılar ilk geçişte). İnsan kulüplerine her yıl U18ClassSize toplamı kadar genç eşit dağıtılır
         /// (1 · 2 · 2 · 3 = 8; sınıflar U21 dağıtımındaki potansiyel sınıfları — U21ClassPaStar); sınıfın CA aralığı o yıl Premier League'in yapay zekâ kulüplerine giren aynı sınıftaki
@@ -659,8 +744,9 @@ namespace SuperLig.Core.Model
         /// 1 Eylül'e kadar açıktır. BÜTÇE: her sezon başında A takımının piyasa değerleri toplamının AiBudgetPct yüzdesi (kulüp + sezon başına kura) + önceki sezondan kalanın AiBudgetCarryPct yüzdesi;
         /// satış gelirinin SaleToTransferBudgetPct'si eklenir, alımın bonservisi düşer. ALIM HAKKI: pazar dönemi başına kurayla — yazın AiBuysSummer, kışın AiBuysWinter ([en az, en çok]); insan kulübüne
         /// oyuncu satan kulüp bir hak daha kazanır. Kulüp her gün kalan hak ÷ dönemin kalan günü olasılıkla pazara çıkar. MEVKİ: kadro şablonunun (SquadFiller) her sınıfı için ağırlık =
-        /// AiNeedBase + (ilk 11 ortalaması − sınıfın ilk tercihlerinin ortalaması, eksi değilse) + eksik oyuncu sayısı × AiNeedDepth; sınıf bu ağırlıklarla kurayla seçilir. ADAY: ana mevkisi o sınıftan,
-        /// OVR'ı sınıfın en zayıf oyuncusundan en az AiBuyMinGain yüksek (sınıfta eksik varsa yedek seviyesi yeter) ve kulübün ilk 11 ortalamasını en çok AiBuyFitHigh aşan, yaşı en çok AiBuyMaxAge.
+        /// AiNeedBase + (ilk 11 ortalaması − sınıfın ilk tercihlerinin ortalaması, eksi değilse) + eksik oyuncu sayısı × AiNeedDepth — sınıf DOLUYSA yalnız ortadaki terim (ilk tercihleri ilk 11
+        /// ortalamasından zayıf olmayan dolu sınıf kuraya girmez; AiClubs.SlotNeed); sınıf bu ağırlıklarla kurayla seçilir. ADAY: ana mevkisi o sınıftan, OVR'ı her durumda en az kulübün yedek
+        /// seviyesinde, sınıf doluysa ayrıca şablon sayısındaki son oyuncudan en az AiBuyMinGain yüksek ve kulübün ilk 11 ortalamasını en çok AiBuyFitHigh aşan, yaşı en çok AiBuyMaxAge.
         /// Sıra: OVR + (potansiyel − OVR) × gelişimin yaş çarpanı (Development.AgeFactor) × AiBuyPotentialWeight − (yaş − AiBuyAgeFrom, eksi değilse) × AiBuyAgePenalty ± AiBuyNoise (kura);
         /// en iyi AiBuyTries adaya sırayla gidilir. HARCAMA: o alımda harcanabilir tutar = kullanılabilir bütçenin AiBuySpendPct yüzdesi (alım başına kura); bonservis ayrıca oyuncunun değerinin
         /// SaleCeilingListed / SaleCeilingUnlisted yüzdesini aşmaz. Satan kulüp Sim.TransferAi'nin satış kararını verir (yer, ret olasılığı, güç farkı; fiyat = değer × TransferAsk* × TransferAskFloor);
@@ -726,12 +812,14 @@ namespace SuperLig.Core.Model
         /// Premier League'deki orana göre (şampiyonun toplam geliri sonuncununkinin ≈ 1,65 katı), kupa ve Avrupa ödülleri gerçek tutarların yarısı. PrizeLeaguePerPlace: sezon sonu günü lig
         /// sırasına göre pay başına tutar — sonuncu 1 pay, şampiyon kulüp sayısı kadar pay. PrizeChampionsLeague / PrizeEuropaLeague: [lig evresinde galibiyet, beraberlik, play-off'a kalma,
         /// son 16, çeyrek final, yarı final, final, kupa] — tura kalan kulübe o tur kurulduğunda, galibiyet ve beraberlik maçın ertesi günü. PrizeFaCup: turu kazanana [3. tur, 4. tur, 5. tur,
-        /// çeyrek, yarı, final]; PrizeFaCupLosers: [yarı finalde elenen, finalist]. Katılım ücreti yoktur (maç başı yayın geliri karşılar — IncomeTvPerMatch). Para kasaya girer; ligin bütün
+        /// çeyrek, yarı, final]; PrizeFaCupLosers: [yarı finalde elenen, finalist]. PrizeLeagueCup (Carabao Cup — gerçek 2025/26 tutarları, yarıya bölünmez): turu kazanana [1. tur, 2. tur, 3. tur,
+        /// 4. tur, çeyrek, yarı (iki ayağın toplamı), final]; PrizeLeagueCupLosers: [finalist] (yarı finalde elenene para yok). Community Shield'ın ödülü yoktur. Katılım ücreti yoktur (maç başı yayın geliri karşılar — IncomeTvPerMatch). Para kasaya girer; ligin bütün
         /// kulüpleri alır.</summary>
         [DataMember(Order = 297)] public long PrizeLeaguePerPlace = 1_600_000;
         [DataMember(Order = 297)] public long[] PrizeChampionsLeague = { 1_050_000, 350_000, 500_000, 5_500_000, 6_250_000, 7_500_000, 9_250_000, 3_250_000 };
         [DataMember(Order = 297)] public long[] PrizeEuropaLeague = { 225_000, 75_000, 150_000, 875_000, 1_250_000, 2_250_000, 3_500_000, 3_000_000 };
         [DataMember(Order = 297)] public long[] PrizeFaCup = { 70_000, 75_000, 140_000, 280_000, 620_000, 1_240_000 }, PrizeFaCupLosers = { 310_000, 620_000 };
+        [DataMember(Order = 297)] public long[] PrizeLeagueCup = { 5_850, 8_190, 11_700, 17_550, 29_250, 29_250, 117_000 }, PrizeLeagueCupLosers = { 58_500 };
         /// <summary>TEKNİK EKİP SÖZLEŞMESİNİN YENİLENMESİ (karar; tasarım §7.0; Sim.StaffPool.Expiring / RenewWage, StaffCommand Renew, GameSession.HumanStaffContractsExpire). İnsan kulübünün
         /// personeli sözleşmesinin son sezonunda yenilenir: yeni maaş = maaş × (1 + StaffRenewRaisePct %; kişi + sözleşme başına kura), adıma yuvarlı; yeni sözleşme bu sezonun bitişinden
         /// StaffContractYears sezon sonrasına. Yenilenmeyen kişi 30 Haziran'da havuza döner.</summary>
@@ -753,18 +841,23 @@ namespace SuperLig.Core.Model
         /// hiçbir yarışmaya girmez, kuruluş draft'ına girmez, satar ama almaz; oyuncuları sezon içinde aranır, scout edilir ve transfer edilir. Gücü verideki tam kadrosundan saklanır
         /// (Club.PoolBest11). Süzgeci geçen oyuncusu olmayan kulüp yüklenmez. Kapalıyken yalnız kapsamdaki kulüpler yüklenir.
         /// TRANSFER HABERİ (GameSession.AiTransferNewsDaily): AiTransferNews açıkken yapay zekâ kulüplerinin o günkü transferlerinden HABER DEĞERİ olanlar oturan menajerlerin gelen kutusuna tek
-        /// mesajda düşer — ALAN kulüp Premier League kulübü ya da NewsBigLeagues liglerinden birinin en itibarlı NewsBigClubs kulübünden biri (itibar sırası — ClubAppeal.RepOvr); satışlar haber olmaz. Öteki transferler yalnız
+        /// mesajda düşer — BÜYÜK LİGLERİN BÜYÜK KULÜPLERİNİN ALIMLARI (karar): alan kulüp Premier League'in en itibarlı NewsPremierClubs kulübünden ya da NewsBigLeagues liglerinden birinin en
+        /// itibarlı NewsBigClubs kulübünden biri (itibar sırası — ClubAppeal.RepOvr) ve bonservis NewsMinFee (€) ve üstü; satışlar, bedelsiz ve küçük alımlar haber olmaz. Bonservisi
+        /// NewsAnyClubFee (€) ve üstü olan transfer kulübe bakılmadan haberdir (0 = bu kural kapalı). Öteki transferler yalnız
         /// Transfers › Transfer News sekmesinde görünür.</summary>
         [DataMember(Order = 301)] public bool PoolAllClubs = true, AiTransferNews = true;
         [DataMember(Order = 301)] public string[] NewsBigLeagues = { "Spain - La Liga", "Germany - Bundesliga", "Italy - Serie A", "France - Ligue 1" };
-        [DataMember(Order = 301)] public int NewsBigClubs = 6;
+        [DataMember(Order = 301)] public int NewsBigClubs = 3;
+        [DataMember(Order = 334)] public int NewsPremierClubs = 6;
+        [DataMember(Order = 334)] public long NewsMinFee = 10_000_000;
+        [DataMember(Order = 335)] public long NewsAnyClubFee = 30_000_000;
         /// <summary>Ligi oynanmayan, tam kadroyla yüklü kulübün (kupa kulübü, Avrupa kura havuzu) serbest oyuncu araması (Sim.AiClubs.FindDeal freeOnly): OVR alt sınırı bu kadar puan gevşer —
         /// ayrılanın yerine önce serbest oyuncu gelsin, kulüpler birbirinden zincirleme oyuncu çekmesin. Havuz kulübü (Club.PoolOnly) oyuncu almaz.</summary>
         [DataMember(Order = 301)] public double AiPoolFreeSlack = 4;
         /// <summary>KULÜP VERİSİ (karar; tasarım §3.3 "Kulüp dosyası"; Data.ClubCsvLoader — FM27_Kulupler.dat): kulübün FM27'deki itibarı (Club.Reputation) ve stad kapasitesi.
         /// İTİBAR: ClubRepFm → ClubRepOvr parçalı doğrusal tablosu FM itibarını EŞDEĞER BEST XI GÜCÜNE (OVR ölçeği) çevirir (Sim.ClubAppeal.RepOvr; uçların dışında uç değer). Tablo oyun dosyasındaki
         /// kulüplerin itibar dağılımını Best XI dağılımına kantil kantil eşler: itibar sırası kadro gücü dağılımına oturur, puanların genel düzeyi aynı kalır. Kullanıldığı yerler: oyuncunun kulüp
-        /// seçimindeki itibar payı (ClubAppeal.Reputation), seyircide kulübün ligindeki sırası (Attendance.Reputation) ve transfer haberinin büyük kulüpleri (NewsBigClubs).
+        /// seçimindeki itibar payı (ClubAppeal.Reputation), seyircide kulübün ligindeki sırası (Attendance.Reputation) ve transfer haberinin büyük kulüpleri (NewsPremierClubs, NewsBigClubs).
         /// İtibarı olmayan kulüpte (insan kulübü; dosyada olmayan kulüp) kadronun Best XI'i kullanılır.
         /// STAD: gerçek stad tablosunda (Data.StadiumData) olmayan yapay zekâ kulübünün kapasitesi FM27'nin kapasitesidir; StadiumFmMin'in altındaki değer sayılmaz (verideki açık hatalar).
         /// Kapasitesi hiç olmayan kulübe kadro değerinden üretilir (StadiumData.Generate): StadiumGenBase × (kadro değeri €M)^StadiumGenExp × StadiumGenSpread [alt, üst] arasında kulübe özgü kura,
@@ -920,13 +1013,13 @@ namespace SuperLig.Core.Model
         /// 11 m içinden dışarı 1,9–2,4 → 0,9–1,05 / maç · gol 2,86 → 2,80.</summary>
         [DataMember(Order = 192)] public double MatchShotMissNear = 0.03, MatchShotMissClose = 0.10, MatchShotMissBox = 0.30, MatchShotMissEdge = 0.66, MatchShotMissLong = 0.78, MatchShotMissSkill = 0.012, MatchShotMissHeader = 0.12;
         [DataMember(Order = 193)] public double MatchShotBlockFree = 0.20, MatchShotBlockBase = 0.55, MatchShotBlockPer = 0.15, MatchShotBlockNear = 0.20, MatchShotBlockMax = 0.85, MatchFreeKickWall = 0.28, MatchLongShotXg = 1.0, MatchLongShotXgMin = 0.035, MatchLongShotUrge = 1.0;
-        /// <summary>Ceza sahası içindeki müdahalenin faul olasılığı çarpanı (dışarıda 0,30): penaltı sıklığı — maç başına ≈ 0,25 penaltı (Premier League 0,23–0,28; MatchFoulPct ile birlikte ayarlı).</summary>
-        [DataMember(Order = 194)] public double MatchBoxFoulK = 0.077;
+        /// <summary>Ceza sahası içindeki müdahalenin faul olasılığı çarpanı (dışarıda 0,30): penaltı sıklığı — maç başına ≈ 0,23 penaltı (karar: gerçek ligin biraz altı; Premier League 0,23–0,28; MatchFoulPct ile birlikte ayarlı).</summary>
+        [DataMember(Order = 194)] public double MatchBoxFoulK = 0.051;
         /// <summary>MENAJER BAŞARI PUANLARI (Sim.ManagerRanking; Home › MANAGER RANKING) — insan menajerlerin sezon içi başarı sıralaması.
         /// SuccessLeague: Premier League'de o anki sıranın puanı (1. … 6.; sonrası 0); son SuccessRelegationSpots sıra (küme düşme hattı) SuccessRelegation.
         /// SuccessGapPerPoint: menajerler arası farkta bir lig puanının karşılığı (her menajer, ligde kendisinden az puanı olan her insan menajerle arasındaki puan farkı kadar alır).
         /// Kupa dizileri [şampiyon, ikinci, yarı final, çeyrek final]: ulaşılan en ileri turun puanı (toplanmaz; tura çıkıldığı an yazılır). Tek maçlık kupalar yalnız kazanana.
-        /// Conference League, Super Cup, Club World Cup, lig kupası ve Community Shield oyunda henüz yok: puanları hazır durur, yarışma eklenince bağlanır.
+        /// SuccessLeagueCup: Carabao Cup; SuccessCommunityShield: Community Shield'ı kazanan. Conference League, Super Cup ve Club World Cup oyunda yok: puanları hazır durur, yarışma eklenince bağlanır.
         /// SuccessChartSeasons: MANAGER RANKING grafiğinin yatay ekseni kaç sezon gösterir (oyun daha uzun sürerse eksen uzar).</summary>
         [DataMember(Order = 195)] public int[] SuccessLeague = { 100, 60, 45, 30, 20, 10 };
         [DataMember(Order = 195)] public int SuccessRelegation = -100, SuccessRelegationSpots = 3, SuccessGapPerPoint = 1;
@@ -960,6 +1053,9 @@ namespace SuperLig.Core.Model
         /// maç içinde stil değişince geçilen stilin değeri geçerli olur — insan takımında da böyle (taktiğin o stildeki öğrenilmiş değeri): stil değişiminde yarılanma yoktur.</summary>
         [DataMember(Order = 198)] public double[] AiStyleFamMain = { 80, 100 }, AiStyleFamOther = { 50, 80 };
         [DataMember(Order = 198)] public double AiStyleFamWeeklyGain = 4, AiStyleFamWeeklyDecay = 1, AiStyleFamTrainOwnPct = 50;
+        /// <summary>Haftalık stil aşinalığı kazancının tam (AiStyleFamWeeklyGain) sayıldığı Tactical seans sayısı: kazanç = AiStyleFamWeeklyGain × geçen haftanın Tactical seansı / AiStyleFamGainSessions
+        /// (kulübün antrenman programından — Sim.AiTraining; 2 seans tam kazanç, 1 seans yarısı, 3 seans bir buçuk katı, seanssız hafta kazanç yok).</summary>
+        [DataMember(Order = 198)] public double AiStyleFamGainSessions = 2;
         /// <summary>GÜNLÜK KONDİSYON TOPARLANMASI (Sim.Fitness.DailyRecovery; maç oynamayan sağlıklı oyuncu, bütün kulüpler): günlük kazanım = (taban + (100 − kondisyon) × yüzde %) × kondisyon koçları × yaş çarpanı
         /// (seansların etkisi ayrıca: TrainCond*). İkisi de ARALIKTIR [en az, en çok]: her oyuncu her gün tabanı ve yüzdeyi kendi kurasıyla çeker (dünya seed'i + oyuncu + gün). [2, 4] ve [14, 18] ile
         /// maçtan 58'le çıkan oyuncu ortalama 68 → 76 → 83 → 89 → 94 → 98 → 100: 90'ı beşinci gün geçer, yedi günde dolar (sabit 4 ve %20 ile 70 → 80 → 88 → 94 → 99 → 100 — dördüncü gün / beş-altı gün).
@@ -1120,9 +1216,9 @@ namespace SuperLig.Core.Model
         /// <summary>FAUL DENGESİ (MatchSim.Tackles — müdahale başına faul olasılığının çarpanları; müdahale sıklığına dokunmaz). MatchFoulStayFeet / MatchFoulStuckIn: müdahale talimatının uçları
         /// (Standard = 1; arası doğrusal). MatchFoulMarkK: markajcının kendi adamına faulü 1 + K × (markaj düğmesi − 0,5). MatchFoulPressK: pres düğmesi yüksek takımın faulü 1 − K × (pres − 0,5) —
         /// çok müdahaleye giren pres takımı aynı oranda faul yapmaz, derin bekleyen biraz fazla yapar. MatchFoulBookedK: sarı kartı olan oyuncunun faul çarpanı (dikkatli girer).
-        /// MatchYellowBookedK: sarı kartı olan oyuncunun faulünün sarıya dönme çarpanı (ikinci sarı; sarı kart sayısıyla birlikte ayarlı — kırmızı maç başına 0,14 kalır).
+        /// MatchYellowBookedK: sarı kartı olan oyuncunun faulünün sarıya dönme çarpanı (ikinci sarı; sarı kart sayısıyla birlikte ayarlı — ikinci sarıdan kırmızı maç başına ≈ 0,04).
         /// Hedef: takım başına faul maçta 7 (Stay on feet, derin blok) – 12,5 (Gegenpress, sıkı markaj) — Stay on feet daha az müdahaleye girdiği için az faul yapar, müdahale başına faulü Standard ile aynıdır.</summary>
-        [DataMember(Order = 219)] public double MatchFoulStayFeet = 1.0, MatchFoulStuckIn = 1.2, MatchFoulMarkK = 0.1, MatchFoulPressK = 0.6, MatchFoulBookedK = 0.75, MatchYellowBookedK = 0.4;
+        [DataMember(Order = 219)] public double MatchFoulStayFeet = 1.0, MatchFoulStuckIn = 1.2, MatchFoulMarkK = 0.1, MatchFoulPressK = 0.6, MatchFoulBookedK = 0.75, MatchYellowBookedK = 0.5;
         /// <summary>TRANSFER TEKLİFİ — yapay zekâ kulübünün satış kararı (Sim.TransferAi; bütün aralıklar teklif başına deterministik kurayla). Oyuncunun kulüpteki yeri:
         /// yeni transfer (kulübe son TransferNewDays günde katılmış), vazgeçilmez (sırada ilk TransferKeyRank ya da ilk 11'de olup mevkisinde yedeği yok — sıra, A takımındaki OVR sırası ile piyasa değeri sırasının iyisidir; yedek: aynı mevkide OVR'ı en çok
         /// TransferCoverGap düşük başka oyuncu), ilk 11 (yedeği var), rotasyon (TransferRotationRank. sıraya kadar), fazla (sonrası ya da transfer listesinde).

@@ -267,7 +267,8 @@ namespace SuperLig.Core.Sim
 
         /// <summary>Kulübün bu sezon kupalarda ve Avrupa'da KAZANDIĞI ödül kalemleri (yarışma, defter notu, bugüne kadarki tutar) — yarışmaların durumundan okunur: Avrupa lig evresinde
         /// galibiyet ve beraberlikler ("League phase results": birikimli), kaldığı her eleme turu (o turun eşleşmesinde yer alıyorsa: "Knockout play-off", "Round of 16", "Quarter-final",
-        /// "Semi-final", "Final") ve kupa ("Winners"); FA Cup'ta kazandığı her tur ("Third round win" …, "Final win") ve elendiği yarı final / final ("Semi-final", "Runners-up").
+        /// "Semi-final", "Final") ve kupa ("Winners"); FA Cup'ta kazandığı her tur ("Third round win" …, "Final win") ve elendiği yarı final / final ("Semi-final", "Runners-up");
+        /// Carabao Cup'ta kazandığı her tur ("First round win" …, "Final win") ve kaybettiği final ("Runners-up"). Bay geçilen tur para getirmez.
         /// Deftere yazılan tutar kalemin bu sezon yazılmış kısmından düşülerek bulunur (PrizeBooked): hesap her gün yinelenebilir, aynı para iki kez yazılmaz.</summary>
         public static List<(CompetitionKind comp, string note, long amount)> PrizeItems(World w, Club club)
         {
@@ -304,6 +305,16 @@ namespace SuperLig.Core.Sim
                                 : r.Stage == CupStage.QuarterFinals ? "Quarter-final" : r.Stage == CupStage.SemiFinals ? "Semi-final" : "Final";
                     long amount = won ? PrizeAt(c.PrizeFaCup, i) : r.Stage == CupStage.SemiFinals ? PrizeAt(c.PrizeFaCupLosers, 0) : r.Stage == CupStage.Final ? PrizeAt(c.PrizeFaCupLosers, 1) : 0;
                     if (amount > 0) list.Add((CompetitionKind.FaCup, won ? name + " win" : r.Stage == CupStage.Final ? "Runners-up" : name, amount));
+                }
+            var lc = w.LeagueCup;
+            if (lc != null && lc.Has(club.Id))
+                foreach (var r in lc.Rounds)
+                {
+                    var t = lc.TieOf(r, club.Id); if (t == null || !t.Decided) continue;
+                    int i = (int)r.Stage - (int)LeagueCupStage.FirstRound; bool won = t.WinnerId == club.Id;
+                    string name = r.Stage == LeagueCupStage.QuarterFinals ? "Quarter-final" : r.Stage == LeagueCupStage.SemiFinals ? "Semi-final" : LeagueCup.StageName(r.Stage);
+                    long amount = won ? PrizeAt(c.PrizeLeagueCup, i) : r.Stage == LeagueCupStage.Final ? PrizeAt(c.PrizeLeagueCupLosers, 0) : 0;
+                    if (amount > 0) list.Add((CompetitionKind.LeagueCup, won ? name + " win" : "Runners-up", amount));
                 }
             return list;
         }

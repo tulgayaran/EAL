@@ -8,7 +8,7 @@ namespace SuperLig.Core.Model
     /// <summary>
     /// BİTEN SEZONUN ARŞİVİ (karar; tasarım §2.10 "Geçmiş sezonlar"). Sezon geçişi (GameSession.SeasonRollover) fikstürleri, kupaları ve oyuncuların sezon istatistiklerini yenisiyle değiştirmeden
     /// önce biten sezonu buraya alır (<see cref="Capture"/>); World.History'de sezon sırasıyla durur, kayda ve ağ anlık görüntüsüne girer (SaveGame v117), durum özetine girer.
-    /// İçerik: iki ligin kulüpleri ve bitiş sırası, lig ve Championship fikstürü, Championship play-off'u, iki Avrupa kupası, FA Cup, düşen ve çıkan kulüpler,
+    /// İçerik: iki ligin kulüpleri ve bitiş sırası, lig ve Championship fikstürü, Championship play-off'u, iki Avrupa kupası, FA Cup, Carabao Cup, Community Shield, düşen ve çıkan kulüpler,
     /// oyuncuların yarışma başına istatistikleri (<see cref="PlayerSeason"/> — en az bir maça çıkanlar; kulüp = sezonun son günündeki kulübü),
     /// arka plan liglerinin son tabloları, şampiyonları, çıkan ve düşen kulüpleri (<see cref="LeagueSeason"/>; tasarım §2.11 — maçları saklanmaz).
     /// Maçlar skor, golcü, seyirci ve hasılatla saklanır; maç sonu özeti (Match.Summary) yalnız bir insan kulübünün oynadığı maçlarda kalır. Hazırlık maçları ve onların istatistikleri arşive girmez.
@@ -16,9 +16,9 @@ namespace SuperLig.Core.Model
     /// </summary>
     public sealed class SeasonArchive
     {
-        /// <summary>OYUNCU İSTATİSTİĞİ arşive giren yarışmalar (bu anahtarlarla saklanır): lig, Championship, FA Cup, Avrupa kupaları ve arka plan ligleri (CompetitionKind.League; karar, tasarım §2.11 —
+        /// <summary>OYUNCU İSTATİSTİĞİ arşive giren yarışmalar (bu anahtarlarla saklanır): lig, Championship, FA Cup, Avrupa kupaları, arka plan ligleri, Carabao Cup ve Community Shield (CompetitionKind.League; karar, tasarım §2.11 —
         /// ligi arka planda oynanan oyuncunun biten sezonu da saklanır: oyuncu sayfasının CAREER tablosu). Arka plan liglerinin fikstürü arşive girmez; son tablosu girer (Leagues).</summary>
-        public static readonly CompetitionKind[] Kinds = { CompetitionKind.SuperLig, CompetitionKind.Championship, CompetitionKind.FaCup, CompetitionKind.ChampionsLeague, CompetitionKind.EuropaLeague, CompetitionKind.League };
+        public static readonly CompetitionKind[] Kinds = { CompetitionKind.SuperLig, CompetitionKind.Championship, CompetitionKind.FaCup, CompetitionKind.ChampionsLeague, CompetitionKind.EuropaLeague, CompetitionKind.League, CompetitionKind.LeagueCup, CompetitionKind.CommunityShield };
 
         /// <summary>Sezon sayacı (1 = ilk sezon) ve sezonun başladığı yıl (2026/27 için 2026).</summary>
         public int Season { get; set; }
@@ -47,6 +47,9 @@ namespace SuperLig.Core.Model
         public EuroCompetition ChampionsLeague { get; set; }
         public EuroCompetition EuropaLeague { get; set; }
         public DomesticCup FaCup { get; set; }
+        /// <summary>Carabao Cup ve Community Shield (o sezon oynanmadıysa null; kayıt v144).</summary>
+        public LeagueCup LeagueCup { get; set; }
+        public CommunityShield CommunityShield { get; set; }
 
         /// <summary>Sezonda en az bir maça çıkan oyuncuların istatistikleri, oyuncu id sırasıyla.</summary>
         public List<PlayerSeason> Players { get; } = new List<PlayerSeason>();
@@ -68,27 +71,33 @@ namespace SuperLig.Core.Model
                 case CompetitionKind.ChampionsLeague: return ChampionsLeague?.WinnerId;
                 case CompetitionKind.EuropaLeague: return EuropaLeague?.WinnerId;
                 case CompetitionKind.FaCup: return FaCup?.WinnerId;
+                case CompetitionKind.LeagueCup: return LeagueCup?.WinnerId;
+                case CompetitionKind.CommunityShield: return CommunityShield?.WinnerId;
                 default: return null;
             }
         }
 
-        /// <summary>Finalin kaybedeni (Avrupa kupaları ve FA Cup; final oynanmadıysa null).</summary>
+        /// <summary>Finalin kaybedeni (Avrupa kupaları, FA Cup, Carabao Cup, Community Shield; final oynanmadıysa null).</summary>
         public int? RunnerUpOf(CompetitionKind kind)
         {
             Tie final = kind == CompetitionKind.FaCup ? FaCup?.Rounds.LastOrDefault(r => r.Stage == CupStage.Final)?.Ties.FirstOrDefault()
                 : kind == CompetitionKind.ChampionsLeague ? ChampionsLeague?.Rounds.LastOrDefault(r => r.Stage == EuroStage.Final)?.Ties.FirstOrDefault()
-                : kind == CompetitionKind.EuropaLeague ? EuropaLeague?.Rounds.LastOrDefault(r => r.Stage == EuroStage.Final)?.Ties.FirstOrDefault() : null;
+                : kind == CompetitionKind.EuropaLeague ? EuropaLeague?.Rounds.LastOrDefault(r => r.Stage == EuroStage.Final)?.Ties.FirstOrDefault()
+                : kind == CompetitionKind.LeagueCup ? LeagueCup?.Rounds.LastOrDefault(r => r.Stage == LeagueCupStage.Final)?.Ties.FirstOrDefault()
+                : kind == CompetitionKind.CommunityShield ? CommunityShield?.Tie : null;
             if (final == null || !final.WinnerId.HasValue) return null;
             return final.WinnerId.Value == final.HighId ? final.LowId : final.HighId;
         }
 
-        /// <summary>Arşivdeki bütün maçlar (lig, Championship ve play-off'u, Avrupa kupaları, FA Cup).</summary>
+        /// <summary>Arşivdeki bütün maçlar (lig, Championship ve play-off'u, Avrupa kupaları, FA Cup, Carabao Cup, Community Shield).</summary>
         public IEnumerable<Match> AllMatches() => Fixture.Matches.AsEnumerable()
             .Concat(ChampionshipFixture?.Matches ?? Enumerable.Empty<Match>())
             .Concat(ChampionshipPlayoff?.AllMatches ?? Enumerable.Empty<Match>())
             .Concat(ChampionsLeague?.AllMatches ?? Enumerable.Empty<Match>())
             .Concat(EuropaLeague?.AllMatches ?? Enumerable.Empty<Match>())
-            .Concat(FaCup?.AllMatches ?? Enumerable.Empty<Match>());
+            .Concat(FaCup?.AllMatches ?? Enumerable.Empty<Match>())
+            .Concat(LeagueCup?.AllMatches ?? Enumerable.Empty<Match>())
+            .Concat(CommunityShield?.AllMatches ?? Enumerable.Empty<Match>());
 
         /// <summary>
         /// Biten sezonu dünyadan alır. Sezon geçişinde, kulüpler lig değiştirmeden ve fikstürler yenilenmeden çağrılır: yarışma nesneleri kopyalanmaz, arşive geçer (dünya ardından yenilerini kurar).
@@ -102,7 +111,7 @@ namespace SuperLig.Core.Model
             {
                 Season = w.Calendar.Season, Year = w.SeasonYear, Preview = w.SeasonPreview,
                 Fixture = w.Fixture, ChampionshipFixture = w.ChampionshipFixture, ChampionshipPlayoff = w.ChampionshipPlayoff,
-                ChampionsLeague = w.ChampionsLeague, EuropaLeague = w.EuropaLeague, FaCup = w.FaCup,
+                ChampionsLeague = w.ChampionsLeague, EuropaLeague = w.EuropaLeague, FaCup = w.FaCup, LeagueCup = w.LeagueCup, CommunityShield = w.CommunityShield,
             };
             a.SuperLigClubIds.AddRange(w.SuperLigClubIds); a.ChampionshipClubIds.AddRange(w.ChampionshipClubIds);
             a.LeagueOrder.AddRange(Promotion.LeagueOrder(w)); a.ChampionshipOrder.AddRange(Promotion.ChampionshipOrder(w));

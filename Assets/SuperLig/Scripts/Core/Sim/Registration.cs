@@ -34,11 +34,11 @@ namespace SuperLig.Core.Sim
         public static int Min => Math.Max(0, GameConfig.Current.RegistrationMin);
         public static int Max => Math.Max(Min, GameConfig.Current.RegistrationMax);
 
-        /// <summary>Yarışmanın listesi; hazırlık maçında yok. FA Cup lig listesiyle oynanır.</summary>
+        /// <summary>Yarışmanın listesi; hazırlık maçında yok. FA Cup, Carabao Cup ve Community Shield lig listesiyle oynanır.</summary>
         public static RegList? ListFor(CompetitionKind c) => c switch
         {
             CompetitionKind.SuperLig => RegList.League, CompetitionKind.Championship => RegList.League,
-            CompetitionKind.FaCup => RegList.League,
+            CompetitionKind.FaCup => RegList.League, CompetitionKind.LeagueCup => RegList.League, CompetitionKind.CommunityShield => RegList.League,
             CompetitionKind.ChampionsLeague => RegList.Europe, CompetitionKind.EuropaLeague => RegList.Europe,
             _ => null,
         };

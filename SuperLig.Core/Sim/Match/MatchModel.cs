@@ -11,7 +11,7 @@ namespace SuperLig.Core.Sim.Matches
     /// <summary>Pozisyon türleri; temel xG değerleri GameConfig.MatchXg (aynı sırayla).</summary>
     public enum ChanceType { Header, OneOnOne, CutBack, BoxShot, LongShot, Penalty, FreeKick, Corner }
     public enum ShotOutcome { Goal, Saved, Missed, Blocked, Post }   // Post: direkten döner (isabetsiz sayılır)
-    public enum MatchEventType { KickOff, HalfTime, FullTime, Possession, Step, LongBall, Turnover, Counter, Chance, Goal, Foul, YellowCard, RedCard, Injury, Substitution, Corner, Penalty, Tackle, Interception, Shout, Offside }   // Tackle: ikili mücadele (Success = hücumcu kazandı); Interception: pas kesme (Team = pası veren takım); Shout: menajer bağırışı (Success = takım olumlu karşıladı); Penalty: penaltı verildi (Team = kazanan takım, PlayerId = vurucu, OtherId = faulü yapan)
+    public enum MatchEventType { KickOff, HalfTime, FullTime, Possession, Step, LongBall, Turnover, Counter, Chance, Goal, Foul, YellowCard, RedCard, Injury, Substitution, Corner, Penalty, Tackle, Interception, Shout, Offside, ExtraTime, EtHalfTime, PenaltiesStart, Shootout }   // Tackle: ikili mücadele (Success = hücumcu kazandı); Interception: pas kesme (Team = pası veren takım); Shout: menajer bağırışı (Success = takım olumlu karşıladı); Penalty: penaltı verildi (Team = kazanan takım, PlayerId = vurucu, OtherId = faulü yapan)
 
     /// <summary>Kenar bağırışları (SHOUTS): motor bağlama göre (skor, dakika, takımın oyunu, kartlar) olumlu / nötr / olumsuz karşılar — MatchSim.ApplyShout. Biri yapılınca hepsi 15–20 maç dakikası (motorun kurası) kapalı; devre arası sayacı sıfırlar.</summary>
     public enum Shout { Encourage, DemandMore, Concentrate, CalmDown, Praise, Berate }
@@ -149,6 +149,9 @@ namespace SuperLig.Core.Sim.Matches
         public double[] StyleSec { get; } = new double[5];
         public double[] MentSec { get; } = new double[5];
         public double OtherFormSec, TotalSec;
+        /// <summary>ŞEKİL GÜNLÜĞÜ (rakip raporu — MatchSummary.Shapes): takımın sahadaki on bir yerinin maskesi (bit = Lineup.Pitch sırası) her değiştiğinde (saniye, maske); ilk kayıt maça çıkılan
+        /// şekildir. Eksik adamla (kırmızı kart, değişikliksiz sakatlık) oynanan süre son tam şekle yazılır — yeni kayıt açılmaz. Sahada herkesin gördüğü bilgidir (stil / mentalite değil).</summary>
+        public List<(int second, int mask)> ShapeLog { get; } = new List<(int, int)>();
     }
 
     public sealed class MatchReport
@@ -166,6 +169,43 @@ namespace SuperLig.Core.Sim.Matches
         /// uzatmayı yazar — EN AZ uzatmadır (tam dakikaya aşağı yuvarlı; sonradan oyalanmayla uzayabilir, kısalmaz). Maç ekranı skorun yanında kırmızı "+3" gösterir.</summary>
         public int AddedFirst { get; set; }
         public int AddedSecond { get; set; }
+        /// <summary>UZATMA (eleme; MatchSim.StartExtraTime): uzatmanın başladığı saniye (90 dakikanın bittiği an; 0 = uzatma yok), uzatmanın ikinci yarısının başladığı saniye (0 = henüz değil),
+        /// iki uzatma yarısının tabelası (dakika; 0 = henüz gösterilmedi). Maç süresi (TotalSeconds) uzatmanın sonudur; dakikalar 91' … 105+1' … 120+2' (MinuteOf).</summary>
+        public int EtStartSeconds { get; set; }
+        public int EtHalfSeconds { get; set; }
+        public int AddedEt1 { get; set; }
+        public int AddedEt2 { get; set; }
+        /// <summary>PENALTI ATIŞLARI (MatchSim.StartShootout): başladığı saniye (oyunun bittiği an; 0 = atış yok), bittiği saniye, ilk atan takım (0 ev · 1 deplasman; −1 yok) ve atış skoru
+        /// (−1 = atış yok). Atış golleri skora (HomeGoals / AwayGoals) ve istatistiklere girmez; atışlar olay listesindedir (MatchEventType.Shootout). TotalSeconds oyunun sonudur — atışlar ondan sonra.</summary>
+        public int ShootoutSeconds { get; set; }
+        public int ShootoutEndSeconds { get; set; }
+        public int ShootoutFirst { get; set; } = -1;
+        public int PensHome { get; set; } = -1;
+        public int PensAway { get; set; } = -1;
+        public bool ExtraTime => EtStartSeconds > 0;
+        public bool HasShootout => PensHome >= 0;
+        /// <summary>Maçın (atışlar dâhil) bittiği saniye: canlı ekran maçı bununla bitirir.</summary>
+        public int EndSeconds => ShootoutEndSeconds > 0 ? Math.Max(ShootoutEndSeconds, TotalSeconds) : TotalSeconds;
+        /// <summary>t anındaki bölüm: 0 ilk yarı · 1 ikinci yarı · 2 uzatmanın ilk yarısı · 3 ikinci yarısı · 4 penaltı atışları (halfReached: devre arası geldi mi — gelmediyse FirstHalfSeconds tahmindir).</summary>
+        public int PeriodAt(double t, bool halfReached)
+        {
+            if (ShootoutSeconds > 0 && t >= ShootoutSeconds) return 4;
+            if (EtHalfSeconds > 0 && t >= EtHalfSeconds) return 3;
+            if (EtStartSeconds > 0 && t >= EtStartSeconds) return 2;
+            return halfReached && t >= FirstHalfSeconds ? 1 : 0;
+        }
+        /// <summary>Gösterim dakikası (süren dakika; bölümün tavanını aşan kısım ek süre — "45+2", "90+3", "105+1", "120+2"): bölümün başlangıcından geçen süre bölümün taban dakikasına eklenir
+        /// (ilk yarının ek süresi ikinci yarıya taşınmaz). Penaltı atışlarında oyunun son bölümü verilmelidir.</summary>
+        public (int minute, int added) MinuteOf(int sec, int period)
+        {
+            int et = Math.Max(1, GameConfig.Current.ExtraTimeHalfMinutes);
+            int start = period == 1 ? FirstHalfSeconds : period == 2 ? EtStartSeconds : period == 3 ? EtHalfSeconds : 0;
+            int bas = period == 1 ? 45 : period == 2 ? 90 : period == 3 ? 90 + et : 0, cap = bas + (period <= 1 ? 45 : et);
+            int minute = bas + Math.Max(0, sec - start) / 60 + 1, added = Math.Max(0, minute - cap);
+            return (added > 0 ? cap : minute, added);
+        }
+        /// <summary>Ekran aynalanır mı (takımlar yer değiştirdi): ikinci yarı ve uzatmanın ikinci yarısı (uzatmanın ilk yarısında ve atışlarda ev sahibi yine sağa hücum eder).</summary>
+        public bool Mirrored(double t, bool halfReached) { int p = PeriodAt(t, halfReached); return p == 1 || p == 3; }
         public List<MatchEvent> Events { get; } = new List<MatchEvent>();
         public List<MatchChain> Chains { get; } = new List<MatchChain>();
         public TeamStats[] Stats { get; } = { new TeamStats(), new TeamStats() };
@@ -200,6 +240,17 @@ namespace SuperLig.Core.Sim.Matches
         public int PlayerId; public string Slot = ""; public bool OnPitch, Gk, Used; public int Row; public double Energy; public PlayerMatch Rec;
         /// <summary>Maç içi ruh hali durumu (−3 … +3; Shouts.MoodLabel) — LiveAt'te gösterim saatine göre (motor önde koşar; gol görünmeden yüz gülmesin).</summary>
         public int Mood;
+    }
+
+    /// <summary>ELEME KURALI (Sim.Knockouts.For; motor ev sahibinin girdisinden okur): maç berabere biterse (rövanşta iki maçın toplamı) kazanan bu maçta çıkar — ExtraTime: önce 2 × 15 dakika uzatma,
+    /// sonra penaltı atışları; false: doğrudan penaltı atışları. SecondLeg: iki ayaklı turun rövanşı (toplam skor); HomeCarry / AwayCarry: ilk ayakta bu maçın ev sahibinin / deplasman takımının
+    /// attığı goller (tek maçta 0).</summary>
+    public sealed class KnockoutRule
+    {
+        public bool ExtraTime { get; set; }
+        public bool SecondLeg { get; set; }
+        public int HomeCarry { get; set; }
+        public int AwayCarry { get; set; }
     }
 
     /// <summary>Motora verilen takım: kulüp, kadro (ilk 11 + yedekler), taktik, ev sahibi mi, seyirci doluluğu 0–1.</summary>
@@ -237,6 +288,8 @@ namespace SuperLig.Core.Sim.Matches
         /// (MatchSim.ListedTaker). null ya da boş liste: motor vurucuyu kendi seçer (yapay zekâ kulübü, ölçüm aracı).</summary>
         public int[][] SetPieces { get; set; }
         public int ActivePreset { get; set; } = -1;
+        /// <summary>Eleme kuralı (yalnız ev sahibinin girdisinde; null: berabere biten maç berabere kalır — lig, ilk ayak, hazırlık maçı).</summary>
+        public KnockoutRule Knockout { get; set; }
         /// <summary>Motorun kendi kopyası (taktik ayrı nesne): maç içi stil / mentalite / talimat değişiklikleri girdiye yazılmaz — aynı girdiyle kurulan ikinci motor (canlı ekran ile gün sonu tekrarı,
         /// deneme) aynı başlangıçtan oynar. Eskiden motor girdinin taktiğini değiştiriyordu (talimatlar yerinde, stil değişiminde yeni nesne girdiye yazılıyordu).</summary>
         public MatchTeamInput ForEngine()

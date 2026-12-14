@@ -15,9 +15,9 @@ namespace SuperLig.Core.Sim
     ///   (5 menajerde birinci dört farkın toplamını, ikinci üç farkın toplamını … sonuncu 0).
     /// • AVRUPA — Şampiyonlar Ligi / Avrupa Ligi'nde ulaşılan en ileri tur: çeyrek final · yarı final · final (ikincilik puanı) · şampiyonluk. Tura çıkıldığı an yazılır
     ///   (eşleşme kurulunca); puanlar toplanmaz — yarı finale çıkan çeyrek puanını bırakıp yarı final puanını alır.
-    /// • KUPA — FA Cup'ta aynı kural.
-    /// Oyunda henüz olmayan yarışmaların puanları (Conference League, Super Cup, Club World Cup, lig kupası, Community Shield) GameConfig'de hazır durur; yarışma eklenince buraya bağlanır.
-    /// SEZON SONU: takvimdeki SeasonEnd günü (lig, Avrupa ve FA Cup finalleri bittikten sonra) sezonun kesinleşen puanı kulübe işlenir (Club.SuccessSeasons — kayda girer; CloseSeason).
+    /// • KUPA — FA Cup'ta ve Carabao Cup'ta aynı kural (iki kupanın puanı toplanır); Community Shield'ı kazanan SuccessCommunityShield alır (maç oynanınca).
+    /// Oyunda olmayan yarışmaların puanları (Conference League, Super Cup, Club World Cup) GameConfig'de hazır durur; yarışma eklenince buraya bağlanır.
+    /// SEZON SONU: takvimdeki SeasonEnd günü (lig, Avrupa ve kupa finalleri bittikten sonra) sezonun kesinleşen puanı kulübe işlenir (Club.SuccessSeasons — kayda girer; CloseSeason).
     /// GRAFİK (Home › MANAGER RANKING ›): History — her menajerin sezon sezon BİRİKİMLİ toplamı ve her sezonun kendi puanı; süren sezon o anki canlı puanıyla son nokta olur.
     /// PUAN TABLOSU (aynı pencerenin sol altı): LeagueTable (lig sırası → puan) ve CupTable (kupa → şampiyon / ikinci / yarı final / çeyrek final puanı) — hangi başarının kaç puan olduğu.
     /// </summary>
@@ -32,9 +32,9 @@ namespace SuperLig.Core.Sim
             public string Manager, Club;
             /// <summary>Lig durumu: sıra (0 = Premier League'de değil), oynadığı maç, lig puanı; Relegation = küme düşme hattında.</summary>
             public int LeaguePos, LeaguePlayed, LeaguePts; public bool Relegation;
-            /// <summary>Avrupa kupası (yoksa null) ve orada / FA Cup'ta ulaşılan tur.</summary>
-            public EuroCompetition Euro; public Finish EuroFinish, CupFinish;
-            /// <summary>Başarı puanı kalemleri: lig sırası (küme düşme dâhil) · menajerler arası fark · Avrupa · yerli kupa.</summary>
+            /// <summary>Avrupa kupası (yoksa null) ve orada / FA Cup'ta / Carabao Cup'ta ulaşılan tur; Community Shield'ı kazandı mı.</summary>
+            public EuroCompetition Euro; public Finish EuroFinish, CupFinish, LeagueCupFinish; public bool ShieldWon;
+            /// <summary>Başarı puanı kalemleri: lig sırası (küme düşme dâhil) · menajerler arası fark · Avrupa · yurt içi kupalar (FA Cup + Carabao Cup + Community Shield).</summary>
             public int League, Gap, Europe, Cup;
             public int Total => League + Gap + Europe + Cup;
         }
@@ -85,12 +85,25 @@ namespace SuperLig.Core.Sim
             return best;
         }
 
+        public static Finish LeagueCupFinishOf(LeagueCup cup, int clubId)
+        {
+            if (cup == null || !cup.Has(clubId)) return Finish.None;
+            if (cup.WinnerId == clubId) return Finish.Winner;
+            var best = Finish.None;
+            foreach (var r in cup.Rounds)
+            {
+                if (!r.Ties.Any(t => t.HighId == clubId || t.LowId == clubId)) continue;
+                var f = r.Stage == LeagueCupStage.QuarterFinals ? Finish.QuarterFinal : r.Stage == LeagueCupStage.SemiFinals ? Finish.SemiFinal : r.Stage == LeagueCupStage.Final ? Finish.Final : Finish.None;
+                if (f > best) best = f;
+            }
+            return best;
+        }
+
         /// <summary>Puan tablosunun kupa satırı: ad, puanlar [şampiyon, ikinci, yarı final, çeyrek final] (tek maçlık kupada yalnız şampiyon; 0 = puan yok) ve yarışma oyunda var mı
         /// (Active = false: puanı ayarda hazır, yarışma oyuna eklenip Compute'a bağlanınca true yapılır — ekranda soluk gösterilir).</summary>
         public sealed class CupPoints { public string Name; public int[] Points; public bool Active; }
 
-        /// <summary>Puan tablosunun kupa satırları, ekrandaki sırayla: Champions League · Europa League · FA Cup · Carabao Cup · Community Shield (puanlar GameConfig.Success*).
-        /// Carabao Cup (lig kupası) ve Community Shield oyunda henüz yoktur: satırları tabloda durur, puan yazılmaz.</summary>
+        /// <summary>Puan tablosunun kupa satırları, ekrandaki sırayla: Champions League · Europa League · FA Cup · Carabao Cup · Community Shield (puanlar GameConfig.Success*).</summary>
         public static List<CupPoints> CupTable(GameConfig c = null)
         {
             c ??= GameConfig.Current;
@@ -100,8 +113,8 @@ namespace SuperLig.Core.Sim
                 new CupPoints { Name = EuroCompetition.KindName(CompetitionKind.ChampionsLeague), Points = Four(c.SuccessChampionsLeague), Active = true },
                 new CupPoints { Name = EuroCompetition.KindName(CompetitionKind.EuropaLeague), Points = Four(c.SuccessEuropaLeague), Active = true },
                 new CupPoints { Name = "FA Cup", Points = Four(c.SuccessFaCup), Active = true },
-                new CupPoints { Name = "Carabao Cup", Points = Four(c.SuccessLeagueCup), Active = false },
-                new CupPoints { Name = "Community Shield", Points = new[] { c.SuccessCommunityShield, 0, 0, 0 }, Active = false },
+                new CupPoints { Name = LeagueCup.DefaultName, Points = Four(c.SuccessLeagueCup), Active = true },
+                new CupPoints { Name = CommunityShield.DefaultName, Points = new[] { c.SuccessCommunityShield, 0, 0, 0 }, Active = true },
             };
         }
 
@@ -175,7 +188,9 @@ namespace SuperLig.Core.Sim
                 r.EuroFinish = EuroFinishOf(r.Euro, club.Id);
                 r.Europe = r.Euro == null ? 0 : PointsOf(r.Euro.Kind == CompetitionKind.ChampionsLeague ? c.SuccessChampionsLeague : c.SuccessEuropaLeague, r.EuroFinish);
                 r.CupFinish = CupFinishOf(w.FaCup, club.Id);
-                r.Cup = PointsOf(c.SuccessFaCup, r.CupFinish);
+                r.LeagueCupFinish = LeagueCupFinishOf(w.LeagueCup, club.Id);
+                r.ShieldWon = w.CommunityShield != null && w.CommunityShield.WinnerId == club.Id;
+                r.Cup = PointsOf(c.SuccessFaCup, r.CupFinish) + PointsOf(c.SuccessLeagueCup, r.LeagueCupFinish) + (r.ShieldWon ? c.SuccessCommunityShield : 0);
                 rows.Add(r);
             }
             // Menajerler arası fark: ligde (Premier League) kendisinden az puanı olan her menajerle arasındaki lig puanı farkı

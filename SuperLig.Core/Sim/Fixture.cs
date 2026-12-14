@@ -43,6 +43,59 @@ namespace SuperLig.Core.Sim
             return f;
         }
 
+        /// <summary>
+        /// CHAMPIONSHIP'İN TUR GÜNLERİ (dünya kurulurken ve sezon geçişinde): lig pazarının bir gün öncesi CUMARTESİLERİ (ilk lig haftasından son lig haftasına) ve yetmeyen turlar için eşit aralıklı
+        /// SALI günleri (cumartesi + 3). KARAR: hiçbir kulüp iki gün üst üste oynamaz — salı turu, ertesi günü (ya da kendisi, bir gün öncesi) yerli kupa günü olan haftaya konmaz (cupDays: FA Cup ve
+        /// Carabao Cup tur günleri; Championship kulüpleri Avrupa'da oynamaz, Avrupa haftası salıya engel değildir). Uygun salı yetmezse kalan turlar eski kuralla (kupa gününe bakmadan) yerleşir.
+        /// </summary>
+        public static List<DateTime> ChampionshipDates(DateTime firstLeagueSunday, DateTime lastLeagueMatch, int rounds, ICollection<DateTime> cupDays)
+        {
+            var sats = new List<DateTime>();
+            for (var d = firstLeagueSunday.Date.AddDays(-1); d <= lastLeagueMatch; d = d.AddDays(7)) sats.Add(d);
+            var dates = new List<DateTime>(sats);
+            int extra = rounds - sats.Count;
+            if (extra > 0 && sats.Count > 0)
+            {
+                var cups = new HashSet<DateTime>((cupDays ?? new DateTime[0]).Select(x => x.Date));
+                bool Clear(DateTime t) => !cups.Contains(t) && !cups.Contains(t.AddDays(1)) && !cups.Contains(t.AddDays(-1));
+                var cand = sats.Take(sats.Count - 1).Select(s => s.AddDays(3)).Where(Clear).ToList();   // son cumartesiden sonraya salı konmaz
+                var used = new HashSet<DateTime>();
+                for (int i = 1; i <= extra && cand.Count > 0; i++)
+                {
+                    int k = Math.Max(0, Math.Min(cand.Count - 1, (int)Math.Round(i * cand.Count / (double)(extra + 1))));
+                    int pick = -1;
+                    for (int off = 0; off < cand.Count && pick < 0; off++)   // en yakın kullanılmamış uygun salı (önce sonraki, sonra önceki)
+                    {
+                        if (k + off < cand.Count && !used.Contains(cand[k + off])) pick = k + off;
+                        else if (k - off >= 0 && !used.Contains(cand[k - off])) pick = k - off;
+                    }
+                    if (pick < 0) break;
+                    used.Add(cand[pick]); dates.Add(cand[pick]);
+                }
+                // güvence (uygun salı yetmedi — olağan takvimde olmaz): kalan turlar kupa gününe bakılmadan, kullanılmamış salılara eşit aralıkla
+                var rest = sats.Take(sats.Count - 1).Select(s => s.AddDays(3)).Where(t => !used.Contains(t)).ToList();
+                int left = rounds - dates.Count;
+                for (int i = 1; i <= left && rest.Count > 0; i++) { int k = Math.Max(0, Math.Min(rest.Count - 1, (int)Math.Round(i * rest.Count / (double)(left + 1)))); dates.Add(rest[k]); rest.RemoveAt(k); }
+            }
+            dates.Sort();
+            return dates;
+        }
+
+        /// <summary>
+        /// YENİ SEZONUN İLK LİG MAÇI GÜNÜ (sezon geçişi): sezon başından (1 Temmuz) geçen sezonla aynı sayıda hafta sonrasına en yakın PAZAR — geçen sezonun ilk maçı sezon başından kaç hafta sonraysa
+        /// (en yakın tam hafta). Tarih yıldan yıla kaymaz (16–22 Ağustos arasında kalır): Avrupa ve kupa takvimleri sabit ay / gün çapalarına göre kurulur, lig onlara göre yerinde durur.
+        /// </summary>
+        public static DateTime NextFirstMatchDay(DateTime prevFirst, DateTime prevSeasonStart, DateTime newSeasonStart)
+        {
+            int weeks = (int)Math.Round((prevFirst.Date - prevSeasonStart.Date).TotalDays / 7.0);
+            var t = newSeasonStart.Date.AddDays(7 * weeks);
+            int back = (int)t.DayOfWeek;   // pazardan beri geçen gün
+            return back <= 3 ? t.AddDays(-back) : t.AddDays(7 - back);
+        }
+
+        /// <summary>Sezonun yerli kupa günleri (FA Cup'ın hafta içi turları ve Carabao Cup): Championship'in salı turları bu günlerin komşusuna konmaz.</summary>
+        public static List<DateTime> DomesticCupDays(int seasonStartYear) => DomesticCup.RoundDates(seasonStartYear).Concat(LeagueCup.DefaultDates(seasonStartYear)).ToList();
+
         /// <summary>k devreli lig fikstürü (arka plan ligleri — Sim.LeaguePlan): her devre tek devreli daire şablonudur, çift numaralı devreler bir öncekinin ev / deplasman tersidir.
         /// Kulüp sayısı tekse her turda bir kulüp boş geçer (tur sayısı devre × kulüp). Tur r → dates[r − 1]; tarih sayısı tur sayısından azsa son tarih haftalık sürer.</summary>
         public static Fixture GenerateLegs(IList<int> clubIds, Random rng, IList<DateTime> dates, int legs, CompetitionKind kind)
@@ -101,34 +154,34 @@ namespace SuperLig.Core.Sim
         }
     }
 
-    /// <summary>Turnuva: lig (Premier League; ad tarihsel), iki Avrupa kupası, yerli kupa, hazırlık, Championship (bir alt lig; yalnız yapay zekâ, arka planda oynanır).</summary>
-    /// <summary>Yarışma türleri. League: arka plan ligi (Sim.League — kurulumda seçilen, Premier League ve Championship dışındaki ligler); hangi lig olduğu kulüpten bulunur (World.LeagueOf).
+    /// <summary>Yarışma türleri: lig (Premier League; ad tarihsel), iki Avrupa kupası, FA Cup, hazırlık, Championship (bir alt lig; yalnız yapay zekâ), arka plan ligi, lig kupası (Carabao Cup — Sim.LeagueCup),
+    /// Community Shield. League: arka plan ligi (Sim.League — kurulumda seçilen, Premier League ve Championship dışındaki ligler); hangi lig olduğu kulüpten bulunur (World.LeagueOf).
     /// Sıra kayda ve ağ biçimine girer: yeni tür sona eklenir.</summary>
-    public enum CompetitionKind { SuperLig, ChampionsLeague, EuropaLeague, FaCup, Friendly, Championship, League }
+    public enum CompetitionKind { SuperLig, ChampionsLeague, EuropaLeague, FaCup, Friendly, Championship, League, LeagueCup, CommunityShield }
 
     /// <summary>KART CEZASI GRUPLARI (Player.Bans / GroupYellows). Karar: ceza ve sarı kart sayacı her grupta ayrı tutulur; bir grupta alınan ceza yalnız o grubun maçlarında düşer — Premier League'de
-    /// cezalı oyuncu Avrupa maçında oynayabilir ve ceza o maçla azalmaz. Grup 0 yurt içi: lig (Premier League ya da Championship) + FA Cup; grup 1 Avrupa: Champions League + Europa League (UEFA gibi tek
+    /// cezalı oyuncu Avrupa maçında oynayabilir ve ceza o maçla azalmaz. Grup 0 yurt içi: lig (Premier League ya da Championship) + FA Cup + Carabao Cup + Community Shield; grup 1 Avrupa: Champions League + Europa League (UEFA gibi tek
     /// grup — kulüp aynı sezonda ikisinde birden oynamaz). Hazırlık maçı hiçbir gruba girmez (−1): kart cezası vermez, cezayı düşürmez.</summary>
     public static class Suspension
     {
         public const int Groups = 2;
         public static int Group(CompetitionKind k) => k switch
         {
-            CompetitionKind.SuperLig => 0, CompetitionKind.Championship => 0, CompetitionKind.FaCup => 0, CompetitionKind.League => 0,
+            CompetitionKind.SuperLig => 0, CompetitionKind.Championship => 0, CompetitionKind.FaCup => 0, CompetitionKind.League => 0, CompetitionKind.LeagueCup => 0, CompetitionKind.CommunityShield => 0,
             CompetitionKind.ChampionsLeague => 1, CompetitionKind.EuropaLeague => 1,
             _ => -1
         };
-        /// <summary>Grubun ekran adı ("2 league &amp; FA Cup matches", "1 European match").</summary>
-        public static string Label(int g) => g == 0 ? "league & FA Cup" : "European";
+        /// <summary>Grubun ekran adı ("2 domestic matches", "1 European match").</summary>
+        public static string Label(int g) => g == 0 ? "domestic" : "European";
         /// <summary>Grupta bir sarı daha görse ceza alır mı (grubun sarı sayacı SuspensionYellowLimit − 1 ya da üstü): INF sütunundaki "Yel" rozeti. Sınır 1 ise (her sarı ceza) hayır.</summary>
         public static bool OneYellowFromBan(Model.Player p, int g)
         {
             int lim = Model.GameConfig.Current.SuspensionYellowLimit;
             return lim >= 2 && g >= 0 && g < Groups && p.GroupYellows[g] >= lim - 1;
         }
-        /// <summary>"Yel" rozetinin açıklaması (sayı yazılmaz): "One more yellow card in league &amp; FA Cup matches means a one-match ban".</summary>
+        /// <summary>"Yel" rozetinin açıklaması (sayı yazılmaz): "One more yellow card in domestic matches means a one-match ban".</summary>
         public static string YellowText(int g) => $"One more yellow card in {Label(g)} matches means a one-match ban";
-        /// <summary>Gruptaki ceza: "2 league &amp; FA Cup matches" (cezası yoksa boş).</summary>
+        /// <summary>Gruptaki ceza: "2 domestic matches" (cezası yoksa boş).</summary>
         public static string BanText(Model.Player p, int g) { int b = g >= 0 && g < Groups ? p.Bans[g] : 0; return b > 0 ? $"{b} {Label(g)} match{(b == 1 ? "" : "es")}" : ""; }
 
         // NextGroup önbelleği: dünya ve gün başına kulüp → grup (liste satırları ve sıralama her oyuncu için sorar)
@@ -146,7 +199,7 @@ namespace SuperLig.Core.Sim
             _ngCache[clubId.Value] = g;
             return g;
         }
-        /// <summary>Oyuncunun bütün cezaları tek satırda: "2 league &amp; FA Cup matches · 1 European match" (cezası yoksa boş).</summary>
+        /// <summary>Oyuncunun bütün cezaları tek satırda: "2 domestic matches · 1 European match" (cezası yoksa boş).</summary>
         public static string Text(Model.Player p)
         {
             var parts = new List<string>();
@@ -159,7 +212,16 @@ namespace SuperLig.Core.Sim
     public sealed class MatchGoal { public int Minute; public int Added; public int PlayerId; public int ClubId; public bool Penalty; public int AssistId = -1; public string MinuteText => Added > 0 ? $"{Minute}+{Added}" : Minute.ToString(); }
 
     /// <summary>Maç sonu özeti — takım satırı: maç sonu penceresinin çubuklarındaki sayılar (top yüzde; müdahale = kazanılan).</summary>
-    public sealed class MatchTeamLine { public int Shots, OnTarget, BigChances, Possession, Passes, PassesOk, Corners, Fouls, TacklesWon, Interceptions, Yellows, Reds; public double Xg; }
+    public sealed class MatchTeamLine
+    {
+        public int Shots, OnTarget, BigChances, Possession, Passes, PassesOk, Corners, Fouls, TacklesWon, Interceptions, Yellows, Reds; public double Xg;
+        /// <summary>Kayıt v145'ten beri (rakip raporu; eski maçta 0): savunurken girilen ikili mücadele (TacklesWon bunun kazanılanı), hücumda kazanılan ikili mücadele (çalım), ofsayt, bloke edilen şut.</summary>
+        public int Tackles, Dribbles, Offsides, Blocked;
+    }
+
+    /// <summary>Maç sonu özeti — takımın maçta oynadığı ŞEKİL (rakip raporu): sahadaki on bir yerin maskesi (bit = Lineup.Pitch sırası), o şekille oynanan süre (saniye) ve o sürede bulunan net pozisyon
+    /// (xG ≥ 0,20). Sahada herkesin gördüğü bilgidir; stil, mentalite ve talimat yazılmaz.</summary>
+    public sealed class MatchShapeLine { public int Mask, Seconds, BigChances; }
 
     /// <summary>Maç sonu özeti — oynayan oyuncunun satırı (Team 0 ev sahibi / 1 deplasman; Slot: oynadığı yer, sonradan girende yedek kodu).</summary>
     public sealed class MatchPlayerLine { public int PlayerId; public int Team; public string Slot = ""; public bool Started, Yellow, Red; public int Minutes, Goals, Assists, Shots; public double Rating; }
@@ -175,6 +237,10 @@ namespace SuperLig.Core.Sim
         public MatchTeamLine[] Teams { get; } = { new MatchTeamLine(), new MatchTeamLine() };
         /// <summary>Önce ev sahibi, sonra deplasman; takım içinde ilk 11 diziliş sırasıyla, sonradan girenler giriş sırasıyla.</summary>
         public List<MatchPlayerLine> Players { get; } = new List<MatchPlayerLine>();
+        /// <summary>Takımların maçta oynadığı şekiller (0 ev sahibi, 1 deplasman; ilk kayıt maça çıkılan şekil; kayıt v145'ten beri — eski maçta boş: rakip raporu ilk 11'in yerlerinden türetir).</summary>
+        public List<MatchShapeLine>[] Shapes { get; } = { new List<MatchShapeLine>(), new List<MatchShapeLine>() };
+        /// <summary>Özet yeni sayıları (şekiller, Tackles, Dribbles, Offsides, Blocked) taşıyor mu.</summary>
+        public bool Extended => Shapes[0].Count > 0 || Shapes[1].Count > 0;
 
         /// <summary>Raporun maç sonu sayıları — maç sonu penceresiyle aynı kurallar (MatchPage.StatsFrom): şut = pozisyon + gol olayları, isabet = gol ya da kurtarılan, net pozisyon = xG ≥ 0,20,
         /// kazanılan müdahale = savunanın aldığı ikili mücadele, top = sahiplik sürelerinin payı.</summary>
@@ -196,14 +262,27 @@ namespace SuperLig.Core.Sim
                     case Matches.MatchEventType.Foul: t.Fouls++; break;
                     case Matches.MatchEventType.YellowCard: t.Yellows++; break;
                     case Matches.MatchEventType.RedCard: t.Reds++; break;
-                    case Matches.MatchEventType.Tackle: if (!e.Success) o.TacklesWon++; break;   // olayın takımı topu taşıyan: savunan (rakibi) topu aldı
+                    case Matches.MatchEventType.Tackle: o.Tackles++; if (!e.Success) o.TacklesWon++; else t.Dribbles++; break;   // olayın takımı topu taşıyan: savunan (rakibi) topu aldıysa müdahale, taşıyan geçtiyse çalım
+                    case Matches.MatchEventType.Offside: t.Offsides++; break;
                     case Matches.MatchEventType.Interception: o.Interceptions++; break;
                 }
             }
             int home = 0, all = 0;
             foreach (var c in rep.Chains) { int d = Math.Max(0, c.EndSecond - c.StartSecond); all += d; if (c.Team == 0) home += d; }
             s.Teams[0].Possession = all == 0 ? 50 : (int)Math.Round(100.0 * home / all); s.Teams[1].Possession = 100 - s.Teams[0].Possession;
-            for (int i = 0; i < 2; i++) { s.Teams[i].Passes = rep.Stats[i].Passes; s.Teams[i].PassesOk = rep.Stats[i].PassesOk; }
+            for (int i = 0; i < 2; i++) { s.Teams[i].Passes = rep.Stats[i].Passes; s.Teams[i].PassesOk = rep.Stats[i].PassesOk; s.Teams[i].Blocked = rep.Stats[i].Blocked; }
+            for (int i = 0; i < 2; i++)
+            {   // şekiller: günlüğün her dilimi (şekil değişiminden sonrakine; sonuncusu maç sonuna) kendi maskesinin satırına — süre ve o dilimde bulunan net pozisyonlar
+                var log = rep.Usage[i].ShapeLog;
+                for (int k = 0; k < log.Count; k++)
+                {
+                    bool last = k + 1 == log.Count; int from = log[k].second, to = last ? Math.Max(from, rep.TotalSeconds) : log[k + 1].second, mask = log[k].mask;
+                    var line = s.Shapes[i].FirstOrDefault(x => x.Mask == mask); if (line == null) { line = new MatchShapeLine { Mask = mask }; s.Shapes[i].Add(line); }
+                    line.Seconds += Math.Max(0, to - from);
+                    foreach (var e in rep.Events)
+                        if (e.Team == i && (e.Type == Matches.MatchEventType.Chance || e.Type == Matches.MatchEventType.Goal) && e.Xg >= 0.2 && e.Second >= from && (last || e.Second < to)) line.BigChances++;
+                }
+            }
             foreach (var r in rep.Players.Where(r => r.Played).OrderBy(r => r.Team).ThenBy(r => r.Started ? 0 : 1).ThenBy(r => r.Started ? Lineup.Order(r.Slot) : r.OnSecond))
                 s.Players.Add(new MatchPlayerLine { PlayerId = r.PlayerId, Team = r.Team, Slot = r.Slot ?? "", Started = r.Started, Yellow = r.Yellow > 0, Red = r.Red, Minutes = r.MinutesPlayed(rep.TotalSeconds), Goals = r.Goals, Assists = r.Assists, Shots = r.Shots, Rating = r.Rating });
             return s;
@@ -240,6 +319,16 @@ namespace SuperLig.Core.Sim
         public int Seed { get; set; }
         /// <summary>Maç sonu özeti (takım sayıları ve oyuncu satırları; MatchSummary) — maç oynanınca yazılır; null: özet tutulmamış (bu alan eklenmeden önce oynanmış maç, oynanmamış maç).</summary>
         public MatchSummary Summary { get; set; }
-        public override string ToString() => $"{Competition} R{Round}{(Leg > 0 ? "L" + Leg : "")} {Date:dd.MM} {HomeClubId} v {AwayClubId}" + (Played ? $" {HomeGoals}-{AwayGoals}" : "");
+        /// <summary>Uzatma oynandı mı ve penaltı atışlarının skoru (ev – deplasman; −1 = atış yok) — motorun raporundan (MatchReport.ExtraTime / PensHome / PensAway). Skor (HomeGoals / AwayGoals) uzatma
+        /// gollerini içerir, atış gollerini içermez.</summary>
+        public bool ExtraTime { get; set; }
+        public int PensHome { get; set; } = -1;
+        public int PensAway { get; set; } = -1;
+        public bool HasShootout => PensHome >= 0 && PensAway >= 0 && PensHome != PensAway;
+        /// <summary>Atışları kazanan kulüp (atış yoksa null).</summary>
+        public int? ShootoutWinnerId => HasShootout ? (PensHome > PensAway ? HomeClubId : AwayClubId) : (int?)null;
+        /// <summary>Skorun eki (ekranlar): atışla bitti " (4-3 p)" — atış skoru maçın ev – deplasman sırasıyla; uzatmayla bitti " aet"; değilse boş.</summary>
+        public string ResultNote => HasShootout ? $" ({PensHome}-{PensAway} p)" : ExtraTime ? " aet" : "";
+        public override string ToString() => $"{Competition} R{Round}{(Leg > 0 ? "L" + Leg : "")} {Date:dd.MM} {HomeClubId} v {AwayClubId}" + (Played ? $" {HomeGoals}-{AwayGoals}{ResultNote}" : "");
     }
 }

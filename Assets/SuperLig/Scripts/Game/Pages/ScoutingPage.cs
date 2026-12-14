@@ -10,13 +10,15 @@ using UnityEngine.UIElements;
 namespace SuperLig.Game.Pages
 {
     /// <summary>
-    /// Scouting: üç sekme — Player Database · Scout Reports · Shortlist. Başlık şeridi (scout kadrosu) her sekmede aynıdır.
+    /// Scouting: dört sekme — Player Database · Scout Reports · Assignments · Shortlist. Başlık şeridi (scout kadrosu) her sekmede aynıdır.
     /// • Player Database (<see cref="DatabaseTab"/>) — havuzdaki BÜTÜN oyuncular tek listede: sezonda kendi kadromuz dışındaki herkes; draft sürerken draft'ın bütün oyuncuları (Draft sayfasının
     ///   tablosuyla aynı veritabanı, herkese aynı; + ADD / − REMOVE ile istek listesine alınır). Üstte "Scouted players only" kutusu (karar: ayrı Known Players sekmesi yok; işaretsiz açılır): işaretliyken yalnız
     ///   hakkında bilgi olan oyuncular — INFO'su NONE olmayanlar (Knowledge.Unscouted değil): draft'ta bilinen 218 oyuncu; sezonda kulübün scout listesi, scout raporlarıyla ve görevlerle öğrenilenler,
     ///   tam bilinenler. Ad araması, FILTER penceresi (PlayerFilter: mevki, yaş, durum, bilgi derecesi, değer, maliyet, CA, PA) ve sütun sıralaması.
     /// • Scout Reports (<see cref="ReportsTab"/>) — hakkında rapor olan bütün oyuncular, raporun tarihiyle (Club.ScoutStamps: kulübün scout listesi — draft'ın bilinen oyuncuları — ve scoutların raporları; en yeni üstte). Rapor eskidikçe bilgi kademe kademe iner
     ///   (Sim.ScoutAge; tasarım §5.4): eskiyen raporun tarihi sarı, kademesi düşmüş raporunki kırmızıdır, yanında uyarı işareti durur.
+    /// • Assignments (<see cref="AssignmentsTab"/>) — scoutların işleri tablo halinde (tasarım §5.4 "Scout işleri", §11.11): scout, kalite, Judging / Adaptability, iş, ayrıntı, rapor günü; işler satıra SAĞ TIKLA açılan
+    ///   menüden verilir (ScoutJobsUi.MenuItems: Send on a Search… · Opposition Reports · Stop Assignment); işi olan scouta yeni iş önce sorulur. Üstte NEW SEARCH.
     /// • Shortlist — kısa liste (Club.ShortlistIds: oyuncu sayfasındaki ADD TO SHORTLIST ya da oyuncu adının sağ tık menüsüyle eklenir; ✕ ile çıkarılır, FILTER penceresi ayrı).
     /// </summary>
     public sealed class ScoutingPage : Page
@@ -24,8 +26,8 @@ namespace SuperLig.Game.Pages
         public override string Id => "scouting";
         public override string Title => "Scouting";
         public override string Icon => "⌕";
-        private const string ShortlistTabName = "Shortlist", DatabaseTabName = "Player Database", ReportsTabName = "Scout Reports";
-        public override IReadOnlyList<string> Tabs => new[] { DatabaseTabName, ReportsTabName, ShortlistTabName };
+        private const string ShortlistTabName = "Shortlist", DatabaseTabName = "Player Database", ReportsTabName = "Scout Reports", AssignmentsTabName = "Assignments";
+        public override IReadOnlyList<string> Tabs => new[] { DatabaseTabName, ReportsTabName, AssignmentsTabName, ShortlistTabName };
 
         private readonly PlayerFilter _slFilter = new PlayerFilter();   // kısa listenin FILTER penceresi
         private readonly PlayerFilter _srFilter = new PlayerFilter();   // Scout Reports: FILTER penceresi ve sütun sırası (seçim yokken en yeni rapor üstte)
@@ -33,7 +35,7 @@ namespace SuperLig.Game.Pages
         private string _dbSearch = "";                                    // Player Database: ad araması, FILTER ve sıralama (sekmenin kendi durumu)
         private readonly PlayerFilter _dbFilter = new PlayerFilter();
         private readonly PlayerCols.SortState _dbSort = new PlayerCols.SortState();
-        private readonly PlayerCols.Pager _dbPager = new PlayerCols.Pager();   // araç şeridindeki oyuncu sayısı ve listenin seçili grubu (1–10,000 · 10,001–20,000 · …)
+        private readonly PlayerCols.Pager _dbPager = new PlayerCols.Pager();   // araç şeridindeki oyuncu sayısı ve listenin seçili grubu (1–5,000 · 5,001–10,000 · …)
         /// <summary>"Scouted players only" kutusu: işaretsiz açılır (karar: Player Database kendi kadromuz dışındaki herkesi gösterir); menajerin seçimi sayfa yeniden çizilince korunur.</summary>
         private bool _dbScoutedOnly;
         private const long SearchDelayMs = 200;   // Player Database araması: son tuştan sonra bekleme (ms) — on binlerce oyuncu her harfte yeniden süzülmesin (yalnız arayüz)
@@ -45,18 +47,18 @@ namespace SuperLig.Game.Pages
             PlayerCols.DraftChanged = null;
 
             var head = new VisualElement(); head.AddToClassList("row"); head.style.alignItems = Align.Center; head.style.marginBottom = 6;
-            bool shortlist = tab == ShortlistTabName, reports = tab == ReportsTabName;   // öteki her sekme adı: Player Database
-            var title = new Label(shortlist ? "SCOUTING — SHORTLIST" : reports ? "SCOUTING — SCOUT REPORTS" : "SCOUTING — PLAYER DATABASE"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
-            // Sağda scout kadrosu: sayı, seviye (StaffEffects), süren görev / sığa, görevlere harcanan; tıklanınca Staff sayfası
+            bool shortlist = tab == ShortlistTabName, reports = tab == ReportsTabName, jobs = tab == AssignmentsTabName;   // öteki her sekme adı: Player Database
+            var title = new Label(shortlist ? "SCOUTING — SHORTLIST" : reports ? "SCOUTING — SCOUT REPORTS" : jobs ? "SCOUTING — ASSIGNMENTS" : "SCOUTING — PLAYER DATABASE"); title.AddToClassList("page-title"); title.style.marginBottom = 0; title.style.marginRight = 14; head.Add(title);
+            // Sağda scout kadrosu: sayı, seviye (StaffEffects), genel taramadaki scout sayısı, görevlere harcanan; tıklanınca Staff sayfası
             var spacer = new VisualElement(); spacer.AddToClassList("grow"); head.Add(spacer);
             var bud = new VisualElement(); bud.AddToClassList("row"); bud.style.alignItems = Align.Center; bud.AddToClassList("link"); bud.RegisterCallback<ClickEvent>(_ => UIShell.Instance.ShowPage("staff"));
             var bl = new Label("SCOUTS"); bl.AddToClassList("panel-title"); bl.style.marginBottom = 0; bl.style.marginRight = 8; bud.Add(bl);
-            int nSc = StaffEffects.Count(World, club, StaffRole.Scout); int cap = StaffEffects.ScoutCapacity(World, club);
+            int nSc = StaffEffects.Count(World, club, StaffRole.Scout), nGen = StaffEffects.FreeScouts(World, club).Count;
             var bv = new Label($"{nSc} scouts"); bv.AddToClassList("budget-big"); bud.Add(bv);
-            var bp = new Label($"scouting level {club.ScoutLevel:0.0} / 5  ·  assignments {club.ScoutAssignments.Count}{(cap < int.MaxValue ? $" / {cap}" : "")}" + (club.ScoutingSpent > 0 ? $"  ·  spent {Money.Format(club.ScoutingSpent)}" : "")); bp.AddToClassList("muted"); bp.style.marginLeft = 8; bud.Add(bp);
+            var bp = new Label($"scouting level {club.ScoutLevel:0.0} / 5  ·  {nGen} on general scouting" + (club.ScoutingSpent > 0 ? $"  ·  spent {Money.Format(club.ScoutingSpent)}" : "")); bp.AddToClassList("muted"); bp.style.marginLeft = 8; bud.Add(bp);
             head.Add(bud);
             page.Add(head);
-            if (shortlist) page.Add(ShortlistTab(club)); else if (reports) page.Add(ReportsTab(club)); else DatabaseTab(page, club);
+            if (shortlist) page.Add(ShortlistTab(club)); else if (reports) page.Add(ReportsTab(club)); else if (jobs) page.Add(AssignmentsTab(club)); else DatabaseTab(page, club);
             return page;
         }
 
@@ -64,7 +66,7 @@ namespace SuperLig.Game.Pages
         /// (World.InDraftScope; açık artırmada satılanlar ve insan kulübüne gidenler hariç) — başta + ADD / − REMOVE sütunu (PlayerCols.DraftAction: Draft sayfasındaki düğmenin aynısı, liste gönderildiyse kapalı),
         /// istek listesindekiler üstte (kalın turuncu çizgiyle ayrılır). Bilinen oyuncu (draft'ta herkese aynı küme; sezonda kulübün scout listesi) derecesiyle (FULL / GOOD / FAIR / POOR), ötekiler NONE görünür.
         /// Araç şeridi: ad araması (yazma durunca, SearchDelayMs) · "Scouted players only" kutusu (yalnız INFO'su NONE olmayanlar) · FILTER penceresi · süzgece uyan oyuncu sayısı · "Showing" grup seçimi
-        /// (PlayerCols.Pager: 10.000 satırlık gruplar); sütun sıralaması; sıra seçilmemişken tahmini değere göre.</summary>
+        /// (PlayerCols.Pager: 5.000 satırlık gruplar); sütun sıralaması; sıra seçilmemişken tahmini değere göre.</summary>
         private void DatabaseTab(VisualElement page, Club club)
         {
             bool draft = World.Draft.Active && !World.Draft.Resolved;
@@ -211,6 +213,127 @@ namespace SuperLig.Game.Pages
                 e.EnableInClassList("sr-old", warn == 1); e.EnableInClassList("sr-out", warn == 2);
                 e.tooltip = warn == 1 ? "Report getting old" : warn == 2 ? "Report out of date" : null;
             };
+            return c;
+        }
+
+        /// <summary>ASSIGNMENTS sekmesi (karar — tasarım §11.11 "Assignments"): kulübün scoutları tablo halinde, işe göre (rakip analizi, arama, oyuncu izleme, genel tarama), sonra kaliteye göre.
+        /// Sütunlar: SCOUT (bayrak + ad) · QUALITY (yıldız) · JA · JP · ADA · JOB · DETAILS (aramanın tarifi; izlenen oyuncu — tıklanınca oyuncu sayfası; rakip ve maç günü) · REPORT (raporun günü;
+        /// tam görevde yaklaşık süre; aramada şimdiye kadar bulunan). Satırda düğme yoktur (karar): satırın herhangi bir yerine SAĞ TIK scoutun menüsünü açar (ad üstüne gelince sarı —
+        /// oyuncu adları gibi). Üstte NEW SEARCH (genel taramadaki en iyi scoutla açılır).</summary>
+        private VisualElement AssignmentsTab(Club club)
+        {
+            var box = new VisualElement(); box.style.flexGrow = 1;
+            if (club == null) return box;
+            if (World.Draft.Active) { box.Add(Muted("Assignments open once the draft is over")); return box; }
+            var rows = StaffEffects.Scouts(World, club).ToList();
+            if (rows.Count == 0) { box.Add(Muted("You have no scouts — hire them on the Staff page")); return box; }
+            int Ord(Staff x) => ScoutJobs.KindOf(club, x.Id) switch { ScoutJobKind.Opposition => 0, ScoutJobKind.Search => 1, ScoutJobKind.Player => 2, _ => 3 };
+            rows = rows.OrderBy(Ord).ThenByDescending(x => x.Quality).ThenBy(x => x.Name).ToList();
+            var today = World.Calendar.Today.Date;
+            var next = World.MainMatches().Where(m => !m.Played && m.Competition != CompetitionKind.Friendly && (m.HomeClubId == club.Id || m.AwayClubId == club.Id) && m.Date.Date >= today)
+                .OrderBy(m => m.Date).ThenBy(m => m.Key, StringComparer.Ordinal).FirstOrDefault();
+
+            var tools = new VisualElement(); tools.AddToClassList("row"); tools.AddToClassList("tools");
+            var ns = new Button(() => ScoutJobsUi.OpenSearch()) { text = "NEW SEARCH", tooltip = "Send a scout to look for players" }; ns.AddToClassList("setup-btn"); ns.AddToClassList("compact"); ns.style.marginLeft = 0; tools.Add(ns);
+            box.Add(tools);
+
+            string Job(Staff x) => ScoutJobs.KindOf(club, x.Id) switch { ScoutJobKind.Opposition => "Opposition", ScoutJobKind.Search => "Search", ScoutJobKind.Player => "Player", _ => "General scouting" };
+            string Details(Staff x)
+            {
+                switch (ScoutJobs.KindOf(club, x.Id))
+                {
+                    case ScoutJobKind.Opposition:
+                        if (next == null) return "No competitive match ahead";
+                        var opp = World.GetClub(next.HomeClubId == club.Id ? next.AwayClubId : next.HomeClubId);
+                        return $"{opp?.DisplayName} — {next.Date.ToString("d MMM", Ui)}";
+                    case ScoutJobKind.Player:
+                        var a = ScoutJobs.PlayerJobOf(club, x.Id); var p = a != null ? World.GetPlayer(a.PlayerId) : null;
+                        return p == null ? "" : $"{p.Name} — {(a.Full ? "until fully scouted" : "one week")}";
+                    case ScoutJobKind.Search: var s = ScoutJobs.SearchOf(club, x.Id); return s != null ? ScoutJobs.Describe(World, s) : "";
+                    default: return "";
+                }
+            }
+            string Report(Staff x)
+            {
+                switch (ScoutJobs.KindOf(club, x.Id))
+                {
+                    case ScoutJobKind.Opposition:
+                        return next == null ? "" : next.Date.ToString("d MMM", Ui);   // rakip raporu maç günü mesajıyla gelir
+                    case ScoutJobKind.Player:
+                        var a = ScoutJobs.PlayerJobOf(club, x.Id); if (a == null) return "";
+                        int left = Math.Max(0, (a.Due.Date - today).Days);
+                        return a.Full ? (left <= 5 ? "Any day now" : GameSession.ApproxDuration(left)) : a.Due.ToString("d MMM", Ui);
+                    case ScoutJobKind.Search:
+                        var s = ScoutJobs.SearchOf(club, x.Id); if (s == null) return "";
+                        return s.Due.ToString("d MMM", Ui) + (s.Found.Count > 0 ? $"  ·  {s.Found.Count} found" : "");
+                    default: return "";
+                }
+            }
+
+            var cols = new Columns();
+            {
+                var c = new Column { name = "name", title = "SCOUT", width = 200, resizable = true, sortable = false }; SquadPage.LeftHeader(c);
+                c.makeCell = () => { var w = new VisualElement(); w.AddToClassList("cell"); w.AddToClassList("nat-cell"); var f = new VisualElement(); f.AddToClassList("flag"); w.Add(f); var l = new Label(); l.AddToClassList("cell"); l.AddToClassList("player-link"); w.Add(l); return w; };   // ad: üstüne gelince sarı (sağ tık menüsü var)
+                c.bindCell = (e, i) => { var x = rows[i]; Flags.Set(e[0], x.Nation); ((Label)e[1]).text = x.Name; e.tooltip = x.Nation; };
+                cols.Add(c);
+            }
+            {
+                var c = new Column { name = "q", title = "QUALITY", width = 112, resizable = false, sortable = false }; SquadPage.CenterHeader(c);
+                c.makeCell = () => { var w = new VisualElement(); w.AddToClassList("icon-cell"); return w; };
+                c.bindCell = (e, i) => { e.Clear(); e.Add(StarsOf(rows[i].Stars, 10)); };
+                cols.Add(c);
+            }
+            foreach (var (attr, code) in new[] { (StaffAttr.JudgingAbility, "JA"), (StaffAttr.JudgingPotential, "JP"), (StaffAttr.Adaptability, "ADA") })
+            {
+                var at = attr;
+                var c = new Column { name = code, title = code, width = 46, resizable = false, sortable = false }; SquadPage.CenterHeader(c);
+                c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); l.AddToClassList("num"); return l; };
+                c.bindCell = (e, i) => { var l = (Label)e; int v = rows[i][at]; l.text = v.ToString(); l.EnableInClassList("attr-hi", v >= 16); l.EnableInClassList("attr-mid", v >= 10 && v < 16); l.EnableInClassList("attr-lo", v < 10); };
+                c.bindHeader = h => { ((Label)h).text = code; h.tooltip = Staff.AttrLabel(at); };
+                cols.Add(c);
+            }
+            cols.Add(SjText(rows, "job", "JOB", 140, Job, x => ScoutJobs.IsGeneral(club, x.Id) ? "dim" : null));
+            {
+                var c = new Column { name = "det", title = "DETAILS", width = 420, resizable = true, sortable = false }; SquadPage.LeftHeader(c);
+                c.makeCell = () =>
+                {
+                    var l = new Label(); l.AddToClassList("cell"); l.AddToClassList("sj-det");
+                    l.RegisterCallback<ClickEvent>(_ => { if (l.userData is Player p) OpenPlayer(p); });
+                    return l;
+                };
+                c.bindCell = (e, i) =>
+                {
+                    var x = rows[i]; var l = (Label)e; l.text = Details(x); l.tooltip = l.text;
+                    var a = ScoutJobs.KindOf(club, x.Id) == ScoutJobKind.Player ? ScoutJobs.PlayerJobOf(club, x.Id) : null;
+                    l.userData = a != null ? World.GetPlayer(a.PlayerId) : null; l.EnableInClassList("player-link", l.userData != null);
+                };
+                cols.Add(c);
+            }
+            cols.Add(SjText(rows, "rep", "REPORT", 150, Report, _ => "dim"));
+            var lv = new MultiColumnListView(cols)
+            {
+                itemsSource = rows, fixedItemHeight = 34, showAlternatingRowBackgrounds = AlternatingRowBackground.ContentOnly,
+                selectionType = SelectionType.None, sortingMode = ColumnSortingMode.None,
+            };
+            lv.style.flexGrow = 1;
+            SquadPage.FixHeader(lv);
+            // satıra sağ tık: scoutun menüsü (sağ tık PointerDown düğme 1 ile — ContextClickEvent çalışma zamanında gelmiyor; hücrelerden önce yakalanır)
+            lv.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (e.button != 1 || !(PlayerMenu.RowItemAt(lv, (UnityEngine.Vector2)e.position) is Staff x)) return;
+                e.StopImmediatePropagation();
+                PlayerMenu.ShowItems(ScoutJobsUi.MenuItems(club, x), e.position);
+            }, TrickleDown.TrickleDown);
+            box.Add(lv);
+            return box;
+        }
+
+        /// <summary>Assignments tablosunun metin sütunu (sola yaslı; isteğe bağlı renk sınıfı).</summary>
+        private static Column SjText(List<Staff> rows, string name, string title, float width, Func<Staff, string> text, Func<Staff, string> cls)
+        {
+            var c = new Column { name = name, title = title, width = width, resizable = true, sortable = false }; SquadPage.LeftHeader(c);
+            c.makeCell = () => { var l = new Label(); l.AddToClassList("cell"); return l; };
+            c.bindCell = (e, i) => { var x = rows[i]; var l = (Label)e; l.text = text(x); l.EnableInClassList("dim", cls?.Invoke(x) == "dim"); };
             return c;
         }
 

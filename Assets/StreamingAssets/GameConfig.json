@@ -214,11 +214,11 @@
   "KnowBandAFair": 10,
   "KnowBandAFull": 999,
   "KnowBandAGood": 15,
-  "KnowFairPct": 35,
-  "KnowGoodPct": 25,
+  "KnowFairPct": 50,
+  "KnowGoodPct": 36,
   "KnowMinFactor": 0.25,
   "KnowPublicBandA": true,
-  "KnowPublicPct": 10,
+  "KnowPublicPct": 14,
   "KnowDraftLevel": 3,
   "KnowScoutExactPct": [
     25,
@@ -290,6 +290,7 @@
   "DayEndSpinnerDelay": 0.5,
   "FaCupLeagueOne": 13,
   "FaCupLeagueTwo": 7,
+  "LeagueCupRelegatedByes": 2,
   "LeagueMaxLegs": 4,
   "LeagueMinClubs": 4,
   "LeagueTargetMatches": 34,
@@ -321,7 +322,11 @@
     3500000,
     1800000,
     400000,
-    50000
+    50000,
+    0,
+    0,
+    400000,
+    400000
   ],
   "AttendanceBaseFill": 0.3,
   "AttendanceNoisePct": 8,
@@ -335,7 +340,11 @@
     150000,
     150000,
     40000,
-    20000
+    20000,
+    0,
+    0,
+    40000,
+    40000
   ],
   "ExpenseMatchDayPerHead": 6.5,
   "SeasonTicketFirstScore": 0.5,
@@ -365,14 +374,14 @@
   "MatchDayFormSd": 0.04,
   "MatchHomeBoost": 0.03,
   "MatchHomeBoostMin": 0.008,
-  "MatchQualityContrast": 1.75,
+  "MatchQualityContrast": 1.4,
   "BonusCapCashPct": 1,
   "BonusCapFloor": 250000,
   "BonusCapProfitPct": 5,
   "BonusCapWageMonths": 1,
   "MatchFoulPct": 66.5,
-  "MatchRedPct": 0.42,
-  "MatchYellowPct": 12.2,
+  "MatchRedPct": 0.28,
+  "MatchYellowPct": 9,
   "MatchInjuryPerMille": 3,
   "MatchFatiguePerMinute": 0.42,
   "MatchStepSeconds": [
@@ -550,7 +559,7 @@
   "MatchShotBlockMax": 0.85,
   "MatchShotBlockNear": 0.2,
   "MatchShotBlockPer": 0.15,
-  "MatchBoxFoulK": 0.077,
+  "MatchBoxFoulK": 0.051,
   "SuccessChampionsLeague": [
     125,
     90,
@@ -643,6 +652,7 @@
     45,
     40
   ],
+  "AiStyleFamGainSessions": 2,
   "AiStyleFamMain": [
     80,
     100
@@ -965,7 +975,7 @@
   "MatchFoulPressK": 0.6,
   "MatchFoulStayFeet": 1,
   "MatchFoulStuckIn": 1.2,
-  "MatchYellowBookedK": 0.4,
+  "MatchYellowBookedK": 0.5,
   "TransferAppsScale": [
     1.15,
     60,
@@ -2033,6 +2043,30 @@
     5,
     5
   ],
+  "AiTrainGapEasy": 2,
+  "AiTrainGapHard": 4,
+  "AiTrainGapProfile": 0.5,
+  "AiTrainNeglect": 0.12,
+  "AiTrainPatterns": [
+    "normal: Rest-Tactical Physical-Attacking MatchPractice-Defending Technical-Tactical Attacking-Defending Technical-Possession",
+    "normal: Rest-Rest Physical-Attacking MatchPractice-Defending Technical-Tactical Attacking-Defending Technical-Possession",
+    "normal: Rest-Tactical Physical-Tactical MatchPractice-Attacking Defending-Technical Attacking-Defending Tactical-Possession",
+    "normal: Rest-Tactical Physical-Attacking Physical-Defending Technical-Tactical Attacking-Defending Technical-Possession",
+    "normal: Rest-Rest Physical-Possession MatchPractice-Technical Attacking-Defending Technical-Possession Tactical-Technical",
+    "normal: Rest-Tactical Physical-Attacking MatchPractice-Defending Tactical-Technical Defending-Possession Tactical-Technical",
+    "defensive: Rest-Tactical Physical-Defending MatchPractice-Defending Technical-Tactical Defending-Possession Technical-Possession",
+    "defensive: Rest-Rest Physical-Defending MatchPractice-Attacking Defending-Technical Defending-Possession Tactical-Technical",
+    "defensive: Rest-Tactical Physical-Defending MatchPractice-Tactical Defending-Technical Defending-Possession Tactical-Technical",
+    "defensive: Rest-Rest Physical-Defending MatchPractice-Attacking Defending-Tactical Attacking-Defending Technical-Possession",
+    "defensive: Rest-Tactical Physical-Defending Defending-Technical Defending-Tactical Defending-Possession Technical-Possession",
+    "defensive: Rest-Tactical Physical-Defending MatchPractice-Attacking Defending-Tactical Defending-Technical Tactical-Possession",
+    "attacking: Rest-Tactical Physical-Attacking MatchPractice-Attacking Technical-Tactical Attacking-Possession Technical-Possession",
+    "attacking: Rest-Rest Physical-Attacking MatchPractice-Defending Attacking-Technical Attacking-Possession Tactical-Technical",
+    "attacking: Rest-Tactical Physical-Attacking MatchPractice-Tactical Attacking-Technical Attacking-Possession Tactical-Technical",
+    "attacking: Rest-Rest Physical-Attacking MatchPractice-Technical Attacking-Tactical Attacking-Possession Technical-Possession",
+    "attacking: Rest-Tactical Physical-Attacking Attacking-Technical Attacking-Tactical Attacking-Possession Technical-Possession",
+    "attacking: Rest-Tactical Physical-Attacking MatchPractice-Defending Attacking-Tactical Attacking-Technical Tactical-Possession"
+  ],
   "AiTrainPlan": [
     6,
     4,
@@ -2049,6 +2083,11 @@
   "AiTrainSeatAfter": [
     3,
     5
+  ],
+  "AiTrainTacticalShare": [
+    30,
+    45,
+    25
   ],
   "TransferSummerStart": [
     4,
@@ -2208,6 +2247,19 @@
   "StaffWageStep": 1000,
   "StaffWageStepHigh": 100000,
   "StaffWageHighFrom": 1000000,
+  "StaffWageFromQuality": true,
+  "StaffWageSpreadPct": 15,
+  "StaffWageFitMin": 10,
+  "StaffWageUplift": [
+    1.2,
+    1.4
+  ],
+  "StaffWagePremiumFrom": 4,
+  "StaffWagePremium": [
+    1.2,
+    1.5,
+    2
+  ],
   "U21ClassSize": [
     4,
     6,
@@ -2244,24 +2296,15 @@
   "U21AltPosPenalty": 2,
   "U21WonderPaStar": 4.5,
   "U21WonderCaStar": 3.5,
-  "RetireFromAge": 33,
-  "RetireCertainAge": 45,
-  "RetireGkAgeShift": 3,
-  "RetireFreeFromAge": 31,
-  "RetirePct": [
-    20,
-    28,
-    32,
-    38,
-    42,
-    46,
-    55,
-    60,
-    70,
-    80
+  "RetireDrawAge": 34,
+  "RetireAgeOutfield": [
+    35,
+    38
   ],
-  "RetireFreeBonusPct": 40,
-  "RetireFreeLowOvr": 64,
+  "RetireAgeGk": [
+    37,
+    40
+  ],
   "U18IntakeAge": 19,
   "U18ClassOvrSpread": 3,
   "U18ClassSize": [
@@ -2353,6 +2396,18 @@
     310000,
     620000
   ],
+  "PrizeLeagueCup": [
+    5850,
+    8190,
+    11700,
+    17550,
+    29250,
+    29250,
+    117000
+  ],
+  "PrizeLeagueCupLosers": [
+    58500
+  ],
   "PrizeLeaguePerPlace": 1600000,
   "StaffRenewRaisePct": [
     5,
@@ -2364,7 +2419,7 @@
   "HoverTipDelay": 0.4,
   "AiPoolFreeSlack": 4,
   "AiTransferNews": true,
-  "NewsBigClubs": 6,
+  "NewsBigClubs": 3,
   "NewsBigLeagues": [
     "Spain - La Liga",
     "Germany - Bundesliga",
@@ -2627,5 +2682,67 @@
     4,
     5,
     5
-  ]
+  ],
+  "MatchCoastDials": [
+    -0.15,
+    0,
+    -0.2,
+    -0.2
+  ],
+  "MatchCoastLead": 3,
+  "MatchCoastTimeWaste": 0.75,
+  "PlayerRestMaxDays": 7,
+  "ScoutSearchAdaptShare": 0.5,
+  "ScoutSearchFullPct": [
+    50,
+    90
+  ],
+  "ScoutSearchJudgeDev": 3,
+  "ScoutSearchKnow": [
+    1,
+    0.75,
+    0.5,
+    0.8
+  ],
+  "ScoutSearchPerWeek": 1.5,
+  "ScoutSearchWeekFee": [
+    10000,
+    15000,
+    20000
+  ],
+  "ScoutSearchWeeks": [
+    1,
+    2,
+    4,
+    8,
+    12
+  ],
+  "CoachJobNeed": [
+    2,
+    2,
+    1
+  ],
+  "NewsMinFee": 10000000,
+  "NewsPremierClubs": 6,
+  "NewsAnyClubFee": 30000000,
+  "ExtraTimeAddedFirst": [
+    1,
+    2
+  ],
+  "ExtraTimeAddedSecond": [
+    1,
+    3
+  ],
+  "ExtraTimeHalfMinutes": 15,
+  "ExtraTimeRest": 3,
+  "ExtraTimeSubs": 1,
+  "ExtraTimeWindows": 1,
+  "ShootoutAfterSeconds": 3,
+  "ShootoutComposureSlope": 0.6,
+  "ShootoutKicks": 5,
+  "ShootoutMustScorePressure": 0.35,
+  "ShootoutPressure": 0.15,
+  "ShootoutSaveShare": 0.65,
+  "ShootoutSetSeconds": 1.5,
+  "ShootoutWalkSpeed": 4.5
 }

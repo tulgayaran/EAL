@@ -14,7 +14,7 @@ namespace SuperLig.Core.Sim
         public Match First { get; set; }
         public Match Second { get; set; }
         public int? WinnerId { get; set; }
-        /// <summary>Toplam skor eşitse penaltı kazananı (maç motoru yazar; yoksa rastgele).</summary>
+        /// <summary>Toplam skor eşitse penaltı atışlarını kazanan (belirleyici maçın atışları — Knockouts.ShootoutWinner).</summary>
         public int? PenaltyWinnerId { get; set; }
 
         public bool Decided => WinnerId.HasValue;
@@ -89,6 +89,8 @@ namespace SuperLig.Core.Sim
             if (ChampionshipPlayoff.IsPlayoff(m)) return ChampionshipPlayoff.MatchLabel(m);
             if (m.Competition == CompetitionKind.SuperLig || m.Competition == CompetitionKind.Championship || m.Competition == CompetitionKind.League) return $"Matchday {m.Round}";   // lig maçı (Championship de: eskiden "League phase · Matchday" çıkıyordu)
             if (m.Competition == CompetitionKind.FaCup) return DomesticCup.MatchLabel(m);
+            if (m.Competition == CompetitionKind.LeagueCup) return LeagueCup.MatchLabel(m);
+            if (m.Competition == CompetitionKind.CommunityShield) return CommunityShield.MatchLabel(m);
             if (m.Competition == CompetitionKind.Friendly) return "Friendly";
             if (m.Leg == 0) return $"League phase · Matchday {m.Round}";
             var stage = (EuroStage)m.Round;
@@ -96,7 +98,7 @@ namespace SuperLig.Core.Sim
             return $"{StageName(stage)} · {(m.Leg == 1 ? "1st" : "2nd")} leg";
         }
 
-        public static string KindName(CompetitionKind k) => k switch { CompetitionKind.ChampionsLeague => "Champions League", CompetitionKind.EuropaLeague => "Europa League", CompetitionKind.FaCup => "FA Cup", CompetitionKind.Friendly => "Friendly", CompetitionKind.Championship => "Championship", CompetitionKind.League => "League", _ => "Premier League" };
+        public static string KindName(CompetitionKind k) => k switch { CompetitionKind.ChampionsLeague => "Champions League", CompetitionKind.EuropaLeague => "Europa League", CompetitionKind.FaCup => "FA Cup", CompetitionKind.LeagueCup => LeagueCup.DefaultName, CompetitionKind.CommunityShield => CommunityShield.DefaultName, CompetitionKind.Friendly => "Friendly", CompetitionKind.Championship => "Championship", CompetitionKind.League => "League", _ => "Premier League" };
         /// <summary>Maçın yarışmasının adı; arka plan liginde ligin kendi adı ("Bundesliga").</summary>
         public static string KindName(Model.World w, Match m) => m.Competition == CompetitionKind.League ? (w?.LeagueOf(m.HomeClubId)?.Name ?? "League") : KindName(m.Competition);
 
@@ -242,7 +244,7 @@ namespace SuperLig.Core.Sim
         {
             int gl = t.GoalsOf(t.LowId), gh = t.GoalsOf(t.HighId);
             if (gl != gh) { t.WinnerId = gl > gh ? t.LowId : t.HighId; return; }
-            if (!t.PenaltyWinnerId.HasValue) t.PenaltyWinnerId = rng.Next(2) == 0 ? t.LowId : t.HighId;   // uzatma/penaltı: maç motoru yazmadıysa yazı-tura
+            if (!t.PenaltyWinnerId.HasValue) t.PenaltyWinnerId = Knockouts.ShootoutWinner(t) ?? (rng.Next(2) == 0 ? t.LowId : t.HighId);   // atışları kazanan (motor — Knockouts); atışı olmayan berabere eşleşme yalnız eski kayıtta (152 öncesi oynanmış maç) kalır: onda kura
             t.WinnerId = t.PenaltyWinnerId;
         }
 
@@ -304,7 +306,8 @@ namespace SuperLig.Core.Sim
     }
 
     /// <summary>Avrupa kupası takvimi: lig evresi 8 hafta (Eylül–Ocak), play-off Şubat, son 16 Mart, çeyrek Nisan, yarı Nisan/Mayıs, final Mayıs sonu (lig bittikten sonra).
-    /// Hepsi hafta içi: Şampiyonlar Ligi SALI, Avrupa Ligi PERŞEMBE (FA Cup çarşamba) — lig pazarlarıyla çakışmaz.</summary>
+    /// Hepsi hafta içi: Şampiyonlar Ligi SALI, Avrupa Ligi PERŞEMBE — lig pazarlarıyla çakışmaz. İki kupa HER ZAMAN AYNI HAFTADA oynar (karar: perşembe, salının iki gün sonrasıdır):
+    /// Avrupa haftası olmayan haftaların çarşambası yerli kupalara kalır (DomesticCup.RoundDates, LeagueCup.DefaultDates) — hiçbir kulüp iki gün üst üste oynamaz.</summary>
     public sealed class EuroDates
     {
         public DateTime[] League { get; set; }
@@ -314,10 +317,12 @@ namespace SuperLig.Core.Sim
         public DateTime[] SF { get; set; }
         public DateTime Final { get; set; }
 
-        /// <summary>Sezon başlangıç yılına göre; verilen ay/gün çapaları o haftanın istenen gününe (çarşamba/perşembe) çekilir.</summary>
+        /// <summary>Sezon başlangıç yılına göre; verilen ay/gün çapaları o gün ya da sonraki ilk SALIYA çekilir (Şampiyonlar Ligi'nin günü), istenen gün o haftanın günüdür
+        /// (perşembe = salı + 2): iki kupa aynı haftada.</summary>
         public static EuroDates For(int seasonStartYear, DayOfWeek day)
         {
-            DateTime Snap(int y, int m, int d) { var t = new DateTime(y, m, d); while (t.DayOfWeek != day) t = t.AddDays(1); return t; }
+            int shift = ((int)day - (int)DayOfWeek.Tuesday + 7) % 7;
+            DateTime Snap(int y, int m, int d) { var t = new DateTime(y, m, d); while (t.DayOfWeek != DayOfWeek.Tuesday) t = t.AddDays(1); return t.AddDays(shift); }
             int y0 = seasonStartYear, y1 = seasonStartYear + 1;
             return new EuroDates
             {

@@ -10,7 +10,7 @@ namespace SuperLig.Core.Sim
     /// Seyirci ve bilet geliri (§6.6). Her ev maçında stadın her bölümü için talep = kapasite × taban doluluk × maç önemi × fiyat etkisi × maç günü rastgelesi;
     /// seyirci = min(kapasite, talep). Taban doluluk takımın **başarısına** bağlıdır (0–1: lig sırası, son beş maçın formu, kadro gücü — sezon başında yalnız kadro gücü):
     /// 0,30 + 1,00 × başarı — en kötü takım boş statta %30, en iyi takım taban fiyatta taşan talep. Maç önemi: lig 1,0 · Champions League 1,35 · Europa League 1,2 ·
-    /// FA Cup 0,85 · Championship 0,8 · hazırlık 0,5; eleme ayağı ×1,1, final ×1,2; iki insan kulübünün maçı (derbi) ×1,3; güçlü rakip (kadro gücü ligin üst %40'ı) ×1,15'e kadar.
+    /// FA Cup ve Carabao Cup 0,85 · Championship 0,8 · hazırlık 0,5 (Community Shield 1,0); eleme ayağı ×1,1, final ×1,2; iki insan kulübünün maçı (derbi) ×1,3; güçlü rakip (kadro gücü ligin üst %40'ı) ×1,15'e kadar.
     /// Fiyat etkisi bölümün taban fiyatına oranla (r = fiyat / taban): ucuzlayınca 1 + 0,4 × (1 − r) (bedava bilet bile en çok +%40 — başarısız takıma kimse gelmez);
     /// pahalanınca exp(−ε × (r − 1)), ε = 2,2 − 1,6 × başarı: başarılı takım fiyat 1,3 katına çıksa da stadı doldurur, 2 katında yarıya düşer; başarısız takımda 1,5 kat fiyat seyirciyi %60 düşürür.
     /// Maç günü rastgelesi ±%8 (standart sapma; seed'den deterministik — canlı ekran ve gün sonu tekrarı aynı sayıyı görür). Talep stadı doldursa da tam dolu olmaz: 5–50 koltuk boş kalır
@@ -67,7 +67,7 @@ namespace SuperLig.Core.Sim
         {
             double imp = m.Competition switch
             {
-                CompetitionKind.ChampionsLeague => 1.35, CompetitionKind.EuropaLeague => 1.20, CompetitionKind.FaCup => 0.85,
+                CompetitionKind.ChampionsLeague => 1.35, CompetitionKind.EuropaLeague => 1.20, CompetitionKind.FaCup => 0.85, CompetitionKind.LeagueCup => 0.85,
                 CompetitionKind.Championship => 0.80, CompetitionKind.Friendly => 0.50, _ => 1.0,
             };
             if (m.Leg == 3) imp *= 1.2; else if (m.Leg >= 1) imp *= 1.1;
@@ -85,7 +85,7 @@ namespace SuperLig.Core.Sim
             return DMath.Exp(-eps * (r - 1));
         }
 
-        /// <summary>Maçın oynandığı stat: FA Cup yarı final ve finalde Wembley (DomesticCup.NeutralStadium), yoksa ev sahibinin stadı.</summary>
+        /// <summary>Maçın oynandığı stat: tarafsız maçta (FA Cup yarı final ve final, Carabao Cup finali, Community Shield, play-off finali) Wembley (DomesticCup.NeutralStadium), yoksa ev sahibinin stadı.</summary>
         public static Stadium StadiumOf(World w, Match m) => DomesticCup.IsNeutral(m) ? DomesticCup.NeutralStadium : w.GetClub(m.HomeClubId)?.Stadium ?? Stadium.Default();
 
         /// <summary>Kombine koltukları bu maçta dolu mu: ev sahibinin lig maçı (tarafsız saha ve kupalar değil) — kombineli seyirci gelir, koltuğu maç bileti olarak satılmaz.</summary>

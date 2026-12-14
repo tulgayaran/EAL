@@ -69,7 +69,7 @@ namespace SuperLig.Core.Sim
     /// <summary>
     /// CHAMPIONSHIP PLAY-OFF'U (karar; tasarım §2.7): Championship'in lig maçları bitince 3.–6. sıradaki dört kulüp üçüncü çıkma yeri için oynar. Yarı finaller iki ayak — 3. v 6. ve 4. v 5.;
     /// ilk maç alt sıradaki kulübün evinde, rövanş üst sıradakinin (<see cref="Tie.HighId"/>). Final tek maç, Wembley'de (tarafsız saha — <see cref="DomesticCup.IsNeutral"/>); sıralamada
-    /// "ev sahibi" üst sıradaki finalisttir. Toplam skor (finalde skor) eşitse uzatma/penaltı — maç motoru yazmadıysa yazı-tura (Avrupa kupaları ve FA Cup ile aynı).
+    /// "ev sahibi" üst sıradaki finalisttir. Toplam skor (finalde skor) eşitse uzatma, sonra penaltı atışları — maç motoru (Knockouts; Avrupa kupaları ve FA Cup ile aynı).
     /// Günler son lig turuna göre: ilk maçlar <see cref="FirstLegDays"/>, rövanşlar <see cref="SecondLegDays"/>, final <see cref="FinalDays"/> gün sonra (çarşamba · pazartesi · cumartesi;
     /// final sezon sonu gününün arifesi). Maçlar Competition = Championship, Round = <see cref="PlayoffStage"/>, Leg 1 / 2 (yarı final) ve 3 (final) ile kurulur; lig tablosuna girmez
     /// (tablo yalnız World.ChampionshipFixture'dan hesaplanır), World.AllMatches'tedir — gün sonunda öteki maçlarla aynı motorla oynanır.
@@ -158,7 +158,7 @@ namespace SuperLig.Core.Sim
         {
             int gl = t.GoalsOf(t.LowId), gh = t.GoalsOf(t.HighId);
             if (gl != gh) { t.WinnerId = gl > gh ? t.LowId : t.HighId; return; }
-            if (!t.PenaltyWinnerId.HasValue) t.PenaltyWinnerId = rng.Next(2) == 0 ? t.LowId : t.HighId;   // uzatma/penaltı: maç motoru yazmadıysa yazı-tura
+            if (!t.PenaltyWinnerId.HasValue) t.PenaltyWinnerId = Knockouts.ShootoutWinner(t) ?? (rng.Next(2) == 0 ? t.LowId : t.HighId);   // atışları kazanan (motor — Knockouts); atışı olmayan berabere eşleşme yalnız eski kayıtta (152 öncesi oynanmış maç) kalır: onda kura
             t.WinnerId = t.PenaltyWinnerId;
         }
     }

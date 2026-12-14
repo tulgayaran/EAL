@@ -206,18 +206,16 @@ namespace SuperLig.Core.WorldGen
                 var date = world.Fixture.Round(r).First().Date;
                 world.Calendar.Events.Add(new CalendarEvent { Date = date, Type = CalendarEventType.MatchDay, Round = r, Text = $"Matchday {r}" });
             }
-            // Championship fikstürü: 46 tur — cumartesileri (lig pazarının bir gün öncesi) ve yetmeyince eşit aralıklı salı günleri (Championship kulüpleri Avrupa'da oynamaz; FA Cup çarşamba)
+            // Championship fikstürü: 46 tur — cumartesileri (lig pazarının bir gün öncesi) ve yetmeyince eşit aralıklı salı günleri (Championship kulüpleri Avrupa'da oynamaz; yerli kupaların
+            // çarşambasına komşu salıya tur konmaz — Fixture.ChampionshipDates: hiçbir kulüp iki gün üst üste oynamaz)
             if (world.ChampionshipClubIds.Count >= 4)
             {
                 int cRounds = 2 * (world.ChampionshipClubIds.Count - 1);
-                var sats = new List<DateTime>(); var lastLeague = world.Fixture.Matches.Max(m => m.Date);
-                for (var d = settings.FirstMatchDay.AddDays(-1); d <= lastLeague; d = d.AddDays(7)) sats.Add(d);
-                var cDates = new List<DateTime>(sats);
-                int extra = cRounds - sats.Count;
-                if (extra > 0) { double step = sats.Count / (double)(extra + 1); for (int i = 1; i <= extra; i++) cDates.Add(sats[Math.Min(sats.Count - 1, (int)Math.Round(i * step))].AddDays(3)); }   // cumartesi + 3 = salı
-                cDates.Sort();
+                var lastLeague = world.Fixture.Matches.Max(m => m.Date);
+                var cDates = Fixture.ChampionshipDates(settings.FirstMatchDay, lastLeague, cRounds, Fixture.DomesticCupDays(settings.SeasonStart.Year));   // cumartesiler + yerli kupa günlerine komşu olmayan salılar
+                int satCount = cDates.Count(d => d.DayOfWeek == DayOfWeek.Saturday), extra = cDates.Count - satCount;
                 world.ChampionshipFixture = Fixture.Generate(world.ChampionshipClubIds, rng, cDates, CompetitionKind.Championship);
-                GameLog.Line($"Championship fikstürü: {world.ChampionshipClubIds.Count} takım, {world.ChampionshipFixture.RoundCount} tur, {world.ChampionshipFixture.Matches.Count} maç; cumartesi {sats.Count} + salı {Math.Max(0, extra)}; {cDates[0]:dd.MM.yyyy} → {cDates[Math.Min(cDates.Count, cRounds) - 1]:dd.MM.yyyy}");
+                GameLog.Line($"Championship fikstürü: {world.ChampionshipClubIds.Count} takım, {world.ChampionshipFixture.RoundCount} tur, {world.ChampionshipFixture.Matches.Count} maç; cumartesi {satCount} + salı {Math.Max(0, extra)}; {cDates[0]:dd.MM.yyyy} → {cDates[Math.Min(cDates.Count, cRounds) - 1]:dd.MM.yyyy}");
                 report.Log.Add($"Championship: {world.ChampionshipClubIds.Count} takım, {world.ChampionshipFixture.RoundCount} tur");
             }
             // Arka plan ligleri (tasarım §2.11): seçilen ve zorunlu ligler — günleri, fikstürleri; maçları gün sonunda oynanır
@@ -233,8 +231,8 @@ namespace SuperLig.Core.WorldGen
             // Yapay zekâ kulüplerinin stil başına taktik aşinalığı (kendi stili yüksek, ötekiler orta bantta; kura seed + kulüp): maçta oynanan / geçilen stilin değeri taktiğin aşinalığıdır
             int famN = AiTactics.InitStyleFamiliarity(world);
             GameLog.Line($"Yapay zekâ taktik aşinalığı: {famN} kulüp kuruldu");
-            {   // Emeklilik (karar; Sim.Retirement): ilk sezonun sonunda bırakacak oyuncular dünya kurulurken açıklar — draft listelerinde rozetle görünürler
-                var ret = Retirement.Announce(world, world.SeasonYear);
+            {   // Emeklilik (karar; Sim.Retirement): 34 yaşında ve üstündekiler son sezonlarının yaşını çeker; ilk sezonun sonunda bırakacaklar dünya kurulurken açıklar — draft listelerinde rozetle görünürler
+                var ret = Retirement.Announce(world);
                 GameLog.Line($"Emeklilik açıklamaları (sezon sonunda bırakacak): {ret.Count} oyuncu" + (ret.Count > 0 ? $" — yaş {ret.Min(p => p.Age)}–{ret.Max(p => p.Age)}, kaleci {ret.Count(p => p.IsGoalkeeper)}, lig kulüplerinde {ret.Count(p => world.GetClub(p.ClubId.Value).InSuperLig)}" : ""));
             }
             GameLog.Section("Oyun akışı");

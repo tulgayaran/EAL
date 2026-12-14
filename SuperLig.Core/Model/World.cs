@@ -92,11 +92,11 @@ namespace SuperLig.Core.Model
             for (int i = Loans.Count - 1; i >= 0; i--) { var l = Loans[i]; if (l.PlayerId == playerId && l.Live) return l; }
             return null;
         }
-        /// <summary>Kiralık oyuncu bu maçta oynayamaz mı (kiralık şartları): "cup" — kupa maçında oynayamaz (FA Cup), "own" — kendi kulübüne karşı oynayamaz; engel yoksa null. oppClubId 0 = rakip bilinmiyor.</summary>
+        /// <summary>Kiralık oyuncu bu maçta oynayamaz mı (kiralık şartları): "cup" — kupa maçında oynayamaz (FA Cup, Carabao Cup, Community Shield), "own" — kendi kulübüne karşı oynayamaz; engel yoksa null. oppClubId 0 = rakip bilinmiyor.</summary>
         public string LoanBar(Player p, Sim.CompetitionKind? comp, int oppClubId)
         {
             var l = LoanOf(p); if (l == null) return null;
-            if (comp == Sim.CompetitionKind.FaCup && !l.Terms.CupMatches) return "cup";
+            if ((comp == Sim.CompetitionKind.FaCup || comp == Sim.CompetitionKind.LeagueCup || comp == Sim.CompetitionKind.CommunityShield) && !l.Terms.CupMatches) return "cup";
             if (oppClubId != 0 && oppClubId == l.FromClubId && !l.Terms.AgainstOwnTeam && comp != Sim.CompetitionKind.Friendly) return "own";
             return null;
         }
@@ -124,6 +124,11 @@ namespace SuperLig.Core.Model
         public IEnumerable<EuroCompetition> EuroCompetitions { get { if (ChampionsLeague != null) yield return ChampionsLeague; if (EuropaLeague != null) yield return EuropaLeague; } }
         /// <summary>Yerli kupa (FA Cup; draft kapanışında kurulur, bütün Süper Lig + 44 lig dışı kulüp).</summary>
         public DomesticCup FaCup { get; set; }
+        /// <summary>Lig kupası (Carabao Cup; Sim.LeagueCup): yeni oyunda draft kapanışında, sonra her sezon geçişinde kurulur. Kayda girer (v144); daha eski kayıtta süren sezonda yoktur
+        /// (ilk sezon geçişinde kurulur). null: bu sezon oynanmıyor.</summary>
+        public LeagueCup LeagueCup { get; set; }
+        /// <summary>Community Shield (Sim.CommunityShield): lig kupasıyla aynı anda kurulur; null: bu sezon oynanmıyor.</summary>
+        public CommunityShield CommunityShield { get; set; }
         /// <summary>Hazırlık maçları (menajerin ayarladığı; Sim.Friendlies). Fikstüre, takvime ve maç günü kilidine girer.</summary>
         public List<Match> Friendlies { get; } = new List<Match>();
         /// <summary>Biten sezonların arşivi (Model.SeasonArchive; tasarım §2.10), sezon sırasıyla: sezon geçişi biten sezonun tablolarını, fikstürlerini, kupalarını ve oyuncu istatistiklerini buraya alır.</summary>
@@ -172,11 +177,13 @@ namespace SuperLig.Core.Model
         public IEnumerable<Match> MainMatches() => Fixture.Matches.AsEnumerable()
             .Concat(EuroCompetitions.SelectMany(c => c.AllMatches))
             .Concat(FaCup?.Rounds.SelectMany(r => r.Ties).SelectMany(t => new[] { t.First, t.Second }).Where(m => m != null) ?? Enumerable.Empty<Match>())
+            .Concat(LeagueCup?.AllMatches ?? Enumerable.Empty<Match>())
+            .Concat(CommunityShield?.AllMatches ?? Enumerable.Empty<Match>())
             .Concat(Friendlies)
             .Concat(ChampionshipFixture?.Matches ?? Enumerable.Empty<Match>())
             .Concat(ChampionshipPlayoff?.AllMatches ?? Enumerable.Empty<Match>());
-        /// <summary>Kulübün bütün maçları (lig — Premier League, Championship ya da arka plan ligi — + Avrupa + FA Cup + Championship play-off'u + hazırlık), tarih sırasıyla.</summary>
-        public IEnumerable<Match> MatchesOf(int clubId) => Fixture.Of(clubId).Concat(LeagueOf(clubId)?.Fixture.Of(clubId) ?? Enumerable.Empty<Match>()).Concat(ChampionshipFixture?.Of(clubId) ?? Enumerable.Empty<Match>()).Concat(ChampionshipPlayoff?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(EuroCompetitions.SelectMany(c => c.MatchesOf(clubId))).Concat(FaCup?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(Friendlies.Where(m => m.HomeClubId == clubId || m.AwayClubId == clubId)).OrderBy(m => m.Date);
+        /// <summary>Kulübün bütün maçları (lig — Premier League, Championship ya da arka plan ligi — + Avrupa + FA Cup + Carabao Cup + Community Shield + Championship play-off'u + hazırlık), tarih sırasıyla.</summary>
+        public IEnumerable<Match> MatchesOf(int clubId) => Fixture.Of(clubId).Concat(LeagueOf(clubId)?.Fixture.Of(clubId) ?? Enumerable.Empty<Match>()).Concat(ChampionshipFixture?.Of(clubId) ?? Enumerable.Empty<Match>()).Concat(ChampionshipPlayoff?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(EuroCompetitions.SelectMany(c => c.MatchesOf(clubId))).Concat(FaCup?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(LeagueCup?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(CommunityShield?.MatchesOf(clubId) ?? Enumerable.Empty<Match>()).Concat(Friendlies.Where(m => m.HomeClubId == clubId || m.AwayClubId == clubId)).OrderBy(m => m.Date);
 
         // --- Erişim ---
         public Player GetPlayer(int id) => _players.TryGetValue(id, out var p) ? p : _retired.TryGetValue(id, out var r) ? r : null;

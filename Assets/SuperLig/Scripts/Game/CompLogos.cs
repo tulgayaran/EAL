@@ -8,7 +8,7 @@ namespace SuperLig.Game
 {
     /// <summary>
     /// YARIŞMA LOGOLARI (tasarım §11.2): StreamingAssets kökünde yazısız ikon &lt;ad&gt;.png ve yazılı tam logo &lt;ad&gt;_full.png (yoksa ikon kullanılır — FA Cup);
-    /// ad MatchAudio.IntroName: "Premier League", "Champions League", "Europa League", "FA Cup". Championship, hazırlık maçı ve öbür liglerin logosu yoktur (null) — yazı kalır.
+    /// ad MatchAudio.IntroName: "Premier League", "Champions League", "Europa League", "FA Cup", "Carabao Cup", "Community Shield". Championship, hazırlık maçı ve öbür liglerin logosu yoktur (null) — yazı kalır.
     /// Renk zemine göre: koyu ya da renkli zeminde beyaz siluet (white — dosyanın saydamlığı korunur, rengi beyaz), açık zeminde dosyanın kendi rengi (PL'nin açık bandı).
     /// Dosya yüklenirken saydam kenarları kırpılır (logo kutusunu tam doldurur) ve en uzun kenar MaxSize'a indirilir (bellek; küçük boylar için mipmap'li).
     /// </summary>

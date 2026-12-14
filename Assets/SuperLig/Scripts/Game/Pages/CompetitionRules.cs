@@ -9,7 +9,7 @@ namespace SuperLig.Game.Pages
 {
     /// <summary>
     /// Turnuva kuralları penceresi (RULES düğmesi — Competitions sütun başlıkları ve turnuva sayfası). Metin tek yerde durur; format ve katılım kuralları
-    /// çekirdekteki sabitlerden (EuroDraw, DomesticCup, EuroCompetition) okunur ki kod değişince pencere de değişsin.
+    /// çekirdekteki sabitlerden (EuroDraw, DomesticCup, LeagueCup, EuroCompetition) okunur ki kod değişince pencere de değişsin.
     /// </summary>
     public static class CompetitionRules
     {
@@ -48,9 +48,25 @@ namespace SuperLig.Game.Pages
                     s.Add(("WHO PLAYS", cl ? $"This season: the 36 clubs of the real 2026–27 league phase — from England {EnglishIn(EuroDraw.ChampionsLeagueReal)}; no human club. Clubs that are not in the game's database are replaced by the strongest club from the same country, or else by the strongest 2026–27 Conference League club ({Replaced(world, EuroDraw.ChampionsLeagueReal)}). From next season: the Premier League's top {qc}; abroad every country keeps its 2026–27 number of places — filled by league position where the league is played in this save, by a draw among its strongest clubs elsewhere. A club plays in only one European competition a season."
                                         : $"This season: the 36 clubs of the real 2026–27 league phase — from England {EnglishIn(EuroDraw.EuropaLeagueReal)} — but the weakest real entrants (squad strength) drop out, one for each human club, and every human club takes a place. Clubs that are not in the game's database are replaced by the strongest club from the same country, or else by the strongest 2026–27 Conference League club ({Replaced(world, EuroDraw.EuropaLeagueReal)}). From next season the Premier League has {qe} places — {leagueEl} and the FA Cup winner ({nextEl} if the winner already qualified). A club plays in only one European competition a season."));
                     break;
+                case CompetitionKind.LeagueCup:
+                {
+                    var lc = world.LeagueCup; var d = lc?.Dates ?? LeagueCup.DefaultDates(world.SeasonYear);
+                    string D(int i) => d[i].ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture);
+                    s.Add(("WHO PLAYS", $"The Premier League, Championship, League One and League Two clubs. First round: the Championship clubs (except the {GameConfig.Current.LeagueCupRelegatedByes} relegated from the Premier League with the best finish), League One and League Two. Second round: the first-round winners, the Premier League clubs not in Europe and those relegated clubs. Third round: the second-round winners, the clubs playing in Europe and every human club."));
+                    s.Add(("FORMAT", $"The third round always has {LeagueCup.ThirdRoundTeams} clubs: when there are too many entrants the weakest first-round clubs (squad strength) are left out; when there are too few, some clubs are drawn to go through without playing. Single matches, a draw goes straight to penalties; the semi-finals are over two legs (aggregate, then penalties). The final is at Wembley, a neutral venue: no home advantage, gate receipts shared."));
+                    s.Add(("DATES", $"Wednesdays at 20:00, away from European weeks and FA Cup rounds: first round {D(0)}, second round {D(1)}, third round {D(2)}, fourth round {D(3)}, quarter-finals {D(4)}, semi-finals {D(5)} and {D(6)}, final {D(7)}."));
+                    s.Add(("THE DRAW", "Each round is drawn once the previous round is complete; the first club drawn plays at home. No seeding and no regional split."));
+                    s.Add(("REWARD", "Prize money for every round won, and for the runners-up; no European place."));
+                    break;
+                }
+                case CompetitionKind.CommunityShield:
+                    s.Add(("WHO PLAYS", "Last season's Premier League champions against the FA Cup winners. If the champions also won the cup, the league runners-up take the other place." + (world.Calendar.Season <= 1 ? " This season it is the real 2026 pairing: Arsenal against Manchester City." : "")));
+                    s.Add(("FORMAT", "A single match at Wembley (neutral venue) on the Sunday before the first league match. A draw goes straight to penalties."));
+                    s.Add(("REWARD", "No prize money; the winning manager earns ranking points."));
+                    break;
                 default:
                     s.Add(("WHO PLAYS", $"{DomesticCup.Teams} clubs enter at the third round: the Premier League and Championship clubs, and 20 clubs drawn from League One and League Two. Every club in our league takes part; for each of them that is not in that field, the weakest entrant from outside our league (squad strength) drops out."));
-                    s.Add(("FORMAT", "Single-match knockout in every round — no replays: a draw goes to extra time and penalties. Third round 64 → 32, fourth round 32 → 16, fifth round 16 → 8, quarter-finals 8 → 4, semi-finals 4 → 2, final. Rounds are played on the Wednesday after the real FA Cup weekend (20:00); the final is on the Saturday after the last league round. The semi-finals and the final are played at Wembley — a neutral venue (90,000): no home advantage, gate receipts shared."));
+                    s.Add(("FORMAT", "Single-match knockout in every round — no replays: a draw goes to extra time and penalties. Third round 64 → 32, fourth round 32 → 16, fifth round 16 → 8, quarter-finals 8 → 4, semi-finals 4 → 2, final. Rounds are played on Wednesdays (20:00), in weeks without European matches; the final is on the Saturday after the last league round. The semi-finals and the final are played at Wembley — a neutral venue (90,000): no home advantage, gate receipts shared."));
                     s.Add(("THE DRAW", "Each round is drawn once the previous round is complete; the first club drawn plays at home (at Wembley the first drawn is only listed first). There is no seeding — anyone can meet anyone."));
                     s.Add(("REWARD", $"The winner plays in next season's Europa League. If the winner has already qualified through the league, the place passes to {nextEl} in the Premier League."));
                     break;

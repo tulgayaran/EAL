@@ -64,14 +64,18 @@ namespace SuperLig.Game.Pages
         /// <summary>İmlecin altındaki satırın oyuncusu: kaydırma içeriğinin yerel koordinatı / sabit satır yüksekliği (Tactics tablosuyla aynı hesap); başlık ve kaydırma çubuğu içerik alanının dışında.</summary>
         public static Player RowAt(BaseVerticalCollectionView lv, UnityEngine.Vector2 worldPos, Func<object, Player> of = null)
         {
+            var o = RowItemAt(lv, worldPos);
+            return o == null ? null : of != null ? of(o) : o as Player;
+        }
+        /// <summary>İmlecin altındaki satırın nesnesi (itemsSource'taki öğe; oyuncu olmayan listeler de kullanır — scout işleri tablosu); satırların dışında null.</summary>
+        public static object RowItemAt(BaseVerticalCollectionView lv, UnityEngine.Vector2 worldPos)
+        {
             var sv = lv.Q<ScrollView>(); var items = lv.itemsSource;
             if (sv == null || items == null || lv.fixedItemHeight <= 0) return null;
             if (!sv.contentViewport.worldBound.Contains(worldPos)) return null;
             var local = sv.contentContainer.WorldToLocal(worldPos); if (local.y < 0) return null;
             int idx = (int)(local.y / lv.fixedItemHeight);
-            if (idx < 0 || idx >= items.Count) return null;
-            var o = items[idx];
-            return of != null ? of(o) : o as Player;
+            return idx < 0 || idx >= items.Count ? null : items[idx];
         }
 
         /// <summary>İşten sonra sayfa yeniden çizilir; maç ekranında çizilmez (maç ekranı kendi akışında yenilenir).</summary>
@@ -239,8 +243,9 @@ namespace SuperLig.Game.Pages
             return () => { UIShell.Instance.CloseModal(); UIShell.Instance.Open(new TransferOfferPage(p)); };
         }
 
-        /// <summary>Scout görevi onayı (FM'deki "Scout Player" penceresi): soru + ücret, kasa, ne zaman ne gelir, görevi yapacak scout (boştaki scoutlar — en iyisi seçili; karar: otomatik atama,
-        /// istenirse başka scout); Yes → ScoutPlayerCommand. Oyuncu sayfasındaki düğmeler de bunu açar.</summary>
+        /// <summary>Scout görevi onayı (FM'deki "Scout Player" penceresi): soru + ücret, kasa, ne zaman ne gelir, görevi yapacak scout — bütün scoutlar: genel taramadakiler önce (en iyisi seçili;
+        /// karar: otomatik atama, istenirse başka scout), sonra işi olanlar işiyle ("· on a search"). Yes → ScoutPlayerCommand; işi olan scout seçildiyse önce sorulur (ScoutJobsUi.Busy — karar: "o anda
+        /// başka işi olan scout diğer işi bıraksın mı"), Yes → Replace ile. Oyuncu sayfasındaki düğmeler de bunu açar.</summary>
         public static void ConfirmScout(Player p, ScoutMode mode)
         {
             var world = Boot.World; var my = Boot.MyClub; if (world == null || my == null) return;
@@ -249,15 +254,16 @@ namespace SuperLig.Game.Pages
             string what = mode == ScoutMode.Full ? "until he is fully scouted" : "for a week";
             string effect = mode == ScoutMode.Full ? $"Full report in {GameSession.ApproxDuration(days)} (give or take a week): a single value for every attribute."
                                                    : $"Report in {days} days.";
-            // Görevi yapacak scout: boştakiler, en iyisi başta ve seçili (çekirdeğin otomatik seçimiyle aynı sıra — StaffEffects.FreeScouts)
-            var free = StaffEffects.FreeScouts(world, my); int pick = 0; VisualElement chooser = null;
-            if (free.Count > 0)
+            // Görevi yapacak scout: genel taramadakiler önce, en iyisi başta ve seçili (çekirdeğin otomatik seçimiyle aynı sıra — StaffEffects.FreeScouts); sonra işi olanlar
+            var free = StaffEffects.FreeScouts(world, my);
+            var all = free.Concat(StaffEffects.Scouts(world, my).Where(x => !free.Contains(x))).ToList(); int pick = 0; VisualElement chooser = null;
+            if (all.Count > 0)
             {
                 chooser = new VisualElement(); chooser.AddToClassList("row"); chooser.style.alignItems = Align.Center; chooser.style.marginTop = 12;
                 var cl = new Label("Scout"); cl.AddToClassList("modal-body"); cl.style.marginTop = 0; cl.style.marginRight = 10; chooser.Add(cl);
-                var dd = new DropdownField(free.Select(x => $"{x.Name} — {x.Stars:0.#}★").ToList(), 0) { tooltip = "Who takes the assignment: your best free scout unless you pick another" };
-                dd.AddToClassList("years-dd"); dd.style.minWidth = 240;
-                dd.RegisterValueChangedCallback(_ => pick = Math.Max(0, Math.Min(free.Count - 1, dd.index)));
+                var dd = new DropdownField(all.Select(x => ScoutJobsUi.ScoutLabel(my, x)).ToList(), 0) { tooltip = "Who takes the assignment: your best free scout unless you pick another" };
+                dd.AddToClassList("years-dd"); dd.style.minWidth = 320;
+                dd.RegisterValueChangedCallback(_ => pick = Math.Max(0, Math.Min(all.Count - 1, dd.index)));
                 chooser.Add(dd);
             }
             UIShell.Instance.Confirm("Scout Player",
@@ -265,9 +271,15 @@ namespace SuperLig.Game.Pages
                 $"Costs {Money.Format(fee)} from your overall balance (now {Money.Format(my.Balance)}). " + effect,
                 () =>
                 {
-                    var r = Boot.Send(new ScoutPlayerCommand { PlayerId = p.Id, Mode = mode, ScoutId = free.Count > 0 ? free[pick].Id : 0 });
-                    UIShell.Instance.Toast(r.Message);
-                    if (r.Ok) { Refresh(); UIShell.Instance.RefreshTopbarPublic(); }
+                    var x = all.Count > 0 ? all[pick] : null;
+                    void Go(bool replace)
+                    {
+                        var r = Boot.Send(new ScoutPlayerCommand { PlayerId = p.Id, Mode = mode, ScoutId = x?.Id ?? 0, Replace = replace });
+                        UIShell.Instance.Toast(r.Message);
+                        if (r.Ok) { Refresh(); UIShell.Instance.RefreshTopbarPublic(); }
+                    }
+                    if (x == null || ScoutJobs.IsGeneral(my, x.Id)) Go(false);
+                    else ScoutJobsUi.Busy(my, x, $"scout {p.Name}", () => Go(true));
                 }, extra: chooser);
         }
     }

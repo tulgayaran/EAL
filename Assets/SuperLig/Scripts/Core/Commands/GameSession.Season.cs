@@ -127,7 +127,8 @@ namespace SuperLig.Core.Commands
         }
 
         /// <summary>SÖZLEŞME HATIRLATMALARI (karar; tasarım §9): ön sözleşme döneminin açıldığı gün (sözleşme bitiminden PreContractMonths ay önce — 6 ay: 1 Ocak) ve 1 Haziran'da her menajere
-        /// sözleşmesi bu yaz biten kendi oyuncularının listesi (A takımı ve U21; yenilenmezse 30 Haziran'da serbest kalırlar). Dönemin açıldığı gün ayrıca ön sözleşmeye açık oyuncuların
+        /// sözleşmesi bu yaz biten kendi oyuncularının listesi (A takımı ve U21; yenilenmezse 30 Haziran'da serbest kalırlar) ve — ayrı mesajla, aynı iki günde — sözleşmesi bu sezon biten
+        /// TEKNİK EKİBİNİN listesi (son altı ayın uyarısı ve 1 Haziran'daki son hatırlatma; yenilenmeyen 30 Haziran'da ayrılır). Dönemin açıldığı gün ayrıca ön sözleşmeye açık oyuncuların
         /// sayısı ve en değerli onu (yaşı ve kulübüyle) basın mesajı olarak gelir.</summary>
         private void ContractReminders()
         {
@@ -138,8 +139,7 @@ namespace SuperLig.Core.Commands
             for (int s = 0; s < World.HumanSeats; s++)
             {
                 if (!SeatOccupied[s]) continue; var hc = w.GetHumanClub(s); if (hc == null) continue;
-                if (june)
-                {   // teknik ekip: sözleşmesi bu sezon bitenler (karar) — Staff sayfasında yenilenir, yenilenmeyen 30 Haziran'da ayrılır
+                {   // teknik ekip: sözleşmesi bu sezon bitenler (karar) — oyuncularla aynı iki günde (son altı ayın başı ve 1 Haziran); Staff sayfasında yenilenir, yenilenmeyen 30 Haziran'da ayrılır
                     var st = w.StaffOf(hc).Where(x => StaffPool.Expiring(w, x)).OrderByDescending(x => x.Quality).ThenBy(x => x.Id).ToList();
                     if (st.Count > 0)
                         Post(s, InboxKind.Board, st.Count == 1 ? $"Staff contract running out: {st[0].Name}" : $"Staff contracts running out: {st.Count}",
@@ -169,12 +169,12 @@ namespace SuperLig.Core.Commands
             GameLog.Event(w.Calendar.Today, $"aylık gelişim: +{res.Up} iç puan ({res.Grew} oyuncu), −{res.Down} iç puan ({res.Declined} oyuncu); dalgalanan nitelik {res.Waved}");
         }
 
-        /// <summary>EMEKLİLİK — 30 Haziran'da bırakacakların listesi (Sim.Retirement.Due): açıklamış olanlar ve kurası çıkan kulüpsüzler. Transferi anlaşılmış ya da kiralığı süren oyuncu
-        /// bu yaz bırakmaz: açıklaması düşer (yeni sezonun kurasına yeniden girer). Listedekiler Retiring işaretlidir — sözleşme bitişleri onları atlar.</summary>
+        /// <summary>EMEKLİLİK — 30 Haziran'da bırakacakların listesi (Sim.Retirement.Due): bırakacağını açıklamış olanlar. Transferi anlaşılmış ya da kiralığı süren oyuncu bu yaz
+        /// bırakmaz: açıklaması düşer (yaşı son sezonunu geçtiğinden yeni sezonun başında yeniden açıklar). Listedekiler Retiring işaretlidir — sözleşme bitişleri onları atlar.</summary>
         private List<Player> RetireList(int year)
         {
             var w = World; var res = new List<Player>();
-            foreach (var p in Retirement.Due(w, year))
+            foreach (var p in Retirement.Due(w))
             {
                 if (w.Leaving(p) != null || w.LoanLive(p.Id) != null) { p.Retiring = false; continue; }
                 p.Retiring = true; res.Add(p);
@@ -381,7 +381,7 @@ namespace SuperLig.Core.Commands
             }
             foreach (var st in w.Staff) st.Age++;
             foreach (var p in w.AcademyPlayers) p.Age++;   // U18 listesinin sırası gelmemiş gençleri de büyür
-            var announced = Retirement.Announce(w, w.SeasonYear);   // yeni sezonun sonunda bırakacaklar açıklar (yaşlar arttıktan sonra)
+            var announced = Retirement.Announce(w);   // 34'üne girenler son sezonlarının yaşını çeker; yeni sezonun sonunda bırakacaklar açıklar (yaşlar arttıktan sonra)
             GameLog.Line($"Emeklilik açıklamaları (sezon sonunda bırakacak): {announced.Count} oyuncu" + (announced.Count > 0 ? $" — yaş {announced.Min(p => p.Age)}–{announced.Max(p => p.Age)}, kaleci {announced.Count(p => p.IsGoalkeeper)}" : ""));
             { var (vu, vd) = Development.Revalue(w); GameLog.Line($"Yaz değerlemesi: değeri artan {vu}, düşen {vd} oyuncu"); }   // piyasa değeri: yeni OVR ve yeni yaşla (tasarım §9 "Gelişim ve yaşlanma")
             foreach (var c in w.Clubs) c.RefusedPlayerIds.Clear();   // "bu sezon bir daha görüşmez" yeni sezonda kalkar
@@ -389,7 +389,7 @@ namespace SuperLig.Core.Commands
 
             // 4) Fikstürler ve takvim
             var rng = new Random(unchecked(w.Settings.Seed * 7919 + w.Calendar.Season * 104729 + 31));
-            var first = w.Settings.FirstMatchDay.Date.AddYears(1); while (first.DayOfWeek != DayOfWeek.Sunday) first = first.AddDays(-1);   // lig pazar oynanır: geçen sezonun ilk maç gününün yıl dönümünden önceki pazar
+            var first = Fixture.NextFirstMatchDay(w.Settings.FirstMatchDay, w.SeasonStartDate.AddYears(-1), w.SeasonStartDate);   // lig pazar oynanır: sezon başından geçen sezonla aynı sayıda hafta sonrasına en yakın pazar (yıldan yıla kaymaz)
             w.Settings.FirstMatchDay = first;
             var humanIds = new HashSet<int>(w.Clubs.Where(c => c.IsHuman).Select(c => c.Id));
             var fixtureLog = new List<string>();
@@ -398,14 +398,9 @@ namespace SuperLig.Core.Commands
             var lastLeague = w.Fixture.Matches.Max(m => m.Date);
             w.ChampionshipFixture = null;
             if (w.ChampionshipClubIds.Count >= 4)
-            {   // Championship: cumartesileri (lig pazarının bir gün öncesi) ve yetmeyince eşit aralıklı salı günleri — kuruluştaki kuralın aynısı (WorldBuilder)
+            {   // Championship: cumartesileri (lig pazarının bir gün öncesi) ve yetmeyince eşit aralıklı, yerli kupa günlerine komşu olmayan salı günleri — kuruluştaki kuralın aynısı (WorldBuilder; Fixture.ChampionshipDates)
                 int cRounds = 2 * (w.ChampionshipClubIds.Count - 1);
-                var sats = new List<DateTime>();
-                for (var d = first.AddDays(-1); d <= lastLeague; d = d.AddDays(7)) sats.Add(d);
-                var cDates = new List<DateTime>(sats);
-                int extra = cRounds - sats.Count;
-                if (extra > 0) { double step = sats.Count / (double)(extra + 1); for (int i = 1; i <= extra; i++) cDates.Add(sats[Math.Min(sats.Count - 1, (int)Math.Round(i * step))].AddDays(3)); }
-                cDates.Sort();
+                var cDates = Fixture.ChampionshipDates(first, lastLeague, cRounds, Fixture.DomesticCupDays(w.SeasonYear));
                 w.ChampionshipFixture = Fixture.Generate(w.ChampionshipClubIds, rng, cDates, CompetitionKind.Championship);
             }
             int year = w.SeasonYear;
@@ -419,9 +414,11 @@ namespace SuperLig.Core.Commands
             ev.Sort((a, b) => a.Date.CompareTo(b.Date));
             GameLog.Line($"Fikstür: lig {w.Fixture.RoundCount} tur ({first:dd.MM.yyyy} → {lastLeague:dd.MM.yyyy}); Championship {w.ChampionshipFixture?.RoundCount ?? 0} tur; yaz penceresi {today:dd.MM} – {new DateTime(year, 9, 1):dd.MM}, kış 01.01 – 01.02");
 
-            // 5) Kupalar: Avrupa (lig sırası + FA Cup şampiyonu) ve FA Cup; haberler sırayla sonraki günlere düşer (kuruluştaki gibi: +1 gün lig fikstürü, +2 FA Cup, +3 Avrupa)
+            // 5) Kupalar: Avrupa (lig sırası + FA Cup şampiyonu), FA Cup, Carabao Cup ve Community Shield; haberler sırayla sonraki günlere düşer (kuruluştaki gibi: +1 gün lig fikstürü, +2 FA Cup, +3 Avrupa, +4 Carabao Cup ve Community Shield)
             EuroDraw.RunSeason(w, leagueOrder, cupWinner, (seat, title, body, key) => PostOn(seat, today.AddDays(3), InboxKind.Board, title, body, key), w.Settings.Seed);
             EuroDraw.RunFaCup(w, (seat, title, body, key) => PostOn(seat, today.AddDays(2), InboxKind.Board, title, body, key), w.Settings.Seed);
+            EuroDraw.RunLeagueCup(w, down, (seat, title, body, key) => PostOn(seat, today.AddDays(4), InboxKind.Board, title, body, key), w.Settings.Seed);   // Carabao Cup: düşenlerden ligi en iyi bitirenler 2. turda (kayıtlı oyunda kupa ilk burada kurulur)
+            EuroDraw.RunCommunityShield(w, leagueOrder, cupWinner, (seat, title, body, key) => PostOn(seat, today.AddDays(4), InboxKind.Board, title, body, key));   // lig şampiyonu – FA Cup şampiyonu (ya da ligin ikincisi)
             YouthIntake();   // yıllık genç girişi (U18 listesi): yeni sezonun yarışma kulüpleri belli olduktan sonra, ligler yeniden kurulmadan önce
             {   // Kaleci tabanı (karar: kalecisiz takım olmaz): sözleşmesi biten kalecisi giden arka plan ligi kulübüne kaleci gelir — kulüp elenmez, ligin kulüp sayısı korunur
                 var donorK = SquadSources(out var takenK); var kfMissing = new List<string>();
@@ -434,6 +431,7 @@ namespace SuperLig.Core.Commands
             var seasonEnd = lastLeague.Date.AddDays(14);
             foreach (var e in w.EuroCompetitions) if (e.Dates.Final.Date >= seasonEnd) seasonEnd = e.Dates.Final.Date.AddDays(1);
             if (w.FaCup != null && w.FaCup.Dates[w.FaCup.Dates.Length - 1].Date >= seasonEnd) seasonEnd = w.FaCup.Dates[w.FaCup.Dates.Length - 1].Date.AddDays(1);
+            if (w.LeagueCup != null && w.LeagueCup.Dates[w.LeagueCup.Dates.Length - 1].Date >= seasonEnd) seasonEnd = w.LeagueCup.Dates[w.LeagueCup.Dates.Length - 1].Date.AddDays(1);
             if (w.ChampionshipFixture != null) { var pf = ChampionshipPlayoff.DefaultDates(w.ChampionshipFixture.Matches.Max(m => m.Date))[2]; if (pf >= seasonEnd) seasonEnd = pf.AddDays(1); }
             ev.Add(new CalendarEvent { Date = seasonEnd, Type = CalendarEventType.SeasonEnd, Text = "Season end" });
             ev.Sort((a, b) => a.Date.CompareTo(b.Date));

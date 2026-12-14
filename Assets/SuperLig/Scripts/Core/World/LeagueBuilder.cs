@@ -96,6 +96,8 @@ namespace SuperLig.Core.WorldGen
             else { var (f1, f2) = EuroDraw.Fields(world); foreach (var c in f1) cl.Add(c.Id); foreach (var c in f2) el.Add(c.Id); }
             if (world.FaCup != null) foreach (int id in world.FaCup.ClubIds) cup.Add(id);
             else foreach (var c in EuroDraw.FaCupReal(world, new HashSet<int>(), null)) cup.Add(c.Id);
+            if (world.LeagueCup != null) foreach (int id in world.LeagueCup.ClubIds) cup.Add(id);
+            else foreach (var c in EuroDraw.LeagueCupReal(world)) cup.Add(c.Id);
 
             var entries = new List<LeaguePlan.Entry>();
             entries.Add(new LeaguePlan.Entry { Key = "*1", Clubs = world.SuperLigClubIds.Count, CatalogLegs = 2, Fixed = DayOfWeek.Sunday });

@@ -445,7 +445,7 @@ namespace SuperLig.Game
             {   // INSTANT RESULT: kendi maçımın maç sonu ekranı (gün sonu raporundan; canlı maçtaki pencerenin aynısı, OK ile kapanır)
                 var rep = s.LastReport(myMatch.Key);
                 if (rep != null) MatchPage.ShowReport(myMatch, rep, null);
-                else Toast($"Instant result: {boot.World.GetClub(myMatch.HomeClubId)?.DisplayName} {myMatch.HomeGoals}-{myMatch.AwayGoals} {boot.World.GetClub(myMatch.AwayClubId)?.DisplayName}  ·  {played} matches played");
+                else Toast($"Instant result: {boot.World.GetClub(myMatch.HomeClubId)?.DisplayName} {myMatch.HomeGoals}-{myMatch.AwayGoals}{myMatch.ResultNote} {boot.World.GetClub(myMatch.AwayClubId)?.DisplayName}  ·  {played} matches played");
             }
         }
 
@@ -512,6 +512,7 @@ namespace SuperLig.Game
         /// TACTICS AND TEAM SELECTION: Use current match tactics · Use team selection where possible (taktik kullanılmıyorsa sönük). Seçenekler kulüpte hatırlanır (Club.MgrHoliday).
         /// Dönüş seçilince CONFIRM HOLIDAY SARI yanar (WIN BONUS'taki düzen); CONFIRM HOLIDAY ya da Enter HolidayCommand gönderir; Esc / dışarı tık / CANCEL kapatır. Bu yaz sözleşmesi bitip serbest kalacak
         /// oyuncum varsa üstte kırmızı satır: "N contracts end on 30 June".</summary>
+        private const int HolidayWarnDays = 28;   // süresiz tatilde antrenman uyarısının baktığı gün sayısı (yalnız arayüz)
         private void AskHoliday()
         {
             var boot = GameBootstrap.Instance; var w = boot?.World; var club = boot?.MyClub; if (w == null || club == null) return;
@@ -522,6 +523,7 @@ namespace SuperLig.Game
             var t = new Label("HOLIDAY"); t.AddToClassList("modal-title"); card.Add(t);
             int exp = ExpiringContracts();
             if (exp > 0) { var wl = new Label($"{exp} contract{(exp == 1 ? " ends" : "s end")} on {ends.AddDays(-1).ToString("d MMMM", UiCulture)}"); wl.AddToClassList("holiday-warn"); card.Add(wl); }
+            var trainWarn = new Label(); trainWarn.AddToClassList("holiday-warn"); trainWarn.style.display = DisplayStyle.None; card.Add(trainWarn);   // antrenmanı seçilmemiş günler: bu haftanın programı tekrarlanır (Mark günceller)
             void Sec(string text) { var l = new Label(text); l.AddToClassList("holiday-sec"); card.Add(l); }
 
             // denetimler (önce kurulur; durum Mark'ta)
@@ -558,6 +560,10 @@ namespace SuperLig.Game
                 foreach (var (b, d) in quick) b.EnableInClassList("active", days && n == d && !picked.HasValue);
                 indef.EnableInClassList("active", indefinite);
                 foreach (var (b, o) in radios) b.EnableInClassList("active", offers == o);
+                // Antrenman uyarısı (karar): tatil boyunca seçilmemiş gün varsa bu haftanın programı gün gün tekrarlanır (GameSession.HolidaySourceDay); süresiz tatilde dört haftaya bakılır
+                int t0 = w.Calendar.DayIndex, unset = boot.Session == null ? 0 : boot.Session.UnsetTrainingDays(club, t0, days ? t0 + n : indefinite ? t0 + HolidayWarnDays : t0);
+                trainWarn.style.display = unset > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                trainWarn.text = days ? $"Some days before {DateText(today.AddDays(n))} have no training — this week's sessions will be repeated" : "Days without training will repeat this week's sessions";   // gün sayısı yazılmaz (karar: yazılarda rakam yok)
                 listed.SetEnabled(offers != HolidayOffers.RejectAll);
                 sel.SetEnabled(tac.value);
             }
@@ -1154,11 +1160,19 @@ namespace SuperLig.Game
 
         // --- Sayfa geçmişi: menü dışı sayfalar (oyuncu, kulüp…) Open ile açılır, Back ile geri dönülür ---
         private readonly List<(Page page, string tab)> _history = new List<(Page, string)>();
+        /// <summary>GERİ DÖNÜNCE KALDIĞIN YER (karar): Open ile ayrılınan sayfanın kaydırma konumları (sayfadaki bütün kaydırma görünümleri, belge sırasıyla — listelerin içindekiler dâhil);
+        /// Back o sayfayı yeniden kurunca aynı sırayla geri yazılır (Draft'ta oyuncuya tıklayıp dönünce liste baştan değil, bırakılan satırdan açılır). Yalnız geçmişteki sayfalar için tutulur.</summary>
+        private readonly Dictionary<Page, List<Vector2>> _backScroll = new Dictionary<Page, List<Vector2>>();
 
         /// <summary>Menüde olmayan bir sayfayı (oyuncu detayı vb.) geçmişe ekleyerek açar.</summary>
         public void Open(Page page, string tab = null)
         {
-            if (_current != null) _history.Add((_current, _currentTab));
+            if (_current != null)
+            {
+                _history.Add((_current, _currentTab));
+                _backScroll[_current] = _pageHost.Query<ScrollView>().ToList().Select(sv => sv.scrollOffset).ToList();   // dönüşte kaldığı yer
+                foreach (var k in _backScroll.Keys.Where(k => !_history.Any(h => h.page == k)).ToList()) _backScroll.Remove(k);   // geçmişten düşmüş sayfalarınki atılır
+            }
             Show(page, tab);
         }
 
@@ -1183,7 +1197,8 @@ namespace SuperLig.Game
             if (_history.Count == 0) { Show(_pages.First(p => p.Id == "home")); return; }
             var (p, t) = _history[_history.Count - 1];
             _history.RemoveAt(_history.Count - 1);
-            Show(p, t);
+            _backScroll.TryGetValue(p, out var scroll); _backScroll.Remove(p);
+            Show(p, t, scroll);   // sayfa ayrıldığı kaydırma konumuyla açılır
         }
 
         /// <summary>Draft sayfası yalnızca liste evresinde, Auction yalnızca açık artırma evresinde görünür.</summary>
@@ -1241,7 +1256,10 @@ namespace SuperLig.Game
             return s.VisibleInbox(boot.LocalSeat).Any(m => !m.Read);
         }
 
-        public void Show(Page page, string tab = null)
+        public void Show(Page page, string tab = null) => Show(page, tab, null);
+
+        /// <summary>scroll: Back'in verdiği, sayfanın ayrıldığı andaki kaydırma konumları (yoksa olağan kural — Rebuild).</summary>
+        private void Show(Page page, string tab, List<Vector2> scroll)
         {
             _current = page;
             HideBadgeStrip(); HideDotPop(); HidePopup();   // üstüne gelince etiketi ve açılır menü de eski sayfaya aittir
@@ -1266,12 +1284,15 @@ namespace SuperLig.Game
             }
             else _currentTab = null;
             page.OnShow();
-            Rebuild();
+            Rebuild(scroll);
             if (ScoresLive || MatchPending()) RefreshTopbar();   // düğme yazısı bulunduğum sayfaya göre: maç sonrası bekleme (LATEST SCORES'ta WAITING…, başka sayfada LATEST SCORES ▶); maç günü (Tactics'te GO TO MATCH ▶, başka sayfada GO TO TACTICS ▶)
         }
 
         /// <summary>Geçerli sayfayı yeniden çizer (veri değişince).</summary>
-        public void Rebuild()
+        public void Rebuild() => Rebuild(null);
+
+        /// <summary>restore: geri yazılacak kaydırma konumları (Back — sayfanın ayrıldığı an); null ise o anki sayfanınkiler (yeniden kurulan sayfa başa kaymaz).</summary>
+        private void Rebuild(List<Vector2> restore)
         {
             if (_current == null || GameBootstrap.Instance?.World == null) return;
             RefreshInboxBadge();   // komut sonrası gelen mesajlar (scout raporu, teklif…) rozete yansısın
@@ -1279,7 +1300,7 @@ namespace SuperLig.Game
             HideDotPop();          // üstüne gelince etiketi de (rozet açıklaması — ör. sağ tıkla kadrodan çıkarılan sakatın "Knock to the knee…" yazısı yeni satırın üstünde kalıyordu)
             // Kaydırma yerinde kalır: sayfadaki bütün kaydırma görünümlerinin (listelerin içindekiler dâhil) konumu belge sırasıyla saklanır, yeni sayfa yerleşince aynı sırayla geri yazılır —
             // ağdan gelen komut, gün ilerlemesi ya da yanıt sonrası yeniden kurulan sayfa başa kaymaz
-            var offsets = _pageHost.Query<ScrollView>().ToList().Select(sv => sv.scrollOffset).ToList();
+            var offsets = restore ?? _pageHost.Query<ScrollView>().ToList().Select(sv => sv.scrollOffset).ToList();
             _pageHost.Clear();
             _pageHost.Add(_current.Build(_currentTab));
             if (offsets.Count == 0 || offsets.All(o => o.sqrMagnitude < 0.01f)) return;

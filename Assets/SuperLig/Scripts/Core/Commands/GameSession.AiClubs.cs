@@ -129,19 +129,22 @@ namespace SuperLig.Core.Commands
             AiTransferNewsDaily();
         }
 
-        /// <summary>Transferi haber olan kulüpler (GameConfig.NewsBigLeagues / NewsBigClubs): Premier League kulüpleri ve öteki büyük liglerin en itibarlı kulüpleri (ligin itibar sırasıyla ilk NewsBigClubs; ClubAppeal.RepOvr — FM27'nin itibarı).</summary>
+        /// <summary>Transferi haber olan kulüpler — BÜYÜK LİGLERİN BÜYÜK KULÜPLERİ (karar; GameConfig.NewsPremierClubs / NewsBigLeagues / NewsBigClubs): Premier League'in en itibarlı
+        /// NewsPremierClubs kulübü ve öteki büyük liglerin en itibarlı NewsBigClubs'ar kulübü (ligin itibar sırası; ClubAppeal.RepOvr — FM27'nin itibarı). İnsan kulübü sıraya girmez
+        /// (onun transferi imza haberidir).</summary>
         private HashSet<int> NewsClubIds()
         {
             var w = World; var cfg = GameConfig.Current; var set = new HashSet<int>();
-            foreach (var c in w.Clubs) if (c.InSuperLig) set.Add(c.Id);
+            foreach (var c in w.Clubs.Where(c => !c.IsHuman && c.InSuperLig).OrderByDescending(c => ClubAppeal.RepOvr(w, c)).ThenBy(c => c.Id).Take(Math.Max(0, cfg.NewsPremierClubs))) set.Add(c.Id);
             if (cfg.NewsBigLeagues != null && cfg.NewsBigClubs > 0)
                 foreach (string key in cfg.NewsBigLeagues)
                     foreach (var c in w.Clubs.Where(c => !c.IsHuman && c.LeagueKey == key).OrderByDescending(c => ClubAppeal.RepOvr(w, c)).ThenBy(c => c.Id).Take(cfg.NewsBigClubs)) set.Add(c.Id);   // itibar sırası (FM27; verisi olmayan kulüp Best XI'iyle)
             return set;
         }
 
-        /// <summary>TRANSFER HABERİ (karar; GameConfig.AiTransferNews): yapay zekâ kulüplerinin BUGÜNKÜ transferlerinden haber değeri olanlar — ALAN kulüp Premier League kulübü ya da
-        /// büyük liglerin büyük kulüplerinden biri (NewsClubIds); satışları haber olmaz — oturan bütün menajerlerin gelen kutusuna tek mesajda düşer (bonservis sırasıyla; tek transferde başlık imza haberininki gibidir).
+        /// <summary>TRANSFER HABERİ (karar; GameConfig.AiTransferNews): yapay zekâ kulüplerinin BUGÜNKÜ transferlerinden haber değeri olanlar — ALAN kulüp büyük liglerin büyük
+        /// kulüplerinden biri (NewsClubIds) VE bonservis NewsMinFee ve üstü (bedelsiz ve küçük alım haber olmaz; takasta nakit kısmı sayılır); bonservisi NewsAnyClubFee ve üstü olan
+        /// transfer KULÜBE BAKILMADAN haberdir (karar). Büyük kulübün satışı kendi başına haber olmaz — oturan bütün menajerlerin gelen kutusuna tek mesajda düşer (bonservis sırasıyla; tek transferde başlık imza haberininki gibidir).
         /// Takasta iki oyuncu tek satırda yazılır ("… for €X plus Y" / "… in exchange for Y").
         /// Öteki transferler gelen kutusuna gelmez; hepsi Transfers › Transfer News sekmesindedir.</summary>
         private void AiTransferNewsDaily()
@@ -150,7 +153,8 @@ namespace SuperLig.Core.Commands
             var today = w.Calendar.Today.Date;
             var todays = w.AiTransfers.Where(t => t.Date.Date == today).ToList(); if (todays.Count == 0) return;
             var big = NewsClubIds();
-            var news = todays.Where(t => big.Contains(t.ToClubId)).OrderByDescending(t => t.Fee).ThenBy(t => t.Id).ToList();   // yalnız alımlar (karar): büyük kulübün satışı haber olmaz
+            var news = todays.Where(t => big.Contains(t.ToClubId) && t.Fee >= cfg.NewsMinFee || cfg.NewsAnyClubFee > 0 && t.Fee >= cfg.NewsAnyClubFee)
+                .OrderByDescending(t => t.Fee).ThenBy(t => t.Id).ToList();   // büyük kulübün eşiğin üstündeki alımı (satışı haber olmaz) ya da kim alırsa alsın çok büyük transfer
             if (news.Count == 0) return;
             var lines = new List<string>(); string title = null; int onlyPlayer = 0; var told = new HashSet<int>();
             foreach (var t in news)

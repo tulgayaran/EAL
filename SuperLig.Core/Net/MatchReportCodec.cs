@@ -17,7 +17,7 @@ namespace SuperLig.Core.Net
     /// </summary>
     public static class MatchReportCodec
     {
-        public const int FormatVersion = 1;
+        public const int FormatVersion = 2;   // 2: uzatma ve penaltı atışları (EtStartSeconds … PensAway)
 
         /// <summary>Günün raporları: maç anahtarı + rapor, liste sırasıyla (GameSession.PrepareDayEnd'in sırası). Sıkıştırılmış paket döner.</summary>
         public static byte[] EncodeDay(IList<string> keys, IList<MatchReport> reps)
@@ -48,6 +48,8 @@ namespace SuperLig.Core.Net
         {
             w.Write(rep.Seed); w.Write(rep.HomeName ?? ""); w.Write(rep.AwayName ?? ""); w.Write(rep.HomeGoals); w.Write(rep.AwayGoals);
             w.Write(rep.TotalSeconds); w.Write(rep.FirstHalfSeconds); w.Write(rep.AddedFirst); w.Write(rep.AddedSecond);
+            w.Write(rep.EtStartSeconds); w.Write(rep.EtHalfSeconds); w.Write(rep.AddedEt1); w.Write(rep.AddedEt2);
+            w.Write(rep.ShootoutSeconds); w.Write(rep.ShootoutEndSeconds); w.Write(rep.ShootoutFirst); w.Write(rep.PensHome); w.Write(rep.PensAway);
             // olaylar; zincirler olayları sıra numarasıyla gösterir (aynı nesneler)
             var index = new Dictionary<MatchEvent, int>(rep.Events.Count);
             w.Write(rep.Events.Count);
@@ -95,6 +97,8 @@ namespace SuperLig.Core.Net
         {
             var rep = new MatchReport { Seed = r.ReadInt32(), HomeName = r.ReadString(), AwayName = r.ReadString(), HomeGoals = r.ReadInt32(), AwayGoals = r.ReadInt32() };
             rep.TotalSeconds = r.ReadInt32(); rep.FirstHalfSeconds = r.ReadInt32(); rep.AddedFirst = r.ReadInt32(); rep.AddedSecond = r.ReadInt32();
+            rep.EtStartSeconds = r.ReadInt32(); rep.EtHalfSeconds = r.ReadInt32(); rep.AddedEt1 = r.ReadInt32(); rep.AddedEt2 = r.ReadInt32();
+            rep.ShootoutSeconds = r.ReadInt32(); rep.ShootoutEndSeconds = r.ReadInt32(); rep.ShootoutFirst = r.ReadInt32(); rep.PensHome = r.ReadInt32(); rep.PensAway = r.ReadInt32();
             int ne = r.ReadInt32(); for (int i = 0; i < ne; i++) rep.Events.Add(ReadEvent(r));
             int nc = r.ReadInt32();
             for (int i = 0; i < nc; i++)

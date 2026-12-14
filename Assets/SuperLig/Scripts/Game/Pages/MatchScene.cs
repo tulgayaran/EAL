@@ -62,11 +62,11 @@ namespace SuperLig.Game.Pages
             int s, e;   // s: ilk hızlı sarılan kare; e: vuruş anının karesi
             if (fr[i].BallState == 3)
             {   // duran top beklemesi: ilk hızlı sarılan kareden topun yeniden oyuna girdiği kareye (devre arası beklemeyi böler)
-                double half = _sim.HalfTimeReached ? _sim.Report.FirstHalfSeconds : double.MaxValue; bool side = fr[i].T >= half;
-                int i0 = i; while (i0 > 0 && fr[i0 - 1].BallState == 3 && (fr[i0 - 1].T >= half) == side) i0--;
+                var rp = _sim.Report; bool hr = _sim.HalfTimeReached; int side = rp.PeriodAt(fr[i].T, hr);   // bölüm sınırı (devre, uzatma arası, atışlar) aşılmaz
+                int i0 = i; while (i0 > 0 && fr[i0 - 1].BallState == 3 && rp.PeriodAt(fr[i0 - 1].T, hr) == side) i0--;
                 s = -1; for (int j = i0; j <= i; j++) if (fr[j].Waste) { s = j; break; }
                 if (s < 0) return false;   // hızlı sarma henüz başlamadı: kurulum gerçek hareketiyle
-                e = i + 1; while (e < n - 1 && fr[e].BallState == 3 && (fr[e].T >= half) == side) e++;
+                e = i + 1; while (e < n - 1 && fr[e].BallState == 3 && rp.PeriodAt(fr[e].T, hr) == side) e++;
             }
             else if (fr[i].Waste)
             {   // top oyuncuda (kalecinin fazladan tutması): hızlı sarılan kareler
@@ -138,7 +138,7 @@ namespace SuperLig.Game.Pages
             // oyuncular kareler arasında Catmull-Rom eğrisiyle gider (önceki ve sonraki-sonraki kareyle): hız kare sınırında sıçramaz, hızlanma ve yavaşlama sürekli görünür; top düz çizgide (uçuş düzdür)
             var prev = _sim.FrameAt(f.T - 0.01, out _); SimFrame next2 = null; if (next != null) _sim.FrameAt(next.T + 0.01, out next2);
             if (prev == f) prev = null; if (next2 == next) next2 = null;
-            bool mirror = _sim.HalfTimeReached && t >= _sim.Report.FirstHalfSeconds;   // ikinci yarı: takımlar yer değiştirir (motor kendi çerçevesinde kalır, görüntü aynalanır)
+            bool mirror = _sim.Report.Mirrored(t, _sim.HalfTimeReached);   // ikinci yarı ve uzatmanın ikinci yarısı: takımlar yer değiştirir (motor kendi çerçevesinde kalır, görüntü aynalanır)
             float z0 = ShownZ(f), bx = f.BallX + ((next?.BallX ?? f.BallX) - f.BallX) * u, by = f.BallY + ((next?.BallY ?? f.BallY) - f.BallY) * u, bz = z0 + ((next != null ? ShownZ(next) : z0) - z0) * u;   // yerden giden top yükselmez (ShownZ)
             // KES: hızlı sarılan bölümde oyuncular vuruş anındaki yerlerinde durur (pose). Bölüme bu çağrıda girildiyse (ya da geçişsiz yerleşildiyse) daireler kaymadan yerleşir (Cut).
             bool cut = CutAt(t, out var pose, out double cutFrom);
