@@ -233,7 +233,7 @@ namespace SuperLig.Core.WorldGen
             GameLog.Line($"Yapay zekâ taktik aşinalığı: {famN} kulüp kuruldu");
             {   // Emeklilik (karar; Sim.Retirement): 34 yaşında ve üstündekiler son sezonlarının yaşını çeker; ilk sezonun sonunda bırakacaklar dünya kurulurken açıklar — draft listelerinde rozetle görünürler
                 var ret = Retirement.Announce(world);
-                GameLog.Line($"Emeklilik açıklamaları (sezon sonunda bırakacak): {ret.Count} oyuncu" + (ret.Count > 0 ? $" — yaş {ret.Min(p => p.Age)}–{ret.Max(p => p.Age)}, kaleci {ret.Count(p => p.IsGoalkeeper)}, lig kulüplerinde {ret.Count(p => world.GetClub(p.ClubId.Value).InSuperLig)}" : ""));
+                GameLog.Line($"Emeklilik açıklamaları (sezon sonunda bırakacak): {ret.Count} oyuncu" + (ret.Count > 0 ? $" — yaş {ret.Min(p => p.Age)}–{ret.Max(p => p.Age)}, kaleci {ret.Count(p => p.IsGoalkeeper)}, lig kulüplerinde {ret.Count(p => p.ClubId.HasValue && world.GetClub(p.ClubId.Value)?.InSuperLig == true)}, kulüpsüz {ret.Count(p => !p.ClubId.HasValue)}" : ""));   // kulüpsüz oyuncu da açıklar (Retirement.Announce): kulübü olmayan sayılmadan önce sorulur — eskiden bu satır kulüpsüz emeklide dünya kurulumunu düşürüyordu
             }
             GameLog.Section("Oyun akışı");
             return world;

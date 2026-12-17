@@ -86,28 +86,42 @@ namespace SuperLig.Core.Sim
         };
 
         /// <summary>Kulübün günlük kullanılan kalite ölçüleri — KOÇ İŞLERİNDEN (CoachJobs; karar): her işin kalitesi o işe atanan koçlardan çıkar. Her kulüp her gün sorar (GameSession.DailyCondition),
-        /// o yüzden saklanır. Anahtar: personelin sayısı ve numaralarının toplamı + kadro büyüklüğü + insan kulübünde atama tablosunun özeti; biri değişince yeniden hesaplanır (personelin
-        /// nitelikleri değişmez). Kayda yazılmaz; her makinede aynı durumdan aynı değer çıkar.</summary>
+        /// o yüzden saklanır. Geçerlilik BİREBİR karşılaştırmayla (karar): saklanan değer, kurulduğu andaki personel listesinin (sırasıyla) ve insan kulübünde atama tablosunun (koç → maske)
+        /// KOPYASI bugünkünün aynısıysa ve kadro büyüklüğü değişmediyse kullanılır — özet (toplam) karşılaştırılmaz: bir işi bir koçtan ötekine taşımak toplamı değiştirmez. Tabloyu ya da personeli
+        /// değiştiren her yol ayrıca <see cref="Invalidate"/> çağırır. Personelin nitelikleri değişmez. Kayda yazılmaz; her makinede aynı durumdan aynı değer çıkar — sürekli çalışan kopya ile
+        /// kayıttan / anlık görüntüden yüklenen kopya aynı çarpanı hesaplar.</summary>
         private sealed class ClubCache
         {
-            public int Count, Squad; public long IdSum, MapKey; public double[] Job; public Dictionary<int, int> Map;
+            public int Squad; public int[] Staff; public KeyValuePair<int, int>[] Table; public double[] Job; public Dictionary<int, int> Map;
             /// <summary>Goalkeeping (kaleci sayısına göre) ve Youth (21 yaş ve altı sayısına göre) işleri — sayı değişince yenilenir.</summary>
             public int GkKeepers = -1, YoungCount = -1;
         }
-        /// <summary>İnsan kulübünün atama tablosunun özeti (önbellek anahtarı; sıradan bağımsız); tablo kurulmamışsa ve yapay zekâ kulübünde −1 (otomatik dağıtım: personelden çıkar).</summary>
-        private static long MapKey(Club club)
+        /// <summary>İnsan kulübünün atama tablosu kurulu mu (ilk dağıtım yapılmış); değilse ve yapay zekâ kulübünde etkiler otomatik dağıtımdan çıkar (saklanan tablo kopyası yok: null).</summary>
+        private static bool HasTable(Club club) => club.IsHuman && club.CoachJobsSet;
+        private static bool SameStaff(int[] kept, List<int> now)
         {
-            if (!club.IsHuman || !club.CoachJobsSet) return -1;
-            long k = club.CoachJobs.Count; foreach (var kv in club.CoachJobs) k += kv.Key * 131L + kv.Value * 7919L;
-            return k;
+            if (kept == null || kept.Length != now.Count) return false;
+            for (int i = 0; i < kept.Length; i++) if (kept[i] != now[i]) return false;
+            return true;
         }
+        private static bool SameTable(KeyValuePair<int, int>[] kept, Club club)
+        {
+            if (!HasTable(club)) return kept == null;
+            if (kept == null || kept.Length != club.CoachJobs.Count) return false;
+            foreach (var kv in kept) if (!club.CoachJobs.TryGetValue(kv.Key, out int m) || m != kv.Value) return false;
+            return true;
+        }
+        /// <summary>Saklanan ölçüleri siler (sıradaki soruda yeniden hesaplanır): koç tablosunu ya da personeli değiştiren her yol çağırır (GameSession.CoachJobMove, <see cref="Refresh"/>).</summary>
+        public static void Invalidate(Club club) { if (club != null) club.StaffCache = null; }
+        /// <summary>Bütün kulüplerin saklanan ölçülerini siler — SAKLANAN HESAP KOMUTTAN VE GÜNDEN ÖTEYE YAŞAMAZ (karar): her komutun başında ve her gün ilerlerken çağrılır (GameSession.Execute,
+        /// AdvanceDay). Saklama yalnız aynı komutun / aynı günün içindeki tekrar soruları hızlandırır (aylık gelişim adımı her oyuncuda sorar); durum değişince eski değer zaten yoktur.</summary>
+        public static void InvalidateAll(World world) { if (world == null) return; foreach (var c in world.Clubs) c.StaffCache = null; }
         private static ClubCache CacheOf(World world, Club club)
         {
-            var ids = club.StaffIds; int n = Squad(world, club); long sum = 0, mk = MapKey(club);
-            for (int i = 0; i < ids.Count; i++) sum += ids[i];
+            var ids = club.StaffIds; int n = Squad(world, club);
             var c = club.StaffCache as ClubCache;
-            if (c != null && c.Count == ids.Count && c.IdSum == sum && c.Squad == n && c.MapKey == mk) return c;
-            c = new ClubCache { Count = ids.Count, IdSum = sum, Squad = n, MapKey = mk, Job = new double[CoachJobs.Count], Map = CoachJobs.Map(world, club) };
+            if (c != null && c.Squad == n && SameStaff(c.Staff, ids) && SameTable(c.Table, club)) return c;
+            c = new ClubCache { Squad = n, Staff = ids.ToArray(), Table = HasTable(club) ? club.CoachJobs.ToArray() : null, Job = new double[CoachJobs.Count], Map = CoachJobs.Map(world, club) };
             foreach (var j in CoachJobs.All)
                 if (j != CoachJob.Youth && j != CoachJob.Goalkeeping) c.Job[(int)j] = CoachJobs.Quality(world, club, j, c.Map, n, out _, out _, out _);
             club.StaffCache = c;
@@ -265,8 +279,9 @@ namespace SuperLig.Core.Sim
         /// <summary>Aynı anda sürdürülebilecek scout görevi sayısı = scout sayısı (sistem kapalıysa sınırsız).</summary>
         public static int ScoutCapacity(World world, Club club) => ScoutingActive(world, club) ? Of(world, club, StaffRole.Scout).Count() : int.MaxValue;
 
-        /// <summary>Saklanan türevleri yeniler (Club.ScoutLevel) ve insan kulübünün koç işleri tablosunu düzeltir (CoachJobs.Sync: ilk dağıtım, ayrılanın satırı) — personel değişince ve yüklemede.</summary>
-        public static void Refresh(World world, Club club) { if (club == null) return; club.ScoutLevel = ScoutLevel(world, club); CoachJobs.Sync(world, club); }
+        /// <summary>Saklanan türevleri yeniler (Club.ScoutLevel), insan kulübünün koç işleri tablosunu düzeltir (CoachJobs.Sync: ilk dağıtım, ayrılanın satırı) ve koç işlerinin saklanan ölçülerini
+        /// siler (<see cref="Invalidate"/>) — personel değişince ve yüklemede.</summary>
+        public static void Refresh(World world, Club club) { if (club == null) return; club.ScoutLevel = ScoutLevel(world, club); CoachJobs.Sync(world, club); Invalidate(club); }
         public static void RefreshAll(World world) { foreach (var c in world.Clubs) Refresh(world, c); }
 
         /// <summary>Ekran için yıldız (0–5): q × 5, yarım adım.</summary>

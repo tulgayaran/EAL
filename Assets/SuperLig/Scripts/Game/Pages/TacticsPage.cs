@@ -73,7 +73,7 @@ namespace SuperLig.Game.Pages
         public override void OnShow() { _undo.Clear(); _undoDay = World?.Calendar.Today ?? default; }
 
         private static string Pack(Lineup lu) => lu == null ? "" : string.Join(";", lu.Slots.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}:{kv.Value}").Concat(lu.Vacant.OrderBy(v => v, StringComparer.Ordinal).Select(v => "v:" + v)));   // "v:yer": dizilişin boş yeri (Lineup.Vacant)
-        private static string Snap(Club c) { var t = c.Tactic; return $"{c.ActiveTactic}|{t.Style}|{t.Mentality}|{Pack(c.Lineup)}"; }
+        private static string Snap(Club c) { var t = c.Tactic; return $"{c.ActiveTactic}|{t.Style}|{t.Mentality}|{Pack(c.Lineup)}|{string.Join(",", Lineup.Pitch.Select(s => t.Roles.At(s.Code)))}"; }
 
         /// <summary>Kadro / taktik hamlesini gönderir; başarılıysa önceki hali geri alma yığınına yazar (aynı hal üst üste yazılmaz).</summary>
         private CommandResult Do(Command cmd)
@@ -95,7 +95,7 @@ namespace SuperLig.Game.Pages
             while (_undo.Count > 0 && _undo[_undo.Count - 1] == cur) _undo.RemoveAt(_undo.Count - 1);
             if (_undo.Count == 0) { UIShell.Instance.Rebuild(); return; }
             var s = _undo[_undo.Count - 1]; _undo.RemoveAt(_undo.Count - 1);
-            var f = s.Split(new[] { '|' }, 4);
+            var f = s.Split(new[] { '|' }, 5);
             int slot = int.Parse(f[0]);
             CommandResult Fail(CommandResult r) { _undo.Clear(); UIShell.Instance.Toast("Cannot undo: " + r.Message); UIShell.Instance.Rebuild(); return r; }
             if (club.ActiveTactic != slot) { var r = Boot.Send(new TacticCommand { Op = TacticOp.Select, Slot = slot }); if (!r.Ok) { Fail(r); return; } }
@@ -103,6 +103,14 @@ namespace SuperLig.Game.Pages
             if (t.Style.ToString() != f[1]) { var r = Boot.Send(new TacticCommand { Op = TacticOp.SetStyle, Slot = slot, Style = f[1] }); if (!r.Ok) { Fail(r); return; } }
             if (t.Mentality.ToString() != f[2]) { var r = Boot.Send(new TacticCommand { Op = TacticOp.SetMentality, Slot = slot, Mentality = f[2] }); if (!r.Ok) { Fail(r); return; } }
             if (Pack(club.Lineup) != f[3]) { var r = Boot.Send(new LineupCommand { Op = LineupOp.Restore, Slot = f[3] }); if (!r.Ok) { Fail(r); return; } }
+            var jobs = f[4].Split(',');
+            for (int i = 0; i < jobs.Length; i++)
+            {
+                int job = int.Parse(jobs[i]);
+                if (t.Roles[i] == job) continue;
+                var r = Boot.Send(new TacticCommand { Op = TacticOp.SetRole, Slot = slot, Instr = i, Level = job });
+                if (!r.Ok) { Fail(r); return; }
+            }
             UIShell.Instance.Rebuild();
         }
 
@@ -359,7 +367,12 @@ namespace SuperLig.Game.Pages
             // Maç talimatları: ayrı pencere (19 kaydırıcı karta sığmaz) — AUTO PICK'in altında INSTRUCTIONS düğmesi ve kaç talimatın varsayılandan farklı olduğu
             int set = Tactic.Instructions.Count(i => t.Get(i) != (i == Instruction.TimeWasting ? Tactic.AutoTimeWasting(t.Mentality) : 0));   // zaman geçirmenin varsayılanı mentaliteninki (Tactic.AutoTimeWasting)
             var insBtn = new Button(() => ShowInstructionsModal(club)) { text = "INSTRUCTIONS", tooltip = (set == 0 ? "All instructions at the style's default" : $"{set} instruction{(set > 1 ? "s" : "")} set") + " — in and out of possession; saved as you change them, no familiarity cost" };
-            insBtn.AddToClassList("tool-btn"); insBtn.AddToClassList("tac-auto"); insBtn.AddToClassList("tac-ins-btn"); body.Add(insBtn);
+            insBtn.AddToClassList("tool-btn"); insBtn.AddToClassList("tac-auto"); insBtn.AddToClassList("tac-ins-btn"); var buttons = new VisualElement(); buttons.AddToClassList("row");
+            var roles = new Button(() => ShowRoles(club)) { text = "ROLES", tooltip = "Assign roles and duties for this tactic" };
+            roles.AddToClassList("tool-btn"); roles.AddToClassList("tac-auto"); roles.AddToClassList("tac-ins-btn");
+            roles.SetEnabled(!blank && !Session.MatchReady(Boot.LocalSeat));
+            insBtn.style.width = new Length(62, LengthUnit.Percent); roles.style.width = new Length(37, LengthUnit.Percent);
+            buttons.Add(insBtn); buttons.Add(roles); body.Add(buttons);
             // Geri alma (INSTRUCTIONS'ın altında): sayfaya girişten beri yapılan yer / yedek / kadro dışı / diziliş / AUTO PICK / stil / mentalite / yuva hamleleri, sondan başa birer birer
             int n = _undo.Count; bool locked = Session.MatchReady(Boot.LocalSeat);
             var undo = new Button(Undo) { text = n > 0 ? $"UNDO  ({n})" : "UNDO", tooltip = n > 0 ? $"Undo the last change — {n} change{(n > 1 ? "s" : "")} since you opened Tactics" : "Nothing to undo — moves, substitutes, formation, style and mentality changes made on this page can be undone" };
@@ -435,6 +448,48 @@ namespace SuperLig.Game.Pages
         }
 
         /// <summary>Talimat penceresi (hafta içi): on dokuz kaydırıcı iki sütunda (IN POSSESSION / OUT OF POSSESSION); her kaydırma anında `TacticCommand` (SetInstruction) ile etkin yuvaya kaydedilir, aşinalığı etkilemez; CLOSE sayfayı yeniler.</summary>
+        private void ShowRoles(Club club)
+        {
+            var t = club.Tactic;
+            if (t.Lineup == null) return;
+            var card = new VisualElement(); card.AddToClassList("modal-card"); card.style.width = 920;
+            var title = new Label($"PLAYER ROLES  ·  TACTIC {club.ActiveTactic + 1}"); title.AddToClassList("modal-title"); card.Add(title);
+            card.Add(new Label("A substitute takes over the position’s duty. Fit uses the player’s own attributes. Team default removes the assignment."));
+            var list = new ScrollView(); list.style.height = 392; list.style.marginTop = 10; card.Add(list);
+            foreach (var slot in Lineup.Pitch.OrderBy(s => Lineup.Order(s.Code)))
+            {
+                var id = t.Lineup.PlayerAt(slot.Code);
+                if (!id.HasValue && !t.Lineup.Vacant.Contains(slot.Code)) continue;
+                var player = id.HasValue ? World.GetPlayer(id.Value) : null;
+                int index = Array.IndexOf(Lineup.Pitch, slot);
+                var options = RolePlan.Choices(index).ToList();
+                var labels = options.Select(RolePlan.Label).ToList();
+                var row = new VisualElement(); row.AddToClassList("row"); row.style.height = 35;
+                var name = new Label($"{slot.Code}   {player?.Name ?? "Vacant"}"); name.style.width = 200;
+                name.tooltip = name.text; name.style.overflow = Overflow.Hidden; row.Add(name);
+                var field = new DropdownField(labels, options.IndexOf(t.Roles[index]));
+                field.AddToClassList("years-dd"); field.style.width = 268; row.Add(field);
+                var hint = new Label(); hint.style.fontSize = 11; hint.style.marginLeft = 8; row.Add(hint);
+                void Refresh()
+                {
+                    int value = t.Roles[index];
+                    hint.text = value == 0 ? "Follows team instructions" :
+                        (player == null ? "" : $"Fit {RolePlan.Fit(player, value):0.0}/20  ·  Practice {club.Familiarity.Practice(player.Id, value)}%   ") + RolePlan.Keys(value);
+                    field.SetValueWithoutNotify(RolePlan.Label(value));
+                }
+                field.RegisterValueChangedCallback(e =>
+                {
+                    var result = Do(new TacticCommand { Op = TacticOp.SetRole, Slot = club.ActiveTactic, Instr = index, Level = options[labels.IndexOf(e.newValue)] });
+                    if (!result.Ok) UIShell.Instance.Toast(result.Message);
+                    Refresh();
+                });
+                Refresh(); list.Add(row);
+            }
+            var close = new Button(() => { UIShell.Instance.CloseModal(); UIShell.Instance.Rebuild(); }) { text = "CLOSE" };
+            close.AddToClassList("tool-btn"); close.style.height = 32; card.Add(close);
+            UIShell.Instance.ShowModal(card);
+        }
+
         private void ShowInstructionsModal(Club club)
         {
             var t = club.Tactic;

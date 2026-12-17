@@ -1,0 +1,20 @@
+﻿Test;Sayı;Sonuç ve kapsam
+Önceki sonuçları tekrar oynatma;960;960 maçın rapor özeti aynı
+İlk ve son sürümde şut izleme;480;Lig sonuçlarıyla eşleşti. 38. ve 1. fikstür
+Şut geçmişi, pas ve vuruş;11008;Aynı konumda kişisel gol ve şut sayıları etkisiz
+Teknik;7296;91060 dahil 64 başlangıç, iki yön
+Gol ve şut;8448;Her iki hücum yönü
+Kontrollü profiller;2560;Aynı 512 maç, 5 kadro koşulu
+Kişisel ceza ayarları;32;Yıldızla oynanan maçlarda 4 ayarın raporları aynı
+Maç senaryoları;612;153 senaryo, dörder tekrar
+Fizik;48;7582229 adım, hız, ani dönüş ve 55 cm altı sayaçları sıfır
+Ofsayt, baskı ve savunma;2272;Ofsayt, pres, blok, hatlar
+.NET;24;276678 kare
+Unity Play Mode;20;6000.3.11f1, aynı rapor ve kare sayısı. İzole çekirdek kopyası
+Yerel TCP;4;İki maç normal ve gecikmeli. Kopma, dönüş ve yükleme. Yeniden senkronizasyon gerekmedi
+Sabit kadro;10080;Üç sürümde 42 fikstür, çift devre, aynı kulüpler ve başlangıçlar
+Kariyer;3040;Her iki sürümde 4 kez 2 sezon. 20 takım. Yalnız ana lig
+Kariyer tekrarı;760;2026 başlangıcı, son sürümde iki çıktı birebir aynı
+Kaynak eşitliği;129;Unity ve .NET ortak dosyalarının SHA256 değerleri aynı
+Kod açıklaması;24;Maç raporları ve kare özetleri aynı. 7.296 teknik ve 11.008 pas ve vuruş kaydı eşleşti
+İki cihazla internet;0;Açık

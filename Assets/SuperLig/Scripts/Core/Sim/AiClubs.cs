@@ -354,7 +354,7 @@ namespace SuperLig.Core.Sim
                         if (x.Blocked.Contains(p.Id)) continue;
                         double pot = Math.Max(cd.Ovr, p.Potential ?? cd.Ovr);
                         double noise = (MoraleModel.Unit(MoraleModel.Salt(seed, ItNoise, p.Id)) * 2 - 1) * c.AiBuyNoise;
-                        double score = cd.Ovr + (pot - cd.Ovr) * Development.AgeFactor(p) * c.AiBuyPotentialWeight - Math.Max(0, p.Age - c.AiBuyAgeFrom) * c.AiBuyAgePenalty + noise;   // potansiyel, gelişimin yaş çarpanı kadar sayılır
+                        double score = cd.Ovr + (pot - cd.Ovr) * Development.AgeFactor(p) * c.AiBuyPotentialWeight - Math.Max(0, p.Age - c.AiBuyAgeFrom) * c.AiBuyAgePenalty + noise + RolePreference(buyer, p);   // potansiyel, gelişimin yaş çarpanı kadar sayılır
                         seen++;
                         if (top.Count == keep && !Better(score, p.Id, top[keep - 1])) continue;
                         int at = top.Count; while (at > 0 && Better(score, p.Id, top[at - 1])) at--;
@@ -389,6 +389,26 @@ namespace SuperLig.Core.Sim
             }
             log = $"{slot.slot} (OVR {low:0}–{high:0}; harcanabilir {Money.Format(cap)} / {Money.Format(avail)}): alım yok — aday {seen}, satmayan {refused}, pahalı {dear}, gelmeyen {unwilling}{(late > 0 ? $", süresi yetmeyen {late}" : "")}";
             return null;
+        }
+
+        // A small tie-break within the existing position, budget and availability filters.
+        // No effect on market value, fee negotiations or the willingness to sell.
+        internal static double RolePreference(Club buyer, Player player)
+        {
+            if (buyer == null || buyer.IsHuman || player == null) return 0;
+            var t = buyer.Tactic;
+            if (t.Lineup == null) return 0;
+            double best = -1;
+            foreach (int i in t.Roles.Selected())
+            {
+                var slot = Lineup.Pitch[i];
+                bool fits = slot.Prefs[0] == player.Position ||
+                    (slot.Row == 0 && player.Position == Position.CF) ||
+                    (slot.Row == 1 || slot.Row == 2) && (slot.Col == 0 || slot.Col == 4) && slot.Prefs[1] == player.Position;
+                if (!fits || !t.Lineup.PlayerAt(slot.Code).HasValue) continue;
+                best = Math.Max(best, RolePlan.Fit(player, t.Roles[i]));
+            }
+            return best < 0 ? 0 : Math.Max(-1.5, Math.Min(1.5, (best - 12) * 0.25));
         }
 
         private static bool Better(double score, int id, (Cand cd, double score) other) => score > other.score || score == other.score && id < other.cd.P.Id;
@@ -525,7 +545,7 @@ namespace SuperLig.Core.Sim
                         seen++;
                         double pot = cd.Ovr + (Math.Max(cd.Ovr, p.Potential ?? cd.Ovr) - cd.Ovr) * Development.AgeFactor(p);   // potansiyel, gelişimin yaş çarpanı kadar sayılır
                         double noise = (MoraleModel.Unit(MoraleModel.Salt(seed, ItLoanNoise, p.Id)) * 2 - 1) * c.AiBuyNoise;
-                        double score = cd.Ovr + (pot - cd.Ovr) * c.AiLoanPotentialWeight + noise;
+                        double score = cd.Ovr + (pot - cd.Ovr) * c.AiLoanPotentialWeight + noise + RolePreference(buyer, p);
                         if (topFrom == null || score > topScore || score == topScore && p.Id < top.P.Id) { top = cd; topFrom = from; topScore = score; }
                     }
             string range = $"{slot.slot} (ağırlık {weights[si]:0.0} / {total:0.0}; OVR {low:0}–{high:0})";

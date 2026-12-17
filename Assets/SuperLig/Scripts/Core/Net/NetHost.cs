@@ -292,7 +292,7 @@ namespace SuperLig.Core.Net
             if (r.BaseStream.Position < r.BaseStream.Length) { updater = r.ReadInt32(); theirVersion = r.ReadString(); theirPrint = r.ReadString(); }
             if (updater >= 2 && r.BaseStream.Position < r.BaseStream.Length) platform = r.ReadString();
             if (ver > NetProtocol.Version) { Refuse(peer, $"Version mismatch — your game ({(theirVersion != null ? theirVersion + ", " : "")}protocol {ver}) is newer than the host's ({NetProtocol.GameVersion}, protocol {NetProtocol.Version}). The host must update first."); return; }
-            var src = UpdateSources.FirstOrDefault(x => x != null && x.Platform == platform);
+            var src = NetUpdate.Enabled ? UpdateSources.FirstOrDefault(x => x != null && x.Platform == platform) : null;   // güncelleme askıdayken kaynak yok: öneri çıkmaz
             bool stale = src != null && src.Ready && src.Version != null && src.Version != (string.IsNullOrEmpty(BuildVersion) ? NetProtocol.GameVersion : BuildVersion);   // host'un Mac kopyası başka sürümün build'i
             if (updater >= 1 && !string.IsNullOrEmpty(theirPrint) && src != null && src.Ready && !stale && theirPrint != src.Fingerprint)
             {   // kurulumlar farklı: katılım yerine güncelleme önerisi (protokol farklıysa zorunlu)
@@ -305,7 +305,7 @@ namespace SuperLig.Core.Net
             if (ver != NetProtocol.Version)
             {
                 string pn = NetUpdate.PlatformName(platform);
-                string why = updater < 1 ? " Everyone must use the same build."
+                string why = updater < 1 || !NetUpdate.Enabled ? " Everyone must use the same build."
                     : src == null ? $" The host has no {pn} copy of this version to send."
                     : !src.Ready ? " The host is still preparing the update — try again in a few seconds."
                     : stale ? $" The host's {pn} copy is out of date ({src.Version})."

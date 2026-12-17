@@ -13,6 +13,21 @@ namespace SuperLig.Core.Sim
     /// </summary>
     public static class Knockouts
     {
+        public static bool IsFinal(Match m)
+        {
+            if (m == null) return false;
+            switch (m.Competition)
+            {
+                case CompetitionKind.FaCup: return m.Round == (int)CupStage.Final;
+                case CompetitionKind.LeagueCup: return m.Round == (int)LeagueCupStage.Final;
+                case CompetitionKind.Championship: return ChampionshipPlayoff.IsFinal(m);
+                case CompetitionKind.CommunityShield: return true;
+                case CompetitionKind.ChampionsLeague:
+                case CompetitionKind.EuropaLeague: return m.Leg == 3 && m.Round == (int)EuroStage.Final;
+                default: return false;
+            }
+        }
+
         public static KnockoutRule For(World w, Match m)
         {
             if (w == null || m == null || m.Leg == 0) return null;

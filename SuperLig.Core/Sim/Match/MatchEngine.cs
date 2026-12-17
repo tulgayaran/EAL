@@ -93,7 +93,7 @@ namespace SuperLig.Core.Sim.Matches
             {
                 _halfTime = true; _r.FirstHalfSeconds = _sec; _r.TotalSeconds = _sec + _half2;   // yarıyı taşan sahiplik uzatmaya sayılır; zaman geri gitmez
                 Emit(MatchEventType.HalfTime, -1, text: $"Half-time: {_r.HomeName} {_r.HomeGoals}-{_r.AwayGoals} {_r.AwayName}");
-                foreach (var t in _t) foreach (var p in t.All) if (p.OnPitch) p.Energy = Math.Min(p.Base, p.Energy + 5);
+                foreach (var t in _t) foreach (var p in t.All) if (p.OnPitch) p.Energy = Fitness.HalfTimeEnergy(p.P, p.Base, p.Energy, p.Rec.Injury.HasValue);
                 _team = 1; _phase = MatchPhase.BuildUp; _counter = false;   // ikinci yarıyı deplasman başlatır
             }
             // kayıtlı komutlar (gün sonu tekrarı): bu sahiplikten önce
@@ -171,7 +171,7 @@ namespace SuperLig.Core.Sim.Matches
                     P = p, Team = index, Slot = kv.Value, Row = slot?.Row ?? 5, Lane = MatchRatings.LaneWeights(kv.Value), Comp = MatchRatings.Compute(p),
                     Fam = pitch ? MatchRatings.FamiliarityFactor(PositionFit.FamiliarityAtSlot(p, slot)) : 1.0,
                     Noise = 1.0 + Gauss() * (0.01 + 0.06 * (1.0 - p.Hidden.Fm(HiddenAttr.Consistency) / 20.0)),
-                    Base = Math.Max(30, p.Condition), Gk = slot != null && slot.IsGk, OnPitch = pitch,
+                    Base = Fitness.StartEnergy(p), Gk = slot != null && slot.IsGk, OnPitch = pitch,
                     Rec = new PlayerMatch { PlayerId = p.Id, Team = index, Slot = kv.Value, Started = pitch, OnSecond = pitch ? 0 : -1 },
                 };
                 ps.Energy = ps.Base;
@@ -182,7 +182,7 @@ namespace SuperLig.Core.Sim.Matches
             return ts;
         }
 
-        private double Gauss() { double u1 = 1.0 - _rng.NextDouble(), u2 = _rng.NextDouble(); return Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2); }
+        private double Gauss() { double u1 = 1.0 - _rng.NextDouble(), u2 = _rng.NextDouble(); return Math.Sqrt(-2.0 * DMath.Log(u1)) * DMath.Cos(2.0 * Math.PI * u2); }
         private double Rnd() => _rng.NextDouble();
 
         /// <summary>Oyuncunun anlık etkin bileşiği: statik puan × aşinalık × enerji × form × moral × tutarlılık × takım günü × ev sahibi.</summary>
@@ -295,7 +295,7 @@ namespace SuperLig.Core.Sim.Matches
                 var lane = (Lane)l; bool wide = l != 1;
                 double a = TeamLane(att, phase, lane, true, c => MatchRatings.AttackComp(c, phase, wide, false), out _);
                 double d = TeamLane(def, phase, lane, false, c => MatchRatings.DefendComp(c, phase, wide), out _);
-                w[l] = prior[l] * Math.Exp(0.15 * (a - d));
+                w[l] = prior[l] * DMath.Exp(0.15 * (a - d));
             }
             double r = Rnd() * (w[0] + w[1] + w[2]);
             return r < w[0] ? Lane.Left : r < w[0] + w[1] ? Lane.Centre : Lane.Right;
@@ -334,7 +334,7 @@ namespace SuperLig.Core.Sim.Matches
                 if (rowBias == -1) w = 1.0;   // duran top: en iyi vurucu
                 if (w <= 0) continue;
                 double v = comp(p.Comp);
-                cands.Add((p, rowBias == -1 ? Math.Pow(v, 6) : w * Math.Pow(Math.Max(1, v), 2)));
+                cands.Add((p, rowBias == -1 ? DMath.Pow(v, 6) : w * DMath.Pow(Math.Max(1, v), 2)));
             }
             if (cands.Count == 0) return t.Pitch.FirstOrDefault(p => !p.Gk) ?? t.Pitch.FirstOrDefault();   // takımda saha oyuncusu yoksa null (çağıran ele alır)
             double tot = cands.Sum(c => c.w), r = Rnd() * tot;

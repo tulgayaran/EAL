@@ -1,0 +1,163 @@
+﻿asama,degisiklik,pozisyon,olcum,deneme,seviye5,seviye12,seviye18
+0,Karar verme sonrası,Baskısız pas seçimi,Tercih sayısı,512,234.0,234.0,234.0
+0,Karar verme sonrası,Baskıda pas seçimi,Tercih sayısı,512,464.0,464.0,464.0
+0,Karar verme sonrası,Baskısız ilk kontrol,Kontrol sayısı,512,490.0,490.0,490.0
+0,Karar verme sonrası,Baskısız ilk kontrol,Kontrol olasılığı,512,0.968927,0.968927,0.968927
+0,Karar verme sonrası,Baskıda ilk kontrol,Kontrol sayısı,512,323.0,323.0,323.0
+0,Karar verme sonrası,Baskıda ilk kontrol,Kontrol olasılığı,512,0.649091,0.649091,0.649091
+0,Karar verme sonrası,Baskısız kısa pas,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+0,Karar verme sonrası,Baskıda kısa pas,Hedeften sapma (m),512,1.015078,0.979065,0.948197
+0,Karar verme sonrası,Yaklaşan rakip,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+0,Karar verme sonrası,Uzaklaşan rakip,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+0,Karar verme sonrası,Baskıda uzun pas,Hedeften sapma (m),512,2.030305,2.030305,2.030305
+0,Karar verme sonrası,Baskısız ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+0,Karar verme sonrası,Baskıda ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+0,Karar verme sonrası,Baskıda aşırtma ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+0,Karar verme sonrası,Baskıda orta,Hedeften sapma (m),512,3.239443,3.239443,3.239443
+0,Karar verme sonrası,Baskısız şut,Gol sayısı,512,73.0,81.0,88.0
+0,Karar verme sonrası,Baskısız şut,Gol olasılığı,512,0.16939,0.191576,0.206288
+0,Karar verme sonrası,Baskıda şut,Gol sayısı,512,36.0,43.0,45.0
+0,Karar verme sonrası,Baskıda şut,Gol olasılığı,512,0.077603,0.089127,0.096771
+0,Karar verme sonrası,Karşı karşıya,Gol sayısı,512,156.0,186.0,200.0
+0,Karar verme sonrası,Karşı karşıya,Gol olasılığı,512,0.363327,0.398402,0.421364
+0,Karar verme sonrası,Kaleci yakındayken karşı karşıya,Gol sayısı,512,130.0,145.0,157.0
+0,Karar verme sonrası,Kaleci yakındayken karşı karşıya,Gol olasılığı,512,0.307544,0.339786,0.360763
+0,Karar verme sonrası,Penaltı,Gol sayısı,512,338.0,353.0,368.0
+0,Karar verme sonrası,Penaltı,Gol olasılığı,512,0.675656,0.715731,0.746843
+0,Karar verme sonrası,Serbest vuruş,Gol sayısı,512,30.0,32.0,35.0
+0,Karar verme sonrası,Serbest vuruş,Gol olasılığı,512,0.062382,0.069538,0.076267
+1,İlk kontrol,Baskısız pas seçimi,Tercih sayısı,512,234.0,234.0,234.0
+1,İlk kontrol,Baskıda pas seçimi,Tercih sayısı,512,464.0,464.0,464.0
+1,İlk kontrol,Baskısız ilk kontrol,Kontrol sayısı,512,490.0,490.0,490.0
+1,İlk kontrol,Baskısız ilk kontrol,Kontrol olasılığı,512,0.968927,0.968927,0.968927
+1,İlk kontrol,Baskıda ilk kontrol,Kontrol sayısı,512,293.0,323.0,350.0
+1,İlk kontrol,Baskıda ilk kontrol,Kontrol olasılığı,512,0.600634,0.649091,0.690625
+1,İlk kontrol,Baskısız kısa pas,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+1,İlk kontrol,Baskıda kısa pas,Hedeften sapma (m),512,1.015078,0.979065,0.948197
+1,İlk kontrol,Yaklaşan rakip,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+1,İlk kontrol,Uzaklaşan rakip,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+1,İlk kontrol,Baskıda uzun pas,Hedeften sapma (m),512,2.030305,2.030305,2.030305
+1,İlk kontrol,Baskısız ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+1,İlk kontrol,Baskıda ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+1,İlk kontrol,Baskıda aşırtma ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+1,İlk kontrol,Baskıda orta,Hedeften sapma (m),512,3.239443,3.239443,3.239443
+1,İlk kontrol,Baskısız şut,Gol sayısı,512,73.0,81.0,88.0
+1,İlk kontrol,Baskısız şut,Gol olasılığı,512,0.16939,0.191576,0.206288
+1,İlk kontrol,Baskıda şut,Gol sayısı,512,36.0,43.0,45.0
+1,İlk kontrol,Baskıda şut,Gol olasılığı,512,0.077603,0.089127,0.096771
+1,İlk kontrol,Karşı karşıya,Gol sayısı,512,156.0,186.0,200.0
+1,İlk kontrol,Karşı karşıya,Gol olasılığı,512,0.363327,0.398402,0.421364
+1,İlk kontrol,Kaleci yakındayken karşı karşıya,Gol sayısı,512,130.0,145.0,157.0
+1,İlk kontrol,Kaleci yakındayken karşı karşıya,Gol olasılığı,512,0.307544,0.339786,0.360763
+1,İlk kontrol,Penaltı,Gol sayısı,512,338.0,353.0,368.0
+1,İlk kontrol,Penaltı,Gol olasılığı,512,0.675656,0.715731,0.746843
+1,İlk kontrol,Serbest vuruş,Gol sayısı,512,30.0,32.0,35.0
+1,İlk kontrol,Serbest vuruş,Gol olasılığı,512,0.062382,0.069538,0.076267
+2,Baskıda karar,Baskısız pas seçimi,Tercih sayısı,512,234.0,234.0,234.0
+2,Baskıda karar,Baskıda pas seçimi,Tercih sayısı,512,462.0,465.0,467.0
+2,Baskıda karar,Baskısız ilk kontrol,Kontrol sayısı,512,490.0,490.0,490.0
+2,Baskıda karar,Baskısız ilk kontrol,Kontrol olasılığı,512,0.968927,0.968927,0.968927
+2,Baskıda karar,Baskıda ilk kontrol,Kontrol sayısı,512,293.0,323.0,350.0
+2,Baskıda karar,Baskıda ilk kontrol,Kontrol olasılığı,512,0.600634,0.649091,0.690625
+2,Baskıda karar,Baskısız kısa pas,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+2,Baskıda karar,Baskıda kısa pas,Hedeften sapma (m),512,1.015078,0.979065,0.948197
+2,Baskıda karar,Yaklaşan rakip,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+2,Baskıda karar,Uzaklaşan rakip,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+2,Baskıda karar,Baskıda uzun pas,Hedeften sapma (m),512,2.030305,2.030305,2.030305
+2,Baskıda karar,Baskısız ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+2,Baskıda karar,Baskıda ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+2,Baskıda karar,Baskıda aşırtma ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+2,Baskıda karar,Baskıda orta,Hedeften sapma (m),512,3.239443,3.239443,3.239443
+2,Baskıda karar,Baskısız şut,Gol sayısı,512,73.0,81.0,88.0
+2,Baskıda karar,Baskısız şut,Gol olasılığı,512,0.16939,0.191576,0.206288
+2,Baskıda karar,Baskıda şut,Gol sayısı,512,36.0,43.0,45.0
+2,Baskıda karar,Baskıda şut,Gol olasılığı,512,0.077603,0.089127,0.096771
+2,Baskıda karar,Karşı karşıya,Gol sayısı,512,156.0,186.0,200.0
+2,Baskıda karar,Karşı karşıya,Gol olasılığı,512,0.363327,0.398402,0.421364
+2,Baskıda karar,Kaleci yakındayken karşı karşıya,Gol sayısı,512,130.0,145.0,157.0
+2,Baskıda karar,Kaleci yakındayken karşı karşıya,Gol olasılığı,512,0.307544,0.339786,0.360763
+2,Baskıda karar,Penaltı,Gol sayısı,512,338.0,353.0,368.0
+2,Baskıda karar,Penaltı,Gol olasılığı,512,0.675656,0.715731,0.746843
+2,Baskıda karar,Serbest vuruş,Gol sayısı,512,30.0,32.0,35.0
+2,Baskıda karar,Serbest vuruş,Gol olasılığı,512,0.062382,0.069538,0.076267
+3,Kısa ve uzun pas,Baskısız pas seçimi,Tercih sayısı,512,234.0,234.0,234.0
+3,Kısa ve uzun pas,Baskıda pas seçimi,Tercih sayısı,512,462.0,465.0,467.0
+3,Kısa ve uzun pas,Baskısız ilk kontrol,Kontrol sayısı,512,490.0,490.0,490.0
+3,Kısa ve uzun pas,Baskısız ilk kontrol,Kontrol olasılığı,512,0.968927,0.968927,0.968927
+3,Kısa ve uzun pas,Baskıda ilk kontrol,Kontrol sayısı,512,293.0,323.0,350.0
+3,Kısa ve uzun pas,Baskıda ilk kontrol,Kontrol olasılığı,512,0.600634,0.649091,0.690625
+3,Kısa ve uzun pas,Baskısız kısa pas,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+3,Kısa ve uzun pas,Baskıda kısa pas,Hedeften sapma (m),512,1.100344,0.979065,0.879927
+3,Kısa ve uzun pas,Yaklaşan rakip,Hedeften sapma (m),512,1.01953,0.929902,0.856209
+3,Kısa ve uzun pas,Uzaklaşan rakip,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+3,Kısa ve uzun pas,Baskıda uzun pas,Hedeften sapma (m),512,2.200851,2.030305,1.884123
+3,Kısa ve uzun pas,Baskısız ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+3,Kısa ve uzun pas,Baskıda ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+3,Kısa ve uzun pas,Baskıda aşırtma ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+3,Kısa ve uzun pas,Baskıda orta,Hedeften sapma (m),512,3.239443,3.239443,3.239443
+3,Kısa ve uzun pas,Baskısız şut,Gol sayısı,512,73.0,81.0,88.0
+3,Kısa ve uzun pas,Baskısız şut,Gol olasılığı,512,0.16939,0.191576,0.206288
+3,Kısa ve uzun pas,Baskıda şut,Gol sayısı,512,36.0,43.0,45.0
+3,Kısa ve uzun pas,Baskıda şut,Gol olasılığı,512,0.077603,0.089127,0.096771
+3,Kısa ve uzun pas,Karşı karşıya,Gol sayısı,512,156.0,186.0,200.0
+3,Kısa ve uzun pas,Karşı karşıya,Gol olasılığı,512,0.363327,0.398402,0.421364
+3,Kısa ve uzun pas,Kaleci yakındayken karşı karşıya,Gol sayısı,512,130.0,145.0,157.0
+3,Kısa ve uzun pas,Kaleci yakındayken karşı karşıya,Gol olasılığı,512,0.307544,0.339786,0.360763
+3,Kısa ve uzun pas,Penaltı,Gol sayısı,512,338.0,353.0,368.0
+3,Kısa ve uzun pas,Penaltı,Gol olasılığı,512,0.675656,0.715731,0.746843
+3,Kısa ve uzun pas,Serbest vuruş,Gol sayısı,512,30.0,32.0,35.0
+3,Kısa ve uzun pas,Serbest vuruş,Gol olasılığı,512,0.062382,0.069538,0.076267
+4,Ara pas ve orta,Baskısız pas seçimi,Tercih sayısı,512,234.0,234.0,234.0
+4,Ara pas ve orta,Baskıda pas seçimi,Tercih sayısı,512,462.0,465.0,467.0
+4,Ara pas ve orta,Baskısız ilk kontrol,Kontrol sayısı,512,490.0,490.0,490.0
+4,Ara pas ve orta,Baskısız ilk kontrol,Kontrol olasılığı,512,0.968927,0.968927,0.968927
+4,Ara pas ve orta,Baskıda ilk kontrol,Kontrol sayısı,512,293.0,323.0,350.0
+4,Ara pas ve orta,Baskıda ilk kontrol,Kontrol olasılığı,512,0.600634,0.649091,0.690625
+4,Ara pas ve orta,Baskısız kısa pas,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+4,Ara pas ve orta,Baskıda kısa pas,Hedeften sapma (m),512,1.100344,0.979065,0.879927
+4,Ara pas ve orta,Yaklaşan rakip,Hedeften sapma (m),512,1.01953,0.929902,0.856209
+4,Ara pas ve orta,Uzaklaşan rakip,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+4,Ara pas ve orta,Baskıda uzun pas,Hedeften sapma (m),512,2.200851,2.030305,1.884123
+4,Ara pas ve orta,Baskısız ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+4,Ara pas ve orta,Baskıda ara pas,Enine sapma (m),512,0.972543,0.89718,0.832583
+4,Ara pas ve orta,Baskıda aşırtma ara pas,Enine sapma (m),512,0.972543,0.89718,0.832583
+4,Ara pas ve orta,Baskıda orta,Hedeften sapma (m),512,4.288618,3.989196,3.724597
+4,Ara pas ve orta,Baskısız şut,Gol sayısı,512,73.0,81.0,88.0
+4,Ara pas ve orta,Baskısız şut,Gol olasılığı,512,0.16939,0.191576,0.206288
+4,Ara pas ve orta,Baskıda şut,Gol sayısı,512,36.0,43.0,45.0
+4,Ara pas ve orta,Baskıda şut,Gol olasılığı,512,0.077603,0.089127,0.096771
+4,Ara pas ve orta,Karşı karşıya,Gol sayısı,512,156.0,186.0,200.0
+4,Ara pas ve orta,Karşı karşıya,Gol olasılığı,512,0.363327,0.398402,0.421364
+4,Ara pas ve orta,Kaleci yakındayken karşı karşıya,Gol sayısı,512,130.0,145.0,157.0
+4,Ara pas ve orta,Kaleci yakındayken karşı karşıya,Gol olasılığı,512,0.307544,0.339786,0.360763
+4,Ara pas ve orta,Penaltı,Gol sayısı,512,338.0,353.0,368.0
+4,Ara pas ve orta,Penaltı,Gol olasılığı,512,0.675656,0.715731,0.746843
+4,Ara pas ve orta,Serbest vuruş,Gol sayısı,512,30.0,32.0,35.0
+4,Ara pas ve orta,Serbest vuruş,Gol olasılığı,512,0.062382,0.069538,0.076267
+5,Şut ve karşı karşıya,Baskısız pas seçimi,Tercih sayısı,512,234.0,234.0,234.0
+5,Şut ve karşı karşıya,Baskıda pas seçimi,Tercih sayısı,512,462.0,465.0,467.0
+5,Şut ve karşı karşıya,Baskısız ilk kontrol,Kontrol sayısı,512,490.0,490.0,490.0
+5,Şut ve karşı karşıya,Baskısız ilk kontrol,Kontrol olasılığı,512,0.968927,0.968927,0.968927
+5,Şut ve karşı karşıya,Baskıda ilk kontrol,Kontrol sayısı,512,293.0,323.0,350.0
+5,Şut ve karşı karşıya,Baskıda ilk kontrol,Kontrol olasılığı,512,0.600634,0.649091,0.690625
+5,Şut ve karşı karşıya,Baskısız kısa pas,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+5,Şut ve karşı karşıya,Baskıda kısa pas,Hedeften sapma (m),512,1.100344,0.979065,0.879927
+5,Şut ve karşı karşıya,Yaklaşan rakip,Hedeften sapma (m),512,1.01953,0.929902,0.856209
+5,Şut ve karşı karşıya,Uzaklaşan rakip,Hedeften sapma (m),512,0.860453,0.829918,0.803746
+5,Şut ve karşı karşıya,Baskıda uzun pas,Hedeften sapma (m),512,2.200851,2.030305,1.884123
+5,Şut ve karşı karşıya,Baskısız ara pas,Enine sapma (m),512,0.717744,0.717744,0.717744
+5,Şut ve karşı karşıya,Baskıda ara pas,Enine sapma (m),512,0.972543,0.89718,0.832583
+5,Şut ve karşı karşıya,Baskıda aşırtma ara pas,Enine sapma (m),512,0.972543,0.89718,0.832583
+5,Şut ve karşı karşıya,Baskıda orta,Hedeften sapma (m),512,4.288618,3.989196,3.724597
+5,Şut ve karşı karşıya,Baskısız şut,Gol sayısı,512,78.0,83.0,88.0
+5,Şut ve karşı karşıya,Baskısız şut,Gol olasılığı,512,0.184112,0.193798,0.201093
+5,Şut ve karşı karşıya,Baskıda şut,Gol sayısı,512,34.0,42.0,45.0
+5,Şut ve karşı karşıya,Baskıda şut,Gol olasılığı,512,0.071923,0.08781,0.098956
+5,Şut ve karşı karşıya,Karşı karşıya,Gol sayısı,512,154.0,186.0,201.0
+5,Şut ve karşı karşıya,Karşı karşıya,Gol olasılığı,512,0.355339,0.397243,0.424259
+5,Şut ve karşı karşıya,Kaleci yakındayken karşı karşıya,Gol sayısı,512,121.0,145.0,162.0
+5,Şut ve karşı karşıya,Kaleci yakındayken karşı karşıya,Gol olasılığı,512,0.290908,0.33638,0.366752
+5,Şut ve karşı karşıya,Penaltı,Gol sayısı,512,338.0,353.0,368.0
+5,Şut ve karşı karşıya,Penaltı,Gol olasılığı,512,0.675656,0.715731,0.746843
+5,Şut ve karşı karşıya,Serbest vuruş,Gol sayısı,512,30.0,32.0,35.0
+5,Şut ve karşı karşıya,Serbest vuruş,Gol olasılığı,512,0.062382,0.069538,0.076267

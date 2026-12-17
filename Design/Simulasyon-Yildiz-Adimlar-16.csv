@@ -1,0 +1,17 @@
+﻿Adım;Durum;Gözlem
+1  İlk inceleme;Doğrulandı;38. fikstürde 30 maçın gol kayıtları tek tek eşleşti. Santrfor 53, takımı 125 gol attı. Dokuz maçta en az üç golü var.
+2  Şut dağılımı;Ölçüldü;960 maçta 27.010 şut. 38. fikstürde iki forvet 643 takım şutunun 382’sini kullandı ve 90 gol attı. Gol kralı 28 kez kaleciyle karşı karşıya kaldı.
+3  Savunma;Ölçüldü;480 maçta kaleciyle karşı karşıya kalınan 719 şutun son pası izlenebildi. Pas öncesinde en yakın savunmacı 467 kez koşucunun gerisindeydi. Şut anında ortalama mesafe 6,17 m.
+4a  Mesafe;Düzeltildi;Markajda takım arkadaşıyla istenen mesafe son bölgede 8 m’den 3 m’ye indi. 480 maçta karşı karşıya şut 944’ten 891’e düştü. Karar ve savunma testleri geçti.
+4b  Koşu takibi;Düzeltildi;Koşuya dönüş artık sezgiye, pozisyon almaya, pasöre baskıya ve hat yüksekliğine bağlı. İki yönde 64 kontrol geçti. 480 maçta karşı karşıya şut sayısı 891’den 823’e indi.
+4c  Ara pas;Düzeltildi;256 eşleşmede yerden ara pas uzunluğu önceden hep kusursuzdu. Ortalama sapma pas becerisi 8 iken 1,72 m, 18 iken 0,71 m oldu. 48 tekrarlı teknik test geçti.
+4d  Ek kontrol;Saptandı;64 tekrarlı tarama eski ve yeni motorda 91060 başlangıç değerinde aynı hatayı buldu. Duran alıcıya ayağa veya boşluğa pas tercihi, hedef aynıyken bile hatayı değiştiriyordu.
+4e  Pas riski;Düzeltildi;Pas talimatının ek riski yalnızca koşuya oynanıyorsa uygulanıyor. 91060 dâhil iki yönde 7.296 teknik ve 9.728 karar, şut ve savunma kaydı doğrulandı.
+5  İlk kariyer;Ölçüldü;İki bağımsız kariyerde gol kralları önceki motorda 57 ve 45, ara sürümde 41 ve 52 gol attı. Başlangıçlar farklı olduğu için doğrudan karşılaştırılamaz.
+5a  Tekrar;Doğrulandı;Maç başlangıçları değiştiği için 52 gollük sezon tekrar edilemedi. Yalnızca testte rastgele başlangıç sabitlendi.
+5b  Profiller;Doğrulandı;512’şer maçta dört profilde maç başına 0,547, 0,574, 0,693 ve 0,760 gol. Eski ceza ayarlarını değiştirmek 32 maçın sonucunu etkilemedi.
+Uyumluluk;Doğrulandı;Unity ve .NET’te 20 tekrar eşleşti. 48 fizik maçı ve 612 senaryo maçı tamamlandı. Yerel ağda iki bağlantı koşulu da geçti.
+Uç sonuç;Ölçüldü;Bağımsız bir ara sürüm kariyerinde bir santrfor 234 şutta 40,74 xG’den 65 gol çıkardı. 25 karşı karşıya şutun 16’sını, 8 penaltının tamamını gole çevirdi.
+5c  Vuruş;Düzeltildi;Koşu becerisi ayakla bitirişte ikinci kez sayılmıyor. 256 eşleşmede aynı vuruşta topsuz oyun ve sezgi sonucu değiştirmedi. Teknik ve ilk dokunuş etkili.
+5d  Kariyer;Doğrulandı;760 maç birebir tekrarlandı. Sekiz sezonda gol kralı ortalaması 55,38’den 42,38’e indi. Bir sezonda 63 gole ulaşıldı.
+6  Lig testi;Doğrulandı;10.080 maçta gol kralı ortalaması 34,55’ten 31,33’e indi. En az 40 gole ulaşılan fikstür sayısı 8’den 2’ye düştü.

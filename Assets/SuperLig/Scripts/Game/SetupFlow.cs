@@ -733,7 +733,11 @@ namespace SuperLig.Game
             IVisualElementScheduledItem poll = null;
             poll = _card.schedule.Execute(() =>
             {
-                if (boot.Session == null) return;
+                if (boot.Session == null)
+                {   // dünya kurulamadıysa ekran sonsuza dek beklemesin: hata yazılır (ayrıntı Player.log'da)
+                    if (boot.BuildError != null) { poll.Pause(); note.text = "The world could not be prepared: " + boot.BuildError + "\nPlease send Player.log from the SuperLig folder in Documents."; }
+                    return;
+                }
                 poll.Pause();
                 if (_mode == Mode.Host)
                 {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SuperLig.Core.Model;
 
 namespace SuperLig.Core.Sim
@@ -8,6 +9,115 @@ namespace SuperLig.Core.Sim
     /// Maç formu: ≥ 90 Match sharp · ≥ 75 Ready · ≥ 60 Needs match practice · ≥ 40 Lacking match fitness · altı Missing match fitness.</summary>
     public static class Fitness
     {
+        // Tıbbi ve günlük kondisyon sınırları kendi hesaplarında uygulanır.
+        public static double StartEnergy(Player p) => Math.Max(0, Math.Min(100, p.Condition));
+
+        // Maç sonunda mevcut 15 puanlık koruma, maça daha düşük başlayan oyuncuya enerji vermesin.
+        public static int AfterMatch(int start, double energy) =>
+            Math.Max(Math.Min(15, start), Math.Min(100, (int)Math.Round(energy)));
+
+        // Devre arası kısa bir dinlenmedir. Maçtan önceki enerji açığını veya sakatlığı silmez.
+        public static double HalfTimeEnergy(Player p, double start, double now, bool hurt)
+        {
+            double limit = hurt ? Math.Min(start, 45) : start;
+            double spent = Math.Max(0, limit - now);
+            double restored = Math.Min(6.0, 0.23 * spent) * RecoveryFactor(p);
+            return now + Math.Min(spent, restored);
+        }
+
+        // Maç yükü, tamamlanmış maç özetlerinden oyuncu kimliğiyle yeniden kurulur.
+        // Aynı günkü maçlar, gelecekteki fikstür ve maçta süre almayan oyuncular hesaba girmez.
+        public struct MatchLoad
+        {
+            public int WeekMinutes { get; private set; }
+            public int MonthMinutes { get; private set; }
+            private int _week, _month;
+
+            // Kayıtlı maç özetlerinden yük toleransı. Haftalık rotasyonda bir maç
+            // tek başına dönüşü bitirmez. Eski süreler üçüncü haftaya doğru silinir.
+            public double AdaptedMinutes { get; private set; }
+            private const int ReturnTarget = 120;
+            private static int Exposure(int minutes) => Math.Max(0, Math.Min(75, minutes));
+            public bool AdaptedAfter(int minutes) => minutes > 0 && AdaptedMinutes + Exposure(minutes) >= ReturnTarget;
+            public bool EarlyReturn(Player p) => p.BackFromInjury && AdaptedMinutes < 30;
+
+            public double ReturnLoad(Player p)
+            {
+                if (!p.BackFromInjury || p.Injured) return 0;
+                // Maçsız bekleyen hazır oyuncuda ek yük az, ritimsiz ve yorgun oyuncuda yüksek.
+                double readiness = Math.Max(0, Math.Min(1, (p.Sharpness + p.Condition - 110) / 75.0));
+                return Math.Max(0, 1 - AdaptedMinutes / ReturnTarget) * (1 - 0.80 * readiness);
+            }
+
+            internal void Add(int days, int minutes, bool keeper)
+            {
+                int played = Math.Max(0, Math.Min(minutes, 150));
+                int work = played * (keeper ? 4 : 10);
+                if (days <= 7)
+                {
+                    WeekMinutes += played;
+                    _week += work * (8 - days);
+                }
+                if (days <= 21)
+                    AdaptedMinutes += Exposure(played) * Math.Min(1, (22 - days) / 15.0);
+                MonthMinutes += played;
+                _month += work * (29 - days);
+            }
+
+            // Ağırlık her gün azalır. Seyrek maçlarda yalnızca gündelik kondisyon işler.
+            public double Fatigue => Math.Min(1, 0.65 * Math.Max(0, _week / 70.0 - 60) / 155
+                + 0.35 * Math.Max(0, _month / 280.0 - 175) / 270);
+
+            public double RiskFactor => 1 + 0.24 * Fatigue;
+        }
+
+        public static Dictionary<int, MatchLoad> RecentLoads(World world, DateTime date, HashSet<int> players = null)
+        {
+            var result = new Dictionary<int, MatchLoad>();
+            void Include(IEnumerable<Match> matches)
+            {
+                foreach (var game in matches)
+                {
+                    if (!game.Played || game.Summary == null) continue;
+                    int days = (date.Date - game.Date.Date).Days;
+                    if (days < 1 || days > 28) continue;
+                    foreach (var line in game.Summary.Players)
+                    {
+                        if (line.Minutes <= 0 || players != null && !players.Contains(line.PlayerId)) continue;
+                        result.TryGetValue(line.PlayerId, out var load);
+                        load.Add(days, line.Minutes, line.Slot == "GK");
+                        result[line.PlayerId] = load;
+                    }
+                }
+            }
+            Include(world.AllMatches());
+            if (world.Calendar.DayIndex < 28)
+            {
+                var previous = world.ArchiveOf(world.Calendar.Season - 1);
+                if (previous != null) Include(previous.AllMatches());
+            }
+            return result;
+        }
+
+        // Bugünkü idman yükü zaten seansların kondisyon maliyetine girer.
+        // Yalnızca üst üste gelen yüksek yük sınırın üzerinde ek maliyet taşır.
+        public static double TrainingStrain(MatchLoad matches, int week, int today)
+        {
+            double density = Math.Max(0, Math.Min(1, (week - 22) / 12.0));
+            return Math.Min(1, matches.Fatigue + 0.6 * density) * Math.Max(0, Math.Min(1, today / 6.0));
+        }
+
+        // Tedaviden çıkan oyuncu idmana azaltılmış hacimle katılır. İki ağır seansı
+        // üst üste planlamak, azaltılmış hacme rağmen zorlanma riskini yükseltir.
+        public static double TrainingDose(double returnLoad) => 1 - 0.30 * Math.Max(0, Math.Min(1, returnLoad));
+
+        public static double TrainingExposure(int load, double returnLoad)
+        {
+            if (load <= 0) return 0;
+            double gap = Math.Max(0, Math.Min(1, returnLoad));
+            return load * TrainingDose(gap) * (1 + gap * (0.18 + 0.46 * Math.Min(1, load / 6.0)));
+        }
+
         public static string ConditionText(int v) => v >= 90 ? "Peak condition" : v >= 75 ? "Fresh" : v >= 60 ? "A little tired" : v >= 40 ? "Tired" : "Exhausted";
         public static string SharpnessText(int v) => v >= 90 ? "Match sharp" : v >= 75 ? "Ready" : v >= 60 ? "Needs match practice" : v >= 40 ? "Lacking match fitness" : "Missing match fitness";
 
@@ -55,7 +165,7 @@ namespace SuperLig.Core.Sim
         public static string Headline(int condition, int sharpness) => sharpness < 60 ? "Lacking match fitness" : condition < 60 ? "Needs a rest" : "Fully fit";
 
         // ---------- YAŞ YÜKÜ (GameConfig.Age*): veteranın bedeli kondisyon ve sakatlıktır — yıldızı ve piyasa değeri değişmez ----------
-        // Fiziksel nitelikler (Stamina) maç içi yorulmayı zaten belirler; maç SONRASI toparlanma ve sakatlık ise nitelikten bağımsızdı (herkes aynı hızda toparlanıyordu): yaş buraya girer.
+        // Maç sonrası toparlanmada yaş ve doğal kondisyon birlikte değerlendirilir.
         /// <summary>Yük yılı: yaş − AgeLoadFrom (kalecide AgeLoadFromGk), en az 0. 30 yaş ve altı (kaleci 34) → 0: hiçbir etki yok.</summary>
         public static int AgeYears(Player p) { var c = GameConfig.Current; return p == null ? 0 : Math.Max(0, p.Age - (p.IsGoalkeeper ? c.AgeLoadFromGk : c.AgeLoadFrom)); }
         /// <summary>Günlük kondisyon kazanımının yaş çarpanı: 1 − AgeRecoveryPct % × yıl (en az AgeRecoveryMin). 31 → 0,94 · 34 → 0,76 · 37 → 0,58.</summary>
@@ -73,21 +183,26 @@ namespace SuperLig.Core.Sim
         /// Ortalamayla (3 + açığın %16'sı) 90 dk oynayıp 58'e inen oyuncu gün gün: 28 yaş 68 → 76 → 83 → 89 → 94 → 98 → 100 · 34 yaş 65 → 72 → 78 → 83 → 87 → 91 → 94 → 97 → 100 ·
         /// 37 yaş 64 → 69 → 74 → 78 → 82 → 85 → 88 → 91 → 94 → 96: 90'ı beşinci gün geçer, yedi günde dolar (karar: 4 + %20 ile dördüncü gün / beş-altı gün — hâlâ hızlıydı); 58'deyken günlük kazanım 8–12 arası oynar.</summary>
         public static int DailyRecovery(Player p, double staffRecover, int dayIndex, int seed) => (int)Math.Round(Recovery(p, staffRecover, dayIndex, seed));
+        // Kondisyonun 12 olduğu durumda yaş ve personel etkisi aynen kalır.
+        private static double RecoveryFactor(Player p) =>
+            AgeRecovery(p) * (1 + 0.012 * (p.Attributes.Fm(Attr.NaturalFitness) - 12));
         private static double Recovery(Player p, double staffRecover, int dayIndex, int seed)
         {
             var c = GameConfig.Current;
             double b = Between(c.ConditionRecoverBase, MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, dayIndex, ItRecoverBase)));
             double pct = Between(c.ConditionRecoverPct, MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, dayIndex, ItRecoverPct)));
-            return (b + (100 - p.Condition) * pct / 100.0) * staffRecover * AgeRecovery(p);
+            return (b + (100 - p.Condition) * pct / 100.0) * staffRecover * RecoveryFactor(p);
         }
         /// <summary>Maçsız günün kondisyon kazanımı (GameSession.DailyCondition): toparlanma + sabah ve öğleden sonra seansının etkisi (TeamTraining.ConditionMod — GameConfig.TrainCond* aralığından
         /// oyuncu başına her gün kurayla; kalemler 103 / 104) + bireysel antrenmanın etkisi (individual: IndividualMod); toplam tek kez yuvarlanır. Seans ve bireysel antrenman etkisini kondisyon koçu ve yaş çarpmaz.</summary>
-        public static int DailyGain(Player p, double staffRecover, int dayIndex, int seed, TrainingSession am, TrainingSession pm, bool individual = false)
+        public static int DailyGain(Player p, double staffRecover, int dayIndex, int seed, TrainingSession am, TrainingSession pm, bool individual = false, double returnLoad = 0)
         {
             double modAm = TeamTraining.ConditionMod(am, MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, dayIndex, ItSessionAm)));
             double modPm = TeamTraining.ConditionMod(pm, MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, dayIndex, ItSessionPm)));
             double modInd = individual ? IndividualMod(p, dayIndex, seed) : 0;   // bireysel antrenmanı süren oyuncu biraz daha az toparlanır
-            return (int)Math.Round(Recovery(p, staffRecover, dayIndex, seed) + modAm + modPm + modInd);
+            double dose = TrainingDose(returnLoad);
+            double Session(double value) => value < 0 ? value * dose : value;
+            return (int)Math.Round(Recovery(p, staffRecover, dayIndex, seed) + Session(modAm) + Session(modPm) + Session(modInd));
         }
         /// <summary>BİREYSEL ANTRENMANIN KONDİSYON ETKİSİ (maçsız gün; çağıran bireysel antrenmanın o gün ilerlediği kulüplerde ister — insan kulübü, tatilde değil): oyuncunun süren çalışması
         /// (yeni mevki, ek odak) varsa GameConfig.TrainCondIndividual aralığından oyuncu başına her gün kurayla (kalem 105); ikisi birden varsa × TrainCondIndividualBoth. Çalışması yoksa 0.</summary>
@@ -103,7 +218,7 @@ namespace SuperLig.Core.Sim
         public static int ExpectedRecovery(Player p, double staffRecover)
         {
             var c = GameConfig.Current;
-            return (int)Math.Round((Between(c.ConditionRecoverBase, 0.5) + (100 - p.Condition) * Between(c.ConditionRecoverPct, 0.5) / 100.0) * staffRecover * AgeRecovery(p));
+            return (int)Math.Round((Between(c.ConditionRecoverBase, 0.5) + (100 - p.Condition) * Between(c.ConditionRecoverPct, 0.5) / 100.0) * staffRecover * RecoveryFactor(p));
         }
         // kuranın kalem numaraları (MoraleModel'in kalemleriyle çakışmaz)
         private const int ItRecoverBase = 101, ItRecoverPct = 102, ItSessionAm = 103, ItSessionPm = 104, ItIndividual = 105;

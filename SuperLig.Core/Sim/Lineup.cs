@@ -194,7 +194,7 @@ namespace SuperLig.Core.Sim
         /// <param name="comp">Maçın yarışması: verilirse insan kulübünde yalnız o yarışmaya UYGUN (kayıtlı ya da yaşı gereği muaf; Registration.Eligible) oyuncular havuza girer; null → kayıt aranmaz.</param>
         /// <param name="customSlots">Verilirse hazır diziliş yerine bu 11 yer doldurulur (kulübün kayıtlı özel dizilişi — TacticFamiliarity.Customs).</param>
         /// <param name="oppClubId">Rakip kulüp (0 = bilinmiyor): kiralık oyuncu şartları gereği oynayamıyorsa (kupa maçı, kendi kulübüne karşı — World.LoanBar) havuza girmez.</param>
-        public static Lineup AutoPick(World world, Club club, string formation = null, int minCondition = 0, int noiseSeed = 0, double noiseSigma = 0, CompetitionKind? comp = null, string[] customSlots = null, int oppClubId = 0)
+        public static Lineup AutoPick(World world, Club club, string formation = null, int minCondition = 0, int noiseSeed = 0, double noiseSigma = 0, CompetitionKind? comp = null, string[] customSlots = null, int oppClubId = 0, Func<Player, double> rotationCost = null)
         {
             var slots = customSlots ?? FormationSlots(formation);
             var lineup = new Lineup();
@@ -210,7 +210,7 @@ namespace SuperLig.Core.Sim
                 var youth = world.YouthOf(club).Where(p => p.AvailableFor(comp)).ToList();
                 if (youth.Count > 0) { bool same = ReferenceEquals(pool, all); all.AddRange(youth); if (!same) pool = pool.Concat(youth).ToList(); }
             }
-            double OvrAt(Player p, PitchSlot s) => Rating.PositionFit.BestAtSlot(p, s).ovr - ConditionPenalty * Math.Max(0, ConditionFull - p.Condition) + (noiseSigma > 0 ? noiseSigma * Noise(noiseSeed, p.Id, s.Code) : 0);
+            double OvrAt(Player p, PitchSlot s) => Rating.PositionFit.BestAtSlot(p, s).ovr - ConditionPenalty * Math.Max(0, ConditionFull - p.Condition) - (rotationCost?.Invoke(p) ?? 0) + (noiseSigma > 0 ? noiseSigma * Noise(noiseSeed, p.Id, s.Code) : 0);
             string fname = DefaultFormation; foreach (var (name, fs) in Formations) if (ReferenceEquals(fs, slots)) fname = name;
             var r = Rating.BestXi.Solve(pool, fname, OvrAt, false, customSlots);
             var used = new HashSet<int>();
@@ -286,7 +286,7 @@ namespace SuperLig.Core.Sim
             uint h1 = h ^ (h >> 15); h1 *= 2246822519u; h1 ^= h1 >> 13; h1 *= 3266489917u; h1 ^= h1 >> 16;
             uint h2 = h1 * 0x9E3779B1u + 0x7F4A7C15u; h2 ^= h2 >> 15; h2 *= 0x2C1B3C6Du; h2 ^= h2 >> 12;
             double u1 = (h1 % 1000003 + 1) / 1000004.0, u2 = (h2 % 1000003) / 1000003.0;
-            return Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
+            return Math.Sqrt(-2.0 * DMath.Log(u1)) * DMath.Cos(2.0 * Math.PI * u2);
         }
 
         /// <summary>Dizilişi değiştirir — İLK 11 DEĞİŞMEZ (karar: kadro tektir): sahadaki oyuncular yeni yerlere en uygun biçimde dağılır (Refit), yedekler olduğu gibi kalır; kadrodan oyuncu girmez,

@@ -242,7 +242,7 @@ namespace SuperLig.Core.Sim
         /// <summary>Gençte yetenek payı: sıranın başındaki (paRank 0) 1; her sıra olasılığı LoanTalentDecay ile çarpar (çarpan oyuncuya göre sezonluk kura) — sıra kulübün kendi gençleri arasındadır,
         /// potansiyelin mutlak düzeyi önemli değildir. Sırada olmayan oyuncuda (paRank &lt; 0) 0.</summary>
         public static double TalentWeight(World w, Player p, int paRank)
-            => paRank < 0 ? 0.0 : paRank == 0 ? 1.0 : Math.Pow(Math.Max(0, Math.Min(1, U(GameConfig.Current.LoanTalentDecay, MoraleModel.Salt(Seed(w, p), ItTalent), 0.75))), paRank);
+            => paRank < 0 ? 0.0 : paRank == 0 ? 1.0 : DMath.Pow(Math.Max(0, Math.Min(1, U(GameConfig.Current.LoanTalentDecay, MoraleModel.Salt(Seed(w, p), ItTalent), 0.75))), paRank);
 
         /// <summary>Bugün bu oyuncuya kiralık ilgisi doğar mı. Takvim transferle aynı: oyuncuların SaleApproachYearRoundPct yüzdesi yıl boyu dener (pencere dönemi dışında × LoanApproachYearRoundK),
         /// kalanı yalnız transfer penceresi açıkken ve açılışından önceki SaleApproachLeadDays günde. Gençte yetenek payı (TalentWeight; paRank: kulübün gençleri arasındaki potansiyel sırası, 0 = en yüksek).

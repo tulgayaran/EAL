@@ -1716,7 +1716,8 @@ namespace SuperLig.ConsoleApp
                 Console.WriteLine($"  draft kapanışı — açılış bakiyesi (yönetim) {Money.Format(dep?.Amount ?? 0)} = kasa {Money.Format(hc0.Balance)}; transfer bütçesi (sınır) = kuruluş {Money.Format(hc0.Budget.Transfer)} (personel bütçesinden kullanılmayan {Money.Format(staffLeft)} ayrı durur) − bonservis {Money.Format(fees)} + draft kredisi {Money.Format(dloan)} − ayrılmış maaş {Money.Format(dwages)} = {Money.Format(hc0.TransferBudget)} → {(depOk ? "OK" : "HATA")}");
             }
             {   // DEĞER ARALIĞI ve GİZLİ MAAŞ (draft kapandıktan sonra): kendi oyuncum tek değer, maaşı açık; başka kulübün / serbest oyuncunun değeri aralık — gerçek değer içinde, genişlik
-                // %ValueRangeMinPct ile %ValueRangeMaxPct (+ yuvarlama, en çok ≈ %20) arasında, aynı oyuncu her bakışta aynı aralık; maaşı gizli
+                // menajerin oyuncudaki bilgi basamağının (Knowledge.ValueBand: none · poor · fair · good) en çok genişliğini (%ValueRangeInfoMaxPct + yuvarlama, en çok ≈ %20) aşmaz; basamak arttıkça aralık
+                // öncekinin içinde daralır; aynı oyuncu her bakışta aynı aralık; maaşı gizli
                 var vc = GameConfig.Current; var own = world.PlayersOf(hc0).First();
                 var others = world.Players.Where(p => p.Value > 0 && p.ClubId != hc0.Id).ToList();
                 var r0 = Knowledge.ValueRange(world, hc0, own);
@@ -1726,11 +1727,13 @@ namespace SuperLig.ConsoleApp
                 {
                     var (lo, hi) = Knowledge.ValueRange(world, hc0, p); double wd = (hi - lo) / (double)p.Value;
                     wMin = Math.Min(wMin, wd); wMax = Math.Max(wMax, wd);
-                    if (!(0 < lo && lo <= p.Value && p.Value <= hi && lo < hi) || Knowledge.ValueRange(world, hc0, p) != (lo, hi) || Knowledge.WageKnown(world, hc0, p)) bad++;
+                    int band = Knowledge.ValueBand(world, hc0, p); bool nested = true;
+                    for (int b = 1; b < Knowledge.ValueBands; b++) { var r1 = Knowledge.RangeOf(world, p, b - 1); var r2 = Knowledge.RangeOf(world, p, b); if (r2.low < r1.low || r2.high > r1.high) nested = false; }
+                    if (!(0 < lo && lo <= p.Value && p.Value <= hi && lo < hi) || wd > vc.ValueRangeInfoMaxPct[band] / 100.0 + 0.2 + 1e-9 || !nested || Knowledge.ValueRange(world, hc0, p) != (lo, hi) || Knowledge.WageKnown(world, hc0, p)) bad++;
                 }
                 var ex = others.OrderBy(p => Math.Abs(p.Value - 4_800_000)).First(); var exr = Knowledge.ValueRange(world, hc0, ex);
-                bool vOk = ownVal && bad == 0 && wMin >= vc.ValueRangeMinPct / 100.0 - 1e-9 && wMax <= vc.ValueRangeMaxPct / 100.0 + 0.2 + 1e-9;
-                Console.WriteLine($"Değer aralığı (draft sonrası): kendi oyuncum {own.Name} {Money.Format(own.Value)} tek değer, maaşı açık; başkalarının {others.Count} oyuncusu aralıkta, genişlik %{100 * wMin:0}–%{100 * wMax:0} (ayar %{vc.ValueRangeMinPct:0}–%{vc.ValueRangeMaxPct:0}), örnek {ex.Name} {Money.Format(ex.Value)} → {Money.Format(exr.low)} - {Money.Format(exr.high)}; maaşları gizli; hatalı {bad} → {(vOk ? "OK" : "HATA")}");
+                bool vOk = ownVal && bad == 0;
+                Console.WriteLine($"Değer aralığı (draft sonrası): kendi oyuncum {own.Name} {Money.Format(own.Value)} tek değer, maaşı açık; başkalarının {others.Count} oyuncusu aralıkta, genişlik %{100 * wMin:0}–%{100 * wMax:0} (ayar none %{vc.ValueRangeInfoMinPct[0]:0}–%{vc.ValueRangeInfoMaxPct[0]:0} … good %{vc.ValueRangeInfoMinPct[3]:0}–%{vc.ValueRangeInfoMaxPct[3]:0}), örnek {ex.Name} {Money.Format(ex.Value)} → {Money.Format(exr.low)} - {Money.Format(exr.high)}; maaşları gizli; hatalı {bad} → {(vOk ? "OK" : "HATA")}");
             }
             // TAKTİK KURULUMU: oyun başında üç yuva kurulmamış ("+"); MUST RESPOND "Set your tactics" yanıt bekleyenlerin ilki; kurulmadan Continue kilitli, yes/no ile kapanmaz;
             // kurulmamış yuvayı seçmek kurmaz; diziliş seçmek o dizilişle kurar ve mesajı kapatır; boş UNDO yuvayı yeniden "+" yapar
@@ -2411,7 +2414,7 @@ namespace SuperLig.ConsoleApp
                 }
                 int playedFr = world.AllMatches().Count(m => m.Played && m.Competition == CompetitionKind.Friendly);
                 double t85 = MatchRatings.SharpnessTire(85), t70 = MatchRatings.SharpnessTire(70), t50 = MatchRatings.SharpnessTire(50), t0 = MatchRatings.SharpnessTire(0), t100 = MatchRatings.SharpnessTire(100);
-                bool tireOk = t100 == 1.0 && t85 == 1.0 && t70 > 1.05 && t70 < 1.07 && t50 > 1.13 && t50 < 1.15 && Math.Abs(t0 - 1.35) < 1e-9;
+                bool tireOk = t100 == 1.0 && t85 == 1.0 && t70 > 1.03 && t70 < 1.04 && t50 > 1.07 && t50 < 1.08 && Math.Abs(t0 - 1.18) < 1e-9;
                 Console.WriteLine($"Hazırlık sayaçları: oynanmış hazırlık maçı {playedFr}, hazırlık kaydı olan oyuncu {withFr}, genel sayacı resmî toplamdan farklı {bad} · maç formu yorgunluğu ×{t100:0.00} (100) ×{t85:0.00} (85) ×{t70:0.00} (70) ×{t50:0.00} (50) ×{t0:0.00} (0)");
                 Console.WriteLine(bad == 0 && tireOk ? "  hazırlık sayaçları / maç formu yorgunluğu: OK" : "  hazırlık sayaçları / maç formu yorgunluğu: HATA");
             }
@@ -2693,7 +2696,7 @@ namespace SuperLig.ConsoleApp
                     Console.WriteLine($"  7 gün sonra {hc0.Name} (antrenör ×{coach:0.00}): " + string.Join(" · ", TeamTraining.All.Select(a => $"{TeamTraining.Label(a)} {lv0[(int)a]:0} → {lv1[(int)a]:0} ({eff.Get(a):+0.00;-0.00})")) + $"; yapay zekâ {ai.Name} en büyük sapma {aiDev:0.000} (şablonla nötr; hafta içi maçlar seans götürür) → {(attOk ? "OK" : "HATA")}");
                     int inj1 = world.PlayersOf(hc0).Count(x => x.Injured);
                     Console.WriteLine($"  antrenman sakatlığı (yük 4/gün, 7 gün): {inj0} → {inj1} sakat; beklenen oran kulüp başına ~{7 * 25 * 4 * GameConfig.Current.TrainingInjuryPerMille / 1000.0:0.00}");
-                    // Match Practice: 3 gün ×2 → maç formu +4/gün, 80'e kadar; kondisyon −3/seans
+                    // Match Practice: 3 gün ×2 → erime öncesi +3/gün, 80'e kadar; kondisyon −3/seans
                     int dM = world.Calendar.DayIndex; var daysM = Enumerable.Range(dM + 1, 3).Where(d => !session.IsMatchDay(hc0.Id, d)).ToArray();
                     session.Execute(new TrainingCommand { Seat = 0, Days = daysM, Am = daysM.Select(_ => TrainingSession.MatchPractice).ToArray(), Pm = daysM.Select(_ => TrainingSession.MatchPractice).ToArray() });
                     var fitM = world.PlayersOf(hc0).Where(x => !x.Injured && x.Sharpness < 70).ToList(); var sh0 = fitM.ToDictionary(x => x.Id, x => x.Sharpness); double famM = famC.Of(t1);

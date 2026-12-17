@@ -1,0 +1,12 @@
+﻿Kontrol,Durum,Sonuç
+Yön değişimi,Doğrulandı,48 maçta 7.618.972 hareket adımı. 11 m/sn üstü adım ve yüksek hızda 135° dönüş görülmedi.
+Toplam mesafe,Doğrulandı,120 maçta 2.400 saha oyuncusu kaydı. Ortalama 10.728 m hareketin 1.628 m’si top durmuşken.
+Sprint,Düzeltildi,"25,2 km/sa üzerindeki mesafe 90 m’den 213 m’ye çıktı. En az 1 sn süren 14,76 sprintte toplam 22,60 sn."
+Boşa koşu,Doğrulandı,48 maçta 77.579 boş koşu örneği. 6.823 pas isteğinin 2.425’inde pası isteyen oyuncu hedeflendi.
+Pres,Düzeltildi,"İlk 5 sn içinde 18.327 kazanım, 49.067 başarısız pres. 7.196 kesinti hariç başarı oranı %27,19."
+Geri kazanım,Doğrulandı,"21.079 top kaybından 14.832’sinde oyun durmadan top geri alındı. Ortanca 9 sn, ortalama 13,79 sn."
+Oyuncu aralığı,Doğrulandı,"En yakın takım arkadaşı 11,02 m, rakip 9,41 m uzakta. 6.128.489 gözlemde 55 cm altı aralık yok."
+Pas isabeti,Doğrulandı,"98.168 pasta 79.135 isabet (%80,61). Açık oyunda baskısız %87,71, yoğun baskıda %76,82."
+"Şut, gol ve xG",Düzeltildi,"1.920 lig maçında ortalama 27,48 şut, 3,31 gol ve 3,68 xG. Koşu, kaleci ve şut açısı hesaba katıldı."
+Taktik dengesi,Düzeltildi,"1.836 maçlık seride 5 stil, 5 mentalite, 9 diziliş ve 15 talimat denendi. Skora göre eski emir iptal edildi."
+Çevrim içi oyun,Kısmi,Gecikmeli yerel ağda kopma ve dönüş geçti. Unity ve .NET raporları 20/20 aynı. İki cihazla internet testi açık.

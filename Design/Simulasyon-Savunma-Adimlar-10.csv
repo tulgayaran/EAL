@@ -1,0 +1,9 @@
+﻿adim,konu,durum,mac,komut_tekrari,pres_maci,fizik_maci,kontrollu_olcum,notlar,held,primary,close,support,starts,regain5,centreBack,exposed,wideHeld,wideClose,pressBroken,steps,speedOver11,turn135,within55cm,meetBetween
+0,Başlangıç,Ölçüldü,108,12,48,48,1856,,129947,75662,20737,39080,13940,2912,3080,5,23813,5139,914,7775437,0,0,0,0
+1,Pres desteği ve pas kanalı,Geçti,108,12,48,48,1856,,130534,75367,20242,42164,14088,2891,2946,4,23010,4826,912,7808925,0,0,0,0
+2,Markaj ve devir,Geçti,108,12,48,48,1856,,131965,76322,21043,42668,14190,2878,3361,7,22777,4815,857,7692820,0,0,0,0
+3,Hatlar ve ters kanat,Geçti,108,12,48,48,1920,,125564,73899,20388,42278,13625,2828,3046,4,22566,5011,746,7692077,0,0,0,0
+4,Pres kırılması ve geri dönüş,Geçti,108,12,48,48,2112,İlk testte kanat eski hedefe devam etti. Düzeltme sonrası iki yönde geçti.,130110,75893,20488,41722,14041,2899,3021,4,22738,4768,737,7920282,0,0,0,0
+5,Hızlanma ve yön değiştirme,Geçti,108,12,48,48,2304,,131370,77008,20920,42437,14176,2885,3092,5,21751,4705,809,7819630,0,0,0,0
+6,Faul ve kart riski,Geçti,108,12,48,48,3456,,131540,77956,21255,43290,14247,2971,2933,4,22395,4984,807,8017905,0,0,0,0
+6b,Çalım ve karşı pres avantajının sonlanması,Geçti,108,12,48,48,3840,Son sürüm. Yedi kademe uyarısı altı kanat hücumunda incelendi.,133350,79009,21516,43663,14392,2930,3153,7,23501,5181,857,8004175,0,0,0,0

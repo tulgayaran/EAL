@@ -12,11 +12,11 @@ namespace SuperLig.Core.Sim
     /// Her resmî maçtan sonra kulübün bütün oyuncuları (oynamayan dâhil) sonuçtan etkilenir: galibiyet +3…+5, beraberlik −1…+1, mağlubiyet −5…−3; 3+ farkla ek 0…+2 / −2…−1;
     /// lig maçından sonra puan tablosundaki yer: son 4 sıra −2…0, 15.–16. −1…0, ilk 4 0…+2; üst üste 3+ resmî mağlubiyette her mağlubiyete ek −1…0.
     /// Kişisel (20 dk+ oynayan): maç puanı ≥ 7,5 +1…+3, ≥ 7,0 0…+2, ≤ 6,2 −2…0; gol ya da asist 0…+2; bağırış dengesi olumluysa 0…+2, olumsuzsa −2…0. Oynamayan 22 yaş ve üstü: üst üste 3+ maç
-    /// kadroda yer bulamayınca her maç −2…0. Hazırlık maçı yalnız sonuca göre 0…±2 (tablo ve seri etkisi yok). Her 3 günde 0…2 puan 62'ye (Good'un ortası) doğru gevşer: seri bitince moral kendiliğinden
+    /// oynayabilecek durumdayken yeterli süre alamayınca her maç −2…0. Hazırlık maçı yalnız sonuca göre 0…±2 (tablo ve seri etkisi yok). Her 3 günde 0…2 puan 62'ye (Good'un ortası) doğru gevşer: seri bitince moral kendiliğinden
     /// toparlanır, galibiyet serisi de sonsuza dek kalmaz.
     /// ÇÖKÜŞ YUMUŞAKTIR (karar): mağlubiyet galibiyetle aynı ağırlıktadır (ortalama ∓4; sabitken +4 / −5), dip sıra ve yenilgi serisi cezaları yarıdır (ortalama −1 ve −0,5; sabitken −2 ve −1) —
     /// dipteki takım kazanınca toparlanabilir (sabitken kazanınca +2, kaybedince −8 alıyordu: zayıf takım sezonun üçte birini Very Poor'da geçiriyordu).
-    /// Maça etkisi (MatchSim.Build): oyuncu başına, maç başına kurayla nitelik çarpanı ve maç başı ruh hali (GameConfig.MoraleFactorMin/Max, MoraleMoodMin/Max).
+    /// Zorunlu yoklukta ve hazırlıkta süre sayacı değişmez. Maça etkisi (MatchSim.Build): oyuncu başına, maç başına kurayla nitelik çarpanı ve maç başı ruh hali (GameConfig.MoraleFactorMin/Max, MoraleMoodMin/Max).
     /// Oynama süresi mutluluğu (Player.PlayingTimeHappiness) kadro dışı kalma serisinden türer: 0 → Happy (ilk 11'de başladıysa Very Happy), 1–2 → Satisfied, 3–5 → Concerned, 6+ → Unhappy (21 yaş ve altı bir kademe yumuşak).
     /// OYNAMAYAN MUTSUZ OYUNCU (BenchUnhappy: Unhappy ve MoraleBenchAgeFrom yaş ve üstü) — morali takımın gidişinden bağımsız, yaklaşık bir kademe aşağı oturur: oynamadığı her maç MoraleBenchUnhappy (−3…−1);
     /// takımın olumlu payından (galibiyet, farklı galibiyet, üst sıra) yalnız MoraleUnhappyTeamShare (%30–70, maç başına kura) kadarını alır; gevşeme merkezi 62 değil, oyuncuya özgü MoraleUnhappyCenter (50–58).
@@ -164,6 +164,43 @@ namespace SuperLig.Core.Sim
         /// <summary>Maçın tuzu: dünya seed'i + ev sahibi / deplasman + gün + yarışma.</summary>
         public static long MatchSalt(World w, Match m) => Salt(w.Settings.Seed, m.HomeClubId * 100003L + m.AwayClubId, m.Date.Ticks / TimeSpan.TicksPerDay, (int)m.Competition);
 
+        // Oyunda şehir veya rekabet kimliği yok. Yalnız açıkça tanımlı kulüp
+        // eşleşmelerini say; aynı ligde oynamak veya adı benzemek yeterli değil.
+        private static readonly (string a, string b)[] LocalRivals =
+        {
+            ("Arsenal", "Tottenham Hotspur"), ("Everton", "Liverpool"),
+            ("Manchester City", "Manchester United"), ("Newcastle United", "Sunderland"),
+            ("Chelsea", "Fulham"), ("Brentford", "Fulham"), ("West Ham United", "Millwall"),
+            ("Aston Villa", "Birmingham City"), ("Sheffield United", "Sheffield Wednesday"),
+            ("West Bromwich Albion", "Wolverhampton Wanderers"),
+            ("Beşiktaş", "Fenerbahçe"), ("Beşiktaş", "Galatasaray"), ("Fenerbahçe", "Galatasaray"),
+            ("Celtic", "Rangers"), ("AC Milan", "Inter"), ("Lazio", "Roma"), ("Juventus", "Torino"),
+            ("Benfica", "Sporting CP"), ("Atlético de Madrid", "Real Madrid")
+        };
+
+        public static bool IsDerby(Club first, Club second)
+        {
+            if (first == null || second == null || first.Country != second.Country) return false;
+            foreach (var (a, b) in LocalRivals)
+                if ((first.Name == a && second.Name == b) || (first.Name == b && second.Name == a)) return true;
+            return false;
+        }
+
+        internal enum PlayingTime { Unavailable, Short, Appearance }
+
+        // Aynı karar hem moral hem de süre sözü için geçerli. Maç sonucu uygulandığında
+        // yeni kartlar zaten yazılmıştır. Bu maçta oynayana sonraki maçın cezasını uygulama.
+        internal static PlayingTime Participation(Player p, Match m, PlayerMatch line, int seconds)
+        {
+            bool played = line != null && line.Played;
+            if (played && line.MinutesPlayed(seconds) >= GameConfig.Current.MoraleMinMinutes)
+                return PlayingTime.Appearance;
+            if (p.Injured || (!played && p.BanFor(m.Competition) > 0) ||
+                (played && (line.Injury.HasValue || line.Red)))
+                return PlayingTime.Unavailable;
+            return PlayingTime.Short;
+        }
+
         /// <summary>Maç sonucu işlendikten sonra (maç Played, skor yazılmış) iki kulübün oyuncularının moralini günceller — her oyuncu her kalemi kendi kurasıyla alır (GameConfig.Morale* aralıkları).</summary>
         public static void AfterMatch(World w, Match m, MatchReport r)
         {
@@ -181,7 +218,9 @@ namespace SuperLig.Core.Sim
                 }
                 if (!friendly) club.LossRun = diff < 0 ? club.LossRun + 1 : 0;
                 bool streak = !friendly && diff < 0 && club.LossRun >= c.MoraleLossStreakFrom;
-                int shout = Math.Sign(r.ShoutScore[team]);   // menajerin bağırışları: olumlu karşılananlar olumsuzlardan çoksa +, azsa − (MatchSim.ApplyShout)
+                int shout = Math.Sign(r.ShoutScore[team]);
+                var calls = shout == 0 ? null : r.Events.Where(e => e.Team == team &&
+                    e.Type == MatchEventType.Shout && e.Success == (shout > 0)).ToArray();   // menajerin bağırışları: olumlu karşılananlar olumsuzlardan çoksa +, azsa − (MatchSim.ApplyShout)
                 var played = r.Players.Where(pm => pm.Team == team).ToDictionary(pm => pm.PlayerId);
                 foreach (var p in w.PlayersOf(club))
                 {
@@ -194,22 +233,21 @@ namespace SuperLig.Core.Sim
                         if (tableKind != 0) tp += Pick(tableKind == -2 ? c.MoraleTableBottom : tableKind == -1 ? c.MoraleTableLow : c.MoraleTableTop, Salt(ps, ItTable));
                         if (streak) tp += Pick(c.MoraleLossStreak, Salt(ps, ItStreak));
                     }
-                    bool has = played.TryGetValue(p.Id, out var pm) && pm.Played;
-                    int mins = has ? pm.MinutesPlayed(r.TotalSeconds) : 0;
-                    if (mins >= c.MoraleMinMinutes)
+                    played.TryGetValue(p.Id, out var pm);
+                    var time = Participation(p, m, pm, r.TotalSeconds);
+                    if (!friendly && time == PlayingTime.Appearance)
                     {
-                        if (!friendly)
-                        {
-                            if (pm.Rating >= c.MoraleRatingHighFrom) d += Pick(c.MoraleRatingHigh, Salt(ps, ItRating));
-                            else if (pm.Rating >= c.MoraleRatingGoodFrom) d += Pick(c.MoraleRatingGood, Salt(ps, ItRating));
-                            else if (pm.Rating <= c.MoraleRatingLowTo) d += Pick(c.MoraleRatingLow, Salt(ps, ItRating));
-                            if (pm.Goals + pm.Assists > 0) d += Pick(c.MoraleGoalAssist, Salt(ps, ItGoal));
-                            if (shout != 0) d += shout * Pick(c.MoraleShout, Salt(ps, ItShout));
-                        }
+                        if (pm.Rating >= c.MoraleRatingHighFrom) d += Pick(c.MoraleRatingHigh, Salt(ps, ItRating));
+                        else if (pm.Rating >= c.MoraleRatingGoodFrom) d += Pick(c.MoraleRatingGood, Salt(ps, ItRating));
+                        else if (pm.Rating <= c.MoraleRatingLowTo) d += Pick(c.MoraleRatingLow, Salt(ps, ItRating));
+                        if (pm.Goals + pm.Assists > 0) d += Pick(c.MoraleGoalAssist, Salt(ps, ItGoal));
+                        if (calls != null && calls.Any(e => e.Second >= pm.OnSecond &&
+                            (pm.OffSecond < 0 || e.Second < pm.OffSecond)))
+                            d += shout * Pick(c.MoraleShout, Salt(ps, ItShout));
                         p.BenchRun = 0;
                         p.PlayingTimeHappiness = pm.Started ? Happiness.VeryHappy : Happiness.Happy;
                     }
-                    else if (!friendly)
+                    else if (!friendly && time == PlayingTime.Short)
                     {
                         p.BenchRun++;
                         int run = BenchRunFelt(p);

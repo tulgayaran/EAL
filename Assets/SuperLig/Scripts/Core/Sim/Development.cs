@@ -13,11 +13,8 @@ namespace SuperLig.Core.Sim
     ///
     /// GELİŞİM — OVR'si potansiyelinin altındaki oyuncu: yılda kalan farkın DevGrowRate payı kapanır (oyuncu ve sezon başına kura)
     ///   × YAŞ ÇARPANI (<see cref="AgeFactor(int)"/> — karar: kademeli): gelişim yaşı DevGrowFullAge ve altında 1, sonraki her yaşta DevGrowTaper'ın sıradaki değeri, dizi bitince 0 (gelişim biter)
-    ///   × Professionalism (0,8–1,2; bireysel antrenmandaki çarpan) × antrenör (StaffEffects.DevelopmentFactor: ×1,00–1,30, gençte × gençlerle çalışma ×1,00–1,15 — her kulüpte kendi teknik ekibinden)
-    ///   × oynama payı (<see cref="PlayFactor"/>: hiç oynamayan → alt uç, DevPlayFullShare ve üstü oynayan → üst uç; arası doğrusal. Alt uç U21 yaşındaki oyuncuda DevPlayYoungFloor —
-    ///   U21'de bekleyen genç olağan hızda gelişir —, daha büyük oyuncuda DevPlayFactor'ın alt ucu).
-    ///   Oynama payı = oyuncunun bu sezonki resmî maç dakikası / (kulübünün oynadığı resmî maç × 90); kiralıkta maçlar kiralığın başından sayılır, maçları oynatılmayan kulüpteki kiralıkta
-    ///   "oynadı" aylarının oranıdır. Kulübü DevPlayMinMatches'ten az maç oynadıysa çarpan 1; kulüpsüz oyuncuda alt uç.
+    ///   × profesyonellik, hırs, teknik ekip ve yaşa göre ağırlıklandırılmış maç deneyimi.
+    ///   Yalnız aynı kulüpte ve aynı dönemde oynanan resmî dakikalar karşılaştırılır.
     ///   OVR kazancı ham puana çevrilir (kalibrasyon eğrisinin o noktadaki eğimi, ±3 ham puanlık pencerede) ve oyuncunun mevkisinin anahtar niteliklerine (RatingCalculator.WeightsOf)
     ///   eşit olasılıkla, birer iç puan (1–99) olarak dağıtılır: her puan, niteliğin ağırlığı kadar ham puan harcar.
     ///   ÖTEKİ NİTELİKLER de gelişir (karar): mevkinin anahtarı olmayan her nitelik, o ay bir anahtar niteliğin beklenen kazancının DevOtherShare payı kadar kazanır (oyuncu ve ay başına
@@ -108,33 +105,103 @@ namespace SuperLig.Core.Sim
             return d;
         }
 
-        /// <summary>
-        /// Oynama payı çarpanı (karar; tasarım §9.4): alt uç … üst uç arasında, oynama payına göre doğrusal (pay DevPlayFullShare ve üstünde üst uç).
-        /// Alt uç: U21 yaşındaki oyuncuda (yaş ≤ U21MaxAge) DevPlayYoungFloor — U21'de bekleyen genç olağan hızda gelişir, oynadıkça hızlanır; daha büyük oyuncuda DevPlayFactor'ın alt ucu.
-        /// Pay: oyuncunun bu sezonki resmî maç dakikası / (kulübünün oynadığı resmî maç × 90). Kiralıktaki oyuncuda maçlar kiralığın başladığı günden sayılır.
-        /// Maçları oynatılmayan kulüpteki kiralıkta (LoanAi.Tracked değil) pay, kiralığın "oynadı" aylarının oranıdır (PlayerLoan.MonthsPlayed / kapanan ay) — oynadığı ay tam oynamış sayılır.
-        /// Kulüpsüz oyuncu → alt uç. Kulübü DevPlayMinMatches'ten az maç oynadıysa ya da kiralığın henüz kapanmış ayı yoksa çarpan 1.
-        /// </summary>
+        public static double AmbitionFactor(Player p)
+        {
+            int ambition = p.Hidden[HiddenAttr.Ambition] == 0 ? 10 : p.Hidden.Fm(HiddenAttr.Ambition);
+            return 1 + 0.005 * (ambition - 10);
+        }
+
+        // Aylık hesap için bir kez oluştur. Rakip seviyelerini hiçbir oyuncu
+        // gelişmeden önce sabitle, oyuncuların işlenme sırası sonucu değiştirmesin.
+        private sealed class Exposure
+        {
+            public readonly Dictionary<int, List<DateTime>> Games = new Dictionary<int, List<DateTime>>();
+            public readonly Dictionary<int, double> Minutes = new Dictionary<int, double>();
+            public readonly Dictionary<int, DateTime> Since = new Dictionary<int, DateTime>();
+
+            public Exposure(World w, Dictionary<int, PlayerLoan> loans)
+            {
+                foreach (var loan in w.Loans)
+                    if (loan.Status == LoanStatus.Ended && loan.Ends.Date >= w.SeasonStartDate
+                        && w.GetPlayer(loan.PlayerId)?.ClubId == loan.FromClubId
+                        && (!Since.TryGetValue(loan.PlayerId, out var last) || last < loan.Ends.Date))
+                        Since[loan.PlayerId] = loan.Ends.Date;
+                if (loans != null)
+                    foreach (var loan in loans.Values)
+                        if (w.GetPlayer(loan.PlayerId)?.ClubId == loan.ToClubId) Since[loan.PlayerId] = loan.Starts.Date;
+
+                var strength = new Dictionary<int, double>();
+                double Level(int id)
+                {
+                    if (!strength.TryGetValue(id, out double v)) strength[id] = v = w.GetClub(id)?.Best11(w) ?? 0;
+                    return v;
+                }
+                void Add(int id, DateTime date)
+                {
+                    if (!Games.TryGetValue(id, out var dates)) Games[id] = dates = new List<DateTime>();
+                    dates.Add(date);
+                }
+                foreach (var game in w.AllMatches())
+                {
+                    if (!game.Played || game.Competition == CompetitionKind.Friendly) continue;
+                    var date = game.Date.Date;
+                    Add(game.HomeClubId, date); Add(game.AwayClubId, date);
+                    if (game.Summary == null) continue;
+                    foreach (var line in game.Summary.Players)
+                    {
+                        if (line.Minutes <= 0) continue;
+                        int id = line.Team == 0 ? game.HomeClubId : game.AwayClubId;
+                        var p = w.GetPlayer(line.PlayerId);
+                        if (p == null || p.ClubId != id || date < Start(p)) continue;
+                        double level = Level(line.Team == 0 ? game.AwayClubId : game.HomeClubId);
+                        double gap = level - p.Ovr;
+                        // Uygun zorlukta tam katkı. Çok kolay veya oyuncuyu aşan
+                        // rakiplerde bile resmî dakikanın en az %75'i geçerli.
+                        double discount = level <= 0 ? 0 : Math.Max(0, Math.Max(-gap - 6, gap - 12)) * 0.015;
+                        Minutes.TryGetValue(p.Id, out double previous);
+                        Minutes[p.Id] = previous + Math.Min(90, line.Minutes) * (1 - Math.Min(0.25, discount));
+                    }
+                }
+            }
+
+            public DateTime Start(Player p)
+            {
+                var date = p.JoinedOn?.Date ?? DateTime.MinValue;
+                return Since.TryGetValue(p.Id, out var start) && start > date ? start : date;
+            }
+        }
+
         public static double PlayFactor(World w, Player p, Dictionary<int, int> played, Dictionary<int, PlayerLoan> loans)
+            => Experience(w, p, played, loans, new Exposure(w, loans));
+
+        private static double Experience(World w, Player p, Dictionary<int, int> played, Dictionary<int, PlayerLoan> loans, Exposure exposure)
         {
             var c = GameConfig.Current; var f = c.DevPlayFactor;
-            if (f == null || f.Length < 2) return 1.0;
-            double lo = p.Age <= c.U21MaxAge ? Math.Max(f[0], c.DevPlayYoungFloor) : f[0], hi = Math.Max(lo, f[1]);
+            if (f == null || f.Length < 2) return 1;
+            // 15–17 yaşta eğitimin tabanı yüksek. 18–22 arasında süre ağırlığı artar.
+            double weight = Math.Min(1, 0.25 + Math.Max(0, p.Age - 17) * 0.15);
+            double floor = Math.Max(f[0], Math.Min(1, c.DevPlayYoungFloor));
+            double lo = floor + (f[0] - floor) * weight, hi = 1 + (Math.Max(1, f[1]) - 1) * weight;
             if (!p.ClubId.HasValue) return lo;
-            double full = c.DevPlayFullShare > 0 ? c.DevPlayFullShare : 1.0;
+            int club = p.ClubId.Value;
             PlayerLoan loan = null; loans?.TryGetValue(p.Id, out loan);
-            if (loan != null && loan.ToClubId != p.ClubId.Value) loan = null;
-            if (loan != null && !LoanAi.Tracked(w, w.GetClub(loan.ToClubId)))
+            if (loan != null && loan.ToClubId == club && w.GetClub(club)?.IsHuman != true && !LoanAi.Tracked(w, w.GetClub(club)))
             {
                 int months = loan.MonthsPlayed + loan.MonthsUnused;
-                return months <= 0 ? 1.0 : lo + (hi - lo) * loan.MonthsPlayed / months;
+                return months <= 0 ? 1 : lo + (hi - lo) * loan.MonthsPlayed / months;
             }
-            int n;
-            if (loan != null) { n = 0; var since = loan.Starts.Date; foreach (var m in w.MatchesOf(loan.ToClubId)) if (m.Played && m.Competition != CompetitionKind.Friendly && m.Date.Date >= since) n++; }
-            else n = played != null && played.TryGetValue(p.ClubId.Value, out int k) ? k : 0;
-            if (n < Math.Max(1, c.DevPlayMinMatches)) return 1.0;
-            double share = SeasonMinutes(p) / (n * 90.0);
-            return lo + (hi - lo) * Math.Max(0, Math.Min(1, share / full));
+            DateTime since = exposure.Start(p);
+            bool partial = since > w.SeasonStartDate;
+            int n = played != null && played.TryGetValue(club, out int k) ? k : 0;
+            if (partial)
+                n = exposure.Games.TryGetValue(club, out var dates) ? dates.Count(d => d >= since) : 0;
+            if (n <= 0) return 1;
+            // Eski kayıtta özet yoksa, sezon toplamı yalnız tek kulüp için güvenlidir.
+            if (!exposure.Minutes.TryGetValue(p.Id, out double minutes)) minutes = partial ? 0 : SeasonMinutes(p);
+            double full = c.DevPlayFullShare > 0 ? c.DevPlayFullShare : 1;
+            double fraction = Math.Max(0, Math.Min(1, minutes / (n * 90 * full)));
+            double evidence = Math.Min(1, (double)n / Math.Max(1, c.DevPlayMinMatches));
+            return 1 + evidence * (lo + (hi - lo) * fraction - 1);
         }
 
         /// <summary>GELİŞİMİN YAŞ ÇARPANI (karar: kademeli): gelişim yaşı (DevAge — kalecide kaydırılmış) DevGrowFullAge ve altında 1; sonraki her yaşta DevGrowTaper'ın sıradaki değeri
@@ -151,19 +218,35 @@ namespace SuperLig.Core.Sim
 
         /// <summary>Yıllık gelişim payı (kalan farkın kesri), çarpanlarıyla: DevGrowRate kurası × yaş çarpanı × Professionalism × antrenör × oynama payı. Gelişmeyen oyuncuda 0.</summary>
         public static double GrowShare(World w, Player p, Dictionary<int, int> played, Dictionary<int, PlayerLoan> loans)
+            => Growth(w, p, played, loans, new Exposure(w, loans));
+
+        private static double Growth(World w, Player p, Dictionary<int, int> played, Dictionary<int, PlayerLoan> loans, Exposure exposure)
         {
             var c = GameConfig.Current;
             double af = AgeFactor(DevAge(p));
             if (af <= 0 || !p.Potential.HasValue || p.Potential.Value <= p.Ovr) return 0;
             double rate = Range(c.DevGrowRate, MoraleModel.Unit(MoraleModel.Salt(w.Settings.Seed, p.Id, w.SeasonYear, ItRate)));
             var club = p.ClubId.HasValue ? w.GetClub(p.ClubId.Value) : null;
-            return rate * af * ProfFactor(p) * StaffEffects.DevelopmentFactor(w, club, p) * PlayFactor(w, p, played, loans);
+            return rate * af * ProfFactor(p) * AmbitionFactor(p) * StaffEffects.DevelopmentFactor(w, club, p) * Experience(w, p, played, loans, exposure);
         }
 
         /// <summary>OVR'nin ham puana göre eğimi (kalibrasyon eğrisi basamaklıdır: ±3 ham puanlık pencerede; en az 0,4).</summary>
         public static double OvrSlope(double raw) => Math.Max(0.4, (RatingCalculator.Calibrate(raw + 3) - RatingCalculator.Calibrate(raw - 3)) / 6.0);
 
-        /// <summary>Kesirli beklenen değeri kurayla tam sayıya yuvarlar (2,3 → 2, %30 olasılıkla 3).</summary>
+        public static bool AtPotential(Player p) => p.Potential.HasValue && p.Ovr >= p.Potential.Value;
+
+        // Kalibrasyon, yuvarlama ve oyuncuya özgü OVR düzeltmesi de hesaba girer.
+        internal static bool TryGain(Player p, Attr a)
+        {
+            int value = p.Attributes[a];
+            if (value <= 0 || value >= 99) return false;
+            p.Attributes[a] = value + 1;
+            if (!p.Potential.HasValue || p.Ovr <= p.Potential.Value) return true;
+            p.Attributes[a] = value;
+            return false;
+        }
+
+        /// <summary>Kesirli beklenen değeri kurayla tam sayıya yuvarlar.</summary>
         private static int Draw(double x, long salt)
         {
             if (x <= 0) return 0;
@@ -272,7 +355,9 @@ namespace SuperLig.Core.Sim
             if (w.DevStartMonth <= 0) w.DevStartMonth = month;
             int keepFrom = month - Math.Max(1, c.DevHistoryMonths);   // bundan eski (≤) kayıtlar silinir
             var played = PlayedByClub(w); var loans = ActiveLoans(w);
+            var exposure = new Exposure(w, loans);
             var ages = c.DevDeclineAge ?? Array.Empty<int>();
+            var beforeWave = new int[Attributes.Count];
             foreach (var p in w.Players.Concat(w.AcademyPlayers))   // U18 listesinin sırası gelmemiş gençleri de gelişir (World.Academy; tasarım §8)
             {
                 if (p.ValueOvr == 0) p.ValueOvr = p.Ovr;
@@ -281,7 +366,7 @@ namespace SuperLig.Core.Sim
                 var at = p.Attributes;
 
                 // 1) Gelişim: potansiyele doğru
-                double share = GrowShare(w, p, played, loans);
+                double share = Growth(w, p, played, loans, exposure);
                 if (share > 0)
                 {
                     double need = (p.Potential.Value - p.Ovr) * share / 12.0 / OvrSlope(RatingCalculator.RawScore(at, p.Position));   // ham puan
@@ -307,7 +392,8 @@ namespace SuperLig.Core.Sim
                         var pick = open[(int)(MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, month, ItGrow * 1000L + i * 2)) * open.Length) % open.Length];
                         double cost = pick.w / 100.0;
                         if (need < cost && MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, month, ItGrow * 1000L + i * 2 + 1)) >= need / cost) break;   // kalan kesir: kurayla
-                        at[pick.a] = at[pick.a] + 1; Log(p, month, pick.a, 1); up++; need -= cost;
+                        if (AtPotential(p) || !TryGain(p, pick.a)) break;
+                        Log(p, month, pick.a, 1); up++; need -= cost;
                     }
                 }
 
@@ -329,18 +415,40 @@ namespace SuperLig.Core.Sim
                     {
                         int v = at[a]; if (v <= 0 || v >= 99) continue;
                         int d = Math.Min(99 - v, Draw(ment, MoraleModel.Salt(seed, p.Id, month, ItMent * 1000L + (int)a)));
-                        if (d > 0) { at[a] = v + d; Log(p, month, a, d); up += d; }
+                        // Olgunlaşma, fiziksel gerilemeyi telafi edebilir.
+                        for (int j = 0; j < d && TryGain(p, a); j++) { Log(p, month, a, 1); up++; }
                     }
                 }
 
                 // 4) Dalgalanma: geçici sapmanın bu ayki farkı (kaydedilmez). Sınıra (1 / 99) çarpan kısım kalıcı değişim sayılır ve kayda girer — geçmiş bugünkü değerlerden birebir kurulur
-                foreach (var a in gk ? WaveGk : WaveOutfield)
+                int limit = p.Potential.HasValue ? Math.Max(p.Ovr, p.Potential.Value) : 99;
+                var wave = gk ? WaveGk : WaveOutfield;
+                foreach (var a in wave)
                 {
-                    int v = at[a]; if (v <= 0) continue;
+                    int v = beforeWave[(int)a] = at[a]; if (v <= 0) continue;
                     int d = WaveDelta(seed, p.Id, a, month); if (d == 0) continue;
                     int nv = v + d, cl = nv < 1 ? 1 : nv > 99 ? 99 : nv;
                     if (cl != nv) Log(p, month, a, cl - nv);
                     if (cl != v) { at[a] = cl; res.Waved++; }
+                }
+
+                // Önce tüm dalgalanmaları birlikte değerlendir. Yalnız bu ayın
+                // pozitif sapmasından geri al. Önceden var olan puanlara dokunma.
+                // Düzeltme, normal değişim günlüğünde saklanır ki geçmiş tersine kurulabilsin.
+                if (limit < 99 && p.Ovr > limit)
+                {
+                    foreach (var k in RatingCalculator.WeightsOf(p.Position).OrderByDescending(x => x.w))
+                    {
+                        if (k.w <= 0 || !wave.Contains(k.a)) continue;
+                        int high = at[k.a];
+                        while (at[k.a] > beforeWave[(int)k.a] && p.Ovr > limit) at[k.a]--;
+                        if (at[k.a] < high)
+                        {
+                            Log(p, month, k.a, at[k.a] - high);
+                            if (at[k.a] == beforeWave[(int)k.a]) res.Waved--;
+                        }
+                        if (p.Ovr <= limit) break;
+                    }
                 }
 
                 res.Up += up; res.Down += down; if (up > 0) res.Grew++; if (down > 0) res.Declined++;

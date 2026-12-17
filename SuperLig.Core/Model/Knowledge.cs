@@ -722,7 +722,7 @@ namespace SuperLig.Core.Model
 
         // ---- Değer ve maaş görünümü (başkasının oyuncusu: değer aralık; draft kapandıktan sonra maaş gizli) ----
 
-        /// <summary>VALUE aralık mı görünüyor (karar): insan menajere başka kulübün ve serbest oyuncunun değeri her zaman aralıktır. Tek değer: kendi oyuncularımız (A takımı + U21), DRAFT BOYUNCA
+        /// <summary>VALUE aralık mı görünüyor (karar): insan menajere başka kulübün ve serbest oyuncunun değeri her zaman aralıktır — tam tanınan (full, scouted) oyuncuda da. Tek değer: kendi oyuncularımız (A takımı + U21), DRAFT BOYUNCA
         /// scout listemizdekiler (<see cref="DraftListed"/> — o fiyattan imzalanır; liste dışından eklediğimiz oyuncunun değeri aralıktır) ve izleyicisiz / yapay zekâ.</summary>
         public static bool ValueIsRange(World world, Club viewer, Player p)
         {
@@ -743,37 +743,90 @@ namespace SuperLig.Core.Model
             return st != null && st.Offered.Contains(p.Id);
         }
 
-        /// <summary>VALUE (low, high): tek değerde low == high == p.Value. Aralıkta genişlik değerin %ValueRangeMinPct–%ValueRangeMaxPct'i, gerçek değerin aralıktaki yeri kenarlardan en az %ValueRangeEdgePct
-        /// (ikisi de oyuncu + seed ile deterministik, herkese aynı; değer değişince aralık onunla ölçeklenir). Uçlar okunaklı adıma yuvarlanır — alt aşağı, üst yukarı (RangeStep): "€4M - €5.8M".</summary>
+        /// <summary>Değer aralığının bilgi basamakları — ayar dizilerinin (ValueRangeInfoMinPct / MaxPct / EdgePct) sırası: 0 none · 1 poor · 2 fair · 3 good.</summary>
+        public const int ValueBands = 4;
+
+        /// <summary>Bu menajerin oyuncudaki değer basamağı — INFO etiketinden (<see cref="InfoLabel"/>): none 0 · poor 1 · fair 2 · good 3; tam tanınan (full, scouted) oyuncu good gibidir.
+        /// Draft boyunca hep 0: aralık görünen oyuncu liste dışıdır (NONE), aralığı herkese aynıdır ve bonservisi alt sınırıdır (GameSession.DraftFee).</summary>
+        public static int ValueBand(World world, Club viewer, Player p)
+        {
+            if (viewer == null || p == null || DraftPhase(world)) return 0;
+            switch (InfoLabel(world, viewer, p)) { case "none": return 0; case "poor": return 1; case "fair": return 2; default: return 3; }
+        }
+
+        /// <summary>VALUE (low, high): tek değerde low == high == p.Value. Aralık menajerin oyuncudaki bilgisine bağlıdır (<see cref="ValueBand"/>, <see cref="RangeOf(World, Player, int)"/>): bilgi arttıkça
+        /// daralır ve gerçek değer ortaya yaklaşır. Uçlar okunaklı adıma yuvarlanır — alt aşağı, üst yukarı (RangeStep): "€4M - €5.8M".</summary>
         public static (long low, long high) ValueRange(World world, Club viewer, Player p)
         {
             if (p == null || DraftFreeAgent(world, p)) return (0, 0);   // draft'ta serbest oyuncu bonservissiz: €0
             if (!ValueIsRange(world, viewer, p)) return (p.Value, p.Value);
-            return RangeOf(world, p);
+            return RangeOf(world, p, ValueBand(world, viewer, p));
         }
 
-        /// <summary>Oyuncunun değer aralığı, kime göründüğüne bakılmadan (ValueRange'in aralık hesabı; herkese aynı). Draft'ta liste dışı oyuncunun bonservisi bunun alt sınırıdır (GameSession.DraftFee).</summary>
-        public static (long low, long high) RangeOf(World world, Player p)
+        /// <summary>Oyuncunun NONE basamağındaki değer aralığı, kime göründüğüne bakılmadan (herkese aynı). Draft'ta liste dışı oyuncunun bonservisi bunun alt sınırıdır (GameSession.DraftFee).</summary>
+        public static (long low, long high) RangeOf(World world, Player p) => RangeOf(world, p, 0);
+
+        /// <summary>Oyuncunun verilen bilgi basamağındaki (0 none · 1 poor · 2 fair · 3 good) değer aralığı. Basamağın genişliği değerin %ValueRangeInfoMinPct–%ValueRangeInfoMaxPct'i, gerçek değerin
+        /// aralıktaki yeri kenarlardan en az %ValueRangeInfoEdgePct uzakta; iki kura (genişlik, yer) oyuncu + seed ile deterministik ve bütün basamaklarda aynıdır. Sonuç, none'dan o basamağa kadarki
+        /// aralıkların kesişimidir: bilgi arttıkça aralık öncekinin içinde daralır, hiçbir ucu dışarı kaymaz; gerçek değer her basamakta içindedir. Değer değişince aralık onunla ölçeklenir.
+        /// Toplam genişlik oyuncunun tavanını (<see cref="ValueCapOf"/>) aşmaz — pahalı oyuncuda yüzde genişlik tavana takılır.</summary>
+        public static (long low, long high) RangeOf(World world, Player p, int band)
         {
             if (p == null) return (0, 0);
             var c = GameConfig.Current;
             double u1 = (Hash(p.Id, Seed(world), 211) % 10000) / 10000.0, u2 = (Hash(p.Id, Seed(world), 937) % 10000) / 10000.0;
-            double wMin = Math.Max(0, c.ValueRangeMinPct), wMax = Math.Max(wMin, c.ValueRangeMaxPct);
-            double width = (wMin + (wMax - wMin) * u1) / 100.0;
-            double edge = Math.Max(0, Math.Min(50, c.ValueRangeEdgePct)) / 100.0;
+            int top = Math.Max(0, Math.Min(ValueBands - 1, band));
+            long cap = ValueCapOf(world, p);
+            long lo = 0, hi = long.MaxValue;
+            for (int b = 0; b <= top; b++)
+            {
+                var (l, h) = BandRange(c, p.Value, b, u1, u2, cap);
+                lo = Math.Max(lo, l); hi = Math.Min(hi, h);
+            }
+            if (hi <= lo) hi = lo + RangeStep(lo);
+            return (lo, hi);
+        }
+
+        /// <summary>Oyuncunun değer aralığı tavanı (€): aralığın toplam genişliği bunu aşmaz. ValueRangeCapMin–ValueRangeCapMax arasında, oyuncu + seed ile deterministik kura — bütün bilgi
+        /// basamaklarında ve herkese aynı. 0 = tavan yok (ValueRangeCapMax ≤ 0).</summary>
+        public static long ValueCapOf(World world, Player p)
+        {
+            var c = GameConfig.Current;
+            if (p == null || c.ValueRangeCapMax <= 0) return 0;
+            long min = Math.Max(0, Math.Min(c.ValueRangeCapMin, c.ValueRangeCapMax));
+            double u = (Hash(p.Id, Seed(world), 5113) % 10000) / 10000.0;
+            return min + (long)((c.ValueRangeCapMax - min) * u);
+        }
+
+        /// <summary>Tek basamağın aralığı (kesişimsiz): u1 genişliğin, u2 gerçek değerin aralıktaki yerinin kurası. Genişlik (€) tavanla (cap; 0 = yok) kırpılır — gerçek değerin aralıktaki yeri
+        /// değişmez; yuvarlanan aralık tavanı geçerse üst uç içeri yuvarlanır: görünen genişlik tavanı aşmaz.</summary>
+        private static (long low, long high) BandRange(GameConfig c, long value, int band, double u1, double u2, long cap)
+        {
+            double wMin = Math.Max(0, InfoPct(c.ValueRangeInfoMinPct, band)), wMax = Math.Max(wMin, InfoPct(c.ValueRangeInfoMaxPct, band));
+            double edge = Math.Max(0, Math.Min(50, InfoPct(c.ValueRangeInfoEdgePct, band))) / 100.0;
             double pos = edge + (1 - 2 * edge) * u2;   // gerçek değerin aralıktaki yeri: 0 alt uç, 1 üst uç
-            double v = p.Value;
-            long lo = (long)Math.Floor(v * (1 - width * pos)), hi = (long)Math.Ceiling(v * (1 + width * (1 - pos)));
+            double v = value;
+            double width = v * (wMin + (wMax - wMin) * u1) / 100.0;   // toplam genişlik, €
+            if (cap > 0 && width > cap) width = cap;
+            long lo = (long)Math.Floor(v - width * pos), hi = (long)Math.Ceiling(v + width * (1 - pos));
             long sLo = RangeStep(lo), sHi = RangeStep(hi);
             lo = Math.Max(sLo, lo / sLo * sLo); hi = (hi + sHi - 1) / sHi * sHi;
+            if (cap > 0 && hi - lo > cap)
+            {
+                long h = lo + cap; long s = RangeStep(h); h = h / s * s;
+                if (h > value) hi = h;   // üst uç içeri; gerçek değer içeride kalır
+            }
             if (hi <= lo) hi = lo + sHi;
             return (lo, hi);
         }
 
+        /// <summary>Basamağın ayarı; dizi kısaysa son değeri.</summary>
+        private static double InfoPct(double[] a, int band) => a == null || a.Length == 0 ? 0 : a[Math.Min(band, a.Length - 1)];
+
         /// <summary>Aralık uçlarının adımı: &lt; €1M → €10K, &lt; €10M → €0,1M, &lt; €50M → €0,5M, üstü €1M (yuvarlama aralığı en çok iki adım, ≈ değerin %20'si kadar genişletir).</summary>
         public static long RangeStep(long v) => v < 1_000_000 ? 10_000 : v < 10_000_000 ? 100_000 : v < 50_000_000 ? 500_000 : 1_000_000;
 
-        /// <summary>Sıralama ve FILTER için değer: aralığın ortası (gerçek değer sızmasın); tek değerde değerin kendisi.</summary>
+        /// <summary>Sıralama ve FILTER için değer: menajerin gördüğü aralığın ortası (gerçek değer sızmasın; bilgi arttıkça gerçeğe yaklaşır); tek değerde değerin kendisi.</summary>
         public static long ValueEstimate(World world, Club viewer, Player p) { var (lo, hi) = ValueRange(world, viewer, p); return (lo + hi) / 2; }
 
         /// <summary>Maaş görünüyor mu: draft boyunca herkesinki (bütçe kuralı bonservis + ilk yıl maaşı), sonra yalnız kendi oyuncularımızınki — başkasının maaşı gizlidir, pazarlıkta öğrenilir.</summary>

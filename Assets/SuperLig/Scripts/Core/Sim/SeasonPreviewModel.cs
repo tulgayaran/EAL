@@ -63,7 +63,7 @@ namespace SuperLig.Core.Sim
                 for (int j = 0; j < n; j++) cdf[j] = Phi((x - mu[j]) / sigma);
                 for (int i = 0; i < n; i++)
                 {
-                    double z = (x - mu[i]) / sigma, f = norm * Math.Exp(-0.5 * z * z);
+                    double z = (x - mu[i]) / sigma, f = norm * DMath.Exp(-0.5 * z * z);
                     if (f <= 0) continue;
                     double prod = 1.0;
                     for (int j = 0; j < n; j++) if (j != i) prod *= cdf[j];
@@ -82,12 +82,12 @@ namespace SuperLig.Core.Sim
             double fair = p <= 0 ? double.MaxValue : (1 - p) / p;
             if (fair > cap) fair = cap;
             if (fair < 1e-6) fair = 1e-6;
-            double lf = Math.Log(fair), best = double.MaxValue; int bi = 0;
+            double lf = DMath.Log(fair), best = double.MaxValue; int bi = 0;
             for (int i = 0; i < Ladder.Length; i++)
             {
                 double v = Ladder[i][0] / (double)Ladder[i][1];
                 if (v > cap + 1e-9) break;
-                double d = Math.Abs(Math.Log(v) - lf);
+                double d = Math.Abs(DMath.Log(v) - lf);
                 if (d < best) { best = d; bi = i; }
             }
             return (Ladder[bi][0], Ladder[bi][1]);
@@ -100,7 +100,7 @@ namespace SuperLig.Core.Sim
         private static double Erfc(double x)
         {
             double z = Math.Abs(x), t = 1.0 / (1.0 + 0.5 * z);
-            double r = t * Math.Exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+            double r = t * DMath.Exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
             return x >= 0 ? r : 2.0 - r;
         }
     }

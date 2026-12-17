@@ -15,6 +15,151 @@ namespace SuperLig.Core.Sim
     /// Beş ya da üç kademe (−2 … +2 / −1 … +1; 0 = stilin varsayılanı). Stil ve mentaliteden türeyen düğmeleri kaydırır ya da kendi düğmesini kurar (MatchRatings.DialsOf). Sıra kayıt ve ağ paketinin sırasıdır: yeni talimat sona eklenir.</summary>
     public enum Instruction { Width, Tempo, TimeWasting, Dribbling, Directness, Tackling, DefensiveLine, Pressing, CounterAttack, Patience, Focus, Marking, CounterPress, PassReception, LongShots }   // rakip kaleciye baskı (eski 13.) kaldırıldı: eski kayıt ve paket açılırken düşer;   // LongShots (16., Shots from distance) sona eklendi: eski 15 kademelik kayıt ve paket açılırken 16. Balanced (0);   // PassReception (15.) sona eklendi: eski kayıt ve komut paketi 14 kademeyle açılır, 15. Balanced (0) olur; kaldırılanlar eski kayıt ve komut kaydı yüklenirken düşer (SaveGame): kaleci dağıtımı (eski 12.), orta türü (eski 11.), korner (eski 13.), orta sıklığı (eski 10.); Patience eski Shooting'in yeridir (işareti ters: Work ball into box +1)
 
+    // These numbers are saved. A position keeps its job on substitution, the player keeps his own skills.
+    public enum PlayerRole
+    {
+        Default = 0,
+        Goalkeeper = 1,
+        SweeperKeeper = 2,
+        CentralDefender = 3,
+        BallPlayingDefender = 4,
+        Stopper = 5,
+        Cover = 6,
+        FullBack = 7,
+        WingBack = 8,
+        InvertedFullBack = 9,
+        Anchor = 10,
+        HalfBack = 11,
+        DeepLyingPlaymaker = 12,
+        CentralMidfielder = 13,
+        BoxToBox = 14,
+        BallWinningMidfielder = 15,
+        Mezzala = 16,
+        AdvancedPlaymaker = 17,
+        AttackingMidfielder = 18,
+        ShadowStriker = 19,
+        Winger = 20,
+        InsideForward = 21,
+        InvertedWinger = 22,
+        WidePlaymaker = 23,
+        AdvancedForward = 24,
+        TargetForward = 25,
+        FalseNine = 26,
+        PressingForward = 27,
+        Poacher = 28,
+        CompleteForward = 29,
+    }
+
+    public enum RoleDuty { Defend, Support, Attack }
+
+    public sealed class RolePlan
+    {
+        private sealed class Entry
+        {
+            public readonly string Name, Bands, Duties;
+            public readonly Attr A, B, C;
+            public Entry(string name, string bands, string duties, Attr a, Attr b, Attr c)
+            { Name = name; Bands = bands; Duties = duties; A = a; B = b; C = c; }
+        }
+        private static readonly Entry[] Pool =
+        {
+            null,
+            new Entry("Goalkeeper", "G", "D", Attr.Reflexes, Attr.Handling, Attr.Positioning),
+            new Entry("Sweeper Keeper", "G", "DSA", Attr.RushingOut, Attr.Anticipation, Attr.OneOnOnes),
+            new Entry("Central Defender", "C", "D", Attr.Marking, Attr.Heading, Attr.Positioning),
+            new Entry("Ball Playing Defender", "C", "D", Attr.Passing, Attr.Composure, Attr.Decisions),
+            new Entry("Stopper", "C", "D", Attr.Aggression, Attr.Tackling, Attr.Bravery),
+            new Entry("Cover", "C", "D", Attr.Anticipation, Attr.Pace, Attr.Positioning),
+            new Entry("Full Back", "B", "DSA", Attr.Positioning, Attr.Tackling, Attr.Crossing),
+            new Entry("Wing Back", "B", "DSA", Attr.Stamina, Attr.Crossing, Attr.Pace),
+            new Entry("Inverted Full Back", "B", "DS", Attr.Decisions, Attr.Passing, Attr.Positioning),
+            new Entry("Anchor", "D", "D", Attr.Positioning, Attr.Marking, Attr.Concentration),
+            new Entry("Half Back", "D", "D", Attr.Positioning, Attr.Decisions, Attr.Passing),
+            new Entry("Deep Lying Playmaker", "DM", "DS", Attr.Vision, Attr.Passing, Attr.Composure),
+            new Entry("Central Midfielder", "M", "DSA", Attr.Passing, Attr.Decisions, Attr.Teamwork),
+            new Entry("Box to Box", "M", "S", Attr.Stamina, Attr.WorkRate, Attr.OffTheBall),
+            new Entry("Ball Winning Midfielder", "DM", "DS", Attr.Tackling, Attr.WorkRate, Attr.Aggression),
+            new Entry("Mezzala", "M", "SA", Attr.OffTheBall, Attr.Technique, Attr.Dribbling),
+            new Entry("Advanced Playmaker", "A", "SA", Attr.Vision, Attr.Passing, Attr.FirstTouch),
+            new Entry("Attacking Midfielder", "A", "SA", Attr.Decisions, Attr.FirstTouch, Attr.OffTheBall),
+            new Entry("Shadow Striker", "A", "A", Attr.Anticipation, Attr.OffTheBall, Attr.Finishing),
+            new Entry("Winger", "W", "SA", Attr.Crossing, Attr.Pace, Attr.Dribbling),
+            new Entry("Inside Forward", "W", "SA", Attr.Finishing, Attr.Dribbling, Attr.OffTheBall),
+            new Entry("Inverted Winger", "W", "SA", Attr.Dribbling, Attr.Technique, Attr.Passing),
+            new Entry("Wide Playmaker", "W", "SA", Attr.Vision, Attr.Passing, Attr.FirstTouch),
+            new Entry("Advanced Forward", "F", "A", Attr.Pace, Attr.OffTheBall, Attr.Finishing),
+            new Entry("Target Forward", "F", "SA", Attr.Strength, Attr.Heading, Attr.FirstTouch),
+            new Entry("False Nine", "F", "S", Attr.Vision, Attr.FirstTouch, Attr.Passing),
+            new Entry("Pressing Forward", "F", "DSA", Attr.WorkRate, Attr.Stamina, Attr.Aggression),
+            new Entry("Poacher", "F", "A", Attr.Anticipation, Attr.Finishing, Attr.OffTheBall),
+            new Entry("Complete Forward", "F", "SA", Attr.Technique, Attr.Strength, Attr.Decisions),
+        };
+
+        // One code per pitch slot. Zero preserves the normal team instructions.
+        private readonly int[] codes = new int[Lineup.Pitch.Length];
+        public int this[int i] => codes[i];
+        public int At(string slot)
+        {
+            for (int i = 0; i < codes.Length; i++) if (Lineup.Pitch[i].Code == slot) return codes[i];
+            return 0;
+        }
+        public RolePlan Copy()
+        {
+            var copy = new RolePlan();
+            Array.Copy(codes, copy.codes, codes.Length);
+            return copy;
+        }
+        public static int Encode(PlayerRole role, RoleDuty duty) => (int)role * 3 + (int)duty;
+        public static PlayerRole Role(int value) => (PlayerRole)(value / 3);
+        public static RoleDuty Duty(int value) => value == 0 ? RoleDuty.Support : (RoleDuty)(value % 3);
+        private static char Band(PitchSlot s)
+        {
+            bool side = s.Col == 0 || s.Col == 4;
+            return s.IsGk ? 'G' : s.Row == 4 ? side ? 'B' : 'C' : s.Row == 3 ? side ? 'B' : 'D'
+                : side ? 'W' : s.Row == 2 ? 'M' : s.Row == 1 ? 'A' : 'F';
+        }
+        public static bool Accepts(int index, int value)
+        {
+            if (index < 0 || index >= Lineup.Pitch.Length) return false;
+            if (value == 0) return true;
+            if (value < 3 || value >= Pool.Length * 3) return false;
+            var e = Pool[value / 3];
+            return e.Bands.IndexOf(Band(Lineup.Pitch[index])) >= 0 && e.Duties.IndexOf("DSA"[value % 3]) >= 0;
+        }
+        public bool Set(int index, int value)
+        {
+            if (!Accepts(index, value)) return false;
+            codes[index] = value;
+            return true;
+        }
+        public IEnumerable<int> Selected()
+        {
+            for (int i = 0; i < codes.Length; i++) if (codes[i] != 0) yield return i;
+        }
+        public static IEnumerable<int> Choices(int index)
+        {
+            yield return 0;
+            for (int i = 3; i < Pool.Length * 3; i++) if (Accepts(index, i)) yield return i;
+        }
+        public static string Label(int value) => value == 0 ? "Team default" : Pool[value / 3].Name + " · " + Duty(value);
+        private static Attr DutyKey(int value) => Duty(value) == RoleDuty.Defend ? Attr.Positioning :
+            Duty(value) == RoleDuty.Attack ? (Role(value) == PlayerRole.SweeperKeeper ? Attr.Decisions : Attr.OffTheBall) : Attr.Teamwork;
+        public static string Keys(int value)
+        {
+            if (value == 0) return "";
+            var e = Pool[value / 3];
+            return $"{e.A}, {e.B}, {e.C}  ·  {DutyKey(value)}";
+        }
+        // Evaluation on the player's 1..20 scale. This never changes a rating or an attribute.
+        public static double Fit(Player p, int value)
+        {
+            if (p == null || value == 0) return 0;
+            var e = Pool[value / 3]; var a = p.Attributes;
+            return (a.Fm(e.A) + a.Fm(e.B) + a.Fm(e.C) + a.Fm(DutyKey(value))) / 4.0;
+        }
+    }
+
+
     /// <summary>
     /// Bir taktik: stil + mentalite + diziliş/kadro (Lineup) + talimatlar. Kulübün 3 taktik yuvası vardır (FM gibi); biri etkindir, maçta o oynanır — yuvalar yalnız HAZIR KOMBİNASYONDUR.
     /// Aşinalık yuvaya değil KULÜBE aittir (TacticFamiliarity — Club.Familiarity): diziliş, stil ve mentalite seçeneklerinin her biri için ayrı bir değer; yuvanın aşinalığı o üç seçeneğin
@@ -30,6 +175,7 @@ namespace SuperLig.Core.Sim
         public Lineup Lineup { get; set; }
         /// <summary>Maç talimatları: Instruction sırasıyla kademeler (−2 … +2 ya da −1 … +1). Aşinalığı etkilemez; maç içinde değişince 3–5 dakikada yerleşir.</summary>
         public int[] Instr { get; set; } = new int[InstructionCount];
+        public RolePlan Roles { get; set; } = new RolePlan();
         public const int InstructionCount = 15;   // 15: rakip kaleciye baskı kaldırıldı (eski 16 kademelik kayıt ve paketten 13. düşer); 16: uzaktan şut (Shots from distance) sona eklendi (eski 15 kademelik kayıt ve paket açılırken 16. = 0); 15: pas alımı (Pass reception) sona eklendi (eski 14 kademelik kayıt ve paket açılırken 15. = 0); 14: orta sıklığı kaldırıldı (15 kademeden 10. düşer — SaveGame); 15: orta türü ve korner kaldırıldı (17 kademeden 11. ve 13. düşer); 17: kaleci dağıtımı kaldırıldı (18 kademeden 12. düşer); 18: ofsayt tuzağı kaldırıldı (19 kademeden 15. düşer)
         public int Get(Instruction i) => Instr[(int)i];
         public void Set(Instruction i, int level) { int r = Range(i); Instr[(int)i] = Math.Max(-r, Math.Min(r, level)); }
@@ -132,6 +278,18 @@ namespace SuperLig.Core.Sim
     /// </summary>
     public sealed class TacticFamiliarity
     {
+        // Club practice belongs to the player and job, never to his replacement.
+        internal readonly SortedDictionary<long, int> RolePractice = new SortedDictionary<long, int>();
+        internal void Rehearse(int id, int code, int sessions)
+        {
+            if (code == 0 || sessions <= 0) return;
+            long key = ((long)id << 8) | (byte)code;
+            // The first rehearsals matter most. The ceiling is coordination, never extra skill.
+            int n = Practice(id, code);
+            for (int j = 0; j < sessions && n < 100; j++) n = Math.Min(100, n + (n < 50 ? 5 : n < 80 ? 3 : 1));
+            RolePractice[key] = n;
+        }
+        public int Practice(int id, int code) => RolePractice.TryGetValue(((long)id << 8) | (byte)code, out var n) ? n : 0;
         /// <summary>Diziliş değerleri: önce hazır dizilişler (Lineup.Formations sırası), sonra kulübün kayıtlı özel dizilişleri (Customs sırası).</summary>
         public double[] Form { get; private set; } = new double[Lineup.Formations.Length];
         public double[] Style { get; } = new double[5];

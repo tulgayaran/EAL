@@ -5,8 +5,8 @@ namespace SuperLig.Core.Sim
 {
     /// <summary>
     /// FORM YILDIZI (karar): uzun süre seviyesinin üstünde oynayan oyuncunun CA yıldızı yarım yıldız yükselir, uzun süre altında oynayanınki yarım yıldız düşer (Player.FormStar: +1 / 0 / −1).
-    /// Nitelikler değişmez; yarım yıldız = GameConfig.FormStarOvr (4) OVR. Bu kayma üç yere girer: gösterilen yıldız (Player.CurrentStars, yerdeki yıldızlar — Rating.PositionFit),
-    /// kadro seçimi (yerdeki OVR: Lineup.AutoPick, maç içi yapay zekâ değişikliği) ve maç (Factor: bütün beceri bileşiklerine çarpan — hız bileşiği dışında). Değer, maaş, potansiyel ve
+    /// Nitelikler değişmez; yarım yıldız = GameConfig.FormStarOvr (4) OVR. Kayma yıldız gösterimi ve kadro seçimi içindir.
+    /// Maçta aynı notlara ikinci bir OVR çarpanı uygulanmaz. Değer, maaş, potansiyel ve
     /// forma geliri Player.Ovr / BaseStars'tan okunur, etkilenmez.
     ///
     /// ÖLÇÜ — oyuncunun kendi seviyesine göre: sapma = son FormStarMatches (10) puanlı resmî maçın ortalaması − beklenen puan. Beklenen puan yıldız basamağıyla artar
@@ -22,11 +22,13 @@ namespace SuperLig.Core.Sim
         public static int Window(Player p) => Math.Max(0, Math.Min(Math.Min(p.FormRated, p.RecentRatings.Count), Math.Min(Player.RecentCap, GameConfig.Current.FormStarMatches)));
 
         /// <summary>Beklenen maç puanı: oyuncunun (form yıldızıyla kaymış) OVR'ına ve mevki grubuna göre.</summary>
-        public static double Expected(Player p)
+        public static double Expected(Player p) => Expected(p, p.Ovr + p.FormOvr);
+
+        internal static double Expected(Player p, int ovr)
         {
             var c = GameConfig.Current; int g = (int)p.Position.Group();
             double group = c.FormExpectGroup != null && g >= 0 && g < c.FormExpectGroup.Length ? c.FormExpectGroup[g] : 0;
-            return ExpectedAt(p.Ovr + p.FormOvr) + group;
+            return ExpectedAt(ovr) + group;
         }
 
         /// <summary>OVR'a göre beklenen puan (mevki payı hariç): FormExpectByStar'ın yıldız basamakları OVR eşiklerine oturur (1★: ilk eşiğin bir basamak altı; sonrakiler StarRating.Thresholds);
@@ -51,6 +53,12 @@ namespace SuperLig.Core.Sim
             return p.AvgRatingLast(n) - Expected(p);
         }
 
+        // Kısa, olaysız bir giriş önceki bir tam maçı form belleğinden atmasın.
+        // Maç raporu ve süre istatistiği her durumda korunur.
+        public static bool CountsForForm(Matches.PlayerMatch match, int minutes) =>
+            match.Played && (minutes >= 15 || match.Goals + match.Assists > 0 || match.Red
+                || match.Rating >= 7.0 || match.Rating <= 6.4);
+
         /// <summary>Puanlı resmî maçtan sonra (puan RecentRatings'e eklendikten sonra, GameSession.ApplyResult): araya uzun boşluk girdiyse sayım sıfırlanır, maç sayılır, kademe yeniden belirlenir.</summary>
         public static void AfterRating(Player p, DateTime day)
         {
@@ -72,13 +80,8 @@ namespace SuperLig.Core.Sim
             p.FormStar = 0; p.FormRated = 0; return true;
         }
 
-        /// <summary>Maç çarpanı: (OVR + kayma) / OVR — bütün nitelikleri bu oranla büyütmek OVR'ı tam yarım yıldız kaydırır (OVR 62'de ±%6,5 · 75'te ±%5,3 · 90'da ±%4,4); olağan oyuncuda 1.</summary>
-        public static double Factor(Player p)
-        {
-            int shift = p.FormOvr; if (shift == 0) return 1.0;
-            int ovr = Math.Max(1, p.Ovr);
-            return Math.Max(0.5, (double)(ovr + shift) / ovr);
-        }
+        /// <summary>Maçta kullanılan tek form etkisi. Yıldızın kendisi tekrar güç eklemez.</summary>
+        public static double Factor(Player p) => Matches.MatchRatings.FormFactor(p);
 
         /// <summary>Günlük satırı için kademe yazımı (+1 / 0 / −1).</summary>
         public static string Sign(int tier) => tier > 0 ? "+1" : tier < 0 ? "−1" : "0";

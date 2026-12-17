@@ -374,7 +374,7 @@
   "MatchDayFormSd": 0.04,
   "MatchHomeBoost": 0.03,
   "MatchHomeBoostMin": 0.008,
-  "MatchQualityContrast": 1.4,
+  "MatchQualityContrast": 1.0,
   "BonusCapCashPct": 1,
   "BonusCapFloor": 250000,
   "BonusCapProfitPct": 5,
@@ -481,9 +481,6 @@
   "MatchDribbleWinMax": 0.7,
   "MatchStarGoalBrake": 0.5,
   "MatchStarShotBrake": 0.15,
-  "ValueRangeEdgePct": 20,
-  "ValueRangeMaxPct": 50,
-  "ValueRangeMinPct": 20,
   "RegistrationMax": 25,
   "RegistrationMin": 20,
   "StaffBandMin": [
@@ -2744,5 +2741,25 @@
   "ShootoutPressure": 0.15,
   "ShootoutSaveShare": 0.65,
   "ShootoutSetSeconds": 1.5,
-  "ShootoutWalkSpeed": 4.5
+  "ShootoutWalkSpeed": 4.5,
+  "ValueRangeInfoEdgePct": [
+    20,
+    25,
+    30,
+    40
+  ],
+  "ValueRangeInfoMaxPct": [
+    70,
+    45,
+    28,
+    14
+  ],
+  "ValueRangeInfoMinPct": [
+    40,
+    25,
+    15,
+    6
+  ],
+  "ValueRangeCapMax": 35000000,
+  "ValueRangeCapMin": 25000000
 }

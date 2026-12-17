@@ -26,6 +26,9 @@ namespace SuperLig.Core.Net
     /// </summary>
     public static class NetUpdate
     {
+        /// <summary>GÜNCELLEME ASKIDA (karar): false iken oyun kurulumun dosya listesini çıkarmaz (GameBootstrap.LocalBuild null), istemci Hello'ya güncelleme ekini koymaz, host güncelleme önermez —
+        /// her sürüm herkese elle kurulur; protokolü tutmayan katılan reddedilir. true: aşağıdaki düzen çalışır.</summary>
+        public static readonly bool Enabled = false;
         /// <summary>Güncelleme el sıkışmasının sürümü (Hello eki; yalnız sona eklenerek artar): 1 oyun sürümü + parmak izi · 2 + platform.</summary>
         public const int Updater = 2;
         /// <summary>Platform adları (Hello eki; Updater 1'de platform yok = Windows).</summary>

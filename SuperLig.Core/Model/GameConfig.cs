@@ -206,9 +206,6 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 327)] public double MatchLongShotWill = 1.8, MatchLongShotBonus = 0.10, MatchCpPress3 = 22;
         /// <summary>Yıldız freni (maç motoru, bitiriş): aynı oyuncunun maçta 2. golünden itibaren her gol için −MatchStarGoalBrake logit (0,5: 2. gol ×0,61, 3. ×0,37 oran), 4. şutundan sonra her şut için −MatchStarShotBrake logit (0,15) — savunma ve kaleci tehlikeli adama alışır; hat-trick nadirleşir (eskiden 0,35 / 0,12).</summary>
         [DataMember(Order = 172)] public double MatchStarGoalBrake = 0.5, MatchStarShotBrake = 0.15;
-        /// <summary>Değer aralığı (Knowledge.ValueRange): draft kapandıktan sonra başka kulübün ve serbest oyuncunun VALUE'su aralıktır — toplam genişlik değerin %ValueRangeMinPct–%ValueRangeMaxPct'i,
-        /// gerçek değer aralığın içinde kenarlardan en az %ValueRangeEdgePct uzakta (ikisi de oyuncu + seed ile deterministik, herkese aynı). Draft boyunca ve kendi oyuncularımızda tek değer.</summary>
-        [DataMember(Order = 173)] public double ValueRangeMinPct = 20, ValueRangeMaxPct = 50, ValueRangeEdgePct = 20;
         /// <summary>Kadro kaydı (Sim.Registration): lig, kupa ve Avrupa listelerinin her birinde en az RegistrationMin, en çok RegistrationMax A takımı oyuncusu; U21MaxAge ve altı listede olmadan oynar. Son gün: yarışmanın ilk maçından bir gün önce.</summary>
         [DataMember(Order = 174)] public int RegistrationMin = 20, RegistrationMax = 25;
         /// <summary>HAVUZDAN KURULAN YAPAY ZEKÂ U21 KADROSU (verisinde alt takımı olmayan lig kulübü; YouthAcademy.BuildAi): hedef ortalama OVR seviye 0'da Low, 1'de High (arada doğrusal);
@@ -383,12 +380,9 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 83)] public double MatchFinishSlope = 0.11, MatchKeeperSlope = 0.12, MatchPressureSlope = 0.05;
         /// <summary>Ev sahibi çarpanı: boş statta MatchHomeBoostMin, dolulukla MatchHomeBoost'a doğru büyür (bileşiklere eklenir; maç başına ±%25 rastgele), ve takım günlük form sapması (rastgelelik).</summary>
         [DataMember(Order = 84)] public double MatchHomeBoost = 0.03, MatchHomeBoostMin = 0.008, MatchDayFormSd = 0.04;
-        /// <summary>KALİTE KONTRASTI (maç motoru; karar — Motor §3.6, §23.17): maçta oyuncular arası kalite farkının çarpanı k. Maç başında her oyuncunun bütün nitelikleri
-        /// yuvarla((k − 1) × (OVR − maçın ilk 22'sinin OVR ortalaması)) iç puan kayar (Sim.Matches.MatchSim.QualityAttrs); denk takımların maçı değişmez. 1 = kapalı.
-        /// Ölçü (Premier League'in 19 yapay zekâ kulübü, 3 sezon): 1,75 → şampiyon 84–98, sonuncu 20–23 puan, Best11'de 1 OVR sezonda 5,5 puan; 1 → 72–77, 28–35, 2,4 puan.
-        /// Oyunun değeri 1,4 (karar: güçlü takımların puanı ve averajı daha düşük, lig gerçeğinden sıkışık — Motor §23.17, §23.21). Ölçü (§23.22 — kayıttaki lig, 19 kulüp, 36 maç, dört sezon): şampiyon 69–82 puan
-        /// (38 maça ≈ 73–87), ilk üç ort. 70–72 puan, sonuncu ≈ 23 puan, puan sapması 16,0–16,8; 1 OVR sezonda ≈ 4 puan (hesap).</summary>
-        [DataMember(Order = 84)] public double MatchQualityContrast = 1.4;
+        /// <summary>Varsayılan 1 ile maçta oyuncunun kendi nitelikleri kullanılır. Farklı değerler eski denge deneyleri içindir.
+        /// Deneysel çarpan maçtaki ilk 22 oyuncunun genel puan ortalamasına göre bütün nitelikleri kaydırır.</summary>
+        [DataMember(Order = 84)] public double MatchQualityContrast = 1.0;
         /// <summary>Galibiyet priminin motordaki canlandırması: bir aylık maaş yükü kadar primde bu kadar (karekökle; MatchTeamInput.BonusRatio).</summary>
         [DataMember(Order = 84)] public double MatchBonusBoost = 0.02;
         /// <summary>Galibiyet primi için yönetimin üst sınırı (GameSession.BonusCap): kasanın (artıysa) %BonusCapCashPct'i + bu sezonun net kârının (artıysa) %BonusCapProfitPct'i, en az BonusCapFloor (zararda bile),
@@ -420,6 +414,13 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 336)] public int[] ExtraTimeAddedFirst = { 1, 2 }, ExtraTimeAddedSecond = { 1, 3 };
         [DataMember(Order = 336)] public double ExtraTimeRest = 3, ShootoutPressure = 0.15, ShootoutMustScorePressure = 0.35, ShootoutComposureSlope = 0.6, ShootoutSaveShare = 0.65;
         [DataMember(Order = 336)] public double ShootoutWalkSpeed = 4.5, ShootoutSetSeconds = 1.5, ShootoutAfterSeconds = 3;
+        /// <summary>Değer aralığı (Knowledge.ValueRange): başka kulübün ve serbest oyuncunun VALUE'su aralıktır; aralık menajerin oyuncudaki bilgisine bağlıdır. Diziler bilgi basamağı sırasıyla:
+        /// none · poor · fair · good (tam tanınan oyuncu good gibi). Toplam genişlik değerin %ValueRangeInfoMinPct–%ValueRangeInfoMaxPct'i, gerçek değer aralığın içinde kenarlardan en az
+        /// %ValueRangeInfoEdgePct uzakta (iki kura oyuncu + seed ile deterministik). Draft'ta liste dışı oyuncunun bonservisi none aralığının alt sınırıdır (GameSession.DraftFee).</summary>
+        [DataMember(Order = 338)] public double[] ValueRangeInfoMinPct = { 40, 25, 15, 6 }, ValueRangeInfoMaxPct = { 70, 45, 28, 14 }, ValueRangeInfoEdgePct = { 20, 25, 30, 40 };
+        /// <summary>Değer aralığının tavanı (€; Knowledge.ValueCapOf): aralığın toplam genişliği oyuncu başına ValueRangeCapMin–ValueRangeCapMax arasında çekilen tavanı aşmaz (kura oyuncu + seed ile
+        /// deterministik, bütün bilgi basamaklarında aynı) — pahalı oyuncuda yüzde genişlik tavana takılır. ValueRangeCapMax ≤ 0: tavan yok.</summary>
+        [DataMember(Order = 339)] public long ValueRangeCapMin = 25_000_000, ValueRangeCapMax = 35_000_000;
         /// <summary>Yapay zekâ yorgunluk değişikliğinde iki duraklama arası en az (sn): 3 duraklama 58'–85' arasına yayılır (10 dk).</summary>
         [DataMember(Order = 160)] public double MatchSubAiGap = 600;
         /// <summary>Sponsorluk ve başarı (Sim.Finance.SeasonSuccess): ilk sezon herkese IncomeSponsorshipMonthly; sonraki sezonun aylık sponsorluğu = taban × (SponsorFloorPct + (SponsorCeilPct − SponsorFloorPct) × S) / 100,
@@ -625,10 +626,7 @@ namespace SuperLig.Core.Model
         /// ScoutReportWarnMonths: bu kadar ayı geçen (kademesi henüz düşmemiş) raporun tarihinin yanında uyarı çıkar (Scouting › Scout Reports; 6 — en kısa ömürden bir ay önce).</summary>
         [DataMember(Order = 328)] public int[] ScoutReportLife = { 7, 9 };
         [DataMember(Order = 328)] public int ScoutReportWarnMonths = 6;
-        /// <summary>TAKTİK DENGESİ (karar: her taktik ayarı bir ödünleşimdir — hiçbir kademe ortalamada kazandırmaz; ölçüm: iki takımın dizilişi, stili, mentalitesi ve talimatları rastgele çekilen maçlar).
-        /// MatchTacticTrade (MatchSim.TacticShare / ChanceTrade): takımın taktik payının katsayıları — pay = Σ katsayı × (düğme − 0,5) × 2; sıra: tempo (0,5'in altı), tempo (0,5'in üstü), pas uzunluğu,
-        /// geçiş, çalım, genişlik, pres (0,5'in altı), pres (0,5'in üstü), savunma hattı, ileri çıkış, sabır. Açık oyun şutunun gol logitine iki takımın pay farkının yarısı eklenir (vuran takımın payı yüksekse +):
-        /// şut sayısını artıran ayar (direkt oyun, kontra, pres, yüksek hat, ileri çıkış) şut kalitesinden öder; terim görelidir, maçın toplam golünü değiştirmez. Eksi katsayı: düğme yükseldikçe pay düşer.
+        /// <summary>MatchTacticTrade geçmiş ayar dosyaları için korunur. Şut olasılığına doğrudan eklenmez.
         /// MatchDirectProgress: pas seçiminde ilerleme ödülü [taban, pas uzunluğu düğmesiyle artış] — ödül = taban + artış × Direct; pas uzunluğu talimatı pasın NASIL ileri gittiğini (kısa / uzun) değiştirir,
         /// ileri gitme isteğini az oynatır (kısa oynayan takım da son üçlüğe iner).
         /// MatchTackleRash: müdahale talimatının kazanma bedeli — ikili mücadeleyi kazanma logiti − MatchTackleRash × (Tackle − 0,5) × 2: adamına giren (Get stuck in) daha sık dalar ama daha kolay
@@ -1183,9 +1181,9 @@ namespace SuperLig.Core.Model
         /// en iyi korner bileşiği atar (ölçü: ligin korner kafalarında korneri atanın bileşiği ortalama 14,2 — çarpan ≈ 1,22). Çarpan bileşik 8'de 0,60 · 12'de 1,00 · 16'da 1,40 · 20'de 1,80. MatchCornerDangerSlope 0: kural kapalı.</summary>
         [DataMember(Order = 306)] public double MatchCornerDangerRef = 12, MatchCornerDangerSlope = 0.10;
         /// <summary>AYAK (karar). MatchFootSideRushed: ters tarafta oynayan stoperin (DCL'de sağ ayaklı, DCR'de sol ayaklı; ortadaki DC değil) aceleci (hatalı) pas olasılığına eksik zayıf ayak yıldızı başına
-        /// eklenen pay — olasılık × (1 + pay × (5 − zayıf ayak yıldızı)): 4★ ×1,25 · 3★ ×1,5 · 2★ ×1,75 · 1★ ×2 (MatchSim.Pass). MatchFootCrossXg: açık oyunda kanadın ters ayağıyla (sol kanatta sağ ayaklı)
-        /// yapılan ortadan vurulan kafanın xG'sinden eksik yıldız başına düşen pay — xG × (1 − pay × (5 − yıldız)): 4★ −%5 · 3★ −%10 · 2★ −%15 · 1★ −%20 (MatchSim.Cross / Xg; kornerde ve serbest vuruş
-        /// ortasında yok). AutoPickFootSide: AUTO PICK ve yapay zekâ kadrosu DCL / DCR'yi ayağa göre dizer (Lineup.AutoPick → FootSides: ters taraftaki stoper azalıyorsa ikisi yer değiştirir).
+        /// eklenen pay — olasılık × (1 + pay × (5 − zayıf ayak yıldızı)). MatchFootCrossXg adı eski ayarlarla uyumluluk içindir.
+        /// Açık oyunda ters ayakla ortanın sapmasını eksik yıldız başına bu oranda büyütür. Kafa vuruşuna ikinci bir ceza uygulanmaz.
+        /// AutoPickFootSide: AUTO PICK ve yapay zekâ kadrosu DCL / DCR'yi ayağa göre dizer.
         /// 0 / false: kural kapalı.</summary>
         [DataMember(Order = 307)] public double MatchFootCrossXg = 0.05, MatchFootSideRushed = 0.25;
         [DataMember(Order = 307)] public bool AutoPickFootSide = true;
@@ -1405,11 +1403,10 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 191)] public double MatchInjuryWorsenMinorPerMille = 2.0, MatchInjuryWorsenLightPerMille = 6.0, MatchInjuryWorsenSeriousPct = 25;
         /// <summary>Ofsayt — pas oynanır, bayrak sonra kalkar: pas anında hattın ötesindeki alıcı işaretlenir, topla buluşunca (ya da topa oynayacakken) düdük çalar ve rakip, alıcının pas anındaki yerinden serbest vuruş kullanır;
         /// top ona ulaşmazsa (rakip keser, kaleci toplar, aut) oyun sürer. Ofsayt kılpayıdır: MatchOffsideMaxMargin = alıcının hattın ötesinde olabileceği en büyük pay (m) — daha ötedeki arkadaşa pas verilmez (bariz ofsayt olmaz).
-        /// Ara pasta koşucu erken çıkar (erken çıkış payı × MatchOffsideEarly — ofsayt sıklığının ayarı): pay onu hattın ötesine taşıyorsa ofsayttır ve ekranda öyle görünsün diye pas anında koşucu ileri alınır
-        /// (en çok MatchOffsideNudge m), kalan pay kadar da savunma hattı bir adım öne çıkar (ofsayt tuzağı; en çok MatchOffsideStepUp m); hattın bu ikisinin toplamından daha gerisindeki koşucu ofsayta düşmez.
+        /// Erken koşu ve savunmanın öne çıkışı pas öncesi hareket hedeflerini etkiler. MatchOffsideNudge eski ayar dosyaları için saklanır, konum kaydırmaz.
         /// Geç bayrak: ofsayttaki oyuncu topla gol bölgesinde (rakip kaleye MatchOffsideLateZone m içinde) buluşursa %MatchOffsideLatePct ile bayrak hemen kalkmaz — oyuncu topu alır, atak MatchOffsideLateSeconds sn'ye kadar sürer:
         /// gol olursa top ağlara gider, sonra düdük (gol iptal); top başka türlü ölürse ya da süre dolarsa ofsayt o zaman çalınır; rakip topu kaparsa oyun sürer.
-        /// Ölçü (480 maç; 7,0 / 2,5 + 1,75 / %50): maç başına ≈ 3,1 ofsayt düdüğü, ≈ 0,15 iptal edilen gol (7 maçta bir); gol ortalaması ≈ %4 düşer (2,98 → 2,85).</summary>
+        /// MatchOffsideEarly = 7 varsayılan koşu zamanlaması ölçeğidir.</summary>
         [DataMember(Order = 190)] public double MatchOffsideNudge = 2.5, MatchOffsideMaxMargin = 1.5, MatchOffsideEarly = 7.0, MatchOffsideStepUp = 1.75, MatchOffsideLatePct = 50, MatchOffsideLateSeconds = 10, MatchOffsideLateZone = 35;
         /// <summary>Geçiş (kontra) talimatı: geçişte 25 m+ ileri pasın faydası × (1 + MatchCounterOutlet × (C − 0,5) × 2); geçişte ileri pasın sapması × (1 + MatchCounterPassErr × (C − 0,5)⁺ × 2).</summary>
         [DataMember(Order = 130)] public double MatchCounterOutlet = 0.6, MatchCounterPassErr = 0.25;
@@ -1428,7 +1425,7 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 137)] public double MatchRegroupDrop = 6;
         /// <summary>Savunma hattı talimatı: hatlar arası boşluk × (1 − MatchLineCompact × (Line − 0,5) × 2) (Much higher ×0,8 sıkışır, Much lower ×1,2 önde alan); kaleci çıkış menzili 20 + MatchLineSweep × (Line − 0,5) × 2 m (Much higher 28, Much lower 12).</summary>
         [DataMember(Order = 138)] public double MatchLineCompact = 0.2, MatchLineSweep = 8;
-        /// <summary>Ofsayt tuzağı: rakibin ara pas koşucusunun erken çıkma payı × (1 + MatchLineOffside × (Line − 0,5) × 2) — yüksek hatta koşucu daha çok ofsayta düşer (Much higher ×1,6, Much lower ×0,4).</summary>
+        /// <summary>Yüksek savunma hattında erken çıkış riski. Yalnız pas öncesi koşu hedefine uygulanır.</summary>
         [DataMember(Order = 139)] public double MatchLineOffside = 0.6;
         /// <summary>Savunma hattı pres tetiğine: kendi yarıda tetik + MatchLineTrigger × (Line − 0,5) × 2 m (Much higher +4, Much lower −4) — yüksek hat sıkı blokla basar.</summary>
         [DataMember(Order = 140)] public double MatchLineTrigger = 4;

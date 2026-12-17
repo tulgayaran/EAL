@@ -1,0 +1,19 @@
+﻿Adım;Durum;Sonuç
+01  Referans;Doğrulandı;153 maç raporu önceki seriyle aynı. 24 maçın 276.552 karesinde oyuncular, top ve koşu hedefleri kaydedildi.
+02  Vuruş;Doğrulandı;Şut, kaleci erişimi ve xG ayrı dosyaya taşındı. 153 rapor, 276.552 kare ve 264 kontrollü vuruş aynı.
+03  Karar;Doğrulandı;Pas, şut, top sürme ve kafa vuruşu seçenekleri ayrıldı. Raporlar, kareler ve 264 oyuncu koşu kaydı aynı.
+04  Markaj;Doğrulandı;Markaj seçimi ve hedefi ayrıldı. İlk derlemedeki kapsam hatası giderildi. 153 rapor, tüm kareler ve 260 savunma kontrolü aynı.
+05  Gol sayısı;Düzeltildi;Aynı şut sayısında 0 veya 3 golle oynanan 160 çiftin xG ve gol olasılıkları eşit. 32 maç eski motorda yalnız gol cezası kapalıyken alınan sonuçla eşleşti.
+06  Şut sayısı;Düzeltildi;480 kontrollü vuruşta önceki gol veya şut sayısı sonucu etkilemedi. 32 maçın tamamı önceki motorun iki ceza kapalı sonuçlarıyla aynı.
+07  Şut seçimi;Düzeltildi;Kişisel şut sınırı kalktı. İlk düzende şut seçeneği yoktu. Pas ve şutun birlikte mümkün olduğu 32 tekrarda önceki 9 şut kararı değiştirmedi. Kafa vuruşu da aynı.
+08  Bitiricilik;Düzeltildi;Açık oyunda 15 üstündeki yarım etki kaldırıldı. Aynı pozisyonda 20 düzeyindeki vuruş profili %27,89’dan %31,95’e çıktı. 8 ve 12 düzeyleri değişmedi.
+09  Tehdit;Düzeltildi;İki yönde 32 tekrar. Sekiz düşük kaliteli şut ek markaj yaratmadı. İki net pozisyonun etkisi zamanla söndü. Hız, hava topu ve koşu testleri geçti.
+10  Kademe;Düzeltildi;Serbest stoper 32 denemede ortalama 2,06 m kaydı. Ters tarafta boş rakip olduğunda merkezi tuttu. 240 lig maçı tekrarı birebir aynı.
+11  Karar testi;Doğrulandı;256 karar çiftinden 254’ünde pas görüldü. İkisinde pası göremeyen oyuncu şutu seçti. 0 ve 9 şut geçmişinde seçim değişmedi.
+12  İlk ölçüm;Deneme;240 eşleşmede ek markaj ortalama mesafeyi çok az etkiledi. Sabit pozisyonda 6, 12 ve 18 düzeyindeki üç savunmacı aynı 1,45 m hedefi seçti.
+13  Sıkılık;Düzeltildi;Tam sayı bölmesi düzeltildi. Aynı alıcıya karşı hedef mesafesi 6, 12 ve 18 düzeylerinde sırasıyla 1,35 m, 1,26 m ve 1,17 m oldu.
+14  Sahada takip;Doğrulandı;Merkezde 256 denemenin 61’inde mesafe aynı kaldı. Fizik motoru oyuncuları 1,40 m aralıkta tutmaya çalışıyor. Kanattan pasta 256/256 daha yakın takip oldu.
+15  Maçta takip;Ölçüldü;240 eşleşmede son üçte birdeki en yakın rakip ortalama 3,23 m uzaktaydı. Ek markajın tüm hücumlara yayılan belirgin bir etkisi görülmedi.
+16  Profiller;Doğrulandı;512’şer maçlık beş grupta yıldızın toplam golü eski ve yeni sürümde 470. Üç veya daha fazla gol attığı maç sayısı 21’den 28’e çıktı.
+17  Uyumluluk;Doğrulandı;Unity’de 20 maç .NET ile eşleşti. Yerel ağda iki maç normal ve gecikmeli iletimle sınandı. Yeniden bağlanma ve kayıt yükleme sonuçları aynı.
+18  Lig dengesi;Ölçüldü;Her sürümde 10.080 maç. 42 fikstürün 8’inde gol kralı en az 40 gol attı. Önceki sürümde hiçbiri bu sayıya ulaşmadı. Sezon dengesi açık.

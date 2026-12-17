@@ -57,7 +57,7 @@ namespace SuperLig.Core.Data
             var g = GameConfig.Current;
             double lo = g.StadiumGenSpread != null && g.StadiumGenSpread.Length > 0 ? g.StadiumGenSpread[0] : 0.70, hi = g.StadiumGenSpread != null && g.StadiumGenSpread.Length > 1 ? g.StadiumGenSpread[1] : 1.40;
             double k = lo + (hi - lo) * (h % 10007) / 10006.0;
-            int cap = (int)Math.Round(g.StadiumGenBase * Math.Pow(v, g.StadiumGenExp) * k / 100.0) * 100;
+            int cap = (int)Math.Round(g.StadiumGenBase * Sim.DMath.Pow(v, g.StadiumGenExp) * k / 100.0) * 100;
             int min = g.StadiumGenRange != null && g.StadiumGenRange.Length > 0 ? g.StadiumGenRange[0] : 1000, max = g.StadiumGenRange != null && g.StadiumGenRange.Length > 1 ? g.StadiumGenRange[1] : 80000;
             return Math.Max(min, Math.Min(max, cap));
         }

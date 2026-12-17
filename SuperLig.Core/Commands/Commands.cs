@@ -153,7 +153,7 @@ namespace SuperLig.Core.Commands
     }
 
     /// <summary>Duran top vurucu listesi (Squad › Set Pieces): Kind listesinin yeni hâli — sıralı oyuncu kimlikleri (A takımından, tekrarsız, en çok GameConfig.SetPieceListMax; boş = liste yok, motor seçer).
-    /// Her zaman verilebilir; ağda taşınır (CommandCodec), kayda girer (Club.SetPieceTakers).</summary>
+    /// GO TO MATCH'ten gün sonuna kadar kilitlidir (kadro ve taktik gibi — gün sonu tekrarı canlı maçla aynı vurucuları görmeli); ağda taşınır (CommandCodec), kayda girer (Club.SetPieceTakers).</summary>
     public sealed class SetPieceCommand : Command
     {
         public SetPieceKind Kind { get; set; }
@@ -625,7 +625,7 @@ namespace SuperLig.Core.Commands
         };
     }
 
-    public enum TacticOp { Select, SetStyle, SetMentality, SetInstruction }
+    public enum TacticOp { Select, SetStyle, SetMentality, SetInstruction, SetRole }
     /// <summary>Taktik yuvası hamlesi: Select (Slot 0–2 etkin olur; kadro tektir — ayrılınan yuvanın ilk 11'i ve yedekleri kurulu öteki yuvalara taşınır, kurulmamış yuva boş kalır) · SetStyle (Slot, Style etiketi/adı) · SetMentality (Slot, Mentality) · SetInstruction (Slot, Instr 0–7, Level −2 … +2).</summary>
     public sealed class TacticCommand : Command
     {
@@ -639,6 +639,7 @@ namespace SuperLig.Core.Commands
         {
             TacticOp.Select => $"Taktik: yuva {Slot + 1} etkin",
             TacticOp.SetStyle => $"Taktik: yuva {Slot + 1} stil {Style}",
+            TacticOp.SetRole => $"Taktik {Slot + 1} mevki {Instr} rol ve görev {Level}",
             TacticOp.SetInstruction => $"Taktik: yuva {Slot + 1} talimat {Instr} = {Level}",
             _ => $"Taktik: yuva {Slot + 1} mentalite {Mentality}"
         };

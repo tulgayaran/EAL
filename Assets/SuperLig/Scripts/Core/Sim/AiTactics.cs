@@ -223,7 +223,7 @@ namespace SuperLig.Core.Sim
             double tau = Math.Max(0.05, GameConfig.Current.AiStyleTemperature);
             var sc = new[] { gp, cp, wp, ca }; double mx = sc.Max(), sum = 0;
             var w = new double[sc.Length];
-            for (int i = 0; i < sc.Length; i++) { w[i] = Math.Exp((sc[i] - mx) / tau); sum += w[i]; }
+            for (int i = 0; i < sc.Length; i++) { w[i] = DMath.Exp((sc[i] - mx) / tau); sum += w[i]; }
             for (int i = 0; i < sc.Length; i++) w[i] /= sum;
             return w;
         }
@@ -326,16 +326,23 @@ namespace SuperLig.Core.Sim
             double sigma = (1 - accuracy) * 20;
 
             // Diziliş: her hazır dizilişte Quick Pick (dinlenme eşiği ve algı sapmasıyla) ile ilk 11'in yerdeki GERÇEK OVR toplamı
+            // Aynı kondisyonla sık oynayan oyuncu ile dinlenmiş alternatif arasında
+            // menajer, maçın önemi ve yakın fikstüre göre tercih yapar.
+            var loads = Fitness.RecentLoads(world, ctx.Date, new HashSet<int>(club.PlayerIds));
+            bool soon = world.MatchesOf(club.Id).Any(m => !m.Played && m.Date.Date > ctx.Date.Date && m.Date.Date <= ctx.Date.Date.AddDays(3));
+            double caution = profile == AiProfile.Cautious ? 1.15 : profile == AiProfile.Bold ? 0.85 : 1;
+            double rotation = (lowKey ? 7 : congested || soon ? 5 : 3) * caution;
+            double RotationCost(Player p) => loads.TryGetValue(p.Id, out var load) ? rotation * load.Fatigue : 0;
             string bestName = Lineup.DefaultFormation; double best = double.MinValue; Lineup bestLineup = null;
             foreach (var (name, _) in Lineup.Formations)
             {
-                var lu = Lineup.AutoPick(world, club, name, rest, noiseSeed, sigma, ctx.Competition, oppClubId: opponent?.Id ?? 0);   // insan kulübü otomatik oynatmada: yalnız o yarışmaya kayıtlı oyuncular
+                var lu = Lineup.AutoPick(world, club, name, rest, noiseSeed, sigma, ctx.Competition, oppClubId: opponent?.Id ?? 0, rotationCost: RotationCost);   // insan kulübü otomatik oynatmada: yalnız o yarışmaya kayıtlı oyuncular
                 double sum = 0;
                 foreach (var kv in lu.Slots)
                 {
                     if (!Lineup.IsPitchCode(kv.Value)) continue;
                     var p = world.GetPlayer(kv.Key); if (p == null) continue;
-                    sum += PositionFit.BestAtSlot(p, kv.Value).ovr;
+                    sum += PositionFit.BestAtSlot(p, kv.Value).ovr - RotationCost(p);
                 }
                 if (sum > best + 0.5) { best = sum; bestName = name; bestLineup = lu; }
             }
@@ -360,7 +367,9 @@ namespace SuperLig.Core.Sim
             for (int i = 0; i < t.Instr.Length && i < si.Length; i++) t.Instr[i] = si[i];
             double cg = GameConfig.Current.AiInstrContextGap; int shift = g >= cg ? 1 : g <= -cg ? -1 : 0;
             if (shift != 0) foreach (var ins in ContextSet) if (!IsCore(t.Style, ins)) Bump(t, ins, shift);
-            t.Familiarity = FamiliarityOf(club, t.Style);   // en sonda: kulübün o stildeki aşinalığı (Club.AiStyleFam; kurulmamışsa 100) — alışılan = bugünkü, çağrı sayısından bağımsız
+            t.Familiarity = FamiliarityOf(club, t.Style);
+            if (!club.IsHuman || target != null && !club.Tactics.Contains(target))
+                t.Roles = AssignRoles(world, club, t);   // en sonda: kulübün o stildeki aşinalığı (Club.AiStyleFam; kurulmamışsa 100) — alışılan = bugünkü, çağrı sayısından bağımsız
             // Günlük (yalnız lig maçı; ana günlük açıksa): aynı maç için ikinci hazırlık (canlı ekran + gün sonu tekrarı) yazılmaz
             if (ctx.Competition == CompetitionKind.SuperLig && Data.GameLog.IsOpen)
             {
@@ -380,6 +389,87 @@ namespace SuperLig.Core.Sim
                 }
             }
         }
+        // A manager first picks a shape and a team plan. Duties then depend on cover,
+        // team style and what this particular XI can execute.
+        internal static RolePlan AssignRoles(World world, Club club, Tactic t)
+        {
+            var result = new RolePlan();
+            var shape = t.Lineup;
+            if (shape == null) return result;
+            bool pivot = shape.OccupiedCodes.Any(s => s.StartsWith("DM", StringComparison.Ordinal));
+            bool cautious = t.Mentality <= Mentality.Defensive, push = t.Mentality >= Mentality.Attacking;
+            bool wide = t.Style == TacticStyle.WingPlay;
+            bool possession = t.Style == TacticStyle.ControlPossession;
+            bool press = t.Style == TacticStyle.Gegenpress;
+            bool direct = t.Style == TacticStyle.CounterAttack || t.Style == TacticStyle.ParkTheBus;
+            // Only one covering defender. Compare each centre-back with his alternative
+            // job so the player who is needed most in the line can stay there.
+            int recovery = -1;
+            double advantage = double.MinValue;
+            int cover = RolePlan.Encode(PlayerRole.Cover, RoleDuty.Defend);
+            int line = RolePlan.Encode(PlayerRole.CentralDefender, RoleDuty.Defend);
+            for (int i = 0; i < Lineup.Pitch.Length; i++)
+            {
+                if (!RolePlan.Accepts(i, cover)) continue;
+                int? id = shape.PlayerAt(Lineup.Pitch[i].Code);
+                if (!id.HasValue) continue;
+                var player = world.GetPlayer(id.Value);
+                if (player == null) continue;
+                double gain = RolePlan.Fit(player, cover) - 0.6 * RolePlan.Fit(player, line);
+                if (gain > advantage) { recovery = i; advantage = gain; }
+            }
+            bool overlap = false, creator = false, stopper = false;
+            for (int i = 0; i < Lineup.Pitch.Length; i++)
+            {
+                var slot = Lineup.Pitch[i];
+                int? id = shape.PlayerAt(slot.Code);
+                if (!id.HasValue) continue;
+                var p = world.GetPlayer(id.Value);
+                if (p == null) continue;
+                bool side = slot.Col == 0 || slot.Col == 4;
+                bool back = side && slot.Row >= 3;
+                bool wideForward = side && !back;
+                bool pair = slot.Row == 0 && slot.Col == 1 && shape.PlayerAt("STR").HasValue;
+                bool screen = !side && (slot.Row == 3 || (!pivot && slot.Row == 2 && slot.Col == 1));
+                RoleDuty duty = RoleDuty.Support;
+                if (screen || slot.IsGk && !press || back && cautious) duty = RoleDuty.Defend;
+                else if (slot.Row == 0 && !pair || wideForward && !cautious && (slot.Col == 0 || push)
+                    || back && !overlap && (pivot || slot.Row == 3) && (wide || push)
+                    || slot.Row == 1 && !side && push) duty = RoleDuty.Attack;
+
+                double best = double.MinValue;
+                int choice = 0;
+                foreach (int value in RolePlan.Choices(i))
+                {
+                    if (value == 0) continue;
+                    var job = RolePlan.Role(value);
+                    var task = RolePlan.Duty(value);
+                    if (back && overlap && task == RoleDuty.Attack || stopper && job == PlayerRole.Stopper) continue;
+                    if (job == PlayerRole.Cover && i != recovery) continue;
+                    if (screen && task != RoleDuty.Defend) continue;
+                    bool maker = job == PlayerRole.AdvancedPlaymaker || job == PlayerRole.DeepLyingPlaymaker ||
+                        job == PlayerRole.WidePlaymaker;
+                    double score = RolePlan.Fit(p, value) + (task == duty ? 2.1 : 0) + 0.006 * club.Familiarity.Practice(p.Id, value);
+                    if (maker && creator) score -= 2.1;
+                    if (press && (job == PlayerRole.PressingForward || job == PlayerRole.BallWinningMidfielder ||
+                        job == PlayerRole.SweeperKeeper || job == PlayerRole.BoxToBox)) score += 2.3;
+                    if (possession && (maker || job == PlayerRole.BallPlayingDefender || job == PlayerRole.FalseNine ||
+                        job == PlayerRole.InvertedFullBack)) score += 1.7;
+                    if (wide && (job == PlayerRole.Winger || job == PlayerRole.WingBack || job == PlayerRole.TargetForward)) score += 2.1;
+                    if (direct && (job == PlayerRole.AdvancedForward || job == PlayerRole.Anchor || job == PlayerRole.Cover ||
+                        job == PlayerRole.Goalkeeper || job == PlayerRole.FullBack)) score += 1.8;
+                    if (pair && task == RoleDuty.Support) score += 1.3;
+                    if (score > best) { choice = value; best = score; }
+                }
+                result.Set(i, choice);
+                overlap |= back && RolePlan.Duty(choice) == RoleDuty.Attack;
+                stopper |= RolePlan.Role(choice) == PlayerRole.Stopper;
+                var role = RolePlan.Role(choice);
+                creator |= role == PlayerRole.AdvancedPlaymaker || role == PlayerRole.DeepLyingPlaymaker || role == PlayerRole.WidePlaymaker;
+            }
+            return result;
+        }
+
         private static readonly HashSet<string> _logKeys = new HashSet<string>(); private static DateTime _logDate = DateTime.MinValue;   // günlük: aynı gün aynı maç için ikinci hazırlık yazılmaz
 
         private static void Bump(Tactic t, Instruction i, int d) => t.Set(i, t.Get(i) + d);

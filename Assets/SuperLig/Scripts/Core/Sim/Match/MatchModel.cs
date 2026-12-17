@@ -33,6 +33,61 @@ namespace SuperLig.Core.Sim.Matches
     /// <summary>Oyuncu bileşik puanları (1–20 ölçeği; MatchRatings.Compute). Düellolar bunlarla oynanır.</summary>
     public enum Comp { BuildUp, Carry, Create, Cross, Finish, LongShot, Heading, Defend, Press, Aerial, Pace, GkStop, GkAerial, GkDist, FreeKick, Penalty, Corner, Count }
 
+    /// <summary>Yalnız yerel simülasyonda hesaplanan vuruş ayrıntısı. Kayıt veya ağ şemasının parçası değildir.</summary>
+    public sealed class ShotMeasurement
+    {
+        public double Probability { get; }
+        public double? Xgot { get; }
+        public int KeeperId { get; }
+        public double Arrival { get; }
+        public bool ProtectedSave { get; }
+
+        internal ShotMeasurement(double probability, double? xgot, int keeperId, double arrival, bool protectedSave)
+        {
+            Probability = probability;
+            Xgot = xgot;
+            KeeperId = keeperId;
+            Arrival = arrival;
+            ProtectedSave = protectedSave;
+        }
+    }
+
+    /// <summary>Takım veya oyuncunun gösterim saatine kadar gerçekleşen vuruşları.
+    /// Kısmi veri bir toplammış gibi sunulmaz. İsabetsiz vuruş için hedef ölçümü gerekmez.</summary>
+    public struct ShotTotals
+    {
+        public int Shots { get; private set; }
+        public int Goals { get; private set; }
+        public int Saved { get; private set; }
+        public int Blocked { get; private set; }
+        public int Posts { get; private set; }
+        public int BigChances { get; private set; }
+        public int OnTarget => Goals + Saved;
+        public int Missed => Shots - OnTarget - Blocked - Posts;
+        public double Xg { get; private set; }
+        private double probability, xgot;
+        private int estimated, measured;
+        public double? FinishTotal => estimated == Shots ? probability : (double?)null;
+        public double? Xgot => measured == OnTarget ? xgot : (double?)null;
+
+        internal void Add(MatchEvent e)
+        {
+            Shots++;
+            Xg += e.Xg;
+            if (e.Xg >= 0.20) BigChances++;
+            if (e.Measurement != null) { probability += e.Measurement.Probability; estimated++; }
+            if (e.Type == MatchEventType.Goal) Goals++;
+            else if (e.Outcome == ShotOutcome.Saved) Saved++;
+            else
+            {
+                if (e.Outcome == ShotOutcome.Blocked) Blocked++;
+                if (e.Outcome == ShotOutcome.Post) Posts++;
+                return;
+            }
+            if (e.Measurement?.Xgot is double value) { xgot += value; measured++; }
+        }
+    }
+
     /// <summary>Maç olayı: saniye, tür, takım (0 ev / 1 deplasman), koridor, evre, oyuncular, sonuç. 2D görsel ve yorum bu akıştan üretilir.</summary>
     public sealed class MatchEvent
     {
@@ -54,6 +109,10 @@ namespace SuperLig.Core.Sim.Matches
         public int OtherId { get; set; } = -1;      // rakip (düelloda savunan / kaleci) ya da asist
         public bool Success { get; set; }
         public ChanceType Chance { get; set; }
+        [field: NonSerialized] public ShotMeasurement Measurement { get; internal set; }
+        public bool IsShotVisible(double clock) =>
+            (Type == MatchEventType.Goal || Type == MatchEventType.Chance) &&
+            At <= clock && (Measurement == null || Measurement.Arrival <= clock);
         public double Xg { get; set; }
         /// <summary>Ofsayt olayında: oyuncunun pas anında ofsayt çizgisinin (sondan ikinci rakip) kaç metre ötesinde olduğu — kılpayı ofsayt (0,3 m+).</summary>
         public double Margin { get; set; }
@@ -115,10 +174,10 @@ namespace SuperLig.Core.Sim.Matches
         public double Points { get; set; }
         public bool Played => OnSecond >= 0;
         public double Rating => Played ? Math.Round(Math.Max(3.0, Math.Min(10.0, 6.7 + Points)), 1) : 0;
-        /// <summary>Sonuç payı (maç sürerken motor her adımda o anki skora göre yazar: galibiyet / mağlubiyet / fark, gol yememe, olay dengesi); maç bitince Points'e katılır ve sıfırlanır. Canlı puanda maçın ilerleyişiyle açılır — son düdükte sıçrama olmaz.</summary>
+        /// <summary>Oyuncunun sahadaki süresine göre motorun güncellediği düzeltme. Bitişte Points'e aktarılır.</summary>
         public double ResultPts { get; set; }
-        /// <summary>Canlı puan (maç sürerken): puan birikimi maçın ilerleyişine göre açılır — 0'da ×0,6, bitişte ×1,0; sonuç payı ilerleyişle doğrusal (bitişte tam) — erken dakikalarda birkaç ikili mücadele puanı uçurmaz, maç ilerledikçe gerçek değerine oturur, son düdükte değişmez.</summary>
-        public double RatingAt(double progress) { double pr = Math.Max(0, Math.Min(1, progress)); return Played ? Math.Round(Math.Max(3.0, Math.Min(10.0, 6.7 + Points * (0.6 + 0.4 * pr) + ResultPts)), 1) : 0; }   // sonuç payı motorda sahadaki süreyle zaten ölçekli
+        /// <summary>Süre düzeltmesi zaten ResultPts içinde. Maç saatiyle ikinci kez ölçekleme yapılmaz.</summary>
+        public double RatingAt(double progress) => Played ? Math.Round(Math.Max(3.0, Math.Min(10.0, 6.7 + Points + ResultPts)), 1) : 0;
         public int Goals, Assists, Shots, OnTarget, DuelsWon, DuelsLost, ChancesCreated, Saves, Fouls, Yellow;
         public bool Red;
         public InjurySeverity? Injury { get; set; }
@@ -156,6 +215,40 @@ namespace SuperLig.Core.Sim.Matches
 
     public sealed class MatchReport
     {
+        /// <summary>Özet için varsayılan olarak maçın tamamını al. Canlı görünüm kendi saatini verir.</summary>
+        public ShotTotals ShotsAt(int team, double clock = double.PositiveInfinity, int playerId = -1)
+        {
+            var result = new ShotTotals();
+            foreach (var e in Events)
+            {
+                if (e.At > clock) break;
+                if (e.Team == team && (playerId < 0 || e.PlayerId == playerId) && e.IsShotVisible(clock))
+                    result.Add(e);
+            }
+            return result;
+        }
+
+        // Kaleci değişikliklerinde vuruş anındaki kaleciye yaz. Süre kuralıyla oluşan zorunlu
+        // kurtarışları performans olarak sayma. Bilinmeyen hedefte kısmi toplam döndürme.
+        public (int faced, double? prevented) KeeperAt(int team, int keeperId, double clock = double.PositiveInfinity)
+        {
+            double prevented = 0;
+            int faced = 0;
+            foreach (var e in Events)
+            {
+                if (e.At > clock) break;
+                if (e.Team == team || !e.IsShotVisible(clock) ||
+                    (e.Type != MatchEventType.Goal && e.Outcome != ShotOutcome.Saved)) continue;
+                var measurement = e.Measurement;
+                if (measurement == null) return (0, null);
+                if (measurement.KeeperId != keeperId || measurement.ProtectedSave) continue;
+                if (!measurement.Xgot.HasValue) return (0, null);
+                faced++;
+                prevented += measurement.Xgot.Value - (e.Type == MatchEventType.Goal ? 1 : 0);
+            }
+            return (faced, prevented);
+        }
+
         /// <summary>İki takımın oynadığı taktik seçeneklerinin süreleri (0 ev sahibi, 1 deplasman).</summary>
         public TacticUsage[] Usage { get; } = { new TacticUsage(), new TacticUsage() };
         public int Seed { get; set; }
@@ -165,6 +258,17 @@ namespace SuperLig.Core.Sim.Matches
         public int AwayGoals { get; set; }
         public int TotalSeconds { get; set; }
         public int FirstHalfSeconds { get; set; }
+        /// <summary>Gösterim ve istatistik için gerçek devre düdüğü. Bir şutun uçuşu
+        /// devreyi yarım saniyeye taşıyabilir. Eski tam saniye alanı değişmez.</summary>
+        public double HalfTimeAt
+        {
+            get
+            {
+                foreach (var e in Events)
+                    if (e.Type == MatchEventType.HalfTime) return Math.Max(e.At, FirstHalfSeconds);
+                return FirstHalfSeconds;
+            }
+        }
         /// <summary>Uzatma tabelası (dördüncü hakemin gösterdiği uzatma, dakika; 0 = henüz gösterilmedi): devrenin 45. / 90. dakikasından GameConfig.MatchAddedBoardLead dakika önce motor o anki
         /// uzatmayı yazar — EN AZ uzatmadır (tam dakikaya aşağı yuvarlı; sonradan oyalanmayla uzayabilir, kısalmaz). Maç ekranı skorun yanında kırmızı "+3" gösterir.</summary>
         public int AddedFirst { get; set; }
@@ -261,6 +365,9 @@ namespace SuperLig.Core.Sim.Matches
         public Lineup Lineup { get; set; }
         public Tactic Tactic { get; set; }
         public bool Home { get; set; }
+        // Geçici maç bağlamı. Fikstürden her simülasyonda yeniden türetilir.
+        internal bool Final { get; set; }
+        internal bool Friendly { get; set; }
         /// <summary>Galibiyet primi / aylık maaş yükü (0 = prim yok): takım canlanması MatchBonusBoost × √min(1, oran) — bkz. MatchSim.Build.</summary>
         public double BonusRatio { get; set; }
         /// <summary>İnsan menajerin takımı: motor kendiliğinden oyuncu değiştirmez (yorgunluk değişikliği yok; yalnız sakatlanan oyuncu zorunlu olarak değiştirilir), taktik tepkisi vermez. Otomatik oynatmada insan kulübü de false (yapay zekâ yönetir).</summary>
@@ -281,6 +388,15 @@ namespace SuperLig.Core.Sim.Matches
         /// <summary>İNSAN KULÜBÜNÜN TAKTİK AŞİNALIĞI (girdinin hazırlandığı andaki değerlerin kopyası; motor yalnız okur — maç günü değişmediğinden canlı ekran ile gün sonu tekrarı aynı değeri görür):
         /// motor oynanan dizilişe, stile ve mentaliteye göre birleşik aşinalığı kendisi hesaplar (TacticFamiliarity.Combined) — maç içinde üçünden biri değişince yeniden. null: yapay zekâ kulübü / ölçüm aracı.</summary>
         public TacticFamiliarity Fam { get; set; }
+        // Frozen with the squad at kickoff. A mid-match preset must not read tomorrow's training.
+        internal IReadOnlyDictionary<long, int> RolePractice { get; private set; }
+        public void FreezePractice(TacticFamiliarity source)
+        {
+            RolePractice = source == null || source.RolePractice.Count == 0 ? null :
+                new SortedDictionary<long, int>(source.RolePractice);
+        }
+        internal int Practice(int id, int code) =>
+            RolePractice != null && RolePractice.TryGetValue(((long)id << 8) | (byte)code, out int v) ? v : 0;
         /// <summary>YAPAY ZEKÂ KULÜBÜ — stil başına aşinalık (dizin = TacticStyle; null = bilinmiyor): maç içinde stil değişince takım GEÇTİĞİ STİLİN aşinalığıyla oynar (Club.AiStyleFam).
         /// null ise stil değişimi aşinalığı değiştirmez. İnsan kulübünde kullanılmaz (Fam).</summary>
         public double[] StyleFamiliarity { get; set; }
@@ -295,7 +411,7 @@ namespace SuperLig.Core.Sim.Matches
         public MatchTeamInput ForEngine()
         {
             var c = (MatchTeamInput)MemberwiseClone();
-            if (Tactic != null) c.Tactic = new Tactic { Style = Tactic.Style, Mentality = Tactic.Mentality, Familiarity = Tactic.Familiarity, Instr = Tactic.InstrCopy() };
+            if (Tactic != null) c.Tactic = new Tactic { Style = Tactic.Style, Mentality = Tactic.Mentality, Familiarity = Tactic.Familiarity, Instr = Tactic.InstrCopy(), Roles = Tactic.Roles.Copy() };
             return c;
         }
     }

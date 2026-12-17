@@ -6,7 +6,7 @@ using SuperLig.Core.Model;
 namespace SuperLig.Core.Sim
 {
     /// <summary>Antrenman seansı türü (takvim hücresi). Match hücresi saklanmaz — maç günü takvimden gelir, o güne antrenman konmaz. None = seçilmemiş ("Choose a training…").</summary>
-    public enum TrainingSession : byte { Physical, Attacking, Defending, Tactical, Possession, Rest, Technical, MatchPractice, None }
+    public enum TrainingSession : byte { Physical, Attacking, Defending, Tactical, Possession, Rest, Technical, MatchPractice, None = 8, SetPieces = 9, Goalkeeping = 10 }
 
     /// <summary>
     /// Antrenman takvimi — FM'deki gibi gün gün, her günde iki seans (sabah / öğleden sonra). Menajer takvim ızgarasında hücreleri boyar (TrainingCommand).
@@ -143,6 +143,8 @@ namespace SuperLig.Core.Sim
             if (s.StartsWith("phy")) return TrainingSession.Physical; if (s.StartsWith("att")) return TrainingSession.Attacking; if (s.StartsWith("def")) return TrainingSession.Defending;
             if (s.StartsWith("tac")) return TrainingSession.Tactical; if (s.StartsWith("pos")) return TrainingSession.Possession; if (s.StartsWith("res")) return TrainingSession.Rest;
             if (s.StartsWith("tec")) return TrainingSession.Technical; if (s.StartsWith("mp") || s.StartsWith("mat")) return TrainingSession.MatchPractice;
+            if (s.StartsWith("set")) return TrainingSession.SetPieces;
+            if (s.StartsWith("gk") || s.StartsWith("goal")) return TrainingSession.Goalkeeping;
             return TrainingSession.None;
         }
         /// <summary>KALIPLI PLAN (yapay zekâ kulübü): maçtan sonraki GameConfig.AiTrainRestAfter gün kalıbın ertesi gün çifti; maça AiPatternDays gün ve daha az kaldıysa o günün çifti; daha uzakta varsayılan hafta.
@@ -157,7 +159,7 @@ namespace SuperLig.Core.Sim
         /// <summary>Kulübün o güne elle yazılmış seansı var mı (menajerin takvimi).</summary>
         public bool TryGet(int day, out (TrainingSession am, TrainingSession pm) v) => _days.TryGetValue(day, out v);
         /// <summary>Ayar dosyasındaki seans kodu (TrainingSession sırası: 0 Physical · 1 Attacking · 2 Defending · 3 Tactical · 4 Possession · 5 Rest · 6 Technical · 7 Match Practice); geçersiz kod Rest.</summary>
-        private static TrainingSession Coded(int v) => v >= 0 && v < (int)TrainingSession.None ? (TrainingSession)v : TrainingSession.Rest;
+        private static TrainingSession Coded(int v) => v >= 0 && v <= (int)TrainingSession.Goalkeeping && v != (int)TrainingSession.None ? (TrainingSession)v : TrainingSession.Rest;
 
         /// <summary>Gün iki seansıyla ayarlı mı (None sayılmaz).</summary>
         public bool IsSet(int day) => _days.TryGetValue(day, out var v) && v.am != TrainingSession.None && v.pm != TrainingSession.None;
@@ -178,13 +180,15 @@ namespace SuperLig.Core.Sim
         }
 
         /// <summary>Palet sırası (None hariç).</summary>
-        public static readonly TrainingSession[] All = { TrainingSession.Physical, TrainingSession.Attacking, TrainingSession.Defending, TrainingSession.Technical, TrainingSession.Tactical, TrainingSession.Possession, TrainingSession.MatchPractice, TrainingSession.Rest };
+        public static readonly TrainingSession[] All = { TrainingSession.Physical, TrainingSession.Attacking, TrainingSession.Defending, TrainingSession.Technical, TrainingSession.Tactical, TrainingSession.Possession, TrainingSession.MatchPractice, TrainingSession.SetPieces, TrainingSession.Goalkeeping, TrainingSession.Rest };
 
         public static string Label(TrainingSession s) => s switch
         {
             TrainingSession.Physical => "Physical", TrainingSession.Attacking => "Attacking", TrainingSession.Defending => "Defending",
             TrainingSession.Tactical => "Tactical", TrainingSession.Possession => "Possession", TrainingSession.Technical => "Technical",
-            TrainingSession.MatchPractice => "Match Practice", TrainingSession.None => "Choose a training…", _ => "Rest"
+            TrainingSession.MatchPractice => "Match Practice",
+            TrainingSession.SetPieces => "Set Pieces", TrainingSession.Goalkeeping => "Goalkeeping",
+            TrainingSession.None => "Choose a training…", _ => "Rest"
         };
 
         /// <summary>Seansın etkileri (fırça kutusunun üstüne gelince açılan etiket — TrainingPage): (ne, ok — artı yukarı, eksi aşağı, sayısı ok sayısı —, iyi mi). Rakam yok.
@@ -195,12 +199,14 @@ namespace SuperLig.Core.Sim
             switch (s)
             {
                 case TrainingSession.Physical: l.Add(("Energy loss in matches", -1, true)); break;
-                case TrainingSession.Attacking: l.Add(("Finishing, long shots, headers, penalties", 1, true)); l.Add(("Creativity", 1, true)); break;
-                case TrainingSession.Defending: l.Add(("Tackling, marking, positioning", 1, true)); l.Add(("Defensive headers", 1, true)); l.Add(("Pressing", 1, true)); break;
-                case TrainingSession.Possession: l.Add(("Build-up passing", 1, true)); l.Add(("Creativity", 1, true)); l.Add(("Pass errors", -1, true)); l.Add(("Rushed passes", -1, true)); break;
-                case TrainingSession.Technical: l.Add(("Dribbling, crossing", 1, true)); l.Add(("Free kicks", 1, true)); l.Add(("Control errors", -1, true)); break;
+                case TrainingSession.Attacking: l.Add(("Run timing and box movement", 1, true)); break;
+                case TrainingSession.Defending: l.Add(("Defensive shape and cover", 1, true)); break;
+                case TrainingSession.Possession: l.Add(("Passing options", 1, true)); l.Add(("Rushed passes under pressure", -1, true)); break;
+                case TrainingSession.Technical: l.Add(("Pass and control errors", -1, true)); break;
                 case TrainingSession.Tactical: l.Add(("Tactic familiarity", 1, true)); break;
                 case TrainingSession.MatchPractice: l.Add(("Match sharpness", 1, true)); l.Add(("Attacking, defending, possession, technical", 1, true)); break;
+                case TrainingSession.SetPieces: l.Add(("Corner and free-kick delivery", 1, true)); l.Add(("Set-piece marking", 1, true)); break;
+                case TrainingSession.Goalkeeping: l.Add(("Keeper handling and sweep timing", 1, true)); break;
                 case TrainingSession.None: return l;
             }
             var r = TeamTraining.ConditionRange(s);
@@ -292,10 +298,50 @@ namespace SuperLig.Core.Sim
 
         /// <summary>Yapay zekâ kulübünün o günkü iki seansı: sıradaki maçın kalıbından, maça kalan güne göre.</summary>
         public static (TrainingSession am, TrainingSession pm) SessionsFor(World world, Club club, DayOfWeek dow, int sinceLast, int toNext, Match next)
-            => TrainingSchedule.PlanFor(dow, sinceLast, toNext, PatternFor(world, club, next));
+        {
+            var plan = TrainingSchedule.PlanFor(dow, sinceLast, toNext, PatternFor(world, club, next));
+            // Maç sonrası dinlenme ve taktik çalışmaları korunur. Bir maç döngüsünde
+            // en fazla bir teknik seans aynı yükte bir uzmanlık çalışmasına ayrılır.
+            if (next == null || club == null || sinceLast <= GameConfig.Current.AiTrainRestAfter || toNext != 3) return plan;
+            int cycle = ((next.Date.Date - world.Settings.SeasonStart.Date).Days / 7 + club.Id) % 3;
+            if (cycle == 0) return plan;
+            var drill = cycle == 1 ? TrainingSession.SetPieces : TrainingSession.Goalkeeping;
+            if (plan.am == TrainingSession.Technical) plan.am = drill;
+            else if (plan.pm == TrainingSession.Technical) plan.pm = drill;
+            return plan;
+        }
     }
 
-    /// <summary>Beş alan seviyesi (0–100) ve maça yansıması.</summary>
+    // Oyuncuya ait maçlık hazırlık. Sıfır, hiçbir düzeltme yapılmaması demektir.
+    public readonly struct MatchPreparation
+    {
+        public readonly double Run, Shape, Support, Rush, Control, Pass, Energy;
+        public readonly double Delivery, Keeper;
+
+        public MatchPreparation(TrainingEffect effect, double attendance, bool keeper, Player player)
+        {
+            this = default;
+            if (effect == null || attendance <= 0) return;
+            var c = GameConfig.Current;
+            double Scale(double level, double setting, double cap)
+                => Math.Max(-0.5, Math.Min(1, level)) * Math.Min(1, attendance)
+                    * Math.Min(cap, Math.Max(0, setting)) / 100.0;
+            Energy = Scale(effect.Physical, c.TrainPhysicalEnergyPct, 5);
+            if (player != null)
+            {
+                if (keeper && player.Position == Position.GK) Keeper = attendance * effect.Drill(player, true);
+                else if (!keeper) Delivery = attendance * effect.Drill(player, false);
+            }
+            if (keeper) return;
+            Run = Scale(effect.Attacking, c.TrainAttackPct, 12);
+            Shape = Scale(effect.Defending, c.TrainDefendPct, 12);
+            Support = Scale(effect.Possession, c.TrainPossessionPct, 8);
+            Rush = Scale(effect.Possession, c.TrainRushedPct, 8);
+            Pass = Scale(effect.Technical, Math.Min(c.TrainPassErrPct, c.TrainTechnicalPct), 4);
+            Control = Scale(effect.Technical, c.TrainControlErrPct, 6);
+        }
+    }
+
     public enum TrainingArea : byte { Attacking, Defending, Possession, Technical, Physical }
 
     /// <summary>
@@ -306,9 +352,8 @@ namespace SuperLig.Core.Sim
     /// NÖTR NOKTA = NÖTR PLANIN DENGESİ (Neutral, NeutralPlan). NÖTR PLAN VARSAYILAN HAFTADIR (karar; TrainingSchedule.DefaultFor, GameConfig.TrainDefaultWeek): haftada Physical 1, Attacking 2, Defending 2,
     /// Possession 1, Technical 2, Tactical 2, Match Practice 1. Bu haftalık sayılarla (seans / 7 gün gün, Match Practice'in çeyrek payları dâhil, antrenör ×1) ulaşılan denge seviyesi "etkisiz" (%0) sayılır; motor bu seviyelerde
     /// antrenmansız kalibrasyonla aynı oynar. Normalize değer (Normalized): seviye ≥ nötr → (seviye − nötr) / (100 − nötr) ∈ [0, 1]; altında → (seviye − nötr) / nötr × 0,5 ∈ [−0,5, 0] — hiç çalışılmayan alan
-    /// en çok tavan etkinin yarısı kadar eksi verir. Maça etki (TrainingEffect; motorda takımın bileşiklerine ve birkaç takım çarpanına): Attacking → Finish / LongShot / Heading / Penalty ×(1 + TrainAttackPct% × a),
-    /// Create ×(1 + ½); Defending → Defend ×(1 + TrainDefendPct% × d), Aerial ×(1 + ¾), Press ×(1 + ½); Possession → BuildUp ×(1 + TrainPossessionPct% × p), Create ×(1 + ½), pas sapması ×(1 − TrainPassErrPct% × p),
-    /// aceleci pas olasılığı ×(1 − TrainRushedPct% × p); Technical → Carry / Cross ×(1 + TrainTechnicalPct% × t), FreeKick ×(1 + 1¼), kontrol hatası ×(1 − TrainControlErrPct% × t); Physical → enerji kaybı ×(1 − TrainPhysicalEnergyPct% × f).
+    /// en çok tavan etkinin yarısı kadar eksi verir. Maç hazırlığı yalnız ilgili olayın hatasını veya hareket tercihini değiştirir.
+    /// Ham yetenekler ve maç bileşikleri aynı kalır. Sınırlar MatchPreparation içinde tek yerde uygulanır.
     ///
     /// Yük ve kondisyon: Load Rest 0 · Tactical / Technical / Possession 1 · Attacking / Defending 2 · Physical / Match Practice 3; ConditionMod seans başına aralıktan kurayla (GameConfig.TrainCond*): Rest [+2, +4] · yük 1 olanlar [0, +1] · Attacking / Defending [−2, −1] · Physical [−3, −2] · Match Practice [−4, −3].
     /// Antrenman sakatlığı (GameSession.DailyCondition): maç olmayan günde her sağlıklı oyuncu için olasılık TrainingInjuryPerMille/1000 × günün yükü × yatkınlık (0,5–1,5) × (1 + max(0, 75 − kondisyon)/25);
@@ -316,10 +361,27 @@ namespace SuperLig.Core.Sim
     /// Antrenör çarpanı (Sim.StaffEffects): teknik ekibin niteliklerinden alan başına ×1,00 → ×1,30 (her kulüpte kendi ekibinden; personeli olmayan kulüp ve personelsiz oyun ×1,00); takım seanslarının kazanımını (alanın koçları),
     /// taktik aşinalığının seans kazancını (Tactic.DailyChange; Tactical) ve bireysel antrenmanın iki hızını (IndividualTraining; Technical + Mental, kalecide kaleci koçu) çarpar; erime, maçla gelen aşinalık ve
     /// Match Practice'in maç formu katkısı çarpılmaz.
-    /// Match Practice: maç formu seans başına +TrainMatchPracticeSharpness (en çok TrainMatchPracticeSharpnessCap'e kadar), aşinalık +0,5 (TacticalUnits 1/3).
+    /// Match Practice: maç formu ilk seansta +TrainMatchPracticeSharpness, ikincide yarısı (en çok TrainMatchPracticeSharpnessCap'e kadar), aşinalık +0,5 (TacticalUnits 1/3).
     /// </summary>
     public static class TeamTraining
     {
+        // Altyapı için ayrı program. Maç pratiği resmî süre üretmez ve A takımının
+        // maç hazırlığına yazılmaz. İki çalışmanın arasında toparlanma günü bulunur.
+        public static (TrainingSession am, TrainingSession pm) YouthSessions(DayOfWeek day, bool holiday)
+        {
+            if (holiday) return (TrainingSession.Rest, TrainingSession.Rest);
+            switch (day)
+            {
+                case DayOfWeek.Monday: return (TrainingSession.Physical, TrainingSession.Technical);
+                case DayOfWeek.Tuesday: return (TrainingSession.Defending, TrainingSession.Tactical);
+                case DayOfWeek.Wednesday:
+                case DayOfWeek.Saturday: return (TrainingSession.MatchPractice, TrainingSession.Rest);
+                case DayOfWeek.Thursday: return (TrainingSession.Technical, TrainingSession.Rest);
+                case DayOfWeek.Friday: return (TrainingSession.Attacking, TrainingSession.Possession);
+                default: return (TrainingSession.Rest, TrainingSession.Rest);
+            }
+        }
+
         public const int Areas = 5;
         public const double MatchPracticeShare = 0.25;   // dört beceri alanına çeyrek seans
 
@@ -338,6 +400,7 @@ namespace SuperLig.Core.Sim
         {
             TrainingSession.Rest => 0, TrainingSession.None => 0,
             TrainingSession.Tactical => 1, TrainingSession.Technical => 1, TrainingSession.Possession => 1,
+            TrainingSession.SetPieces => 1, TrainingSession.Goalkeeping => 1,
             TrainingSession.Attacking => 2, TrainingSession.Defending => 2,
             _ => 3
         };
@@ -350,6 +413,7 @@ namespace SuperLig.Core.Sim
             {
                 TrainingSession.Rest => c.TrainCondRest,
                 TrainingSession.Tactical => c.TrainCondCalm, TrainingSession.Technical => c.TrainCondCalm, TrainingSession.Possession => c.TrainCondCalm,
+            TrainingSession.SetPieces => c.TrainCondCalm, TrainingSession.Goalkeeping => c.TrainCondCalm,
                 TrainingSession.Attacking => c.TrainCondAttDef, TrainingSession.Defending => c.TrainCondAttDef,
                 TrainingSession.Physical => c.TrainCondPhysical, TrainingSession.MatchPractice => c.TrainCondMatchPractice,
                 _ => null
@@ -371,7 +435,7 @@ namespace SuperLig.Core.Sim
         /// <summary>Seans kazanımı (× (1 − seviye/100)): beceri alanları TrainSessionGain, Physical TrainPhysicalSessionGain.</summary>
         public static double Gain(TrainingArea a) => a == TrainingArea.Physical ? GameConfig.Current.TrainPhysicalSessionGain : GameConfig.Current.TrainSessionGain;
         /// <summary>Günlük erime payı: 1 − 0,5^(1/yarı ömür).</summary>
-        public static double Decay(TrainingArea a) => 1.0 - Math.Pow(0.5, 1.0 / Math.Max(1.0, HalfLife(a)));
+        public static double Decay(TrainingArea a) => 1.0 - DMath.Pow(0.5, 1.0 / Math.Max(1.0, HalfLife(a)));
 
         /// <summary>Seansın alanlara payı: kendi alanı 1; Match Practice dört beceri alanına 0,25; Tactical / Rest / None 0.</summary>
         public static IEnumerable<(TrainingArea area, double share)> Shares(TrainingSession s)
@@ -420,19 +484,20 @@ namespace SuperLig.Core.Sim
             }
         }
 
-        /// <summary>Takım günlüğü: alanın normalize değerinin (−0,5 … +1) motordaki karşılığı — MatchSim.ApplyTraining ile aynı çarpanlar (GameConfig Train…Pct), tek satır. Create hem Attacking'in hem
-        /// Possession'ın çarpanını alır (ikisi çarpılır).</summary>
+        /// <summary>Tam katılımda, ilgili olay için referans etki.</summary>
         public static string MatchEffectText(TrainingArea a, double v)
         {
-            var c = GameConfig.Current;
-            string X(double pct, double k = 1.0) => "×" + (1.0 + pct / 100.0 * k * v).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+            var e = new TrainingEffect();
+            e.Set(a, v);
+            var prep = new MatchPreparation(e, 1, false, null);
+            string X(double k) => "×" + (1 - k).ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
             switch (a)
             {
-                case TrainingArea.Attacking: return $"Finish / LongShot / Heading / Penalty {X(c.TrainAttackPct)} · Create {X(c.TrainAttackPct, 0.5)}";
-                case TrainingArea.Defending: return $"Defend {X(c.TrainDefendPct)} · Aerial {X(c.TrainDefendPct, 0.75)} · Press {X(c.TrainDefendPct, 0.5)}";
-                case TrainingArea.Possession: return $"BuildUp {X(c.TrainPossessionPct)} · Create {X(c.TrainPossessionPct, 0.5)} · pas sapması {X(-c.TrainPassErrPct)} · aceleci pas {X(-c.TrainRushedPct)}";
-                case TrainingArea.Technical: return $"Carry / Cross {X(c.TrainTechnicalPct)} · FreeKick {X(c.TrainTechnicalPct, 1.25)} · kontrol hatası {X(-c.TrainControlErrPct)}";
-                default: return $"enerji kaybı {X(-c.TrainPhysicalEnergyPct)}";
+                case TrainingArea.Attacking: return $"koşu zamanlama hatası {X(prep.Run)}";
+                case TrainingArea.Defending: return $"hat yerleşim hatası {X(prep.Shape)}";
+                case TrainingArea.Possession: return $"destek açısı ağırlığı {X(-prep.Support)} · tam baskıda acele pas {X(prep.Rush)}";
+                case TrainingArea.Technical: return $"açık oyun pas sapması {X(prep.Pass)} · kontrol hatası {X(prep.Control)}";
+                default: return $"enerji kaybı {X(prep.Energy)}";
             }
         }
 
@@ -487,20 +552,36 @@ namespace SuperLig.Core.Sim
         public static double CoachFactor(Club club) => 1.0;
 
         // ---------- Maç formu (oyuncu başına 0–100; kurallar tek yerde — GameSession.DailyCondition / ApplyResult ve ekranların 7 günlük projeksiyonu aynı adımları kullanır) ----------
-        /// <summary>Maç günü: ≥ SharpnessFullMinutes dakika oynayan +SharpnessStarterGain, ≥ SharpnessPartMinutes dakika +SharpnessSubGain, daha az +SharpnessCameoGain; maç kadrosunda olup oynamayan −SharpnessBenchLoss; kadro dışı değişmez.
-        /// Maçsız gün: her SharpnessRestEveryDays günde bir (gün indeksi bölünüyorsa) −SharpnessRestLoss; Match Practice seansı başına +TrainMatchPracticeSharpness, antrenman tavanı TrainMatchPracticeSharpnessCap (zaten üstündeyse değişmez). Sakat oyuncu hiç değişmez.</summary>
-        public const int SharpnessStarterGain = 6, SharpnessSubGain = 3, SharpnessCameoGain = 1, SharpnessBenchLoss = 1, SharpnessRestLoss = 1, SharpnessRestEveryDays = 2, SharpnessFullMinutes = 60, SharpnessPartMinutes = 20;
+        public const int SharpnessRestLoss = 1, SharpnessRestEveryDays = 2;
 
-        /// <summary>Maç oynayan oyuncunun maç formu (dakikaya göre).</summary>
-        public static int SharpnessAfterMatch(int sharpness, int minutes) => Math.Min(100, sharpness + (minutes >= SharpnessFullMinutes ? SharpnessStarterGain : minutes >= SharpnessPartMinutes ? SharpnessSubGain : SharpnessCameoGain));
-        /// <summary>Maç kadrosunda olup oynamayan oyuncunun maç formu.</summary>
-        public static int SharpnessAfterBench(int sharpness) => Math.Max(0, sharpness - SharpnessBenchLoss);
-        /// <summary>Maçsız günün maç formu: önce erime (gün indeksine göre), sonra idman maçı seansları (tavana kadar).</summary>
+        // Süre katkısı yalnız sonda yuvarlanır. Uzatmada ve peş peşe maçlarda getirisi azalır.
+        // Hazırlık maçında rekabet daha düşük. Eksik ritim, oynadıkça daha hızlı kapanır.
+        public static int SharpnessAfterMatch(int sharpness, int minutes, bool friendly = false, int priorMinutes = 0, bool returning = false)
+        {
+            int start = Math.Max(0, Math.Min(100, sharpness));
+            double duration = Math.Max(0, Math.Min(90, minutes)) + 0.45 * Math.Max(0, Math.Min(30, minutes - 90));
+            double saturation = Math.Min(1, Math.Max(0, priorMinutes - 90) / 180.0);
+            double gain = duration / 15.0 * (friendly ? 0.75 : 1.0) * (1 - 0.32 * saturation);
+            if (returning) gain *= 0.75;
+            gain *= 1 + 0.35 * Math.Max(0, 70 - start) / 70.0;
+            return Math.Min(100, start + (int)Math.Round(gain, MidpointRounding.AwayFromZero));
+        }
+
+        // Süre almayan tüm sağlıklı oyuncular aynı gün sonu kaybına tabidir.
+        // İkinci idman maçı yarım katkı verir. Yüksek ritim idman tavanına geri çekilmez.
         public static int SharpnessAfterRestDay(int sharpness, int dayIndex, int practice)
         {
             var c = GameConfig.Current;
-            if (dayIndex % SharpnessRestEveryDays == 0) sharpness = Math.Max(0, sharpness - SharpnessRestLoss);
-            if (practice > 0 && sharpness < c.TrainMatchPracticeSharpnessCap) sharpness = Math.Min(c.TrainMatchPracticeSharpnessCap, sharpness + c.TrainMatchPracticeSharpness * practice);
+            // Maçsız bir haftanın kaybı ritim düştükçe azalır. Düzenli 20–30 dakikalık
+            // katkılar, çok düşük ritimde haftalık kaybı karşılayabilmeli.
+            int interval = sharpness >= 60 ? SharpnessRestEveryDays : sharpness >= 40 ? 3 : sharpness >= 20 ? 5 : 9;
+            if (dayIndex % interval == 0) sharpness = Math.Max(0, sharpness - SharpnessRestLoss);
+            int cap = Math.Min(100, c.TrainMatchPracticeSharpnessCap);
+            if (practice > 0 && sharpness < cap)
+            {
+                int unit = Math.Max(0, c.TrainMatchPracticeSharpness);
+                sharpness = Math.Min(cap, sharpness + unit + (practice > 1 ? unit / 2 : 0));
+            }
             return sharpness;
         }
 
@@ -509,16 +590,31 @@ namespace SuperLig.Core.Sim
         public static bool Resting(Player p, int dayIndex) => p != null && p.RestUntilDay >= dayIndex;
         /// <summary>Kalan dinlenme günü (bugün dâhil; dinlenmiyorsa 0).</summary>
         public static int RestDaysLeft(World world, Player p) => world == null || p == null ? 0 : Math.Max(0, p.RestUntilDay - world.Calendar.DayIndex + 1);
-        /// <summary>ANTRENMANA KATILIM PAYI: insan kulübünün sağlam (sakat olmayan) A takımı oyuncularından o gün dinlenmeyenlerin oranı (sağlam oyuncu yoksa ve yapay zekâ kulübünde 1).
-        /// Takımın ortak kazançlarını çarpar — beş alan seviyesi (DayFactors → DayTick) ve Tactical seansının aşinalık kazancı: herkesi dinlendirip takım seviyesini yükseltmek olmaz.</summary>
+        /// <summary>Sağlıklı ve idmana katılan A takım oyuncularının tüm kadroya oranı.</summary>
         public static double Participation(World world, Club club, int dayIndex)
         {
-            if (world == null || club == null || !club.IsHuman) return 1.0;
-            int fit = 0, train = 0;
-            foreach (var pid in club.PlayerIds) { var p = world.GetPlayer(pid); if (p == null || p.Injured) continue; fit++; if (!Resting(p, dayIndex)) train++; }
-            return fit == 0 ? 1.0 : (double)train / fit;
+            if (world == null || club == null) return 1;
+            int squad = 0, present = 0;
+            foreach (int id in club.PlayerIds)
+            {
+                var p = world.GetPlayer(id);
+                if (p == null) continue;
+                squad++;
+                if (!p.Injured && !(club.IsHuman && Resting(p, dayIndex))) present++;
+            }
+            return squad == 0 ? 0 : (double)present / squad;
         }
-        /// <summary>Günün alan çarpanları: antrenör çarpanı × katılım payı (DayTick'e verilir; ekranların projeksiyonu aynı çağrıyı kullanır). Kimse dinlenmiyorsa verilen dizi aynen döner.</summary>
+
+        // Eski kayıtlarda yoklama geçmişi yok. Katılımı, bilinen son dinlenme,
+        // transfer tarihi ve kademeli dönüş yükünden yaklaşık olarak hesapla.
+        public static double Readiness(Player p, DateTime date, int day, double returnLoad, bool human)
+        {
+            if (p == null || p.Injured) return 0;
+            double joined = p.JoinedOn.HasValue ? Math.Min(1, Math.Max(0, (date.Date - p.JoinedOn.Value.Date).Days / 14.0)) : 1;
+            double rest = !human || p.RestUntilDay < 0 ? 1 : 0.75 + Math.Min(4, Math.Max(0, day - p.RestUntilDay - 1)) / 16.0;
+            return joined * rest * (1 - 0.7 * Math.Min(1, Math.Max(0, returnLoad)));
+        }
+
         public static double[] DayFactors(World world, Club club, int dayIndex, double[] coachByArea)
         {
             double part = Participation(world, club, dayIndex);
@@ -535,32 +631,94 @@ namespace SuperLig.Core.Sim
             return n == 0 ? 0 : sum / n;
         }
 
-        /// <summary>Kadro ortalama maç formunun projeksiyonu: günler sırayla (gün indeksi, maç günü mü, o gün kaç Match Practice seansı). Maç günü etkin taktiğin dizilişi okunur — ilk 11 tam maç oynamış sayılır (+SharpnessStarterGain),
-        /// yedekler oynamamış (−SharpnessBenchLoss), dizilişte olmayanlar değişmez; diziliş yoksa kimse değişmez. Maçsız günler SharpnessAfterRestDay — o gün dinlenen oyuncu (Resting; insan kulübü) idman maçına çıkmaz.
-        /// Sakatlar bugünkü değerleriyle kalır (ortalamaya girer, değişmez).</summary>
+        /// <summary>Sağlıklı kadro için tahmin. Etkin ilk 11 her maçta 90 dakika oynar.
+        /// Takvimdeki maç türü, son yedi günlük süreler ve tahmin edilen önceki maçlar hesaba girer.</summary>
         public static double ProjectSharpness(World world, Club club, IEnumerable<(int dayIndex, bool matchDay, int practice)> days)
         {
             var lineup = club.Tactics != null && club.ActiveTactic >= 0 && club.ActiveTactic < club.Tactics.Length ? club.Tactics[club.ActiveTactic]?.Lineup : null;
             var vals = new List<(int id, int s)>(); var restUntil = new List<int>();
             foreach (var pid in club.PlayerIds) { var p = world.GetPlayer(pid); if (p == null || p.Injured) continue; vals.Add((p.Id, p.Sharpness)); restUntil.Add(club.IsHuman ? p.RestUntilDay : -1); }
             if (vals.Count == 0) return 0;
+            var projected = new List<int>();
             foreach (var (dayIndex, matchDay, practice) in days)
+            {
+                var date = world.Settings.SeasonStart.Date.AddDays(dayIndex);
+                var loads = matchDay ? Fitness.RecentLoads(world, date, new HashSet<int>(club.PlayerIds)) : null;
+                bool friendly = matchDay && world.MatchesOf(club.Id).Any(m => m.Date.Date == date && m.Competition == CompetitionKind.Friendly);
+                int prior = matchDay ? 90 * projected.Count(d => d < dayIndex && dayIndex - d <= 7) : 0;
                 for (int i = 0; i < vals.Count; i++)
                 {
                     var (id, s) = vals[i];
                     if (matchDay)
                     {
-                        if (lineup == null) continue;
-                        if (lineup.IsStarter(id)) s = SharpnessAfterMatch(s, SharpnessFullMinutes);
-                        else if (lineup.Slots.ContainsKey(id)) s = SharpnessAfterBench(s);
+                        if (lineup != null && lineup.IsStarter(id))
+                        {
+                            loads.TryGetValue(id, out var recent);
+                            s = SharpnessAfterMatch(s, 90, friendly, prior + recent.WeekMinutes, projected.Count == 0 && recent.EarlyReturn(world.GetPlayer(id)));
+                        }
+                        else s = SharpnessAfterRestDay(s, dayIndex, 0);
                     }
                     else s = SharpnessAfterRestDay(s, dayIndex, restUntil[i] >= dayIndex ? 0 : practice);
                     vals[i] = (id, s);
                 }
+                if (matchDay) projected.Add(dayIndex);
+            }
             return vals.Average(v => v.s);
         }
 
         /// <summary>Maça etki paketi: kulübün bugünkü seviyelerinden (motor bunu okur; null = nötr).</summary>
+        // Aynı maçın iki kaynaktan gelmesi halinde tek kez say. İki ilk 11
+        // oyuncusunun kısa olan süresi, diğerlerinde ise ortak sürenin alt sınırı.
+        public static TrainingEffect EffectOf(World world, Club club, DateTime date)
+        {
+            var effect = EffectOf(club);
+            var days = new HashSet<int>();
+            foreach (var match in world.MatchesOf(club.Id).Distinct())
+            {
+                int ago = (date.Date - match.Date.Date).Days;
+                if (ago < 1 || ago > 42) continue;
+                days.Add(ago);
+                if (!match.Played || match.Summary == null) continue;
+                int side = match.HomeClubId == club.Id ? 0 : 1;
+                var lines = match.Summary.Players;
+                int length = lines.Any(x => x.Minutes > 90) ? 120 : 90;
+                var team = lines.Where(x => x.Team == side && x.Minutes > 0).ToArray();
+                for (int i = 0; i < team.Length; i++)
+                {
+                    var a = team[i];
+                    for (int j = 0; j < i; j++)
+                    {
+                        var b = team[j];
+                        int together = a.Started && b.Started ? Math.Min(a.Minutes, b.Minutes)
+                            : Math.Max(0, a.Minutes + b.Minutes - length);
+                        if (together <= 0) continue;
+                        var first = world.GetPlayer(a.PlayerId);
+                        var second = world.GetPlayer(b.PlayerId);
+                        if (first == null || second == null || first.JoinedOn?.Date > match.Date.Date || second.JoinedOn?.Date > match.Date.Date) continue;
+                        effect.Record(a.PlayerId, b.PlayerId, Math.Min(90, together) * (43 - ago) / 42.0);
+                    }
+                }
+            }
+            int day = (date.Date - world.Settings.SeasonStart.Date).Days;
+            for (int ago = 1; ago <= 14 && day >= ago; ago++)
+            {
+                if (days.Contains(ago) || !club.Training.TryGet(day - ago, out var plan)) continue;
+                void Add(TrainingSession session)
+                {
+                    if (!Special(session)) return;
+                    bool keeper = session == TrainingSession.Goalkeeping;
+                    double staff = keeper ? StaffEffects.Factor(StaffEffects.JobQuality(world, club, CoachJob.Goalkeeping))
+                        : StaffEffects.TacticalFactor(world, club);
+                    effect.RecordDrill(date.Date.AddDays(-ago), day - ago, club.IsHuman, keeper, staff * (15 - ago) / 14.0);
+                }
+                Add(plan.am);
+                Add(plan.pm);
+            }
+            return effect;
+        }
+
+        public static bool Special(TrainingSession s) => s == TrainingSession.SetPieces || s == TrainingSession.Goalkeeping;
+
         public static TrainingEffect EffectOf(Club club) => EffectOf(LevelsOf(club));
         public static TrainingEffect EffectOf(double[] levels)
         {
@@ -573,10 +731,46 @@ namespace SuperLig.Core.Sim
     /// <summary>Takımın maça giren antrenman etkisi: beş alanın normalize değeri (−0,5 … +1; 0 nötr). Motor (MatchSim.Build) bileşik ve takım çarpanlarına çevirir; null = nötr.</summary>
     public sealed class TrainingEffect
     {
+        // Yalnız maç girdisinde tutulur. Takvim kaydından yeniden oluşturulur.
+        private List<(DateTime date, int day, bool human, bool keeper, double weight)> _drills;
+        internal void RecordDrill(DateTime date, int day, bool human, bool keeper, double weight)
+        {
+            if (_drills == null) _drills = new List<(DateTime, int, bool, bool, double)>();
+            _drills.Add((date, day, human, keeper, weight));
+        }
+
+        public double Drill(Player player, bool keeper)
+        {
+            if (_drills == null || player == null || player.Injured) return 0;
+            double units = 0;
+            foreach (var d in _drills)
+            {
+                if (keeper != d.keeper || player.JoinedOn?.Date > d.date) continue;
+                // Eski kayıtlarda yalnız son izin bitişi var. İzin, ayarlardaki
+                // azami süreden önceki çalışmaları geçersiz kılamaz.
+                if (d.human && TeamTraining.Resting(player, d.day)
+                    && player.RestUntilDay - d.day < Math.Max(1, GameConfig.Current.PlayerRestMaxDays)) continue;
+                units += d.weight;
+            }
+            return 0.08 * units / (2 + units);
+        }
+
+        private Dictionary<(int, int), double> _pairs;
+        internal void Record(int a, int b, double minutes)
+        {
+            if (_pairs == null) _pairs = new Dictionary<(int, int), double>();
+            var key = (Math.Min(a, b), Math.Max(a, b));
+            _pairs.TryGetValue(key, out double previous);
+            _pairs[key] = previous + minutes;
+        }
+
+        public double Pair(int a, int b) => _pairs != null && _pairs.TryGetValue((Math.Min(a, b), Math.Max(a, b)), out double minutes)
+            ? minutes / (minutes + 270) : 0;
+
         public double Attacking, Defending, Possession, Technical, Physical;
         public double Get(TrainingArea a) => a switch { TrainingArea.Attacking => Attacking, TrainingArea.Defending => Defending, TrainingArea.Possession => Possession, TrainingArea.Technical => Technical, _ => Physical };
         public void Set(TrainingArea a, double v) { switch (a) { case TrainingArea.Attacking: Attacking = v; break; case TrainingArea.Defending: Defending = v; break; case TrainingArea.Possession: Possession = v; break; case TrainingArea.Technical: Technical = v; break; default: Physical = v; break; } }
-        public bool IsNeutral => Attacking == 0 && Defending == 0 && Possession == 0 && Technical == 0 && Physical == 0;
+        public bool IsNeutral => _drills == null && _pairs == null && Attacking == 0 && Defending == 0 && Possession == 0 && Technical == 0 && Physical == 0;
         public static readonly TrainingEffect None = new TrainingEffect();
     }
 }

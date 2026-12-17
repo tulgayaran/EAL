@@ -8,7 +8,7 @@ namespace SuperLig.Core.Commands
 {
     /// <summary>
     /// KOÇ İŞLERİ (karar; tasarım §7.0 "Koç işleri"; kurallar Sim.CoachJobs): Staff › Coaching tablosunun komutu (CoachJobCommand) — bir koçun bir işini açar / kapatır ya da oyuna dağıttırır
-    /// (Ask Assistant to Assign). Koçun son işi kapatılamaz (CoachJobs.HasJob; Youth da iş sayılır). Antrenör çarpanları tablodan hesaplanır (Sim.StaffEffects); tablo değişince önbellek kendiliğinden yenilenir.
+    /// (Ask Assistant to Assign). Koçun son işi kapatılamaz (CoachJobs.HasJob; Youth da iş sayılır). Antrenör çarpanları tablodan hesaplanır (Sim.StaffEffects); tabloyu değiştiren her komut saklanan ölçüleri siler (StaffEffects.Invalidate) — çarpanlar her kopyada o anki tablodan.
     /// </summary>
     public sealed partial class GameSession
     {
@@ -18,7 +18,7 @@ namespace SuperLig.Core.Commands
             if (club == null) return CommandResult.Fail("no club");
             if (!StaffDraft.Enabled(World)) return CommandResult.Fail("There is no staff in this game");
             if (World.Draft != null && World.Draft.Active) return CommandResult.Fail("Coaching assignments open once the draft is over");
-            CoachJobs.Sync(World, club);   // tablo kurulmamışsa ilk dağıtım; ayrılanların satırı
+            if (CoachJobs.Sync(World, club)) StaffEffects.Invalidate(club);   // tablo kurulmamışsa ilk dağıtım; ayrılanların satırı
             if (!club.CoachJobsSet) return CommandResult.Fail("You have no coaches");
             var today = World.Calendar.Today;
             switch (cmd.Op)
@@ -26,6 +26,7 @@ namespace SuperLig.Core.Commands
                 case CoachJobOp.Auto:
                 {
                     club.CoachJobs.Clear(); foreach (var kv in CoachJobs.Auto(World, club)) club.CoachJobs[kv.Key] = kv.Value;
+                    StaffEffects.Invalidate(club);
                     GameLog.Event(today, $"koç işleri ({club.Name}): otomatik dağıtım — " + CoachJobsLine(club));
                     return CommandResult.Success("Your assistant has assigned the coaches");
                 }
@@ -39,7 +40,7 @@ namespace SuperLig.Core.Commands
                     int mask = club.CoachJobs.TryGetValue(x.Id, out int m) ? CoachJobs.Clean(x, m) : 0;
                     mask = cmd.On ? mask | CoachJobs.Bit(job) : mask & ~CoachJobs.Bit(job);
                     if (!CoachJobs.HasJob(x, mask)) return CommandResult.Fail($"{x.Name} must keep at least one training");   // en az bir iş (karar; Youth da sayılır)
-                    club.CoachJobs[x.Id] = mask;
+                    club.CoachJobs[x.Id] = mask; StaffEffects.Invalidate(club);
                     GameLog.Event(today, $"koç işleri ({club.Name}): {x.Name} — {CoachJobs.Label(job)} {(cmd.On ? "açıldı" : "kapandı")} ({CoachJobs.Jobs(mask)} iş); " + CoachJobsLine(club));
                     return CommandResult.Success();
                 }

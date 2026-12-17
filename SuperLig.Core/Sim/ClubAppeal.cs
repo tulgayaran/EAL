@@ -228,7 +228,7 @@ namespace SuperLig.Core.Sim
             double g = Gap(w, p, buyer); if (g <= 0) return 1;
             double floor = Clamp01(MoraleModel.PickD(c.JoinFloor, MoraleModel.Salt(Seed(w, p), ItFloor), 3) / 100.0);
             double mid = At(c.JoinCurve, 0, 15), slope = Math.Max(0.1, At(c.JoinCurve, 1, 4.5));
-            return floor + (1 - floor) / (1 + Math.Exp((g - mid) / slope));
+            return floor + (1 - floor) / (1 + DMath.Exp((g - mid) / slope));
         }
 
         /// <summary>Oyuncu alıcı kulübe gelmeye razı mı: oyuncu + alıcı + sezon zarı olasılığın altındaysa evet.</summary>

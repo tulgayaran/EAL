@@ -1,0 +1,13 @@
+﻿no,step,result
+1,A • İsabetli şut kaydı ve fikstür,"240 maç iki kez aynı raporla sonuçlandı. 4.608 vuruş, 108 tekrar, 48 fizik ve 48 topsuz oyun maçı önceki kayıtla aynı. Kalecinin hava hâkimiyeti 48 eşleşmenin üçünde raporu değiştirdi."
+2,B • Hava hâkimiyeti,"256 eşleşmede kaleci becerisi 4’ten 18’e çıkınca karşıdan gelen kafa vuruşunda gol ihtimali %19,29’dan %11,31’e indi. xG 0,173 kaldı. Yüksek topa erişim arttı, yerden erişim değişmedi. 108 tekrar ve 1.152 ofsayt testi geçti."
+3,C • Kaleyi bulan vuruşlar,"Hedefi vuruştan önce belirlenen isabetlerde xGOT yerel olarak hesaplanıyor. 240 maçlık raporlar aynı kaldı. Ayrı 1.440 maçtaki 7.535 uygun şutta yerleşim ve hız eklenince tahmin hatası (Brier) 0,23085’ten 0,22847’ye indi. Hedefi eksik şutlar ayrı."
+4,D • Mesafe ve sprint başlangıç ölçümü,120 maçta 2.400 saha oyuncusu kaydında aktif oyun ortalaması 8.741 metre. Önceki fizik testinde her hızlı kare bir sprint sayılıyordu. Koşu dizisi ve süre denetimi eklendi.
+5,E • Mesafe ve sprint düzeltmesi,"120 maçta 2.400 saha oyuncusu kaydı. Toplam 10.491 m, duran oyunda 1.600 m, açık oyun karelerinde 8.741 m. 95,47 koşu ve 173,92 s. 48 fizik maçında 384.863 hızlı adım 92.363 sürekli koşuya ayrıldı. Rapor özetleri aynı."
+6,"F • Pres, geri kazanım ve alan","120 maçta 18.202 kazanım, 49.824 süre aşımı ve 7.063 kesinti. 14.891 geri kazanımın ortancası 9 s. 6.190.605 ölçümde en yakın takım arkadaşı 11,03 m, rakip 9,39 m. 48 özel pres maçı ve 108 tekrar geçti."
+7,G • Pas sayacı başlangıç testi,Sekiz yeniden başlatmanın sekizinde eski pas ve karar kayıtları kaldı. Sekiz maçın sonuç raporu da yeni nesneyle aynıydı.
+8,H • Pas yüzdesi,"Başlangıçta eski pas ve kararlar temizleniyor. 8/8 yeniden kullanım geçti. 120 maçta 98.897 pastan 80.214’ü isabetli. Oyun içinde baskısız %88,09, yüksek baskıda %77,43. Maç raporları aynı."
+9,I • Maç yönetimi ve diziliş kontrolü,"4 farklı koşulda 240 eşleşme. Gol ortalamaları 2,83, 2,86, 3,10 ve 3,34. İlk testte 4-3-3 ile tarafsız kontrol arasında 3/12 rapor farklıydı."
+10,J • Yeniden bağlanma,"İki TCP maçında 300. saniyede bağlantı kesildi. Aynı saatte ve komut zincirinde tekrar katılım, 600. saniyeye devam, rapor ve kayıt karşılaştırması geçti."
+11,K • Kesintisiz kontrol,"Bağlantı kesilmeden önce ayrı bir çalışma kopyası alındı. 600. saniyeye kadar aynı komut, iki gün sonunda eşit rapor ve durum, sıfır yeniden eşitleme. Bağımsız yeni oyunlarda maç tuzu farklı üretiliyor."
+12,L • Kontrol düzeltmeleri,1.836 maç tekrarlandı. Değişen üç rapor da 4-3-3 kontrolüne ait. Eşleşme 12/12. İki ayrı süreçteki TCP testlerinin veri dosyaları da birebir aynı. Her süreçte 108 tekrar geçti.

@@ -68,7 +68,7 @@ namespace SuperLig.Core.Sim
         /// <summary>Biten günün ilerlemesi; mevki tamamlandıysa ulaşılan puan (16 ya da 20), yoksa 0. Puan yazılır (≥ 15 → ikincil mevki listesine), hedef temizlenir.</summary>
         public static int DayTick(Player p, bool matchDay, double coach = 1.0)
         {
-            if (p.LearningPosition == null || matchDay) return 0;
+            if (p.Injured || p.LearningPosition == null || matchDay) return 0;
             p.LearningProgress = Math.Min(100, p.LearningProgress + DailyRate(p, coach));
             if (p.LearningProgress < 100) return 0;
             var pos = p.LearningPosition.Value;
@@ -114,7 +114,7 @@ namespace SuperLig.Core.Sim
             int prof = p.Hidden[HiddenAttr.Professionalism] == 0 ? 10 : p.Hidden.Fm(HiddenAttr.Professionalism);
             r *= 0.8 + Math.Max(1, Math.Min(20, prof)) / 20.0 * 0.4;
             if (p.Attributes[p.FocusAttr.Value] >= 90) r *= 0.5;
-            if (p.Potential.HasValue && p.Ovr >= p.Potential.Value) r *= 0.25;
+            if (Development.AtPotential(p)) return 0;
             if (p.LearningPosition != null) r *= SharedFactor;
             return r * coach;
         }
@@ -152,7 +152,7 @@ namespace SuperLig.Core.Sim
         /// <summary>Ek odak, biten gün. Dönüş: ekran değeri arttıysa yeni ekran değeri (1–20), nitelik 99'a varıp odak bittiyse −1, yoksa 0.</summary>
         public static int FocusDayTick(Player p, bool matchDay, double coach = 1.0)
         {
-            if (p.FocusAttr == null || matchDay) return 0;
+            if (p.Injured || p.FocusAttr == null || matchDay || Development.AtPotential(p)) return 0;
             var a = p.FocusAttr.Value;
             if (p.FocusFrom <= 0) p.FocusFrom = p.Attributes[a];   // başlangıcı yazılmamış odak: bugünkü değerden (FocusStepPercent)
             int before = p.Attributes.Fm(a);
@@ -160,8 +160,12 @@ namespace SuperLig.Core.Sim
             bool stepped = false;
             while (p.FocusProgress >= 100 && p.Attributes[a] < FocusMaxInternal)
             {
+                if (Development.AtPotential(p) || !Development.TryGain(p, a))
+                {
+                    p.FocusProgress = Math.Min(p.FocusProgress, 99);
+                    break;
+                }
                 p.FocusProgress -= 100;
-                p.Attributes.Add(a, 1);
                 stepped = true;
             }
             if (p.Attributes[a] >= FocusMaxInternal) { p.FocusAttr = null; p.FocusProgress = 0; p.FocusFrom = 0; return -1; }

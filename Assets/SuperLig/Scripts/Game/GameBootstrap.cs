@@ -88,7 +88,7 @@ namespace SuperLig.Game
         public event System.Action NetDisconnected;
 
         /// <summary>BU KURULUM (güncellemeyi host verir — NetUpdate; tasarım §10.6): build'de oyunun dosya listesi (Windows: SuperLig.exe'nin klasörü · Mac: SuperLig.app paketi), açılışta arka planda
-        /// hesaplanır (özetler persistentDataPath'teki önbellekte). Host bunu kaynak olarak verir (NetHost.UpdateSources), istemci parmak izini ve platformunu Hello'ya ekler (NetClient.Local). Editörde null: güncelleme yok.</summary>
+        /// hesaplanır (özetler persistentDataPath'teki önbellekte). Host bunu kaynak olarak verir (NetHost.UpdateSources), istemci parmak izini ve platformunu Hello'ya ekler (NetClient.Local). Editörde ve güncelleme askıdayken (NetUpdate.Enabled false) null: güncelleme yok.</summary>
         public static NetUpdate.Source LocalBuild { get; private set; }
         /// <summary>Windows host'un Mac kopyası: build klasörünün yanındaki "&lt;klasör&gt;_Mac" klasöründeki .app (NetUpdate.MacRoot; D:\EAL → D:\EAL_Mac) — Mac'teki menajere bu verilir. Host olurken yeniden okunur.</summary>
         public static NetUpdate.Source MacBuild { get; private set; }
@@ -289,7 +289,7 @@ namespace SuperLig.Game
             MigrateOldSaves();
             BackupMissing();   // yedeği olmayan (ya da yedeğinden yeni) kayıtların yedeği alınır
             bool win = Application.platform == RuntimePlatform.WindowsPlayer, mac = Application.platform == RuntimePlatform.OSXPlayer;
-            if (!Application.isEditor && (win || mac) && LocalBuild == null)   // güncelleme: oyunun dosya listesi (arka planda) — Windows exe'nin klasörü, Mac .app paketi (dataPath = SuperLig.app/Contents)
+            if (NetUpdate.Enabled && !Application.isEditor && (win || mac) && LocalBuild == null)   // güncelleme (askıdayken — NetUpdate.Enabled false — liste çıkarılmaz): oyunun dosya listesi (arka planda) — Windows exe'nin klasörü, Mac .app paketi (dataPath = SuperLig.app/Contents)
             {
                 try { LocalBuild = new NetUpdate.Source(Directory.GetParent(Application.dataPath).FullName, Path.Combine(Application.persistentDataPath, "update-manifest.cache"), mac ? NetUpdate.PlatformMac : NetUpdate.PlatformWindows); }
                 catch (System.Exception ex) { Debug.LogWarning("Update manifest unavailable: " + ex.Message); }
@@ -345,6 +345,8 @@ namespace SuperLig.Game
 
         /// <summary>Dünya arka planda kuruluyor mu (açılış ekranı bu sırada oynar).</summary>
         public bool IsBuilding => _buildTask != null && !_buildTask.IsCompleted;
+        /// <summary>Dünya kurulamadıysa hatanın kısa metni (null: hata yok): kurulum ekranı "PREPARING THE WORLD…" yazısında sonsuza dek beklemez, bunu gösterir (ayrıntı Player.log'da).</summary>
+        public string BuildError { get; private set; }
         private Task<(World world, WorldBuilder.BuildReport report)> _buildTask;
         private WorldSettings _pendingSettings;
         private long _buildMs;
@@ -371,7 +373,7 @@ namespace SuperLig.Game
         public void BuildWorldAsync(int humanCount, bool online = false, List<string> leagues = null, int codeSeed = 0)
         {
             if (_buildTask != null || Session != null) return;
-            Online = online;
+            Online = online; BuildError = null;
             // Oyun ayarları (başlangıç bütçesi, slider sınırları…): StreamingAssets/GameConfig.json — yoksa varsayılanlarla yazılır
             Debug.Log("GameConfig: " + GameConfig.Load(Path.Combine(Application.streamingAssetsPath, GameConfig.FileName)) + " → " + GameConfig.Current);
             // Oyuncu verisi: StreamingAssets/FM27_Oyun.dat (FM27 verisinden; paketli — sıkıştırılmış ve şifreli, CsvReader.ReadFile açar; konsolun oyun-verisi komutu üretir)
@@ -429,6 +431,7 @@ namespace SuperLig.Game
             if (task.IsFaulted)
             {
                 Debug.LogError("Dünya kurulamadı: " + task.Exception?.GetBaseException());
+                BuildError = task.Exception?.GetBaseException()?.Message ?? "unknown error";
                 return;
             }
             var (world, report) = task.Result;

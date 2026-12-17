@@ -1,0 +1,5 @@
+﻿adim,konu,durum,mac,komut_tekrari,topsuz_mac,fizik_maci,teknik_olcum,denge_maci,kontrollu_vurus,held,requests,toRequest,plannedThird,controlledThird,steps,speedOver11,turn135,within55cm,meetBetween,shots_iki_takim,goals_iki_takim,offside_iki_takim
+1,Pozisyon xG ve kişisel gol olasılığı,Geçti,108,12,48,48,3648,160,0,195515,6927,2461,1105,228,7660207,0,0,0,0,2261,310,125
+2,Geç ofsayt ve iptal edilen vuruşlar,Geçti,108,12,48,48,3648,160,0,195702,6967,2465,1097,228,7663525,0,0,0,0,2214,295,126
+3,Gol aralığında puan ve moral,Geçti,108,12,48,48,3648,160,1536,195399,6993,2472,1093,233,7655071,0,0,0,0,2231,292,130
+4,Büyük fırsatı kaçırma ölçütü,Geçti,108,12,48,48,3648,160,1536,196178,7069,2487,1127,237,7714616,0,0,0,0,2279,292,128

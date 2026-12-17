@@ -1,0 +1,9 @@
+﻿adim,konu,durum,mac,komut_tekrari,topsuz_mac,fizik_maci,kontrollu_olcum,notlar,held,requests,toRequest,plannedThird,controlledThird,steps,speedOver11,turn135,within55cm,meetBetween,shots_iki_takim,goals_iki_takim,offside_iki_takim
+0,Başlangıç,Ölçüldü,108,12,48,48,1216,,208757,7093,2420,1000,211,8004175,0,0,0,0,1925,236,107
+1,Pas hedefi ve ara pas,Geçti,108,12,48,48,1216,,206847,7263,2282,1039,174,7973675,0,0,0,0,2096,277,94
+2,Şut tercihi ve orta,Geçti,108,12,48,48,1920,Merkez örneği şutun seçenek olduğu konuma taşındı.,203550,7176,2313,1019,184,7894729,0,0,0,0,2212,292,111
+3,"Vuruş ayağı, gövde ve penaltı",Geçti,108,12,48,48,2496,,206245,7201,2310,982,175,7945749,0,0,0,0,2190,252,110
+4,İlk kontrol ve baskı,Geçti,108,12,48,48,2624,,205980,7308,2341,1065,195,7999032,0,0,0,0,2156,245,110
+5,Top sürme ve araya girme,Geçti,108,12,48,48,2752,,196601,6995,2537,1049,216,7732448,0,0,0,0,2314,295,128
+6,Kaleci sürati ve çıkış,Geçti,108,12,48,48,3008,,192963,6883,2550,1028,226,7570892,0,0,0,0,2282,302,106
+7,"Kurtarış, uzanma ve tutuş",Geçti,108,12,48,48,3648,Ayak karşılaştırmasında top konumu sabitlendi. Final sürümü.,195515,6927,2461,1105,228,7660207,0,0,0,0,2261,310,125

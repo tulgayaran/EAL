@@ -40,20 +40,20 @@ namespace SuperLig.Core.Sim
             foreach (var grp in world.Staff.GroupBy(s => s.Role).OrderBy(g => g.Key))
             {
                 var pts = grp.Where(s => s.Wage > 0).GroupBy(s => s.Stars).Where(g => g.Count() >= c.StaffWageFitMin)
-                    .Select(g => (q: Median(g.Select(s => (double)s.Quality)), lw: Median(g.Select(s => Math.Log(s.Wage))), n: (double)g.Count())).ToList();
+                    .Select(g => (q: Median(g.Select(s => (double)s.Quality)), lw: Median(g.Select(s => DMath.Log(s.Wage))), n: (double)g.Count())).ToList();
                 if (pts.Count < 2) continue;
                 double sw = pts.Sum(p => p.n), mq = pts.Sum(p => p.n * p.q) / sw, ml = pts.Sum(p => p.n * p.lw) / sw;
                 double sxx = pts.Sum(p => p.n * (p.q - mq) * (p.q - mq)), sxy = pts.Sum(p => p.n * (p.q - mq) * (p.lw - ml));
                 double b = sxx > 0 ? Math.Max(0, sxy / sxx) : 0, a = ml - b * mq;
                 var paid = grp.Where(s => s.Wage > 0).ToList();
-                double sumOld = paid.Sum(s => (double)s.Wage), sumFit = paid.Sum(s => Math.Exp(a + b * s.Quality));
-                if (sumOld > 0 && sumFit > 0) a += Math.Log(sumOld / sumFit);   // seviye: rolün toplam maaşı korunur
+                double sumOld = paid.Sum(s => (double)s.Wage), sumFit = paid.Sum(s => DMath.Exp(a + b * s.Quality));
+                if (sumOld > 0 && sumFit > 0) a += DMath.Log(sumOld / sumFit);   // seviye: rolün toplam maaşı korunur
                 foreach (var s in grp)
                 {
                     double u = MoraleModel.Unit(MoraleModel.Salt(seed, s.Id, 0, ItWage));
                     double spread = 1 + c.StaffWageSpreadPct / 100.0 * (2 * u - 1);
                     double t = Math.Max(0, Math.Min(1, (s.Stars - 0.5) / 4.5));
-                    s.Wage = Staff.RoundWage((long)Math.Round(Math.Exp(a + b * s.Quality) * spread * (up0 + (up1 - up0) * t) * StarPremium(s.Stars)));
+                    s.Wage = Staff.RoundWage((long)Math.Round(DMath.Exp(a + b * s.Quality) * spread * (up0 + (up1 - up0) * t) * StarPremium(s.Stars)));
                 }
             }
         }

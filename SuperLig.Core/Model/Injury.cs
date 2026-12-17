@@ -25,6 +25,8 @@ namespace SuperLig.Core.Model
         public double Progress { get; set; }
 
         public bool Healed => Progress >= TotalDays - 1e-9;
+        /// <summary>Bağımsız kopya (maç kopyası — Player.MatchCopy).</summary>
+        public Injury Copy() => (Injury)MemberwiseClone();
         /// <summary>Bu sakatlıkla iğneyle oynandı (karar: sakatlık başına tek iğne — Sim.Injuries.InjectionFor bir daha hak vermez; kayıt v112).</summary>
         public bool InjectionUsed { get; set; }
         /// <summary>Kalan gün (1 gün/gün hızla): toplam − ilerleme, yukarı yuvarlı.</summary>

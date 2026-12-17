@@ -76,6 +76,8 @@ namespace SuperLig.Game.Pages
             TrainingSession.Possession => new Color(0.85f, 0.64f, 0.0f),     // #D9A400 koyu sarı
             TrainingSession.Technical => new Color(0.13f, 0.62f, 0.62f),     // #219E9E turkuaz
             TrainingSession.MatchPractice => new Color(0.91f, 0.39f, 0.11f), // #E8641B turuncu (maç hücresi artık mavi olduğundan turuncu serbest)
+            TrainingSession.SetPieces => new Color(0.53f, 0.33f, 0.72f),
+            TrainingSession.Goalkeeping => new Color(0.17f, 0.49f, 0.68f),
             TrainingSession.None => new Color(0.16f, 0.17f, 0.21f),          // seçilmemiş: koyu zemin
             _ => new Color(0.34f, 0.35f, 0.41f)                             // #565A68 gri
         };
@@ -579,6 +581,7 @@ namespace SuperLig.Game.Pages
         private string FocusProgressText(Player p)
         {
             if (p.FocusAttr == null) return "—";
+            if (Development.AtPotential(p)) return "Progress paused";
             return ProgressWords(IndividualTraining.FocusStepPercent(p), IndividualTraining.FocusDaysToNextStep(p, StaffEffects.IndividualFactor(World, MyClub, p)));   // antrenör çarpanı (teknik ekip; kaleciye kaleci koçu) hızı çarpar
         }
         /// <summary>PROGRESS çubuğunun açıklaması — yalnız söz (karar: açıklamada rakam ve yüzde yok): ilerlemenin kademesi + kalan sürenin kabası. Eşikler yalnız arayüz.</summary>
@@ -758,7 +761,7 @@ namespace SuperLig.Game.Pages
                 sumTxt.text = string.Join("   ", TrainingSchedule.All.Where(s => counts[s] > 0).Select(s => $"{TrainingSchedule.Label(s)} {counts[s]}")) + (matchDays > 0 ? $"   ·   {matchDays} match day{(matchDays == 1 ? "" : "s")}" : "");
                 // Takım antrenmanı projeksiyonu: bugünkü seviyeler, ekrandaki takvimle 7 gün (maç günü yalnız erime), sıradaki maç gününe kadar olan seviyelerin maç etkisi
                 {
-                    var c0 = GameConfig.Current; var coach = StaffEffects.CoachFactors(World, club);   // alan başına antrenör çarpanı
+                    var coach = StaffEffects.CoachFactors(World, club);   // alan başına antrenör çarpanı
                     var lvNow = TeamTraining.LevelsOf(club); var lv7 = (double[])lvNow.Clone(); double[] lvMatch = null; int matchIn = -1; int loadSum = 0, trainDays = 0;
                     for (int d = 0; d < 7; d++)
                     {
@@ -769,9 +772,8 @@ namespace SuperLig.Game.Pages
                         if (!mdx) { loadSum += TeamTraining.Load(a) + TeamTraining.Load(p); trainDays++; }
                     }
                     var effNow = TeamTraining.EffectOf(lvNow); var eff7 = TeamTraining.EffectOf(lv7); var effMatch = lvMatch != null ? TeamTraining.EffectOf(lvMatch) : null;
-                    double Pct(TrainingArea a, TrainingEffect e) => a switch { TrainingArea.Attacking => c0.TrainAttackPct, TrainingArea.Defending => c0.TrainDefendPct, TrainingArea.Possession => c0.TrainPossessionPct, TrainingArea.Technical => c0.TrainTechnicalPct, _ => c0.TrainPhysicalEnergyPct } * e.Get(a);
-                    string What(TrainingArea a) => a switch { TrainingArea.Attacking => "finishing", TrainingArea.Defending => "tackling", TrainingArea.Possession => "passing", TrainingArea.Technical => "dribbling", _ => "energy loss" };
-                    // Sayı ve yüzde yok (karar): yalnız ok — yükseliyor ▲ yeşil, sabit → beyaz, düşüyor ▼ kırmızı (7 günde ±1 seviyeden az = sabit); sayılar ipucunda
+                    string What(TrainingArea a) => a switch { TrainingArea.Attacking => "runs", TrainingArea.Defending => "shape", TrainingArea.Possession => "support", TrainingArea.Technical => "control", _ => "stamina" };
+
                     string Arrow(double delta, double dead) => delta > dead ? "▲" : delta < -dead ? "▼" : "→";
                     UnityEngine.Color ArrowColor(double delta, double dead) => delta > dead ? AttrHigh : delta < -dead ? AttrLow : UnityEngine.Color.white;
                     string Hex(UnityEngine.Color c) => UnityEngine.ColorUtility.ToHtmlStringRGB(c);
@@ -814,9 +816,9 @@ namespace SuperLig.Game.Pages
                     if (effMatch != null)
                     {
                         // Maça etki: alan adı + ok (nötrün üstü ▲ yeşil yardım, altı ▼ kırmızı zarar, nötr → beyaz: normalize etki ±0,0125'ten küçük — alanın tavanından bağımsız); sayılar ipucunda
-                        var parts = TeamTraining.All.Select(a => { double nv = effMatch.Get(a); bool phys = a == TrainingArea.Physical; double good = phys ? -nv : nv; return $"{What(a)} <color=#{Hex(ArrowColor(good, 0.0125))}>{Arrow(good, 0.0125)}</color>"; });
+                        var parts = TeamTraining.All.Select(a => { double good = effMatch.Get(a); return $"{What(a)} <color=#{Hex(ArrowColor(good, 0.0125))}>{Arrow(good, 0.0125)}</color>"; });
                         ttMatch.text = $"Next match {(matchIn == 0 ? "today" : matchIn == 1 ? "tomorrow" : $"in {matchIn} days")}: " + string.Join(" · ", parts);
-                        ttMatch.tooltip = "";   // etki satırda oklarla; yüzdesi yazılmaz (gizli rakam)
+                        ttMatch.tooltip = "Set Pieces and Goalkeeping use the prior 14 days of training. Goalkeeping is a light service drill for outfield players.";
                     }
                     else { ttMatch.text = "No match in the next 7 days."; ttMatch.tooltip = ""; }
                     double perDay = trainDays == 0 ? 0 : (double)loadSum / trainDays;

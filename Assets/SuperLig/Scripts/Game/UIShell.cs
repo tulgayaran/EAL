@@ -729,6 +729,7 @@ namespace SuperLig.Game
             s.MatchReadyChanged -= OnMatchReadyChanged; s.MatchReadyChanged += OnMatchReadyChanged;
             s.DraftNotice -= OnDraftNotice; s.DraftNotice += OnDraftNotice;
             s.SeatAiChanged -= OnSeatAiChanged; s.SeatAiChanged += OnSeatAiChanged;
+            s.Diagnostic -= OnDiagnostic; s.Diagnostic += OnDiagnostic;
             boot.SessionReplaced -= OnSessionReplaced; boot.SessionReplaced += OnSessionReplaced;
             boot.RemoteApplied -= OnRemoteApplied; boot.RemoteApplied += OnRemoteApplied;
             boot.LobbyChanged -= OnLobbyChanged; boot.LobbyChanged += OnLobbyChanged;
@@ -750,6 +751,9 @@ namespace SuperLig.Game
         }
 
         /// <summary>İstemci yeniden eşitlendi (yeni anlık görüntü) ya da host kayıt yükledi: olaylar yeni oturuma bağlanır, kabuk yeniden çizilir.</summary>
+        /// <summary>Oturumun tanı satırı (GameSession.Diagnostic: canlı maç ile gün sonu tekrarı ayrıştı — hangi maç, hangi girdi) Player.log'a yazılır; ekranda gösterilmez.</summary>
+        private void OnDiagnostic(string line) => Debug.LogWarning(line);
+
         private void OnSessionReplaced()
         {
             EndNetOverlay();   // bağlantı geri geldi: yeniden bağlanma penceresi kalkar

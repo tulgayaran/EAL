@@ -38,7 +38,7 @@ namespace SuperLig.Core.Sim.Matches
             if (p.IsGoalkeeper)
             {
                 c[(int)Comp.GkStop] = .35 * F(Attr.Reflexes) + .20 * F(Attr.Handling) + .20 * F(Attr.Positioning) + .15 * F(Attr.OneOnOnes) + .10 * F(Attr.Agility);
-                c[(int)Comp.GkAerial] = .40 * F(Attr.AerialReach) + .20 * F(Attr.Communication) + .15 * F(Attr.Punching) + .25 * F(Attr.Handling) + height;
+                c[(int)Comp.GkAerial] = .60 * F(Attr.AerialReach) + .40 * F(Attr.Handling) + height;
                 c[(int)Comp.GkDist] = .50 * F(Attr.Kicking) + .30 * F(Attr.Throwing) + .20 * F(Attr.Composure);
             }
             else { c[(int)Comp.GkStop] = 4; c[(int)Comp.GkAerial] = 5; c[(int)Comp.GkDist] = 6; }
@@ -66,9 +66,9 @@ namespace SuperLig.Core.Sim.Matches
         public static double EnergyFactor(double energy) => 1.0 - 0.30 * (1.0 - Math.Max(0, Math.Min(100, energy)) / 100.0);
 
         public static double SharpnessFactor(int sharpness) => 0.97 + 0.06 * Math.Max(0, Math.Min(100, sharpness)) / 100.0;
-        /// <summary>Maç formunun yorgunluğa etkisi (enerji kaybı çarpanı): 85 ve üstü (Match sharp / Ready) ×1; altında doğrusal artar — 70 ×1,06 · 50 ×1,14 · 30 ×1,23 · 0 ×1,35.
-        /// Maç pratiği eksik oyuncu daha çabuk yorulur (FM: "lacking match fitness"); enerji düştükçe sakatlık riski de artar (MatchSim.InjuryCheck).</summary>
-        public static double SharpnessTire(int sharpness) => 1.0 + 0.35 * Math.Max(0, 85 - Math.Max(0, Math.Min(100, sharpness))) / 85.0;
+        /// <summary>Ritim açığının enerji maliyeti 85 ve üzerinde sıfır, en fazla %18.
+        /// MatchSim zamanlamayı teknik hareketin kendi koşullarında değerlendirir.</summary>
+        public static double SharpnessTire(int sharpness) => 1.0 + 0.18 * Math.Max(0, 85 - Math.Max(0, Math.Min(100, sharpness))) / 85.0;
 
         /// <summary>Moralin nitelik çarpanı: kademenin aralığından (GameConfig.MoraleFactorMin … MoraleFactorMax) u ∈ [0, 1] ile — maç motoru oyuncu başına, maç başına bir kez çeker (MatchSim.Build).
         /// Ortalamalar: Very Poor 0,97 · Poor 0,985 · Okay 0,995 · Good 1,00 · Very Good 1,01 · Superb 1,02; aralıklar komşu kademeyle örtüşür (morali bozuk oyuncu bazı günler olağan oynar).</summary>
@@ -76,15 +76,27 @@ namespace SuperLig.Core.Sim.Matches
         /// <summary>Kademenin ortalama çarpanı (aralığın ortası; eski motor ve ölçüm araçları).</summary>
         public static double MoraleFactor(Morale m) => MoraleFactor(m, 0.5);
 
-        /// <summary>Form: son 5 maçın ortalama puanı 6,8'in üstündeyse bütün niteliklere küçük artı, altındaysa eksi — ±0,8 puan sapma ±%1,6 (en çok); 2 maçtan az kayıt yoksa etkisiz, 5 maça kadar kayıt sayısıyla orantılı.
-        /// Etki bilerek küçüktür: maç günü rastgelesi (tutarlılığa göre ±%2–10) ve takım günü (±%4) baskın kalır, formsuz oyuncu iyi bir maçla çıkabilir.</summary>
+        // Son beş puanlı resmî maç tam, önceki beş yarım ağırlık taşır.
+        // Her not yalnız bir kez kullanılır. Uzun ara sonrası eski notlar ekranda kalabilir.
         public const double FormCenter = 6.8, FormPerPoint = 0.02, FormMaxDiff = 0.8;
         public static double FormFactor(Player p)
         {
-            int n = Math.Min(5, p.RecentRatings.Count); if (n < 2) return 1.0;
-            double d = Math.Max(-FormMaxDiff, Math.Min(FormMaxDiff, p.AvgRatingLast(5) - FormCenter));
-            return 1.0 + FormPerPoint * d * (n / 5.0);
+            int n = FormStars.Window(p);
+            if (n < 2) return 1;
+            double expected = FormStars.Expected(p, p.Ovr);
+            double sum = 0;
+            for (int i = 0; i < n; i++)
+            {
+                double difference = p.RecentRatings[p.RecentRatings.Count - 1 - i] - expected;
+                sum += Math.Max(-FormMaxDiff, Math.Min(FormMaxDiff, difference)) * (i < 5 ? 1 : 0.5);
+            }
+            return 1 + FormPerPoint * sum / 5;
         }
+
+        // İstikrar bireysel dağılımı daraltır. Takım günü ortak bir sapmadır.
+        // İki sapma aynı yöndeyken birbirini çarparak büyütmez.
+        internal static double MatchDay(double individual, double team) =>
+            Math.Max(0.85, Math.Min(1.15, 1 + (individual - 1) + (team - 1)));
 
         // ---------- Taktik düğmeleri ----------
         /// <summary>0–1 ayarlar: tempo, direktlik, genişlik, pres yüksekliği, risk, ileri çıkan sayı.</summary>
@@ -129,14 +141,23 @@ namespace SuperLig.Core.Sim.Matches
             d.Tackle = 0.5 + 0.40 * ins[(int)Instruction.Tackling];   // müdahale üç kademeli (Stay on feet / Standard / Get stuck in): 0,1 / 0,5 / 0,9 — eski beş kademenin uçları
             d.TimeWaste = ins[(int)Instruction.TimeWasting] > 0 ? 1.0 : ins[(int)Instruction.TimeWasting] < 0 ? Math.Min(0.5, 0.5 - 0.08 * m) : 0.5 - 0.08 * m;   // zaman geçirme üç kademeli: More often 1 (olabildiğince), Never en çok 0,5 (hiç oyalanmaz — 0,5 nötr; hücum mentalitesinde Standard gibi biraz acele; eski Less often 0 oyunu yapay olarak hızlandırıyordu), Standard mentaliteye göre 0,5 − 0,08 m (Very Defensive 0,66 … Very Attacking 0,34); maç durumuna göre payı motorda (MatchSim.Tw)   // çalım üç kademeli (Discourage / Balanced / Encourage): 0,1 / 0,5 / 0,9
             // Yeni düğmeler: beş kademeliler 0,5 ± 0,20 / kademe, üç kademeliler 0 / 0,5 / 1
-            // Sabır (Patience, ±1): Hit early crosses 0 · Standard 0,5 · Work ball into box 1. Şut seçimi sabırdan: Work ball into box 0,1 (zayıf yerden vurmaz, topu işler), Standard 0,5, Hit early crosses 0,9 (ilk fırsatta vurur: çok ama zayıf pozisyon — eski Shoot on sight ile aynı).
-            // Orta sıklığı sabırdan: 0,5 − 0,4 × sabır — Hit early crosses 0,9, Standard 0,5, Work ball into box 0,1 (orta sıklığı talimatı kaldırıldı).
+            // Erken orta, merkezdeki şut kararını değiştirmez. Sabırlı oyun zayıf şutu azaltır.
             int pat = ins[(int)Instruction.Patience];
-            d.Patience = 0.5 + 0.5 * pat; d.Shoot = 0.5 - 0.40 * pat; d.CrossFreq = 0.5 - 0.40 * pat; d.Mark = 0.5 + 0.20 * ins[(int)Instruction.Marking];
+            d.Patience = 0.5 + 0.5 * pat;
+            d.Shoot = 0.5 - 0.40 * Math.Max(0, pat);
+            d.CrossFreq = 0.5 - 0.40 * pat;
+            d.Mark = 0.5 + 0.20 * ins[(int)Instruction.Marking];
             d.Reception = 0.5 + 0.5 * ins[(int)Instruction.PassReception];   // pas alımı üç kademeli: Pass to feet 0 · Balanced 0,5 · Pass into space 1
             d.LongShot = 0.5 + 0.5 * ins[(int)Instruction.LongShots];   // uzaktan şut üç kademeli: Discourage 0 · Balanced 0,5 · Encourage 1
-            d.Counter += 0.35 * ins[(int)Instruction.CounterAttack];
-            d.CounterPress += 0.35 * ins[(int)Instruction.CounterPress];   // karşı pres: stil tabanı ± 0,35 (Gegenpress + Counter-press 1,0; Park the Bus + Regroup 0)
+            // Açık hücum geçiş emri, stilin ters yönlü temel eğilimine üstün gelir.
+            int attack = ins[(int)Instruction.CounterAttack];
+            if (attack < 0) d.Counter = Math.Min(0.30, d.Counter - 0.35);
+            if (attack > 0) d.Counter = Math.Max(0.60, d.Counter + 0.35);
+            // Açık geçiş talimatının yönünü stil ve mentalite değiştiremez.
+            // Nötr seçimde aynı stil, mentalite ve aşinalık bileşimi korunur.
+            int transition = ins[(int)Instruction.CounterPress];
+            if (transition < 0) d.CounterPress = Math.Min(0.40, d.CounterPress - 0.35);
+            if (transition > 0) d.CounterPress = Math.Max(0.60, d.CounterPress + 0.35);
             int f = ins[(int)Instruction.Focus]; d.FocusSide = f == -2 ? -1 : f == 2 ? 1 : 0; d.FocusWide = f == -1 ? 1 : f == 1 ? -1 : 0;
             d.Tempo = C(d.Tempo); d.Direct = C(d.Direct); d.Width = C(d.Width); d.Press = C(d.Press); d.Risk = C(d.Risk); d.Forward = C(d.Forward);
             d.Line = C(d.Line); d.Dribble = C(d.Dribble); d.Tackle = C(d.Tackle); d.TimeWaste = C(d.TimeWaste);

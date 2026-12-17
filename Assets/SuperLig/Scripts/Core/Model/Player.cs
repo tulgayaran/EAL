@@ -18,10 +18,10 @@ namespace SuperLig.Core.Model
         public Position Position { get => _position; set { _position = value; Attributes.Touch(); } }   // ana mevki OVR'ı belirler: atama oyuncu sürümünü artırır (Attributes.Version)
         private Position _position;
         /// <summary>İkincil mevkiler = mevki puanı ≥ 15 olanlar (accomplished); listelerdeki "D (RLC), DM" yazımı bunlardan kurulur. PositionRatings ile eşzamanlı tutulur (SetPosRating).</summary>
-        public List<Position> AltPositions { get; } = new List<Position>();
+        public List<Position> AltPositions { get; private set; } = new List<Position>();
         /// <summary>Mevki puanları 1–20 (FM'in mevki yeteneği; kademeler Rating.PositionFit: 18–20 natural · 15–17 accomplished · 12–14 competent · 9–11 unconvincing · 5–8 awkward · 1–4 ineffectual): ana mevki 20; puanı olmayan mevki 2.
         /// Oyun dosyasının Positions_FM sütunundan ("CB:20;LB:17;CDM:13" — FM27'nin mevki yatkınlıkları); bireysel antrenman yükseltir. Yerdeki güç cezası puandan (Rating.PositionFit).</summary>
-        public Dictionary<Position, int> PositionRatings { get; } = new Dictionary<Position, int>();
+        public Dictionary<Position, int> PositionRatings { get; private set; } = new Dictionary<Position, int>();
 
         /// <summary>Kanat bek puanları (WB R / WB L; FM27'nin WBR / WBL puanı, natural 20 yazılır). Oyunun 12 mevkisinden biri olmadığı için ayrı durur; 0 = veride yok (üretilmiş oyuncu, sürüm 121 ve öncesi
         /// kayıt): puan bek ve kanat orta saha puanından türetilir (Rating.PositionFit.WingBackRating).</summary>
@@ -56,7 +56,7 @@ namespace SuperLig.Core.Model
         public int HeightCm { get; set; }
         public int WeightKg { get; set; }           // kullanılmıyor (veride yok; kayıt düzeninde durur)
         /// <summary>Oyuncu özellikleri (FM'in "player traits"i: "Runs With Ball Often" …); oyuncu sayfasının PLAYER TRAITS listesi.</summary>
-        public List<string> PlayStyles { get; } = new List<string>();
+        public List<string> PlayStyles { get; private set; } = new List<string>();
         public Attributes Attributes { get; set; } = new Attributes();
 
         /// <summary>FM'in gizli nitelikleri (ekranda görünmez; oyun dosyasından okunur).</summary>
@@ -211,7 +211,20 @@ namespace SuperLig.Core.Model
         public CompStats StatsIn(int comp) => CompStats.TryGetValue(comp, out var cs) ? cs : null;
         /// <summary>Yarışmadaki sezon istatistiği (yoksa açılır).</summary>
         public CompStats StatsFor(int comp) { if (!CompStats.TryGetValue(comp, out var cs)) CompStats[comp] = cs = new CompStats(); return cs; }
-        public List<double> RecentRatings { get; } = new List<double>();   // son maçlar (en yeni sonda)
+        public List<double> RecentRatings { get; private set; } = new List<double>();   // son maçlar (en yeni sonda)
+        /// <summary>MAÇ KOPYASI (karar: maç girdisi başlama vuruşunda donar — GameSession.FreezeAtKickoff): oyuncunun o andaki hâlinin bağımsız kopyası; yalnız maç motoruna verilir
+        /// (MatchTeamInput.Players), dünyaya eklenmez. Motorun okuduğu her şey kopyalanır: sayılar ve işaretler değer olarak geçer, nitelikler / gizli nitelikler / mevkiler / oyun stilleri /
+        /// son puanlar / sakatlık ayrı nesne olur — sonradan dünyadaki oyuncuda ne değişirse değişsin kopya aynı kalır. Maçın okumadığı kayıtlar (sezon istatistikleri, gelişim ve maç formu
+        /// günlükleri, cezalar, sözleşme maddeleri) asıl oyuncuyla paylaşılır.</summary>
+        public Player MatchCopy()
+        {
+            var c = (Player)MemberwiseClone();
+            c.Attributes = Attributes.Clone(); c.Hidden = Hidden.Clone();
+            c.AltPositions = new List<Position>(AltPositions); c.PositionRatings = new Dictionary<Position, int>(PositionRatings); c.PlayStyles = new List<string>(PlayStyles);
+            c.RecentRatings = new List<double>(RecentRatings);
+            if (Injury != null) c.Injury = Injury.Copy();
+            return c;
+        }
         /// <summary>Son puan belleği: RecentRatings en çok bu kadar resmî maç tutar (LAST 5, AV RAT, form çarpanı ve form yıldızı bundan okur).</summary>
         public const int RecentCap = 10;
         /// <summary>FORM YILDIZI (Sim.FormStars): +1 = uzun süredir seviyesinin üstünde oynuyor (CA yarım yıldız yüksek), −1 = altında (yarım yıldız düşük), 0 = olağan. Puanlı resmî maçtan sonra belirlenir.</summary>

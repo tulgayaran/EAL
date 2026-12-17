@@ -1,0 +1,121 @@
+﻿asama,degisiklik,pozisyon,olcum,deneme,seviye5,seviye12,seviye18
+0,Soğukkanlılık sonrası,Düşük pres,İlk presçi seçimi,512,108.0,108.0,108.0
+0,Soğukkanlılık sonrası,Normal pres,İlk presçi seçimi,512,224.0,224.0,224.0
+0,Soğukkanlılık sonrası,Yüksek pres,İlk presçi seçimi,512,340.0,340.0,340.0
+0,Soğukkanlılık sonrası,"Normal pres, yorgun",İlk presçi seçimi,512,92.0,92.0,92.0
+0,Soğukkanlılık sonrası,Pres desteği,İkinci presçi seçimi,512,284.0,284.0,284.0
+0,Soğukkanlılık sonrası,Pas isteme,Başlatılan koşu,512,221.0,221.0,221.0
+0,Soğukkanlılık sonrası,"Pas isteme, yorgun",Başlatılan koşu,512,143.0,143.0,143.0
+0,Soğukkanlılık sonrası,Savunmaya dönüş,Geri dönüş için sprint kararı,512,390.0,390.0,390.0
+0,Soğukkanlılık sonrası,"Savunmaya dönüş, yorgun",Geri dönüş için sprint kararı,512,390.0,390.0,390.0
+0,Soğukkanlılık sonrası,Geçilen oyuncunun takibi,Takibin sürdüğü an,512,342.0,342.0,342.0
+0,Soğukkanlılık sonrası,"Geçilen oyuncunun takibi, yorgun",Takibin sürdüğü an,512,342.0,342.0,342.0
+0,Soğukkanlılık sonrası,Diziliş,Sapma katsayısı,512,0.9475,1.0525,1.1425
+0,Soğukkanlılık sonrası,Sprint,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+0,Soğukkanlılık sonrası,Sprint,Hız kapasitesi (m/sn),512,7.36,7.36,7.36
+0,Soğukkanlılık sonrası,Karşı pres yapan,Yarım saniyede enerji kaybı (puan),512,0.054725,0.054725,0.054725
+0,Soğukkanlılık sonrası,Karşı pres yapan,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+0,Soğukkanlılık sonrası,Top kaybında prese katılmayan,Yarım saniyede enerji kaybı (puan),512,0.030682,0.030682,0.030682
+0,Soğukkanlılık sonrası,Top kaybında prese katılmayan,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+0,Soğukkanlılık sonrası,Normal koşu,Yarım saniyede enerji kaybı (puan),512,0.018954,0.018954,0.018954
+0,Soğukkanlılık sonrası,Normal koşu,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+1,Konum sapması ve tempo,Düşük pres,İlk presçi seçimi,512,108.0,108.0,108.0
+1,Konum sapması ve tempo,Normal pres,İlk presçi seçimi,512,224.0,224.0,224.0
+1,Konum sapması ve tempo,Yüksek pres,İlk presçi seçimi,512,340.0,340.0,340.0
+1,Konum sapması ve tempo,"Normal pres, yorgun",İlk presçi seçimi,512,92.0,92.0,92.0
+1,Konum sapması ve tempo,Pres desteği,İkinci presçi seçimi,512,284.0,284.0,284.0
+1,Konum sapması ve tempo,Pas isteme,Başlatılan koşu,512,221.0,221.0,221.0
+1,Konum sapması ve tempo,"Pas isteme, yorgun",Başlatılan koşu,512,143.0,143.0,143.0
+1,Konum sapması ve tempo,Savunmaya dönüş,Geri dönüş için sprint kararı,512,390.0,390.0,390.0
+1,Konum sapması ve tempo,"Savunmaya dönüş, yorgun",Geri dönüş için sprint kararı,512,390.0,390.0,390.0
+1,Konum sapması ve tempo,Geçilen oyuncunun takibi,Takibin sürdüğü an,512,342.0,342.0,342.0
+1,Konum sapması ve tempo,"Geçilen oyuncunun takibi, yorgun",Takibin sürdüğü an,512,342.0,342.0,342.0
+1,Konum sapması ve tempo,Diziliş,Sapma katsayısı,512,1.0225,1.0225,1.0225
+1,Konum sapması ve tempo,Sprint,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+1,Konum sapması ve tempo,Sprint,Hız kapasitesi (m/sn),512,7.36,7.36,7.36
+1,Konum sapması ve tempo,Karşı pres yapan,Yarım saniyede enerji kaybı (puan),512,0.054725,0.054725,0.054725
+1,Konum sapması ve tempo,Karşı pres yapan,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+1,Konum sapması ve tempo,Top kaybında prese katılmayan,Yarım saniyede enerji kaybı (puan),512,0.030682,0.030682,0.030682
+1,Konum sapması ve tempo,Top kaybında prese katılmayan,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+1,Konum sapması ve tempo,Normal koşu,Yarım saniyede enerji kaybı (puan),512,0.018954,0.018954,0.018954
+1,Konum sapması ve tempo,Normal koşu,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+2,Pres ve destek,Düşük pres,İlk presçi seçimi,512,102.0,108.0,114.0
+2,Pres ve destek,Normal pres,İlk presçi seçimi,512,200.0,224.0,244.0
+2,Pres ve destek,Yüksek pres,İlk presçi seçimi,512,286.0,340.0,386.0
+2,Pres ve destek,"Normal pres, yorgun",İlk presçi seçimi,512,78.0,92.0,96.0
+2,Pres ve destek,Pres desteği,İkinci presçi seçimi,512,220.0,284.0,340.0
+2,Pres ve destek,Pas isteme,Başlatılan koşu,512,221.0,221.0,221.0
+2,Pres ve destek,"Pas isteme, yorgun",Başlatılan koşu,512,143.0,143.0,143.0
+2,Pres ve destek,Savunmaya dönüş,Geri dönüş için sprint kararı,512,390.0,390.0,390.0
+2,Pres ve destek,"Savunmaya dönüş, yorgun",Geri dönüş için sprint kararı,512,390.0,390.0,390.0
+2,Pres ve destek,Geçilen oyuncunun takibi,Takibin sürdüğü an,512,342.0,342.0,342.0
+2,Pres ve destek,"Geçilen oyuncunun takibi, yorgun",Takibin sürdüğü an,512,342.0,342.0,342.0
+2,Pres ve destek,Diziliş,Sapma katsayısı,512,1.0225,1.0225,1.0225
+2,Pres ve destek,Sprint,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+2,Pres ve destek,Sprint,Hız kapasitesi (m/sn),512,7.36,7.36,7.36
+2,Pres ve destek,Karşı pres yapan,Yarım saniyede enerji kaybı (puan),512,0.054725,0.054725,0.054725
+2,Pres ve destek,Karşı pres yapan,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+2,Pres ve destek,Top kaybında prese katılmayan,Yarım saniyede enerji kaybı (puan),512,0.030682,0.030682,0.030682
+2,Pres ve destek,Top kaybında prese katılmayan,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+2,Pres ve destek,Normal koşu,Yarım saniyede enerji kaybı (puan),512,0.018954,0.018954,0.018954
+2,Pres ve destek,Normal koşu,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+3,Pas isteme koşuları,Düşük pres,İlk presçi seçimi,512,102.0,108.0,114.0
+3,Pas isteme koşuları,Normal pres,İlk presçi seçimi,512,200.0,224.0,244.0
+3,Pas isteme koşuları,Yüksek pres,İlk presçi seçimi,512,286.0,340.0,386.0
+3,Pas isteme koşuları,"Normal pres, yorgun",İlk presçi seçimi,512,78.0,92.0,96.0
+3,Pas isteme koşuları,Pres desteği,İkinci presçi seçimi,512,220.0,284.0,340.0
+3,Pas isteme koşuları,Pas isteme,Başlatılan koşu,512,173.0,221.0,252.0
+3,Pas isteme koşuları,"Pas isteme, yorgun",Başlatılan koşu,512,112.0,143.0,150.0
+3,Pas isteme koşuları,Savunmaya dönüş,Geri dönüş için sprint kararı,512,390.0,390.0,390.0
+3,Pas isteme koşuları,"Savunmaya dönüş, yorgun",Geri dönüş için sprint kararı,512,390.0,390.0,390.0
+3,Pas isteme koşuları,Geçilen oyuncunun takibi,Takibin sürdüğü an,512,342.0,342.0,342.0
+3,Pas isteme koşuları,"Geçilen oyuncunun takibi, yorgun",Takibin sürdüğü an,512,342.0,342.0,342.0
+3,Pas isteme koşuları,Diziliş,Sapma katsayısı,512,1.0225,1.0225,1.0225
+3,Pas isteme koşuları,Sprint,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+3,Pas isteme koşuları,Sprint,Hız kapasitesi (m/sn),512,7.36,7.36,7.36
+3,Pas isteme koşuları,Karşı pres yapan,Yarım saniyede enerji kaybı (puan),512,0.054725,0.054725,0.054725
+3,Pas isteme koşuları,Karşı pres yapan,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+3,Pas isteme koşuları,Top kaybında prese katılmayan,Yarım saniyede enerji kaybı (puan),512,0.030682,0.030682,0.030682
+3,Pas isteme koşuları,Top kaybında prese katılmayan,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+3,Pas isteme koşuları,Normal koşu,Yarım saniyede enerji kaybı (puan),512,0.018954,0.018954,0.018954
+3,Pas isteme koşuları,Normal koşu,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+4,Geri dönüş ve takip,Düşük pres,İlk presçi seçimi,512,102.0,108.0,114.0
+4,Geri dönüş ve takip,Normal pres,İlk presçi seçimi,512,200.0,224.0,244.0
+4,Geri dönüş ve takip,Yüksek pres,İlk presçi seçimi,512,286.0,340.0,386.0
+4,Geri dönüş ve takip,"Normal pres, yorgun",İlk presçi seçimi,512,78.0,92.0,96.0
+4,Geri dönüş ve takip,Pres desteği,İkinci presçi seçimi,512,220.0,284.0,340.0
+4,Geri dönüş ve takip,Pas isteme,Başlatılan koşu,512,173.0,221.0,252.0
+4,Geri dönüş ve takip,"Pas isteme, yorgun",Başlatılan koşu,512,112.0,143.0,150.0
+4,Geri dönüş ve takip,Savunmaya dönüş,Geri dönüş için sprint kararı,512,372.0,390.0,406.0
+4,Geri dönüş ve takip,"Savunmaya dönüş, yorgun",Geri dönüş için sprint kararı,512,362.0,380.0,388.0
+4,Geri dönüş ve takip,Geçilen oyuncunun takibi,Takibin sürdüğü an,512,258.0,342.0,414.0
+4,Geri dönüş ve takip,"Geçilen oyuncunun takibi, yorgun",Takibin sürdüğü an,512,178.0,262.0,298.0
+4,Geri dönüş ve takip,Diziliş,Sapma katsayısı,512,1.0225,1.0225,1.0225
+4,Geri dönüş ve takip,Sprint,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+4,Geri dönüş ve takip,Sprint,Hız kapasitesi (m/sn),512,7.36,7.36,7.36
+4,Geri dönüş ve takip,Karşı pres yapan,Yarım saniyede enerji kaybı (puan),512,0.054725,0.054725,0.054725
+4,Geri dönüş ve takip,Karşı pres yapan,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+4,Geri dönüş ve takip,Top kaybında prese katılmayan,Yarım saniyede enerji kaybı (puan),512,0.030682,0.030682,0.030682
+4,Geri dönüş ve takip,Top kaybında prese katılmayan,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+4,Geri dönüş ve takip,Normal koşu,Yarım saniyede enerji kaybı (puan),512,0.018954,0.018954,0.018954
+4,Geri dönüş ve takip,Normal koşu,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+5,Karşı pres maliyeti,Düşük pres,İlk presçi seçimi,512,102.0,108.0,114.0
+5,Karşı pres maliyeti,Normal pres,İlk presçi seçimi,512,200.0,224.0,244.0
+5,Karşı pres maliyeti,Yüksek pres,İlk presçi seçimi,512,286.0,340.0,386.0
+5,Karşı pres maliyeti,"Normal pres, yorgun",İlk presçi seçimi,512,78.0,92.0,96.0
+5,Karşı pres maliyeti,Pres desteği,İkinci presçi seçimi,512,220.0,284.0,340.0
+5,Karşı pres maliyeti,Pas isteme,Başlatılan koşu,512,173.0,221.0,252.0
+5,Karşı pres maliyeti,"Pas isteme, yorgun",Başlatılan koşu,512,112.0,143.0,150.0
+5,Karşı pres maliyeti,Savunmaya dönüş,Geri dönüş için sprint kararı,512,372.0,390.0,406.0
+5,Karşı pres maliyeti,"Savunmaya dönüş, yorgun",Geri dönüş için sprint kararı,512,362.0,380.0,388.0
+5,Karşı pres maliyeti,Geçilen oyuncunun takibi,Takibin sürdüğü an,512,258.0,342.0,414.0
+5,Karşı pres maliyeti,"Geçilen oyuncunun takibi, yorgun",Takibin sürdüğü an,512,178.0,262.0,298.0
+5,Karşı pres maliyeti,Diziliş,Sapma katsayısı,512,1.0225,1.0225,1.0225
+5,Karşı pres maliyeti,Sprint,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+5,Karşı pres maliyeti,Sprint,Hız kapasitesi (m/sn),512,7.36,7.36,7.36
+5,Karşı pres maliyeti,Karşı pres yapan,Yarım saniyede enerji kaybı (puan),512,0.054725,0.054725,0.054725
+5,Karşı pres maliyeti,Karşı pres yapan,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+5,Karşı pres maliyeti,Top kaybında prese katılmayan,Yarım saniyede enerji kaybı (puan),512,0.018954,0.018954,0.018954
+5,Karşı pres maliyeti,Top kaybında prese katılmayan,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
+5,Karşı pres maliyeti,Normal koşu,Yarım saniyede enerji kaybı (puan),512,0.018954,0.018954,0.018954
+5,Karşı pres maliyeti,Normal koşu,Yarım saniyede mesafe (m),512,3.397565,3.397565,3.397565
