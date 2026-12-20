@@ -22,6 +22,10 @@ namespace SuperLig.Game.Pages
         }
         public readonly Dictionary<int, Actor> Actors = new Dictionary<int, Actor>();
         public float BallX = 50, BallY = 50, BallLift;
+        // KALE AĞI (yalnız görüntü): gösterim golün karesine girince (şut uçuşundan sonraki ilk ölü kare; top kalenin içinde, ağa çarptığı yerde) sayaç artar — çarpma yeri (yüzde, ekran yönünde),
+        // yan ağ mı (değilse arka ağ) ve topun hızı (0–1). MatchPage ağları bu anda dalgalandırır (GoalNets); tekrar gösteriminde de aynı kare yeniden tetikler.
+        public int NetHitSeq; public float NetHitX, NetHitY, NetHitPower; public bool NetHitSide;
+        private double _netFrameT = double.NaN;
         public int Holder = -1;
         private int _lastTouch = -1; private double _lastTouchUntil = -1;
         // Ayaktaki topun çizim yönü ve geçiş payı (yalnız görüntü): _hdx / _hdy topun oyuncuya göre yeri (HeldDist'in katı; koşarken birim boyda, dönüşte kısalır), top ayağa gelince / ayaktan çıkınca / tutan değişince çizilen yer sıçramaz, fark 0,3 sn'de erir
@@ -127,7 +131,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Karedeki topun EKRANDAKİ yüksekliği (m) — karar, yalnız görüntü: YERDEN giden top (uçuşta ve havadan değil: yerden pas, yerden şut, alçak orta) yükselmez. Motor bu toplara küçük bir yay verir
         /// (pas 0,3 m, şut 0,6 m; tepe uçuşun ortasında); ekranda top yüksekliğiyle yukarı kayıp büyüdüğünden yerden pas bir yay üstünde gidiyor gibi görünüyordu. Yalnız havadan gidenler (SimFrame.Lofted: uzun top,
         /// havadan orta, aşırtma, taç, havadan / üstten giden şut) ve seken boş top yükselir.</summary>
-        private static float ShownZ(SimFrame fr) => fr.BallState == 1 && !fr.Lofted ? 0f : fr.BallZ;
+        private static float ShownZ(SimFrame fr) => fr.BallState == 1 && !fr.Lofted && !fr.IsShot ? 0f : fr.BallZ;
 
         /// <summary>t: gösterim saati (maç saniyesi); dt: bir önceki çağrıdan beri geçen maç saniyesi (yön yumuşatma için; büyük değer anında yerleştirir).</summary>
         public void Update(double t, double dt = 0)
@@ -139,6 +143,19 @@ namespace SuperLig.Game.Pages
             var prev = _sim.FrameAt(f.T - 0.01, out _); SimFrame next2 = null; if (next != null) _sim.FrameAt(next.T + 0.01, out next2);
             if (prev == f) prev = null; if (next2 == next) next2 = null;
             bool mirror = _sim.Report.Mirrored(t, _sim.HalfTimeReached);   // ikinci yarı ve uzatmanın ikinci yarısı: takımlar yer değiştirir (motor kendi çerçevesinde kalır, görüntü aynalanır)
+            if (f.T != _netFrameT)
+            {   // kare değişti: bu kare golün karesiyse ağ dalgalanır
+                _netFrameT = f.T;
+                float netDepth = f.BallX > 52.5f ? f.BallX - (float)MatchSim.L : -f.BallX;   // kale çizgisinin gerisi (m); ağ 1,75 m'de — üstten ya da yandan dışarı giden top bu kutuya düşmez
+                if (f.BallState == 3 && prev != null && prev.BallState == 1 && prev.IsShot && Mathf.Abs(f.BallY - 34f) < 3.7f && netDepth > 0.3f && netDepth < 1.9f)
+                {
+                    float netRun = Mathf.Sqrt((f.BallX - prev.BallX) * (f.BallX - prev.BallX) + (f.BallY - prev.BallY) * (f.BallY - prev.BallY));
+                    float netHx = mirror ? (float)MatchSim.L - f.BallX : f.BallX, netHy = mirror ? (float)MatchSim.W - f.BallY : f.BallY;
+                    NetHitX = netHx / (float)MatchSim.L * 100f; NetHitY = netHy / (float)MatchSim.W * 100f; NetHitSide = netDepth < 1.7f;
+                    NetHitPower = Mathf.Clamp01((netRun / Mathf.Max(0.1f, (float)(f.T - prev.T)) - 6f) / 16f);
+                    NetHitSeq++;
+                }
+            }
             float z0 = ShownZ(f), bx = f.BallX + ((next?.BallX ?? f.BallX) - f.BallX) * u, by = f.BallY + ((next?.BallY ?? f.BallY) - f.BallY) * u, bz = z0 + ((next != null ? ShownZ(next) : z0) - z0) * u;   // yerden giden top yükselmez (ShownZ)
             // KES: hızlı sarılan bölümde oyuncular vuruş anındaki yerlerinde durur (pose). Bölüme bu çağrıda girildiyse (ya da geçişsiz yerleşildiyse) daireler kaymadan yerleşir (Cut).
             bool cut = CutAt(t, out var pose, out double cutFrom);
@@ -211,6 +228,18 @@ namespace SuperLig.Game.Pages
                 float d = Mathf.Sqrt(a.SX * a.SX + a.SY * a.SY);
                 a.Moving = a.Moving ? d > 0.20f : d > 0.35f;   // adımda 0,35 m'den çok (≈ 0,7 m/s) → ok; 0,20'nin altına inince söner (titremesin)
                 if (a.Moving && d > 0.001f) { a.DX = a.SX / (float)MatchSim.L * 100f / d; a.DY = a.SY / (float)MatchSim.W * 100f / d; }
+            }
+            // Çarpma iki örnek arasındaysa önce gerçek temas noktasına, sonra sekmeye git.
+            var hit = next?.Impact;
+            if (!cut && hit != null && hit.Arrival > f.T && hit.Arrival <= next.T)
+            {
+                bool inbound = t <= hit.Arrival;
+                float part = Mathf.Clamp01((float)(inbound ? (t - f.T) / (hit.Arrival - f.T)
+                    : (t - hit.Arrival) / Math.Max(1e-8, next.T - hit.Arrival)));
+                float cx = (float)hit.ContactX, cy = (float)hit.ContactY, cz = (float)hit.ContactZ;
+                bx = inbound ? Mathf.Lerp(f.BallX, cx, part) : Mathf.Lerp(cx, next.BallX, part);
+                by = inbound ? Mathf.Lerp(f.BallY, cy, part) : Mathf.Lerp(cy, next.BallY, part);
+                bz = inbound ? Mathf.Lerp(z0, cz, part) : Mathf.Lerp(cz, ShownZ(next), part);
             }
             if (mirror) { bx = (float)MatchSim.L - bx; by = (float)MatchSim.W - by; }
             float bxp = bx / (float)MatchSim.L * 100f, byp = by / (float)MatchSim.W * 100f; BallLift = Mathf.Clamp01(bz / 4.5f);

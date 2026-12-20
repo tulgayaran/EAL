@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="tr"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SuperLig · Kör gözlem</title>
+<style>
+*{box-sizing:border-box}body{background:#edf2f1;color:#142d38;font:16px/1.45 system-ui,sans-serif;margin:0}
+header{background:#102d37;color:white}header div,main{max-width:1210px;margin:auto;padding:18px 24px}
+.flex{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.grow{flex:1}
+b{font-weight:720}header b{letter-spacing:1.8px}h1{font-size:clamp(21px,2.6vw,31px);margin:4px 0}p{margin:6px 0 12px;color:#36545b}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+figure{border-radius:12px;overflow:hidden;margin:0;background:#103b37;color:white}
+canvas{width:100%;display:block;aspect-ratio:105/68}figcaption{padding:7px 13px;letter-spacing:1px;font-size:14px}
+button,select,input{font:inherit;color:inherit;border:1px solid #bdcecf;border-radius:8px;background:white;padding:9px 14px}button,select{cursor:pointer;font-weight:600}
+select{font-size:14px;color:#13333e}button:hover{border-color:#00796b}button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true],.primary{background:#00685b;color:white;border-color:#00685b}
+input{min-width:140px;width:100%}input[type=range]{accent-color:#00836f;padding:0}
+section,details{background:white;border-radius:12px;padding:15px 18px;margin-top:14px}
+small{color:#43626a}summary{cursor:pointer;font-weight:650}details p{font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:9px;border-bottom:1px solid #d2dfde}
+#info{color:#00685b;font-size:14px;min-height:21px}#person{max-width:200px}
+@media(max-width:740px){main,header div{padding:12px}.grid{gap:5px}button{font-size:14px;padding:8px}section{padding:12px}}
+</style>
+<header><div class="flex"><b>SUPERLIG</b><span class="grow">Kör gözlem · 5.1</span><select id="person" aria-label="Değerlendirici">
+<option value="0">Gözlemci 1</option><option value="1">Gözlemci 2</option><option value="2">Gözlemci 3</option></select>
+<span id="progress"></span></div></header>
+<main>
+<div class="flex"><small id="where" class="grow"></small><small>Sarı halka • İzlenen oyuncu &nbsp; / &nbsp; Hücum →</small></div>
+<h1 id="title"></h1><p id="prompt"></p>
+<div class="grid"><figure><figcaption>A</figcaption><canvas id="left" width="1050" height="680"></canvas></figure>
+<figure><figcaption>B</figcaption><canvas id="right" width="1050" height="680"></canvas></figure></div>
+<div class="flex"><button id="start">Başa al</button><button id="pause">Duraklat</button>
+<input class="grow" type="range" id="seek" min="0" max="1000" value="0" aria-label="Ortak zaman">
+<select id="speed" aria-label="Hız"><option value="0.5">0,5× hız</option><option selected value="1">1× hız</option><option value="1.5">1,5× hız</option></select></div>
+<section><div class="flex"><button data-pick="0">A</button><button data-pick="1">B</button><button data-pick="2">Ayırt edemedim</button>
+<label class="grow"><input id="cue" placeholder="Gördüğün ipucunu yaz" aria-label="Gözlem ipucu" maxlength="300"></label>
+<button id="next" class="primary">Kaydet ve ilerle →</button></div>
+<div class="flex" style="margin-top:10px"><button id="prev">← Önceki</button><button id="skip">Sonraki →</button>
+<span id="info" class="grow" role="status"></span><button id="export">Yanıtları indir</button></div></section>
+<details><summary>Çalışma düzeni ve sonuçlar</summary>
+<p>Üç kişi birbirinin sonuçlarına bakmadan kendi gözlemci numarasıyla çalışır. İki tarafta aynı oyuncu ve aynı başlangıç koşulları vardır. Bir özellik veya tercih farklı olabilir. Bazı çiftler aynıdır. Her çiftte bir seçim yap ve dayanağını yaz. Görüntüler motorun yarım saniyelik örnekleri arasında çizilir. Bazı çiftler iki ayrı pozisyon içerir.</p>
+<p>İlerleme bu tarayıcıya kaydedilir. Farklı cihazlarda çalışanlar ayrı gözlemci numaraları seçip yanıtlarını indirmeli. Üç dosyayı bu sayfada birleştirebilirsin. Dolu yanıtlar diğer dosyadan gelen farklı yanıtlarla değiştirilmez. Hiçbir veri gönderilmez.</p>
+<div class="flex"><label>Yanıt dosyaları <input type="file" id="files" multiple accept=".json"></label><button id="result">Sonucu hesapla</button></div>
+<div id="report" aria-live="polite"></div></details>
+</main>
+<script>
+"use strict";
+const clips=__MATCH_CLIPS__;
+const labels={
+Vision:["Görüş","Hangi oyuncu uzaktaki koşuyu daha iyi fark ediyor?"],
+Decisions:["Karar","Hangi oyuncu fırsatı ve riski daha iyi tartıyor?"],
+Technique:["Teknik","Hangi oyuncunun pası alıcının konumuna daha uygun?"],
+FirstTouch:["İlk kontrol","Hangi oyuncu gelen topu daha yakında kontrol ediyor?"],
+CarryOften:["Top sürme","Hangisi pas vermek yerine topla ilerlemeye daha istekli?"],
+KillerBalls:["Kilit pas","Hangisi savunma arkasına pası daha sık deniyor? İki kesiti de izle."],
+ComeDeep:["Geriye gelme","Hangisi topu almak için daha fazla geriye geliyor?"]};
+const $=id=>document.getElementById(id), picks=[...document.querySelectorAll("[data-pick]")];
+const version="SL51-"+clips.length+"-"+clips.reduce((v,c)=>Math.imul(v^c.key^c.target^Math.round(c.a[0][0]*1000),16777619)>>>0,2166136261);
+let saved=[{},{},{}],who=0,idx=0,answer=-1,t=0,run=true,prior=0;
+try{const v=JSON.parse(localStorage.getItem(version));if(v&&v.length===3)saved=v}catch{}
+function persist(){try{localStorage.setItem(version,JSON.stringify(saved))}catch{$("info").textContent="Yerel kayıt kapalı. Yanıt dosyanı indir."}}
+function progress(){$("progress").textContent=Object.keys(saved[who]).length+" / "+clips.length+" yanıt"}
+function pick(v){answer=v;picks.forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.pick)===v))}
+function first(){let at=clips.findIndex((_,i)=>!saved[who][i]);return at<0?0:at}
+function show(i){
+ idx=Math.max(0,Math.min(clips.length-1,i)); t=0;run=true;
+ let clip=clips[idx],entry=saved[who][idx],txt=labels[clip.profile];
+ $("title").textContent=txt[0];$("prompt").textContent=txt[1];pick(entry?entry.pick:-1);
+ $("cue").value=entry?entry.cue:"";$("prev").disabled=idx===0;$("skip").disabled=idx===clips.length-1;
+ $("info").textContent=entry?"Bu çift için yanıt kaydedildi.":"";$("pause").textContent="Duraklat";progress();
+}
+function draw(can,frames,t,target){
+ const ctx=can.getContext("2d"),n=Math.floor(t),u=t-n,f=frames[n],g=frames[Math.min(frames.length-1,n+1)];
+ const pos=j=>f[j]+u*(g[j]-f[j]);
+ ctx.setTransform(10,0,0,10,0,0);
+ for(let k=0;k<10;k++){ctx.fillStyle=k%2?"#22765c":"#1e7058";ctx.fillRect(10.5*k,0,10.5,68)}
+ ctx.strokeStyle="#d7efdbad";ctx.lineWidth=.19;ctx.strokeRect(.22,.22,104.56,67.56);
+ const circle=(x,y,r,fill,line,w=.15)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill()}if(line){ctx.lineWidth=w;ctx.strokeStyle=line;ctx.stroke()}};
+ ctx.beginPath();ctx.moveTo(52.5,0);ctx.lineTo(52.5,68);ctx.stroke();circle(52.5,34,9.15,null,"#d7efdbad");
+ for(let x of [0,105]){let sign=x? -1:1;ctx.strokeRect(x,13.84,16.5*sign,40.32);ctx.strokeRect(x,24.84,5.5*sign,18.32);circle(x+11*sign,34,.24,"white")}
+ for(let i=0;i<22;i++){let x=pos(i*2+3),y=pos(i*2+4);if(x<0)continue;
+ if(i===target)circle(x,y,2.16,null,"#ffdd58",.45);
+ circle(x,y,1.08,i<11?"#1464bf":"#e85d44","#fff",.18)}
+ let x=pos(0),y=pos(1),z=Math.max(0,pos(2));
+ circle(x,y,.7,"#06201b77");circle(x,y-z*.40,.64+Math.min(.31,z*.07),"#fff","#10232f",.18);
+}
+function frame(now){
+ let c=clips[idx],len=c.a.length/9,span=5*len,dt=Math.min(.12,(now-prior)/1000);prior=now;
+ if(run)t=(t+dt*Number($("speed").value))%span;
+ let part=Math.min(len-1,Math.floor(t/5)),p=9*part+Math.max(0,Math.min(8,(t-part*5-.5)*2));
+ $("where").textContent="Çift "+(idx+1)+" / "+clips.length+(len>1?"     ·     Kesit "+(part+1)+" / "+len:"");
+ $("seek").value=1000*t/span;draw($("left"),c.a,p,c.target);draw($("right"),c.b,p,c.target);
+ requestAnimationFrame(frame)
+}
+$("person").onchange=()=>{who=Number($("person").value);$("report").textContent="";show(first())};
+picks.forEach(b=>b.onclick=()=>pick(Number(b.dataset.pick)));
+$("start").onclick=()=>{t=0;run=true;$("pause").textContent="Duraklat"};
+$("pause").onclick=()=>{run=!run;$("pause").textContent=run?"Duraklat":"Oynat"};
+$("seek").oninput=()=>{run=false;$("pause").textContent="Oynat";t=Number($("seek").value)/1000*5*clips[idx].a.length/9};
+$("prev").onclick=()=>show(idx-1);$("skip").onclick=()=>show(idx+1);
+$("next").onclick=()=>{
+ let cue=$("cue").value.trim();
+ if(answer<0||!cue){$("info").textContent="Bir seçenek işaretle ve ipucunu yaz.";return}
+ saved[who][idx]={pick:answer,cue};persist();progress();
+ if(Object.keys(saved[who]).length===clips.length){$("info").textContent="Bu gözlemci tamamladı. Yanıtları indir.";return}
+ show(idx===clips.length-1?first():idx+1)
+};
+$("export").onclick=()=>{
+ let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({version,who,answers:saved[who]})],{type:"application/json"}));
+ a.download="SuperLig-51-gozlemci-"+(who+1)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+};
+$("files").onchange=async e=>{
+ try{let merged=JSON.parse(JSON.stringify(saved));
+ for(const file of e.target.files){
+ const item=JSON.parse(await file.text());
+ if(item.version!==version||![0,1,2].includes(item.who))throw Error();
+ for(const [i,r] of Object.entries(item.answers)){
+ if(!/^(0|[1-9]\d*)$/.test(i)||Number(i)>=clips.length||![0,1,2].includes(r.pick)||typeof r.cue!=="string"||!r.cue.trim()||r.cue.length>300)throw Error();
+ let old=merged[item.who][i];if(old&&(old.cue!==r.cue||old.pick!==r.pick))throw Error();
+ merged[item.who][i]={pick:r.pick,cue:r.cue}
+ }}
+ saved=merged;persist();show(first());$("report").textContent="Yanıtlar birleştirildi."
+ }catch{$("report").textContent="Sürüm, yanıt veya gözlemci çakışması. Değişiklik yapılmadı."}
+};
+function lower(h,n){const p=h/n,z=1.96;return (p+z*z/(2*n)-z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n)))/(1+z*z/n)}
+$("result").onclick=()=>{
+ let report=$("report");if(saved.some(x=>clips.some((_,i)=>!x[i]))){report.textContent="Üç gözlemcinin tüm yanıtları gerekli.";return}
+ let table="<table><tr><th>Profil</th><th>Doğru çoğunluk</th><th>%95 alt sınır</th><th>Nötr doğru</th><th>Durum</th></tr>";
+ for(const name in labels){
+ let n=0,k=0,neutral=0,correct=0;
+ clips.forEach((c,i)=>{if(c.profile!==name)return;
+ let win=saved.filter(r=>r[i].pick===c.key).length>=2;
+ if(c.key===2){neutral++;if(win)correct++}else{n++;if(win)k++}});
+ let lb=lower(k,n);
+ table+="<tr><td>"+labels[name][0]+"</td><td>"+k+" / "+n+"</td><td>"+(100*lb).toFixed(1)+"%</td><td>"+correct+" / "+neutral+"</td><td>"+(n>=40&&k/n>=.70&&lb>.5?"Geçti":"İncele")+"</td></tr>"
+ }
+ report.innerHTML=table+"</table><p>Her çift tek gözlemdir. En az iki doğru oy gerekir. Nötr çiftler ayrı sayılır. 40 çiftte 28 doğru ve Wilson alt sınırının %50 üzerinde olması gerekir.</p>"
+};
+show(first());requestAnimationFrame(frame);
+</script></html>

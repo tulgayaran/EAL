@@ -198,7 +198,10 @@ internal sealed partial class MatchAudit
         double face=Pick(back,1,opp);
         Set(opp,"FaceX",1.0);
         double turn=Pick(back,1,opp);
+        // 86. dakika ikinci devrededir. İlk yarının uzatmasını da hesaba kat.
+        Set(engine,"_period",1);
         Set(engine,"_tm",5200.0);
+        engine.Report.FirstHalfSeconds=46*60;
         var report=(MatchReport)Read(engine,"_r");
         report.HomeGoals=1;report.AwayGoals=0;
         double lead=Pick(back,1,opp);

@@ -47,7 +47,7 @@ namespace SuperLig.ConsoleApp
                     cards += rep.Events.Count(e => e.Type == MatchEventType.YellowCard && e.Team == 0 && (e.Text ?? "").Contains("delaying"));
                     if (rep.HomeGoals > rep.AwayGoals) w++; else if (rep.HomeGoals == rep.AwayGoals) d++; else l++;
                     int t75 = rep.FirstHalfSeconds + 30 * 60;
-                    int a75 = rep.Events.Count(e => e.Type == MatchEventType.Goal && e.Team == 0 && e.Second < t75), b75 = rep.Events.Count(e => e.Type == MatchEventType.Goal && e.Team == 1 && e.Second < t75);
+                    int a75 = rep.Events.Count(e => e.IsGoal && e.Team == 0 && e.Second < t75), b75 = rep.Events.Count(e => e.IsGoal && e.Team == 1 && e.Second < t75);
                     if (a75 - b75 == 1)
                     {
                         lead++; if (rep.HomeGoals > rep.AwayGoals) leadWin++;

@@ -11,11 +11,27 @@ namespace SuperLig.Core.Net
     /// </summary>
     public static class CommandCodec
     {
+        internal static void WriteEdits(BinaryWriter w, Model.LineupEdit[] edits)
+        {
+            if (edits == null || edits.Length > MatchLineupCommand.MaxEdits) throw new InvalidDataException("Kadro işlemi sayısı");
+            w.Write(edits.Length);
+            foreach (var edit in edits) { w.Write(edit.Kind); w.Write(edit.A); w.Write(edit.B); }
+        }
+
+        internal static Model.LineupEdit[] ReadEdits(BinaryReader r)
+        {
+            int n = r.ReadInt32();
+            if (n < 0 || n > MatchLineupCommand.MaxEdits) throw new InvalidDataException("Kadro işlemi sayısı");
+            var edits = new Model.LineupEdit[n];
+            for (int i = 0; i < n; i++) edits[i] = new Model.LineupEdit(r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
+            return edits;
+        }
+
         private enum Tag : byte
         {
             Continue = 1, CancelContinue, SetManagerName, SetupClub, SetBudget, SetupDone, DraftToggle, DraftPicksSubmit, DraftSubmit, AuctionBid,
             NegotiateOffer, NegotiateDrop, NegotiationDone, LoanDecide, SignToggle, SignYears, SignSubmit, Lineup, Tactic, ScoutPlayer, Loan, Training, IndividualTraining, Friendly, InboxReply, Shortlist, ContractOffer, TransferWithdraw, MatchSub, MatchTactic, MatchInstructions, MatchMove, TrainingPlan, MatchReady, TicketPrice, MatchBonus, MatchProgress, SquadMove, MatchShout, AutoPlay, SeasonTicket, TransferList, Registration, Staff, MatchTakeover, SeatAi, TrainingPlanRepeat, RegisterFormation, MatchWatch, TransferBid, TransferBidRespond, TransferBidWithdraw, OfferToClubs, TransferConfirm,
-            LoanBid, LoanBidRespond, LoanBidWithdraw, LoanEnd, Kit, SetPiece, InboxRead, MatchWithdraw, Holiday, DraftImport, IndividualAuto, ScoutJob, CoachJob, MatchShootoutOrder
+            LoanBid, LoanBidRespond, LoanBidWithdraw, LoanEnd, Kit, SetPiece, InboxRead, MatchWithdraw, Holiday, DraftImport, IndividualAuto, ScoutJob, CoachJob, MatchShootoutOrder, MatchLineup
         }
 
         /// <summary>Kimlik listesi (sayı + kimlikler): en çok max kimlik yazılır; okurken sınırı aşan sayı bozuk veri sayılır.</summary>
@@ -159,9 +175,12 @@ namespace SuperLig.Core.Net
                 case TransferBidCommand x: w.Write((byte)Tag.TransferBid); w.Write(c.Seat); w.Write(x.PlayerId); w.Write(x.AcceptCounter); WriteTerms(w, x.Terms); break;
                 case TransferBidRespondCommand x: w.Write((byte)Tag.TransferBidRespond); w.Write(c.Seat); w.Write(x.BidId); w.Write(x.Action); WriteTerms(w, x.Terms); break;
                 case TransferBidWithdrawCommand x: w.Write((byte)Tag.TransferBidWithdraw); w.Write(c.Seat); w.Write(x.BidId); break;
-                case MatchSubCommand x: w.Write((byte)Tag.MatchSub); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.OutId); w.Write(x.InId); break;
+                case MatchLineupCommand x:
+                    w.Write((byte)Tag.MatchLineup); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain);
+                    w.Write(x.RequestId.ToByteArray()); w.Write(x.Cancel); WriteEdits(w, x.Edits); break;
+                case MatchSubCommand x: w.Write((byte)Tag.MatchSub); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.OutId); w.Write(x.InId); w.Write(x.RequestId.ToByteArray()); break;
                 case MatchShootoutOrderCommand x: w.Write((byte)Tag.MatchShootoutOrder); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); WriteIds(w, x.PlayerIds, MatchShootoutOrderCommand.MaxPlayers); break;
-                case MatchWithdrawCommand x: w.Write((byte)Tag.MatchWithdraw); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.PlayerId); break;
+                case MatchWithdrawCommand x: w.Write((byte)Tag.MatchWithdraw); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.PlayerId); w.Write(x.RequestId.ToByteArray()); break;
                 case MatchTacticCommand x: w.Write((byte)Tag.MatchTactic); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.Style); w.Write(x.Mentality); w.Write(x.Preset); break;
                 case MatchInstructionsCommand x: w.Write((byte)Tag.MatchInstructions); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.Packed); break;   // Packed: long
                 case MatchMoveCommand x: w.Write((byte)Tag.MatchMove); w.Write(c.Seat); w.Write(x.MatchKey ?? ""); w.Write(x.Chain); w.Write(x.PlayerId); w.Write(x.Slot ?? ""); break;
@@ -241,9 +260,12 @@ namespace SuperLig.Core.Net
                 case Tag.TransferBid: c = new TransferBidCommand { PlayerId = r.ReadInt32(), AcceptCounter = r.ReadBoolean(), Terms = ReadTerms(r) }; break;
                 case Tag.TransferBidRespond: c = new TransferBidRespondCommand { BidId = r.ReadInt32(), Action = r.ReadInt32(), Terms = ReadTerms(r) }; break;
                 case Tag.TransferBidWithdraw: c = new TransferBidWithdrawCommand { BidId = r.ReadInt32() }; break;
-                case Tag.MatchSub: c = new MatchSubCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), OutId = r.ReadInt32(), InId = r.ReadInt32() }; break;
+                case Tag.MatchLineup:
+                    c = new MatchLineupCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(),
+                        RequestId = new Guid(r.ReadBytes(16)), Cancel = r.ReadBoolean(), Edits = ReadEdits(r) }; break;
+                case Tag.MatchSub: c = new MatchSubCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), OutId = r.ReadInt32(), InId = r.ReadInt32(), RequestId = new Guid(r.ReadBytes(16)) }; break;
                 case Tag.MatchShootoutOrder: c = new MatchShootoutOrderCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), PlayerIds = ReadIds(r, MatchShootoutOrderCommand.MaxPlayers) }; break;
-                case Tag.MatchWithdraw: c = new MatchWithdrawCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), PlayerId = r.ReadInt32() }; break;
+                case Tag.MatchWithdraw: c = new MatchWithdrawCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), PlayerId = r.ReadInt32(), RequestId = new Guid(r.ReadBytes(16)) }; break;
                 case Tag.MatchTactic: c = new MatchTacticCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), Style = r.ReadInt32(), Mentality = r.ReadInt32(), Preset = r.ReadInt32() }; break;
                 case Tag.MatchInstructions: c = new MatchInstructionsCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), Packed = r.ReadInt64() }; break;
                 case Tag.MatchMove: c = new MatchMoveCommand { MatchKey = r.ReadString(), Chain = r.ReadInt32(), PlayerId = r.ReadInt32(), Slot = r.ReadString() }; break;

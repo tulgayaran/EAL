@@ -53,10 +53,12 @@ internal sealed partial class MatchAudit
                     var shots = r.Events.Where(e=>e.Type is MatchEventType.Goal or MatchEventType.Chance).ToArray();
                     var goals = r.Goals.Select(e=>e.At).ToArray();
                     var gap = goals.Skip(1).Zip(goals,(x,y)=>x-y).DefaultIfEmpty(-1).Min();
-                    if (gap is >= 0 and < 179.999 || r.Events.Any(e=>e.Type==MatchEventType.Injury && e.At < sim.InjuryFromSecond) ||
+                    if (locked != 0 || (goals.Length > 1 && gap <= 0) || sim.InjuryFromSecond != 0 ||
                         probes.Count != shots.Length || !probes.Select(p=>p.team).SequenceEqual(shots.Select(e=>e.Team)))
                         throw new InvalidDataException($"Zaman ya da vuruş kaydı farklı {seed}");
                     CheckStats(r, seed);
+            if (sim.UnreachableBalls > 0)
+                throw new InvalidDataException($"Erişilemeyen top {seed}, saniye {sim.LastUnreachableAt}");
                     int invalid = r.Events.Count(e=>e.Type==MatchEventType.Offside && e.Success);
                     var times = string.Join(",",Enumerable.Range(0,6).Select(k=>goals.Count(g=>Math.Min(5,(int)(g/900))==k)));
                     var stXg = shots.Where(e=>e.PlayerId==id).Sum(e=>e.Xg);
@@ -82,16 +84,23 @@ internal sealed partial class MatchAudit
 
     static void CheckStats(MatchReport report, int seed)
     {
+        CheckDismissals(report);
+        CheckContacts(report);
         for (int team=0;team<2;team++)
         {
             var s = report.Stats[team];
             var p = report.Players.Where(x=>x.Team==team).ToArray();
             var shots = report.Events.Where(e=>e.Team==team && e.Type is MatchEventType.Goal or MatchEventType.Chance).ToArray();
-            if (s.Goals != (team==0 ? report.HomeGoals : report.AwayGoals) || s.Goals != p.Sum(x=>x.Goals) ||
+            var goals = report.Goals.Where(e=>e.Team==team).ToArray();
+            int shotGoals = shots.Count(e=>e.Type==MatchEventType.Goal);
+            if (s.Goals != (team==0 ? report.HomeGoals : report.AwayGoals) || s.Goals != goals.Length ||
+                goals.Count(e=>e.IsPlayerGoal) != p.Sum(x=>x.Goals) ||
+                goals.Any(e=>e.Type==MatchEventType.OwnGoal && (e.OtherId>=0 || e.Xg!=0 || e.Measurement!=null ||
+                    !report.Players.Any(v=>v.Team!=team && v.PlayerId==e.PlayerId))) ||
                 shots.Any(e=>e.Type==MatchEventType.Chance && e.Outcome==ShotOutcome.Goal) ||
-                s.Goals != shots.Count(e=>e.Type==MatchEventType.Goal) || s.Shots != shots.Length || s.Shots != p.Sum(x=>x.Shots) ||
-                s.OnTarget != p.Sum(x=>x.OnTarget) || s.OnTarget != s.Goals+shots.Count(e=>e.Outcome==ShotOutcome.Saved) ||
-                s.OnTarget != s.Goals+report.Players.Where(x=>x.Team!=team).Sum(x=>x.Saves) ||
+                shotGoals != goals.Count(e=>e.Type==MatchEventType.Goal) || s.Shots != shots.Length || s.Shots != p.Sum(x=>x.Shots) ||
+                s.OnTarget != p.Sum(x=>x.OnTarget) || s.OnTarget != shotGoals+shots.Count(e=>e.Outcome==ShotOutcome.Saved) ||
+                s.OnTarget != shotGoals+report.Players.Where(x=>x.Team!=team).Sum(x=>x.Saves) ||
                 s.Blocked != shots.Count(e=>e.Outcome==ShotOutcome.Blocked) || s.BigChances != shots.Count(e=>e.Xg>=0.20) ||
                 s.Offsides != report.Events.Count(e=>e.Team==team && e.Type==MatchEventType.Offside) ||
                 shots.Any(e=>!double.IsFinite(e.Xg) || e.Xg<0 || e.Xg>1) || Math.Abs(shots.Sum(e=>e.Xg)-s.Xg)>1e-8)

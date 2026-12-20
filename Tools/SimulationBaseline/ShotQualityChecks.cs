@@ -60,8 +60,8 @@ internal sealed partial class MatchAudit
 
     sealed class ShotQualityTrace
     {
-        public const string Header = "round,seed,shot,team,player,time,type,outcome,distance,xg,chance,locked,roll,offset,height,speed,xgot";
-        readonly List<(int team,double xg,double chance,bool locked,bool roll)> samples = new();
+        public const string Header = "round,seed,shot,team,player,time,type,outcome,distance,xg,chance,locked,goalResult,offset,height,speed,xgot";
+        readonly List<(int team,double xg,double chance,bool locked,bool goalResult)> samples = new();
 
 
         public static void CheckTargets()
@@ -82,7 +82,7 @@ internal sealed partial class MatchAudit
 
         public ShotQualityTrace(MatchSim sim)
         {
-            sim.OnShotEstimate = (team,_,xg,q,locked,roll) => samples.Add((team,xg,q,locked,roll));
+            sim.OnShotEstimate = (team,_,xg,q,locked,goalResult) => samples.Add((team,xg,q,locked,goalResult));
         }
 
 
@@ -94,7 +94,7 @@ internal sealed partial class MatchAudit
                 var all=report.ShotsAt(side);var stats=report.Stats[side];var saved=summary.Teams[side];
                 Expect(all.Shots==stats.Shots && all.Shots==saved.Shots && all.OnTarget==stats.OnTarget &&
                     all.OnTarget==saved.OnTarget && all.Xg==stats.Xg && all.Xg==saved.Xg &&
-                    all.Goals==stats.Goals && all.Blocked==stats.Blocked && all.Blocked==saved.Blocked &&
+                    all.Goals+report.Goals.Count(e=>e.Team==side && e.Type!=MatchEventType.Goal)==stats.Goals && all.Blocked==stats.Blocked && all.Blocked==saved.Blocked &&
                     all.BigChances==stats.BigChances && all.BigChances==saved.BigChances &&
                     all.FinishTotal.HasValue && all.Xgot.HasValue, "report "+seed);
                 var people=report.Players.Where(r=>r.Team==side && r.Played).ToArray();
@@ -108,7 +108,7 @@ internal sealed partial class MatchAudit
                 for(int j=0;j<attempts.Length;j++)
                 {
                     double at=attempts[j].Measurement.Arrival;
-                    Expect(at>attempts[j].At && report.ShotsAt(side,at-.0001).Shots==j &&
+                    Expect(at==attempts[j].At && at>attempts[j].Measurement.Intent.KickedAt && report.ShotsAt(side,at-.0001).Shots==j &&
                         report.ShotsAt(side,at).Shots==j+1,"clock "+seed+"/"+j);
                 }
                 foreach(var g in people)
@@ -127,8 +127,8 @@ internal sealed partial class MatchAudit
             {
                 var local=report.ShotsAt(side);var received=remote.ShotsAt(side);
                 Expect(local.Xg==received.Xg && local.Shots==received.Shots && local.OnTarget==received.OnTarget &&
-                    (received.Shots==0 || received.FinishTotal==null) && (received.OnTarget==0 || received.Xgot==null),
-                    "remote missing data");
+                    received.FinishTotal==local.FinishTotal && received.Xgot==local.Xgot,
+                    "remote shot metrics");
             }
         }
 
@@ -144,7 +144,7 @@ internal sealed partial class MatchAudit
                 var e=shots[i]; var v=samples[i];
                 bool goal = e.Type==MatchEventType.Goal;
                 Expect(e.Team==v.team && v.xg==e.Xg && v.chance is >=0 and <=1 && v.xg is >=0 and <=1 &&
-                    goal==(v.roll&&!v.locked) && goal==(e.Outcome==ShotOutcome.Goal), "shot estimate");
+                    !v.locked && goal==v.goalResult && !e.Measurement.ProtectedSave && goal==(e.Outcome==ShotOutcome.Goal), "shot estimate");
                 Expect(e.Measurement.Probability==v.chance && e.Measurement.Xgot.HasValue==
                     (goal||e.Outcome==ShotOutcome.Saved),"event measurement");
                 var target=",,,";
@@ -156,7 +156,7 @@ internal sealed partial class MatchAudit
                     target=FormattableString.Invariant($"{p.y:R},{p.z:R},{p.speed:R},{got:R}");
                 }
                 if(i>0)sb.AppendLine();
-                sb.Append(FormattableString.Invariant($"{round},{seed},{i},{e.Team},{e.PlayerId},{e.At:R},{e.Chance},{e.Outcome},{e.Dist:R},{e.Xg:R},{v.chance:R},{(v.locked?1:0)},{(v.roll?1:0)},{target}"));
+                sb.Append(FormattableString.Invariant($"{round},{seed},{i},{e.Team},{e.PlayerId},{e.At:R},{e.Chance},{e.Outcome},{e.Dist:R},{e.Xg:R},{v.chance:R},{(v.locked?1:0)},{(v.goalResult?1:0)},{target}"));
             }
             Expect(n==path.Count,"target count");
             return sb.ToString();

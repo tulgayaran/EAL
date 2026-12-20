@@ -184,13 +184,13 @@ internal sealed partial class MatchAudit
             lanes+=lane;covers+=cover;
         }
         if(count>=24)Expect(lanes>0&&covers>0,"live lane and cover samples");
-        double ShotRating(double difficulty,bool save,bool exposed=false,bool locked=false) =>
-            (double)Call("KeeperShotPoints",difficulty,save,exposed,locked);
+        double ShotRating(double difficulty,bool save,bool exposed=false) =>
+            (double)Call("KeeperShotPoints",difficulty,save,exposed);
         foreach(double x in new[]{.05,.20,.40,.60,.80,.95})
         {
             double save=ShotRating(x,true),goal=ShotRating(x,false);
             Expect(Near((1-x)*save+x*goal,0)&&Near(save-goal,.4),"balanced shot rating");
-            Expect(ShotRating(x,true,false,true)==0&&ShotRating(x,false,true)<=goal,"forced or exposed");
+            Expect(ShotRating(x,false,true)<=goal,"exposed keeper");
             Log("keeper",0,"difficulty",x,save,goal,ShotRating(x,false,true));
         }
         double onTarget(double offset,double height,double speed)=>
@@ -198,11 +198,12 @@ internal sealed partial class MatchAudit
         double centre=onTarget(0,1,18),sideShot=onTarget(3,1,18),high=onTarget(3,2.2,18),fast=onTarget(3,2.2,28);
         Expect(centre<sideShot&&sideShot<high&&high<fast,"placement and speed");
         Log("keeper",1,"trajectory",centre,sideShot,high,fast);
-        int savedShots=0,goalsAllowed=0,forced=0;
+        int savedShots=0,goalsAllowed=0;
         for(int i=0;i<count;i++)
         {
             int seed=89801+i,side=i%2;
-            foreach(bool locked in new[]{false,true})
+            (ShotOutcome outcome,double credit) baseline=default;
+            foreach(bool recent in new[]{false,true})
             {
                 Start(seed);Set(engine,"_tm",30.0);
                 Set(engine,"_restart",Enum.Parse(Read(engine,"_restart").GetType(),"None"));
@@ -211,23 +212,26 @@ internal sealed partial class MatchAudit
                 Place(striker,side,94,34);Place(keeper,side,104.3,34);
                 Set(ball,"State",Enum.Parse(Read(ball,"State").GetType(),"Held"));
                 Set(ball,"Holder",striker);Set(ball,"LastTeam",side);Set(ball,"X",V(striker,"X"));Set(ball,"Y",34.0);
-                Set(engine,"_lastGoalTm",locked?29.0:-1000.0);Set(engine,"_goalGap",200.0);
-                double value=-1,difficulty=-1;bool suppressed=false;
-                engine.OnShotEstimate=(_,_,xg,_,window,roll)=>{value=xg;suppressed=window&&roll;};
+                Set(engine,"_lastGoalTm",recent?29.0:-1000.0);
+                double value=-1,difficulty=-1;bool scored=false;
+                engine.OnShotEstimate=(_,_,xg,_,window,roll)=>{value=xg;Expect(!window,"unexpected goal lock");scored=roll;};
                 engine.OnTargetTrajectory=(y,z,s,_)=>difficulty=MatchSim.ExpectedOnTarget(value,ChanceType.Penalty,y,z,s)!.Value;
-                Call("Shoot",striker,ChanceType.Penalty,null!);
+                Call("Shoot",striker,ChanceType.Penalty,null!); ResolveTestShot(engine);
                 var outcome=(ShotOutcome)Read(ball,"Outcome");
                 var credit=Rec(keeper).Points;
                 if(outcome==ShotOutcome.Saved||outcome==ShotOutcome.Goal)
                 {
                     bool save=outcome==ShotOutcome.Saved;
-                    Expect(difficulty>0 && Near(credit,ShotRating(difficulty,save,false,suppressed)),"single keeper credit");
-                    if(suppressed)forced++;else if(save)savedShots++;else goalsAllowed++;
+                    Expect(difficulty>0 && Near(credit,ShotRating(difficulty,save)),"single keeper credit");
+                    if(save)savedShots++;else goalsAllowed++;
                 }
                 else Expect(credit==0,"off target");
-                Log("strike",seed,locked?"window":"open",(int)outcome,difficulty,credit,suppressed?1:0);
+                Expect(value>=0 && scored==(outcome==ShotOutcome.Goal),"shot roll");
+                if(!recent)baseline=(outcome,credit);
+                else Expect(baseline==(outcome,credit),"recent goal changed keeper credit or outcome");
+                Log("strike",seed,recent?"recent":"open",(int)outcome,difficulty,credit,0);
             }
         }
-        if(count>=96)Expect(savedShots>0&&goalsAllowed>0&&forced>0,"all shot cases");
+        if(count>=96)Expect(savedShots>0&&goalsAllowed>0,"all shot cases");
     }
 }

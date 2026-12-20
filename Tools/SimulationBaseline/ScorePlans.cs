@@ -63,6 +63,12 @@ internal sealed partial class MatchAudit
         {
             int seed=187001+n;
             var c=new ScoreCase(this,side,seed,human?null:AiProfile.Balanced);
+            // AI için maç başında çekilen kurayı bağımsız doğrula. İnsan takımında
+            // veya eşik altında hiçbir ayar kayması kabul edilmez.
+            var cfg=SuperLig.Core.Model.GameConfig.Current;
+            var draw=new Random(unchecked(seed*31+7919+side));
+            double chance=cfg.MatchCoastAiChanceMin+draw.NextDouble()*Math.Max(0,cfg.MatchCoastAiChanceMax-cfg.MatchCoastAiChanceMin);
+            bool easeOff=!human && cfg.MatchCoastAiShare>0 && draw.NextDouble()<chance;
             foreach(var style in Enum.GetValues<TacticStyle>())
             foreach(var mentality in Enum.GetValues<Mentality>())
             foreach(int level in new[]{-1,0,1})
@@ -85,7 +91,15 @@ internal sealed partial class MatchAudit
                     bool changed=d.Tempo!=expected.Tempo || d.Risk!=expected.Risk || d.Forward!=expected.Forward ||
                         d.Press!=expected.Press || d.Line!=expected.Line || d.Width!=expected.Width;
                     bool clock=c.Waste!=expected.TimeWaste;
-                    if(changed||clock)faults++;
+                    var offsets=cfg.MatchCoastDials;
+                    bool active=easeOff && cfg.MatchCoastLead>0 && lead>=cfg.MatchCoastLead && offsets is { Length: >=4 };
+                    double Target(double value,int index) => active
+                        ? Math.Clamp(value+offsets![index]*cfg.MatchCoastAiShare,0,1) : value;
+                    // Ham sapmalar CSV'de kalır. Yalnızca tanımlı miktardaki AI
+                    // değişimini kabul et. Saat kontrolü iki takım için de katı.
+                    if (clock || d.Tempo!=Target(expected.Tempo,0) || d.Press!=Target(expected.Press,1) ||
+                        d.Risk!=Target(expected.Risk,2) || d.Forward!=Target(expected.Forward,3) ||
+                        d.Line!=expected.Line || d.Width!=expected.Width) faults++;
                     Expect(c.Sim.Report.TacticLog.Count==log && c.Waiting<0 && c.Input.Tactic.Style==style &&
                         c.Input.Tactic.Mentality==mentality && c.Input.Tactic.PackInstructions()==request.PackInstructions(),
                         "Skor tek başına taktiği değiştirdi");

@@ -133,8 +133,8 @@ internal sealed partial class MatchAudit
         }
 
 
-        // Kurayı yalnız bu denemede büyüt. Dönüşte dört dereceyi, erken/ölü top korumasını
-        // ve maç paketinde mücadeleye katılan rakibin korunduğunu doğrula.
+        CheckInjuryOrder();
+        // Tekrarlanabilir çekilişlerle iki mekanizmayı ve dört dereceyi ayrı ayrı sına.
         var muscleDegrees=new HashSet<InjurySeverity>();var contactDegrees=new HashSet<InjurySeverity>();
         var aNames=new HashSet<string>();var bNames=new HashSet<string>();
         for(int i=0;i<Math.Max(128,count);i++)
@@ -150,39 +150,49 @@ internal sealed partial class MatchAudit
             void Check()=>typeof(MatchSim).GetMethod("InjuryCheck",StateFields)!.Invoke(engine,null);
             object Call(string method,object arg)=>typeof(MatchSim).GetMethod(method,StateFields|BindingFlags.Static)!.Invoke(engine,new[]{arg})!;
             var people=((IEnumerable)Read(engine,"_all")).Cast<object>().Where(o=>(string)Read(o,"Slot")=="MCR").ToArray();
-            Set(engine,"_injuryBoost",1e9);State("Held");Set(engine,"_tm",engine.InjuryFromSecond-0.5);Check();
-            State("Dead");Set(engine,"_tm",1000.0);Check();
-            Expect(rep.Events.All(e=>e.Type!=MatchEventType.Injury),"early or dead");
+            Set(engine,"_tm",15d);State("Dead");Set(engine,"_rng",new CardRoll(0));
+            Check();
+            Expect(rep.Events.All(e=>e.Type!=MatchEventType.Injury) && engine.ActivePlayerSeconds==0,"dead");
             State("Held");
-            // 1.000 saniyelik maçta topun 850 saniye oyunda kalmasını modelle.
-            // Sıfırdan başlatmak yalnız zamana bağlı kas olasılığını bin kat artırır.
-            typeof(MatchSim).GetProperty("InPlaySeconds")!.SetValue(engine,850.0);
             foreach(var x in people)
             {
                 Set(x,"VX",0.0);Set(x,"VY",0.0);
                 double rest=(double)Call("InjuryWeight",x);
                 Set(x,"VX",7.0);
                 double sprint=(double)Call("InjuryWeight",x);
-                Expect(sprint>rest && (double)Call("ContactWeight",x)==0,"sprint without opponent");
-                int opponent=((Player)Read(people.Single(y=>y!=x),"P")).Id;
-                Set(x,"ContactOpponent",opponent);Set(x,"ContactAt",1000.0);
+                Expect(sprint>rest,"sprint without opponent");
                 double contact=(double)Call("ContactWeight",x);
                 double before=(double)Read(x,"BackRisk");
                 Set(x,"BackRisk",1.0);
                 Expect(contact>0 && contact==(double)Call("ContactWeight",x) && (double)Call("InjuryWeight",x)<sprint,"independent exposures");
                 Set(x,"BackRisk",before);
-                if(i%2!=0)Set(x,"ContactAt",999.5);
             }
-            Check();
+            double severityRoll=new[]{0.1,0.55,0.85,0.99}[(i/2)%4];
+            if(i%2==0)
+            {
+                var teams=(object[])Read(engine,"_t");
+                var carrier=people.Single(x=>(int)Read(x,"Team")==1);
+                var defender=people.Single(x=>(int)Read(x,"Team")==0);
+                Set(engine,"_rng",new InjuryRoll(0.999,0,i%4==0?0:0.999,severityRoll));
+                typeof(MatchSim).GetMethod("Foul",StateFields)!.Invoke(engine,
+                    new object[]{teams[1],teams[0],carrier,defender,MatchPhase.Create,Lane.Centre,false});
+                Check();
+            }
+            else
+            {
+                Set(engine,"_rng",new InjuryRoll(0,0.5,severityRoll,0,0.5,severityRoll));
+                Check();
+            }
+            CheckContacts(rep);
             var packet=SuperLig.Core.Net.MatchReportCodec.EncodeDay(new[]{"sample"},new[]{rep});
             var copy=SuperLig.Core.Net.MatchReportCodec.DecodeDay(packet).reps.Single();
             var hits=copy.Events.Where(e=>e.Type==MatchEventType.Injury).GroupBy(e=>e.PlayerId).Select(g=>g.First()).ToArray();
-            Expect(hits.Length==2,"two forced incidents");
+            Expect(hits.Length==(i%2==0?1:2),"forced incidents");
             foreach(var hit in hits)
             {
                 var cause=Injuries.MatchCause(copy,hit.PlayerId);
                 Expect(hit.Severity.HasValue && cause==Injuries.MatchCause(rep,hit.PlayerId),"report round trip");
-                if(i%2!=0)Expect(cause==Injuries.Cause.Muscle,"expired contact");
+                Expect(cause==(i%2==0?Injuries.Cause.Contact:Injuries.Cause.Muscle),"injury mechanism");
                 var severity=hit.Severity!.Value;
                 (cause==Injuries.Cause.Muscle?muscleDegrees:contactDegrees).Add(severity);
                 var rng=new Random(seed+hit.Team);
@@ -197,8 +207,8 @@ internal sealed partial class MatchAudit
                 one.Events.Add(hit);
                 one.Players.Add(new PlayerMatch{Team=hit.Team,PlayerId=hit.PlayerId,Slot="MCR",OnSecond=0,OffSecond=1000,EnergyEnd=65,Injury=severity});
                 typeof(GameSession).GetMethod("ApplyResult",StateFields)!.Invoke(session,new object[]{game,one});
-                Expect(returner.Injured && !returner.BackFromInjury && returner.Injury.Severity==severity,"relapse severity");
-                (cause==Injuries.Cause.Muscle?aNames:bNames).Add(returner.Injury.Name);
+                Expect(returner.Injured && !returner.BackFromInjury && returner.Injury!.Severity==severity,"relapse severity");
+                (cause==Injuries.Cause.Muscle?aNames:bNames).Add(returner.Injury!.Name);
                 returner.Injury=original;returner.BackFromInjury=marker;returner.Condition=con;returner.Sharpness=sharp;
                 var bounds=Injuries.Window(severity);
                 Expect(injury.TotalDays>=bounds.min && injury.TotalDays<=bounds.max,"duration");
@@ -206,6 +216,8 @@ internal sealed partial class MatchAudit
             }
         }
         Expect(muscleDegrees.Count==4 && contactDegrees.Count==4 && !aNames.Overlaps(bNames),"severity and mechanisms");
+        double playerHours=0;
+        int contacts=0,muscles=0,collisions=0;
         for(int i=0;i<count;i++)
         {
             var (c,d)=fixtures[i%4];var a=Team(c);var b=Team(d);
@@ -215,13 +227,22 @@ internal sealed partial class MatchAudit
             var hits=rep.Events.Where(e=>e.Type==MatchEventType.Injury).GroupBy(e=>e.PlayerId).Select(g=>g.First()).ToArray();
             foreach(var e in hits)
             {
-                Expect(e.At>=engine.InjuryFromSecond,"early");
+                Expect(engine.InjuryFromSecond==0 && e.At>=0,"ilk düdük");
                 if(e.OtherId>=0) Expect(rep.Events.Any(k=>k.At==e.At && (k.Type is MatchEventType.Tackle or MatchEventType.Foul) &&
                     (k.PlayerId==e.OtherId && k.OtherId==e.PlayerId || k.OtherId==e.OtherId && k.PlayerId==e.PlayerId)),"real opponent");
             }
+            CheckContacts(rep);
+            Expect(engine.ContactCount==rep.Events.Count(e=>e.ContactId>0 && e.Type!=MatchEventType.Injury),"temas toplamı");
+            playerHours+=engine.ActivePlayerSeconds/3600;
+            contacts+=engine.ContactCount;
+            muscles+=hits.Count(e=>e.OtherId<0);
+            collisions+=hits.Count(e=>e.OtherId>=0);
             Log("live",74150+i,"AI",hits.Count(e=>e.OtherId==-1),hits.Count(e=>e.OtherId>=0),
                 rep.Events.Count(e=>e.Type==MatchEventType.Tackle),rep.Events.Count(e=>e.Type==MatchEventType.Foul));
         }
+        Log("exposure",count,"muscle-per-1000-player-hours",muscles,playerHours,1000*muscles/Math.Max(1e-9,playerHours));
+        Log("exposure",count,"contact-per-1000-contacts",collisions,contacts,1000.0*collisions/Math.Max(1,contacts));
+
 
 
         {

@@ -209,7 +209,7 @@ namespace SuperLig.Core.Sim
     }
 
     /// <summary>Gol: gösterim dakikası (süren dakika; uzatma Added ile "45+2") — MatchEvent.Minute/Added ile aynı.</summary>
-    public sealed class MatchGoal { public int Minute; public int Added; public int PlayerId; public int ClubId; public bool Penalty; public int AssistId = -1; public string MinuteText => Added > 0 ? $"{Minute}+{Added}" : Minute.ToString(); }
+    public sealed class MatchGoal { public int Minute; public int Added; public int PlayerId; public int ClubId; public bool Penalty; public bool OwnGoal, NonShotGoal; public int AssistId = -1; public string MinuteText => Added > 0 ? $"{Minute}+{Added}" : Minute.ToString(); }
 
     /// <summary>Maç sonu özeti — takım satırı: maç sonu penceresinin çubuklarındaki sayılar (top yüzde; müdahale = kazanılan).</summary>
     public sealed class MatchTeamLine
@@ -217,6 +217,7 @@ namespace SuperLig.Core.Sim
         public int Shots, OnTarget, BigChances, Possession, Passes, PassesOk, Corners, Fouls, TacklesWon, Interceptions, Yellows, Reds; public double Xg;
         /// <summary>Kayıt v145'ten beri (rakip raporu; eski maçta 0): savunurken girilen ikili mücadele (TacklesWon bunun kazanılanı), hücumda kazanılan ikili mücadele (çalım), ofsayt, bloke edilen şut.</summary>
         public int Tackles, Dribbles, Offsides, Blocked;
+        public double ControlSeconds = -1;   // v156 ve öncesinde yalnız yüzde var
     }
 
     /// <summary>Maç sonu özeti — takımın maçta oynadığı ŞEKİL (rakip raporu): sahadaki on bir yerin maskesi (bit = Lineup.Pitch sırası), o şekille oynanan süre (saniye) ve o sürede bulunan net pozisyon
@@ -224,7 +225,20 @@ namespace SuperLig.Core.Sim
     public sealed class MatchShapeLine { public int Mask, Seconds, BigChances; }
 
     /// <summary>Maç sonu özeti — oynayan oyuncunun satırı (Team 0 ev sahibi / 1 deplasman; Slot: oynadığı yer, sonradan girende yedek kodu).</summary>
-    public sealed class MatchPlayerLine { public int PlayerId; public int Team; public string Slot = ""; public bool Started, Yellow, Red; public int Minutes, Goals, Assists, Shots; public double Rating; }
+    public sealed class MatchPlayerLine { public int PlayerId; public int Team; public string Slot = ""; public bool Started, Yellow, Red; public Matches.DismissalKind Dismissal; public int Minutes, Goals, Assists, Shots; public double Rating;
+        // Eski kayıt ve yalnız dakika üreten özetlerde aralık bilinmiyor.
+        public double OnSecond = -1, OffSecond = -1;
+        public bool HasInterval => OnSecond >= 0 && OffSecond >= OnSecond;
+
+        public static double SharedSeconds(MatchPlayerLine a, MatchPlayerLine b, int legacyLength, out bool estimated)
+        {
+            estimated = !a.HasInterval || !b.HasInterval;
+            if (!estimated) return Math.Max(0, Math.Min(a.OffSecond, b.OffSecond) - Math.Max(a.OnSecond, b.OnSecond));
+            int minutes = a.Started && b.Started ? Math.Min(a.Minutes, b.Minutes)
+                : Math.Max(0, a.Minutes + b.Minutes - legacyLength);
+            return minutes * 60.0;
+        }
+    }
 
     /// <summary>
     /// MAÇ SONU ÖZETİ (Match.Summary): iki takımın sayıları ve oynayan oyuncuların satırları — maç oynanınca motor raporundan yazılır (GameSession.ApplyResult), kayda girer (v105).
@@ -233,6 +247,15 @@ namespace SuperLig.Core.Sim
     /// </summary>
     public sealed class MatchSummary
     {
+        public double NeutralSeconds = -1;
+        public double PossessionPercent(int team)
+        {
+            var a = Teams[team]; var b = Teams[1 - team];
+            if (a.ControlSeconds < 0 || b.ControlSeconds < 0) return a.Possession;
+            double total = a.ControlSeconds + b.ControlSeconds;
+            return total > 0 ? 100 * a.ControlSeconds / total : -1;
+        }
+
         /// <summary>0 ev sahibi, 1 deplasman.</summary>
         public MatchTeamLine[] Teams { get; } = { new MatchTeamLine(), new MatchTeamLine() };
         /// <summary>Önce ev sahibi, sonra deplasman; takım içinde ilk 11 diziliş sırasıyla, sonradan girenler giriş sırasıyla.</summary>
@@ -259,7 +282,7 @@ namespace SuperLig.Core.Sim
                         if (e.Type == Matches.MatchEventType.Goal || e.Outcome == Matches.ShotOutcome.Saved) t.OnTarget++;
                         break;
                     case Matches.MatchEventType.Corner: t.Corners++; break;
-                    case Matches.MatchEventType.Foul: t.Fouls++; break;
+                    case Matches.MatchEventType.Foul: t.Fouls++; t.Tackles++; break;   // faullü deneme, kazanım yok
                     case Matches.MatchEventType.YellowCard: t.Yellows++; break;
                     case Matches.MatchEventType.RedCard: t.Reds++; break;
                     case Matches.MatchEventType.Tackle: o.Tackles++; if (!e.Success) o.TacklesWon++; else t.Dribbles++; break;   // olayın takımı topu taşıyan: savunan (rakibi) topu aldıysa müdahale, taşıyan geçtiyse çalım
@@ -267,9 +290,10 @@ namespace SuperLig.Core.Sim
                     case Matches.MatchEventType.Interception: o.Interceptions++; break;
                 }
             }
-            int home = 0, all = 0;
-            foreach (var c in rep.Chains) { int d = Math.Max(0, c.EndSecond - c.StartSecond); all += d; if (c.Team == 0) home += d; }
-            s.Teams[0].Possession = all == 0 ? 50 : (int)Math.Round(100.0 * home / all); s.Teams[1].Possession = 100 - s.Teams[0].Possession;
+            var time = rep.Possession;
+            s.NeutralSeconds = time.Neutral;
+            s.Teams[0].ControlSeconds = time.Home; s.Teams[1].ControlSeconds = time.Away;
+            s.Teams[0].Possession = time.Percent(0); s.Teams[1].Possession = time.Percent(1);
             for (int i = 0; i < 2; i++) { s.Teams[i].Passes = rep.Stats[i].Passes; s.Teams[i].PassesOk = rep.Stats[i].PassesOk; s.Teams[i].Blocked = rep.Stats[i].Blocked; }
             for (int i = 0; i < 2; i++)
             {   // şekiller: günlüğün her dilimi (şekil değişiminden sonrakine; sonuncusu maç sonuna) kendi maskesinin satırına — süre ve o dilimde bulunan net pozisyonlar
@@ -283,8 +307,9 @@ namespace SuperLig.Core.Sim
                         if (e.Team == i && (e.Type == Matches.MatchEventType.Chance || e.Type == Matches.MatchEventType.Goal) && e.Xg >= 0.2 && e.Second >= from && (last || e.Second < to)) line.BigChances++;
                 }
             }
+            int end = rep.ShootoutSeconds > 0 ? Math.Min(rep.ShootoutSeconds, rep.TotalSeconds) : rep.TotalSeconds;
             foreach (var r in rep.Players.Where(r => r.Played).OrderBy(r => r.Team).ThenBy(r => r.Started ? 0 : 1).ThenBy(r => r.Started ? Lineup.Order(r.Slot) : r.OnSecond))
-                s.Players.Add(new MatchPlayerLine { PlayerId = r.PlayerId, Team = r.Team, Slot = r.Slot ?? "", Started = r.Started, Yellow = r.Yellow > 0, Red = r.Red, Minutes = r.MinutesPlayed(rep.TotalSeconds), Goals = r.Goals, Assists = r.Assists, Shots = r.Shots, Rating = r.Rating });
+                s.Players.Add(new MatchPlayerLine { PlayerId = r.PlayerId, Team = r.Team, Slot = r.Slot ?? "", Started = r.Started, Yellow = r.Yellow > 0, Red = r.Red, Dismissal = r.Dismissal, OnSecond = r.OnTime, OffSecond = r.ExitTime(end), Minutes = r.MinutesPlayed(end), Goals = r.Goals, Assists = r.Assists, Shots = r.Shots, Rating = r.Rating });
             return s;
         }
     }

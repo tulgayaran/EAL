@@ -1,6 +1,0 @@
-﻿Adım;Durum;Açıklama
-1  İlk test;Ölçüldü;İnsan takımında 4.800 kontrolün 2.100’ünde müdahale vardı. Üç veya dört farkla önde olduğu 1.200 durumun tamamında taktik değerleri değişti. AI kararından önce de sonuç aynıydı.
-2  Yetki;Düzeltildi;4.800 insan ve 4.800 AI kontrolünde yönetici kararı olmadan taktik değişmedi. Bekleyen insan emirleri korundu. Ayrıca 153 senaryo, 240 lig maçı ve 24 tekrar kontrolü tamamlandı.
-3  AI kararı;Düzeltildi;432 kontrollü durumda AI 128 kez planı sürdürdü, 176 kez tempo kontrolünü, 128 kez skoru korumayı seçti. Yetki devri, eşitlik ve bekleyen emirler de sınandı.
-4  Tam maç;Doğrulandı;180 maçta insan takımı AI’a karşı oynadı. İki takım da 11 kişiyken 1.865.396 oyun adımı kontrol edildi. İnsan takımı 36.903 adımda en az üç farkla öndeydi. Skor taktiği değiştirmedi.
-5  Son kontrol;Doğrulandı;2.400 lig maçı karşılaştırıldı. 240 maçın tekrarı ve Unity ile .NET’te 80 rapor eşleşti. Gecikmeli ve normal yerel bağlantıda kopma, dönüş ve yükleme sınandı.

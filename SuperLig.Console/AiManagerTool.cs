@@ -34,8 +34,8 @@ namespace SuperLig.ConsoleApp
                 var ctxH = new AiTactics.Context { Home = true, Date = world.Calendar.Today }; var ctxA = new AiTactics.Context { Home = false, Date = world.Calendar.Today };
                 AiTactics.Prepare(world, h, a, null, ctxH); var th = h.Tactics[0]; var tacH = new Tactic { Style = th.Style, Mentality = th.Mentality, Familiarity = th.Familiarity, Instr = th.InstrCopy() }; var luH = th.Lineup;
                 AiTactics.Prepare(world, a, h, null, ctxA); var ta = a.Tactics[0]; var tacA = new Tactic { Style = ta.Style, Mentality = ta.Mentality, Familiarity = ta.Familiarity, Instr = ta.InstrCopy() }; var luA = ta.Lineup;
-                return (new MatchTeamInput { Club = h, Name = h.Name, Home = true, Crowd = 1.0, Lineup = luH, Tactic = tacH, StyleFamiliarity = AiTactics.StyleFamiliarityOf(h), AiProfile = AiTactics.ProfileOf(world, h) },
-                        new MatchTeamInput { Club = a, Name = a.Name, Home = false, Crowd = 1.0, Lineup = luA, Tactic = tacA, StyleFamiliarity = AiTactics.StyleFamiliarityOf(a), AiProfile = AiTactics.ProfileOf(world, a) });
+                return (new MatchTeamInput { Club = h, Name = h.Name, Home = true, Crowd = 1.0, Lineup = luH, Tactic = tacH, Fam = h.Familiarity.Clone(), AiProfile = AiTactics.ProfileOf(world, h) },
+                        new MatchTeamInput { Club = a, Name = a.Name, Home = false, Crowd = 1.0, Lineup = luA, Tactic = tacA, Fam = a.Familiarity.Clone(), AiProfile = AiTactics.ProfileOf(world, a) });
             }
             // yer kategorisi: sahadaki yer kodlarından ilk uyan
             static string PickSlot(List<string> slots, string cat)

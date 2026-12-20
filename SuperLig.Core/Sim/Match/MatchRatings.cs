@@ -6,11 +6,13 @@ using SuperLig.Core.Rating;
 namespace SuperLig.Core.Sim.Matches
 {
     /// <summary>
-    /// Maç motorunun sayısal temeli (§9): oyuncu bileşik puanları (niteliklerden, 1–20), taktik düğmeleri (stil + mentalite + aşinalık → 0–1 ayarlar),
+    /// Maç motorunun sayısal temeli (§9): oyuncu bileşik puanları (niteliklerden, 1–20), taktik düğmeleri (stil + mentalite + talimatlar → 0–1 ayarlar),
     /// yer kodlarının koridor ağırlıkları ve evre katılım ağırlıkları (dizilişin etkisi). Talimatlar gelince aynı düğmelere bağlanır.
     /// </summary>
     public static class MatchRatings
     {
+        internal static double HeightBonus(Player p) => Math.Max(-1.5, Math.Min(1.5, (p.HeightCm - 181) / 8.0));
+
         // ---------- Bileşik puanlar ----------
         /// <summary>Oyuncunun 17 bileşik puanı (1–20). Kalecide saha puanları da hesaplanır (kaleye geçen saha oyuncusu için tersine değil: GkStop sabit düşük).</summary>
         public static double[] Compute(Player p) => Compute(p, p.Attributes);
@@ -26,7 +28,7 @@ namespace SuperLig.Core.Sim.Matches
             c[(int)Comp.Cross] = .55 * F(Attr.Crossing) + .20 * F(Attr.Vision) + .15 * F(Attr.FirstTouch) + .10 * F(Attr.Decisions);
             c[(int)Comp.Finish] = .40 * F(Attr.Finishing) + .20 * F(Attr.Composure) + .25 * F(Attr.OffTheBall) + .15 * F(Attr.Anticipation);
             c[(int)Comp.LongShot] = .55 * F(Attr.LongShots) + .15 * F(Attr.Finishing) + .15 * F(Attr.FirstTouch) + .15 * F(Attr.Composure);
-            double height = Math.Max(-1.5, Math.Min(1.5, (p.HeightCm - 181) / 8.0));
+            double height = HeightBonus(p);
             c[(int)Comp.Heading] = .50 * F(Attr.Heading) + .25 * F(Attr.JumpingReach) + .15 * F(Attr.Strength) + .10 * F(Attr.Bravery) + height;
             c[(int)Comp.Defend] = .25 * F(Attr.Tackling) + .22 * F(Attr.Marking) + .18 * F(Attr.Anticipation) + .10 * F(Attr.Concentration) + .10 * F(Attr.Strength) + .08 * F(Attr.Aggression) + .07 * F(Attr.Decisions);
             c[(int)Comp.Press] = .30 * F(Attr.WorkRate) + .20 * F(Attr.Stamina) + .15 * F(Attr.Acceleration) + .15 * F(Attr.Aggression) + .10 * F(Attr.Teamwork) + .10 * F(Attr.Tackling);
@@ -63,12 +65,16 @@ namespace SuperLig.Core.Sim.Matches
         };
 
         /// <summary>Kondisyon/enerji çarpanı: 100 → 1,00 · 70 → 0,91 · 50 → 0,85 · 0 → 0,70.</summary>
-        public static double EnergyFactor(double energy) => 1.0 - 0.30 * (1.0 - Math.Max(0, Math.Min(100, energy)) / 100.0);
+        public static double EnergyFactor(double energy) => 1.0 - GameConfig.Current.MatchEnergySkillCut * (1.0 - Math.Max(0, Math.Min(100, energy)) / 100.0);
 
         public static double SharpnessFactor(int sharpness) => 0.97 + 0.06 * Math.Max(0, Math.Min(100, sharpness)) / 100.0;
         /// <summary>Ritim açığının enerji maliyeti 85 ve üzerinde sıfır, en fazla %18.
         /// MatchSim zamanlamayı teknik hareketin kendi koşullarında değerlendirir.</summary>
-        public static double SharpnessTire(int sharpness) => 1.0 + 0.18 * Math.Max(0, 85 - Math.Max(0, Math.Min(100, sharpness))) / 85.0;
+        public static double SharpnessTire(int sharpness)
+        {
+            var c = GameConfig.Current;
+            return 1.0 + c.MatchSharpTireMax * Math.Max(0, c.MatchSharpTireFrom - Math.Max(0, Math.Min(100, sharpness))) / c.MatchSharpTireFrom;
+        }
 
         /// <summary>Moralin nitelik çarpanı: kademenin aralığından (GameConfig.MoraleFactorMin … MoraleFactorMax) u ∈ [0, 1] ile — maç motoru oyuncu başına, maç başına bir kez çeker (MatchSim.Build).
         /// Ortalamalar: Very Poor 0,97 · Poor 0,985 · Okay 0,995 · Good 1,00 · Very Good 1,01 · Superb 1,02; aralıklar komşu kademeyle örtüşür (morali bozuk oyuncu bazı günler olağan oynar).</summary>
@@ -117,7 +123,7 @@ namespace SuperLig.Core.Sim.Matches
             public Dials Clone() => (Dials)MemberwiseClone();
         }
 
-        /// <summary>Stil tabanı; mentalite kaydırır; aşinalık düşükse düğmeler nötre (0,5) çekilir.</summary>
+        /// <summary>Stil, mentalite ve talimatlar hedefi belirler. Aşinalık sahadaki eşgüdümü etkiler.</summary>
         public static Dials DialsOf(Tactic t)
         {
             var d = t.Style switch
@@ -130,16 +136,24 @@ namespace SuperLig.Core.Sim.Matches
             };   // Counter (geçiş): stilin tabanı — Counter Attack 0,85 (kontra), Park the Bus 0,65, Gegenpress 0,60, Wing Play 0,50, Control Possession 0,35 (topu tut); eskiden yalnız talimattan (0 / 0,5 / 1): Counter Attack stili kontra atmıyordu
             // CounterPress (karşı pres): stilin tabanı — Gegenpress 0,85 (topu kaybettiği yerde geri ister), Control Possession 0,60, Wing Play 0,50, Counter Attack 0,35, Park the Bus 0,25 (şekle döner); talimat ±0,35 (Regroup / Counter-press). Eskiden yalnız talimattan: Gegenpress stili karşı pres yapmıyordu.
             int m = (int)t.Mentality - 2;   // −2 … +2
-            d.Tempo += .05 * m; d.Risk += .10 * m; d.Forward += .10 * m; d.Press += .05 * m; d.Direct += .03 * m; d.Counter += .05 * m; d.CounterPress += .05 * m;   // savunma geçişi de mentaliteyle: Standard "mentaliteye göre" (Very Attacking +0,10 karşı pres)   // geçiş de mentaliteyle: Very Attacking +0,10 (Standard "mentaliteye göre" kontra sıklığı)
-            double fam = Math.Max(0, Math.Min(100, t.Familiarity)) / 100.0, k = 0.5 + 0.5 * fam;
-            d.Tempo = .5 + (d.Tempo - .5) * k; d.Direct = .5 + (d.Direct - .5) * k; d.Width = .5 + (d.Width - .5) * k;
-            d.Press = .5 + (d.Press - .5) * k; d.Risk = .5 + (d.Risk - .5) * k; d.Forward = .5 + (d.Forward - .5) * k; d.Counter = .5 + (d.Counter - .5) * k; d.CounterPress = .5 + (d.CounterPress - .5) * k;
-            // Maç talimatları aşinalıktan sonra, kademe başına: genişlik / tempo / direktlik / pres ±0,12 (iki kademe ±0,24 — stiller arası farkın yarısı), savunma hattı / çalım / müdahale ±0,20, zaman geçirme ±0,25
+            // Mentalite ne kadar risk alındığını ve kaç oyuncunun öne
+            // katıldığını belirler. Oyun biçimi stil ve talimatlardan gelir.
+            d.Risk += .10 * m;
+            d.Forward += .10 * m;
+            // Genişlik, tempo, direktlik ve pres her kademede 0,12 değişir.
             var ins = t.Instr ?? new int[Tactic.InstructionCount];
             d.Width += 0.12 * ins[(int)Instruction.Width]; d.Tempo += 0.12 * ins[(int)Instruction.Tempo]; d.Direct += 0.12 * ins[(int)Instruction.Directness]; d.Press += 0.12 * ins[(int)Instruction.Pressing];
-            d.Line = 0.5 + 0.20 * ins[(int)Instruction.DefensiveLine] + 0.05 * m; d.Dribble = 0.5 + 0.40 * ins[(int)Instruction.Dribbling];   // savunma hattı: kademe ±0,20 + mentalite ±0,05 m (Standard "mentaliteye göre": Very Attacking +0,10 = +1,2 m)
+            int lineOrder = ins[(int)Instruction.DefensiveLine];
+            // Aynı stile göre simetrik kademeler. Derin blokta en düşük çizgi
+            // de 0,10 kalır, standart 0,34 ve iki yönün adımı 0,12'dir.
+            d.Line = t.Style == TacticStyle.ParkTheBus ? 0.34 + 0.12 * lineOrder : 0.50 + 0.20 * lineOrder;
+            d.Dribble = 0.5 + 0.40 * ins[(int)Instruction.Dribbling];
             d.Tackle = 0.5 + 0.40 * ins[(int)Instruction.Tackling];   // müdahale üç kademeli (Stay on feet / Standard / Get stuck in): 0,1 / 0,5 / 0,9 — eski beş kademenin uçları
-            d.TimeWaste = ins[(int)Instruction.TimeWasting] > 0 ? 1.0 : ins[(int)Instruction.TimeWasting] < 0 ? Math.Min(0.5, 0.5 - 0.08 * m) : 0.5 - 0.08 * m;   // zaman geçirme üç kademeli: More often 1 (olabildiğince), Never en çok 0,5 (hiç oyalanmaz — 0,5 nötr; hücum mentalitesinde Standard gibi biraz acele; eski Less often 0 oyunu yapay olarak hızlandırıyordu), Standard mentaliteye göre 0,5 − 0,08 m (Very Defensive 0,66 … Very Attacking 0,34); maç durumuna göre payı motorda (MatchSim.Tw)   // çalım üç kademeli (Discourage / Balanced / Encourage): 0,1 / 0,5 / 0,9
+            double normalWait = 0.5 - 0.08 * m;
+            // "Never" süre kazandıran beklemeyi kapatır ve hızlı başlatmayı
+            // standarttan bir mentalite adımı daha erken ister.
+            int waste = ins[(int)Instruction.TimeWasting];
+            d.TimeWaste = waste > 0 ? 1.0 : waste < 0 ? Math.Min(0.5, normalWait) - 0.08 : normalWait;
             // Yeni düğmeler: beş kademeliler 0,5 ± 0,20 / kademe, üç kademeliler 0 / 0,5 / 1
             // Erken orta, merkezdeki şut kararını değiştirmez. Sabırlı oyun zayıf şutu azaltır.
             int pat = ins[(int)Instruction.Patience];
@@ -154,7 +168,7 @@ namespace SuperLig.Core.Sim.Matches
             if (attack < 0) d.Counter = Math.Min(0.30, d.Counter - 0.35);
             if (attack > 0) d.Counter = Math.Max(0.60, d.Counter + 0.35);
             // Açık geçiş talimatının yönünü stil ve mentalite değiştiremez.
-            // Nötr seçimde aynı stil, mentalite ve aşinalık bileşimi korunur.
+            // Nötr seçimde stilin aşinalığa göre ayarlanmış değeri korunur.
             int transition = ins[(int)Instruction.CounterPress];
             if (transition < 0) d.CounterPress = Math.Min(0.40, d.CounterPress - 0.35);
             if (transition > 0) d.CounterPress = Math.Max(0.60, d.CounterPress + 0.35);

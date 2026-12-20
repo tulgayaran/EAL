@@ -613,7 +613,7 @@ namespace SuperLig.Game.Pages
         };
 
         /// <summary>Kulübün bu yarışmadaki sezon toplamları (takım kutularının kaynağı — TeamTotalsNow): sayılan maç, şut, maç başına top yüzdelerinin toplamı, pas ve isabetli pas, kendi xG'si ve rakiplerinin ona karşı xG'si.</summary>
-        private sealed class TeamTotals { public Core.Model.Club Club; public int P, Shots, Poss, Passes, PassesOk; public double Xg, XgA; }
+        private sealed class TeamTotals { public Core.Model.Club Club; public int P, Shots, PossGames, Passes, PassesOk; public double Poss, Xg, XgA; }
         /// <summary>Takım istatistiği türü: başlık, tam listedeki sütun başlığı, değer (kulübün sezon toplamlarından), biçim ve sonek ("%").</summary>
         private sealed class TeamCat
         {
@@ -623,7 +623,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Takım kutuları (FM'in takım istatistikleri), oyuncu kutularının ardından: top ortalaması · pas isabeti · maç başına şut · maç başına xG · maç başına rakiplerin xG'si (karar: xG'ler maç başınadır — sezon toplamı büyük ve maç sayısına bağlı görünüyordu).</summary>
         private static readonly TeamCat[] TeamCats =
         {
-            new TeamCat("AVERAGE POSSESSION", "POSS", t => t.P == 0 ? 0 : (double)t.Poss / t.P, "0", "%"), new TeamCat("PASS COMPLETION", "PASS %", t => t.Passes == 0 ? 0 : 100.0 * t.PassesOk / t.Passes, "0", "%"),
+            new TeamCat("AVERAGE POSSESSION", "POSS", t => t.PossGames == 0 ? double.NaN : t.Poss / t.PossGames, "0", "%"), new TeamCat("PASS COMPLETION", "PASS %", t => t.Passes == 0 ? 0 : 100.0 * t.PassesOk / t.Passes, "0", "%"),
             new TeamCat("SHOTS PER GAME", "SH/G", t => t.P == 0 ? 0 : (double)t.Shots / t.P, "0.00", ""), new TeamCat("xG PER GAME", "xG/G", t => t.P == 0 ? 0 : t.Xg / t.P, "0.00", ""), new TeamCat("xG AGAINST PER GAME", "xGA/G", t => t.P == 0 ? 0 : t.XgA / t.P, "0.00", ""),
         };
         private static string TeamText(TeamCat cat, TeamTotals t) => cat.F(t).ToString(cat.Fmt, Ui) + cat.Suffix;
@@ -642,7 +642,9 @@ namespace SuperLig.Game.Pages
                     int id = side == 0 ? m.HomeClubId : m.AwayClubId;
                     if (!by.TryGetValue(id, out var t)) { var c = World.GetClub(id); if (c == null) continue; by[id] = t = new TeamTotals { Club = c }; }
                     var own = m.Summary.Teams[side]; var opp = m.Summary.Teams[1 - side];
-                    t.P++; t.Shots += own.Shots; t.Poss += own.Possession; t.Passes += own.Passes; t.PassesOk += own.PassesOk; t.Xg += own.Xg; t.XgA += opp.Xg;
+                    double possession = m.Summary.PossessionPercent(side);
+                    if (possession >= 0) { t.Poss += possession; t.PossGames++; }
+                    t.P++; t.Shots += own.Shots; t.Passes += own.Passes; t.PassesOk += own.PassesOk; t.Xg += own.Xg; t.XgA += opp.Xg;
                 }
             }
             return by.Values.ToList();
@@ -651,7 +653,7 @@ namespace SuperLig.Game.Pages
         /// <summary>Türün kulüp sırası: değer çoktan aza (xG AGAINST PER GAME'de de — en çok pozisyon veren üstte), eşitlikte ad. Sıra numarası yazılan değer eşitse paylaşılır (=2nd).</summary>
         private List<(TeamTotals t, int rank, bool tied)> RankedTeams(TeamCat cat, List<TeamTotals> totals)
         {
-            var list = totals.Where(t => t.P > 0).OrderByDescending(t => cat.F(t)).ThenBy(t => t.Club.DisplayName, StringComparer.Ordinal).ToList();
+            var list = totals.Where(t => t.P > 0 && !double.IsNaN(cat.F(t))).OrderByDescending(t => cat.F(t)).ThenBy(t => t.Club.DisplayName, StringComparer.Ordinal).ToList();
             var res = new List<(TeamTotals, int, bool)>(list.Count);
             for (int i = 0, rank = 1; i < list.Count; i++)
             {

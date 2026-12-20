@@ -227,7 +227,7 @@ internal sealed partial class MatchAudit
             {
                 double geo=-1,xg=-1,goal=-1;
                 sim.OnShotEstimate=(_,g,v,q,locked,_)=>{geo=g;xg=v;goal=q;Expect(!locked,"goal interval");};
-                shoot.Invoke(sim,new object?[]{h,type,null});
+                shoot.Invoke(sim,new object?[]{h,type,null}); ResolveTestShot(sim);
                 Expect(geo>=0 && xg is >0 and <=1 && goal is >=0 and <=1,"shot result");
                 output.WriteLine(FormattableString.Invariant($"{label},{side},{type},{seed},{variant},{geo:R},{xg:R},{goal:R},0,0,0"));
                 return (geo,xg,goal);

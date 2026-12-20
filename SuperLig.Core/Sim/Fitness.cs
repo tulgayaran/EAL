@@ -21,7 +21,8 @@ namespace SuperLig.Core.Sim
         {
             double limit = hurt ? Math.Min(start, 45) : start;
             double spent = Math.Max(0, limit - now);
-            double restored = Math.Min(6.0, 0.23 * spent) * RecoveryFactor(p);
+            var c = GameConfig.Current;
+            double restored = Math.Min(c.HalfTimeRestoreMax, c.HalfTimeRestoreShare * spent) * RecoveryFactor(p);
             return now + Math.Min(spent, restored);
         }
 
@@ -185,7 +186,7 @@ namespace SuperLig.Core.Sim
         public static int DailyRecovery(Player p, double staffRecover, int dayIndex, int seed) => (int)Math.Round(Recovery(p, staffRecover, dayIndex, seed));
         // Kondisyonun 12 olduğu durumda yaş ve personel etkisi aynen kalır.
         private static double RecoveryFactor(Player p) =>
-            AgeRecovery(p) * (1 + 0.012 * (p.Attributes.Fm(Attr.NaturalFitness) - 12));
+            AgeRecovery(p) * (1 + GameConfig.Current.ConditionRecoverNatural * (p.Attributes.Fm(Attr.NaturalFitness) - 12));
         private static double Recovery(Player p, double staffRecover, int dayIndex, int seed)
         {
             var c = GameConfig.Current;

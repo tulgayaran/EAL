@@ -282,7 +282,20 @@ namespace SuperLig.Core.Model
 
     /// <summary>Dünya kurulum ayarları; seed ile aynı dünya yeniden üretilir (host paylaşır).</summary>
     /// <summary>Maç içi komut kaydı: Kind 0 = değişiklik (A çıkan, B giren), 1 = taktik (A stil, B mentalite).</summary>
-    public sealed class MatchCommandRecord { public string MatchKey = ""; public int Chain; public int ClubId; public int Kind; public int A; public int B; }
+    public sealed class MatchCommandRecord
+    {
+        public string MatchKey = "";
+        public int Chain, ClubId, Kind, A, B;
+        // Bir onayın birbirine bağlı parçaları birlikte doğrulanır. İptal aynı kimliği kullanır.
+        public System.Guid RequestId;
+        public LineupEdit[] Edits;
+    }
+
+    public readonly struct LineupEdit
+    {
+        public readonly int Kind, A, B;
+        public LineupEdit(int kind, int player, int value = 0) { Kind = kind; A = player; B = value; }
+    }
 
     public sealed class WorldSettings
     {

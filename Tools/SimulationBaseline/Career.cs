@@ -8,7 +8,7 @@ internal sealed partial class MatchAudit
 {
     // Yeni, geçici dünya. Normal gün sonu, takvim, kadro seçimi ve diğer yarışmalar açık.
     // Yalnız ana ligin sonuçları sayılır. Bir sonraki sezon aynı oturumda devam eder.
-    public void Career(TextWriter output,TextWriter? growth=null)
+    private GameSession StartCareer()
     {
         // WorldBuilder her kurulumda farklı bir MatchSalt üretir. Tekrarlanabilir
         // karşılaştırma için yalnız bu geçici dünyada aynı başlangıç değerini seç.
@@ -34,6 +34,15 @@ internal sealed partial class MatchAudit
         }
         Expect(world.GetHumanClub(0).PlayerIds.Count>=11,"Deneme kadrosu eksik");
         Run(session.Execute(new AutoPlayCommand {Seat=0,On=true}));
+        return session;
+    }
+
+    public void Career(TextWriter output,TextWriter? growth=null)
+    {
+        var session = StartCareer();
+        // Aynı geçici kadrolarla birden çok fikstür. Normal kariyer ve kayıt akışına dokunmaz.
+        var salt = Environment.GetEnvironmentVariable("EAL_TEST_MATCH_SALT");
+        if (!string.IsNullOrEmpty(salt)) world.MatchSalt = int.Parse(salt, System.Globalization.CultureInfo.InvariantCulture);
         // Oturumun ürettiği sonuç paketini yalnız bellekte oku. Oyun kaydı veya
         // bağlantı açmadan özet ile pozisyonların ve xG'nin uyuştuğunu doğrula.
         var reports=new Dictionary<string,MatchReport>();
@@ -75,7 +84,8 @@ internal sealed partial class MatchAudit
                 .ToDictionary(x=>x.p.Id,x=>(x.club,x.p.MoralePts,x.p.BenchRun,x.p.PlayingTimeHappiness,
                     x.p.Injured,ban:x.p.BanFor(CompetitionKind.SuperLig)));
             reports.Clear();
-            Run(session.Execute(new ContinueCommand {Seat=0}));
+            var result = session.Execute(new ContinueCommand {Seat=0});
+            Expect(result.Ok, result.Message ?? "Kariyer komutu reddedildi");
             session.FinishDayEndIfPending();
             Expect(world.Calendar.Today>date,"Takvim ilerlemedi");
             foreach(var m in games)

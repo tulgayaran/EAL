@@ -317,7 +317,7 @@ namespace SuperLig.Game.Pages
             // Stil
             body.Add(VLbl("STYLE"));
             var styles = Tactic.Styles.Select(Tactic.StyleLabel).ToList();
-            var ddStyle = new DropdownField(styles, styles.IndexOf(t.StyleName)) { tooltip = "Tactical style — the team's game plan. Each style has its own familiarity:\n" + string.Join("\n", Tactic.Styles.Select(x => $"{Tactic.StyleLabel(x)}: {TacticFamiliarity.Label(famC.Style[(int)x]).ToLowerInvariant()}")) };
+            var ddStyle = new DropdownField(styles, styles.IndexOf(t.StyleName)) { tooltip = "Changing style keeps your instructions. AI managers choose extra instructions for their starting XI and opponent.\nStyle familiarity\n" + string.Join("\n", Tactic.Styles.Select(x => $"{Tactic.StyleLabel(x)}: {TacticFamiliarity.Label(famC.Style[(int)x]).ToLowerInvariant()}")) };
             ddStyle.AddToClassList("years-dd"); ddStyle.AddToClassList("tac-dd");
             ddStyle.RegisterValueChangedCallback(e => { var r = Do(new TacticCommand { Op = TacticOp.SetStyle, Slot = club.ActiveTactic, Style = e.newValue }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); });
             body.Add(ddStyle);
@@ -325,7 +325,7 @@ namespace SuperLig.Game.Pages
             // Mentalite
             body.Add(VLbl("MENTALITY"));
             var ments = Tactic.Mentalities.Select(Tactic.MentalityLabel).ToList();
-            var ddMent = new DropdownField(ments, ments.IndexOf(t.MentalityName)) { tooltip = "Mentality — how much risk the team takes. Each mentality has its own familiarity:\n" + string.Join("\n", Tactic.Mentalities.Select(x => $"{Tactic.MentalityLabel(x)}: {TacticFamiliarity.Label(famC.Ment[(int)x]).ToLowerInvariant()}")) };
+            var ddMent = new DropdownField(ments, ments.IndexOf(t.MentalityName)) { tooltip = "Mentality — how much risk the team takes. Changing mentality keeps your time wasting instruction. Each mentality has its own familiarity:\n" + string.Join("\n", Tactic.Mentalities.Select(x => $"{Tactic.MentalityLabel(x)}: {TacticFamiliarity.Label(famC.Ment[(int)x]).ToLowerInvariant()}")) };
             ddMent.AddToClassList("years-dd"); ddMent.AddToClassList("tac-dd");
             ddMent.RegisterValueChangedCallback(e => { var r = Do(new TacticCommand { Op = TacticOp.SetMentality, Slot = club.ActiveTactic, Mentality = e.newValue }); if (!r.Ok) UIShell.Instance.Toast(r.Message); UIShell.Instance.Rebuild(); });
             body.Add(ddMent);
@@ -366,7 +366,7 @@ namespace SuperLig.Game.Pages
 
             // Maç talimatları: ayrı pencere (19 kaydırıcı karta sığmaz) — AUTO PICK'in altında INSTRUCTIONS düğmesi ve kaç talimatın varsayılandan farklı olduğu
             int set = Tactic.Instructions.Count(i => t.Get(i) != (i == Instruction.TimeWasting ? Tactic.AutoTimeWasting(t.Mentality) : 0));   // zaman geçirmenin varsayılanı mentaliteninki (Tactic.AutoTimeWasting)
-            var insBtn = new Button(() => ShowInstructionsModal(club)) { text = "INSTRUCTIONS", tooltip = (set == 0 ? "All instructions at the style's default" : $"{set} instruction{(set > 1 ? "s" : "")} set") + " — in and out of possession; saved as you change them, no familiarity cost" };
+            var insBtn = new Button(() => ShowInstructionsModal(club)) { text = "INSTRUCTIONS", tooltip = (set == 0 ? "No changes from the default instructions" : $"{set} instruction{(set > 1 ? "s" : "")} set") + " — in and out of possession; saved as you change them, no familiarity cost" };
             insBtn.AddToClassList("tool-btn"); insBtn.AddToClassList("tac-auto"); insBtn.AddToClassList("tac-ins-btn"); var buttons = new VisualElement(); buttons.AddToClassList("row");
             var roles = new Button(() => ShowRoles(club)) { text = "ROLES", tooltip = "Assign roles and duties for this tactic" };
             roles.AddToClassList("tool-btn"); roles.AddToClassList("tac-auto"); roles.AddToClassList("tac-ins-btn");
@@ -496,7 +496,7 @@ namespace SuperLig.Game.Pages
             var card = new VisualElement(); card.AddToClassList("modal-card"); card.style.width = InstructionWindowWidth;
             var title = new Label($"MATCH INSTRUCTIONS — TACTIC {club.ActiveTactic + 1}"); title.AddToClassList("modal-title"); card.Add(title);
             card.Add(InstructionColumns(t.InstrCopy(), (i, lv) => { var r = Boot.Send(new TacticCommand { Op = TacticOp.SetInstruction, Slot = club.ActiveTactic, Instr = i, Level = lv }); if (!r.Ok) UIShell.Instance.Toast(r.Message); }, t));
-            var note = new Label("Saved as you change them. The middle setting leaves the style's own value; instructions do not affect familiarity."); note.AddToClassList("muted"); note.style.fontSize = 11; note.style.marginTop = 4; note.style.whiteSpace = WhiteSpace.Normal; card.Add(note);
+            var note = new Label("Changes are saved automatically and do not affect familiarity. Standard time wasting follows mentality. RESET ALL restores its default."); note.AddToClassList("muted"); note.style.fontSize = 11; note.style.marginTop = 4; note.style.whiteSpace = WhiteSpace.Normal; card.Add(note);
             var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 10;
             var reset = new Button(() =>
             {
@@ -517,7 +517,28 @@ namespace SuperLig.Game.Pages
             var box = new VisualElement(); box.style.alignSelf = Align.Stretch;
             var cols = new VisualElement(); cols.AddToClassList("row"); cols.style.alignItems = Align.FlexStart; cols.style.alignSelf = Align.Stretch; cols.style.justifyContent = Justify.Center;
             var warn = new VisualElement(); warn.AddToClassList("tac-warn-box");
-            void Refresh() { warn.Clear(); foreach (var w in InstructionWarnings(values, tac)) { var l = new Label("!  " + w); l.AddToClassList("tac-warn"); warn.Add(l); } warn.style.display = warn.childCount > 0 ? DisplayStyle.Flex : DisplayStyle.None; }
+            var summary = new Label { name = "instruction-summary" };
+            summary.AddToClassList("muted");
+            summary.style.fontSize = 12;
+            summary.style.whiteSpace = WhiteSpace.Normal;
+            summary.style.marginBottom = 6;
+            if (tac != null) box.Add(summary);
+            void Refresh()
+            {
+                if (tac != null)
+                {
+                    int count = Tactic.Instructions.Count(i => values[(int)i] !=
+                        (i == Instruction.TimeWasting ? Tactic.AutoTimeWasting(tac.Mentality) : 0));
+                    string changes = count == 0 ? "Default instructions" : $"{count} custom instruction{(count == 1 ? "" : "s")}";
+                    summary.text = $"{tac.StyleName}  ·  {changes}     Changing style keeps your instructions. AI managers choose their own for the starting XI and opponent.";
+                }
+                warn.Clear();
+                foreach (var w in InstructionWarnings(values, tac))
+                {
+                    var l = new Label("!  " + w); l.AddToClassList("tac-warn"); warn.Add(l);
+                }
+                warn.style.display = warn.childCount > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            }
             string[] titles = { "IN POSSESSION — BUILD-UP", "IN POSSESSION — FINAL THIRD", "OUT OF POSSESSION" };
             for (int g = 0; g < 3; g++)
             {

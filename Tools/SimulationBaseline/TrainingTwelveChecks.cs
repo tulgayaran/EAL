@@ -12,6 +12,7 @@ internal sealed partial class MatchAudit
     public void TrainingTwelve(TextWriter output)
     {
         output.WriteLine("scene,seed,case,a,b,c,d");
+        CheckPossessionClock(output);
         void Log(string scene,int seed,string row,double a,double b,double c=0,double d=0)
         {
             Expect(double.IsFinite(a+b+c+d),scene);
@@ -127,6 +128,8 @@ internal sealed partial class MatchAudit
             TrainingEffect FromHistory()=>TeamTraining.EffectOf(world,home,today);
             double Pair()=>FromHistory().Pair(aId,bId);
             var existing=FromHistory();
+            Expect(existing.PairEstimated(aId,bId),"Eski özet tahmini");
+            CheckSharedTime(output,game,home,today,aId,bId);
             Expect(Near(Pair(),.25)&&Near(existing.Pair(bId,aId),.25),"shared time");
             Start(9457,(a,b)=>a.Training=existing);
             double Scatter(double pressure)=>(double)Call("PassScatter",At(),At(0,"STC"),pressure);

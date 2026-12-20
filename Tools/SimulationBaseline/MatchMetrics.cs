@@ -80,8 +80,8 @@ internal sealed partial class MatchAudit
         var shots = r.Events.Where(e => e.Type is MatchEventType.Goal or MatchEventType.Chance).ToArray();
         var goals = r.Goals.Select(e => e.At).ToArray();
         var gap = goals.Skip(1).Zip(goals,(x,y) => x-y).DefaultIfEmpty(-1).Min();
-        if (goals.Length != r.HomeGoals+r.AwayGoals || gap is >= 0 and < 179.999 ||
-            r.Events.Any(e => e.Type == MatchEventType.Injury && e.At < sim.InjuryFromSecond))
+        if (goals.Length != r.HomeGoals+r.AwayGoals || (goals.Length > 1 && gap <= 0) ||
+            sim.InjuryFromSecond != 0)
             throw new InvalidDataException($"Olay / saat tutarsızlığı {seed}");
         var s = r.Stats[0];
         var other = r.Stats[1];
@@ -106,13 +106,13 @@ internal sealed partial class MatchAudit
             ["dribbles"]=sim.DbgDrib[0,2], ["dribbleWins"]=sim.DbgDrib[0,3],
             ["entries"]=s.FinalThirdEntries, ["leftEntries"]=sim.DbgLane[0,0], ["rightEntries"]=sim.DbgLane[0,2],
             ["counters"]=s.Counters, ["ownHalfWins"]=sim.DbgCounter[0,0], ["counterShots15"]=sim.DbgCounter[0,2],
-            ["tackles"]=s.Tackles, ["tacklesWon"]=s.TacklesWon, ["interceptions"]=s.Interceptions, ["offside"]=s.Offsides,
+            ["tackles"]=s.Tackles, ["tacklesWon"]=s.TacklesWon, ["dribblesWon"]=s.Dribbles, ["contacts"]=sim.ContactCount, ["activePlayerHours"]=sim.ActivePlayerSeconds/3600, ["interceptions"]=s.Interceptions, ["offside"]=s.Offsides,
             ["oppOffside"]=other.Offsides, ["bothFlagged"]=sim.OffsideFlagged.Sum(),
             ["fouls"]=s.Fouls, ["yellow"]=s.Yellows, ["red"]=s.Reds, ["corners"]=s.Corners,
             ["freeKicks"]=shots.Count(e => e.Team == 0 && e.Chance == ChanceType.FreeKick),
             ["penalties"]=shots.Count(e => e.Team == 0 && e.Chance == ChanceType.Penalty),
             ["injuries"]=r.Events.Count(e => e.Team == 0 && e.Type == MatchEventType.Injury),
-            ["bothEarlyCards"]=r.Events.Count(e => e.Type is MatchEventType.YellowCard or MatchEventType.RedCard && e.At < sim.CardFromSecond),
+            ["bothEarlyCards"]=r.Events.Count(e => e.Type is MatchEventType.YellowCard or MatchEventType.RedCard && e.At < 10 * 60),
             ["bothShotsWithin180"]=shots.Count(e => goals.Any(g => e.At > g && e.At-g < 180)),
             ["minGoalGap"]=gap, ["inPlaySeconds"]=sim.InPlaySeconds, ["totalSeconds"]=r.TotalSeconds,
             ["regained5"]=sim.DbgWidth[0,5], ["highLosses"]=sim.DbgWidth[0,6], ["pressBroken"]=breaks.Count,
@@ -132,7 +132,7 @@ internal sealed partial class MatchAudit
             ["bothOneTwos"]=sim.DbgReq[2], ["bothShotDelta"]=shots.Length-s.Shots-other.Shots
         };
         CheckStats(r,seed);
-        if (goalRolls - lockedRolls != goals.Length || estimates != s.Shots ||
+        if (lockedShots != 0 || goalRolls != goals.Length || estimates != s.Shots ||
             Math.Abs(chanceQ - s.Xg) > 1e-8 || Math.Abs(otherXg - other.Xg) > 1e-8)
             throw new InvalidDataException($"Vuruş sayacı {seed}");
         d["baseQ"] = baseQ;
@@ -141,7 +141,7 @@ internal sealed partial class MatchAudit
         d["bothLockedRolls"] = lockedRolls;
         d["bothLockedXg"] = lockedXg;
         d["bothLockedQ"] = lockedQ;
-        d["bothEffectiveQ"] = shotQ + otherQ - lockedQ;
+        d["bothEffectiveQ"] = shotQ + otherQ;
         Movement(sim, d);
         if (d.Values.Any(x => !double.IsFinite(x))) throw new InvalidDataException($"Geçersiz ölçüm {seed}");
         return (d,digest);

@@ -185,21 +185,33 @@ internal sealed partial class MatchAudit
                         var man=At(slot,1-team);Place(man,89.15,34+side);members.Add(man);
                     }
                 }
+                if(wall)
+                {
+                    var onLine=((double chance,double fraction))Call("WallContact",team,80.0,34.0,34.0,0.25);
+                    var offLine=((double chance,double fraction))Call("WallContact",team,80.0,34.0,43.0,0.25);
+                    var above=((double chance,double fraction))Call("WallContact",team,80.0,34.0,34.0,2.44);
+                    Expect(onLine.chance>above.chance && offLine.chance==0,"wall geometry");
+                }
                 Set(sim,"_lastGoalTm",-1000.0);double q=-1;bool trajectory=false;
                 sim.OnShotEstimate=(_,_,_,value,_,_)=>q=value;
                 sim.OnTargetTrajectory=(y,z,v,_)=>trajectory=Math.Abs(y)<=3.66 && z>0 && z<=2.44 &&
                     (type==ChanceType.Penalty?v>=22 && v<=26:type==ChanceType.FreeKick?v>=20 && v<=26:v>=12 && v<=16);
-                Call("Shoot",h,type,null!);string result=Read(ball,"Outcome").ToString()!;
+                Call("Shoot",h,type,null!); ResolveTestShot(sim);string result=Read(ball,"Outcome").ToString()!;
                 bool saved=result=="Saved",goal=result=="Goal",blocked=result=="Blocked";
                 Expect(q>0 && trajectory==(saved || goal) && sim.TargetStats(team).missing==0,"trajectory "+type);
+                var m=sim.Report.Events.Last(e=>e.Measurement!=null).Measurement;
+                int keeperId=((PlayerMatch)Read(keeper,"Rec")).PlayerId;
                 if(saved)
                 {
-                    double reach=(double)Call("KeeperReach",keeper,F(ball,"FT1")-F(ball,"FT0"),F(sim,"_shotHeight"),F(ball,"FY1"));
-                    Expect(Math.Abs(F(ball,"FY1")-F(keeper,"Y"))<=reach+1e-6,"reachable "+type);
+                    double down=F(keeper,"DownUntil");
+                    Set(keeper,"DownUntil",0.0); // Müdahaleden sonraki yere düşme, temas anındaki erişimi sınırlamaz.
+                    double reach=(double)Call("KeeperReach",keeper,m.Arrival-m.Intent.KickedAt,m.ContactZ,m.ContactY);
+                    Set(keeper,"DownUntil",down);
+                    Expect(m.ContactPlayerId==keeperId && Math.Abs(m.ContactY-F(keeper,"Y"))<=reach+1e-6,"reachable "+type);
                 }
-                if(type==ChanceType.FreeKick && blocked)
-                    Expect(wall && Math.Abs(X(F(ball,"FX1"))-89.15)<1e-6 && F(sim,"_shotHeight")>0,"wall point");
-                return(q,saved?1:0,goal?1:0,blocked?1:0);
+                if(type==ChanceType.FreeKick && blocked && m.ContactPlayerId!=keeperId)
+                    Expect(wall && Math.Abs(X(m.ContactX)-89.15)<=0.401 && m.ContactZ>0,"wall point");
+                return(q,saved?1:0,goal?1:0,blocked && m.ContactPlayerId!=keeperId?1:0);
             }
             foreach(var kind in new[]{ChanceType.Penalty,ChanceType.FreeKick,ChanceType.Corner})
             {
@@ -211,10 +223,6 @@ internal sealed partial class MatchAudit
             }
             var unopposed=Strike(ChanceType.FreeKick,12);var opposed=Strike(ChanceType.FreeKick,12,true);
             Expect(unopposed.block==0 && opposed.chance<=unopposed.chance,"free kick wall");
-            var onLine=((double chance,double fraction))Call("WallContact",team,80.0,34.0,34.0,0.25);
-            var offLine=((double chance,double fraction))Call("WallContact",team,80.0,34.0,43.0,0.25);
-            var above=((double chance,double fraction))Call("WallContact",team,80.0,34.0,34.0,2.44);
-            Expect(onLine.chance>above.chance && offLine.chance==0,"wall geometry");
             Record("wall",unopposed.block,opposed.block);Record("wallChance",unopposed.chance,opposed.chance);
 
             // Gerçek uçuş çözümü, kaleciye ikinci bir saha oyuncusu müdahalesi vermemeli.

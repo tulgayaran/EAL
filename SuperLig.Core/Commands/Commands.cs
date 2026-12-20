@@ -254,9 +254,22 @@ namespace SuperLig.Core.Commands
 
     /// <summary>Sezon içi transfer teklifi (oyuncu sayfası › Contract › MAKE AN OFFER): Fee &lt; 0 → yalnızca görüşmeyi aç (açılış şartları görünür); değilse bir teklif turu.
     /// Years = sözleşme yılı (1–5). Pencere kapalıyken de görüşülür; anlaşılınca oyuncu pencere açılınca katılır (TransferDeal).</summary>
-    /// <summary>Maç içi değişiklik: sahiplik sırası Chain'den önce uygulanır (canlı ekranda hemen, gün sonu simülasyonunda aynı noktada).</summary>
+    /// <summary>Birbirine bağlı kadro işlemlerinin tamamı veya önceki bir talebin iptali.</summary>
+    public sealed class MatchLineupCommand : Command
+    {
+        public string MatchKey { get; set; } = "";
+        public int Chain { get; set; }
+        public Guid RequestId { get; set; } = Guid.NewGuid();
+        public bool Cancel { get; set; }
+        public LineupEdit[] Edits { get; set; } = Array.Empty<LineupEdit>();
+        public const int MaxEdits = 22;
+        public override string Describe() => $"Kadro {MatchKey} @{Chain} {RequestId:N} " + (Cancel ? "iptal" : "onay");
+    }
+
+    /// <summary>Değişiklik emri Chain ile sıraya girer ve ilk uygun duruşta uygulanır.</summary>
     public sealed class MatchSubCommand : Command
     {
+        public Guid RequestId { get; set; } = Guid.NewGuid();
         public string MatchKey { get; set; } = ""; public int Chain { get; set; } public int OutId { get; set; } public int InId { get; set; }
         public override string Describe() => $"Maç değişikliği {MatchKey} @{Chain}: {OutId} → {InId}";
         public override string Describe(World world) => $"Maç değişikliği @{Chain}: {PlayerName(world, InId)} ↔ {PlayerName(world, OutId)}";
@@ -265,6 +278,7 @@ namespace SuperLig.Core.Commands
     /// takım bir kişi eksik oynar (yeri boşluk olur — hak ve duraklama kaldıysa sonradan yedekle doldurulabilir). Sahiplik sırası Chain'den önce uygulanır.</summary>
     public sealed class MatchWithdrawCommand : Command
     {
+        public Guid RequestId { get; set; } = Guid.NewGuid();
         public string MatchKey { get; set; } = ""; public int Chain { get; set; } public int PlayerId { get; set; }
         public override string Describe() => $"Maç sakat çıkışı {MatchKey} @{Chain}: {PlayerId}";
         public override string Describe(World world) => $"Maç sakat çıkışı @{Chain}: {PlayerName(world, PlayerId)}";

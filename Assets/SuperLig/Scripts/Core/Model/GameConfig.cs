@@ -400,7 +400,7 @@ namespace SuperLig.Core.Model
         /// sakatlık başına ortalama süre ~28,4 gün.</summary>
         [DataMember(Order = 157)] public double MatchInjuryMinorPct = 38, MatchInjuryLightPct = 38, MatchInjuryMediumPct = 19;
         /// <summary>Değişiklik kuralı (IFAB Kural 3; Premier Lig, FA Cup, UEFA): maçta MatchSubs değişiklik, oyun içinde en çok MatchSubWindows duraklamada (devre arası sayılmaz);
-        /// MatchSubWindowGap saniye içindeki değişiklikler aynı duraklama; ikinci yarının ilk MatchSubHalfGrace saniyesindeki değişiklik devre arası sayılır.</summary>
+        /// Pencereler oyun duruşuna bağlıdır. Eski süre alanları ayar dosyası uyumluluğu için korunur.</summary>
         [DataMember(Order = 158)] public int MatchSubs = 5, MatchSubWindows = 3;
         [DataMember(Order = 159)] public double MatchSubWindowGap = 10, MatchSubHalfGrace = 90;
         /// <summary>UZATMA (eleme berabere bitince; Sim.Knockouts kuralı, MatchSim.StartExtraTime): ExtraTimeHalfMinutes dakikalık iki yarı; ek süre yarı başına ExtraTimeAddedFirst / ExtraTimeAddedSecond
@@ -421,6 +421,66 @@ namespace SuperLig.Core.Model
         /// <summary>Değer aralığının tavanı (€; Knowledge.ValueCapOf): aralığın toplam genişliği oyuncu başına ValueRangeCapMin–ValueRangeCapMax arasında çekilen tavanı aşmaz (kura oyuncu + seed ile
         /// deterministik, bütün bilgi basamaklarında aynı) — pahalı oyuncuda yüzde genişlik tavana takılır. ValueRangeCapMax ≤ 0: tavan yok.</summary>
         [DataMember(Order = 339)] public long ValueRangeCapMin = 25_000_000, ValueRangeCapMax = 35_000_000;
+
+        /// <summary>GÖVDE YÖNÜ VE DÖNÜŞ (maç motoru — MatchSim.FacePlay): oyuncunun gövdesi koşu yönünden ayrıdır ve adım başına en çok
+        /// Dt × (MatchFaceTurnRate + MatchFaceTurnAgility × Agility / 20) × (1 − MatchFaceTurnSpeedCut × hız / azami hız) radyan döner — çevik oyuncu çabuk, hızlı koşan oyuncu yavaş döner.</summary>
+        [DataMember(Order = 340)] public double MatchFaceTurnRate = 2.8, MatchFaceTurnAgility = 1.6, MatchFaceTurnSpeedCut = 0.56;
+        /// <summary>PRESÇİ SIRALAMASI (maç motoru — MatchSim.SelectPressers): ilk presçi adayları topa yetişme süresine (sn) göre sıralanır; süreden pres becerisinin payı
+        /// MatchPressSkillWeight × hazırlık (hazırlık = (pres bileşiği − 12) / 10, −1 … +1) ve o an presçi olan oyuncunun devamlılık payı düşülür: MatchPressKeepFirst sn (örtmeye düşmüş presçide MatchPressKeepCover sn).</summary>
+        [DataMember(Order = 340)] public double MatchPressSkillWeight = 0.26, MatchPressKeepFirst = 0.55, MatchPressKeepCover = 0.10;
+        /// <summary>PRES İŞARETLERİ (maç motoru — MatchSim.SelectPressers): topu tutan rakibin durumu pres tetiğini uzatır; her işaretin eklediği metre (taban + pres payı × pres) × işaretin gücü.
+        /// Touch: kötü ilk kontrol · Back: kaleye sırtı dönük rakip · Trap: taç çizgisine sıkışan rakip — üçünün toplamı en çok MatchPressCueMax + MatchPressCueMaxPress × pres m.
+        /// Slow: yavaş gelen yerden pas (tetiğe ayrıca eklenir; adaylar topun ilerisinde aranır).</summary>
+        [DataMember(Order = 341)] public double MatchPressCueTouch = 2, MatchPressCueTouchPress = 5, MatchPressCueBack = 1, MatchPressCueBackPress = 3.5, MatchPressCueTrap = 2, MatchPressCueTrapPress = 4;
+        [DataMember(Order = 341)] public double MatchPressCueMax = 3, MatchPressCueMaxPress = 5, MatchPressCueSlow = 1, MatchPressCueSlowPress = 3;
+        /// <summary>GERİ VE YANA HAREKET (maç motoru — MatchSim.DefensiveSpeed): gövdesi oyuna dönük savunan oyuncunun, baktığı yönün tersine ve yanına doğru çıkabildiği hızın azami hıza oranı —
+        /// geri: MatchBackSpeed + MatchBackSpeedBalance × Balance / 20; yan: MatchSideSpeed + MatchSideSpeedAgility × Agility / 20 + MatchSideSpeedBalance × Balance / 20.
+        /// DÖNÜŞTE FREN (MatchSim.Travel): hızlı yön değişiminde ivme × (1 + dönüşün sertliği × (MatchTurnBrakeAgility × (Agility − 12) + MatchTurnBrakeBalance × (Balance − 12))).</summary>
+        [DataMember(Order = 341)] public double MatchBackSpeed = 0.30, MatchBackSpeedBalance = 0.14, MatchSideSpeed = 0.42, MatchSideSpeedAgility = 0.18, MatchSideSpeedBalance = 0.06;
+        [DataMember(Order = 341)] public double MatchTurnBrakeAgility = 0.008, MatchTurnBrakeBalance = 0.006;
+        /// <summary>KOŞU TAAHHÜDÜ (maç motoru — hat koşucularının seçimi): savunma hattının arkasına koşmak üzere seçilen oyuncu MatchRunCommit sn boyunca koşucu kalır; bu sürede top sahibine baskı gelmesi
+        /// sıralamanın değişmesi ya da takım arkadaşına giden pasın havada olması koşuyu kesmez — pas havadayken koşucu son hedefine koşar, top yeni sahibine varınca zamanlamasını ona göre sürdürür.
+        /// Top kaybı, duran top, şekli koru ve koşucunun aday olmaktan çıkması (ofsayt çizgisini geçmek, destek ya da pas koşusuna geçmek) koşuyu keser. Ceza sahası koşularına (savunmacıyı çeken ve merkeze giren oyuncu, kesme pası desteği, geç gelen koşucu) aynı süre uygulanır: seçim düşse de oyuncu son hedefine koşar. 0 = taahhüt yok (koşucular her adım yeniden seçilir).</summary>
+        [DataMember(Order = 342)] public double MatchRunCommit = 2.5;
+        /// <summary>Eski ayar dosyalarıyla uyum için korunur. Maç motoru bu iki değeri kullanmaz.</summary>
+        [DataMember(Order = 343)] public double MatchGoalGapMin = 120, MatchGoalGapMax = 180;
+        /// <summary>FARKTA VİTES DÜŞÜRME — GEÇERLİ KURAL (karar; MatchSim.RefreshMenDials): yalnız yapay zekânın yönettiği takımlarda işler ve her takım için maç başına kurayla açılır —
+        /// şans MatchCoastAiChanceMin … MatchCoastAiChanceMax arasından çekilir (%30 – %40). Seçilen takım MatchCoastLead (4) ve üstü farkla öndeyken düğmeleri MatchCoastDials × MatchCoastAiShare (0,3) kadar kayar
+        /// (tempo −0,045, risk −0,06, ileri çıkış −0,06; pres değişmez), zaman geçirmesi en az MatchCoastTimeWaste × MatchCoastAiShare (0,225) olur; fark eşiğin altına inince kalkar. İnsan takımının talimatı değişmez. MatchCoastAiShare 0 = kapalı.</summary>
+        [DataMember(Order = 344)] public double MatchCoastAiShare = 0.3, MatchCoastAiChanceMin = 0.30, MatchCoastAiChanceMax = 0.40;
+        /// <summary>SÜRAT VE HIZLANMA (maç motoru — PS.RefreshSpeed, MatchSim.RunAcceleration, SpeedUp, ReachTime, CarrySpeedFactor): saha oyuncusunun açık alandaki azami sürati = MatchSpeedBase + MatchSpeedPace × Pace / 20 (m/sn; yalnız Pace belirler),
+        /// kalecinin azami sürati = MatchKeeperSpeedBase + MatchKeeperSpeedPace × Pace. Kalkış ivmesi = (MatchAccelBase + MatchAccelSkill × Acceleration / 20) × (1 − MatchAccelTireCut × yorgunluk) (m/sn²; yalnız Acceleration belirler);
+        /// hız azami süratin MatchAccelSplit katını geçince ivme × MatchAccelLate. Topla koşu hızı = azami sürat × (MatchCarrySpeedBase + MatchCarrySpeedSkill × beceri / 20), beceri = top sürme, teknik, ilk kontrol ve dengenin ağırlıklı ortalaması.</summary>
+        [DataMember(Order = 345)] public double MatchSpeedBase = 5.5, MatchSpeedPace = 3.1, MatchKeeperSpeedBase = 4.95, MatchKeeperSpeedPace = 0.10;
+        [DataMember(Order = 345)] public double MatchAccelBase = 3.0, MatchAccelSkill = 2.5, MatchAccelTireCut = 0.25, MatchAccelSplit = 0.60, MatchAccelLate = 0.72;
+        [DataMember(Order = 345)] public double MatchCarrySpeedBase = 0.66, MatchCarrySpeedSkill = 0.24;
+        /// <summary>İLK DOKUNUŞ (maç motoru — MatchSim.FirstContact): kontrolden sonra topun oyuncudan açıldığı uzaklık = MatchTouchGapBase + (1 − kalite) × (MatchTouchGapSkill + MatchTouchGapPace × pasın sertliği) + MatchTouchGapHeavy × ağır dokunuş (m);
+        /// topu oynayabilmek için geçen süre = MatchTouchSettleBase + (1 − kalite) × (MatchTouchSettleSkill + MatchTouchSettlePace × pasın sertliği) + MatchTouchSettleHeavy × ağır dokunuş (sn). Kalite = ilk kontrol, teknik ve dengenin ağırlıklı ortalaması (0–1); pasın sertliği = topun hızı / 24 m/sn (0–1).</summary>
+        [DataMember(Order = 345)] public double MatchTouchGapBase = 0.60, MatchTouchGapSkill = 0.40, MatchTouchGapPace = 0.45, MatchTouchGapHeavy = 1.15;
+        [DataMember(Order = 345)] public double MatchTouchSettleBase = 0.12, MatchTouchSettleSkill = 0.22, MatchTouchSettlePace = 0.22, MatchTouchSettleHeavy = 0.48;
+        /// <summary>KALECİNİN UZANMASI (maç motoru — MatchSim.KeeperReach): şuta tepki süresi = MatchKeeperReactBase − MatchKeeperReactReflex × Reflexes / 20 (sn; yorgunluk, dikkat ve maç ritmi gecikmesi ayrıca eklenir);
+        /// uzanabildiği yatay mesafe = MatchKeeperSpanBase + boy payı + MatchKeeperSpanReflex × Reflexes / 20 + min(MatchKeeperDiveMax, tepkiden sonra kalan süre × (MatchKeeperDiveSpeed + MatchKeeperDiveAgility × Agility / 20)) (m), en çok MatchKeeperReachMax.</summary>
+        [DataMember(Order = 346)] public double MatchKeeperReactBase = 0.265, MatchKeeperReactReflex = 0.14;
+        [DataMember(Order = 346)] public double MatchKeeperSpanBase = 0.86, MatchKeeperSpanReflex = 0.31, MatchKeeperDiveSpeed = 3.8, MatchKeeperDiveAgility = 2.1, MatchKeeperDiveMax = 2.3, MatchKeeperReachMax = 3.65;
+        /// <summary>YORGUNLUĞUN MAÇA ETKİSİ (maç motoru — MatchSim.Tire, SprintLimit, Move, Execution; MatchRatings.EnergyFactor): yorgunluk (0–1) = (MatchTireFrom − enerji) / MatchTireSpan, kırpılmış — enerji MatchTireFrom'un üstündeyken 0.
+        /// Azami sürat × (1 − MatchTireSpeedFresh × (1 − enerji / 100)) × (1 − MatchTireSpeedCut × yorgunluk). Etkin beceri × (1 − MatchEnergySkillCut × (1 − enerji / 100)); pas, kontrol ve vuruşun uygulanmasında bu kaybın
+        /// MatchEnergyOpenShare kadarı her zaman, MatchEnergyPressShare kadarı baskıyla orantılı işler. Sprint deposu sprintte saniyede MatchBurstDrain × (1,3 − 0,6 × Stamina / 20) boşalır, dinlenirken saniyede MatchBurstRecharge ×
+        /// (1 + MatchBurstNatural × (Natural Fitness − 12)) dolar.</summary>
+        [DataMember(Order = 346)] public double MatchTireFrom = 72, MatchTireSpan = 52, MatchTireSpeedFresh = 0.04, MatchTireSpeedCut = 0.28;
+        [DataMember(Order = 346)] public double MatchEnergySkillCut = 0.30, MatchEnergyOpenShare = 0.32, MatchEnergyPressShare = 0.68;
+        [DataMember(Order = 346)] public double MatchBurstDrain = 0.10, MatchBurstRecharge = 0.12, MatchBurstNatural = 0.022;
+        /// <summary>TOPARLANMA (Sim.Fitness): devre arasında oyuncu harcadığı enerjinin HalfTimeRestoreShare kadarını, en çok HalfTimeRestoreMax puanı geri kazanır (× yaş ve doğal kondisyon çarpanı; başlangıç enerjisini aşmaz).
+        /// Günlük toparlanma ve devre arası kazanımı × (1 + ConditionRecoverNatural × (Natural Fitness − 12)).</summary>
+        [DataMember(Order = 346)] public double HalfTimeRestoreMax = 6, HalfTimeRestoreShare = 0.23, ConditionRecoverNatural = 0.012;
+        /// <summary>MAÇ FORMUNUN MAÇA ETKİSİ (maç motoru — MatchRatings.SharpnessTire, MatchSim.RhythmGap, Execution): maç formu MatchSharpTireFrom'un altındayken enerji kaybı × (1 + MatchSharpTireMax × (MatchSharpTireFrom − maç formu) / MatchSharpTireFrom).
+        /// Ritim açığı (0–1) = (MatchRhythmFull − maç formu) / MatchRhythmFull; pas, kontrol ve vuruşun uygulanması × (1 − ritim açığı × (MatchRhythmExecOpen + MatchRhythmExecPress × baskı)). Maç formu etkin beceriyi doğrudan çarpmaz.</summary>
+        [DataMember(Order = 347)] public double MatchSharpTireMax = 0.18, MatchSharpTireFrom = 85, MatchRhythmFull = 95, MatchRhythmExecOpen = 0.01, MatchRhythmExecPress = 0.07;
+        /// <summary>MAÇ FORMUNUN KAZANILMASI VE KAYBI (Sim.TeamTraining.SharpnessAfterMatch / SharpnessAfterRestDay; Sim.Injuries.DayTick): oynayan oyuncu her SharpnessGainMinutes dakikada bir puan kazanır (uzatma dakikası 0,45 sayılır) ×
+        /// hazırlık maçında SharpnessFriendlyShare × (1 − SharpnessBusyCut × yoğunluk; yoğunluk = önceki yedi günde oynanan dakikanın 90'ı aşan kısmı / 180, en çok 1) × sakatlıktan yeni dönende SharpnessReturnShare ×
+        /// (1 + SharpnessLowBonus × (SharpnessLowFrom − maç formu) / SharpnessLowFrom; maç formu SharpnessLowFrom'un altındayken); sonuç tam sayıya yuvarlanır. Maçsız günlerde bir puan düşer — SharpnessRestDays: maç formu 60 ve üstünde,
+        /// 40–59, 20–39 ve 20'nin altındayken kaç günde bir. Sakat oyuncuda InjurySharpnessDays: maç formu 60 ve üstünde, 30–59, 15–29 ve 15'in altındayken kaç günde bir (sakatlığın ilk yedi gününde aralık iki katıdır).</summary>
+        [DataMember(Order = 347)] public double SharpnessGainMinutes = 15, SharpnessFriendlyShare = 0.75, SharpnessBusyCut = 0.32, SharpnessReturnShare = 0.75, SharpnessLowBonus = 0.35, SharpnessLowFrom = 70;
+        [DataMember(Order = 347)] public int[] SharpnessRestDays = { 2, 3, 5, 9 }, InjurySharpnessDays = { 1, 2, 3, 5 };
         /// <summary>Yapay zekâ yorgunluk değişikliğinde iki duraklama arası en az (sn): 3 duraklama 58'–85' arasına yayılır (10 dk).</summary>
         [DataMember(Order = 160)] public double MatchSubAiGap = 600;
         /// <summary>Sponsorluk ve başarı (Sim.Finance.SeasonSuccess): ilk sezon herkese IncomeSponsorshipMonthly; sonraki sezonun aylık sponsorluğu = taban × (SponsorFloorPct + (SponsorCeilPct − SponsorFloorPct) × S) / 100,
@@ -556,7 +616,7 @@ namespace SuperLig.Core.Model
         /// [tempo, pres, risk, ileri çıkan] (hücum isteği iner; pres 0: savunması zayıflamaz), zaman geçirmesi en az MatchCoastTimeWaste (Time wasting Never'da oyalanmaz). Nitelikler değişmez. Fark eşiğin altına inince
         /// kalkar. İnsan ve yapay zekâ takımlarında aynı işler. Ölçü (iki sezon, 684 maç, aynı tohumlar): 5+ farklı skor %3,8 → %2,3, 3+ öndeyken atılan gol −%26, ilk üçün averajı −3, puanlar aynı. Nitelik düşürmek
         /// (denendi: × 0,97) 3-0'dan 3-3'e dönen maçları %3'e çıkarıyordu. MatchCoastLead 0 = kapalı.</summary>
-        [DataMember(Order = 330)] public int MatchCoastLead = 3;
+        [DataMember(Order = 330)] public int MatchCoastLead = 4;
         [DataMember(Order = 330)] public double MatchCoastTimeWaste = 0.75;
         [DataMember(Order = 330)] public double[] MatchCoastDials = { -0.15, 0, -0.20, -0.20 };
         /// <summary>OYUNCU BAŞINA DİNLENME (karar; TRAINING › Individual › REST — IndividualTrainingCommand Target = Rest; Player.RestUntilDay): bir oyuncunun tek seferde alabileceği en uzun dinlenme (gün, bugün dâhil).
@@ -996,11 +1056,8 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 245)] public double[] LoanPlayingShare = { 0.75, 0.60, 0.45, 0.25 }, LoanRecallPct = { 50, 80 }, LoanSimPlayLow = { 40, 65 }, LoanSimPlayMid = { 65, 85 }, LoanSimPlayHigh = { 82, 96 };
         [DataMember(Order = 245)] public int[] LoanSimApps = { 2, 5 };
         [DataMember(Order = 245)] public int LoanMissedMonths = 2, LoanMaxIn = 4;
-        /// <summary>Maçın ilk dakikaları: sakatlık ve kart (sarı, kırmızı, geciktirme kartı) o maçın eşiğinden önce çıkmaz — 2. dakikada sakatlanıp çıkan ya da kart gören olmasın. Eşik maç başına rastgeledir (maçın seed'inden; sakatlık ve kart için ayrı kura):
-        /// sakatlık MatchInjuryFromMin … MatchInjuryFromMax, kart MatchCardFromMin … MatchCardFromMax dakika arası. 0 / 0: eşik yok.
-        /// MatchEarlyBoost: eşikten sonraki sakatlık ve kart (sarı, kırmızı) olasılığının çarpanı — ilk dakikalarda çıkmayanların bir kısmını geri koyar: 1,12 ile maç başı toplam az düşer (≈ −%2,5; tam telafi ≈ 1,16,
-        /// 1 = telafi yok ≈ −%13). Geciktirme kartı çarpılmaz; eşik yoksa çarpan uygulanmaz.</summary>
-        [DataMember(Order = 189)] public double MatchInjuryFromMin = 10, MatchInjuryFromMax = 15, MatchCardFromMin = 10, MatchCardFromMax = 15, MatchEarlyBoost = 1.12;
+        /// <summary>Eski ayar dosyalarını okuyabilmek için korunur. Motor süre eşiği veya telafi çarpanı kullanmaz.</summary>
+        [DataMember(Order = 189)] public double MatchInjuryFromMin = 0, MatchInjuryFromMax = 0, MatchCardFromMin = 0, MatchCardFromMax = 0, MatchEarlyBoost = 1.0;
         /// <summary>GOL OLMAYAN ŞUTUN SONU — uzaklığa göre (kale ortasına, m): önce "dışarı mı?" kurası, sonra önünde adam varsa blok, kalan kaleyi bulur (kurtarış). Dışarı gitme olasılığı yakından küçük, uzaktan büyük:
         /// MatchShotMissNear (≤ 5 m) · Close (9 m) · Box (14 m) · Edge (20 m) · Long (27 m+), arası doğrusal; vurucunun niteliği 12'den her puan için ∓ MatchShotMissSkill; kafa vuruşunda + MatchShotMissHeader.
         /// Karar: yakından (altıpas, ceza sahası içi) dışarı giden şut gerçek dışı duruyordu — isabetsiz şutların çoğu (≥ %60–70) ceza sahası dışından olmalı; toplamda şutların üçte biri isabetli.
@@ -1454,7 +1511,7 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 321)] public double[] MatchClearBehind = { 0.36, 0.14 };
         /// <summary>Çizgi dibindeki alıcıya yerden pasın adresi çizgiden en az bu kadar (m) içeride (havadan iki katı); sapan pas taça çıkar.</summary>
         [DataMember(Order = 149)] public double MatchPassInset = 1.5;
-        /// <summary>Çizgi boyunca ileri pas (alıcı çizgiye MatchTouchZone içinde, 4 m+ ileride) bu olasılıkla fazla sert: top çizgiden çıkar (rakibin tacı).</summary>
+        /// <summary>Eski yapılandırmalarda saklı alan. Pasın çıkıp çıkmayacağını artık yörünge belirler.</summary>
         [DataMember(Order = 150)] public double MatchLinePassOut = 0.3;
         /// <summary>Serbest koşu: topla süren oyuncu bu çizgiden (takım bakışı, m) ileride ve önü açıkken kovalayan olmasa da hızlanır (sprint, sürüş çarpanı +0,15).</summary>
         [DataMember(Order = 151)] public double MatchFreeRunFrom = 50;

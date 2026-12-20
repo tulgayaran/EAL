@@ -35,7 +35,11 @@ namespace SuperLig.Core.Sim.Matches
             if (def.In.Human || !from.OnPitch || !to.OnPitch) return;
             double x = Gx(to.Team, to.X), gain = x - Gx(to.Team, startX);
             bool inside = x > 76 && Math.Abs(startY - 34) - Math.Abs(to.Y - 34) > 9;
-            if (x < 64 || gain < 6 && !inside) return;
+            // Çizgiye açılan bek-kanat verkaçlarında ikinci pas uzun olmayabilir.
+            bool flank = x > 72 && gain >= 2 && Math.Abs(to.Y - 34) > 19
+                && (from.Y - 34) * (to.Y - 34) > 0 && Math.Abs(startY - to.Y) >= 4
+                && (from.Row >= 3) != (to.Row >= 3);
+            if (x < 64 || gain < 6 && !inside && !flank) return;
             var list = def.Seen;
             while (list.Count > 0 && _tm - list[0].At > 960) list.RemoveAt(0);
             // Aynı hücumda aynı ikiliyi tek gözlem say.
@@ -176,6 +180,41 @@ namespace SuperLig.Core.Sim.Matches
             (0.45 * p.A.Fm(Attr.Marking) + 0.25 * p.A.Fm(Attr.Positioning)
              + 0.30 * p.A.Fm(aerial ? Attr.JumpingReach : Attr.Pace)) / 20.0;
 
+        // Yerden derin pas çıkınca en yakın markajcı, hareket eden topun eski
+        // konumuna ikinci presçi olarak dönmek yerine koşu yolunu savunabilir.
+        private void TrackDelivery(TS team, PS first)
+        {
+            var runner = _b.Receiver;
+            if (runner == null || !runner.OnPitch || runner.Gk || runner.Team == team.Index) return;
+            int ti = team.Index;
+            double end = Gx(ti, _b.FX1), depth = Gx(ti, runner.X);
+            if (end > 30 || end < 0 || end + 5 > Gx(ti, _b.FX0) ||
+                Math.Abs(_b.FY1 - 34) > 21 || depth < end - 2) return;
+
+            PS cover = null;
+            double best = double.MaxValue;
+            foreach (var d in team.Pitch)
+            {
+                if (d.Gk || _tm < d.BeatenUntil || _b.Rolled.Contains(d)) continue;
+                double gap = Dist(d, runner);
+                if (gap > 5.5 || Gx(ti, d.X) > depth + 2) continue;
+                if (team.Marks.TryGetValue(d, out var other) && other != runner &&
+                    other.OnPitch && Dist(d, other) < gap) continue;
+                double cost = PressTime(d, _b.FX1, _b.FY1) + 0.12 * gap + PassReadDelay(d);
+                if (cost < best) { best = cost; cover = d; }
+            }
+            if (cover == null || cover == first || team.Antic.ContainsKey(cover)) return;
+
+            var cut = PassTarget(cover);
+            double read = (cover.A.Fm(Attr.Anticipation) + cover.A.Fm(Attr.Positioning)) / 40.0;
+            double reaction = Clamp((_tm - _b.FT0 - FocusDelay(cover) - PassReadDelay(cover)) / 0.5, 0, 1);
+            double lead = (0.45 + 0.55 * read) * reaction;
+            if (lead <= 0) return;
+            double ahead = Clamp(_b.FT1 - _tm, 0, 0.65);
+            double x = runner.X + runner.VX * ahead, y = runner.Y + runner.VY * ahead;
+            team.Antic[cover] = (Gx(ti, x + (cut.x - x) * lead), Gy(ti, y + (cut.y - y) * lead));
+        }
+
         private (PS second, bool counterMark) AssignMarkers(TS t, bool inPoss, bool dead, double bx, PS holder,
             PS press1, PS press2, PS press3, bool cpReady)
         {
@@ -213,11 +252,32 @@ namespace SuperLig.Core.Sim.Matches
                     double dy = Math.Abs(Gy(ti, o.Y + o.VY * 0.5) - lane);
                     return zonal * Math.Max(0, dy - 6) * 0.75;
                 }
+                // Ceza sahasında eski eşleşme, yetişemeyen savunmacıya kilitlenmesin.
+                // Başka koşuyu takip eden, pası okuyan veya prese çıkan oyuncuyu çekme.
+                PS BoxCover(PS p, PS o)
+                {
+                    if (!InBoxT(o)) return p;
+                    bool beaten = _tm < p.BeatenUntil;
+                    double distance = Dist(p, o);
+                    if (!beaten && distance <= 4) return p;
+                    double limit = beaten ? 6 : Math.Min(6, distance - 2.5 - 2 * CoordinationGap(p));
+                    PS best = p;
+                    foreach (var q in pitch)
+                    {
+                        if (q == p || q.Row < 2 || !CanMark(q) || _tm < q.BeatenUntil ||
+                            markOf.ContainsKey(q) || t.Marks.ContainsKey(q)) continue;
+                        double gap = Dist(q, o);
+                        if (gap >= limit || Gx(ti, q.X) > Gx(ti, o.X) + 2) continue;
+                        best = q;
+                        limit = gap;
+                    }
+                    return best;
+                }
                 bool HandOver(PS p, PS o)
                 {
                     if (zonal == 0 || InBoxT(o) || CpOutlet(o)) return false;
                     double current = Dist(p, o) + ZoneCost(p, o);
-                    double margin = 2.5 + 5 * (1 - zonal);
+                    double margin = 2.5 + 5 * (1 - zonal) + 2 * CoordinationGap(p);
                     foreach (var q in pitch)
                         if (q != p && CanMark(q) && !markOf.ContainsKey(q) && _tm >= q.BeatenUntil
                             && !t.Marks.ContainsKey(q) && Dist(q, o) < Tether(q)
@@ -244,6 +304,8 @@ namespace SuperLig.Core.Sim.Matches
                 {
                     var p = kv.Key; var o = kv.Value;
                     if (!p.OnPitch || !o.OnPitch || !threatSet.Contains(o) || !CanMark(p) || markOf.ContainsKey(p) || marked.Contains(o)) continue;
+                    p = BoxCover(p, o);
+                    if (_tm < p.BeatenUntil) continue;
                     if (HandOver(p, o) || Dist(p, o) + ZoneCost(p, o) > Math.Max(CpOutlet(o) ? 14 : 0, Tether(p)) * 1.3 * (InBoxT(o) && p.Row >= 3 ? 1.5 : 1.0) * (InFocus(opp, o) ? 1 + _c.MatchFocusMark : 1.0) * StarReach(o)) continue;
                     markOf[p] = o; marked.Add(o);
                 }
@@ -369,6 +431,21 @@ namespace SuperLig.Core.Sim.Matches
             // zayıf markajcı adamını tam bulamaz: kişisel sapma × MatchMarkSlop × (1 − Marking/20) × (0,5 + Mark) m — sıkı markajda sorumluluk büyür, Marking 8'le Man-to-man'de ~1,7 m yanlış yerde durur (adam serbest kalır), Marking 18'le 0,3 m
             double slop = _c.MatchMarkSlop * (1 - p.A.Fm(Attr.Marking) / 20.0) * (0.5 + D.Mark);
             tx += p.NoiseX * slop; ty += p.NoiseY * slop;
+            // Kısa kalan serviste koşucunun ilerisine gitmek topu arkasında bırakabilir.
+            // Sadece pas belirginleştiğinde ve top hâlâ bu eşleşmenin erişimindeyken yaklaş.
+            if (receiving && !cpMark && !_b.Throw && depth < 23 && Math.Abs(my2 - 34) < 19)
+            {
+                double left = Math.Max(0, _b.FT1 - _tm);
+                double arrival = Math.Min(0.8, left);
+                double miss = Dist(mark.X + mark.VX * arrival, mark.Y + mark.VY * arrival, _b.FX1, _b.FY1);
+                double seen = Clamp((_tm - _b.FT0 - FocusDelay(p)) / 0.55, 0, 1);
+                double contest = Clamp((5 - miss) / 2.5, 0, 1) * Clamp((1.6 - left) / 0.8, 0, 1);
+                double close = seen * contest * (0.20 + 0.65 * read);
+                double dx = Gx(ti, _b.FX1) - tx, dy = Gy(ti, _b.FY1) - ty;
+                double shift = close * Math.Min(1, 3.0 / Math.Max(0.1, Math.Sqrt(dx * dx + dy * dy)));
+                tx += dx * shift;
+                ty += dy * shift;
+            }
             if (farBack && !inBoxM && mx2 > 22 && (my2 - 34) * (by - 34) < 0)
                 ty += (laneY - ty) * (0.32 - 0.25 * tightness);
             p.Sprint = Dist(p.X, p.Y, Gx(ti, tx), Gy(ti, ty)) > 3;   // markajcı adamına koşar (ceza sahasına sprintle giren hücumcuyu yürüyerek kaybetmez)

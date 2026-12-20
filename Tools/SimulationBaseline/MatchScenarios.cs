@@ -118,8 +118,8 @@ internal sealed partial class MatchAudit
             }
             t.Human = false;
             t.AiProfile = AiTactics.ProfileOf(world, a);
-            t.StyleInstr = AiTactics.SeasonInstructionsAll(world, a);
-            t.StyleFamiliarity = AiTactics.StyleFamiliarityOf(a);
+            t.StyleInstr = AiTactics.SeasonInstructionsAll(world, a, t.Lineup);
+            t.Fam = a.Familiarity.Clone();
         }
         else if (first) scenario.Change(t);
         else t.Tactic.Style = scenario.Opponent;

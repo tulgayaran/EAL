@@ -171,6 +171,10 @@ namespace SuperLig.Core.WorldGen
                     LeagueName = settings.LeagueName, IsHuman = true, Seat = s, InSuperLig = true, ManagerName = $"Manager {s + 1}",
                     ShortName = $"TM{s + 1}", StadiumName = $"{settings.HumanClubNames[s]} Arena"
                 };
+                // Menajer kadroyu kurmadan da talimat verebilir. Varsayılanı yalnızca
+                // yeni insan takımının boş yuvaları oluşturulurken belirle.
+                foreach (var tactic in h.Tactics)
+                    tactic.Set(Instruction.TimeWasting, Tactic.AutoTimeWasting(tactic.Mentality));
                 var famRnd = new Random(settings.Seed * 31 + s * 7 + 11);
                 h.Familiarity.Init(famRnd);   // kulübün taktik aşinalığı: bütün dizilişler, stiller ve mentaliteler ayrı ayrı 40–45 arası rastgele (GameConfig.FamStart; tabanları da bu)
                 world.AddClub(h);

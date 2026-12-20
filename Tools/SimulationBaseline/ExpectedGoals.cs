@@ -34,7 +34,8 @@ internal sealed partial class MatchAudit
                 {
                     var e = shots[j]; var c = chances[j]; var x = context[j];
                     bool goal = e.Type == MatchEventType.Goal;
-                    if (c.team != e.Team || c.xg != e.Xg || goal != (c.roll && !c.locked) ||
+                    if (c.team != e.Team || c.xg != e.Xg || c.locked || goal != c.roll ||
+                        e.Measurement == null || e.Measurement.ProtectedSave ||
                         !(c.xg is >= 0 and <= 1 && c.q is >= 0 and <= 1))
                         throw new InvalidDataException($"Şut/sonuç tutarsız {seed}/{j}");
                     lines.AppendLine(FormattableString.Invariant($"{set},{seed},{clubs[a].Id},{clubs[b].Id},{j},{e.Team},{e.Chance},{(x.outside?1:0)},{e.Dist:F3},{x.raw:R},{c.xg:R},{c.q:R},{x.brake:R},{(c.locked?1:0)},{(c.roll?1:0)},{(goal?1:0)}"));

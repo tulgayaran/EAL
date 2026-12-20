@@ -335,6 +335,7 @@ internal sealed partial class MatchAudit
                     if(!loaded)Set(h,"Load",default(Fitness.MatchLoad));
                     Set(h,"Energy",63.0);Set(sim,"_period",1);Set(sim,"_tm",sim.Report.FirstHalfSeconds+900.0);
                     Set(ball,"Holder",null!);Set(ball,"State",Enum.Parse(Read(ball,"State").GetType(),"Dead"));
+                    Set(sim,"_restart",Enum.Parse(Read(sim,"_restart").GetType(),"ThrowIn"));
                     Call("AutoSubs");owner.Human=true;
                     return !(bool)Read(h,"_on");
                 }

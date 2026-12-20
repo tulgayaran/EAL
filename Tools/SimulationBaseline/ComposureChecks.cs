@@ -98,7 +98,7 @@ internal sealed partial class MatchAudit
                             baseXg+=xg; quality=q;
                             if(roll)scored++;
                         };
-                        Call("Shoot",h,type,null);
+                        Call("Shoot",h,type,null); ResolveTestShot(sim);
                         Expect(quality is >0 and <1,"Şut olasılığı");
                         goal+=quality;
                     }

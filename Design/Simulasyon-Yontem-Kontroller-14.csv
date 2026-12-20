@@ -1,9 +1,0 @@
-﻿sira,baslik,durum,sonuc
-1,Mesafe,Doğrulandı,"120 maç, 2.400 saha oyuncusu kaydı. Oyuncu başına 10.491 m hareket, bunun 1.600 m’si top durmuşken."
-2,Sprint,Düzeltildi,"Hızlı kareler tek tek sayılıyordu. Oyuncu başına ortalama 95,47 koşu, toplam 173,92 s. Koşu başına 1,82 s."
-3,Pres,Düzeltildi,"Beş saniyede 18.202 top kazanımı, 49.824 süre aşımı. 7.063 kesinti ayrı. Sonuçlananlarda başarı %26,76."
-4,Top kazanımı,Doğrulandı,"20.877 kaybın 14.891’inde oyun durmadan geri kazanım var. Ortanca 9 s, ortalama 14,18 s."
-5,Oyuncu aralığı,Doğrulandı,"En yakın takım arkadaşı 11,03 m, rakip 9,39 m. 6.190.605 oyuncu gözleminde 55 cm altı görülmedi."
-6,Pas yüzdesi,Düzeltildi,Aynı motorla yeni maça başlarken iki kayıt listesi sıfırlanıyor. Hata 8/8’den 0/8’e indi. 98.897 pasın 80.214’ü isabetli.
-7,Taktik dengesi,Test edildi,4-3-3 kontrolünde kadro yeniden dağıtılınca 12 raporun üçü değişiyordu. Aynı diziliş korundu. Artık 12/12 aynı.
-8,Online tutarlılık,Yerel test geçti,"İki ayrı süreçte aynı girdiler, aynı maç raporları. 300. saniyede kopma ve geri dönüş, 600’e devam ve gün sonu geçti."

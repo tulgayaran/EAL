@@ -293,7 +293,9 @@ namespace SuperLig.Core.Sim
                 if (p.Injury == null) continue;
                 // Kısa kesinti ve zaten düşük ritim daha az kayba yol açar. İyileşme hızı ayrıca işler.
                 int missed = (today.Date - p.Injury.Start.Date).Days;
-                int interval = p.Sharpness >= 60 ? 1 : p.Sharpness >= 30 ? 2 : p.Sharpness >= 15 ? 3 : 5;
+                var sd = GameConfig.Current.InjurySharpnessDays;
+                int interval = sd != null && sd.Length >= 4 ? Math.Max(1, p.Sharpness >= 60 ? sd[0] : p.Sharpness >= 30 ? sd[1] : p.Sharpness >= 15 ? sd[2] : sd[3])
+                    : p.Sharpness >= 60 ? 1 : p.Sharpness >= 30 ? 2 : p.Sharpness >= 15 ? 3 : 5;
                 if (missed > 0 && missed % (missed <= 7 ? 2 * interval : interval) == 0)
                     p.Sharpness = Math.Max(0, p.Sharpness - 1);
                 p.Injury.Progress += (rates.TryGetValue(p.Id, out var r) ? r : 1.0) * Fitness.AgeHeal(p);   // yaş yükü: 30 üstü yıl başına −%4 (veteranın sakatlığı geç geçer)

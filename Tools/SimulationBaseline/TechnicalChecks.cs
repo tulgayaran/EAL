@@ -82,8 +82,7 @@ internal sealed partial class MatchAudit
                     {
                         Call("LateStart");
                         Set(ball,"X",X(92));Set(ball,"Holder",target);
-                        Call("Shoot",target,ChanceType.BoxShot,null!);
-                        Call("ShotLanded");
+                        Call("Shoot",target,ChanceType.BoxShot,null!); ResolveTestShot(sim);
                         Set(sim,"_tm",25.0);
                         Call("LateOffsideTick");
                         Expect(sim.Report.Stats[team].Shots==0 && sim.Report.Stats[team].Xg==0 &&
@@ -98,6 +97,90 @@ internal sealed partial class MatchAudit
                     int whistles=scene is "active" or "loose" or "delayed"?1:0;
                     Expect(sim.Report.Stats[team].Offsides==whistles && sim.Report.Events.Count(e=>e.Type==MatchEventType.Offside)==whistles &&
                         Read(sim,"_offP")==null && Read(sim,"_lateP")==null,scene);
+                    output.WriteLine($"{team},{seed},{scene},{sim.OffsideFlagged[team]},{whistles}");
+                }
+                // Aynı pas iki yönde. Çizgi ve top vuruş anına, vuruş yeri müdahale anına ait.
+                foreach (string scene in new[] { "closeLine","return","onsideRun","deflect","stretch","played","behind",
+                    "passiveMiss","challenge","keeperView","clearView","save","post","blocked","newPass","laterPlayer" })
+                {
+                    Start(48,34);
+                    foreach(var q in all.Where(q=>(int)Read(q,"Team")!=team)) Place(q,62,14);
+                    var defender=At("DCL",1-team);
+                    var keeper=At("GK",1-team);
+                    Place(keeper,103,34);
+                    var target=At("STC");
+                    bool view=scene=="keeperView" || scene=="clearView";
+                    double kickX=view?101:scene=="closeLine"?62.1:scene=="onsideRun"?61:64;
+                    Place(target,kickX,scene=="clearView"?36:34);
+                    if(view)
+                    {
+                        Place(h,83,34);Set(ball,"X",X(83));
+                        Call("Shoot",h,ChanceType.BoxShot,null!); ResolveTestShot(sim);
+                    }
+                    else
+                    {
+                        Call("MarkOffside",h,scene=="laterPlayer"?At("MCR"):target);
+                        var snapshot=(IList)Read(sim,"_offFrame");
+                        Expect(snapshot.Count==22,"Vuruş anında 22 futbolcu");
+                        Place(defender,67,15);
+                        double meet=scene=="return"?49:66;
+                        Place(target,meet,35);
+                        Set(sim,"_tm",21.5);
+                        Set(ball,"X",X(64));Set(ball,"Y",Y(35));
+                        Set(ball,"Passer",h);
+                        if(scene=="newPass")
+                        {
+                            Place(At("MCR"),65,35);
+                            Call("MarkOffside",At("MCR"),target);
+                        }
+                        if(scene=="passiveMiss")
+                        {
+                            Place(target,67.1,35);
+                            Set(ball,"Receiver",target);
+                            Set(ball,"FX0",X(48));Set(ball,"FY0",Y(34));
+                            Set(ball,"FX1",X(64));Set(ball,"FY1",Y(35));
+                            Set(ball,"FT0",20d);Set(ball,"FT1",21.5);
+                            Set(ball,"State",Enum.Parse(Read(ball,"State").GetType(),"Flight"));
+                            Set(sim,"_segX0",X(61));Set(sim,"_segY0",Y(35));
+                            Set(sim,"_segU",1d);Set(sim,"_segU0",0.8);Set(sim,"_flightPending",true);
+                            Call("FlightResolve");
+                            Expect(Read(ball,"State").ToString()=="Loose","Temassız pas");
+                        }
+                        else if(scene=="challenge")
+                        {
+                            Place(defender,64,35);
+                            Place(target,64.7,35,-3);
+                            Call("Loose",X(64),Y(35),0d,0d,1-team,0d,0d,1);
+                            Call("TryLoosePickup");
+                        }
+                        else
+                        {
+                            if(scene is "deflect" or "stretch" or "played")
+                            {
+                                Place(defender,64,35);
+                                Call("DefenderContact",defender,scene=="deflect"?0.15:1.5,scene=="stretch"?2d:0.6);
+                                Call("Loose",X(64),Y(35),0d,0d,1-team,0d,0d,1);
+                            }
+                            if(scene=="behind") Call("Clearance",defender);
+                            if(scene is "save" or "post" or "blocked")
+                            {
+                                Set(ball,"IsShot",true);
+                                Set(ball,"Outcome",Enum.Parse(Read(ball,"Outcome").GetType(),scene=="save"?"Saved":scene=="post"?"Post":"Blocked"));
+                                Set(sim,"_lastShotTeam",team);Set(sim,"_saveKind",2);
+                                if(scene=="blocked") Set(sim,"_shotBlocker",defender);
+                                if(scene=="post") Call("Loose",X(104.9),Y(37.6),-4d,1d,team,0.5,0d,8);
+                                else Call("ShotLanded");
+                            }
+                            Set(ball,"X",X(meet));Set(ball,"Y",Y(35));
+                            Call("Gain",target,false,0d);
+                        }
+                        if(scene=="return")
+                            Expect(Math.Abs(F(sim,"_restartX")-X(49))<1e-6 && Math.Abs(F(sim,"_restartY")-Y(35))<1e-6 &&
+                                Math.Abs(sim.Report.Events.Last(e=>e.Type==MatchEventType.Offside).Margin-2)<1e-6,"İhlal yeri ve pas anındaki mesafe");
+                    }
+                    int whistles=scene is "onsideRun" or "played" or "behind" or "passiveMiss" or "clearView" or "newPass"?0:1;
+                    Expect(sim.Report.Stats[team].Offsides==whistles &&
+                        sim.Report.Events.Count(e=>e.Type==MatchEventType.Offside)==whistles,"Ofsayt "+scene);
                     output.WriteLine($"{team},{seed},{scene},{sim.OffsideFlagged[team]},{whistles}");
                 }
                 continue;
@@ -117,7 +200,7 @@ internal sealed partial class MatchAudit
                             Expect(!locked,"Kontrollü vuruş gol aralığına takıldı");
                             result=(xg,q);
                         };
-                        Call("Shoot",h,type,null!);
+                        Call("Shoot",h,type,null!); ResolveTestShot(sim);
                         Expect(result.q>0, "Vuruş kaydedilmedi");
                         return result;
                     }
@@ -359,7 +442,7 @@ internal sealed partial class MatchAudit
                     Set(h,"Comp",MatchRatings.Compute((Player)Read(h,"P"),(Attributes)Read(h,"A")));
                     double value=0, quality=0;
                     sim.OnShotEstimate=(_,_,x,q,_,_)=>{quality=x;value=q;};
-                    Call("Shoot",h,ChanceType.BoxShot,null!);
+                    Call("Shoot",h,ChanceType.BoxShot,null!); ResolveTestShot(sim);
                     Expect(value>previous,"Üst düzey beceri sırası");
                     previous=value;
                     Record("Skill"+level,quality,value);
@@ -370,14 +453,14 @@ internal sealed partial class MatchAudit
             }
             if (mode=="scoring")
             {
-                foreach (string scene in new[] { "penaltyLow","penaltyHigh","protected","lateFlag","weakFinish","strongFinish",
+                foreach (string scene in new[] { "penaltyLow","penaltyHigh","afterGoal","lateFlag","weakFinish","strongFinish",
                     "footIn","footOut","headerIn","headerOut","cornerIn","cornerOut","longLow","longHigh",
                     "keeperLow","keeperHigh","freeKickLow","freeKickHigh","aerialLow","aerialHigh",
                     "angleSet","angleRush","angleBypassed","angleSide","angleClose",
                     "openPost","openFull","openBlocked","openWide","latePenalty",
                     "strideStraight","strideLow","strideHigh" })
                 {
-                    bool late=scene=="lateFlag", penalty=scene is "penaltyLow" or "penaltyHigh" or "protected" or "latePenalty";
+                    bool late=scene=="lateFlag", penalty=scene is "penaltyLow" or "penaltyHigh" or "afterGoal" or "latePenalty";
                     bool inside=scene.EndsWith("In"), edge=inside || scene.EndsWith("Out");
                     bool distant=scene is "longLow" or "longHigh", freeKick=scene.StartsWith("freeKick");
                     bool aerial=scene.StartsWith("aerial");
@@ -416,7 +499,7 @@ internal sealed partial class MatchAudit
                     if (!edge) Skill(h,penalty ? Attr.PenaltyTaking : freeKick ? Attr.FreeKickTaking : distant ? Attr.LongShots : Attr.Finishing,
                         scene is "penaltyLow" or "weakFinish" or "longLow" or "freeKickLow" ? 4 : 18);
                     Set(h,"Comp",MatchRatings.Compute((Player)Read(h,"P"),(Attributes)Read(h,"A")));
-                    if (scene=="protected") { Set(sim,"_lastGoalTm",10.0); Set(sim,"_goalGap",180.0); }
+                    if (scene=="afterGoal") Set(sim,"_lastGoalTm",10.0);
                     if (scene=="latePenalty")
                     {
                         Set(sim,"_period",1);
@@ -426,19 +509,19 @@ internal sealed partial class MatchAudit
                     if (late) Set(sim,"_lateP",h);
                     int observed=0; double prob=0, estimate=0; bool locked=false,roll=false;
                     sim.OnShotEstimate=(_,_,x,q,w,g)=>{ observed++; estimate=x; prob=q; locked=w; roll=g; };
-                    Call("Shoot",h,chance,null!);
+                    Call("Shoot",h,chance,null!); ResolveTestShot(sim);
                     if (scene=="latePenalty")
                     {
                         var ev=sim.Report.Events.Last(e=>e.Type is MatchEventType.Goal or MatchEventType.Chance);
-                        Expect(ev.At==5655.5 && ev.Second==5655,"Tabela süresinden sonra kullanılan penaltı saati");
+                        Expect(ev.Measurement.Intent.KickedAt==5655.5 && ev.At>5655.5 && ev.Second==(int)ev.At,"Tabela süresinden sonra kullanılan penaltı saati");
                     }
-                    if (edge) Expect(sim.Report.Events.Last().Chance==chance,scene);
+                    if (edge) Expect(sim.Report.Events.Last(e=>e.Measurement!=null).Chance==chance,scene);
                     var stats=sim.Report.Stats[team];
                     Expect(observed==(late?0:1) && stats.Shots==observed && sr.Shots==observed &&
-                        Math.Abs(stats.Xg-estimate)<1e-9 && locked==(scene=="protected"),scene);
-                    if (late || (locked && roll))
+                        Math.Abs(stats.Xg-estimate)<1e-9 && !locked && stats.Goals==(roll?1:0),scene);
+                    if (late)
                         Expect(sr.Points==sp && kr.Points==kp && F(h,"Mood")==sm && F(keeper,"Mood")==km &&
-                            stats.Goals==0 && (!late || (kr.Saves==0 && stats.OnTarget==0)),scene);
+                            stats.Goals==0 && kr.Saves==0 && stats.OnTarget==0,scene);
                     if (!late && !roll)
                         Expect((F(h,"Mood")<sm)==(estimate>=0.20),"Pozisyon kalitesi ve moral");
                     output.WriteLine(FormattableString.Invariant($"{team},{seed},{scene},{stats.Xg:R},{prob:R},{(locked?1:0)},{(roll?1:0)},{stats.Shots},{stats.Goals},{kr.Saves},{sr.Points-sp:F5},{kr.Points-kp:F5},{F(h,"Mood")-sm:F5},{F(keeper,"Mood")-km:F5}"));
@@ -448,7 +531,7 @@ internal sealed partial class MatchAudit
                     ("longLow","longHigh"),("freeKickLow","freeKickHigh"),("keeperHigh","keeperLow"),
                     ("aerialHigh","aerialLow"),("aerialLowReach","aerialHighReach")})
                     Expect(data[low].a==data[high].a && data[low].b<data[high].b,low);
-                Expect(data["protected"]==data["penaltyHigh"],"Gol aralığı tahminleri değiştirmemeli");
+                Expect(data["afterGoal"]==data["penaltyHigh"],"Son gol şut tahminlerini değiştirmemeli");
                 Expect(data["angleRush"].a<=data["angleSet"].a && data["angleSet"].a<data["strongFinish"].a &&
                     data["angleClose"].a<data["angleSet"].a && data["angleRush"].b<data["angleBypassed"].b &&
                     data["angleSide"].a>data["angleSet"].a,"Kaleci açıyı kapatırken kale boş sayıldı");
@@ -540,7 +623,7 @@ internal sealed partial class MatchAudit
                 double prob=0;
                 sim.OnShotEstimate=(_,_,_,q,_,_)=>prob=q;
                 double quality=(double)Call("ShotSkill",h,kind,0.0,false);
-                Call("Shoot",h,kind,null!);
+                Call("Shoot",h,kind,null!); ResolveTestShot(sim);
                 Record(tag,quality,prob);
             }
             foreach(bool right in new[]{true,false})
@@ -592,10 +675,12 @@ internal sealed partial class MatchAudit
             }
             Start(88,34);
             var goalie=At("GK",1-team);
-            Call("Shoot",h,ChanceType.BoxShot,null!);
+            Call("Shoot",h,ChanceType.BoxShot,null!); ResolveTestShot(sim);
             bool saved=Read(ball,"Outcome").ToString()=="Saved";
-            double span=(double)Call("KeeperReach",goalie,F(ball,"FT1")-F(ball,"FT0"),F(sim,"_shotHeight"),F(ball,"FY1"));
-            double gap=Math.Abs(F(ball,"FY1")-F(goalie,"Y"));
+            var measured=sim.Report.Events.Last(e=>e.Measurement!=null).Measurement;
+            Set(goalie,"DownUntil",0.0); // Temastan sonra başlayan yatışı bu ölçüme dahil etme.
+            double span=(double)Call("KeeperReach",goalie,measured.Arrival-measured.Intent.KickedAt,measured.ContactZ,measured.ContactY);
+            double gap=Math.Abs(measured.ContactY-F(goalie,"Y"));
             Record("saveWindow",saved?1:0,saved?gap/span:0);
             // Denemeler
             Expect(A("space")>0,"Koşan alıcı");

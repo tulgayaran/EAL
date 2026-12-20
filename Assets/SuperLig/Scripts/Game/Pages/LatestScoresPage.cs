@@ -95,7 +95,7 @@ namespace SuperLig.Game.Pages
             {
                 if (seen.Contains(m.Key)) continue;
                 var r = new Row { M = m, Mine = club != null && (m.HomeClubId == club.Id || m.AwayClubId == club.Id), Played = m.Played, Status = m.Played ? (m.HasShootout ? "PEN" : m.ExtraTime ? "AET" : "FT") : "v", Pens = m.HasShootout ? $"{m.PensHome}-{m.PensAway}" : null, H = m.HomeGoals, A = m.AwayGoals };   // uzatma / penaltı atışları
-                if (m.Played) foreach (var g in m.Goals) r.Items.Add(new ScoreItem { Team = g.ClubId == m.HomeClubId ? 0 : 1, PlayerId = g.PlayerId, Minute = g.MinuteText, Kind = g.Penalty ? ScoreItemKind.PenaltyGoal : ScoreItemKind.Goal });   // dünyadaki sonuç: goller (kart ve sakatlık maç kaydında tutulmaz)
+                if (m.Played) foreach (var g in m.Goals) r.Items.Add(new ScoreItem { Team = g.ClubId == m.HomeClubId ? 0 : 1, PlayerId = g.PlayerId, Minute = g.MinuteText, Kind = g.OwnGoal ? ScoreItemKind.OwnGoal : g.Penalty ? ScoreItemKind.PenaltyGoal : ScoreItemKind.Goal });   // dünyadaki sonuç: goller (kart ve sakatlık maç kaydında tutulmaz)
                 rows.Add(r);
             }
             return rows;
@@ -209,7 +209,7 @@ namespace SuperLig.Game.Pages
                     var c = new VisualElement(); c.AddToClassList("ls-goal-col");
                     foreach (var g in m.Goals.Where(g => g.ClubId == clubId))
                     {
-                        var l = new Label($"{Surname(g.PlayerId)} {g.MinuteText}'{(g.Penalty ? " (P)" : "")}"); l.AddToClassList("ls-scorer"); l.style.unityTextAlign = align; c.Add(l);
+                        var l = new Label($"{Surname(g.PlayerId)} {g.MinuteText}'{(g.OwnGoal ? " (OG)" : g.Penalty ? " (P)" : "")}"); l.AddToClassList("ls-scorer"); l.style.unityTextAlign = align; c.Add(l);
                     }
                     return c;
                 }

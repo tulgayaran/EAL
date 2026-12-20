@@ -561,9 +561,10 @@ namespace SuperLig.Core.Sim
             int start = Math.Max(0, Math.Min(100, sharpness));
             double duration = Math.Max(0, Math.Min(90, minutes)) + 0.45 * Math.Max(0, Math.Min(30, minutes - 90));
             double saturation = Math.Min(1, Math.Max(0, priorMinutes - 90) / 180.0);
-            double gain = duration / 15.0 * (friendly ? 0.75 : 1.0) * (1 - 0.32 * saturation);
-            if (returning) gain *= 0.75;
-            gain *= 1 + 0.35 * Math.Max(0, 70 - start) / 70.0;
+            var c = GameConfig.Current;
+            double gain = duration / c.SharpnessGainMinutes * (friendly ? c.SharpnessFriendlyShare : 1.0) * (1 - c.SharpnessBusyCut * saturation);
+            if (returning) gain *= c.SharpnessReturnShare;
+            gain *= 1 + c.SharpnessLowBonus * Math.Max(0, c.SharpnessLowFrom - start) / c.SharpnessLowFrom;
             return Math.Min(100, start + (int)Math.Round(gain, MidpointRounding.AwayFromZero));
         }
 
@@ -574,7 +575,9 @@ namespace SuperLig.Core.Sim
             var c = GameConfig.Current;
             // Maçsız bir haftanın kaybı ritim düştükçe azalır. Düzenli 20–30 dakikalık
             // katkılar, çok düşük ritimde haftalık kaybı karşılayabilmeli.
-            int interval = sharpness >= 60 ? SharpnessRestEveryDays : sharpness >= 40 ? 3 : sharpness >= 20 ? 5 : 9;
+            var rd = c.SharpnessRestDays;
+            int interval = rd != null && rd.Length >= 4 ? Math.Max(1, sharpness >= 60 ? rd[0] : sharpness >= 40 ? rd[1] : sharpness >= 20 ? rd[2] : rd[3])
+                : sharpness >= 60 ? SharpnessRestEveryDays : sharpness >= 40 ? 3 : sharpness >= 20 ? 5 : 9;
             if (dayIndex % interval == 0) sharpness = Math.Max(0, sharpness - SharpnessRestLoss);
             int cap = Math.Min(100, c.TrainMatchPracticeSharpnessCap);
             if (practice > 0 && sharpness < cap)
@@ -666,9 +669,8 @@ namespace SuperLig.Core.Sim
             return vals.Average(v => v.s);
         }
 
-        /// <summary>Maça etki paketi: kulübün bugünkü seviyelerinden (motor bunu okur; null = nötr).</summary>
-        // Aynı maçın iki kaynaktan gelmesi halinde tek kez say. İki ilk 11
-        // oyuncusunun kısa olan süresi, diğerlerinde ise ortak sürenin alt sınırı.
+        // Son 42 gün. Yeni satırlarda sahada aynı anda geçirilen süre, eski kayıtlarda
+        // mevcut dakika tahmini kullanılır. Antrenman günlerinin ağırlığı değişmez.
         public static TrainingEffect EffectOf(World world, Club club, DateTime date)
         {
             var effect = EffectOf(club);
@@ -681,21 +683,20 @@ namespace SuperLig.Core.Sim
                 if (!match.Played || match.Summary == null) continue;
                 int side = match.HomeClubId == club.Id ? 0 : 1;
                 var lines = match.Summary.Players;
-                int length = lines.Any(x => x.Minutes > 90) ? 120 : 90;
-                var team = lines.Where(x => x.Team == side && x.Minutes > 0).ToArray();
+                int legacyLength = lines.Any(x => !x.HasInterval) && lines.Any(x => x.Minutes > 90) ? 120 : 90;
+                var team = lines.Where(x => x.Team == side && (x.HasInterval ? x.OffSecond > x.OnSecond : x.Minutes > 0)).ToArray();
                 for (int i = 0; i < team.Length; i++)
                 {
                     var a = team[i];
                     for (int j = 0; j < i; j++)
                     {
                         var b = team[j];
-                        int together = a.Started && b.Started ? Math.Min(a.Minutes, b.Minutes)
-                            : Math.Max(0, a.Minutes + b.Minutes - length);
-                        if (together <= 0) continue;
+                        double seconds = MatchPlayerLine.SharedSeconds(a, b, legacyLength, out bool estimated);
+                        if (seconds <= 0 && !estimated) continue;
                         var first = world.GetPlayer(a.PlayerId);
                         var second = world.GetPlayer(b.PlayerId);
                         if (first == null || second == null || first.JoinedOn?.Date > match.Date.Date || second.JoinedOn?.Date > match.Date.Date) continue;
-                        effect.Record(a.PlayerId, b.PlayerId, Math.Min(90, together) * (43 - ago) / 42.0);
+                        effect.Record(a.PlayerId, b.PlayerId, Math.Min(90, seconds / 60.0) * (43 - ago) / 42.0, estimated);
                     }
                 }
             }
@@ -756,8 +757,16 @@ namespace SuperLig.Core.Sim
         }
 
         private Dictionary<(int, int), double> _pairs;
-        internal void Record(int a, int b, double minutes)
+        private HashSet<(int, int)> _estimatedPairs;
+        public bool PairEstimated(int a, int b) => _estimatedPairs?.Contains((Math.Min(a, b), Math.Max(a, b))) == true;
+        internal void Record(int a, int b, double minutes, bool estimated = false)
         {
+            if (estimated)
+            {
+                if (_estimatedPairs == null) _estimatedPairs = new HashSet<(int, int)>();
+                _estimatedPairs.Add((Math.Min(a, b), Math.Max(a, b)));
+            }
+            if (minutes <= 0) return;
             if (_pairs == null) _pairs = new Dictionary<(int, int), double>();
             var key = (Math.Min(a, b), Math.Max(a, b));
             _pairs.TryGetValue(key, out double previous);

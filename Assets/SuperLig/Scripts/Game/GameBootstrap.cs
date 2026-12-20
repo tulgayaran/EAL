@@ -285,7 +285,7 @@ namespace SuperLig.Game
             Application.runInBackground = true;   // ağ: pencere arkadayken de Ping / Pong sürsün — yoksa alt-tab yapan menajer NetTimeoutSeconds sonra kopmuş sayılır, maçını yapay zekâ devralırdı
             StartUnityLogMirror();   // Unity'nin Player.log'u (AppData\LocalLow) Belgeler\SuperLig\Player.log'a da yazılır — istisnalar dâhil; arkadaşlardan tek klasör istenir
             Debug.Log("Data folder: " + DataDir);
-            if (!DevLogs) PurgeDevLogs();   // build: önceki sürümlerden kalan düz metin günlükler ve maç kayıtları silinir (karar)
+            if (!DevLogs) PurgeDevLogs();   // build: önceki sürümlerden kalan düz metin günlükler ve maç kayıtları silinir (karar; maç kaydı anahtarı olan bilgisayarda maç kayıtları durur)
             MigrateOldSaves();
             BackupMissing();   // yedeği olmayan (ya da yedeğinden yeni) kayıtların yedeği alınır
             bool win = Application.platform == RuntimePlatform.WindowsPlayer, mac = Application.platform == RuntimePlatform.OSXPlayer;
@@ -508,7 +508,7 @@ namespace SuperLig.Game
         // ---------- Kullanıcı veri klasörü: Belgeler\SuperLig ----------
         /// <summary>Oyunun kullanıcı verisi klasörü — her PC'de aynı, gizli olmayan yer: Belgeler\SuperLig (Windows: C:\Users\&lt;kullanıcı&gt;\Documents\SuperLig).
         /// Altında Saves\ (kayıtlar), Prep\ (offline draft hazırlıkları) ve build'de Player.log (Unity günlüğünün aynası); test eden arkadaş bu klasörü olduğu gibi gönderir.
-        /// Oyun günlüğü (SuperLig.log) ve maç kayıtları (MatchLogs\) yalnız Unity Editor'de tutulur (DevLogs).
+        /// Oyun günlüğü (SuperLig.log) yalnız Unity Editor'de tutulur (DevLogs); maç kayıtları (MatchLogs\) Editor'de ve build'de maç kaydı anahtarı olan bilgisayarda (MatchLogs).
         /// Belgeler klasörü yoksa ya da yazılamıyorsa Unity'nin persistentDataPath'i (AppData\LocalLow\&lt;şirket&gt;\&lt;oyun&gt;) kullanılır.</summary>
         public static string DataDir { get { if (s_dataDir == null) s_dataDir = ResolveDataDir(); return s_dataDir; } }
 
@@ -557,7 +557,7 @@ namespace SuperLig.Game
         }
         /// <summary>GELİŞTİRİCİ GÜNLÜKLERİ — karar: oyun günlüğü (SuperLig.log ve yanındaki takım / aşinalık / yapay zekâ günlükleri — Core.Data.GameLog) ile maç kaydı (MatchLogs — MatchPage.LogOpen)
         /// oyunun iç verisini DÜZ METİN yazar: oyuncuların gerçek OVR'ı ve değeri, draft'ın bant listeleri, yapay zekânın ve rakip menajerin kararları. Bu dosyalar yalnız Unity Editor'de tutulur;
-        /// build'de hiçbir bilgisayarda yazılmaz (host dâhil) — menajer veritabanını ve rakibinin hamlelerini dosyadan okuyamaz. Build'de sorun izi Player.log'dur (Unity günlüğünün aynası:
+        /// build'de yazılmaz (host dâhil) — menajer veritabanını ve rakibinin hamlelerini dosyadan okuyamaz; tek ayrıcalık maç kaydı anahtarıdır (MatchLogs). Build'de sorun izi Player.log'dur (Unity günlüğünün aynası:
         /// ağ olayları, reddedilen komutlar, istisnalar; gizli veri taşımaz).</summary>
         public static readonly bool DevLogs =
 #if UNITY_EDITOR
@@ -566,14 +566,29 @@ namespace SuperLig.Game
             false;
 #endif
 
-        /// <summary>Maç kayıtları (MatchPage akış kaydı; yalnız Unity Editor'de yazılır — DevLogs): DataDir\MatchLogs.</summary>
+        /// <summary>MAÇ KAYDI ANAHTARI — karar: maç kaydı (MatchLogs\ — MatchPage.LogOpen) build'de yalnız kullanıcı verisi klasöründe (Belgeler\SuperLig) adı "matchlogs" ile başlayan bir dosyanın
+        /// bulunduğu bilgisayarda yazılır (matchlogs.txt; içeriği önemsiz). Dosyayı geliştirici kendi bilgisayarına elle koyar: oyun onu oluşturmaz, arayüzde anılmaz; dosyası olmayan bilgisayar host olsa da
+        /// kayıt tutmaz. Unity Editor'de anahtar aranmaz, kayıt hep açıktır. Oyun günlüğü ve yanındaki günlükler anahtardan etkilenmez (yalnız Editor — DevLogs). Her bakışta klasör yeniden okunur
+        /// (dosya oyun açıkken konursa sıradaki maçta geçerlidir).</summary>
+        public const string MatchLogKey = "matchlogs";
+        public static bool MatchLogs
+        {
+            get
+            {
+                if (DevLogs) return true;
+                try { string dir = DataDir; return Directory.Exists(dir) && Directory.GetFiles(dir, MatchLogKey + "*").Length > 0; }
+                catch (System.Exception) { return false; }
+            }
+        }
+
+        /// <summary>Maç kayıtları (MatchPage akış kaydı; Unity Editor'de ve maç kaydı anahtarı olan bilgisayarda yazılır — MatchLogs): DataDir\MatchLogs.</summary>
         public static string MatchLogsDir => Path.Combine(DataDir, "MatchLogs");
         /// <summary>Oyun günlüğü: editörde proje kökü (SuperLig.log), build'de DataDir\SuperLig.log (exe'nin yanı yazılamayabilir; test eden tek klasörü gönderir). Her Play'de sıfırlanır.</summary>
         public static string GameLogPath => Application.isEditor ? Path.GetFullPath(Path.Combine(Application.dataPath, "..", "SuperLig.log")) : Path.Combine(DataDir, "SuperLig.log");
 
         /// <summary>ESKİ GELİŞTİRİCİ GÜNLÜKLERİNİ SİLER — karar (yalnız build'de, her açılışta): kullanıcı verisi klasöründe önceki sürümlerden kalan oyun günlükleri (SuperLig.log ve
         /// SuperLig-*.log: önceki günlük, takım, yapay zekâ ve aşinalık günlükleri) ile maç kayıtları (MatchLogs\*.txt; boşalan klasörle birlikte) silinir — bu dosyalar oyunun iç verisini
-        /// düz metin taşır (DevLogs). Yalnız klasörün kendi düzeyindeki bu adlara bakılır: kayıtlara (Saves, Backups), hazırlık dosyalarına (Prep) ve Player.log'a dokunulmaz.
+        /// düz metin taşır (DevLogs). Maç kaydı anahtarı olan bilgisayarda (MatchLogs) maç kayıtlarına dokunulmaz, yalnız oyun günlükleri silinir. Yalnız klasörün kendi düzeyindeki bu adlara bakılır: kayıtlara (Saves, Backups), hazırlık dosyalarına (Prep), anahtar dosyasına ve Player.log'a dokunulmaz.
         /// Silinemeyen dosya atlanır; silinen dosya sayısı Player.log'a yazılır.</summary>
         private static void PurgeDevLogs()
         {
@@ -584,7 +599,7 @@ namespace SuperLig.Game
                 if (!Directory.Exists(dir)) return;
                 var files = new List<string>();
                 files.AddRange(Directory.GetFiles(dir, "SuperLig.log")); files.AddRange(Directory.GetFiles(dir, "SuperLig-*.log"));
-                string ml = MatchLogsDir; bool hasMl = Directory.Exists(ml);
+                string ml = MatchLogsDir; bool hasMl = !MatchLogs && Directory.Exists(ml);   // maç kaydı anahtarı olan bilgisayarda maç kayıtları durur
                 if (hasMl) files.AddRange(Directory.GetFiles(ml, "*.txt"));
                 foreach (var f in files) { try { File.Delete(f); n++; } catch (System.Exception) { } }
                 if (hasMl && Directory.GetFileSystemEntries(ml).Length == 0) { try { Directory.Delete(ml); } catch (System.Exception) { } }

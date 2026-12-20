@@ -11,10 +11,10 @@ namespace SuperLig.Core.Sim
     public enum AiProfile { Cautious, Balanced, Bold }
 
     /// <summary>
-    /// Yapay zekâ kulüplerinin maç günü hazırlığı (tasarım §9.3): menajer karakteri, diziliş (hazır dizilişlerden kadroya en çok puan vereni), kadro (Quick Pick; yoğun fikstürde ve önemsiz maçta
-    /// yorgunlar dinlenir), stil (kadro profilinden), mentalite (rakiple Best11 farkı + ev / deplasman + karakter), maç talimatları (stilin çekirdeği + kulübün kadrosuna ve sezon zarına göre seçtiği serbest talimatlar; bağlama göre bir kademe). BİLGİ KURALI (karar): yapay zekâ rakibin stilini, mentalitesini ve talimatlarını BİLMEZ — rakip insan da olsa yapay zekâ da olsa; herkes rakibinde ne görüyorsa onu bilir (kulüp sayfası yalnız son maçın dizilişini gösterir). Hazırlık kendi kadrosuna, kadro gücü farkına, ev / deplasmana ve tabloya bakar. Yapay zekâ taktiği her stile tam aşina DEĞİLDİR: aşinalık kulübün o stildeki değeridir (Club.AiStyleFam — kendi stili 80–100, öteki stiller 50–80 kurayla; her hafta bir stil gelişir).
-    /// Deterministiktir (aynı kadro, aynı rakip, aynı gün → aynı taktik) ve tekrar çağrılınca aynı sonucu verir: aşinalık (100) stil, mentalite ve diziliş YAZILDIKTAN SONRA yazılır — aşinalık stile bağlı
-    /// öğrenilmiş değerden türer (Tactic.Familiarity); önce yazılınca canlı ekran (ilk çağrı) ile gün sonu tekrarı (ikinci çağrı) farklı girdiyle oynuyordu. Maç içi yönetim motordadır (MatchSim.AiManage).
+    /// Maç hazırlığında menajer rakibin tamamlanmış maçlarını ve genel gücünü görebilir.
+    /// Bugünkü rakip talimatları ve ilk on biri gizlidir. Kendi dizilişi ve ilk on biri seçildikten
+    /// sonra stil, mentalite, roller ve talimatlar bu kadroya göre belirlenir.
+    /// Aynı girdilerde canlı maç ve gün sonu tekrarı aynı planı üretir.
     /// Yönetim modülü (transfer, kadro yenileme) ayrıdır ve sonra gelir.
     /// </summary>
     public static class AiTactics
@@ -43,17 +43,39 @@ namespace SuperLig.Core.Sim
             return StyleOrder[StyleOrder.Length - 1];
         }
 
-        // ---------- Maç talimatları: stilin çekirdeği + kulübün serbest talimatları ----------
-        /// <summary>Stilin ÇEKİRDEK talimatları (karar: stili o stil yapan iki talimat — stil seçilince her kulüpte aynıdır; öbür talimatlar serbesttir, SeasonInstructions): [stil] → (talimat, kademe).</summary>
-        private static readonly (Instruction ins, int lv)[][] Core =
+        // DialsOf her iki menajer için aynı stil tabanını kurar. Bunlar YZ'nin
+        // ek tercihleri için sınırlar. Nötr bir kademeyi kendiliğinden etkinleştirmez.
+        private static void PreserveStyle(TacticStyle style, int[] levels)
         {
-            new[] { (Instruction.Pressing, 1), (Instruction.CounterPress, 1) },          // Gegenpress
-            new[] { (Instruction.Directness, -1), (Instruction.PassReception, -1) },      // Control Possession
-            new[] { (Instruction.Width, 1), (Instruction.Focus, -1) },                    // Wing Play
-            new[] { (Instruction.CounterAttack, 1), (Instruction.Directness, 1) },        // Counter Attack
-            new[] { (Instruction.DefensiveLine, -2), (Instruction.Pressing, -2) },        // Park the Bus
-        };
-        /// <summary>Stilin ALIŞILMIŞ serbest kademeleri: çekirdek değildir — o stili oynayan kulüplerin çoğu seçer (GameConfig.AiInstrStyleLean kademe eğilim), kadrosu ya da zarı başka yöne çeken kulüp seçmez.</summary>
+            void Range(Instruction order, int lo, int hi)
+            {
+                int i = (int)order;
+                levels[i] = Math.Min(hi, Math.Max(lo, levels[i]));
+            }
+            switch (style)
+            {
+                case TacticStyle.Gegenpress:
+                    Range(Instruction.Pressing, 0, 1);
+                    Range(Instruction.CounterPress, 0, 1);
+                    break;
+                case TacticStyle.ControlPossession:
+                    Range(Instruction.Directness, -1, 0);
+                    Range(Instruction.PassReception, -1, 0);
+                    break;
+                case TacticStyle.WingPlay:
+                    Range(Instruction.Width, 0, 1);
+                    if (levels[(int)Instruction.Focus] == 1) levels[(int)Instruction.Focus] = 0;
+                    break;
+                case TacticStyle.CounterAttack:
+                    Range(Instruction.CounterAttack, 0, 1);
+                    Range(Instruction.Directness, 0, 1);
+                    break;
+                case TacticStyle.ParkTheBus:
+                    Range(Instruction.DefensiveLine, -1, 0);
+                    Range(Instruction.Pressing, -1, 0);
+                    break;
+            }
+        }
         private static readonly (Instruction ins, int lv)[][] Customary =
         {
             new[] { (Instruction.Tempo, 1) },
@@ -87,19 +109,12 @@ namespace SuperLig.Core.Sim
         private static readonly Instruction[] ContextSet = { Instruction.Pressing, Instruction.DefensiveLine, Instruction.Tempo };
         private static readonly Instruction[] ProfileSet = { Instruction.Pressing, Instruction.DefensiveLine, Instruction.Tempo, Instruction.Tackling };
 
-        /// <summary>Talimat o stilin çekirdeği mi.</summary>
-        public static bool IsCore(TacticStyle style, Instruction ins) { foreach (var c in Core[(int)style]) if (c.ins == ins) return true; return false; }
-
-        /// <summary>KULÜBÜN O STİLDEKİ MAÇ TALİMATLARI (karar: paket sabit değildir — stilin çekirdeği her kulüpte aynı, serbest talimatları kulüp kendi seçer; aynı stili oynayan iki kulüp farklı oynar).
-        /// Çekirdek yazılır; kalan her talimat için puan = stilin alışılmış kademesi × AiInstrStyleLean + karakter payı (ProfileSet: cesur +AiInstrProfileLean, temkinli −) + kadro uyumu × AiInstrFit + sezon zarı ×
-        /// AiInstrSpread; kademe = puanın en yakın tam sayısı (talimatın aralığına kırpılır) — kadroya uyan ayar en olası olandır, kesin değil. Sezon zarı seed + kulüp + sezon + talimattan: sezon boyunca sabit, her sezon
-        /// yeniden (kadro değişirse uyum payı da değişir). Zaman geçirme maç öncesi seçilmez (yalnız maç içinde, öndeyken — MatchSim.AiManage). Rakibe bakmaz (bilgi kuralı). Kulüp verilmezse (araç, deneme)
-        /// çekirdek + alışılmış kademeler döner. Deterministik: her uçta aynı.</summary>
+        /// <summary>Stil tabanından ayrı, kadro ve menajere bağlı ek emirler.
+        /// Takım bilinmiyorsa stilin doğal değerlerini değiştiren emir yoktur.</summary>
         public static int[] SeasonInstructions(World world, Club club, TacticStyle style, Lineup lineup = null)
         {
-            var r = new int[Tactic.InstructionCount]; var core = new bool[r.Length];
-            foreach (var (ins, lv) in Core[(int)style]) { r[(int)ins] = lv; core[(int)ins] = true; }
-            if (world == null || club == null) { foreach (var (ins, lv) in Customary[(int)style]) r[(int)ins] = lv; return r; }
+            var r = new int[Tactic.InstructionCount];
+            if (world == null || club == null) return r;
             var c = GameConfig.Current; var z = SquadZ(world, club, lineup); var profile = ProfileOf(world, club);
             var lean = new double[r.Length];
             foreach (var (ins, lv) in Customary[(int)style]) lean[(int)ins] = lv * c.AiInstrStyleLean;
@@ -107,7 +122,7 @@ namespace SuperLig.Core.Sim
             if (pl != 0) foreach (var ins in ProfileSet) lean[(int)ins] += pl;
             for (int i = 0; i < r.Length; i++)
             {
-                if (core[i] || i == (int)Instruction.TimeWasting) continue;
+                if (i == (int)Instruction.TimeWasting) continue;
                 double fit = 0; var w = Fit[i]; for (int k = 0; k < w.Length && k < z.Length; k++) fit += w[k] * z[k];
                 double x = lean[i] + c.AiInstrFit * fit + c.AiInstrSpread * InstrRoll(world, club, i);
                 int rg = Tactic.Range((Instruction)i);
@@ -115,14 +130,21 @@ namespace SuperLig.Core.Sim
                     : (int)Math.Round(x, MidpointRounding.AwayFromZero);
                 r[i] = Math.Max(-rg, Math.Min(rg, lv));
             }
+            PreserveStyle(style, r);
             return r;
         }
         /// <summary>Beş stilin her biri için kulübün talimatları ([stil] → kademeler): maç girdisine yazılır (MatchTeamInput.StyleInstr) — maç içinde stil değişince taban buradan alınır, motor dünyaya bakmaz.</summary>
-        public static int[][] SeasonInstructionsAll(World world, Club club)
+        public static int[][] SeasonInstructionsAll(World world, Club club, Lineup lineup = null)
         {
-            int n = Core.Length; var all = new int[n][]; if (world == null || club == null) { for (int i = 0; i < n; i++) all[i] = SeasonInstructions(null, null, (TacticStyle)i); return all; }
-            var usual = Lineup.AutoPick(world, club);
-            for (int i = 0; i < n; i++) all[i] = SeasonInstructions(world, club, (TacticStyle)i, usual);
+            int n = Tactic.Styles.Length;
+            var all = new int[n][];
+            if (world == null || club == null)
+            {
+                for (int i = 0; i < n; i++) all[i] = new int[Tactic.InstructionCount];
+                return all;
+            }
+            lineup ??= Lineup.AutoPick(world, club);
+            for (int i = 0; i < n; i++) all[i] = SeasonInstructions(world, club, (TacticStyle)i, lineup);
             return all;
         }
         /// <summary>Kadronun GÖRELİ profili: olağan ilk 11'in bileşik z-puanları (lig ölçüsüne göre) eksi kendi ortalaması — takımın genel gücü değil, hangi yanının öne çıktığı; ±AiInstrZCap'e kırpılır.</summary>
@@ -148,60 +170,50 @@ namespace SuperLig.Core.Sim
             return (s - 2.0) * Math.Sqrt(3.0);
         }
 
-        // ---------- Stil başına aşinalık (Club.AiStyleFam) ----------
-        /// <summary>Kulübün verilen stildeki taktik aşinalığı: kuruluysa stil değeri, değilse (önceki sürümün kaydı, kadrosu eksik kulüp) 100.</summary>
-        public static double FamiliarityOf(Club club, TacticStyle style) => club != null && club.AiStyleFamSet ? Math.Max(0, Math.Min(100, club.AiStyleFam[(int)style])) : 100;
-        /// <summary>Motor girdisi için stil başına aşinalık dizisi (kopya); kurulmamışsa null.</summary>
-        public static double[] StyleFamiliarityOf(Club club) => club != null && club.AiStyleFamSet ? (double[])club.AiStyleFam.Clone() : null;
+        // İnsan ve YZ aynı seçenekleri aynı dağılımdan öğrenir. Eski YZ
+        // kayıtlarında yalnız beş stil vardır. Geçişte bu puanları koru.
+        private static void SeedFamiliarity(World world, Club club, TacticFamiliarity fam)
+        {
+            fam.Init(new Random(unchecked(world.Settings.Seed * 31 + club.Id * 7919 + 0x51F)));
+            if (club.IsHuman || !club.AiStyleFamSet) return;
+            for (int i = 0; i < fam.Style.Length; i++)
+                if (club.AiStyleFam[i] > 0)
+                    fam.Style[i] = Math.Max(fam.StyleFloor[i], Math.Min(100, club.AiStyleFam[i]));
+        }
 
-        /// <summary>KURULUM (dünya kurulurken; önceki sürümün kaydına konsol yamasıyla): yapay zekâ kulübünün stil aşinalıkları kurayla — kendi stili (BaseStyle) AiStyleFamMain bandından (80–100),
-        /// öteki stiller AiStyleFamOther bandından (50–80). Kura dünya seed'i ve kulüp kimliğinden: aynı dünyada hep aynı değerler. Kadrosu 11'den az kulüp atlanır (kurulmamış kalır: 100).</summary>
+        // Önizleme ve maç hazırlığı kulübün kayıtlı puanlarını değiştirmez.
+        internal static TacticFamiliarity MatchFamiliarity(World world, Club club)
+        {
+            var fam = club.Familiarity;
+            if (fam.IsSet) return fam;
+            var initial = fam.Clone();
+            SeedFamiliarity(world, club, initial);
+            return initial;
+        }
+
+        internal static void SyncStyleFamiliarity(Club club)
+        {
+            if (!club.IsHuman)
+                Array.Copy(club.Familiarity.Style, club.AiStyleFam, club.AiStyleFam.Length);
+        }
+
         public static void InitStyleFamiliarity(World world, Club club)
         {
-            if (club == null || club.IsHuman || club.PlayerIds.Count < 11) return;
-            var c = GameConfig.Current; var rng = new Random(unchecked(world.Settings.Seed * 31 + club.Id * 7919 + 0x51F));
-            int own = (int)BaseStyle(world, club);
-            for (int i = 0; i < club.AiStyleFam.Length; i++)
-            {
-                var band = i == own ? c.AiStyleFamMain : c.AiStyleFamOther; double lo = band != null && band.Length > 0 ? band[0] : 50, hi = band != null && band.Length > 1 ? band[1] : lo;
-                club.AiStyleFam[i] = Math.Round(lo + rng.NextDouble() * Math.Max(0, hi - lo), 1);
-            }
-            if (club.AiStyleFam[own] <= 0) club.AiStyleFam[own] = 1;   // bant 0'dan başlasa da "kurulmuş" sayılsın
+            if (club == null || club.Familiarity.IsSet) return;
+            SeedFamiliarity(world, club, club.Familiarity);
+            SyncStyleFamiliarity(club);
         }
-        /// <summary>Kurulmamış bütün yapay zekâ kulüplerini kurar; kurulan kulüp sayısını döner.</summary>
+
         public static int InitStyleFamiliarity(World world)
         {
             int n = 0;
-            foreach (var club in world.Clubs) { if (club.IsHuman || club.AiStyleFamSet) continue; InitStyleFamiliarity(world, club); if (club.AiStyleFamSet) n++; }
-            return n;
-        }
-
-        /// <summary>HAFTALIK ÇALIŞMA (pazartesi, gün ilerleyişinde): her yapay zekâ kulübü bir stil geliştirir — kendi stili (o günkü sezon stili: BaseStyle) 100'ün altındaysa %AiStyleFamTrainOwnPct ile onu,
-        /// değilse öteki stillerden rastgele birini; seçilen stil + AiStyleFamWeeklyGain (kendi stili en çok 100, ötekiler en çok bandın üstü). Çalışılmayan öteki stiller − AiStyleFamWeeklyDecay (bandın altına inmez);
-        /// kendi stili erimez (her hafta oynanıyor). Sezon stili değişen kulüp (yeni sezon, kadro değişimi) yeni stilini bulunduğu değerden yukarı çalışır, eski stili haftada bir erir.
-        /// Çalışma LİG KULÜPLERİNDE işler (Premier League ve Championship); öteki kulüpler (kupa ve Avrupa rakipleri) kurulum değerlerinde kalır — yüzlerce kulübün sezon stilini her hafta
-        /// yeniden hesaplamak pazartesi günü ilerleyişini yavaşlatır. Kura dünya seed'i, kulüp ve günden: her makinede aynı. Kurulmamış kulüp atlanır.</summary>
-        public static void WeeklyStyleTraining(World world) => WeeklyStyleTraining(world, null);
-        /// <summary>tacticalSessions: kulübün geçen haftaki Tactical seans sayısı (GameSession.AiTacticalSessions — antrenman programından, Sim.AiTraining). Kazanç seans sayısıyla orantılıdır:
-        /// AiStyleFamWeeklyGain × seans / AiStyleFamGainSessions (2 seans = tam kazanç, 1 = yarısı, 3 = bir buçuk katı; seanssız hafta kazanç yok). null → tam kazanç.</summary>
-        public static void WeeklyStyleTraining(World world, Func<Club, int> tacticalSessions)
-        {
-            var c = GameConfig.Current; double lo = c.AiStyleFamOther != null && c.AiStyleFamOther.Length > 0 ? c.AiStyleFamOther[0] : 50, hi = c.AiStyleFamOther != null && c.AiStyleFamOther.Length > 1 ? c.AiStyleFamOther[1] : 80;
-            var league = new HashSet<int>(world.SuperLigClubIds); foreach (int id in world.ChampionshipClubIds) league.Add(id);
             foreach (var club in world.Clubs)
             {
-                if (!league.Contains(club.Id) || club.IsHuman || !club.AiStyleFamSet || club.PlayerIds.Count < 11) continue;
-                var rng = new Random(unchecked(world.Settings.Seed * 131 + club.Id * 7919 + world.Calendar.DayIndex * 104729));
-                var f = club.AiStyleFam; int own = (int)BaseStyle(world, club), pick;
-                if (f[own] < 100 && rng.NextDouble() * 100 < c.AiStyleFamTrainOwnPct) pick = own;
-                else { pick = rng.Next(f.Length - 1); if (pick >= own) pick++; }
-                double gain = c.AiStyleFamWeeklyGain * (tacticalSessions == null ? 1.0 : Math.Max(0, tacticalSessions(club)) / Math.Max(1.0, c.AiStyleFamGainSessions));   // kazanç geçen haftanın Tactical seans sayısıyla orantılı
-                for (int i = 0; i < f.Length; i++)
-                {
-                    if (i == pick) f[i] = Math.Min(i == own ? 100 : Math.Max(hi, f[i]), f[i] + gain);   // öteki stil bandın üstünü aşmaz (zaten üstündeyse — eski kendi stili — olduğu yerde kalır)
-                    else if (i != own) f[i] = f[i] <= lo ? f[i] : Math.Max(lo, f[i] - c.AiStyleFamWeeklyDecay);
-                }
+                if (club.IsHuman || club.Familiarity.IsSet || club.PlayerIds.Count < 11) continue;
+                InitStyleFamiliarity(world, club);
+                n++;
             }
+            return n;
         }
 
         /// <summary>Stil seçiminin sırası (StyleWeights ile aynı): Gegenpress, Control Possession, Wing Play, Counter Attack.</summary>
@@ -305,6 +317,104 @@ namespace SuperLig.Core.Sim
             public bool Home = true; public CompetitionKind Competition = CompetitionKind.SuperLig; public DateTime Date; public int CupRound, Round;   // Round: lig haftası (günlük için)
         }
 
+        // Yalnız tamamlanmış maçların özetleri kullanılır. Yeni seçilen taktik,
+        // gizli roller ve rakibin bugünkü kadrosu gözlem değildir.
+        private readonly struct Opposition
+        {
+            // Sol ve sağ bizim hücum yönümüze göre.
+            public readonly double Left, Right, Between, Screen;
+
+            public Opposition(double left, double right, double between, double screen)
+            {
+                Left = left; Right = right; Between = between; Screen = screen;
+            }
+
+            public static Opposition Observe(World world, Club rival, DateTime date)
+            {
+                if (rival == null) return default;
+                int samples = 0, left = 0, right = 0, between = 0, screen = 0;
+                foreach (var match in world.MatchesOf(rival.Id)
+                    .Where(m => m.Played && m.Summary != null && m.Date.Date < date.Date &&
+                        (date.Date - m.Date.Date).TotalDays <= 60)
+                    .OrderByDescending(m => m.Date).ThenBy(m => m.Key, StringComparer.Ordinal).Take(5))
+                {
+                    int side = match.HomeClubId == rival.Id ? 0 : 1;
+                    var report = match.Summary;
+                    if (report.Teams[0].Reds + report.Teams[1].Reds > 0) continue;
+                    int starters = 0;
+                    bool pivot = false, highLeft = false, highRight = false, threat = false;
+                    foreach (var player in report.Players)
+                    {
+                        if (!player.Started || player.Team != side || player.Minutes < 45) continue;
+                        var slot = Lineup.Slot(player.Slot);
+                        if (slot == null) continue;
+                        starters++;
+                        bool active = player.Shots > 0 || player.Assists > 0 || player.Goals > 0;
+                        if (slot.Row == 3 && slot.Col > 0 && slot.Col < 4) pivot = true;
+                        // Şut ve asist, bekin ileri çıktığına dair dolaylı işaretlerdir.
+                        if (active && (player.Slot == "DL" || player.Slot == "WBL")) highLeft = true;
+                        if (active && (player.Slot == "DR" || player.Slot == "WBR")) highRight = true;
+                        if (active && slot.Row == 1 && slot.Col > 0 && slot.Col < 4) threat = true;
+                    }
+                    if (starters < 8) continue;
+                    samples++;
+                    if (highRight) left++;
+                    if (highLeft) right++;
+                    if (!pivot && report.Teams[1 - side].BigChances >= 2) between++;
+                    if (threat) screen++;
+                }
+                // Tek bir maçla plan değiştirme. İki gözlem henüz tam güven vermez.
+                double Confidence(int n) => n < 2 ? 0 : (double)n / Math.Max(4, samples);
+                return new Opposition(Confidence(left), Confidence(right), Confidence(between), Confidence(screen));
+            }
+
+            // Gözlemden yön seçmek için o koridora gerçekten koşabilecek bir oyuncu gerekir.
+            public void ChooseFocus(World world, Tactic plan)
+            {
+                if (Left + Right + Between == 0) return;
+                bool Outlet(string high, string mid)
+                {
+                    var id = plan.Lineup.PlayerAt(high) ?? plan.Lineup.PlayerAt(mid);
+                    var a = id.HasValue ? world.GetPlayer(id.Value)?.Attributes : null;
+                    return a != null && a.Fm(Attr.Pace) + a.Fm(Attr.Acceleration) + a.Fm(Attr.OffTheBall) >= 33;
+                }
+                bool left = Left >= 0.5 && Outlet("WL", "ML");
+                bool right = Right >= 0.5 && Outlet("WR", "MR");
+                if (left || right)
+                    plan.Set(Instruction.Focus, left && right ? -1 : left ? -2 : 2);
+                else if (Between >= 0.5 && plan.Lineup.PlayerAt("AMC").HasValue && plan.Style != TacticStyle.WingPlay)
+                    plan.Set(Instruction.Focus, 1);
+            }
+
+            // Sadece aday dizilişler arasındaki seçime katılır. Maç motoruna puan taşınmaz.
+            public double Fit(World world, Lineup lineup)
+            {
+                if (Left + Right + Between + Screen == 0 || lineup.StarterCount < 11) return 0;
+                double left = 0, right = 0, between = 0, screen = 0;
+                foreach (var kv in lineup.Slots)
+                {
+                    var slot = Lineup.Slot(kv.Value);
+                    if (slot == null || slot.IsGk) continue;
+                    var player = world.GetPlayer(kv.Key);
+                    if (player == null) continue;
+                    double Quality(Attr a, Attr b, Attr c) =>
+                        Math.Min(1, Math.Max(0, (player.Attributes.Fm(a) + player.Attributes.Fm(b) + player.Attributes.Fm(c) - 18) / 30.0));
+                    if (slot.Col == 0 || slot.Col == 4)
+                    {
+                        double pace = Quality(Attr.Pace, Attr.Acceleration, Attr.OffTheBall);
+                        double outlet = pace * (slot.Row == 1 ? 1 : slot.Row == 2 ? 0.60 : slot.Row == 3 ? 0.25 : 0);
+                        if (slot.Col == 0) left = Math.Max(left, outlet);
+                        else right = Math.Max(right, outlet);
+                    }
+                    else if (slot.Row == 1)
+                        between = Math.Max(between, Quality(Attr.OffTheBall, Attr.Passing, Attr.Decisions));
+                    else if (slot.Row == 3)
+                        screen = Math.Max(screen, Quality(Attr.Positioning, Attr.Anticipation, Attr.Marking));
+                }
+                return Math.Min(6, 3 * (Left * left + Right * right) + 4 * (Between * between + Screen * screen));
+            }
+        }
+
         public static void Prepare(World world, Club club, Club opponent) => Prepare(world, club, opponent, null, null);
         /// <summary>target verilirse taktik oraya yazılır (otomatik oynatmada insan kulübü: kulübün kayıtlı yuvalarına dokunulmaz); yoksa kulübün 1. yuvasına, etkin yuva 1 olur. ctx yoksa ev sahibi lig maçı sayılır.</summary>
         public static void Prepare(World world, Club club, Club opponent, Tactic target, Context ctx)
@@ -312,12 +422,12 @@ namespace SuperLig.Core.Sim
             Tactic t; if (target != null) t = target; else { t = club.Tactics[0]; club.ActiveTactic = 0; }
             ctx ??= new Context { Date = world.Calendar.Today };
             var profile = ProfileOf(world, club);
-            double gap = opponent == null ? 0 : club.Best11(world) - opponent.Best11(world);
 
             // Rotasyon: yoğun fikstür (önceki maç 3 gün içinde) → kondisyonu 78'in altındakiler dinlenir; önemsiz maç (kupanın ilk iki turu ya da 10+ zayıf rakip) → 85'in altındakiler (ikinci 11'e şans);
             // kadro yetmezse (14'ten az oyuncu / 2'den az kaleci) eşik düşer. Cesur menajer biraz daha az dinlendirir, temkinli biraz daha çok.
             bool congested = world.MatchesOf(club.Id).Any(m => m.Played && m.Date.Date < ctx.Date.Date && m.Date.Date >= ctx.Date.Date.AddDays(-3) && (m.HomeClubId == club.Id || m.AwayClubId == club.Id));
-            bool lowKey = (ctx.Competition == CompetitionKind.FaCup && ctx.CupRound > 0 && ctx.CupRound <= 2) || (ctx.Competition == CompetitionKind.LeagueCup && ctx.CupRound > 0 && ctx.CupRound <= (int)LeagueCupStage.FourthRound) || gap >= 10;   // kupanın ilk turları: FA Cup 3.–4. tur, Carabao Cup 1.–4. tur
+            double rivalStrength = opponent?.Best11(world) ?? 0;
+            bool lowKey = (ctx.Competition == CompetitionKind.FaCup && ctx.CupRound > 0 && ctx.CupRound <= 2) || (ctx.Competition == CompetitionKind.LeagueCup && ctx.CupRound > 0 && ctx.CupRound <= (int)LeagueCupStage.FourthRound) || (opponent != null && club.Best11(world) - rivalStrength >= 10);   // kupanın ilk turları: FA Cup 3.–4. tur, Carabao Cup 1.–4. tur
             int rest = lowKey ? 85 : congested ? 78 : 0; if (rest > 0) rest += profile == AiProfile.Cautious ? 3 : profile == AiProfile.Bold ? -3 : 0;
 
             // Menajer hatası: her maçta yeniden çekilen isabet %80–95 (seed + tarih + kulüp + rakip; deterministik — canlı ekran ve gün sonu tekrarı aynı) → her oyuncunun her yerdeki OVR'ına σ = (1 − isabet) × 20 (1–4 OVR) Gauss sapması:
@@ -325,7 +435,7 @@ namespace SuperLig.Core.Sim
             var (noiseSeed, accuracy) = Judgement(world, club, opponent, ctx.Date);
             double sigma = (1 - accuracy) * 20;
 
-            // Diziliş: her hazır dizilişte Quick Pick (dinlenme eşiği ve algı sapmasıyla) ile ilk 11'in yerdeki GERÇEK OVR toplamı
+            // Diziliş değerlendirmesinde kondisyon, maç yükü ve gözlenen rakip davranışı birlikte ele alınır.
             // Aynı kondisyonla sık oynayan oyuncu ile dinlenmiş alternatif arasında
             // menajer, maçın önemi ve yakın fikstüre göre tercih yapar.
             var loads = Fitness.RecentLoads(world, ctx.Date, new HashSet<int>(club.PlayerIds));
@@ -333,7 +443,8 @@ namespace SuperLig.Core.Sim
             double caution = profile == AiProfile.Cautious ? 1.15 : profile == AiProfile.Bold ? 0.85 : 1;
             double rotation = (lowKey ? 7 : congested || soon ? 5 : 3) * caution;
             double RotationCost(Player p) => loads.TryGetValue(p.Id, out var load) ? rotation * load.Fatigue : 0;
-            string bestName = Lineup.DefaultFormation; double best = double.MinValue; Lineup bestLineup = null;
+            var observation = Opposition.Observe(world, opponent, ctx.Date);
+            double best = double.MinValue; Lineup bestLineup = null;
             foreach (var (name, _) in Lineup.Formations)
             {
                 var lu = Lineup.AutoPick(world, club, name, rest, noiseSeed, sigma, ctx.Competition, oppClubId: opponent?.Id ?? 0, rotationCost: RotationCost);   // insan kulübü otomatik oynatmada: yalnız o yarışmaya kayıtlı oyuncular
@@ -342,16 +453,21 @@ namespace SuperLig.Core.Sim
                 {
                     if (!Lineup.IsPitchCode(kv.Value)) continue;
                     var p = world.GetPlayer(kv.Key); if (p == null) continue;
-                    sum += PositionFit.BestAtSlot(p, kv.Value).ovr - RotationCost(p);
+                    sum += PositionFit.BestAtSlot(p, kv.Value).ovr - RotationCost(p)
+                        - Lineup.ConditionPenalty * Math.Max(0, Lineup.ConditionFull - p.Condition);
                 }
-                if (sum > best + 0.5) { best = sum; bestName = name; bestLineup = lu; }
+                sum += accuracy * observation.Fit(world, lu);
+                if (sum > best + 0.5) { best = sum; bestLineup = lu; }
             }
             t.Lineup = bestLineup ?? Lineup.AutoPick(world, club);
-            var usual = Lineup.AutoPick(world, club);   // olağan ilk 11 (Quick Pick): sezon stili ve serbest talimatların kadro uyumu buradan
-            t.Style = BaseStyle(world, club, usual);   // sezon stili: kulübün olağan ilk 11'inden (Quick Pick; o maçın rotasyonlu / sapmalı kadrosundan değil — yoksa stil haftadan haftaya kayıyordu)
-            var seasonStyle = t.Style;
+            t.Style = BaseStyle(world, club, t.Lineup);
+            var selectedStyle = t.Style;
 
-            // Mentalite: Best11 farkı + ev (+1) / deplasman (−1) + karakter (cesur +2, temkinli −2) + puan tablosu payı (lig maçında, 5. haftadan sonra: sıra farkı × 3 / (kulüp − 1) — dipteki takım liderin evine giderken −3):
+            // Best11 ile aynı OVR ölçeği. Rakibin gizli maç kadrosuna bakılmaz.
+            double ownStrength = 0;
+            foreach (var kv in t.Lineup.Slots)
+                if (Lineup.IsPitchCode(kv.Value)) ownStrength += world.GetPlayer(kv.Key)?.Ovr ?? 0;
+            double gap = opponent == null ? 0 : ownStrength / 11.0 - rivalStrength;
             // ≥ 14 Very Attacking · ≥ 5 Attacking · > −5 Balanced · > −12 Defensive · altı Very Defensive
             double tableTerm = TableTerm(world, club, opponent, ctx);
             double g = gap + (ctx.Home ? 1 : -1) + (profile == AiProfile.Bold ? 2 : profile == AiProfile.Cautious ? -2 : 0) + tableTerm;
@@ -360,16 +476,17 @@ namespace SuperLig.Core.Sim
             if (g <= -10) { t.Style = TacticStyle.ParkTheBus; if (t.Mentality > Mentality.Defensive) t.Mentality = Mentality.Defensive; }
             else if (g <= -7 && t.Style != TacticStyle.CounterAttack && t.Style != TacticStyle.ParkTheBus) t.Style = TacticStyle.CounterAttack;
 
-            // Maç talimatları: stilin çekirdeği + kulübün serbest talimatları (SeasonInstructions: kadro uyumu + sezon zarı + karakter payı). BAĞLAM: g ≥ +AiInstrContextGap ise pres, savunma hattı ve tempo
-            // (çekirdek olmayanları) bir kademe yukarı, g ≤ −AiInstrContextGap ise bir kademe aşağı — zayıf rakibe / evde daha cesur, güçlü rakibe / deplasmanda daha temkinli. Rakibin stiline göre düzeltme
-            // YOKTUR: yapay zekâ rakibin stilini bilmez (bilgi kuralı)
-            var si = SeasonInstructions(world, club, t.Style, usual);
-            for (int i = 0; i < t.Instr.Length && i < si.Length; i++) t.Instr[i] = si[i];
-            double cg = GameConfig.Current.AiInstrContextGap; int shift = g >= cg ? 1 : g <= -cg ? -1 : 0;
-            if (shift != 0) foreach (var ins in ContextSet) if (!IsCore(t.Style, ins)) Bump(t, ins, shift);
-            t.Familiarity = FamiliarityOf(club, t.Style);
+            // YZ ek emirlerini kendi kadrosu, maç bağlamı ve geçmiş gözlemlerinden seçer.
+            t.Instr = SeasonInstructions(world, club, t.Style, t.Lineup);
+            t.Set(Instruction.TimeWasting, Tactic.AutoTimeWasting(t.Mentality));
+            double cg = GameConfig.Current.AiInstrContextGap;
+            int shift = g >= cg ? 1 : g <= -cg ? -1 : 0;
+            if (shift != 0) foreach (var ins in ContextSet) Bump(t, ins, shift);
+            PreserveStyle(t.Style, t.Instr);
+            observation.ChooseFocus(world, t);
+            t.Familiarity = MatchFamiliarity(world, club).Of(t);
             if (!club.IsHuman || target != null && !club.Tactics.Contains(target))
-                t.Roles = AssignRoles(world, club, t);   // en sonda: kulübün o stildeki aşinalığı (Club.AiStyleFam; kurulmamışsa 100) — alışılan = bugünkü, çağrı sayısından bağımsız
+                t.Roles = AssignRoles(world, club, t);
             // Günlük (yalnız lig maçı; ana günlük açıksa): aynı maç için ikinci hazırlık (canlı ekran + gün sonu tekrarı) yazılmaz
             if (ctx.Competition == CompetitionKind.SuperLig && Data.GameLog.IsOpen)
             {
@@ -380,12 +497,12 @@ namespace SuperLig.Core.Sim
                     if (!_logKeys.Add(key)) return;
                 }
                 {
-                    var w = StyleWeights(world, club);
+                    var w = StyleWeights(world, club, t.Lineup);
                     var ins = new List<string>();
                     for (int i = 0; i < Tactic.InstructionCount; i++) if (t.Instr[i] != 0) ins.Add($"{Tactic.InstructionLabel((Instruction)i)} {Tactic.LevelLabel((Instruction)i, t.Instr[i])}");
                     Data.GameLog.Ai($"[{ctx.Date:dd.MM.yyyy}] {(ctx.Round > 0 ? ctx.Round + ". hafta  " : "")}{club.Name}{(target != null ? " (oto)" : "")} ({(ctx.Home ? "ev" : "dep")}) v {opponent?.Name ?? "?"}: diziliş {t.Lineup?.FormationName ?? "?"}, stil {Tactic.StyleLabel(t.Style)}"
-                        + (t.Style != seasonStyle ? $" (sezon stili {Tactic.StyleLabel(seasonStyle)}; bağlam)" : "") + $" [GP {w[0] * 100:0} / CP {w[1] * 100:0} / WP {w[2] * 100:0} / CA {w[3] * 100:0}], mentalite {Tactic.MentalityLabel(t.Mentality)}"
-                        + $" (g {g:+0.0;-0.0} = Best11 {gap:+0.0;-0.0} {(ctx.Home ? "+ ev 1" : "− dep 1")} {(profile == AiProfile.Bold ? "+ cesur 2" : profile == AiProfile.Cautious ? "− temkinli 2" : "+ dengeli 0")} {(tableTerm >= 0 ? "+" : "−")} tablo {Math.Abs(tableTerm):0.0}), dinlenme {(rest > 0 ? rest.ToString() : "yok")}, talimatlar: {(ins.Count == 0 ? "yok" : string.Join(", ", ins))}");
+                        + (t.Style != selectedStyle ? $" (ilk 11 tercihi {Tactic.StyleLabel(selectedStyle)}; bağlam)" : "") + $" [GP {w[0] * 100:0} / CP {w[1] * 100:0} / WP {w[2] * 100:0} / CA {w[3] * 100:0}], mentalite {Tactic.MentalityLabel(t.Mentality)}"
+                        + $" (g {g:+0.0;-0.0} = seçili kadro farkı {gap:+0.0;-0.0} {(ctx.Home ? "+ ev 1" : "− dep 1")} {(profile == AiProfile.Bold ? "+ cesur 2" : profile == AiProfile.Cautious ? "− temkinli 2" : "+ dengeli 0")} {(tableTerm >= 0 ? "+" : "−")} tablo {Math.Abs(tableTerm):0.0}), dinlenme {(rest > 0 ? rest.ToString() : "yok")}, talimatlar: {(ins.Count == 0 ? "yok" : string.Join(", ", ins))}");
                 }
             }
         }

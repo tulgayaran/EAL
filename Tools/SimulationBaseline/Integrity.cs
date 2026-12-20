@@ -4,13 +4,14 @@ using SuperLig.Core.Sim.Matches;
 internal sealed partial class MatchAudit
 {
     // Mimari değişikliklerde maç raporunun yanında bütün kareleri de karşılaştır.
-    public void Integrity(TextWriter output)
+    public void Integrity(TextWriter output, bool lowFamiliarity=false)
     {
         var jobs = Enumerable.Range(0, count).Select(MethodFixture).ToArray();
         var rows = new string[count];
         Parallel.For(0, count, Workers, i =>
         {
             var (a,b,seed) = jobs[i];
+            if(lowFamiliarity) { a.Tactic.Familiarity=40; b.Tactic.Familiarity=70; }
             var sim = new MatchSim(world) { KeepFrames = true };
             var report = sim.Play(a,b,seed);
             CheckStats(report,seed);

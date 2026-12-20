@@ -75,7 +75,7 @@ internal sealed partial class MatchAudit
                 Set(ball,"State",Enum.Parse(Read(ball,"State").GetType(),"Flight"));Set(ball,"Holder",null!);
                 double shot=0;
                 sim.OnShotEstimate=(_,_,_,prob,_,_)=>shot=prob;
-                Call("UpdateBall");Call("FlightResolve");
+                Call("UpdateBall");Call("FlightResolve");ResolveTestShot(sim);
                 if(shot>0)Expect((int)Read(Read(At("GK"),"Rec"),"ChancesCreated")==1,"single chance");
                 return (pick,q,shot);
             }
@@ -252,7 +252,7 @@ internal sealed partial class MatchAudit
             {
                 Start(94,34);Trait(h,HiddenAttr.Pressure,v);
                 double q=0,x=0;sim.OnShotEstimate=(_,_,quality,prob,_,_)=>{x=quality;q=prob;};
-                Call("Shoot",h,ChanceType.Penalty,null!);return (q,x);
+                Call("Shoot",h,ChanceType.Penalty,null!); ResolveTestShot(sim);return (q,x);
             }
             var spotA=Spot(4);var spotB=Spot(18);
             Expect(spotA.x==spotB.x && spotB.q>spotA.q,"penalty execution");

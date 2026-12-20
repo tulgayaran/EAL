@@ -102,8 +102,8 @@ internal sealed partial class MatchAudit
                     if(mode=="home")return t;
                     t.Human=false;
                     t.AiProfile=AiTactics.ProfileOf(world,club);
-                    t.StyleInstr=AiTactics.SeasonInstructionsAll(world,club);
-                    t.StyleFamiliarity=AiTactics.StyleFamiliarityOf(club);
+                    t.StyleInstr=AiTactics.SeasonInstructionsAll(world,club,t.Lineup);
+                    t.Fam = club.Familiarity.Clone();
                     return t;
                 }
                 foreach(var a in clubs)
@@ -125,14 +125,14 @@ internal sealed partial class MatchAudit
                     var events=r.Events.Where(e=>e.Type==MatchEventType.Goal ||
                         (e.Type==MatchEventType.Chance && e.Outcome==ShotOutcome.Saved)).ToArray();
                     if(events.Length!=path.Count || events.Length!=s.OnTarget+o.OnTarget ||
-                        r.Goals.Zip(r.Goals.Skip(1)).Any(pair=>pair.Second.At-pair.First.At<180) ||
-                        r.Events.Any(e=>e.Type==MatchEventType.Injury && e.At<sim.InjuryFromSecond))
+                        r.Goals.Zip(r.Goals.Skip(1)).Any(pair=>pair.Second.At<=pair.First.At) ||
+                        sim.InjuryFromSecond!=0)
                         throw new InvalidDataException($"Maç {seed}, isabetler {events.Length}/{path.Count}/{s.OnTarget+o.OnTarget}, " +
                             $"goller {string.Join(",",r.Goals.Select(e=>e.At))}, süre {r.TotalSeconds}, " +
                             $"sakatlık sınırı {sim.InjuryFromSecond}, olaylar {string.Join(",",r.Events.Where(e=>e.Type==MatchEventType.Injury).Select(e=>e.At))}");
                     var shots=string.Join("|",events.Select((e,j)=>{
                         var p=path[j];
-                        if(p.locked && e.Type==MatchEventType.Goal)throw new InvalidDataException("Gol aralığı");
+                        if(p.locked || e.Measurement?.ProtectedSave == true)throw new InvalidDataException($"Beklenmeyen gol engeli {seed}/{j}");
                         return FormattableString.Invariant($"{e.Team}:{e.Chance}:{e.Xg:F6}:{e.Dist:F3}:{p.y:F3}:{p.z:F3}:{p.speed:F3}:{(p.locked?1:0)}:{(e.Type==MatchEventType.Goal?1:0)}");
                     }));
                     for(int team=0;team<2;team++)
