@@ -1042,7 +1042,7 @@ namespace SuperLig.Game.Pages
             SyncRead(now);   // iki insanın maçı: rakibin ekran bildirimi (ekran eşitlemesi)
             if (_declareLost > _declared && !Boot.HostStalled) { int dl = _declareLost; _declareLost = -1; Declare(dl); }   // bağlantı takılıyken gönderilemeyen sahiplik bildirimi (maç sonu dâhil)
             if (Spec) { if (_host.AdvanceOthers(4) && (_finished || _paused)) RefreshScores(); }   // öteki maçları ev sahibi sayfa ilerletir (seyir sayfası açıkken o çalışmaz)
-            else if (_intro || _rewinding || _finished || _paused) { _rate = 0; ReportScreen(); }   // duruyorum: rakibim ve seyredenler bilsin (akarken bildirim karenin sonunda — an ve hızla)
+            else if (_intro || _rewinding || _finished || _paused) { _rate = 0; ReportScreen(); LogStop(); }   // maç kaydı diske oyun durmuşken verilir · duruyorum: rakibim ve seyredenler bilsin (akarken bildirim karenin sonunda — an ve hızla)
             if (_intro) { IntroTick(dt); return; }
             if (_rewinding) { RewindTick(dt); return; }
             if (_finished) { if (!Spec && FinishOthers()) RefreshScores(); return; }   // maçım bitti: günün öteki maçları da bitene kadar (kilit adımda rakip menajer beklenir) sonuna kadar oynatılır, LATEST SCORES son skoru gösterir
@@ -1052,7 +1052,7 @@ namespace SuperLig.Game.Pages
                 if (!_netHeld) { _netHeld = true; MatchAudio.Instance?.SetPaused(true); }
                 if (_status != null && _status.text != netText) _status.text = netText;
                 if (_aiBtn != null) _aiBtn.style.display = canHandOver ? DisplayStyle.Flex : DisplayStyle.None;
-                _rate = 0; ReportScreen();   // ekranım duruyor (rakibim ve seyredenler bilsin; bağlantım yoksa gönderilmez)
+                _rate = 0; ReportScreen(); LogStop();   // ekranım duruyor (rakibim ve seyredenler bilsin; bağlantım yoksa gönderilmez); maç kaydı diske
                 return;
             }
             if (_netHeld)
@@ -1076,7 +1076,7 @@ namespace SuperLig.Game.Pages
             {   // iki insanın maçı: rakip durdurdu — ekranım onun durduğu anda bekler
                 string ht = $"Waiting for {OppManagerName}…"; _heldShown = true;
                 if (_status != null && _status.text != ht) _status.text = ht;
-                _rate = 0; ReportScreen();   // ekranım da duruyor (seyredenler bilsin)
+                _rate = 0; ReportScreen(); LogStop();   // ekranım da duruyor (seyredenler bilsin); maç kaydı diske
                 return;
             }
             if (_heldShown) { _heldShown = false; if (_status != null) _status.text = PlayStatus; }
@@ -2341,26 +2341,107 @@ namespace SuperLig.Game.Pages
         // =====================================================================
         // Maç kaydı (ayıklama): haylaytlardaki her kare, kararlar, olaylar → metin dosyası
         // =====================================================================
-        // Maç kaydı AKIŞ HALİNDE yazılır: sayfa açılınca dosya açılır, başlık + ilk 11 karşılaştırması + kadrolar yazılır; sonra her gösterim adımında yeni olaylar, haylayt içindeki kararlar ve
-        // ekranda oynayan her kare (0,5 sn) eklenir (haylayt arası atlanır); maç bitince haylayt özeti ve SON. Her 2 sn'de diske akıtılır — çökme / çıkışta o ana kadarki kayıt durur.
-        // Maliyet: kare başına ~1 KB metin, saniyede ~2 KB; tamponlu yazıcıyla oyunu yavaşlatmaz (dosya sonda tek seferde yazıldığında EXIT bayrağı maç sonu kaydını yutabiliyordu).
-        private System.IO.StreamWriter _log, _logMirror; private string _logPath; private double _logFrameT = -1, _logFlushAt = -1; private int _logEvents, _logDecisions, _logTactics;   // _logMirror: editörde Design\MatchLogs kopyası (tasarım incelemesi için)
+        // Maç kaydı AKIŞ HALİNDE tutulur: sayfa açılınca dosya açılır, başlık + ilk 11 karşılaştırması + kadrolar yazılır; sonra her gösterim adımında yeni olaylar, haylayt içindeki kararlar ve
+        // ekranda oynayan her kare (0,5 sn) eklenir (haylayt arası atlanır); maç bitince haylayt özeti ve SON.
+        // DİSKE YALNIZ OYUN DURMUŞKEN (karar): maç akarken kayıt bellekte birikir (_logBuf), diske oyun durduğunda verilir (LogStop) — duraklatma, taktik penceresi, devre / uzatma arası, giriş, geri sarma,
+        // bağlantı ve rakip beklemesi; EXIT'te, maç sonunda ve oyun kapatılırken de (Application.quitting). Maç akışı disk beklemez. Oyun maç akarken çökerse son duruştan sonraki satırlar yazılmamış olur;
+        // yeniden oynatma tarifi (durum kopyası + o duruşa kadarki komutlar) diskte durur, maç oradan yeniden üretilir. Menajerin komutu duruşta verilir: ham kaydı o duruşta diske iner.
+        // Maliyet: kare başına ~1 KB metin, saniyede ~2 KB. Kayıt işinin süresi ölçülür, kaydın sonuna yazılır (KAYIT SÜRESİ: akış — toplam, çağrı sayısı, en uzun çağrı ve anı, 4 ms'yi aşan çağrı sayısı;
+        // diske yazma — kaç kez, toplam, en uzun). Yazma hatasında kayıt bırakılır (maç etkilenmez).
+        // YENİDEN OYNATMA TARİFİ (karar): kayıt açılırken oyun durumunun kopyası kaydın adıyla, kayıt biçiminde yazılır (.slsave — SaveGame.ToBytes, koltuk kimlikleri yazılmaz; bir kez); akışa bu maçın ham komut
+        // kayıtları (REC — World.MatchCommands, kayıt sırasıyla) ve dakika başı sağlama (CHK — motor karesinin konum özeti, FrameSum) eklenir. Motor deterministiktir: maç durum kopyası + seed + komutlardan birebir
+        // yeniden üretilir (gün sonu tekrarının yolu); karar puanları, etkin özellikler, zarlar gibi ayrıntı kayda yazılmaz, yeniden oynatılan maçta incelenir. Sağlama, yeniden oynatılan maçın izlenenle (ve iki
+        // bilgisayarın kayıtlarının birbiriyle) aynı olup olmadığını gösterir. Hepsi yalnız okur: motor, zar sırası ve ağ değişmez.
+        private System.IO.StreamWriter _log, _logMirror; private string _logPath; private double _logFrameT = -1; private int _logEvents, _logDecisions, _logTactics;   // _logMirror: editörde Design\MatchLogs kopyası (tasarım incelemesi için)
         // _logTacTail: dosyanın son satırı TAC (sonraki adımın TAC'ı aynı gruba girer, çizgi tekrarlanmaz)
         private bool _logTacTail;
+        // _logRecs: bu maçın yazılmış ham komut sayısı (REC) · _logChkNext: sıradaki sağlama satırının motor saniyesi (CHK, dakikada bir) · _logMyTeam: benim takımım (0 ev sahibi / 1 deplasman)
+        private int _logRecs, _logMyTeam; private double _logChkNext;
+        // _logBuf: diske verilmeyi bekleyen kayıt (bellek) · _logChunk: diske aktarma parçası · LogBufCap: güvence — bellekteki kayıt bunu aşarsa akarken de diske verilir (tam maç izlemede bir devre ≈ 6 milyon karakter)
+        private readonly System.Text.StringBuilder _logBuf = new System.Text.StringBuilder(1 << 16); private readonly char[] _logChunk = new char[1 << 15];
+        private const int LogBufCap = 12_000_000;
+        // Kayıt işinin süresi (Stopwatch tiki): akış — _logCost toplam, _logCostMax en uzun çağrı, _logCostMaxAt anı, _logCalls çağrı, _logSlow 4 ms'yi aşan çağrı · diske yazma — _logWriteCost, _logWriteMax, _logWrites
+        private long _logCost, _logCostMax, _logWriteCost, _logWriteMax; private int _logCalls, _logSlow, _logWrites; private double _logCostMaxAt;
         private static readonly string LogRule = new string('-', 100);
-        private void LogWrite(string text) { _log.Write(text); _logMirror?.Write(text); }
-        private void LogFlush() { _log.Flush(); _logMirror?.Flush(); }
+        private void LogWrite(string text) { _logBuf.Append(text); }
+        /// <summary>Bellekteki kaydı diske verir (dosya ve Editor'deki kopya) ve süresini ölçer. Yazılamazsa kayıt bırakılır: dosya kapanır, maç etkilenmez.</summary>
+        private void LogFlush()
+        {
+            if (_log == null) { _logBuf.Clear(); return; }
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                int n = _logBuf.Length;
+                for (int i = 0; i < n; i += _logChunk.Length) { int k = Math.Min(_logChunk.Length, n - i); _logBuf.CopyTo(i, _logChunk, 0, k); _log.Write(_logChunk, 0, k); _logMirror?.Write(_logChunk, 0, k); }
+                _logBuf.Clear();
+                _log.Flush(); _logMirror?.Flush();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("Match log write failed — logging stopped: " + ex.Message);
+                _logBuf.Clear(); try { _log?.Dispose(); } catch (Exception) { } try { _logMirror?.Dispose(); } catch (Exception) { } _log = null; _logMirror = null; Application.quitting -= LogQuit;
+                return;
+            }
+            long dt = System.Diagnostics.Stopwatch.GetTimestamp() - t0; _logWriteCost += dt; if (dt > _logWriteMax) _logWriteMax = dt; _logWrites++;
+        }
+        private static string LogMs(long ticks) => (ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency).ToString("0.0", Inv);
+        /// <summary>Bu maçın yeni ham komut kayıtlarını (REC) belleğe yazar: kayıt sırasıyla, iki kulübünki de; liste kısaldıysa baştan (REC SIFIR). Yazdıysa true.</summary>
+        private bool LogRecs()
+        {
+            string recKey = _my.Match.Key; int recN = 0; foreach (var c in World.MatchCommands) if (c.MatchKey == recKey) recN++;
+            if (recN == _logRecs) return false;
+            var sb = new System.Text.StringBuilder();
+            if (recN < _logRecs) { _logRecs = 0; sb.AppendLine("REC SIFIR"); }
+            int seq = 0;
+            foreach (var c in World.MatchCommands)
+            {
+                if (c.MatchKey != recKey) continue;
+                if (seq >= _logRecs)
+                {
+                    sb.Append("REC ").Append(seq).Append(' ').Append(c.Chain).Append(' ').Append(c.ClubId).Append(' ').Append(c.Kind).Append(' ').Append(c.A).Append(' ').Append(c.B).Append(' ').Append(c.RequestId == Guid.Empty ? "-" : c.RequestId.ToString("N")).Append(' ');
+                    if (c.Edits == null) sb.Append('-'); else if (c.Edits.Length == 0) sb.Append('0'); else for (int ei = 0; ei < c.Edits.Length; ei++) { if (ei > 0) sb.Append(','); sb.Append(c.Edits[ei].Kind).Append(':').Append(c.Edits[ei].A).Append(':').Append(c.Edits[ei].B); }
+                    sb.AppendLine();
+                }
+                seq++;
+            }
+            _logRecs = recN;
+            LogWrite(sb.ToString()); _logTacTail = false;
+            return true;
+        }
+        /// <summary>Oyun durmuşken (Tick: giriş, geri sarma, duraklatma — taktik penceresi ve aralar dâhil —, maç sonu, bağlantı ve rakip beklemesi) ve oyun kapatılırken: yeni ham komut kayıtları yazılır,
+        /// bellekteki kayıt diske verilir. Yazacak bir şey yoksa diske dokunmaz.</summary>
+        private void LogStop()
+        {
+            if (_log == null || _my == null) return;
+            try { LogRecs(); if (_logBuf.Length > 0) LogFlush(); }
+            catch (Exception ex) { Debug.LogWarning("Match log stop failed: " + ex.Message); }
+        }
+        private void LogQuit() { LogStop(); }
         private readonly Dictionary<int, int> _logTeam = new Dictionary<int, int>(), _logNum = new Dictionary<int, int>(); private readonly Dictionary<int, string> _logSlot = new Dictionary<int, string>(), _logName = new Dictionary<int, string>();
         private static readonly string[] LogRoleTxt = { "", "p1", "p2", "int", "mark", "rec", "gkp", "fb", "cov", "rcv", "fol" };   // cov: örtücü stoper (topla kale arasına) · rcv: toparlanma koşusu (topun kale tarafına) · fol: geçildiği sürücüyü peşinden kovalıyor
         private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
         private static string F1(double v) => v.ToString("0.0", Inv);
+        private static string F2(double v) => v.ToString("0.00", Inv);
+        /// <summary>Sağlama (CHK): motor karesinin konum özeti — bütün oyuncuların ve topun santimetreye yuvarlanmış yeri, topu tutan ve top durumu. Yalnız okur; yeniden oynatılan maçın aynı karesinin özetiyle karşılaştırılır.</summary>
+        private static uint FrameSum(SimFrame f)
+        {
+            uint h = 2166136261;
+            unchecked
+            {
+                for (int i = 0; i < f.X.Length; i++) { h = (h ^ (uint)(int)Math.Round(f.X[i] * 100.0)) * 16777619; h = (h ^ (uint)(int)Math.Round(f.Y[i] * 100.0)) * 16777619; }
+                h = (h ^ (uint)(int)Math.Round(f.BallX * 100.0)) * 16777619; h = (h ^ (uint)(int)Math.Round(f.BallY * 100.0)) * 16777619; h = (h ^ (uint)(int)Math.Round(f.BallZ * 100.0)) * 16777619;
+                h = (h ^ (uint)f.Holder) * 16777619; h = (h ^ (uint)f.BallState) * 16777619;
+            }
+            return h;
+        }
         private string LogWho(int id) => id < 0 || !_logName.ContainsKey(id) ? "-" : $"{(_logTeam[id] == 0 ? "E" : "D")}{_logNum[id]} {_logName[id]}";
 
-        /// <summary>Kaydı açar (bir kez; Unity Editor'de ve build'de maç kaydı anahtarı olan bilgisayarda — GameBootstrap.MatchLogs; ötekilerde kayıt tutulmaz): Belgeler\SuperLig\MatchLogs (GameBootstrap.MatchLogsDir); Editor'de proje altındaki Design\MatchLogs'a da aynı akış yazılır. Başlık, ilk 11 karşılaştırması, kadrolar.</summary>
+        /// <summary>Kaydı açar (bir kez; Unity Editor'de ve build'de maç kaydı anahtarı olan bilgisayarda — GameBootstrap.MatchLogs; ötekilerde kayıt tutulmaz): Belgeler\SuperLig\MatchLogs (GameBootstrap.MatchLogsDir); Editor'de proje altındaki Design\MatchLogs'a da aynı akış yazılır. Durum kopyası (aynı adla .slsave; yalnız MatchLogs klasörüne), başlık (sürüm, protokol, ayar dosyasının özeti, maç anahtarı), ilk 11 karşılaştırması, kadrolar.</summary>
         private void LogOpen()
         {
-            if (!GameBootstrap.MatchLogs) return;   // maç kaydı Unity Editor'de ve anahtar dosyası olan bilgisayarda (karar): kayıt iki takımın oyuncularının yerindeki OVR'ını ve rakibin taktik hamlelerini düz metin taşır
+            if (!GameBootstrap.MatchLogs) return;   // maç kaydı Unity Editor'de ve anahtar dosyası olan bilgisayarda (karar): kayıt iki takımın oyuncularının yerindeki OVR'ını ve yapay zekâ rakibin taktik hamlelerini düz metin taşır, yanındaki durum kopyası oyunun bütün verisidir
             if (_log != null || _finished || _my == null || _my.Engine == null) return;   // bitmiş maça dönüşte yeni dosya açılmaz
+            _logBuf.Clear();
             try
             {
                 var e = _my.Engine; var r = e.Report; var hc = HomeClub; var ac = AwayClub;
@@ -2382,12 +2463,32 @@ namespace SuperLig.Game.Pages
                     }
                     catch (Exception ex) { Debug.LogWarning("Match log mirror failed: " + ex.Message); _logMirror = null; }
                 }
+                // Durum kopyası (yeniden oynatma tarifi): oyun durumu kayıt biçiminde, kaydın adıyla — bir kez, kayıt açılırken; koltuk kimlikleri yazılmaz. Yazılamazsa kayıt yine tutulur (başlıkta not).
+                string snapNote;
+                try
+                {
+                    var snapSw = System.Diagnostics.Stopwatch.StartNew();
+                    byte[] snap = SuperLig.Core.Save.SaveGame.ToBytes(Session, Boot.LocalSeat, false);
+                    string snapFile = System.IO.Path.ChangeExtension(file, ".slsave");
+                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, snapFile), snap);
+                    snapNote = $"{snapFile} ({snap.Length} bayt, {snapSw.ElapsedMilliseconds} ms)";
+                }
+                catch (Exception ex) { snapNote = "yazılamadı — " + ex.Message; Debug.LogWarning("Match log snapshot failed: " + ex.Message); }
+                // Ayar dosyasının özeti (satır sonu biçiminden bağımsız): yeniden oynatma aynı ayarlarla yapılır
+                string cfgSig = "?";
+                try { uint sigH = 2166136261; foreach (byte sigB in System.IO.File.ReadAllBytes(System.IO.Path.Combine(Application.streamingAssetsPath, GameConfig.FileName))) { if (sigB == 13) continue; unchecked { sigH = (sigH ^ sigB) * 16777619; } } cfgSig = sigH.ToString("X8"); }
+                catch (Exception) { }
                 var sb = new System.Text.StringBuilder();
-                sb.AppendLine("SUPERLIG MAÇ KAYDI (akış: olaylar, haylayt içindeki kararlar ve ekranda oynayan kareler maç sırasında yazılır)");
+                sb.AppendLine("SUPERLIG MAÇ KAYDI (akış: olaylar, ham komut kayıtları, dakika başı sağlama, haylayt içindeki kararlar ve ekranda oynayan kareler maç sırasında yazılır)");
                 sb.AppendLine($"Maç: {hc?.Name} v {ac?.Name} · {GameSession.CompetitionLabel(_my.Match.Competition)} · seed {_my.Seed}");
+                sb.AppendLine($"Sürüm: {SuperLig.Core.Net.NetProtocol.GameVersion} · protokol {SuperLig.Core.Net.NetProtocol.Version} · ayar {cfgSig} · {(Boot.Net == GameBootstrap.NetMode.Host ? "host" : Boot.Net == GameBootstrap.NetMode.Client ? "client" : "offline")} koltuk {Boot.LocalSeat}");
+                sb.AppendLine($"Maç anahtarı: {_my.Match.Key} · oyun tarihi {World.Calendar.Today:yyyy-MM-dd} · kulüp kimlikleri {_my.Match.HomeClubId} / {_my.Match.AwayClubId}");
+                sb.AppendLine($"Durum kopyası: {snapNote}");
                 sb.AppendLine("Takımlar: E = ev sahibi (" + hc?.Name + "), D = deplasman (" + ac?.Name + "); oyuncu kodu E7 = ev sahibi 7 numara");
                 sb.AppendLine("Koordinatlar: EKRAN koordinatı — x 0 sol kale çizgisi … 105 sağ kale çizgisi, y 0 üst taç … 68 alt taç (kale y 30,3–37,7). İlk yarı ev sahibi soldan sağa hücum eder; ikinci yarıda takımlar yer değiştirir (kareler aynalanmış yazılır, ekranla aynı).");
                 sb.AppendLine("Satırlar: EV saat olay · TAC saat taktik hamlesi (her TAC grubunun üstünde kesik çizgi) — insan (manager) ya da yapay zekâ (AI) menajerin stil / mentalite, talimat (istek ve yerleşme), bağırış ve değişiklik hamleleri, düğmelerin (0–1) ve ruh halinin sayısal değişimiyle · DEC saat karar (seçilen → en iyi beş seçenek) · HL haylayt başı/sonu · kare: saat | top x,y z yükseklik durum (held/flight/loose/dead; air/shot/cross uçuşta) [tutan] | E:/D: her oyuncu: kod yer x,y >hedef x,y [bayraklar] — S sprint · C topla sürüyor · B hızlanma · X geçilmiş · rol: p1 ilk presçi · p2 ikinci presçi · int pas okuyor · mark adam alıyor · rec alıcı · gkp kaleciye baskı · fb kanattaki topa çıkan bek · * topu tutan");
+                sb.AppendLine("Kayıt maç akarken bellekte birikir, diske oyun durmuşken verilir (duraklatma, taktik penceresi, aralar, çıkış, maç sonu). KAYIT SÜRESİ satırı kayıt işinin maç boyunca aldığı süredir.");
+                sb.AppendLine("Yeniden oynatma: REC ham komut kaydı — sıra, sahiplik, kulüp, tür, A, B, talep kimliği, düzenlemeler (tür:A:B) · CHK dakika başı sağlama — saat, motor saniyesi, top (motor çerçevesi x,y,z), top durumu (0 oyuncuda · 1 uçuşta · 2 boşta · 3 ölü), tutan, konum özeti. Rakip insan menajerin taktik hamleleri TAC satırına yazılmaz (ham kaydı REC'tedir).");
                 sb.AppendLine();
                 // İlk 11 karşılaştırması
                 int OvrAtSlot(int pid, string slotCode) { var pp0 = World.GetPlayer(pid); var sl = Lineup.Slot(slotCode); return pp0 == null || sl == null ? 0 : PositionFit.BestAtSlot(pp0, sl).ovr; }
@@ -2425,18 +2526,23 @@ namespace SuperLig.Game.Pages
                 sb.AppendLine();
                 sb.AppendLine("AKIŞ");
                 LogWrite(sb.ToString()); LogFlush();
-                _logFrameT = -1; _logEvents = 0; _logDecisions = 0; _logTactics = 0; _logFlushAt = 0; _logTacTail = false;
+                _logFrameT = -1; _logEvents = 0; _logDecisions = 0; _logTactics = 0; _logTacTail = false;
+                _logCost = _logCostMax = _logWriteCost = _logWriteMax = 0; _logCalls = _logSlow = _logWrites = 0; _logCostMaxAt = 0;   // ölçüm başlıktan sonra başlar
+                if (_log != null) { Application.quitting -= LogQuit; Application.quitting += LogQuit; }   // oyun maç akarken kapatılırsa bellekteki kayıt diske verilir
+                _logRecs = 0; _logChkNext = 0; _logMyTeam = MyClub != null && _my.Match.AwayClubId == MyClub.Id ? 1 : 0;
                 Debug.Log($"Match log: {_logPath}" + (_logMirror != null ? " (+ Design\\MatchLogs)" : ""));
             }
-            catch (Exception ex) { Debug.LogWarning("Match log open failed: " + ex.Message); _log = null; _logMirror = null; }
+            catch (Exception ex) { Debug.LogWarning("Match log open failed: " + ex.Message); _log = null; _logMirror = null; _logBuf.Clear(); }
         }
 
-        /// <summary>Her gösterim adımında: yeni olaylar (EV), haylayt içindeki kararlar (DEC) ve ekranda oynayan kareler (haylayt arası atlanır); 2 sn'de bir diske akıtılır.</summary>
+        /// <summary>Her gösterim adımında (maç akarken): yeni olaylar (EV), bu maçın yeni ham komut kayıtları (REC), ekran saatine kadarki dakika başı sağlamalar (CHK), taktik hamleleri (TAC — rakip insan menajerinki yazılmaz), haylayt içindeki kararlar (DEC) ve ekranda oynayan kareler (haylayt arası atlanır) belleğe yazılır; diske oyun durmuşken verilir (LogStop). Süresi ölçülür.</summary>
         private void LogTick()
         {
             if (_log == null) return;
+            long tick0 = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
+                LogRecs();
                 var e = _my.Engine; var r = e.Report; var ids = e.FrameIds;
                 var sb = new System.Text.StringBuilder();
                 for (; _logEvents < r.Events.Count; _logEvents++)
@@ -2445,11 +2551,21 @@ namespace SuperLig.Game.Pages
                     if (ev.Type == MatchEventType.Possession || ev.Type == MatchEventType.Step) continue;
                     sb.AppendLine($"EV  {ClockText(r, ev.At, true)} [{(ev.Team == 0 ? "E" : ev.Team == 1 ? "D" : "-")}] {ev.Type}{(ev.PlayerId >= 0 ? " " + LogWho(ev.PlayerId) : "")}{(ev.OtherId >= 0 ? " / " + LogWho(ev.OtherId) : "")}{(ev.Type == MatchEventType.Chance || ev.Type == MatchEventType.Goal ? $" {ev.Chance} xG {ev.Xg:0.00} {ev.Outcome}" : "")}{(ev.Type == MatchEventType.Tackle || ev.Type == MatchEventType.Interception ? (ev.Success ? " (hücumcu kazandı)" : " (savunmacı kazandı)") : "")}{(string.IsNullOrEmpty(ev.Text) ? "" : " — " + ev.Text)}");
                 }
+                // Dakika başı sağlama: ekran saatine kadarki dakikalar (görülmüş kısım yeniden kurmada değişmez)
+                {
+                    while (_logChkNext <= _clock && e.Frames.Count > 0 && e.Frames[e.Frames.Count - 1].T >= _logChkNext)
+                    {
+                        var cf = e.FrameAt(_logChkNext, out _); if (cf == null) break;
+                        sb.Append("CHK ").Append(ClockText(r, cf.T, false)).Append(" sn ").Append(F1(cf.T)).Append(" top ").Append(F2(cf.BallX)).Append(',').Append(F2(cf.BallY)).Append(',').Append(F2(cf.BallZ)).Append(" durum ").Append((int)cf.BallState).Append(" tutan ").Append(cf.Holder).Append(" h ").Append(FrameSum(cf).ToString("X8")).AppendLine();
+                        _logChkNext += 60;
+                    }
+                }
                 // TAC grubunun üstüne kesik çizgi: kare ve olay akışı içinde taktik hamleleri göze çarpsın; arada başka satır yoksa (önceki adımda da TAC ile bittiyse) çizgi tekrarlanmaz
                 bool tacGroup = _logTacTail && sb.Length == 0, wroteTac = false;
                 for (; _logTactics < r.TacticLog.Count; _logTactics++)
                 {
                     var t = r.TacticLog[_logTactics]; if (t.At > _clock) break;
+                    if (t.Who == "manager" && t.Team != _logMyTeam) continue;   // rakip insan menajerin hamlesi düz metin yazılmaz (karar; ham komut kaydı REC satırındadır)
                     if (!tacGroup) { sb.AppendLine(LogRule); tacGroup = true; }
                     wroteTac = true;
                     sb.AppendLine($"TAC {ClockText(r, t.At, true)} [{(t.Team == 0 ? "E" : "D")}] {t.Kind} ({t.Who}, {t.Minute}'): {t.Text}");
@@ -2504,9 +2620,12 @@ namespace SuperLig.Game.Pages
                 if (wroteTac && sb.Length == afterTac) _logTacTail = true;
                 else if (sb.Length > 0) _logTacTail = false;
                 if (sb.Length > 0) LogWrite(sb.ToString());
-                if (_clock - _logFlushAt > 2 || _clock < _logFlushAt) { LogFlush(); _logFlushAt = _clock; }
+                if (_logBuf.Length > LogBufCap) LogFlush();   // güvence (olağan akışta diske oyun durmuşken verilir — LogStop)
             }
             catch (Exception ex) { Debug.LogWarning("Match log tick failed: " + ex.Message); }
+            long tickDt = System.Diagnostics.Stopwatch.GetTimestamp() - tick0; _logCost += tickDt; _logCalls++;
+            if (tickDt > _logCostMax) { _logCostMax = tickDt; _logCostMaxAt = _clock; }
+            if (tickDt * 250 > System.Diagnostics.Stopwatch.Frequency) _logSlow++;   // 4 ms'yi aşan çağrı
         }
 
         /// <summary>Kaydı kapatır: maç sonunda skor ve haylayt özeti ile SON; EXIT'te "devam edebilir" notuyla (PLAY MATCH aynı sayfaya dönerse kayıt aynı dosyaya eklenir).</summary>
@@ -2520,13 +2639,15 @@ namespace SuperLig.Game.Pages
                 {
                     var sb = new System.Text.StringBuilder();
                     sb.AppendLine(); sb.AppendLine($"SON  {HomeClub?.Name} {r.HomeGoals}-{r.AwayGoals} {AwayClub?.Name}");
+                    sb.AppendLine($"KAYIT olay {r.Events.Count} · komut {_logRecs} · kare {_my.Engine.Frames.Count} · süre {r.EndSeconds}");
+                    sb.AppendLine($"KAYIT SÜRESİ akış {LogMs(_logCost)} ms ({_logCalls} çağrı, en uzun {LogMs(_logCostMax)} ms — {ClockText(r, _logCostMaxAt, false)}, 4 ms üstü {_logSlow}) · diske yazma {LogMs(_logWriteCost)} ms ({_logWrites} kez, en uzun {LogMs(_logWriteMax)} ms; başlık ve bu son yazma hariç)");
                     sb.AppendLine($"HAYLAYTLAR ({_hlLog.Count})");
                     foreach (var (c, st) in _hlLog.OrderBy(h => h.start)) sb.AppendLine($"  {ClockText(r, Math.Max(0, st - 1.0), false)}–{ClockText(r, Math.Min(r.TotalSeconds, HighlightEnd(c) + 1.0), false)}  sahiplik {c.Index} ({(c.Team == 0 ? "E" : "D")}), derece {c.Highlight}, en yüksek xG {MaxXg(c):0.00}");
                     LogWrite(sb.ToString()); LogFlush();
-                    _log.Dispose(); _log = null; _logMirror?.Dispose(); _logMirror = null;
+                    _log?.Dispose(); _log = null; _logMirror?.Dispose(); _logMirror = null; Application.quitting -= LogQuit;
                     UIShell.Instance.Toast($"Match log saved: {_logPath}");
                 }
-                else { LogWrite($"--- EXIT {ClockText(r, _clock, false)} (kayıt sürebilir)" + Environment.NewLine); LogFlush(); _logTacTail = false; }
+                else { LogRecs(); LogWrite($"--- EXIT {ClockText(r, _clock, false)} (kayıt sürebilir)" + Environment.NewLine); LogFlush(); _logTacTail = false; }
             }
             catch (Exception ex) { Debug.LogWarning("Match log close failed: " + ex.Message); }
         }
@@ -2542,7 +2663,7 @@ namespace SuperLig.Game.Pages
             // MATCH STATS asla ezilmez (flexShrink 0; satırlar tek satırlık, sabit boy): sığmayan yer diziliş sahasından alınır (FitPitch → _formPitchH)
             var stw = Widget("MATCH STATS", out var stb, 0f); stw.style.marginRight = 0; stw.style.marginTop = 8; stw.style.flexShrink = 0; _statsWidget = stw; _stats = new VisualElement(); stb.Add(_stats);
             var btns = new VisualElement(); btns.AddToClassList("row"); btns.AddToClassList("mp-sbar-btns");
-            var xgBtn = new Button(ShowXgModal) { text = "xG / xGOT", tooltip = "Chance quality, shot probabilities and expected goals on target" }; xgBtn.AddToClassList("tool-btn"); xgBtn.AddToClassList("mp-xg-btn"); btns.Add(xgBtn);
+            var xgBtn = new Button(ShowXgModal) { text = "xG GRAPH", tooltip = "Cumulative xG of both teams over the match, goals marked" }; xgBtn.AddToClassList("tool-btn"); xgBtn.AddToClassList("mp-xg-btn"); btns.Add(xgBtn);
             var heatBtn = new Button(ShowHeatModal) { text = "HEAT MAP", tooltip = "Where a player or the whole team has been so far (both teams attack to the right)" }; heatBtn.AddToClassList("tool-btn"); heatBtn.AddToClassList("mp-xg-btn"); heatBtn.style.marginRight = 0; btns.Add(heatBtn);
             stb.Add(btns);
             col.Add(stw);
@@ -3395,47 +3516,6 @@ namespace SuperLig.Game.Pages
             return now;
         }
 
-        private static string ShotNumber(double? value) => value.HasValue ? value.Value.ToString("0.00") : "—";
-
-        private static VisualElement ShotComparison(MatchReport report, double time)
-        {
-            var a = report.ShotsAt(0, time); var b = report.ShotsAt(1, time);
-            var bar = new VisualElement();
-            bar.AddToClassList("row");
-            bar.style.alignSelf = Align.Stretch;
-            bar.style.marginBottom = 6;
-            bar.style.marginTop = 4;
-            void Metric(string title, double? home, double? away, string hint)
-            {
-                var text = new Label($"{title}   {ShotNumber(home)}  –  {ShotNumber(away)}") { tooltip = hint };
-                if (!home.HasValue || !away.HasValue) text.tooltip += "\n—  Detailed shot data unavailable.";
-                text.style.fontSize = 14;
-                text.style.unityFontStyleAndWeight = FontStyle.Bold;
-                text.style.flexGrow = 1;
-                text.style.flexBasis = 0;
-                text.style.unityTextAlign = TextAnchor.MiddleCenter;
-                bar.Add(text);
-            }
-            Metric("xG", a.Xg, b.Xg, "Chance quality for an average finisher, before the strike.");
-            Metric("Sum P(goal)", a.FinishTotal, b.FinishTotal, "Sum of shot probabilities including the shooter and goalkeeper, before goal timing restrictions.");
-            Metric("xGOT", a.Xgot, b.Xgot, "Expected goals on target based on placement, height and speed. Blocks, misses and woodwork are excluded.");
-            return bar;
-        }
-
-        private static string PlayerShotInfo(MatchReport report, double time, int team, int player)
-        {
-            var s = report.ShotsAt(team, time, player);
-            var keeper = report.KeeperAt(team, player, time);
-            string shot = s.Shots == 0 ? "" :
-                $"xG  {s.Xg:0.00}    Sum P(goal)  {ShotNumber(s.FinishTotal)}    xGOT  {ShotNumber(s.Xgot)}" +
-                $"\nOn target  {s.OnTarget}    Blocked  {s.Blocked}    Woodwork  {s.Posts}    Wide or high  {s.Missed}";
-            if (keeper.faced > 0 && keeper.prevented.HasValue)
-                shot += (shot.Length == 0 ? "" : "\n") +
-                    $"Shots faced  {keeper.faced}    Goals prevented  {keeper.prevented.Value:+0.00;-0.00;0.00}" +
-                    "\nBased on xGOT faced, excluding forced saves.";
-            return shot;
-        }
-
         private void ShowXgModal()
         {
             var r = _my.Engine.Report; var (cl, cr) = TeamBarColors();
@@ -3502,7 +3582,6 @@ namespace SuperLig.Game.Pages
             var foot = new VisualElement(); foot.AddToClassList("row"); foot.style.justifyContent = Justify.Center; foot.style.marginTop = 10;
             var g = new Label($"Goals  {goals[0]} - {goals[1]}"); g.style.fontSize = 18; g.style.unityFontStyleAndWeight = FontStyle.Bold; g.style.marginRight = 28; foot.Add(g);
             card.Add(foot);
-            card.Add(ShotComparison(r, shotClock));
             var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 12;
             var close = new Button(() => UIShell.Instance.CloseModal()) { text = "CLOSE" }; close.AddToClassList("tool-btn"); close.style.height = 32; actions.Add(close);
             card.Add(actions);
@@ -5082,7 +5161,6 @@ namespace SuperLig.Game.Pages
             var sl = new Label(Scorers(0)); sl.AddToClassList("muted"); sl.style.flexGrow = 1; sl.style.unityTextAlign = TextAnchor.MiddleLeft; sc.Add(sl);
             var sr = new Label(Scorers(1)); sr.AddToClassList("muted"); sr.style.flexGrow = 1; sr.style.unityTextAlign = TextAnchor.MiddleRight; sc.Add(sr);
             card.Add(sc);
-            card.Add(ShotComparison(rep, shotClock));
             var cols = new VisualElement(); cols.AddToClassList("row"); cols.style.alignItems = Align.FlexStart;
             // oyuncu tabloları
             VisualElement TeamTable(int team, Club club)
@@ -5101,7 +5179,6 @@ namespace SuperLig.Game.Pages
                     var num = new Label(Num(p) > 0 ? Num(p).ToString() : "-"); num.AddToClassList("mp-num"); ColorDotFor(num, club, HomeClub); row.Add(num);
                     // ad sütunu daralabilir (min-width 0): uzun ad puan sütununu dışarı itmez, üç noktayla kısalır
                     var name = new Label(p.Name + (r.Started ? "" : "  (sub)")); name.AddToClassList("mp-name"); name.style.minWidth = 0; name.style.flexShrink = 1; row.Add(name); PlayerMenu.AttachArea(row, p);
-                    name.tooltip = PlayerShotInfo(rep, shotClock, team, p.Id);
                     Label C(string txt, float width, TextAnchor al = TextAnchor.MiddleCenter) { var l = new Label(txt); l.AddToClassList("mp-slot"); l.style.width = width; l.style.unityTextAlign = al; l.style.overflow = Overflow.Hidden; l.style.whiteSpace = WhiteSpace.NoWrap; row.Add(l); return l; }
                     // sonradan giren: yedek kodu (S3) yerine doğal mevkisi
                     string pos = r.Slot.Length >= 2 && r.Slot[0] == 'S' && char.IsDigit(r.Slot[1]) ? PositionFormat.Fm(p.Position, System.Array.Empty<Position>()) : r.Slot;

@@ -87,7 +87,7 @@ internal sealed partial class MatchAudit
             if(Read(b,"State").ToString()!="Dead")active+=MatchSim.Dt;
             var p=engine.Report.Possession;
             Expect(p.Active==active && p.Home==engine.Report.Stats[0].PossessionSeconds &&
-                p.Away==engine.Report.Stats[1].PossessionSeconds,"Adım bazında etkin süre");
+                p.Away==engine.Report.Stats[1].PossessionSeconds,$"Adım bazında etkin süre {engine.Time}: {p.Active}/{active}, {Read(b,"State")}, {engine.Report.Events.LastOrDefault()?.Type}");
         }
         var final=engine.Report;
         CheckClockPacket(final,RoundTripReport(final));CheckClockSummary(final,MatchSummary.From(final));

@@ -254,7 +254,7 @@ namespace SuperLig.Core.Model
         public void MovePlayer(Player p, Club to)
         {
             Detach(p);
-            if (p.ClubId != to?.Id) p.ClearTalks();   // kulüp değişti: konuşmalar, küskünlükler ve söz eski kulüpte kalır
+            if (p.ClubId != to?.Id) { p.ClearTalks(); p.ClearSquadWork(); }   // kulüp değişti: konuşmalar, küskünlükler ve söz eski kulüpte kalır
             p.ClubId = to?.Id;
             to?.PlayerIds.Add(p.Id);
         }
@@ -263,7 +263,7 @@ namespace SuperLig.Core.Model
         public void MoveToYouth(Player p, Club to)
         {
             Detach(p);
-            if (p.ClubId != to?.Id) p.ClearTalks();
+            if (p.ClubId != to?.Id) { p.ClearTalks(); p.ClearSquadWork(); }
             p.ClubId = to?.Id;
             to?.YouthPlayerIds.Add(p.Id);
         }

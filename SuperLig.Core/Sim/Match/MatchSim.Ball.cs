@@ -52,6 +52,7 @@ namespace SuperLig.Core.Sim.Matches
                         // gol sonrası: sevinç bitince herkes santra yerine YÜRÜR (top da ortaya taşınır); herkes yerine varınca ya da en geç 20 sn sonra başlama vuruşu — ışınlanma yok
                         if (!_kickOffWalk) { if (_tm >= _restartAt) BeginKickOffWalk(_restartTeam); }
                         else { DeadBallTravel(); if (_tm >= _walkUntil || _all.All(p => !p.OnPitch || Dist(p.X, p.Y, Gx(p.Team, p.KX), Gy(p.Team, p.KY)) < 1.5)) { _pendingKickOff = _kickOffWalk = false; SetKickOff(_restartTeam, false);
+                            _goalWaitEnd = _tm + Math.Max(0, _c.MatchDeadGoal);
                             if (_c.MatchDeadGoal > 0) { double w0 = _restartAt - _tm; _wasteFrom = _tm; _wasteUntil = _tm + _c.MatchDeadGoal + Math.Max(0, w0 - 3.0); _restartAt += _c.MatchDeadGoal; } } }   // gol sonrası: herkes santra yerine dönünce, vuruştan önce geçen gerçek süre (GameConfig.MatchDeadGoal; ekranda hızlı sarılır, son 3 sn olağan hızda)
                         break;
                     }
@@ -664,6 +665,7 @@ namespace SuperLig.Core.Sim.Matches
             bool outside = p.Gk && (!KeeperCanHandle(p, _b.X, _b.Y) ||
                 Gx(p.Team, p.X) > 16.5 || Math.Abs(p.Y - W / 2) > 20.16);
             _gkKick = null;
+            _keeperDelayFrom = _keeperDelayEnd = -1;
             // Pası verenin kimliğini yalnızca gerçekten bu alıcıya gelen takım içi pasta hatırla.
             p.ReceivedFrom = _b.State == BallState.Flight && _b.Receiver == p && _b.Passer != null && _b.Passer.Team == p.Team
                 ? _b.Passer.P.Id : -1;
@@ -710,7 +712,8 @@ namespace SuperLig.Core.Sim.Matches
                 {
                     double twK = Math.Max(0, twG - 0.5) * 2 * _c.MatchTimeWasteKeeperSec;   // zaman geçirme: elinde + MatchTimeWasteKeeperSec sn (More often) … −2 sn (etkin değer 0: geride acele)
                     p.NextDecision = _tm + Math.Max(1.5, 3.0 + Rnd() * 1.5 + twK - Math.Max(0, 0.5 - twG) * 4);
-                    Wasted(twK);
+                    _keeperDelayFrom = p.NextDecision - twK;
+                    _keeperDelayEnd = p.NextDecision;
                     if (twK > 0.05) { _wasteFrom = p.NextDecision - twK; _wasteUntil = p.NextDecision; }   // fazladan tutma: ekranda hızlı sarılır (SimFrame.Waste)
                 }
                 else p.NextDecision = _tm + 0.8 + Rnd() * 0.6;

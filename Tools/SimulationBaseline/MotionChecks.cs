@@ -15,7 +15,7 @@ internal sealed partial class MatchAudit
 
     void CheckRunning()
     {
-        var acceleration = typeof(MatchSim).GetMethod("RunAcceleration",BindingFlags.NonPublic|BindingFlags.Static)!;
+        var acceleration = typeof(MatchSim).GetMethod("RunAcceleration",StateFields)!;
         (double top,double start) Profile(int pace,int first)
         {
             var sim = new MatchSim(world);
@@ -26,7 +26,7 @@ internal sealed partial class MatchAudit
             sim.Begin(a, Team(fixtures[0].B), 41001);
             var ps = ((System.Collections.IEnumerable)Read(sim,"_all")).Cast<object>()
                 .Single(q=>((Player)Read(q,"P")).Id==p.Id);
-            return ((double)Read(ps,"MaxSpeed"), (double)acceleration.Invoke(null,new object[] {ps,0.0})!);
+            return ((double)Read(ps,"MaxSpeed"), (double)acceleration.Invoke(sim,new object[] {ps,0.0})!);
         }
         var both=Profile(95,95); var quick=Profile(25,95); var fast=Profile(95,25);
         Expect(quick.start==both.start && quick.top<both.top,"Sürat ilk adım ivmesini değiştirdi");
@@ -91,11 +91,11 @@ internal sealed partial class MatchAudit
         Expect(Side(4,1,5)==0 && Side(4,0,8)==0,"Ayrılan koridorlar");
         Expect(Side(4,0,5) is <0 and >=-2 && Side(4,0,3) is >0 and <=2,"Paralel koşuda ayrışma yönü");
 
-        var travel = typeof(MatchSim).GetMethod("Travel",BindingFlags.NonPublic|BindingFlags.Static)!;
+        var travel = typeof(MatchSim).GetMethod("Travel",StateFields)!;
         double Metres(double initial, double wanted)
         {
             Set(runner,"VX",initial); Set(runner,"VY",0.0);
-            return (((double x,double y))travel.Invoke(null,new object[] {runner,wanted,0.0,Math.Abs(wanted),4.0})!).x;
+            return (((double x,double y))travel.Invoke(sim,new object[] {runner,wanted,0.0,Math.Abs(wanted),4.0})!).x;
         }
         // İlk evrede verilen ivme aynen uygulanır. Duruştan x = a·t²/2, v = a·t.
         Expect(Math.Abs(Metres(0,6)-0.5*4*MatchSim.Dt*MatchSim.Dt)<1e-6

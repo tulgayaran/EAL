@@ -354,9 +354,10 @@ namespace SuperLig.Core.Sim.Matches
             // Anlık ve sıralı işlenir, sonraki adıma aktarılmaz.
             if (c.At != _tm || c.Id <= _lastContactChecked) return;
             _lastContactChecked = c.Id;
+            if (_tm < _injuryFrom) return;   // ilk dakikalarda (maçın sakatlık eşiğinden önce) sakatlık yok
             double a = ContactWeight(c.Attacker), d = ContactWeight(c.Defender);
             // Eski temas payı, faul modelindeki nötr baskı düzeyinde (0,35) aynıdır.
-            double chance = _c.MatchInjuryPerMille / 1000.0 * 0.27 * (1 + c.Risk - 0.35) * (a + d);
+            double chance = _injuryBoost * _c.MatchInjuryPerMille / 1000.0 * 0.27 * (1 + c.Risk - 0.35) * (a + d);
             if (chance <= 0 || Rnd() >= chance) return;
             bool attacker = Rnd() * (a + d) < a;
             InflictInjury(attacker ? c.Attacker : c.Defender,
@@ -387,11 +388,13 @@ namespace SuperLig.Core.Sim.Matches
         private void InjuryCheck()
         {
             if (_b.State == BallState.Dead) return;
-            double muscle = _c.MatchInjuryPerMille / 1000.0 * Dt / 45.0 * 0.50 / 11;
+            double muscle = _injuryBoost * _c.MatchInjuryPerMille / 1000.0 * Dt / 45.0 * 0.50 / 11;
+            bool early = _tm < _injuryFrom;   // ilk dakikalarda sakatlık yok: ne yeni sakatlık ne ağırlaşma kurası çekilir
             foreach (var t in _t)
             {
                 var pitch = t.Pitch;
                 ActivePlayerSeconds += pitch.Count * Dt;
+                if (early) continue;
                 double total = 0;
                 foreach (var p in pitch)
                     if (!p.Rec.Injury.HasValue) total += InjuryWeight(p);
@@ -405,6 +408,7 @@ namespace SuperLig.Core.Sim.Matches
                 }
             }
 
+            if (early) return;
             // Yeni sakatlık aynı yarım saniyede ağırlaşmaz.
             foreach (var t in _t)
             {

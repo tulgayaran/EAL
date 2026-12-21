@@ -229,15 +229,68 @@ namespace SuperLig.Core.Commands
             }
         }
 
+        // Yeni kuşağın büyüklüğü yalnız yer açma sayısını belirler. Terfi değerlendirmesi bağımsızdır.
+        private (int up, int released, int overAge) ReviewAcademy(Club club, int intake)
+        {
+            var w = World; var c = GameConfig.Current;
+            if (club.IsHuman || club.YouthPlayerIds.Count == 0) return (0, 0, 0);
+            var eligible = w.YouthOf(club).Where(p => !p.Retiring && w.Leaving(p) == null && w.LoanLive(p.Id) == null
+                && !w.Bids.Any(b => b.PlayerId == p.Id && b.Open) && !w.LoanBids.Any(b => b.PlayerId == p.Id && b.Open)
+                && !w.Deals.Any(d => d.PlayerId == p.Id && d.Active) && !w.AiMoves.Any(m => m.PlayerId == p.Id)).ToList();
+            var up = AiClubs.AcademyPromotions(w, club, eligible);
+            var outList = eligible.Except(up).OrderBy(p => p.Age > c.U21MaxAge ? 0 : 1)
+                .ThenBy(p => AiClubs.ObservedPotential(w, club, p, p.Ovr)).ThenBy(p => p.Ovr)
+                .ThenByDescending(p => p.Age).ThenBy(p => p.Id).Take(Math.Max(0, intake - up.Count)).ToList();
+            // Havuz kulübü tam kadro tutmaz. Burada eski genel güç kıyasını koru.
+            if (club.PoolOnly && outList.Count > 0)
+            {
+                var ovrs = w.PlayersOf(club).Select(p => p.Ovr).OrderByDescending(v => v).ToList();
+                int keep = Math.Max(1, c.AiRenewKeepTop);
+                foreach (var p in outList.OrderByDescending(x => x.Ovr).ThenBy(x => x.Id))
+                {
+                    if (ovrs.Count >= keep && p.Ovr <= ovrs[keep - 1]) break;
+                    up.Add(p);
+                    int at = ovrs.FindIndex(v => v < p.Ovr);
+                    if (at < 0) ovrs.Add(p.Ovr); else ovrs.Insert(at, p.Ovr);
+                }
+                outList.RemoveAll(up.Contains);
+            }
+            foreach (var p in up)
+            {
+                w.MovePlayer(p, club);
+                if (club.InSuperLig) GameLog.Line($"  {club.Name} U21 → A takım: {p.Name} ({p.Position}, {p.Age}, OVR {p.Ovr})");
+            }
+            foreach (var p in outList)
+            {
+                foreach (var t in club.Tactics)
+                    if (t?.Lineup != null && t.Lineup.SlotOf(p.Id) != "-") { t.Lineup.Drop(p.Id); t.Lineup.RenumberBench(); }
+                w.MovePlayer(p, null);
+                p.ContractUntil = 0; p.TransferListed = false; p.AskingPrice = 0; p.LoanListed = false; p.OfferedOn = null; p.OfferPrice = 0; p.Number = 0;
+            }
+            return (up.Count, outList.Count, up.Concat(outList).Count(p => p.Age > c.U21MaxAge));
+        }
+
+        private (int up, int released, int overAge) ReviewAcademies(Dictionary<int, List<Player>> joined)
+        {
+            int promoted = 0, released = 0, overAge = 0;
+            foreach (var club in World.Clubs)
+            {
+                if (club.IsHuman || club.YouthPlayerIds.Count == 0) continue;
+                int intake = joined.TryGetValue(club.Id, out var incoming) ? incoming.Count : 0;
+                if (club.PoolOnly && intake == 0) continue;
+                var result = ReviewAcademy(club, intake);
+                promoted += result.up; released += result.released; overAge += result.overAge;
+            }
+            return (promoted, released, overAge);
+        }
+
         /// <summary>YILLIK GENÇ GİRİŞİ (karar; tasarım §8 "Yıllık genç girişi"; World.Academy — FM27_U18.dat). Sezon geçişinde o yılın U18 kuşağı listeden alınır:
         /// (1) İNSAN KULÜPLERİ — her birine U18ClassSize toplamı kadar (8) genç, eşit dağıtım (YouthAcademy.DistributeIntake). Havuz: kulübü hiçbir yarışmada oynamayan ya da dünyada
         ///     olmayan gençler; seviye ölçüsü o yıl ligin yapay zekâ kulüplerine giren gençlerdir.
         /// (2) YAPAY ZEKÂ KULÜPLERİ — kalan gençlerden kulübü dünyada olan kendi kulübünün U21 kadrosuna girer (gençlik sözleşmesiyle); kulübü dünyada olmayan oyuna girmez.
         ///     Havuz kulübüne (Club.PoolOnly) yalnız havuz süzgecini geçen genç girer (Club.PoolQuality — genç yetenek); ötekiler oyuna girmez.
-        /// (3) U21 BÜYÜMEZ — yapay zekâ kulübünde giren genç kadar oyuncu U21'den ayrılır: önce U21MaxAge'i geçenler, sonra potansiyeli en düşük olanlar (yeni giren genç de olabilir).
-        ///     Ayrılanın OVR'ı A takımın AiRenewKeepTop'uncu (18.) oyuncusununkinden yüksekse (ya da A takım o kadar oyuncudan azsa) A takıma — güçlüden zayıfa, çıkan her oyuncu çıtayı
-        ///     günceller —, değilse serbest (kulüpsüz kalan zayıf oyuncu
-        ///     bir sezon kulüp bulamazsa bırakır — Sim.Retirement). Emekliliğini açıklamış, transferi, kiralığı ya da görüşmesi süren oyuncu ayrılmaz.
+        /// (3) Yapay zekâ kulüplerinde önce A takımda oynayabilecek gençleri belirle. Yeni giriş sayısından
+        ///     terfileri düş, kalan yerleri yaş sınırı ve gözlenen potansiyele göre aç. Havuz kulüpleri özel durumdur.
         /// İnsan kulübünün U21'ine dokunulmaz. Listenin kuşağı girerken kalıbı saklanır; listede o yılın kuşağı yoksa kuşak kalıptan üretilir (WorldGen.YouthGen — "Üretilmiş gençler").
         /// Giren her gence gösterilen potansiyel aralığı atanır. Listesi ve kalıbı olmayan kayıtta giriş olmaz.</summary>
         private void YouthIntake()
@@ -246,7 +299,7 @@ namespace SuperLig.Core.Commands
             var cohort = w.TakeAcademy(year); bool generated = false;
             if (cohort.Count > 0) YouthGen.Capture(w, cohort, year);   // listenin kuşağı: girişteki hâli kalıp olarak saklanır (üretilmiş gençlerin kaynağı)
             else { cohort = YouthGen.Generate(w, year, w.Settings.Seed); generated = true; }   // liste bitti: kuşak kalıptan üretilir
-            if (cohort.Count == 0) { GameLog.Line($"Genç girişi {year}: U18 listesinde bu yılın kuşağı yok, kalıp da yok"); return; }
+            if (cohort.Count == 0) { ReviewAcademies(new Dictionary<int, List<Player>>()); GameLog.Line($"Genç girişi {year}: U18 listesinde bu yılın kuşağı yok, kalıp da yok"); return; }
             foreach (var p in cohort) Rating.PotentialGenerator.AssignUncertainty(p, w.Settings.Seed);   // gösterilen potansiyel aralığı girişteki CA ve yaşla atanır
             GameLog.Sub(generated ? $"Genç girişi {year} — kalıptan üretilen kuşak {cohort.Count} genç ({YouthGen.TemplateYearFor(w, year)} kuşağının kalıbı)"
                                   : $"Genç girişi {year} — U18 kuşağı {cohort.Count} genç (listede kalan {w.AcademyCount})");
@@ -274,31 +327,7 @@ namespace SuperLig.Core.Commands
                 l.Add(p);
             }
 
-            // 3) U21 büyümez: giren genç kadar oyuncu U21'den ayrılır — önce yaşı geçenler (U21MaxAge), sonra potansiyeli en düşük olanlar (yeni giren de olabilir)
-            int promoted = 0, released = 0, overAge = 0;
-            foreach (var kv in joined.OrderBy(k => k.Key))
-            {
-                var club = w.GetClub(kv.Key);
-                var ovrs = w.PlayersOf(club).Select(p => p.Ovr).OrderByDescending(v => v).ToList(); int keep = Math.Max(1, c.AiRenewKeepTop);   // A takımın OVR'ları (yüksekten düşüğe); çıta keep'inci oyuncu
-                var over = w.YouthOf(club).Where(p => !p.Retiring && w.Leaving(p) == null && w.LoanLive(p.Id) == null
-                                                      && !w.Bids.Any(b => b.PlayerId == p.Id && b.Open) && !w.Deals.Any(d => d.PlayerId == p.Id && d.Active))
-                            .OrderBy(p => p.Age > c.U21MaxAge ? 0 : 1).ThenBy(p => Math.Max(p.Ovr, p.Potential ?? p.Ovr)).ThenBy(p => p.Ovr).ThenByDescending(p => p.Age).ThenBy(p => p.Id)
-                            .Take(kv.Value.Count).ToList();
-                overAge += over.Count(p => p.Age > c.U21MaxAge);
-                foreach (var p in over.OrderByDescending(x => x.Ovr).ThenBy(x => x.Id))
-                {
-                    // A takıma çıkış: A takım keep oyuncudan azsa ya da gencin OVR'ı keep'inci oyuncununkinden yüksekse. Çıkan her oyuncu çıtayı günceller — kadro şişmez
-                    if (ovrs.Count < keep || p.Ovr > ovrs[keep - 1])
-                    {
-                        w.MovePlayer(p, club); promoted++;
-                        int at = ovrs.FindIndex(v => v < p.Ovr); if (at < 0) ovrs.Add(p.Ovr); else ovrs.Insert(at, p.Ovr);
-                        continue;
-                    }
-                    w.MovePlayer(p, null);
-                    p.ContractUntil = 0; p.TransferListed = false; p.AskingPrice = 0; p.LoanListed = false; p.OfferedOn = null; p.OfferPrice = 0; p.Number = 0;
-                    released++;
-                }
-            }
+            var (promoted, released, overAge) = ReviewAcademies(joined);
             var ai = joined.Values.SelectMany(l => l).ToList();
             GameLog.Line($"Genç girişi {year}: insan kulüplerine {given.Count} ({humans.Count} kulüp), yapay zekâ kulüplerine {ai.Count} ({joined.Count} kulüp" + (ai.Count > 0 ? $"; yaş ort {ai.Average(p => (double)p.Age):0.0}, OVR ort {ai.Average(p => (double)p.Ovr):0.0}" : "") + $"), kulübü dünyada olmadığı için oyuna girmeyen {dropped}; U21'den ayrılan {promoted + released} (yaşı {c.U21MaxAge}'i geçen {overAge}; A takıma {promoted}, serbest {released})");
             foreach (var club in w.SuperLigClubs.Where(x => !x.IsHuman).OrderBy(x => x.Id))

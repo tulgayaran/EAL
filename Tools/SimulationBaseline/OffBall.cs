@@ -1,4 +1,5 @@
 using SuperLig.Core.Model;
+using SuperLig.Core.Sim;
 using SuperLig.Core.Sim.Matches;
 using System.Reflection;
 
@@ -182,9 +183,50 @@ internal sealed partial class MatchAudit
             Place(h,56,28); Place(mate,55,37,4);
             Set(ball,"Holder",h); Set(ball,"X",X(56)); Set(ball,"Y",Y(28));
             var support=Read(teams[t],"Support");
-            Expect(Call("LateMidfielder",h,opp,support,80.0)==mate,"Geç koşu için açık kanal");
+            object? Late(double forward,bool counter=false)=>
+                Call("LateMidfielder",h,opp,support,80.0,forward,counter);
+            Expect(Late(0.65)==mate,"Geç koşu için açık kanal");
             Place(marker,67,37);
-            Expect(Call("LateMidfielder",h,opp,support,80.0)==null,"Geç koşu için kapalı kanal");
+            Expect(Late(0.65)==null,"Geç koşu için kapalı kanal");
+            Place(marker,8,5);
+
+            // Özel roller takımın geride bıraktığı oyuncuları dikkate almalı.
+            int index=Array.FindIndex(Lineup.Pitch,q=>q.Code=="MCR");
+            void Assign(RoleDuty duty)=>Expect(sim.TacticOf(t).Roles.Set(index,
+                RolePlan.Encode(PlayerRole.CentralMidfielder,duty)),"Orta saha görevi");
+            double Advance(double depth)=>(double)Call("FocusAdvance",mate,depth);
+            Set(dials,"FocusWide",-1d);
+            Assign(RoleDuty.Support);
+            Expect(Late(0.30)==null && Late(0.65)==mate && Late(0.30,true)==mate,"Destek, emniyet ve kontra");
+            Expect(Advance(0.30)>0 && Advance(0.30)<Advance(0.65),"Odak ve gerideki emniyet");
+            Assign(RoleDuty.Defend);
+            Expect(Late(0.65)==null && Late(0.65,true)==null && Advance(0.65)==0,"Savunma görevini koru");
+            Assign(RoleDuty.Attack);
+            Expect(Late(0.30)==mate && Advance(0.30)==1,"Açık hücum görevini koru");
+            Set(dials,"FocusWide",0d);
+            Expect(Advance(0.65)==0,"Karma hücumda ek ileri çıkış yok");
+
+            // Pasın gözlenebilir işaretleri iki saha yönünde de aynı sonucu vermeli.
+            Place(mate,67,30); Place(marker,69,30);
+            Set(h,"FaceX",t==0?1d:-1d); Set(h,"FaceY",0d);
+            double Cue()=>(double)Call("ReadOutlet",h,mate);
+            double Awareness()=>(double)Call("OutletReadiness",marker);
+            Expect(Cue()>0.9 && (double)Call("ReadOutlet",null!,mate)==0,"Pasörün yönü");
+            Expect(Effect(marker,Attr.Anticipation,Awareness)>0 && Effect(marker,Attr.Marking,Awareness)>0,
+                "Markaj ve sezgi etkisi");
+            (double x,double y) Mark()=>
+                ((double,double))Call("MarkTarget",marker,mate,h,49d,40d,false,0.5,false,34d);
+            var neutral=Mark();
+            Set(dials,"FocusWide",-1d);
+            Expect(Mark()==neutral,"Rakibin gizli odak talimatını okuma");
+            Set(h,"FaceX",t==0?-1d:1d);
+            // MarkTarget savunmanın yerel koordinatlarını döndürür. Kale x=0 yönündedir.
+            Expect(Cue()==0 && Mark().x<neutral.x,"Ters yöne bakan pasörde kale tarafını koru");
+            Set(h,"FaceX",t==0?1d:-1d);
+            Place(mate,67,30,5);
+            Expect(Cue()==0,"Derin koşuda kale tarafını bırakma");
+            Place(mate,67,18);
+            Expect(Cue()==0,"Farklı koridordaki oyuncuya otomatik sıkı markaj yok");
         }
     }
 

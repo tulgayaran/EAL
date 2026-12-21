@@ -131,6 +131,10 @@ namespace SuperLig.Core.Sim.Matches
             public SeenPass Concern;
             public double ReviewAfter;
             public int AiLastMargin;
+            public int LastReviewStop = -1, ReviewMargin, ReviewMen = 11;
+            public bool ReviewDanger, ReviewUrgent, LoggedCoast;
+            public double NextPlanReview;
+            public int PlanStop = -1;
             public double AiNext; public Mentality AiBaseMent; public int[] AiBaseInstr; public bool AiAllOut, AiMenDown, DelayBooked, AiHalfTalk; public int AiAttSubs, AiShouts; public List<string> AiHoles = new List<string>(); public double AiJit; public int AiShape; public bool AiStyleTried, AiManUp, AiManUpAsked, AiDownStyleAsked;   // AiDownStyleAsked: eksik kalınca stil kurası çekildi   // AiHoles: eksik kalınan (kırmızı kart, değişiksiz sakatlık) ve henüz karara bağlanmamış yerler; AiJit: bu maçta karar eşiklerinin sapması (dk); AiShape: diziliş hamlesi kararı verildi (1 geride · 2 önde); AiStyleTried: stil kurası çekildi; AiManUp: rakip eksikken baskı kararı   // DelayBooked: geciktirmeden sarı kart görüldü (maçta bir kez)   // yapay zekâ menajer (AiManage): sonraki karar anı, maç başı mentalite / talimatlar, uygulanmış paketler, hücum değişikliği sayısı
             public double ShoutAt = -1e9, ShoutCd;   // son bağırışın anı ve bekleme süresi (15–20 dk, motor kurası): ShoutAt + ShoutCd'den önce yeni bağırış dinlenmez; devre arası sıfırlar
             public double ShTempo, ShPress, ShRisk, ShLine, ShTackle, ShForward, ShFoulK, ShErrK; public double ShUntil = -1e9;   // bağırışın takım payları (düğmelere eklenir; faul / pas hatası katsayıları) ve bitişi — son 5 dk doğrusal söner (RefreshMenDials)
@@ -170,11 +174,12 @@ namespace SuperLig.Core.Sim.Matches
 
         private Random _rng; private MatchReport _r; private TS[] _t; private readonly Ball _b = new Ball();
         private double _tm; private int _half1, _half2; private bool _halfTime;
-        public double InjuryFromSecond => 0;
+        /// <summary>İlk dakikalar kuralı: bu maçta sakatlığın / kartın çıkabileceği ilk saniye (Begin'de çekilir) ve eşikten sonraki olasılık çarpanı (GameConfig.MatchEarlyBoost).</summary>
+        private double _injuryFrom, _cardFrom, _injuryBoost = 1, _cardBoost = 1;
+        public double InjuryFromSecond => _injuryFrom;
+        public double CardFromSecond => _cardFrom;
         public int ContactCount { get; private set; }
         public double ActivePlayerSeconds { get; private set; }
-
-        public double CardFromSecond => 0;   // İlk düdükten itibaren kart çıkabilir.
         /// <summary>Devre arası: ikinci yarının başlama vuruşu bekleniyor. Devre arası bir SAHİPLİK SINIRIDIR (boş numara — kaydı yok): ilk yarı bitince sahiplik numarası bir artar; devre arasında verilen
         /// komutlar bu numarayla damgalanır ve ikinci yarı başlamadan uygulanır (canlı ekran motoru bu adımda bekletir, izleyenler menajerin bildirimini bekler, gün sonu tekrarı aynı adımda uygular).
         /// Bu aralıkta değişiklik / mevki komutu gelince başlama vuruşu dizilişi yeni kadroyla yeniden kurulur (HalfKickReshape): ikinci yarıya değişiklik yapılmış kadro çıkar.</summary>
@@ -245,7 +250,7 @@ namespace SuperLig.Core.Sim.Matches
             Array.Clear(_onTarget, 0, _onTarget.Length);
             PassLog.Clear(); Decisions.Clear();
             _shot = null; _shotId = 0; _frameImpact = null; _keeperAtKick = -1; _keeperStartY = _keeperStartVY = 0;
-            _lastTouch = _directTaker = _shotBlocker = null;
+            _lastTouch = _directTaker = _shotBlocker = null; _lastTouchAt = -1e9;
             _indirect = _noDirectGoal = _sentRunner = _reportedLoose = false;
             LooseRecoveries = UnreachableBalls = 0; LastUnreachableAt = -1;
             Frames.Clear(); _deadPath.Clear(); Breaks.Clear(); _brkOn = _brkLive = false; _brkAt = -1e9; _turnoverAt = _looseSince = -1e9; _pressBrokenAt = -1e9; _pressBrokenTeam = -1; PressBreaks[0] = PressBreaks[1] = 0; _lastShotTm = _lastCrossTm = -1e9; _lastGoalTm = -1e9;
@@ -272,8 +277,11 @@ namespace SuperLig.Core.Sim.Matches
                 p.ReturnLoad = p.Load.ReturnLoad(p.P);
                 var club = p.Own.In.Club;
                 double readiness = TeamTraining.Readiness(p.P, _world.Calendar.Today, _world.Calendar.DayIndex, p.ReturnLoad, club?.IsHuman == true);
-                if (club != null && club.YouthPlayerIds.Contains(p.P.Id)) readiness = 0;
-                p.Prep = new MatchPreparation(p.Own.In.Training, readiness, p.Gk || p.P.IsGoalkeeper, p.P);
+                bool youth = club != null && club.YouthPlayerIds.Contains(p.P.Id);
+                double attended = TeamTraining.SquadAttendance(p.P, _world.Calendar.DayIndex, youth);
+                // Dinlenme ve takıma yeni katılma aynı günü tekrar eksiltmesin.
+                double available = Math.Min(readiness, attended * TeamTraining.ReturnReadiness(p.ReturnLoad));
+                p.Prep = new MatchPreparation(p.Own.In.Training, available, p.Gk || p.P.IsGoalkeeper, p.P, readiness, youth);
                 if (p.ReturnLoad <= 0) continue;
                 long salt = MoraleModel.Salt(_matchSeed, p.P.Id, p.Team);
                 double Gradual(double[] range, int key)
@@ -286,13 +294,18 @@ namespace SuperLig.Core.Sim.Matches
             }
             for (int ui = 0; ui < 2; ui++) _r.Usage[ui].EnsureForms(Lineup.Formations.Length + (_t[ui].In.Fam?.Customs.Count ?? 0));   // kulübün kayıtlı özel dizilişlerine de süre yeri
             TrackTactics(false);   // başlangıç dizilişi; insan kulübünde birleşik aşinalık motorun kurduğu kadroya göre (girdi: MatchTeamInput.Fam)
-            _chainNo = 0; Done = false; _halfTime = false; _halfKick = false; _halfChain = 0; _chain = null; _wasteDebt = 0; _wasteFrom = _wasteUntil = -1;
+            _chainNo = 0; Done = false; _halfTime = false; _halfKick = false; _halfChain = 0; _chain = null; ResetStoppages();
             _cmds = commands?.OrderBy(c => c.Chain).ToList() ?? new List<MatchCommandRecord>();
-            _half1 = 45 * 60 + 60 * (1 + _rng.Next(3)); _half2 = 45 * 60 + 60 * (2 + _rng.Next(5));
+            _half1 = _half2 = 45 * 60;
+            // Eski iki ek süre çekilişinin yerine aynı başlangıç dizisini koru.
+            _rng.NextDouble(); _rng.NextDouble();
             ClearOffside(); _lateP = null; _offGoal = false; _offGoalAt = -1; _gkKick = null; OffsideFlagged[0] = OffsideFlagged[1] = 0;
             ContactCount = _lastContactChecked = 0; ActivePlayerSeconds = 0;
-            // Eski sakatlık ve kart eşiği kuralarının diğer başlangıç seçimlerini kaydırmasını önle.
-            _rng.NextDouble(); _rng.NextDouble();
+            // İlk dakikalar: sakatlık ve kart bu maçın eşiğinden önce çıkmaz (eşik maç başına rastgele — GameConfig.MatchInjuryFrom* / MatchCardFrom* dakika; canlı ekran ve gün sonu tekrarı aynı kurayı çeker).
+            // Eşikten sonraki sakatlık ve kart olasılığı GameConfig.MatchEarlyBoost ile çarpılır (ilk dakikalarda çıkmayanların bir kısmı geri konur; eşik yoksa çarpan da yok).
+            _injuryFrom = 60 * (_c.MatchInjuryFromMin + _rng.NextDouble() * Math.Max(0, _c.MatchInjuryFromMax - _c.MatchInjuryFromMin));
+            _cardFrom = 60 * (_c.MatchCardFromMin + _rng.NextDouble() * Math.Max(0, _c.MatchCardFromMax - _c.MatchCardFromMin));
+            _injuryBoost = _injuryFrom > 0 ? _c.MatchEarlyBoost : 1.0; _cardBoost = _cardFrom > 0 ? _c.MatchEarlyBoost : 1.0;
             _r.FirstHalfSeconds = _half1; _r.TotalSeconds = _half1 + _half2;
             _derby = !home.Friendly && MoraleModel.IsDerby(home.Club, away.Club);
             _ko = home.Knockout; _period = _lastPlay = 0; _etLen1 = _etLen2 = _etChain = _penChain = 0; _etEnd1 = 0;
@@ -324,21 +337,17 @@ namespace SuperLig.Core.Sim.Matches
                 if (t.PendingInstr >= 0 && _tm >= t.PendingInstrAt &&
                     (t.In.Human || t.AiLastMargin == ScoreMargin(t.Index))) SettleInstructions(t);
             TrackTactics(true);   // oynanan diziliş / stil / mentalite süreleri; diziliş değiştiyse insan kulübünün birleşik aşinalığı yeniden
+            TrackStoppage();
             _tm += Dt;
             MoodTick();
             // Uzatma tabelası (dördüncü hakem): 45. / 90. dakikadan MatchAddedBoardLead dakika önce o anki uzatma, tam dakikaya aşağı yuvarlı (en az uzatma; sonradan oyalanmayla uzayabilir) — zar çekmez
-            double boardAt = 45 * 60 - 60 * _c.MatchAddedBoardLead;
-            if (_period == 0 && _r.AddedFirst == 0 && _tm >= boardAt) _r.AddedFirst = Math.Max(1, (_half1 - 45 * 60) / 60);
-            double etHalf = 60 * Math.Max(1, _c.ExtraTimeHalfMinutes), etBoardAt = etHalf - 60 * _c.MatchAddedBoardLead;   // uzatmanın yarıları: tabela yarının sonundan aynı süre önce
-            if (_period == 2 && _r.AddedEt1 == 0 && _tm >= _r.EtStartSeconds + etBoardAt) _r.AddedEt1 = Math.Max(1, (int)(_etEnd1 - _r.EtStartSeconds - etHalf) / 60);
-            if (_period == 3 && _r.AddedEt2 == 0 && _tm >= _r.EtHalfSeconds + etBoardAt) _r.AddedEt2 = Math.Max(1, (int)(_r.TotalSeconds - _r.EtHalfSeconds - etHalf) / 60);
-            if (_period == 1 && _r.AddedSecond == 0 && _tm >= _r.FirstHalfSeconds + boardAt) _r.AddedSecond = Math.Max(1, (_r.TotalSeconds - _r.FirstHalfSeconds - 45 * 60) / 60);
+            AnnounceTime();
             bool shotFlying = _shot != null || _offGoalAt >= 0 || _b.State == BallState.Flight && _b.IsShot || PenaltyPending;   // verilmiş penaltı kullanılmadan devre / maç bitmez (kurulum ≈ 15 sn sürer): süre penaltı vuruluncaya kadar uzar
             if (_period == 0 && _tm >= _half1 && !shotFlying)
             {
                 _halfTime = true; _r.FirstHalfSeconds = (int)_tm; _r.TotalSeconds = (int)_tm + _half2;
                 Emit(MatchEventType.HalfTime, -1, text: $"Half-time: {_r.HomeName} {_r.HomeGoals}-{_r.AwayGoals} {_r.AwayName}");
-                _period = 1;
+                _period = 1; StartPeriodClock();
                 foreach (var t in _t)
                 {
                     foreach (var p in t.Pitch)
@@ -389,7 +398,6 @@ namespace SuperLig.Core.Sim.Matches
             if (_b.State == BallState.Held && _b.Holder != null && _b.Holder.Carrying) SyncBallPosition();
             if (_b.State == BallState.Held) { Decide(); Tackles(); }
             if (_b.Holder != null) _b.Holder.LastTouch = _tm;   // dalgınlık: son dokunuş
-            TrackPossession();
             if (_chain != null)
             {
                 _chain.EndSecond = (int)_tm;
@@ -399,6 +407,8 @@ namespace SuperLig.Core.Sim.Matches
             RefreshResultPts();   // canlı puan: o anki skora göre sonuç payı (bitişte sıçrama yok)
             // Karede top, hareketten önceki oyuncu yerinde kalmasın (yarım saniyelik geriden gelme).
             SyncBallPosition();
+            // Etkin süre ve görüntü aynı adım sonundaki top durumuna ait olmalı.
+            TrackPossession();
             Record();
             return true;
         }

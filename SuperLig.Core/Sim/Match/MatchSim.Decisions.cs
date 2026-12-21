@@ -940,7 +940,7 @@ namespace SuperLig.Core.Sim.Matches
                 }
             }
             // orta: kanattan son üçlükte
-            double cfk = EarlyCrossBias(D.CrossFreq, hx);
+            double cfk = EarlyCrossBias(CrossHabit(h, D.CrossFreq), hx);   // erken orta alışkanlığı
             if (hx > 68 - 6 * cfk && Math.Abs(hy - 34) > 14 - 2 * cfk && !h.Gk)
             {
                 int inBox = 0; foreach (var p in t.Pitch) if (p != h && Gx(h.Team, p.X) > 84 && Math.Abs(Gy(h.Team, p.Y) - 34) < 20) inBox++;
@@ -1083,6 +1083,14 @@ namespace SuperLig.Core.Sim.Matches
                     option.u *= DecisionWeight(h, option.kind, option.lofted, option.chance, shotQuality);
                 double role = RoleChoice(h, option.kind, option.who, option.lofted, defender);
                 option.u *= PreferenceWeight(h, option.kind, option.lofted, option.who, option.chance, role);
+                if (h.Preferences > PlayerPreference.ComeDeep)
+                {   // topa sahipken alışkanlık primi (fayda birimi): artı prim eklenir; eksi prim (zayıf ayak) seçeneği sıfırın altına indirmez
+                    double habit = HabitBonus(h, option.kind, option.lofted, option.who, option.chance, option.u);
+                    if (habit > 0) option.u += habit;
+                    else if (habit < 0) option.u = Math.Max(Math.Min(option.u, 0.001), option.u + habit);
+                }
+                if (option.kind == 0 && option.who != null && (option.who.Preferences & PlayerPreference.DictatesTempo) != 0)
+                    option.u += TempoPull(h, option.lofted, option.chance, option.u);   // oyunu yönlendiren arkadaşa pas
                 options[i] = option;
             }
         }

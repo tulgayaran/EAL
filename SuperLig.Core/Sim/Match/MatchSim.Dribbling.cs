@@ -190,7 +190,7 @@ namespace SuperLig.Core.Sim.Matches
             double Dd = Eff(ch, 0.78 * ch.Comp[(int)Comp.Defend] + 0.22 * ch.A.Fm(Attr.Anticipation));
             A += 2.6 * exit.wrongWay - 3.5 * RecoveryLoad(h);
             double pWin = DribbleChance(MatchRatings.Logistic(MatchRatings.Logit(0.50) + _c.MatchDuelSlope * (A - Dd) + _c.MatchDribbleBias));
-            double intent = DuelIntent(h, FeintIntent(h, exit.wrongWay), pWin, 0.50);
+            double intent = DuelIntent(h, FeintIntent(h, exit.wrongWay), pWin, 0.50) * KnockPastUrge(h, ch, opp, exit.x, exit.y, hv);   // topu rakibin arkasına atıp koşma alışkanlığı
             if (Rnd() > Math.Min(0.55, intent)) return false;
             OnSkillSample?.Invoke(h.P.Id, "Balance", pWin);
             bool win = Rnd() < pWin;
@@ -285,7 +285,8 @@ namespace SuperLig.Core.Sim.Matches
                 // içeri kırma: kanat hücumcusu son üçlükte (66–94 m), kenardayken (orta çizgiye 10 m+) içeri (orta çizgiye doğru) giden koridora prim — koridor yarı açıksa bile çizgi dibine inmek yerine yarı alana kırar, oradan şut (§11.5 içeri kırma şutu);
                 // koridor kapalıysa (alan < 0,3) prim erir, kanat çizgi boyunca sürer. Ölçü: kanatların son üçlük kararlarının %75'i kenarda, %18'i yarı alandaydı; kanat maçta 1–2 şut atıyordu (gerçek 3–4)
                 double inward = h.WideAtt && hx > 66 && hx < 94 && Math.Abs(hy - 34) > 10 ? 0.40 * Math.Max(0, DMath.Sin(angle) * (hy < 34 ? 1 : -1)) * (0.4 + 0.6 * space) : 0;
-                double score = space + 0.12 * (cx - hx) / 7 - 0.03 * Math.Abs(i) + (hx > 60 ? 0.22 : 0.06) * Math.Max(0, align) * space + inward;
+                double score = space + 0.12 * (cx - hx) / 7 - 0.03 * Math.Abs(i) + (hx > 60 ? 0.22 : 0.06) * Math.Max(0, align) * space + inward
+                    + LaneHabit(h, hy, cy, i) * space;   // top sürme koridoru alışkanlığı (sol / sağ / orta)
                 if (score > best)
                 {
                     // açık koridorda koşu uzar: 7 m'nin ötesi de boşsa 14 m'ye kadar (uzun sürüş)

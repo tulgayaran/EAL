@@ -525,11 +525,11 @@
   "MatchTimeWasteHold": 1,
   "MatchTimeWasteKeeperSec": 6,
   "MatchTimeWasteRestart": 3,
-  "MatchCardFromMax": 0,
-  "MatchCardFromMin": 0,
-  "MatchEarlyBoost": 1.0,
-  "MatchInjuryFromMax": 0,
-  "MatchInjuryFromMin": 0,
+  "MatchCardFromMax": 10,
+  "MatchCardFromMin": 7,
+  "MatchEarlyBoost": 1.12,
+  "MatchInjuryFromMax": 15,
+  "MatchInjuryFromMin": 10,
   "MatchOffsideEarly": 7,
   "MatchOffsideLatePct": 50,
   "MatchOffsideLateSeconds": 10,
@@ -556,7 +556,7 @@
   "MatchShotBlockMax": 0.85,
   "MatchShotBlockNear": 0.2,
   "MatchShotBlockPer": 0.15,
-  "MatchBoxFoulK": 0.051,
+  "MatchBoxFoulK": 0.034,
   "SuccessChampionsLeague": [
     125,
     90,
@@ -2853,5 +2853,8 @@
     5,
     9
   ],
-  "SharpnessReturnShare": 0.75
+  "SharpnessReturnShare": 0.75,
+  "MatchPenaltyReach": 0.76,
+  "MatchShotErrorScale": 2,
+  "MatchTraitScale": 1
 }

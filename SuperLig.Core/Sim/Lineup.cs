@@ -198,17 +198,23 @@ namespace SuperLig.Core.Sim
         {
             var slots = customSlots ?? FormationSlots(formation);
             var lineup = new Lineup();
-            var all = world.PlayersOf(club).Where(p => p.AvailableFor(comp) && (comp == null || Registration.Eligible(world, club, p, comp.Value)) && world.LoanBar(p, comp, oppClubId) == null).ToList();   // ceza yalnız o yarışmanın grubunda (Suspension)
+            bool Eligible(Player p) => p.AvailableFor(comp) && (comp == null || Registration.Eligible(world, club, p, comp.Value))
+                && world.LoanBar(p, comp, oppClubId) == null;
+            var all = world.PlayersOf(club).Where(Eligible).ToList();
             var pool = all;
             if (minCondition > 0) { var fresh = all.Where(p => p.Condition >= minCondition).ToList(); if (fresh.Count >= 14 && fresh.Count(p => p.IsGoalkeeper) >= 2) pool = fresh; }
-            // yapay zekâ kulübünde oynayabilen A takımı oyuncusu maç kadrosunu (11 + BenchSize yedek) dolduramıyorsa ya da kaleci 2'den azsa U21'in oynayabilenleri de havuza girer — sakatlık / ceza
-            // krizinde forvete kaleci yazılmaz, altyapıdan çağrılır; yedek yerleri boş kalmaz (çözücü en iyiyi seçer: U21 oyuncusu ancak boşluğu doldurur — yerdeki OVR'ı yorgun A takımı oyuncusundan
-            // yüksekse ilk 11'e de girer). Dinlenme süzgecinden SONRA eklenir: U21 hep dinçtir (oynamaz), süzgeçten önce eklenince dinç havuzu U21'le doluyor ve yorgun A takımı yerine 9 U21 ilk 11'e
-            // yazılıyordu. İnsan kulübünde yok (U21 → A takımı menajerin kararı: sağ tık menüsünde Promote to First Team).
-            if (!club.IsHuman && (pool.Count < 11 + BenchSize || pool.Count(p => p.IsGoalkeeper) < 2))
+            // Dinlenme eşiğini yalnız A takımı belirler. Ardından U21 de aynı kondisyon,
+            // mevki ve rotasyon ölçütleriyle yarışır. İnsan kulübünde terfi menajere aittir.
+            if (!club.IsHuman && club.YouthPlayerIds.Count > 0)
             {
-                var youth = world.YouthOf(club).Where(p => p.AvailableFor(comp)).ToList();
-                if (youth.Count > 0) { bool same = ReferenceEquals(pool, all); all.AddRange(youth); if (!same) pool = pool.Concat(youth).ToList(); }
+                bool shortage = pool.Count < 11 + BenchSize || pool.Count(p => p.IsGoalkeeper) < 2;
+                int maxAge = GameConfig.Current.U21MaxAge;
+                foreach (var p in world.YouthOf(club))
+                {
+                    if ((!shortage && (comp == null || p.Age > maxAge)) || !Eligible(p)) continue;
+                    all.Add(p);
+                    if (!ReferenceEquals(pool, all) && p.Condition >= minCondition) pool.Add(p);
+                }
             }
             double OvrAt(Player p, PitchSlot s) => Rating.PositionFit.BestAtSlot(p, s).ovr - ConditionPenalty * Math.Max(0, ConditionFull - p.Condition) - (rotationCost?.Invoke(p) ?? 0) + (noiseSigma > 0 ? noiseSigma * Noise(noiseSeed, p.Id, s.Code) : 0);
             string fname = DefaultFormation; foreach (var (name, fs) in Formations) if (ReferenceEquals(fs, slots)) fname = name;

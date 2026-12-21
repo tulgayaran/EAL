@@ -178,6 +178,8 @@ internal sealed partial class MatchAudit
         output.WriteLine("side,scene,samples,won,header,held,loose,towardSupport,instant,linked,recoveredAtContact,recoveredAfterMove");
         var a=Team(fixtures[0].A); var b=Team(fixtures[0].B);
         var resolve=typeof(MatchSim).GetMethod("FlightResolve",StateFields)!;
+        // Boşa düşen topun sonraki adımda alınması için kısa testlerde da yeterli örnek topla.
+        int samples=Math.Max(count,128);
         int errors=0;
         int[] free=new int[2];
         for(int side=0;side<2;side++)
@@ -189,7 +191,7 @@ internal sealed partial class MatchAudit
             double x=box?96:92;
             int instant=0, linked=0, same=0, after=0;
             int won=0, shots=0, held=0, loose=0, toward=0;
-            for(int n=0;n<count;n++)
+            for(int n=0;n<samples;n++)
             {
                 var sim=new MatchSim(world);
                 sim.Begin(a,b,264001+n);
@@ -223,6 +225,12 @@ internal sealed partial class MatchAudit
                 var rec=(PlayerMatch)Read(r,"Rec");
                 if(!box && scene!="free" && rec.DuelsWon==0) continue;
                 won++;
+                // Şut ancak topun uçuşu sonuçlandığında oyuncu istatistiğine geçer.
+                if(sim.CurrentShot!=null)
+                {
+                    ResolveTestShot(sim);
+                    Expect(rec.Shots==1,"Orta sonrası vuruş kayda geçmedi");
+                }
                 if(rec.Shots>0) shots++;
                 else if(Read(ball,"Holder")==r)
                 {
@@ -249,7 +257,7 @@ internal sealed partial class MatchAudit
                     Expect((int)Read(ball,"LastTeam")==side && !(bool)Read(ball,"IsShot"),"İkinci top");
                 }
             }
-            output.WriteLine($"{side},{scene},{count},{won},{shots},{held},{loose},{toward},{instant},{linked},{same},{after}");
+            output.WriteLine($"{side},{scene},{samples},{won},{shots},{held},{loose},{toward},{instant},{linked},{same},{after}");
             if(box)
             {
                 if(scene=="clearBox") free[side]=held;
@@ -606,9 +614,90 @@ internal sealed partial class MatchAudit
         Expect(errors==0,$"Kanat ve santrfor {errors}");
     }
 
+    // Canlı top kaybı, pas perdesi ve koşu takibi. Her sahne iki yönde de aynı sonucu vermeli.
+    private void RecoveryChecks(TextWriter output)
+    {
+        for (int side=0; side<2; side++)
+        {
+            var sim=new MatchSim(world);
+            sim.Begin(Team(fixtures[0].A), Team(fixtures[0].B),271009);
+            var all=((System.Collections.IEnumerable)Read(sim,"_all")).Cast<object>().ToArray();
+            object At(int team,string slot)=>all.Single(q=>(int)Read(q,"Team")==team && (string)Read(q,"Slot")==slot);
+            object Call(string name,params object[] args)=>typeof(MatchSim)
+                .GetMethod(name,StateFields|System.Reflection.BindingFlags.Static)!.Invoke(sim,args)!;
+            double X(double x)=>side==0?x:105-x;
+            double Y(double y)=>side==0?y:68-y;
+            void Place(object p,double x,double y,double vx=0)
+            {
+                Set(p,"X",X(x)); Set(p,"Y",Y(y)); Set(p,"VX",side==0?vx:-vx); Set(p,"VY",0d);
+            }
+            void Check(bool ok,string label)=>Expect(ok,$"Geçiş {side}: {label}");
+            var first=At(side,"MCL");var second=At(side,"MCR");var cb=At(side,"DCL");
+            var holder=At(1-side,"MCL");var run=At(1-side,"STC");
+            var team=Read(first,"Own");var ball=Read(sim,"_b");
+            Set(sim,"_tm",60d);
+            Set(sim,"_restart",Enum.Parse(Read(sim,"_restart").GetType(),"None"));
+            Set(team,"LostAt",56d);Set(ball,"LastTeam",1-side);Set(ball,"Holder",holder);
+            Set(ball,"IsShot",false);Set(ball,"X",X(53));Set(ball,"Y",Y(40));
+            void State(string value)=>Set(ball,"State",Enum.Parse(Read(ball,"State").GetType(),value));
+            State("Held");
+            foreach(var p in all) Place(p,74,5);
+            Place(holder,53,40);Place(run,37,32);Place(first,52,42);Place(second,46,36);
+            bool Open()=> (bool)Call("RecoveringBlock",team,holder,53d);
+            Check(Open(),"açık blok");
+            Set(team,"LostAt",44d);Check(!Open(),"geçiş bitti");Set(team,"LostAt",56d);
+            State("Dead");Check(!Open(),"duran top");State("Held");
+            Set(ball,"IsShot",true);Check(!Open(),"şut");Set(ball,"IsShot",false);
+            Check(!(bool)Call("RecoveringBlock",team,At(1-side,"GK"),53d),"kaleci");
+            Check(!(bool)Call("InRecoveryLine",cb,53d,true) &&
+                  (bool)Call("InRecoveryLine",cb,53d,false),"dönmeyen savunmacı");
+            object Screen()=>Call("RecoveryScreen",first,second,holder);
+            var s=Screen();
+            Check(Read(s,"Item1")==run && (double)Read(s,"Item2")<53 && (double)Read(s,"Item2")>37,
+                "merkez pas kanalı");
+            Place(cb,46,36);Check(Read(Screen(),"Item1")==null,"dolu kanala ikinci oyuncu");
+            Place(cb,45,17);Place(first,67,42);Check(Read(Screen(),"Item1")==null,"ilk pres uzakta");
+            Place(first,52,42);Place(second,70,5);
+            var shape=Activator.CreateInstance(typeof(MatchSim).GetNestedType("DefenceShape",
+                System.Reflection.BindingFlags.NonPublic)!)!;
+            Set(shape,"First",first);Set(shape,"BallX",53d);Set(shape,"BallY",40d);
+            Place(second,58,37);
+            object Cover()=>Call("RecoveryCover",team,holder,shape);
+            Check(Read(Cover(),"Item1")==second,"boş iç koridor");
+            Set(shape,"Second",second);Check(Read(Cover(),"Item1")==null,"pres görevini koru");
+            Set(shape,"Second",null!);Place(cb,46,37);
+            Check(Read(Cover(),"Item1")==null,"yerleşik merkez");
+
+            Place(run,37,32,-5);Place(cb,39,34);
+            double Lag()=> (double)Call("RecoveryMarkCost",cb,run,5d);
+            double behind=Lag();Place(cb,33,34,-4);Check(Lag()<behind,"kale tarafındaki markajcı");
+            Place(cb,39,34);
+            var attrs=((Attributes)Read(cb,"A")).Clone();Set(cb,"A",attrs);
+            double Target(int skill,double onside=30)
+            {
+                foreach(var key in new[]{Attr.Positioning,Attr.Anticipation,Attr.Decisions,Attr.Marking})attrs[key]=skill;
+                object[] args={cb,run,53d,onside,35d,32d};
+                Call("TrackBreakRun",args);
+                return (double)args[4];
+            }
+            double weak=Target(20),strong=Target(90);
+            Check(strong<weak && weak<35,"koşuyu önceden okuma");
+            Check(Target(90,40)==35,"ofsaytta bekleyen koşucu");
+            Place(run,37,32,1);Check(Target(90)==35,"kaleden uzaklaşan oyuncu");
+            int pos=0;
+            foreach(var p in all.Where(q=>(int)Read(q,"Team")==side && (bool)q.GetType().GetProperty("OnPitch")!.GetValue(q)!))
+                Place(p,42-pos++,34);
+            Check(!Open(),"yeniden kurulan blok");
+            output.WriteLine(FormattableString.Invariant($"{side},recovery,1,{weak:F3},{strong:F3}"));
+        }
+    }
+
+
+
     public void ProtectMiddle(TextWriter output)
     {
         output.WriteLine("side,case,screen,x,y");
+        RecoveryChecks(output);
         var a=Team(fixtures[0].A); var b=Team(fixtures[0].B);
         var resolve=typeof(MatchSim).GetMethod("BuildScreen",StateFields)!;
         int errors=0;

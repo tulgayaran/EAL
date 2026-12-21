@@ -22,6 +22,37 @@ namespace SuperLig.Core.Sim.Matches
             return 0.40 * (Clamp(difficulty, 0, 1) - (saved ? 0 : 1));
         }
 
+        // 7.1. --screen71 100, 2.500 maç, 47.999 şut. Ayrı lojistik
+        // tahminler. Tür başına sabit, ortak eğim ve ayakla vuruş mesafesi.
+        // xG ortalama oyuncuyu, q gerçek vuruşu ve kaleciyi temsil eder.
+        // Tür sabitleri vuruş hatası ölçeği 2 ve penaltı uzanışı 0,76 iken (GameConfig.MatchShotErrorScale, MatchPenaltyReach) 1.000 maçın şutlarına oturtuldu:
+        // türün xG ve q toplamı o türün gol sayısına eşit (penaltıda dörtte üç).
+        // Bu değerlerle gol kurası çekilmez. Hedef hatası ve top yolu henüz bilinmiyor.
+        private static (double xg, double q) ShotForecast(ChanceType type, double distance,
+            double danger, double chance, bool open)
+        {
+            var intercept = type switch
+            {
+                ChanceType.Header => (-0.621224, -0.469244),
+                ChanceType.OneOnOne => (-0.796004, -0.839491),
+                ChanceType.CutBack => (-0.031712, -0.051581),
+                ChanceType.BoxShot => (-0.266947, -0.199376),
+                ChanceType.LongShot => (-0.402141, -0.379128),
+                ChanceType.Penalty => (0.171557, 0.212955),
+                ChanceType.FreeKick => (-1.344465, -1.275429),
+                ChanceType.Corner => (-2.374650, -2.446376),
+                _ => throw new ArgumentOutOfRangeException(nameof(type))
+            };
+            bool foot = type == ChanceType.BoxShot || type == ChanceType.CutBack;
+            double range = foot ? Clamp((distance - 11) / 8, -1, 1) : 0;
+            double far = foot ? Clamp((distance - 11) / 6, 0, 1) : 0;
+            double x = intercept.Item1 + 0.806655 * MatchRatings.Logit(Clamp(danger, 0.000001, 0.999999))
+                - 0.133920 * range - 0.972370 * far + (open ? 0.532992 : 0);
+            double q = intercept.Item2 + 0.832662 * MatchRatings.Logit(Clamp(chance, 0.000001, 0.999999))
+                - 0.036243 * range - 1.029652 * far + (open ? 0.536710 : 0);
+            return (MatchRatings.Logistic(x), MatchRatings.Logistic(q));
+        }
+
         /// <summary>Kaleyi bulan vuruşun ortalama kaleciye karşı değeri. Geçerli hedef yoksa değer yoktur.
         /// Sonucu değiştirmez. Hedef ve hız katsayıları ortak, taban oranı vuruş türüne bağlı.</summary>
         public static double? ExpectedOnTarget(double xg, ChanceType type, double offset, double height, double speed)
@@ -29,22 +60,17 @@ namespace SuperLig.Core.Sim.Matches
             if (!(xg > 0 && xg < 1 && Math.Abs(offset) <= 3.66 && height >= 0 && height <= 2.44 && speed > 0 && speed <= 32))
                 return null;
 
-            // Aşama 17, --quality16 1–5. Koruma dışındaki 13.213 isabette tür başına
-            // lojistik sabit düzeltmesi (|z| >= 3, 8 birim daraltma). Kornerde xG
-            // referansının -0,17 değişimini 0,54 katsayısıyla ikinci kez sayma.
-            double adjustment = type switch
+            double baseline = type switch
             {
-                ChanceType.Header => -0.131,
-                ChanceType.Corner => -0.167,
-                ChanceType.CutBack => -0.658,
-                ChanceType.FreeKick => -0.246,
-                ChanceType.BoxShot => -0.636,
-                ChanceType.OneOnOne => -0.193,
-                _ => 0
+                ChanceType.Header => 2.714545, ChanceType.OneOnOne => 1.566329,
+                ChanceType.CutBack => 1.413194, ChanceType.BoxShot => 1.518942,
+                ChanceType.LongShot => 1.720029, ChanceType.Penalty => -0.049277,
+                ChanceType.FreeKick => 2.104563, ChanceType.Corner => 2.953541,
+                _ => throw new ArgumentOutOfRangeException(nameof(type))
             };
-            return MatchRatings.Logistic(0.396 + 0.540 * MatchRatings.Logit(xg)
-                + 0.183 * Math.Abs(offset) + 0.071 * Math.Max(0, height - 1.5)
-                + 0.027 * (speed - 22) + adjustment);
+            return MatchRatings.Logistic(baseline + 1.160466 * MatchRatings.Logit(xg)
+                + 0.851013 * (Math.Abs(offset) - 2) + 0.801346 * Math.Max(0, height - 1.5)
+                + 0.0855919 * (speed - 22));
         }
 
         // =====================================================================
@@ -236,6 +262,23 @@ namespace SuperLig.Core.Sim.Matches
                 + 0.025 * (poise - power) - 0.22 * ClosingPressure(s)
                 - 0.12 * IncomingStrike(s) + (rounded ? 0.18 : 0);
             return Rnd() < Clamp(place, 0.06, 0.96) ? ShotStyle.Placed : ShotStyle.Driven;
+        }
+
+        // Kalecinin kale merkezine giden hat üzerindeki konumunu vuruş anında oku.
+        // Rastgele seçilen köşe, görüş açısı ve temas kalitesi ölçüsünde değişir.
+        private static double HeaderTarget(int team, PS keeper, double x, double y,
+            double target, double skill, double pressure)
+        {
+            double control = 0.45 * Clamp((skill - 10) / 10, 0, 1) / (1 + Math.Max(0, pressure));
+            double offset = target - W / 2;
+            if (keeper == null) return target - offset * control;
+            double fraction = Clamp((Gx(team, keeper.X) - x) / Math.Max(0.1, L - x), 0, 1);
+            double gap = Gy(team, keeper.Y) - (y + (W / 2 - y) * fraction);
+            if (fraction <= 0 || Math.Abs(gap) > GoalHalf * fraction + 1)
+                return target - offset * control;
+            double side = Math.Sign(offset - gap * control);
+            double corner = side * (GoalHalf - 1.1);
+            return target + (corner - offset) * control;
         }
 
         private double ShotSkill(PS s, ChanceType type, double longWeight, bool rounded)
@@ -462,8 +505,13 @@ namespace SuperLig.Core.Sim.Matches
             xg = Clamp(xg, 0, 0.97);
             double speedAtKick = header ? 12 + 4 * Rnd() : type == ChanceType.Penalty ? 22 + 4 * Rnd()
                 : freeKick ? 20 + 6 * Rnd() : Clamp(16 + 10 * fin / 20.0 + (dg > 20 ? 3 : 0) + Gauss() * 2.5, 14, 32);
+            // Temiz kafa teması topun çıkış hızını artırır. Aynı gelen top için
+            // temas farkı korunur, beceri şut dağılımını da etkilemeye devam eder.
+            if (header) speedAtKick += 0.35 * (Clamp(fin, 8, 20) - 15);
             double startX = Gx(shooter.Team, _b.X), startY = Gy(shooter.Team, _b.Y);
             double aimY = 34 + (Rnd() * 2 - 1) * 3.42, aimHeight = 0.15 + 2.10 * Rnd();
+            if (header)
+                aimY = HeaderTarget(shooter.Team, gk, startX, startY, aimY, fin, pressure);
             var strike = ChooseStrike(shooter, type, dg, rounded);
             if (strike == ShotStyle.Placed)
             {
@@ -505,12 +553,13 @@ namespace SuperLig.Core.Sim.Matches
             }
             var wall = freeKick ? WallContact(shooter.Team, startX, startY, aimY, aimHeight) : (chance: 0.0, fraction: 0.0);
             q *= 1 - wall.chance;
+            var estimate = ShotForecast(type, dg, xg, q, gkOut);
             KickShot(new FlyingShot
             {
                 Shooter = shooter, Assist = assist, Type = type, Cancel = lateShot, Flap = flap,
                 Stranded = stranded, Rounded = rounded, Open = gkOut, Rebound = rebound,
-                Outside = outside, Header = header, Geometry = geometry, Probability = q, Distance = dg
-            }, strike, aimY, aimHeight, xg, speedAtKick, fin, pressure, stride);
+                Outside = outside, Header = header, Geometry = geometry, Probability = estimate.q, Distance = dg, DangerAtKick = xg
+            }, strike, aimY, aimHeight, estimate.xg, speedAtKick, fin, pressure, stride);
             // Topa sahip olma olayı, adımın ortasında oluşacak temastan önce yer almalı.
             if (!lateShot && (_chain == null || _chain.Team != shooter.Team)) StartChain(shooter.Team);
         }
@@ -531,7 +580,7 @@ namespace SuperLig.Core.Sim.Matches
             OnShotContext?.Invoke(outside, xg, 0);
             OnShotEstimate?.Invoke(att.Index, shot.Geometry, xg, q, false, outcome == ShotOutcome.Goal);
             att.Stats.Shots++; att.Stats.Xg += xg; shooter.Rec.Shots++;
-            if (type != ChanceType.Penalty && !freeKick) ObserveChance(shooter, xg);
+            if (type != ChanceType.Penalty && !freeKick) ObserveChance(shooter, shot.DangerAtKick);
             if (Diag) { DbgPacked[att.Index, Math.Min(10, Packed(att.Index))]++; DbgPackedXg[att.Index, Math.Min(10, Packed(att.Index))] += xg; }
             if (_cntOwnHalf && _chain != null && _tm - _chain.StartSecond <= 15) { DbgCounter[att.Index, 2]++; DbgCounter[att.Index, 3] += (long)Math.Round(xg * 1000); _cntOwnHalf = false; }
             _chain.Shot = true; _chain.Xg = Math.Max(_chain.Xg, xg);
@@ -565,7 +614,8 @@ namespace SuperLig.Core.Sim.Matches
                 shooter.Rec.Points += 0.02;
             }
             // Aynı fırsatı kaçırmak, bitiriciliği yüksek diye oyuncuya daha sık ceza getirmesin.
-            if (outcome != ShotOutcome.Goal && xg >= 0.20) { shooter.Rec.Points -= 0.15; Bump(shooter, -0.30); if (outcome == ShotOutcome.Saved && gk != null) Bump(gk, 0.15); }   // kaçan büyük pozisyon vurucuyu üzer (−0,30); büyük kurtarış kaleciyi canlandırır (+0,15)
+            // Algılanan tehlike ve moral, rapor kalibrasyonunu ikinci kez sahaya taşımasın.
+            if (outcome != ShotOutcome.Goal && shot.DangerAtKick >= 0.20) { shooter.Rec.Points -= 0.15; Bump(shooter, -0.30); if (outcome == ShotOutcome.Saved && gk != null) Bump(gk, 0.15); }   // kaçan büyük pozisyon vurucuyu üzer (−0,30); büyük kurtarış kaleciyi canlandırır (+0,15)
             var lane = LaneOf(shooter.Team, shooter.Y);
             if (Diag && type != ChanceType.Penalty) { int db = dg < 6 ? 0 : dg < 11 ? 1 : dg < 16.5 ? 2 : dg < 20 ? 3 : dg < 25 ? 4 : 5; System.Threading.Interlocked.Increment(ref DbgDist[db]); if (outcome == ShotOutcome.Goal) System.Threading.Interlocked.Increment(ref DbgDist[6 + db]); if (shooter.Row == 0) System.Threading.Interlocked.Increment(ref DbgDist[12 + db]); else if (shooter.Row >= 2) System.Threading.Interlocked.Increment(ref DbgDist[18 + db]); }
             // Geç bayrak sürerken atılan gol sayılmaz: top ağlara gider (uçuş golle aynı), skor ve istatistik değişmez; top ağa girince düdük (ShotLanded → LateOffsideTick)

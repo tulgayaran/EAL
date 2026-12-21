@@ -15,66 +15,142 @@ namespace SuperLig.Core.Sim.Matches
             : _period == 2 ? 90 + (_tm - _r.EtStartSeconds) / 60
             : 90 + Math.Max(1, _c.ExtraTimeHalfMinutes) + (_tm - _r.EtHalfSeconds) / 60;
 
-        /// <summary>Yapay zekâ kulübünün yorgunluk değişiklikleri (58. dakikadan sonra, top ölüyken, 5 dakikada bir). İnsan takımına dokunulmaz: değişiklik yalnız menajerin komutuyla (sakatlık hariç, InjuryCheck).</summary>
+        // Aynı görevi iki oyuncu için de hedef mevkide değerlendir. Yedeğin sahaya
+        // girmeden önceki Fam değeri 1'dir. Kadroya veya oyuncuya dokunma.
         private static double RotationEnergy(PS p) => p.Energy - 6 * p.Load.Fatigue - 9 * p.ReturnLoad;
 
-        // Tek sarı kart tek başına değişiklik nedeni değil. Tekrarlanan fauller
-        // ve öfke riski yükseltir. Son hakkı erken veya gol ararken harcama.
-        private (PS leaving, PS entering) CardRiskSub(TS t)
+        private static double SlotQuality(PS p, PitchSlot slot, int job)
         {
-            if ((t.SubsLeft <= 1 || (!InWindow(t) && t.WindowsLeft <= 1)) &&
-                (MatchMinute < 75 || ScoreMargin(t.Index) < 0)) return (null, null);
-            foreach (var p in t.Pitch.Where(q => !q.Gk && q.Row >= 2 && q.Rec.Yellow == 1 &&
-                q.Rec.Fouls >= 2 && (q.Rec.Fouls >= 3 || q.Anger >= 0.5) && _tm - q.Rec.OnSecond >= 600)
-                .OrderByDescending(q => q.Rec.Fouls + q.Anger).ThenBy(RotationEnergy))
+            double A(Attr a) => p.P.Attributes.Fm(a);
+            var role = RolePlan.Role(job);
+            bool wide = slot.Col == 0 || slot.Col == 4;
+            double core;
+            if (role == PlayerRole.AdvancedPlaymaker || role == PlayerRole.DeepLyingPlaymaker || role == PlayerRole.WidePlaymaker)
+                core = (A(Attr.Passing) + A(Attr.Vision) + A(Attr.Decisions)) / 3;
+            else if (slot.Row == 0)
+                core = (2 * A(Attr.Finishing) + 2 * A(Attr.OffTheBall) + A(Attr.Composure)) / 5;
+            else if (slot.Row >= 3 && !wide)
+                core = (2 * A(Attr.Positioning) + A(Attr.Marking) + A(Attr.Tackling) + A(Attr.Anticipation)) / 5;
+            else if (wide && slot.Row >= 3)
+                core = (A(Attr.Positioning) + A(Attr.Tackling) + A(Attr.Pace) + A(Attr.Crossing)) / 4;
+            else if (wide)
+                core = (A(Attr.OffTheBall) + A(Attr.Dribbling) + A(Attr.Pace) + A(Attr.Crossing)) / 4;
+            else
+                core = (A(Attr.Passing) + A(Attr.Decisions) + A(Attr.FirstTouch) +
+                    (slot.Row == 1 ? A(Attr.Vision) : A(Attr.Positioning))) / 4;
+            double fit = job == 0 ? core : (core + RolePlan.Fit(p.P, job)) / 2;
+            return fit * MatchRatings.FamiliarityFactor(PositionFit.FamiliarityAtSlot(p.P, slot))
+                * MatchRatings.EnergyFactor(RotationEnergy(p));
+        }
+
+        private bool CardDanger(PS p) => p.Rec.Yellow == 1 && p.Rec.Fouls >= 2 &&
+            (p.Rec.Fouls >= 3 || p.Anger >= 0.5) && _tm - p.Rec.OnSecond >= 600;
+
+        private bool ExtraPossible(TS t) => _period < 2 && _ko != null && _ko.ExtraTime && ScoreMargin(t.Index) == 0;
+        private bool LastChance(TS t) => t.SubsLeft == 1 || (!HalfBreak && !InWindow(t) && t.WindowsLeft == 1);
+        private double MinutesLeft => Math.Max(0, (_r.TotalSeconds - _tm) / 60.0);
+
+        private enum ChangeNeed { Fatigue, Card, Chase, Protect, Shape, Red, Injury }
+
+        // Bir satırda ortak bağlam ve bütün adayların puanları. Takımın maç raporundaki
+        // mevcut taktik günlüğü kullanılır, karar için yeni rastgele sayı çekilmez.
+        private PS ChooseReplacement(TS t, PS off, string code, ChangeNeed need, Func<PS, bool> eligible = null)
+        {
+            var slot = Lineup.Slot(code);
+            if (slot == null || slot.IsGk) return null;
+            int job = t.In.Tactic?.Roles.At(code) ?? 0;
+            double before = SlotQuality(off, slot, job), energy = RotationEnergy(off);
+            bool same = off.Slot == code;
+            bool emergency = need == ChangeNeed.Injury || need == ChangeNeed.Red;
+            double minimum = need == ChangeNeed.Card ? 0.90 : 0.85;
+            double best = double.NegativeInfinity;
+            PS chosen = null;
+            var choices = new System.Text.StringBuilder();
+            foreach (var b in t.Bench)
             {
-                var sub = AiBench(t, p.Slot, b => AiNatural(b.P, p.Slot) &&
-                    RotationEnergy(b) >= Math.Max(70, RotationEnergy(p) - 5));
-                if (sub != null && AiFit(sub, p.Slot) >= 0.90 * AiFit(p, p.Slot)) return (p, sub);
+                if (b.OnPitch || b.Rec.OnSecond >= 0 || b.P.IsGoalkeeper ||
+                    _waiting.Any(r => r.Team == t.Index && r.Edits.Any(e => e.Kind == 0 && e.B == b.P.Id))) continue;
+                double fresh = RotationEnergy(b);
+                var familiarity = PositionFit.FamiliarityAtSlot(b.P, slot);
+                string skip = null;
+                if (b.Rec.Injury.HasValue || b.Rec.Red) skip = "out";
+                else if (eligible != null && !eligible(b)) skip = "profile";
+                else if (!emergency && (int)familiarity > (int)Familiarity.Competent) skip = "fit";
+                // Mevki değişiyorsa yalnız uyumlu aday için yeni dizilişteki görevi öngör.
+                int targetJob = !same && skip == null && !emergency && t.In.Tactic != null
+                    ? ProjectRoles(t, off, b, code).At(code) : job;
+                double value = SlotQuality(b, slot, targetJob);
+                if (skip == null && same && !emergency && value < before * minimum) skip = "quality";
+                else if (skip == null && !emergency && (need == ChangeNeed.Card ? fresh < Math.Max(70, energy - 5) :
+                    same ? fresh <= energy + (need == ChangeNeed.Protect ? 15 : 0) : fresh < 60)) skip = "energy";
+                else if (skip == null && need == ChangeNeed.Chase && value < before && fresh < energy + 12) skip = "gain";
+                if (skip == null && value > best) { chosen = b; best = value; }
+                if (choices.Length > 0) choices.Append(", ");
+                choices.Append(b.P.Id).Append('/').Append(Fd(value)).Append('/').Append((int)fresh)
+                    .Append('/').Append(familiarity).Append('/').Append(targetJob).Append('/').Append(skip ?? "ok");
             }
-            return (null, null);
+            TacLog(t.Index, "SUB REVIEW", $"{need} {off.P.Id} {off.Slot} → {code} {RolePlan.Label(job)} " +
+                $"quality {Fd(before)}, energy {(int)energy}, load {Fd(off.Load.Fatigue)}, return {Fd(off.ReturnLoad)}, " +
+                $"injury {off.Rec.Injury.HasValue}, card risk {CardDanger(off)}, margin {ScoreMargin(t.Index)}, " +
+                $"left {Fd(MinutesLeft)}m, ET {ExtraPossible(t)}, subs {t.SubsLeft}, windows {t.WindowsLeft}, " +
+                $"open {InWindow(t) || HalfBreak}, last {LastChance(t)}, best {chosen?.P.Id ?? -1}. " +
+                $"ID/quality/energy/fit/job/check {choices}");
+            return chosen;
         }
 
         private void AutoSubs()
         {
-            if (!EligibleStop || MatchMinute < 58) return;
+            if (!EligibleStop || _period == 0) return;
             foreach (var t in _t)
             {
-                if (t.In.Human) continue;
-                if (!CanSub(t) || _tm - t.LastSubCheck < 300) continue;
-                if (!InWindow(t) && t.WindowAt > -1e8 && _tm - t.WindowAt < _c.MatchSubAiGap) continue;   // yeni duraklama son duraklamadan en az MatchSubAiGap (10 dk) sonra: 3 duraklama 58'–85' arasına yayılır
+                if (t.In.Human || !CanSub(t) || t.AiHoles.Count != 0 || t.LastReviewStop == _stop || t.PlanStop == _stop) continue;
+                if (_tm - t.LastSubCheck < 45) continue;
+                double min = MatchMinute;
+                int margin = ScoreMargin(t.Index);
+                double threshold = 62 - 0.1 * (min - 60);
+                bool last = LastChance(t), extra = ExtraPossible(t);
+                bool preserve = last && (min < 75 || extra);
+                bool Risk(PS p) => p.Row >= 2 && CardDanger(p);
+                var field = t.Pitch.Where(p => !p.Gk && _tm - p.Rec.OnSecond >= 600).ToList();
+                bool urgent = field.Any(p => RotationEnergy(p) < 45 || p.Rec.Injury.HasValue);
+                bool danger = field.Any(Risk);
+                // Saat tek başına değişiklik sebebi değildir. Erken tükenme ve maç
+                // olayları ilk olağan kontrolü öne çeker. Aynı duruşu iki kez işleme.
+                bool changed = t.ReviewMargin != margin || t.ReviewMen != t.Men || t.ReviewDanger != danger || t.ReviewUrgent != urgent;
+                if (!urgent && min < (danger ? 55 : 60 + t.AiJit)) continue;
+                if (_tm - t.LastSubCheck < (changed ? 45 : 150)) continue;
+                if (!HalfBreak && !InWindow(t) && _tm - t.WindowAt < (urgent ? 150 : _c.MatchSubAiGap)) continue;
+                t.LastReviewStop = _stop;
                 t.LastSubCheck = _tm;
-                if (_tm > _r.TotalSeconds - 6 * 60) continue;
-                double thr = 62 - 0.1 * (MatchMinute - 60);
-                var tired = t.Pitch.Where(p => !p.Gk && RotationEnergy(p) < thr).OrderBy(RotationEnergy).FirstOrDefault();
-                // Çok yorgun oyuncuyu önce koru. Diğer durumlarda kart ve
-                // yedek kalitesini aynı değişiklik penceresinde değerlendir.
-                bool lastWindow = !InWindow(t) && t.WindowsLeft <= 1;
-                (PS leaving, PS entering) risk = tired == null || RotationEnergy(tired) >= thr - 8
-                    ? CardRiskSub(t) : (null, null);
-                var outgoing = risk.leaving ?? tired;
-                if (outgoing == null) continue;
-                var sub = risk.entering ?? BestSub(t, outgoing);
-                if (sub == null) continue;
-                if (risk.leaving != null)
-                    TacLog(t.Index, "SUB", $"second yellow risk — {Surname(sub.P.Name)} for {Surname(outgoing.P.Name)} ({outgoing.Slot}; fouls {outgoing.Rec.Fouls})");
-                else
+                t.ReviewMargin = margin; t.ReviewMen = t.Men; t.ReviewDanger = danger; t.ReviewUrgent = urgent;
+                if (MinutesLeft < 1 && !extra && !urgent && !danger) continue;
+                if (preserve && !urgent)
                 {
-                    double outV = Eff(tired, tired.Comp[(int)Comp.BuildUp] + tired.Comp[(int)Comp.Defend]), inV = Eff(sub, sub.Comp[(int)Comp.BuildUp] + sub.Comp[(int)Comp.Defend]);
-                    if (inV < outV * 0.85 || RotationEnergy(sub) <= RotationEnergy(tired)) continue;
-                    TacLog(t.Index, "SUB", $"fatigue — {Surname(sub.P.Name)} for {Surname(tired.P.Name)} ({tired.Slot}; energy {tired.Energy:0} → {sub.Energy:0}, threshold {62 - 0.1 * (_tm / 60 - 60):0}; quality {inV / Math.Max(1e-9, outV) * 100:0}% of the player leaving)");
+                    TacLog(t.Index, "SUB REVIEW", $"reserve last opportunity, margin {margin}, ET {extra}, left {Fd(MinutesLeft)}m");
+                    continue;
                 }
-                Substitute(t, outgoing, sub, outgoing.Slot);
-                // aynı duraklamada ikinci / üçüncü değişiklik: eşiğin altındaki öbür yorgunlar (son duraklamada eşik + 10) — 5 değişiklik 3 duraklamaya sığar
-                foreach (var more in t.Pitch.Where(p => !p.Gk && p != sub && RotationEnergy(p) < thr + (lastWindow ? 10 : 0)).OrderBy(RotationEnergy).ToList())
+                // Skoru korurken kartlı savunmacı, gol ararken bitkin hücumcu öncelikli.
+                double Priority(PS p) => threshold - RotationEnergy(p) +
+                    (Risk(p) && !(last && margin < 0) ? (margin > 0 ? 32 : 24) : 0) +
+                    (margin < 0 && p.Row <= 1 ? 4 : 0) + (p.Rec.Injury.HasValue ? 30 : 0);
+                int used = 0;
+                foreach (var p in field.OrderByDescending(Priority))
                 {
-                    int usedW = _c.MatchSubWindows - t.WindowsLeft, usedS = _c.MatchSubs - t.SubsLeft;
-                    if (t.SubsLeft <= 0 || (!lastWindow && (t.SubsLeft <= t.WindowsLeft || usedS >= 2 * usedW - 1))) break;   // son duraklama değilse: sonraki duraklamalar için birer hak bırakılır; birinci duraklamada 1, ikincide toplam 3 değişikliğe kadar (gerçek dağılım: ilk değişiklik ~60', yoğunluk 65–80')
-                    var s2 = BestSub(t, more); if (s2 == null) break;
-                    double ov = Eff(more, more.Comp[(int)Comp.BuildUp] + more.Comp[(int)Comp.Defend]), iv = Eff(s2, s2.Comp[(int)Comp.BuildUp] + s2.Comp[(int)Comp.Defend]);
-                    if (iv < ov * 0.85 || RotationEnergy(s2) <= RotationEnergy(more)) continue;
-                    TacLog(t.Index, "SUB", $"fatigue (same stoppage) — {Surname(s2.P.Name)} for {Surname(more.P.Name)} ({more.Slot}; energy {more.Energy:0})");
-                    Substitute(t, more, s2, more.Slot);
+                    if (!CanSub(t) || used >= (last && !extra ? 3 : 2)) break;
+                    if (used > 0 && (t.SubsLeft <= t.WindowsLeft || extra && t.SubsLeft == 1 ||
+                        margin < 0 && min >= 65 && t.AiAttSubs < 2 && !urgent)) break;
+                    double e = RotationEnergy(p);
+                    bool severe = e < 45 || p.Rec.Injury.HasValue;
+                    bool card = Risk(p) && !severe && !(last && (preserve || margin < 0));
+                    if (!card && !severe && (e >= threshold || preserve || MinutesLeft < 3 && !extra && margin == 0)) continue;
+                    var sub = ChooseReplacement(t, p, p.Slot, card ? ChangeNeed.Card : ChangeNeed.Fatigue,
+                        card ? new Func<PS, bool>(b => AiNatural(b.P, p.Slot)) : null);
+                    if (sub == null) continue;
+                    TacLog(t.Index, "SUB", (card ? "second yellow risk" : "fatigue") +
+                        (used > 0 ? " (same stoppage)" : "") +
+                        $" — {Surname(sub.P.Name)} for {Surname(p.P.Name)} ({p.Slot}, energy {Fd(e)} → {Fd(RotationEnergy(sub))}, fouls {p.Rec.Fouls})");
+                    Substitute(t, p, sub, p.Slot);
+                    used++;
                 }
             }
         }
@@ -103,8 +179,49 @@ namespace SuperLig.Core.Sim.Matches
         private static int AiFit(PS p, string slotCode) => PositionFit.BestAtSlot(p.P, slotCode).ovr;
         private static bool AiNatural(Player p, string slotCode) => (int)PositionFit.FamiliarityAtSlot(p, slotCode) <= (int)Familiarity.Accomplished;
         private static string AiFreeSlot(TS t, params string[] codes) { foreach (var code in codes) if (!t.Pitch.Any(p => p.Slot == code)) return code; return null; }
-        /// <summary>Yedekten, verilen yere en iyi oturan saha oyuncusu (koşulu sağlayanlardan; oyuna girmiş / çıkmış olan sayılmaz).</summary>
-        private static PS AiBench(TS t, string slotCode, Func<PS, bool> ok) => t.Bench.Where(b => !b.OnPitch && b.Rec.OnSecond < 0 && !b.P.IsGoalkeeper && ok(b)).OrderByDescending(b => AiFit(b, slotCode)).FirstOrDefault();
+        private static RolePlan ProjectRoles(TS t, PS off = null, PS sub = null, string target = null)
+        {
+            var shape = new Lineup();
+            foreach (var p in t.Pitch)
+                if (p != off) shape.Slots[p.P.Id] = p.Slot;
+            if (sub != null) shape.Slots[sub.P.Id] = target;
+            var tac = t.In.Tactic;
+            var plan = new Tactic { Lineup = shape, Style = tac.Style, Mentality = tac.Mentality };
+            return AiTactics.RolesFor(plan, id => t.All.First(p => p.P.Id == id).P, t.In.Practice);
+        }
+
+        private void RefreshAiRoles(TS t)
+        {
+            if (t.In.Human || t.In.Tactic == null) return;
+            t.In.Tactic.Roles = ProjectRoles(t);
+            TacLog(t.Index, "ROLES", string.Join(", ", t.Pitch.Select(p => $"{p.Slot} {RolePlan.Label(p.Job)}")));
+        }
+
+        private bool CanPlanChange(TS t) => CanSub(t) && t.PlanStop != _stop && t.AiHoles.Count == 0 &&
+            (HalfBreak || _tm - t.WindowAt >= _c.MatchSubAiGap || InWindow(t) && t.SubsLeft > t.WindowsLeft) &&
+            !(LastChance(t) && (MatchMinute < 75 || ExtraPossible(t)));
+
+        // Yedek forvet sahaya ancak boş ve uygun bir hücum mevkisinde girer.
+        private void ChaseWithForward(TS t)
+        {
+            var fs = AiFreeSlot(t, "STL", "STR", "STC");
+            if (fs == null || t.Pitch.Count(p => p.Row == 0) >= 2) return;
+            var mids = t.Pitch.Where(p => IsCentralMid(p)).ToList();
+            var off = t.Pitch.Where(p => p.Row == 1 || mids.Count >= 2 && p.Row == 2 && IsCentralMid(p))
+                .Where(p => _tm - p.Rec.OnSecond >= 600)
+                .OrderBy(p => p.Row).ThenBy(RotationEnergy).FirstOrDefault();
+            if (off == null) return;
+            var sub = ChooseReplacement(t, off, fs, ChangeNeed.Shape, b => AiNatural(b.P, fs));
+            if (sub == null) return;
+            TacLog(t.Index, "SUB", $"forward on — {Surname(sub.P.Name)} at {fs} for {Surname(off.P.Name)} ({off.Slot})");
+            t.PlanStop = _stop;
+            Substitute(t, off, sub, fs);
+            t.AiAttSubs = 2;
+        }
+
+        private static bool IsCentralMid(PS p) => (p.Row == 2 || p.Row == 3) && p.Col >= 1 && p.Col <= 3;
+
+
 
         /// <summary>Yapay zekâ takımında boş kalan yer (kırmızı kart, değişiksiz sakatlık, kaleye geçen ya da kaleci için çıkan oyuncunun yeri): menajer ilk ölü topta karar verir (AiCoverHole).</summary>
         private void AiHole(TS t, string slotCode)
@@ -154,7 +271,7 @@ namespace SuperLig.Core.Sim.Matches
             if (hole == null || hole.IsGk || t.Pitch.Any(p => p.Slot == holeCode)) return;
             var outf = t.Pitch.Where(p => !p.Gk).ToList(); if (outf.Count == 0) return;
             var prof = t.In.AiProfile; double min = MatchMinute, prog = _tm / Math.Max(1.0, _r.TotalSeconds);
-            int diff = ti == 0 ? _r.HomeGoals - _r.AwayGoals : _r.AwayGoals - _r.HomeGoals;
+            int diff = ScoreMargin(ti);
             bool wide = hole.Col == 0 || hole.Col == 4;
             int line = hole.Row >= 4 || hole.Row == 3 && wide ? 0 : hole.Row >= 2 ? 1 : 2;   // kaybedilen hat: 0 savunma (kanat bek dâhil) · 1 orta saha (ön libero dâhil) · 2 hücum
             string was = ShapeName(t);
@@ -176,7 +293,7 @@ namespace SuperLig.Core.Sim.Matches
             int si = cand.Count == 0 ? -1 : AiPick(AiW(_c.AiSacrificePick, 0), cand.Count > 1 ? AiW(_c.AiSacrificePick, 1) : 0, cand.Count > 2 ? AiW(_c.AiSacrificePick, 2) : 0);
             var sac = si < 0 ? null : cand[Math.Min(si, cand.Count - 1)];
             var wts = line == 0 ? _c.AiRedDefender : _c.AiRedMidfield;
-            var inP = sac != null && CanSub(t) ? AiBench(t, holeCode, b => AiNatural(b.P, holeCode)) : null;
+            var inP = sac != null && CanSub(t) ? ChooseReplacement(t, sac, holeCode, ChangeNeed.Red, b => AiNatural(b.P, holeCode)) : null;
             bool chasing = diff < 0 && min >= _c.AiRedChaseMinute;
             double wSub = inP != null ? AiW(wts, 0) : 0, wMove = sac != null ? AiW(wts, 1) + (inP == null ? 0.6 * AiW(wts, 0) : 0) : 0, wStay = AiW(wts, 2) * AiStayK(prof, true) * (chasing ? _c.AiRedChaseKeep : 1);
             int pick = AiPick(wSub, wMove, wStay);
@@ -215,32 +332,43 @@ namespace SuperLig.Core.Sim.Matches
         private void AiChaseShape(int ti, int diff, double min)
         {
             var t = _t[ti]; var prof = t.In.AiProfile; double prog = _tm / Math.Max(1.0, _r.TotalSeconds);
-            var outf = t.Pitch.Where(p => !p.Gk).ToList(); double Rate(PS p) => p.Rec.RatingAt(prog);
+            var outf = t.Pitch.Where(p => !p.Gk && _tm - p.Rec.OnSecond >= 600).ToList(); double Rate(PS p) => p.Rec.RatingAt(prog);
             string was = ShapeName(t), fs = AiFreeSlot(t, "STL", "STR", "STC");
             bool Attacker(PS b) => b.P.Position.Group() == PositionGroup.Forward || b.P.Position == Position.CAM || b.P.Position == Position.LW || b.P.Position == Position.RW;
-            var fwdIn = fs != null && CanSub(t) ? AiBench(t, fs, Attacker) : null;
-            var cms = outf.Where(p => (p.Row == 2 || p.Row == 3) && p.Col >= 1 && p.Col <= 3).OrderBy(Rate).ThenBy(p => p.Energy).ToList();
-            var defs = outf.Where(p => p.Row == 4 || p.Row == 3 && (p.Col == 0 || p.Col == 4)).OrderBy(Rate).ThenBy(p => p.Energy).ToList();
-            var amc = fs == null ? null : outf.Where(p => p.Row == 1 && p.Col >= 1 && p.Col <= 3).OrderByDescending(p => AiFit(p, fs)).FirstOrDefault(); string upTo = fs;
+
+            var cms = outf.Where(IsCentralMid).OrderBy(Rate).ThenBy(p => p.Energy).ToList();
+            // Bek veya üçüncü stoper çıkabilir. Son iki merkez savunmacıyı koru.
+            int backs = outf.Count(p => p.Row == 4 && p.Col >= 1 && p.Col <= 3);
+            var defs = outf.Where(p => (p.Row == 4 || p.Row == 3 && (p.Col == 0 || p.Col == 4)) &&
+                (p.Col == 0 || p.Col == 4 || backs >= 3)).OrderBy(Rate).ThenBy(p => p.Energy).ToList();
+            bool spareBack = defs.Count > 0 && outf.Count(p => p.Row == 4 || p.Row == 3 && (p.Col == 0 || p.Col == 4)) >= 4;
+            bool canCommitBack = spareBack && t.Men >= 11 && (diff <= -2 || min >= 82);
+            var leaving = cms.Count >= 2 ? cms[0] : canCommitBack ? defs[0] : null;
+            var fwdIn = fs != null && leaving != null && CanPlanChange(t) && t.Pitch.Count(p => p.Row == 0) < 2
+                ? ChooseReplacement(t, leaving, fs, ChangeNeed.Shape, b => Attacker(b) && AiNatural(b.P, fs)) : null;
+            var amc = fs == null || t.Pitch.Count(p => p.Row == 0) >= 2 ? null : outf.Where(p => p.Row == 1 && p.Col >= 1 && p.Col <= 3 && (int)PositionFit.FamiliarityAtSlot(p.P, fs) <= (int)Familiarity.Competent).OrderByDescending(p => AiFit(p, fs)).FirstOrDefault(); string upTo = fs;
             if (amc == null && cms.Count >= 3) { string ams = AiFreeSlot(t, "AMC", "AMCL", "AMCR"); if (ams != null) { amc = cms.Where(p => p.Row == 2).OrderByDescending(p => AiFit(p, ams)).FirstOrDefault(); upTo = ams; } }
-            var ws = _c.AiChaseShape; double many = outf.Count(p => p.Row == 0) >= 2 ? 0.4 : 1.0;
+            var ws = _c.AiChaseShape; double many = t.Pitch.Count(p => p.Row == 0) >= 2 ? 0.4 : 1.0;
             double w0 = fwdIn != null && cms.Count >= 2 ? AiW(ws, 0) * many : 0;
             double w1 = amc != null ? AiW(ws, 1) * many : 0;
-            double w2 = fwdIn != null && defs.Count >= 4 && t.Men >= 11 && (diff <= -2 || min >= 82) ? AiW(ws, 2) * (prof == AiProfile.Cautious ? 0.3 : prof == AiProfile.Bold ? 2.0 : 1.0) : 0;
+            double w2 = fwdIn != null && canCommitBack ? AiW(ws, 2) * (prof == AiProfile.Cautious ? 0.3 : prof == AiProfile.Bold ? 2.0 : 1.0) : 0;
             double w3 = AiW(ws, 3) * AiStayK(prof, false);
             switch (AiPick(w0, w1, w2, w3))
             {
                 case 0:
                     TacLog(ti, "SHAPE", $"behind — extra forward: {Surname(fwdIn.P.Name)} on at {fs} for {Surname(cms[0].P.Name)} ({cms[0].Slot}); {was} → {ShapeAfter(t, cms[0].Slot, fs)}");
-                    Substitute(t, cms[0], fwdIn, fs); t.AiAttSubs = Math.Max(t.AiAttSubs, 2); break;
+                    t.PlanStop = _stop; Substitute(t, cms[0], fwdIn, fs); t.AiAttSubs = Math.Max(t.AiAttSubs, 2); break;
                 case 1:
-                    { string from = amc.Slot; AiPlace(amc, upTo); AiReshaped(t);
+                    { string from = amc.Slot; AiPlace(amc, upTo); AiReshaped(t); RefreshAiRoles(t); t.PlanStop = _stop;
                       Emit(MatchEventType.Substitution, ti, player: amc.P.Id, text: $"{t.In.Name} reshuffle ({ShapeName(t)}): {Surname(amc.P.Name)} pushed {(Lineup.Slot(upTo).Row == 0 ? "up front" : "forward")}");
                       TacLog(ti, "SHAPE", $"behind — pushed up: {Surname(amc.P.Name)} {from} → {upTo}, no substitution; {was} → {ShapeName(t)}"); }
                     break;
                 case 2:
+                    if (leaving != defs[0])
+                        fwdIn = ChooseReplacement(t, defs[0], fs, ChangeNeed.Shape, b => Attacker(b) && AiNatural(b.P, fs));
+                    if (fwdIn == null) break;
                     TacLog(ti, "SHAPE", $"behind — defender off for a forward: {Surname(fwdIn.P.Name)} on at {fs} for {Surname(defs[0].P.Name)} ({defs[0].Slot}); {was} → {ShapeAfter(t, defs[0].Slot, fs)}");
-                    Substitute(t, defs[0], fwdIn, fs); t.AiAttSubs = Math.Max(t.AiAttSubs, 2); break;
+                    t.PlanStop = _stop; Substitute(t, defs[0], fwdIn, fs); t.AiAttSubs = Math.Max(t.AiAttSubs, 2); break;
                 default: TacLog(ti, "SHAPE", $"behind — shape kept ({was})"); break;
             }
         }
@@ -251,17 +379,17 @@ namespace SuperLig.Core.Sim.Matches
         private void AiProtectShape(int ti, int diff, double min)
         {
             var t = _t[ti]; var prof = t.In.AiProfile; double prog = _tm / Math.Max(1.0, _r.TotalSeconds);
-            var outf = t.Pitch.Where(p => !p.Gk).ToList(); double Rate(PS p) => p.Rec.RatingAt(prog);
+            var outf = t.Pitch.Where(p => !p.Gk && _tm - p.Rec.OnSecond >= 600).ToList(); double Rate(PS p) => p.Rec.RatingAt(prog);
             string was = ShapeName(t);
             PS atk = outf.Count(p => p.Row == 0) >= 2 ? outf.Where(p => p.Row == 0).OrderBy(Rate).ThenBy(p => p.Energy).First() : null;
             atk ??= outf.Where(p => p.Row == 1 && p.Col >= 1 && p.Col <= 3).OrderBy(Rate).ThenBy(p => p.Energy).FirstOrDefault();
             atk ??= outf.Where(p => p.Row == 1).OrderBy(Rate).ThenBy(p => p.Energy).FirstOrDefault();
             int cbs = outf.Count(p => p.Row == 4 && p.Col >= 1 && p.Col <= 3), dms = outf.Count(p => p.Row == 3 && p.Col >= 1 && p.Col <= 3);
             string cs = cbs <= 2 ? AiFreeSlot(t, "DC", "DCL", "DCR") : null, ds = dms == 0 ? AiFreeSlot(t, "DMC", "DML", "DMR") : null;
-            bool can = atk != null && CanSub(t);
-            var cbIn = can && cs != null ? AiBench(t, cs, b => AiNatural(b.P, cs)) : null;
-            var dmIn = can && ds != null ? AiBench(t, ds, b => AiNatural(b.P, ds)) : null;
-            var amc = ds == null ? null : outf.Where(p => p.Row == 1 && p.Col >= 1 && p.Col <= 3).OrderByDescending(p => AiFit(p, ds)).FirstOrDefault();
+            bool can = atk != null && CanPlanChange(t);
+            var cbIn = can && cs != null ? ChooseReplacement(t, atk, cs, ChangeNeed.Shape, b => AiNatural(b.P, cs)) : null;
+            var dmIn = can && ds != null ? ChooseReplacement(t, atk, ds, ChangeNeed.Shape, b => AiNatural(b.P, ds)) : null;
+            var amc = ds == null ? null : outf.Where(p => p.Row == 1 && p.Col >= 1 && p.Col <= 3 && (int)PositionFit.FamiliarityAtSlot(p.P, ds) <= (int)Familiarity.Competent).OrderByDescending(p => AiFit(p, ds)).FirstOrDefault();
             var wings = amc != null ? new List<PS>() : outf.Where(p => p.Row == 1 && (p.Col == 0 || p.Col == 4) && AiFreeSlot(t, p.Col == 0 ? "ML" : "MR") != null).ToList();
             var ws = _c.AiProtectShape;
             double w0 = cbIn != null ? AiW(ws, 0) : 0, w1 = dmIn != null ? AiW(ws, 1) : 0, w2 = amc != null || wings.Count > 0 ? AiW(ws, 2) : 0, w3 = AiW(ws, 3) * AiStayK(prof, true) * (diff >= 2 ? 2 : 1);
@@ -269,17 +397,17 @@ namespace SuperLig.Core.Sim.Matches
             {
                 case 0:
                     TacLog(ti, "SHAPE", $"ahead — extra centre-back: {Surname(cbIn.P.Name)} on at {cs} for {Surname(atk.P.Name)} ({atk.Slot}); {was} → {ShapeAfter(t, atk.Slot, cs)}");
-                    Substitute(t, atk, cbIn, cs); t.AiAttSubs = Math.Max(t.AiAttSubs, 3); break;
+                    t.PlanStop = _stop; Substitute(t, atk, cbIn, cs); t.AiAttSubs = Math.Max(t.AiAttSubs, 3); break;
                 case 1:
                     TacLog(ti, "SHAPE", $"ahead — holding midfielder: {Surname(dmIn.P.Name)} on at {ds} for {Surname(atk.P.Name)} ({atk.Slot}); {was} → {ShapeAfter(t, atk.Slot, ds)}");
-                    Substitute(t, atk, dmIn, ds); t.AiAttSubs = Math.Max(t.AiAttSubs, 3); break;
+                    t.PlanStop = _stop; Substitute(t, atk, dmIn, ds); t.AiAttSubs = Math.Max(t.AiAttSubs, 3); break;
                 case 2:
                     if (amc != null)
-                    { string from = amc.Slot; AiPlace(amc, ds); AiReshaped(t);
+                    { string from = amc.Slot; AiPlace(amc, ds); AiReshaped(t); RefreshAiRoles(t); t.PlanStop = _stop;
                       Emit(MatchEventType.Substitution, ti, player: amc.P.Id, text: $"{t.In.Name} reshuffle ({ShapeName(t)}): {Surname(amc.P.Name)} drops back");
                       TacLog(ti, "SHAPE", $"ahead — dropped back: {Surname(amc.P.Name)} {from} → {ds}, no substitution; {was} → {ShapeName(t)}"); }
                     else
-                    { foreach (var wgp in wings) AiPlace(wgp, wgp.Col == 0 ? "ML" : "MR"); AiReshaped(t);
+                    { foreach (var wgp in wings) AiPlace(wgp, wgp.Col == 0 ? "ML" : "MR"); AiReshaped(t); RefreshAiRoles(t); t.PlanStop = _stop;
                       Emit(MatchEventType.Substitution, ti, text: $"{t.In.Name} reshuffle ({ShapeName(t)}): the wingers drop back");
                       TacLog(ti, "SHAPE", $"ahead — dropped back: wingers into the midfield line ({string.Join(", ", wings.Select(x => Surname(x.P.Name)))}), no substitution; {was} → {ShapeName(t)}"); }
                     break;
@@ -348,7 +476,7 @@ namespace SuperLig.Core.Sim.Matches
         /// Counter Attack, Park the Bus] kura: büyük olasılıkla Counter Attack ya da Park the Bus, az olasılıkla Control Possession, çok az Gegenpress / Wing Play; gerideyken otobüsün ağırlığı
         /// × AiManDownBehindPtbK, öndeyken × AiManDownAheadPtbK. Kura oynanan stili çekerse stil kalır. Eksikken geride stil açma kurası (yukarıdaki) çekilmez.
         /// Diziliş: geride AiChaseShape, önde AiProtectShape (birer kez; yukarıda).
-        /// Değişiklik: geride 65'ten sonra en düşük puanlı hücumcunun (satır 0–1) yerine o yerin en iyi yedeği, 80'den sonra en düşük puanlı orta sahanın yerine yedekteki en iyi forvet / hücum ortası (yerinde oynar —
+        /// Değişiklik: geride 65'ten sonra en düşük puanlı hücumcunun (satır 0–1) yerine o yerin en iyi yedeği, 80'den sonra boş bir forvet mevkisine uygun yedek (merkezde koruma kalır ve
         /// diziliş hamlesiyle forvet girmediyse); önde 80'den sonra en yorgun hücumcunun yerine taze yedek. Bağırış (AiShout): insanla aynı hak —
         /// sayı sınırı yok, bekleme süresi bitince skora göre kendi listesinden kurayla seçtiği bağırış (nasıl karşılanacağını bilmez); devre arasında (sayaç sıfırlanmışken, ikinci yarı başlamadan) bir kez
         /// soyunma odası konuşması; maç içinde ilk bağırış 25. dakikadan önce yapılmaz.</summary>
@@ -360,11 +488,24 @@ namespace SuperLig.Core.Sim.Matches
                 var t = _t[ti]; if (t.In.Human) continue;
                 if (_halfKick && !t.AiHalfTalk) { t.AiHalfTalk = true; AiShout(ti, true); }   // devre arası: ikinci yarı başlamadan (karar aralığını beklemez)
                 int diff = ScoreMargin(ti);
+                if (t.LoggedCoast != t.CoastOn)
+                {
+                    t.LoggedCoast = t.CoastOn;
+                    TacLog(ti, "GAME PLAN", $"margin {diff}, ease off {t.CoastOn}, tempo {Fd(t.D.Tempo)}");
+                }
+                if (t.AiHoles.Count > 0 && !EligibleStop) continue;
                 if (_tm < t.AiNext && t.AiLastMargin == diff) continue;
                 t.AiLastMargin = diff;
                 t.AiNext = _tm + 45;
                 ReviewConnections(t, diff);
-                if (t.AiHoles.Count > 0) { var holes = t.AiHoles.ToList(); t.AiHoles.Clear(); foreach (var holeCode in holes) AiCoverHole(ti, holeCode); }   // eksik kalındı: ilk ölü topta karar
+                if (t.AiHoles.Count > 0)
+                {
+                    var holes = t.AiHoles.Distinct().ToList();
+                    t.AiHoles.Clear();
+                    t.PlanStop = _stop;
+                    foreach (var holeCode in holes) AiCoverHole(ti, holeCode);
+                    RefreshAiRoles(t);
+                }   // eksik kalındı: ilk ölü topta karar
                 var tac = t.In.Tactic; if (tac == null) continue;
                 double min = MatchMinute; var prof = t.In.AiProfile;
                 int early = prof == AiProfile.Bold ? -5 : prof == AiProfile.Cautious ? 5 : 0; double jit = t.AiJit;
@@ -479,32 +620,33 @@ namespace SuperLig.Core.Sim.Matches
                     else CancelInstructions(t);
                 }
                 // diziliş hamlesi (maçta birer kura; son 5 dakikada yok): geride forvet / öne çıkarma / üçlü savunma, önde stoper / ön libero / geri çekme — ya da dokunmama
-                if (_tm < _r.TotalSeconds - 5 * 60)
+                if (EligibleStop && MinutesLeft > 2 && t.PlanStop != _stop)
                 {
                     if (diff < 0 && (t.AiShape & 1) == 0 && min >= _c.AiChaseShapeMinute + early + jit) { t.AiShape |= 1; AiChaseShape(ti, diff, min); }
                     else if (lead == LeadPlan.Protect && (t.AiShape & 2) == 0 && min >= _c.AiProtectShapeMinute - early + jit) { t.AiShape |= 2; AiProtectShape(ti, diff, min); }
                 }
                 // değişiklikler (son 6 dakikada yok; AutoSubs yorgunluğu ayrıca yapar)
-                if (CanSub(t) && _tm < _r.TotalSeconds - 6 * 60)
+                if (CanPlanChange(t) && MinutesLeft >= 1 && _tm >= t.NextPlanReview)
                 {
                     double prog = _tm / Math.Max(1.0, _r.TotalSeconds);
                     if (diff < 0 && t.AiAttSubs == 0 && min >= 65 + early + jit)
                     {
-                        var outP = t.Pitch.Where(p => !p.Gk && p.Row <= 1).OrderBy(p => p.Rec.RatingAt(prog)).ThenBy(p => p.Energy).FirstOrDefault();
-                        var inP = outP == null ? null : BestSub(t, outP);
-                        if (outP != null && inP != null) { t.AiAttSubs = 1; TacLog(ti, "SUB", $"attacking change — {Surname(inP.P.Name)} for {Surname(outP.P.Name)} ({outP.Slot}; rating {outP.Rec.RatingAt(prog):0.0}, energy {outP.Energy:0} → {inP.Energy:0})"); Substitute(t, outP, inP, outP.Slot); }
+                        var outP = t.Pitch.Where(p => !p.Gk && p.Row <= 1 && _tm - p.Rec.OnSecond >= 600).OrderBy(p => p.Rec.RatingAt(prog)).ThenBy(p => p.Energy).FirstOrDefault();
+                        t.NextPlanReview = _tm + 150;
+                        var inP = outP == null ? null : ChooseReplacement(t, outP, outP.Slot, diff < 0 ? ChangeNeed.Chase : ChangeNeed.Protect);
+                        if (outP != null && inP != null) { t.AiAttSubs = 1; TacLog(ti, "SUB", $"attacking change — {Surname(inP.P.Name)} for {Surname(outP.P.Name)} ({outP.Slot}; rating {outP.Rec.RatingAt(prog):0.0}, energy {outP.Energy:0} → {inP.Energy:0})"); t.PlanStop = _stop; Substitute(t, outP, inP, outP.Slot); }
                     }
                     else if (diff < 0 && t.AiAttSubs == 1 && min >= 80 + early + jit)
                     {
-                        var outP = t.Pitch.Where(p => !p.Gk && p.Row == 2).OrderBy(p => p.Rec.RatingAt(prog)).FirstOrDefault();
-                        var inP = t.Bench.Where(b => !b.OnPitch && b.Rec.OnSecond < 0 && !b.P.IsGoalkeeper && (b.P.Position.Group() == PositionGroup.Forward || b.P.Position == Position.CAM || b.P.Position == Position.LW || b.P.Position == Position.RW)).OrderByDescending(b => b.P.Ovr).FirstOrDefault();
-                        if (outP != null && inP != null) { t.AiAttSubs = 2; TacLog(ti, "SUB", $"forward on — {Surname(inP.P.Name)} ({PositionFormat.Fm(inP.P.Position, inP.P.AltPositions)}) for {Surname(outP.P.Name)} at {outP.Slot} (rating {outP.Rec.RatingAt(prog):0.0}); plays out of position, familiarity ×{MatchRatings.FamiliarityFactor(PositionFit.FamiliarityAtSlot(inP.P, Lineup.Slot(outP.Slot))):0.00}"); Substitute(t, outP, inP, outP.Slot); }   // forvet sok: orta sahanın yerine (yerinde oynar)
+                        t.NextPlanReview = _tm + 150;
+                        ChaseWithForward(t);
                     }
                     else if (diff > 0 && min >= 80 - early + jit && t.AiAttSubs < 3)
                     {
-                        var outP = t.Pitch.Where(p => !p.Gk && p.Row <= 1 && p.Energy < 70).OrderBy(p => p.Energy).FirstOrDefault();
-                        var inP = outP == null ? null : BestSub(t, outP);
-                        if (outP != null && inP != null && inP.Energy > outP.Energy + 15) { t.AiAttSubs = 3; TacLog(ti, "SUB", $"fresh legs while ahead — {Surname(inP.P.Name)} for {Surname(outP.P.Name)} ({outP.Slot}; energy {outP.Energy:0} → {inP.Energy:0})"); Substitute(t, outP, inP, outP.Slot); }   // taze bacak: öndeyken yorgun hücumcu çıkar
+                        var outP = t.Pitch.Where(p => !p.Gk && p.Row <= 1 && p.Energy < 70 && _tm - p.Rec.OnSecond >= 600).OrderBy(p => p.Energy).FirstOrDefault();
+                        t.NextPlanReview = _tm + 150;
+                        var inP = outP == null ? null : ChooseReplacement(t, outP, outP.Slot, diff < 0 ? ChangeNeed.Chase : ChangeNeed.Protect);
+                        if (outP != null && inP != null) { t.AiAttSubs = 3; TacLog(ti, "SUB", $"fresh legs while ahead — {Surname(inP.P.Name)} for {Surname(outP.P.Name)} ({outP.Slot}; energy {outP.Energy:0} → {inP.Energy:0})"); t.PlanStop = _stop; Substitute(t, outP, inP, outP.Slot); }   // taze bacak: öndeyken yorgun hücumcu çıkar
                     }
                 }
                 // bağırış: insanla aynı hak — bekleme süresi bitince skora göre listesinden kurayla (ilki 25. dakikadan sonra)
@@ -520,7 +662,7 @@ namespace SuperLig.Core.Sim.Matches
         {
             var t = _t[ti];
             if (t.ShoutAt > -1e8 && _tm < t.ShoutAt + t.ShoutCd) return;
-            int diff = ti == 0 ? _r.HomeGoals - _r.AwayGoals : _r.AwayGoals - _r.HomeGoals; var prof = t.In.AiProfile;
+            int diff = ScoreMargin(ti); var prof = t.In.AiProfile;
             Shout[] order = halfTime
                 ? (diff < 0 ? (prof == AiProfile.Bold ? new[] { Shout.Berate, Shout.Encourage } : new[] { Shout.Encourage })
                    : diff > 0 ? new[] { Shout.Praise, Shout.CalmDown, Shout.Concentrate }

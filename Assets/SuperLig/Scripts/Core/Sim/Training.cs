@@ -318,7 +318,7 @@ namespace SuperLig.Core.Sim
         public readonly double Run, Shape, Support, Rush, Control, Pass, Energy;
         public readonly double Delivery, Keeper;
 
-        public MatchPreparation(TrainingEffect effect, double attendance, bool keeper, Player player)
+        public MatchPreparation(TrainingEffect effect, double attendance, bool keeper, Player player, double? drillReadiness = null, bool requireAttendance = false)
         {
             this = default;
             if (effect == null || attendance <= 0) return;
@@ -329,8 +329,11 @@ namespace SuperLig.Core.Sim
             Energy = Scale(effect.Physical, c.TrainPhysicalEnergyPct, 5);
             if (player != null)
             {
-                if (keeper && player.Position == Position.GK) Keeper = attendance * effect.Drill(player, true);
-                else if (!keeper) Delivery = attendance * effect.Drill(player, false);
+                // Özel çalışma kendi gününün yoklamasını kullanır. Aynı eksik
+                // günü ikinci kez genel katılım oranıyla çarpma.
+                double ready = drillReadiness ?? attendance;
+                if (keeper && player.Position == Position.GK) Keeper = ready * effect.Drill(player, true, requireAttendance);
+                else if (!keeper) Delivery = ready * effect.Drill(player, false, requireAttendance);
             }
             if (keeper) return;
             Run = Scale(effect.Attacking, c.TrainAttackPct, 12);
@@ -615,7 +618,44 @@ namespace SuperLig.Core.Sim
             if (p == null || p.Injured) return 0;
             double joined = p.JoinedOn.HasValue ? Math.Min(1, Math.Max(0, (date.Date - p.JoinedOn.Value.Date).Days / 14.0)) : 1;
             double rest = !human || p.RestUntilDay < 0 ? 1 : 0.75 + Math.Min(4, Math.Max(0, day - p.RestUntilDay - 1)) / 16.0;
-            return joined * rest * (1 - 0.7 * Math.Min(1, Math.Max(0, returnLoad)));
+            return joined * rest * ReturnReadiness(returnLoad);
+        }
+
+        internal static double ReturnReadiness(double returnLoad)
+        {
+            return 1 - 0.7 * Math.Min(1, Math.Max(0, returnLoad));
+        }
+
+        // Etki penceresi son 14 takvim günüdür. Yalnız A takımın çalıştığı
+        // günleri paydada tut. Aynı gün yeniden yazılırsa son bilgi geçerlidir.
+        internal static void RecordAttendance(Player p, int day, bool trained)
+        {
+            if (day < 0 || day < p.SquadWorkDay) return;
+            int shift = Math.Min(14, day - p.SquadWorkDay);
+            p.SquadWorkDays = (ushort)(((p.SquadWorkDays << shift) & 0x3fff) | 1);
+            p.SquadAttended = (ushort)(((p.SquadAttended << shift) & 0x3ffe) | (trained ? 1 : 0));
+            p.SquadWorkDay = day;
+        }
+
+        internal static bool? Attended(Player p, int day)
+        {
+            int lag = p.SquadWorkDay - day;
+            if (day < 0 || lag < 0 || lag >= 14 || (p.SquadWorkDays & (1 << lag)) == 0) return null;
+            return (p.SquadAttended & (1 << lag)) != 0;
+        }
+
+        public static double SquadAttendance(Player p, int matchDay, bool youth)
+        {
+            int known = 0, present = 0;
+            for (int i = 1; i <= 14; i++)
+            {
+                bool? at = Attended(p, matchDay - i);
+                if (!at.HasValue) continue;
+                known++;
+                if (at.Value) present++;
+            }
+            // Eski kayıt veya hiç çalışma yok. Genç takıma kanıtsız katkı verme.
+            return known > 0 ? (double)present / known : youth ? 0 : 1;
         }
 
         public static double[] DayFactors(World world, Club club, int dayIndex, double[] coachByArea)
@@ -740,7 +780,7 @@ namespace SuperLig.Core.Sim
             _drills.Add((date, day, human, keeper, weight));
         }
 
-        public double Drill(Player player, bool keeper)
+        public double Drill(Player player, bool keeper, bool requireAttendance = false)
         {
             if (_drills == null || player == null || player.Injured) return 0;
             double units = 0;
@@ -749,7 +789,9 @@ namespace SuperLig.Core.Sim
                 if (keeper != d.keeper || player.JoinedOn?.Date > d.date) continue;
                 // Eski kayıtlarda yalnız son izin bitişi var. İzin, ayarlardaki
                 // azami süreden önceki çalışmaları geçersiz kılamaz.
-                if (d.human && TeamTraining.Resting(player, d.day)
+                bool? attended = TeamTraining.Attended(player, d.day);
+                if (attended == false || (requireAttendance && !attended.HasValue)) continue;
+                if (attended == null && d.human && TeamTraining.Resting(player, d.day)
                     && player.RestUntilDay - d.day < Math.Max(1, GameConfig.Current.PlayerRestMaxDays)) continue;
                 units += d.weight;
             }

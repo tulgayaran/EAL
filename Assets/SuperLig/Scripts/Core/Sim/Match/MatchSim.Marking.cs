@@ -215,6 +215,32 @@ namespace SuperLig.Core.Sim.Matches
             team.Antic[cover] = (Gx(ti, x + (cut.x - x) * lead), Gy(ti, y + (cut.y - y) * lead));
         }
 
+        // Pasörün yönü ve aynı koridordaki ileri seçenek savunmaya ipucu verir.
+        // Kaleye koşan oyuncunun önüne çıkmak için kale tarafını terk etme.
+        private static double ReadOutlet(PS holder, PS target)
+        {
+            if (holder == null || holder.Gk || holder == target || holder.Team != target.Team ||
+                ThreatLane(holder.Team, holder.Y) != ThreatLane(target.Team, target.Y)) return 0;
+            double dx = target.X - holder.X, dy = target.Y - holder.Y;
+            double ahead = holder.Team == 0 ? dx : -dx;
+            if (ahead < 2 || ahead > 24 || Math.Abs(dy) > 12) return 0;
+            double facing = (dx * holder.FaceX + dy * holder.FaceY) / Math.Sqrt(dx * dx + dy * dy);
+            double drive = target.Team == 0 ? target.VX : -target.VX;
+            return Clamp((facing - 0.5) * 2, 0, 1) * Clamp((3 - drive) / 1.5, 0, 1);
+        }
+
+        private static double OutletReadiness(PS p) =>
+            (p.A.Fm(Attr.Marking) + p.A.Fm(Attr.Anticipation)) / 40.0;
+
+        private static double RecoveryMarkCost(PS p, PS runner, double drive)
+        {
+            double read = (p.A.Fm(Attr.Anticipation) + p.A.Fm(Attr.Positioning) +
+                p.A.Fm(Attr.Marking)) / 60.0;
+            const double lead = 0.6;
+            double gap = Gx(p.Team, p.X + lead * p.VX) - Gx(p.Team, runner.X + lead * runner.VX);
+            return Clamp(gap + 1, 0, 9) * Clamp((drive - 1.5) / 3, 0, 1) * (1.15 - 0.35 * read);
+        }
+
         private (PS second, bool counterMark) AssignMarkers(TS t, bool inPoss, bool dead, double bx, PS holder,
             PS press1, PS press2, PS press3, bool cpReady)
         {
@@ -235,6 +261,7 @@ namespace SuperLig.Core.Sim.Matches
             bool cpMark = cpReady && D.CounterPress >= 0.6 && bx > 45 && _tm - _turnoverAt < 2.0 + 4.0 * D.CounterPress;
             if (!inPoss && !dead && (bx < 80 || cpMark))
             {
+                bool recovering = RecoveringBlock(t, holder, bx);
                 double zonal = Clamp((0.5 - D.Mark) / 0.4, 0, 1);
                 double man = Clamp((D.Mark - 0.5) / 0.4, 0, 1);
                 double Tether(PS p) => (8 + 10 * p.A.Fm(Attr.Marking) / 20.0)
@@ -254,6 +281,15 @@ namespace SuperLig.Core.Sim.Matches
                 }
                 // Ceza sahasında eski eşleşme, yetişemeyen savunmacıya kilitlenmesin.
                 // Başka koşuyu takip eden, pası okuyan veya prese çıkan oyuncuyu çekme.
+                // Geçişte yalnız anlık uzaklık değil, koşucuyla kendi kalesi arasına
+                // girebilme de eşleşme maliyetine yansır. Erişim mesafesi değişmez.
+                double RunCost(PS p, PS o)
+                {
+                    if (!recovering || CpOutlet(o)) return 0;
+                    double drive = ti == 0 ? -o.VX : o.VX;
+                    if (drive <= 1.5 || Gx(ti, o.X) > bx - 2 || Math.Abs(o.Y - 34) > 21) return 0;
+                    return RecoveryMarkCost(p, o, drive);
+                }
                 PS BoxCover(PS p, PS o)
                 {
                     if (!InBoxT(o)) return p;
@@ -275,13 +311,14 @@ namespace SuperLig.Core.Sim.Matches
                 }
                 bool HandOver(PS p, PS o)
                 {
-                    if (zonal == 0 || InBoxT(o) || CpOutlet(o)) return false;
-                    double current = Dist(p, o) + ZoneCost(p, o);
+                    double lag = RunCost(p, o);
+                    if (zonal == 0 && lag < 2 || InBoxT(o) || CpOutlet(o)) return false;
+                    double current = Dist(p, o) + ZoneCost(p, o) + lag;
                     double margin = 2.5 + 5 * (1 - zonal) + 2 * CoordinationGap(p);
                     foreach (var q in pitch)
                         if (q != p && CanMark(q) && !markOf.ContainsKey(q) && _tm >= q.BeatenUntil
                             && !t.Marks.ContainsKey(q) && Dist(q, o) < Tether(q)
-                            && Dist(q, o) + ZoneCost(q, o) + margin < current) return true;
+                            && Dist(q, o) + ZoneCost(q, o) + RunCost(q, o) + margin < current) return true;
                     return false;
                 }
                 var threats = t.Threats; threats.Clear();
@@ -306,7 +343,7 @@ namespace SuperLig.Core.Sim.Matches
                     if (!p.OnPitch || !o.OnPitch || !threatSet.Contains(o) || !CanMark(p) || markOf.ContainsKey(p) || marked.Contains(o)) continue;
                     p = BoxCover(p, o);
                     if (_tm < p.BeatenUntil) continue;
-                    if (HandOver(p, o) || Dist(p, o) + ZoneCost(p, o) > Math.Max(CpOutlet(o) ? 14 : 0, Tether(p)) * 1.3 * (InBoxT(o) && p.Row >= 3 ? 1.5 : 1.0) * (InFocus(opp, o) ? 1 + _c.MatchFocusMark : 1.0) * StarReach(o)) continue;
+                    if (HandOver(p, o) || Dist(p, o) + ZoneCost(p, o) > Math.Max(CpOutlet(o) ? 14 : 0, Tether(p)) * 1.3 * (InBoxT(o) && p.Row >= 3 ? 1.5 : 1.0) * (1 + _c.MatchFocusMark * ReadOutlet(holder, o) * OutletReadiness(p)) * StarReach(o)) continue;
                     markOf[p] = o; marked.Add(o);
                 }
                 var thSorted = t.ThreatsSorted; thSorted.Clear(); thSorted.AddRange(threats); var tk = t.KeyBuf; tk.Clear(); foreach (var z in thSorted) tk.Add(z.pri);
@@ -317,7 +354,7 @@ namespace SuperLig.Core.Sim.Matches
                     var o = th.o; if (marked.Contains(o)) continue;
                     PS best = null; double bd = 99;
                     double reach0 = CpOutlet(o) ? 14 : 0;   // karşı pres adresi: 14 m erişim (forvetin kısa menzili bağlamaz)
-                    double focusReach = InFocus(opp, o) ? 1 + _c.MatchFocusMark : 1.0;   // rakibin hücum odağı alanındaki adam daha erken alınır (öngörülebilir hücum: savunma o bölgeyi okur)
+                    double cue = _c.MatchFocusMark * ReadOutlet(holder, o);
                     double starReach = StarReach(o);
                     bool aerial = CrossThreat(bx, ballY, Gx(ti, o.X));
                     foreach (var p in pitch)
@@ -325,8 +362,8 @@ namespace SuperLig.Core.Sim.Matches
                         if (!CanMark(p) || markOf.ContainsKey(p) || _tm < p.BeatenUntil) continue;
                         double d = Dist(p, o) + ZoneCost(p, o);
                         if (d >= Math.Max(reach0, Tether(p)) * (InBoxT(o) && p.Row >= 3 ? 1.5 : 1.0)
-                            * focusReach * starReach) continue;
-                        double cost = d - _c.MatchStarMarkPri * o.MarkDanger * (MarkerFit(p, aerial) - 0.5);
+                            * (1 + cue * OutletReadiness(p)) * starReach) continue;
+                        double cost = d + RunCost(p, o) - _c.MatchStarMarkPri * o.MarkDanger * (MarkerFit(p, aerial) - 0.5);
                         if (cost < bd) { bd = cost; best = p; }
                     }
                     if (best != null) { markOf[best] = o; marked.Add(o); }
@@ -387,7 +424,6 @@ namespace SuperLig.Core.Sim.Matches
             bool cpMark, double positioning, bool farBack, double laneY)
         {
             int ti = p.Team;
-            var opp = _t[1 - ti];
             var D = _t[ti].D;
             double tx, ty;
             // kale tarafında 2,6 m (adamdan kale ortasına giden doğrultuda — kanattaki adamın taç tarafına değil, kaleye bakan tarafına), top tarafında 0,8 m (pas hattını kapatır, üstüne yapışmaz)
@@ -414,10 +450,10 @@ namespace SuperLig.Core.Sim.Matches
             double mgs = (inBoxM ? 1.5 : 2.6) * (1 - (inBoxM ? 0.16 : 0.3) * tightness);
             double mbs = inBoxM ? 1.0 : 0.8;
             if (cpMark && Dist(mark.X, mark.Y, _b.X, _b.Y) < _c.MatchCpMarkRange) { mgs = 1.2; mbs = 1.8; }   // karşı pres adresi: pas hattında, adama yakın (1,2 m kale tarafı, 1,8 m top tarafı) — ilk pas kesilir ya da verilemez
-            if (InFocus(opp, mark)) mgs *= 1 - _c.MatchFocusMark;   // rakibin odak alanındaki adam daha sıkı alınır (×0,75): odak bölgesindeki alıcı daha az serbest — iyi savunmacıya karşı odak daha az işe yarar
+            double read = OutletReadiness(p);
+            if (!cpMark) mgs *= 1 - _c.MatchFocusMark * ReadOutlet(holder, mark) * read;
             // Her iki ekseni aynı oranda daralt. Sadece kale tarafını kısaltmak
             // karşı pres sırasında markajcıyı alıcıdan uzaklaştırabiliyor.
-            double read = (p.A.Fm(Attr.Marking) + p.A.Fm(Attr.Anticipation)) / 40.0;
             double gapScale = 1 - Clamp(3 * _c.MatchStarMarkTight * mark.MarkDanger * read, 0, 0.30);
             mgs *= gapScale;
             mbs *= gapScale;

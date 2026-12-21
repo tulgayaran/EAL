@@ -179,6 +179,14 @@ namespace SuperLig.Core.Model
         /// o gün dâhil); −1 = dinlenmiyor. İnsan kulübünün A takımında işler (Sim.TeamTraining.Resting; GameSession.DailyCondition): o günlerde iki seans da onun için Rest sayılır, antrenman sakatlığı,
         /// idman maçının maç formu ve bireysel antrenman yoktur; takım kazançları antrenmana çıkanların payıyla çarpılır (TeamTraining.Participation). Kayda girer (v142).</summary>
         public int RestUntilDay { get; set; } = -1;
+
+        // En düşük bit en son kaydedilen çalışmadır. Bilinmeyen gün devamsızlık değildir.
+        internal int SquadWorkDay = -1;
+        internal ushort SquadWorkDays, SquadAttended;
+        internal void ClearSquadWork()
+        {
+            SquadWorkDay = -1; SquadWorkDays = SquadAttended = 0;
+        }
         /// <summary>EK ODAĞIN BAŞLANGICI (Sim.IndividualTraining.FocusStepPercent — TRAINING › Individual'ın PROGRESS çubuğu): odak seçildiğinde, ya da nitelik son ekran basamağını atladığında, niteliğin iç değeri
         /// (1–99); 0 = yazılmamış (odak yok, ya da alan eklenmeden önce başlamış odak — ilk antrenman gününde bugünkü değeri alır). Çubuk bu değerden bir sonraki basamağa giden yolu gösterir: 0'dan başlar. Kayda girer (v143).</summary>
         public int FocusFrom { get; set; }

@@ -403,8 +403,8 @@ namespace SuperLig.Core.Model
         /// Pencereler oyun duruşuna bağlıdır. Eski süre alanları ayar dosyası uyumluluğu için korunur.</summary>
         [DataMember(Order = 158)] public int MatchSubs = 5, MatchSubWindows = 3;
         [DataMember(Order = 159)] public double MatchSubWindowGap = 10, MatchSubHalfGrace = 90;
-        /// <summary>UZATMA (eleme berabere bitince; Sim.Knockouts kuralı, MatchSim.StartExtraTime): ExtraTimeHalfMinutes dakikalık iki yarı; ek süre yarı başına ExtraTimeAddedFirst / ExtraTimeAddedSecond
-        /// aralığından (dakika, iki uç dâhil, maç kurası). Uzatma arasında sahadakilerin enerjisine ExtraTimeRest eklenir (en çok başlangıç enerjisi). Uzatmada ExtraTimeSubs ek değişiklik ve ExtraTimeWindows
+        /// <summary>UZATMA (eleme berabere bitince; Sim.Knockouts kuralı, MatchSim.StartExtraTime): ExtraTimeHalfMinutes dakikalık iki yarı. Ek süre gerçek duruşlarla hesaplanır.
+        /// ExtraTimeAddedFirst ve ExtraTimeAddedSecond eski ayar dosyalarıyla uyum için korunur. Uzatma arasında sahadakilerin enerjisine ExtraTimeRest eklenir (en çok başlangıç enerjisi). Uzatmada ExtraTimeSubs ek değişiklik ve ExtraTimeWindows
         /// ek oyun içi duraklama gelir (IFAB Kural 3; kullanılmamış haklar devreder); uzatma arasındaki ve uzatmanın devre arasındaki değişiklik duraklama sayılmaz (MatchSubHalfGrace).
         /// PENALTI ATIŞLARI (MatchSim.ShootoutStep): sırayla ShootoutKicks'er atış, sonra tek tek. Gol olasılığı maç içi penaltının hesabıdır (MatchXg[Penalty], vurucunun penaltı bileşiği, kalecinin kurtarışı,
         /// enerji ve ruh hali) eksi baskı: ShootoutPressure logit, kaçırırsa takımın elendiği atışta + ShootoutMustScorePressure; baskı soğukkanlılıkla ölçeklenir — çarpan 1 + ShootoutComposureSlope ×
@@ -481,6 +481,18 @@ namespace SuperLig.Core.Model
         /// 40–59, 20–39 ve 20'nin altındayken kaç günde bir. Sakat oyuncuda InjurySharpnessDays: maç formu 60 ve üstünde, 30–59, 15–29 ve 15'in altındayken kaç günde bir (sakatlığın ilk yedi gününde aralık iki katıdır).</summary>
         [DataMember(Order = 347)] public double SharpnessGainMinutes = 15, SharpnessFriendlyShare = 0.75, SharpnessBusyCut = 0.32, SharpnessReturnShare = 0.75, SharpnessLowBonus = 0.35, SharpnessLowFrom = 70;
         [DataMember(Order = 347)] public int[] SharpnessRestDays = { 2, 3, 5, 9 }, InjurySharpnessDays = { 1, 2, 3, 5 };
+        /// <summary>VURUŞ HATASI ÖLÇEĞİ (karar; maç motoru — MatchSim.KickShot): şutta top, oyuncunun nişan aldığı noktadan bitiriciliğe, mesafeye, baskıya ve adımın bozukluğuna bağlı bir hatayla sapar;
+        /// bu çarpan o hatayı büyütür ya da küçültür (penaltı hariç: penaltının hatası ayrıdır). Büyüdükçe kaleyi bulan şut ve gol azalır, dışarı giden şut artar; iyi ile kötü bitiricinin hataları
+        /// arasındaki oran değişmez. 2: dinlenmiş takımların maçında şutların üçte birinden biraz fazlası kaleyi bulur, maç başına gol üçe yakındır. 1: çarpan uygulanmaz.</summary>
+        [DataMember(Order = 348)] public double MatchShotErrorScale = 2.0;
+        /// <summary>PENALTIDA KALECİNİN UZANIŞI (karar; maç motoru — MatchSim.FirstShotHit): kaleci penaltıda köşesini top vurulmadan seçer; doğru köşeye gittiğinde uzanabileceği mesafe bu çarpanla
+        /// kısalır (direğin dibine giden topa yetişemez). Yanlış köşeye giden ya da ortada kalan kalecinin uzanışı ayrıdır (dar). 0,76: kaleyi bulan penaltıların altıda biri kadarı kurtarılır,
+        /// penaltıların dörtte üçü gol olur. 1: kısaltma yok.</summary>
+        [DataMember(Order = 348)] public double MatchPenaltyReach = 0.76;
+        /// <summary>OYUNCU ALIŞKANLIKLARI (Player Traits — veri dosyasındaki oyun stili etiketleri; MatchSim.Preferences): alışkanlıkların maçtaki etkisinin ölçeği — bütün alışkanlık etkileri bununla
+        /// çarpılır (1 tasarlanan ölçü · 0 alışkanlıklar maçta etkisiz · 1'in üstü daha belirgin). Alışkanlık yalnız tercihi değiştirir (seçeneğin ağırlığı, sürüş yönü, deneme isteği); başarı tahmini
+        /// ve uygulama hatası oyuncunun niteliklerinden gelir. Çelişen takım talimatında alışkanlık çalışmaz.</summary>
+        [DataMember(Order = 349)] public double MatchTraitScale = 1.0;
         /// <summary>Yapay zekâ yorgunluk değişikliğinde iki duraklama arası en az (sn): 3 duraklama 58'–85' arasına yayılır (10 dk).</summary>
         [DataMember(Order = 160)] public double MatchSubAiGap = 600;
         /// <summary>Sponsorluk ve başarı (Sim.Finance.SeasonSuccess): ilk sezon herkese IncomeSponsorshipMonthly; sonraki sezonun aylık sponsorluğu = taban × (SponsorFloorPct + (SponsorCeilPct − SponsorFloorPct) × S) / 100,
@@ -550,7 +562,7 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 257)] public double MatchPackedDepth = 22, MatchPackedHalfWidth = 24, MatchPackedFrom = 5, MatchPackedSpan = 2;
         [DataMember(Order = 257)] public double MatchShotCapPace = 12, MatchShotCapSlack = 2, MatchShotCapK = 0.3, MatchShotCapMax = 10, MatchShotCapLong = 1.0, MatchShotCapUrge = 1.0;
         /// <summary>Duran topun gerçek süresi (MatchSim.DeadTime): her duran topta kurulum beklemesinden sonra maç saatinden yenen ek süre (sn, motor saati) — taç, kale vuruşu, serbest vuruş, korner; MatchDeadGoal: golden sonra herkes
-        /// santra yerine dönünce, vuruştan önce. Ek süre ekranda zaman geçirme gibi hızlı sarılır (SimFrame.Waste, MatchWasteScreenSpeed), uzatmaya eklenmez. Top oyunda kalma süresini ve sahiplik sayısını gerçeğe yaklaştırır. 0: kapalı.</summary>
+        /// santra yerine dönünce, vuruştan önce. Bekleme ekranda hızlı sarılır (SimFrame.Waste). Olağan yeniden başlama süresi telafi edilmez. Gol sonrası bekleme tek kez sayılır. Top oyunda kalma süresini ve sahiplik sayısını gerçeğe yaklaştırır. 0: kapalı.</summary>
         [DataMember(Order = 258)] public double MatchDeadThrowIn = 10, MatchDeadGoalKick = 16, MatchDeadFreeKick = 18, MatchDeadCorner = 22, MatchDeadGoal = 50;
         /// <summary>KART ŞARTLARI (MatchSim.Tackles / Foul). Öfke: faul yiyen MatchAngerFouled × (0,6 + 0,8 × Aggression/20) kadar öfkelenir (arkadan ×1,5); sarı kart gören MatchAngerOnYellow × aynı çarpan
         /// (0: sarı kart öfkelendirmez); öfkeli oyuncunun müdahalesinin faul olasılığı × (1 + MatchAngerFoulK × öfke), faulünün sarıya dönme olasılığı × (1 + MatchAngerCardK × öfke); SARI KARTLI oyuncuda öfkenin
@@ -1056,8 +1068,11 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 245)] public double[] LoanPlayingShare = { 0.75, 0.60, 0.45, 0.25 }, LoanRecallPct = { 50, 80 }, LoanSimPlayLow = { 40, 65 }, LoanSimPlayMid = { 65, 85 }, LoanSimPlayHigh = { 82, 96 };
         [DataMember(Order = 245)] public int[] LoanSimApps = { 2, 5 };
         [DataMember(Order = 245)] public int LoanMissedMonths = 2, LoanMaxIn = 4;
-        /// <summary>Eski ayar dosyalarını okuyabilmek için korunur. Motor süre eşiği veya telafi çarpanı kullanmaz.</summary>
-        [DataMember(Order = 189)] public double MatchInjuryFromMin = 0, MatchInjuryFromMax = 0, MatchCardFromMin = 0, MatchCardFromMax = 0, MatchEarlyBoost = 1.0;
+        /// <summary>Maçın ilk dakikaları (karar): sakatlık ve kart (sarı, kırmızı, geciktirme kartı) o maçın eşiğinden önce çıkmaz — 2. dakikada sakatlanıp çıkan ya da kart gören olmasın. Eşik maç başına rastgeledir (maçın seed'inden; sakatlık ve kart için ayrı kura):
+        /// sakatlık MatchInjuryFromMin … MatchInjuryFromMax, kart MatchCardFromMin … MatchCardFromMax dakika arası. 0 / 0: eşik yok.
+        /// MatchEarlyBoost: eşikten sonraki sakatlık (temas ve kas) ve kart (sarı, kırmızı) olasılığının çarpanı — ilk dakikalarda çıkmayanların bir kısmını geri koyar, maç başı toplam az düşer.
+        /// Geciktirme kartı ve sakatlığın ağırlaşması çarpılmaz; eşik yoksa çarpan uygulanmaz.</summary>
+        [DataMember(Order = 189)] public double MatchInjuryFromMin = 10, MatchInjuryFromMax = 15, MatchCardFromMin = 7, MatchCardFromMax = 10, MatchEarlyBoost = 1.12;
         /// <summary>GOL OLMAYAN ŞUTUN SONU — uzaklığa göre (kale ortasına, m): önce "dışarı mı?" kurası, sonra önünde adam varsa blok, kalan kaleyi bulur (kurtarış). Dışarı gitme olasılığı yakından küçük, uzaktan büyük:
         /// MatchShotMissNear (≤ 5 m) · Close (9 m) · Box (14 m) · Edge (20 m) · Long (27 m+), arası doğrusal; vurucunun niteliği 12'den her puan için ∓ MatchShotMissSkill; kafa vuruşunda + MatchShotMissHeader.
         /// Karar: yakından (altıpas, ceza sahası içi) dışarı giden şut gerçek dışı duruyordu — isabetsiz şutların çoğu (≥ %60–70) ceza sahası dışından olmalı; toplamda şutların üçte biri isabetli.
@@ -1069,7 +1084,7 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 192)] public double MatchShotMissNear = 0.03, MatchShotMissClose = 0.10, MatchShotMissBox = 0.30, MatchShotMissEdge = 0.66, MatchShotMissLong = 0.78, MatchShotMissSkill = 0.012, MatchShotMissHeader = 0.12;
         [DataMember(Order = 193)] public double MatchShotBlockFree = 0.20, MatchShotBlockBase = 0.55, MatchShotBlockPer = 0.15, MatchShotBlockNear = 0.20, MatchShotBlockMax = 0.85, MatchFreeKickWall = 0.28, MatchLongShotXg = 1.0, MatchLongShotXgMin = 0.035, MatchLongShotUrge = 1.0;
         /// <summary>Ceza sahası içindeki müdahalenin faul olasılığı çarpanı (dışarıda 0,30): penaltı sıklığı — maç başına ≈ 0,23 penaltı (karar: gerçek ligin biraz altı; Premier League 0,23–0,28; MatchFoulPct ile birlikte ayarlı).</summary>
-        [DataMember(Order = 194)] public double MatchBoxFoulK = 0.051;
+        [DataMember(Order = 194)] public double MatchBoxFoulK = 0.034;
         /// <summary>MENAJER BAŞARI PUANLARI (Sim.ManagerRanking; Home › MANAGER RANKING) — insan menajerlerin sezon içi başarı sıralaması.
         /// SuccessLeague: Premier League'de o anki sıranın puanı (1. … 6.; sonrası 0); son SuccessRelegationSpots sıra (küme düşme hattı) SuccessRelegation.
         /// SuccessGapPerPoint: menajerler arası farkta bir lig puanının karşılığı (her menajer, ligde kendisinden az puanı olan her insan menajerle arasındaki puan farkı kadar alır).
@@ -1469,7 +1484,7 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 130)] public double MatchCounterOutlet = 0.6, MatchCounterPassErr = 0.25;
         /// <summary>Erken orta sapması: MatchEarlyCrossFrom (74 m) gerisinden açılan ortanın sapma σ'sı × (1 + MatchEarlyCrossErr × (74 − x)) — 0,05: 68 m'den ×1,3, 63 m'den ×1,55 (uzun uçuş isabetsiz; Hit early crosses hacim getirir, kalite değil).</summary>
         [DataMember(Order = 131)] public double MatchEarlyCrossErr = 0.05, MatchEarlyCrossFrom = 74;
-        /// <summary>Hücum odağı (Attacking focus): odak alanındaki oyuncu hücumda MatchFocusForward m önde durur, rakip yarı sahasında sürüş faydası × (1 + MatchFocusCarry); rakip savunması odak alanındaki adamı × (1 + MatchFocusMark) erişimle daha erken ve kale tarafı mesafesi × (1 − MatchFocusMark) ile daha sıkı alır (öngörülebilirlik bedeli).</summary>
+        /// <summary>Hücum odağı alanında ileri çıkma payı (m) ve sürüş tercihi. MatchFocusMark, savunmacının aynı koridordaki pas seçeneğini okuyarak markaj erişimini ve yakınlığını artırabileceği üst sınırdır.</summary>
         [DataMember(Order = 132)] public double MatchFocusForward = 5, MatchFocusCarry = 0.15, MatchFocusMark = 0.30;
         /// <summary>Pas alımı (Pass reception; R 0 ayağa … 1 boşluğa): ara pas sapması × (1 + MatchReceptionErr × (R − 0,5) × 2), normal pas sapması ve aceleci pas olasılığı × (1 + ½ MatchReceptionErr × (R − 0,5) × 2).
         /// MatchReceptionSqueeze: rakip savunma hattı ve bloğu bu × (0,5 − R) × 2 m kayar (ayağa oynayana karşı yukarı, boşluğa oynayana karşı geri) — 0 (kapalı): 3 m'de talimatın işaretini ters çeviriyordu (ayağa oynayanın kurulumu baskıya giriyor, boşluğa oynayan derin hatta ara pas bulamıyordu).</summary>

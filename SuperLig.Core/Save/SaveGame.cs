@@ -25,7 +25,8 @@ namespace SuperLig.Core.Save
         /// <summary>Açılabilen en eski kayıt sürümü: 120 ile oyuncu verisi FM27'ye geçti (47 nitelik, CA'dan OVR) — daha eski kayıtlar başka bir nitelik düzeniyle yazılmıştır ve açılmaz.</summary>
         public const int MinVersion = 120;
         private static string TooOld(int version) => $"old save (version {version}): made before the FM27 player data, cannot be loaded";
-        private const int Version = 158;   // 158: gol türleri.
+        private const int Version = 159;   // 159: A takımla çalışma günleri.
+          // 158: gol türleri.
         // 157: etkin süre ve oyuncu aralıkları, yarım saniyelik adımlarla.
         // 156: oyuncu özetinde ihraç nedeni (bayrak bitleri 4–5)
         // 155: bağlı kadro işlemleri ve iptal kimliği
@@ -814,7 +815,8 @@ namespace SuperLig.Core.Save
             w.Write((byte)p.WingBackR); w.Write((byte)p.WingBackL);   // v122
             w.Write(p.SharpLog);   // v129: maç formu günlüğü (Fitness.SharpLogDays bayt)
             w.Write(p.RestUntilDay);   // v142: oyuncu başına dinlenme
-            w.Write(p.FocusFrom);   // v143: ek odağın başlangıç değeri
+            w.Write(p.FocusFrom);
+            w.Write(p.SquadWorkDay); w.Write(p.SquadWorkDays); w.Write(p.SquadAttended);   // v143: ek odağın başlangıç değeri
         }
 
         private static void WriteDraft(BinaryWriter w, DraftState d)
@@ -1543,6 +1545,10 @@ namespace SuperLig.Core.Save
             if (version >= 129) { var log = r.ReadBytes(Sim.Fitness.SharpLogDays); Array.Copy(log, p.SharpLog, Math.Min(log.Length, p.SharpLog.Length)); }
             if (version >= 142) p.RestUntilDay = r.ReadInt32();
             if (version >= 143) p.FocusFrom = r.ReadInt32();
+            if (version >= 159)
+            {
+                p.SquadWorkDay = r.ReadInt32(); p.SquadWorkDays = r.ReadUInt16(); p.SquadAttended = r.ReadUInt16();
+            }
             return p;
         }
 

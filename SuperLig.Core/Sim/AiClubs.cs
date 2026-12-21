@@ -18,7 +18,7 @@ namespace SuperLig.Core.Sim
     ///   ALIM: kulüp pazar dönemi başına AiBuysSummer / AiBuysWinter hak çeker, her gün kalan hak ÷ kalan gün olasılıkla pazara çıkar (FindDeal): mevki sınıfı ihtiyaca göre kurayla seçilir,
     ///     adaylar puanlanır, en iyilerine sırayla gidilir — satan kulüp Sim.TransferAi'nin satış kararını verir, oyuncu gelmeye razı olmalıdır (ClubAppeal.Willing).
     ///     GEREKSİZ ALIM YOK (karar; SlotNeed): gelen oyuncu her durumda en az kulübün yedek seviyesindedir; mevki sınıfı doluysa kulüp o sınıf için yalnız ilk tercihleri ilk 11 ortalamasının
-    ///     altındaysa pazara çıkar ve gelen, şablon sayısındaki son oyuncudan iyi olmalıdır. Uygun aday yoksa alım olmaz (bütçe sonraki döneme kalır).
+    ///     altındaysa pazara çıkar ve gelen, hedef sıradaki son oyuncudan iyi olmalıdır. Uygun aday yoksa alım olmaz (bütçe sonraki döneme kalır).
     ///   TALİP: insan menajerin peşinde olduğu oyuncuya yapay zekâ kulübü iki yoldan talip olur — kendi pazar kurası o oyuncuya denk gelir (FindDeal) ya da menajer bonserviste anlaşınca kurayla
     ///     yarışa girer (FindRival: oyuncu kadrosuna uyan, bonservisi karşılayan, alım hakkı olan kulüp). İkisinde de transfer beklemeye alınır (World.AiMoves) ve oyuncu karar günü seçer.
     ///   TAKAS: kulüp başka yapay zekâ kulübünden alırken bonservisin bir kısmını kendi oyuncusuyla öder (FindDeal → ExchangePick) — bonservis harcanabilir tutarı aşıyorsa her zaman,
@@ -301,7 +301,7 @@ namespace SuperLig.Core.Sim
         /// Kulübün bugünkü alımı (yoksa null; log: günlük satırı). freeOnly: adaylar yalnız serbest oyuncular (ligi oynanmayan kulüp önce serbest oyuncu arar — GameSession.AiClubsDaily). decisionDay: oyuncuyla bir insan menajerin işi sürüyorsa oyuncunun karar günü (sürmüyorsa null) — dönemin kalanına sığmıyorsa o adaya gidilmez.
         ///   1) Mevki sınıfı kurayla (SlotNeed): sınıfta eksik varsa ağırlık = AiNeedBase + eksik × AiNeedDepth + (ilk 11 ortalaması − sınıfın ilk tercihlerinin ortalaması; eksi değilse);
         ///      sınıf doluysa yalnız son terim — ilk tercihleri ilk 11 ortalamasından zayıf olmayan dolu sınıf kuraya girmez.
-        ///   2) Alt sınır (SlotNeed): her durumda en az yedek seviyesi; sınıf doluysa (şablonun hedef sayısı) ayrıca şablon sayısındaki son oyuncu + AiBuyMinGain — gelen oyuncu kadroyu güçlendirir.
+        ///   2) Alt sınır (SlotNeed): her durumda en az yedek seviyesi; sınıf doluysa (planın hedef sayısı) ayrıca hedef sıradaki son oyuncu + AiBuyMinGain — gelen oyuncu kadroyu güçlendirir.
         ///      Üst sınır: ilk 11 ortalaması + AiBuyFitHigh. Kuradan bağımsız koşulları tutmayan aday listeye girmez (Ctx.Conditions: satış hakkı, kadro, ilk 11 koruması).
         ///   3) Harcanabilir tutar: kullanılabilir bütçe × AiBuySpendPct (kura).
         ///   4) Adaylar puan sırasıyla (en çok AiBuyTries): satan kulüp satıyor mu (SellerPrice), bonservis harcanabilir tutarı ve kulübün tavanını (değer × SaleCeiling*) aşmıyor mu,
@@ -315,14 +315,15 @@ namespace SuperLig.Core.Sim
             double best = bi.Best; if (best <= 0) best = squad.Average(q => (double)q.Ovr);
             double depth;   // yedek seviyesi (SquadFiller.DepthLevel ile aynı hesap: OVR sırasında 12.–22. oyuncuların ortalaması; kadro küçükse ortalama − 2)
             { var so = squad.Select(q => q.Ovr).OrderByDescending(o => o).ToList(); var d = so.Skip(11).Take(11).ToList(); depth = d.Count >= 3 ? d.Average() : so.Average() - 2; }
+            var plan = new CoverPlan(x.W, buyer, bi);
             var slots = SquadFiller.Slots;
 
             // 1) mevki sınıfı
             var weights = new double[slots.Length]; var lows = new double[slots.Length]; double total = 0;
             for (int i = 0; i < slots.Length; i++)
             {
-                var have = squad.Where(q => slots[i].positions.Contains(q.P.Position)).Select(q => q.Ovr).OrderByDescending(o => o).ToList();
-                SlotNeed(have, i < First.Length ? First[i] : 1, slots[i].target, best, depth, out weights[i], out lows[i]);   // dolu ve ilk tercihleri güçlü sınıf: ağırlık 0 (kuraya girmez)
+                if (plan.Targets[i] == 0) continue;
+                SlotNeed(plan.Ratings[i], plan.Starters[i], plan.Targets[i], best, depth, out weights[i], out lows[i]);
                 total += weights[i];
             }
             if (total <= 0) { log = "ihtiyaç yok"; return null; }
@@ -338,11 +339,12 @@ namespace SuperLig.Core.Sim
             // 2) + 4) adaylar
             int seen = 0, keep = Math.Max(1, c.AiBuyTries); var top = new List<(Cand cd, double score)>(keep + 1);   // puanı en yüksek AiBuyTries aday (eşitlikte küçük oyuncu id'si)
             int hi = Math.Min(99, (int)Math.Floor(high)), lo = Math.Max(0, (int)Math.Ceiling(low));
-            foreach (var pos in slot.positions)
+            foreach (var bucket in x.ByPos)
                 for (int o = hi; o >= lo; o--)
-                    foreach (var cd0 in x.ByPos[(int)pos][o])
+                    foreach (var cd0 in bucket[o])
                     {
                         var cd = cd0; var p = cd.P;
+                        if (!CoverPlan.Covers(p, si, plan.Tactical)) continue;
                         if (freeOnly && p.ClubId.HasValue) continue;   // yalnız serbest oyuncular (ligi oynanmayan kulübün ilk araması)
                         if (p.ClubId.HasValue)
                         {
@@ -352,7 +354,7 @@ namespace SuperLig.Core.Sim
                             if (!cd.Spare || cd.First11 && best - cd.SellerBest < c.AiBuyStarterGap) continue;
                         }
                         if (x.Blocked.Contains(p.Id)) continue;
-                        double pot = Math.Max(cd.Ovr, p.Potential ?? cd.Ovr);
+                        double pot = ObservedPotential(w, buyer, p, cd.Ovr);
                         double noise = (MoraleModel.Unit(MoraleModel.Salt(seed, ItNoise, p.Id)) * 2 - 1) * c.AiBuyNoise;
                         double score = cd.Ovr + (pot - cd.Ovr) * Development.AgeFactor(p) * c.AiBuyPotentialWeight - Math.Max(0, p.Age - c.AiBuyAgeFrom) * c.AiBuyAgePenalty + noise + RolePreference(buyer, p);   // potansiyel, gelişimin yaş çarpanı kadar sayılır
                         seen++;
@@ -384,6 +386,7 @@ namespace SuperLig.Core.Sim
                 if (due.HasValue && due.Value.Date >= mk.Closes) { late++; continue; }   // karar günü döneme sığmıyor
                 if (!ClubAppeal.Willing(w, p, buyer)) { unwilling++; continue; }
                 log = $"{slot.slot} (ağırlık {weights[si]:0.0} / {total:0.0}; OVR {low:0}–{high:0}; harcanabilir {Money.Format(cap)} / {Money.Format(avail)}); aday {seen}, denenen {tries}";
+                log += "; " + ExplainFit(x, buyer, plan, si, p, cd.Ovr);
                 if (ex != null) log += $"; TAKAS {ex.Name} ({ex.Position} {x.OvrOf(ex)}, {ex.Age}; değer {Money.Format(ex.Value)}, sayılan {Money.Format(credit)}) — istenen {Money.Format(price)}, nakit {Money.Format(fee)}";
                 return new Deal { P = p, Seller = seller, Fee = fee, Slot = slot.slot, Ovr = cd.Ovr, Exchange = ex, Credit = credit, Price = price };
             }
@@ -411,13 +414,193 @@ namespace SuperLig.Core.Sim
             return best < 0 ? 0 : Math.Max(-1.5, Math.Min(1.5, (best - 12) * 0.25));
         }
 
+        // Bir oyuncu en fazla bir kadro yerini doldurur. Önce ilk 11, ardından
+        // rotasyon. Alternatif diziliş aynı anda ikinci bir ilk 11 gerektirmez.
+        internal sealed class CoverPlan
+        {
+            internal readonly int[] Starters, Targets, Minutes;
+            internal readonly List<int>[] Ratings;
+            internal readonly Dictionary<int, int> Assigned = new Dictionary<int, int>();
+            internal readonly bool Tactical;
+            private readonly int maxMinutes;
+            internal CoverPlan(World w, Club club, Ctx.ClubInfo info)
+            {
+                var slots = SquadFiller.Slots;
+                int n = slots.Length;
+                Starters = new int[n]; Targets = new int[n]; Minutes = new int[n];
+                Ratings = Enumerable.Range(0, n).Select(_ => new List<int>()).ToArray();
+                int[] Shape(Tactic t)
+                {
+                    var codes = t?.Lineup?.ShapeCodes.Distinct().ToArray();
+                    if (codes == null || codes.Length != 11 || !codes.Contains("GK")) return null;
+                    var counts = new int[n];
+                    foreach (var code in codes)
+                    {
+                        var slot = Lineup.Slot(code);
+                        if (slot == null) return null;
+                        int group = Array.FindIndex(slots, s => s.positions.Contains(slot.Prefs[0]));
+                        if (group < 0) return null;
+                        counts[group]++;
+                    }
+                    return counts;
+                }
+                var main = Shape(club.Tactic);
+                Tactical = main != null;
+                var today = w.Calendar.Today.Date;
+                int matches = w.MatchesOf(club.Id).Count(m => !m.Played && m.Date.Date >= today && m.Date.Date < today.AddDays(28));
+                maxMinutes = matches * 90;
+                if (!Tactical)
+                {
+                    for (int i = 0; i < n; i++)
+                    {
+                        Starters[i] = First[i]; Targets[i] = slots[i].target;
+                        Minutes[i] = First[i] * maxMinutes;
+                    }
+                }
+                else
+                {
+                    var alternate = club.Tactics.Where(t => t != club.Tactic).Select(Shape)
+                        .FirstOrDefault(a => a != null && !a.SequenceEqual(main)) ?? main;
+                    // Önümüzdeki dört haftanın toplam dakika ihtiyacı. Ana plan iki
+                    // maç, alternatif bir maç ağırlığında. En yoğun hatlara derinlik ekle.
+                    for (int i = 0; i < n; i++)
+                    {
+                        Starters[i] = main[i];
+                        Targets[i] = main[i] + alternate[i];
+                        Minutes[i] = matches * 30 * (2 * main[i] + alternate[i]);
+                    }
+                    Targets[0] = slots[0].target;
+                    int depth = slots.Sum(s => s.target) - Targets.Sum();
+                    foreach (int i in Enumerable.Range(1, n - 1).Where(i => Targets[i] > 0)
+                        .OrderByDescending(i => 2 * main[i] + alternate[i]).ThenBy(i => i).Take(depth))
+                        Targets[i]++;
+                }
+
+                // Önce tek mevkili oyuncular. Çok yönlü oyuncu yalnız en çok
+                // açık kalan uygun gruba yazılır. Ana mevki ve OVR eşitlikleri kararlıdır.
+                var players = Enumerable.Range(0, info.Count).Where(k => !info.Players[k].Retiring)
+                    .Select(k => (k, groups: Enumerable.Range(0, n).Where(i => Targets[i] > 0 &&
+                        Covers(info.Players[k], i, Tactical)).ToArray()))
+                    .OrderBy(q => q.groups.Length).ThenByDescending(q => info.Ovr[q.k]).ThenBy(q => info.Players[q.k].Id).ToArray();
+                foreach (var q in players)
+                {
+                    if (q.groups.Length == 0) continue;
+                    var p = info.Players[q.k];
+                    int g = q.groups.OrderByDescending(i => Starters[i] > Ratings[i].Count)
+                        .ThenByDescending(i => (Targets[i] - Ratings[i].Count) / (double)Targets[i])
+                        .ThenByDescending(i => slots[i].positions.Contains(p.Position))
+                        .ThenByDescending(i => Minutes[i]).ThenBy(i => i).First();
+                    Assigned[p.Id] = g;
+                    Ratings[g].Add(info.Ovr[q.k]);
+                }
+                foreach (var group in Ratings) group.Sort((a,b) => b.CompareTo(a));
+            }
+
+            internal static bool Covers(Player p, int group, bool flexible)
+            {
+                foreach (var pos in SquadFiller.Slots[group].positions)
+                    if (p.Position == pos || flexible && !p.IsGoalkeeper && pos != Position.GK && p.PosRating(pos) >= Rating.PositionFit.AccomplishedMin) return true;
+                return false;
+            }
+
+            internal int ExpectedMinutes(int group, int rating)
+            {
+                int rank = 1 + Ratings[group].Count(o => o > rating);
+                return Math.Min(maxMinutes, Minutes[group] / Math.Max(Starters[group], rank));
+            }
+        }
+
+        // İki ayrı on bir kur. Bir A takım oyuncusu iki farklı yerin yedeği sayılamaz.
+        // Her terfi en zayıf karşılığı değiştirir. Aynı yerde üçüncü bir adaya boş yer açılmaz.
+        internal static List<Player> AcademyPromotions(World w, Club club, List<Player> candidates)
+        {
+            var promoted = new List<Player>();
+            int room = GameConfig.Current.AiSquadMax - club.PlayerIds.Count;
+            if (room <= 0 || candidates.Count == 0 || club.IsHuman || club.PoolOnly) return promoted;
+
+            var tactic = club.Tactic;
+            var codes = tactic.Lineup?.ShapeCodes.Distinct().ToArray();
+            if (codes == null || codes.Length != 11 || !codes.Contains("GK") || codes.Any(code => Lineup.Slot(code) == null))
+                codes = Lineup.FormationSlots(null);
+            var seniors = w.PlayersOf(club).Where(p => !p.Retiring && w.Leaving(p) == null).ToList();
+            double depth = SquadFiller.DepthLevel(seniors);
+            double Score(Player p, PitchSlot slot)
+            {
+                int role = tactic.Roles.At(slot.Code);
+                double fit = role == 0 ? 0 : Math.Max(-1.5, Math.Min(1.5, (RolePlan.Fit(p, role) - 12) * 0.25));
+                return Rating.PositionFit.BestAtSlot(p, slot).ovr + fit;
+            }
+            bool Familiar(Player p, PitchSlot slot) =>
+                p != null && Rating.PositionFit.FamiliarityAtSlot(p, slot) <= Rating.Familiarity.Accomplished;
+
+            var places = new List<(PitchSlot slot, double level)>();
+            for (int pass = 0; pass < 2; pass++)
+            {
+                var xi = Rating.BestXi.Solve(seniors, null, Score, false, codes);
+                foreach (var pick in xi.Picks)
+                {
+                    // Boş veya zorunluluktan yabancı mevkide oynanan yerde takımın rotasyon düzeyini ara.
+                    var p = pick.Player;
+                    places.Add((pick.PitchSlot, Familiar(p, pick.PitchSlot) ? Score(p, pick.PitchSlot) : depth));
+                    if (p != null) seniors.Remove(p);
+                }
+            }
+            var upgrades = candidates.SelectMany(p => places.Select((place, i) => (p, i, place))
+                    .Where(x => Familiar(p, x.place.slot))
+                    .Select(x => (p, x.i, score: Score(p, x.place.slot), x.place.level)))
+                .Where(x => x.score > x.level)
+                .OrderByDescending(x => x.score - x.level).ThenByDescending(x => x.score)
+                .ThenBy(x => x.p.Id).ThenBy(x => x.i);
+            var filled = new HashSet<int>();
+            foreach (var x in upgrades)
+            {
+                if (promoted.Contains(x.p) || !filled.Add(x.i)) continue;
+                promoted.Add(x.p);
+                if (promoted.Count == room) break;
+            }
+            return promoted;
+        }
+
+        private static CoverPlan CurrentPlan(World w, Club club)
+        {
+            var ctx = new Ctx { W = w, Mk = Market(w) };
+            return new CoverPlan(w, club, ctx.Info(club));
+        }
+
+        /// <summary>Kadro planındaki eksikler. İkinci sayı ilk 11 dahil tüm hedef kadroyu kapsar.</summary>
+        public static (bool tactical, int missingStarters, int missingTotal) Coverage(World w, Club club)
+        {
+            var plan = CurrentPlan(w, club);
+            int Missing(int[] required) => required.Select((n, i) => Math.Max(0, n - plan.Ratings[i].Count)).Sum();
+            return (plan.Tactical, Missing(plan.Starters), Missing(plan.Targets));
+        }
+
+        // Kulüp ve oyuncu başına aynı gözlem. Gün içinde yeniden arama yapmak
+        // daha isabetli yeni bir tahmin üretmez. Kulüp izleme kalitesi Knowledge ile aynı ölçekte.
+        internal static int ObservedPotential(World w, Club club, Player p, int ovr)
+        {
+            int pa = Math.Max(ovr, p.Potential ?? ovr);
+            long key = MoraleModel.Salt(w.Settings.Seed, club.Id, p.Id, ScoutJobs.ItJudge + (int)StaffAttr.JudgingPotential);
+            if (MoraleModel.Unit(key) * 100 < Knowledge.CorrectPct(club.ScoutLevel)) return pa;
+            int spread = Math.Max(1, GameConfig.Current.ScoutSearchJudgeDev);
+            int dev = Math.Min(spread, 1 + (int)(MoraleModel.Unit(MoraleModel.Salt(key, 1)) * spread));
+            return Math.Max(ovr, Math.Min(99, pa + (MoraleModel.Unit(MoraleModel.Salt(key, 2)) < 0.5 ? -dev : dev)));
+        }
+
+        private static string ExplainFit(Ctx x, Club buyer, CoverPlan plan, int group, Player p, int ovr)
+        {
+            return $"açık {Math.Max(0, plan.Targets[group] - plan.Ratings[group].Count)}, yaş {p.Age}, " +
+                $"beklenen dakika {plan.ExpectedMinutes(group, ovr)}/{plan.Minutes[group]}, rol {RolePreference(buyer,p):0.00}, " +
+                $"potansiyel tahmini {ObservedPotential(x.W,buyer,p,ovr)}, plan {(plan.Tactical ? "taktik" : "şablon")}";
+        }
+
         private static bool Better(double score, int id, (Cand cd, double score) other) => score > other.score || score == other.score && id < other.cd.P.Id;
 
         /// <summary>MEVKİ SINIFININ ALIM ÖLÇÜLERİ — GEREKSİZ ALIM YOK (karar; FindDeal ve Fits aynı kuralı kullanır). ovrs: kulübün o sınıftaki oyuncularının OVR'ları, büyükten küçüğe;
-        /// first: sınıfın ilk tercih sayısı (First); target: şablonun hedef sayısı; best: ilk 11 ortalaması; depth: yedek seviyesi.
+        /// first: sınıfın ilk tercih sayısı (First); target: planın hedef sayısı; best: ilk 11 ortalaması; depth: yedek seviyesi.
         ///   need — pazara çıkma ağırlığı. Sınıfta EKSİK varsa AiNeedBase + eksik × AiNeedDepth + (ilk 11 ortalaması − ilk tercihlerin ortalaması; eksi değilse). SINIF DOLUYSA yalnız son terim:
         ///          ilk tercihleri ilk 11 ortalamasından zayıf değilse 0 — kulüp dolu mevki için pazara çıkmaz.
-        ///   low  — gelenin en düşük OVR'ı. Her durumda en az kulübün YEDEK SEVİYESİ; sınıf doluysa ayrıca şablon sayısındaki son oyuncudan AiBuyMinGain yüksek (sınıfın en zayıfından değil:
+        ///   low  — gelenin en düşük OVR'ı. Her durumda en az kulübün YEDEK SEVİYESİ; sınıf doluysa ayrıca hedef sıradaki son oyuncudan AiBuyMinGain yüksek (sınıfın en zayıfından değil:
         ///          fazla dolu sınıftaki genç ya da üçüncü kaleci çıtayı düşürmez).</summary>
         private static void SlotNeed(List<int> ovrs, int first, int target, double best, double depth, out double need, out double low)
         {
@@ -499,16 +682,16 @@ namespace SuperLig.Core.Sim
             all.Sort((a, b) => b.CompareTo(a));
             double best = bi.Best; if (best <= 0) best = all.Average();
             var bench = all.Skip(11).Take(11).ToList(); double depth = bench.Count >= 3 ? bench.Average() : all.Average() - 2;   // yedek seviyesi (FindDeal ile aynı hesap)
+            var plan = new CoverPlan(x.W, buyer, bi);
             var slots = SquadFiller.Slots;
 
             // 1) mevki sınıfı ve 2) alt sınır
             var weights = new double[slots.Length]; var lows = new double[slots.Length]; double total = 0;
             for (int i = 0; i < slots.Length; i++)
             {
-                var have = new List<int>();
-                for (int k = 0; k < bi.Count; k++) if (slots[i].positions.Contains(bi.Players[k].Position)) have.Add(bi.Ovr[k]);
-                have.Sort((a, b) => b.CompareTo(a));
-                int first = i < First.Length ? First[i] : 1, deficit = Math.Max(0, slots[i].target - have.Count);
+                if (plan.Targets[i] == 0) continue;
+                var have = plan.Ratings[i];
+                int first = Math.Max(1, plan.Starters[i]), deficit = Math.Max(0, plan.Targets[i] - have.Count);
                 double sum = 0; for (int k = 0; k < first; k++) sum += k < have.Count ? have[k] : depth - 5;   // ilk tercihi olmayan yer: yedek seviyesinin altı sayılır
                 weights[i] = Math.Max(0, c.AiNeedBase) + Math.Max(0, best - sum / first) + deficit * Math.Max(0, c.AiNeedDepth);
                 lows[i] = have.Count >= first ? have[first - 1] + c.AiBuyMinGain : depth;   // ilk tercihlerin en zayıfından iyi: oynayacak
@@ -522,12 +705,13 @@ namespace SuperLig.Core.Sim
             // 3) + 4) adaylar
             int seen = 0, weak = 0, kept = 0, wanted = 0; Cand top = default; Club topFrom = null; double topScore = 0;
             int hi = Math.Min(99, (int)Math.Floor(high)), lo = Math.Max(0, (int)Math.Ceiling(low));
-            foreach (var pos in slot.positions)
+            foreach (var bucket in x.ByPos)
                 for (int o = hi; o >= lo; o--)
-                    foreach (var cd in x.ByPos[(int)pos][o])
+                    foreach (var cd in bucket[o])
                     {
                         var p = cd.P;
                         if (!p.ClubId.HasValue || p.ClubId.Value == buyer.Id || x.Blocked.Contains(p.Id)) continue;
+                        if (!CoverPlan.Covers(p, si, plan.Tactical)) continue;
                         var from = w.GetClub(p.ClubId.Value); if (from == null || from.IsHuman || from.PoolOnly) continue;
                         var fi = x.Info(from);
                         if (fi.Best < best + c.LoanLowerGap) { weak++; continue; }   // veren kulüp kiralayandan güçlü olmalı
@@ -543,14 +727,14 @@ namespace SuperLig.Core.Sim
                         if (loansOut != null && loansOut(from) >= c.AiLoanMaxOut) { kept++; continue; }
                         if (chased != null && chased(p)) { wanted++; continue; }
                         seen++;
-                        double pot = cd.Ovr + (Math.Max(cd.Ovr, p.Potential ?? cd.Ovr) - cd.Ovr) * Development.AgeFactor(p);   // potansiyel, gelişimin yaş çarpanı kadar sayılır
+                        double pot = cd.Ovr + (ObservedPotential(w, buyer, p, cd.Ovr) - cd.Ovr) * Development.AgeFactor(p);   // potansiyel, gelişimin yaş çarpanı kadar sayılır
                         double noise = (MoraleModel.Unit(MoraleModel.Salt(seed, ItLoanNoise, p.Id)) * 2 - 1) * c.AiBuyNoise;
                         double score = cd.Ovr + (pot - cd.Ovr) * c.AiLoanPotentialWeight + noise + RolePreference(buyer, p);
                         if (topFrom == null || score > topScore || score == topScore && p.Id < top.P.Id) { top = cd; topFrom = from; topScore = score; }
                     }
             string range = $"{slot.slot} (ağırlık {weights[si]:0.0} / {total:0.0}; OVR {low:0}–{high:0})";
             if (topFrom == null) { log = $"{range}: kiralık yok — zayıf kulübün oyuncusu {weak}, kadro sınırı {kept}, insan menajerin peşinde {wanted}"; return null; }
-            log = $"{range}; aday {seen}";
+            log = $"{range}; aday {seen}; " + ExplainFit(x, buyer, plan, si, top.P, top.Ovr);
             return new LoanPick { P = top.P, From = topFrom, Ovr = top.Ovr, Fit = top.Ovr - best, Slot = slot.slot };
         }
 
@@ -559,7 +743,7 @@ namespace SuperLig.Core.Sim
             => Math.Max(1, MoraleModel.Pick(GameConfig.Current.AiSnatchWarnDays, MoraleModel.Salt(w.Settings.Seed, buyer.Id, p.Id, ItWarn + w.Calendar.Season)));
 
         /// <summary>Oyuncu kulübün kadrosuna uyuyor mu — FindDeal'in kuralı (SlotNeed): kulüp o mevki sınıfı için pazara çıkar mı (dolu sınıfta yalnız ilk tercihleri ilk 11 ortalamasının altındaysa)
-        /// ve OVR aralığı: alt sınır en az yedek seviyesi, sınıf doluysa ayrıca şablon sayısındaki son oyuncu + AiBuyMinGain; üst sınır ilk 11 ortalaması + AiBuyFitHigh.</summary>
+        /// ve OVR aralığı: alt sınır en az yedek seviyesi, sınıf doluysa ayrıca hedef sıradaki son oyuncu + AiBuyMinGain; üst sınır ilk 11 ortalaması + AiBuyFitHigh.</summary>
         private static bool Fits(Ctx x, Club buyer, Player p, int ovr)
         {
             var c = GameConfig.Current; var bi = x.Info(buyer); if (bi.Count == 0) return false;
@@ -568,14 +752,12 @@ namespace SuperLig.Core.Sim
             double best = bi.Best; if (best <= 0) best = all.Average();
             var d = all.Skip(11).Take(11).ToList(); double depth = d.Count >= 3 ? d.Average() : all.Average() - 2;
             int hi = Math.Min(99, (int)Math.Floor(best + c.AiBuyFitHigh));
+            var plan = new CoverPlan(x.W, buyer, bi);
             var slots = SquadFiller.Slots;
             for (int i = 0; i < slots.Length; i++)
             {
-                var slot = slots[i]; if (!slot.positions.Contains(p.Position)) continue;
-                var have = new List<int>();
-                for (int k = 0; k < bi.Count; k++) if (slot.positions.Contains(bi.Players[k].Position)) have.Add(bi.Ovr[k]);
-                have.Sort((a, b) => b.CompareTo(a));
-                SlotNeed(have, i < First.Length ? First[i] : 1, slot.target, best, depth, out double need, out double low);
+                if (plan.Targets[i] == 0 || !CoverPlan.Covers(p, i, plan.Tactical)) continue;
+                SlotNeed(plan.Ratings[i], plan.Starters[i], plan.Targets[i], best, depth, out double need, out double low);
                 if (need > 0 && ovr >= Math.Max(0, (int)Math.Ceiling(low)) && ovr <= hi) return true;   // kulübün pazara çıkmayacağı (dolu, ilk tercihleri güçlü) sınıfın oyuncusuna talip de olmaz
             }
             return false;
@@ -614,15 +796,14 @@ namespace SuperLig.Core.Sim
         public static int ContractYears(World w, Club buyer, Player p)
             => Math.Max(1, MoraleModel.Pick(GameConfig.Current.AiContractYears, MoraleModel.Salt(w.Settings.Seed, buyer.Id, p.Id, ItYears + w.Calendar.Season)));
 
-        /// <summary>Alımdan sonra transfer listesine konacak oyuncu: kadro AiSquadMax'a vardıysa ve gelen oyuncunun mevki sınıfı şablonun hedef sayısını aştıysa o sınıfın listede olmayan,
+        /// <summary>Alımdan sonra transfer listesine konacak oyuncu: kadro AiSquadMax'a vardıysa ve gelen oyuncunun mevki sınıfı planın hedef sayısını aştıysa o sınıfın listede olmayan,
         /// OVR'ı en düşük (eşitlikte yaşlı) oyuncusu — gelenin kendisi değil; yoksa null.</summary>
         public static Player Surplus(World w, Club club, Player arrived)
         {
             if (club.PlayerIds.Count < GameConfig.Current.AiSquadMax) return null;
-            var slot = SquadFiller.Slots.FirstOrDefault(s => s.positions.Contains(arrived.Position));
-            if (slot.positions == null) return null;
-            var have = w.PlayersOf(club).Where(p => slot.positions.Contains(p.Position)).ToList();
-            if (have.Count <= slot.target) return null;
+            var plan = CurrentPlan(w, club);
+            if (!plan.Assigned.TryGetValue(arrived.Id, out int group) || plan.Ratings[group].Count <= plan.Targets[group]) return null;
+            var have = w.PlayersOf(club).Where(p => plan.Assigned.TryGetValue(p.Id, out int i) && i == group);
             return have.Where(p => p.Id != arrived.Id && !p.TransferListed && !p.Retiring && w.LoanLive(p.Id) == null).OrderBy(p => p.Ovr).ThenByDescending(p => p.Age).ThenBy(p => p.Id).FirstOrDefault();
         }
 

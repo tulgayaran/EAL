@@ -438,7 +438,9 @@ namespace SuperLig.Core.Sim
             // Diziliş değerlendirmesinde kondisyon, maç yükü ve gözlenen rakip davranışı birlikte ele alınır.
             // Aynı kondisyonla sık oynayan oyuncu ile dinlenmiş alternatif arasında
             // menajer, maçın önemi ve yakın fikstüre göre tercih yapar.
-            var loads = Fitness.RecentLoads(world, ctx.Date, new HashSet<int>(club.PlayerIds));
+            var selection = new HashSet<int>(club.PlayerIds);
+            if (!club.IsHuman) selection.UnionWith(club.YouthPlayerIds);
+            var loads = Fitness.RecentLoads(world, ctx.Date, selection);
             bool soon = world.MatchesOf(club.Id).Any(m => !m.Played && m.Date.Date > ctx.Date.Date && m.Date.Date <= ctx.Date.Date.AddDays(3));
             double caution = profile == AiProfile.Cautious ? 1.15 : profile == AiProfile.Bold ? 0.85 : 1;
             double rotation = (lowKey ? 7 : congested || soon ? 5 : 3) * caution;
@@ -510,6 +512,12 @@ namespace SuperLig.Core.Sim
         // team style and what this particular XI can execute.
         internal static RolePlan AssignRoles(World world, Club club, Tactic t)
         {
+            return RolesFor(t, id => world.GetPlayer(id), (id, job) => club.Familiarity.Practice(id, job));
+        }
+
+        // Maç içinde yalnız maçın dondurulmuş oyuncu ve çalışma bilgilerini kullan.
+        internal static RolePlan RolesFor(Tactic t, Func<int, Player> playerAt, Func<int, int, int> practice)
+        {
             var result = new RolePlan();
             var shape = t.Lineup;
             if (shape == null) return result;
@@ -530,24 +538,29 @@ namespace SuperLig.Core.Sim
                 if (!RolePlan.Accepts(i, cover)) continue;
                 int? id = shape.PlayerAt(Lineup.Pitch[i].Code);
                 if (!id.HasValue) continue;
-                var player = world.GetPlayer(id.Value);
+                var player = playerAt(id.Value);
                 if (player == null) continue;
                 double gain = RolePlan.Fit(player, cover) - 0.6 * RolePlan.Fit(player, line);
                 if (gain > advantage) { recovery = i; advantage = gain; }
             }
+            // Ön liberosuz, asimetrik dizilişte de bir merkez oyuncusu geride kalsın.
+            string guard = null;
+            if (!pivot)
+                foreach (var code in new[] { "MCL", "MC", "MCR" })
+                    if (shape.PlayerAt(code).HasValue) { guard = code; break; }
             bool overlap = false, creator = false, stopper = false;
             for (int i = 0; i < Lineup.Pitch.Length; i++)
             {
                 var slot = Lineup.Pitch[i];
                 int? id = shape.PlayerAt(slot.Code);
                 if (!id.HasValue) continue;
-                var p = world.GetPlayer(id.Value);
+                var p = playerAt(id.Value);
                 if (p == null) continue;
                 bool side = slot.Col == 0 || slot.Col == 4;
                 bool back = side && slot.Row >= 3;
                 bool wideForward = side && !back;
                 bool pair = slot.Row == 0 && slot.Col == 1 && shape.PlayerAt("STR").HasValue;
-                bool screen = !side && (slot.Row == 3 || (!pivot && slot.Row == 2 && slot.Col == 1));
+                bool screen = !side && (slot.Row == 3 || slot.Code == guard);
                 RoleDuty duty = RoleDuty.Support;
                 if (screen || slot.IsGk && !press || back && cautious) duty = RoleDuty.Defend;
                 else if (slot.Row == 0 && !pair || wideForward && !cautious && (slot.Col == 0 || push)
@@ -566,7 +579,7 @@ namespace SuperLig.Core.Sim
                     if (screen && task != RoleDuty.Defend) continue;
                     bool maker = job == PlayerRole.AdvancedPlaymaker || job == PlayerRole.DeepLyingPlaymaker ||
                         job == PlayerRole.WidePlaymaker;
-                    double score = RolePlan.Fit(p, value) + (task == duty ? 2.1 : 0) + 0.006 * club.Familiarity.Practice(p.Id, value);
+                    double score = RolePlan.Fit(p, value) + (task == duty ? 2.1 : 0) + 0.006 * practice(p.Id, value);
                     if (maker && creator) score -= 2.1;
                     if (press && (job == PlayerRole.PressingForward || job == PlayerRole.BallWinningMidfielder ||
                         job == PlayerRole.SweeperKeeper || job == PlayerRole.BoxToBox)) score += 2.3;

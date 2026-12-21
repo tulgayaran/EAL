@@ -139,6 +139,7 @@ namespace SuperLig.Core.Sim.Matches
             var t = _t[team]; if (!t.In.Human) return;
             t.In.Human = false;
             t.AiBaseMent = t.In.Tactic?.Mentality ?? Mentality.Balanced; t.AiBaseInstr = t.In.Tactic?.InstrCopy() ?? new int[Tactic.InstructionCount]; t.AiNext = _tm; t.LastSubCheck = -1e9;
+            t.LastReviewStop = -1;
             TakeOverChanges(t);
             Emit(MatchEventType.Substitution, team, text: $"{t.In.Name}: the assistant takes charge — manager offline");
             TacLog(team, "TAKEOVER", "manager offline — AI in charge from here (fatigue substitutions, mentality and instructions for the score; today's instructions as the base)");
@@ -553,7 +554,7 @@ namespace SuperLig.Core.Sim.Matches
             for (int i = 0; i < 2; i++)
             {
                 var t = _t[i]; DrawCoast(t, i); if (!t.CoastPick) continue;
-                int lead = i == 0 ? _r.HomeGoals - _r.AwayGoals : _r.AwayGoals - _r.HomeGoals;
+                int lead = ScoreMargin(i);
                 if ((lead >= _c.MatchCoastLead) != t.CoastOn) return true;
             }
             return false;
@@ -576,7 +577,7 @@ namespace SuperLig.Core.Sim.Matches
                 DrawCoast(t, i); t.CoastOn = false;
                 if (t.CoastPick && _r != null && _c.MatchCoastLead > 0 && _c.MatchCoastDials != null && _c.MatchCoastDials.Length >= 4)
                 {
-                    int lead = i == 0 ? _r.HomeGoals - _r.AwayGoals : _r.AwayGoals - _r.HomeGoals;
+                    int lead = ScoreMargin(i);
                     if (lead >= _c.MatchCoastLead) { t.CoastOn = true; var cd = _c.MatchCoastDials; double sh = _c.MatchCoastAiShare; d.Tempo = Clamp(d.Tempo + cd[0] * sh, 0, 1); d.Press = Clamp(d.Press + cd[1] * sh, 0, 1); d.Risk = Clamp(d.Risk + cd[2] * sh, 0, 1); d.Forward = Clamp(d.Forward + cd[3] * sh, 0, 1); d.TimeWaste = Math.Max(d.TimeWaste, _c.MatchCoastTimeWaste * sh); }
                 }
                 t.D = d;
@@ -718,6 +719,8 @@ namespace SuperLig.Core.Sim.Matches
 
         private PS BestSub(TS t, PS outP)
         {
+            if (!outP.Gk && !t.In.Human)
+                return ChooseReplacement(t, outP, outP.Slot, ChangeNeed.Injury);
             var slot = Lineup.Slot(outP.Slot);
             return t.Bench.Where(b => !b.OnPitch && b.Rec.OnSecond < 0 && b.P.IsGoalkeeper == outP.Gk &&
                 !_waiting.Any(r => r.Team == t.Index && r.Edits.Any(e => e.Kind == 0 && e.B == b.P.Id)))
@@ -734,7 +737,11 @@ namespace SuperLig.Core.Sim.Matches
             inP.OnPitch = true; inP.Rec.OnTime = _tm; inP.Rec.Slot = slotCode;
             PlaceInSlot(inP, slot);
             inP.HX = outP.HX; inP.HY = outP.HY; inP.KX = outP.KX; inP.KY = outP.KY; inP.X = Gx(t.Index, 52); inP.Y = outP.HY < 34 ? -0.5 : W + 0.5; inP.TX = outP.X; inP.TY = outP.Y;   // orta çizgi hizasından, yerine yakın taçtan girer (karşı taçtan sahayı boydan boya koşmasın)
-            if (!_placing) RefreshShape(t);
+            if (!_placing)
+            {
+                RefreshShape(t);
+                if (!t.In.Human && outP.Slot != slotCode) RefreshAiRoles(t);
+            }
             if (!HalfBreak)
             {
                 if (!InWindow(t)) t.WindowsLeft--;

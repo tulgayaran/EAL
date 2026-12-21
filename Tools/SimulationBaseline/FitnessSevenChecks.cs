@@ -278,7 +278,10 @@ internal sealed partial class MatchAudit
                     teamCopy.Training.Set(day,kind,kind);
                     int before=copy.Condition;
                     double factor=StaffEffects.RecoveryFactor(loaded.World,teamCopy);
-                    int expected=Fitness.DailyGain(copy,factor,day,loaded.World.Settings.Seed,kind,kind)-(int)Math.Round(2*strain);
+                    // Gün 0'daki kadro testinde AI için de bireysel plan açıldı.
+                    // Önceki testte bu yük yalnız insan kulüpleri için etkindi.
+                    Expect(copy.FocusAttr==player.FocusAttr && copy.LearningPosition==player.LearningPosition,"saved training targets");
+                    int expected=Fitness.DailyGain(copy,factor,day,loaded.World.Settings.Seed,kind,kind,individual:true)-(int)Math.Round(2*strain);
                     typeof(GameSession).GetMethod("DailyCondition",StateFields)!.Invoke(loaded,new object[]{day,date.DayOfWeek});
                     Expect(!copy.Injured && copy.Condition-before==expected,$"daily training {kind} {copy.Condition-before}/{expected}");
                     return copy.Condition-before;

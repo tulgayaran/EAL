@@ -249,13 +249,14 @@ namespace SuperLig.Core.Sim.Matches
 
         // Bir başlangıcın doğrudan gol kısıtı direğe veya yere çarpınca kalkmaz.
         private PS _lastTouch, _directTaker, _shotBlocker;
+        private double _lastTouchAt = -1e9;   // topa son dokunuşun anı (KeeperGathers: kalecinin topu gördüğü süre)
         private bool _indirect, _noDirectGoal;
 
         private void TouchBall(PS player)
         {
             if (player == null) return;
             if (_directTaker != player) { _directTaker = null; _noDirectGoal = false; }
-            _lastTouch = player;
+            _lastTouch = player; _lastTouchAt = _tm;
         }
 
         private void BeginDelivery(PS player, bool indirect)
@@ -263,6 +264,22 @@ namespace SuperLig.Core.Sim.Matches
             TouchBall(player);
             _directTaker = player;
             _noDirectGoal = indirect;
+        }
+
+        /// <summary>Şut olmayan top (alıcısına varmayan pas, orta, uzaklaştırma, seken top) kaleye girerken kaleci yetişebiliyorsa topu alır — gol olmaz. Yetişme: topa son dokunulduğu
+        /// andan beri geçen sürede kalecinin uzanabileceği mesafe (KeeperReach) çizgideki giriş noktasına yetiyorsa. Kaleci yerdeyse, topu az önce çeldiyse,
+        /// geçildiyse ya da kalesinden uzaktaysa yetişemez: gol olur. Topu ayağında taşıyan oyuncunun kaleye girmesi bu kuralın dışındadır. Kura çekmez.</summary>
+        private bool KeeperGathers(int end)
+        {
+            if (_b.IsShot || (_b.State != BallState.Loose && _b.State != BallState.Flight)) return false;
+            var gk = _t[end].Gk;
+            if (gk == null || !KeeperReady(gk)) return false;
+            double lineX = end == 0 ? 0 : L, y = Clamp(_b.Y, W / 2 - GoalHalf, W / 2 + GoalHalf);
+            if (Dist(gk.X, gk.Y, lineX, y) > KeeperReach(gk, Math.Max(0, _tm - _lastTouchAt), _b.Z, y)) return false;
+            _b.X = end == 0 ? 0.25 : L - 0.25; _b.Y = y; _b.Z = 0;   // top çizginin hemen önünde durdurulur
+            gk.X = gk.TX = _b.X; gk.Y = gk.TY = y; gk.VX = gk.VY = 0;
+            Gain(gk, _b.LastTeam != gk.Team);
+            return true;
         }
 
         private void LeavePitch(Edge edge, double vx, double vy)
@@ -281,6 +298,7 @@ namespace SuperLig.Core.Sim.Matches
             if (Math.Abs(_b.Y - W / 2) + BallRadius <= GoalHalf && _b.Z + 2 * BallRadius <= GoalHeight &&
                 (_directTaker == null || (!own && !_noDirectGoal)))
             {
+                if (KeeperGathers(homeEnd)) return;
                 int team = 1 - homeEnd;
                 PS player = _lastTouch?.Team == last ? _lastTouch : null;
                 ClearOffside();

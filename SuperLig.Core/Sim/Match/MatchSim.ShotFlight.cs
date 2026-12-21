@@ -79,6 +79,7 @@ namespace SuperLig.Core.Sim.Matches
                         double dive = _shot.DiveY - _keeperStartY;
                         if (Math.Abs(dive) < 0.4 || (y - _keeperStartY) * dive < 0)
                             span = Math.Min(span, 0.66);
+                        else span *= _c.MatchPenaltyReach;   // doğru köşe: köşesini önceden seçen kaleci direğin dibine yetişemez (GameConfig)
                     }
                     double rise = Math.Min(0.55, Math.Max(0, elapsed - 0.18) * 2.0);
                     if (z > upper + 0.20 + rise) return false;
@@ -112,9 +113,15 @@ namespace SuperLig.Core.Sim.Matches
             }
             return first;
         }
+        // İsteğe bağlı test ölçümü. Vuruşun başlangıç konumu ve savunma,
+        // sonuçtan önce örneklenir. Oyun kaydına veya ağa gönderilmez.
+        public Action<(int id, double x, double y, double nearest, bool marked, double keeperX,
+            double keeperY, double skill, double pressure, bool open, double stride)> OnShotSetup;
+
         private sealed class FlyingShot
         {
             public ShotIntent Intent;
+            public double DangerAtKick;
             public PS Shooter, Assist;
             public ChanceType Type;
             public bool Cancel, Flap, Stranded, Rounded, Open, Rebound, Outside, Header;
@@ -165,6 +172,7 @@ namespace SuperLig.Core.Sim.Matches
                 error = 0.76 * accuracy;
             }
             if (free) error *= 0.76;
+            if (!penalty) error *= _c.MatchShotErrorScale;   // vuruş hatası ölçeği (GameConfig; penaltının hatası yukarıda ayrı kurulur)
             double aimY = targetY + error * Clamp(Gauss(), -3, 3);
             double height = Clamp(targetZ + 0.43 * error * Clamp(Gauss(), -3, 3), 0.03, 6);
             double startZ = shot.Header ? Clamp(Math.Max(_b.Z, 1.45), 1.45, 2.6)
@@ -175,6 +183,15 @@ namespace SuperLig.Core.Sim.Matches
             _b.FT0 = _tm; _b.FT1 = _tm + travel / BallK;
             shot.Arc = free ? 1.48 : Math.Min(2.8, 9.81 * travel * travel / 8);
             shot.Intent = new ShotIntent(++_shotId, _tm, style, _b.X, _b.Y, startZ, _b.FY1, height, speed, xg);
+            if (OnShotSetup != null)
+            {
+                var defender = NearestOutfield(1 - team, shot.Shooter.X, shot.Shooter.Y, 105);
+                OnShotSetup((shot.Intent.Id, Gx(team, shot.Shooter.X), Gy(team, shot.Shooter.Y),
+                    defender == null ? 105 : Dist(defender, shot.Shooter),
+                    _t[1 - team].Marks.ContainsValue(shot.Shooter),
+                    gk == null ? -1 : Gx(team, gk.X), gk == null ? -1 : Gy(team, gk.Y),
+                    skill, pressure, shot.Open, stride));
+            }
             _shot = shot;
             _b.Z = startZ; _b.PassFlight = _b.Throw = _b.IsCross = _b.Chip = false;
             _b.Lofted = free; _b.IsShot = true; _b.Outcome = ShotOutcome.Pending;

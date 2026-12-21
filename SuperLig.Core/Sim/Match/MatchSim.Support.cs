@@ -82,7 +82,7 @@ namespace SuperLig.Core.Sim.Matches
         private struct UnitShape
         {
             public PS Left, Right, Centre, Striker, LeftMid, RightMid;
-            public int Backs, Forwards, Wingers, WideMids;
+            public int Backs, Forwards, Wingers, WideMids, CentralMids;
             public bool Pivot, Screen, Ten;
             public bool SingleOutlet => Forwards == 1 && !Ten && Pivot && WideMids == 2 &&
                 LeftMid != null && RightMid != null;
@@ -108,6 +108,7 @@ namespace SuperLig.Core.Sim.Matches
                     }
                     else if (q.Row == 2)
                     {
+                        s.CentralMids++;
                         if (q.Col == 1) s.LeftMid = q;
                         if (q.Col == 2) s.Centre = q;
                         if (q.Col == 3) s.RightMid = q;
@@ -323,6 +324,62 @@ namespace SuperLig.Core.Sim.Matches
             // Screen central counters and collect clearances one line above the centre-backs.
             double space = 9 + 5 * p.Own.D.Forward + 2 * reading;
             return (Math.Min(bx - 10, line + space), 34 + width * 0.67 + lean);
+        }
+
+        // Ön liberosuz orta sahada topun gerisindeki pas bağlantısını ve merkez emniyetini
+        // bir oyuncu üstlenir. Seçim, bireysel hedefler güncellenmeden önce yapılır.
+        private (PS player, double x, double y, double weight) MidfieldCover(
+            TS t, in UnitShape units, in AttackShape attack, PS holder, double line)
+        {
+            if (units.Pivot || units.CentralMids < 2 || _restart != Restart.None) return default;
+
+            double ball = Math.Min(t.BallXS, attack.BallX);
+            if (ball <= 40) return default;
+            // Hücum orta çizgiye yaklaşırken mesafeyi aç. İki bek de çıktığında daha derinde kal.
+            double progress = Clamp((ball - 40) / 16, 0, 1);
+            if (!attack.Settled) line = SecurityLine(t, _t[1 - t.Index], ball);
+            double left = 0, right = 0;
+            foreach (var q in t.Pitch)
+            {
+                if (q.Gk || q.Row < 3 || (q.Col != 0 && q.Col != 4)) continue;
+                double advance = Clamp((Gx(t.Index, q.X + 0.5 * q.VX) - line - 6) / 12, 0, 1);
+                if (q.Col == 0) left = Math.Max(left, advance);
+                else right = Math.Max(right, advance);
+            }
+            double exposed = Math.Min(left, right);
+            double x = Math.Min(ball - 8 - 6 * progress, line + 7 + 5 * t.D.Forward) - 2 * exposed;
+            double y = 34 + Clamp((attack.BallY - 34) * 0.22, -5, 5) * (1 - 0.5 * exposed);
+            PS best = null;
+            double cost = double.MaxValue, weight = 0;
+            foreach (var p in t.Pitch)
+            {
+                if (p.Gk || p.Row != 2 || p.Col == 0 || p.Col == 4 || p == holder || p == _b.Receiver ||
+                    p == attack.CrossMate || p == attack.Arriving || p == attack.Rotation.pull ||
+                    p == attack.Rotation.arrive || p == attack.Edge.player || p == attack.Late.player ||
+                    t.Runners.Contains(p) || HasPassRun(p) || _tm < p.ShakeUntil ||
+                    p.BoxOn && _tm < p.BoxUntil) continue;
+
+                // İleri pas istasyonu ve önceden kararlaştırılmış koşular önceliklidir.
+                bool outlet = attack.Support.TryGetValue(p, out int task);
+                if (outlet && task != 0) continue;
+                double fit = RoleWeight(p);
+                double duty = p.Intent * fit;
+                if (p.Role == PlayerRole.DeepLyingPlaymaker || p.Role == PlayerRole.BallWinningMidfielder)
+                    duty -= 0.5 * fit;
+                if (p.Role == PlayerRole.Mezzala || p.Role == PlayerRole.BoxToBox) duty += 0.5 * fit;
+                double read = (p.A.Fm(Attr.Positioning) + p.A.Fm(Attr.Decisions) +
+                    p.A.Fm(Attr.Teamwork) + p.A.Fm(Attr.Anticipation)) / 80.0;
+                double px = Gx(t.Index, p.X + 0.5 * p.VX), py = Gy(t.Index, p.Y + 0.5 * p.VY);
+                double drive = WorkDrive(p);
+                double score = Dist(px, py, x, y) + 8 * duty - 6 * read - 2 * drive;
+                if (outlet) score -= 3;
+                if (score > cost || score == cost && best != null && p.P.Id > best.P.Id) continue;
+                best = p;
+                cost = score;
+                weight = Clamp(0.42 + 0.70 * read + 0.12 * drive + 0.15 * exposed
+                    - 0.30 * duty - 0.36 * (t.D.Forward - 0.5), 0.12, 1);
+            }
+            return (best, x, y, weight * progress);
         }
 
         // Top tarafındaki bek bindirirse diğer bek stoperle arasını daraltır.
@@ -718,16 +775,19 @@ namespace SuperLig.Core.Sim.Matches
             return (chosen, x, bestY);
         }
 
-        private PS LateMidfielder(PS h, TS opp, Dictionary<PS, int> support, double line)
+        private PS LateMidfielder(PS h, TS opp, Dictionary<PS, int> support,
+            double line, double forward, bool counter)
         {
             int team = h.Team;
-            double hx = Gx(team, h.X), x = Math.Min(hx + 6 + 8 * h.Own.D.Forward, Math.Min(line - 1, 84));
+            double hx = Gx(team, h.X), x = Math.Min(hx + 6 + 8 * forward, Math.Min(line - 1, 84));
             if (x < hx + 3) return null;
             PS chosen = null;
-            double best = 1.45 - 0.6 * h.Own.D.Forward;
+            double best = 1.45 - 0.6 * forward;
             foreach (var p in h.Own.Pitch)
             {
                 if (p == h || p.Row != 2 || p.Col == 0 || p.Col == 4 || support.ContainsKey(p) || HasPassRun(p)) continue;
+                // İleri çıkamayacak bir oyuncu, uygun arkadaşının koşusunu engellemesin.
+                if (p.Intent < 0 || (!counter && forward < 0.35 && p.Intent == 0)) continue;
                 double gx = Gx(team, x), gap = x - Gx(team, p.X);
                 if (gap < 0 || gap > 22 || PredictedRoom(opp, gx, p.Y, 1) < 3) continue;
                 double open = LaneOpenTo(h, gx, p.Y, opp, 2.5);

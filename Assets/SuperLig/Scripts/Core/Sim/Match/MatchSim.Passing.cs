@@ -521,14 +521,16 @@ namespace SuperLig.Core.Sim.Matches
             return (x + ux * depth - uy * lateral, y + uy * depth + ux * lateral);
         }
 
-        private void Pass(PS h, PS m, bool lofted, bool restart)
+        private void Pass(PS h, PS m, bool lofted, bool restart) => ReleasePass(h, m, lofted, restart, false);
+
+        private void ReleasePass(PS h, PS m, bool lofted, bool restart, bool corner)
         {
             double d0 = Dist(h, m);
             if (!restart && !h.MustPass) CreditClosedLane(h, m);
             bool protectedRelease = h.Gk && (h.GkHands || _gkKick == h);
             bool byHand = h.Gk && h.GkHands && !restart && !lofted && _gkKick != h && ThrowTo(h, m, d0);
             h.GkHands = false;
-            MarkOffside(h, m);   // ofsaytsa pas yine oynanır: düdük alıcı topla buluşunca
+            if (corner) ClearOffside(); else MarkOffside(h, m);   // ofsaytsa pas yine oynanır: düdük alıcı topla buluşunca
             var t = _t[h.Team]; t.Passes++; if (KeepFrames) PassLog.Add(((float)_tm, (byte)h.Team, false)); if (Diag) DbgFirstPass(h, Dist(h, m));
             if (lofted && Math.Abs(Gy(h.Team, m.Y) - Gy(h.Team, h.Y)) >= 25) t.LastSwitchAt = _tm;   // kanat değişimi sayacı
             _b.Switch = Math.Abs(m.Y - h.Y) >= 25 && Dist(h, m) >= 25;
@@ -665,13 +667,15 @@ namespace SuperLig.Core.Sim.Matches
             return Clamp(chance + (0.36 + 0.40 * read) * (ground - high), 0.08, 0.85);
         }
 
-        private void Cross(PS h, bool corner, bool setPiece = false)
+        private void Cross(PS h, bool corner, bool setPiece = false) => DeliverCross(h, corner, setPiece, null);
+
+        private void DeliverCross(PS h, bool corner, bool setPiece, PS selected)
         {
             var t = _t[h.Team]; var D = t.D;
-            bool low = !corner && Rnd() < (setPiece ? 0.25 : LowCrossChance(h));
+            bool low = selected == null && !corner && Rnd() < (setPiece ? 0.25 : LowCrossChance(h));
             // hedef: nitelik (kafa / bitirme) + YER — boşta olan (3 m'de rakip yok) +6, uzak direk tarafındaki +3 (ortacıdan uzak taraf), rastgele 6: en iyi kafacı her ortanın adresi olmaz, boştaki kanat / hücum ortası da bulur
             double hy0 = Gy(h.Team, h.Y);
-            var target = t.Pitch.Where(p => p != h && !p.Gk && Gx(h.Team, p.X) > 80)
+            var target = selected ?? t.Pitch.Where(p => p != h && !p.Gk && Gx(h.Team, p.X) > 80)
                 .OrderByDescending(p => (corner || setPiece ? 0 : 16 * (low ? CrossRoutes(h, p, _t[1 - h.Team]).ground : CrossRoutes(h, p, _t[1 - h.Team]).high))
                     + (low ? p.Comp[(int)Comp.Finish] : p.Comp[(int)Comp.Heading]) * 0.7 + (Nearest(1 - h.Team, p.X, p.Y, 3.0) == null ? 6 : 0) + ((Gy(h.Team, p.Y) > 34) != (hy0 > 34) ? 3 : 0) + Rnd() * 6).FirstOrDefault()
                       ?? t.Pitch.Where(p => p != h && !p.Gk).OrderByDescending(p => Gx(h.Team, p.X)).FirstOrDefault();
@@ -712,7 +716,9 @@ namespace SuperLig.Core.Sim.Matches
             double forward = Gx(h.Team, meet.x), side = Gy(h.Team, meet.y);
             int zone = (forward >= 95 ? 0 : forward >= 90.5 ? 3 : 6) + 1
                 + (side > 38 ? 1 : side < 30 ? -1 : 0) * (hy0 > 34 ? 1 : -1);
-            for (int k = 0; k < 9; k++)
+            // Seçilen koşucuya ortala. Boş bir bölgeye ikinci bir hedef seçme.
+            if (selected != null) { cx = forward; cy = side; }
+            else for (int k = 0; k < 9; k++)
             {
                 double px = k < 3 ? 97 : k < 6 ? 93 : 88, py = 34 + (k % 3 - 1) * 8 * (Gy(h.Team, h.Y) > 34 ? 1 : -1);
                 // Dokuz bölgeyi koru. Koşucunun bölgesinde sabit merkez yerine

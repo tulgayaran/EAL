@@ -9,12 +9,12 @@ using SuperLig.Core.WorldGen;
 GameConfig.ApplyCulture();
 int count = 12;
 bool finishingOnly = args.Length == 2 && args[1] == "--finishing";
-bool audit = args.Length == 3 && args[1] is "--orders61" or "--timing61" or "--shape61" or "--trade61" or "--service52" or "--control52" or "--limits52" or "--blind51" or "--profile51" or "--preferences51" or "--strike17" or "--choice12" or "--choices" or "--ball11" or "--rebound16" or "--quality16" or "--patterns15" or "--finish15" or "--response14" or "--adapt14" or "--links14" or "--rolepairs" or "--roles14" or "--devcareer" or "--dev13" or "--train12" or "--form11" or "--morale10" or "--injury9" or "--sharp8" or "--energy7" or "--fit7" or "--keeper6" or "--touch5" or "--movement4" or "--identity" or "--lead-play" or "--lead-ai" or "--time73" or "--time73-net" or "--time73-delay" or "--score-plan" or "--career" or "--standings" or "--strikers" or "--coverage" or "--profiles" or "--history" or "--integrity" or "--traits" or "--match" or "--checks" or "--defence" or "--ball" or "--keeper" or "--fitness" or "--quality" or "--motion" or "--offball" or "--transition6" or "--styles6" or "--style-cases6" or "--counter45" or "--load45" or "--press" or "--physics" or "--decisions" or "--composure" or "--work-rate" or "--work-matches" or "--attack" or "--box" or "--block" or "--units" or "--tech" or "--balance" or "--substitutions" or "--discipline" or "--discipline-net" or "--discipline-delay" or "--subs-net" or "--subs-delay" or "--report-fields" or "--goal-timing" or "--scoring" or "--network" or "--network-delay" or "--network-all" or "--flags" or "--xg" or "--league" or "--running" or "--mental10-cases" or "--fam11" or "--fam11-dials" or "--fam11-cases" or "--fam11-career" or "--fam11-replay" or "--fam11-net" or "--opp12" or "--opp12-evidence" or "--opp12-xi" or "--opp12-orders" or "--opp12-play" or "--opp12-score" or "--opp12-series" or "--matchups13" or "--matchup-cases13" or "--matchup-duels13" or "--review14" or "--cards14" or "--handover14" or "--volume" or "--shot-space" or "--contested-cross" or "--ground-contact" or "--cover-run" or "--service-lane" or "--mark-noise" or "--box-partners" or "--protect-middle" or "--goal-side" or "--arrivals" or "--channels" or "--late-arrival" or "--service-box" or "--finish-box" or "--arrival-cross" or "--mental10" or "--formations9" or "--shape" or "--reuse" or "--passing" or "--plans";
+bool audit = args.Length == 3 && args[1] is "--paired71" or "--headers71" or "--management72" or "--market73" or "--decisions72" or "--screen71" or "--matrix71" or "--stars71" or "--daily63" or "--attendance63" or "--factors63" or "--restarts62" or "--pieces62" or "--clock62" or "--orders61" or "--timing61" or "--shape61" or "--trade61" or "--service52" or "--control52" or "--limits52" or "--blind51" or "--profile51" or "--preferences51" or "--strike17" or "--choice12" or "--choices" or "--ball11" or "--rebound16" or "--quality16" or "--patterns15" or "--finish15" or "--response14" or "--adapt14" or "--links14" or "--rolepairs" or "--roles14" or "--devcareer" or "--dev13" or "--train12" or "--form11" or "--morale10" or "--injury9" or "--sharp8" or "--energy7" or "--fit7" or "--keeper6" or "--touch5" or "--movement4" or "--identity" or "--lead-play" or "--lead-ai" or "--time73" or "--time73-net" or "--time73-delay" or "--score-plan" or "--career" or "--standings" or "--strikers" or "--coverage" or "--profiles" or "--history" or "--integrity" or "--traits" or "--match" or "--checks" or "--defence" or "--ball" or "--keeper" or "--fitness" or "--quality" or "--motion" or "--offball" or "--transition6" or "--styles6" or "--style-cases6" or "--counter45" or "--load45" or "--press" or "--physics" or "--decisions" or "--composure" or "--work-rate" or "--work-matches" or "--attack" or "--box" or "--block" or "--units" or "--tech" or "--balance" or "--substitutions" or "--discipline" or "--discipline-net" or "--discipline-delay" or "--subs-net" or "--subs-delay" or "--report-fields" or "--goal-timing" or "--scoring" or "--network" or "--network-delay" or "--network-all" or "--flags" or "--xg" or "--league" or "--running" or "--mental10-cases" or "--fam11" or "--fam11-dials" or "--fam11-cases" or "--fam11-career" or "--fam11-replay" or "--fam11-net" or "--opp12" or "--opp12-evidence" or "--opp12-xi" or "--opp12-orders" or "--opp12-play" or "--opp12-score" or "--opp12-series" or "--matchups13" or "--matchup-cases13" or "--matchup-duels13" or "--review14" or "--cards14" or "--handover14" or "--volume" or "--shot-space" or "--contested-cross" or "--ground-contact" or "--cover-run" or "--service-lane" or "--mark-noise" or "--box-partners" or "--protect-middle" or "--goal-side" or "--arrivals" or "--channels" or "--late-arrival" or "--service-box" or "--finish-box" or "--arrival-cross" or "--mental10" or "--formations9" or "--shape" or "--reuse" or "--passing" or "--plans";
 bool trace = args.Length == 3 && args[0] is "--trace" or "--turns" or "--isolate" or "--verify";
 if (!trace && ((args.Length > 1 && !finishingOnly && !audit) || (args.Length > 0 && (!int.TryParse(args[0], out count) || count < 1 || count > 10000))))
 {
     Console.Error.WriteLine("Kullanım: dotnet run --project Tools/SimulationBaseline -c Release -- [1-10000] [--finishing]");
-    Console.Error.WriteLine("Tarama: <tekrar> <--orders61|--timing61|--shape61|--trade61|--service52|--control52|--limits52|--blind51|--profile51|--preferences51|--keeper6|--strike17|--choice12|--choices|--ball11|--rebound16|--quality16|--patterns15|--finish15|--response14|--adapt14|--links14|--rolepairs|--roles14|--devcareer|--dev13|--train12|--form11|--morale10|--injury9|--sharp8|--energy7|--fit7|--touch5|--movement4|--identity|--lead-play|--lead-ai|--time73|--time73-net|--time73-delay|--score-plan|--standings|--career|--strikers|--coverage|--profiles|--history|--integrity|--traits|--match|--checks|--defence|--ball|--keeper|--fitness|--quality|--motion|--offball|--transition6|--styles6|--style-cases6|--counter45|--load45|--press|--physics|--decisions|--composure|--work-rate|--work-matches|--attack|--box|--block|--units|--tech|--balance|--substitutions|--discipline|--discipline-net|--discipline-delay|--subs-net|--subs-delay|--report-fields|--goal-timing|--scoring|--network|--network-delay|--network-all|--flags|--xg|--league|--running|--mental10-cases|--fam11|--fam11-dials|--fam11-cases|--fam11-career|--fam11-replay|--fam11-net|--opp12|--opp12-evidence|--opp12-xi|--opp12-orders|--opp12-play|--opp12-score|--opp12-series|--matchups13|--matchup-cases13|--matchup-duels13|--review14|--cards14|--handover14|--volume|--shot-space|--contested-cross|--ground-contact|--cover-run|--service-lane|--mark-noise|--box-partners|--protect-middle|--goal-side|--arrivals|--channels|--late-arrival|--service-box|--finish-box|--arrival-cross|--mental10|--formations9|--shape|--reuse|--passing|--plans> <yeni.csv>");
+    Console.Error.WriteLine("Tarama: <tekrar> <--paired71|--headers71|--management72|--market73|--decisions72|--screen71|--matrix71|--stars71|--daily63|--attendance63|--factors63|--restarts62|--pieces62|--clock62|--orders61|--timing61|--shape61|--trade61|--service52|--control52|--limits52|--blind51|--profile51|--preferences51|--keeper6|--strike17|--choice12|--choices|--ball11|--rebound16|--quality16|--patterns15|--finish15|--response14|--adapt14|--links14|--rolepairs|--roles14|--devcareer|--dev13|--train12|--form11|--morale10|--injury9|--sharp8|--energy7|--fit7|--touch5|--movement4|--identity|--lead-play|--lead-ai|--time73|--time73-net|--time73-delay|--score-plan|--standings|--career|--strikers|--coverage|--profiles|--history|--integrity|--traits|--match|--checks|--defence|--ball|--keeper|--fitness|--quality|--motion|--offball|--transition6|--styles6|--style-cases6|--counter45|--load45|--press|--physics|--decisions|--composure|--work-rate|--work-matches|--attack|--box|--block|--units|--tech|--balance|--substitutions|--discipline|--discipline-net|--discipline-delay|--subs-net|--subs-delay|--report-fields|--goal-timing|--scoring|--network|--network-delay|--network-all|--flags|--xg|--league|--running|--mental10-cases|--fam11|--fam11-dials|--fam11-cases|--fam11-career|--fam11-replay|--fam11-net|--opp12|--opp12-evidence|--opp12-xi|--opp12-orders|--opp12-play|--opp12-score|--opp12-series|--matchups13|--matchup-cases13|--matchup-duels13|--review14|--cards14|--handover14|--volume|--shot-space|--contested-cross|--ground-contact|--cover-run|--service-lane|--mark-noise|--box-partners|--protect-middle|--goal-side|--arrivals|--channels|--late-arrival|--service-box|--finish-box|--arrival-cross|--mental10|--formations9|--shape|--reuse|--passing|--plans> <yeni.csv>");
     Console.Error.WriteLine("Hareket kaydı: --trace veya --turns <aynı sürümdeki maçlar.csv> <yeni.csv>");
     Console.Error.WriteLine("Ofsayt deneyi: --isolate <hareket.csv> <yeni.csv>");
     Console.Error.WriteLine("Regresyon: --verify <eski-maçlar.csv> <yeni.csv>");
@@ -23,7 +23,7 @@ if (!trace && ((args.Length > 1 && !finishingOnly && !audit) || (args.Length > 0
 
 int worldSeed = 2026;
 // Sadece geçici kariyer deneyi. Maç kurasından bağımsız bir başlangıç dünyası seçilebilir.
-if (audit && args[1] is ("--career" or "--volume" or "--arrivals") && Environment.GetEnvironmentVariable("EAL_TEST_WORLD_SEED") is { Length: > 0 } seedText)
+if (audit && args[1] is ("--market73" or "--career" or "--volume" or "--arrivals" or "--devcareer") && Environment.GetEnvironmentVariable("EAL_TEST_WORLD_SEED") is { Length: > 0 } seedText)
     worldSeed = int.Parse(seedText, System.Globalization.CultureInfo.InvariantCulture);
 int firstSeed = finishingOnly ? 28001 : 27001;
 var assets = Path.Combine("Assets", "StreamingAssets");
@@ -41,9 +41,9 @@ if (audit && args[1] is "--fam11-net" or "--discipline" or "--discipline-net" or
     settings.HumanCount = 2;
     settings.SelectedLeagues = settings.RequiredLeagues();
 }
-if(audit && args[1] is ("--career" or "--volume" or "--arrivals" or "--devcareer" or "--standings")){settings.HumanCount=1;settings.SelectedLeagues=settings.RequiredLeagues();}
+if(audit && args[1] is ("--market73" or "--career" or "--volume" or "--arrivals" or "--devcareer" or "--standings")){settings.HumanCount=1;settings.SelectedLeagues=settings.RequiredLeagues();}
 var world = WorldBuilder.Build(CsvReader.ReadFile(data), settings, out _);
-if(audit && args[1] is ("--career" or "--volume" or "--arrivals" or "--devcareer" or "--standings"))
+if(audit && args[1] is ("--market73" or "--career" or "--volume" or "--arrivals" or "--devcareer" or "--standings"))
 {
     StaffCsvLoader.LoadInto(world, StaffCsvLoader.PathBeside(data));
     ClubCsvLoader.LoadInto(world, ClubCsvLoader.PathBeside(data));
@@ -144,6 +144,20 @@ if (audit || trace)
     else if (args[1] == "--movement4") suite.MovementFour(file);
     else if (args[1] == "--blind51") suite.BlindProfiles(file);
     else if (args[1] == "--preferences51") MatchAudit.PreferenceInventory(file,data);
+    else if (args[1] == "--paired71") suite.Paired71(file);
+    else if (args[1] == "--headers71") suite.Paired71(file,true);
+    else if (args[1] == "--market73") suite.MarketChecks(file);
+    else if (args[1] == "--management72") suite.ManagementMatches(file);
+    else if (args[1] == "--decisions72") suite.ManagerDecisions(file);
+    else if (args[1] == "--screen71") suite.Matrix71(file,true);
+    else if (args[1] == "--matrix71") suite.Matrix71(file,false);
+    else if (args[1] == "--stars71") suite.Matrix71(file,false,true);
+    else if (args[1] == "--daily63") suite.Daily63(file);
+    else if (args[1] == "--attendance63") suite.Attendance63(file);
+    else if (args[1] == "--factors63") suite.Factors63(file);
+    else if (args[1] == "--restarts62") suite.Restarts62(file);
+    else if (args[1] == "--pieces62") suite.Pieces62(file);
+    else if (args[1] == "--clock62") suite.Clock62(file);
     else if (args[1] == "--orders61") suite.Orders61(file);
     else if (args[1] == "--timing61") suite.Timing61(file);
     else if (args[1] == "--shape61") suite.Shape61(file);
@@ -163,7 +177,8 @@ if (audit || trace)
     else if (args[1] == "--devcareer")
     {
         using var growth = new StreamWriter(new FileStream(args[2]+".growth.csv",FileMode.CreateNew),new System.Text.UTF8Encoding(true));
-        suite.Career(file,growth);
+        using var clubStats = new StreamWriter(new FileStream(args[2]+".clubs.csv",FileMode.CreateNew),new System.Text.UTF8Encoding(true));
+        suite.Career(file,growth,clubStats);
     }
     else if (args[1] == "--strikers") suite.Fixtures(file,false,true);
     else if (args[1] == "--strike17") suite.StrikeChecks(file);

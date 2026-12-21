@@ -8,6 +8,13 @@ namespace SuperLig.Core.Sim.Matches
 {
     public sealed partial class MatchSim
     {
+        // Hücum odağı, savunma görevini veya eksik kademeyi geçersiz kılmasın.
+        private static double FocusAdvance(PS p, double forward)
+        {
+            if (p.Intent < 0 || !InFocus(p.Own, p)) return 0;
+            return p.Intent > 0 ? 1 : Clamp(forward / 0.5, 0, 1);
+        }
+
         // Aynı karede takımdaki tüm oyuncular aynı koşu görevlerini görür.
         // Hedef listesi ise sırayla dolar, sonraki oyuncu önceki hedefleri hesaba katar.
         private struct AttackShape
@@ -32,8 +39,8 @@ namespace SuperLig.Core.Sim.Matches
             var runners = t.Runners;
             var supportTargets = t.SupportTargets;
             double bx = shape.BallX, by = shape.BallY, oppLine = shape.OffsideLine;
-            // Özel görevler kendi ileri çıkma kararlarını korur.
-            double forward = p.Job == 0 ? shape.Forward : D.Forward;
+            // Ortak risk hesabının üzerine oyuncunun rolü ve görevi ayrıca uygulanır.
+            double forward = shape.Forward;
             bool boxRun = false, passRun = false, supporting = false;
             if (p == holder)
             {
@@ -101,7 +108,7 @@ namespace SuperLig.Core.Sim.Matches
                 if (fbk)
                 {
                     p.FbRule = 1;
-                    double push = Clamp(RoleWeight(p) * (0.31 * p.Intent + (p.Role == PlayerRole.WingBack ? 0.14 : 0)) + 0.4 + 0.8 * (forward - 0.3) + 0.3 * (D.Width - 0.5) + (loneWide ? 0.3 : 0) + (InFocus(t, p) ? _c.MatchFocusPush : 0), 0, 1);   // tek kanat adamı olan bek 6,6 m daha önde (kanat oyuncusunun işini yapar)
+                    double push = Clamp(RoleWeight(p) * (0.31 * p.Intent + (p.Role == PlayerRole.WingBack ? 0.14 : 0)) + 0.4 + 0.8 * (forward - 0.3) + 0.3 * (D.Width - 0.5) + (loneWide ? 0.3 : 0) + _c.MatchFocusPush * FocusAdvance(p, forward) + ForwardHabit(p), 0, 1);   // tek kanat adamı olan bek 6,6 m daha önde (kanat oyuncusunun işini yapar)
                     if (Math.Abs(by - 34) > 5) p.FbNear = (by > 34) == (p.HY > 34);   // top ortada (±5 m) iken yakın / uzak kanat kararı değişmez: hedef her adımda 8 m ileri geri sıçramaz
                     bool nearSideFb = p.FbNear; double bxs = t.BallXS;
                     double fb = bxs - 4 + 22 * push - (nearSideFb ? 0 : 5) + p.PhaseDX;   // dengeli takımda (itiş 0,56) yakın bek topun 8 m önünde, uzak bek 3 m önünde (eskiden +2 / −6: ısı haritasında bek orta çizginin gerisinde bant oluşturuyordu); yakın bek kanat oyuncusunun 6 m gerisiyle sınırlanır
@@ -276,7 +283,7 @@ namespace SuperLig.Core.Sim.Matches
                     if (!boxRun)
                     {
                         var lane = DepthLane(holder, p, opp, tx, ty, runners);
-                        if (lane.HasValue) ty = lane.Value;
+                        if (lane.HasValue) ty = ChannelHabit(p, opp, lane.Value);   // stoper–bek arasına koşma alışkanlığı
                         else { tx = Math.Min(tx, Gx(ti, p.X)); ty = Gy(ti, p.Y); }
                     }
                     p.Sprint = Dist(p.X, p.Y, Gx(ti, tx), Gy(ti, ty)) > (shape.Counter || holder.NextDecision <= _tm + 1 ? 1.5 : 3);

@@ -227,14 +227,15 @@ namespace SuperLig.Core.Sim.Matches
 
         private (double red, double yellow) CardChances(PS h, PS d, MatchPhase phase, bool fromBehind)
         {
+            if (_tm < _cardFrom) return (0, 0);   // ilk dakikalarda (maçın kart eşiğinden önce) faul karta dönmez
             double danger = ChallengeRisk(h, d) + (fromBehind ? 0.38 : 0);
             if (d.Pressing && CounterActive(h.Team)) danger += 0.12;
             double scale = Clamp(0.2 + danger, 0, 1.45);
             double redK = _c.MatchPressFoulRedK + (1 - _c.MatchPressFoulRedK) * scale;
             double yellowK = _c.MatchPressFoulYellowK + (1 - _c.MatchPressFoulYellowK) * scale;
             double dirt = d.P.Hidden.Fm(HiddenAttr.Dirtiness) / 20.0;
-            double red = _c.MatchRedPct / 100.0 * (0.5 + dirt) * redK;
-            double yellow = _c.MatchYellowPct / 100.0 * (0.7 + 0.6 * dirt) * yellowK
+            double red = _cardBoost * _c.MatchRedPct / 100.0 * (0.5 + dirt) * redK;
+            double yellow = _cardBoost * _c.MatchYellowPct / 100.0 * (0.7 + 0.6 * dirt) * yellowK
                 * (phase == MatchPhase.Create ? 1.3 : 1.0) * (d.Own.In.Home ? 1.0 - 0.06 * HomeFill : 1.0 + 0.06 * HomeFill)
                 * (d.Rec.Yellow >= 1 ? _c.MatchYellowBookedK : 1.0)
                 * (1 + _c.MatchAngerCardK * d.Anger * (d.Rec.Yellow >= 1 ? _c.MatchAngerBookedK : 1.0));

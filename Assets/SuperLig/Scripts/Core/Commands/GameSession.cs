@@ -727,16 +727,9 @@ namespace SuperLig.Core.Commands
                         if (!seenIds.Add(id)) continue;
                         var p = World.GetPlayer(id);
                         if (p == null || p.ClubId != hc.Id || p.Retired) continue;
-                        if (p.LearningPosition == null)
-                        {
-                            var pos = Sim.IndividualTraining.AutoPosition(p);
-                            if (pos.HasValue && Sim.IndividualTraining.CanLearn(p, pos.Value)) { p.LearningPosition = pos; p.LearningProgress = 0; nPos++; }
-                        }
-                        if (p.FocusAttr == null)
-                        {
-                            var fa = Sim.IndividualTraining.AutoFocus(p, World.Settings.Seed, World.Calendar.DayIndex);
-                            if (fa.HasValue && Sim.IndividualTraining.CanFocus(p, fa.Value)) { p.FocusAttr = fa; p.FocusProgress = 0; p.FocusFrom = p.Attributes[fa.Value]; nFocus++; }
-                        }
+                        var assigned = Sim.IndividualTraining.FillEmpty(p, World.Settings.Seed, World.Calendar.DayIndex);
+                        if (assigned.position) nPos++;
+                        if (assigned.focus) nFocus++;
                     }
                     GameLog.Event(World.Calendar.Today, $"bireysel antrenman, auto pick ({hc.Name}): {seenIds.Count} oyuncu → yeni mevki {nPos}, ek odak {nFocus}");
                     if (nPos + nFocus == 0) return CommandResult.Success("Nothing to pick — no empty cells");
@@ -1245,7 +1238,16 @@ namespace SuperLig.Core.Commands
                         {
                             var sp = World.GetPlayer(id); if (sp == null) continue;
                             long one = sp.Condition * 3L + sp.Sharpness * 5L + sp.MoralePts * 7L + sp.FormStar * 11L + (sp.Injury != null ? 13L + sp.Injury.TotalDays * 17L + (long)Math.Round(sp.Injury.Progress * 100) * 19L : 0);
-                            pst += one * (id % 1009 + 1);
+                            Mix(3, id); Mix(3, sp.SquadWorkDay);
+                        Mix(3, sp.SquadWorkDays | (sp.SquadAttended << 16));
+                        if (!c.IsHuman)
+                        {
+                            Mix(3, sp.FocusAttr.HasValue ? (int)sp.FocusAttr.Value : -1);
+                            Mix(3, (long)(sp.FocusProgress * 100));
+                            Mix(3, sp.LearningPosition.HasValue ? (int)sp.LearningPosition.Value : -1);
+                            Mix(3, (long)(sp.LearningProgress * 100));
+                        }
+                        pst += one * (id % 1009 + 1);
                         }
                         Mix(3, pst);
                     }
@@ -3949,7 +3951,8 @@ namespace SuperLig.Core.Commands
                         if (pm.Dismissal == DismissalKind.StraightRed) p.Bans[sg] += cfgS.SuspensionStraightRed;
                         else if (pm.Dismissal == DismissalKind.SecondYellow) p.Bans[sg] += cfgS.SuspensionSecondYellow;
                     }
-                    else if (pm.Yellow > 0) { p.GroupYellows[sg] += pm.Yellow; if (p.GroupYellows[sg] >= lim) { p.GroupYellows[sg] -= lim; p.Bans[sg] += 1; } }
+                    // Sarı kart birikimi: ikinci sarıdan atılanın iki sarısı kırmızıya dönmüştür, sayılmaz; sarıdan sonra doğrudan kırmızı görenin sarısı sayılır.
+                    if (pm.Yellow > 0 && (!pm.Red || pm.Dismissal == DismissalKind.StraightRed)) { p.GroupYellows[sg] += pm.Yellow; if (p.GroupYellows[sg] >= lim) { p.GroupYellows[sg] -= lim; p.Bans[sg] += 1; } }
                 }
             }
             RecordCompStats(m, r);   // yarışma başına sezon istatistikleri (gol, asist, puan, maçın oyuncusu, kart, gol yemeden biten maç)
@@ -4220,24 +4223,25 @@ namespace SuperLig.Core.Commands
             GameLog.Team(club.Name, sb.ToString());
         }
 
+        private bool HasIndividualPlan(Club club) =>
+            (club.IsHuman || LoanAi.Tracked(World, club)) && !Holiday.On(World, club.Id);
+
         private void AdvanceIndividualTraining(int dayDone)
         {
-            // Bireysel antrenman (yeni mevki + ek odak niteliği): insan kulüplerinin oyuncuları biten günde ilerler; mevki tamamlanınca / nitelik basamak atlayınca gelen kutusuna mesaj
             foreach (var club in World.Clubs)
             {
-                if (!club.IsHuman || Holiday.On(World, club.Id)) continue;   // tatilde bireysel antrenman ilerlemez
-                bool md = IsMatchDay(club.Id, dayDone);
-                foreach (var pid in club.PlayerIds.Concat(club.YouthPlayerIds).ToList())
+                if (!HasIndividualPlan(club) || IsMatchDay(club.Id, dayDone)) continue;
+                foreach (var pid in club.PlayerIds.Concat(club.YouthPlayerIds).Distinct())
                 {
                     var p = World.GetPlayer(pid);
-                    if (p == null || p.Injured) continue;
-                    if (TeamTraining.Resting(p, dayDone)) continue;   // oyuncu başına dinlenme: o gün bireysel antrenman da ilerlemez
+                    if (p == null || p.Injured || p.Retired || (club.IsHuman && TeamTraining.Resting(p, dayDone))) continue;
+                    if (!p.LearningPosition.HasValue && !p.FocusAttr.HasValue) continue;
                     double coachI = StaffEffects.IndividualFactor(World, club, p);   // antrenör çarpanı iki hızı da çarpar (kaleciye kaleci koçu; gence gençlerle çalışma)
                     if (p.LearningPosition != null)
                     {
                         var pos = p.LearningPosition.Value;
-                        int reached = Sim.IndividualTraining.DayTick(p, md, coachI);
-                        if (reached > 0 && club.Seat >= 0)
+                        int reached = Sim.IndividualTraining.DayTick(p, false, coachI);
+                        if (reached > 0 && club.IsHuman && club.Seat >= 0)
                             Post(club.Seat, InboxKind.Player, reached >= 20 ? $"{p.Name} is now natural at {Sim.IndividualTraining.Label(pos)}" : $"{p.Name} can now play at {Sim.IndividualTraining.Label(pos)}",
                                 $"His individual training is complete: **{Sim.IndividualTraining.Label(pos)}** is now {(reached >= 20 ? "a natural position" : "an accomplished position")} for him ({PositionFormat.Fm(p.Position, p.AltPositions)}).");
                     }
@@ -4245,11 +4249,11 @@ namespace SuperLig.Core.Commands
                     {
                         var fa = p.FocusAttr.Value; string fname = Sim.IndividualTraining.FocusLabel(fa);
                         int faBefore = p.Attributes[fa];
-                        int step = Sim.IndividualTraining.FocusDayTick(p, md, coachI);
+                        int step = Sim.IndividualTraining.FocusDayTick(p, false, coachI);
                         Development.Log(p, Development.MonthIndex(World.Calendar.Today), fa, p.Attributes[fa] - faBefore);   // gelişim kaydı (oyuncu sayfası › DEVELOPMENT grafiği)
-                        if (step > 0 && club.Seat >= 0)
+                        if (step > 0 && club.IsHuman && club.Seat >= 0)
                             Post(club.Seat, InboxKind.Player, $"{p.Name}: {fname} improved", $"His additional focus is paying off — **{fname} has gone up a step**.\n\nHe keeps working on it.");   // rakam yazılmaz (karar): yeni değer oyuncunun sayfasında
-                        else if (step < 0 && club.Seat >= 0)
+                        else if (step < 0 && club.IsHuman && club.Seat >= 0)
                             Post(club.Seat, InboxKind.Player, $"{p.Name}: {fname} at its maximum", $"**{fname}** can improve no further, so his additional focus has ended.\n\nPick a new one on the Training page if you wish.");
                     }
                 }
@@ -4293,7 +4297,9 @@ namespace SuperLig.Core.Commands
                 if (!md && (TeamTraining.Special(am) || TeamTraining.Special(pm)
                     || (club.Training.TryGet(dayDone, out var planned) && (TeamTraining.Special(planned.am) || TeamTraining.Special(planned.pm)))))
                     club.Training.Set(dayDone, am, pm);
-                bool indOn = club.IsHuman && !Holiday.On(World, club.Id);   // bireysel antrenmanın ilerlediği kulüp (insan, tatilde değil): süren çalışma toparlanmayı biraz azaltır (Fitness.IndividualMod)
+                bool indOn = HasIndividualPlan(club);
+                // Dönem başında ve ay başında yalnız boş hedeflere bak.
+                bool assign = indOn && !club.IsHuman && (dayDone == 0 || date.Day == 1);
                 int load = md ? 0 : TeamTraining.Load(am) + TeamTraining.Load(pm);
                 int week = load > 0 ? WeeklyTrainingLoad(club, dayDone, load) : 0;
                 int practice = md ? 0 : (am == TrainingSession.MatchPractice ? 1 : 0) + (pm == TrainingSession.MatchPractice ? 1 : 0);
@@ -4307,10 +4313,17 @@ namespace SuperLig.Core.Commands
                     int dailyLoad, int weeklyLoad, int rehearsals, bool individual)
                 {
                     var p = World.GetPlayer(pid); if (p == null) return;
+                    // Yoklama A takımın çalışma takvimine göre tutulur.
+                    // Altyapı çalışması, kişisel izin ve maç katılım sayılmaz.
+                    bool rest = club.IsHuman && TeamTraining.Resting(p, dayDone);
+                    if (load > 0)
+                        TeamTraining.RecordAttendance(p, dayDone, club.PlayerIds.Contains(pid) &&
+                            !p.Injured && !rest && !played.Contains(pid));
+                    if (assign && !p.Injured)
+                        Sim.IndividualTraining.FillEmpty(p, World.Settings.Seed, dayDone);
                     MoraleModel.Daily(p, dayDone, World.Settings.Seed);   // moral 3 günde 0–2 puan (kura) merkeze gevşer (sakat da)
                     if (p.Injured) return;
                     if (played.Contains(pid)) return;
-                    bool rest = club.IsHuman && TeamTraining.Resting(p, dayDone);
                     recent.TryGetValue(pid, out var previous);
                     double returnLoad = !rest && dailyLoad > 0 ? previous.ReturnLoad(p) : 0;
                     double strain = rest ? 0 : Fitness.TrainingStrain(previous, weeklyLoad, dailyLoad) * Fitness.TrainingDose(returnLoad);   // OYUNCU BAŞINA DİNLENME: antrenmana çıkmaz — sakatlık riski yok, iki seans da Rest sayılır, idman maçının maç formu ve bireysel antrenmanın yükü yok
@@ -4802,6 +4815,9 @@ namespace SuperLig.Core.Commands
         {
             _frozenInputs.Clear();   // biten günün dondurulmuş maç girdileri (maçlar işlendi)
             DailyCondition(dayDone, dowDone);
+            // Aynı günün yükü ve gelişimi aynı kulübe yazılır. Gece yarısı
+            // transferleri ve aylık gelişim biten günü geriye dönük etkilemez.
+            AdvanceIndividualTraining(dayDone);
             foreach (var p in World.Players) Fitness.LogSharpness(p, dayDone);   // maç formu günlüğü: biten günün değeri (maçlar ve antrenmandan sonra; SHP'nin yönü — Fitness.StateOf)
             TransferDeadlineEvening();   // pencerenin son günü akşamı (maçlardan sonra, pencere hâlâ açık): bekleyen yanıtlar gelir, yapay zekâ alıcıların açık işleri kapanır
             World.Calendar.AdvanceDay();
@@ -4860,7 +4876,6 @@ namespace SuperLig.Core.Commands
             foreach (var club in World.Clubs) FinishFamiliarityDay(club, dayDone, dowDone);
             TeamLogFlush();   // takım günlüğü: günün antrenman hesabı (DailyCondition) + Tactical ve maç formunun gün sonu değeri
             // Bugün sakatlananlar ve henüz tedavisi tamamlanmayanlar bu günü çalışmış sayılmaz.
-            AdvanceIndividualTraining(dayDone);
             // Sakatlıklar: süresi dolanlar iyileşir — BÜTÜN kulüpler (mesaj yalnız insan kulübüne). Eskiden yalnız insan kulüpleri iyileşiyordu: yapay zekâ kulüplerinde maç ve antrenman sakatlıkları
             // birikiyor, sezon sonunda kadronun yarısı sakat kalıyordu (Chelsea 30 oyuncudan 20'si; forvete kaleci çıkıyordu). Eski kayıtta süresi çoktan dolmuş sakatlıklar ilk gün ilerleyişinde iyileşir.
             foreach (var club in World.Clubs)

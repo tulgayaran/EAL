@@ -185,19 +185,25 @@ internal sealed partial class MatchAudit
         {
             // Kontra senaryosunda iki taraf da hızlı geçiş arasın.
             // Bekleyen değişiklik ve kontrol maçı aynı koşullarda başlar.
+            // Her tohumda kontraatak oluşmayabilir. Aynı sahneyi kontrol maçında da kullan.
+            int sceneSeed=110001;
             void StartScene(MatchSim target)
             {
                 var home=Team(a);
                 var away=Team(b);
                 if(!shot) home.Tactic.Style=away.Tactic.Style=TacticStyle.CounterAttack;
-                target.Begin(home,away,110001);
+                target.Begin(home,away,sceneSeed);
             }
-            StartScene(sim);
-            while(!sim.Done)
+            for(;sceneSeed<110017;sceneSeed++)
             {
-                sim.Step();
-                if (shot ? Read(Ball(),"State").ToString()=="Flight" && (bool)Read(Ball(),"IsShot")
-                    : !sim.Frames[^1].Dead && sim.Report.Chains.LastOrDefault()?.Counter==true) break;
+                StartScene(sim);
+                while(!sim.Done)
+                {
+                    sim.Step();
+                    if (shot ? Read(Ball(),"State").ToString()=="Flight" && (bool)Read(Ball(),"IsShot")
+                        : !sim.Frames[^1].Dead && sim.Report.Chains.LastOrDefault()?.Counter==true) break;
+                }
+                if(!sim.Done) break;
             }
             Expect(!sim.Done,shot?"Şut pozisyonu bulunamadı":"Kontraatak bulunamadı");
             var control=new MatchSim(world){KeepFrames=true};
@@ -211,9 +217,9 @@ internal sealed partial class MatchAudit
                 Expect(wait.State==State.Pending && sim.Frames[^1].Holder==control.Frames[^1].Holder &&
                     On(first.A) && sim.Report.Score==control.Report.Score,"Canlı akış değişti");
             }
-            CheckReportFields(sim.Report,control.Report,110001);
+            CheckReportFields(sim.Report,control.Report,sceneSeed);
             sim.ResolveChanges();
-            Check(shot?"shot-flight":"counterattack",wait.State==State.Applied && On(first.B));
+            Check(shot?"shot-flight":"counterattack",wait.State==State.Applied && On(first.B),sceneSeed);
         }
 
         for(int i=0;i<count;i++)

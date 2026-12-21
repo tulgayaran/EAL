@@ -98,6 +98,60 @@ internal sealed partial class MatchAudit
             Expect(high>drop+5,"Santrfor hareketi");
             file.WriteLine(FormattableString.Invariant($"run,{side},forward,1,{drop:F5},{high:F5}"));
 
+            // 7.1A: ön liberosuz orta sahada merkez emniyetini iki yönde de sına.
+            Begin(71041);
+            Set(sim,"_tm",60d);
+            Set(sim,"_restart",Enum.Parse(Read(sim,"_restart").GetType(),"None"));
+            Set(team,"BallXS",76d);
+            var unitType=typeof(MatchSim).GetNestedType("UnitShape",BindingFlags.NonPublic)!;
+            var shape=Activator.CreateInstance(typeof(MatchSim).GetNestedType("AttackShape",BindingFlags.NonPublic)!)!;
+            Set(shape,"Settled",true);Set(shape,"BallX",76d);Set(shape,"BallY",50d);
+            var duties=(IDictionary)Read(team,"Support"); duties.Clear();Set(shape,"Support",duties);
+            var ml=At("MCL");var mr=At("MCR");var wing=At("WR");
+            void Locate(object p,double x,double y)
+            {
+                Set(p,"X",side==0?x:105-x);Set(p,"Y",side==0?y:68-y);Set(p,"VX",0d);Set(p,"VY",0d);
+            }
+            Locate(ml,62,30);Locate(mr,62,38);Locate(At("DL"),47,7);Locate(At("DR"),47,61);
+            (object? player,double x,double y,double weight) Screen(object holder)
+            {
+                var units=unitType.GetMethod("Read")!.Invoke(null,new[]{team,(object)76d})!;
+                var result=(System.Runtime.CompilerServices.ITuple)Call("MidfieldCover",team,units,shape,holder,47d);
+                return (result[0],(double)result[1]!, (double)result[2]!, (double)result[3]!);
+            }
+            Expect(Screen(wing).player==null,"Ön liberoyla ikinci sabit gölge oluştu");
+            Expect(sim.ApplyMove(side,Id(At("DMC")),"AMC"),"Ön liberoyu ileri taşıma");
+            var jobs=sim.TacticOf(side).Roles;
+            void Duty(string code,RoleDuty duty)=>Expect(jobs.Set(Index(code),
+                RolePlan.Encode(PlayerRole.CentralMidfielder,duty)),"Orta saha görevi");
+            Duty("MCL",RoleDuty.Defend);Duty("MCR",RoleDuty.Attack);
+            var guard=Screen(wing);
+            Expect(guard.player==ml && guard.x<65 && guard.y>34 && guard.y<40,"Merkez görevi veya top yönü");
+            Expect(Screen(ml).player==mr,"Topu taşıyanı geride tutma");
+            Duty("MCL",RoleDuty.Attack);Duty("MCR",RoleDuty.Defend);
+            Expect(Screen(wing).player==mr,"Görev değişimi");
+            Set(ball,"Receiver",mr);Expect(Screen(ml).player==null,"Pas alıcısı");Set(ball,"Receiver",null!);
+            Set(mr,"ReqUntil",65d);Expect(Screen(ml).player==null,"Başlayan pas koşusu");Set(mr,"ReqUntil",-1d);
+            duties[mr]=2;Expect(Screen(ml).player==null,"İleri pas desteği");duties.Clear();
+            Set(shape,"Arriving",mr);Expect(Screen(ml).player==null,"Geç koşu");Set(shape,"Arriving",null!);
+            Duty("MCR",RoleDuty.Support);
+            var attrs=((Attributes)Read(mr,"A")).Clone();Set(mr,"A",attrs);
+            double Readiness(int level)
+            {
+                foreach(var a in new[]{Attr.Positioning,Attr.Teamwork,Attr.Decisions,Attr.Anticipation,Attr.WorkRate})attrs[a]=level;
+                return Screen(ml).weight;
+            }
+            double weak=Readiness(20),strong=Readiness(90);
+            Expect(strong>weak,"Savunma okuma ve çalışma etkisi");
+            Readiness(50);
+            var safe=Screen(ml);
+            Locate(At("DL"),72,7);Locate(At("DR"),72,61);
+            var both=Screen(ml);
+            Expect(both.x<safe.x && both.y<safe.y && both.weight>safe.weight,"İki bek ileri çıktığında merkez güvenliği");
+            Set(shape,"BallX",34d);Expect(Screen(ml).player==null,"Geriden oyun kurma");
+            file.WriteLine(FormattableString.Invariant($"cover,{side},reading,1,{weak:F5},{strong:F5}"));
+            file.WriteLine(FormattableString.Invariant($"cover,{side},bothBacks,1,{safe.x:F5},{both.x:F5}"));
+
             foreach(string scene in new[]{"first","cover","path","blocked","free"})
             {
                 int tries=0;

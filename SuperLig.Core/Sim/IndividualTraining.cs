@@ -228,5 +228,30 @@ namespace SuperLig.Core.Sim
             int k = (int)(MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, dayIndex, Fitness.ItAutoFocus)) * top.Count);
             return top[Math.Max(0, Math.Min(top.Count - 1, k))];
         }
+
+        // İnsan menajerin Auto Pick komutu ile AI aynı seçimi yapar.
+        // Mevcut çalışmanın hedefini ve birikmiş ilerlemeyi koru.
+        public static (bool position, bool focus) FillEmpty(Player p, int seed, int day)
+        {
+            if (p == null || p.Retired) return (false, false);
+            bool position = false, focus = false;
+            if (!p.LearningPosition.HasValue)
+            {
+                var next = AutoPosition(p);
+                if (next.HasValue && CanLearn(p, next.Value))
+                {
+                    p.LearningPosition = next; p.LearningProgress = 0; position = true;
+                }
+            }
+            if (!p.FocusAttr.HasValue)
+            {
+                var attr = AutoFocus(p, seed, day);
+                if (attr.HasValue && CanFocus(p, attr.Value))
+                {
+                    p.FocusAttr = attr; p.FocusProgress = 0; p.FocusFrom = p.Attributes[attr.Value]; focus = true;
+                }
+            }
+            return (position, focus);
+        }
     }
 }

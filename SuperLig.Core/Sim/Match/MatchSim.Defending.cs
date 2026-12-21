@@ -8,13 +8,78 @@ namespace SuperLig.Core.Sim.Matches
 {
     public sealed partial class MatchSim
     {
+        // İlk baskı aşıldığında boş kalan iç koridora en uygun tek oyuncu döner.
+        // Presçi, markajcı ve pas kesmeye çıkan oyuncu kendi görevini sürdürür.
+        private (PS player, double x, double y) RecoveryCover(TS t, PS holder, in DefenceShape shape)
+        {
+            int ti = t.Index;
+            double bx = shape.BallX, by = shape.BallY;
+            double drive = holder == null ? 0 : (ti == 0 ? -holder.VX : holder.VX);
+            double x = Math.Max(10, bx - 7 - Clamp(0.6 * drive, 0, 4));
+            double y = 34 + (by - 34) * 0.48;
+            double best = double.MaxValue;
+            PS cover = null;
+            foreach (var p in t.Pitch)
+            {
+                if (p.Gk || p == shape.First || _tm < p.BeatenUntil) continue;
+                double px = Gx(ti, p.X + 0.5 * p.VX), py = Gy(ti, p.Y + 0.5 * p.VY);
+                if (px < bx - 2 && Dist(px, py, x, y) < 6) return default;
+                if (p.Row == 0 || p.Row == 4 && p.Col > 0 && p.Col < 4 ||
+                    p == shape.Second || p == shape.Third || t.Antic.ContainsKey(p) ||
+                    t.Marks.ContainsKey(p) || px < x - 4 || px > bx + 17) continue;
+                if (p.Row == 1 && (p.Intent > 0 || shape.CounterReady && t.D.CounterPress >= 0.5)) continue;
+                double distance = Dist(px, py, x, y);
+                if (distance > 23) continue;
+                double read = (p.A.Fm(Attr.Teamwork) + p.A.Fm(Attr.Positioning) + p.A.Fm(Attr.Decisions)) / 60.0;
+                double cost = distance + 4 * Tire(p) - 4 * read - 2 * WorkDrive(p) + 3 * p.Intent;
+                if (cost < best) { best = cost; cover = p; }
+            }
+            return (cover, x, y);
+        }
+
+        // Koşucunun peşinde markaj noktasına yaklaşırken fren yaparız. Gözlenen
+        // koşu sürüyorsa hedefi kale tarafında, koşucunun varacağı yere taşı.
+        private void TrackBreakRun(PS p, PS runner, double bx, double onside, ref double tx, ref double ty)
+        {
+            int ti = p.Team;
+            double drive = ti == 0 ? -runner.VX : runner.VX;
+            double depth = Gx(ti, runner.X);
+            if (drive <= 1.5 || depth < 8 || depth > 54 || Math.Abs(runner.Y - 34) > 21 ||
+                depth > bx - 2 || depth + 0.5 < onside || Gx(ti, p.X) < depth - 6) return;
+
+            double read = (p.A.Fm(Attr.Anticipation) + p.A.Fm(Attr.Marking) +
+                p.A.Fm(Attr.Decisions) + p.A.Fm(Attr.Positioning)) / 80.0;
+            double lead = 0.65 + 0.75 * read - FocusDelay(p);
+            double goalSide = Math.Max(6, depth - drive * lead - 1.5);
+            double need = Clamp((drive - 1.5) / 3, 0, 1);
+            tx -= need * Clamp(tx - goalSide, 0, 6);
+            double lane = Gy(ti, runner.Y + runner.VY * lead);
+            ty += need * Clamp(lane + Clamp(34 - lane, -1, 1) - ty, -3, 3);
+            if (Gx(ti, p.X) - tx > 4 - 2 * read) p.Sprint = true;
+        }
+
+        // Rakibin seçili oyun stilinden bağımsız olarak canlı top kaybını ve bloğun
+        // yeniden kurulup kurulmadığını oku. Kaleci, duran top ve şut bu evreyi başlatmaz.
+        private bool RecoveringBlock(TS t, PS holder, double bx)
+        {
+            double age = _tm - t.LostAt;
+            if (age < 0 || age >= 12 || bx < 18 || bx > 74 || _restart != Restart.None ||
+                _b.LastTeam == t.Index || _b.IsShot || holder != null && holder.Gk ||
+                _b.State != BallState.Held && _b.State != BallState.Flight) return false;
+            return !BlockRestored(1 - t.Index, L - bx);
+        }
+
+        // İleri çıkan bek dönmeden stoperlerin hiza referansını öne çekmemeli.
+        private static bool InRecoveryLine(PS p, double bx, bool recovering) =>
+            !recovering || Gx(p.Team, p.X) <= bx + 1;
+
         // Bir karedeki savunmacılar aynı pres görevlerini ve hat derinliğini kullanır.
         private struct DefenceShape
         {
             public double BallX, BallY, Ahead, BackSum, Step;
             public int Backs;
             public PS First, Second, Third;
-            public bool CounterReady, CounterMark;
+            public bool CounterReady, CounterMark, Recovering;
             public (PS outlet, double x, double y) SecondScreen, ThirdScreen;
         }
 
@@ -256,13 +321,17 @@ namespace SuperLig.Core.Sim.Matches
                     double side = p.Col == 2 ? (by < 34 ? 1 : -1) : Math.Sign(p.Col - 2);
                     ty += read * Clamp(34 + side * 9 - ty, -5, 5);
                 }
-                // Kontraya dönüşte önce iç pas açısını kapat, sonra yerleş.
-                if (p.Row >= 2 && !farBack && Gx(ti, p.X) > bx && CounterPlan(1 - ti) &&
-                    CounterActive(1 - ti) && bx > 17)
+                // Serbest dönüşte önce iç koridoru kapat. Baskı, markaj ve pas kesme
+                // görevleri bu hedefin önündedir.
+                if (shape.Recovering && p.Row >= 2 && !farBack && Gx(ti, p.X) > bx)
                 {
-                    double inside = 34 + (by - 34) * Clamp((bx - 8) / bx, 0, 1);
-                    ty += Clamp(inside - ty, -6, 6) * (0.3 + 0.5 * positioning);
-                    tx = Math.Min(tx, bx - 4);
+                    double read = (p.A.Fm(Attr.Positioning) + p.A.Fm(Attr.Anticipation) +
+                        p.A.Fm(Attr.Teamwork)) / 60.0;
+                    double depth = 4 + 4 * read + 2 * (1 - D.CounterPress);
+                    double inside = 34 + (by - 34) * Clamp((bx - depth) / bx, 0, 1);
+                    ty += Clamp(inside - ty, -9, 9) * (0.25 + 0.70 * read);
+                    tx = Math.Min(tx, bx - depth);
+                    if (Gx(ti, p.X) - tx > recoveryGap) p.Sprint = true;
                 }
             }
             return holdPos;
@@ -499,7 +568,7 @@ namespace SuperLig.Core.Sim.Matches
                 // Temiz ilk kontrolde temkinli ol, top açıldığında olağan müdahale sıklığına yaklaş.
                 double just = _tm - h.ReceivedAt < 1.0 && !inBox && !dribbling && !cpTackle ? 0.5 + 0.5 * TouchCue(h) : 1.0;
                 double caught = fromBehind && Dist(d, h) < 1.9 ? 2.0 : 1.0;   // arkadan yetişen (1,9 m) hemen dalar (fırsat ×2: ortalama ~2 sn içinde): aynı hızda arkasında koşup durmaz
-                double hard = 0.6 + 0.8 * def.D.Tackle;   // müdahale talimatı: fırsat ×0,68 (Stay on feet: durur, eşlik eder) … ×1,32 (Get stuck in: adamına girer)
+                double hard = (0.6 + 0.8 * def.D.Tackle) * DiveUrge(d, def.D.Tackle);   // müdahaleye dalma alışkanlığı · müdahale talimatı: fırsat ×0,68 (Stay on feet: durur, eşlik eder) … ×1,32 (Get stuck in: adamına girer)
                 bool marker = def.Marks.TryGetValue(d, out var myMan) && myMan == h;   // markajcı kendi adamına: markaj talimatı sıkıysa daha çok dalar (Man-to-man ×1,24, Zonal ×0,76); müdahale başına faulü az değişir (MatchFoulMarkK)
                 if (marker) hard *= 0.7 + 0.6 * def.D.Mark;
                 // YOLDAKİ SAVUNMACI (karar): ceza sahası dışında, topla koşan sürücünün koşu yönünde (yönle arası MatchTackleInPathCos'tan dar: 0,5 = 60°) duran savunmacı kuraya kalmaz — fırsatı en az MatchTackleInPath

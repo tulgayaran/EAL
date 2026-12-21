@@ -14,7 +14,7 @@ namespace SuperLig.Core.Sim.Matches
         /// <summary>Eleme berabere mi: bu maçın skoru + ilk ayağın golleri (tek maçta 0) iki takımda eşit (deplasman golü kuralı yok).</summary>
         private bool Level() => _r.HomeGoals + _ko.HomeCarry == _r.AwayGoals + _ko.AwayCarry;
 
-        /// <summary>90 dakika berabere bitti, kural uzatmalı: ara düdüğü (oyunun 90+ dakikasına yazılır), ExtraTimeHalfMinutes dakikalık iki yarı + yarı başına ek süre (kura), sahadakilere ExtraTimeRest enerji,
+        /// <summary>90 dakika berabere bitti, kural uzatmalı: ara düdüğü (oyunun 90+ dakikasına yazılır), ExtraTimeHalfMinutes dakikalık iki yarı + ölçülen ek süre, sahadakilere ExtraTimeRest enerji,
         /// takımlara ExtraTimeSubs ek değişiklik ve ExtraTimeWindows ek duraklama (kullanılmamış haklar devreder; aradaki değişiklik duraklama sayılmaz). Ara bir SAHİPLİK SINIRIDIR (ExtraTimeChain —
         /// devre arası gibi: canlı ekran burada bekler, aranın komutları uzatma başlamadan uygulanır). Uzatmanın ilk yarısını ev sahibi başlatır (ekran aynalamaz: ev sahibi yine sağa hücum eder).</summary>
         private void StartExtraTime()
@@ -22,7 +22,7 @@ namespace SuperLig.Core.Sim.Matches
             Emit(MatchEventType.ExtraTime, -1, text: $"End of normal time: {_r.HomeName} {_r.HomeGoals}-{_r.AwayGoals} {_r.AwayName}" + AggText() + " — extra time to follow");
             _period = 2; _r.EtStartSeconds = (int)_tm;
             int half = 60 * Math.Max(1, _c.ExtraTimeHalfMinutes);
-            _etLen1 = half + 60 * RangeInt(_c.ExtraTimeAddedFirst); _etLen2 = half + 60 * RangeInt(_c.ExtraTimeAddedSecond);
+            _etLen1 = _etLen2 = half; StartPeriodClock();
             _etEnd1 = _tm + _etLen1; _r.TotalSeconds = (int)_tm + _etLen1 + _etLen2;
             foreach (var t in _t)
             {
@@ -39,7 +39,7 @@ namespace SuperLig.Core.Sim.Matches
         private void EtHalfTime()
         {
             Emit(MatchEventType.EtHalfTime, -1, text: $"Half-time in extra time: {_r.HomeName} {_r.HomeGoals}-{_r.AwayGoals} {_r.AwayName}");
-            _period = 3; _r.EtHalfSeconds = (int)_tm; _r.TotalSeconds = (int)_tm + _etLen2;
+            _period = 3; StartPeriodClock(); _r.EtHalfSeconds = (int)_tm; _r.TotalSeconds = (int)_tm + _etLen2;
             EndChain(); _halfKick = true;
             SetKickOff(1);
             _b.X = L / 2; _b.Y = W / 2; _deadPath.Clear();

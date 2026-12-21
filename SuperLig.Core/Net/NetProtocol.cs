@@ -15,7 +15,16 @@ namespace SuperLig.Core.Net
         /// <summary>Oyunun sürüm etiketi (menünün altında "version X.Y.Z"). Arkadaşlara gönderilen her derlemede artar.</summary>
         public const string GameVersion = "0.8.9";
         /// <summary>Protokol sürümü: Hello'da gönderilir, tutmazsa host Refuse der. Kayıt / kodek / anlık görüntü biçimi değişen her yayında artırılır — eski derleme yeni host'a bağlanamaz (yoksa farklı kodla aynı maçı oynayıp ayrı sonuçlar görürlerdi).</summary>
-        public const int Version = 366;   // 366: talimat kademeleri, geri çekilme ve mevki değişimleri.
+        public const int Version = 374;   // 374: oyuncu alışkanlıkları — topsuz hareket ve savunma: ileri çıkma, stoper–bek arasına koşu, savunma arkasına koşu, oyunu yönlendirme, müdahaleye dalma. Kayıt 159.
+          // 373: oyuncu alışkanlıkları (Player Traits) — topa sahipken verilen kararlar maça bağlandı: uzaktan şut, uzun pas, erken orta, top sürme koridoru (sol / sağ / orta), topu rakibin arkasına atıp koşma, zayıf ayaktan kaçınma; ölçek MatchTraitScale. Kayıt 159.
+          // 372: sarıdan sonra doğrudan kırmızı görenin o maçtaki sarısı sarı kart birikimine sayılır. Kayıt 159.
+          // 371: maçın ilk dakikalarında kart (7–10 dk) ve sakatlık (10–15 dk) yok; eşikten sonra telafi çarpanı (MatchCardFrom*, MatchInjuryFrom*, MatchEarlyBoost). Kayıt 159.
+          // 370: gol dengesi — vuruş hatası ölçeği (MatchShotErrorScale), xG / gol tahmini sabitleri buna göre, penaltıda doğru köşeye giden kalecinin uzanışı (MatchPenaltyReach),
+          // penaltı sıklığı (MatchBoxFoulK), şut olmayan topu yetişen kaleci alır (KeeperGathers). Kayıt 159.
+          // 369: şut beklentileri, isabet ve kaleci puanı. Kayıt 159.
+          // 368: antrenman katılımı, bireysel çalışma ve etkin süre. Kayıt 159.
+          // 367: duran top tercihleri ve ölçülen ek süre.
+          // 366: talimat kademeleri, geri çekilme ve mevki değişimleri.
           // 365: pas geometrisi, ilk temas ve süpürücü kaleci.
           // 364: oyuncu tercihleri kararlara yansır.
           // 363: şut uçuşu ve temas, rapor 8.

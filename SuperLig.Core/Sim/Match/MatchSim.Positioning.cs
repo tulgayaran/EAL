@@ -104,9 +104,7 @@ namespace SuperLig.Core.Sim.Matches
                     (holder != null && !holder.Gk || _b.State == BallState.Flight)
                     ? AttackCommitment(t, opp, bx, holder) : D.Forward;
                 var arriving = inPoss && !dead && holder != null && !holder.Gk && bx > 45
-                    ? LateMidfielder(holder, opp, support, oppLine) : null;
-                if (arriving != null && (arriving.Intent < 0 ||
-                    (!counterNow && arriving.Job == 0 && attackForward < 0.35))) arriving = null;
+                    ? LateMidfielder(holder, opp, support, oppLine, attackForward, counterNow) : null;
                 var supportTargets = t.SupportTargets; supportTargets.Clear();
                 var runners = t.Runners;
                 // İlk pas sırasında blok yeniden yerleşsin. Önceden verilmiş pas ve destek koşuları korunur.
@@ -123,7 +121,7 @@ namespace SuperLig.Core.Sim.Matches
                         // yeniden en öne göndermek yerine pas açısı bulmasına izin ver.
                         if (p == units.Striker && !counterNow && _tm >= p.RunnerUntil &&
                             WaitForSupport(p, in units, bx, holder)) continue;
-                        if (p.Row > 1 && !p.WideAtt && !(p.Role == PlayerRole.BoxToBox && bx >= 48)) continue;
+                        if (p.Row > 1 && !p.WideAtt && !((p.Role == PlayerRole.BoxToBox || JoinsRuns(p)) && bx >= 48)) continue;   // ileri çıkma alışkanlığı olan orta saha da koşu adayı
                         if (p.Row >= 3 && p.Intent < 0) continue;
                         double gap = runLine - Gx(ti, p.X);
                         if (gap < -_c.MatchOffsideMaxMargin) continue;
@@ -141,6 +139,7 @@ namespace SuperLig.Core.Sim.Matches
                                 p.Role == PlayerRole.AdvancedForward || p.Role == PlayerRole.ShadowStriker ? 2.8 : 0;
                             priority -= RoleWeight(p) * (run + p.Intent * 1.4);
                         }
+                        priority -= RunHabit(p);   // savunma arkasına koşma / ileri çıkma alışkanlığı
                         rc.Add(p); rk.Add(priority);
                     }
                     // KOŞU TAAHHÜDÜ (GameConfig.MatchRunCommit sn): seçilen koşucu süresi dolana kadar koşucu kalır — sıralama her adım yeniden yapılır ama başlamış koşu yarıda kesilmez (aday olmaktan çıkan koşucu düşer)
@@ -199,7 +198,10 @@ namespace SuperLig.Core.Sim.Matches
                 var marked = t.Marked;
                 var markOf = t.Marks;
                 // orta havadayken: adres dışındaki en yakın hücumcu da topun ineceği yere koşar (12 m içinde, yetişebilecekse) — ceza sahasındaki ikinci adam topa atlar, orta savunmacıya düellosuz kalmaz
+                bool recovering = !inPoss && !dead && RecoveringBlock(t, holder, bx);
                 var screen2 = cpMark ? ScreenOutlet(press2, holder, null) : BuildScreen(press1, press2, holder, bx);
+                if (recovering && !cpMark && screen2.outlet == null)
+                    screen2 = RecoveryScreen(press1, press2, holder);
                 var screen3 = cpMark ? ScreenOutlet(press3, holder, screen2.outlet) : default;
                 PS crossMate = null;
                 if (inPoss && _b.State == BallState.Flight && _b.IsCross && _b.Receiver != null)
@@ -214,7 +216,7 @@ namespace SuperLig.Core.Sim.Matches
                     foreach (var mate in pitch)
                     {
                         if (mate.Gk) continue;
-                        if (mate.Row != 4 || mate == press1 || mate == press2 || mate == press3) continue;
+                        if (mate.Row != 4 || mate == press1 || mate == press2 || mate == press3 || !InRecoveryLine(mate, bx, recovering)) continue;
                         backSum += Gx(ti, mate.X); backCount++;
                     }
                 double organisation = !inPoss && !dead ? Organisation(t) : 0;
@@ -268,12 +270,17 @@ namespace SuperLig.Core.Sim.Matches
                         ? FarPost(holder, opp, settled, bx, by, Math.Max(bx, oppLine) - 0.8, support)
                         : default
                 };
+                var cover = inPoss && !dead && !counterNow && !settleShape && !_b.IsShot &&
+                    (_b.State == BallState.Held || _b.State == BallState.Flight)
+                    ? MidfieldCover(t, in units, in attack, holder, security) : default;
+                double onside = recovering && holder != null ? Math.Min(L / 2, Math.Min(bx, L - OffsideLine(1 - ti))) : 0;
                 var defence = new DefenceShape
                 {
                     BallX = bx, BallY = by, Ahead = bxAhead, BackSum = backSum, Backs = backCount, Step = stepUp,
                     First = press1, Second = press2, Third = press3, CounterReady = cpReady, CounterMark = cpMark,
-                    SecondScreen = screen2, ThirdScreen = screen3
+                    SecondScreen = screen2, ThirdScreen = screen3, Recovering = recovering
                 };
+                var recovery = recovering ? RecoveryCover(t, holder, in defence) : default;
                 foreach (var p in pitch)
                 {
                     double tx, ty; p.Pressing = false;
@@ -293,7 +300,8 @@ namespace SuperLig.Core.Sim.Matches
                     double phaseK = inPoss ? 1.0 : 0.5 * shapeError;
                     tx = p.HX + shift + p.PhaseDX * phaseK;
                     ty = Clamp(34 + (p.HY - 34) * wide + lat + p.PhaseDY * phaseK, 4, W - 4);
-                    if (inPoss && !kickOff && !celeb && InFocus(t, p)) tx += _c.MatchFocusForward;   // hücum odağı: odak alanındaki oyuncu hücumda MatchFocusForward (3) m önde durur — "a bit more attacking responsibility"
+                    if (inPoss && !dead && !_b.IsShot)
+                        tx += _c.MatchFocusForward * FocusAdvance(p, attackForward);
                     if (kickOff) { tx = p.KX; ty = p.KY; }
                     p.Sprint = false;
                     if (!inPoss || dead) p.RunUntil = p.ReqUntil = p.ShakeUntil = -1e9;
@@ -437,7 +445,16 @@ namespace SuperLig.Core.Sim.Matches
                                 }
                             }
                             else { int spZ = p.SpZone; tx = 19 + 2.0 * (spZ / 3); ty = 34 + (spZ % 3 == 0 ? 0 : spZ % 3 == 1 ? -7 : 7); }
-                            tx = Clamp(tx, p.SpPost ? 0.3 : 1.0, L - 1.0); ty = Clamp(ty, 1.5, W - 1.5);
+                            // Kısa korneri savunan oyuncu top oyuna girmeden köşeye
+                        // sokulmaz. Alıcıya dönük, kale tarafında bir hedef seç.
+                        if (_restart == Restart.Corner && p.SpMark != null && p.SpMark == _nearCorner)
+                        {
+                            double cx = Gx(ti, _restartX), cy = Gy(ti, _restartY);
+                            double dx = Math.Max(6, tx) - cx;
+                            double space = Math.Sqrt(Math.Max(0, 9.5 * 9.5 - dx * dx));
+                            ty = cy < 34 ? Math.Max(ty, cy + space) : Math.Min(ty, cy - space);
+                        }
+                        tx = Clamp(tx, p.SpPost ? 0.3 : 1.0, L - 1.0); ty = Clamp(ty, 1.5, W - 1.5);
                             p.Sprint = Dist(p.X, p.Y, Gx(ti, tx), Gy(ti, ty)) > (p.SpPost ? 3 : 6);   // direğe giden bek son metrelere kadar koşar (vuruş onu bekler)
                         }
                         else if (!att && p.Row >= 2 && fkDist >= 30) { int k = p.Col; tx = fkDist >= 30 ? 15 - 1.2 * ((k + p.Row) % 3) : 7 + 4 * DMath.Sin(k * 1.3 + p.Row); ty = fkDist >= 30 ? 34 + 3.5 * (((k * 3 + p.Row * 3) % 5) - 2) : 24 + 20 * ((k + p.Row * 3) % 5) / 4.0; }   // savunma: uzak serbest vuruşta ceza sahası çizgisinde hat, yakında ceza sahası içi
@@ -476,7 +493,8 @@ namespace SuperLig.Core.Sim.Matches
                         ty += (point.y - ty) * blend;
                     }
                     p.RawTX2 = tx; p.RawTY2 = ty;
-                    if ((p.Job != 0 || p.LoneWide) && !dead && !actor && !timedRun && !holdPos && !p.Pressing && !boxRun &&
+                    // Rakibi karşılama, kademe ve yakın destek hedefini rol kaymasıyla bozma.
+                    if ((p.Job != 0 || p.LoneWide) && (inPoss || p.DbgRole == 0) && !dead && !actor && !timedRun && !holdPos && !p.Pressing && !boxRun &&
                         !markOf.ContainsKey(p) && !antic.ContainsKey(p) && !supporting && p != _b.Receiver)
                     {
                         var offset = PlannedOffset(p, inPoss, bx);
@@ -536,6 +554,17 @@ namespace SuperLig.Core.Sim.Matches
                         (inPoss ? !counterNow && !settleShape && p != arriving : p.DbgRole == 0))
                         UnitPosition(p, in units, inPoss, bx, by, runLimit, backDepth,
                             cpReady || _tm - t.LostAt < 4, arriving, ref tx, ref ty);
+                    if (p == cover.player && cover.weight > 0 && !supporting && !HasPassRun(p) && p != link)
+                    {
+                        // Pas için açılmış koridoru kapatma, zaten geride olanı ileri zorlama.
+                        double nx = tx - cover.weight * Clamp(tx - cover.x, 0, 24);
+                        double ny = ty + cover.weight * Clamp(cover.y - ty, -14, 14);
+                        if (holder == null || !ClosesOutlet(p, holder, opp, tx, ty, nx, ny))
+                        {
+                            tx = nx; ty = ny;
+                            shapeTask = true;
+                        }
+                    }
                     if (settled && !actor && !timedRun && !boxRun && !supporting && !HasPassRun(p) &&
                         BalanceFlank(p, bx, by, security, ref tx, ref ty)) shapeTask = true;
                     if (!dead && !inPoss && !chasing && holder != null && p.DbgRole != 7 &&
@@ -552,7 +581,7 @@ namespace SuperLig.Core.Sim.Matches
                     if (!actor && !timedRun && !supporting && !shapeTask && !markOf.ContainsKey(p))
                     { tx += p.NoiseX * shapeError; ty += p.NoiseY * shapeError; }
                     if (!inPoss && !dead && holder != null && !holder.Gk && p.Row == 4 && !p.Pressing &&
-                        backCount >= 3 && bx > 26 && !antic.ContainsKey(p) && !chasing && p.DbgRole != 7)
+                        backCount >= 3 && bx > 26 && InRecoveryLine(p, bx, recovering) && !antic.ContainsKey(p) && !chasing && p.DbgRole != 7)
                     {
                         double ownDepth = Gx(ti, p.X);
                         double otherDepth = (backSum - ownDepth) / (backCount - 1);
@@ -733,6 +762,19 @@ namespace SuperLig.Core.Sim.Matches
                     // Geri dönüş kararı eski ileri koşuyla karışmasın. Hız ve ivme Move'da korunur.
                     if (!inPoss && !dead && !actor && !following && p.Row <= 1 && (broken || _tm - t.LostAt < 4)
                         && tx < Gx(ti, p.X) && Gx(ti, p.TX) > Gx(ti, p.X)) p.TX = p.X;
+                    if (p == recovery.player && !actor && !following && !holdPos &&
+                        (p.DbgRole == 0 || p.DbgRole == 9))
+                    {
+                        double read = (p.A.Fm(Attr.Positioning) + p.A.Fm(Attr.Teamwork) +
+                            p.A.Fm(Attr.Decisions)) / 60.0;
+                        double weight = Clamp(0.35 + 0.65 * read + 0.15 * WorkDrive(p) - 0.2 * Tire(p), 0, 1);
+                        tx -= weight * Clamp(tx - recovery.x, 0, 14);
+                        ty += weight * Clamp(recovery.y - ty, -15, 15);
+                        if (Gx(ti, p.X) > tx + 4 - 2 * WorkDrive(p)) p.Sprint = true;
+                    }
+                    if (recovering && !actor && !following && !holdPos && p.DbgRole == 4 &&
+                        markOf.TryGetValue(p, out var tracked) && (!cpMark || Dist(tracked.X, tracked.Y, _b.X, _b.Y) >= _c.MatchCpMarkRange))
+                        TrackBreakRun(p, tracked, bx, onside, ref tx, ref ty);
                     Target(p, ti, tx, ty, actor || following || timedRun ? 0 : p.React);
                     if (inPoss && !dead && !actor && !timedRun && holder != null)
                         SteadyShape(p, runLimit);

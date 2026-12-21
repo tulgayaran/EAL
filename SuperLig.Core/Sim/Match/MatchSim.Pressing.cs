@@ -256,6 +256,42 @@ namespace SuperLig.Core.Sim.Matches
                 * (0.85 * foot * (1 - wide) + Math.Sign(34 - by) * wide);
         }
 
+        // Birinci oyuncu topu yavaşlatırken ikinci oyuncu merkez koşusuna giden
+        // ulaşılabilir pası gölgeler. Mevcut korumayı veya arka hattı boşaltmaz.
+        private (PS outlet, double x, double y) RecoveryScreen(PS first, PS second, PS h)
+        {
+            if (first == null || second == null || h == null || h.Gk ||
+                second.Own.Antic.ContainsKey(second) || Dist(first, h) > 9) return default;
+            int ti = second.Team;
+            double read = (second.A.Fm(Attr.Positioning) + second.A.Fm(Attr.Anticipation)
+                + second.A.Fm(Attr.Decisions)) / 60.0;
+            double best = 0, sx = 0, sy = 0;
+            PS outlet = null;
+            foreach (var q in h.Own.Pitch)
+            {
+                if (q == h || q.Gk) continue;
+                double lead = 0.25 + 0.5 * read;
+                double x = q.X + q.VX * lead, y = q.Y + q.VY * lead;
+                double progress = Gx(ti, h.X) - Gx(ti, x);
+                if (progress < 4 || Math.Abs(y - 34) > 16) continue;
+                double length = Dist(h.X, h.Y, x, y);
+                if (length < 6 || length > 29) continue;
+                double reach = Clamp(8 / length, 0.3, 0.7);
+                double px = h.X + (x - h.X) * reach, py = h.Y + (y - h.Y) * reach;
+                double eta = ReachTime(second, px, py, 1.2);
+                if (eta > 1.1 + read || LeavesGap(second, px, py, first)) continue;
+                bool covered = false;
+                foreach (var mate in second.Own.Pitch)
+                    if (mate != second && mate != first && !mate.Gk && _tm >= mate.BeatenUntil &&
+                        (Dist(mate.X, mate.Y, px, py) < 3 || Dist(mate.X, mate.Y, x, y) < 2.5))
+                    { covered = true; break; }
+                double value = 8 + 0.3 * progress - 0.25 * Math.Abs(y - 34) - 3 * eta;
+                if (covered || value <= best) continue;
+                best = value; outlet = q; sx = Gx(ti, px); sy = Gy(ti, py);
+            }
+            return (outlet, sx, sy);
+        }
+
         // Yerleşik yüksek preste ilk oyuncu topa yaklaşırken ikinci oyuncu
         // erişebileceği kısa pas yolunu keser. Var olan markaj görevini bozmaz.
         private (PS outlet, double x, double y) BuildScreen(PS first, PS second, PS holder, double bx)

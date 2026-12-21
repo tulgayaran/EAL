@@ -569,7 +569,8 @@ namespace SuperLig.Game
         /// <summary>MAÇ KAYDI ANAHTARI — karar: maç kaydı (MatchLogs\ — MatchPage.LogOpen) build'de yalnız kullanıcı verisi klasöründe (Belgeler\SuperLig) adı "matchlogs" ile başlayan bir dosyanın
         /// bulunduğu bilgisayarda yazılır (matchlogs.txt; içeriği önemsiz). Dosyayı geliştirici kendi bilgisayarına elle koyar: oyun onu oluşturmaz, arayüzde anılmaz; dosyası olmayan bilgisayar host olsa da
         /// kayıt tutmaz. Unity Editor'de anahtar aranmaz, kayıt hep açıktır. Oyun günlüğü ve yanındaki günlükler anahtardan etkilenmez (yalnız Editor — DevLogs). Her bakışta klasör yeniden okunur
-        /// (dosya oyun açıkken konursa sıradaki maçta geçerlidir).</summary>
+        /// (dosya oyun açıkken konursa sıradaki maçta geçerlidir). Kayıtla birlikte aynı adla bir durum kopyası da yazılır (.slsave — oyun durumu kayıt biçiminde; maçın yeniden oynatılması için,
+        /// MatchPage.LogOpen): o da yalnız bu bilgisayarlarda.</summary>
         public const string MatchLogKey = "matchlogs";
         public static bool MatchLogs
         {
@@ -581,13 +582,13 @@ namespace SuperLig.Game
             }
         }
 
-        /// <summary>Maç kayıtları (MatchPage akış kaydı; Unity Editor'de ve maç kaydı anahtarı olan bilgisayarda yazılır — MatchLogs): DataDir\MatchLogs.</summary>
+        /// <summary>Maç kayıtları (MatchPage akış kaydı ve durum kopyası; Unity Editor'de ve maç kaydı anahtarı olan bilgisayarda yazılır — MatchLogs): DataDir\MatchLogs.</summary>
         public static string MatchLogsDir => Path.Combine(DataDir, "MatchLogs");
         /// <summary>Oyun günlüğü: editörde proje kökü (SuperLig.log), build'de DataDir\SuperLig.log (exe'nin yanı yazılamayabilir; test eden tek klasörü gönderir). Her Play'de sıfırlanır.</summary>
         public static string GameLogPath => Application.isEditor ? Path.GetFullPath(Path.Combine(Application.dataPath, "..", "SuperLig.log")) : Path.Combine(DataDir, "SuperLig.log");
 
         /// <summary>ESKİ GELİŞTİRİCİ GÜNLÜKLERİNİ SİLER — karar (yalnız build'de, her açılışta): kullanıcı verisi klasöründe önceki sürümlerden kalan oyun günlükleri (SuperLig.log ve
-        /// SuperLig-*.log: önceki günlük, takım, yapay zekâ ve aşinalık günlükleri) ile maç kayıtları (MatchLogs\*.txt; boşalan klasörle birlikte) silinir — bu dosyalar oyunun iç verisini
+        /// SuperLig-*.log: önceki günlük, takım, yapay zekâ ve aşinalık günlükleri) ile maç kayıtları (MatchLogs\*.txt ve yanlarındaki durum kopyaları *.slsave; boşalan klasörle birlikte) silinir — bu dosyalar oyunun iç verisini
         /// düz metin taşır (DevLogs). Maç kaydı anahtarı olan bilgisayarda (MatchLogs) maç kayıtlarına dokunulmaz, yalnız oyun günlükleri silinir. Yalnız klasörün kendi düzeyindeki bu adlara bakılır: kayıtlara (Saves, Backups), hazırlık dosyalarına (Prep), anahtar dosyasına ve Player.log'a dokunulmaz.
         /// Silinemeyen dosya atlanır; silinen dosya sayısı Player.log'a yazılır.</summary>
         private static void PurgeDevLogs()
@@ -600,7 +601,7 @@ namespace SuperLig.Game
                 var files = new List<string>();
                 files.AddRange(Directory.GetFiles(dir, "SuperLig.log")); files.AddRange(Directory.GetFiles(dir, "SuperLig-*.log"));
                 string ml = MatchLogsDir; bool hasMl = !MatchLogs && Directory.Exists(ml);   // maç kaydı anahtarı olan bilgisayarda maç kayıtları durur
-                if (hasMl) files.AddRange(Directory.GetFiles(ml, "*.txt"));
+                if (hasMl) { files.AddRange(Directory.GetFiles(ml, "*.txt")); files.AddRange(Directory.GetFiles(ml, "*.slsave")); }
                 foreach (var f in files) { try { File.Delete(f); n++; } catch (System.Exception) { } }
                 if (hasMl && Directory.GetFileSystemEntries(ml).Length == 0) { try { Directory.Delete(ml); } catch (System.Exception) { } }
             }
