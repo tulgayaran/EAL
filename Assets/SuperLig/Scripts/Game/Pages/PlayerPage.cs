@@ -723,6 +723,7 @@ namespace SuperLig.Game.Pages
             hl.Add(hlStars);
             body.Add(hl);   // bilgi düzeyi etiketi artık COACH SUMMARY kartında, yıldızların yanında (ScoutBadge)
 
+            var trend = Knowledge.IsKnown(World, MyClub, _p) ? Development.Trend(World, _p) : null;   // eğilim okları: yalnız nitelikleri tam bilinen oyuncuda (DEVELOPMENT kutusu gibi)
             var cols = new VisualElement(); cols.AddToClassList("row");
             // Sütun sırası saha oyuncusunda Technical · Mental · Physical; kalecide Technical'ın yerine (ilk sütun) Goalkeeping gelir
             var groups = AttrInfo.Groups.Where(g => g.name != "Goalkeeping" && g.name != "Technical").ToList();
@@ -733,11 +734,11 @@ namespace SuperLig.Game.Pages
                 col.Add(Line(gname.ToUpperInvariant(), "attr-title"));
                 // Satırlar ada göre sıralı
                 // blank: NONE oyuncuda hakkında hiç fikir olmayan nitelik — sayı yerine "-" (Knowledge.AttrHidden)
-                var rows = attrs.Select(a => { var (lo, hi) = Knowledge.AttrRange(World, MyClub, _p, a); return (name: AttrInfo.Name(a), code: AttrInfo.Code(a), lo, hi, w: RatingCalculator.WeightOf(_hlPos, a), blank: Knowledge.AttrHidden(World, MyClub, _p, a)); }).ToList();
+                var rows = attrs.Select(a => { var (lo, hi) = Knowledge.AttrRange(World, MyClub, _p, a); return (name: AttrInfo.Name(a), code: AttrInfo.Code(a), lo, hi, w: RatingCalculator.WeightOf(_hlPos, a), blank: Knowledge.AttrHidden(World, MyClub, _p, a), dir: trend == null ? (int?)null : trend[(int)a]); }).ToList();
                 if (gname == "Goalkeeping")   // kaleci sütununda First Touch ve Passing de (FM'in kaleci profili)
-                    rows.AddRange(AttrInfo.GkExtra.Select(a => { var (lo, hi) = Knowledge.AttrRange(World, MyClub, _p, a); return (name: AttrInfo.Name(a), code: AttrInfo.Code(a), lo, hi, w: RatingCalculator.WeightOf(_hlPos, a), blank: Knowledge.AttrHidden(World, MyClub, _p, a)); }));
+                    rows.AddRange(AttrInfo.GkExtra.Select(a => { var (lo, hi) = Knowledge.AttrRange(World, MyClub, _p, a); return (name: AttrInfo.Name(a), code: AttrInfo.Code(a), lo, hi, w: RatingCalculator.WeightOf(_hlPos, a), blank: Knowledge.AttrHidden(World, MyClub, _p, a), dir: trend == null ? (int?)null : trend[(int)a]); }));
                 // Satır zemini iki tonlu (bir koyu gri, bir açık gri — .attr-row / .attr-row.alt): çubuktan kalan yerde satırlar birbirinden ayrılır
-                foreach (var r in rows.OrderBy(x => x.name, StringComparer.Ordinal)) { var row = AttrRow(r.name, r.code, r.lo, r.hi, r.w, r.blank); if (r.w > 0) hlRows.Add(row); if (col.childCount % 2 == 0) row.AddToClassList("alt"); col.Add(row); }
+                foreach (var r in rows.OrderBy(x => x.name, StringComparer.Ordinal)) { var row = AttrRow(r.name, r.code, r.lo, r.hi, r.w, r.blank, r.dir); if (r.w > 0) hlRows.Add(row); if (col.childCount % 2 == 0) row.AddToClassList("alt"); col.Add(row); }
                 if (gname == "Physical") { var hr = PlainRow("Height", _p.HeightCm + " cm"); if (col.childCount % 2 == 0) hr.AddToClassList("alt"); col.Add(hr); }
                 cols.Add(col);
             }
@@ -758,7 +759,25 @@ namespace SuperLig.Game.Pages
             row.EnableInClassList("hl", on && w > 0);
         }
 
-        private static VisualElement AttrRow(string attrName, string code, int lo, int hi, double weight = 0, bool blank = false)
+        /// <summary>EĞİLİM OKU (karar; tasarım §11.6): yükselen nitelikte sağ yukarı yeşil, düşen nitelikte sağ aşağı kırmızı ok; 0: boş yer (sayılar hizalı kalır). Yön Sim.Development.Trend'den —
+        /// DEVELOPMENT grafiğiyle aynı veri. Oyuncu sayfasının nitelik satırları, bireysel antrenmanın sonuç mesajı ve DEVELOPMENT penceresinin listesi kullanır. userData: yön (SetTrend değiştirir).</summary>
+        public static VisualElement TrendArrow(int dir)
+        {
+            var e = new VisualElement { pickingMode = PickingMode.Ignore, userData = dir }; e.AddToClassList("attr-trend");
+            e.generateVisualContent += ctx =>
+            {
+                int d = ctx.visualElement.userData is int v ? v : 0; if (d == 0) return;
+                var rc = ctx.visualElement.contentRect; float s = UnityEngine.Mathf.Min(rc.width, rc.height) * 0.5f - 2.5f; if (s < 2f) return;
+                var c = rc.center; float y = d > 0 ? -1f : 1f; var tip = new UnityEngine.Vector2(c.x + s, c.y + y * s);
+                var p = ctx.painter2D; p.strokeColor = d > 0 ? AttrHigh : AttrLow; p.lineWidth = 1.8f; p.lineCap = LineCap.Round; p.lineJoin = LineJoin.Round;
+                p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(c.x - s, c.y - y * s)); p.LineTo(tip); p.Stroke();
+                p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(tip.x - 1.25f * s, tip.y)); p.LineTo(tip); p.LineTo(new UnityEngine.Vector2(tip.x, tip.y - y * 1.25f * s)); p.Stroke();
+            };
+            return e;
+        }
+        public static void SetTrend(VisualElement arrow, int dir) { arrow.userData = dir; arrow.MarkDirtyRepaint(); }
+
+        private static VisualElement AttrRow(string attrName, string code, int lo, int hi, double weight = 0, bool blank = false, int? trend = null)
         {
             if (blank) { lo = 0; hi = 0; }   // "-": hiç fikir yok — çubuk boş, sayı yerine çizgi
             bool range = hi > lo;
@@ -779,7 +798,7 @@ namespace SuperLig.Game.Pages
             var val = new Label(blank ? "-" : range ? $"{lo}–{hi}" : lo.ToString()); val.AddToClassList("attr-val");
             if (blank) val.AddToClassList("dim"); else val.style.color = AttrNumColor(range ? mid : lo);   // sayı parlak ton; çubuk c (soluk ton); çizgi soluk
             if (range) val.AddToClassList("range");                       // aynı font boyu ve kalınlık; yalnızca daha geniş kutu
-            row.Add(box); row.Add(val);
+            row.Add(box); if (trend.HasValue) row.Add(TrendArrow(trend.Value)); row.Add(val);
             // Highlight çerçevesi ayrı katman (satırın üstüne çizilir): değer çubuğu satırı üstten alta doldurur, satırın kendi çerçevesi yok (USS .attr-col.pp-col > .attr-row)
             var frame = new VisualElement { pickingMode = PickingMode.Ignore }; frame.AddToClassList("attr-hl-frame"); row.Add(frame);
             return row;
@@ -795,10 +814,11 @@ namespace SuperLig.Game.Pages
             return lin.gamma;
         }
 
-        /// <summary>Nitelik sütunları — oyuncu sayfasının nitelik panelindeki üç sütun (kalecide ilk sütun Goalkeeping), vurgu şeridi olmadan; gelen kutusundaki scout raporu kullanır.
-        /// Değerler izleyen kulübün bilgi derecesiyledir (aralık ya da scout tahmini), günün bilgisiyle.</summary>
-        public static VisualElement AttributeColumns(World world, Club viewer, Player p)
+        /// <summary>Nitelik sütunları — oyuncu sayfasının nitelik panelindeki üç sütun (kalecide ilk sütun Goalkeeping), vurgu şeridi olmadan; gelen kutusundaki scout raporu ve bireysel antrenmanın sonuç mesajı kullanır.
+        /// Değerler izleyen kulübün bilgi derecesiyledir (aralık ya da scout tahmini), günün bilgisiyle. Nitelikleri tam bilinen oyuncuda eğilim okları; mark: çerçevelenen nitelik (çalışılan).</summary>
+        public static VisualElement AttributeColumns(World world, Club viewer, Player p, Attr? mark = null)
         {
+            var trend = Knowledge.IsKnown(world, viewer, p) ? Development.Trend(world, p) : null;
             var cols = new VisualElement(); cols.AddToClassList("row"); cols.AddToClassList("mail-attrs");
             var groups = AttrInfo.Groups.Where(g => g.name != "Goalkeeping" && g.name != "Technical").ToList();
             groups.Insert(0, AttrInfo.Groups.First(g => g.name == (p.IsGoalkeeper ? "Goalkeeping" : "Technical")));
@@ -810,7 +830,8 @@ namespace SuperLig.Game.Pages
                 foreach (var a in list.OrderBy(x => AttrInfo.Name(x), StringComparer.Ordinal))
                 {
                     var (lo, hi) = Knowledge.AttrRange(world, viewer, p, a);
-                    var row = AttrRow(AttrInfo.Name(a), AttrInfo.Code(a), lo, hi, 0, Knowledge.AttrHidden(world, viewer, p, a)); if (col.childCount % 2 == 0) row.AddToClassList("alt"); col.Add(row);
+                    var row = AttrRow(AttrInfo.Name(a), AttrInfo.Code(a), lo, hi, 0, Knowledge.AttrHidden(world, viewer, p, a), trend == null ? (int?)null : trend[(int)a]); if (col.childCount % 2 == 0) row.AddToClassList("alt"); col.Add(row);
+                    if (mark == a) row.AddToClassList("hl");
                 }
                 if (gname == "Physical") { var hr = PlainRow("Height", p.HeightCm + " cm"); if (col.childCount % 2 == 0) hr.AddToClassList("alt"); col.Add(hr); }
                 cols.Add(col);
@@ -916,29 +937,30 @@ namespace SuperLig.Game.Pages
             return l;
         }
 
-        /// <summary>DEVELOPMENT (karar; tasarım §11.6): niteliklerin ekran değerindeki (1–20) değişim — iki satır: "Last month" ve "12 months", her birinde artan nitelik sayısı (yeşil ▲ n)
-        /// ve düşen nitelik sayısı (kırmızı ▼ n). Veri Sim.Development.History (gelişim kaydı + dalgalanma). Yalnız başlık ("DEVELOPMENT ›") tıklanır: grafik penceresi açılır (DevelopmentWindow); kutunun gövdesi tıklanmaz, üstüne gelince yanmaz.
+        /// <summary>DEVELOPMENT (karar; tasarım §11.6): niteliklerin eğilimi (Sim.Development.Trend — nitelik satırlarındaki oklarla aynı) — iki satır: "Last month" ve "12 months", her birinde yükselen nitelik sayısı (yeşil ▲ n)
+        /// ve düşen nitelik sayısı (kırmızı ▼ n); 12 months satırı sayfadaki okların sayısıdır. Veri Sim.Development.History (gelişim kaydı + dalgalanma). Yalnız başlık ("DEVELOPMENT ›") tıklanır: grafik penceresi açılır (DevelopmentWindow); kutunun gövdesi tıklanmaz, üstüne gelince yanmaz.
         /// Nitelikleri tam bilinmeyen oyuncuda (Knowledge.IsKnown değil) "Not fully known" yazar ve pencere açılmaz — geçmiş kesin değerleri gösterirdi. İlk aylık adımdan önce satırlar "—"
         /// (pencere yine açılır: bugünkü değerler tek noktayla).</summary>
         private VisualElement DevelopmentWidget()
         {
             var w = Widget("DEVELOPMENT", out var body, 1f);
             if (!Knowledge.IsKnown(World, MyClub, _p)) { body.Add(Line("Not fully known", "muted")); return w; }
-            var (_, vals) = Development.History(World, _p);
+            var (first, vals) = Development.History(World, _p);
             int n = vals.Length;
+            var shown = new HashSet<Attr>(AttrInfo.Groups.Where(g => g.name != (_p.IsGoalkeeper ? "Technical" : "Goalkeeping")).SelectMany(g => g.attrs)); if (_p.IsGoalkeeper) foreach (var a in AttrInfo.GkExtra) shown.Add(a);   // sayfada görünen nitelikler
             VisualElement DevRow(string label, int back)
             {
                 var row = new VisualElement(); row.AddToClassList("row"); row.AddToClassList("stat-row");
                 var l = new Label(label); l.AddToClassList("stat-cell"); l.style.flexGrow = 1; row.Add(l);
                 if (n < 2) { var none = new Label("—"); none.AddToClassList("stat-cell"); none.AddToClassList("num"); none.style.width = 96; row.Add(none); return row; }
-                var then = vals[Math.Max(0, n - 1 - back)]; var now = vals[n - 1]; int up = 0, down = 0;
-                for (int k = 0; k < now.Length; k++) { int d = Attributes.ToFm(now[k]) - Attributes.ToFm(then[k]); if (d > 0) up++; else if (d < 0) down++; }
+                var dirs = Development.Trend(World, _p, first, vals, back); int up = 0, down = 0;
+                foreach (var a in shown) { int d = dirs[(int)a]; if (d > 0) up++; else if (d < 0) down++; }
                 var u = new Label($"▲ {up}"); u.AddToClassList("stat-cell"); u.AddToClassList("num"); u.style.width = 48; if (up > 0) u.style.color = AttrHigh; else u.AddToClassList("muted"); row.Add(u);
                 var dn = new Label($"▼ {down}"); dn.AddToClassList("stat-cell"); dn.AddToClassList("num"); dn.style.width = 48; if (down > 0) dn.style.color = AttrLow; else dn.AddToClassList("muted"); row.Add(dn);
                 return row;
             }
             body.Add(DevRow("Last month", 1));
-            body.Add(DevRow("12 months", 12));
+            body.Add(DevRow("12 months", Development.TrendMonths));
             var head = w.Q<Label>(className: "widget-title");
             if (head != null)
             {   // yalnız başlık tıklanır (öteki kutuların "BAŞLIK ›" düzeni): turuncu, üstüne gelince beyaz

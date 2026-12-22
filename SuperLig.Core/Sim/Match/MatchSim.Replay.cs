@@ -69,6 +69,20 @@ namespace SuperLig.Core.Sim.Matches
             return new LivePlayer { PlayerId = p.P.Id, Slot = p.Slot, OnPitch = on, Gk = p.Gk, Used = used, Row = p.Row, Energy = EnergyAt(p, t), Rec = p.Rec, Mood = MoodAt(p, t) };
         });
 
+        /// <summary>Kırmızı kart gören oyuncunun faul yaptığı yer atıldıktan sonra bu kadar sorulabilir (sn; yalnız görüntü).</summary>
+        public const double SentOffShow = 2.0;
+
+        /// <summary>Yalnız görüntü: kırmızı kart gören oyuncu atıldığı adımda sahadan düşer, karelerde yeri yoktur — ekran son yarım saniyelik koşusunu faul yaptığı bu yere kadar çizer, kırmızı kartla kenara yürümesini
+        /// buradan başlatır (yoksa oyuncu müdahaleye varamadan donar, kart metrelerce uzaktan verilmiş görünür). i: karedeki sıra (FrameIds), t: kare saati. Karelere yazılmaz: kayıt ve sağlama aynı kalır.</summary>
+        public bool SentOffSpot(int i, double t, out float x, out float y)
+        {
+            x = y = -1f;
+            if (i < 0 || i >= _all.Count) return false;
+            var p = _all[i];
+            if (p.OnPitch || !p.Rec.Red || t < p.Rec.OffTime - 1e-6 || t >= p.Rec.OffTime + SentOffShow) return false;
+            x = (float)p.X; y = (float)p.Y; return true;
+        }
+
         /// <summary>Canlı ekran: açıkken her adımın yerleri saklanır (yalnızca izlenen maçta).</summary>
         public bool KeepFrames { get; set; }
         public List<SimFrame> Frames { get; } = new List<SimFrame>();

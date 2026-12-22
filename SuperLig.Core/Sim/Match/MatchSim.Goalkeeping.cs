@@ -105,9 +105,16 @@ namespace SuperLig.Core.Sim.Matches
                 }
                 if (p.GkClaim) rush = true;
             }
+            // YUVARLANAN TOPA ÇIKIŞ (karar; kurasız): yukarıdaki kıyas sahipsiz topun O ANKİ yerine göredir — topu arkadan kovalayan rakip o noktaya hep daha yakındır; kaleci kendisine doğru yuvarlanan
+            // topa çıkmaz, rakip topa yetişip kaleciyi çizgide bulurdu. Yuvarlanan sahipsiz topta (1 m/sn+) kaleci topun YOLUNA bakar: kendisinin ve rakibin topa yol üstünde ilk yetişeceği an (KeeperMeetsRoll).
+            // Buluşma yeri yakın menzildeyse ve kaleci rakipten önce ya da en çok MatchKeeperMeetSlack sn sonra varacaksa çıkar (çıkmışsa pay +0,4 sn: kararından dönmez); hedefi buluşma yeridir.
+            // Arkadaşı topa hem ondan hem rakipten önce varacaksa çıkmaz. Aynı anda varırlarsa top ikili mücadeleyle paylaşılır (kaleci alır ya da rakip kaleciyi geçer). MatchKeeperMeetSlack < 0: kapalı.
+            bool meet = false; double meetRX = 0, meetRY = 0;
+            if (!rush && ready && !dead && !kickOff && _b.State == BallState.Loose && _c.MatchKeeperMeetSlack >= 0 && bx < nearRange + 20
+                && KeeperMeetsRoll(p, ti, nearRange, react, _c.MatchKeeperMeetSlack + (p.GkRush ? 0.4 : 0), out meetRX, out meetRY)) { meet = true; rush = true; }
             if (rush && !p.GkRush) { _r.KeeperRushes[ti]++; if (_b.State == BallState.Flight && _b.IsCross) _r.KeeperRushCross[ti]++; }
             p.GkRush = rush;
-            if (rush) { tx = lx; ty = ly; p.Sprint = true; } else p.Sprint = closeDown;
+            if (rush) { tx = meet ? meetRX : lx; ty = meet ? meetRY : ly; p.Sprint = true; } else p.Sprint = closeDown;
             // SÜPÜRÜCÜ ÇIKIŞI — UZUN TOP (karar: kaleci savunmanın arkasına atılan topa çıkar; kesin hesapla değil TAHMİNLE karar verir, bazen yanılır). Yakın menzilin (yukarıdaki çıkış) ötesinde,
             // kale çizgisine MatchKeeperSweepRange (+ hat payı) m ve orta eksene MatchKeeperSweepWide m içine inecek / orada yuvarlanan sahipsiz top ya da rakibin havadan / ara pası (şut ve orta değil):
             // top başına TEK karar. Kendi varışını (uzaklık / 6,5 m/sn + 0,3 sn) en yakın rakibin ve en yakın arkadaşının varışıyla kıyaslar; arkadaşı ondan önce varacaksa (top arkadaşının) çıkmaz. Rakibin varışını
@@ -235,6 +242,31 @@ namespace SuperLig.Core.Sim.Matches
                 guidance += 0.55 * near * (gk.A.Fm(Attr.CommandOfArea) - 11) / 10.0;
             }
             return local * guidance;
+        }
+
+        /// <summary>Yuvarlanan sahipsiz topla BULUŞMA: topun yolu 0,25 sn adımlarla (en çok 5 sn; yavaşlama RollDecel × BallK², durunca yerinde) izlenir. Kalecinin topa ilk yetişeceği an
+        /// (ReachTime 1,6 m + tepki payı) bulunur; o ana kadar rakiplerin ve saha oyuncusu arkadaşlarının ilk yetişme anı da (ReachTime 1,3 m). Kaleci çıkar: buluşma yeri yakın menzildeyse,
+        /// rakipten en çok slack sn sonra varıyorsa ve arkadaşı topa hem ondan hem rakipten önce varmıyorsa. Top oyun alanından çıkıyorsa iz orada biter. x, y: buluşma yeri (kalecinin bakışıyla).</summary>
+        private bool KeeperMeetsRoll(PS gk, int ti, double nearRange, double react, double slack, out double x, out double y)
+        {
+            x = y = 0;
+            double sp = Math.Sqrt(_b.VX * _b.VX + _b.VY * _b.VY);
+            if (sp < 1.0 || _b.Z > 1.3) return false;   // duran / havadaki top: olağan kıyas
+            double ux = _b.VX / sp, uy = _b.VY / sp, dec = _b.RollDecel * BallK * BallK, stop = dec > 1e-6 ? sp / dec : 99;
+            double tK = -1, tO = 99, tM = 99, kx = 0, ky = 0;
+            var opp = _t[1 - ti].Pitch; var own = _t[ti].Pitch;
+            for (int i = 1; i <= 20 && tK < 0; i++)
+            {
+                double tau = 0.25 * i, te = Math.Min(tau, stop), run = sp * te - 0.5 * dec * te * te;
+                double px = _b.X + ux * run, py = _b.Y + uy * run;
+                if (px < 0 || px > L || py < 0 || py > W) break;
+                if (tO > 98) foreach (var o in opp) if (ReachTime(o, px, py, 1.3) <= tau) { tO = tau; break; }
+                if (tM > 98) foreach (var m in own) if (!m.Gk && ReachTime(m, px, py, 1.3) <= tau) { tM = tau; break; }
+                if (ReachTime(gk, px, py, 1.6) + react <= tau) { tK = tau; kx = px; ky = py; }
+            }
+            if (tK < 0 || tK > tO + slack || tM <= tK && tM <= tO) return false;
+            x = Gx(ti, kx); y = Gy(ti, ky);
+            return x < nearRange;
         }
 
         // Sınırdaki yarışta risk alma eğilimi ile süre tahminindeki hatayı ayır.

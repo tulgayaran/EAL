@@ -408,7 +408,7 @@
   "MatchShotXgMin": 0.17,
   "MatchPressedPassErr": 1.25,
   "MatchPressedRushed": 1.6,
-  "MatchFinishBias": -0.12,
+  "MatchFinishBias": -0.07,
   "MatchCpHoldRange": 25,
   "MatchCpMarkRange": 0,
   "MatchCpPress2": 10,
@@ -785,7 +785,7 @@
     3,
     5
   ],
-  "MatchAddedBoardLead": 2,
+  "MatchAddedBoardLead": 1,
   "MatchGoalCelebration": [
     9,
     12
@@ -2013,7 +2013,7 @@
     1
   ],
   "MatchDirectProgress": [
-    0.256,
+    0.3,
     0.26
   ],
   "MatchTackleRash": 0.32,
@@ -2570,7 +2570,7 @@
   "MatchCarryTightSpace": 0.6,
   "MatchDribbleChain": 0.7,
   "MatchPassedNear": 3,
-  "MatchTackleInPath": 0.8,
+  "MatchTackleInPath": 1,
   "MatchTackleInPathCos": 0.5,
   "MatchClearBehind": [
     0.36,
@@ -2855,6 +2855,108 @@
   ],
   "SharpnessReturnShare": 0.75,
   "MatchPenaltyReach": 0.76,
-  "MatchShotErrorScale": 2,
-  "MatchTraitScale": 1
+  "MatchShotErrorScale": 1.95,
+  "MatchTraitScale": 1,
+  "MatchPressBrake": 0.9,
+  "MatchPressStandoff": 2.5,
+  "MatchSetTackle": 0.8,
+  "MatchFarBackLag": [
+    20,
+    30
+  ],
+  "MatchFarBackRun": 0.65,
+  "MatchRunMarkBehind": 8,
+  "MatchMarkSide": 0.8,
+  "MatchMarkSideZone": [
+    28,
+    40
+  ],
+  "MatchBoxPick": [
+    3,
+    9
+  ],
+  "MatchBoxSpot": [
+    12,
+    5,
+    3,
+    8
+  ],
+  "MatchRotationWide": false,
+  "MatchCommit": [
+    8,
+    2
+  ],
+  "MatchCornerShortChance": 0.33,
+  "MatchCornerShortGap": 5,
+  "MatchCornerShortPlay": 1,
+  "MatchBreakCover": [
+    70,
+    2.5,
+    7,
+    0.9
+  ],
+  "MatchFarBackTuck": [
+    40,
+    10,
+    2
+  ],
+  "MatchFreeKickRest": [
+    9,
+    6,
+    6,
+    38,
+    22,
+    26
+  ],
+  "MatchFreeKickScreen": 8.5,
+  "MatchKeeperMeetSlack": 0.3,
+  "MatchHeadOn": [
+    0.8,
+    0.35,
+    0.7,
+    11,
+    17,
+    0.8
+  ],
+  "MatchApproach": [
+    8,
+    1.6,
+    0.6,
+    0.5,
+    0.35,
+    1
+  ],
+  "MatchCarryCap": [
+    0.6,
+    0.22,
+    0.12,
+    0.8,
+    0.35
+  ],
+  "IndSuccess": [
+    0.7,
+    0.8
+  ],
+  "MatchBackJoin": [
+    9,
+    2,
+    3
+  ],
+  "MatchTouchForward": [
+    0,
+    0.3,
+    0.01,
+    0
+  ],
+  "MatchLoneCarry": [
+    25,
+    8,
+    4,
+    4.5,
+    78
+  ],
+  "MatchSetPieceHold": [
+    8,
+    45
+  ]
 }

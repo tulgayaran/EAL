@@ -425,6 +425,10 @@ namespace SuperLig.Core.Sim.Matches
                 return progress * gap * (p.Row == 3 ? 0.60 : 0.43) * (0.80 + 0.20 * work);
             double side = (ballY - 34) * (p.Col == 0 ? -1 : 1);
             double near = Clamp((side + 9) / 15, 0, 1);
+            // UZAK KANAT BEKİ (karar): atak ilerlerken topun çok gerisinde kalmaz. Top öbür kanattayken bek sakin tempoda çıkar; ama topun MatchFarBackLag[0] m'den fazla gerisinde kaldıysa
+            // ([1] m'de tam) koşarak yaklaşır — pay MatchFarBackRun (yakın kanat bekinin payı 1). Eskiden pay 0'dı: hızlı atakta uzak bek yürüyerek 40 m geride kalıyordu.
+            double lag = ballX - Gx(p.Team, p.X);
+            near = Math.Max(near, p.Cfg.MatchFarBackRun * Clamp((lag - p.Cfg.MatchFarBackLag[0]) / Math.Max(1.0, p.Cfg.MatchFarBackLag[1] - p.Cfg.MatchFarBackLag[0]), 0, 1));
             if (p.Intent < 0) near *= 0.8;
             double duty = p.Intent * RoleWeight(p);
             return progress * gap * near * Clamp(0.64 + 0.30 * work + 0.14 * duty - 0.22 * Tire(p), 0.25, 1);
@@ -434,13 +438,15 @@ namespace SuperLig.Core.Sim.Matches
         private (double x, double y) BackPassOutlet(PS p, PS h, TS opp, double limit, double side,
             double hx, double hy, bool exposed)
         {
+            // Arkası güvendeki bek bulunduğu derinliği bırakıp geri dönmez (topun [2] m gerisine kadar): yana açılıp pas açısı verir.
+            double keep = !exposed && _c.MatchBackJoin[2] > 0 ? Math.Min(limit, Math.Min(Gx(p.Team, p.X), hx - _c.MatchBackJoin[2])) : 0;
             double depth = 9 - 2 * p.Intent * RoleWeight(p) + (exposed ? 4 : 0);
             double offset = p.HolderOut || p.Role == PlayerRole.InvertedFullBack ? -8 : 7;
-            double bx = Math.Min(limit, hx - depth), by = Clamp(hy + side * offset, 4, W - 4);
+            double bx = Math.Max(keep, Math.Min(limit, hx - depth)), by = Clamp(hy + side * offset, 4, W - 4);
             double best = double.NegativeInfinity;
             for (int i = 0; i < 4; i++)
             {
-                double x = Math.Min(limit, hx - depth - (i >= 2 ? 4 : 0));
+                double x = Math.Max(keep, Math.Min(limit, hx - depth - (i >= 2 ? 4 : 0)));
                 double y = Clamp(hy + side * (i % 2 == 0 ? offset : -offset), 4, W - 4);
                 if (Math.Abs(y - hy) < 3) continue;
                 double gx = Gx(p.Team, x), gy = Gy(p.Team, y);
@@ -457,12 +463,27 @@ namespace SuperLig.Core.Sim.Matches
             return (bx, by);
         }
 
-        private bool FlankExposed(PS p, TS opp, double px, double hx, double side)
+        // Topu tutana basan rakip (MatchBackJoin[0] m içindeki en yakın saha oyuncusu): onunla uğraşıyor, bekin koşu yolunu kapatmış ya da arkada boş kalmış sayılmaz.
+        private PS CarrierPresser(PS h, TS opp)
+        {
+            PS near = null; double best = _c.MatchBackJoin[0];
+            foreach (var q in opp.Pitch)
+            {
+                if (q.Gk) continue;
+                double d = Dist(q, h);
+                if (d < best) { best = d; near = q; }
+            }
+            return near;
+        }
+
+        private bool FlankExposed(PS p, TS opp, double px, double hx, double side, PS busy = null)
         {
             int team = p.Team;
             foreach (var q in opp.Pitch)
             {
-                if (q.Gk || (Gy(team, q.Y) - 34) * side < 14) continue;
+                if (q.Gk || q == busy || (Gy(team, q.Y) - 34) * side < 14) continue;
+                // Kendi kalesine doğru koşan rakip arkada bırakılmış tehlike değildir.
+                if ((team == 0 ? q.VX : -q.VX) > _c.MatchBackJoin[1]) continue;
                 double x = Gx(team, q.X);
                 if (x < Math.Max(px - 13, hx - 27) || x > hx - 2) continue;
                 bool covered = false;
@@ -521,7 +542,8 @@ namespace SuperLig.Core.Sim.Matches
                 + RoleWeight(p) * (0.35 * p.Intent + (p.Role == PlayerRole.WingBack ? 0.16 : 0));
             double best = 0, by = 0;
             int rule = 0;
-            bool exposed = cover < 2 || FlankExposed(p, opp, px, hx, side);
+            var busy = CarrierPresser(h, opp);
+            bool exposed = cover < 2 || FlankExposed(p, opp, px, hx, side, busy);
             if (!exposed && (p.Job != 0 || d.Forward <= 0.60) && !SpareDefender(p, opp, hx))
             {
                 // Hücum görevli bek riski alabilir. Diğer görevler geride pas açısı sunar.
@@ -547,7 +569,7 @@ namespace SuperLig.Core.Sim.Matches
                     double y = outer ? 34 + side * (26 + 5 * d.Width) : hy - side * 9;
                     if (Math.Abs(hy - y) < 5 || (outer && (y - hy) * side < 5)) continue;
                     double gx = Gx(team, x), gy = Gy(team, y);
-                    double open = LaneOpenTo(h, gx, gy, opp, 3);
+                    double open = LaneOpenTo(h, gx, gy, opp, 3, false, busy);
                     if (open < 0.18 || PredictedRoom(opp, gx, gy, 0.9) < 3) continue;
                     bool crowded = false;
                     foreach (var q in p.Own.Pitch)

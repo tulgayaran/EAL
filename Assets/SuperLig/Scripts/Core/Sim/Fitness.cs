@@ -225,6 +225,8 @@ namespace SuperLig.Core.Sim
         private const int ItRecoverBase = 101, ItRecoverPct = 102, ItSessionAm = 103, ItSessionPm = 104, ItIndividual = 105;
         /// <summary>Bireysel antrenmanın AUTO PICK kurasının kalemi (IndividualTraining.AutoFocus).</summary>
         internal const int ItAutoFocus = 106;
+        /// <summary>Bireysel antrenmanın sonuç kurasının kalemleri (IndividualTraining.Succeeds): ek odak, yeni mevki.</summary>
+        internal const int ItFocusResult = 107, ItPositionResult = 108;
         /// <summary>[en az, en çok] aralığından u ∈ [0, 1) ile değer (tek değerli dizi o değer; boş dizi 0).</summary>
         internal static double Between(double[] r, double u)
         {

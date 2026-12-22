@@ -415,6 +415,23 @@ namespace SuperLig.Core.Sim.Matches
         }
 
         // Taşımada seçilen yol, beklemede korunacak yakın alan. Yaklaşan rakibin göreli hızı önemlidir.
+        /// <summary>YAKLAŞAN RAKİP (0–1): topu tutanın kale tarafındaki / hizasındaki (1 m geriye kadar), MatchApproach[0] m içindeki, geçilmemiş saha oyuncusu rakiplerden ona en çabuk varacak olanın baskısı —
+        /// müdahale mesafesine (2 m) kalan süre = (uzaklık − 2) / yaklaşma hızı; süre 0'da 1, [1] sn ve üstünde 0. Yaklaşma hızı ikisinin bağıl hızıdır: duran savunmacının üstüne koşan sürücü de sayılır.</summary>
+        private double ApproachPressure(PS h)
+        {
+            var ap = _c.MatchApproach; double peak = 0, hx = Gx(h.Team, h.X);
+            foreach (var o in _t[1 - h.Team].Pitch)
+            {
+                if (o.Gk || _tm < o.BeatenUntil) continue;
+                double x = o.X - h.X, y = o.Y - h.Y, d = Math.Sqrt(x * x + y * y);
+                if (d > ap[0] || Gx(h.Team, o.X) < hx - 1.0) continue;
+                double closing = -(x * (o.VX - h.VX) + y * (o.VY - h.VY)) / Math.Max(0.1, d);
+                if (closing < 0.5) continue;
+                peak = Math.Max(peak, Clamp(1 - Math.Max(0, d - 2.0) / closing / Math.Max(0.1, ap[1]), 0, 1));
+            }
+            return peak;
+        }
+
         private double RetentionChance(PS h, TS opp, double x, double y, bool holding)
         {
             if (h.Gk && h.GkHands) return 0.99;
@@ -545,7 +562,12 @@ namespace SuperLig.Core.Sim.Matches
             bool pressSoon = false; foreach (var o in opp.Pitch) if (Dist(o.X + o.VX * 0.6, o.Y + o.VY * 0.6, h.X, h.Y) < 2.5) { pressSoon = true; break; }   // presçi 0,6 sn içinde üstünde olacak: top ayakta bekletilmez, bir dokunuştan (0,5 sn) sonra hemen oynanır — pres gelmeden pas
             double oneTouch = (0.75 - 0.45 * h.A.Fm(Attr.Decisions) / 20.0) * (1.30 - 0.60 * D.Tempo);   // karar niteliği: iyi oyuncu 0,3 sn'de, zayıf 0,7 sn'de oynar; tempo: yüksekte pres gelmeden daha çabuk (×0,92), düşükte geç (×1,20) — oyalanıp yakalanır
             bool gkHands = h.GkHands || _gkKick == h || h.Throwing;
-            if (_tm < h.NextDecision && (gkHands || !(pressOpp != null && _tm >= h.NextDecision - 0.8) && !(pressSoon && _tm - h.ReceivedAt >= oneTouch))) return;
+            // YAKLAŞAN RAKİP (karar, MatchApproach): rakip önden yaklaşırken (ApproachPressure ≥ [4]) top süren oyuncu kararını beklemeden yeniler (en çok [5] sn'de bir) — rakip dibine gelmeden pas seçeneğine bakar
+            var ap = _c.MatchApproach; bool apOn = ap != null && ap.Length >= 6 && ap[0] > 0 && !h.Gk && !h.MustPass;
+            double approach = apOn ? ApproachPressure(h) : 0;
+            bool approachNow = apOn && approach >= ap[4] && h.Carrying && _tm - h.ReceivedAt >= oneTouch && _tm - h.DecideAt >= ap[5];
+            if (_tm < h.NextDecision && (gkHands || !(pressOpp != null && _tm >= h.NextDecision - 0.8) && !(pressSoon && _tm - h.ReceivedAt >= oneTouch) && !approachNow)) return;
+            h.DecideAt = _tm;
             double hx = Gx(h.Team, h.X), hy = Gy(h.Team, h.Y);
             bool pressured = pressOpp != null;
             if (h.Throwing) { ThrowIn(h, t, opp, hx, hy); return; }   // taç: elden atış, kendi seçimi (menzil, serbest adam, ilerleme)
@@ -763,6 +785,10 @@ namespace SuperLig.Core.Sim.Matches
                 }
                 if (toFeet && boxPass && meetInside)
                     insideOption = Math.Max(insideOption, service);
+                // yaklaşan rakipte yakındaki boş arkadaşa yerden pas öne geçer (22 m içinde, alıcı serbest, hat açık, geri pas değil): × (1 + [3] × yaklaşma × talimat) — kısa pas ve yüksek tempo talimatı büyütür;
+                // top geriye çevrilmez, baskının yanından / arkasından oynanır
+                if (approach > 0 && toFeet && !lofted && d <= 22 && recv >= 0.6 && open >= 0.5 && prog > -0.1)
+                    u *= 1 + ap[3] * approach * Clamp((1 + 0.6 * (0.5 - D.Direct)) * (0.8 + 0.4 * D.Tempo), 0.5, 1.6);
                 if (toFeet) Add(0, m, lofted, u, PassChance(h, m, opp, lofted, aim.x, aim.y, open),
                     cutBack || layOff ? -open : open, recv);
                 // ara pas: hatta yapışmış ileri oyuncuya hattın arkasına (koşuyla buluşur); risk hız ve hat açıklığıyla
@@ -789,6 +815,7 @@ namespace SuperLig.Core.Sim.Matches
                         // Hattın yüksek olması tek başına yetmez. Pas hattı geçmeli ve koşucu yetişebilmeli.
                         double beyond = Clamp((mx + target.run - thruLine) / 5, 0, 1);
                         ut *= 1 + _c.MatchHighLineUrge * hiLine * beyond * race;
+                        if (approach > 0) ut *= 1 + ap[3] * approach;   // yaklaşan rakip: üstüne gelen savunmacının arkasına ara pas
                         Add(5, m, chip, ut, chance);
                     }
                 }
@@ -799,7 +826,11 @@ namespace SuperLig.Core.Sim.Matches
             // tek oyuncu orta sahadan ceza sahasına 60 m sürmez, top arkadaşa oynanır. Peşindeki rakipler (4,5 m içinde, geride) sürüşü ayrıca caydırır (her biri −%15, en çok iki).
             double hTire = Tire(h);
             double carryCap = ((12 + 10 * h.Comp[(int)Comp.Carry] / 20.0 + 8 * D.Risk) * (hx > 52 && (h.Row <= 1 || h.WideAtt) ? 1.4 : 1.0) * (0.8 + 0.4 * D.Dribble) + (counter ? 4 + 8 * D.Counter : 0)) * (1 - 0.35 * hTire);   // yorgun oyuncu daha kısa sürer (pay −%35'e kadar), topu daha erken bırakır   // çalım talimatı: sürüş payı ×0,84 (Discourage) – 1,16 (Encourage)   // rakip yarı sahasındaki ileri oyuncu (kanat / forvet) daha uzun sürer (×1,4): kanat koşusu kalır, orta sahadan 60 m koşu kalmaz
-            double carryFade = h.CarryM <= 0.5 * carryCap ? 1.0 : Clamp(1 - (h.CarryM - 0.5 * carryCap) / carryCap, carry.space > 0.6 ? 0.45 : 0.25, 1);   // önü açıkken (alan > 0,6) sürüş payı erise de taban 0,45: boş alanda duran / sürüklenen sürücü olmaz — pas yoksa koşu sürer
+            // SÜRÜŞ PAYI KISA (karar, MatchCarryCap): pay × [0], eriyen sürüş faydasının tabanı önü açıkken [1], kapalıyken [2] — top uzun sürülmez, arkadaşa oynanır.
+            // Kontrada (geçiş / kontra bitirme) pay × [3], önü açıkken taban [4]: boş alana koşu sürer ama orta sahadan ceza sahasına tek başına gidilmez. [3] = 0: kontrada eski pay.
+            var cc = _c.MatchCarryCap; bool ccBreak = counter || bk > 0, ccOn = cc != null && cc.Length >= 5 && cc[0] > 0 && (!ccBreak || cc[3] > 0);
+            if (ccOn) carryCap *= ccBreak ? cc[3] : cc[0];
+            double carryFade = h.CarryM <= 0.5 * carryCap ? 1.0 : Clamp(1 - (h.CarryM - 0.5 * carryCap) / carryCap, carry.space > 0.6 ? (ccOn ? (ccBreak ? cc[4] : cc[1]) : 0.45) : (ccOn ? cc[2] : 0.25), 1);   // önü açıkken (alan > 0,6) sürüş payı erise de taban 0,45: boş alanda duran / sürüklenen sürücü olmaz — pas yoksa koşu sürer
             int chasers = 0; foreach (var o in opp.Pitch) if (!o.Gk && Gx(h.Team, o.X) < hx && Dist(o, h) < 4.5) chasers++;
             {
                 double u = (0.14 + 0.46 * carry.space + 0.30 * Math.Max(0, carry.space - 0.6) / 0.4) * (0.55 + 0.45 * h.Comp[(int)Comp.Carry] / 20.0)   // önü boşsa (alan > 0,6) sürüş güçlü seçenek
@@ -808,6 +839,12 @@ namespace SuperLig.Core.Sim.Matches
                     * carryFade * (1 - 0.15 * Math.Min(2, chasers)) * (1 - 0.25 * hTire);   // yorgun oyuncu sürmeyi daha az seçer (−%25'e kadar): pas öne geçer
                 if (_restart == Restart.None && _b.Holder == h && h.Gk) u = 0.02;
                 u *= 0.75 + 0.5 * D.Dribble;   // çalım talimatı: taşıma faydası ×0,80 (Discourage) … ×1,20 (Encourage)
+                // yaklaşan rakipte sürüş faydası düşer: × (1 − [2] × yaklaşma × çalım talimatı (Discourage ×1,4 … Encourage ×0,6) × beceri (zayıf çalımcı ×1,3 … iyi çalımcı ×0,7) × bölge), en çok −%85
+                if (approach > 0)
+                {
+                    double shy = Clamp(1 + 1.0 * (0.5 - D.Dribble), 0.5, 1.5) * (1.3 - 0.6 * Clamp((h.A.Fm(Attr.Dribbling) - 8) / 10.0, 0, 1));
+                    u *= 1 - Math.Min(0.85, ap[2] * approach * shy * (1 - 0.5 * Clamp((hx - 70) / 15, 0, 1)));   // ceza sahası çevresinde (70 → 85 m) pay yarıya iner: orada adam eksiltmek oyunun parçası
+                }
                 // ÖNÜ KAPALIYKEN PAS (karar): en açık koridor da darsa (alan < MatchCarryTightSpace: rakip yola 1 + 3,5 × alan m'den yakın) sürüş faydası düşer — alan 0'da × MatchCarryTightK × (0,7 + 0,6 × Dribbling/20),
                 // eşiğe doğru 1'e çıkar: sürücü iki rakibin arasına dalmak yerine topu arkadaşına oynar (iyi çalımcı daha az çekinir).
                 if (_c.MatchCarryTightSpace > 0 && carry.space < _c.MatchCarryTightSpace) { double tk = Clamp(_c.MatchCarryTightK * (0.7 + 0.6 * h.A.Fm(Attr.Dribbling) / 20.0), 0, 1); u *= tk + (1 - tk) * carry.space / _c.MatchCarryTightSpace; }

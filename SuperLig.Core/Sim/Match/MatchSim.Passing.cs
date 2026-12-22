@@ -151,10 +151,10 @@ namespace SuperLig.Core.Sim.Matches
 
         /// <summary>Pas hattının açıklığı (noktaya): rakiplerin doğruya en yakın uzaklığı.</summary>
         /// <summary>Bir noktaya yerden pas hattının açıklığı (destek noktası seçimi, ara pas): <see cref="LaneOpen"/> ile aynı kural — hat topun yerinden başlar, topun üstündeki presçi sayılmaz, yakın rakipler yarım saniye sonraki yerleriyle de bakılır.</summary>
-        private double LaneOpenTo(PS h, double bx, double by, TS opp, double reach = 4.0, bool through = false)
+        private double LaneOpenTo(PS h, double bx, double by, TS opp, double reach = 4.0, bool through = false, PS skip = null)
         {
             double ax = _b.Holder == h ? _b.X : h.X, ay = _b.Holder == h ? _b.Y : h.Y;
-            double md = GroundLaneMinD(h, ax, ay, bx, by, opp, null, reach);
+            double md = GroundLaneMinD(h, ax, ay, bx, by, opp, null, reach, skip);
             return through ? Clamp((md - 1.0) / 3.0, 0, 1) : GroundLaneOpen(md);   // ara pas hattı: 1 m içinde rakip kapalı, 4 m'de tam açık (sert vurulur; kesme uçuşta fiziksel olarak çözülür)
         }
 
@@ -330,12 +330,13 @@ namespace SuperLig.Core.Sim.Matches
         }
 
         /// <summary>Yerden pas hattına rakiplerin en yakın (yetişme payı düşülmüş) uzaklığı. Topun üstündeki (1 m) rakip sayılmaz; alıcının (verilmişse) hizasındaki / arkasındaki markajcı sayılmaz.</summary>
-        private double GroundLaneMinD(PS h, double ax, double ay, double bx, double by, TS opp, PS receiver, double reach = 4.0)
+        private double GroundLaneMinD(PS h, double ax, double ay, double bx, double by, TS opp, PS receiver, double reach = 4.0, PS skip = null)
         {
             double vx = bx - ax, vy = by - ay; double len2 = vx * vx + vy * vy; if (len2 < 0.01) return 99;
             double len = Math.Sqrt(len2), minD = 99, readK = ReadK;
             foreach (var o in opp.Pitch)
             {
+                if (o == skip) continue;
                 bool near = Dist(o, h) < 6;
                 for (int k = 0; k < (near ? 2 : 1); k++)
                 {

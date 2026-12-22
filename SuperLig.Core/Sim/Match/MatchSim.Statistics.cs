@@ -116,6 +116,7 @@ namespace SuperLig.Core.Sim.Matches
             // boşta top ve doğrudan kazanım aynı zincir geçişinde yalnız bir kez sayılır.
             if (_chain != null && _chain.Team != team && _b.State != BallState.Dead)
                 PossessionChanged(_chain.Team);
+            if (team == _spHoldTeam) _spHoldTeam = -1;   // duran topu savunan takım topu kazandı: ikinci dalga bitti
             EndChain(); _counterClosed = _brkOn = _brkLive = false;
             _chain = new MatchChain { Index = ++_chainNo, Team = team, StartSecond = (int)_tm, StartPhase = PhaseOf(team, _b.X) };
             _r.Chains.Add(_chain); _t[team].Stats.Chains++;

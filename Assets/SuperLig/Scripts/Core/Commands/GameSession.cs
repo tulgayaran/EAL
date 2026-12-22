@@ -4237,24 +4237,31 @@ namespace SuperLig.Core.Commands
                     if (p == null || p.Injured || p.Retired || (club.IsHuman && TeamTraining.Resting(p, dayDone))) continue;
                     if (!p.LearningPosition.HasValue && !p.FocusAttr.HasValue) continue;
                     double coachI = StaffEffects.IndividualFactor(World, club, p);   // antrenör çarpanı iki hızı da çarpar (kaleciye kaleci koçu; gence gençlerle çalışma)
+                    bool mail = club.IsHuman && club.Seat >= 0;   // sonuç mesajı: altında oyuncunun nitelikleri (IndividualCardPrefix)
                     if (p.LearningPosition != null)
                     {
                         var pos = p.LearningPosition.Value;
-                        int reached = Sim.IndividualTraining.DayTick(p, false, coachI);
-                        if (reached > 0 && club.IsHuman && club.Seat >= 0)
+                        int reached = Sim.IndividualTraining.DayTick(p, false, World.Settings.Seed, dayDone, coachI);
+                        if (reached < 0 && mail)
+                            Post(club.Seat, InboxKind.Player, $"{p.Name}: not ready at {Sim.IndividualTraining.Label(pos)}",
+                                $"His individual training did not come off — **he is still not ready to play at {Sim.IndividualTraining.Label(pos)}**.\n\nHe starts work on it again.", IndividualCardPrefix + "-1", p.Id);
+                        if (reached > 0 && mail)
                             Post(club.Seat, InboxKind.Player, reached >= 20 ? $"{p.Name} is now natural at {Sim.IndividualTraining.Label(pos)}" : $"{p.Name} can now play at {Sim.IndividualTraining.Label(pos)}",
-                                $"His individual training is complete: **{Sim.IndividualTraining.Label(pos)}** is now {(reached >= 20 ? "a natural position" : "an accomplished position")} for him ({PositionFormat.Fm(p.Position, p.AltPositions)}).");
+                                $"His individual training is complete: **{Sim.IndividualTraining.Label(pos)}** is now {(reached >= 20 ? "a natural position" : "an accomplished position")} for him ({PositionFormat.Fm(p.Position, p.AltPositions)}).", IndividualCardPrefix + "-1", p.Id);
                     }
                     if (p.FocusAttr != null)
                     {
                         var fa = p.FocusAttr.Value; string fname = Sim.IndividualTraining.FocusLabel(fa);
                         int faBefore = p.Attributes[fa];
-                        int step = Sim.IndividualTraining.FocusDayTick(p, false, coachI);
+                        int step = Sim.IndividualTraining.FocusDayTick(p, false, World.Settings.Seed, dayDone, coachI);
                         Development.Log(p, Development.MonthIndex(World.Calendar.Today), fa, p.Attributes[fa] - faBefore);   // gelişim kaydı (oyuncu sayfası › DEVELOPMENT grafiği)
-                        if (step > 0 && club.IsHuman && club.Seat >= 0)
-                            Post(club.Seat, InboxKind.Player, $"{p.Name}: {fname} improved", $"His additional focus is paying off — **{fname} has gone up a step**.\n\nHe keeps working on it.");   // rakam yazılmaz (karar): yeni değer oyuncunun sayfasında
-                        else if (step < 0 && club.IsHuman && club.Seat >= 0)
-                            Post(club.Seat, InboxKind.Player, $"{p.Name}: {fname} at its maximum", $"**{fname}** can improve no further, so his additional focus has ended.\n\nPick a new one on the Training page if you wish.");
+                        string card = IndividualCardPrefix + (int)fa;   // yazıda rakam yok (karar); altında oyuncunun nitelikleri
+                        if (step > 0 && mail)
+                            Post(club.Seat, InboxKind.Player, $"{p.Name}: {fname} improved", $"His additional focus has paid off — **{fname} has gone up a step**.\n\nHe keeps working on it.", card, p.Id);
+                        else if (step == -2 && mail)
+                            Post(club.Seat, InboxKind.Player, $"{p.Name}: no progress in {fname}", $"His additional focus did not come off — **{fname} has not improved**.\n\nHe starts work on it again.", card, p.Id);
+                        else if (step == -1 && mail)
+                            Post(club.Seat, InboxKind.Player, $"{p.Name}: {fname} at its maximum", $"**{fname}** can improve no further, so his additional focus has ended.\n\nPick a new one on the Training page if you wish.", card, p.Id);
                     }
                 }
             }
@@ -4443,6 +4450,8 @@ namespace SuperLig.Core.Commands
         /// <summary>Antrenman takvimi mesajının anahtarı (InboxMessage.MatchKey): "training:" + haftanın pazartesisinin gün indeksi — arayüz mesajın altına o haftanın ve sonraki haftanın takvimini çizer
         /// (salt okunur; günün takvimi, mesajın anı değil) ve GO TO TRAINING düğmesini koyar.</summary>
         public const string TrainingCardPrefix = "training:";
+        /// <summary>Bireysel antrenmanın sonuç mesajı (InboxMessage.MatchKey "individual:&lt;nitelik no&gt;"; yeni mevkide −1): arayüz yazının altına oyuncunun bütün niteliklerini eğilim oklarıyla çizer, çalışılan niteliği çerçeveler.</summary>
+        public const string IndividualCardPrefix = "individual:";
 
         /// <summary>Scout raporu mesajının anahtarı (InboxMessage.MatchKey): "scoutrep:" + raporlanan oyuncuların id'leri (virgüllü) — arayüz mesajın altına oyuncu listesini çizer
         /// (günün bilgisiyle) ve GO TO SCOUTING düğmesini koyar.</summary>

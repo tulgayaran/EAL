@@ -9,12 +9,15 @@ namespace SuperLig.Core.Sim
     /// Bireysel antrenman (TRAINING › Individual): iki sütun — YENİ MEVKİ ve EK ODAK (bir nitelik). İkisi birlikte de seçilebilir; ikisi de doluysa
     /// oyuncunun bireysel süresi bölünür, her biri ×0,75 hızla ilerler. Maç günü ikisi de durur.
     ///
-    /// Yeni mevki: kaleci hariç (kaleci de saha oyuncusu olamaz); 100'e ulaşınca mevki AltPositions'a eklenir, odak temizlenir, gelen kutusuna mesaj düşer.
+    /// SONUÇ KURAYLA (karar; Succeeds): çalışma bitince (çubuk dolunca) sonuç GameConfig.IndSuccess olasılığıyla gelir — Professionalism 1'de alt uç, 20'de üst uç (%70–80). Tutmazsa oyuncu o çalışmadan
+    /// bir şey kazanmaz, çubuk baştan başlar ve çalışma sürer; menajere iki durumda da mesaj gider. Kura: dünya seed'i + oyuncu + gün (her makinede aynı).
+    ///
+    /// Yeni mevki: kaleci hariç (kaleci de saha oyuncusu olamaz); 100'e ulaşınca sonuç kurası — tutarsa mevki AltPositions'a eklenir, odak temizlenir, gelen kutusuna mesaj düşer.
     /// Günlük hız: taban 1,0 × Versatility'ye göre 0,6–1,4, 30+ yaş ×0,7, ≤21 yaş ×1,15 → ortalama ~100 gün, çok yönlü genç ~60 gün, yaşlı ve tek tip ~220 gün.
     ///
-    /// Ek odak (nitelik): oyuncu maç olmayan her gün ilerler; 100 puan dolunca niteliğin İÇ değeri (1–99) +1; ekran değeri (1–20 = tavan(iç/5)) her 5 iç
-    /// puanda bir basamak atlar. Günlük hız: taban 5 (→ 20 gün/iç puan, ~100 gün/ekran basamağı) × yaş (≤21 ×1,5 · 22–25 ×1,2 · 26–29 ×1,0 · 30–32 ×0,6 ·
-    /// 33+ ×0,35) × Professionalism 0,8–1,2 × tavan etkisi (iç değer ≥ 90 ×0,5; kulüp potansiyeli biliniyorsa ve CA ≥ potansiyel ×0,25). Genç ve profesyonel
+    /// Ek odak (nitelik): oyuncu maç olmayan her gün puan toplar; hedef niteliğin bir sonraki EKRAN basamağıdır (1–20 = tavan(iç/5)): kalan iç puan (1–5) başına 100 puan. Çalışma dolunca sonuç kurası —
+    /// tutarsa nitelik basamağı atlar (kalan iç puanların hepsi birden verilir), tutmazsa değişmez. Arada nitelik oynamaz. Günlük hız: taban 5 (→ 20 gün/iç puan, ~100 gün/ekran basamağı) × yaş (≤21 ×1,5 · 22–25 ×1,2 · 26–29 ×1,0 · 30–32 ×0,6 ·
+    /// 33+ ×0,35) × Professionalism 0,8–1,2 × tavan etkisi (iç değer ≥ 90 ×0,5; OVR potansiyele ulaşmışsa ilerleme durur). Genç ve profesyonel
     /// bir oyuncu bir sezonda bir niteliği 2–3 basamak, 30 üstü bir oyuncu en çok 1 basamak geliştirebilir. Nitelik 99'a varınca odak biter (mesaj).
     /// Her iki hız da kulübün antrenör çarpanıyla çarpılır (StaffEffects.IndividualFactor: ×1,00–×1,30, gençte × Working with Youngsters ×1,00–×1,15; çağıran verir — yapay zekâ kulübünde bireysel antrenman yok).
     /// Seçilebilen nitelikler: saha oyuncusu → Technical + Mental + Physical; kaleci → Goalkeeping + Mental + Physical. Ekran değeri 20 olan (iç ≥ 96)
@@ -25,6 +28,15 @@ namespace SuperLig.Core.Sim
         public const double BaseRate = 1.0;
         public const double FocusBaseRate = 5.0;
         public const double SharedFactor = 0.75;   // yeni mevki + ek odak birlikte: her biri bu katsayıyla
+
+        /// <summary>Çalışmanın sonuç kurası (sınıf özeti): olasılık GameConfig.IndSuccess aralığında Professionalism'e göre.</summary>
+        private static bool Succeeds(Player p, long seed, int day, int item)
+        {
+            var r = GameConfig.Current.IndSuccess; if (r == null || r.Length < 2) return true;
+            int prof = p.Hidden[HiddenAttr.Professionalism] == 0 ? 10 : p.Hidden.Fm(HiddenAttr.Professionalism);
+            double chance = r[0] + (r[1] - r[0]) * (Math.Max(1, Math.Min(20, prof)) - 1) / 19.0;
+            return MoraleModel.Unit(MoraleModel.Salt(seed, p.Id, day, item)) < chance;
+        }
 
         // ---------- Yeni mevki ----------
 
@@ -65,12 +77,13 @@ namespace SuperLig.Core.Sim
             else if (p.WingBackL > 0 && p.WingBackL < d) p.WingBackL = d;
         }
 
-        /// <summary>Biten günün ilerlemesi; mevki tamamlandıysa ulaşılan puan (16 ya da 20), yoksa 0. Puan yazılır (≥ 15 → ikincil mevki listesine), hedef temizlenir.</summary>
-        public static int DayTick(Player p, bool matchDay, double coach = 1.0)
+        /// <summary>Biten günün ilerlemesi (seed, day: sonuç kurası); mevki tamamlandıysa ulaşılan puan (16 ya da 20), çalışma dolup sonuç tutmadıysa −1 (çubuk baştan başlar), yoksa 0. Puan yazılır (≥ 15 → ikincil mevki listesine), hedef temizlenir.</summary>
+        public static int DayTick(Player p, bool matchDay, long seed, int day, double coach = 1.0)
         {
             if (p.Injured || p.LearningPosition == null || matchDay) return 0;
             p.LearningProgress = Math.Min(100, p.LearningProgress + DailyRate(p, coach));
             if (p.LearningProgress < 100) return 0;
+            if (!Succeeds(p, seed, day, Fitness.ItPositionResult)) { p.LearningProgress = 0; return -1; }
             var pos = p.LearningPosition.Value;
             int target = TargetRating(p, pos);
             p.SetPosRating(pos, target);
@@ -105,7 +118,7 @@ namespace SuperLig.Core.Sim
 
         public static bool CanFocus(Player p, Attr a) => FocusOptions(p).Contains(a);
 
-        /// <summary>Günlük ilerleme puanı (maç olmayan gün); 100 puan = +1 iç değer. Antrenör çarpanı (coach) çarpar.</summary>
+        /// <summary>Günlük ilerleme puanı (maç olmayan gün); bir sonraki ekran basamağına kalan her iç puan 100 puandır. Antrenör çarpanı (coach) çarpar.</summary>
         public static double FocusDailyRate(Player p, double coach = 1.0)
         {
             if (p.FocusAttr == null) return 0;
@@ -134,7 +147,7 @@ namespace SuperLig.Core.Sim
         {
             double r = FocusDailyRate(p, coach); if (r <= 0) return 0;
             double pts = (PointsToNextStep(p) - 1) * 100 + (100 - p.FocusProgress);
-            return (int)Math.Ceiling(pts / r);
+            return Math.Max(0, (int)Math.Ceiling(pts / r));
         }
 
         /// <summary>EK ODAĞIN İLERLEMESİ (PROGRESS çubuğu; karar: çubuk odak seçilince 0'dan başlar): odağın başladığı — ya da niteliğin son ekran basamağını atladığı — değerden (Player.FocusFrom) bir sonraki ekran
@@ -149,27 +162,20 @@ namespace SuperLig.Core.Sim
             return total <= 0 ? 0 : Math.Max(0, Math.Min(100, 100.0 * done / total));
         }
 
-        /// <summary>Ek odak, biten gün. Dönüş: ekran değeri arttıysa yeni ekran değeri (1–20), nitelik 99'a varıp odak bittiyse −1, yoksa 0.</summary>
-        public static int FocusDayTick(Player p, bool matchDay, double coach = 1.0)
+        /// <summary>Ek odak, biten gün (seed, day: sonuç kurası). Dönüş: ekran değeri arttıysa yeni ekran değeri (1–20), nitelik 99'a varıp odak bittiyse −1, çalışma dolup sonuç tutmadıysa −2
+        /// (nitelik değişmez, çubuk baştan başlar), yoksa 0. Aylık gelişim niteliği çalışma sürerken yeni basamağa taşırsa toplanan puan kalır, hedef sonraki basamak olur.</summary>
+        public static int FocusDayTick(Player p, bool matchDay, long seed, int day, double coach = 1.0)
         {
             if (p.Injured || p.FocusAttr == null || matchDay || Development.AtPotential(p)) return 0;
             var a = p.FocusAttr.Value;
-            if (p.FocusFrom <= 0) p.FocusFrom = p.Attributes[a];   // başlangıcı yazılmamış odak: bugünkü değerden (FocusStepPercent)
-            int before = p.Attributes.Fm(a);
+            if (p.FocusFrom <= 0 || Attributes.ToFm(p.FocusFrom) < p.Attributes.Fm(a)) p.FocusFrom = p.Attributes[a];   // başlangıcı yazılmamış odak ya da aylık gelişimin atlattığı basamak: bugünkü değerden (FocusStepPercent)
+            int before = p.Attributes.Fm(a), need = PointsToNextStep(p);
             p.FocusProgress += FocusDailyRate(p, coach);
-            bool stepped = false;
-            while (p.FocusProgress >= 100 && p.Attributes[a] < FocusMaxInternal)
-            {
-                if (Development.AtPotential(p) || !Development.TryGain(p, a))
-                {
-                    p.FocusProgress = Math.Min(p.FocusProgress, 99);
-                    break;
-                }
-                p.FocusProgress -= 100;
-                stepped = true;
-            }
-            if (p.Attributes[a] >= FocusMaxInternal) { p.FocusAttr = null; p.FocusProgress = 0; p.FocusFrom = 0; return -1; }
-            if (!stepped) return 0;
+            if (p.FocusProgress < need * 100.0) return 0;
+            p.FocusProgress = 0;
+            if (!Succeeds(p, seed, day, Fitness.ItFocusResult)) { p.FocusFrom = p.Attributes[a]; return -2; }
+            for (int i = 0; i < need && !Development.AtPotential(p); i++) if (!Development.TryGain(p, a)) break;   // potansiyel tavanına çarpan çalışma basamağı tamamlamadan durabilir
+            if (p.Attributes[a] >= FocusMaxInternal) { p.FocusAttr = null; p.FocusFrom = 0; return -1; }
             int after = p.Attributes.Fm(a);
             if (after > before) p.FocusFrom = p.Attributes[a];   // yeni ekran basamağı: çubuk baştan başlar
             return after > before ? after : 0;

@@ -168,6 +168,38 @@ namespace SuperLig.Core.Sim.Matches
             return limit - width * DMath.Exp(-excess / width);
         }
 
+        /// <summary>Bir adım içinde iki oyuncunun birbirine en çok yaklaştığı uzaklık (adım başı X0 / Y0 → adım sonu X / Y, doğrusal).</summary>
+        private static double SweptGap(PS h, PS d)
+        {
+            double rx0 = d.X0 - h.X0, ry0 = d.Y0 - h.Y0, vx = (d.X - h.X) - rx0, vy = (d.Y - h.Y) - ry0, vv = vx * vx + vy * vy;
+            double u = vv < 1e-9 ? 1 : Clamp(-(rx0 * vx + ry0 * vy) / vv, 0, 1);
+            return Dist(rx0 + u * vx, ry0 + u * vy, 0, 0);
+        }
+
+        /// <summary>Savunmacı adımın başında topla koşan oyuncunun önünde miydi: şimdiki ya da bir önceki adımdaki koşu yönüne (yumuşatılmış hızdan geri çözülür) göre, yönle arası MatchTackleInPathCos'tan dar.</summary>
+        private bool WasInFront(PS h, PS d, double speed)
+        {
+            double rx = d.X0 - h.X0, ry = d.Y0 - h.Y0, rl = Math.Max(0.1, Math.Sqrt(rx * rx + ry * ry)), c = _c.MatchTackleInPathCos;
+            if (rx * h.VX + ry * h.VY > c * speed * rl) return true;
+            double px = (h.SVX - 0.55 * h.VX) / 0.45, py = (h.SVY - 0.55 * h.VY) / 0.45, pl = Math.Sqrt(px * px + py * py);
+            return pl > 2.0 && rx * px + ry * py > c * pl * rl;
+        }
+
+        /// <summary>KARŞIDAN ÇALIMIN TAVANI (MatchHeadOn): çalım becerisi (2 × Dribbling + Flair + Agility) / 4, [3] ve altında [1], [4] ve üstünde [2] (arada doğrusal); MatchDribbleWinMax'ı aşmaz.</summary>
+        private double HeadOnCap(PS h)
+        {
+            var ho = _c.MatchHeadOn;
+            double skill = (2 * h.A.Fm(Attr.Dribbling) + h.A.Fm(Attr.Flair) + h.A.Fm(Attr.Agility)) / 4.0;
+            double k = Clamp((skill - ho[3]) / Math.Max(0.1, ho[4] - ho[3]), 0, 1);
+            return Math.Min(_c.MatchDribbleWinMax, ho[1] + (ho[2] - ho[1]) * k);
+        }
+
+        private double HeadOnChance(PS h, double chance)
+        {
+            OnDribbleEstimate?.Invoke(chance);
+            return CapDribble(chance, HeadOnCap(h));
+        }
+
         private bool TryFeint(PS h, TS t, TS opp, double hx, double hy)
         {
             if (!h.Carrying || h.Gk || h.MustPass || _restart != Restart.None || _tm < h.FeintCd || hx < 40) return false;
@@ -189,7 +221,12 @@ namespace SuperLig.Core.Sim.Matches
                 + 0.12 * h.A.Fm(Attr.Agility) + 0.10 * h.A.Fm(Attr.Flair));
             double Dd = Eff(ch, 0.78 * ch.Comp[(int)Comp.Defend] + 0.22 * ch.A.Fm(Attr.Anticipation));
             A += 2.6 * exit.wrongWay - 3.5 * RecoveryLoad(h);
-            double pWin = DribbleChance(MatchRatings.Logistic(MatchRatings.Logit(0.50) + _c.MatchDuelSlope * (A - Dd) + _c.MatchDribbleBias));
+            // karşıdaki rakibe yön kırma da karşıdan çalımdır (MatchHeadOn): ek zorluk ve beceri tavanı
+            var ho = _c.MatchHeadOn; bool frontF = ho != null && ho.Length >= 6 && ho[0] >= 0
+                && (((ch.X - h.X) * h.VX + (ch.Y - h.Y) * h.VY) > _c.MatchTackleInPathCos * hv * Math.Max(0.1, bd)
+                    || WasInFront(h, ch, hv));
+            double rawWin = MatchRatings.Logistic(MatchRatings.Logit(0.50) + _c.MatchDuelSlope * (A - Dd) + _c.MatchDribbleBias - (frontF ? ho[0] : 0));
+            double pWin = frontF ? HeadOnChance(h, rawWin) : DribbleChance(rawWin);
             double intent = DuelIntent(h, FeintIntent(h, exit.wrongWay), pWin, 0.50) * KnockPastUrge(h, ch, opp, exit.x, exit.y, hv);   // topu rakibin arkasına atıp koşma alışkanlığı
             if (Rnd() > Math.Min(0.55, intent)) return false;
             OnSkillSample?.Invoke(h.P.Id, "Balance", pWin);
@@ -303,20 +340,26 @@ namespace SuperLig.Core.Sim.Matches
             return (bx, by, bestSpace);
         }
 
-        /// <summary>Topla hareketi sürdürecek güvenli yön (her yöne sekiz aday, 4 m): rakiplerden uzak, geriye de olur; ileri hafif primli. Topu tutan hiçbir zaman dikilmez.</summary>
-        private (double x, double y) SafeDrift(PS h, TS opp, double len, double forwardBias = 0.3, bool allowForward = true)
+        /// <summary>Topla hareketi sürdürecek güvenli yön (her yöne sekiz aday, 4 m): rakiplerden uzak, geriye de olur; ileri hafif primli. Topu tutan hiçbir zaman dikilmez.
+        /// KONTROLDE YÖN (karar, MatchTouchForward; allowForward = false, saha oyuncusu): ilk dokunuşta (firstTouch; [3] = 1 ise karar beklerken de) ileri yönler, yolun [0] m içinde rakip yoksa açılır — baskısız oyuncu yana değil ileri yürür.
+        /// Yön puanına [1] × cos eklenir (ileri > yan > geri), eşit yönlerde sahanın içi çizgiye yeğlenir (orta eksene uzaklığın metresi başına −[2]). [1] = [2] = 0 iken eşit kalan yönlerden hep ilki (takımın sağı) seçilir.</summary>
+        private (double x, double y) SafeDrift(PS h, TS opp, double len, double forwardBias = 0.3, bool allowForward = true, bool firstTouch = false)
         {
             int ti = h.Team; double hx = Gx(ti, h.X), hy = Gy(ti, h.Y);
+            var tf = _c.MatchTouchForward; bool control = !allowForward && !h.Gk && tf != null && tf.Length >= 4;
+            bool touch = control && tf[0] > 0 && (firstTouch || tf[3] > 0);
             double best = double.NegativeInfinity, bx = hx + 1, by = hy;
             for (int k = 0; k < 8; k++)
             {
                 double angle = k * Math.PI / 4, cx = Clamp(hx + DMath.Cos(angle) * len, 2, L - 2), cy = Clamp(hy + DMath.Sin(angle) * len, 2, W - 2);
                 if (Dist(hx, hy, cx, cy) < 1.5) continue;
-                if (!allowForward && DMath.Cos(angle) > 0.5) continue;   // ileri yönler kapalı (yana / geriye kontrol)
+                if (!allowForward && !touch && DMath.Cos(angle) > 0.5) continue;   // ileri yönler kapalı (yana / geriye kontrol)
                 double room = 9, mate = 9;
                 foreach (var o in opp.Pitch) room = Math.Min(room, SegDist(o.X, o.Y, Gx(ti, hx), Gy(ti, hy), Gx(ti, cx), Gy(ti, cy)));
                 foreach (var q in _t[ti].Pitch) if (q != h) mate = Math.Min(mate, Dist(q.X, q.Y, Gx(ti, cx), Gy(ti, cy)));
+                if (touch && DMath.Cos(angle) > 0.5 && room < tf[0]) continue;   // ileri yol açık değil: yana / geriye
                 double score = Math.Min(room, 6) + forwardBias * DMath.Cos(angle) - (cx < 8 ? 3 : 0) - Math.Max(0, 5 - mate) * 0.8;   // yön serbest (ileri hafif primli), kendi kale önüne geri sürme yok, takım arkadaşının dibine sürüklenme yok
+                if (control) score += tf[1] * DMath.Cos(angle) - tf[2] * Math.Abs(cy - 34);
                 if (score > best) { best = score; bx = cx; by = cy; }
             }
             return (bx, by);

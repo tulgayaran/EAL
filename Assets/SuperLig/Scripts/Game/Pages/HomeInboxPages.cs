@@ -872,6 +872,8 @@ namespace SuperLig.Game.Pages
                 else InboxFormat.Fill(host, b, "inbox-para");
                 var mp = OfferPanel(m) == null ? MessagePlayer(m) : null; if (mp != null) host.Add(PlayerStrip(mp));
                 if (mp != null && m.Kind == InboxKind.Scout && MyClub != null) host.Add(PlayerPage.AttributeColumns(World, MyClub, mp));   // tek oyuncunun scout raporu: nitelikleri mesajın içinde (günün bilgisiyle)
+                if (mp != null && MyClub != null && m.MatchKey != null && m.MatchKey.StartsWith(GameSession.IndividualCardPrefix) && int.TryParse(m.MatchKey.Substring(GameSession.IndividualCardPrefix.Length), out int ia))
+                    host.Add(PlayerPage.AttributeColumns(World, MyClub, mp, ia >= 0 ? (Attr)ia : (Attr?)null));   // bireysel antrenmanın sonucu: oyuncunun bütün nitelikleri, eğilim oklarıyla; çalışılan nitelik çerçeveli
                 if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.TrainingCardPrefix) && int.TryParse(m.MatchKey.Substring(GameSession.TrainingCardPrefix.Length), out int wd) && MyClub != null)
                     host.Add(TrainingPage.WeeksCard(MyClub, World.Settings.SeasonStart.Date.AddDays(wd), 2));   // haftalık antrenman mesajı: bu haftanın ve gelecek haftanın takvimi (salt okunur, bugünkü hâli)   // transfer mesajı: gelen / giden oyuncunun bilgi şeridi (scouting listesindeki satır) — metnin altında, yanıt düğmelerinin üstünde; teklif panelli mesajda şerit yok (panelde oyuncu kartı var)
                 if (m.MatchKey != null && m.MatchKey.StartsWith(GameSession.ScoutReportPrefix)) host.Add(ScoutReportList(m));   // scout raporu: raporlanan oyuncuların listesi (günün bilgisiyle)

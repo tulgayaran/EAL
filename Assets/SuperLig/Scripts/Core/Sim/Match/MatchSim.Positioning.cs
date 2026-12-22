@@ -22,6 +22,7 @@ namespace SuperLig.Core.Sim.Matches
             for (int ti = 0; ti < 2; ti++)
             {
                 var t = _t[ti]; var opp = _t[1 - ti]; var D = t.D;
+                foreach (var q0 in t.Pitch) { q0.PrevTX = q0.TX; q0.PrevTY = q0.TY; }   // kararlılık: adımın başındaki hedef (CommitTargets)
                 bool inPoss = _b.LastTeam == ti;
                 double bx = Gx(ti, _b.X), by = Gy(ti, _b.Y);
                 // Savunma topun 1,5 sn sonraki yerine göre durur (öngörü): uçuştaki topun varış yönü, taşınan topun hız yönü — hat ve blok topla birlikte değil, toptan önce çekilir (hat gerideyken forvetler ceza sahasına girebilir)
@@ -166,7 +167,9 @@ namespace SuperLig.Core.Sim.Matches
                     for (int k = runners.Count - 1; k >= 0; k--) { var q = runners[k]; if (!(keep && _tm < q.RunnerUntil && q != holder && q != _b.Receiver && q.OnPitch && !HasPassRun(q) && !support.ContainsKey(q))) runners.RemoveAt(k); }
                 }
                 // Bir oyuncu savunmacıyı dışarı çekmeyi denerken diğeri merkeze girer.
-                var rotation = inPoss && !dead && bx > 68 && holder != null && !holder.Gk
+                // Karar: top kanattayken (orta beklenirken) forvet kale önünden çıkmaz — çekme koşusu yalnız top ortadayken (MatchRotationWide kapalıyken; kanat kararı histerezisli: 15 m'de açılır, 13 m'de kapanır).
+                { double offBall = Math.Abs(by - 34); if (offBall > 15) t.BoxWideH = true; else if (offBall < 13) t.BoxWideH = false; }
+                var rotation = inPoss && !dead && bx > 68 && holder != null && !holder.Gk && (_c.MatchRotationWide || !t.BoxWideH)
                     ? BoxRotation(holder, opp, support, by, oppLine) : (pull: (PS)null, arrive: (PS)null);
                 bool wideAttack = inPoss && !dead && holder != null && !holder.Gk && bx > 72 && Math.Abs(by - 34) > 14;
                 var edge = wideAttack && rotation.arrive == null &&
@@ -281,6 +284,7 @@ namespace SuperLig.Core.Sim.Matches
                     SecondScreen = screen2, ThirdScreen = screen3, Recovering = recovering
                 };
                 var recovery = recovering ? RecoveryCover(t, holder, in defence) : default;
+                if (inPoss && !dead) AssignBoxSpots(t, holder, attack.BallY, attack.Wide);
                 foreach (var p in pitch)
                 {
                     double tx, ty; p.Pressing = false;
@@ -303,7 +307,7 @@ namespace SuperLig.Core.Sim.Matches
                     if (inPoss && !dead && !_b.IsShot)
                         tx += _c.MatchFocusForward * FocusAdvance(p, attackForward);
                     if (kickOff) { tx = p.KX; ty = p.KY; }
-                    p.Sprint = false;
+                    p.Sprint = false; p.Arrive = false;
                     if (!inPoss || dead) p.RunUntil = p.ReqUntil = p.ShakeUntil = -1e9;
                     bool holdPos = false, boxRun = false, passRun = false, supporting = false;
                     double runLimit = Math.Max(L / 2, Math.Max(oppLine, bx)) - 0.8;
@@ -425,6 +429,7 @@ namespace SuperLig.Core.Sim.Matches
                             else if (AttSetPieceSpot(t, p, fkDist, out double spx, out double spy)) { tx = spx; ty = spy; if (cbUp) p.Sprint = Dist(p.X, p.Y, Gx(ti, tx), Gy(ti, ty)) > 8; }   // korner / yakın serbest vuruş: ceza sahasının içine dağılım; stoperler penaltı noktası ile altıpas arasında
                         }
                         else if (att && p.SpBack) { tx = p.SpX; ty = p.SpY; p.Sprint = Dist(p.X, p.Y, Gx(ti, tx), Gy(ti, ty)) > 8; }   // korner: geride kalan bek ceza sahası köşesinin gerisinde (SetPieceMarks)
+                        else if (att && _restart == Restart.FreeKick && FreeKickRestSpot(t, p, fkDist, oppLine, out double rsx, out double rsy)) { tx = rsx; ty = rsy; p.Sprint = Dist(p.X, p.Y, Gx(ti, tx), Gy(ti, ty)) > 8; }   // serbest vuruş: bekler kısa pas seçeneği / öbür kanat, ön libero ceza yayının gerisinde
                         else if (!att && !p.Gk && (p.SpMark != null || p.SpZone >= 0 || p.SpPost))
                         {   // duran top savunması (SetPieceMarks): adam tutan, tuttuğu rakibin yerine göre durur — ceza sahasındaki rakibi kale tarafından, dışındakini topla arasından; artan savunmacı ceza yayının önünde
                             if (p.SpPost) { tx = Gx(ti, p.SpX); ty = Gy(ti, p.SpY); }   // korner: bek direkte bekler (sol bek sol direk, sağ bek sağ direk)
@@ -449,6 +454,9 @@ namespace SuperLig.Core.Sim.Matches
                         // sokulmaz. Alıcıya dönük, kale tarafında bir hedef seç.
                         if (_restart == Restart.Corner && p.SpMark != null && p.SpMark == _nearCorner)
                         {
+                            // Karar: kısa korneri savunan adamın dibinde beklemez — onunla kale arasında, MatchCornerShortGap m geride durur (kale ortası doğrultusunda); topa 9,5 m'den yakın olmaz.
+                            double sax = Gx(ti, p.SpFixed ? p.SpX : p.SpMark.X), say = Gy(ti, p.SpFixed ? p.SpY : p.SpMark.Y), sgx = -sax, sgy = 34 - say, sgl = Math.Max(0.1, Math.Sqrt(sgx * sgx + sgy * sgy));
+                            tx = sax + sgx / sgl * _c.MatchCornerShortGap; ty = say + sgy / sgl * _c.MatchCornerShortGap;
                             double cx = Gx(ti, _restartX), cy = Gy(ti, _restartY);
                             double dx = Math.Max(6, tx) - cx;
                             double space = Math.Sqrt(Math.Max(0, 9.5 * 9.5 - dx * dx));
@@ -458,6 +466,20 @@ namespace SuperLig.Core.Sim.Matches
                             p.Sprint = Dist(p.X, p.Y, Gx(ti, tx), Gy(ti, ty)) > (p.SpPost ? 3 : 6);   // direğe giden bek son metrelere kadar koşar (vuruş onu bekler)
                         }
                         else if (!att && p.Row >= 2 && fkDist >= 30) { int k = p.Col; tx = fkDist >= 30 ? 15 - 1.2 * ((k + p.Row) % 3) : 7 + 4 * DMath.Sin(k * 1.3 + p.Row); ty = fkDist >= 30 ? 34 + 3.5 * (((k * 3 + p.Row * 3) % 5) - 2) : 24 + 20 * ((k + p.Row * 3) % 5) / 4.0; }   // savunma: uzak serbest vuruşta ceza sahası çizgisinde hat, yakında ceza sahası içi
+                        else if (!att && !p.Gk && _restart == Restart.FreeKick && fkDist >= 30 && p.Row <= 1 && !p.SpUp && _c.MatchFreeKickScreen > 0)
+                        {
+                            // İKİNCİ HAT (karar; 30–42 m serbest vuruş): ileride yalnız forvet kalır (SpUp — SetPieceMarks). Kalan ileri oyuncular (kanatlar, on numara, ikinci forvet) takım şeklinde topun
+                            // ilerisinde beklemez: ceza sahası çizgisindeki hattın MatchFreeKickScreen m önünde, kendi koridorlarında ikinci hattı kurar (topun en az 10 m kale tarafında; barajın içine girmez).
+                            double sbx = Gx(ti, _restartX), sby = Gy(ti, _restartY);
+                            tx = Math.Min(15 + _c.MatchFreeKickScreen, sbx - 10);
+                            ty = Clamp(34 + (p.HY - 34) * 0.55 + (sby - 34) * 0.25, 4, W - 4);
+                            if (_wall.Count > 0)
+                            {
+                                double wx = Gx(ti, _wallX), wy = Gy(ti, _wallY), clear = (_wall.Count - 1) / 2.0 * WallGap + 2.0;
+                                if (Math.Abs(tx - wx) < 3 && Math.Abs(ty - wy) < clear) ty = Clamp(wy + (ty >= wy ? clear : -clear), 4, W - 4);
+                            }
+                            p.Sprint = Dist(p.X, p.Y, Gx(ti, tx), Gy(ti, ty)) > 8;
+                        }
                     }
                     bool chasing = p == looseNear || p == press1 || p == press2 || p == press3 || p == _b.Receiver || p == crossMate || (dead && p == _taker) || antic.ContainsKey(p);
                     p.Chase = chasing;
@@ -683,6 +705,9 @@ namespace SuperLig.Core.Sim.Matches
                     // Kendi yarı sahasında ofsayt yok. Hedefteki hata, koşucunun fiziksel hız sınırını değiştirmez.
                     if (inPoss && !dead && p != holder && p != _b.Receiver && p != looseNear && p.Row <= 2)
                         tx = Math.Min(tx, runLimit);
+                    // İKİNCİ DALGA (karar, MatchSetPieceHold): duran top kullanıldıktan sonra ceza yayının önündeki artan savunmacı, görevi yoksa yerini tutar (StartSetPieceHold).
+                    if (!inPoss && !dead && !chasing && !holdPos && !p.Gk && p.DbgRole == 0 && p.SpZone >= 0 && SetPieceHold(ti, bx))
+                    { int spZ = p.SpZone; tx = 19 + 2.0 * (spZ / 3); ty = 34 + (spZ % 3 == 0 ? 0 : spZ % 3 == 1 ? -7 : 7); p.Sprint = false; }
                     if (holdPos) { p.TX = p.X; p.TY = p.Y; continue; }
                     if (!p.Gk)
                     {
@@ -782,6 +807,33 @@ namespace SuperLig.Core.Sim.Matches
                         p != crossMate && !_b.IsShot && p.FbRulePrev != 0)
                         SettleFullback(p, _b.Receiver, runLimit);
                 }
+                CommitTargets(t, holder, dead);
+            }
+        }
+
+        /// <summary>KARARLILIK (karar: oyuncu seçtiği yöne sadık kalır — her adımda fikir değiştirmez). Topla doğrudan işi olmayan oyuncunun hedefi bir adımda MatchCommit[0] m'den fazla oynarsa:
+        /// (1) değişiklik bir adım bekletilir — bir sonraki adımda da aynı yöne isteniyorsa kabul edilir (tek adımlık sıçrama oyuncuyu yerinden oynatmaz);
+        /// (2) kabul edilen değişikliğin tersine dönüş MatchCommit[1] sn içinde kabul edilmez (oyuncu eski hedefine 2 m'den yakın değilse) — başladığı koşuyu sürdürür.
+        /// Hemen uygulanır: topu tutan değiştiğinde / top oyuncudan çıkıp alındığında (herkes için), duran topta, kalecide, topu tutanda, alıcıda, sahipsiz topu kovalayanda, presçide, pas okuyanda,
+        /// markajcıda, topa çıkan bekte, geçilmiş presçide ve pas koşusundaki oyuncuda. [0] = 0: kapalı.</summary>
+        private void CommitTargets(TS t, PS holder, bool dead)
+        {
+            double jump = _c.MatchCommit[0], dwell = _c.MatchCommit[1];
+            if (jump <= 0) return;
+            bool fresh = dead || holder != t.CommitHolder || (int)_b.State != t.CommitBall;
+            t.CommitHolder = holder; t.CommitBall = (int)_b.State;
+            foreach (var p in t.Pitch)
+            {
+                double jx = p.TX - p.PrevTX, jy = p.TY - p.PrevTY; bool big = jx * jx + jy * jy > jump * jump;
+                bool free = fresh || p.Gk || p == holder || p == _b.Receiver || p.Chase || p.Pressing || p.Throwing || HasPassRun(p)
+                    || p.DbgRole == 1 || p.DbgRole == 3 || p.DbgRole == 4 || p.DbgRole == 5 || p.DbgRole == 7 || p.DbgRole == 10;
+                if (free) { if (big) { p.JumpT = _tm; p.JumpDX = jx; p.JumpDY = jy; } p.PendT = -1e9; continue; }
+                if (!big) continue;
+                bool going = _tm - p.JumpT < 1.5 * Dt && jx * p.JumpDX + jy * p.JumpDY > 0;   // kabul edilmiş değişikliğin devamı (hedef aynı yöne kayıyor)
+                bool seen = _tm - p.PendT < 1.5 * Dt && jx * p.PendDX + jy * p.PendDY > 0;     // geçen adımda da aynı yöne istenmişti
+                bool reversal = _tm - p.JumpT <= dwell && jx * p.JumpDX + jy * p.JumpDY < 0 && Dist(p.X, p.Y, p.PrevTX, p.PrevTY) > 2;
+                if (reversal || !(going || seen)) { p.PendDX = jx; p.PendDY = jy; p.PendT = _tm; p.TX = p.PrevTX; p.TY = p.PrevTY; continue; }
+                p.JumpT = _tm; p.JumpDX = jx; p.JumpDY = jy; p.PendT = -1e9;
             }
         }
 

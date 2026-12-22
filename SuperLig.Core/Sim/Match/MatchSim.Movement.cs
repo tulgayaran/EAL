@@ -69,6 +69,17 @@ namespace SuperLig.Core.Sim.Matches
         // Karar aralığı aynı kalır. Mesafeyi hesaplarken fren, hızlanma ve sabit hız
         // sürelerini ayır. Adımın son hızını yarım saniyenin tamamına uygulama.
         // Üstümüze gelen top sahibini geçmemek için yalnızca yaklaşma bileşenini azalt.
+        /// <summary>Hedefe fren mesafesiyle varış: bu adımın SONUNDA olabileceği en yüksek kapanma hızı w — adımda alınan yol (v + w) / 2 × Dt ile w'den durma yolu w² / (2 × fren) toplamı hedefe kalan
+        /// uzaklığı aşmaz (en geç frenleyen, hedefi geçmeyen hız): w = (−fren × Dt + √(fren² Dt² + 8 × fren × d − 4 × fren × Dt × v)) / 2. Fren = ivme × 1,6 × MatchPressBrake (Travel'in fren ivmesi;
+        /// 1 = tam fren, küçüldükçe daha erken yavaşlar). v: şimdiki kapanma hızı (hız − recede); recede: hedefin (topu tutanın) kovalayandan uzaklaşma hızı — çağıran sonuca ekler.</summary>
+        private double ApproachSpeed(PS p, double d, double recede, double accel)
+        {
+            double brake = accel * 1.6 * _c.MatchPressBrake;
+            double closing = Math.Max(0, Math.Sqrt(p.VX * p.VX + p.VY * p.VY) - recede);
+            double root = brake * brake * Dt * Dt + 8 * brake * d - 4 * brake * Dt * closing;
+            return root <= 0 ? 0 : Math.Max(0, (Math.Sqrt(root) - brake * Dt) / 2);
+        }
+
         private static (double x, double y) Contain(PS p, PS h, double vx, double vy)
         {
             double dx = h.X - p.X, dy = h.Y - p.Y, d = Math.Sqrt(dx * dx + dy * dy);
@@ -323,6 +334,27 @@ namespace SuperLig.Core.Sim.Matches
             }
         }
 
+        /// <summary>YALNIZ SÜRÜŞ (karar, MatchLoneCarry): topu tutan saha oyuncusu takımından kopmuş mu — [0] m içinde, topun en çok [1] m gerisinde arkadaşı yok; kale tarafında en az [2] rakip saha oyuncusu var
+        /// (savunma yerleşik); [3] m içinde rakip yok (baskı / kovalayan yok); top [4] m'den geride; oyun akıyor, kontra değil. Böyle oyuncu depar atmaz (Move: tempo tavanı MatchCalmCarry), takım yetişir.</summary>
+        private bool LoneCarry(PS h)
+        {
+            var lc = _c.MatchLoneCarry;
+            if (lc == null || lc.Length < 5 || lc[0] <= 0 || h.Gk || _restart != Restart.None) return false;
+            int team = h.Team; double hx = Gx(team, h.X);
+            if (hx >= lc[4] || CounterActive(team) || BreakOn(team)) return false;
+            int goalSide = 0;
+            foreach (var o in _t[1 - team].Pitch)
+            {
+                if (o.Gk) continue;
+                if (Dist(o, h) < lc[3]) return false;
+                if (Gx(team, o.X) > hx + 1) goalSide++;
+            }
+            if (goalSide < lc[2]) return false;
+            foreach (var q in _t[team].Pitch)
+                if (q != h && !q.Gk && Dist(q, h) < lc[0] && Gx(team, q.X) > hx - lc[1]) return false;
+            return true;
+        }
+
         private void Move()
         {
             bool counterOn = _b.State != BallState.Dead && _b.LastTeam >= 0 && CounterActive(_b.LastTeam);   // topa sahip takım geçişte (kontra): hücumun ileri oyuncuları ve savunmanın gerisi canlı
@@ -341,6 +373,7 @@ namespace SuperLig.Core.Sim.Matches
                 double dx = p.TX - p.X, dy = p.TY - p.Y, d = Math.Sqrt(dx * dx + dy * dy);
                 bool holderNow = p == _b.Holder;
                 bool sprint = p.Sprint || d > 18 || holderNow && d > 8;
+                bool lone = holderNow && _c.MatchCalmCarry < 1 && LoneCarry(p);   // takımından kopmuş sürücü: depar yok, hafif tempo
                 // tempo hedefe uzaklıkla sürekli değişir: yakın hedefe yürür (0,30), 10 m'den uzağa koşar (0,80), koşu istenmişse / çok uzaksa tam hız — herkes aynı hızda koşmaz;
                 // topu tutan yürümez, en az tempolu koşuda (0,45) topla gider
                 // Sürücünün hızlanması (topu önüne atıp koşma): topla sürerken hedefi 6 m'den uzaksa, 4 m içinde arkadan kovalayan varsa, önü açıksa (hız yönünde 9 m, ±3,5 m içinde rakip yok) ve deposu doluysa (> 0,5), bekleme süresi (5 sn) dolmuşsa
@@ -360,13 +393,13 @@ namespace SuperLig.Core.Sim.Matches
                         }
                         if (chased && open && Rnd() < (0.25 + 0.45 * p.Comp[(int)Comp.Pace] / 20.0) * (1 - 0.5 * Tire(p))) { p.BurstUntil = _tm + 1.2 + 1.2 * p.A.Fm(Attr.Acceleration) / 20.0; p.BurstCd = _tm + 5.0; }
                         // Serbest koşu (forvet, hücum ortası, kanat — satır ≤ 1 ya da kanat hücumcusu): rakip yarı sahasında (MatchFreeRunFrom m'den ileride) önü uzun açıksa (koşu yönünde MatchFreeRunOpen m, ±4 m rakip yok) kovalayan olmasa da topla hızlanır — hedefi 8 m+ uzakta; 2 sn, bekleme yok (önü açık kaldıkça sürer, depo tükenince biter)
-                        else if (!chased && d > 8 && (p.Row <= 1 || p.WideAtt) && Gx(p.Team, p.X) > _c.MatchFreeRunFrom && FreeAhead(p, ux0, uy0, _c.MatchFreeRunOpen, 4.0) && Rnd() < (0.5 + 0.5 * p.Comp[(int)Comp.Pace] / 20.0) * (1 - 0.5 * Tire(p))) { p.BurstUntil = _tm + 2.0; p.BurstCd = _tm; p.FreeRunUntil = p.BurstUntil; }
+                        else if (!chased && !lone && d > 8 && (p.Row <= 1 || p.WideAtt) && Gx(p.Team, p.X) > _c.MatchFreeRunFrom && FreeAhead(p, ux0, uy0, _c.MatchFreeRunOpen, 4.0) && Rnd() < (0.5 + 0.5 * p.Comp[(int)Comp.Pace] / 20.0) * (1 - 0.5 * Tire(p))) { p.BurstUntil = _tm + 2.0; p.BurstCd = _tm; p.FreeRunUntil = p.BurstUntil; }
                     }
                 }
-                bool bursting = holderNow && _tm < p.BurstUntil;
+                bool bursting = holderNow && _tm < p.BurstUntil && !lone;
                 if (bursting) sprint = true;
                 // SAKİN KURULUM: kendi yarı sahasında, MatchBuildUpFree m içinde rakip yokken ve geçiş anı değilken topu tutan topla koşmaz — sürüş temposu en çok MatchCalmCarry (hafif koşu); baskı gelince / orta sahayı geçince normal sürüş
-                bool calmCarry = holderNow && !bursting && !p.Gk && _c.MatchCalmCarry < 1 && _restart == Restart.None && Gx(p.Team, p.X) < L / 2 && !CounterActive(p.Team) && NearestOutfield(1 - p.Team, p.X, p.Y, _c.MatchBuildUpFree) == null;
+                bool calmCarry = lone || holderNow && !bursting && !p.Gk && _c.MatchCalmCarry < 1 && _restart == Restart.None && Gx(p.Team, p.X) < L / 2 && !CounterActive(p.Team) && NearestOutfield(1 - p.Team, p.X, p.Y, _c.MatchBuildUpFree) == null;
                 if (calmCarry) sprint = false;
                 double pace = sprint ? 1.0 : holderNow ? (p.Carrying || _tm <= p.RunOnUntil ? (d > 4 ? 1.0 : 0.80) : Clamp(0.38 + 0.05 * d, 0.38, 0.85)) : Clamp(0.30 + 0.05 * d, 0.30, 0.80);   // sürüş: koridor açıkken tam tempo (ara noktaya yaklaşırken yavaşlama yok; 3 m kala yeni hedef gelir), hedefin dibinde 0,80; bekleme / sürüklenme hedefe uzaklıkla yavaş
                 if (holderNow && !sprint) pace *= 0.90 + 0.5 * (p.PaceNoise - 0.80);   // sürücünün temposu da dalgalanır (×0,90–1,075, 3 sn'de bir): topla koşan hep aynı hızda akmaz
@@ -467,14 +500,18 @@ namespace SuperLig.Core.Sim.Matches
                 double v = p.MaxSpeed * (1 - _c.MatchTireSpeedFresh * (1 - p.Energy / 100.0)) * (1 - _c.MatchTireSpeedCut * tire) * pace * dribble * (_tm < p.BeatenUntil ? 0.45 : 1.0);   // geçilen oyuncu dönerken yavaş
                 // Varışta frenle; hız vektörü bir adımda ters dönmesin. Acceleration mevcut hız sınırına ek olarak kalkışı etkiler; yorgun oyuncu ağır kalkar (−%25'e kadar)
                 double accel = RunAcceleration(p, tire);
-                bool presserNear = p.Chase && _b.Holder != null && _b.Holder.Team != p.Team && Dist(p, _b.Holder) < 3.5;   // topu tutana gelen presçi son 2 m'de frenler (hız ≤ uzaklık / 0,30 sn): üstünden geçip dolanmaz, müdahale menzilinde kalır
+                // FREN MESAFELİ YAKLAŞMA (karar): topu tutan rakibe gelen her kovalayan (presçiler, pas okuyan) ve pası karşılayan ilk presçi (p.Arrive) hedefine fren mesafesiyle yavaşlayarak varır —
+                // ApproachSpeed. Eskiden hız sınırı "bir adımda durur" sayıyordu (uzaklık / 0,30 sn); atalet (Travel: fren = ivme × 1,6) 7–8 m/s'den durmaya 4–5 m ister: presçi topu tutanın
+                // üstünden / yanından 3–5 m geçip gidiyor, durup dönene kadar sürücü kaçıyordu. MatchPressBrake 0 ise eski sınır.
+                bool braked = _c.MatchPressBrake > 0 && !p.Gk && (p.Arrive || p.Chase && _b.State == BallState.Held && _b.Holder != null && _b.Holder.Team != p.Team);
+                bool presserNear = p.Chase && _b.Holder != null && _b.Holder.Team != p.Team && Dist(p, _b.Holder) < (braked ? 10.0 : 3.5);   // topu tutana gelen presçi son 2 m'de frenler (hız ≤ uzaklık / 0,30 sn): üstünden geçip dolanmaz, müdahale menzilinde kalır
                 double recede = 0;   // topu tutan presçiden uzaklaşıyorsa (topla kaçıyorsa) fren o hızın üstüne biner: arkadan yetişir, 2,5 m geride takılı kalmaz
                 if (presserNear) { double ux = _b.Holder.X - p.X, uy = _b.Holder.Y - p.Y, ul = Math.Sqrt(ux * ux + uy * uy); if (ul > 0.1) recede = Math.Max(0, (_b.Holder.VX * ux + _b.Holder.VY * uy) / ul); }
                 // kale önüne gelen pasın alıcısı (varış noktası rakip kaleye 22 m içinde) topla AYNI ANDA varacak hızla koşar: erken varıp durmaz, son adımda frenlemez, varış noktasında durmaz — topun geldiği anda
                 // oradan koşarak geçer (kalan süre adımın BAŞINDAN ölçülür: top adımın ortasında gelirse oyuncu aynı hızla noktayı geçer), top ayağına koşusunun içinde gelir (gelişine vuruş)
                 double arriveIn = Dt; bool runThrough = false;
                 if (p == _b.Receiver && _b.State == BallState.Flight && !_b.IsShot) { double ex = Gx(p.Team, _b.FX1), ey = Gy(p.Team, _b.FY1); if ((ex > 84 && Dist(ex, ey, L, 34) < 22) || p == _runRecv) { arriveIn = Math.Max(0.1, _b.FT1 - (_tm - Dt)); runThrough = true; } }   // koşusunun yoluna pas gelen alıcı da (istek koşusu, ver-kaç — _runRecv) topla aynı anda varır, durmaz
-                double wantedSpeed = d < 0.15 || p.Gk && _tm < p.DownUntil || _tm < p.DuelUntil ? 0 : presserNear ? Math.Min(v, recede + d / 0.30) : p.Chase ? Math.Min(v, d / arriveIn) : Math.Min(v, d / (holderNow ? (p.Carrying || _tm <= p.RunOnUntil ? 0.45 : 0.75) : idleWalk ? 1.2 : 0.85));
+                double wantedSpeed = d < 0.15 || p.Gk && _tm < p.DownUntil || _tm < p.DuelUntil ? 0 : braked ? Math.Min(v, recede + Math.Min(d / 0.30, ApproachSpeed(p, d, recede, accel))) : presserNear ? Math.Min(v, recede + d / 0.30) : p.Chase ? Math.Min(v, d / arriveIn) : Math.Min(v, d / (holderNow ? (p.Carrying || _tm <= p.RunOnUntil ? 0.45 : 0.75) : idleWalk ? 1.2 : 0.85));
                 double wantVX = d > 0.01 ? dx / d * wantedSpeed : 0, wantVY = d > 0.01 ? dy / d * wantedSpeed : 0;
                 if (p == p.Own.Press1 && _b.Holder != null && p.Team != _b.Holder.Team)
                 {

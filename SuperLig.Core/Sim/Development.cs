@@ -27,6 +27,8 @@ namespace SuperLig.Core.Sim
     ///   DevWaveChance olasılıkla sapma vardır — yarı yarıya aşağı ya da yukarı, 1 … DevWaveAmp iç puan —, yoksa nitelik kalıcı değerindedir. Aylık adım niteliğe sapmanın bu ayki değeri ile
     ///   geçen ayki değeri arasındaki farkı uygular: nitelik bir ay bir iki puan düşer, dönem bitince geri gelir; sapma birikmez (en çok ±DevWaveAmp). Sapma yalnız dünya seed'ine, oyuncuya,
     ///   niteliğe ve aya bağlıdır: saklanmaz, geçmiş aylar için yeniden hesaplanır (<see cref="History"/>).
+    ///   TAVAN PAYI: artı sapma oyuncuyu potansiyelinin üstüne çıkarırsa aşan kısım kırpılır ve kayda ayrı bir işaretle yazılır (<see cref="CutBase"/>); sapma değişince geri verilir — kırpılan sapma
+    ///   niteliği kalıcı olarak düşürmez.
     /// KALECİ — bütün yaş eşikleri DevGkAgeShift yıl geç işler; gerileyen fizik kümesine Reflexes, One on Ones ve Aerial Reach, teknik kümeye Handling, Kicking, Punching ve Throwing,
     ///   zihinsel kümeye Communication ve Command of Area girer.
     /// Potansiyel değişmez. Bireysel antrenman (IndividualTraining) bundan bağımsız sürer.
@@ -47,6 +49,10 @@ namespace SuperLig.Core.Sim
         /// niteliklerin o ayki kazancı bundan hesaplanır (OtherGain).</summary>
         public const Attr GrowMark = (Attr)200;
         private const int MarkScale = 8;
+        /// <summary>Gelişim kaydında dalgalanmanın tavan payı (nitelik no = CutBase + nitelik): potansiyel tavanına çarpan artı sapmanın kırpılan iç puanı (−) ve sapma değişince geri verilmesi (+). Kalıcı değişim değildir:
+        /// History geri yürürken o niteliğe işler, Trend saymaz.</summary>
+        private const int CutBase = 100;
+        private static bool IsCut(Attr code) => (int)code >= CutBase && (int)code < CutBase + Attributes.Count;
 
         private static readonly Attr[] Physical = Group("Physical"), Technical = Group("Technical"), MentalAll = Group("Mental"), Goalkeeping = Group("Goalkeeping");
         private static readonly Attr[] Mental = { Attr.Anticipation, Attr.Composure, Attr.Concentration, Attr.Decisions, Attr.Leadership, Attr.OffTheBall, Attr.Positioning, Attr.Teamwork, Attr.Vision };
@@ -332,7 +338,7 @@ namespace SuperLig.Core.Sim
             {
                 var prev = (int[])list[list.Count - 1].Clone();
                 int mark = 0;
-                foreach (int e in log) if (MonthOf(e) == m) { if (AttrOf(e) == GrowMark) { mark = DeltaOf(e); continue; } int k = (int)AttrOf(e); if (prev[k] > 0) prev[k] -= DeltaOf(e); }
+                foreach (int e in log) if (MonthOf(e) == m) { var code = AttrOf(e); if (code == GrowMark) { mark = DeltaOf(e); continue; } int k = IsCut(code) ? (int)code - CutBase : (int)code; if (prev[k] > 0) prev[k] -= DeltaOf(e); }
                 foreach (var a in wave) { int k = (int)a; if (prev[k] > 0) prev[k] -= WaveDelta(seed, p.Id, a, m); }
                 if (mark > 0) foreach (var a in wave) { int k = (int)a; if (prev[k] > 0 && !isKey[k]) prev[k] -= OtherGain(seed, p.Id, m, a, mark, keyCount); }
                 for (int k = 0; k < prev.Length; k++) if (list[list.Count - 1][k] > 0) prev[k] = Math.Max(1, Math.Min(99, prev[k]));   // kayıt penceresinden eski değişim varsa taşmasın
@@ -341,6 +347,30 @@ namespace SuperLig.Core.Sim
             list.Reverse();
             return (first, list.ToArray());
         }
+
+        /// <summary>Oyuncu sayfasındaki ve mesajdaki eğilim oklarının baktığı süre (ay); DEVELOPMENT penceresi de bu süreyle açılır.</summary>
+        public const int TrendMonths = 12;
+
+        /// <summary>EĞİLİM (karar; oyuncu sayfasının okları, DEVELOPMENT kutusu ve penceresi hep bunu kullanır): niteliğin son months aydaki yönü — +1 yükseliyor, −1 düşüyor, 0 ok yok. Grafikle uyumludur: ok yalnız
+        /// grafikteki çizgi o yöne gittiyse ve değişim kalıcıysa (gelişim, gerileme, bireysel antrenman) verilir; geçici dalgalanma tek başına ok vermez. Geçmiş months'tan kısaysa baştan bugüne.
+        /// first / vals: History'nin sonucu.</summary>
+        public static int[] Trend(World w, Player p, int first, int[][] vals, int months)
+        {
+            var res = new int[Attributes.Count]; int n = vals.Length; if (n < 2) return res;
+            int i = n - 1 - Math.Max(1, Math.Min(months, n - 1)); var then = vals[i]; var now = vals[n - 1];
+            var wave = new int[Attributes.Count];   // dalgalanmanın iki ay arasındaki payı
+            foreach (var a in WaveAttrs(p)) wave[(int)a] = WaveOffset(w.Settings.Seed, p.Id, a, first + n - 1) - WaveOffset(w.Settings.Seed, p.Id, a, first + i);
+            foreach (int e in p.DevLog) if (IsCut(AttrOf(e)) && MonthOf(e) > first + i) wave[(int)AttrOf(e) - CutBase] += DeltaOf(e);   // tavana çarpıp kırpılan sapma da kalıcı değildir
+            for (int k = 0; k < res.Length; k++)
+            {
+                if (now[k] <= 0 || then[k] <= 0) continue;
+                int line = now[k] - then[k], lasting = line - wave[k];
+                res[k] = line > 0 && lasting > 0 ? 1 : line < 0 && lasting < 0 ? -1 : 0;
+            }
+            return res;
+        }
+
+        public static int[] Trend(World w, Player p, int months = TrendMonths) { var (first, vals) = History(w, p); return Trend(w, p, first, vals, months); }
 
         // ---------- Aylık adım ----------
 
@@ -357,7 +387,7 @@ namespace SuperLig.Core.Sim
             var played = PlayedByClub(w); var loans = ActiveLoans(w);
             var exposure = new Exposure(w, loans);
             var ages = c.DevDeclineAge ?? Array.Empty<int>();
-            var beforeWave = new int[Attributes.Count];
+            var beforeWave = new int[Attributes.Count]; var cut = new int[Attributes.Count];
             foreach (var p in w.Players.Concat(w.AcademyPlayers))   // U18 listesinin sırası gelmemiş gençleri de gelişir (World.Academy; tasarım §8)
             {
                 if (p.ValueOvr == 0) p.ValueOvr = p.Ovr;
@@ -421,13 +451,16 @@ namespace SuperLig.Core.Sim
                 }
 
                 // 4) Dalgalanma: geçici sapmanın bu ayki farkı (kaydedilmez). Sınıra (1 / 99) çarpan kısım kalıcı değişim sayılır ve kayda girer — geçmiş bugünkü değerlerden birebir kurulur
+                // Süren sapmanın daha önce tavana çarpıp kırpılan kısmı (cut, kayıttan) sapma değişince önce geri verilir: yoksa sapma bitince hiç kazanılmamış puan da düşer, nitelik kalıcı kaybederdi.
+                Array.Clear(cut, 0, cut.Length); foreach (int e in p.DevLog) if (IsCut(AttrOf(e))) cut[(int)AttrOf(e) - CutBase] -= DeltaOf(e);
                 int limit = p.Potential.HasValue ? Math.Max(p.Ovr, p.Potential.Value) : 99;
                 var wave = gk ? WaveGk : WaveOutfield;
                 foreach (var a in wave)
                 {
                     int v = beforeWave[(int)a] = at[a]; if (v <= 0) continue;
                     int d = WaveDelta(seed, p.Id, a, month); if (d == 0) continue;
-                    int nv = v + d, cl = nv < 1 ? 1 : nv > 99 ? 99 : nv;
+                    int back = Math.Max(0, cut[(int)a]); if (back > 0) Log(p, month, (Attr)(CutBase + (int)a), back);
+                    int nv = v + d + back, cl = nv < 1 ? 1 : nv > 99 ? 99 : nv;
                     if (cl != nv) Log(p, month, a, cl - nv);
                     if (cl != v) { at[a] = cl; res.Waved++; }
                 }
@@ -444,7 +477,9 @@ namespace SuperLig.Core.Sim
                         while (at[k.a] > beforeWave[(int)k.a] && p.Ovr > limit) at[k.a]--;
                         if (at[k.a] < high)
                         {
-                            Log(p, month, k.a, at[k.a] - high);
+                            // kırpılanın bu ayki artı sapmaya düşen kısmı geçicidir (tavan payı: sapma değişince geri gelir); fazlası — eksi sapma sürerken dolan gelişim — kalıcıdır
+                            int off = high - at[k.a], temp = Math.Min(off, Math.Max(0, WaveOffset(seed, p.Id, k.a, month)));
+                            Log(p, month, (Attr)(CutBase + (int)k.a), -temp); Log(p, month, k.a, temp - off);
                             if (at[k.a] == beforeWave[(int)k.a]) res.Waved--;
                         }
                         if (p.Ovr <= limit) break;

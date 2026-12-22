@@ -37,6 +37,29 @@ namespace SuperLig.Core.Sim.Matches
             return true;
         }
 
+        /// <summary>SERBEST VURUŞTA BEKLER VE ÖN LİBERO (karar; kale çizgisine 42 m içindeki serbest vuruş, hücum eden takım): ceza sahasına çıkmayan bekler / kanat bekleri ve ön libero takım şeklinde
+        /// geride (stoper hizasında, topun 25–30 m gerisinde) beklemez. Top tarafındaki bek vurucunun kısa pas seçeneğidir: topun [0] m gerisinde, [1] m dış yanında. Uzak bek öbür kanatta açıkta bekler:
+        /// topun [2] m gerisinde (kale çizgisine [3] m'den yakın değil), orta eksene [4] m. Ön libero — stoperler geride kalıyorsa (30–42 m; 30 m içinde iki stoper ceza sahasına çıkar, ön libero geride
+        /// kalır) — ceza yayının gerisinde dönen topu bekler: kale çizgisine [5] m, top tarafına 4 m (ofsayt çizgisinin 2 m gerisinde; topa 8 m'den yakın değil); birden çok ön libero varsa ilki çıkar.
+        /// Stoperler geride kalır. Yerler hücum bakışıyla (kalemiz x = 0). MatchFreeKickRest[0] = 0: kapalı.</summary>
+        private bool FreeKickRestSpot(TS t, PS p, double fkDist, double oppLine, out double x, out double y)
+        {
+            x = y = 0; var c = _c.MatchFreeKickRest;
+            if (c == null || c.Length < 6 || c[0] <= 0 || p.Gk || p == _taker || p.Row < 3 || fkDist >= 42) return false;
+            double bx = Gx(t.Index, _restartX), by = Gy(t.Index, _restartY); int side = by >= 34 ? 1 : -1;
+            if (p.Col == 0 || p.Col == 4)
+            {
+                if ((p.HY >= 34 ? 1 : -1) == side) { x = Math.Min(bx - c[0], L - 22); y = Clamp(by + side * c[1], 3, W - 3); }
+                else { x = Math.Min(bx - c[2], L - c[3]); y = 34 - side * c[4]; }
+                return true;
+            }
+            if (p.Row != 3 || fkDist < 30) return false;
+            foreach (var q in t.Pitch) if (q != p && q != _taker && q.Row == 3 && q.Col >= 1 && q.Col <= 3 && q.Idx < p.Idx) return false;
+            x = Math.Min(L - c[5], oppLine - 2); y = 34 + side * 4;
+            if (Dist(x, y, bx, by) < 8) x = bx - 8;
+            return true;
+        }
+
         /// <summary>DURAN TOP SAVUNMASI (korner ve kale çizgisine 30 m içindeki serbest vuruş; karar: ileride yalnız forvet kalır, herkes ceza sahasına döner ve ADAM TUTAR — ceza sahasında boş rakip kalmaz).
         /// İleride kalan: en ilerideki MatchSetPieceStayUp saha oyuncusu (satırı en küçük olan). Barajdakiler barajda. Kalan savunmacılar rakiplere dağıtılır: kale çizgisine MatchSetPieceMarkDepth m içindeki her hücum
         /// oyuncusu (vurucu hariç) — yeri duran top yeriyse o yer, takım şeklinde kalıyorsa o anki yeri — kaleye yakınlık sırasıyla, kendisine en yakın boştaki savunmacıyı alır. Artan savunmacı olursa ceza yayının
@@ -47,13 +70,14 @@ namespace SuperLig.Core.Sim.Matches
         {
             var at = _t[team]; var df = _t[1 - team];
             double fkDist = kind == Restart.FreeKick ? L - Gx(team, x) : 0;
-            if (kind == Restart.FreeKick && fkDist >= 30) return;
+            if (kind == Restart.FreeKick && fkDist >= 42) return;
             var free = new List<PS>(); foreach (var d in df.Pitch) if (!d.Gk && !_wall.Contains(d)) free.Add(d);
             for (int u = 0; u < _c.MatchSetPieceStayUp && free.Count > 0; u++)
             {   // ileride kalan: en ilerideki (satırı en küçük; eşitlikte kadro sırası)
                 PS up = null; foreach (var d in free) if (up == null || d.Row < up.Row || d.Row == up.Row && d.Idx < up.Idx) up = d;
                 up.SpUp = true; free.Remove(up);
             }
+            if (kind == Restart.FreeKick && fkDist >= 30) return;   // 30–42 m serbest vuruş: adam paylaşımı yok (ceza sahası çizgisinde hat + önünde ikinci hat — Behave); ileride kalan yukarıda belli oldu
             double gxD = team == 0 ? L : 0;   // savunulan kale (genel koordinat)
             bool corner = kind == Restart.Corner;
             if (corner) CornerSupport(at, y);
@@ -323,7 +347,7 @@ namespace SuperLig.Core.Sim.Matches
             // BARAJ (serbest vuruş; karar: yere göre 2–4 kişi yeter, kalan savunmacılar adam tutar): doğrudan vuruş menzilinde (kaleye 30 m, orta çizgiden 18 m içinde) ortada ve yakında (25 m, ±10 m) MatchWallCentral,
             // menzilin kalanında MatchWallShot; ortanın açılacağı yerlerde (kenar ya da 30–38 m) MatchWallWide, 38–46 m'de MatchWallFar; daha uzakta yok. Topun 9,15 m kale tarafında, top–kale ortası doğrusuna dik,
             // omuz omuza — baraj noktasına en yakın saha oyuncuları, sıradaki yerlerini bulundukları yana göre alır (birbirinin önünden geçmezler: baraj hemen sıraya girer).
-            _wall.Clear();
+            _wall.Clear(); _spHoldTeam = -1;
             foreach (var q in _all) { q.SpMark = null; q.SpUp = false; q.SpPost = false; q.SpBack = false; q.SpZone = -1; }
             if (kind == Restart.FreeKick)
             {
@@ -615,7 +639,10 @@ namespace SuperLig.Core.Sim.Matches
         {
             int near = Gy(t.Index, y) < 34 ? 0 : 4;
             var options = t.Pitch.Where(p => !p.Gk && p != _taker && p.Row <= 2).ToList();
-            _nearCorner = options.Count < 2 ? null : options.Where(p => p.Row > 0)
+            // KISA KORNER ADRESİ HER KORNERDE ÇIKMAZ (karar): köşeye yaklaşan oyuncu kornerlerin MatchCornerShortChance kadarında vardır (kura korner başına bir kez);
+            // ötekilerde o oyuncu da ceza sahasına girer, savunmadan da kimse köşeye çıkmaz.
+            bool shortOn = Rnd() < _c.MatchCornerShortChance;
+            _nearCorner = options.Count < 2 || !shortOn ? null : options.Where(p => p.Row > 0)
                 .OrderBy(p => Math.Abs(p.Col - near)).ThenByDescending(p => p.Comp[(int)Comp.Create])
                 .ThenBy(p => p.Idx).FirstOrDefault();
             _edgeCorner = options.Count < 3 ? null : options.Where(p => p != _nearCorner && p.Row > 0)
@@ -635,7 +662,7 @@ namespace SuperLig.Core.Sim.Matches
                 h.NextDecision = _tm; h.MustPass = true; return;
             }
             double shot = 0, high = 0, shortBall = 0, edge = 0;
-            PS runner = null, support = null, outlet = null;
+            PS runner = null, support = null, outlet = null, shortMan = null;
             bool lift = false;
             if (!corner && !_indirect && distance < 30 && lateral < 18)
             {
@@ -682,6 +709,7 @@ namespace SuperLig.Core.Sim.Matches
                 bool chip = loft > lane;
                 lane = Math.Max(lane, loft);
                 if (lane <= 0) continue;
+                if (corner && near && p == _nearCorner) shortMan = p;   // kısa korner adresi yerinde ve pas yolu açık
                 double open = lane * Clamp((room - 1.5) / 4, 0, 1);
                 double build = Clamp(p.Comp[(int)Comp.BuildUp] / 20, 0, 1);
                 double value = open * (1.1 - 0.55 * h.Own.D.Direct) * (0.45 + build);
@@ -693,6 +721,8 @@ namespace SuperLig.Core.Sim.Matches
                 }
             }
 
+            // KISA KORNER KULLANILIR (karar): vurucunun yanına adam geldiyse korner de öyle kullanılır — adres yerindeyse ve pas yolu açıksa top ona verilir (MatchCornerShortPlay olasılıkla), oyun paslaşarak sürer.
+            if (shortMan != null && Rnd() < _c.MatchCornerShortPlay) { RestartPass(h, shortMan, true); return; }
             double sum = shot + high + shortBall + edge;
             if (sum <= 0)
             {
@@ -716,6 +746,23 @@ namespace SuperLig.Core.Sim.Matches
             // Kornerin ilk pası da ofsayt istisnasına girer. Sonraki vuruşta
             // normal kurallar geçerli. Serbest vuruşta istisna yok.
             ReleasePass(h, receiver, lift || Dist(h, receiver) > 40, true, corner);
+        }
+
+        /// <summary>İKİNCİ DALGA (karar, MatchSetPieceHold): korner ya da yakın serbest vuruş kullanıldıktan sonra ceza yayının önünde bekleyen artan savunmacılar (SpZone — SetPieceMarks) hemen dizilişe dağılmaz;
+        /// top rakipteyken ve kalemize [1] m içindeyken, en çok [0] sn yerlerini tutar (vuruş kısa kullanılırsa ceza sahası önü boşalmaz). Top kazanılınca (StartChain), yeni duran topta (ArrangeRestart),
+        /// top uzaklaşınca ya da süre dolunca biter. Görev alan (pres, pas okuma, markaj, kademe) oyuncu yerinden çıkar — Behave.</summary>
+        private void StartSetPieceHold()
+        {
+            var sh = _c.MatchSetPieceHold;
+            if (sh == null || sh.Length < 2 || sh[0] <= 0) { _spHoldTeam = -1; return; }
+            _spHoldTeam = 1 - _restartTeam; _spHoldUntil = _tm + sh[0];
+        }
+
+        private bool SetPieceHold(int team, double bx)
+        {
+            if (_spHoldTeam != team) return false;
+            if (_tm >= _spHoldUntil || bx >= _c.MatchSetPieceHold[1]) { _spHoldTeam = -1; return false; }
+            return true;
         }
 
         private void ExecuteRestart()
@@ -761,9 +808,9 @@ namespace SuperLig.Core.Sim.Matches
                     if (m != null) Pass(taker, m, false, true); else taker.NextDecision = _tm;
                     break;
                 }
-                case Restart.Corner: TakeSetPiece(taker, true); break;
+                case Restart.Corner: StartSetPieceHold(); TakeSetPiece(taker, true); break;
                 case Restart.Penalty: Shoot(taker, ChanceType.Penalty, null); break;
-                case Restart.FreeKick: TakeSetPiece(taker, false); break;
+                case Restart.FreeKick: StartSetPieceHold(); TakeSetPiece(taker, false); break;
                 case Restart.ThrowIn: taker.NextDecision = _tm + 0.4; taker.MustPass = true; break;   // taç: 0,4 sn sonra elden atış (ThrowIn — Decide'ın başında)
                 default: taker.NextDecision = _tm + 0.5; taker.MustPass = true; if (kind == Restart.GoalKick) _gkKick = taker; break;   // kale vuruşu: pasla başlar (sürüş, bekleme ve şut yok); ofsayt yok (_gkKick)
             }

@@ -283,13 +283,24 @@ namespace SuperLig.Core.Sim.Matches
                 // Başka koşuyu takip eden, pası okuyan veya prese çıkan oyuncuyu çekme.
                 // Geçişte yalnız anlık uzaklık değil, koşucuyla kendi kalesi arasına
                 // girebilme de eşleşme maliyetine yansır. Erişim mesafesi değişmez.
+                // Karar: kaleye koşan adamı arkasından gelen değil, onunla kale arasındaki savunmacı alır. Koşucu topun MatchRunMarkBehind m gerisine kadar sayılır (topla aynı hizada merkeze koşan
+                // forvet de koşucudur); eskiden yalnız topun 2 m+ ilerisindeki sayılıyordu: kanattan sürülen topun yanında koşan forveti peşindeki orta saha "tutuyor", kale tarafındaki boş stoper almıyordu.
                 double RunCost(PS p, PS o)
                 {
                     if (!recovering || CpOutlet(o)) return 0;
                     double drive = ti == 0 ? -o.VX : o.VX;
-                    if (drive <= 1.5 || Gx(ti, o.X) > bx - 2 || Math.Abs(o.Y - 34) > 21) return 0;
+                    if (drive <= 1.5 || Gx(ti, o.X) > bx + _c.MatchRunMarkBehind || Math.Abs(o.Y - 34) > 21) return 0;
                     return RecoveryMarkCost(p, o, drive);
                 }
+                // KALE TARAFI (karar: adamı arkasından gelen değil, kale tarafındaki tutar). Tehlikeli bölgedeki rakipte (kalemize MatchMarkSideZone[1] m'den yakın, [0] m içinde tam) savunmacının
+                // adamın gerisinde kalması eşleşme maliyetine eklenir: geride kalınan metre + 1 (en çok 9) × MatchMarkSide. Geri dönüş koşusundaki RunCost ile en büyüğü alınır (LagCost).
+                double SideCost(PS p, PS o)
+                {
+                    if (_c.MatchMarkSide <= 0 || CpOutlet(o)) return 0;
+                    double zone = Clamp((_c.MatchMarkSideZone[1] - Gx(ti, o.X)) / Math.Max(1.0, _c.MatchMarkSideZone[1] - _c.MatchMarkSideZone[0]), 0, 1);
+                    return zone <= 0 ? 0 : Clamp(Gx(ti, p.X) - Gx(ti, o.X) + 1, 0, 9) * _c.MatchMarkSide * zone;
+                }
+                double LagCost(PS p, PS o) => Math.Max(RunCost(p, o), SideCost(p, o));
                 PS BoxCover(PS p, PS o)
                 {
                     if (!InBoxT(o)) return p;
@@ -311,14 +322,15 @@ namespace SuperLig.Core.Sim.Matches
                 }
                 bool HandOver(PS p, PS o)
                 {
-                    double lag = RunCost(p, o);
-                    if (zonal == 0 && lag < 2 || InBoxT(o) || CpOutlet(o)) return false;
+                    // Adamının gerisinde kalan markajcı (maliyet 2+) adamın sahibi değildir: ceza sahasında da devredilir ve adam adama bağlılık payı (5 × (1 − bölge)) sayılmaz.
+                    double lag = LagCost(p, o);
+                    if ((zonal == 0 || InBoxT(o)) && lag < 2 || CpOutlet(o)) return false;
                     double current = Dist(p, o) + ZoneCost(p, o) + lag;
-                    double margin = 2.5 + 5 * (1 - zonal) + 2 * CoordinationGap(p);
+                    double margin = 2.5 + (lag >= 2 ? 0 : 5 * (1 - zonal)) + 2 * CoordinationGap(p);
                     foreach (var q in pitch)
                         if (q != p && CanMark(q) && !markOf.ContainsKey(q) && _tm >= q.BeatenUntil
                             && !t.Marks.ContainsKey(q) && Dist(q, o) < Tether(q)
-                            && Dist(q, o) + ZoneCost(q, o) + RunCost(q, o) + margin < current) return true;
+                            && Dist(q, o) + ZoneCost(q, o) + LagCost(q, o) + margin < current) return true;
                     return false;
                 }
                 var threats = t.Threats; threats.Clear();
@@ -363,11 +375,28 @@ namespace SuperLig.Core.Sim.Matches
                         double d = Dist(p, o) + ZoneCost(p, o);
                         if (d >= Math.Max(reach0, Tether(p)) * (InBoxT(o) && p.Row >= 3 ? 1.5 : 1.0)
                             * (1 + cue * OutletReadiness(p)) * starReach) continue;
-                        double cost = d + RunCost(p, o) - _c.MatchStarMarkPri * o.MarkDanger * (MarkerFit(p, aerial) - 0.5);
+                        double cost = d + LagCost(p, o) - _c.MatchStarMarkPri * o.MarkDanger * (MarkerFit(p, aerial) - 0.5);
                         if (cost < bd) { bd = cost; best = p; }
                     }
                     if (best != null) { markOf[best] = o; marked.Add(o); }
                 }
+                // CEZA SAHASINDA BOŞ ADAM KALMAZ (karar): ceza sahasındaki tehditlerden adam alınmamış ve kale tarafında MatchBoxPick[0] m içinde savunmacısı olmayan her rakibi, MatchBoxPick[1] m içindeki,
+                // kale tarafında duran (en çok 1 m geride) görevsiz savunmacılardan (orta saha / defans) en yakını alır — adam sayısı sınırına bakılmaz. Eskiden sınır dolunca boş adamın yanındaki savunmacı seyrediyordu.
+                if (!cpMark && _c.MatchBoxPick[1] > 0)
+                    foreach (var th in thSorted)
+                    {
+                        var o = th.o; if (marked.Contains(o) || !InBoxT(o)) continue;
+                        double gxo = Gx(ti, o.X), bd = _c.MatchBoxPick[1]; bool covered = false; PS best = null;
+                        foreach (var q in pitch)
+                        {
+                            if (q.Gk || Gx(ti, q.X) > gxo + 1) continue;
+                            double d = Dist(q, o);
+                            if (d < _c.MatchBoxPick[0]) { covered = true; break; }
+                            if (q.Row < 2 || !CanMark(q) || markOf.ContainsKey(q) || _tm < q.BeatenUntil) continue;
+                            if (d < bd) { bd = d; best = q; }
+                        }
+                        if (!covered && best != null) { markOf[best] = o; marked.Add(o); }
+                    }
                 // Üçüncü adam kuralı: ilk presçi topu tutanın üstündeyse (4 m içinde) ikinci presçi de topa koşmaz — yakındaki BOŞ rakibi (pas seçeneğini, 18 m içinde, kendisine 12 m) alır, pas hattını keser;
                 // yakında boş adam yoksa o da gelir, rakip sıkıştırılır (iki kişi zaten peşindeyken üçüncünün de topa koşması boş adam bırakıyordu)
                 if (!cpMark && press2 != null && press1 != null && holder != null && Dist(press1, holder) < 4.0 && !markOf.ContainsKey(press2))

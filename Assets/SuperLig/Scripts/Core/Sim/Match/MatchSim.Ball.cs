@@ -751,7 +751,7 @@ namespace SuperLig.Core.Sim.Matches
                     }
                     else
                     {
-                        var d0 = SafeDrift(p, opp, 2.5, 0.0, false);
+                        var d0 = SafeDrift(p, opp, 2.5, 0.0, false, true);
                         double sx = Gx(p.Team, d0.x) - p.X, sy = Gy(p.Team, d0.y) - p.Y;
                         if (vl > 1.0) { sx += p.VX / vl * 1.0; sy += p.VY / vl * 1.0; }
                         p.TX = Clamp(p.X + sx, 2, L - 2); p.TY = Clamp(p.Y + sy, 1, W - 1); p.Carrying = false;

@@ -150,7 +150,7 @@ namespace SuperLig.Core.Model
         /// darsa (alan eşiğin altında) sürüş faydası alan 0'da × MatchCarryTightK × (0,7 + 0,6 × Dribbling/20), eşikte × 1 (arası doğrusal) — önü kapalıyken pas. MatchCarryAfterBeat: bu sahiplikte geçtiği her rakip
         /// sürüş faydasını bu katsayıyla çarpar (adam geçen topu arkadaşına verir). "Geçilen rakip": kazanılan ikili mücadele ya da yanından koşup geçilen rakip — önde ve MatchPassedNear m içinde görülüp
         /// sonra 1 m+ geride kalan (MatchSim.TrackPassed; 0 = yalnız mücadeleler sayılır).</summary>
-        [DataMember(Order = 320)] public double MatchDribbleChain = 0.70, MatchTackleInPath = 0.80, MatchTackleInPathCos = 0.5, MatchCarryTightSpace = 0.6, MatchCarryTightK = 0.45, MatchCarryAfterBeat = 0.6, MatchPassedNear = 3.0;
+        [DataMember(Order = 320)] public double MatchDribbleChain = 0.70, MatchTackleInPath = 1.0, MatchTackleInPathCos = 0.5, MatchCarryTightSpace = 0.6, MatchCarryTightK = 0.45, MatchCarryAfterBeat = 0.6, MatchPassedNear = 3.0;
         /// <summary>İSTEK KOŞUSU ve KOŞU YOLUNA PAS (MatchSim; karar — oyuncular pas almak için boşluğa koşar, top koşana oynanır). Top ayaktayken ve MatchReqRunFrom m'den ilerideyken (88 m'ye kadar) topu tutanın
         /// 8–28 m çevresindeki orta saha / ileri oyuncu adım başına MatchReqRunChance × (0,5 + Off the Ball/20) × (0,6 + 0,8 × pas alımı talimatı) × (1 − 0,5 × yorgunluk) olasılıkla MatchReqRunLen m ilerideki
         /// boşluğa sprint atar (hedefin MatchReqRunRoom m içinde rakip yok, pas hattı açık, ofsayt değil); takımda yeni koşu MatchReqRunGap sn sonra, aynı oyuncu MatchReqRunCd sn sonra. Koşana yerden pasın faydası
@@ -484,7 +484,7 @@ namespace SuperLig.Core.Model
         /// <summary>VURUŞ HATASI ÖLÇEĞİ (karar; maç motoru — MatchSim.KickShot): şutta top, oyuncunun nişan aldığı noktadan bitiriciliğe, mesafeye, baskıya ve adımın bozukluğuna bağlı bir hatayla sapar;
         /// bu çarpan o hatayı büyütür ya da küçültür (penaltı hariç: penaltının hatası ayrıdır). Büyüdükçe kaleyi bulan şut ve gol azalır, dışarı giden şut artar; iyi ile kötü bitiricinin hataları
         /// arasındaki oran değişmez. 2: dinlenmiş takımların maçında şutların üçte birinden biraz fazlası kaleyi bulur, maç başına gol üçe yakındır. 1: çarpan uygulanmaz.</summary>
-        [DataMember(Order = 348)] public double MatchShotErrorScale = 2.0;
+        [DataMember(Order = 348)] public double MatchShotErrorScale = 1.95;
         /// <summary>PENALTIDA KALECİNİN UZANIŞI (karar; maç motoru — MatchSim.FirstShotHit): kaleci penaltıda köşesini top vurulmadan seçer; doğru köşeye gittiğinde uzanabileceği mesafe bu çarpanla
         /// kısalır (direğin dibine giden topa yetişemez). Yanlış köşeye giden ya da ortada kalan kalecinin uzanışı ayrıdır (dar). 0,76: kaleyi bulan penaltıların altıda biri kadarı kurtarılır,
         /// penaltıların dörtte üçü gol olur. 1: kısaltma yok.</summary>
@@ -493,6 +493,99 @@ namespace SuperLig.Core.Model
         /// çarpılır (1 tasarlanan ölçü · 0 alışkanlıklar maçta etkisiz · 1'in üstü daha belirgin). Alışkanlık yalnız tercihi değiştirir (seçeneğin ağırlığı, sürüş yönü, deneme isteği); başarı tahmini
         /// ve uygulama hatası oyuncunun niteliklerinden gelir. Çelişen takım talimatında alışkanlık çalışmaz.</summary>
         [DataMember(Order = 349)] public double MatchTraitScale = 1.0;
+        /// <summary>PRESÇİNİN YAKLAŞMASI (karar: savunmacı adamına dalıp üstünden geçmez — yavaşlayarak gelir, kale tarafında karşılar). MatchPressBrake: topu tutan rakibe gelen kovalayanın varış hızında
+        /// kullandığı fren payı (1 = oyuncunun tam fren ivmesi: son anda sert fren; küçüldükçe daha erken yavaşlar; 0 = fren mesafesi hesaba katılmaz — presçi üstünden geçer). MatchPressStandoff (m): yerden
+        /// pası kesemeyen ilk presçi kale tarafındaysa topun ineceği noktanın bu kadar kale tarafında karşılar, alıcının ilk dokunuşunu bekler (0 = varış noktasına koşar).</summary>
+        [DataMember(Order = 350)] public double MatchPressBrake = 0.9;
+        [DataMember(Order = 350)] public double MatchPressStandoff = 2.5;
+        /// <summary>YERLEŞMİŞ SAVUNMACI: topu tutanın kale tarafında duran ve ona göre yavaş hareket eden savunmacının müdahale fırsatına ek pay (fırsat × (1 + değer); 0 = yok). Presçinin fren yaparak
+        /// gelmesiyle azalan koşarak-dalma müdahalelerinin yerini karşılayıp bekleyen savunmacının müdahalesi alır (MatchSim.SetDefender).</summary>
+        [DataMember(Order = 350)] public double MatchSetTackle = 0.8;
+        /// <summary>UZAK KANAT BEKİ (karar: atak ilerlerken bek topun çok gerisinde kalmaz). Top öbür kanattayken bek sakin tempoda çıkar; topun MatchFarBackLag[0] m'den fazla gerisinde kaldıysa
+        /// ([1] m'de tam) koşarak yaklaşır. MatchFarBackRun: uzak bekin destek payı (yakın kanat bekininki 1; 0 = uzak bek atağa koşarak katılmaz) — MatchSim.SupportUrgency.</summary>
+        [DataMember(Order = 351)] public double[] MatchFarBackLag = { 20, 30 };
+        [DataMember(Order = 351)] public double MatchFarBackRun = 0.65;
+        /// <summary>KOŞUCUYU KALE TARAFINDAKİ ALIR (karar: kaleye koşan adamı arkasından gelen değil, onunla kale arasındaki savunmacı alır). Top kaybından sonra blok kurulurken markaj eşleşmesinde
+        /// savunmacının koşucunun gerisinde kalması maliyet sayılır; bu, topun en çok kaç metre gerisindeki koşucu için geçerli (topla aynı hizada merkeze koşan forvet de sayılsın) — MatchSim.AssignMarkers / RunCost.</summary>
+        [DataMember(Order = 352)] public double MatchRunMarkBehind = 8;
+        /// <summary>ADAMI KALE TARAFINDAKİ TUTAR (karar). Tehlikeli bölgedeki rakipte (kalemize MatchMarkSideZone[1] m'den yakın, [0] m içinde tam) savunmacının adamın gerisinde (kaleden uzak tarafında) kalması
+        /// markaj eşleşmesinde uzaklığa eklenir: geride kalınan metre + 1 (en çok 9) × MatchMarkSide (0 = kapalı: yalnız ham uzaklık). Gerisinde kalan markajcının adamı daha iyi yerdeki boş savunmacıya devredilir — MatchSim.AssignMarkers.</summary>
+        [DataMember(Order = 353)] public double MatchMarkSide = 0.8;
+        [DataMember(Order = 353)] public double[] MatchMarkSideZone = { 28, 40 };
+        /// <summary>CEZA SAHASINDA BOŞ ADAM KALMAZ (karar). Ceza sahasındaki rakibin kale tarafında [0] m içinde savunmacı yoksa, [1] m içindeki kale tarafında duran görevsiz savunmacılardan en yakını onu alır
+        /// (adam sayısı sınırına bakılmaz). [1] = 0: kapalı — MatchSim.AssignMarkers.</summary>
+        [DataMember(Order = 353)] public double[] MatchBoxPick = { 3, 9 };
+        /// <summary>CEZA SAHASI YERLERİ YAKINLIĞA GÖRE (karar: ceza sahasında kim nereye girer — mevkiye göre değil, kim hangi yere yakınsa). Yerler aynı (forvet kale önü, hücum ortası penaltı noktası hizası, uzak kanat uzak direk);
+        /// ceza sahası yeri almış oyuncular bu yerleri toplam koşu en kısa olacak biçimde paylaşır; topu tutanın boş kalan yeri de paylaşılır. [0] kale önü (forvet yeri) dolu kalmasının değeri (m), [1] öteki yerlerin değeri (m),
+        /// [2] oyuncunun elindeki yeri bırakmama payı (m), [3] topu tutan kendi yerinden bu kadar metre uzaktaysa yeri boş sayılır. [0] = 0: kapalı (herkes kendi mevkisinin yerine) — MatchSim.AssignBoxSpots.</summary>
+        [DataMember(Order = 354)] public double[] MatchBoxSpot = { 12, 5, 3, 8 };
+        /// <summary>FORVETİN ÇEKME KOŞUSU (markajlı santrfor kale önünden çıkıp savunmacıyı dışarı çeker, yerine bir orta saha / kanat girer — MatchSim.BoxRotation). Karar: top kanattayken (orta beklenirken)
+        /// forvet kale önünden çıkmaz; koşu yalnız top ortadayken yapılır. true: top kanattayken de yapılır.</summary>
+        [DataMember(Order = 355)] public bool MatchRotationWide = false;
+        /// <summary>KARARLILIK (karar: oyuncu seçtiği yöne sadık kalır — her adımda fikir değiştirmez). Topla doğrudan işi olmayan oyuncunun hedefi bir adımda [0] m'den fazla oynarsa değişiklik bir adım bekletilir
+        /// (bir sonraki adımda da aynı yöne isteniyorsa kabul edilir) ve kabul edilen değişikliğin tersine dönüş [1] sn içinde kabul edilmez. Topu tutan değişince, duran topta ve topla işi olan
+        /// oyuncularda (alıcı, presçi, markajcı, pas okuyan, pas koşusu …) hemen uygulanır. [0] = 0: kapalı — MatchSim.CommitTargets.</summary>
+        [DataMember(Order = 356)] public double[] MatchCommit = { 8, 2 };
+        /// <summary>KISA KORNER (karar: her kornerde köşeye yaklaşan olmaz). MatchCornerShortChance: kornerde vurucunun yanına kısa pas adresi çıkma olasılığı (0–1; kura korner başına bir kez — çıkmazsa o oyuncu da
+        /// ceza sahasına girer, savunmadan kimse köşeye gitmez). MatchCornerShortGap: adres çıktığında onu savunan oyuncu adamın dibinde beklemez, onunla kale arasında bu kadar metre geride durur (topa 9,5 m'den
+        /// yakın olmaz) — MatchSim.CornerSupport / Behave.</summary>
+        [DataMember(Order = 357)] public double MatchCornerShortChance = 0.33;
+        [DataMember(Order = 357)] public double MatchCornerShortGap = 5;
+        /// <summary>KISA KORNER KULLANILIR (karar: vurucunun yanına adam geldiyse korner de öyle kullanılır). Kısa pas adresi yerindeyse ve pas yolu açıksa vurucunun topu ona verme olasılığı (0–1; 1 = her zaman,
+        /// 0 = olağan seçim: orta / kısa / yay tartılır) — MatchSim.TakeSetPiece.</summary>
+        [DataMember(Order = 358)] public double MatchCornerShortPlay = 1;
+        /// <summary>KAÇAN ADAMIN ÖNÜNE GİRİLİR (karar). Topu süren rakibin önü boşsa kale tarafındaki oyunculardan kademe noktasına en yakını — presçi seçilmiş olsa da — topa dalmaz, sürenle kale arasına girer.
+        /// [0] kural kalemize kaç metreden yakınken geçerli (0 = kapalı), [1] sürenin kalemize doğru en az hızı (m/sn), [2] "önü boş": topun kale tarafında bu kadar metre içinde savunmacı yok,
+        /// [3] yandan gelen oyuncunun derine koşma payı: kademe uzaklığı = clamp(0,40 × kaleye uzaklık; 5–9) + [3] × top–kale doğrusuna yan uzaklık (sürenden önce varsın) — MatchSim.IsBreakCover.</summary>
+        [DataMember(Order = 359)] public double[] MatchBreakCover = { 70, 2.5, 7, 0.9 };
+        /// <summary>UZAK BEK İÇERİ KAPANIR (karar). Top öbür kanattayken görevi olmayan (pres, markaj, kademe yok) uzak taraftaki bek / kanat beki bloğun yana kaymasını beklemeden alır
+        /// ve en gerideki rakibin (ya da topun) kale tarafından, kendi stoperlerinin hizasından derine inmez (yalnız yukarı çeker; kale çizgisine 5,5 m'den yakın değil).
+        /// [0] kural top kalemize kaç metreden yakınken geçerli (0 = kapalı), [1] topun orta eksene en az yan uzaklığı (m; top öbür kanatta sayılır),
+        /// [2] en gerideki rakibin kaç metre kale tarafında durur — MatchSim.DefendPosition.</summary>
+        [DataMember(Order = 360)] public double[] MatchFarBackTuck = { 40, 10, 2 };
+        /// <summary>SERBEST VURUŞTA BEKLER VE ÖN LİBERO (karar; kale çizgisine 42 m içindeki serbest vuruş, hücum eden takım). Ceza sahasına çıkmayan bekler ve ön libero takım şeklinde geride beklemez.
+        /// [0] top tarafındaki bek topun kaç metre gerisinde (kısa pas seçeneği; 0 = kural kapalı), [1] kaç metre dış yanında, [2] uzak bek topun kaç metre gerisinde, [3] uzak bek kale çizgisine en az kaç metre,
+        /// [4] uzak bek orta eksene kaç metre (öbür kanat), [5] ön libero kale çizgisine kaç metre (ceza yayının gerisi; yalnız 30–42 m, stoperler gerideyken) — MatchSim.FreeKickRestSpot.</summary>
+        [DataMember(Order = 361)] public double[] MatchFreeKickRest = { 9, 6, 6, 38, 22, 26 };
+        /// <summary>SERBEST VURUŞ SAVUNMASINDA İKİNCİ HAT (karar; 30–42 m serbest vuruş). İleride yalnız forvet kalır (MatchSetPieceStayUp); kalan ileri oyuncular (kanatlar, on numara) ceza sahası çizgisindeki
+        /// hattın bu kadar metre önünde, kendi koridorlarında ikinci hattı kurar (topun en az 10 m kale tarafında). 0 = kapalı (takım şeklinde kalırlar).</summary>
+        [DataMember(Order = 362)] public double MatchFreeKickScreen = 8.5;
+        /// <summary>YUVARLANAN TOPA ÇIKIŞ (karar; kurasız). Kaleci yakın menzilde yuvarlanan sahipsiz topta topun o anki yerine değil YOLUNA bakar: topla yol üstünde buluşacağı ana rakipten önce ya da
+        /// en çok bu kadar saniye sonra varacaksa çıkar (aynı anda varırlarsa ikili mücadele; çıkmış kaleci için pay +0,4 sn). Arkadaşı topa hem ondan hem rakipten önce varacaksa çıkmaz.
+        /// 0 = yalnız rakipten önce varıyorsa; negatif = kural kapalı — MatchSim.KeeperMeetsRoll.</summary>
+        [DataMember(Order = 363)] public double MatchKeeperMeetSlack = 0.3;
+        /// <summary>KARŞIDAN ÇALIM ZOR (karar). Koşu yolunun önündeki savunmacıyı geçmek becerikli oyuncunun işidir; yan yana koşuda olağan kural sürer.
+        /// [0] karşıdaki savunmacı lehine ek zorluk (logit; negatif = kural kapalı), [1] çalım becerisi düşük oyuncunun kazanma tavanı, [2] becerisi yüksek oyuncunun tavanı (MatchDribbleWinMax'ı aşmaz),
+        /// [3]–[4] beceri aralığı ((2 × Dribbling + Flair + Agility) / 4: [3] ve altı düşük tavan, [4] ve üstü yüksek tavan), [5] adım içinde yanından geçilen karşıdaki savunmacının müdahale edebilmesi için
+        /// adım sonunda erişimin en çok kaç metre dışında olabileceği (0 = yalnız kare anındaki erişim) — MatchSim.Tackles, TryFeint, HeadOnCap.</summary>
+        [DataMember(Order = 364)] public double[] MatchHeadOn = { 0.8, 0.35, 0.70, 11, 17, 0.8 };
+        /// <summary>YAKLAŞAN RAKİPTE PAS (karar). Rakip önden yaklaşırken top süren oyuncu dibine gelmesini beklemez: sürüş faydası düşer, yakındaki boş arkadaşa pas öne geçer.
+        /// [0] rakibin sayıldığı uzaklık (m; 0 = kural kapalı), [1] müdahale mesafesine kalan süre bu kadar saniyenin altındaysa baskı başlar (0'da tam), [2] tam baskıda sürüş faydasından düşülen pay
+        /// (çalım talimatı ve çalım becerisiyle ölçeklenir), [3] tam baskıda yakındaki boş arkadaşa yerden pasa eklenen pay (pas uzunluğu ve tempo talimatıyla ölçeklenir),
+        /// [4] bu baskıdan itibaren oyuncu kararını beklemeden yeniler, [5] en çok kaç saniyede bir — MatchSim.ApproachPressure, Decide.</summary>
+        [DataMember(Order = 365)] public double[] MatchApproach = { 8, 1.6, 0.6, 0.5, 0.35, 1.0 };
+        /// <summary>SÜRÜŞ PAYI KISA (karar). [0] oyuncunun doğal sürüş payının çarpanı (0 = kural kapalı), [1] pay aşılınca eriyen sürüş faydasının tabanı — önü açıkken, [2] önü kapalıyken,
+        /// [3] kontrada (geçiş / kontra bitirme) payın çarpanı (0 = kontrada kural yok), [4] kontrada önü açıkken taban — MatchSim.Decide.</summary>
+        [DataMember(Order = 366)] public double[] MatchCarryCap = { 0.6, 0.22, 0.12, 0.8, 0.35 };
+        /// <summary>BİREYSEL ANTRENMANIN SONUCU KURAYLA (karar; Sim.IndividualTraining.Succeeds). Yeni mevki ya da ek odak çalışması dolunca sonucun tutma olasılığı [en az, en çok]: Professionalism 1'de alt uç,
+        /// 20'de üst uç. Tutmazsa oyuncu bir şey kazanmaz, çubuk baştan başlar. {1, 1}: hep tutar.</summary>
+        [DataMember(Order = 367)] public double[] IndSuccess = { 0.70, 0.80 };
+        /// <summary>BEK ATAĞA KATILIR (karar). Kendi kanadındaki arkadaşı topu taşırken bek: [0] topu tutana bu kadar metreden yakın olan en yakın rakibi koşu yolunda engel ve arkada boş adam saymaz (0 = sayar),
+        /// [1] kendi kalesine doğru bu hızdan (m/s) hızlı koşan rakibi arkada boş adam saymaz (99 = sayar), [2] arkası güvendeyse bulunduğu derinliği bırakmaz, topun en az bu kadar metre gerisinde pas açısı verir
+        /// (0 = kural kapalı, geri döner) — MatchSim.FullbackRoute, FlankExposed, BackPassOutlet.</summary>
+        [DataMember(Order = 368)] public double[] MatchBackJoin = { 9, 2.0, 3 };
+        /// <summary>KONTROLDE YÖN (karar). Topu yeni alan saha oyuncusunun kararını beklerken topla yürüdüğü yön: [0] ilk dokunuşta ileri yolun bu kadar metre içinde rakip yoksa ileri yönler açılır
+        /// (0 = ileri kapalı: yalnız yana / geriye), [1] yön puanına eklenen ileri payı (× cos: ileri > yan > geri), [2] eşit yönlerde sahanın içini çizgiye yeğleme payı (orta eksene uzaklığın metresi başına),
+        /// [3] 1 = ileri yönler kararı beklerken de açık, 0 = yalnız ilk dokunuşta. [1] = [2] = 0: eşit yönlerden hep takımın sağı seçilir — MatchSim.SafeDrift.</summary>
+        [DataMember(Order = 369)] public double[] MatchTouchForward = { 0, 0.3, 0.01, 0 };
+        /// <summary>YALNIZ SÜRÜŞ SAKİN (karar). Topu süren oyuncu takımından kopmaz: yalnız kaldıysa depar atmaz, tempo tavanı MatchCalmCarry olur — takım yetişir, top paslaşılır. [0] bu kadar metre içinde arkadaşı yoksa
+        /// yalnızdır (0 = kural kapalı), [1] topun en çok bu kadar metre gerisindeki arkadaş sayılır, [2] kale tarafında en az bu kadar rakip saha oyuncusu varsa savunma yerleşiktir (azsa oyuncu savunmayı geçmiştir, koşar),
+        /// [3] bu kadar metre içinde rakip varsa kural işlemez (baskı / kovalayan), [4] top bu metreden ilerideyse kural işlemez. Kontrada ve duran topta işlemez — MatchSim.LoneCarry, Move.</summary>
+        [DataMember(Order = 370)] public double[] MatchLoneCarry = { 25, 8, 4, 4.5, 78 };
+        /// <summary>DURAN TOPTA İKİNCİ DALGA (karar). Korner ya da kale çizgisine 30 m içindeki serbest vuruş kullanıldıktan sonra ceza yayının önünde bekleyen artan savunmacılar hemen dizilişe dağılmaz, yerlerini tutar:
+        /// [0] vuruştan sonra en çok kaç saniye (0 = kural kapalı), [1] top kalemize bu kadar metreden uzaklaşınca biter. Savunan takım topu kazanınca ve yeni duran topta da biter; pres, markaj ya da kademe görevi alan
+        /// oyuncu yerinden çıkar — MatchSim.StartSetPieceHold, SetPieceHold.</summary>
+        [DataMember(Order = 371)] public double[] MatchSetPieceHold = { 8, 45 };
         /// <summary>Yapay zekâ yorgunluk değişikliğinde iki duraklama arası en az (sn): 3 duraklama 58'–85' arasına yayılır (10 dk).</summary>
         [DataMember(Order = 160)] public double MatchSubAiGap = 600;
         /// <summary>Sponsorluk ve başarı (Sim.Finance.SeasonSuccess): ilk sezon herkese IncomeSponsorshipMonthly; sonraki sezonun aylık sponsorluğu = taban × (SponsorFloorPct + (SponsorCeilPct − SponsorFloorPct) × S) / 100,
@@ -704,7 +797,7 @@ namespace SuperLig.Core.Model
         /// MatchTackleRash: müdahale talimatının kazanma bedeli — ikili mücadeleyi kazanma logiti − MatchTackleRash × (Tackle − 0,5) × 2: adamına giren (Get stuck in) daha sık dalar ama daha kolay
         /// geçilir, ayakta kalan (Stay on feet) seyrek dalar ama zamanında girer.</summary>
         [DataMember(Order = 275)] public double[] MatchTacticTrade = { -0.25, 0.55, -0.33, -0.40, -0.13, 0.30, -0.85, -0.20, -0.28, -0.20, 0.10 };
-        [DataMember(Order = 275)] public double[] MatchDirectProgress = { 0.256, 0.26 };
+        [DataMember(Order = 275)] public double[] MatchDirectProgress = { 0.30, 0.26 };
         [DataMember(Order = 275)] public double MatchTackleRash = 0.32;
         /// <summary>YAPAY ZEKÂNIN SERBEST TALİMATLARI (karar; AiTactics.SeasonInstructions, Prepare): stilin çekirdek talimatları her kulüpte aynıdır, kalan her talimatı kulüp kendi seçer — puan = stilin alışılmış
         /// kademesi × AiInstrStyleLean + karakter payı (pres, savunma hattı, tempo, müdahale: cesur +AiInstrProfileLean, temkinli −) + kadro uyumu × AiInstrFit (kadronun göreli z-puanı başına kademe; z ±AiInstrZCap'e
@@ -1017,7 +1110,7 @@ namespace SuperLig.Core.Model
         [DataMember(Order = 125)] public double MatchPressedPassErr = 1.25, MatchPressedRushed = 1.6;
         /// <summary>Bitiricilik logit kayması (penaltı dışındaki her şutta; penaltının dönüşü kendi xG'sinden): maç başı gol ortalamasının genel ayarı (duran top süreleriyle — MatchDead* — birlikte ayarlı: lig ölçüsünde maç başı 2,7 gol; çalımın sınırı ve şut eşikleriyle birlikte −0,16 → −0,12). −0,12: ceza sahası dışından şut (MatchLongShotBias), serbest vuruş (MatchFreeKickXg), bire bir
         /// (MatchOneOnOneXg) ve kalecinin yanda kaldığı (MatchKeeperCaught*) goller toplamı büyütmesin diye bütün şutlardan alınan pay.</summary>
-        [DataMember(Order = 126)] public double MatchFinishBias = -0.12;
+        [DataMember(Order = 126)] public double MatchFinishBias = -0.07;
         /// <summary>Geçiş savunması. Karşı pres penceresinde (top kaybından sonra 2 + 4 CounterPress sn) rakip yarı sahasındaki pres tetiğine ek: MatchCpTrigger × (CounterPress − 0,5) × 2 m; ikinci presçinin menziline ek (15 m'ye): MatchCpPress2 × (CounterPress − 0,5) × 2 m (CounterPress ≥ 0,6 ise ikinci presçi her preste gelir); karşı pres markajı: pencerede topun MatchCpMarkRange m içindeki rakip çıkış adresleri alınır (0: kapalı); karşı pres müdahalesi: pencerede topu yeni alana hemen dalınır, fırsat × (1 + MatchCpTackle × karşı pres payı).
         /// Geçiş gecikmesi (ileri oyuncuların yerini koruması) karşı presli takımda yalnız topa MatchCpHoldRange m içindekiler için (0: herkes); toparlanma sprinti (1: rakip kontradayken topun gerisinde kalan ileri oyuncular koşarak döner).</summary>
         [DataMember(Order = 127)] public double MatchCpTrigger = 10, MatchCpPress2 = 10, MatchCpMarkRange = 0, MatchCpTackle = 0.7, MatchCpHoldRange = 25, MatchRecoverySprint = 1;
@@ -1143,7 +1236,7 @@ namespace SuperLig.Core.Model
         /// Kötü moral maça en çok bir kademe kötü yansır (karar): Very Poor −0,13 … −0,01 (Nervous eşiği −0,08: oyuncuların %42'si Nervous, kalanı Calm), Poor −0,10 … 0 (%20'si Nervous) — kimse Frustrated çıkmaz;
         /// kötü moralin asıl bedeli nitelik çarpanıdır (MoraleFactorMin / Max).</summary>
         /// <summary>Uzatma tabelası (MatchReport.AddedFirst / AddedSecond; maç ekranında skorun yanında kırmızı "+3"): 45. ve 90. dakikadan kaç dakika önce gösterilir — devre bitene kadar kalır.</summary>
-        [DataMember(Order = 201)] public double MatchAddedBoardLead = 2;
+        [DataMember(Order = 201)] public double MatchAddedBoardLead = 1;
         /// <summary>GOL SEVİNCİ (karar: kısa kalıyordu, 3 sn uzatıldı): MatchGoalCelebration — motor, top ağdayken sevinç süresini bu aralıktan çeker [en az, en çok] sn (eskiden 6–9), sonra herkes santraya yürür.
         /// Maç ekranı: MatchGoalHighlightTail — HIGHLIGHTS görünümünde gol haylaytı golden bu kadar sn sonra biter (sevinç görünür; eskiden 6); MatchGoalFlashSeconds — yorum kutusunun gol parlaması
         /// ("<Kulüp> Goaaal!!!") süresi (gerçek sn; eskiden 2,5), MatchGoalFlashStep — iki renk arasında geçiş aralığı (sn).</summary>

@@ -425,7 +425,7 @@
 .dvw-top { justify-content: flex-end; align-items: center; margin-bottom: 6px; flex-shrink: 0; }
 .dvw-top-label { font-size: 11px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin: 0 8px 0 0; padding: 0; }
 .dvw-head { font-size: 11px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin: 8px 0 2px 6px; padding: 0; }
-.dvw-arrow { width: 16px; flex-shrink: 0; font-size: 10px; -unity-text-align: middle-center; margin: 0; padding: 0; }
+.attr-trend { width: 15px; height: 15px; flex-shrink: 0; align-self: center; margin: 0; }   /* eğilim oku (PlayerPage.TrendArrow): yükselen nitelik sağ yukarı yeşil, düşen sağ aşağı kırmızı */
 .dvw-val { width: 24px; flex-shrink: 0; font-size: 13px; -unity-font-style: bold; -unity-text-align: middle-right; margin: 0; padding: 0; }
 .lpw-axis-label.dvw-x { width: 40px; margin-left: -20px; }
 

@@ -87,6 +87,7 @@ namespace SuperLig.Core.Sim.Matches
             public double InjuredAt = -1e9;
             public double FeintBeatenAt = -1e9;
             public double FeintCd = -1e9;   // çalım (yön kırma) bekleme süresi
+            public double DecideAt = -1e9;   // son karar anı (yaklaşan rakipte erken yeniden karar — MatchApproach)
             public double GkReadFT0 = -1e9, GkReadUntil = -1e9, GkHoldY; public bool GkSweep, GkRush, GkClaim, GkHands; public double GkSweepEv = double.NaN, GkClaimEv = double.NaN, FlapUntil = -1e9, DownUntil = -1e9;   /* DownUntil: kaleci yumrukladığı / çeldiği şutun ardından yerde (ShotLanded): topu alamaz, ikinci şuta kalan süreye göre toparlanır */   // GkClaim: bu ortaya çıkıyor (karar orta başına bir kez — GkClaimEv); FlapUntil: havadan topu ıskaladı, bu ana kadar kale boş   // kaleci: son değerlendirdiği pasın çıkış anı, o pası okuyana kadarki an ve o sırada koruduğu yanal yer (kendi bakışı)
             public PS SpMark; public double SpX, SpY; public bool SpFixed, SpUp, SpPost, SpBack; public int SpZone = -1;   // duran top savunması (korner / yakın serbest vuruş — SetPieceMarks): tuttuğu rakip, rakibin yeri (genel koordinat; SpFixed: duran top yeri, değilse rakibin o anki yeri izlenir), ileride kalan, artan savunmacının bölge sırası
             public double RunOnUntil = -1e9, RoundCd = -1e9, RoundedUntil = -1e9;   // RunOnUntil: kale önünde topu alan karar gelene kadar hızını korur (yürümeye düşmez); RoundCd: kaleciyi çalımlama denemesi bekleme süresi; RoundedUntil: kaleciyi geçti — bu ana kadar atacağı şut boş kaleye
@@ -96,8 +97,10 @@ namespace SuperLig.Core.Sim.Matches
             public double TapAt = -1e9, RollX, RollY, TapStride;
             public int TapSide;
             public PS PendingThird; // Kontrol tamamlanınca bir defa yeniden değerlendirilecek kısa pas.
+            public double PrevTX, PrevTY, JumpT = -1e9, JumpDX, JumpDY, PendT = -1e9, PendDX, PendDY;   // kararlılık: adım başındaki hedef · kabul edilen son büyük değişiklik (an, yön) · bekletilen değişiklik (CommitTargets)
+            public double BoxOwnX, BoxOwnY, BoxOwnT = -1e9, BoxGiveX, BoxGiveY, BoxGiveT = -1e9; public PS BoxTake;   // ceza sahası yerleri: mevkinin yeri (son hesaplandığı an) · bu adımda verilen yer · elindeki yerin sahibi (AssignBoxSpots)
             public double ShakeX, ShakeY, ShakeUntil = -1e9, ShakeCd = -1e9;   // markajdan sıyrılma: kısa süreli hedef (boşa açılma)   // Moved: bu adımda hareketi yapıldı (gövde engeli için yeri güncel mi)   // Burst: kısa süreli sprint deposu (0–1; sürekli sprintte boşalır, yavaşlar); PaceNoise: koşu temposu dalgalanması (0,80–1,15; 3 sn'de bir)
-            public double NextDecision, TackleCd, BeatenUntil, FollowUntil = -1e9; public PS FollowOf; public bool Sprint; public int Idx; public int BeatN;   // Sadece gözlem ve maç analizi.
+            public double NextDecision, TackleCd, BeatenUntil, FollowUntil = -1e9; public PS FollowOf; public bool Sprint; public bool Arrive; public int Idx; public int BeatN;   // Sadece gözlem ve maç analizi.
             public double React, NoiseX, NoiseY, Slack, DuelUntil; public bool Carrying, Chase, Committed, Idle, MustPass, Throwing; public double OutsideUntil = -1e9;   // Throwing: taç atışını yapacak (çizginin dışında durur, top elinde); OutsideUntil: bu ana kadar çizginin dışında kalabilir (atıştan sonra 1 sn'de içeri girer)   // MustPass: duran top vurucusu (taç, serbest vuruş, kale vuruşu) topu sürerek başlayamaz, pas vermek zorunda   // DuelUntil: ikili mücadele anı, ikisi de yerinde   // Idle: hedefine yakın, yerinde duruyor (1 m'de durur, 2,5 m'ye açılınca yürür)   // Committed: açık alana kararlı sürüş (rakip 1,5 m'ye gelmeden karar yenilenmez)   // Chase: bu adımda topa/rakibe koşuyor (varışta frenlemez)   // Carrying: son kararı taşıma/sürükleme (hedefe varınca yeni karar)   // şekil hedefine tepki süresi (sn), yavaş değişen kişisel sapma (m), savunma hattı payı (m)
             public double LinkChangedAt = -1e9;
             public int SupportHolder = -1, SupportRole; public double SupportX, SupportY, SupportUntil;
@@ -119,6 +122,8 @@ namespace SuperLig.Core.Sim.Matches
         }
         private sealed class TS
         {
+            public PS CommitHolder; public int CommitBall = -1;   // kararlılık: geçen adımda topu tutan ve topun durumu (CommitTargets)
+            public bool BoxWideH;   // ceza sahası yerleri: top kanatta mı (histerezisli — AssignBoxSpots)
             public MatchTeamInput In; public int Index; public List<PS> All = new List<PS>(); public List<PS> Bench = new List<PS>();
             public bool CoastPick, CoastDrawn, CoastOn;   /* farkta vites düşürme: bu maçta kurayla seçildi mi (yalnız yapay zekâ takımı) */ public MatchRatings.Dials D, BaseD; public int Missing;   /* BaseD: seçilen taktik. D: geçici kenar talimatı dahil. Missing: 11'den eksik oyuncu */ public double DayForm, Boost, Coord = 1.0; public int SubsLeft = 5, WindowsLeft = 3; public int LastStop = -1; public string StandSlot; public bool ManagerReplaced; public double WindowAt = -1e9;   /* değişiklik hakkı ve oyun içi duraklama hakkı (IFAB Kural 3: 5 değişiklik, 3 duraklama — devre arası sayılmaz); WindowAt: açık duraklamanın anı */ public TeamStats Stats; public double LastSubCheck = -1e9, LostAt = -1e9, LastSwitchAt = -1e9;   // Son uzun yanal hava topu. Baskı yokken hemen geri döndürmenin yararı daha düşük.
             public readonly Dictionary<int, int> PenRank = new Dictionary<int, int>();   // menajerin penaltı atışı sırası (oyuncu → sıra; MatchCmdShootoutOrder)
@@ -203,6 +208,7 @@ namespace SuperLig.Core.Sim.Matches
         private bool PenaltyPending => _restart == Restart.Penalty && _b.State == BallState.Dead && !_pendingKickOff;
 
         private readonly List<PS> _throwMates = new List<PS>();   // taç atışında topa gelen iki arkadaş (biri çizgi boyunca ileride içeride, biri geride içeride); rakipleri onların kale tarafında 1,5 m'de durur
+        private int _spHoldTeam = -1; private double _spHoldUntil = -1e9;   // duran topun ikinci dalgası (SetPieceHold): savunan takım ve yer tutmanın bittiği an
         private PS _scorer; private int _lastShotTeam = -1, _celebKind; private bool _pendingKickOff, _kick, _kickOffWalk; private double _turnoverAt = -1e9, _walkUntil; private bool _brkOn, _brkLive; private double _brkAt = -1e9, _brkX0;   /* KONTRA: _brkOn kontra sürüyor (BreakOn), _brkLive henüz sayılmadı (BreakWatch); kazanıldığı an ve yer */ private double _pressBrokenAt = -1e9, _pressBrokenFor; private int _pressBrokenTeam = -1;
         private readonly List<PS> _all = new List<PS>();
 

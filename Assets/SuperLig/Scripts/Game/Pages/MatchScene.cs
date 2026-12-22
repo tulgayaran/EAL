@@ -45,48 +45,28 @@ namespace SuperLig.Game.Pages
         public MatchScene(MatchSim sim) { _sim = sim; }
         private Dictionary<int, int> _teamOf, _footOf; private HashSet<int> _gkIds;   // oyuncu → takım, güçlü ayak (+1 sağ, −1 sol), kaleciler (ayaktaki topun ekran yeri için)
 
-        // ---------- HIZLI SARILAN SÜRE — KES (karar, yalnız görüntü) ----------
-        // Duran topun gerçek süresi ve zaman geçirmenin fazlası motor saatinden yanar; ekran o kareleri (SimFrame.Waste) hızlı sarar (MatchPage; GameConfig.MatchWasteScreenSpeed). Motorda oyuncular o sürede yer
-        // değiştirir: kareler hızlı oynatılınca herkes fırlıyor, yumuşak geçişle ya da sabit tempoyla çizilince de duran toptan önce herkes birlikte hareketleniyordu. KES: hızlı sarma başladığı anda sahne VURUŞ ANINA
-        // geçer — oyuncular o andaki yerlerinde belirir (kaymadan; Cut) ve vuruşa kadar kıpırdamaz, saat hızlı akar. Hızlı sarmadan önceki kurulum (olağan hızda) gerçek hareketiyle çizilir.
-        // Vuruş anı: duran top beklemesinde topun yeniden oyuna girdiği kare (hızlı sarmadan sonra olağan hızda süren ek bekleme de aynı durağan görüntüdür); kalecinin topu fazladan tutmasında hızlı sarmanın bittiği
-        // kare. Motor henüz o kareyi üretmediyse üretilmiş son kare (motor 25 sn önde koşar; kare gelince yerler ona göre düzelir). Top kendi karelerinden çizilir (noktasında bekler / kalecinin elinde).
+        // ---------- HIZLI SARILAN SÜRE (karar, yalnız görüntü) ----------
+        // Duran topun gerçek süresi ve zaman geçirmenin fazlası motor saatinden yanar; ekran o kareleri (SimFrame.Waste) hızlı sarar (MatchPage; GameConfig.MatchWasteScreenSpeed).
+        // IŞINLANMA YOK (karar): oyuncular her an kendi karelerinden, gerçek hareketleriyle çizilir — sahne vuruş anına kesilmez, kimse yerine sıçramaz. Motorda oyuncular bu sürede yer değiştirir
+        // (baraj kurulur, adamlar alınır): kareler tam hızla sarılınca herkes fırlardı. Bu yüzden sarma hızı o karede EN HIZLI hareket eden oyuncuya göre kısılır: ekranda kimse WasteMoveCap m/sn'den
+        // hızlı görünmez. Herkes yerindeyken saat tam hızla (MatchWasteScreenSpeed) akar; biri koşuyorsa olağan hıza yakın — kurulum izlenir, bekleme sarılır.
 
-        /// <summary>Sahne bu çağrıda kesildi: oyuncular vuruş anındaki yerlerine kaymadan yerleşmeli. MatchPage (ApplyScene) daireleri geçişsiz yerleştirir ve bayrağı indirir.</summary>
-        public bool Cut;
-        private SimFrame _cutPose; private double _cutFrom, _cutTo; private int _cutCount = -1;   // önbellek (kare sayısı değişince yeniden bulunur)
+        /// <summary>Hızlı sarılan sürede bir oyuncunun ekranda görünebileceği en yüksek hız (m/sn; oyun hızı ×1'e göre).</summary>
+        private const double WasteMoveCap = 8.0;
 
-        /// <summary>t anı kesilmiş bir bölümdeyse çizilecek kareyi (vuruş anı) ve bölümün başladığı anı (ilk hızlı sarılan kare) verir.</summary>
-        private bool CutAt(double t, out SimFrame pose, out double from)
-        {
-            pose = null; from = 0;
-            var fr = _sim.Frames; int n = fr.Count; if (n < 3) return false;
-            if (_cutPose != null && _cutCount == n && t >= _cutFrom && t < _cutTo) { pose = _cutPose; from = _cutFrom; return true; }
-            int i = _sim.FrameIndexAfter(t) - 1; if (i < 0 || i >= n - 1) return false;
-            int s, e;   // s: ilk hızlı sarılan kare; e: vuruş anının karesi
-            if (fr[i].BallState == 3)
-            {   // duran top beklemesi: ilk hızlı sarılan kareden topun yeniden oyuna girdiği kareye (devre arası beklemeyi böler)
-                var rp = _sim.Report; bool hr = _sim.HalfTimeReached; int side = rp.PeriodAt(fr[i].T, hr);   // bölüm sınırı (devre, uzatma arası, atışlar) aşılmaz
-                int i0 = i; while (i0 > 0 && fr[i0 - 1].BallState == 3 && rp.PeriodAt(fr[i0 - 1].T, hr) == side) i0--;
-                s = -1; for (int j = i0; j <= i; j++) if (fr[j].Waste) { s = j; break; }
-                if (s < 0) return false;   // hızlı sarma henüz başlamadı: kurulum gerçek hareketiyle
-                e = i + 1; while (e < n - 1 && fr[e].BallState == 3 && rp.PeriodAt(fr[e].T, hr) == side) e++;
-            }
-            else if (fr[i].Waste)
-            {   // top oyuncuda (kalecinin fazladan tutması): hızlı sarılan kareler
-                s = i; while (s > 0 && fr[s - 1].Waste && fr[s - 1].BallState != 3) s--;
-                e = i + 1; while (e < n - 1 && fr[e].Waste) e++;
-            }
-            else return false;
-            _cutPose = pose = fr[e]; _cutFrom = from = fr[s].T; _cutTo = fr[e].T; _cutCount = n;
-            return t < _cutTo;
-        }
-
-        /// <summary>t anındaki sarma hızı (MatchPage saatini bununla ilerletir): hızlı sarılan karede GameConfig.MatchWasteScreenSpeed, değilse 1.</summary>
+        /// <summary>t anındaki sarma hızı (MatchPage saatini bununla ilerletir): hızlı sarılan karede GameConfig.MatchWasteScreenSpeed — o karede en hızlı hareket eden oyuncu ekranda WasteMoveCap m/sn'yi
+        /// aşmayacak kadar kısılır (en az 1); hızlı sarılan kare değilse 1.</summary>
         public double WasteSpeed(double t)
         {
-            var f = _sim.FrameAt(t, out _);
-            return f != null && f.Waste ? Math.Max(1.0, SuperLig.Core.Model.GameConfig.Current.MatchWasteScreenSpeed) : 1.0;
+            var fr = _sim.Frames; int n = fr.Count, i = _sim.FrameIndexAfter(t) - 1;
+            if (i < 0 || i >= n || !fr[i].Waste) return 1.0;
+            double k = Math.Max(1.0, SuperLig.Core.Model.GameConfig.Current.MatchWasteScreenSpeed);
+            if (i + 1 >= n) return k;
+            var a = fr[i]; var b = fr[i + 1]; double dt = b.T - a.T; if (dt <= 0) return k;
+            double far2 = 0; int m = Math.Min(a.X.Length, b.X.Length);
+            for (int q = 0; q < m; q++) { if (a.X[q] < 0 || b.X[q] < 0) continue; double dx = b.X[q] - a.X[q], dy = b.Y[q] - a.Y[q], d2 = dx * dx + dy * dy; if (d2 > far2) far2 = d2; }
+            double v = Math.Sqrt(far2) / dt;   // o karede en hızlı oyuncunun hızı (m/sn, motor saatiyle)
+            return v <= 0.01 ? k : Math.Min(k, Math.Max(1.0, WasteMoveCap / v));
         }
 
         /// <summary>t anındaki hızlı sarılan karelerin bittiği an (sonraki ilk olağan kare); t hızlı sarılan karede değilse ya da son henüz üretilmediyse sonsuz. Ekran saati bu anı hızlı adımla aşmaz (MatchPage).</summary>
@@ -157,9 +137,6 @@ namespace SuperLig.Game.Pages
                 }
             }
             float z0 = ShownZ(f), bx = f.BallX + ((next?.BallX ?? f.BallX) - f.BallX) * u, by = f.BallY + ((next?.BallY ?? f.BallY) - f.BallY) * u, bz = z0 + ((next != null ? ShownZ(next) : z0) - z0) * u;   // yerden giden top yükselmez (ShownZ)
-            // KES: hızlı sarılan bölümde oyuncular vuruş anındaki yerlerinde durur (pose). Bölüme bu çağrıda girildiyse (ya da geçişsiz yerleşildiyse) daireler kaymadan yerleşir (Cut).
-            bool cut = CutAt(t, out var pose, out double cutFrom);
-            if (cut && (dt >= 5 || dt < 0 || !_hasLast || t - dt < cutFrom)) Cut = true;
             if (f.Holder >= 0 && next != null && next.Holder == f.Holder && u > 0f && u < 1f)   // ayaktaki top, topu tutanla aynı eğride gider
             {
                 float bseg = (next.BallX - f.BallX) * (next.BallX - f.BallX) + (next.BallY - f.BallY) * (next.BallY - f.BallY);
@@ -198,11 +175,11 @@ namespace SuperLig.Game.Pages
                 int id = _ids[i];
                 if (!Actors.TryGetValue(id, out var a)) { a = new Actor { Id = id }; Actors[id] = a; }
                 float x0 = f.X[i], y0 = f.Y[i];
-                bool posed = cut && i < pose.X.Length;   // kesilmiş bölüm: vuruş anındaki yeri (o anda sahada olmayan — çıkan oyuncu — görünmez, girecek olan yerinde belirir)
-                a.OnPitch = posed ? pose.X[i] >= 0 : x0 >= 0;
+                a.OnPitch = x0 >= 0;
                 if (!a.OnPitch) continue;
-                if (posed) { x0 = pose.X[i]; y0 = pose.Y[i]; }
-                float x1 = !posed && next != null && next.X[i] >= 0 ? next.X[i] : x0, y1 = !posed && next != null && next.Y[i] >= 0 ? next.Y[i] : y0;
+                float x1 = x0, y1 = y0;
+                if (next != null && next.X[i] >= 0) { x1 = next.X[i]; y1 = next.Y[i]; }
+                else if (next != null && _sim.SentOffSpot(i, next.T, out float sx1, out float sy1)) { x1 = sx1; y1 = sy1; }   // atıldığı adım: müdahale yerine kadar koşusu çizilir; oradan kırmızı kartla kenara yürümesini MatchPage çizer (_sentOff)
                 float x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u;
                 float seg = (x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0);
                 float vx = seg < 36f ? x1 - x0 : 0f, vy = seg < 36f ? y1 - y0 : 0f;   // o andaki hız (m / adım): düz parçada adım farkı; 6 m'den büyük sıçrama koşu değildir
@@ -231,7 +208,7 @@ namespace SuperLig.Game.Pages
             }
             // Çarpma iki örnek arasındaysa önce gerçek temas noktasına, sonra sekmeye git.
             var hit = next?.Impact;
-            if (!cut && hit != null && hit.Arrival > f.T && hit.Arrival <= next.T)
+            if (hit != null && hit.Arrival > f.T && hit.Arrival <= next.T)
             {
                 bool inbound = t <= hit.Arrival;
                 float part = Mathf.Clamp01((float)(inbound ? (t - f.T) / (hit.Arrival - f.T)
@@ -286,12 +263,12 @@ namespace SuperLig.Game.Pages
                 // VURUŞA HAZIRLIK: AimSec içinde vuracaksa top VURACAĞI yana geçer (oyuncu ile hedefin arasına; bulunduğu yerden oraya düz, yumuşak başlayıp yumuşak durarak — vuruş anında tam yerinde).
                 // Geri pasta top ayağın dibinden geçip oyuncunun arkasına, çapraz şutta çaprazına gelir: top vuruş yönünde oyuncunun önünden çıkar. O ana kadar top koşu yönünün önündedir.
                 double tk = 0; float kx = 0f, ky = 0f;
-                bool aim = f.Holder == effHolder && KickAhead(_sim.FrameIndexAfter(t) - 1, effHolder, out tk, out kx, out ky) && (cut || tk - t <= AimSec);
+                bool aim = f.Holder == effHolder && KickAhead(_sim.FrameIndexAfter(t) - 1, effHolder, out tk, out kx, out ky) && tk - t <= AimSec;
                 if (aim)
                 {
                     if (mirror) { kx = -kx; ky = -ky; }
                     if (fresh || _aimHolder != effHolder || Math.Abs(_aimTk - tk) > 1e-6) { _aimHolder = effHolder; _aimTk = tk; _aimT0 = t; _aimFx = fresh ? kx : _hdx; _aimFy = fresh ? ky : _hdy; }
-                    float q = cut || tk <= _aimT0 ? 1f : Mathf.Clamp01((float)((t - _aimT0) / (tk - _aimT0))), sq = q * q * (3f - 2f * q);   // kesilmiş bölümde (kaleci topu tutuyor, saat hızlı) top doğrudan vuracağı yanda
+                    float q = tk <= _aimT0 ? 1f : Mathf.Clamp01((float)((t - _aimT0) / (tk - _aimT0))), sq = q * q * (3f - 2f * q);
                     _hdx = _aimFx + (kx - _aimFx) * sq; _hdy = _aimFy + (ky - _aimFy) * sq;
                 }
                 else

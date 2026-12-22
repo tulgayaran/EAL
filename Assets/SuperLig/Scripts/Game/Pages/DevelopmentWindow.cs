@@ -12,11 +12,11 @@ namespace SuperLig.Game.Pages
     /// <summary>
     /// DEVELOPMENT penceresi (oyuncu sayfası › DEVELOPMENT kutusuna tıklayınca; FM'in Development › Attributes grafiği — tasarım §11.6). Veri: Sim.Development.History — niteliklerin ay ay
     /// değerleri (gelişim kaydı + hesaplanan dalgalanma; ilk aylık adımdan bir önceki aydan bugüne, en çok GameConfig.DevHistoryMonths ay).
-    /// Solda oyuncunun nitelikleri üç grupta (saha oyuncusu Technical · Mental · Physical; kaleci Goalkeeping · Mental · Physical), ada göre: renk kutusu, ad, ok (seçili süreye göre ekran değeri
-    /// arttıysa yeşil ▲, düştüyse kırmızı ▼) ve bugünkü değer (1–20). Satıra tıklanınca nitelik grafiğe eklenir / çıkar; açılışta mevkinin anahtar nitelikleri seçilidir (ağırlığı en yüksek 12'si).
+    /// Solda oyuncunun nitelikleri üç grupta (saha oyuncusu Technical · Mental · Physical; kaleci Goalkeeping · Mental · Physical), ada göre: renk kutusu, ad, eğilim oku (seçili süreye göre
+    /// yükseliyorsa sağ yukarı yeşil, düşüyorsa sağ aşağı kırmızı — Sim.Development.Trend, oyuncu sayfasındaki oklarla aynı) ve bugünkü değer (1–20). Satıra tıklanınca nitelik grafiğe eklenir / çıkar; açılışta mevkinin anahtar nitelikleri seçilidir (ağırlığı en yüksek 12'si).
     /// Sağda grafik: yatay eksen aylar, dikey eksen 0–20; her seçili niteliğin çizgisi kesirli ekran ölçeğinde (iç 1–99 → 1 + (iç − 1) / 5: tam kısmı oyuncu sayfasındaki sayı).
     /// Üstüne gelince o ayın dikey çizgisi ve üst satırda ay ile imlece en yakın çizginin niteliği ve o ayki değeri ("APR 2027 · Acceleration 14").
-    /// Sağ üstte CHANGES SINCE seçicisi (Last month · 3 months · 6 months · 12 months · Start) okların karşılaştırdığı ayı belirler. CLEAR seçimi boşaltır; Esc / dışarı tık / CLOSE kapatır.
+    /// Sağ üstte CHANGES SINCE seçicisi (Last month · 3 months · 6 months · 12 months · Start) okların karşılaştırdığı ayı belirler; açılışta 12 months (oyuncu sayfasındaki oklar). CLEAR seçimi boşaltır; Esc / dışarı tık / CLOSE kapatır.
     /// İskelet ve çizim LEAGUE POSITIONS penceresiyle ortaktır (lpw-* sınıfları, Painter2D).
     /// </summary>
     public static class DevelopmentWindow
@@ -48,20 +48,20 @@ namespace SuperLig.Game.Pages
             void Remove(Attr a) { sel.Remove(a); color.Remove(a); }
             foreach (var (a, _) in RatingCalculator.WeightsOf(p.Position).OrderByDescending(x => x.w)) if (cur[(int)a] > 0 && sel.Count < 12 && !color.ContainsKey(a)) Add(a);   // açılışta mevkinin anahtar nitelikleri
 
-            int since = 1;   // okların karşılaştırdığı ay: bu kadar ay önce
+            int since = Development.TrendMonths;   // okların karşılaştırdığı ay: bu kadar ay önce (açılışta oyuncu sayfasındaki okların süresi)
 
             var card = new VisualElement(); card.AddToClassList("modal-card"); card.AddToClassList("lpw-card");
             var title = new Label($"DEVELOPMENT — {p.Name.ToUpperInvariant()}"); title.AddToClassList("modal-title"); title.style.alignSelf = Align.Center; card.Add(title);
 
             var top = new VisualElement(); top.AddToClassList("row"); top.AddToClassList("dvw-top"); card.Add(top);
             var topLabel = new Label("CHANGES SINCE"); topLabel.AddToClassList("dvw-top-label"); top.Add(topLabel);
-            var dd = new DropdownField(SinceNames.ToList(), 0); dd.AddToClassList("years-dd"); dd.AddToClassList("tac-dd"); dd.style.width = 150; top.Add(dd);
+            var dd = new DropdownField(SinceNames.ToList(), Math.Max(0, Array.IndexOf(SinceMonths, since))); dd.AddToClassList("years-dd"); dd.AddToClassList("tac-dd"); dd.style.width = 150; top.Add(dd);
 
             var body = new VisualElement(); body.AddToClassList("row"); body.style.flexGrow = 1; body.style.alignItems = Align.Stretch; card.Add(body);
 
             // ---- Sol: nitelik listesi ----
             var listScroll = new ScrollView(ScrollViewMode.Vertical); listScroll.AddToClassList("lpw-list"); body.Add(listScroll);
-            var rows = new Dictionary<Attr, (VisualElement row, VisualElement swatch, Label arrow)>();
+            var rows = new Dictionary<Attr, (VisualElement row, VisualElement swatch, VisualElement arrow)>();
             // ---- Sağ: grafik ----
             var today = world.Calendar.Today.Date;
             string empty = n >= 2 ? null : $"First monthly update: {new DateTime(today.Year, today.Month, 1).AddMonths(1).ToString("d MMM yyyy", UIShell.UiCulture)}";
@@ -70,7 +70,7 @@ namespace SuperLig.Game.Pages
 
             void Refresh()
             {
-                var then = vals[Math.Max(0, n - 1 - Math.Min(since, n - 1))];
+                var dirs = Development.Trend(world, p, first, vals, since);
                 foreach (var kv in rows)
                 {
                     bool on = color.TryGetValue(kv.Key, out var col);
@@ -78,9 +78,7 @@ namespace SuperLig.Game.Pages
                     kv.Value.swatch.style.backgroundColor = on ? col : new StyleColor(StyleKeyword.Null);
                     var bc = on ? col : new Color(0.59f, 0.6f, 0.66f);
                     kv.Value.swatch.style.borderTopColor = kv.Value.swatch.style.borderBottomColor = kv.Value.swatch.style.borderLeftColor = kv.Value.swatch.style.borderRightColor = bc;
-                    int d = Attributes.ToFm(cur[(int)kv.Key]) - Attributes.ToFm(then[(int)kv.Key]);
-                    kv.Value.arrow.text = d > 0 ? "▲" : d < 0 ? "▼" : "";
-                    kv.Value.arrow.style.color = d > 0 ? Page.AttrHigh : Page.AttrLow;
+                    PlayerPage.SetTrend(kv.Value.arrow, dirs[(int)kv.Key]);
                 }
                 repaint();
             }
@@ -102,7 +100,7 @@ namespace SuperLig.Game.Pages
                     var row = new VisualElement(); row.AddToClassList("lpw-club");
                     var sw = new VisualElement { pickingMode = PickingMode.Ignore }; sw.AddToClassList("lpw-swatch"); row.Add(sw);
                     var nm = new Label(AttrInfo.Name(a)) { pickingMode = PickingMode.Ignore }; nm.AddToClassList("lpw-name"); nm.style.flexGrow = 1; nm.style.marginLeft = 0; row.Add(nm);
-                    var ar = new Label { pickingMode = PickingMode.Ignore }; ar.AddToClassList("dvw-arrow"); row.Add(ar);
+                    var ar = PlayerPage.TrendArrow(0); row.Add(ar);
                     int fm = Attributes.ToFm(cur[(int)a]);
                     var vl = new Label(fm.ToString()) { pickingMode = PickingMode.Ignore }; vl.AddToClassList("dvw-val"); vl.style.color = Page.AttrNumColor(fm); row.Add(vl);
                     var attr = a;

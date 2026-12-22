@@ -417,8 +417,43 @@ namespace SuperLig.Game
             });
         }
 
+        // ---------- EKRAN KORUMASI (karar: her çözünürlükte aynı sayfa) ----------
+        // Oyun tam ekran penceresinde (FullScreenWindow) ve her zaman TASARIM ORANINDA (DesignWidth : DesignHeight ≈ 16:9) çizilir. Çizim çözünürlüğü = ekrana sığan en büyük tasarım oranlı boy
+        // (3840×2160 → aynısı · 2560×1600 → 2560×1440 · 3600×2262 → 3600×2025 · 3440×1440 → 2560×1440); oranı farklı ekranda Unity kenarlara siyah bant koyar, görüntü esnemez.
+        // Böylece mantıksal görüş alanı her ekranda tam DesignWidth × DesignHeight'tır: sayfalar hiçbir ekranda farklı yerleşmez. Durum her karede denetlenir: pencere kipine düşülmüşse (Alt+Enter),
+        // çözünürlük ya da ekran değişmişse (uyku, ikinci monitör, hatırlanan eski çözünürlük) kendiliğinden düzeltilir — saniyede en çok bir kez; beş denemede olmuyorsa o ekranda bırakılır
+        // (ölçek yine sığdırır: EffectiveUiScale). Editörde, toplu kipte ve uiScale elle verilmişken dokunulmaz.
+        private float _screenNext; private int _screenTries, _screenStuckW, _screenStuckH;
+        /// <summary>Ekrana sığan en büyük tasarım oranlı çözünürlük (w × h) ve ekranın kendi boyu (dw × dh).</summary>
+        public static (int w, int h, int dw, int dh) TargetResolution()
+        {
+            var di = Screen.mainWindowDisplayInfo; int dw = di.width, dh = di.height;
+            if (dw <= 0 || dh <= 0) { var cr = Screen.currentResolution; dw = cr.width; dh = cr.height; }
+            int w = dw, h = Mathf.RoundToInt(dw * DesignHeight / DesignWidth);
+            if (h > dh) { h = dh; w = Mathf.RoundToInt(dh * DesignWidth / DesignHeight); }
+            return (w, h, dw, dh);
+        }
+        private void GuardScreen()
+        {
+            if (Application.isEditor || Application.isBatchMode || uiScale > 0.05f || Time.unscaledTime < _screenNext) return;
+            var (w, h, dw, dh) = TargetResolution(); if (w < 320 || h < 180) return;
+            bool ok = Screen.fullScreenMode == FullScreenMode.FullScreenWindow && Mathf.Abs(Screen.width - w) <= 2 && Mathf.Abs(Screen.height - h) <= 2;
+            if (ok) { _screenTries = 0; _screenStuckW = 0; _screenStuckH = 0; return; }
+            if (_screenStuckW == dw && _screenStuckH == dh) return;   // bu ekranda düzeltilemedi: yeniden denenmez (ekran değişirse yeniden başlar)
+            if (_screenTries >= 5)
+            {
+                _screenStuckW = dw; _screenStuckH = dh; _screenTries = 0;
+                Debug.LogWarning($"Screen: could not set {w}x{h} (FullScreenWindow) — staying at {Screen.width}x{Screen.height} ({Screen.fullScreenMode}), display {dw}x{dh}");
+                return;
+            }
+            _screenTries++; _screenNext = Time.unscaledTime + 1f;
+            Debug.Log($"Screen: {Screen.width}x{Screen.height} ({Screen.fullScreenMode}) → {w}x{h} (FullScreenWindow), display {dw}x{dh}");
+            Screen.SetResolution(w, h, FullScreenMode.FullScreenWindow);
+        }
+
         private void Update()
         {
+            GuardScreen();
             // Ağ: olaylar ana iş parçacığında (komut uygulama, lobi, kopma)
             Host?.Poll();
             Client?.Poll();

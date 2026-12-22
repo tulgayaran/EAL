@@ -1087,7 +1087,7 @@ namespace SuperLig.Game.Pages
             if (Spec) { RefreshOffline(); follow = SpecFollow(now, out fPos, out fRate, out waitSeat); }
             double k = follow ? 1 : SyncFactor(now);   // iki insanın maçı: rakibin önündeysem beklerim (0), gerisindeysem biraz hızlanırım — ekranlar aynı anı gösterir
             // hızlı sarılan süre (duran topun gerçek süresi, zaman geçirmenin fazlası; SimFrame.Waste): süre motorda yanar, ekran MatchWasteScreenSpeed kat hızlı sarar — izleyen beklemez, saat hızlı akar.
-            // KES: hızlı sarma başladığı anda sahne vuruş anına geçer (oyuncular o andaki yerlerinde belirir, vuruşa kadar kıpırdamaz — MatchScene.CutAt; ApplyScene geçişsiz yerleştirir)
+            // Işınlanma yok: oyuncular hızlı sarılan sürede de kendi karelerinden çizilir; sarma hızı o karede en hızlı hareket eden oyuncuya göre kısılır (MatchScene.WasteSpeed — kurulum izlenir, bekleme sarılır)
             var wf = e.FrameAt(_clock, out _); double wk = wf != null && wf.Waste ? (_scene != null ? _scene.WasteSpeed(_clock) : Math.Max(1.0, GameConfig.Current.MatchWasteScreenSpeed)) : 1.0;
             k *= wk;
             double step = dt * Speeds[_speedIdx] * PlayRate * k;
@@ -1855,6 +1855,7 @@ namespace SuperLig.Game.Pages
             if (_quietEvents) { if (!_sentOff.ContainsKey(e.PlayerId)) _sentOff[e.PlayerId] = (0, 0, -99); return; }   // geri sararken: yalnız kayıt
             var f = _my.Engine.FrameAt(e.At - 0.5, out _); var ids = _my.Engine.FrameIds; int idx = -1; for (int k = 0; k < ids.Count; k++) if (ids[k] == e.PlayerId) { idx = k; break; }
             double x = f != null && idx >= 0 && f.X[idx] >= 0 ? f.X[idx] : MatchSim.L / 2, y = f != null && idx >= 0 && f.Y[idx] >= 0 ? f.Y[idx] : MatchSim.W / 2;
+            if (_my.Engine.SentOffSpot(idx, e.At + 0.01, out float fx, out float fy)) { x = fx; y = fy; }   // faul yaptığı yer: koşusunun bittiği yerden yürür (önceki karedeki yerine geri sıçramaz)
             _sentOff[e.PlayerId] = (x, y, _clock);
             if (_dots.TryGetValue(e.PlayerId, out var d)) { var nm = d.Q<Label>(className: "mp-dot-name"); if (nm != null) nm.text = Sur(e.PlayerId); }
             MatchAudio.Instance?.RedCardWhistle();
@@ -2645,7 +2646,6 @@ namespace SuperLig.Game.Pages
                     foreach (var (c, st) in _hlLog.OrderBy(h => h.start)) sb.AppendLine($"  {ClockText(r, Math.Max(0, st - 1.0), false)}–{ClockText(r, Math.Min(r.TotalSeconds, HighlightEnd(c) + 1.0), false)}  sahiplik {c.Index} ({(c.Team == 0 ? "E" : "D")}), derece {c.Highlight}, en yüksek xG {MaxXg(c):0.00}");
                     LogWrite(sb.ToString()); LogFlush();
                     _log?.Dispose(); _log = null; _logMirror?.Dispose(); _logMirror = null; Application.quitting -= LogQuit;
-                    UIShell.Instance.Toast($"Match log saved: {_logPath}");
                 }
                 else { LogRecs(); LogWrite($"--- EXIT {ClockText(r, _clock, false)} (kayıt sürebilir)" + Environment.NewLine); LogFlush(); _logTacTail = false; }
             }
@@ -3794,9 +3794,8 @@ namespace SuperLig.Game.Pages
             _dots.Clear(); _dotNameOf.Clear();
             _nets = null; _netSeq = _scene != null ? _scene.NetHitSeq : 0;
             if (art != null)
-            {   // kale ağları (yalnız saha görseliyle): kutunun yeri görseldeki kaleyle aynı ölçüde — ağ kale çizgisinin 2,09 m gerisinde, direklerin iç kenarı kale ortasından 3,66 m
-                float netDeep = 2.09f / (float)MatchSim.L * 100f, netHalf = 3.66f / (float)MatchSim.W * 100f;
-                _nets = new GoalNets(PitchArt.Map(0f, 50f).x, PitchArt.Map(-netDeep, 50f).x, PitchArt.Map(100f, 50f).x, PitchArt.Map(100f + netDeep, 50f).x, PitchArt.Map(50f, 50f - netHalf).y, PitchArt.Map(50f, 50f + netHalf).y);
+            {   // kale ağları (yalnız saha görseliyle): ağ görselde çizili kale çerçevesine bağlıdır (PitchArt.Goals)
+                var g = PitchArt.Goals; _nets = new GoalNets(g.lineL, g.backL, g.lineR, g.backR, g.top, g.bot);
                 _pitch.Add(_nets);   // oyuncuların ve topun altında
             }
             foreach (int team in new[] { 0, 1 })
@@ -4038,7 +4037,6 @@ namespace SuperLig.Game.Pages
         private void ApplyScene()
         {
             if (_pitch == null || _scene == null) return;
-            if (_scene.Cut) { _scene.Cut = false; _snap = true; }   // KES (hızlı sarma başladı): sahne vuruş anına geçti — daireler ve top yeni yerlerine kaymadan yerleşir (MatchScene.CutAt)
             _skipClock.style.display = _skipping ? DisplayStyle.Flex : DisplayStyle.None;
             float ratio = PitchArt.Ratio;
             bool halfHide = AtHalfTime;   // devre arası: oyuncular sahada değil (soyunma odasında) — ▶ ile ikinci yarının dizilişinde, değişiklikler yapılmış olarak belirirler
@@ -5083,9 +5081,12 @@ namespace SuperLig.Game.Pages
                 }
             }
             public static float Ratio => Texture != null && Texture.height > 0 ? (float)Texture.width / Texture.height : 105f / 68f;
-            /// <summary>Görseldeki oyun alanı (çizgilerin dış kenarı), görselin yüzdesi: pitch.jpg (1808 × 1122) kale çizgileri %2,65–97,35, taç çizgileri %3,21–96,79 — kenar boşluğu yanlarda 48 px (kale ağı 41 px dışarıda),
-            /// üstte ve altta 36 px; çizimde kenar boşluğu 10 px. Görsel değişirse bu yüzdeler yeniden ölçülür.</summary>
-            public static (float x0, float x1, float y0, float y1) Area => Texture != null ? (2.65f, 97.35f, 3.21f, 96.79f) : (2f, 98f, 3f, 97f);
+            /// <summary>Görseldeki oyun alanı (çizgilerin dış kenarı), görselin yüzdesi: pitch.jpg (1808 × 1122; çizgiler ince: 4 px) kale çizgileri %2,76–97,24, taç çizgileri %3,39–96,61 — kenar boşluğu yanlarda 50 px (kale ağı 41 px dışarıda),
+            /// üstte ve altta 38 px; çizimde kenar boşluğu 10 px. Görsel değişirse bu yüzdeler yeniden ölçülür.</summary>
+            public static (float x0, float x1, float y0, float y1) Area => Texture != null ? (2.76f, 97.24f, 3.39f, 96.61f) : (2f, 98f, 3f, 97f);
+            /// <summary>Görselde çizili kale çerçevelerinin çizgi ortaları (görselin yüzdesi; pitch.jpg'den ölçüldü): kale çizgileri 52 ve 1756 px, arka demirler 10,5 ve 1797,5 px, yan demirler 500,5 ve 621,5 px.
+            /// Kale ağı (GoalNets) bu çizgilere bağlanır; görsel değişirse yeniden ölçülür.</summary>
+            public static (float lineL, float backL, float lineR, float backR, float top, float bot) Goals => (2.876f, 0.581f, 97.124f, 99.419f, 44.608f, 55.392f);
             public static (float x, float y) Map(float x, float y) { var a = Area; return (a.x0 + (a.x1 - a.x0) * x / 100f, a.y0 + (a.y1 - a.y0) * y / 100f); }
         }
 

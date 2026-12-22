@@ -27,6 +27,57 @@ namespace SuperLig.Core.Sim.Matches
             public (PS player, double x, double y) Edge, Late, Far;
         }
 
+        /// <summary>CEZA SAHASI YERİ (mevkiye göre): forvet kale önü / yakın direk, hücum ortası topun uzak tarafında penaltı noktası hizası, uzak kanat uzak direk (top ortadayken iki kanat da direk hizası).
+        /// Yeri olmayan oyuncuda (orta saha, top kendi kanadındayken yakın kanat) false. Top kanatta mı kararı histerezisli (t.BoxWideH: 15 m'de açılır, 13 m'de kapanır — yer her adımda değişmez).</summary>
+        private bool BoxSlotSpot(PS p, TS t, double by, bool shapeWide, out double x, out double y)
+        {
+            bool wing = p.Col == 0 || p.Col == 4, left = p.HY < 34, wideBall = t.BoxWideH, nearSide = (by > 34) == (p.HY > 34); double side = by > 34 ? 1 : -1;
+            x = 0; y = 0;
+            if (p.Row == 0 && !wing) { x = (shapeWide ? 94 : 92) - 3 * Math.Abs(p.Col - 2); y = (wideBall ? 34 + side * 4 : 34) + 5 * (p.Col - 2); return true; }
+            if (p.Row == 1 && !wing) { x = 89 - 2 * Math.Abs(p.Col - 2); y = 34 - side * 6 + 6 * (p.Col - 2); return true; }
+            if (wing && (!nearSide || !wideBall)) { double wb = _c.MatchWidthBox * (t.D.Width - 0.5); x = wideBall ? 94 : 90; y = wideBall ? 34 - side * 8 : (left ? 24 - wb : 44 + wb); return true; }
+            return false;
+        }
+
+        private readonly List<PS> _boxRun = new List<PS>(); private readonly double[] _boxX = new double[6], _boxY = new double[6], _boxW = new double[6]; private readonly PS[] _boxOwner = new PS[6]; private readonly int[] _boxPick = new int[5], _boxBest = new int[5];
+        /// <summary>CEZA SAHASI YERLERİ YAKINLIĞA GÖRE (karar: ceza sahasında kim nereye girer — mevkiye göre değil, kim hangi yere yakınsa). Yerler aynı (BoxSlotSpot); bir önceki adımda ceza sahası yeri almış
+        /// oyuncular (en çok 4) bu yerleri toplam koşu en kısa olacak biçimde paylaşır. Topu tutan forvet / hücum ortası / kanat kendi yerinden MatchBoxSpot[3] m'den uzaktaysa yeri boştur ve havuza girer:
+        /// kale önü boş kalmaz. Dolu kalan yerin değeri kale önü (forvet yeri) MatchBoxSpot[0] m, ötekiler [1] m; oyuncu elindeki yeri [2] m fark olmadan bırakmaz (her adımda yer değiştirme yok). [0] = 0: kapalı.</summary>
+        private void AssignBoxSpots(TS t, PS holder, double by, bool shapeWide)
+        {
+            double off = Math.Abs(by - 34); if (off > 15) t.BoxWideH = true; else if (off < 13) t.BoxWideH = false;
+            if (_c.MatchBoxSpot[0] <= 0) return;
+            int ti = t.Index; var run = _boxRun; run.Clear();
+            // Aday: bir önceki adımda ceza sahası yeri almış ve bu adımda da mevkisinin yeri olan oyuncu; yerler bu adımın topuna göre yeniden hesaplanır (dalın hesaplayacağıyla aynı).
+            foreach (var p in t.Pitch)
+            {
+                if (p != holder && !p.Gk && _tm - p.BoxOwnT < 1.5 * Dt && run.Count < 5 && BoxSlotSpot(p, t, by, shapeWide, out double ox, out double oy)) { int i = run.Count; run.Add(p); _boxX[i] = ox; _boxY[i] = oy; _boxW[i] = BoxSpotValue(p); _boxOwner[i] = p; }
+                else p.BoxTake = null;
+            }
+            int n = run.Count; if (n == 0) return;
+            if (n > 4) { foreach (var p in run) p.BoxTake = null; return; }
+            int m = n;
+            if (holder != null && !holder.Gk && holder.Row <= 2 && BoxSlotSpot(holder, t, by, shapeWide, out double vx, out double vy)
+                && Dist(Gx(ti, holder.X), Gy(ti, holder.Y), vx, vy) > _c.MatchBoxSpot[3])
+            { _boxX[m] = vx; _boxY[m] = vy; _boxW[m] = BoxSpotValue(holder); _boxOwner[m] = holder; m++; }
+            for (int i = 0; i < n; i++) _boxPick[i] = i;
+            double best = BoxCost(run, n); for (int i = 0; i < n; i++) _boxBest[i] = i;
+            BoxSearch(run, n, m, 0, 0, ref best);
+            for (int i = 0; i < n; i++) { var p = run[i]; int s = _boxBest[i]; p.BoxGiveX = _boxX[s]; p.BoxGiveY = _boxY[s]; p.BoxGiveT = _tm; p.BoxTake = _boxOwner[s]; }
+        }
+        private double BoxSpotValue(PS p) => p.Row == 0 && p.Col != 0 && p.Col != 4 ? _c.MatchBoxSpot[0] : _c.MatchBoxSpot[1];
+        private double BoxCost(List<PS> run, int n)
+        {
+            double c = 0; int ti = run[0].Team;
+            for (int i = 0; i < n; i++) { var p = run[i]; int s = _boxPick[i]; c += Dist(Gx(ti, p.X), Gy(ti, p.Y), _boxX[s], _boxY[s]) - _boxW[s] - (p.BoxTake == _boxOwner[s] ? _c.MatchBoxSpot[2] : 0); }
+            return c;
+        }
+        private void BoxSearch(List<PS> run, int n, int m, int i, int used, ref double best)
+        {
+            if (i == n) { double c = BoxCost(run, n); if (c < best - 1e-9) { best = c; for (int k = 0; k < n; k++) _boxBest[k] = _boxPick[k]; } return; }
+            for (int s = 0; s < m; s++) { if ((used & (1 << s)) != 0) continue; _boxPick[i] = s; BoxSearch(run, n, m, i + 1, used | (1 << s), ref best); }
+        }
+
         private (bool box, bool pass, bool supporting, bool boxTarget) AttackPosition(
             PS p, TS t, PS holder, in AttackShape shape, double runLimit, bool depthRun,
             bool rotating, bool boxTarget, ref double tx, ref double ty)
@@ -242,9 +293,12 @@ namespace SuperLig.Core.Sim.Matches
                         var lanes = RotationLanes(by, runLimit, arrive.Col == 0 || arrive.Col == 4);
                         (tx, ty) = p == arrive ? (lanes.arriveX, lanes.arriveY) : (lanes.pullX, lanes.pullY);
                     }
-                    else if (p.Row == 0 && !wing) { tx = (shape.Wide ? 94 : 92) - 3 * Math.Abs(p.Col - 2); ty = (wideBall ? 34 + side * 4 : 34) + 5 * (p.Col - 2); }
-                    else if (p.Row == 1 && !wing) { tx = 89 - 2 * Math.Abs(p.Col - 2); ty = 34 - side * 6 + 6 * (p.Col - 2); }
-                    else if (wing && (!nearSide || !wideBall)) { double wb = _c.MatchWidthBox * (D.Width - 0.5); tx = wideBall ? 94 : 90; ty = wideBall ? 34 - side * 8 : (left ? 24 - wb : 44 + wb); }   // uzak kanat uzak direğe girer (orta adresi); top ortadayken iki kanat da ceza sahasının içine, direk hizasına (açı dar kalmasın) — genişlik düğmesiyle ∓ MatchWidthBox × (W − 0,5) m (geniş takımın kanadı daha dışarıda bekler)
+                    else if (BoxSlotSpot(p, t, by, shape.Wide, out double slotX, out double slotY))
+                    {
+                        // Mevkinin yeri kaydedilir; yerler adım başında yakınlığa göre dağıtılmışsa (AssignBoxSpots) oyuncu kendisine verilen yere gider.
+                        tx = slotX; ty = slotY; p.BoxOwnX = slotX; p.BoxOwnY = slotY; p.BoxOwnT = _tm;
+                        if (p.BoxGiveT == _tm) { tx = p.BoxGiveX; ty = p.BoxGiveY; }
+                    }
                     else if (p == shape.Edge.player) { tx = shape.Edge.x; ty = shape.Edge.y; }
                     else if (p == shape.Late.player) { tx = shape.Late.x; ty = shape.Late.y; }
                     else if (!shape.Wide && p.Row == 2 && !wing && nearSide && wideBall) { tx = Math.Max(tx, 82); ty = 34 + side * 5; }
