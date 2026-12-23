@@ -70,7 +70,7 @@ namespace SuperLig.Game.Pages
 
             void Refresh()
             {
-                var dirs = Development.Trend(world, p, first, vals, since);
+                var dirs = Development.TrendLevels(world, p, first, vals, since);   // kademe (+2 … −2): okun rengi ve eğimi
                 foreach (var kv in rows)
                 {
                     bool on = color.TryGetValue(kv.Key, out var col);

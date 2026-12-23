@@ -519,13 +519,13 @@ namespace SuperLig.Core.Sim.Matches
                     case PlayerRole.BallWinningMidfielder: depth -= 1.8; break;
                     case PlayerRole.Mezzala: wide = 4.8; depth += 2; break;
                     case PlayerRole.AdvancedPlaymaker: depth -= 2.2; wide = -1; break;
-                    case PlayerRole.AttackingMidfielder: depth += 1.6 * final; break;
+                    case PlayerRole.AttackingMidfielder: depth += p.Cfg.MatchRoleBoost[6] * final; break;   // son üçlükte ileri kayma (MatchRoleBoost[6])
                     case PlayerRole.ShadowStriker: depth += 3 * final; wide = -1.4; break;
                     case PlayerRole.Winger: wide = 4.8; break;
                     case PlayerRole.InsideForward: wide = -4 - 4 * final; depth += 1.8; break;
                     case PlayerRole.InvertedWinger: wide = -3.5 - 2 * final; break;
                     case PlayerRole.WidePlaymaker: wide = -4.5; depth -= 3.5; break;
-                    case PlayerRole.AdvancedForward: depth += 1.2; wide = 2.5; break;
+                    case PlayerRole.AdvancedForward: depth += p.Cfg.MatchRoleBoost[8]; wide = 2.5; break;   // son çizgide kalır (MatchRoleBoost[8])
                     case PlayerRole.TargetForward: depth -= 2.1; wide = -1.7; break;
                     case PlayerRole.FalseNine: depth -= 8.2 - 3 * final; wide = -0.7; break;
                     case PlayerRole.PressingForward: depth -= 0.8; break;

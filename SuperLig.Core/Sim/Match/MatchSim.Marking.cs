@@ -28,11 +28,15 @@ namespace SuperLig.Core.Sim.Matches
             return local < 21 ? -1 : local > 47 ? 1 : 0;
         }
 
+        /// <summary>BAĞLANTI PERDESİ (karar): savunan takımın oyuncuları, rakibin son üçlükte TEKRAR EDEN pas bağlantısını (aynı pasçı → aynı alıcı, aynı koridor) görür — burada gözlem yazılır;
+        /// duran topta gözden geçirilir (ReviewConnections), alıcı adam almada öne geçer (ConnectionPriority) ve pasçı topu alınca yakındaki boş bir oyuncu pas açısına kayar (ScreenConnection).
+        /// Yalnız sahada görülen pasa bakar (rakibin talimatını bilmez), zar çekmez. İKİ TAKIMDA DA işler: yapay zekânın yönettiği takımda ve — MatchScreenHuman > 0 ise — insan menajerin takımında
+        /// (oyuncunun sahada gördüğüne tepkisi; menajer talimatı değil). MatchScreenHuman 0: insan takımında kapalı.</summary>
         private void ObserveConnection(PS from, PS to, double startX, double startY)
         {
             if (from == null || from == to || from.Team != to.Team || from.Gk || to.Gk) return;
             var def = _t[1 - to.Team];
-            if (def.In.Human || !from.OnPitch || !to.OnPitch) return;
+            if (def.In.Human && _c.MatchScreenHuman <= 0 || !from.OnPitch || !to.OnPitch) return;
             double x = Gx(to.Team, to.X), gain = x - Gx(to.Team, startX);
             bool inside = x > 76 && Math.Abs(startY - 34) - Math.Abs(to.Y - 34) > 9;
             // Çizgiye açılan bek-kanat verkaçlarında ikinci pas uzun olmayabilir.
@@ -51,8 +55,9 @@ namespace SuperLig.Core.Sim.Matches
 
         private void ReviewConnections(TS t, int margin)
         {
-            if (t.In.Human || _b.State != BallState.Dead || _tm < t.ReviewAfter) return;
-            var profile = t.In.AiProfile;
+            if (t.In.Human && _c.MatchScreenHuman <= 0 || _b.State != BallState.Dead || _tm < t.ReviewAfter) return;
+            var profile = t.In.Human ? AiProfile.Balanced : t.In.AiProfile;   // insan takımında eşik nötr (menajerin kişiliği yok); kayıtta "players"
+            string who = t.In.Human ? "players" : null;
             bool chase = margin < 0 && MatchMinute >= 72;
             double threshold = (profile == AiProfile.Cautious ? 1.85 : profile == AiProfile.Bold ? 2.55 : 2.15)
                 + (chase ? 0.65 : margin > 0 ? -0.15 : 0);
@@ -84,27 +89,27 @@ namespace SuperLig.Core.Sim.Matches
             if (previous.From == best.From && previous.To == best.To && previous.Lane == best.Lane) return;
             t.Concern = best;
             t.ReviewAfter = _tm + (best.To == null ? 90 : 240);
-            if (best.To == null) TacLog(t.Index, "ADAPT", "Release extra cover and restore the normal block");
+            if (best.To == null) TacLog(t.Index, "ADAPT", "Release extra cover and restore the normal block", who);
             else
             {
                 string lane = best.Lane < 0 ? "left" : best.Lane > 0 ? "right" : "central";
-                TacLog(t.Index, "ADAPT", $"Screen the {lane} channel for {Surname(best.From.P.Name)} to {Surname(best.To.P.Name)}");
+                TacLog(t.Index, "ADAPT", $"Screen the {lane} channel for {Surname(best.From.P.Name)} to {Surname(best.To.P.Name)}", who);
             }
         }
 
-        private static double ConnectionPriority(TS def, PS holder, PS target)
+        private double ConnectionPriority(TS def, PS holder, PS target)
         {
             var danger = def.Concern;
-            if (def.In.Human || danger.To != target || !danger.Active ||
+            if (def.In.Human && _c.MatchScreenHuman <= 0 || danger.To != target || !danger.Active ||
                 ThreatLane(def.Index, target.Y) != danger.Lane) return 0;
             return holder == danger.From ? 4.5 : 1.6;
         }
 
-        private static bool ScreenConnection(PS p, PS holder, double bx, ref double x, ref double y)
+        private bool ScreenConnection(PS p, PS holder, double bx, ref double x, ref double y)
         {
             var def = p.Own;
             var pass = def.Concern;
-            if (def.In.Human || !pass.Active || holder != pass.From || bx > 62 || bx < 15 || p.Row < 2 ||
+            if (def.In.Human && _c.MatchScreenHuman <= 0 || !pass.Active || holder != pass.From || bx > 62 || bx < 15 || p.Row < 2 ||
                 p.Gk || ThreatLane(p.Team, pass.To.Y) != pass.Lane) return false;
             double hx = Gx(p.Team, holder.X), hy = Gy(p.Team, holder.Y);
             double rx = Gx(p.Team, pass.To.X + 0.55 * pass.To.VX), ry = Gy(p.Team, pass.To.Y + 0.55 * pass.To.VY);

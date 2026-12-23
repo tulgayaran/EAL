@@ -425,7 +425,7 @@
 .dvw-top { justify-content: flex-end; align-items: center; margin-bottom: 6px; flex-shrink: 0; }
 .dvw-top-label { font-size: 11px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin: 0 8px 0 0; padding: 0; }
 .dvw-head { font-size: 11px; -unity-font-style: bold; color: var(--dim); letter-spacing: 1px; margin: 8px 0 2px 6px; padding: 0; }
-.attr-trend { width: 15px; height: 15px; flex-shrink: 0; align-self: center; margin: 0; }   /* eğilim oku (PlayerPage.TrendArrow): yükselen nitelik sağ yukarı yeşil, düşen sağ aşağı kırmızı */
+.attr-trend { width: 15px; height: 15px; flex-shrink: 0; align-self: center; margin: 0; }   /* eğilim oku (PlayerPage.TrendArrow): dolu yön oku — çok yükselen dik yukarı yeşil, yükselen sağ yukarı sarı-yeşil, düşen sağ aşağı turuncu, çok düşen dik aşağı kırmızı */
 .dvw-val { width: 24px; flex-shrink: 0; font-size: 13px; -unity-font-style: bold; -unity-text-align: middle-right; margin: 0; padding: 0; }
 .lpw-axis-label.dvw-x { width: 40px; margin-left: -20px; }
 
@@ -537,6 +537,7 @@
 .inbox-word.link:hover { color: white; }
 .inbox-club { flex-direction: row; align-items: center; margin: 0 5px 3px 0; }   /* metindeki kulüp adı: amblem + ad (InboxFormat.ClubChip) */
 .inbox-club.tight { margin-right: 0; }
+.inbox-form-lead { flex-direction: row; align-items: flex-end; flex-shrink: 0; margin: 0; padding: 0; }   /* form satırının başı (kulüp adı + "form:"): alt alta satırlarda aynı genişlik — kutular aynı yerden başlar (InboxFormat.AlignLeads) */
 .form-chip.inbox-form-chip { width: 22px; height: 22px; font-size: 12px; margin: 0 3px 3px 0; }   /* mesajdaki form harfi (W yeşil · D sarı · L kırmızı — Home'daki kutu, bir tık büyük) */
 .inbox-club-badge { margin-right: 5px; }
 .inbox-club-name { font-size: 18px; -unity-font-style: bold; margin: 0; padding: 0; white-space: nowrap; }   /* metinden bir tık büyük, kulübün renginde (satır içinde) */
@@ -1757,7 +1758,7 @@
 .mp-score-scroll > .unity-scroll-view__content-viewport { padding-right: 2px; }
 .mp-score-val { width: 52px; font-size: 14px; -unity-font-style: bold; color: var(--accent); margin: 0; -unity-text-align: middle-center; }
 /* ---- Uzatma ve penaltı atışları (MatchPage) ---- */
-.mp-score-note { position: absolute; left: 0; right: 0; top: 100%; margin: -2px 0 0 0; padding: 0; font-size: 13px; -unity-font-style: bold; color: var(--dim); -unity-text-align: middle-center; white-space: nowrap; }   /* skorun altında: rövanşta "AGG 2-2", atışlarda "PENS 3-2" (mutlak: başlık yüksekliği değişmez) */
+.mp-score-note { position: absolute; right: 100%; top: 0; bottom: 0; margin: 0 10px 0 0; padding: 0; font-size: 13px; -unity-font-style: bold; color: var(--dim); -unity-text-align: middle-right; white-space: nowrap; }   /* saatin solunda (saat satırının dışına taşan mutlak konum; ek süre tabelasının karşılığı): rövanşta "AGG 2-2", atışlarda "3-2" — başlık yüksekliği değişmez */
 .mp-so { position: absolute; left: 50%; top: 8px; translate: -50% 0; padding: 6px 10px; background-color: rgba(10, 12, 18, 0.82); border-radius: 6px; flex-direction: column; }   /* atış paneli: sahanın üstünde ortada */
 .mp-so-row { flex-direction: row; align-items: center; height: 22px; }
 .mp-so-name { width: 120px; font-size: 13px; -unity-font-style: bold; color: white; margin: 0 6px 0 0; padding: 0; -unity-text-align: middle-right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

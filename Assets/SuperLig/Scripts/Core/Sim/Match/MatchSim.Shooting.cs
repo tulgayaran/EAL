@@ -281,6 +281,54 @@ namespace SuperLig.Core.Sim.Matches
             return target + (corner - offset) * control;
         }
 
+        /// <summary>SERBEST VURUŞ NİŞANI — karar (MatchFreeKickAim): vurucu kurayla düşen yanın köşesine nişan alır (direğin [1] m içi; çekiş serbest vuruş becerisine göre — 6'da yok, 18'de tam) ve
+        /// topu BARAJIN ÜSTÜNDEN aşırtır: nişan çizgisi barajdan geçiyorsa nişan yüksekliği, barajın en uzun adamını (boy + sıçrama) [2] m payla aşacak kadar yükselir (üst direğin altına kadar);
+        /// yetmezse topun kavisi yükselir (en çok [3] m — dönen değer). İsabeti vuruş hatası belirler (hata çarpanı [0]). Yeni kura çekilmez. [0] = 0: kapalı (nişan rastgele, hata ×0,76).</summary>
+        private double FreeKickTarget(int team, double x, double y, double skill, ref double aimY, ref double aimHeight)
+        {
+            var c = _c.MatchFreeKickAim;
+            double control = Clamp((skill - 6) / 12, 0, 1);
+            double corner = W / 2 + (aimY >= W / 2 ? 1 : -1) * (GoalHalf - c[1]);
+            aimY += (corner - aimY) * control;
+            double need = 0, at = 0;
+            foreach (var p in _wall)
+            {
+                if (!p.OnPitch || p.Team == team || p.Gk) continue;
+                double f = (Gx(team, p.X) - x) / Math.Max(0.1, L - x);
+                if (f <= 0.05 || f >= 0.95 || Math.Abs(Gy(team, p.Y) - (y + f * (aimY - y))) > 1.60) continue;   // barajın yanından geçecek top da (vuruş hatası payı) yüksekten gider
+                double top = p.P.HeightCm * 0.01 + BallRadius + 0.015 * p.A.Fm(Attr.JumpingReach) + c[2];
+                if (top > need) { need = top; at = f; }
+            }
+            if (need <= 0) return 0;
+            double hump = 4 * at * (1 - at);
+            aimHeight = Math.Max(aimHeight, Math.Min(2.15, (need - 1.48 * hump) / at));
+            double z = at * aimHeight + 1.48 * hump;
+            return z >= need ? 0 : Math.Min(c[3], (need - at * aimHeight) / hump);
+        }
+
+        /// <summary>NİŞAN SEÇİMİ — karar (MatchShotPick): ayakla vuruşta nişan kurayla çekilir (kale genişliğinde rastgele), sonra vurucunun becerisine göre kayar. Beceri = 0,6 × Finishing + 0,4 × Composure
+        /// (yorgunluk, moral ve baskıyla — Execution). Nötr becerinin ([2]) ÜSTÜNDE vurucu kalecinin kapattığı yanı görür ve açık köşeye nişan alır: çekiş = [0] × (beceri − [2]) / ([3] − [2]) / (1 + [1] × baskı),
+        /// köşe hedefi direğin [4] … [5] m içinde. ALTINDA nişan kalecinin kapattığı yere kayar ("kalecinin üstüne vurdu"): pay = [6] × ([2] − beceri) / ([2] − [7]). Kalecinin kapattığı yer: vurucudan kaleciye
+        /// çizilen doğrunun kale çizgisini kestiği nokta; kaleci tam ortadaysa açık yan kuranın düştüğü yandır. Kale boşsa (kaleci çıkmış / geçilmiş) usta bitirici ortaya nişan alır. Kafa vuruşu
+        /// (HeaderTarget), penaltı ve serbest vuruş kendi kuralıyla. Yeni kura çekilmez. [0] = 0: kapalı.</summary>
+        private double FootTarget(PS s, PS keeper, bool open, double x, double y, double target, double pressure)
+        {
+            var c = _c.MatchShotPick;
+            double see = Execution(s, 0.6 * s.A.Fm(Attr.Finishing) + 0.4 * s.A.Fm(Attr.Composure), pressure);
+            double level = see >= c[2] ? Clamp((see - c[2]) / Math.Max(0.1, c[3] - c[2]), 0, 1) : -Clamp((c[2] - see) / Math.Max(0.1, c[2] - c[7]), 0, 1);
+            double offset = target - W / 2;
+            if (keeper == null || open) return level > 0 ? target - offset * c[0] * level : target;   // boş kale: usta ortaya yuvarlar
+            double fraction = Clamp((Gx(s.Team, keeper.X) - x) / Math.Max(0.1, L - x), 0, 1);
+            if (fraction <= 0.02) return target;   // kaleci vurucunun gerisinde / hizasında: görülecek kapalı yan yok
+            double cover = y + (Gy(s.Team, keeper.Y) - y) / fraction, lean = cover - W / 2;
+            if (level <= 0)
+                return target + (Clamp(cover, W / 2 - GoalHalf + 0.5, W / 2 + GoalHalf - 0.5) - target) * c[6] * -level;   // zayıf bitirici: kalecinin üstüne
+            double control = c[0] * level / (1 + c[1] * Math.Max(0, pressure));
+            double side = Math.Abs(lean) < 0.25 ? (offset >= 0 ? 1 : -1) : -Math.Sign(lean);
+            double corner = W / 2 + side * (GoalHalf - (c[4] + (c[5] - c[4]) * level));
+            return target + (corner - target) * control;
+        }
+
         private double ShotSkill(PS s, ChanceType type, double longWeight, bool rounded)
         {
             if (type == ChanceType.Header || type == ChanceType.Corner)
@@ -318,14 +366,22 @@ namespace SuperLig.Core.Sim.Matches
         }
 
         // Vuruşun kaleci düzlemine varışında uzanabileceği yatay mesafe.
-        private double KeeperReach(PS gk, double seconds, double height, double targetY)
+        private double KeeperReach(PS gk, double seconds, double height, double targetY, ChanceType? kind = null)
         {
             double reflex = gk.A.Fm(Attr.Reflexes) / 20.0, agility = gk.A.Fm(Attr.Agility) / 20.0;
             double reaction = _c.MatchKeeperReactBase - _c.MatchKeeperReactReflex * reflex + 0.045 * Tire(gk) + 0.35 * FocusDelay(gk) + KeeperTimingDelay(gk, false);
+            // YER TUTMA — karar (MatchKeeperSet): iyi yer tutan kaleci şuta HAZIR yakalanır (ağırlığı dengede, ayakları yerde), hamlesi erken başlar; kötü yer tutan hâlâ yer ararken yakalanır, geç kalır:
+            // tepki süresi [0] × ([1] − Positioning) / 8 sn uzar / kısalır ([1] nötr değer: ligin ortalama kalecisi aynı kalır). Vuruşlarda geçerlidir (penaltı hariç: kaleci çizgide hazır bekler). [0] = 0: kapalı.
+            if (kind != null && kind != ChanceType.Penalty && _c.MatchKeeperSet[0] > 0) reaction += _c.MatchKeeperSet[0] * (_c.MatchKeeperSet[1] - gk.A.Fm(Attr.Positioning)) / 8.0;
+            // KORNERDE KALABALIK — karar (MatchCornerKeeperLate): korner kafasında kaleci topu geç görür (önü kalabalık, vuruş yakından ve aniden gelir): tepkisi bu kadar saniye gecikir. 0: kapalı.
+            if (kind == ChanceType.Corner && _c.MatchCornerKeeperLate > 0) reaction += _c.MatchCornerKeeperLate;
             double time = Math.Max(0, seconds - reaction);
             double build = Clamp((gk.P.HeightCm - 182) / 100.0, -0.15, 0.20);
             double span = _c.MatchKeeperSpanBase + build + _c.MatchKeeperSpanReflex * reflex + Math.Min(_c.MatchKeeperDiveMax, time * (_c.MatchKeeperDiveSpeed + _c.MatchKeeperDiveAgility * agility));
             double vertical = Math.Max(0, height - (1.28 + 0.42 * gk.A.Fm(Attr.AerialReach) / 20.0 + build));
+            // BİRE BİR — karar (MatchKeeperOneOnOne): bire bir vuruşta kalecinin kapattığı alan One on Ones'a bağlıdır — uzanması [0] × (One on Ones − [1]) / 8 m büyür ya da küçülür
+            // (kendini büyütme, doğru anda yere yatma); [1] nötr değerdir (ortalama kaleci aynı kalır). Öbür vuruşlarda etkisi yoktur. [0] = 0: kapalı.
+            if (kind == ChanceType.OneOnOne && _c.MatchKeeperOneOnOne[0] > 0) span += _c.MatchKeeperOneOnOne[0] * (gk.A.Fm(Attr.OneOnOnes) - _c.MatchKeeperOneOnOne[1]) / 8.0;
             // Hamlenin ürettiği hız zaten dalış mesafesine dahil. Sadece vuruştan önceki
             // yanal hız kaleciye ek mesafe sağlayabilir veya ters ayakta bırakabilir.
             bool inFlight = _shot != null && _keeperAtKick == gk.P.Id;
@@ -510,8 +566,13 @@ namespace SuperLig.Core.Sim.Matches
             if (header) speedAtKick += 0.35 * (Clamp(fin, 8, 20) - 15);
             double startX = Gx(shooter.Team, _b.X), startY = Gy(shooter.Team, _b.Y);
             double aimY = 34 + (Rnd() * 2 - 1) * 3.42, aimHeight = 0.15 + 2.10 * Rnd();
+            double lift = 0;
             if (header)
                 aimY = HeaderTarget(shooter.Team, gk, startX, startY, aimY, fin, pressure);
+            else if (freeKick && _c.MatchFreeKickAim[0] > 0)
+                lift = FreeKickTarget(shooter.Team, startX, startY, fin, ref aimY, ref aimHeight);
+            else if (_c.MatchShotPick[0] > 0 && type != ChanceType.Penalty && !freeKick)
+                aimY = FootTarget(shooter, gk, gkOut, startX, startY, aimY, pressure);
             var strike = ChooseStrike(shooter, type, dg, rounded);
             if (strike == ShotStyle.Placed)
             {
@@ -543,7 +604,7 @@ namespace SuperLig.Core.Sim.Matches
                 double seconds = Math.Max(0.3, Dist(startX, startY, meetX, meetY) / speedAtKick) / BallK;
                 double y = Gy(shooter.Team, meetY);
                 double z = freeKick ? FreeKickZ(aimHeight, fraction) : aimHeight * fraction;
-                double reach = KeeperReach(gk, seconds, z, y);
+                double reach = KeeperReach(gk, seconds, z, y, type);
                 stretch = Dist(keeperX, gk.Y, meetX, y) / reach;
                 // Kalecinin yetişememesi hem yanal açıklıkta hem uzanma zorluğunda sayılmasın.
                 double placement = q * (-0.17 + 0.23 * Clamp(stretch, 0, 2.1));
@@ -558,7 +619,8 @@ namespace SuperLig.Core.Sim.Matches
             {
                 Shooter = shooter, Assist = assist, Type = type, Cancel = lateShot, Flap = flap,
                 Stranded = stranded, Rounded = rounded, Open = gkOut, Rebound = rebound,
-                Outside = outside, Header = header, Geometry = geometry, Probability = estimate.q, Distance = dg, DangerAtKick = xg
+                Outside = outside, Header = header, Geometry = geometry, Probability = estimate.q, Distance = dg, DangerAtKick = xg,
+                Beaten = header && _c.MatchHeaderFree > 0 ? _aerialLoser : null, Lift = lift
             }, strike, aimY, aimHeight, estimate.xg, speedAtKick, fin, pressure, stride);
             // Topa sahip olma olayı, adımın ortasında oluşacak temastan önce yer almalı.
             if (!lateShot && (_chain == null || _chain.Team != shooter.Team)) StartChain(shooter.Team);
@@ -580,6 +642,7 @@ namespace SuperLig.Core.Sim.Matches
             OnShotContext?.Invoke(outside, xg, 0);
             OnShotEstimate?.Invoke(att.Index, shot.Geometry, xg, q, false, outcome == ShotOutcome.Goal);
             att.Stats.Shots++; att.Stats.Xg += xg; shooter.Rec.Shots++;
+            att.FlowShots.Add((_tm, xg));   // oyunun gidişi (MatchAiFlow): yapay zekâ menajerin okuduğu şut dengesi
             if (type != ChanceType.Penalty && !freeKick) ObserveChance(shooter, shot.DangerAtKick);
             if (Diag) { DbgPacked[att.Index, Math.Min(10, Packed(att.Index))]++; DbgPackedXg[att.Index, Math.Min(10, Packed(att.Index))] += xg; }
             if (_cntOwnHalf && _chain != null && _tm - _chain.StartSecond <= 15) { DbgCounter[att.Index, 2]++; DbgCounter[att.Index, 3] += (long)Math.Round(xg * 1000); _cntOwnHalf = false; }

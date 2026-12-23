@@ -583,6 +583,16 @@ namespace SuperLig.Core.Sim.Matches
         }
 
         // Her sonuç tek olaydır. Faul, deneme sayılır ama iki tarafa da temiz mücadele puanı vermez.
+        /// <summary>MÜCADELE BECERİSİ — karar (MatchDuelSkill): ikili mücadelenin (müdahale) ve çalım karşılamanın SONUCUNU savunmacının topu alma becerisi belirler: [0] × Tackling + [1] × Anticipation
+        /// + [2] × Strength + [3] × Decisions + [4] × Aggression (paylar; toplamı 1). Genel savunma puanı (Comp.Defend: Marking, Concentration… dâhil) pas kesmede, orta bloklamada, şut baskısında ve
+        /// tepki süresinde kalır — Marking'in kendi işi adamı yakın tutmak ve koşuyu izlemektir, mücadelenin sonucuna ayrıca girmez. [0] = 0: kapalı (mücadele de genel savunma puanıyla).</summary>
+        private double DuelSkill(PS d)
+        {
+            var w = _c.MatchDuelSkill;
+            return w[0] <= 0 ? d.Comp[(int)Comp.Defend]
+                : w[0] * d.A.Fm(Attr.Tackling) + w[1] * d.A.Fm(Attr.Anticipation) + w[2] * d.A.Fm(Attr.Strength) + w[3] * d.A.Fm(Attr.Decisions) + w[4] * d.A.Fm(Attr.Aggression);
+        }
+
         private MatchEvent CleanDuel(PS h, PS d, bool defenderWon, MatchPhase phase, Lane lane,
             string text, double reward = 0.03, double cost = 0.02)
         {
@@ -666,7 +676,7 @@ namespace SuperLig.Core.Sim.Matches
                 if (inPath && !blocked) chance = Math.Max(chance, _c.MatchTackleInPath * Math.Min(1.0, hard));
                 if ((swept ? SweptGap(h, d) : gapNow) > TackleReach(h, d, dribbling, blocked) || Rnd() > chance) continue;   // her adımda değil: müdahale fırsatı (%20; sürücüye ×1,8); altıpasta hemen (kale önünde topu tutan 3 rakibin arasında 2 sn dolaşamaz)
                 d.TackleCd = _tm + 5.0;
-                double A = Eff(h, ShieldCarry(h, d, hSpeed)), D = Eff(d, d.Comp[(int)Comp.Defend]);
+                double A = Eff(h, ShieldCarry(h, d, hSpeed)), D = Eff(d, DuelSkill(d));
                 double timing = dribbling && !swept ? TackleTiming(h, d) : 0;
                 double overrun = dribbling && !blocked ? TackleOverrun(h, d) : 0;
                 if (dribbling) D += 3.6 * timing + 3.5 * RecoveryLoad(h) - 2.5 * overrun;

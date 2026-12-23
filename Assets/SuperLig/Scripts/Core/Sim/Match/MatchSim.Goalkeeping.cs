@@ -130,7 +130,7 @@ namespace SuperLig.Core.Sim.Matches
                 if (_b.State == BallState.Loose)
                 {
                     double bsp = Math.Sqrt(_b.VX * _b.VX + _b.VY * _b.VY), pd = Dist(p.X, p.Y, _b.X, _b.Y);
-                    double run = bsp < 0.1 ? 0 : Math.Min(bsp * bsp / (2.0 * _b.RollDecel * BallK * BallK), bsp * Math.Min(_c.MatchLooseLeadMax, pd / 6.5));
+                    double run = bsp < 0.1 ? 0 : RollOn ? LooseTravel(Math.Min(_c.MatchLooseLeadMax, pd / 6.5)) : Math.Min(bsp * bsp / (2.0 * _b.RollDecel * BallK * BallK), bsp * Math.Min(_c.MatchLooseLeadMax, pd / 6.5));
                     sx = Gx(ti, Clamp(_b.X + (bsp < 0.1 ? 0 : _b.VX / bsp * run), 0.3, L - 0.3)); sy = Gy(ti, Clamp(_b.Y + (bsp < 0.1 ? 0 : _b.VY / bsp * run), 0.3, W - 0.3));
                 }
                 double evId = _b.State == BallState.Flight ? _b.FT0 : -1 - _looseSince;
@@ -255,9 +255,11 @@ namespace SuperLig.Core.Sim.Matches
             double ux = _b.VX / sp, uy = _b.VY / sp, dec = _b.RollDecel * BallK * BallK, stop = dec > 1e-6 ? sp / dec : 99;
             double tK = -1, tO = 99, tM = 99, kx = 0, ky = 0;
             var opp = _t[1 - ti].Pitch; var own = _t[ti].Pitch;
+            bool rollOn = RollOn; double eR = Math.Min(_b.Extra, sp), rR = sp - eR, runR = 0;   // yuvarlanma kuralı (MatchBallRoll): yol aynı alt adımlarla izlenir
             for (int i = 1; i <= 20 && tK < 0; i++)
             {
                 double tau = 0.25 * i, te = Math.Min(tau, stop), run = sp * te - 0.5 * dec * te * te;
+                if (rollOn) { runR += RollAdvance(ref rR, ref eR, 0.25); run = runR; }
                 double px = _b.X + ux * run, py = _b.Y + uy * run;
                 if (px < 0 || px > L || py < 0 || py > W) break;
                 if (tO > 98) foreach (var o in opp) if (ReachTime(o, px, py, 1.3) <= tau) { tO = tau; break; }

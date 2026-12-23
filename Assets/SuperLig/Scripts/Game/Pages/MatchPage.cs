@@ -108,7 +108,7 @@ namespace SuperLig.Game.Pages
         // görsel öğeler
         private Label _score, _clockLbl, _status;
         private Label _addedLbl; private int _addedShown = -1;
-        private Label _noteLbl; private VisualElement _soPanel; private string _soSig;   // skorun altındaki not (toplam / atış skoru) ve atış paneli
+        private Label _noteLbl; private VisualElement _soPanel; private string _soSig;   // saatin solundaki not (toplam / atış skoru) ve atış paneli
         private VisualElement _ctl, _ctlSpacer; private Label _ctlAtt; private float _attLeft = float.NaN, _statusMax = float.NaN;   // kontrol şeridi; seyirci yazısı ("Attendance 52,341") saatin altında, şeridin içinde (PlaceAttendance)   // uzatma tabelası: saatin sağında kırmızı "+3" (MatchReport.AddedFirst / AddedSecond; 43'ten / 88'den devre sonuna kadar)
         private VisualElement _pitch, _ticker, _bench, _scores, _stats;
         private VisualElement _body, _leftCol, _rightCol, _centre;   // gövde, yan sütunlar, orta sütun: maç başı sahnesinde sütunlar gizlenir, gövde çim yeşili olur, saha ekranın ortasına iner (IntroStage, StageLayout)
@@ -1758,8 +1758,8 @@ namespace SuperLig.Game.Pages
             var clockRow = new VisualElement(); clockRow.AddToClassList("mp-clock-row");
             _clockLbl = new Label("0'"); _clockLbl.AddToClassList("mp-clock"); clockRow.Add(_clockLbl);
             _addedLbl = new Label("") { pickingMode = PickingMode.Ignore, tooltip = "Added time" }; _addedLbl.AddToClassList("mp-added"); _addedLbl.style.display = DisplayStyle.None; clockRow.Add(_addedLbl); _addedShown = -1;
+            _noteLbl = new Label("") { pickingMode = PickingMode.Ignore }; _noteLbl.AddToClassList("mp-score-note"); clockRow.Add(_noteLbl);   // rövanşta toplam skor, atışlarda atış skoru: saatin hemen SOLUNDA, satırın dışına taşan mutlak konumda (ek süre tabelasının karşılığı; başlık yüksekliği değişmez — skorun altındayken saha panelinin altında kalıyordu)
             mid.Add(clockRow);
-            _noteLbl = new Label("") { pickingMode = PickingMode.Ignore }; _noteLbl.AddToClassList("mp-score-note"); mid.Add(_noteLbl);   // rövanşta toplam skor, atışlarda atış skoru (mutlak konum: başlık yüksekliği değişmez)
             h.Add(mid);
             var right = new VisualElement(); right.AddToClassList("row"); right.style.alignItems = Align.Center; right.style.flexGrow = 1;
             right.Add(ClubLogos.Badge(ac, 40, 12)); var an = new Label(ac?.DisplayName ?? "?"); an.AddToClassList("mp-team"); right.Add(an);
@@ -2216,14 +2216,14 @@ namespace SuperLig.Game.Pages
             return mm >= cap ? $"{cap}+{mm - cap}:{s}" : $"{mm:00}:{s}";
         }
         // =====================================================================
-        // Uzatma ve penaltı atışları: skorun altındaki not, atış paneli, atıcı sırası penceresi
+        // Uzatma ve penaltı atışları: saatin solundaki not, atış paneli, atıcı sırası penceresi
         // =====================================================================
-        /// <summary>Skorun altındaki not (başlık): rövanşta iki maçın toplamı ("AGG 2-2"), atışlar başlayınca atış skoru ("PENS 3-2", gösterim saatine göre). Atış paneli de burada yenilenir.</summary>
+        /// <summary>Saatin solundaki not (başlık): rövanşta iki maçın toplamı ("AGG 2-2"), atışlar başlayınca atış skoru ("3-2" — saatin yerinde zaten "PENS" yazar; gösterim saatine göre). Atış paneli de burada yenilenir.</summary>
         private void RefreshScoreNote(MatchReport r)
         {
             if (_noteLbl == null) return;
             var ko = _my.Engine.Knockout; string txt = "";
-            if (r.ShootoutSeconds > 0 && _clock >= r.ShootoutSeconds - 0.01) { var (ph, pa, _, _) = ShootoutAt(r, _clock); txt = $"PENS {ph}-{pa}"; }
+            if (r.ShootoutSeconds > 0 && _clock >= r.ShootoutSeconds - 0.01) { var (ph, pa, _, _) = ShootoutAt(r, _clock); txt = $"{ph}-{pa}"; }
             else if (ko != null && ko.SecondLeg)
             {
                 int hg = 0, ag = 0; foreach (var e in r.Events) { if (e.Second > _clock) break; if (e.IsGoal && (_finished || GoalShownAt(e) <= _clock)) { if (e.Team == 0) hg++; else ag++; } }
@@ -2841,8 +2841,8 @@ namespace SuperLig.Game.Pages
             {
                 if (!_formCards[team].TryGetValue(lp.PlayerId, out var c)) continue;
                 double rating = _finished ? lp.Rec.Rating : lp.Rec.RatingAt(_clock / Math.Max(1.0, _my.Engine.Report.TotalSeconds > 0 ? _my.Engine.Report.TotalSeconds : 5600));   // canlı puan: maç ilerledikçe açılır (erken dakikalarda birkaç olay puanı uçurmaz)
-                c.rating.text = rating.ToString("0.0");
-                RatingStyle(c.rating, rating);
+                if (pin.Contains(lp.PlayerId)) InBadge(c.rating);   // girmesi bekleniyor (onaylandı, ekranda henüz olmadı): puanı yok — mavi "IN" (eskiden 0.0 yazıyordu)
+                else { c.rating.text = rating.ToString("0.0"); RatingStyle(c.rating, rating); }
                 c.energy.style.width = new Length((float)Math.Max(0, Math.Min(100, lp.Energy)), LengthUnit.Percent);
                 c.energy.style.backgroundColor = lp.Energy >= 70 ? AttrHigh : lp.Energy >= 45 ? AttrMid : AttrLow;
                 ApplyCardMarks(lp, c.marks); ApplyFace(lp, c.marks.parent, 15f);
@@ -2972,13 +2972,12 @@ namespace SuperLig.Game.Pages
                 var r = Boot.Send(new MatchTacticCommand { MatchKey = _my.Match.Key, Chain = StampChain(e), Style = (int)curStyle, Mentality = (int)mt });
                 if (!r.Ok) { UIShell.Instance.Toast(r.Message); RefreshBarLabels(); return; }
                 ApplyNewCommands(_my);
-                UIShell.Instance.Toast($"{Tactic.MentalityLabel(mt)} sent at {ClockText(e.Report, _clock, false)}" +
-                    (PendingTactic() == null ? " · Active" : " · Next possession"));
+                UIShell.Instance.Toast(Tactic.MentalityLabel(mt) + (PendingTactic() == null ? "" : " — from the next possession"));   // karar: bildirimde saat yok
                 RefreshBarLabels();
             });
             ment.Add(_mentDd); row.Add(ment);
             var btns = new VisualElement(); btns.AddToClassList("mp-bar-btns");
-            var ins = new Button(() => ShowInstructionsModal()) { text = "INSTRUCTIONS", tooltip = "Match instructions — reach the players in 3–5 minutes" }; ins.AddToClassList("tool-btn"); ins.AddToClassList("mp-bar-btn"); ins.AddToClassList("mp-ins"); btns.Add(ins);
+            var ins = new Button(() => ShowInstructionsModal()) { text = "INSTRUCTIONS", tooltip = "Match instructions" }; ins.AddToClassList("tool-btn"); ins.AddToClassList("mp-bar-btn"); ins.AddToClassList("mp-ins"); btns.Add(ins);
             _insBtn = ins;   // SHOUTS gibi: verilebilirken turuncu çerçeve ve yazı, maç bitince / komut hakkı yokken kapalı ve soluk (RefreshShoutsBtn)
             var shouts = new Button(ShowShouts) { text = "SHOUTS", tooltip = "Touchline shouts" }; shouts.AddToClassList("tool-btn"); shouts.AddToClassList("mp-bar-btn"); shouts.AddToClassList("mp-shouts"); btns.Add(shouts);
             _shoutsBtn = shouts; RefreshShoutsBtn(); shouts.schedule.Execute(RefreshShoutsBtn).Every(300);   // bağırılamayan dönemde kapalı (soluk), bağırılabilirken turuncu
@@ -3063,8 +3062,8 @@ namespace SuperLig.Game.Pages
                 if (inXi)
                 {
                     double rating = _finished ? lp.Rec.Rating : lp.Rec.RatingAt(_clock / Math.Max(1.0, _my.Engine.Report.TotalSeconds > 0 ? _my.Engine.Report.TotalSeconds : 5600));
-                    c.rating.text = rating.ToString("0.0");
-                    RatingStyle(c.rating, rating);
+                    if (pin.Contains(lp.PlayerId)) InBadge(c.rating);   // girmesi bekleniyor: puanı yok — mavi "IN"
+                    else { c.rating.text = rating.ToString("0.0"); RatingStyle(c.rating, rating); }
                 }
                 double en = lp.OnPitch || lp.Used ? lp.Energy : World.GetPlayer(lp.PlayerId)?.Condition ?? 0;
                 c.energy.style.width = new Length((float)Math.Max(0, Math.Min(100, en)), LengthUnit.Percent);
@@ -3104,7 +3103,7 @@ namespace SuperLig.Game.Pages
 
         private VisualElement _shoutModal;
         /// <summary>SHOUTS penceresi (alt şerit): altı bağırış düğmesi, açıklama ve ipucu YOK (motorun bağlam değerlendirmesi MatchSim.ShoutFit yalnız uygulamada kullanılır; menajer anı kendi okur). Biri gönderilince (MatchShoutCommand,
-        /// sonraki sahiplikte uygulanır) hepsi motorun kurasıyla 15–20 maç dakikası kapalıdır; kilitliyken üstte kalan süre / "on its way" satırı, açıkken satır yok; devre arası sayacı sıfırlar
+        /// sonraki sahiplikte uygulanır) hepsi motorun kurasıyla 15–20 maç dakikası kapalıdır; pencerede durum satırı yoktur (karar: kalan süre de "on its way" da yazmaz — düğmeler kapalıdır); devre arası sayacı sıfırlar
         /// (devre arasında buradan da bağırılabilir; bağırılmadıysa ikinci yarıya çıkarken sorulur — HalfShoutPrompt).</summary>
         private void ShowShouts()
         {
@@ -3138,11 +3137,8 @@ namespace SuperLig.Game.Pages
                 _insBtn.SetEnabled(open); _insBtn.EnableInClassList("ready", open);
                 if (!Spec && _my?.Engine != null && MyClub != null)
                 {
-                    var engine = _my.Engine;
-                    var times = engine.InstructionTimes(MyTeam);
-                    _insBtn.text = times.due >= 0 && !engine.Done
-                        ? "DUE " + ClockText(engine.Report, times.due, false) : "INSTRUCTIONS";
-                    _insBtn.tooltip = InstructionStatus(engine, MyTeam);
+                    _insBtn.text = "INSTRUCTIONS";   // karar: düğmede saat / "DUE" yok — yalnız adı
+                    _insBtn.tooltip = "Match instructions";
                 }
             }   // atışlarda talimat yok
             if (_tacBtn != null && _soPause && _tacBtn.enabledSelf) _tacBtn.SetEnabled(false);   // atışlarda değişiklik / taktik yok
@@ -3156,10 +3152,9 @@ namespace SuperLig.Game.Pages
         private void RefreshShoutModal()
         {
             var card = _shoutModal; if (card == null) return;
-            bool locked = ShoutLocked(out bool pending, out double left);
+            bool locked = ShoutLocked(out _, out _);
             var sub = card.Q<Label>(className: "mp-shout-sub");
-            sub.text = pending ? "Shout on its way — the players hear it at the next break in play" : left > 0 ? $"The players need a breather — next shout in {Math.Max(1, (int)Math.Ceiling(left / 60.0))}'" : CommandsLocked ? LockedMessage : "";
-            sub.EnableInClassList("warn", locked); sub.style.display = locked ? DisplayStyle.Flex : DisplayStyle.None;   // açıkken açıklama yok
+            sub.text = ""; sub.style.display = DisplayStyle.None;   // karar: pencerede durum yazısı yok (kalan süre, "on its way" yazmaz) — bağırılamayan dönemde düğmeler kapalıdır, o kadar
             var list = card.Q<VisualElement>(className: "mp-shout-list"); list.Clear();
             for (int i = 0; i < Shouts.Count; i++)
             {
@@ -3689,6 +3684,13 @@ namespace SuperLig.Game.Pages
         private static string ShortComp(CompetitionKind c) => c switch { CompetitionKind.SuperLig => "PL", CompetitionKind.ChampionsLeague => "CL", CompetitionKind.EuropaLeague => "EL", CompetitionKind.FaCup => "FA", CompetitionKind.LeagueCup => "CC", CompetitionKind.CommunityShield => "CS", _ => "FR" };
 
         /// <summary>Puan rozeti (FM): 7,0+ yeşil (siyah yazı), 6,5–6,9 gri, 6,3–6,4 turuncu, 6,2 ve altı kırmızı; yazı beyaz, altlık yuvarlak (mp-frating).</summary>
+        /// <summary>Girmesi beklenen oyuncunun rozeti (onaylanan değişiklik ekranda henüz olmadı): puanı yoktur — mavi "IN" (taktik penceresindeki kartla aynı). Oyuncu girince RatingStyle rozeti puana çevirir.</summary>
+        private static void InBadge(Label l)
+        {
+            l.text = "IN"; l.EnableInClassList("green", false); l.style.opacity = 1f; l.style.color = Color.white; l.style.unityFontStyleAndWeight = FontStyle.Bold;
+            l.style.unityTextOutlineWidth = 0f; l.style.backgroundColor = new Color(0.20f, 0.45f, 0.75f);
+        }
+
         private static void RatingStyle(Label l, double rating)
         {
             bool green = rating >= 7.0; bool red = rating <= 6.2 + 1e-9;
@@ -4092,11 +4094,16 @@ namespace SuperLig.Game.Pages
             }
             _snap = false;
             float lift = _scene.BallLift;   // 0 yerde … 1 = 4,5 m
+            // KALE ÖNÜNDE TOP GERÇEK YERİNDE (karar, yalnız görüntü): yukarı kayma kale çizgisine yaklaşırken söner — kale ağzının ± 8 m'sinde çizgiye 8 m'de tam, çizgide ve ağın içinde sıfır; yanlarda ± 14 m'den
+            // uzakta kayma tamdır. Yukarı kaymış top direğin öbür yanında görünüyordu: üst direğin dibinden giren gol dışarı gidiyor, alt direğin dışından giden şut kaleye giriyor gibi çiziliyordu.
+            // Kale önünde yükseklik topun büyüklüğünden ve gölgesinden okunur.
+            float goalDist = Mathf.Min(_scene.BallX, 100f - _scene.BallX) * (float)MatchSim.L / 100f, goalSide = Mathf.Abs(_scene.BallY - 50f) * (float)MatchSim.W / 100f;
+            float rise = 1f - (1f - Mathf.Clamp01(goalDist / 8f)) * (1f - Mathf.Clamp01((goalSide - 8f) / 6f));
             // gölge yerde kalır (yükseldikçe büyür, solar); top yukarı kayar ve büyür
             _ballShadow.style.left = new Length(bx, LengthUnit.Percent); _ballShadow.style.top = new Length(by, LengthUnit.Percent); _ballShadow.style.display = DisplayStyle.Flex;
             float ss = 1f + 0.8f * lift; _ballShadow.style.scale = new Scale(new Vector2(ss, ss)); _ballShadow.style.opacity = 0.55f - 0.30f * lift;
             _ball.style.left = new Length(bx, LengthUnit.Percent); _ball.style.top = new Length(by, LengthUnit.Percent); _ball.style.display = DisplayStyle.Flex;
-            _ball.style.translate = new Translate(new Length(-50, LengthUnit.Percent), new Length(-50 - 420f * lift, LengthUnit.Percent));   // 4,5 m'de ~4 top çapı yukarı: havadaki top (üstten kaçan şut, orta) bir bakışta okunur
+            _ball.style.translate = new Translate(new Length(-50, LengthUnit.Percent), new Length(-50 - 420f * lift * rise, LengthUnit.Percent));   // 4,5 m'de ~4 top çapı yukarı: havadaki top (üstten kaçan şut, orta) bir bakışta okunur
             float sc = 1f + 1.0f * lift; _ball.style.scale = new Scale(new Vector2(sc, sc));   // yükseldikçe en çok 2 katına büyür (tepe yüksekliği uçuş uzaklığıyla: kısa top az yükselir), gölgesi yerde kalır
             // top yuvarlanır: gidilen yol kadar (3 m'de bir tur) — StreamingAssets/ball1..4.png varsa kare dizisi 2-3-4-1 sırayla oynar (sağa giderken ileri, sola giderken geri; 0,75 m'de bir kare, havada da),
             // yoksa tek görsel döner; ölü top taşınması (8 m üstü sıçrama) ilerletmez
@@ -4493,11 +4500,11 @@ namespace SuperLig.Game.Pages
                 if (!r.Ok) errors.Add(r.Message);
                 else
                 {
-                    presetNote = $"Tactic {toPreset + 1} sent at {ClockText(e.Report, _clock, false)}";
+                    presetNote = $"Tactic {toPreset + 1} sent";   // karar: saat ve dakika yok
                     if (prior == wanted) presetNote += " · Instructions unchanged";
                     else if (tac != null && wanted == tac.PackInstructions())
                         presetNote += prior >= 0 ? " · Pending instructions cancelled" : " · Instructions unchanged";
-                    else presetNote += prior >= 0 ? " · Replaces instructions (3–5 min)" : " · Instructions in 3–5 min";
+                    else presetNote += prior >= 0 ? " · Replaces the pending instructions" : " · Instructions follow";
                     presetNote += "\n";
                     ApplyNewCommands(_my); curS = prT.Style; curM = prT.Mentality;
                 }
@@ -4966,17 +4973,13 @@ namespace SuperLig.Game.Pages
             return value;
         }
 
+        /// <summary>Talimat penceresinin durum satırı — yalnız söz (karar: saat, dakika, "DUE / Expected at" yok): iptal edildi · oyunculara gidiyor · yoksa boş.</summary>
         private static string InstructionStatus(MatchSim engine, int team)
         {
             var times = engine.InstructionTimes(team);
-            string Clock(double at) => ClockText(engine.Report, at, true);
-            if (times.cancelled >= 0) return $"Cancelled at {Clock(times.cancelled)}. Current instructions retained.";
-            if (times.sent < 0) return "Changes take 3–5 match minutes from the next possession.";
-            string sent = $"Sent to players at {Clock(times.sent)}";
-            if (times.replaces >= 0) sent += $" (replaced {Clock(times.replaces)})";
-            if (times.active >= 0) return sent + $" · Active since {Clock(times.active)}";
-            if (engine.Done) return sent + " · Match ended before activation.";
-            return sent + $" · Expected at {Clock(times.due)}";
+            if (times.cancelled >= 0) return "Cancelled — current instructions kept.";
+            if (times.sent < 0 || times.active >= 0 || engine.Done) return "";
+            return "On their way to the players.";
         }
 
         private void ShowInstructionsModal(Action back = null)
@@ -4991,9 +4994,10 @@ namespace SuperLig.Game.Pages
             var current = pendingPacked >= 0 ? Tactic.UnpackInstructions(pendingPacked) : (e.TacticOf(team)?.InstrCopy() ?? tac.InstrCopy());
             var draft = (int[])current.Clone();
             card.Add(TacticsPage.InstructionColumns(draft, null, e.TacticOf(team) ?? tac));   // uyarılar motordaki (o anki) stil / mentaliteye göre
-            var note = new Label(queued ? "Queued for the next possession. A new order replaces this request." :
-                InstructionStatus(e, team) + (pendingPacked >= 0 ? " · New orders replace this one." : ""));
-            note.style.whiteSpace = WhiteSpace.Normal; note.AddToClassList("muted"); note.style.fontSize = 11; note.style.marginTop = 4; card.Add(note);
+            string status = queued ? "On their way to the players." : InstructionStatus(e, team);
+            if (pendingPacked >= 0) status = (status.Length > 0 ? status + " " : "") + "A new order replaces this one.";
+            var note = new Label(status);
+            note.style.whiteSpace = WhiteSpace.Normal; note.AddToClassList("muted"); note.style.fontSize = 11; note.style.marginTop = 4; note.style.display = status.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None; card.Add(note);
             var actions = new VisualElement(); actions.AddToClassList("row"); actions.AddToClassList("modal-actions"); actions.style.marginTop = 10;
             var apply = new Button(() =>
             {
@@ -5003,11 +5007,10 @@ namespace SuperLig.Game.Pages
                 var r = Boot.Send(new MatchInstructionsCommand { MatchKey = _my.Match.Key, Chain = StampChain(e), Packed = packed });
                 if (!r.Ok) { UIShell.Instance.Toast(r.Message); return; }
                 ApplyNewCommands(_my);
-                string sent = ClockText(e.Report, _clock, false);
                 bool revert = packed == e.TacticOf(team).PackInstructions();
                 string message = revert ? "Keep current instructions" : pendingPacked >= 0 ?
                     "Replacement instructions sent" : "Instructions sent";
-                UIShell.Instance.Toast($"{message} at {sent}" + (revert ? "" : " · 3–5 minutes from the next possession"));
+                UIShell.Instance.Toast(message + (revert ? "" : " — the players need a few minutes"));   // karar: bildirimde saat ve dakika yok
                 UIShell.Instance.CloseModal(); back?.Invoke();
             }) { text = "APPLY  ▶" }; apply.AddToClassList("setup-btn"); apply.AddToClassList("compact"); actions.Add(apply);
             var discard = new Button(() => { UIShell.Instance.CloseModal(); back?.Invoke(); }) { text = "DISCARD" }; discard.AddToClassList("tool-btn"); discard.style.marginLeft = 10; discard.style.height = 32; actions.Add(discard);   // taslak atılır, pencere kapanır (APPLY de kapatır); taktik penceresinden gelindiyse ona dönülür

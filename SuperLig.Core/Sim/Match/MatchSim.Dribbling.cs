@@ -39,6 +39,21 @@ namespace SuperLig.Core.Sim.Matches
                     && _b.X > 0.2 && _b.X < L - 0.2 && _b.Y > 0.2 && _b.Y < W - 0.2) return;
             }
             h.TapStride = 0;
+            // DOKUNUŞ GİDECEĞİ YÖNE (karar, MatchChaseTouch): yeni dokunuş topu koşu yönüne değil sürüş hedefine doğru iter; koşu yönünden en çok, oyuncunun o hızda bir adımda dönebileceği kadar ayrılır —
+            // tan(açı) = ivme × adım × [2] / hız, en çok [3]°: hızlı koşan geniş kavisle, yavaşlayan keskin döner. Trigonometri yok (yalnız karekök; [3] için DMath): eşzamanlı oyunda bit bit aynı.
+            var cht = _c.MatchChaseTouch;
+            if (cht != null && cht.Length >= 4 && cht[0] > 0)
+            {
+                double qx = h.TX - h.X, qy = h.TY - h.Y, ql = Math.Sqrt(qx * qx + qy * qy);
+                if (ql > 1.5)
+                {
+                    qx /= ql; qy /= ql;
+                    double capRad = Clamp(cht[3], 1, 89) * DMath.PI / 180, tanMax = DMath.Sin(capRad) / DMath.Cos(capRad);
+                    double tan = Math.Min(tanMax, RunAcceleration(h, Tire(h)) * Dt * cht[2] / Math.Max(0.5, speed)), cs = 1 / Math.Sqrt(1 + tan * tan), sn = tan * cs;
+                    if (ux * qx + uy * qy >= cs) { ux = qx; uy = qy; }
+                    else { double sg = ux * qy - uy * qx >= 0 ? 1 : -1, rx = ux * cs - uy * sn * sg, ry = uy * cs + ux * sn * sg; ux = rx; uy = ry; }
+                }
+            }
             double reach = 0.74 + running * (1.0 + 0.64 * (1 - skill)) * (1 - 0.65 * crowd);
             double side = h.P.PreferredFoot == Foot.Left ? -1.0 : 1.0;
             if (defender != null && crowd > 0.25)
@@ -219,7 +234,7 @@ namespace SuperLig.Core.Sim.Matches
             h.FeintCd = _tm + 1.2 + 0.8 * Tire(h);
             double A = Eff(h, 0.60 * h.Comp[(int)Comp.Carry] + 0.18 * h.A.Fm(Attr.Balance)
                 + 0.12 * h.A.Fm(Attr.Agility) + 0.10 * h.A.Fm(Attr.Flair));
-            double Dd = Eff(ch, 0.78 * ch.Comp[(int)Comp.Defend] + 0.22 * ch.A.Fm(Attr.Anticipation));
+            double Dd = Eff(ch, 0.78 * DuelSkill(ch) + 0.22 * ch.A.Fm(Attr.Anticipation));
             A += 2.6 * exit.wrongWay - 3.5 * RecoveryLoad(h);
             // karşıdaki rakibe yön kırma da karşıdan çalımdır (MatchHeadOn): ek zorluk ve beceri tavanı
             var ho = _c.MatchHeadOn; bool frontF = ho != null && ho.Length >= 6 && ho[0] >= 0

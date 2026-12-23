@@ -15,7 +15,7 @@ namespace SuperLig.Core.Sim.Matches
             public BallState State = BallState.Dead; public double X = L / 2, Y = W / 2, Z, VX, VY; public PS Holder; public int LastTeam;
             public double CrossBend;
             public PS PressedBy; // Açık oyun pası çıktığında gerçekten baskı yapan rakip.
-            public double FX0, FY0, FX1, FY1, FT0, FT1, PX, PY, VZ; /* VZ: boşta topun düşey hızı (sekme) */ public double RollDecel = 3.0; /* sahipsiz topun yerdeki yavaşlaması (m/sn²; top başına kura — GameConfig.MatchBallRollDecel) */ public bool Lofted, IsShot, IsCross, Chip, Switch, Central, Rushed, Throw, PassFlight; /* Throw: taç atışı — elden, alçak yay (çıkış 1,95 m), ofsayt yok, kısa taçta (15 m altı) hava düellosu değil kontrol */ public HashSet<PS> Rolled = new HashSet<PS>(); public PS Receiver, Passer; public ShotOutcome Outcome; public ChanceType Chance; public PS Assist; public double DeliveryMul = 1; /* ortanın kalitesi: bu ortadan / kornerden vurulan kafanın xG çarpanı — korner tehlikesi, ters ayakla orta (Cross kurar, Xg okur) */ public byte FootTag; public PS FootTagBy; public double FootTagAt; /* ölçüm (Diag): bu vuruşun ayak sınıfı — 1 / 2 stoper kendi / ters tarafında pas, 3 / 4 kendi / ters ayakla açık oyun ortası (DbgFoot) */
+            public double FX0, FY0, FX1, FY1, FT0, FT1, PX, PY, VZ; /* VZ: boşta topun düşey hızı (sekme) */ public double Extra, RollVs; /* MatchBallRoll — Extra: boşa giden yerden pasın henüz sönmemiş fazla hızı (m/sn, top hızı çarpanlı; topun hızının içindedir); RollVs: bu topta yavaşlamanın azalmaya başladığı hız (çarpanlı; 0: sabit yavaşlama) */ public double RollDecel = 3.0; /* sahipsiz topun yerdeki yavaşlaması (m/sn²; top başına kura — GameConfig.MatchBallRollDecel) */ public bool Lofted, IsShot, IsCross, Chip, Switch, Central, Rushed, Throw, PassFlight; /* Throw: taç atışı — elden, alçak yay (çıkış 1,95 m), ofsayt yok, kısa taçta (15 m altı) hava düellosu değil kontrol */ public HashSet<PS> Rolled = new HashSet<PS>(); public PS Receiver, Passer; public ShotOutcome Outcome; public ChanceType Chance; public PS Assist; public double DeliveryMul = 1; /* ortanın kalitesi: bu ortadan / kornerden vurulan kafanın xG çarpanı — korner tehlikesi, ters ayakla orta (Cross kurar, Xg okur) */ public byte FootTag; public PS FootTagBy; public double FootTagAt; /* ölçüm (Diag): bu vuruşun ayak sınıfı — 1 / 2 stoper kendi / ters tarafında pas, 3 / 4 kendi / ters ayakla açık oyun ortası (DbgFoot) */
         }
 
         /// <summary>Top hızı çarpanı (GameConfig.MatchBallSpeed; ≤ 0 → 1): bütün uçuşlar ve serbest top bu kat hızlı (aynı yol, süre / k).</summary>
@@ -92,6 +92,15 @@ namespace SuperLig.Core.Sim.Matches
             if (_b.Z < 0) _b.Z = 0;
             double sp = Math.Sqrt(_b.VX * _b.VX + _b.VY * _b.VY);
             if (sp <= 0) return;
+            if (RollOn)
+            {   // yuvarlanma kuralı (MatchBallRoll): havadaki bölüm eskisi gibi, yerdeki bölüm alt adımlarla
+                double ex = Math.Min(_b.Extra, sp), roll = sp - ex, way = 0;
+                if (tAir > 0) { double el = Math.Min(tAir, roll / (0.6 * k2)), nx = Math.Max(0, roll - el * 0.6 * k2); way += 0.5 * (roll + nx) * el + ex * tAir; roll = nx; }
+                way += RollAdvance(ref roll, ref ex, dt - tAir);
+                _b.X += _b.VX * (way / sp); _b.Y += _b.VY * (way / sp);
+                double ns = roll + ex; _b.VX *= ns / sp; _b.VY *= ns / sp; _b.Extra = ex;
+                return;
+            }
             // Önce havadaki, sonra yerdeki bölümü hız azalışıyla birlikte hesapla.
             // Adım içinde duran top, oyuncunun kovaladığı v²/(2a) noktasını geçmemeli.
             double speed = sp;
@@ -107,6 +116,36 @@ namespace SuperLig.Core.Sim.Matches
             double travel = Segment(tAir, 0.6 * k2) + Segment(dt - tAir, _b.RollDecel * k2);
             _b.X += _b.VX * (travel / sp); _b.Y += _b.VY * (travel / sp);
             _b.VX *= speed / sp; _b.VY *= speed / sp;
+        }
+
+        /// <summary>YUVARLANMA — karar (MatchBallRoll {eşik, pay, artık, sönme}): yerdeki sahipsiz top sabit frenle bir anda durmaz. Hızı eşiğin üstündeyken eskisi gibi yavaşlar (RollDecel); eşiğin
+        /// (min([0], [1] × sahipsiz kaldığı andaki hızı) m/sn) altına inince yavaşlaması hızıyla orantılı küçülür (RollDecel × hız / eşik + [2]) — top ağır ağır yuvarlanmayı sürdürür, saniyeler sonra durur.
+        /// Boşa giden yerden pas hedefinde bir anda yavaşlamaz: MatchLooseKeep ile kesilen hız "fazla hız" (Extra) olarak topta kalır ve [3] sn'de söner. [0] = 0: kural kapalı.</summary>
+        private bool RollOn => _c.MatchBallRoll[0] > 0;
+        /// <summary>Yerdeki sahipsiz topun h sn'lik alt adımı. roll: yuvarlanma hızı, extra: fazla hız (ikisi de top hızı çarpanlı m/sn). Dönen: gidilen yol. Yalnız dört işlem — iki bilgisayarda aynı sonuç.</summary>
+        private double RollStep(ref double roll, ref double extra, double h)
+        {
+            double k = BallK, d = _b.RollDecel * k * k, vs = _b.RollVs, r0 = roll, e0 = extra;
+            if (vs < 1e-6) roll = Math.Max(0, r0 - d * h);
+            else if (r0 > vs) roll = Math.Max(vs, r0 - d * h);
+            else { roll = (r0 - _c.MatchBallRoll[2] * k * k * h) / (1 + d / vs * h); if (roll < 0) roll = 0; }
+            double tau = _c.MatchBallRoll[3] / k;
+            extra = tau > 1e-6 && e0 > 0 ? e0 / (1 + h / tau) : 0; if (extra < 0.02 * k) extra = 0;
+            return 0.5 * (r0 + roll + e0 + extra) * h;
+        }
+        private double RollAdvance(ref double roll, ref double extra, double seconds)
+        {
+            if (seconds <= 1e-9 || roll + extra <= 0) return 0;
+            int n = (int)Math.Ceiling(seconds / 0.1 - 1e-9); if (n < 1) n = 1;
+            double h = seconds / n, way = 0;
+            for (int i = 0; i < n && roll + extra > 0; i++) way += RollStep(ref roll, ref extra, h);
+            return way;
+        }
+        /// <summary>Sahipsiz topun yerde, şimdiki hızıyla, verilen sürede gideceği yol (durursa durduğu yere kadar). Yalnız RollOn iken kullanılır.</summary>
+        private double LooseTravel(double seconds)
+        {
+            double sp = Math.Sqrt(_b.VX * _b.VX + _b.VY * _b.VY), ex = Math.Min(_b.Extra, sp), roll = sp - ex;
+            return RollAdvance(ref roll, ref ex, seconds);
         }
 
         // Ayaktaki topun motor koordinatları. Ekrandaki daire düzeltmesi ayrı kalır.
@@ -455,7 +494,7 @@ namespace SuperLig.Core.Sim.Matches
                 bool ok = Rnd() < pa; FlightEnd(ok ? 1 : 2, Dist(r.X, r.Y, _b.X, _b.Y), Dist(oppNear.X, oppNear.Y, _b.X, _b.Y));
                 if (Diag && !_b.IsCross) { DbgDir[_b.LastTeam, 7]++; if (ok) DbgDir[_b.LastTeam, 8]++; }
                 Emit(MatchEventType.LongBall, _b.LastTeam, lane: LaneOf(_b.LastTeam, _b.Y), phase: PhaseOf(_b.LastTeam, _b.X), player: r.P.Id, other: oppNear.P.Id, success: ok);
-                if (ok) { r.Rec.DuelsWon++; oppNear.Rec.DuelsLost++; r.Rec.Points += 0.03; oppNear.Rec.Points -= 0.02; _t[_b.LastTeam].PassesOk++; if (Diag) DbgFootOk(); if (Diag) { if (_b.Rushed) DbgTempo[_b.LastTeam, 8]++; if (_b.Switch) DbgWidth[_b.LastTeam, 4]++; if (_b.Central) DbgWidth[_b.LastTeam, 9]++; } if (KeepFrames) PassLog.Add(((float)_tm, (byte)_b.LastTeam, true)); if (_b.IsCross) { if (!HeaderChance(r)) KnockDown(r); } else Gain(r, false); }
+                if (ok) { r.Rec.DuelsWon++; oppNear.Rec.DuelsLost++; r.Rec.Points += 0.03; oppNear.Rec.Points -= 0.02; _t[_b.LastTeam].PassesOk++; if (Diag) DbgFootOk(); if (Diag) { if (_b.Rushed) DbgTempo[_b.LastTeam, 8]++; if (_b.Switch) DbgWidth[_b.LastTeam, 4]++; if (_b.Central) DbgWidth[_b.LastTeam, 9]++; } if (KeepFrames) PassLog.Add(((float)_tm, (byte)_b.LastTeam, true)); if (_b.IsCross) { _aerialLoser = oppNear; bool headed = HeaderChance(r); _aerialLoser = null; if (!headed) KnockDown(r); } else Gain(r, false); }
                 else { oppNear.Rec.DuelsWon++; r.Rec.DuelsLost++; oppNear.Rec.Points += 0.03; r.Rec.Points -= 0.02; if (_b.IsCross || Rnd() < 0.65) Clearance(oppNear); else { DefenderContact(oppNear, _b.FT1 - _b.FT0, Dist(oppNear.X, oppNear.Y, _b.X, _b.Y)); TouchBall(oppNear); Loose(_b.X, _b.Y, Gauss() * 2.5, Gauss() * 2.5, oppNear.Team, 1.6, 1.5, 2); } }   // ikinci top: kafadan seken top havada   // kaybedilen hava topu: üçte biri ikinci top
                 return;
             }
@@ -554,6 +593,12 @@ namespace SuperLig.Core.Sim.Matches
                 }
                 Loose(_b.X, _b.Y, vx, vy, _b.LastTeam, 0, impact > 2 ? 0.55 * impact : 0,
                     landAt == _crossBlockT1 ? 1 : r != null && Dist(r.X, r.Y, _b.X, _b.Y) < 3.0 ? 4 : 5);
+                // boşa giden yerden pas hedefte bir anda yavaşlamaz (MatchBallRoll[3]): MatchLooseKeep ile kesilen hız "fazla hız" olarak topta kalır, [3] sn'de söner — top hedefi uçuş hızıyla geçer
+                if (RollOn && _c.MatchBallRoll[3] > 0 && ground && cushion <= 0 && keep > 1e-6 && keep < 1)
+                {
+                    double spR = Math.Sqrt(_b.VX * _b.VX + _b.VY * _b.VY), exR = spR / keep * (1 - keep);
+                    if (spR > 1e-6) { _b.Extra = exR; _b.VX *= (spR + exR) / spR; _b.VY *= (spR + exR) / spR; }
+                }
                 _landRem = Clamp(_tm - landAt, 0, Dt);   // top varış anında (FT1, adımın içinde) indi: adımın kalanı kadar yuvarlanır (Step) — iniş noktasında adım sonunu bekleyip sonra birden hızlanmaz   // havadan gelen top yere çarpıp seker (iniş hızının %55'i)
             }
         }
@@ -596,7 +641,7 @@ namespace SuperLig.Core.Sim.Matches
         }
 
         private float _freeX = float.NaN, _freeY = float.NaN;   // bu adımda alınan sahipsiz topun alındığı andaki yeri (kareye yazılır, her karede sıfırlanır)
-        private int _looseSrc; private void Loose(double x, double y, double vx, double vy, int lastTeam, double z = 0, double vz = 0, int src = 0) { _looseSrc = src; _looseSince = _tm; _sentRunner = _reportedLoose = false; _b.RollDecel = Range(_c.MatchBallRollDecel, 3.0); _b.State = BallState.Loose; _b.Holder = null; _b.Receiver = null; _b.X = x; _b.Y = y; _b.Z = z; _b.VZ = vz * BallK; _b.VX = vx * BallK; _b.VY = vy * BallK;   /* hızlar çarpansız verilir, top hızı çarpanıyla (BallK) */ _b.LastTeam = lastTeam; _b.IsShot = false; _b.IsCross = false; }
+        private int _looseSrc; private void Loose(double x, double y, double vx, double vy, int lastTeam, double z = 0, double vz = 0, int src = 0) { _looseSrc = src; _looseSince = _tm; _sentRunner = _reportedLoose = false; _b.RollDecel = Range(_c.MatchBallRollDecel, 3.0); _b.Extra = 0; _b.RollVs = _c.MatchBallRoll[0] > 0 ? Math.Min(_c.MatchBallRoll[0], _c.MatchBallRoll[1] * Math.Sqrt(vx * vx + vy * vy)) * BallK : 0; _b.State = BallState.Loose; _b.Holder = null; _b.Receiver = null; _b.X = x; _b.Y = y; _b.Z = z; _b.VZ = vz * BallK; _b.VX = vx * BallK; _b.VY = vy * BallK;   /* hızlar çarpansız verilir, top hızı çarpanıyla (BallK) */ _b.LastTeam = lastTeam; _b.IsShot = false; _b.IsCross = false; }
 
         // Zamanlama ve erişim teması belirler. Kazanılan topun yönünü ShotSkill çözer.
         // Karar anında uçuş süresi kadar koşabilirler. Top indiğinde kalan süre sıfır.

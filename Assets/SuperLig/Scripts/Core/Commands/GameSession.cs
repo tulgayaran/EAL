@@ -49,7 +49,11 @@ namespace SuperLig.Core.Commands
         public void ResetTurnFlags()
         {
             for (int s = 0; s < World.HumanSeats; s++) { _ready[s] = false; _matchReady[s] = false; _matchProgress[s] = (null, -1); _matchClock[s] = (null, -1); SeatAi[s] = false; _watching[s] = null; }
-            World.MatchCommands.RemoveAll(c => c.Kind == MatchCmdTakeover && c.A == CaretakerMark);   // vekil maç kilitleri: yeni oturumda bütün koltuklar insandır (vekil kayda girmez), maç baştan izlenir
+            // YARIM KALAN MAÇ GÜNÜ (karar): kayıt maç günü ortasında alınmışsa günün maçları yeni oturumda BAŞTAN oynanır (maç tuzu yenilenir — başka bir maçtır; herkes yeniden GO TO MATCH der). Önceki oturumun
+            // maç komutları (değişiklik, mevki, stil / mentalite, talimat, bağırış, devir ve vekil kilidi) o oynanışa aittir: HEPSİ silinir. Silinmeyince eski komutlar yeni maçta kendi sahipliklerinde yeniden
+            // uygulanıyordu — maç başından "pending" değişiklikler, girmeyi bekleyen oyuncular, kendiliğinden bağırışlar; bekleyen eski bağırış yüzünden SHOUTS maç boyu kapalı kalıyordu. Yeni oturumda bütün
+            // koltuklar insandır (vekil kayda girmez). Liste yalnız oynanmamış maçların komutlarını tutar (gün sonu oynananlarınkini siler).
+            World.MatchCommands.Clear();
             Unfreeze();   // başlama vuruşu da sıfırdan: herkes yeniden GO TO MATCH der
             for (int s = 0; s < World.HumanSeats; s++) if (SeatOccupied[s] && OnHoliday(s)) CaretakerMatchToday(s);   // menajer tatili kayda girer: tatildeki koltuğun bugünkü maçı yeniden yardımcıya
         }

@@ -231,10 +231,14 @@ namespace SuperLig.Core.Sim.Matches
             double preference = 0;
             if (target != null)
             {
+                // ROL GÜÇLENDİRME (karar, MatchRoleBoost): Advanced Playmaker yerden pasın adresidir ([2]), Advanced Forward ara pasın ([9]), Complete Forward havadan pasın ([10]).
+                var rbt = _c.MatchRoleBoost;
                 if (target.Role == PlayerRole.TargetForward && lofted) preference += 0.27;
-                if (kind == 0 && !lofted && (target.Role == PlayerRole.DeepLyingPlaymaker ||
-                    target.Role == PlayerRole.AdvancedPlaymaker || target.Role == PlayerRole.FalseNine)) preference += 0.13;
-                if (kind == 5 && (target.Role == PlayerRole.AdvancedForward || target.Role == PlayerRole.ShadowStriker)) preference += 0.16;
+                if (target.Role == PlayerRole.CompleteForward && lofted) preference += rbt[10];
+                if (kind == 0 && !lofted && (target.Role == PlayerRole.DeepLyingPlaymaker || target.Role == PlayerRole.FalseNine)) preference += 0.13;
+                if (kind == 0 && !lofted && target.Role == PlayerRole.AdvancedPlaymaker) preference += rbt[2];
+                if (kind == 5 && target.Role == PlayerRole.ShadowStriker) preference += 0.16;
+                if (kind == 5 && target.Role == PlayerRole.AdvancedForward) preference += rbt[9];
                 if ((kind == 0 || kind == 5) && (p.Role == PlayerRole.FalseNine && target.Role == PlayerRole.ShadowStriker ||
                     p.Role == PlayerRole.TargetForward && target.Role == PlayerRole.Poacher))
                 {
@@ -266,17 +270,27 @@ namespace SuperLig.Core.Sim.Matches
             bool creator = p.Role == PlayerRole.DeepLyingPlaymaker || p.Role == PlayerRole.AdvancedPlaymaker ||
                 p.Role == PlayerRole.WidePlaymaker || p.Role == PlayerRole.FalseNine || p.Role == PlayerRole.BallPlayingDefender;
             bool wing = p.Role == PlayerRole.Winger || p.Role == PlayerRole.WingBack;
+            // ROL GÜÇLENDİRME (karar, MatchRoleBoost): Ball Playing Defender hat geçen ileri pası ([1]; pay alıcının ne kadar ileride olduğuyla büyür: 8 m'de oyun kurucu payı 0,12, 20 m ve ötesinde [1]) ve baskısızken topu taşımayı
+            // ([0]; 4,5 m içinde rakip yok, top 65 m'den geride) daha çok seçer; Advanced Playmaker ara pası ([3]; çarpanının tavanı [14]), Attacking Midfielder şutu ([4]) daha çok dener.
+            var rb = _c.MatchRoleBoost;
             double pick = 0;
             if (kind == 0) pick = creator || p.Role == PlayerRole.TargetForward ? 0.12 : 0;
-            if (kind == 5 && creator) pick = 0.26;
+            if (kind == 0 && p.Role == PlayerRole.BallPlayingDefender && target != null)
+            {
+                double gain = Gx(p.Team, target.X) - Gx(p.Team, p.X);
+                if (gain >= 8) pick = 0.12 + (rb[1] - 0.12) * Clamp((gain - 8) / 12, 0, 1);
+            }
+            if (kind == 5 && creator) pick = p.Role == PlayerRole.AdvancedPlaymaker ? rb[3] : 0.26;
             if (kind == 4 && wing) pick = 0.24;
             if (kind == 2) pick = creator ? -0.14 :
-                p.Role == PlayerRole.Poacher || p.Role == PlayerRole.ShadowStriker || p.Role == PlayerRole.InsideForward ? 0.16 : 0;
+                p.Role == PlayerRole.Poacher || p.Role == PlayerRole.ShadowStriker || p.Role == PlayerRole.InsideForward ? 0.16 :
+                p.Role == PlayerRole.AttackingMidfielder ? rb[4] : 0;
             if (kind == 1)
             {
                 pick = wing || p.Role == PlayerRole.InvertedWinger || p.Role == PlayerRole.InsideForward ||
                     p.Role == PlayerRole.Mezzala || p.Role == PlayerRole.CompleteForward ? 0.22 :
                     creator || p.Role == PlayerRole.Anchor || p.Role == PlayerRole.TargetForward ? -0.16 : 0;
+                if (p.Role == PlayerRole.BallPlayingDefender && defender == null && Gx(p.Team, p.X) < 65) pick = rb[0];
                 if (defender != null)
                 {
                     // A defender already facing the ball is harder to take on than one turning back.
@@ -285,7 +299,8 @@ namespace SuperLig.Core.Sim.Matches
                 }
             }
             if (kind == 1 || kind == 5 || kind == 2) pick += 0.085 * p.Intent;
-            return Clamp(1 + preference + pick * RoleWeight(p), 0.60, 1.50);
+            double top = kind == 5 && p.Role == PlayerRole.AdvancedPlaymaker && rb.Length > 14 ? Math.Max(1.50, rb[14]) : 1.50;
+            return Clamp(1 + preference + pick * RoleWeight(p), 0.60, top);
         }
 
         // Bunlar tercih anındaki tahminler. Zar, sayaç ve oyuncu durumu yalnız uygulamada değişir.
@@ -875,7 +890,10 @@ namespace SuperLig.Core.Sim.Matches
                 // Ceza yayı civarında şut seçeneği, uzak vuruş becerisi ve talimat
                 // aynı mesafe geçişini kullanır. Bire birde uzak şut teşviki yoktur.
                 double rangeMix = oneOnOne ? 0 : Clamp((dgoal - 13) / 7, 0, 1);
-                double farMin = _c.MatchLongShotXgMin * (1 - 0.6 * Clamp((dgoal - 20) / 10.0, 0, 1));
+                // GERİDEN GELEN UZAKTAN DENER — karar (MatchLongShotRow): uzaktan şut isteği oyuncunun hattına göre çarpılır (forvet · hücum ortası / kanat · orta saha · ön libero / kanat bek · savunma) —
+                // uzak şutun eşiği bu kadar bölünür, faydası ve uzaktan vuruş becerisinin payı bu kadar çarpılır. Etki 24 m'ye kadar tam, 30 m'de biter (çok uzaktan deneme artmaz).
+                double rowUrge = 1 + (_c.MatchLongShotRow[Math.Min(4, Math.Max(0, h.Row))] - 1) * Clamp((30 - dgoal) / 6, 0, 1);
+                double farMin = _c.MatchLongShotXgMin * (1 - 0.6 * Clamp((dgoal - 20) / 10.0, 0, 1)) / Math.Max(0.1, rowUrge);
                 // Geriye kesilen topu değerlendirmeden şut seçeneğini eleme.
                 // Yarı alanda vuruşa hazırlanabilmek açı, kontrol ve rakibe bağlı.
                 // Çapraz geri pas ve yatay servis arasında keskin bir eşik yok.
@@ -913,9 +931,9 @@ namespace SuperLig.Core.Sim.Matches
                     if (!pressured && rangeMix > 0 && dgoal <= 30 && Math.Abs(hy - 34) < 16)
                     {
                         double power = Clamp((h.Comp[(int)Comp.LongShot] - 8) / 10.0, 0, 1);
-                        u += rangeMix * 0.16 * power * power * Clamp((shotAng - 10) / 7, 0, 1);
+                        u += rangeMix * 0.16 * rowUrge * power * power * Clamp((shotAng - 10) / 7, 0, 1);
                     }
-                    if (!cutIn) u *= 1 + rangeMix * (_c.MatchLongShotUrge - 1);
+                    if (!cutIn) u *= 1 + rangeMix * (_c.MatchLongShotUrge * rowUrge - 1);
                     if (!sixYardZone && xg < 0.18 && rangeMix < 1)
                     {
                         double clean = rangeMix + (1 - rangeMix) * readyLane;
@@ -945,7 +963,8 @@ namespace SuperLig.Core.Sim.Matches
                         // Topun çıkış açısı ve baskı uzak vuruşu zorlaştırır.
                         // Temiz açı ve gerideyken alınan son dakika riski korunur.
                         double rush = Clamp(ClosingPressure(h) + 0.4 * StrikeMotion(h), 0, 1);
-                        double urgency = ScoreMargin(h.Team) < 0 ? Clamp((MatchMinute - 78) / 12, 0, 1) : 0;
+                        // Gerideyken son dakikalarda zor uzak şuta daha kolay gitme: insan menajerin takımında yok (karar; MatchScoreReadHuman[1] — skora göre kendiliğinden davranış değişmez).
+                        double urgency = ScoreMargin(h.Team) < 0 && !(h.Own.In.Human && _c.MatchScoreReadHuman[1] <= 0) ? Clamp((MatchMinute - 78) / 12, 0, 1) : 0;
                         double difficulty = rangeMix * Clamp(0.75 * screen + 0.35 * rush, 0, 1);
                         u *= 1 - difficulty * DecisionReading(h) * (1 - 0.6 * urgency);
                         double view = Clamp((shotAng - 10) / 8, 0, 1);

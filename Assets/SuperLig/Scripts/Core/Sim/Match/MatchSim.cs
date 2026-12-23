@@ -40,6 +40,7 @@ namespace SuperLig.Core.Sim.Matches
             public int Intent => (int)RolePlan.Duty(Job) - 1;
             public PlayerPreference Preferences;
             public Player P; public int Team; public string Slot; public int Row, Col; public byte DbgRole;
+            public bool LineHeld;   // bu adımda öne çıkması durduruldu (MatchLineHold); kararlılık süzgeci bu hedefi bekletmez
             /// <summary>Maçtaki nitelikler: kalite kontrastı açıkken oyuncunun kaydırılmış kopyası, kapalıyken kendi nitelikleri (MatchSim.QualityAttrs). Motor niteliği yalnız buradan ve Comp'tan okur.</summary>
             public Attributes A;
             /// <summary>Sahada mı / kaleci mi: değişince takımın sahadakiler listesi ve kaleci önbelleği yenilenir (TS.Pitch / TS.Gk — her erişimde süzme yerine; maç başına ~100 MB çöp üretiyordu).</summary>
@@ -103,8 +104,9 @@ namespace SuperLig.Core.Sim.Matches
             public double NextDecision, TackleCd, BeatenUntil, FollowUntil = -1e9; public PS FollowOf; public bool Sprint; public bool Arrive; public int Idx; public int BeatN;   // Sadece gözlem ve maç analizi.
             public double React, NoiseX, NoiseY, Slack, DuelUntil; public bool Carrying, Chase, Committed, Idle, MustPass, Throwing; public double OutsideUntil = -1e9;   // Throwing: taç atışını yapacak (çizginin dışında durur, top elinde); OutsideUntil: bu ana kadar çizginin dışında kalabilir (atıştan sonra 1 sn'de içeri girer)   // MustPass: duran top vurucusu (taç, serbest vuruş, kale vuruşu) topu sürerek başlayamaz, pas vermek zorunda   // DuelUntil: ikili mücadele anı, ikisi de yerinde   // Idle: hedefine yakın, yerinde duruyor (1 m'de durur, 2,5 m'ye açılınca yürür)   // Committed: açık alana kararlı sürüş (rakip 1,5 m'ye gelmeden karar yenilenmez)   // Chase: bu adımda topa/rakibe koşuyor (varışta frenlemez)   // Carrying: son kararı taşıma/sürükleme (hedefe varınca yeni karar)   // şekil hedefine tepki süresi (sn), yavaş değişen kişisel sapma (m), savunma hattı payı (m)
             public double LinkChangedAt = -1e9;
-            public int SupportHolder = -1, SupportRole; public double SupportX, SupportY, SupportUntil;
+            public int SupportHolder = -1, SupportRole; public double SupportX, SupportY, SupportUntil, SupportHX, SupportHY;
             public int FbRule, FbRulePrev; public double RawTX2, RawTY2, FbCommit;   // hücumda bekin hedefini son belirleyen kural (1 itiş · 2 bindirme · 3 içeriden koşu · 4 kanat gerisi · 5 kanat dışı), önceki adımdaki; bağlanılan ham hedef ve bağlanma süresi
+            public bool RestFree;   // uzak bek emniyet yerinden serbest (MatchFarBackFree; fazlalık [0]'da girer, [1]'de çıkar)
             public bool FbNear = true, WgOut, HolderOut;   // bek kararlarında histerezis: topun yakın / uzak kanadı (orta ±5 m'de değişmez), kanat oyuncusu çizgide mi (20 m'de girer, 15 m'de çıkar), topu tutan çizgide mi
             public MatchPreparation Prep;
             public double RunDelay;   // Koşuya geç çıkış (s), topa sahiplik boyunca aynı kalır.
@@ -132,6 +134,9 @@ namespace SuperLig.Core.Sim.Matches
             public double InstrSentAt = -1, InstrActiveAt = -1, InstrReplaces = -1, InstrCancelledAt = -1;
             public long PendingInstr = -1; public double PendingInstrAt;   // maç içi talimat değişikliği: yerleşeceği an (3–5 dk sonra)   // LostAt: topun bu takımdan çıktığı an (geçiş gecikmesi)
             public LeadPlan AiLead;
+            // OYUNUN GİDİŞİ (karar; MatchAiFlow): takımın şutları (an, xG) — yapay zekâ menajer son dakikaların şut dengesini buradan okur (Shooting'de yazılır); hamle kilitleri (aynı skorda verilen karar geri alınmaz).
+            public readonly List<(double at, double xg)> FlowShots = new List<(double at, double xg)>(32);
+            public int AiChaseKey, AiChaseStep, AiLeadKey; public bool AiLeadHeld;
             public readonly List<SeenPass> Seen = new List<SeenPass>(24);
             public SeenPass Concern;
             public double ReviewAfter;
@@ -158,6 +163,7 @@ namespace SuperLig.Core.Sim.Matches
             public double BlockVar;   // savunma evresi blok yüksekliği sapması (±7 m, top kaybında çekilir): rakip kurulumuna karşı blok kimi evrede birkaç metre yukarıda basar, kiminde oturur — hat sabit bir çizgide (ısı haritasında duvar) dikilmez
             public double BallXS = L / 2;   // yumuşatılmış top x'i (takım bakışı; adımda en çok 3,5 m = 7 m/sn): topa göre kurulan şekil hedefleri (bek itişi, en çok geride kalma) uçan topla birlikte sıçramaz, koşuyla izlenebilir hızda kayar
             public int SupportFor = -1; public double SupportRefresh; public int SupportSide = 1;
+            public PS SafePrev, CoverPrev; public double SafeAt = -1e9, CoverAt = -1e9;   // görev sahibini koru (MatchJobKeep): emniyet desteğinin ve topun gerisindeki kademenin son sahibi ve o işte görüldüğü son an
             public PS Press1;   // önceki adımın ilk presçisi
             public bool Regrouping;   // savunma geçişi Regroup: top kaybından sonraki 2 sn rakip yarı sahasında — ilk presçi yalnız yavaşlatır (müdahale yok), ikinci presçi gelmez, herkes şekle koşar
             public List<PS> Gaps = new List<PS>();   // insan takımı: sakatlanıp çıkan, yeri doldurulmamış oyuncular (menajer boş yere yedek sokar: ApplySub(out = sakatın kimliği))

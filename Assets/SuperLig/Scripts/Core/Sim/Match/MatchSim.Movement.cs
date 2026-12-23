@@ -512,7 +512,17 @@ namespace SuperLig.Core.Sim.Matches
                 double arriveIn = Dt; bool runThrough = false;
                 if (p == _b.Receiver && _b.State == BallState.Flight && !_b.IsShot) { double ex = Gx(p.Team, _b.FX1), ey = Gy(p.Team, _b.FY1); if ((ex > 84 && Dist(ex, ey, L, 34) < 22) || p == _runRecv) { arriveIn = Math.Max(0.1, _b.FT1 - (_tm - Dt)); runThrough = true; } }   // koşusunun yoluna pas gelen alıcı da (istek koşusu, ver-kaç — _runRecv) topla aynı anda varır, durmaz
                 double wantedSpeed = d < 0.15 || p.Gk && _tm < p.DownUntil || _tm < p.DuelUntil ? 0 : braked ? Math.Min(v, recede + Math.Min(d / 0.30, ApproachSpeed(p, d, recede, accel))) : presserNear ? Math.Min(v, recede + d / 0.30) : p.Chase ? Math.Min(v, d / arriveIn) : Math.Min(v, d / (holderNow ? (p.Carrying || _tm <= p.RunOnUntil ? 0.45 : 0.75) : idleWalk ? 1.2 : 0.85));
-                double wantVX = d > 0.01 ? dx / d * wantedSpeed : 0, wantVY = d > 0.01 ? dy / d * wantedSpeed : 0;
+                double ndx = d > 0.01 ? dx / d : 0, ndy = d > 0.01 ? dy / d : 0;
+                // TOPA ÖNCE YETİŞ (karar, MatchChaseTouch): topu önüne atmış sürücü (top ayağından [0] m'den uzak, yuvarlanıyor) topuna yetişmeden başka yöne dönmez — hedef yönü topun bir adım sonraki yerinin
+                // yönünden ayrışıyorsa (cos < [1]) topa koşar; yeni yöne, topa dokunduğu anda döner (DribbleBall). Eskiden hedef değişince hemen dönüyor, top 3,1 m açılıp rakipsiz kaçıyordu.
+                var cht = _c.MatchChaseTouch;
+                if (cht != null && cht.Length >= 4 && cht[0] > 0 && holderNow && p.Carrying && !p.Gk && _b.State == BallState.Held && _restart == Restart.None && _tm - p.TapAt <= Dt)
+                {
+                    double rl = Dist(p.RollX, p.RollY, 0, 0), dec = Math.Max(0, 1 - Dt * 1.8 / Math.Max(0.1, rl));
+                    double ax = _b.X + p.RollX * Dt * (1 + dec) / 2 - p.X, ay = _b.Y + p.RollY * Dt * (1 + dec) / 2 - p.Y, al = Math.Sqrt(ax * ax + ay * ay);
+                    if (Dist(p.X, p.Y, _b.X, _b.Y) > cht[0] && al > 0.3 && (ax * ndx + ay * ndy) / al < cht[1]) { ndx = ax / al; ndy = ay / al; }
+                }
+                double wantVX = ndx * wantedSpeed, wantVY = ndy * wantedSpeed;
                 if (p == p.Own.Press1 && _b.Holder != null && p.Team != _b.Holder.Team)
                 {
                     (wantVX, wantVY) = Contain(p, _b.Holder, wantVX, wantVY);

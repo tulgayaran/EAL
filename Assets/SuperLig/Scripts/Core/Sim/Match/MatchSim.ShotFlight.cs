@@ -33,6 +33,8 @@ namespace SuperLig.Core.Sim.Matches
             foreach (var p in _t[1 - _lastShotTeam].Pitch)
             {
                 if (!p.OnPitch) continue;
+                // HAVA TOPUNU KAZANAN VURUR — karar (MatchHeaderFree): kafayı vuran, düelloyu kaybeden rakibin ÜSTÜNDEN vurmuştur; o rakip topu gövdesiyle kesemez (öbür oyuncular ve kaleci olağan).
+                if (p == _shot?.Beaten) continue;
                 bool keeper = p.Gk;
                 bool wall = _b.Lofted && _wall.Contains(p);
                 double start = _b.FT0 + path.U0 * (_b.FT1 - _b.FT0);
@@ -73,7 +75,7 @@ namespace SuperLig.Core.Sim.Matches
                     }
                     double elapsed = Math.Max(0, at - (_shot?.Intent.KickedAt ?? _b.FT0));
                     double y = path.AtY(u);
-                    double span = KeeperReach(p, elapsed, z, y);
+                    double span = KeeperReach(p, elapsed, z, y, _shot?.Type);
                     if (_shot != null && _shot.Type == ChanceType.Penalty)
                     {
                         double dive = _shot.DiveY - _keeperStartY;
@@ -128,9 +130,15 @@ namespace SuperLig.Core.Sim.Matches
             public int FramesHit;
             public double ReboundZ, ReboundVZ;
             public double Geometry, Probability, Distance, Arc, DiveY;
+            /// <summary>Kafa vuruşunda hava topunu kaybeden rakip (MatchHeaderFree): vuruşu gövdesiyle kesemez. Öbür vuruşlarda null.</summary>
+            public PS Beaten;
+            /// <summary>Serbest vuruşta barajı aşmak için gereken kavis yüksekliği (MatchFreeKickAim); 0: olağan kavis.</summary>
+            public double Lift;
         }
 
         private FlyingShot _shot;
+        /// <summary>Hava düellosunu az önce kaybeden rakip — yalnız düellonun hemen ardından vurulan kafa için tutulur (HeaderChance çağrısı boyunca).</summary>
+        private PS _aerialLoser;
         private int _shotId;
         public ShotIntent CurrentShot => _shot?.Intent;
         private ShotMeasurement _frameImpact;
@@ -171,7 +179,7 @@ namespace SuperLig.Core.Sim.Matches
                 shot.DiveY = Gy(team, W / 2 + (Math.Abs(cue) < 0.16 ? 0 : 2.9 * Math.Sign(cue)));
                 error = 0.76 * accuracy;
             }
-            if (free) error *= 0.76;
+            if (free) error *= _c.MatchFreeKickAim[0] > 0 ? _c.MatchFreeKickAim[0] : 0.76;   // serbest vuruş: top duruyor, vurucu hazır — hatası açık oyundan küçük (MatchFreeKickAim[0]; 0: eski değer 0,76)
             if (!penalty) error *= _c.MatchShotErrorScale;   // vuruş hatası ölçeği (GameConfig; penaltının hatası yukarıda ayrı kurulur)
             double aimY = targetY + error * Clamp(Gauss(), -3, 3);
             double height = Clamp(targetZ + 0.43 * error * Clamp(Gauss(), -3, 3), 0.03, 6);
@@ -181,7 +189,7 @@ namespace SuperLig.Core.Sim.Matches
             _b.FX1 = Gx(team, L + BallRadius + 0.001); _b.FY1 = Gy(team, aimY);
             double travel = Math.Max(0.001, Dist(_b.FX0, _b.FY0, _b.FX1, _b.FY1) / speed);
             _b.FT0 = _tm; _b.FT1 = _tm + travel / BallK;
-            shot.Arc = free ? 1.48 : Math.Min(2.8, 9.81 * travel * travel / 8);
+            shot.Arc = free ? Math.Max(1.48, shot.Lift) : Math.Min(2.8, 9.81 * travel * travel / 8);
             shot.Intent = new ShotIntent(++_shotId, _tm, style, _b.X, _b.Y, startZ, _b.FY1, height, speed, xg);
             if (OnShotSetup != null)
             {

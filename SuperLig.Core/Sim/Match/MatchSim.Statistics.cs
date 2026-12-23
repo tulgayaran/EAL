@@ -320,11 +320,11 @@ namespace SuperLig.Core.Sim.Matches
         // =====================================================================
         // Taktik günlüğü ve maç olayları
         // =====================================================================
-        /// <summary>Taktik kaydı satırı (MatchReport.TacticLog): kim = insan takımında "manager", değilse "AI" (otomatik oynatmada insan kulübü de).</summary>
-        private void TacLog(int team, string kind, string text)
+        /// <summary>Taktik kaydı satırı (MatchReport.TacticLog): kim = insan takımında "manager", değilse "AI" (otomatik oynatmada insan kulübü de); who verilirse o yazılır (insan takımında oyuncuların kendi okuması: "players").</summary>
+        private void TacLog(int team, string kind, string text, string who = null)
         {
             int sec = _period == 4 ? (int)_tm : Math.Min((int)_tm, Math.Max(1, _r.TotalSeconds)); var (minute, added) = _r.MinuteOf(sec, _period == 4 ? _lastPlay : _period);
-            _r.TacticLog.Add(new TacticLogEntry { At = _tm, Minute = added > 0 ? $"{minute}+{added}" : minute.ToString(), Team = team, Kind = kind, Who = _t[team].In.Human ? "manager" : "AI", Text = text });
+            _r.TacticLog.Add(new TacticLogEntry { At = _tm, Minute = added > 0 ? $"{minute}+{added}" : minute.ToString(), Team = team, Kind = kind, Who = who ?? (_t[team].In.Human ? "manager" : "AI"), Text = text });
         }
         private static string Fd(double v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
         /// <summary>İki düğme setinin farkı (yalnız değişenler): "tempo 0.40→0.45, risk 0.40→0.50 …"; değişen yoksa "dials unchanged".</summary>

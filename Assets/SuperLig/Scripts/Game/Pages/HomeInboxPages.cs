@@ -1305,20 +1305,23 @@ namespace SuperLig.Game.Pages
                 if (para.StartsWith("|")) { host.Add(Table(para)); continue; }   // tablo paragrafı: her satır "| hücre | hücre |" (kombine satışı)
                 // Tek satır sonu = satır başı (liste: sakatlık raporu, ikame haberi — her kayıt kendi satırında); boş satır paragraf ayırır (Paragraphs)
                 var lines = para.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
+                // alt alta form satırları (maç öncesi mesajı: "<Kulüp> form: W D L …", iki takım): satır başları aynı genişliğe getirilir — kutular iki satırda da aynı yerden başlar (uzun ada göre)
+                var leads = lines.Count(x => x.IndexOf(" form:", System.StringComparison.OrdinalIgnoreCase) >= 0) >= 2 ? new List<VisualElement>() : null;
                 for (int li = 0; li < lines.Length; li++)
                 {
                     var flow = new VisualElement(); flow.AddToClassList("inbox-flow");
                     if (lines.Length == 1) flow.AddToClassList(paraClass);
                     else { flow.AddToClassList(paraClass); flow.style.marginBottom = li == lines.Length - 1 ? 12 : 2; }   // listenin satırları sık, listeden sonra paragraf boşluğu
                     host.Add(flow);
-                    FillLine(flow, lines[li], world);
+                    FillLine(flow, lines[li], world, leads);
                 }
+                AlignLeads(leads);
             }
         }
 
         /// <summary>Bir satırı kelime kelime döker: ** vurgu, oyuncu / kulüp adları tıklanır (NameLinks). Form satırı ("form:" geçen satır): "form:"un ya da bir kulüp adının hemen ardından gelen
         /// tek harfli W / D / L kelimeleri Home'daki gibi renkli kutu olur (FormChip — W yeşil, D sarı, L kırmızı; ardındaki nokta / virgül kutudan sonra yazılır).</summary>
-        private static void FillLine(VisualElement flow, string para, Core.Model.World world)
+        private static void FillLine(VisualElement flow, string para, Core.Model.World world, List<VisualElement> leads = null)
         {
             {
                 // ** işaretleri sökülür, vurgu maskesi karakter karakter tutulur
@@ -1330,14 +1333,17 @@ namespace SuperLig.Game.Pages
                 }
                 string plain = sb.ToString(); int pos = 0;
                 bool formLine = plain.IndexOf("form:", System.StringComparison.OrdinalIgnoreCase) >= 0, formNext = false;   // form satırı: sıradaki W / D / L kutu olur
+                // form satırının başı (kulüp adı + "form:") kendi kutusuna konur: genişliği alt alta gelen öbür form satırıyla eşitlenir (AlignLeads); "form:"dan / ilk kutudan sonrası yine satırın kendisine eklenir
+                VisualElement into = flow;
+                if (formLine && leads != null) { into = new VisualElement(); into.AddToClassList("inbox-form-lead"); flow.Add(into); leads.Add(into); }
                 foreach (var seg in NameLinks.Segments(plain, world))
                 {
                     if (seg.LinkId != null)
                     {
                         bool sp = SpaceAfter(plain, pos + seg.Len);
                         var club = seg.LinkId.StartsWith("c:") && int.TryParse(seg.LinkId.Substring(2), out int cid) ? world?.GetClub(cid) : null;
-                        if (club != null) flow.Add(ClubChip(club, seg.Text, seg.LinkId, sp));   // kulüp: amblem + kalın, bir tık büyük ad, kulübün renginde
-                        else { var w = Word(seg.Text, strong[pos], sp); NameLinks.Attach(w, seg.LinkId); flow.Add(w); }
+                        if (club != null) into.Add(ClubChip(club, seg.Text, seg.LinkId, sp));   // kulüp: amblem + kalın, bir tık büyük ad, kulübün renginde
+                        else { var w = Word(seg.Text, strong[pos], sp); NameLinks.Attach(w, seg.LinkId); into.Add(w); }
                         formNext = formLine && club != null;
                         pos += seg.Len; continue;   // kulüp adı kısa yazılır: kaynaktaki (tam ad) uzunluk kadar ilerlenir
                     }
@@ -1347,9 +1353,10 @@ namespace SuperLig.Game.Pages
                         if (seg.Text[i] == ' ') { i++; continue; }
                         int e = i; while (e < seg.Text.Length && seg.Text[e] != ' ' && strong[pos + e] == strong[pos + i]) e++;   // kelime: boşluğa ya da vurgu sınırına kadar
                         string word = seg.Text.Substring(i, e - i); bool sp = SpaceAfter(plain, pos + e);
-                        if (formNext && FormChip(flow, word, sp)) { i = e; continue; }   // form harfi: renkli kutu (dizi sürer)
-                        flow.Add(Word(word, strong[pos + i], sp));
+                        if (formNext && FormChip(flow, word, sp)) { into = flow; i = e; continue; }   // form harfi: renkli kutu (dizi sürer)
+                        into.Add(Word(word, strong[pos + i], sp));
                         formNext = formLine && word.Equals("form:", System.StringComparison.OrdinalIgnoreCase);
+                        if (formNext) into = flow;   // satır başı "form:" ile biter
                         i = e;
                     }
                     pos += seg.Text.Length;
@@ -1374,6 +1381,21 @@ namespace SuperLig.Game.Pages
                 box.Add(row);
             }
             return box;
+        }
+
+        /// <summary>Alt alta form satırlarının başlarını (kulüp adı + "form:") en geniş olanın genişliğine getirir: form kutuları bütün satırlarda aynı yerden başlar. Genişlikler ilk yerleşimde
+        /// ölçülür (yazı boyu ve ölçek ne olursa olsun), bir kez uygulanır.</summary>
+        private static void AlignLeads(List<VisualElement> leads)
+        {
+            if (leads == null || leads.Count < 2) return;
+            bool done = false;
+            void Fit(GeometryChangedEvent _)
+            {
+                if (done) return;
+                float max = 0; foreach (var l in leads) { float w = l.layout.width; if (float.IsNaN(w) || w <= 0) return; if (w > max) max = w; }   // hepsi ölçülünce
+                done = true; float fit = (float)System.Math.Ceiling(max); foreach (var l in leads) l.style.minWidth = fit;
+            }
+            foreach (var l in leads) l.RegisterCallback<GeometryChangedEvent>(Fit);
         }
 
         private static bool SpaceAfter(string text, int idx) => idx >= text.Length || text[idx] == ' ';

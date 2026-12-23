@@ -723,7 +723,7 @@ namespace SuperLig.Game.Pages
             hl.Add(hlStars);
             body.Add(hl);   // bilgi düzeyi etiketi artık COACH SUMMARY kartında, yıldızların yanında (ScoutBadge)
 
-            var trend = Knowledge.IsKnown(World, MyClub, _p) ? Development.Trend(World, _p) : null;   // eğilim okları: yalnız nitelikleri tam bilinen oyuncuda (DEVELOPMENT kutusu gibi)
+            var trend = Knowledge.IsKnown(World, MyClub, _p) ? Development.TrendLevels(World, _p) : null;   // eğilim okları: yalnız nitelikleri tam bilinen oyuncuda (DEVELOPMENT kutusu gibi)
             var cols = new VisualElement(); cols.AddToClassList("row");
             // Sütun sırası saha oyuncusunda Technical · Mental · Physical; kalecide Technical'ın yerine (ilk sütun) Goalkeeping gelir
             var groups = AttrInfo.Groups.Where(g => g.name != "Goalkeeping" && g.name != "Technical").ToList();
@@ -759,23 +759,29 @@ namespace SuperLig.Game.Pages
             row.EnableInClassList("hl", on && w > 0);
         }
 
-        /// <summary>EĞİLİM OKU (karar; tasarım §11.6): yükselen nitelikte sağ yukarı yeşil, düşen nitelikte sağ aşağı kırmızı ok; 0: boş yer (sayılar hizalı kalır). Yön Sim.Development.Trend'den —
-        /// DEVELOPMENT grafiğiyle aynı veri. Oyuncu sayfasının nitelik satırları, bireysel antrenmanın sonuç mesajı ve DEVELOPMENT penceresinin listesi kullanır. userData: yön (SetTrend değiştirir).</summary>
-        public static VisualElement TrendArrow(int dir)
+        /// <summary>EĞİLİM OKU (karar; tasarım §11.6): dolu yön oku (navigasyon oku biçimi: sivri uç, arkası çentikli). Rengi ve eğimi değişimin büyüklüğünü söyler — çok yükselen dik yukarı yeşil,
+        /// yükselen sağ yukarı sarı-yeşil, düşen sağ aşağı turuncu, çok düşen dik aşağı kırmızı; 0: boş yer (sayılar hizalı kalır). Kademe Sim.Development.TrendLevels'tan (+2 … −2) —
+        /// DEVELOPMENT grafiğiyle aynı veri. Oyuncu sayfasının nitelik satırları, bireysel antrenmanın sonuç mesajı ve DEVELOPMENT penceresinin listesi kullanır. userData: kademe (SetTrend değiştirir).</summary>
+        public static readonly UnityEngine.Color TrendUp = new UnityEngine.Color(0.80f, 0.88f, 0.31f);     // #CCE04F sarı-yeşil: yükselen
+        public static readonly UnityEngine.Color TrendDown = new UnityEngine.Color(0.95f, 0.61f, 0.24f);   // #F29B3D turuncu: düşen
+        public static VisualElement TrendArrow(int level)
         {
-            var e = new VisualElement { pickingMode = PickingMode.Ignore, userData = dir }; e.AddToClassList("attr-trend");
+            var e = new VisualElement { pickingMode = PickingMode.Ignore, userData = level }; e.AddToClassList("attr-trend");
             e.generateVisualContent += ctx =>
             {
                 int d = ctx.visualElement.userData is int v ? v : 0; if (d == 0) return;
-                var rc = ctx.visualElement.contentRect; float s = UnityEngine.Mathf.Min(rc.width, rc.height) * 0.5f - 2.5f; if (s < 2f) return;
-                var c = rc.center; float y = d > 0 ? -1f : 1f; var tip = new UnityEngine.Vector2(c.x + s, c.y + y * s);
-                var p = ctx.painter2D; p.strokeColor = d > 0 ? AttrHigh : AttrLow; p.lineWidth = 1.8f; p.lineCap = LineCap.Round; p.lineJoin = LineJoin.Round;
-                p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(c.x - s, c.y - y * s)); p.LineTo(tip); p.Stroke();
-                p.BeginPath(); p.MoveTo(new UnityEngine.Vector2(tip.x - 1.25f * s, tip.y)); p.LineTo(tip); p.LineTo(new UnityEngine.Vector2(tip.x, tip.y - y * 1.25f * s)); p.Stroke();
+                var rc = ctx.visualElement.contentRect; float s = UnityEngine.Mathf.Min(rc.width, rc.height) * 0.5f - 0.5f; if (s < 2f) return;
+                // okun yönü: çok yükselen 68° yukarı · yükselen 35° yukarı · düşen 35° aşağı · çok düşen 68° aşağı (ekranda y aşağı doğru artar)
+                float rad = (d >= 2 ? -68f : d == 1 ? -35f : d == -1 ? 35f : 68f) * UnityEngine.Mathf.Deg2Rad, cs = UnityEngine.Mathf.Cos(rad), sn = UnityEngine.Mathf.Sin(rad);
+                var c = rc.center;
+                UnityEngine.Vector2 At(float x, float y) => new UnityEngine.Vector2(c.x + s * (x * cs - y * sn), c.y + s * (x * sn + y * cs));
+                var p = ctx.painter2D; p.fillColor = d >= 2 ? AttrHigh : d == 1 ? TrendUp : d == -1 ? TrendDown : AttrLow;
+                // biçim (uç sağda, birim çemberin içinde): uç · üst kanat · arkadaki çentik · alt kanat
+                p.BeginPath(); p.MoveTo(At(1.00f, 0f)); p.LineTo(At(-0.70f, -0.70f)); p.LineTo(At(-0.26f, 0f)); p.LineTo(At(-0.70f, 0.70f)); p.ClosePath(); p.Fill();
             };
             return e;
         }
-        public static void SetTrend(VisualElement arrow, int dir) { arrow.userData = dir; arrow.MarkDirtyRepaint(); }
+        public static void SetTrend(VisualElement arrow, int level) { arrow.userData = level; arrow.MarkDirtyRepaint(); }
 
         private static VisualElement AttrRow(string attrName, string code, int lo, int hi, double weight = 0, bool blank = false, int? trend = null)
         {
@@ -818,7 +824,7 @@ namespace SuperLig.Game.Pages
         /// Değerler izleyen kulübün bilgi derecesiyledir (aralık ya da scout tahmini), günün bilgisiyle. Nitelikleri tam bilinen oyuncuda eğilim okları; mark: çerçevelenen nitelik (çalışılan).</summary>
         public static VisualElement AttributeColumns(World world, Club viewer, Player p, Attr? mark = null)
         {
-            var trend = Knowledge.IsKnown(world, viewer, p) ? Development.Trend(world, p) : null;
+            var trend = Knowledge.IsKnown(world, viewer, p) ? Development.TrendLevels(world, p) : null;
             var cols = new VisualElement(); cols.AddToClassList("row"); cols.AddToClassList("mail-attrs");
             var groups = AttrInfo.Groups.Where(g => g.name != "Goalkeeping" && g.name != "Technical").ToList();
             groups.Insert(0, AttrInfo.Groups.First(g => g.name == (p.IsGoalkeeper ? "Goalkeeping" : "Technical")));

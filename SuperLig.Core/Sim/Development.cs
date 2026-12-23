@@ -356,6 +356,29 @@ namespace SuperLig.Core.Sim
         /// first / vals: History'nin sonucu.</summary>
         public static int[] Trend(World w, Player p, int first, int[][] vals, int months)
         {
+            var res = TrendAmounts(w, p, first, vals, months);
+            for (int k = 0; k < res.Length; k++) res[k] = Math.Sign(res[k]);
+            return res;
+        }
+
+        /// <summary>Eğilim okunun "çok" kademesinin eşiği (iç puan, 1–99 ölçeği): sürede kalıcı değişim bu kadar ya da fazlaysa nitelik "çok yükseldi / çok düştü" sayılır — ekrandaki 1–20 ölçeğinde
+        /// yarım puandan fazlası. Bir sezonda okların aşağı yukarı sekizde biri bu kademededir (çoğu değişim 1–2 iç puandır). Yalnız gösterim (okun rengi ve eğimi); gelişimin kendisine girmez.</summary>
+        public const int TrendBig = 3;
+
+        /// <summary>EĞİLİM KADEMESİ (karar; okun rengi ve eğimi): +2 çok yükseldi · +1 yükseldi · 0 ok yok · −1 düştü · −2 çok düştü. Yön <see cref="Trend(World, Player, int, int[][], int)"/> ile aynıdır;
+        /// "çok" = sürede kalıcı değişim (dalgalanma hariç) en az <see cref="TrendBig"/> iç puan.</summary>
+        public static int[] TrendLevels(World w, Player p, int first, int[][] vals, int months)
+        {
+            var res = TrendAmounts(w, p, first, vals, months);
+            for (int k = 0; k < res.Length; k++) res[k] = res[k] == 0 ? 0 : Math.Sign(res[k]) * (Math.Abs(res[k]) >= TrendBig ? 2 : 1);
+            return res;
+        }
+        public static int[] TrendLevels(World w, Player p, int months = TrendMonths) { var (first, vals) = History(w, p); return TrendLevels(w, p, first, vals, months); }
+
+        /// <summary>Eğilimin büyüklüğü: niteliğin son months aydaki KALICI değişimi (iç puan; dalgalanma ve tavana kırpılan sapma hariç) — ok verilmeyen nitelikte 0 (çizgi o yöne gitmediyse ya da
+        /// değişim yalnız geçici dalgalanmaysa). Trend (yön) ve TrendLevels (kademe) bundan türetilir.</summary>
+        public static int[] TrendAmounts(World w, Player p, int first, int[][] vals, int months)
+        {
             var res = new int[Attributes.Count]; int n = vals.Length; if (n < 2) return res;
             int i = n - 1 - Math.Max(1, Math.Min(months, n - 1)); var then = vals[i]; var now = vals[n - 1];
             var wave = new int[Attributes.Count];   // dalgalanmanın iki ay arasındaki payı
@@ -365,7 +388,7 @@ namespace SuperLig.Core.Sim
             {
                 if (now[k] <= 0 || then[k] <= 0) continue;
                 int line = now[k] - then[k], lasting = line - wave[k];
-                res[k] = line > 0 && lasting > 0 ? 1 : line < 0 && lasting < 0 ? -1 : 0;
+                res[k] = line > 0 && lasting > 0 || line < 0 && lasting < 0 ? lasting : 0;
             }
             return res;
         }

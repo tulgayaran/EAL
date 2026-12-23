@@ -115,7 +115,12 @@ namespace SuperLig.Core.Sim.Matches
                 if (!support.ContainsKey(p))
                 {
                     if (p.Row == 0) tx = Math.Max(tx, bx > 25 ? Math.Max(hx + 16, oppLine - 4) : hx + 16);               // forvet rakip yarı sahasında hattın 6 m içinde kalır: orta gelince ceza sahasına iki adımda girer
-                    else if (p.Row == 1 && !wing) tx = Math.Max(tx, bx > 40 ? Math.Max(hx + 8, oppLine - 14) : hx + 8);   // hücum ortası da hattın 14 m içinde
+                    else if (p.Row == 1 && !wing)
+                    {   // hücum ortası da hattın 14 m içinde. ROL GÜÇLENDİRME (karar, MatchRoleBoost[13]): Attacking Midfielder hatta daha yakın bekler (14 − [13] × rol ağırlığı m) — koşuya ve ceza sahasına yakın
+                        var rbA = _c.MatchRoleBoost;
+                        double back = 14 - (p.Role == PlayerRole.AttackingMidfielder && rbA.Length > 13 ? rbA[13] * RoleWeight(p) : 0);
+                        tx = Math.Max(tx, bx > 40 ? Math.Max(hx + 8, oppLine - back) : hx + 8);
+                    }
                     else if (p.Row == 1) tx = Math.Max(tx, hx + 4 + 6 * forward);   // kanat oyuncusu topu tutanın 4–10 m önünde, çizgide (kanat değişiminin adresi yüksek ve geniş; eskiden top hizasına iniyordu — bek de onun gerisinde orta çizgide kalıyordu)
                     else if (p.Row == 2) tx = Math.Max(tx, hx - 5);
                 }
@@ -262,11 +267,15 @@ namespace SuperLig.Core.Sim.Matches
                     {
                         double ax = p.X - mk.X, ay = p.Y - mk.Y, al = Math.Sqrt(ax * ax + ay * ay); if (al < 0.1) { ax = 1; ay = 0; al = 1; }
                         double bestS = -1, bx2 = 0, by2 = 0;
+                        // BOŞA KAÇIŞ TOPUN GERİSİNE YAPILMAZ (karar, MatchSupportMove[3]): kaçış noktası topu tutanın (sürüyorsa [0] sn sonraki yerinin) gerisinde kalamaz — topu süren arkadaşının arkasına kaçıp bekleyen olmaz.
+                        var smv = _c.MatchSupportMove; bool shakeFwd = smv[3] > 0; double shakeHx = Gx(ti, holder.X);
+                        if (shakeFwd && holder.Carrying && holder.VX * holder.VX + holder.VY * holder.VY > smv[1] * smv[1]) shakeHx += smv[0] * (ti == 0 ? holder.VX : -holder.VX);
                         foreach (var (dx, dy) in new[] { (ax / al, ay / al), (-ay / al, ax / al), (ay / al, -ax / al) })
                         {
                             // Kısa sıyrılma koşusu dönüşte kaybedilecek süreye değmeli.
                             if (dx * p.VX + dy * p.VY < -1.5) continue;
                             double cx = p.X + dx * 5, cy = p.Y + dy * 5; if (cx < 1 || cx > L - 1 || cy < 1 || cy > W - 1) continue;
+                            if (shakeFwd && Gx(ti, cx) < shakeHx) continue;
                             if (Gx(ti, cx) > Math.Max(oppLine, bx) - 0.8 && p.Row <= 2) continue;   // ofsayta kaçmaz
                             var no = Nearest(1 - ti, cx, cy, 8.0); double room = no == null ? 8 : Dist(no.X, no.Y, cx, cy);
                             double open = LaneOpenTo(holder, cx, cy, opp);

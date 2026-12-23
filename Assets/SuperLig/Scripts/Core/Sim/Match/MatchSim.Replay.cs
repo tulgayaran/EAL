@@ -112,7 +112,10 @@ namespace SuperLig.Core.Sim.Matches
 
         private void Record()
         {
-            if (!KeepFrames) return;
+            // ROL ETİKETİ HER ADIMDA SIFIRLANIR (karar): DbgRole yalnız kayıt bilgisi değildir — yerleşme kuralları da okur (şekildeki oyuncu mu, markajcı mı, topa çıkan bek mi…). Sıfırlama eskiden yalnız kare
+            // yazılırken yapılıyordu: kare tutulmayan maçta (gün sonu tekrarı, arka plan ligleri, INSTANT RESULT) etiket önceki adımlardan kalıyor, aynı girdi ve aynı seed ile BAŞKA bir maç oynanıyordu
+            // (izlenen maç 1-4, kayda geçen 2-2). Kare tutulsun tutulmasın motorun durumu aynıdır.
+            if (!KeepFrames) { for (int i = 0; i < _all.Count; i++) _all[i].DbgRole = 0; return; }
             if (_tm >= _energyLogAt) { _energyLogAt = _tm + 5.0; foreach (var p in _all) LogEnergy(p); }   // enerji günlüğü: 5 sn'de bir (ekran gösterim saatine göre okur)
             var f = new SimFrame { T = _tm, X = new float[_all.Count], Y = new float[_all.Count], BallX = (float)_b.X, BallY = (float)_b.Y, BallZ = (float)_b.Z, Holder = _b.Holder?.P.Id ?? -1, Receiver = _b.State == BallState.Flight ? (_b.Receiver?.P.Id ?? -1) : -1, Kick = _kick, Kicker = _kick ? (_b.Passer?.P.Id ?? -1) : -1, Dead = _b.State == BallState.Dead, Waste = _tm >= _wasteFrom && _tm < _wasteUntil && (_b.State == BallState.Dead || _b.Holder != null && _b.Holder.Gk), DuelA = _duelA, DuelB = _duelB, Intercept = _intercept };
             _kick = false; _duelA = _duelB = _intercept = -1;

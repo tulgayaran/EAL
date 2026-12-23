@@ -326,6 +326,14 @@ namespace SuperLig.Core.Sim.Matches
             return (Math.Min(bx - 10, line + space), 34 + width * 0.67 + lean);
         }
 
+        // GÖREV SAHİBİNİ KORU (karar, MatchJobKeep[3]): topun gerisindeki kademeyi tutan orta saha (son [1] sn içinde o işte), [3] m'den uzaktaki ileri göreve — ceza sahası önü desteği, geç koşu —
+        // çağrılmaz: o gidince öbür orta saha kademeye geri koşmak zorunda kalır, ikisi yer değiştirir. [3] = 0: kapalı.
+        private bool CoverKept(PS p, double travel)
+        {
+            var jk = _c.MatchJobKeep;
+            return jk.Length > 3 && jk[3] > 0 && p == p.Own.CoverPrev && _tm - p.Own.CoverAt <= jk[1] && travel > jk[3];
+        }
+
         // Ön liberosuz orta sahada topun gerisindeki pas bağlantısını ve merkez emniyetini
         // bir oyuncu üstlenir. Seçim, bireysel hedefler güncellenmeden önce yapılır.
         private (PS player, double x, double y, double weight) MidfieldCover(
@@ -349,6 +357,11 @@ namespace SuperLig.Core.Sim.Matches
             double exposed = Math.Min(left, right);
             double x = Math.Min(ball - 8 - 6 * progress, line + 7 + 5 * t.D.Forward) - 2 * exposed;
             double y = 34 + Clamp((attack.BallY - 34) * 0.22, -5, 5) * (1 - 0.5 * exposed);
+            // GÖREV SAHİBİNİ KORU (karar, MatchJobKeep[2]): topun gerisindeki kademeyi tutan orta saha, son [1] sn içinde o işteyse puanından [2] m düşülür.
+            var jkc = _c.MatchJobKeep; bool keepCover = jkc[2] > 0 && t.CoverPrev != null && _tm - t.CoverAt <= jkc[1];
+            // KADEME GERİ KOŞTURMAZ (karar, MatchCoverHold): top [2] m'den ilerideyken topun [1] m'den fazla önündeki orta saha kademeye seçilmez; seçilen oyuncu topun [0] m gerisinden daha geriye çekilmez,
+            // zaten daha gerideyse olduğu yerde kalır (aşağıda). Kademe noktası son üçlükte topun 25–30 m gerisinde kalıyor, işi alan oyuncu nerede olursa olsun oraya koşuyordu. [0] = 0: kapalı.
+            var ch = _c.MatchCoverHold; bool coverHold = ch[0] > 0 && attack.BallX >= ch[2];
             PS best = null;
             double cost = double.MaxValue, weight = 0;
             foreach (var p in t.Pitch)
@@ -359,6 +372,7 @@ namespace SuperLig.Core.Sim.Matches
                     t.Runners.Contains(p) || HasPassRun(p) || _tm < p.ShakeUntil ||
                     p.BoxOn && _tm < p.BoxUntil) continue;
 
+                if (coverHold && Gx(t.Index, p.X) > attack.BallX + ch[1]) continue;
                 // İleri pas istasyonu ve önceden kararlaştırılmış koşular önceliklidir.
                 bool outlet = attack.Support.TryGetValue(p, out int task);
                 if (outlet && task != 0) continue;
@@ -373,12 +387,15 @@ namespace SuperLig.Core.Sim.Matches
                 double drive = WorkDrive(p);
                 double score = Dist(px, py, x, y) + 8 * duty - 6 * read - 2 * drive;
                 if (outlet) score -= 3;
+                if (keepCover && p == t.CoverPrev) score -= jkc[2];
                 if (score > cost || score == cost && best != null && p.P.Id > best.P.Id) continue;
                 best = p;
                 cost = score;
                 weight = Clamp(0.42 + 0.70 * read + 0.12 * drive + 0.15 * exposed
                     - 0.30 * duty - 0.36 * (t.D.Forward - 0.5), 0.12, 1);
             }
+            if (best != null) { t.CoverPrev = best; t.CoverAt = _tm; }
+            if (best != null && coverHold) x = Math.Max(x, Math.Min(Gx(t.Index, best.X), attack.BallX - ch[0]));
             return (best, x, y, weight * progress);
         }
 
@@ -610,7 +627,7 @@ namespace SuperLig.Core.Sim.Matches
                 {
                     double y = 34 + side * (i == 0 ? 5 : i == 1 ? 0 : 9);
                     double gx = Gx(team, x), gy = Gy(team, y), gap = Dist(p.X, p.Y, gx, gy);
-                    if (gap > 25 || PredictedRoom(opp, gx, gy, 0.8) < 1.8) continue;
+                    if (gap > 25 || PredictedRoom(opp, gx, gy, 0.8) < 1.8 || CoverKept(p, gap)) continue;
                     bool taken = false;
                     foreach (var q in h.Own.Pitch)
                         if (q != p && q != h && (Dist(q.X + q.VX * 0.7, q.Y + q.VY * 0.7, gx, gy) < 4
@@ -782,7 +799,7 @@ namespace SuperLig.Core.Sim.Matches
                 for (int i = -1; i <= 1; i++)
                 {
                     double y = 34 + i * 5, gy = Gy(team, y), travel = Dist(p.X, p.Y, gx, gy);
-                    if (travel > 11 + 7 * read || PredictedRoom(opp, gx, gy, 1) < 3) continue;
+                    if (travel > 11 + 7 * read || PredictedRoom(opp, gx, gy, 1) < 3 || CoverKept(p, travel)) continue;
                     double open = LaneOpenTo(h, gx, gy, opp, 2.5);
                     if (open < 0.2) continue;
                     bool taken = false;
@@ -811,7 +828,7 @@ namespace SuperLig.Core.Sim.Matches
                 // İleri çıkamayacak bir oyuncu, uygun arkadaşının koşusunu engellemesin.
                 if (p.Intent < 0 || (!counter && forward < 0.35 && p.Intent == 0)) continue;
                 double gx = Gx(team, x), gap = x - Gx(team, p.X);
-                if (gap < 0 || gap > 22 || PredictedRoom(opp, gx, p.Y, 1) < 3) continue;
+                if (gap < 0 || gap > 22 || PredictedRoom(opp, gx, p.Y, 1) < 3 || CoverKept(p, gap)) continue;
                 double open = LaneOpenTo(h, gx, p.Y, opp, 2.5);
                 if (open < 0.15) continue;
                 double space = VacatedSpace(h, p, gx, p.Y);
@@ -981,7 +998,7 @@ namespace SuperLig.Core.Sim.Matches
 
         private Dictionary<PS, int> SupportRoles(TS t, PS holder, List<PS> pitch)
         {
-            if (t.SupportFor == holder.P.Id && _tm < t.SupportRefresh) { bool ok = true; foreach (var k in t.Support.Keys) if (!k.OnPitch || k == holder || HasPassRun(k)) { ok = false; break; } if (ok) return t.Support; }
+            if (t.SupportFor == holder.P.Id && _tm < t.SupportRefresh) { bool ok = true; foreach (var k in t.Support.Keys) if (!k.OnPitch || k == holder || HasPassRun(k)) { ok = false; break; } if (ok) { if (t.SafePrev != null && t.Support.TryGetValue(t.SafePrev, out int keepRole) && keepRole == 0) t.SafeAt = _tm; return t.Support; } }
             var result = t.SupportSpare; result.Clear(); int ti = t.Index;   // çift tampon (yeni sözlük yerine): eski eşleme bu adımda artık okunmaz
             double hx = Gx(ti, holder.X), hy = Gy(ti, holder.Y);
             var candidates = t.SupCand; candidates.Clear();
@@ -992,14 +1009,27 @@ namespace SuperLig.Core.Sim.Matches
                     && !(p.Row == 4 && p.Col != 0 && p.Col != 4 && hx > 35)) candidates.Add(p);
             // Her rol: adaylar arasında puanı en küçük olan (eşitlikte aday sırasındaki ilk — OrderBy().FirstOrDefault() ile aynı)
             // Emniyet: mümkünse orta / DM / bek; merkez stoper hücumda destek için öne çıkmaz.
+            // GÖREV SAHİBİNİ KORU (karar, MatchJobKeep): emniyetteki oyuncu, son [1] sn içinde o işteyse, yeniden seçimde maliyetinden [0] m düşülerek değerlendirilir — belirgin biçimde daha uygun biri çıkmadıkça görevinde kalır
+            // (top kısa süre kaybedilip geri alınınca iki orta saha yer değiştirmez). [0] = 0: kapalı.
+            var jk = _c.MatchJobKeep; bool keepSafe = jk[0] > 0 && t.SafePrev != null && _tm - t.SafeAt <= jk[1];
             PS safe = null; double bk = 0;
             foreach (var p in candidates) { if (p.Row < 2) continue; double k = Math.Abs(Gx(ti, p.X) - (hx - 12)) + Math.Abs(Gy(ti, p.Y) - hy) * 0.5
-                + (Gx(ti, p.X) > hx ? 12 : 0) + (p.Row >= 3 && (p.Col == 0 || p.Col == 4) && hx > 30 ? 8 : 0); if (safe == null || k < bk) { safe = p; bk = k; } }   // orta sahada emniyet önce DM / orta sahadan: bek topun 12 m gerisine çağrılmaz, kanatta ileride kalır (geri pas adresi stoper / DM)
-            if (safe != null) result[safe] = 0;
+                + (Gx(ti, p.X) > hx ? 12 : 0) + (p.Row >= 3 && (p.Col == 0 || p.Col == 4) && hx > 30 ? 8 : 0); if (keepSafe && p == t.SafePrev) k -= jk[0]; if (safe == null || k < bk) { safe = p; bk = k; } }   // orta sahada emniyet önce DM / orta sahadan: bek topun 12 m gerisine çağrılmaz, kanatta ileride kalır (geri pas adresi stoper / DM)
+            // TOPUN ÖNÜNDEKİ OYUNCU GERİYE KOŞTURULMAZ (karar, MatchNoBackRun): emniyet desteği topu tutanın [2] m'den fazla önündeki oyuncuya verilmez — gerisinde uygun aday yoksa emniyet boş kalır.
+            if (safe != null && _c.MatchNoBackRun[0] > 0)
+            {
+                PS behind = null; double bb = 0;
+                foreach (var p in candidates) { if (p.Row < 2 || Gx(ti, p.X) > hx + _c.MatchNoBackRun[2]) continue; double k = Math.Abs(Gx(ti, p.X) - (hx - 12)) + Math.Abs(Gy(ti, p.Y) - hy) * 0.5
+                    + (Gx(ti, p.X) > hx ? 12 : 0) + (p.Row >= 3 && (p.Col == 0 || p.Col == 4) && hx > 30 ? 8 : 0); if (keepSafe && p == t.SafePrev) k -= jk[0]; if (behind == null || k < bb) { behind = p; bb = k; } }
+                if (Gx(ti, safe.X) > hx + _c.MatchNoBackRun[2]) safe = behind;
+            }
+            if (safe != null) { result[safe] = 0; t.SafePrev = safe; t.SafeAt = _tm; }
             // En yakın üç oyuncunun tamamını geriye toplama: orta / hücum ortası bir ileri pas bağlantısı kurar.
+            // ROL GÜÇLENDİRME (karar, MatchRoleBoost[12]): Attacking Midfielder bağlantıya en son çağrılır (maliyetine [12] × rol ağırlığı m eklenir) — topa gelmez, ileride kalır; başka aday yoksa yine o gelir.
+            var rbS = _c.MatchRoleBoost; double shy = rbS.Length > 12 ? rbS[12] : 0;
             PS link = null;
             foreach (var p in candidates) { if (result.ContainsKey(p) || p.Row > 2) continue; double k = Math.Abs(Gx(ti, p.X) - (hx + 10)) + Math.Abs(p.HY - hy) * 0.45
-                + (p.Row == 0 ? 12 : 0); if (link == null || k < bk) { link = p; bk = k; } }
+                + (p.Row == 0 ? 12 : 0) + (p.Role == PlayerRole.AttackingMidfielder ? shy * RoleWeight(p) : 0); if (link == null || k < bk) { link = p; bk = k; } }
             // Bağlantı arayan forvet yalnız açık bir koridorda mevcut adayla yarışır.
             // Emniyet ve kanat adayları değişmez. Koşuya başlamış forvet geri çağrılmaz.
             foreach (var p in pitch)
@@ -1023,7 +1053,7 @@ namespace SuperLig.Core.Sim.Matches
             if (hx > 25 && hx < 78 && link != null)
             {
                 PS link2 = null;
-                foreach (var p in candidates) { if (result.ContainsKey(p) || p.Row > 2) continue; double k = Math.Abs(Gx(ti, p.X) - (hx + 9)) + Math.Abs(p.HY - (hy - side * 9)) * 0.45 + (p.Row == 0 ? 12 : 0); if (link2 == null || k < bk) { link2 = p; bk = k; } }
+                foreach (var p in candidates) { if (result.ContainsKey(p) || p.Row > 2) continue; double k = Math.Abs(Gx(ti, p.X) - (hx + 9)) + Math.Abs(p.HY - (hy - side * 9)) * 0.45 + (p.Row == 0 ? 12 : 0) + (p.Role == PlayerRole.AttackingMidfielder ? shy * RoleWeight(p) : 0); if (link2 == null || k < bk) { link2 = p; bk = k; } }
                 if (link2 != null) result[link2] = 3;
             }
             t.SupportSide = side;
@@ -1071,7 +1101,15 @@ namespace SuperLig.Core.Sim.Matches
         private (double x, double y) SupportPoint(PS p, PS h, TS t, TS opp, double shapeX, double shapeY,
             int role, List<(double x, double y)> reserved, double line)
         {
-            int ti = t.Index; double hx = Gx(ti, h.X), hy = Gy(ti, h.Y);
+            int ti = t.Index; double hxA = Gx(ti, h.X), hyA = Gy(ti, h.Y), hx = hxA, hy = hyA;
+            // DESTEK NOKTASI TOPU SÜRENLE İLERLER (karar, MatchSupportMove): nokta bir kez seçilip 2–2,5 sn sahada sabit kalıyordu; topu süren oyuncu o sürede noktaya kendisi varıyor, destekçi koştuğu yerde topun
+            // yanında / gerisinde kalıyordu. Topu tutan [1] m/s'den hızlı sürüyorsa nokta onun [0] sn sonraki yerine göre seçilir; saklanan nokta her adımda topu tutanın yer değiştirmesinin [2] katı kadar kayar.
+            var sm = _c.MatchSupportMove; bool smOn = sm[2] > 0;
+            if (sm[0] > 0 && h.Carrying)
+            {
+                double hvx = ti == 0 ? h.VX : -h.VX, hvy = ti == 0 ? h.VY : -h.VY;
+                if (hvx * hvx + hvy * hvy > sm[1] * sm[1]) { hx = Clamp(hxA + sm[0] * hvx, 1, L - 1); hy = Clamp(hyA + sm[0] * hvy, 1, W - 1); }
+            }
             double limit = Math.Max(L / 2, Math.Max(hx, line)) - 1.0;
             // İki destek birbirine uzak olsa bile topa aynı dar açıdan görünebilir.
             bool SameLane(double cx, double cy)
@@ -1085,14 +1123,16 @@ namespace SuperLig.Core.Sim.Matches
                 }
                 return false;
             }
+            double keepX = p.SupportX, keepY = p.SupportY;
+            if (smOn && p.SupportHolder == h.P.Id) { keepX = Clamp(p.SupportX + sm[2] * (hxA - p.SupportHX), 3, 101); keepY = Clamp(p.SupportY + sm[2] * (hyA - p.SupportHY), 3, W - 3); }
             bool occupied = false;
             foreach (var q in reserved)
-                if (Dist(q.x, q.y, p.SupportX, p.SupportY) < 6) { occupied = true; break; }
+                if (Dist(q.x, q.y, keepX, keepY) < 6) { occupied = true; break; }
             if (p.SupportHolder == h.P.Id && p.SupportRole == role && _tm < p.SupportUntil
-                && p.SupportX <= limit && !occupied && !SameLane(p.SupportX, p.SupportY)
-                && PredictedRoom(opp, Gx(ti, p.SupportX), Gy(ti, p.SupportY), 0.75) >= 2.5
-                && GroundLaneMinD(h, _b.X, _b.Y, Gx(ti, p.SupportX), Gy(ti, p.SupportY), opp, null) >= 2.0)   // hattı kapanan destek noktası bırakılır, yenisi seçilir
-                return (p.SupportX, p.SupportY);
+                && keepX <= limit && !occupied && !SameLane(keepX, keepY)
+                && PredictedRoom(opp, Gx(ti, keepX), Gy(ti, keepY), 0.75) >= 2.5
+                && GroundLaneMinD(h, _b.X, _b.Y, Gx(ti, keepX), Gy(ti, keepY), opp, null) >= 2.0)   // hattı kapanan destek noktası bırakılır, yenisi seçilir
+            { p.SupportX = keepX; p.SupportY = keepY; p.SupportHX = hxA; p.SupportHY = hyA; return (keepX, keepY); }
             double best = double.NegativeInfinity, bestX = shapeX, bestY = shapeY;
             double ws = WidthK(t.D);   // destek noktalarının yanal açıklığı genişlik düğmesiyle (hücum şekliyle aynı ölçek): dar → arkadaşlar topa yakın (kısa pas seçeneği çok, sıkışık), geniş → açık (uzun, kanat değişimi)
             // Hızlı kısa oyunda yakındaki çözümü, direkt oyunda daha uzun bağlantıyı tercih et.
@@ -1181,7 +1221,7 @@ namespace SuperLig.Core.Sim.Matches
                 bestX = Math.Min(shapeX, limit);
                 if (role == 0) bestX = Clamp(Math.Min(bestX, hx - 8), 3, limit);
             }
-            p.SupportHolder = h.P.Id; p.SupportRole = role; p.SupportX = bestX; p.SupportY = bestY;
+            p.SupportHolder = h.P.Id; p.SupportRole = role; p.SupportX = bestX; p.SupportY = bestY; p.SupportHX = hxA; p.SupportHY = hyA;
             p.SupportUntil = _tm + 1.8 + (p.Idx % 4) * 0.25;
             return (bestX, bestY);
         }

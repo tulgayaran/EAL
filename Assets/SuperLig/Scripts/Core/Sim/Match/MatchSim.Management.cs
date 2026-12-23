@@ -427,9 +427,12 @@ namespace SuperLig.Core.Sim.Matches
 
         // Yalnız o pozisyondaki tercihi etkiler. Ne taktik paketine ne de
         // oyuncuların başarı ihtimaline yazılır. Uzatma devrelerinin ayrı saati var.
+        // İNSAN MENAJERİN TAKIMINA KARIŞILMAZ (karar; MatchScoreReadHuman): motor insan takımının davranışını skora göre KENDİLİĞİNDEN değiştirmez — geride daha çok öne çıkmak / risk almak, önde çekilmek
+        // menajerin kararıdır (mentalite, talimat, bağırış). Bu eğilim yalnız yapay zekânın yönettiği takımda işler ([0] > 0: insan takımında da).
         private double ScoreIntent(TS t)
         {
             if (_period == 0 || _period >= 4) return 0;
+            if (t.In.Human && _c.MatchScoreReadHuman[0] <= 0) return 0;
             int margin = ScoreMargin(t.Index);
             if (margin == 0) return 0;
             double minute = MatchMinute;
@@ -442,6 +445,16 @@ namespace SuperLig.Core.Sim.Matches
             return -Math.Sign(margin) * late * room * tilt;
         }
 
+        /// <summary>OYUNUN GİDİŞİ (karar; MatchAiFlow): yapay zekâ menajerin sahada gördüğü denge — son [1] dakikada iki takımın şutları (şut başına xG + 0,03) farkı / [2], −1 (eziliyor) … +1 (baskın).
+        /// Yalnız atılan şutlara bakar (rakibin taktiğini, mentalitesini, talimatını bilmez); zar çekmez. Hamle dakikalarını kaydırır: geride ama baskın takım acele etmez, geride ve pozisyon bulamayan erken açılır,
+        /// önde ama ezilen erken kapanır.</summary>
+        private double AiFlow(TS t)
+        {
+            var fw = _c.MatchAiFlow; double from = _tm - 60 * fw[1];
+            double Sum(TS x) { double v = 0; for (int i = x.FlowShots.Count - 1; i >= 0 && x.FlowShots[i].at >= from; i--) v += x.FlowShots[i].xg + 0.03; return v; }
+            return Clamp((Sum(t) - Sum(_t[1 - t.Index])) / Math.Max(0.05, fw[2]), -1, 1);
+        }
+
         // Önde olmak tek başına geri çekilme emri değildir. Maçın kendi AI zaman
         // sapmasını kullan. Her duraklamada yeni kura çekip fikrini değiştirme.
         private LeadPlan AiLeadPlan(TS t, int margin, double minute, int early)
@@ -450,10 +463,18 @@ namespace SuperLig.Core.Sim.Matches
             bool threatened = t.Men < rival.Men || rival.Stats.BigChances >= t.Stats.BigChances + 2;
             bool tired = t.Pitch.Count(p => !p.Gk && p.Energy < 60) >= 3;
             double clock = minute + early - t.AiJit; // Temkinli daha erken, cesur daha geç önlem alır.
+            // OYUNUN GİDİŞİ (karar; MatchAiFlow): önde ama eziliyorsa önlem erken gelir (saat en çok [6] dk ileri sayılır); aynı farkta verilen skoru koruma kararı geri alınmaz.
+            var fw = _c.MatchAiFlow;
+            if (fw[0] > 0)
+            {
+                if (t.AiLeadKey != margin) { t.AiLeadKey = margin; t.AiLeadHeld = false; }
+                if (t.AiLeadHeld) return LeadPlan.Protect;
+                clock += fw[0] * fw[6] * Math.Max(0, -AiFlow(t));
+            }
 
             if (margin == 1 || threatened)
             {
-                if (clock >= (threatened ? 70 : 75)) return LeadPlan.Protect;
+                if (clock >= (threatened ? 70 : 75)) { if (fw[0] > 0) t.AiLeadHeld = true; return LeadPlan.Protect; }
                 return tired && clock >= 60 ? LeadPlan.Control : LeadPlan.Continue;
             }
 
@@ -485,7 +506,14 @@ namespace SuperLig.Core.Sim.Matches
             if (_b.State != BallState.Dead) return;
             for (int ti = 0; ti < 2; ti++)
             {
-                var t = _t[ti]; if (t.In.Human) continue;
+                var t = _t[ti];
+                if (t.In.Human)
+                {
+                    // BAĞLANTI PERDESİ İNSAN TAKIMINDA DA (karar; MatchScreenHuman): oyuncular rakibin tekrar eden pas bağlantısını duran topta gözden geçirir (en sık 45 sn'de bir) — menajerin kararı değil,
+                    // sahadaki oyuncunun okuması; yapay zekâ takımındakiyle aynı kural (eşik nötr). Menajerin taktiğine, değişikliğine, bağırışına dokunulmaz.
+                    if (_c.MatchScreenHuman > 0 && _tm >= t.ReviewAfter) { ReviewConnections(t, ScoreMargin(ti)); if (t.ReviewAfter < _tm + 45) t.ReviewAfter = _tm + 45; }
+                    continue;
+                }
                 if (_halfKick && !t.AiHalfTalk) { t.AiHalfTalk = true; AiShout(ti, true); }   // devre arası: ikinci yarı başlamadan (karar aralığını beklemez)
                 int diff = ScoreMargin(ti);
                 if (t.LoggedCoast != t.CoastOn)
@@ -511,11 +539,27 @@ namespace SuperLig.Core.Sim.Matches
                 int early = prof == AiProfile.Bold ? -5 : prof == AiProfile.Cautious ? 5 : 0; double jit = t.AiJit;
                 int baseM = (int)t.AiBaseMent, want = baseM; bool allOut = false;
                 var lead = diff > 0 ? AiLeadPlan(t, diff, min, early) : LeadPlan.Continue;
+                if (diff >= 0) { t.AiChaseKey = 0; t.AiChaseStep = 0; }
+                if (diff <= 0) { t.AiLeadKey = 0; t.AiLeadHeld = false; }
                 if (diff < 0)
                 {
-                    if (min >= 60 + early + jit) want = baseM + 1;
-                    if (min >= 78 + early + jit) want = baseM + 2;
-                    if (min >= 85 + early + jit || diff <= -2 && min >= 80 + early + jit) { want = (int)Mentality.VeryAttacking; allOut = true; }
+                    // OYUNUN GİDİŞİ (karar; MatchAiFlow): gerideyken hücuma dönme dakikaları oyunun gidişine göre kayar — baskın oynayan (akış +1) ilk kademeyi [3], ikinciyi [4] dk geç alır; pozisyon bulamayan (akış −1)
+                    // o kadar erken, "her şey ileri"yi en çok [5] dk erken (baskın takımda gecikmez). Aynı skorda alınan kademe geri alınmaz (akış dalgalanınca fikir değiştirmez).
+                    var fw = _c.MatchAiFlow; double f1 = 0, f2 = 0, f3 = 0;
+                    if (fw[0] > 0)
+                    {
+                        double flow = AiFlow(t);
+                        f1 = fw[0] * fw[3] * flow; f2 = fw[0] * fw[4] * flow; f3 = fw[0] * fw[5] * Math.Min(0, flow);
+                        if (t.AiChaseKey != diff) { t.AiChaseKey = diff; t.AiChaseStep = 0; }
+                    }
+                    int step = 0;
+                    if (min >= 60 + early + jit + f1) step = 1;
+                    if (min >= 78 + early + jit + f2) step = 2;
+                    if (min >= 85 + early + jit + f3 || diff <= -2 && min >= 80 + early + jit + f3) step = 3;
+                    if (fw[0] > 0) { if (step < t.AiChaseStep) step = t.AiChaseStep; else t.AiChaseStep = step; }
+                    if (step == 1) want = baseM + 1;
+                    else if (step == 2) want = baseM + 2;
+                    else if (step == 3) { want = (int)Mentality.VeryAttacking; allOut = true; }
                 }
                 else if (diff > 0)
                 {

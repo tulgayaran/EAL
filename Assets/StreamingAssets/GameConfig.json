@@ -886,8 +886,8 @@
   ],
   "MatchLongShotBias": 1.4,
   "MatchLooseKeep": [
-    0.45,
-    0.6
+    0.33,
+    0.47
   ],
   "MatchLooseSquirt": [
     3,
@@ -1538,8 +1538,8 @@
   "MatchKeeperUpfieldFrom": 35,
   "MatchKeeperUpfieldSpan": 40,
   "MatchLoftedLandKeep": [
-    0.5,
-    0.65
+    0.47,
+    0.62
   ],
   "MatchLooseLeadMax": 2,
   "MatchBuildUpFree": 10,
@@ -2823,7 +2823,7 @@
   "MatchKeeperDiveMax": 2.3,
   "MatchKeeperDiveSpeed": 3.8,
   "MatchKeeperReachMax": 3.65,
-  "MatchKeeperReactBase": 0.265,
+  "MatchKeeperReactBase": 0.235,
   "MatchKeeperReactReflex": 0.14,
   "MatchKeeperSpanBase": 0.86,
   "MatchKeeperSpanReflex": 0.31,
@@ -2958,5 +2958,122 @@
   "MatchSetPieceHold": [
     8,
     45
+  ],
+  "MatchChaseTouch": [
+    1.2,
+    0.9,
+    1.5,
+    75
+  ],
+  "MatchRoleBoost": [
+    0.35,
+    0.5,
+    0.35,
+    0.8,
+    0.28,
+    4,
+    3.5,
+    5,
+    3,
+    0.3,
+    0.18,
+    2,
+    8,
+    6,
+    1.85
+  ],
+  "MatchFarBackFree": [
+    2,
+    0,
+    6
+  ],
+  "MatchJobKeep": [
+    6,
+    8,
+    6,
+    10
+  ],
+  "MatchCoverHold": [
+    8,
+    0,
+    60
+  ],
+  "MatchNoBackRun": [
+    1,
+    8,
+    5
+  ],
+  "MatchSupportMove": [
+    1,
+    2,
+    1,
+    1
+  ],
+  "MatchLineHold": [
+    4,
+    0.5,
+    0,
+    30
+  ],
+  "MatchBallRoll": [
+    3,
+    0.5,
+    0.08,
+    0.45
+  ],
+  "MatchShotPick": [
+    0.6,
+    0.6,
+    15,
+    19,
+    1.4,
+    1,
+    1,
+    10
+  ],
+  "MatchDuelSkill": [
+    0.55,
+    0.15,
+    0.12,
+    0.1,
+    0.08
+  ],
+  "MatchKeeperOneOnOne": [
+    0.4,
+    15
+  ],
+  "MatchKeeperSet": [
+    0.06,
+    14.5
+  ],
+  "MatchScreenHuman": 1,
+  "MatchScoreReadHuman": [
+    0,
+    0,
+    0
+  ],
+  "MatchAiFlow": [
+    1,
+    20,
+    0.6,
+    8,
+    5,
+    3,
+    8
+  ],
+  "MatchHeaderFree": 1,
+  "MatchCornerKeeperLate": 0.2,
+  "MatchFreeKickAim": [
+    0.3,
+    0.7,
+    0.25,
+    2.4
+  ],
+  "MatchLongShotRow": [
+    0.8,
+    1,
+    1.8,
+    1.8,
+    1.4
   ]
 }

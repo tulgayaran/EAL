@@ -131,7 +131,7 @@ namespace SuperLig.Core.Sim.Matches
             _b.X += 1e-6 * hit.NX; _b.Y += 1e-6 * hit.NY; _b.Z = Math.Max(0, _b.Z + 1e-6 * hit.NZ);
             if (_b.State != BallState.Loose)
                 Loose(_b.X, _b.Y, vx / BallK, vy / BallK, _b.LastTeam, _b.Z, vz / BallK, 8);
-            else { _b.VX = vx; _b.VY = vy; _b.VZ = vz; }
+            else { _b.VX = vx; _b.VY = vy; _b.VZ = vz; _b.Extra = 0; }
         }
 
         // Hedefteki kaleciyle geri pasın göreli hareketini, sınır temasından önce karşılaştır.
@@ -196,7 +196,7 @@ namespace SuperLig.Core.Sim.Matches
             double delta = -bx / vx;
             if (Math.Abs(by + delta * vy - W / 2) > PostOffset + ReachFrame) return false;
             double speed = Math.Sqrt(vx * vx + vy * vy);
-            if (2 * _b.RollDecel * BallK * BallK * delta > speed) return false;
+            if (RollOn ? speed * delta > LooseTravel(30) : 2 * _b.RollDecel * BallK * BallK * delta > speed) return false;   // top kale çizgisine varmadan duruyor
             x = Clamp(Gx(side, keeper.X), 0.2, Math.Min(bx, 5.5));
             y = by + (x - bx) * vy / vx;
             return true;
@@ -218,8 +218,12 @@ namespace SuperLig.Core.Sim.Matches
                 double ground = air ? (_b.VZ + Math.Sqrt(_b.VZ * _b.VZ + 2 * g * _b.Z)) / g : double.PositiveInfinity;
                 double speed = Math.Sqrt(_b.VX * _b.VX + _b.VY * _b.VY);
                 double decel = (air ? 0.6 : _b.RollDecel) * k2;
+                // yuvarlanma kuralı (MatchBallRoll): yerdeki top 0,1 sn'lik alt adımlarla ilerler; alt adımın içinde yavaşlama sabittir (yol yine ikinci derece — sınır denetimi aynı)
+                bool rollStep = !air && speed > 0 && RollOn; double hR = 0, r1 = 0, e1 = 0;
+                if (rollStep) { hR = Math.Min(dt, 0.1); e1 = Math.Min(_b.Extra, speed); r1 = speed - e1; RollStep(ref r1, ref e1, hR); decel = (speed - (r1 + e1)) / hR; }
                 double stop = speed > 0 && decel > 0 ? speed / decel : double.PositiveInfinity;
                 double t = Math.Min(dt, Math.Min(ground, stop));
+                if (rollStep) t = Math.Min(t, hR);
                 double q = speed > 0 ? -0.5 * decel * t * t / speed : 0;
                 var path = new BallPath { X = _b.X, Y = _b.Y, Z = _b.Z, Seconds = t,
                     DX = _b.VX * t, DY = _b.VY * t, DZ = _b.VZ * t,
@@ -237,6 +241,7 @@ namespace SuperLig.Core.Sim.Matches
                 _b.X = path.AtX(1); _b.Y = path.AtY(1);
                 double keep = t >= stop ? 0 : 1 - t / stop;
                 _b.VX *= keep; _b.VY *= keep;
+                if (rollStep) _b.Extra = e1;
                 if (air)
                 {
                     _b.Z = t == ground ? 0 : Math.Max(0, path.AtZ(this, 1));
