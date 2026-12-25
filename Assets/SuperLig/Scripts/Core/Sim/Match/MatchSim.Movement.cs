@@ -334,6 +334,16 @@ namespace SuperLig.Core.Sim.Matches
             }
         }
 
+        /// <summary>UZUN SÜRÜŞ (karar, MatchLongCarry): topu tutan saha oyuncusunun bu sahiplikte topla koştuğu yol [0] m'yi geçince 0'dan büyür, [1] m'de 1 olur (kaleci ve kural kapalıyken 0).
+        /// Büyüdükçe: topla koşu yavaşlar (Move), yanındaki / peşindeki rakip daha çabuk ve daha uzaktan dalar, geçilen savunmacı yeniden dalar, ikili mücadele savunmacıya döner (Tackles),
+        /// kontranın sürüş primi ve geri pas cezası söner (Decide) — tek oyuncu sahayı baştan başa geçmez.</summary>
+        private double LongCarry(PS h)
+        {
+            var lc = _c.MatchLongCarry;
+            if (lc == null || lc.Length < 8 || lc[0] <= 0 || h == null || h.Gk) return 0;
+            return Clamp((h.CarryM - lc[0]) / Math.Max(1.0, lc[1] - lc[0]), 0, 1);
+        }
+
         /// <summary>YALNIZ SÜRÜŞ (karar, MatchLoneCarry): topu tutan saha oyuncusu takımından kopmuş mu — [0] m içinde, topun en çok [1] m gerisinde arkadaşı yok; kale tarafında en az [2] rakip saha oyuncusu var
         /// (savunma yerleşik); [3] m içinde rakip yok (baskı / kovalayan yok); top [4] m'den geride; oyun akıyor, kontra değil. Böyle oyuncu depar atmaz (Move: tempo tavanı MatchCalmCarry), takım yetişir.</summary>
         private bool LoneCarry(PS h)
@@ -496,6 +506,7 @@ namespace SuperLig.Core.Sim.Matches
                 double dribble = p == _b.Holder ? CarrySpeedFactor(p) : 1.0;
                 if (bursting) dribble = _tm < p.FreeRunUntil ? Math.Min(1.0, dribble + _c.MatchFreeRunDribble) : Math.Min(0.95, dribble + 0.15);   // topla koşmak yavaştır; iyi sürücü ve hızlı oyuncu daha az yavaşlar (0,66–0,90): hızlı sürücüden yavaş kovalayan kopar, hızlı kovalayan yetişir; serbest koşuda topu önüne atar — sürüş çarpanı +MatchFreeRunDribble (0,22), en çok 1 (tam hız)
                 else if (_c.MatchBreakCarry > 0 && p == _b.Holder && !p.Gk && p.Carrying && BreakOn(p.Team) && spd0 > 2.0 && FreeAhead(p, p.VX / spd0, p.VY / spd0, _c.MatchBreakOpen, 4.0)) dribble = Math.Min(0.97, dribble + _c.MatchBreakCarry);   // KONTRA — HIZ: kontrada önü açık sürücü topu önüne atıp koşar (GameConfig.MatchBreakCarry)
+                if (p == _b.Holder) { double lcT = LongCarry(p); if (lcT > 0) dribble *= 1 - _c.MatchLongCarry[2] * lcT; }   // UZUN SÜRÜŞ: yol uzadıkça topla koşu yavaşlar — kovalayan yetişir, arkadaşlar yaklaşır
                 // en yüksek hız: 100 enerjide tam, 72'ye kadar −%4'e kadar ufak düşüş (taze–dinç ayrımı), sonra yorgunlukla −%28'e kadar: 50 enerjide ×0,88, 35'te ×0,80, 20'de ×0,70 — taze giren oyuncu yorgun rakibinden gözle görülür hızlı
                 double v = p.MaxSpeed * (1 - _c.MatchTireSpeedFresh * (1 - p.Energy / 100.0)) * (1 - _c.MatchTireSpeedCut * tire) * pace * dribble * (_tm < p.BeatenUntil ? 0.45 : 1.0);   // geçilen oyuncu dönerken yavaş
                 // Varışta frenle; hız vektörü bir adımda ters dönmesin. Acceleration mevcut hız sınırına ek olarak kalkışı etkiler; yorgun oyuncu ağır kalkar (−%25'e kadar)

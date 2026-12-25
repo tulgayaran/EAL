@@ -125,7 +125,7 @@ namespace SuperLig.Game.Pages
         private readonly Dictionary<int, VisualElement> _dots = new Dictionary<int, VisualElement>();
         private readonly Dictionary<VisualElement, Label> _dotNameOf = new Dictionary<VisualElement, Label>();   // dairenin ad etiketi (EdgeName her karede kullanır)
         private GoalNets _nets; private int _netSeq;   // kale ağları (file + gol anında dalgalanma) ve sahnenin son işlenen ağ çarpması
-        private VisualElement _ball, _ballShadow; private bool _snap;   // _snap: haylayt başında daireler geçişsiz yerleşir
+        private VisualElement _ball, _ballShadow; private bool _ballSnap; private bool _snap;   // _snap: haylayt başında daireler geçişsiz yerleşir
         private float _ballSpin, _ballPrevX, _ballPrevY, _spinSign = 1f; private bool _ballPrevOk;   // top yuvarlanma (kare dizisi: 3 m'de bir tur = 4 kare; kare yoksa döndürme açısı)
         private int _ballFrame = -1;      // gösterilen yuvarlanma karesi (dizi sırası 2-3-4-1 içindeki indeks); −1: henüz konmadı
         private MatchScene _scene;        // 2D hareket modeli (yalnızca görsel)
@@ -4085,7 +4085,7 @@ namespace SuperLig.Game.Pages
             }
             var (bx, by) = PitchArt.Map(_scene.BallX, _scene.BallY);
             // atlarken top gizli ama yeri güncellenir ve haylayt başında geçişsiz (snap) yerleşir: top bir önceki haylaytın bittiği yerden yeni yerine "uçmaz"
-            _ball.EnableInClassList("snap", _snap); _ballShadow.EnableInClassList("snap", _snap);
+            _ball.EnableInClassList("snap", _snap || _ballSnap); _ballShadow.EnableInClassList("snap", _snap || _ballSnap);   // _ballSnap: dışarı çıkıp kaybolan top yerine konduğunda geçişsiz yerleşir (kenardan vuruş yerine "uçmaz")
             if (_skipping)
             {
                 _snap = true; _ballPrevOk = false;
@@ -4104,6 +4104,9 @@ namespace SuperLig.Game.Pages
             float ss = 1f + 0.8f * lift; _ballShadow.style.scale = new Scale(new Vector2(ss, ss)); _ballShadow.style.opacity = 0.55f - 0.30f * lift;
             _ball.style.left = new Length(bx, LengthUnit.Percent); _ball.style.top = new Length(by, LengthUnit.Percent); _ball.style.display = DisplayStyle.Flex;
             _ball.style.translate = new Translate(new Length(-50, LengthUnit.Percent), new Length(-50 - 420f * lift * rise, LengthUnit.Percent));   // 4,5 m'de ~4 top çapı yukarı: havadaki top (üstten kaçan şut, orta) bir bakışta okunur
+            // TOP DIŞARI ÇIKAR (karar, yalnız görüntü — MatchScene.OutFlight): çizgiyi geçen top dışarı doğru gitmeyi sürdürür, görselin kenarında kaybolur, duran topun yerine konduğunda yeniden görünür
+            _ballSnap = _scene.BallHidden;
+            if (_ballSnap) { _ball.style.display = DisplayStyle.None; _ballShadow.style.display = DisplayStyle.None; }
             float sc = 1f + 1.0f * lift; _ball.style.scale = new Scale(new Vector2(sc, sc));   // yükseldikçe en çok 2 katına büyür (tepe yüksekliği uçuş uzaklığıyla: kısa top az yükselir), gölgesi yerde kalır
             // top yuvarlanır: gidilen yol kadar (3 m'de bir tur) — StreamingAssets/ball1..4.png varsa kare dizisi 2-3-4-1 sırayla oynar (sağa giderken ileri, sola giderken geri; 0,75 m'de bir kare, havada da),
             // yoksa tek görsel döner; ölü top taşınması (8 m üstü sıçrama) ilerletmez

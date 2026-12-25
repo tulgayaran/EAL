@@ -670,6 +670,53 @@ namespace SuperLig.Core.Model
         /// <summary>GERİDEN GELEN UZAKTAN DENER — karar (MatchSim.Decide, şut seçeneği): uzaktan şut isteği (MatchLongShotUrge) oyuncunun hattına göre çarpılır — sırayla forvet · hücum ortası ve kanat ·
         /// orta saha · ön libero ve kanat bek · savunma. 1: değişmez. Ceza sahası dışından şutların çoğunu forvet değil arkasındaki oyuncular atar.</summary>
         [DataMember(Order = 390)] public double[] MatchLongShotRow = { 0.8, 1, 1.8, 1.8, 1.4 };
+        /// <summary>ÜST DÜZEY BİTİRİCİLİK — karar (MatchSim.Shoot, FootTarget): vuruşun kendisinde — isabet (hata payı), topun hızı ve nişan seçimi — vuruş becerisi [0]'ın üstünde [1] katı sayılır:
+        /// 15 ve 0,5 ile 19 → 17, 20 → 17,5 (kimse her pozisyonu gole çevirmez); [0]'a kadar değişmez. Ayakla vuruş, kafa ve penaltıda geçerlidir, serbest vuruşta uygulanmaz.
+        /// Maçtaki şut ya da gol sayısına bağlı değildir. [0] = 0: kapalı.</summary>
+        [DataMember(Order = 391)] public double[] MatchFinishTop = { 15, 0.5 };
+        /// <summary>ÖNÜ KAPALIYKEN VURULMAZ — karar (MatchSim.Decide, FrontShut): oyuncunun dibinde, kale tarafında rakip saha oyuncusu duruyorsa şut seçeneği yoktur — oyuncu pas arar, topu çeker ya da yer açar;
+        /// önü açılınca vurur. "Önünde": oyuncudan kale ortasına giden doğrultuda [0] m içinde, yanal olarak [1] + [2] × uzaklık m içinde. Bire birde ve kaleye 5,5 m'den yakında uygulanmaz;
+        /// kafa vuruşunu etkilemez. [0] = 0: kural kapalı.</summary>
+        [DataMember(Order = 392)] public double[] MatchShotShut = { 2.5, 0.8, 0.3 };
+        /// <summary>YARIM POZİSYONDA PAS — karar (MatchSim.Decide, şut seçeneği): pozisyonu net değilse (xG &lt; [0] × hat payı) ve verebileceği bir pas varsa (faydası ≥ [1]) oyuncu vurmaz, pası verir;
+        /// ceza sahasında bırakma pasının "zayıf şut yeri" eşiği de aynı değere çıkar (geride, 14 m içinde boş duran arkadaşına bırakır). Hat payı [2]–[6]: forvet · hücum ortası ve kanat · orta saha ·
+        /// ön libero ve kanat bek · savunma (0: o hatta kural yok). Bire birde, kaleye 5,5 m'den yakında ve hazır gelen topta (kesme pası / yandan servis) uygulanmaz; pas yoksa oyuncu vurabilir.
+        /// Maçtaki şut sayısına bağlı değildir. [0] = 0: kapalı.
+        /// ÇEVREDEKİ BOŞ ARKADAŞA PAS ([7]–[10]): kuralın açık olduğu hatta, net pozisyonu olmayan oyuncu ceza sahasındayken yanında ya da ceza sahası çizgisinde boş duran arkadaşına topu verir —
+        /// alıcı 72 m'den ileride, [7] m içinde, kaleye ondan 3 m'den fazla yakın değil, en çok [10] m geride (kanat oyuncusu [11] m: yanda kimse yoksa top kanada çıkar) ve [8] m içinde rakibi yok;
+        /// bu pas kale önünden dışarı / geri pas yasaklarından muaftır, ilerleme payı en az [9] sayılır. [7] = 0: bu pas kapalı.</summary>
+        [DataMember(Order = 393)] public double[] MatchShotPass = { 0.17, 0.03, 1, 0, 0, 0, 0, 22, 2.5, 0.8, 6, 10 };
+        /// <summary>YAN DESTEK — karar (MatchSim.AttackPosition): yarım pozisyonda pas kuralının (MatchShotPass) açık olduğu hattan bir oyuncu topla ceza sahasındayken (kale çizgisine [5] m'den ileride)
+        /// ona en yakın orta saha / ileri oyuncu yanına koşar — topu tutanın [2] (ya da [2] + 2) m gerisinde, [1] (ya da [1] + 4) m sağında ya da solunda; o noktada [4] m içinde rakip yoksa, pas yolu açıksa, yer boşsa ve koşusu
+        /// [3] m'yi geçmiyorsa. Koşu istek koşusudur (pas koşu yoluna oynanır). KANAT CEZA SAHASINA YAKLAŞIR ([6]): kanat oyuncusu en yakın arkadaş olmasa da kendi yanındaki noktaya koşar —
+        /// rotası [3] + [6] m'ye kadar, takımın iki koşu arası beklemesi yerine kendi beklemesiyle; öbür oyunculardan en yakını yine koşar ([6] = 0: kanada ayrı kural yok). [0] = 0: kapalı.</summary>
+        [DataMember(Order = 394)] public double[] MatchSideSupport = { 1, 8, 2, 14, 2.5, 86, 6 };
+        /// <summary>HÜCUM GÖREVLİ ORTA SAHA CEZA SAHASINA GİRER — karar (kolektif oyun: goller yalnız forvete kalmasın). [0] = 1: açık. Hücum görevindeki merkez orta saha (Central Midfielder · Attack,
+        /// Mezzala · Attack) ve Box to Box, takım ileri oynuyorken (ileri ≥ 0,5) top [1] m'yi geçince ceza sahasında yer alır: penaltı noktası hizası ([2] m), topun bulunduğu yanda ([3] m; sütun başına
+        /// [4] m) — hücum ortası gibi koşarak girer, ofsayt çizgisinin gerisinde bekler. Top [5] m'yi geçince topun gerisindeki destek ve kademe görevlerine yazılmaz. [6] = 1: yapay zekâ kulübü,
+        /// temkinli (Defensive ve altı) değilse, ön libero / geride kalan oyuncu dışındaki merkez orta sahalarından hücum görevine en uygun olana Attack görevi verir. İnsan menajer görevi kendisi seçer.
+        /// [7] = 1: merkez orta sahalarından hiçbirine hücum görevi ya da Box to Box verilmemiş takımda, rolü "Team default" olan merkez orta sahalardan hücum görevine en uygun olanı hücum görevli sayılır
+        /// (ortada en az iki oyuncu varsa; menajerin rol verdiği oyuncuya dokunulmaz) — rol seçmeyen menajerin takımında da bir orta saha ceza sahasına girer.
+        /// [0] = 0: kapalı (merkez orta sahanın ceza sahasında yeri yok, yapay zekâ merkez orta sahaya hücum görevi vermez).</summary>
+        [DataMember(Order = 395)] public double[] MatchMidAttack = { 1, 72, 89.5, 6, 4, 66, 1, 1 };
+        /// <summary>BAYRAK HEMEN KALKAR — karar: pasın adresi pas anında ofsayttaysa yardımcı hakem topun oyuncuya ulaşmasını beklemez; pastan bu kadar sn sonra, top hâlâ ona gidiyorsa ve pasın düşeceği
+        /// yere ondan yakın rakip yoksa düdük çalar — oyuncular pas anındaki yerlerindeyken (karar sahada görülür). Rakip daha yakınsa beklenir: oyuncu topa dokunursa çalınır, rakip alırsa oyun sürer.
+        /// Geç bayrak kurası (MatchOffsideLatePct) o anda çekilir. 0: bayrak top oyuncuya ulaşınca kalkar.</summary>
+        [DataMember(Order = 396)] public double MatchOffsideFlagDelay = 0.5;
+        /// <summary>DERİN SERBEST VURUŞTA BLOK GERİ ÇEKİLİR — karar: rakibin kendi sahasının derinliğinden kullanacağı serbest vuruşta (ofsayt vuruşu dâhil) vuruşu kullanmayan takım rakip yarı sahaya
+        /// yerleşmez, kendi sahasına doğru çekilir. [0] = 1: açık. Vuruş, rakibin hücum ettiği kaleye [1] m'den uzaksa blok kayması [2] m içinde [3] m'ye iner (olağan tavan 33 m: savunma hattı orta
+        /// çizgide; [3] = 12: savunma 29, orta saha 49, forvet 67 m'de), pres düğmesiyle ± [4] m. Top oyuna girince blok olağan kuralla yeniden çıkar. [0] = 0: kapalı.</summary>
+        [DataMember(Order = 397)] public double[] MatchDeepKickDrop = { 1, 55, 15, 12, 5 };
+        /// <summary>CEZA SAHASI ÇEVRESİNDEKİ SERBEST VURUŞ ORTALANIR — karar: kaleye MatchFreeKickFarDist m'den yakın serbest vuruşta vurucu şut, ceza sahasına orta, yandaki arkadaşa kısa pas ve ceza
+        /// yayındaki arkadaşa pas arasında ağırlıkla kura çeker. Şut ya da orta seçeneği varken kısa pasın ağırlığı × [0], yaya pasın ağırlığı × [1]: vuruş ceza sahasına gider, geriye kısa pas seyrektir.
+        /// Kornere uygulanmaz. [0] = [1] = 1: kapalı.</summary>
+        [DataMember(Order = 398)] public double[] MatchFreeKickPlay = { 0.1, 0.5 };
+        /// <summary>UZUN SÜRÜŞ (karar). Tek oyuncu sahayı baştan başa topla geçmez: bir sahiplikte topla koşulan yol uzadıkça sürücü yavaşlar, rakip daha çabuk dalar, top arkadaşa oynanır.
+        /// Etki yol [0] m'yi geçince başlar (0 = kural kapalı), [1] m'de tamdır; arası doğrusal. Tam etkide: [2] topla koşu hızından düşülen pay, [3] ceza sahası dışında erişimdeki rakibin müdahale fırsatının tabanı
+        /// (× müdahale talimatı; arkadan gelende Tackling'e göre), [4] geçilen savunmacının yeniden dalma bekleme süresinden düşülen saniye, [5] ikili mücadelede savunmacıya eklenen puan,
+        /// [6] 1 = kontranın sürüş primi ve geri pas cezası da söner, sürüş faydasının kontra tabanı olağan tabana iner, [7] müdahale erişimine eklenen metre (kayarak müdahale). Kaleciye işlemez —
+        /// MatchSim.LongCarry, Move, Tackles, Decide.</summary>
+        [DataMember(Order = 399)] public double[] MatchLongCarry = { 18, 40, 0.18, 1.0, 3.5, 3.0, 1, 0.6 };
         /// <summary>Yapay zekâ yorgunluk değişikliğinde iki duraklama arası en az (sn): 3 duraklama 58'–85' arasına yayılır (10 dk).</summary>
         [DataMember(Order = 160)] public double MatchSubAiGap = 600;
         /// <summary>Sponsorluk ve başarı (Sim.Finance.SeasonSuccess): ilk sezon herkese IncomeSponsorshipMonthly; sonraki sezonun aylık sponsorluğu = taban × (SponsorFloorPct + (SponsorCeilPct − SponsorFloorPct) × S) / 100,
@@ -1656,7 +1703,7 @@ namespace SuperLig.Core.Model
         /// Geç bayrak: ofsayttaki oyuncu topla gol bölgesinde (rakip kaleye MatchOffsideLateZone m içinde) buluşursa %MatchOffsideLatePct ile bayrak hemen kalkmaz — oyuncu topu alır, atak MatchOffsideLateSeconds sn'ye kadar sürer:
         /// gol olursa top ağlara gider, sonra düdük (gol iptal); top başka türlü ölürse ya da süre dolarsa ofsayt o zaman çalınır; rakip topu kaparsa oyun sürer.
         /// MatchOffsideEarly = 7 varsayılan koşu zamanlaması ölçeğidir.</summary>
-        [DataMember(Order = 190)] public double MatchOffsideNudge = 2.5, MatchOffsideMaxMargin = 1.5, MatchOffsideEarly = 7.0, MatchOffsideStepUp = 1.75, MatchOffsideLatePct = 50, MatchOffsideLateSeconds = 10, MatchOffsideLateZone = 35;
+        [DataMember(Order = 190)] public double MatchOffsideNudge = 2.5, MatchOffsideMaxMargin = 1.5, MatchOffsideEarly = 7.0, MatchOffsideStepUp = 1.75, MatchOffsideLatePct = 15, MatchOffsideLateSeconds = 4, MatchOffsideLateZone = 35;
         /// <summary>Geçiş (kontra) talimatı: geçişte 25 m+ ileri pasın faydası × (1 + MatchCounterOutlet × (C − 0,5) × 2); geçişte ileri pasın sapması × (1 + MatchCounterPassErr × (C − 0,5)⁺ × 2).</summary>
         [DataMember(Order = 130)] public double MatchCounterOutlet = 0.6, MatchCounterPassErr = 0.25;
         /// <summary>Erken orta sapması: MatchEarlyCrossFrom (74 m) gerisinden açılan ortanın sapma σ'sı × (1 + MatchEarlyCrossErr × (74 − x)) — 0,05: 68 m'den ×1,3, 63 m'den ×1,55 (uzun uçuş isabetsiz; Hit early crosses hacim getirir, kalite değil).</summary>

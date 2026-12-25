@@ -723,6 +723,9 @@ namespace SuperLig.Core.Sim.Matches
 
             // KISA KORNER KULLANILIR (karar): vurucunun yanına adam geldiyse korner de öyle kullanılır — adres yerindeyse ve pas yolu açıksa top ona verilir (MatchCornerShortPlay olasılıkla), oyun paslaşarak sürer.
             if (shortMan != null && Rnd() < _c.MatchCornerShortPlay) { RestartPass(h, shortMan, true); return; }
+            // CEZA SAHASI ÇEVRESİNDEKİ SERBEST VURUŞ ORTALANIR — karar (MatchFreeKickPlay): kaleye yakın serbest vuruşta şut ya da orta seçeneği varken yandaki arkadaşa kısa pasın ağırlığı × [0],
+            // ceza yayındaki arkadaşa pasın ağırlığı × [1] — vuruş ceza sahasına gider, geriye kısa pas seyrektir. Kornere uygulanmaz. [0] = [1] = 1: kapalı.
+            if (!corner && (high > 0 || shot > 0)) { shortBall *= _c.MatchFreeKickPlay[0]; edge *= _c.MatchFreeKickPlay[1]; }
             double sum = shot + high + shortBall + edge;
             if (sum <= 0)
             {

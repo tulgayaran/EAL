@@ -629,6 +629,7 @@ namespace SuperLig.Core.Sim.Matches
             var tc = _tackleCand; tc.Clear(); var tk = _tackleKey; tk.Clear();
             foreach (var x in def.Pitch) if (!x.Gk || holderInBox && KeeperReady(x)) { tc.Add(x); tk.Add(Dist(x, h)); }
             SortByKey(tc, tk);   // en yakın iki savunmacı (kararlı sıra)
+            double lcT = holderInBox ? 0 : LongCarry(h); var lcc = _c.MatchLongCarry;   // UZUN SÜRÜŞ (karar): ceza sahası dışında, yol uzadıkça rakip daha çabuk dalar
             PS tc0 = tc.Count > 0 ? tc[0] : null, tc1 = tc.Count > 1 ? tc[1] : null;   // döngüden önce sabitlenir (eski ToList kopyası gibi)
             for (int ti2 = 0; ti2 < 2; ti2++)   // kaleci de ceza sahasındaki topu tutana ayağına dalar
             {
@@ -638,7 +639,7 @@ namespace SuperLig.Core.Sim.Matches
                 bool sixYard = Gx(h.Team, h.X) >= 96 && Math.Abs(Gy(h.Team, h.Y) - 34) < 12;   // altıpas çevresi: savunmacı beklemez, hemen uzanır
                 if (d.FeintBeatenAt == _tm) continue;   // az önce geçilen aynı savunmacı bir daha müdahale edemez
                 bool blocked = h.BlockedBy == d;   // topu tutan bu savunmacının gövdesine takıldı: geçmek için ikili mücadele (bekleme süresi aranmaz, %60)
-                if (!blocked && (_tm < d.TackleCd - (inBox ? 3.0 : 0) || _tm < d.BeatenUntil)) continue;   // ceza sahasında bekleme süresi 2 sn (dışarıda 5)
+                if (!blocked && (_tm < d.TackleCd - (inBox ? 3.0 : 0) - (lcT > 0 ? lcc[4] * lcT : 0) || _tm < d.BeatenUntil)) continue;   // ceza sahasında bekleme süresi 2 sn (dışarıda 5)
                 // sürücüye karşı ikili mücadele: top ayakta hızlı ilerlerken (3 m/s'den hızlı) önündeki savunmacı 2,3 m'den müdahaleye girer, fırsat ×1,5
                 double hSpeed = Math.Sqrt(h.VX * h.VX + h.VY * h.VY);
                 bool fromBehind = ChasingFromBehind(h, d, hSpeed);
@@ -674,12 +675,15 @@ namespace SuperLig.Core.Sim.Matches
                     Dist(d.X, d.Y, _b.X, _b.Y) >= Dist(h.X, h.Y, _b.X, _b.Y)) continue;
                 double chance = blocked ? 0.60 : (sixYard ? 0.55 : inBox ? 0.30 : 0.20) * (dribbling ? 2.4 : 1.0) * just * behindF * caught * hard * cpBoost * SetDefender(d, h);
                 if (inPath && !blocked) chance = Math.Max(chance, _c.MatchTackleInPath * Math.Min(1.0, hard));
-                if ((swept ? SweptGap(h, d) : gapNow) > TackleReach(h, d, dribbling, blocked) || Rnd() > chance) continue;   // her adımda değil: müdahale fırsatı (%20; sürücüye ×1,8); altıpasta hemen (kale önünde topu tutan 3 rakibin arasında 2 sn dolaşamaz)
+                bool lcSide = lcT > 0 && !blocked && !fromBehind;   // arkadan gelen olağan kuralla dalar (faul kapısı açılmaz); yanındaki / önündeki kuraya kalmaz
+                if (lcSide) chance = Math.Max(chance, lcc[3] * lcT * Math.Min(1.0, hard));
+                if ((swept ? SweptGap(h, d) : gapNow) > TackleReach(h, d, dribbling, blocked) + (lcSide ? lcc[7] * lcT : 0) || Rnd() > chance) continue;   // her adımda değil: müdahale fırsatı (%20; sürücüye ×1,8); altıpasta hemen (kale önünde topu tutan 3 rakibin arasında 2 sn dolaşamaz)
                 d.TackleCd = _tm + 5.0;
                 double A = Eff(h, ShieldCarry(h, d, hSpeed)), D = Eff(d, DuelSkill(d));
                 double timing = dribbling && !swept ? TackleTiming(h, d) : 0;
                 double overrun = dribbling && !blocked ? TackleOverrun(h, d) : 0;
                 if (dribbling) D += 3.6 * timing + 3.5 * RecoveryLoad(h) - 2.5 * overrun;
+                if (lcT > 0) D += lcc[5] * lcT;   // uzun sürüşte top ayaktan açılır: mücadele savunmacıya döner
                 // ÇALIM TABANI (karar): topla savunmacının üstüne giden sürücü (dribbling) eşit nitelikte %50 değil lojistik(MatchDribbleBias) = %40 kazanır (gerçek lig ortalaması %37), tavanı MatchDribbleWinMax;
                 double p = MatchRatings.Logistic(MatchRatings.Logit(0.50) + _c.MatchDuelSlope * (D - A) - _c.MatchTackleRash * (def.D.Tackle - 0.5) * 2 - (dribbling ? _c.MatchDribbleBias : 0) + (front ? ho[0] : 0));
                 if (dribbling) p = 1 - (front ? HeadOnChance(h, 1 - p) : DribbleChance(1 - p));

@@ -314,7 +314,7 @@ namespace SuperLig.Core.Sim.Matches
         private double FootTarget(PS s, PS keeper, bool open, double x, double y, double target, double pressure)
         {
             var c = _c.MatchShotPick;
-            double see = Execution(s, 0.6 * s.A.Fm(Attr.Finishing) + 0.4 * s.A.Fm(Attr.Composure), pressure);
+            double see = TopSkill(Execution(s, 0.6 * s.A.Fm(Attr.Finishing) + 0.4 * s.A.Fm(Attr.Composure), pressure));   // üst düzey bitiricilik (MatchFinishTop): nötr değerin üstü yarı sayılır
             double level = see >= c[2] ? Clamp((see - c[2]) / Math.Max(0.1, c[3] - c[2]), 0, 1) : -Clamp((c[2] - see) / Math.Max(0.1, c[2] - c[7]), 0, 1);
             double offset = target - W / 2;
             if (keeper == null || open) return level > 0 ? target - offset * c[0] * level : target;   // boş kale: usta ortaya yuvarlar
@@ -327,6 +327,13 @@ namespace SuperLig.Core.Sim.Matches
             double side = Math.Abs(lean) < 0.25 ? (offset >= 0 ? 1 : -1) : -Math.Sign(lean);
             double corner = W / 2 + side * (GoalHalf - (c[4] + (c[5] - c[4]) * level));
             return target + (corner - target) * control;
+        }
+
+        /// <summary>ÜST DÜZEY BİTİRİCİLİK (MatchFinishTop): beceri [0]'ın üstünde [1] katı sayılır; [0] = 0: kapalı.</summary>
+        private double TopSkill(double skill)
+        {
+            var c = _c.MatchFinishTop;
+            return c[0] > 0 && skill > c[0] ? c[0] + (skill - c[0]) * c[1] : skill;
         }
 
         private double ShotSkill(PS s, ChanceType type, double longWeight, bool rounded)
@@ -484,6 +491,9 @@ namespace SuperLig.Core.Sim.Matches
                 ? Clamp((dg - 12) / 12, 0, 1) : 0;
             double fin = ShotSkill(shooter, type, longWeight, rounded) + Occasion(shooter, type == ChanceType.Penalty);
             fin += stride * (0.16 * (shooter.A.Fm(Attr.Balance) - 12) + 0.08 * (shooter.A.Fm(Attr.Technique) - 12));
+            // ÜST DÜZEY BİTİRİCİLİK — karar (MatchFinishTop): vuruşun kendisinde (isabet, topun hızı, nişan) beceri [0]'ın üstünde [1] katı sayılır — 15 ve 0,5 ile 19 → 17, 20 → 17,5
+            // (kimse her pozisyonu gole çevirmez); [0]'a kadar değişmez. Ayakla vuruş, kafa ve penaltıda geçerlidir; serbest vuruşta uygulanmaz. Raporlanan tahmin (q) ham beceriyle kalır.
+            double hit = type == ChanceType.FreeKick ? fin : TopSkill(fin);
             var gk = def.Gk;
             double gkv = gk == null ? 3 : Eff(gk, type == ChanceType.Header || type == ChanceType.Corner ? gk.Comp[(int)Comp.GkAerial] : gk.Comp[(int)Comp.GkStop]);
             bool freeKick = type == ChanceType.FreeKick;   // serbest vuruş: vurucunun niteliği tam sayılır (15 üstü yarılanmaz, yıldız freni yok), eğimi ayrı (MatchFreeKickSlope) — iyi frikikçi belirgin fark eder
@@ -560,15 +570,15 @@ namespace SuperLig.Core.Sim.Matches
             // Vuruş hedefi, isabet ve kalecinin müdahalesinden önce seçilir.
             xg = Clamp(xg, 0, 0.97);
             double speedAtKick = header ? 12 + 4 * Rnd() : type == ChanceType.Penalty ? 22 + 4 * Rnd()
-                : freeKick ? 20 + 6 * Rnd() : Clamp(16 + 10 * fin / 20.0 + (dg > 20 ? 3 : 0) + Gauss() * 2.5, 14, 32);
+                : freeKick ? 20 + 6 * Rnd() : Clamp(16 + 10 * hit / 20.0 + (dg > 20 ? 3 : 0) + Gauss() * 2.5, 14, 32);
             // Temiz kafa teması topun çıkış hızını artırır. Aynı gelen top için
             // temas farkı korunur, beceri şut dağılımını da etkilemeye devam eder.
-            if (header) speedAtKick += 0.35 * (Clamp(fin, 8, 20) - 15);
+            if (header) speedAtKick += 0.35 * (Clamp(hit, 8, 20) - 15);
             double startX = Gx(shooter.Team, _b.X), startY = Gy(shooter.Team, _b.Y);
             double aimY = 34 + (Rnd() * 2 - 1) * 3.42, aimHeight = 0.15 + 2.10 * Rnd();
             double lift = 0;
             if (header)
-                aimY = HeaderTarget(shooter.Team, gk, startX, startY, aimY, fin, pressure);
+                aimY = HeaderTarget(shooter.Team, gk, startX, startY, aimY, hit, pressure);
             else if (freeKick && _c.MatchFreeKickAim[0] > 0)
                 lift = FreeKickTarget(shooter.Team, startX, startY, fin, ref aimY, ref aimHeight);
             else if (_c.MatchShotPick[0] > 0 && type != ChanceType.Penalty && !freeKick)
@@ -621,7 +631,7 @@ namespace SuperLig.Core.Sim.Matches
                 Stranded = stranded, Rounded = rounded, Open = gkOut, Rebound = rebound,
                 Outside = outside, Header = header, Geometry = geometry, Probability = estimate.q, Distance = dg, DangerAtKick = xg,
                 Beaten = header && _c.MatchHeaderFree > 0 ? _aerialLoser : null, Lift = lift
-            }, strike, aimY, aimHeight, estimate.xg, speedAtKick, fin, pressure, stride);
+            }, strike, aimY, aimHeight, estimate.xg, speedAtKick, hit, pressure, stride);
             // Topa sahip olma olayı, adımın ortasında oluşacak temastan önce yer almalı.
             if (!lateShot && (_chain == null || _chain.Team != shooter.Team)) StartChain(shooter.Team);
         }

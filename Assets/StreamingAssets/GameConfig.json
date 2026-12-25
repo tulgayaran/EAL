@@ -531,8 +531,8 @@
   "MatchInjuryFromMax": 15,
   "MatchInjuryFromMin": 10,
   "MatchOffsideEarly": 7,
-  "MatchOffsideLatePct": 50,
-  "MatchOffsideLateSeconds": 10,
+  "MatchOffsideLatePct": 15,
+  "MatchOffsideLateSeconds": 4,
   "MatchOffsideLateZone": 35,
   "MatchOffsideMaxMargin": 1.5,
   "MatchOffsideNudge": 2.5,
@@ -3075,5 +3075,69 @@
     1.8,
     1.8,
     1.4
+  ],
+  "MatchFinishTop": [
+    15,
+    0.5
+  ],
+  "MatchShotShut": [
+    2.5,
+    0.8,
+    0.3
+  ],
+  "MatchShotPass": [
+    0.17,
+    0.03,
+    1,
+    0,
+    0,
+    0,
+    0,
+    22,
+    2.5,
+    0.8,
+    6,
+    10
+  ],
+  "MatchSideSupport": [
+    1,
+    8,
+    2,
+    14,
+    2.5,
+    86,
+    6
+  ],
+  "MatchMidAttack": [
+    1,
+    72,
+    89.5,
+    6,
+    4,
+    66,
+    1,
+    1
+  ],
+  "MatchOffsideFlagDelay": 0.5,
+  "MatchDeepKickDrop": [
+    1,
+    55,
+    15,
+    12,
+    5
+  ],
+  "MatchFreeKickPlay": [
+    0.1,
+    0.5
+  ],
+  "MatchLongCarry": [
+    18,
+    40,
+    0.18,
+    1,
+    3.5,
+    3,
+    1,
+    0.6
   ]
 }

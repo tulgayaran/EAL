@@ -35,10 +35,37 @@ namespace SuperLig.Core.Sim.Matches
             x = 0; y = 0;
             if (p.Row == 0 && !wing) { x = (shapeWide ? 94 : 92) - 3 * Math.Abs(p.Col - 2); y = (wideBall ? 34 + side * 4 : 34) + 5 * (p.Col - 2); return true; }
             if (p.Row == 1 && !wing) { x = 89 - 2 * Math.Abs(p.Col - 2); y = 34 - side * 6 + 6 * (p.Col - 2); return true; }
+            // HÜCUM GÖREVLİ ORTA SAHA CEZA SAHASINA GİRER — karar (MatchMidAttack): top [1] m'yi geçince hücum görevindeki (ya da Box to Box) merkez orta sahanın da ceza sahasında yeri vardır —
+            // penaltı noktası hizası ([2] m), topun bulunduğu yanda ([3] m; sütun başına [4] m).
+            if (p.Row == 2 && !wing && MidAttacker(p)) { var ma = _c.MatchMidAttack; if (t.BallXS < ma[1]) return false; x = ma[2]; y = 34 + side * ma[3] + ma[4] * (p.Col - 2); return true; }
             if (wing && (!nearSide || !wideBall)) { double wb = _c.MatchWidthBox * (t.D.Width - 0.5); x = wideBall ? 94 : 90; y = wideBall ? 34 - side * 8 : (left ? 24 - wb : 44 + wb); return true; }
             return false;
         }
 
+        /// <summary>HÜCUM GÖREVLİ ORTA SAHA — karar (MatchMidAttack): hücum görevindeki merkez orta saha ve Box to Box (savunma görevinde değilse). Top son üçlüğe girince ceza sahasında yer alır,
+        /// topun gerisindeki destek ve kademe görevlerine yazılmaz. Görevi menajer verir; yapay zekâ kulübü bir merkez orta sahasına verir (AiTactics.RolesFor). [0] = 0: kapalı.</summary>
+        private bool MidAttacker(PS p) => _c.MatchMidAttack[0] > 0 && p.Row == 2 && p.Col > 0 && p.Col < 4 && !p.Gk && (p.Intent > 0 || p.Role == PlayerRole.BoxToBox && p.Intent >= 0 || p == MidLead(p.Own));
+        /// <summary>ROLÜ SEÇİLMEMİŞ TAKIMDA DA BİR ORTA SAHA HÜCUMA KATILIR — karar (MatchMidAttack[7]): merkez orta sahalarından hiçbirine hücum görevi ya da Box to Box verilmemiş takımda, rolü
+        /// "Team default" olan merkez orta sahalardan hücum görevine en uygun olanı (Central Midfielder · Attack uygunluğu) hücum görevli sayılır — ceza sahasına girer. Ortada (merkez orta saha + ön libero)
+        /// en az iki oyuncu varsa: biri geride kalır. Menajerin rol verdiği oyuncuya dokunulmaz. Adımda bir kez hesaplanır; rastgelelik yok. [7] = 0: kapalı.</summary>
+        private PS MidLead(TS t)
+        {
+            if (t.MidLeadT == _tm) return t.MidLead;
+            t.MidLeadT = _tm; t.MidLead = null;
+            var ma = _c.MatchMidAttack;
+            if (ma[0] <= 0 || ma.Length < 8 || ma[7] <= 0) return null;
+            int central = 0, code = RolePlan.Encode(PlayerRole.CentralMidfielder, RoleDuty.Attack); bool given = false;
+            PS best = null; double bestFit = double.NegativeInfinity;
+            foreach (var q in t.Pitch)
+            {
+                if (q.Gk || q.Col == 0 || q.Col == 4 || q.Row < 2 || q.Row > 3) continue;
+                central++;
+                if (q.Row != 2) continue;
+                if (q.Intent > 0 || q.Role == PlayerRole.BoxToBox && q.Intent >= 0) given = true;
+                else if (q.Job == 0) { double fit = RolePlan.Fit(q.P, code); if (fit > bestFit) { best = q; bestFit = fit; } }
+            }
+            return t.MidLead = given || central < 2 ? null : best;
+        }
         private readonly List<PS> _boxRun = new List<PS>(); private readonly double[] _boxX = new double[6], _boxY = new double[6], _boxW = new double[6]; private readonly PS[] _boxOwner = new PS[6]; private readonly int[] _boxPick = new int[5], _boxBest = new int[5];
         /// <summary>CEZA SAHASI YERLERİ YAKINLIĞA GÖRE (karar: ceza sahasında kim nereye girer — mevkiye göre değil, kim hangi yere yakınsa). Yerler aynı (BoxSlotSpot); bir önceki adımda ceza sahası yeri almış
         /// oyuncular (en çok 4) bu yerleri toplam koşu en kısa olacak biçimde paylaşır. Topu tutan forvet / hücum ortası / kanat kendi yerinden MatchBoxSpot[3] m'den uzaktaysa yeri boştur ve havuza girer:
@@ -289,7 +316,7 @@ namespace SuperLig.Core.Sim.Matches
                         else p.ShakeCd = _tm + 2.0;
                     }
                 }
-                boxRun = false;
+                boxRun = false; bool slotRun = false;
                 if (bx > 68 && (boxTarget || p.Row <= (forward >= 0.5 ? 2 : 1)) && p != holder)
                 {
                     // Ceza sahası doldurma: top son üçlüğe girince (68 m) ileri oyuncular ceza sahasını önceden alır — orta geldiğinde içeride üç adam olur (ofsayt koruması hatta tutar, hat çekildikçe girerler):
@@ -305,7 +332,7 @@ namespace SuperLig.Core.Sim.Matches
                     else if (BoxSlotSpot(p, t, by, shape.Wide, out double slotX, out double slotY))
                     {
                         // Mevkinin yeri kaydedilir; yerler adım başında yakınlığa göre dağıtılmışsa (AssignBoxSpots) oyuncu kendisine verilen yere gider.
-                        tx = slotX; ty = slotY; p.BoxOwnX = slotX; p.BoxOwnY = slotY; p.BoxOwnT = _tm;
+                        tx = slotX; ty = slotY; p.BoxOwnX = slotX; p.BoxOwnY = slotY; p.BoxOwnT = _tm; slotRun = p.Row == 2 && !wing;   // merkez orta sahada yer yalnız hücum görevlisinde vardır (MatchMidAttack): o da koşarak girer
                         if (p.BoxGiveT == _tm) { tx = p.BoxGiveX; ty = p.BoxGiveY; }
                     }
                     else if (p == shape.Edge.player) { tx = shape.Edge.x; ty = shape.Edge.y; }
@@ -321,7 +348,7 @@ namespace SuperLig.Core.Sim.Matches
                                 p.Row == 1 && p.Col == 2 ? shape.Far : default);
                         boxTarget = true;
                     }
-                    boxRun = boxTarget || p.Row <= 1;
+                    boxRun = boxTarget || p.Row <= 1 || slotRun;
                     if (boxRun && Dist(p.X, p.Y, Gx(ti, tx), Gy(ti, ty)) > 3) p.Sprint = true;
                 }
                 // boşa koşu: topu tutan orta/son üçlükte ve baskısızken ileri oyuncular hatta yapışır (ara pas gelince hattın arkasına koşarlar)
@@ -391,6 +418,47 @@ namespace SuperLig.Core.Sim.Matches
                         }
                     }
                 }
+                // YAN DESTEK — karar (MatchSideSupport): yarım pozisyonda pas kuralının açık olduğu hattan bir oyuncu (forvet) topla ceza sahasındayken (kale çizgisine [5] m'den ileride), ona en yakın
+                // orta saha / ileri oyuncu (5 m'den uzak) yanına koşar: topu tutanın [2] (ya da [2] + 2) m gerisinde, [1] (ya da [1] + 4) m sağında ya da solunda — o noktada [4] m içinde rakip yoksa, pas yolu açıksa, yer boşsa ve
+                // koşusu [3] m'yi geçmiyorsa. Koşu istek koşusudur (pas ona, koşu yoluna oynanır; takımda iki koşu arası bekleme geçerli). [0] = 0: kapalı.
+                var ss = _c.MatchSideSupport;
+                // KANAT CEZA SAHASINA YAKLAŞIR ([6]): kanat oyuncusu en yakın arkadaş olmasa da kendi yanındaki destek noktasına koşar (rotası [3] + [6] m'ye kadar; takım beklemesi yerine kendi beklemesi).
+                bool wingS = ss.Length > 6 && ss[6] > 0 && p.WideAtt;
+                if (ss[0] > 0 && holder != null && p != holder && !holder.Gk && !p.Gk && _b.State == BallState.Held && p.Row <= 2 && !HasPassRun(p) && _tm >= (wingS ? p.ReqCd : t.ReqCd)
+                    && _c.MatchShotPass[0] * _c.MatchShotPass[2 + Math.Min(4, Math.Max(0, holder.Row))] > 0 && hx >= ss[5] && Math.Abs(hy - 34) <= 20.16)
+                {
+                    double dhs = Dist(p, holder), reachS = ss[3] + (wingS ? ss[6] : 0);
+                    bool nearest = dhs >= 5 && dhs <= reachS + ss[1];
+                    if (nearest && !wingS)
+                        foreach (var q in pitch)
+                        {
+                            if (q == p || q == holder || q.Gk || q.Row > 2 || HasPassRun(q) || ss.Length > 6 && ss[6] > 0 && q.WideAtt) continue;
+                            double dq = Dist(q, holder);
+                            if (dq >= 5 && dq < dhs) { nearest = false; break; }
+                        }
+                    if (nearest)
+                    {
+                        double limitS = Math.Max(L / 2, Math.Max(oppLine, bx)) - 0.8, bestS = 0, sX = 0, sY = 0;
+                        int ownSide = Gy(ti, p.Y) >= hy ? 1 : -1;
+                        for (int k = 0; k < 8; k++)
+                        {
+                            int s = (k & 1) == 0 ? -1 : 1;
+                            if (wingS && s != ownSide) continue;
+                            double cxr = Math.Min(hx - ss[2] - ((k & 2) == 0 ? 0 : 2), limitS), cyr = hy + s * (ss[1] + ((k & 4) == 0 ? 0 : 4));
+                            if (Math.Abs(cyr - 34) > 24) continue;
+                            double cx = Gx(ti, cxr), cy = Gy(ti, cyr), route = Dist(p.X, p.Y, cx, cy);
+                            if (route > reachS || PredictedRoom(opp, cx, cy, Math.Max(0.5, route / 6.5)) < ss[4]) continue;
+                            double laneS = LaneOpenTo(holder, cx, cy, opp, 2.5);
+                            if (laneS < 0.3) continue;
+                            bool taken = false;
+                            foreach (var q in pitch) if (q != p && q != holder && Dist(q.X + q.VX * 0.7, q.Y + q.VY * 0.7, cx, cy) < 4) { taken = true; break; }
+                            if (taken) continue;
+                            double sc = laneS + 1 - route / reachS;
+                            if (sc > bestS) { bestS = sc; sX = cx; sY = cy; }
+                        }
+                        if (bestS > 0) RequestRun(p, sX, sY);
+                    }
+                }
                 // Pası atan da aynı önceliği kullanır. Süreli koşu bitmeden yeni şekil hedefi seçme.
                 passRun = HasPassRun(p);
                 if (passRun)
@@ -433,7 +501,7 @@ namespace SuperLig.Core.Sim.Matches
                     p.Sprint = (p.Role == PlayerRole.ShadowStriker || p.Role == PlayerRole.Poacher)
                         && tx > Gx(ti, p.X) + 4;
                 }
-                if (shape.Wide && p.Row == 2 && !wing && p != holder && !boxTarget && !passRun
+                if (shape.Wide && p.Row == 2 && !wing && p != holder && !boxTarget && !slotRun && !passRun
                     && !depthRun && Gx(ti, p.X) < L - 16.5 && Math.Abs(ty - 34) <= 20.16)
                     tx = Math.Min(tx, Clamp(hx - 2, 82, 86));
                 if (p.Row <= 2) tx = Math.Min(tx, runLimit);

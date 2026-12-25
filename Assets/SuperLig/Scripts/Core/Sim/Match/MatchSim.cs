@@ -163,6 +163,7 @@ namespace SuperLig.Core.Sim.Matches
             public double BlockVar;   // savunma evresi blok yüksekliği sapması (±7 m, top kaybında çekilir): rakip kurulumuna karşı blok kimi evrede birkaç metre yukarıda basar, kiminde oturur — hat sabit bir çizgide (ısı haritasında duvar) dikilmez
             public double BallXS = L / 2;   // yumuşatılmış top x'i (takım bakışı; adımda en çok 3,5 m = 7 m/sn): topa göre kurulan şekil hedefleri (bek itişi, en çok geride kalma) uçan topla birlikte sıçramaz, koşuyla izlenebilir hızda kayar
             public int SupportFor = -1; public double SupportRefresh; public int SupportSide = 1;
+            public PS MidLead; public double MidLeadT = -1e9;   // rolü seçilmemiş takımda hücum görevli sayılan merkez orta saha (MatchMidAttack[7]) ve hesaplandığı adım
             public PS SafePrev, CoverPrev; public double SafeAt = -1e9, CoverAt = -1e9;   // görev sahibini koru (MatchJobKeep): emniyet desteğinin ve topun gerisindeki kademenin son sahibi ve o işte görüldüğü son an
             public PS Press1;   // önceki adımın ilk presçisi
             public bool Regrouping;   // savunma geçişi Regroup: top kaybından sonraki 2 sn rakip yarı sahasında — ilk presçi yalnız yavaşlatır (müdahale yok), ikinci presçi gelmez, herkes şekle koşar
@@ -415,7 +416,7 @@ namespace SuperLig.Core.Sim.Matches
                 _chain.EndSecond = (int)_tm;
                 if (_b.Holder != null && _b.Holder.Team == _chain.Team && Math.Abs(_b.Holder.Y - W / 2) < 20.2) { double gd = Gx(_chain.Team, _b.Holder.X); if (gd > _chain.Depth) _chain.Depth = gd; }   // haylayt seçimi: şutsuz atağın derinliği (ceza sahası genişliğinde; köşe vuruşu, kenar ortası sayılmaz)
             }
-            LateOffsideTick(); InjuryCheck(); AutoSubs(); AiManage();
+            EarlyOffsideTick(); LateOffsideTick(); InjuryCheck(); AutoSubs(); AiManage();
             RefreshResultPts();   // canlı puan: o anki skora göre sonuç payı (bitişte sıçrama yok)
             // Karede top, hareketten önceki oyuncu yerinde kalmasın (yarım saniyelik geriden gelme).
             SyncBallPosition();

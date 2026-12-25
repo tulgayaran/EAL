@@ -370,7 +370,7 @@ namespace SuperLig.Core.Sim.Matches
                     p == attack.CrossMate || p == attack.Arriving || p == attack.Rotation.pull ||
                     p == attack.Rotation.arrive || p == attack.Edge.player || p == attack.Late.player ||
                     t.Runners.Contains(p) || HasPassRun(p) || _tm < p.ShakeUntil ||
-                    p.BoxOn && _tm < p.BoxUntil) continue;
+                    p.BoxOn && _tm < p.BoxUntil || attack.BallX >= _c.MatchMidAttack[5] && MidAttacker(p)) continue;
 
                 if (coverHold && Gx(t.Index, p.X) > attack.BallX + ch[1]) continue;
                 // İleri pas istasyonu ve önceden kararlaştırılmış koşular önceliklidir.
@@ -1006,7 +1006,8 @@ namespace SuperLig.Core.Sim.Matches
                 if (p != holder && !p.Gk && !HasPassRun(p) && Dist(p, holder) < 36
                     && p.Row != 0                                                                     // forvet destek vermez: hatta kalır, ceza sahasını alır
                     && !((p.Col == 0 || p.Col == 4) && p.Row <= 1 && (p.HY > 34) != (hy > 34) && hx > 60)   // uzak kanat oyuncusu rakip yarı sahasında destek vermez: içeri girip uzak direği alır
-                    && !(p.Row == 4 && p.Col != 0 && p.Col != 4 && hx > 35)) candidates.Add(p);
+                    && !(p.Row == 4 && p.Col != 0 && p.Col != 4 && hx > 35)
+                    && !(hx >= _c.MatchMidAttack[5] && MidAttacker(p))) candidates.Add(p);   // hücum görevli orta saha top [5] m'yi geçince desteğe yazılmaz: ceza sahasına gider (MatchMidAttack)
             // Her rol: adaylar arasında puanı en küçük olan (eşitlikte aday sırasındaki ilk — OrderBy().FirstOrDefault() ile aynı)
             // Emniyet: mümkünse orta / DM / bek; merkez stoper hücumda destek için öne çıkmaz.
             // GÖREV SAHİBİNİ KORU (karar, MatchJobKeep): emniyetteki oyuncu, son [1] sn içinde o işteyse, yeniden seçimde maliyetinden [0] m düşülerek değerlendirilir — belirgin biçimde daha uygun biri çıkmadıkça görevinde kalır

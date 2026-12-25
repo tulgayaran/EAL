@@ -22,6 +22,11 @@ namespace SuperLig.Game.Pages
         }
         public readonly Dictionary<int, Actor> Actors = new Dictionary<int, Actor>();
         public float BallX = 50, BallY = 50, BallLift;
+        // TOP DIŞARI ÇIKAR — karar, yalnız görüntü (motorun top yeri değişmez): kale çizgisini ya da taç çizgisini geçen top çizgide durmaz; geldiği yönde ve yükseklikte sahanın dışına doğru gitmeyi sürdürür
+        // (üstten giden şut kalenin üstünden, yandan giden direğin yanından geçer), görselin kenarına varınca kaybolur (BallHidden) ve duran topun kullanılacağı yere konduğunda yeniden görünür.
+        // Motor ölü topu çizgiyi geçtiği noktadan vuruş yerine taşır: ekranda top çizgiye çarpıp yapışıyor, üstten mi yandan mı çıktığı okunmuyordu. Gol olan top ağda kalır (bu kural ona uygulanmaz).
+        public bool BallHidden;
+        private const float OutEndM = 2.6f, OutSideM = 2.0f, OutMinSpeed = 3f, OutMaxSpeed = 32f, OutRest = 0.15f; private const double OutBackMin = 1.2, OutMaxSec = 12.0;
         // KALE AĞI (yalnız görüntü): gösterim golün karesine girince (şut uçuşundan sonraki ilk ölü kare; top kalenin içinde, ağa çarptığı yerde) sayaç artar — çarpma yeri (yüzde, ekran yönünde),
         // yan ağ mı (değilse arka ağ) ve topun hızı (0–1). MatchPage ağları bu anda dalgalandırır (GoalNets); tekrar gösteriminde de aynı kare yeniden tetikler.
         public int NetHitSeq; public float NetHitX, NetHitY, NetHitPower; public bool NetHitSide;
@@ -106,6 +111,59 @@ namespace SuperLig.Game.Pages
             if (i < 0 || i >= n || fr[i].BallState != 1) return t;
             int j = i + 1; while (j < n - 1 && j < i + 40 && fr[j].BallState == 1 && !fr[j].Kick) j++;
             return j < n ? fr[j].T : fr[n - 1].T;
+        }
+
+        /// <summary>Top dışarı çıktıysa (t anı o duran topun bekleme süresindeyse) çizilecek yeri verir: çizgiyi geçtiği noktadan (şutta gerçek geçiş anı ve yüksekliği — SimFrame.Impact; öbür toplarda ölü kare)
+        /// geldiği hızla dışarı doğru; görselin kenarını geçince ya da top yerine konana kadar hidden. Top yerine konduğunda (ölü top durdu ya da oyun başladı; en erken OutBackMin sn sonra) false döner:
+        /// kareler olağan çizilir. Durum tutmaz — aynı an hep aynı sonucu verir (tekrar gösterimi, geri sarma).</summary>
+        private bool OutFlight(double t, out float x, out float y, out float z, out bool hidden)
+        {
+            x = y = z = 0f; hidden = false;
+            var fr = _sim.Frames; int n = fr.Count, i = _sim.FrameIndexAfter(t) - 1;
+            if (i < 0 || i >= n) return false;
+            int k = i;
+            if (fr[k].BallState != 3) { if (k + 1 < n && fr[k + 1].BallState == 3) k++; else return false; }   // şut çizgiyi iki kare arasında geçer: o adımın kalanında da çıkış çizilir
+            else { int lim = 0; while (k > 0 && fr[k - 1].BallState == 3 && lim++ < 60) k--; }
+            if (k <= 0 || fr[k - 1].BallState == 3) return false;
+            SimFrame d = fr[k], p = fr[k - 1];
+            float L = (float)MatchSim.L, W = (float)MatchSim.W;
+            bool outEnd = d.BallX < 0f || d.BallX > L, outSide = d.BallY < 0f || d.BallY > W;
+            if (!outEnd && !outSide) return false;                                                       // top sahada öldü (faul, ofsayt, santra)
+            if ((d.BallX < -0.25f || d.BallX > L + 0.25f) && Mathf.Abs(d.BallY - 34f) < 3.8f) return false;   // ağdaki top (gol)
+            var hit = d.Impact;
+            bool shot = hit != null && p.BallState == 1 && p.IsShot && hit.Intent != null && hit.Arrival > p.T && hit.Arrival <= d.T && hit.Arrival > hit.Intent.KickedAt + 0.01;
+            float cx, cy, vx, vy; double tOut;
+            if (shot)
+            {
+                cx = (float)hit.ContactX; cy = (float)hit.ContactY; z = (float)hit.ContactZ; tOut = hit.Arrival;
+                float fl = (float)(hit.Arrival - hit.Intent.KickedAt); vx = (cx - (float)hit.Intent.X) / fl; vy = (cy - (float)hit.Intent.Y) / fl;
+            }
+            else
+            {
+                cx = d.BallX; cy = d.BallY; z = ShownZ(p) * 0.5f; tOut = d.T;
+                float st = (float)Math.Max(0.05, d.T - p.T); vx = (d.BallX - p.BallX) / st; vy = (d.BallY - p.BallY) / st;
+            }
+            if (t < tOut) return false;
+            // dışarı doğru bileşen en az OutMinSpeed (yavaş yuvarlanarak çıkan top da kenara varır), hız en çok OutMaxSpeed
+            float nx = outEnd ? (d.BallX < 0f ? -1f : 1f) : 0f, ny = outEnd ? 0f : (d.BallY < 0f ? -1f : 1f);
+            float vn = vx * nx + vy * ny;
+            if (vn < 0.5f) { vx = nx * OutMinSpeed; vy = ny * OutMinSpeed; }
+            else if (vn < OutMinSpeed) { float kf = OutMinSpeed / vn; vx *= kf; vy *= kf; }
+            float sp = Mathf.Sqrt(vx * vx + vy * vy); if (sp > OutMaxSpeed) { vx *= OutMaxSpeed / sp; vy *= OutMaxSpeed / sp; }
+            // top yerine kondu mu: ölü top durdu ya da oyun başladı (en erken OutBackMin sn sonra)
+            double tBack = tOut + OutMaxSec;
+            for (int j = k + 1; j < n && j < k + 60; j++)
+            {
+                SimFrame a = fr[j], b = fr[j - 1];
+                bool rest = a.BallState != 3 || Mathf.Abs(a.BallX - b.BallX) + Mathf.Abs(a.BallY - b.BallY) < OutRest;
+                if (rest) { tBack = Math.Max(tOut + OutBackMin, a.BallState != 3 ? a.T : b.T); break; }
+            }
+            if (t >= tBack) return false;
+            float dtS = (float)(t - tOut);
+            x = cx + vx * dtS; y = cy + vy * dtS;
+            float beyondEnd = Mathf.Max(-x, x - L), beyondSide = Mathf.Max(-y, y - W);
+            hidden = beyondEnd > OutEndM || beyondSide > OutSideM;
+            return true;
         }
 
         /// <summary>Karedeki topun EKRANDAKİ yüksekliği (m) — karar, yalnız görüntü: YERDEN giden top (uçuşta ve havadan değil: yerden pas, yerden şut, alçak orta) yükselmez. Motor bu toplara küçük bir yay verir
@@ -218,6 +276,9 @@ namespace SuperLig.Game.Pages
                 by = inbound ? Mathf.Lerp(f.BallY, cy, part) : Mathf.Lerp(cy, next.BallY, part);
                 bz = inbound ? Mathf.Lerp(z0, cz, part) : Mathf.Lerp(cz, ShownZ(next), part);
             }
+            // TOP DIŞARI ÇIKAR (yalnız görüntü): çizgiyi geçen top dışarı doğru gitmeyi sürdürür, kenarda kaybolur, yerine konunca yeniden görünür (OutFlight)
+            BallHidden = false; bool outFly = OutFlight(t, out float ofx, out float ofy, out float ofz, out bool ofHide);
+            if (outFly) { bx = ofx; by = ofy; bz = ofz; BallHidden = ofHide; }
             if (mirror) { bx = (float)MatchSim.L - bx; by = (float)MatchSim.W - by; }
             float bxp = bx / (float)MatchSim.L * 100f, byp = by / (float)MatchSim.W * 100f; BallLift = Mathf.Clamp01(bz / 4.5f);
             // AYAKTAKİ TOP EKRANDA KOŞU YÖNÜNÜN ÖNÜNDE — karar, yalnız görüntü (motorun top yeri, pas / hat hesapları değişmez): top, topu tutanın 1,4 m önünde, dairenin O ANDAKİ hareket yönünde
@@ -304,6 +365,11 @@ namespace SuperLig.Game.Pages
             if (t >= _offT0 && t < _offUntil) { float wo = 1f - (float)((t - _offT0) / _offDur); bxp += _offX * wo; byp += _offY * wo; }
             _lastBxp = bxp; _lastByp = byp; _hasLast = true;
             BallX = bxp; BallY = byp;
+            if (outFly && !BallHidden)
+            {   // geçiş payı çizilen yeri kaydırmış olabilir: görselin kenarını geçen top görünmez
+                float omx = bxp / 100f * (float)MatchSim.L, omy = byp / 100f * (float)MatchSim.W;
+                BallHidden = Mathf.Max(-omx, omx - (float)MatchSim.L) > OutEndM || Mathf.Max(-omy, omy - (float)MatchSim.W) > OutSideM;
+            }
             // son dokunan: topa vuran (pas, orta, şut, uzaklaştırma — gelişine vuran da) ya da pası kesen 1,2 sn kırmızı kalır — kimin nereye vurduğu okunur; top yeni birine değince o alır
             if (f.Kicker >= 0 || f.Intercept >= 0) { _lastTouch = f.Kicker >= 0 ? f.Kicker : f.Intercept; _lastTouchUntil = f.T + 1.2; }
             Holder = early >= 0 ? early : nextHolder >= 0 && nhDist < 2.0f ? nextHolder : f.Holder >= 0 ? f.Holder : t < _lastTouchUntil ? _lastTouch : -1;   // yalnız topu gerçekten tutan (havadaki pasın alıcısı işaretlenmez: pas yolda kesilebilir); top ayağına değdiği anda — kareler arasında — kırmızıya döner

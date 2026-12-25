@@ -16,6 +16,10 @@ namespace SuperLig.Core.Sim.Matches
         private readonly List<(PS player, double margin)> _offPositions =
             new List<(PS, double)>(11);
         private PS _offP; private double _offX, _offY, _offMargin;
+        /// <summary>BAYRAK HEMEN KALKAR — karar (MatchOffsideFlagDelay): pasın adresi pas anında ofsayttaysa yardımcı hakem top oyuncuya ulaşmasını beklemez; pastan MatchOffsideFlagDelay sn sonra (_offFlagAt),
+        /// top hâlâ ona gidiyorsa ve pasın düşeceği yere ondan yakın rakip yoksa düdük çalar (oyuncular pas anındaki yerlerindedir: karar görülür). Rakip daha yakınsa beklenir: oyuncu topa dokunursa çalınır,
+        /// rakip alırsa oyun sürer. Geç bayrak kurası o anda çekilir (_offLateOk: bayrak kalkmadı, top oyuncuya ulaşınca atak sürer). 0: bayrak top oyuncuya ulaşınca kalkar.</summary>
+        private double _offFlagAt = -1; private PS _offLateOk;
         /// <summary>Geç bayrak: ofsayttaki oyuncu topu gol bölgesinde aldıysa bayrak hemen kalkmayabilir (LateRoll) — oyuncu topu alır ve atak sürer (_lateP, serbest vuruş noktası, pay, bitiş saati).
         /// Atak golle biterse top ağlara gider, sonra düdük: GOL İPTAL (_offGoal: iptal edilecek gol uçuşta / ağda; _offGoalAt: düdük saati). Top başka türlü ölürse ya da süre dolarsa ofsayt o zaman çalınır;
         /// rakip topu kaparsa oyun sürer.</summary>
@@ -77,6 +81,7 @@ namespace SuperLig.Core.Sim.Matches
                 if (Diag) DbgOne[13]++;
                 OffsideFlagged[h.Team]++;
                 _offP = q; _offX = q.X; _offY = q.Y; _offMargin = margin;
+                if (_c.MatchOffsideFlagDelay > 0) _offFlagAt = _tm + _c.MatchOffsideFlagDelay;
             }
         }
 
@@ -84,7 +89,7 @@ namespace SuperLig.Core.Sim.Matches
         {
             _offFrame.Clear();
             _offPositions.Clear();
-            _offP = null;
+            _offP = null; _offFlagAt = -1; _offLateOk = null;
         }
 
         // Uzak ve okunabilir pası oynama fırsatı varsa hatalı bir uzaklaştırma
@@ -143,7 +148,7 @@ namespace SuperLig.Core.Sim.Matches
                 if (at.player != p) continue;
                 if (_offP != p) OffsideFlagged[p.Team]++;
                 _offP = p; _offX = p.X; _offY = p.Y; _offMargin = at.margin;
-                if (!allowDelay || !LateRoll(p)) { OffsideCall(); return true; }
+                if (!allowDelay || !(p == _offLateOk || LateRoll(p))) { OffsideCall(); return true; }
                 LateStart();
                 break;
             }
@@ -173,6 +178,21 @@ namespace SuperLig.Core.Sim.Matches
             if (goal) _scorer = null;   // sevinç yarıda kalır
             if (m == null) { if (goal && _lastShotTeam >= 0) SetRestart(Restart.GoalKick, 1 - _lastShotTeam, Gx(1 - _lastShotTeam, 5.5), 34, 4.0); return; }   // güvence: top ağda kalmaz
             OffsideWhistle(m, _lateX, _lateY, _lateMargin, goal);
+        }
+
+        /// <summary>Her adım: adresi ofsaytta olan pasın bayrağı (MatchOffsideFlagDelay) — süre dolduysa ve top hâlâ o oyuncuya gidiyorsa: pasın düşeceği yere ondan yakın rakip yoksa düdük (ya da geç bayrak
+        /// kurası tutarsa bayrak iner, atak sürer); rakip daha yakınsa beklenir (dokunursa çalınır).</summary>
+        private void EarlyOffsideTick()
+        {
+            if (_offFlagAt < 0 || _tm < _offFlagAt) return;
+            _offFlagAt = -1;
+            var p = _offP;
+            if (p == null || !p.OnPitch || _b.State != BallState.Flight || _b.IsShot || _b.Receiver != p) return;
+            double own = Dist(p.X, p.Y, _b.FX1, _b.FY1);
+            foreach (var q in _t[1 - p.Team].Pitch) if (Dist(q.X, q.Y, _b.FX1, _b.FY1) < own) return;   // rakip topa daha yakın: bekle ve gör
+            if (LateRoll(p)) { _offLateOk = p; return; }
+            _offX = p.X; _offY = p.Y;
+            OffsideCall();
         }
 
         /// <summary>Her adım: iptal edilecek gol ağdaysa düdük saatini bekler (top ağa girdikten 1,5 sn sonra); geç bayrağın süresi dolduysa (şut uçuşta değilken) ofsaytı çalar.</summary>

@@ -548,6 +548,21 @@ namespace SuperLig.Core.Sim
             if (!pivot)
                 foreach (var code in new[] { "MCL", "MC", "MCR" })
                     if (shape.PlayerAt(code).HasValue) { guard = code; break; }
+            // BİR MERKEZ ORTA SAHA HÜCUMA KATILIR (karar, MatchMidAttack[6]): temkinli olmayan takımda, ön libero / geride kalan oyuncu dışındaki merkez orta sahalardan hücum görevine en uygun olanı
+            // Attack görevi alır — maçta ceza sahasına girer (MatchSim.MidAttacker). Kapalıyken merkez orta sahaya hücum görevi verilmez.
+            int runner = -1; double runnerFit = double.MinValue;
+            var maCfg = GameConfig.Current.MatchMidAttack;
+            if (maCfg[0] > 0 && maCfg[6] > 0 && !cautious)
+                for (int i = 0; i < Lineup.Pitch.Length; i++)
+                {
+                    var rs = Lineup.Pitch[i];
+                    if (rs.Row != 2 || rs.Col == 0 || rs.Col == 4 || rs.Code == guard) continue;
+                    int? rid = shape.PlayerAt(rs.Code);
+                    var rp = rid.HasValue ? playerAt(rid.Value) : null;
+                    if (rp == null) continue;
+                    double rf = RolePlan.Fit(rp, RolePlan.Encode(PlayerRole.CentralMidfielder, RoleDuty.Attack));
+                    if (rf > runnerFit) { runner = i; runnerFit = rf; }
+                }
             bool overlap = false, creator = false, stopper = false;
             for (int i = 0; i < Lineup.Pitch.Length; i++)
             {
@@ -565,7 +580,7 @@ namespace SuperLig.Core.Sim
                 if (screen || slot.IsGk && !press || back && cautious) duty = RoleDuty.Defend;
                 else if (slot.Row == 0 && !pair || wideForward && !cautious && (slot.Col == 0 || push)
                     || back && !overlap && (pivot || slot.Row == 3) && (wide || push)
-                    || slot.Row == 1 && !side && push) duty = RoleDuty.Attack;
+                    || slot.Row == 1 && !side && push || i == runner) duty = RoleDuty.Attack;
 
                 double best = double.MinValue;
                 int choice = 0;
